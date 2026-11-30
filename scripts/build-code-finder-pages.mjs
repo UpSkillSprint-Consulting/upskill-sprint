@@ -16,7 +16,7 @@ import {isRich, loadCatalog} from './lib/code-finder-catalog.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://upskillsprint.com';
 const E = createRequire(import.meta.url)('../tools/code-finder/code-finder-engine.js');
-const TITLE_MAX = 65;
+const TITLE_MAX = 60;
 const SUFFIX = ' | UpSkill Sprint';
 
 export const esc = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -28,12 +28,22 @@ export function codePath(id) {
 }
 export const comparePath = (a, b) => `/codes/compare/${[a, b].sort().join('-vs-')}/`;
 
-// Fit "<main> | UpSkill Sprint" into 65 characters, shortening the main part at a word boundary.
+// Fit "<main> | UpSkill Sprint" into 60 characters. When shortening, cut at
+// the last ":" or "—" that leaves a complete phrase; otherwise cut at a full
+// word. Never use an ellipsis.
 export function pageTitle(main) {
   const room = TITLE_MAX - SUFFIX.length;
   if (main.length <= room) return main + SUFFIX;
-  const cut = main.slice(0, room - 1).replace(/[\s,:;—-]+\S*$/, '');
-  return cut + '…' + SUFFIX;
+  let phrase = '';
+  for (const match of main.matchAll(/[:—]/g)) {
+    const left = main.slice(0, match.index).trimEnd();
+    if (left && left.length <= room) phrase = left;
+  }
+  if (phrase) return phrase + SUFFIX;
+  const chunk = main.slice(0, room);
+  const space = chunk.lastIndexOf(' ');
+  const cut = (space > 0 ? chunk.slice(0, space) : chunk).trimEnd();
+  return cut + SUFFIX;
 }
 // Meta description: 120-160 characters where the text allows.
 export function metaDescription(text, tail) {
