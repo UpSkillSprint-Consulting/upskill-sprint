@@ -106,13 +106,38 @@ test('compare pages exist only for equivalent or similar pairs', () => {
   assert.equal(built.pages.has('/codes/compare/astm-a370-vs-astm-e8/'), false, '"references" is not a comparison');
 });
 
-test('titles and descriptions are trimmed at word boundaries, and text is escaped', () => {
+test('titles fit in 60 characters with no ellipsis, and text is escaped', () => {
   const long = lib.pageTitle('API 579-1/ASME FFS-1: Fitness-For-Service with a very long extra title that keeps going');
-  assert.ok(long.length <= 65 && long.endsWith('… | UpSkill Sprint'), long);
+  assert.ok(long.length <= 60, long);
+  assert.equal(long.includes('…'), false, long);
+  assert.equal(long, 'API 579-1/ASME FFS-1 | UpSkill Sprint');
   assert.equal(lib.pageTitle('Short'), 'Short | UpSkill Sprint');
+  assert.equal(
+    lib.pageTitle('API 570: Piping Inspection Code: In-service Inspection, Rating, Repair, and Alteration of Piping Systems'),
+    'API 570: Piping Inspection Code | UpSkill Sprint'
+  );
+  assert.equal(
+    lib.pageTitle('ASTM E18: Standard Test Methods for Rockwell Hardness of Metallic Materials'),
+    'ASTM E18 | UpSkill Sprint'
+  );
+  assert.equal(
+    lib.pageTitle('API Std 600: Steel Gate Valves—Flanged and Buttwelding Ends'),
+    'API Std 600: Steel Gate Valves | UpSkill Sprint'
+  );
+  const words = lib.pageTitle('Fitness For Service with a very long extra title that keeps going on and on');
+  assert.equal(words, 'Fitness For Service with a very long extra | UpSkill Sprint');
+  assert.ok(words.length <= 60 && !words.includes('…'), words);
   assert.ok(lib.metaDescription('x '.repeat(120)).length <= 160);
   assert.equal(lib.esc('<script>"&'), '&lt;script&gt;&quot;&amp;');
-  for (const html of built.pages.values()) assert.equal((html.match(/<script\b/g) || []).length, 4, 'only the site scripts and JSON-LD');
+  for (const [path, html] of built.pages) {
+    const title = html.match(/<title>([^<]*)<\/title>/)[1];
+    assert.ok(title.length <= 60, `${path} title length ${title.length}: ${title}`);
+    assert.equal(title.includes('…'), false, `${path} title has an ellipsis: ${title}`);
+    assert.equal((html.match(/<script\b/g) || []).length, 4, 'only the site scripts and JSON-LD');
+  }
+  const titleOf = path => new JSDOM(built.pages.get(path)).window.document.querySelector('title').textContent;
+  assert.equal(titleOf('/codes/api/570/'), 'API 570: Piping Inspection Code | UpSkill Sprint');
+  assert.equal(titleOf('/codes/astm/e18/'), 'ASTM E18 | UpSkill Sprint');
 });
 
 test('the build generates the pages after staging and before the sitemap, and the snapshot lists them', () => {
