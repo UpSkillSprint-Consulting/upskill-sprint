@@ -177,6 +177,7 @@
   #lesson-content .ce-help {color:var(--lesson-muted);font-size:.8rem;display:block;margin-top:3px}
   #lesson-content .ce-status {padding:10px 12px;border:1px solid var(--lesson-line);border-radius:10px;margin:13px 0;background:var(--lesson-surface-soft);color:var(--lesson-ink);min-height:47px}
   #lesson-content .ce-status[aria-invalid="true"] {border-color:var(--lesson-danger);color:var(--lesson-danger);font-weight:700}
+  #lesson-content .ce-fields input[aria-invalid="true"] {border-color:var(--lesson-danger)}
   #lesson-content .ce-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;align-items:start}
   #lesson-content .ce-chartbox {margin:0;border:1px solid var(--lesson-line);border-radius:11px;padding:11px;background:var(--lesson-surface);color:var(--lesson-ink)}
   #lesson-content .ce-chart-h {font-weight:800;margin:0 0 6px}
@@ -1028,10 +1029,41 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
     });
   }
 
+  /* Number('') is 0, so a cleared field must be rejected before conversion. */
+  const paramIds = ['target', 'sigma', 'kfactor', 'hfactor', 'lambda'];
+
+  function clearParamValidity() {
+    paramIds.forEach(id => $(id).removeAttribute('aria-invalid'));
+  }
+
+  function parseNumberField(id, label) {
+    const el = $(id);
+    const raw = String(el.value ?? '').trim();
+    if (raw === '') {
+      el.setAttribute('aria-invalid', 'true');
+      throw new Error(id === 'target'
+        ? 'Enter a target (the reference mean). A blank target cannot be treated as 0.'
+        : 'Enter a value for ' + label + '. A blank value cannot be used.');
+    }
+    const n = Number.isFinite(el.valueAsNumber) ? el.valueAsNumber : Number(raw);
+    if (!Number.isFinite(n)) {
+      el.setAttribute('aria-invalid', 'true');
+      throw new Error('Enter a valid number for ' + label + '.');
+    }
+    return n;
+  }
+
   function checkParams() {
-    const val = id => Number($(id).value);
-    const target = val('target'), sigma = val('sigma'), k = val('kfactor'), h = val('hfactor'), lambda = val('lambda');
-    if (![target, sigma, k, h, lambda].every(Number.isFinite)) throw new Error('Every setting needs a valid number.');
+    clearParamValidity();
+    const target = parseNumberField('target', 'the target (reference mean)');
+    const sigma = parseNumberField('sigma', 'the historical standard deviation');
+    const k = parseNumberField('kfactor', 'CUSUM k');
+    const h = parseNumberField('hfactor', 'CUSUM h');
+    const lambda = parseNumberField('lambda', 'the EWMA weight');
+    if (!(sigma > 0)) $('sigma').setAttribute('aria-invalid', 'true');
+    if (!(k > 0)) $('kfactor').setAttribute('aria-invalid', 'true');
+    if (!(h > 0)) $('hfactor').setAttribute('aria-invalid', 'true');
+    if (!(lambda > 0 && lambda < 1)) $('lambda').setAttribute('aria-invalid', 'true');
     if (!(sigma > 0) || !(k > 0) || !(h > 0) || !(lambda > 0 && lambda < 1)) throw new Error('The standard deviation, k and h must be above zero, and the EWMA weight must be between 0 and 1.');
     return {target, sigma, k, h, lambda};
   }
