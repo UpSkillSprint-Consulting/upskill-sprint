@@ -158,4 +158,15 @@ test('scroll regions really scroll and hero poster labels stay readable (rendere
  assert.match(css,/#lesson-content \.ms-visual-hero svg text\{font-size:12\.5px\}/);
 });
 test('download buttons wrap inside their cards',()=>{assert.match(html,/\.ms-resource a\{[^}]*max-width:100%;box-sizing:border-box;overflow-wrap:anywhere\}/);});
+test('covariance worked-example headers have visible text, not formula-only cells',()=>{
+ const d=doc();
+ const table=[...d.querySelectorAll('table')].find(t=>[...t.querySelectorAll('th')].some(th=>th.textContent.includes('YS − 500')));
+ assert.ok(table,'covariance table with YS − 500 header');
+ const headers=[...table.querySelectorAll('thead th')].map(th=>th.textContent.trim());
+ assert.deepEqual(headers,['YS','UTS','YS − 500','UTS − 600','(YS − 500)²','(UTS − 600)²','Cross-product']);
+ for(const th of table.querySelectorAll('thead th')){
+  assert.ok(th.textContent.trim(),'header has visible text: '+th.outerHTML);
+  assert.equal(th.querySelector('mjx-container,svg'),null);
+ }
+});
 test('sitemap snapshot lists the lesson',()=>{assert.ok(fs.readFileSync('sitemap.xml','utf8').includes('<loc>https://upskillsprint.com/lessons/statistics/'+slug+'</loc>'));});
