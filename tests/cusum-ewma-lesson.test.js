@@ -320,6 +320,83 @@ test('interactive lab, reveal answer, reset and quiz progress event', () => {
   win.close();
 });
 
+test('an empty or non-numeric target is rejected and does not become 0', () => {
+  const errors = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('jsdomError', e => errors.push(e.message));
+  const win = new JSDOM(html, { url: 'https://upskillsprint.com/lessons/quality-engineering/' + slug, runScripts: 'dangerously', virtualConsole }).window;
+  const d = win.document;
+  const defaultCusum = d.getElementById('lab-cusum-signal').textContent;
+  const defaultEwma = d.getElementById('lab-ewma-signal').textContent;
+  assert.match(d.getElementById('lab-status').textContent, /Calculated 24 readings/);
+  assert.equal(d.getElementById('lab-status').getAttribute('aria-invalid'), 'false');
+  assert.match(defaultCusum, /^#\d+$/);
+
+  // Clearing Target and clicking Update must not treat Number('') as 0.
+  d.getElementById('target').value = '';
+  d.getElementById('calc-update').click();
+  assert.equal(d.getElementById('target').value, '');
+  assert.equal(d.getElementById('target').getAttribute('aria-invalid'), 'true');
+  assert.equal(d.getElementById('lab-status').getAttribute('aria-invalid'), 'true');
+  assert.match(d.getElementById('lab-status').textContent, /target \(the reference mean\)/i);
+  assert.doesNotMatch(d.getElementById('lab-status').textContent, /Calculated \d+ readings/);
+  assert.doesNotMatch(d.getElementById('lab-status').textContent, /First CUSUM signal: reading 1/);
+  assert.equal(d.querySelectorAll('#live-cusum *').length, 0);
+  assert.equal(d.querySelectorAll('#live-ewma *').length, 0);
+  assert.equal(d.getElementById('calc-rows').childElementCount, 0);
+  assert.equal(d.getElementById('lab-cusum-signal').textContent, '—');
+  assert.equal(d.getElementById('lab-ewma-signal').textContent, '—');
+  assert.equal(d.getElementById('lab-n').textContent, '—');
+
+  // Leaving the cleared field (change event) takes the same path.
+  d.getElementById('calc-reset').click();
+  assert.equal(d.getElementById('target').getAttribute('aria-invalid'), null);
+  d.getElementById('target').value = '';
+  d.getElementById('target').dispatchEvent(new win.Event('change'));
+  assert.equal(d.getElementById('lab-status').getAttribute('aria-invalid'), 'true');
+  assert.match(d.getElementById('lab-status').textContent, /blank target cannot be treated as 0/);
+  assert.equal(d.querySelectorAll('#live-cusum *').length, 0);
+
+  // Whitespace is also empty.
+  d.getElementById('target').value = '   ';
+  d.getElementById('calc-update').click();
+  assert.equal(d.getElementById('lab-status').getAttribute('aria-invalid'), 'true');
+  assert.equal(d.querySelectorAll('#live-ewma *').length, 0);
+
+  // The same parser is shared by sigma, k and h (lambda is a range and cannot be cleared).
+  d.getElementById('target').value = '6.40';
+  for (const [id, label] of [['sigma', 'historical standard deviation'], ['kfactor', 'CUSUM k'], ['hfactor', 'CUSUM h']]) {
+    d.getElementById('sigma').value = '0.04';
+    d.getElementById('kfactor').value = '0.5';
+    d.getElementById('hfactor').value = '4';
+    d.getElementById(id).value = '';
+    d.getElementById('calc-update').click();
+    assert.equal(d.getElementById(id).getAttribute('aria-invalid'), 'true', id + ' marked invalid');
+    assert.equal(d.getElementById('lab-status').getAttribute('aria-invalid'), 'true', id + ' status invalid');
+    assert.match(d.getElementById('lab-status').textContent, new RegExp(label), id + ' message');
+    assert.equal(d.querySelectorAll('#live-cusum *').length, 0, id + ' does not redraw');
+  }
+
+  // An explicit target of 0 is a valid process mean and must still calculate.
+  d.getElementById('sigma').value = '0.04';
+  d.getElementById('kfactor').value = '0.5';
+  d.getElementById('hfactor').value = '4';
+  d.getElementById('target').value = '0';
+  d.getElementById('calc-update').click();
+  assert.equal(d.getElementById('lab-status').getAttribute('aria-invalid'), 'false');
+  assert.match(d.getElementById('lab-status').textContent, /Calculated 24 readings/);
+  assert.equal(d.getElementById('lab-cusum-signal').textContent, '#1');
+  assert.ok(d.querySelector('#live-cusum path'));
+
+  d.getElementById('calc-reset').click();
+  assert.equal(d.getElementById('target').value, '6.40');
+  assert.equal(d.getElementById('lab-cusum-signal').textContent, defaultCusum);
+  assert.equal(d.getElementById('lab-ewma-signal').textContent, defaultEwma);
+  assert.equal(d.getElementById('lab-status').getAttribute('aria-invalid'), 'false');
+  assert.deepEqual(errors, []);
+  win.close();
+});
+
 test('Statistics Implementation is a closed dropdown that links and hashes open (§11.1)', () => {
   const p = doc.getElementById('cusum-ewma-implementation');
   assert.equal(p.tagName, 'DETAILS');
