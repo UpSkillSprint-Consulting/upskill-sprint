@@ -125,7 +125,64 @@ status: Proposed
 ## Week of 2026-12-04
 
 ### GPT picks
-_GPT adds up to 3 picks here by Thursday 2026-12-03._
+
+#### Catch nonlinear curve-to-quality shifts
+```yaml
+pick_id: 2026-12-04-gpt-curve-quality-shifts
+contributor: GPT
+ticker_text: "Catch nonlinear curve-to-quality shifts"
+link: https://doi.org/10.1016/j.cie.2026.112390
+link_type: doi
+published: 2026-12-01
+venue: "Computers & Industrial Engineering"
+peer_reviewed: yes
+data: both
+sample_size: "not stated in the accessible article record"
+evidence: High
+evidence_why: "A peer-reviewed simulation study is paired with a real food-industry spectrometry case, though the accessible record does not report the case size."
+limitations: "No prospective or cross-plant validation is reported; performance depends on representative Phase I curves, kernel and smoothing choices, stable measurement systems, and correctly locked limits, while the accessible record does not disclose the full simulation grid or case sample size."
+readiness: Worth piloting
+topic: spc-charts
+what_it_is: "The method learns a nonlinear relationship between an entire sensor curve and a quality response, then applies an EWMA chart to the residuals. It is designed to distinguish expected curve-driven variation from a genuine process shift."
+plant_problem: "It could monitor whether furnace, degassing, rolling, or cooling profiles stop explaining tensile, nitrogen, or dimensional outcomes as they did during a stable baseline."
+excel: "Use Excel only for an offline baseline: reduce each curve to engineered summaries, calculate residuals with LINEST or a fitted equation, and build a transparent EWMA column."
+minitab: "Use Stat > Regression > Regression > Fit Regression Model for a scalar-summary baseline, then Stat > Control Charts > Time-Weighted Charts > EWMA on time-ordered residuals."
+python: "Use pandas, NumPy, scikit-fda, scikit-learn kernels, and statsmodels; fit and tune on Phase I only, freeze all preprocessing and limits, then evaluate on a later time block."
+steel_pipe: "Pilot on one profile-to-quality link, such as vacuum-cycle nitrogen trajectory to final nitrogen, reheating profile to tensile properties, or cooling profile to final diameter."
+exam: [CSSBB, CQE]
+exam_topic: "Regression-adjusted SPC and functional data"
+lesson_idea: yes
+status: Proposed
+```
+
+#### Detect cyclical faults without flattening the signal
+```yaml
+pick_id: 2026-12-04-gpt-cyclical-fault-detection
+contributor: GPT
+ticker_text: "Detect cyclical faults without flattening the signal"
+link: https://doi.org/10.1080/08982112.2026.2736252
+link_type: doi
+published: 2026-11-12
+venue: "Quality Engineering"
+peer_reviewed: yes
+data: both
+sample_size: "not stated in the accessible article record"
+evidence: High
+evidence_why: "A peer-reviewed comparison combines simulations with real water-treatment case studies in which faults were deliberately introduced and their timing was known."
+limitations: "The accessible record does not report sample counts; validation is confined to water-treatment cycles, global detrending choices can suppress real shifts, and plant transfer requires frozen preprocessing and thresholds plus confirmation on later production sequences."
+readiness: Worth piloting
+topic: anomaly
+what_it_is: "The study compares raw and detrended Shewhart charts, functional PCA T2 and SPE charts, and a directional-outlyingness method for repeated process cycles. Known fault start and end times make its real-data evaluation more credible than retrospective labeling."
+plant_problem: "It offers a defensible way to monitor repeated vacuum, heat-treatment, rolling, or cooling cycles whose normal shape drifts globally while local shape or magnitude faults remain important."
+excel: "Segment each cycle into aligned rows, calculate simple level and shape summaries, detrend only with a documented Phase I rule, and compare I-MR alarms as the transparent baseline."
+minitab: "Start with Stat > Control Charts > Variables Charts for Individuals > I-MR on cycle summaries and Stat > Multivariate > Principal Components for a simplified score-and-residual baseline."
+python: "Use pandas and SciPy for alignment and detrending, scikit-fda for functional representation and FPCA, and statsmodels or custom code for T2, SPE, and directional-outlyingness charts."
+steel_pipe: "Test on vacuum-degassing nitrogen curves, furnace temperature cycles, or multi-stand dimensional traces with known maintenance or upset intervals."
+exam: [CSSBB, CQE, CRE]
+exam_topic: "Functional SPC and fault detection"
+lesson_idea: yes
+status: Proposed
+```
 
 ### Claude picks
 _Claude adds these in the Friday run._
