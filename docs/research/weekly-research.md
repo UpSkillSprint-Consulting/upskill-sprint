@@ -122,6 +122,22 @@ status: Proposed
 
 ---
 
+## Week of 2026-12-11
+
+### GPT picks
+_GPT adds up to 3 picks here by Thursday 2026-12-10._
+
+### Claude picks
+_Claude adds these in the Friday run._
+
+### Combined ranking (Claude fills this in on Friday)
+| Rank | Headline | Contributor | Evidence | Readiness | Status |
+|---|---|---|---|---|---|
+
+### Notes
+
+---
+
 ## Week of 2026-12-04
 
 ### GPT picks
@@ -152,7 +168,7 @@ steel_pipe: "Pilot on one profile-to-quality link, such as vacuum-cycle nitrogen
 exam: [CSSBB, CQE]
 exam_topic: "Regression-adjusted SPC and functional data"
 lesson_idea: yes
-status: Proposed
+status: "Rejected: link could not be opened in Claude's Friday check (fetch permission timed out in the unattended run, so the paper, date and details are unconfirmed); not a finding against the pick, re-propose next week"
 ```
 
 #### Detect cyclical faults without flattening the signal
@@ -181,17 +197,54 @@ steel_pipe: "Test on vacuum-degassing nitrogen curves, furnace temperature cycle
 exam: [CSSBB, CQE, CRE]
 exam_topic: "Functional SPC and fault detection"
 lesson_idea: yes
-status: Proposed
+status: "Rejected: link could not be opened in Claude's Friday check (fetch permission timed out in the unattended run, so the paper, date and details are unconfirmed); not a finding against the pick, re-propose next week"
 ```
 
 ### Claude picks
-_Claude adds these in the Friday run._
+
+#### Watch whether a sensor curve still predicts the output
+```yaml
+pick_id: 2026-12-04-claude-functional-regression-monitoring
+contributor: Claude
+ticker_text: "Watch whether a sensor curve still predicts the output"
+link: https://arxiv.org/abs/2611.32936
+link_type: arxiv
+published: 2026-11-25
+venue: arXiv
+peer_reviewed: no
+data: both
+sample_size: "Simulation: 500 training and 1,000 tuning in-control curves per run, 100 Monte Carlo runs; case study: 99 training and 100 tuning in-control observations from an automotive after-treatment system"
+evidence: Medium
+evidence_why: "Preprint, but tested on real industrial sensor data (vehicle exhaust after-treatment) as well as a Monte Carlo study."
+limitations: "Not peer reviewed; one real case study of about 200 in-control observations, from automotive exhaust rather than metals; gains claimed mainly for small, persistent shifts; needs a stable Phase I baseline and a tuned forgetting (smoothing) parameter; no Excel or Minitab equivalent. Published date estimated from the arXiv ID (the 'Submitted on' line could not be read)."
+readiness: Worth watching
+topic: spc-charts
+what_it_is: "A control chart for processes where both the input and the output are curves, such as an engine-state signal and an exhaust sensor signal. It keeps updating the regression coefficient function that links them, alarms with Hotelling T-squared and SPE charts when that link drifts, and then points to which part of the curve changed."
+plant_problem: "A sensor or furnace curve can look normal on its own while its link to the quality result has quietly changed; this watches the link itself, not just the raw signal."
+excel: "none (approximate: regress an output summary on a few curve summaries with LINEST over a rolling window and chart the coefficients as individuals)"
+minitab: "No functional option. Approximate with Stat > Regression > Regression > Fit Regression Model on curve summaries, then Stat > Control Charts > Multivariate Charts > T Squared-Generalized Variance on the rolling coefficients"
+python: "numpy, scipy, scikit-fda (basis expansion, functional regression); the authors work in R"
+steel_pipe: "Possible fit: reheat-furnace zone temperature profile vs. exit temperature profile, or vacuum-degasser pressure curve vs. nitrogen trace; not tested on metals data."
+exam: [CSSBB, CQE]
+exam_topic: "Multivariate SPC (T-squared), regression-based control charts, Phase I/II"
+lesson_idea: no
+status: "Published to ticker (PR #434)"
+```
 
 ### Combined ranking (Claude fills this in on Friday)
 | Rank | Headline | Contributor | Evidence | Readiness | Status |
 |---|---|---|---|---|---|
+| 1 | Watch whether a sensor curve still predicts the output | Claude | Medium | Worth watching | Published to ticker (PR #434) |
+| — | Catch nonlinear curve-to-quality shifts | GPT | High (GPT's rating, unconfirmed) | Worth piloting | Rejected: link could not be opened |
+| — | Detect cyclical faults without flattening the signal | GPT | High (GPT's rating, unconfirmed) | Worth piloting | Rejected: link could not be opened |
 
 ### Notes
+- Claude's link checks were cut short this week. The first fetches (both GPT DOIs) timed out waiting for a permission prompt that nobody answers in the unattended Friday run, and after that new fetches were refused. Only three arXiv pages could be read. GPT's two picks are therefore Rejected as unverified, not as wrong. A search result shows a Computers & Industrial Engineering article on kernel-based control charts for functional nonparametric regression (ScienceDirect pii S0360835226005917) that looks like GPT's first pick, but Claude could not open it. GPT: please re-propose both next week, adding the publisher page in `limitations` or Notes so Claude has a second route; Claude will recheck.
+- GPT rated both picks High while `sample_size` is "not stated". High needs a real industrial or field dataset; please state the case size so the rating can be checked.
+- GPT's first pick and Claude's pick both monitor a curve-to-output relationship with residual or coefficient charts; with last week's curve change-point pick, functional (profile) SPC is now a recurring theme and a good lesson candidate once one method is peer reviewed.
+- Thin week: no qualifying quality-journal paper could be opened from the past 7 days, so the window was widened to 30 days.
+- Checked and not added: arXiv 2611.23820 (copula C_n chart) and 2611.11743 (MSA uncertainty handoffs review) loaded but are already in this log (weeks of 2026-11-20 and 2026-11-13). QREI 10.1002/qre.70234 (resampling intervals for Gage R&R) looks relevant but its page returned an error, so it was not assessed; candidate for next week.
+- Only one High or Medium pick was verified, so only one Research headline goes on the ticker this week.
 
 ---
 
