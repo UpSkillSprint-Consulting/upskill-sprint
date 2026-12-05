@@ -82,7 +82,11 @@ export function compareEvents(baseline,candidate,{baselineRoot,candidateRoot}={}
   pair(['passed','failed'],['skipped'],skipped);
   pair(['skipped'],['passed'],[]);
   for(const x of b)missing.push({test,baseline:x});
-  for(const x of c)if(x.status==='failed')added.push({test,candidate:x});
+  for(const x of c){
+   if(x.status==='failed')added.push({test,candidate:x});
+   // A test introduced already skipped or todo is not executed evidence.
+   else if(x.status==='skipped')skipped.push({test,baseline:null,candidate:x});
+  }
  }
  return {baselineFailures:count(base,'failed'),candidateFailures:count(next,'failed'),baselineTests:[...base.values()].flat().length,candidateTests:[...next.values()].flat().length,added,resolved,changed,missing,skipped,existing,accepted:!added.length&&!changed.length&&!missing.length&&!skipped.length};
 }

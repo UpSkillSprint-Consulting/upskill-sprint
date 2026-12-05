@@ -36,3 +36,9 @@ test('absent or filesystem-root checkout configuration fails closed',async()=>{
  const {compareEvents}=await modulePromise;const a=stream(event('A','passed'));
  assert.throws(()=>compareEvents(a,a),/checkout root/i);assert.throws(()=>compareEvents(a,a,{baselineRoot:'/',candidateRoot:'/candidate'}),/checkout root/i);
 });
+
+test('B11.6 tests introduced as skipped or todo block acceptance instead of passing silently',async()=>{
+ const r=await compare([event('A','passed')],[event('A','passed'),event('B','skipped'),event('C','passed','',undefined,{todo:'later'})]);
+ assert.equal(r.skipped.length,2);assert.equal(r.skipped[0].baseline,null);assert.equal(r.accepted,false);
+ const ok=await compare([event('A','passed')],[event('A','passed'),event('B','passed')]);assert.equal(ok.skipped.length,0);assert.equal(ok.accepted,true);
+});
