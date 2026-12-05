@@ -76,7 +76,7 @@
     },
     {
       id: 'pyplot', label: 'PyPlot', href: '/pyplot/', head: 'UpSkillSprint PyPlot',
-      sub: 'Interactive statistical visualization · Registered users',
+      sub: 'Interactive statistical visualization · Administrator preview',
       items: [['Explore PyPlot', '/pyplot/']],
       foot: [['Discover PyPlot →', '/pyplot/', 'primary']]
     },
