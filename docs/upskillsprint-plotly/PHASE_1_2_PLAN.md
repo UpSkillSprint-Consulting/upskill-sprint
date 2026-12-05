@@ -40,3 +40,7 @@ Final independent audit and supporting artifacts archived in commit 574d57d unde
 ## 1.2.1a — Wizard architecture and state controller
 
 Implemented a DOM-independent seven-step controller, source-specific location contract, bounded immutable preview, downstream invalidation, cancellable generation tokens, validation gates and authorization lock/disposal. Import activation remains explicitly disabled. Added six native regression tests and IMPORT_WIZARD_DESIGN.md. CI pending. Next: accessible UI shell and browser tests.
+
+## 1.2.1b–f / 1.2.2 — First integrated design shell
+
+State controller core CI passed on 0c6e0b9 (run 47482582274). Implemented scoped responsive wizard styles, seven-step progress, accessible native source controls, synthetic location/preview/configuration/validation flow and explicit disabled import action. Integrated with the administrator access view; hides and clears staged UI on loss or suspension. No file inputs, parsers, full dataset or registration API dependencies in this shell. Two DOM tests added; CI and visual acceptance pending. Source-specific real controls, warning acknowledgement and parser contracts are deferred. No import activation.
