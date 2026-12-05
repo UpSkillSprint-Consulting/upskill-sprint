@@ -108,3 +108,25 @@ test('explicit blank policy preserves paired rows and accounts for exclusions',a
  const req={datasetId:d.id,version:1,columnIds:d.columns.map(c=>c.id),missingPolicy:'listwise',invalidPolicy:'exclude',blankPolicy:'exclude'};
  const r=selectAnalysisData(reg,req);assert.deepEqual(r.rows.map(x=>x.values),[[0,1]]);assert.equal(r.counts.excluded,3);assert.deepEqual(r.exclusions.blankRowIds,[d.rows[1].id]);
 });
+
+test('workspace aggregate cell budget is atomic and released by deletion',async()=>{
+ const {DatasetRegistry}=await core;const reg=new DatasetRegistry({...options(),workspaceLimits:{cells:12}});
+ const d=reg.register(input());assert.throws(()=>reg.register(input()),code('WORKSPACE_LIMIT'));
+ assert.equal(reg.activeId,d.id);assert.deepEqual(reg.usage,{datasets:1,cells:8,stringUnits:0});
+ reg.delete(d.id,{expectedVersion:1});assert.equal(reg.usage.cells,0);reg.register(input());reg.clear();
+ assert.deepEqual(reg.usage,{datasets:0,cells:0,stringUnits:0});
+});
+test('per-dataset and aggregate text budgets preserve original values',async()=>{
+ const {DatasetRegistry}=await core;const raw={name:'Text',source:{kind:'manual'},columns:[{name:'Text'}],rows:[['abc']]};
+ const small=new DatasetRegistry({...options(),limits:{stringUnits:2}});
+ assert.throws(()=>small.register(raw),code('DATASET_LIMIT'));assert.equal(small.list().length,0);
+ const reg=new DatasetRegistry({...options(),workspaceLimits:{stringUnits:5}});
+ const d=reg.register(raw);assert.equal(d.rows[0].values[0],'abc');
+ assert.throws(()=>reg.duplicate(d.id,'Copy'),code('WORKSPACE_LIMIT'));assert.equal(reg.usage.stringUnits,3);
+});
+test('dataset count and metadata history limits prevent unbounded retention',async()=>{
+ const {DatasetRegistry}=await core;const reg=new DatasetRegistry({...options(),workspaceLimits:{datasets:1,versions:2}});
+ const d=reg.register(input());assert.throws(()=>reg.register(input()),code('WORKSPACE_LIMIT'));
+ reg.revise(d.id,1,{name:'V2'});assert.throws(()=>reg.revise(d.id,2,{name:'V3'}),code('WORKSPACE_LIMIT'));
+ assert.equal(reg.history(d.id).length,2);assert.equal(reg.usage.cells,8);
+});
