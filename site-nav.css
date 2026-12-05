@@ -812,7 +812,8 @@ header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] { margin: 0 3px; }
 header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link {
  position: relative; display: inline-flex; padding: 8px 13px; margin: 0;
  border: 1px solid #8294ff; border-radius: 999px;
- background: linear-gradient(125deg,#263b91,#592a91); color: #fff;
+ background: #263b91;
+ background: linear-gradient(125deg,#263b91,#592a91);
  box-shadow: 0 0 10px #6864ef66; font-weight: 700; text-decoration: none;
 }
 header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link::before,
@@ -823,8 +824,13 @@ header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link::aft
 }
 header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link::before { top: -4px; right: -3px; }
 header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link::after { bottom: -3px; left: -2px; width: 7px; height: 7px; }
+/* Keep white text on the dark gradient even under page-specific header rules. */
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] a.nav-tab-link[data-nav-tab="pyplot"] {
+ color: #fff !important;
+ -webkit-text-fill-color: currentColor;
+}
 header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link:hover,
-header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link:focus-visible { color: #fff; border-color: #e0c4ff; box-shadow: 0 0 14px #8864efaa; }
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link:focus-visible { border-color: #e0c4ff; box-shadow: 0 0 14px #8864efaa; }
 header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 nav.mobile-nav[data-nav-root="mobile"] .nav-acc[data-nav-acc="pyplot"] { border-color: #8294ff; }
 nav.mobile-nav[data-nav-root="mobile"] .nav-badge[data-badge="pyplot"] { background: linear-gradient(125deg,#263b91,#592a91); color: #fff; }

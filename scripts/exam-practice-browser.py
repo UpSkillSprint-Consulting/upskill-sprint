@@ -200,6 +200,17 @@ def main():
                     exam = links[labels.index('Certification Exam Practice')]
                     if control.startswith('a'):
                         assert exam['href'] == '/exam-practice', exam
+                        spotlight = nav.locator('a.nav-tab-link[data-nav-tab="pyplot"]')
+                        expect(spotlight).to_have_css('color', 'rgb(255, 255, 255)')
+                        colors = spotlight.evaluate("""el => {
+                          const s = getComputedStyle(el);
+                          return {color: s.color, fill: s.webkitTextFillColor,
+                            background: s.backgroundImage};
+                        }""")
+                        assert colors['fill'] == colors['color'], colors
+                        stops = re.findall(r'rgba?\([^)]*\)', colors['background'])
+                        assert len(stops) == 2, colors
+                        assert all(contrast_ratio(colors['color'], stop) >= 4.5 for stop in stops), colors
                     assert [link['text'] for link in links if link['current'] == 'page'] == [current], links
 
             def no_header_overlap():
