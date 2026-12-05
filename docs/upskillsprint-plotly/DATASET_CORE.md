@@ -1,10 +1,10 @@
 # PyPlot Phase 1.1 — Dataset core
 
-Status: implementation candidate, review and CI pending. Read ROADMAP.md first.
+Status: integrated administrator-only candidate; 34 native tests passed at reviewed commit, live browser acceptance pending. Read ROADMAP.md first.
 
 ## Architecture audit
 
-The repository uses a static HTML/vanilla JavaScript site, Netlify staging and functions, and Node's built-in test runner (package.json). The staging script copies public directories recursively; browser ES modules under pyplot/ therefore fit this structure without introducing React, a new build system or a Python runtime. Tests belong under tests/ to participate in npm test. PR #436 handles navigation and the administrator-only development landing page separately; this module does not alter that page or depend on it. The roadmap is available on main.
+The repository uses a static HTML/vanilla JavaScript site, Netlify staging and functions, and Node's built-in test runner (package.json). The staging script copies public directories recursively; browser ES modules under pyplot/ therefore fit this structure without introducing React, a new build system or a Python runtime. Tests belong under tests/ to participate in npm test. PR #436 introduced navigation and the administrator-only landing page; PR #437 integrates the workspace session controller and worker connectivity check. The roadmap is available on main.
 
 ## Data flow
 
@@ -41,7 +41,7 @@ const result = selectAnalysisData(registry,{
 
 ## Review gates and known limits
 
-Run node --test tests/pyplot-dataset-core.test.js, npm test and npm run build:site. Review the 17 personas specified in ROADMAP.md before phase completion. No claim of executed tests, full persona audits or measured performance until evidence is available. This candidate uses immutable row arrays for simplicity; benchmark before selecting a columnar or chunked representation. No file parsers, inference, transforms, persistence, workspace UI, browser tests or production plots are included. File size/decompression limits, stale async work on account switch and security testing must be addressed before enabling uploads. The registry does not implement cross-session authorization; only future workspace integration can enforce lifecycle isolation. Do not mark Phase 1 complete.
+Run node --test tests/pyplot-dataset-core.test.js, npm test and npm run build:site. Review the 17 personas specified in ROADMAP.md before phase completion. No claim of executed tests, full persona audits or measured performance until evidence is available. This candidate uses immutable row arrays for simplicity; benchmark before selecting a columnar or chunked representation. No file parsers, inference, transforms, persistence, full workspace UI, live browser tests or production plots are included. File size/decompression limits, stale async work on account switch and security testing must be addressed before enabling uploads. The registry does not implement authorization. The integrated workspace session controller provides client-side lifecycle isolation; live acceptance and future server-side authorization are separate gates. Do not mark Phase 1 complete.
 
 ## Worker boundary (Phase 1.1)
 
@@ -50,3 +50,9 @@ The dedicated module worker owns a single volatile registry. The main thread use
 Initialize a new client only after server-confirmed administrator authorization. Terminate it on logout, identity changes, authorization failure, or component disposal. Hard cancellation and timeout terminate the whole worker and discard unsaved datasets; this is deliberately destructive and must be clearly disclosed in the future UI. Do not use this as a normal per-task cancellation feature. Worker isolation is not server authorization. No cloud persistence is introduced.
 
 Native validation commands: npm run test:pyplot and npm run benchmark:pyplot. The dedicated PyPlot core validation workflow runs these on Node 22. Full repository regression and browser verification remain separate gates. Workspace limits account for cell strings in UTF-16 units and cell counts, not actual heap usage; metadata and transient structured-clone allocations are not covered.
+
+## Integrated session lifecycle
+
+The landing page now uses WorkspaceSession and bindWorkspace. Server-managed role verification gates worker initialization and each operation, plus focus, visibility and periodic 60-second rechecks. Superseded authorization waits settle and clear their timers; stale outcomes cannot restore access. Pagehide and account changes dispose or replace the worker. The existing role RPC remains the authority; static code is public and no new protected backend endpoints exist.
+
+See PHASE_1_1_VALIDATION.md for exact reviewed commit, 34-test native CI evidence, benchmark data and remaining browser gates. The integration candidate is not full Phase 1 completion.
