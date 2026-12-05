@@ -1,19 +1,24 @@
 import {createWorkerService,handleMessage} from './worker-service.mjs';
 import {DataError} from './dataset.mjs';
+import {createIngestionLifecycle} from './ingestion-lifecycle.mjs';
 import {isWorkspaceOperation} from './workspace-operations.mjs';
 // Cancel is a control message for the current request, not a registry command.
 // Registration commits synchronously; cancellation after commit cannot undo it.
-export function attachWorker({listen,send}){
+export function attachWorker({listen,send,ingestionWorkerFactory}={}){
  const dispatch=createWorkerService();
- let active=null;
+ let active=null,disposed=false,epoch=0;
+ // This private handle is returned only to the trusted worker bootstrap, never
+ // exposed through the public message dispatcher. No production parser yet.
+ const ingestion=typeof ingestionWorkerFactory==='function'?createIngestionLifecycle({authorize:()=>!disposed,workerFactory:ingestionWorkerFactory}):null;
  const error=(id,code,message)=>({protocol:1,id,ok:false,error:{code,message}});
  listen(message=>{
+  if(disposed)return;
   if(message?.protocol===1&&message.kind==='cancel'){
    if(active?.id===message.id)active.controller?.abort();
    return;
   }
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&!isWorkspaceOperation(message.operation)){send(error(message.id,'UNKNOWN_OPERATION','Unsupported workspace operation'),[]);return;}
-  if(active){send(error(message?.id,'WORKER_BUSY','Wait for the current operation'),[]);return;}
+  if(active||ingestion?.busy){send(error(message?.id,'WORKER_BUSY','Wait for the current operation'),[]);return;}
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&message.operation==='register'){
    const controller=new AbortController();
    const task={id:message.id,controller};active=task;
@@ -27,5 +32,19 @@ export function attachWorker({listen,send}){
   const transfer=reply.ok&&message.operation==='projectNumeric'
    ?[reply.value.sourceIndices.buffer,...reply.value.columns.map(c=>c.values.buffer)]:[];
   send(reply,transfer);
+ });
+ return Object.freeze({
+  async prepareInternal(options){
+   if(disposed||!ingestion)throw new DataError('ACCESS_DENIED','Internal ingestion unavailable');
+   if(active||ingestion.busy)throw new DataError('WORKER_BUSY','Workspace operation already active');
+   const generation=epoch;
+   // Identity is owned by this workspace instance; do not trust supplied epoch.
+   const identity={requestId:crypto.randomUUID(),taskId:crypto.randomUUID(),epoch:generation};
+   const result=await ingestion.prepare({...options,identity});
+   if(disposed||epoch!==generation)throw new DataError('ABORTED','Workspace generation changed');
+   return result;
+  },
+  cancelInternal(){ingestion?.cancel();},
+  dispose(){if(disposed)return;disposed=true;++epoch;ingestion?.dispose();active?.controller.abort();}
  });
 }
