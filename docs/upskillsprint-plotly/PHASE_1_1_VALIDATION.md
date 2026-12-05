@@ -118,3 +118,7 @@ Each row represents a separate AI code/contract review for this milestone. PASS 
 - [ ] Confirm owner approval before merging. Keep administrator-only policy.
 
 Status: automated foundation validation passed; browser acceptance blocked by unavailable browser context. PR #437 remains draft and unmerged. Phase 1.2 is next after foundation acceptance; Phase 1 overall remains in progress.
+
+## Owner-assisted browser acceptance — 2026-12-04 CST
+
+Owner reported signing in as administrator and supplied screenshots of the deployed PyPlot landing page. Initial screenshot showed the older landing page without connectivity control; after opening the PR #437 preview and refreshing, the updated page displayed the temporary-data notice and Check workspace connection button. Final screenshot after clicking shows the exact response: "Workspace connected. 0 datasets registered." This is user-supplied real-browser evidence of successful administrator happy-path initialization and worker registry round trip. The screenshot does not include the address bar or console; exact deployed commit, browser console health, unauthorized role matrix, revocation, accessibility and browser stress performance are not independently verified. No credentials collected. Primary browser connectivity blocker resolved; remaining acceptance checks must retain their outstanding status. Keep administrator-only access and do not merge without owner approval.
