@@ -1,4 +1,5 @@
 import {DataError,DEFAULT_LIMITS,TYPES} from './dataset.mjs';
+import {normalizeConfiguration} from './dataset-configuration.mjs';
 import {normalizeSelection} from './source-location.mjs';
 import {normalizeDiagnostics,demoDiagnostics,validationReady} from './validation-diagnostics.mjs';
 
@@ -18,12 +19,14 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  let state=initial(),generation=0,pending=null,closed=false,locked=false;
  const listeners=new Set();
  let drafts=new Map();
+ let dirty=false;
+ const clean=()=>{if(dirty)fail('WIZARD_DIRTY','Apply or discard changes before leaving this step');};
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const capture=()=>freeze({location:state.location,preview:state.preview,config:state.config,validation:state.validation,outcome:state.outcome});
  const save=()=>{if(state.activeLocationId!==null)drafts.set(state.activeLocationId,capture());};
  const load=id=>{const d=drafts.get(id);if(!d)fail('INVALID_WIZARD_INPUT','Unknown selected location');state.activeLocationId=id;Object.assign(state,d);};
  const blank=location=>freeze({location,preview:null,config:null,validation:null,outcome:null});
- const snapshot=()=>freeze({...state,drafts:freeze([...drafts.values()]),generation,locked,pending:pending?freeze({kind:pending.kind,generation:pending.generation,locationId:pending.locationId}):null,closed});
+ const snapshot=()=>freeze({...state,drafts:freeze([...drafts.values()]),generation,dirty,locked,pending:pending?freeze({kind:pending.kind,generation:pending.generation,locationId:pending.locationId}):null,closed});
  const publish=()=>{save();const s=snapshot();for(const fn of listeners)fn(s);return s;};
  const editable=()=>{if(closed||locked)fail('WIZARD_UNAVAILABLE','Wizard is closed or locked');if(pending)fail('WIZARD_BUSY','A wizard task is pending');};
  const at=step=>{editable();if(state.step!==step)fail('WIZARD_STEP','Action is not available at this step');};
@@ -51,6 +54,7 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
   at('location');if(!state.source||!locationKinds[state.source].includes(value?.kind))fail('INVALID_WIZARD_INPUT','Location is not valid for selected source');
   const next=freeze({kind:value.kind,label:text(value.label,'Location label'),sourceId:text(value.sourceId,'Source reference')});
   if(state.selection)fail('WIZARD_STEP','Use the versioned selection contract for this source');
+  dirty=false;
   if(!state.location||!same(next,state.location)){state.location=next;clearAfter('location');}
   return publish();
  }
@@ -67,12 +71,12 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
    const old=retain?prior.get(location.id):null;
    return [location.id,old&&same(old.location,location)?old:blank(location)];
   }));
-  state.selection=next;
+  dirty=false;state.selection=next;
   load(drafts.has(previousActive)?previousActive:next.locations[0].id);
   ++generation;return publish();
  }
  function activateLocation(locationId){
-  editable();
+  editable();clean();
   if(!['preview','configure','validate','import'].includes(state.step)||!state.selection)fail('WIZARD_STEP','Location switching is unavailable at this step');
   if(!drafts.has(locationId))fail('INVALID_WIZARD_INPUT','Unknown selected location');
   if(locationId===state.activeLocationId)return snapshot();
@@ -97,8 +101,13 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  function configure(value){
   at('configure');
   if(!state.preview)fail('WIZARD_STEP','Preview is required');
-  if(typeof value?.hasHeaders!=='boolean'||!Array.isArray(value.columnTypes)||value.columnTypes.length!==state.preview.columnCount||Array.from(value.columnTypes).some(t=>!TYPES.includes(t)))fail('INVALID_WIZARD_INPUT','Invalid header or column type settings');
-  const next=freeze({name:text(value.name,'Dataset name'),hasHeaders:value.hasHeaders,columnTypes:freeze([...value.columnTypes])});
+  let next;
+  if(value?.version!==undefined)next=normalizeConfiguration(value,state.preview);
+  else {
+   if(typeof value?.hasHeaders!=='boolean'||!Array.isArray(value.columnTypes)||value.columnTypes.length!==state.preview.columnCount||Array.from(value.columnTypes).some(t=>!TYPES.includes(t)))fail('INVALID_WIZARD_INPUT','Invalid header or column type settings');
+   next=freeze({name:text(value.name,'Dataset name'),hasHeaders:value.hasHeaders,columnTypes:freeze([...value.columnTypes])});
+  }
+  dirty=false;
   if(JSON.stringify(next)!==JSON.stringify(state.config)){state.config=next;clearAfter('configure');}
   return publish();
  }
@@ -114,21 +123,23 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
   if(!state.validation?.complete||state.validation.errors!==0||state.validation.warnings===0)fail('WIZARD_STEP','No eligible validation warnings to acknowledge');
   state.validation=freeze({...state.validation,warningsAcknowledged:true});return publish();
  }
+ function markDirty(){editable();if(!['location','configure'].includes(state.step))fail('WIZARD_STEP','No editable form at this step');dirty=true;return snapshot();}
+ function discardChanges(){editable();dirty=false;return publish();}
  function next(){
-  editable();const step=state.step;
+  editable();clean();const step=state.step;
   if(step==='source'&&!state.source||step==='location'&&!state.location||step==='preview'&&!state.preview||step==='configure'&&!state.config||step==='validate'&&!validationReady(state.validation))fail('WIZARD_STEP','Complete the current step before continuing');
   if(!allReady(step))fail('WIZARD_STEP','Complete this step for every selected location');
   if(step==='import'||step==='summary')fail('WIZARD_STEP','Registration is disabled in Phase 1.2');
   state.step=IMPORT_STEPS[IMPORT_STEPS.indexOf(step)+1];return publish();
  }
- function back(){editable();const i=IMPORT_STEPS.indexOf(state.step);if(i===0||state.step==='summary')fail('WIZARD_STEP','Cannot go back');state.step=IMPORT_STEPS[i-1];return publish();}
+ function back(){editable();clean();const i=IMPORT_STEPS.indexOf(state.step);if(i===0||state.step==='summary')fail('WIZARD_STEP','Cannot go back');state.step=IMPORT_STEPS[i-1];return publish();}
  function cancelTask(){if(!pending)return false;invalidate();publish();return true;}
- function restart(){editable();state=initial();drafts.clear();++generation;return publish();}
- function lock(){if(closed)return snapshot();invalidate();locked=true;state=initial();drafts.clear();return publish();}
+ function restart(){editable();clean();state=initial();drafts.clear();++generation;return publish();}
+ function lock(){if(closed)return snapshot();invalidate();dirty=false;locked=true;state=initial();drafts.clear();return publish();}
  function unlock(){if(closed)fail('WIZARD_UNAVAILABLE','Wizard is closed');locked=false;return publish();}
- function dispose(){if(closed)return;invalidate();closed=true;locked=true;state=initial();drafts.clear();publish();listeners.clear();}
+ function dispose(){if(closed)return;invalidate();dirty=false;closed=true;locked=true;state=initial();drafts.clear();publish();listeners.clear();}
  // Stable registration identity is reserved only on explicit future activation,
  // not exposed by any current UI action.
  function newRegistrationKey(){editable();const key=keyFactory();if(typeof key!=='string'||!keyPattern.test(key)||/[^A-Za-z0-9_-]/.test(key))fail('INVALID_REGISTRATION_KEY','Invalid generated registration key');return key;}
- return freeze({getState:snapshot,subscribe(fn){if(typeof fn!=='function')fail('INVALID_WIZARD_INPUT','Listener must be a function');listeners.add(fn);return ()=>listeners.delete(fn);},source,location,selectLocations,activateLocation,beginPreview,completePreview,configure,beginValidation,completeValidation,acknowledgeWarnings,next,back,cancelTask,restart,lock,unlock,dispose,newRegistrationKey,importsEnabled:false});
+ return freeze({getState:snapshot,subscribe(fn){if(typeof fn!=='function')fail('INVALID_WIZARD_INPUT','Listener must be a function');listeners.add(fn);return ()=>listeners.delete(fn);},source,location,selectLocations,activateLocation,beginPreview,completePreview,configure,beginValidation,completeValidation,acknowledgeWarnings,markDirty,discardChanges,next,back,cancelTask,restart,lock,unlock,dispose,newRegistrationKey,importsEnabled:false});
 }

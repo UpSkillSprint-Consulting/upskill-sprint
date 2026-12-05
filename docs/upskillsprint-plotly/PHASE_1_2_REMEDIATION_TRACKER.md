@@ -11,7 +11,7 @@ Source: [independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.
 | P12-05 | P2 | Thin single-location contract | B before parser code | Versioned contract core CI passed; per-location controller implemented; CI and UI migration pending |
 | P12-06 | P2 | Counts-only validation; warnings not acknowledged | B contract; C enforcement | Structured report and controller warning gates implemented; CI and full parser validation pending |
 | P12-07 | P2 | Registration orchestration and reconciliation | C before activation | Open |
-| P12-08 | P3 | Dirty draft gate only in DOM | B before parser code | Open |
+| P12-08 | P3 | Dirty draft gate only in DOM | B before parser code | Controller gate and demo view wiring implemented; CI pending |
 | P12-09 | P3 | Cooperative yield overhead | E / 1.12 or watchdog implementation | Open |
 | P12-10 | P3 | Abort during authorization wait | C before activation | Open |
 | P12-11 | P3 | Silent empty workspace after revoke | C before activation | Open |
@@ -23,7 +23,7 @@ Source: [independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.
 | P12-17 | P3 | Documentation drift | A before merge | Documentation updated; final review pending |
 | P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | Implemented; targeted and full CI pending |
 | P12-19 | P2 | Full-data profile absent | C before activation | Open |
-| P12-20 | P3 | Configuration/metadata contract gaps | B before parser code | Open |
+| P12-20 | P3 | Configuration/metadata contract gaps | B before parser code | Versioned draft metadata contract implemented; CI and registry mapping pending |
 | P12-21 | P4 | Minor lifecycle and duplicated regex | E later | Open |
 | G-01 | Gate | Live non-admin denial and lifecycle matrix | C before activation | Unverified |
 | G-02 | Gate | Full regression on integrated head/current main | A before merge | CI 47489524840 pending at documentation update |
@@ -59,3 +59,7 @@ Source-location core CI 47491044523 passed. Wizard controller now accepts versio
 ## P12-06 structured diagnostics
 
 Multi-location core CI 47491228286 passed. Added versioned immutable diagnostics with bounded entries/text/occurrences, zero-based row/column indices, explicit scope and completion, aggregate omitted counts, location binding, warning acknowledgement and controller progression checks. Eight tests added; existing warning-flow test strengthened. Demo counts compatibility marked scope=demo; real import remains disabled. Full parser verification and authorization-bound commit gate remain Package C. CI pending.
+
+## P12-20 / P12-08
+
+Added versioned import configuration with independent column identity, role, unit, precision, levels, temporal and parser options, explicit missing tokens, source/order reference, subgroup/stage and user-entered specifications. Import draft only; no actual sort, coercion, token replacement or registry persistence. Legacy demo configure calls remain compatible. Controller dirty gate blocks forward/back/restart/location switching until apply/discard; demo view marks dirty on input without rebuilding fields and supplies discard buttons. Six focused tests added. CI pending. No parser activation or owner policy change.

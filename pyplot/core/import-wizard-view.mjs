@@ -19,7 +19,7 @@ export function createImportWizardView({document,root=document.getElementById('p
   if(!visible||s.locked||s.closed){root.hidden=true;panel.replaceChildren();steps.replaceChildren();lastStep=null;return;}
   root.hidden=false;const changed=lastStep!==s.step;lastStep=s.step;
   steps.replaceChildren(...IMPORT_STEPS.map((step,i)=>{const n=el('li',(i+1)+'. '+names[step]);if(step===s.step)n.setAttribute('aria-current','step');if(i<IMPORT_STEPS.indexOf(s.step))n.className='pp-done';return n;}));
-  next.disabled=!!s.pending||s.step==='import'||s.step==='summary'||s.step==='source'&&!s.source||s.step==='location'&&!s.location||s.step==='preview'&&!s.preview||s.step==='configure'&&!s.config||s.step==='validate'&&!validationReady(s.validation);
+  next.disabled=s.dirty||!!s.pending||s.step==='import'||s.step==='summary'||s.step==='source'&&!s.source||s.step==='location'&&!s.location||s.step==='preview'&&!s.preview||s.step==='configure'&&!s.config||s.step==='validate'&&!validationReady(s.validation);
   next.textContent=s.step==='import'?'Import disabled':'Next';
   back.disabled=!!s.pending||s.step==='source'||s.step==='summary';restart.disabled=!!s.pending;cancel.hidden=!s.pending;
   // Native radios retain focus while their state changes; avoid rebuilding the
@@ -36,8 +36,9 @@ export function createImportWizardView({document,root=document.getElementById('p
   }else if(s.step==='location'){
    panel.append(el('p','Choose a demonstration location. No file will be opened.',{class:'pp-note'}));
    const choice=select(locations[s.source],s.location?.kind);
-   choice.addEventListener('change',()=>{next.disabled=true;});
+   choice.addEventListener('change',()=>{wizard.markDirty();next.disabled=true;});
    panel.append(field('Location type',choice),button('Use demonstration location',()=>wizard.location({kind:choice.value,label:choice.options[choice.selectedIndex].textContent+' (demo)',sourceId:'demo-'+s.source+'-'+choice.value})));
+   panel.append(button('Discard unapplied changes',()=>wizard.discardChanges()));
    if(s.location)panel.append(el('p','Selected: '+s.location.label,{class:'pp-note'}));
   }else if(s.step==='preview'){
    if(s.preview){panel.append(el('p','Synthetic preview · '+s.preview.rowCount+' rows × '+s.preview.columnCount+' columns',{class:'pp-note'}));const wrap=el('div',undefined,{class:'pp-table-scroll',tabindex:'0',role:'region','aria-label':'Demonstration dataset'}),table=el('table'),thead=el('thead'),tr=el('tr');for(const col of s.preview.headers)tr.append(el('th',col,{scope:'col'}));thead.append(tr);table.append(thead);const tbody=el('tbody');for(const row of s.preview.rows){const r=el('tr');for(const v of row)r.append(el('td',v===null?'Missing':String(v)));tbody.append(r);}table.append(tbody);wrap.append(table);panel.append(wrap);}
@@ -47,8 +48,9 @@ export function createImportWizardView({document,root=document.getElementById('p
    panel.append(field('Dataset name',name));const label=el('label',' First row contains headers');label.prepend(header);panel.append(label);
    const choices=s.preview.headers.map((col,i)=>{const sel=select(TYPES.map(t=>[t,t]),s.config?.columnTypes[i]??['integer','number','text'][i]);panel.append(field(col+' type',sel));return sel;});
    panel.append(button('Apply configuration',()=>wizard.configure({name:name.value,hasHeaders:header.checked,columnTypes:choices.map(n=>n.value)})));
+   panel.append(button('Discard unapplied changes',()=>wizard.discardChanges()));
    if(s.config)panel.append(el('p','Configuration applied. Change and apply again before proceeding.',{class:'pp-note'}));
-   const invalidateNext=()=>{next.disabled=true;};name.addEventListener('input',invalidateNext);header.addEventListener('change',invalidateNext);for(const n of choices)n.addEventListener('change',invalidateNext);
+   const invalidateNext=()=>{wizard.markDirty();next.disabled=true;};name.addEventListener('input',invalidateNext);header.addEventListener('change',invalidateNext);for(const n of choices)n.addEventListener('change',invalidateNext);
   }else if(s.step==='validate'){
    panel.append(el('p','Demonstration check only; no real file validation or type inference is performed.',{class:'pp-note'}));
    if(s.validation){
