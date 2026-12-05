@@ -1,6 +1,6 @@
 # Phase 1.2 internal 17-persona acceptance review
 
-Reviewed head: 7865254f6a5cd05e71a4c70f6865e5113bb82567. Scope: synthetic wizard only, no production import or public release. This is a source/evidence review by the implementation assistant, not independent certification. Verified native CI: 88/88 and navigation 11/11 (47482934018). Prior lifecycle browser CI: both engines (47481193831), simulated roles. Expanded browser run 47482933994 failed in contrast harness before completing wizard flow. Corrective commit must be retested.
+Reviewed head: 7865254f6a5cd05e71a4c70f6865e5113bb82567. Scope: synthetic wizard only, no production import or public release. This is a source/evidence review by the implementation assistant, not independent certification. Verified native CI: 88/88 and navigation 11/11 (47482934018). Prior lifecycle browser CI: both engines (47481193831), simulated roles. Expanded browser run 47482933994 failed in contrast harness before completing wizard flow. Historical review retained for provenance. Corrected candidate 4788d94 passed native and both browser engines (47483116664, 47483116643). Independent 17-persona audit subsequently completed on 4788d94; see audits/phase-1.2/ and PHASE_1_2_REMEDIATION_TRACKER.md. The following table records the original review, not current acceptance status.
 
 | Persona | Review / finding | Disposition and gate |
 |---|---|---|

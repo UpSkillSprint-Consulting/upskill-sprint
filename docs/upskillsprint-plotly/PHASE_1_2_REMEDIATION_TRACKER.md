@@ -1,0 +1,37 @@
+# Phase 1.2 independent audit remediation tracker
+
+Source: [independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.md), audited 4788d94. Score 70.1/100. Merge CONDITIONAL GO; parser development CONDITIONAL GO; actual import activation NO-GO. No P0, 1 P1, 6 P2, 13 P3, 1 P4, 2 gates. The main integration commit 237b1b6 includes main 2f27b1b, PR #438, with no overlapping file changes. Current status below distinguishes implementation, retest and release acceptance.
+
+| ID | Severity | Finding | Deadline / package | Status |
+|---|---|---|---|---|
+| P12-01 | P1 | Total-duration watchdog destroys workspace | B design; C implementation before activation | Open |
+| P12-02 | P2 | Main-thread normalized input/clone | B before parser code | Open |
+| P12-03 | P3 | Wall-clock grace deadline | C before activation | Open |
+| P12-04 | P3 | Transient status/exception classification | C before activation | Open; policy decision |
+| P12-05 | P2 | Thin single-location contract | B before parser code | Open |
+| P12-06 | P2 | Counts-only validation; warnings not acknowledged | B contract; C enforcement | Open |
+| P12-07 | P2 | Registration orchestration and reconciliation | C before activation | Open |
+| P12-08 | P3 | Dirty draft gate only in DOM | B before parser code | Open |
+| P12-09 | P3 | Cooperative yield overhead | E / 1.12 or watchdog implementation | Open |
+| P12-10 | P3 | Abort during authorization wait | C before activation | Open |
+| P12-11 | P3 | Silent empty workspace after revoke | C before activation | Open |
+| P12-12 | P3 | Focus on initial page load | D before activation | Open |
+| P12-13 | P3 | Visual and workflow issues | D before activation | Open |
+| P12-14 | P3 | Forced colors, target size, error association | D before activation | Open |
+| P12-15 | P3 | Draft lost on temporary suspension | C owner decision | Open |
+| P12-16 | P3 | Legacy commands dispatchable | B before parser code | Open |
+| P12-17 | P3 | Documentation drift | A before merge | Documentation updated; final review pending |
+| P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | Open |
+| P12-19 | P2 | Full-data profile absent | C before activation | Open |
+| P12-20 | P3 | Configuration/metadata contract gaps | B before parser code | Open |
+| P12-21 | P4 | Minor lifecycle and duplicated regex | E later | Open |
+| G-01 | Gate | Live non-admin denial and lifecycle matrix | C before activation | Unverified |
+| G-02 | Gate | Full regression on integrated head/current main | A before merge | CI 47489524840 pending at documentation update |
+
+## Owner decisions and release conditions
+
+Keep existing 120-second window, current transient classification, draft clearing and current dataset limits unchanged until the owner explicitly decides policy. Do not infer authorization to alter these from approval to proceed with Package A. No real imports, policy changes, public release or production merge. Required approving review and owner merge approval remain outstanding. Separate independent review of first parser PR and manual assistive-technology acceptance before activation.
+
+## Evidence and limits
+
+Auditor reported 88 native / 22 navigation passed on candidate and local main integration; local Chrome passed, WebKit from CI; 54 probes (35 verification, 2 defect reproduction, 17 observations); 48 screenshot captures and zero automated axe violations; N-03/N-04 live administrator verified. Local integration introduced no new failure identities. Original regression CI used stale base. Integrated CI core 47489524702 and browser 47489524878 passed; full comparison pending. These are historical test observations, not proof of future import safety. The 70.1 weighted score is not directly comparable with the previous unweighted 72.

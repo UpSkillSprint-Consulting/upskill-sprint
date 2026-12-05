@@ -15,7 +15,7 @@ Base: merged Phase 1.1 PR #437 (0b2a1f076ec3f72d8b31a421bfb244398dbad450). Owner
 | 1.2.1 | Wizard design | Reusable accessible steps: source, location, preview, configuration, validation, registration, completion; parser interfaces only, real parser work in 1.3 |
 | 1.2.2 | Wizard shell | No enabled imports until all preceding safety gates pass; cancel/back preserve valid wizard state; keyboard and responsive layouts |
 
-No plots, themes, persistence, production import activation or public release in this changeset. Phase 1.3 implements actual file parsers. Phase 1.2 PR remains draft pending owner review. Hotfix #438 is separate; integrate latest main before acceptance.
+No plots, themes, persistence, production import activation or public release in this changeset. Phase 1.3 implements actual file parsers. Phase 1.2 PR remains draft pending owner review. Hotfix #438 integrated with main at 237b1b6. See current closeout section below; earlier CI-pending statements are historical.
 
 ## First implementation
 
@@ -52,3 +52,7 @@ Core CI passed on 33b5f80 (run 47482759188). Added Chromium/WebKit browser asser
 ## 1.2.3 — First acceptance correction
 
 88/88 native and 11/11 navigation passed at 7865254 (run 47482934018). Browser run 47482933994 failed inside newly added contrast checker (double-escaped regular expressions prevented parsing actual computed colors). Corrected the checker to convert computed CSS colors to browser-rendered sRGB, resolve transparent backgrounds and assert opacity before contrast. No threshold relaxation. Removed duplicate wizard render on authorization transitions. Retest pending. See PHASE_1_2_PERSONA_AUDIT.md for internal source-review dispositions and remaining gates.
+
+## Current independent audit closeout (supersedes historical pending status)
+
+Corrected candidate 4788d94 passed core 47483116664 and browser 47483116643; independent audit confirms 88 native/22 navigation, live administrator N-03/N-04, and conditional merge. Score 70.1/100. Full regression 47483116642 passed but used stale base 0b2a1f07. Main 2f27b1b integrated at 237b1b6; integrated core 47489524702 and browser 47489524878 passed, full regression 47489524840 pending. See PHASE_1_2_REMEDIATION_TRACKER.md for all 21 findings and 2 gates. Required review and owner merge approval outstanding. Package B before parser code; Package C before activation. No imports enabled.

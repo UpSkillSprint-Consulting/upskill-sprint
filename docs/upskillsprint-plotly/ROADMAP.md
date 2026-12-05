@@ -15,7 +15,7 @@ PyPlot is administrator-only until the owner explicitly approves public release.
 
 | Phase | Component | Scope | Status |
 |---|---|---|---|
-| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | In progress — Phase 1.1 merged under owner-approved Option B; Phase 1.2 resilience first |
+| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | In progress — Phase 1.1 merged under owner-approved Option B; Phase 1.2 independently audited; conditional closeout |
 | 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | Planned |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
@@ -53,9 +53,9 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | 1.1 | Universal dataset core, worker and administrator lifecycle | Merged PR #437; 64 native tests passed, independent administrator and anonymous checks |
 | 1.1a | Independent audit remediation | Merged; independent re-audit and all CI workflows passed |
 | 1.1b | Universal data contract hardening | Merged under Option B; live registered/premium/special denial deferred before imports |
-| 1.2.0 | Workspace resilience and import safety gates | In progress; N-03/N-04, cooperative cancellation, binding-level tests and live role matrix before imports |
-| 1.2 | Universal Data Import Wizard | Design after resilience; imports disabled pending acceptance |
-| 1.3 | Source parsers and file safety | Planned |
+| 1.2.0 | Workspace resilience and import safety gates | N-03/N-04 resolved live for administrator; cooperative cancellation and binding tests passed; live non-admin gate open |
+| 1.2 | Universal Data Import Wizard | Synthetic shell implemented and independently audited; conditional merge, integrated CI pending |
+| 1.3 | Source parsers and file safety | Conditional entry; complete architecture hardening Package B before parser code; imports disabled until Package C acceptance |
 | 1.4 | Interactive Data Explorer | Planned |
 | 1.5 | Type inference and validation | Planned |
 | 1.6 | Multi-dataset management UI | Planned; registry primitives exist |
