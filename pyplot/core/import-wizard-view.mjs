@@ -22,7 +22,7 @@ export function createImportWizardView({document,root=document.getElementById('p
   next.textContent=s.step==='import'?'Import disabled':'Next';
   back.disabled=!!s.pending||s.step==='source'||s.step==='summary';restart.disabled=!!s.pending;cancel.hidden=!s.pending;
   // Native radios retain focus while their state changes; avoid rebuilding the
-  // same panel on source selection and configuration edits.
+  // source panel on selection changes. Other panels rebuild after commit.
   const oldFocus=document.activeElement;
   const focusWasInside=panel.contains(oldFocus);
   if(!changed&&s.step==='source'&&panel.querySelector('fieldset')){for(const radio of panel.querySelectorAll('input[type="radio"]'))radio.checked=radio.value===s.source;return;}
@@ -58,5 +58,5 @@ export function createImportWizardView({document,root=document.getElementById('p
  }
  const unsub=wizard.subscribe(render);
  next.addEventListener('click',()=>action(()=>wizard.next()));back.addEventListener('click',()=>action(()=>wizard.back()));restart.addEventListener('click',()=>action(()=>{wizard.restart();panel.querySelector('h3')?.focus();}));cancel.addEventListener('click',()=>action(()=>wizard.cancelTask()));
- return Object.freeze({show(state){if(disposed)return;const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else wizard.lock();render(wizard.getState());},dispose(){if(disposed)return;disposed=true;visible=false;unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
+ return Object.freeze({show(state){if(disposed)return;const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else wizard.lock();},dispose(){if(disposed)return;disposed=true;visible=false;unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
 }

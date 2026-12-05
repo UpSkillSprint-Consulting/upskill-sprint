@@ -48,3 +48,7 @@ State controller core CI passed on 0c6e0b9 (run 47482582274). Implemented scoped
 ## 1.2.3 — Wizard acceptance first pass
 
 Core CI passed on 33b5f80 (run 47482759188). Added Chromium/WebKit browser assertions using real markup and production stylesheets at 320/768/1280 widths, light/dark contrast, native radio keyboard focus, step focus, Excel location modes, unapplied location/configuration gates, full synthetic flow, no registry mutation and role-reset clearing. Source review corrected stale location selection progression, focus after replaced controls, disposed view handling, and sparse-array input validation. Added one native regression test. Expanded CI pending; not a completed 17-persona audit, not live authorization or assistive-technology acceptance. No actual imports enabled.
+
+## 1.2.3 — First acceptance correction
+
+88/88 native and 11/11 navigation passed at 7865254 (run 47482934018). Browser run 47482933994 failed inside newly added contrast checker (double-escaped regular expressions prevented parsing actual computed colors). Corrected the checker to convert computed CSS colors to browser-rendered sRGB, resolve transparent backgrounds and assert opacity before contrast. No threshold relaxation. Removed duplicate wizard render on authorization transitions. Retest pending. See PHASE_1_2_PERSONA_AUDIT.md for internal source-review dispositions and remaining gates.

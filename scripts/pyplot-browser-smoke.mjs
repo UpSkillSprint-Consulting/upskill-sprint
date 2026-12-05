@@ -157,13 +157,16 @@ try{
     for(const theme of ['light','dark']){
      await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
      const metrics=await wiz.evaluate(el=>{
-      const get=n=>getComputedStyle(n),colors=n=>{const s=get(n);let p=n,bg=s.backgroundColor;while(p.parentElement&&(/rgba\\([^)]*,\\s*0\\)$/.test(bg)||bg==='transparent')){p=p.parentElement;bg=get(p).backgroundColor;}return {text:s.color,bg};};
+      // Convert computed colors to sRGB using the browser, including CSS Color 4.
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      const rgba=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle='transparent';ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return Array.from(ctx.getImageData(0,0,1,1).data);};
+      const get=n=>getComputedStyle(n),colors=n=>{const s=get(n);let p=n,bg=rgba(s.backgroundColor);while(p.parentElement&&bg[3]===0){p=p.parentElement;bg=rgba(get(p).backgroundColor);}return {label:n.textContent.trim(),text:rgba(s.color),bg,rawText:s.color,rawBg:get(p).backgroundColor};};
       return {width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,rootWidth:el.clientWidth,rootScroll:el.scrollWidth,grid:get(el.querySelector('.pp-source-grid')).gridTemplateColumns.split(' ').length,pairs:[...el.querySelectorAll('h2,h3,.pp-note,.pp-source-card strong,.pp-source-card small,[aria-current="step"]')].map(colors)};
      });
      assert.ok(metrics.scroll<=metrics.width+1,JSON.stringify({width,theme,metrics}));
      assert.ok(metrics.rootScroll<=metrics.rootWidth+1);
      assert.equal(metrics.grid,width===320?1:2);
-     for(const pair of metrics.pairs){const a=lum(pair.text.match(/[\\d.]+/g).map(Number)),b=lum(pair.bg.match(/[\\d.]+/g).map(Number));assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,JSON.stringify({theme,pair}));}
+     for(const pair of metrics.pairs){assert.equal(pair.text[3],255,JSON.stringify({theme,pair}));assert.equal(pair.bg[3],255,JSON.stringify({theme,pair}));const a=lum(pair.text),b=lum(pair.bg);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,JSON.stringify({theme,pair}));}
     }
    }
    const excel=wiz.locator('input[value="excel"]');await excel.focus();await page.keyboard.press('Space');
