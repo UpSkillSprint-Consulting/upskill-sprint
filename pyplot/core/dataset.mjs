@@ -24,6 +24,12 @@ const cell = (v) => {
   fail('INVALID_CELL', 'Cells must be null, finite numbers, strings or booleans');
 };
 const idDefault = () => globalThis.crypto.randomUUID();
+export const DEFAULT_LIMITS = Object.freeze({rows:500000,columns:2000,cells:5000000});
+function checkedLimits(limits={}) {
+  record(limits,'Limits'); const result={...DEFAULT_LIMITS,...limits};
+  for(const key of Object.keys(result)) if(!Object.hasOwn(DEFAULT_LIMITS,key)||!Number.isSafeInteger(result[key])||result[key]<1) fail('INVALID_LIMIT','Invalid dataset limit');
+  return result;
+}
 const snapshots = new WeakSet();
 function newId(factory) { return requireText(factory(), 'Generated ID'); }
 function sourceRecord(source) {
@@ -84,8 +90,11 @@ function snapshot({id,name,source,columns,rows,version,createdAt,updatedAt,paren
   const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation,rowCount:rows.length,columnCount:columns.length});
   snapshots.add(result); return result;
 }
-export function createDataset(input, {idFactory=idDefault,clock=()=>new Date()}={}) {
+export function createDataset(input, {idFactory=idDefault,clock=()=>new Date(),limits={}}={}) {
   record(input,'Dataset');
+  const budget=checkedLimits(limits);
+  if(!Array.isArray(input.rows)||!Array.isArray(input.columns)) fail('INVALID_DATASET','Rows and columns must be arrays');
+  if(input.rows.length>budget.rows||input.columns.length>budget.columns||input.rows.length*input.columns.length>budget.cells) fail('DATASET_LIMIT','Dataset exceeds configured row, column or cell budget');
   const name=requireText(input.name,'Dataset name');
   const source=sourceRecord(input.source);
   const columns = columnsRecord(input.columns,idFactory);
@@ -187,19 +196,24 @@ export function selectAnalysisData(registry, request) {
   });
   const policy=request.missingPolicy??'preserve';
   if(!['preserve','listwise'].includes(policy)) fail('INVALID_POLICY','Unsupported missing-value policy');
-  const rows=[],excluded=[],invalid=[];
+  const rows=[],excluded=[],invalid=[],blank=[];
+  const blankPolicy=request.blankPolicy??'preserve';
+  if(!['preserve','exclude','error'].includes(blankPolicy)) fail('INVALID_POLICY','Unsupported blank-value policy');
   const invalidPolicy=request.invalidPolicy??'preserve';
   if(!['preserve','exclude','error'].includes(invalidPolicy)) fail('INVALID_POLICY','Unsupported invalid-value policy');
   const types=indices.map(i=>d.columns[i].type);
   for(const r of d.rows) {
     const values=indices.map(i=>r.values[i]);
     const mismatch=values.some((v,i)=>classifyCell(v,types[i])==='invalid');
+    const hasBlank=values.includes('');
+    if(blankPolicy==='error'&&hasBlank) fail('BLANK_ANALYSIS_VALUE','Selected data contains a blank value');
     if(invalidPolicy==='error'&&mismatch) fail('INVALID_ANALYSIS_VALUE','Selected data contains a value incompatible with its declared type');
     if(policy==='listwise'&&values.includes(null)) excluded.push(r.id);
     else if(invalidPolicy==='exclude'&&mismatch) invalid.push(r.id);
+    else if(blankPolicy==='exclude'&&hasBlank) blank.push(r.id);
     else rows.push(Object.freeze({id:r.id,values:Object.freeze(values)}));
   }
-  return Object.freeze({schemaVersion:SCHEMA_VERSION,datasetId:d.id,version:d.version,columns:Object.freeze(indices.map(i=>d.columns[i])),rows:Object.freeze(rows),counts:Object.freeze({original:d.rowCount,included:rows.length,excluded:excluded.length+invalid.length}),exclusions:Object.freeze({missingRowIds:Object.freeze(excluded),invalidRowIds:Object.freeze(invalid)})});
+  return Object.freeze({schemaVersion:SCHEMA_VERSION,datasetId:d.id,version:d.version,columns:Object.freeze(indices.map(i=>d.columns[i])),rows:Object.freeze(rows),counts:Object.freeze({original:d.rowCount,included:rows.length,excluded:excluded.length+invalid.length+blank.length}),exclusions:Object.freeze({missingRowIds:Object.freeze(excluded),invalidRowIds:Object.freeze(invalid),blankRowIds:Object.freeze(blank)})});
 }
 /* Adapter boundary: parsers deliver normalized input; registry validates at commit. */
 export async function importFromAdapter(registry,adapter,input,{signal}={}) {
