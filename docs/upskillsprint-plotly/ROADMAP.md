@@ -15,7 +15,7 @@ PyPlot is administrator-only until the owner explicitly approves public release.
 
 | Phase | Component | Scope | Status |
 |---|---|---|---|
-| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | In progress — Phase 1.1 automated validation passed; browser acceptance blocked |
+| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | In progress — Phase 1.1a/1.1b remediation in validation; 56/56 tests passed; browser acceptance partial |
 | 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | Planned |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
@@ -50,9 +50,9 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | Milestone | Component | Status |
 |---|---|---|
 | 1.0 | Architecture planning | Established |
-| 1.1 | Universal dataset core, worker and administrator lifecycle | Implemented in draft PR #437; 34/34 native tests passed; browser acceptance outstanding |
-| 1.1a | Independent audit remediation | In progress; lifecycle, accessibility, navigation, sitemap and regression fixes |
-| 1.1b | Universal data contract hardening | Required before merge consideration and Phase 1.2; accessor API, safe policies, temporal and row-state contracts |
+| 1.1 | Universal dataset core, worker and administrator lifecycle | Implemented in draft PR #437; initial 34/34 native tests passed; owner verified administrator connectivity; independent anonymous redirect verified |
+| 1.1a | Independent audit remediation | Corrections committed; native and DOM tests passed; cross-site and live checks outstanding |
+| 1.1b | Universal data contract hardening | Core corrections and contracts implemented; 56/56 native tests passed; remaining acceptance gates open |
 | 1.2 | Universal Data Import Wizard | Blocked until 1.1a and 1.1b accepted |
 | 1.3 | Source parsers and file safety | Planned |
 | 1.4 | Interactive Data Explorer | Planned |

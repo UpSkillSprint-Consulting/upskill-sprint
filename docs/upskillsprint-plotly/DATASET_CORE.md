@@ -1,6 +1,6 @@
 # PyPlot Phase 1.1 — Dataset core
 
-Status: integrated administrator-only candidate; 34 native tests passed at reviewed commit, live browser acceptance pending. Read ROADMAP.md first.
+Status: integrated administrator-only candidate; 56 native tests passed at 4a188b3, browser acceptance partially verified. Read ROADMAP.md first.
 
 ## Architecture audit
 
@@ -47,11 +47,11 @@ Run node --test tests/pyplot-dataset-core.test.js, npm test and npm run build:si
 
 ## Worker boundary (Phase 1.1)
 
-The dedicated module worker owns a single volatile registry. The main thread uses DatasetWorkerClient, with one in-flight request, versioned messages, request correlation and bounded replies. Worker registration returns metadata, not the complete dataset. Preview is limited to 1000 rows and 100000 cells, and initial analysis responses to 100000 cells. Worker-local snapshots are immutable; structured-cloned replies are detached copies and should be treated as read-only. Do not route full files or unrestricted results through main-thread state. Actual file parsing inside the worker, transferable buffers, progress events, streaming results and browser memory benchmarks belong to the next integration package.
+The dedicated module worker owns a single volatile registry. The main thread uses DatasetWorkerClient, with one in-flight request, versioned messages, request correlation and bounded replies. Worker registration returns metadata, not the complete dataset. Preview is limited to 1000 rows and 100000 cells, and initial analysis responses to 100000 cells. Worker-local snapshots are immutable; structured-cloned replies are detached copies and should be treated as read-only. Do not route full files or unrestricted results through main-thread state. Bounded numeric buffers are transferred. Actual file parsing inside the worker, progress events, streaming results and browser memory benchmarks remain future work.
 
 Initialize a new client only after server-confirmed administrator authorization. Terminate it on logout, identity changes, authorization failure, or component disposal. Hard cancellation and timeout terminate the whole worker and discard unsaved datasets; this is deliberately destructive and must be clearly disclosed in the future UI. Do not use this as a normal per-task cancellation feature. Worker isolation is not server authorization. No cloud persistence is introduced.
 
-Native validation commands: npm run test:pyplot and npm run benchmark:pyplot. The dedicated PyPlot core validation workflow runs these on Node 22. Full repository regression and browser verification remain separate gates. Workspace limits account for cell strings in UTF-16 units and cell counts, not actual heap usage; metadata and transient structured-clone allocations are not covered.
+Native validation commands: npm run test:pyplot and npm run benchmark:pyplot. The dedicated PyPlot core validation workflow runs these on Node 22. Full repository regression and browser verification remain separate gates. Workspace limits account for cell strings in UTF-16 units and cell counts, not actual heap usage; separate metadata text budgets include retained versions; transient allocations and actual heap usage are not covered.
 
 ## Integrated session lifecycle
 
@@ -61,4 +61,6 @@ See PHASE_1_1_VALIDATION.md for exact reviewed commit, 34-test native CI evidenc
 
 ## Phase 1.1b data access contract (candidate)
 
-New consumers use `createDataAccess` or worker `metadata`, `range`, `projectNumeric` operations, all version-pinned. Raw range returns independent column arrays, row IDs, offset and total. Numeric projection requires declared number/integer columns, rejects preserve policies, and returns finite Float64Array values with shared row IDs and exclusion counts. Missing defaults to listwise deletion; blanks and invalid values default to errors. Explicit exclusion is supported. No implicit casts. Legacy row-shaped registry and worker operations remain internal/compatibility surfaces pending migration; do not build new tools against them. The current 100,000-cell response cap remains; typed transfer, worker-side computation, alternative storage parity and browser memory tests are not yet implemented.
+New consumers use `createDataAccess` or worker `metadata`, `range`, `projectNumeric` operations, all version-pinned. Raw range returns independent column arrays, row IDs, offset and total. Numeric projection requires declared number/integer columns, rejects preserve policies, and returns finite Float64Array values with shared row IDs and exclusion counts. Missing defaults to listwise deletion; blanks and invalid values default to errors. Explicit exclusion is supported. No implicit casts. Legacy row-shaped registry and worker operations remain internal/compatibility surfaces pending migration; do not build new tools against them. The current 100,000-cell response cap remains; typed transfer and experimental storage parity are verified in Node; worker-side computation and browser memory tests remain outstanding.
+
+See [API](API.md) and [error codes](ERRORS.md) for new consumer integration. Duplicate provenance uses a pinned identity mapping, with parent-deletion protection. General derived lineage is not implemented. No new statistical tools should use legacy row-shaped APIs.

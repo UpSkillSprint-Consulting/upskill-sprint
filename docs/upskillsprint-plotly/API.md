@@ -1,0 +1,40 @@
+# PyPlot data access API v1
+
+Status: Phase 1.1b candidate. All future UI/analysis consumers use the worker boundary, not registry internals. The worker owns all dataset versions; only bounded results cross the boundary. No persistence or cloud transmission.
+
+## Worker commands
+
+Each command is called through the authorized workspace binding, `await binding.request(operation,args)`. Transport envelope: {protocol:1,id,operation,args}; reply {protocol:1,id,ok,value} or {protocol:1,id,ok:false,error:{code,message}}. One outstanding operation per binding; no automatic mutation retry. A lost worker requires explicit page reload and reimport.
+
+| Operation | Arguments | Result |
+|---|---|---|
+| register | input: normalized dataset | metadata summary |
+| list | none | datasets, activeId, usage |
+| revise | id, version, patch | updated metadata |
+| delete | id, version | null |
+| duplicate | id, name | metadata of copy of current version |
+| activate | id | null |
+| metadata | datasetId, version | snapshot metadata, no rows |
+| range | datasetId, version, columnIds?, offset?, limit? | column-major raw arrays, rowIds, total, offset |
+| projectNumeric | datasetId, version, columnIds, missingPolicy?, blankPolicy?, invalidPolicy? | column metadata + Float64Array, rowIds, Int32Array sourceIndices, counts, exclusions |
+| provenance | datasetId, version, offset?, limit? | source/unmapped/identity relation, pinned parent and paginated identity mapping where available |
+
+Legacy preview and analysis commands are compatibility surfaces only. Do not use in new tools. Range and numeric output are bounded to 100,000 cells; range also 1,000 rows. Numeric limit applies before exclusions. Source indices are zero-based ingestion positions within the pinned dataset, not spreadsheet row numbers. Results are detached copies or newly allocated transferred buffers, not live storage handles. Consumer mutations never change registry values.
+
+## Numeric policy
+
+Only number and integer columns allowed. Missing defaults to listwise exclusion; invalid and blank default to error. Explicit exclude is allowed for blank/invalid. Preserve is not allowed. No casts. Errors take precedence over exclusion; where several exclusion reasons occur on one row, current reporting attributes one reason in order missing, invalid, blank. Full multi-reason reporting is deferred to 1.10. No implicit sorting or imputation. Empty projection is valid data, not a valid statistical estimate.
+
+## Internal read-store boundary
+
+`createDataAccessFromStore(store)` accepts a trusted adapter with open(id,version) returning metadata, rowId(index), value(rowIndex,columnIndex), and optional provenance implementation required when called. Adapter validates pins and returns consistent immutable metadata and scalar values. Row and experimental column fixture parity verified; production registry still row-oriented. Write-store abstraction is deferred until transformations/alternate production storage require it.
+
+## Worker-side computation design (P2-01)
+
+Future analyses execute against a pinned reader inside the worker; return small summaries, diagnostics and bounded plot payloads, not every input observation. Method registry must whitelist method names, version algorithms and validate arguments; never evaluate user code. Apply one shared observation selection contract, report counts/exclusions and ordering. Streaming algorithms (e.g. stable online variance) avoid materializing full projections. For plots use explicit sampling/aggregation with reproducible seed, method and original counts; never sample silently. Long work needs cooperative cancellation and progress before import or analysis workflows expose it. Typed transfers are appropriate for bounded numeric output; do not transfer registry-owned buffers. A minimal reference numerical consumer will be validated in 1.10; no production statistical estimator is introduced here.
+
+## Mutation and retry
+
+Current binding serializes commands and rejects overlapping calls with WORKER_BUSY. Routine same-identity verification no longer invalidates successful mutations. No automatic replay on error. Future import commit protocol must use bounded session-scoped idempotency keys, bind key to normalized input identity, return prior committed result on identical replay and reject conflicting reuse; discard keys on session destruction. An operation with unknown outcome must reconcile registry state before retry. This protocol is a prerequisite for retryable import commits in 1.2, not an implemented guarantee.
+
+See [temporal and observation contracts](TEMPORAL_AND_ROW_CONTRACTS.md), [error reference](ERRORS.md), and [remediation tracker](AUDIT_REMEDIATION.md).
