@@ -7,6 +7,10 @@ Established: 2026-12-04.
 
 Build a reusable browser-based graphical and statistical analytics platform inside UpSkillSprint. Upload once, prepare once, analyze and visualize many times. Users must not need to install Python. Plotly.js is the primary proposed interactive rendering engine; browser-based Python/Pyodide and scientific graphics are optional engines subject to compatibility validation.
 
+## Development access policy
+
+PyPlot is administrator-only until the owner explicitly approves public release. Verify the administrator role through server-managed authorization, deny access on errors, and enforce the same policy on all protected workspace routes, data services and APIs. A visible navigation link does not grant access. Never automatically relax this policy when a development milestone completes.
+
 ## Roadmap
 
 | Phase | Component | Scope | Status |
