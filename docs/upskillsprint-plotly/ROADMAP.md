@@ -15,7 +15,7 @@ PyPlot is administrator-only until the owner explicitly approves public release.
 
 | Phase | Component | Scope | Status |
 |---|---|---|---|
-| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | In progress — Phase 1.1a/1.1b remediation in validation; 56/56 tests passed; browser acceptance partial |
+| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | In progress — Phase 1.1 merged under owner-approved Option B; Phase 1.2 resilience first |
 | 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | Planned |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
@@ -50,10 +50,11 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | Milestone | Component | Status |
 |---|---|---|
 | 1.0 | Architecture planning | Established |
-| 1.1 | Universal dataset core, worker and administrator lifecycle | Implemented in draft PR #437; initial 34/34 native tests passed; owner verified administrator connectivity; independent anonymous redirect verified |
-| 1.1a | Independent audit remediation | Corrections committed; native and DOM tests passed; cross-site and live checks outstanding |
-| 1.1b | Universal data contract hardening | Core corrections and contracts implemented; 56/56 native tests passed; remaining acceptance gates open |
-| 1.2 | Universal Data Import Wizard | Blocked until 1.1a and 1.1b accepted |
+| 1.1 | Universal dataset core, worker and administrator lifecycle | Merged PR #437; 64 native tests passed, independent administrator and anonymous checks |
+| 1.1a | Independent audit remediation | Merged; independent re-audit and all CI workflows passed |
+| 1.1b | Universal data contract hardening | Merged under Option B; live registered/premium/special denial deferred before imports |
+| 1.2.0 | Workspace resilience and import safety gates | In progress; N-03/N-04, cooperative cancellation, binding-level tests and live role matrix before imports |
+| 1.2 | Universal Data Import Wizard | Design after resilience; imports disabled pending acceptance |
 | 1.3 | Source parsers and file safety | Planned |
 | 1.4 | Interactive Data Explorer | Planned |
 | 1.5 | Type inference and validation | Planned |
@@ -66,7 +67,7 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | 1.12 | Security and performance integration | Planned; initial guards implemented |
 | 1.13 | Final Phase 1 integration and audits | Planned |
 
-Phase 1.1 evidence: [PR #437](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/437), [native CI](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47460241144), [validation record](PHASE_1_1_VALIDATION.md). Do not interpret a successful preview build as live authorization or browser acceptance. No production merge or public release authorized.
+Phase 1.1 evidence: [PR #437](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/437), [native CI](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47460241144), [validation record](PHASE_1_1_VALIDATION.md). Do not interpret a successful preview build as live authorization or browser acceptance. Phase 1.1 merged with owner authorization; public release remains unauthorized.
 
 Independent audit: [report](INDEPENDENT_ARCHITECTURE_AUDIT.md), [remediation tracker](AUDIT_REMEDIATION.md). Audit reproduced 34 tests and found 4 P1 issues; no P0. Full repository baseline failures reported independently, including 3 navigation regressions. No public release authorized.
 

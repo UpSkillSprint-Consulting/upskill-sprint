@@ -37,13 +37,13 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
    if(disposed||!known||!latestUser)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
    if(busy)throw new DataError('WORKER_BUSY','Wait for the current workspace operation');
    if(session.state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed; reload to start again');
-   if(checking)throw new DataError('REVALIDATING','Administrator authorization is being checked');
-   if(session.state!=='ready')throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
+   if(!checking&&session.state!=='ready')throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
    busy=true;
    try{
     const user=auth.getUser(),epoch=session.epoch;
     if(!user||user.id!==latestUser.id){await revalidate(user);throw new DataError('STALE_SESSION','Account changed');}
-    await revalidate(user);
+    // Reuse an in-progress verification for this identity rather than cancel it.
+    if(!checking)await revalidate(user);
     while(checking&&!disposed&&auth.getUser()?.id===user.id)await checking;
     if(disposed||session.state!=='ready'||auth.getUser()?.id!==user.id)
      throw new DataError('ACCESS_DENIED','Administrator authorization required');
