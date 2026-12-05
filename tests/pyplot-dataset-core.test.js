@@ -66,3 +66,35 @@ test('duplicate headers and literal spreadsheet-like strings preserved',async()=
  const {createDataset}=await core;const d=createDataset({name:'Raw',source:{kind:'csv'},columns:[{name:'ID'},{name:'ID'}],rows:[['001','=1+1']]},options());
  assert.notEqual(d.columns[0].id,d.columns[1].id);assert.deepEqual(d.rows[0].values,['001','=1+1']);
 });
+
+test('sparse roles and levels are rejected',async()=>{
+ const {createDataset}=await core;
+ for(const patch of [{roles:new Array(1)},{levels:new Array(1)}]) assert.throws(()=>createDataset({...input(),columns:[{name:'X',...patch},{name:'Y'}]},options()));
+});
+test('metadata cannot bless a forged mutable snapshot',async()=>{
+ const {createDataset,reviseMetadata}=await core;const d=createDataset(input(),options());
+ assert.throws(()=>reviseMetadata({...d,rows:[]},{}),code('INVALID_SNAPSHOT'));
+});
+test('pending import cannot repopulate cleared workspace',async()=>{
+ const {DatasetRegistry,importFromAdapter}=await core;const reg=new DatasetRegistry(options());
+ let finish;const pending=importFromAdapter(reg,{parse:()=>new Promise(resolve=>{finish=resolve})},null);
+ reg.clear();finish(input());await assert.rejects(pending,code('STALE_SESSION'));assert.equal(reg.list().length,0);
+});
+test('lineage requires real parent version in same registry',async()=>{
+ const {DatasetRegistry}=await core;const reg=new DatasetRegistry(options());
+ assert.throws(()=>reg.register({...input(),source:{kind:'derived',parentDatasetId:'unknown',parentVersion:1}}),code('UNKNOWN_DATASET'));
+ assert.throws(()=>reg.register({...input(),source:{kind:'derived',parentVersion:1}}),code('INVALID_LINEAGE'));
+ assert.equal(reg.list().length,0);
+});
+test('missing blank invalid and zero remain distinguishable',async()=>{
+ const {classifyCell,DatasetRegistry,selectAnalysisData}=await core;
+ assert.equal(classifyCell(null,'number'),'missing');assert.equal(classifyCell('','number'),'blank');
+ assert.equal(classifyCell('bad','number'),'invalid');assert.equal(classifyCell(0,'number'),'valid');
+ assert.equal(classifyCell(false,'boolean'),'valid');
+ const reg=new DatasetRegistry(options());const d=reg.register({...input(),rows:[[0,2],['bad',3],[null,4],['',5]]});
+ const req={datasetId:d.id,version:1,columnIds:d.columns.map(c=>c.id),missingPolicy:'listwise'};
+ const result=selectAnalysisData(reg,{...req,invalidPolicy:'exclude'});
+ assert.deepEqual(result.rows.map(r=>r.values),[[0,2],['',5]]);
+ assert.deepEqual(result.exclusions.invalidRowIds,[d.rows[1].id]);
+ assert.throws(()=>selectAnalysisData(reg,{...req,invalidPolicy:'error'}),code('INVALID_ANALYSIS_VALUE'));
+});
