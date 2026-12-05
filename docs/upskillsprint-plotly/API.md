@@ -1,6 +1,6 @@
 # PyPlot data access API v1
 
-Status: Phase 1.1b candidate. All future UI/analysis consumers use the worker boundary, not registry internals. The worker owns all dataset versions; only bounded results cross the boundary. No persistence or cloud transmission.
+Status: Phase 1.2 candidate. All future UI/analysis consumers use the worker boundary, not registry internals. The worker owns all dataset versions; only bounded results cross the boundary. No persistence or cloud transmission.
 
 ## Worker commands
 
@@ -9,6 +9,7 @@ Each command is called through the authorized workspace binding, `await binding.
 | Operation | Arguments | Result |
 |---|---|---|
 | register | input: normalized dataset, registrationKey? | metadata summary |
+| registrationStatus | registrationKey | not-found, committed (version 1 summary), or deleted |
 | list | none | datasets, activeId, usage |
 | revise | id, version, patch | updated metadata |
 | delete | id, version | null |
@@ -44,3 +45,7 @@ Metadata units charge strings (length plus one), scalar entries and container en
 ## Cooperative registration (Phase 1.2.0c)
 
 Use `binding.request('register', {input, registrationKey}, {signal})` with a fresh AbortController per import. The signal stays on the main thread; the client posts a correlated cancel control message. Preflight cancellation rejects without dispatch. Worker registration yields at bounded row-cell checkpoints (8,192 cells, at most one additional row) and before atomic commit. No registry or retry-ledger entry is created on ABORTED; existing active dataset remains unchanged. A late cancel after commit returns the actual committed result. No automatic mutation retry; reconcile unknown outcomes by registration key. Current synchronous metadata preparation, keyed replay comparison, final budget accounting/commit, and structured-clone transport are not interruptible; later parser work must yield independently. Other commands do not support cancellation yet. Hard timeout/revocation still discards worker. No imports are enabled by this change.
+
+## Modern workspace facade
+
+New UI consumers use `createWorkspaceApi(binding)` from `core/workspace-api.mjs`, not the generic request dispatcher. Explicit methods omit legacy preview/analysis, and register requires a caller-owned stable key. `registrationStatus(key)` is a read-only worker-ledger query for unknown outcomes, authorized through the same binding. It distinguishes not-found, committed version 1, and deleted without resubmitting data. It is meaningful only inside the same surviving workspace epoch; a lost worker has lost its ledger. Never retry an uncertain mutation in a replacement workspace automatically. Low-level compatibility commands remain for existing tests and internal consumers; this facade is an API boundary, not a separate security boundary.

@@ -7,11 +7,21 @@ export function createWorkerService(options={}) {
  const access=createDataAccess(registry);
  const registrations=new Map();
  const maxRegistrationKeys=1024;
+ function checkedKey(key){
+  if(typeof key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(key)||/[^A-Za-z0-9_-]/.test(key))throw new DataError('INVALID_REGISTRATION_KEY','Invalid registration key');
+  return key;
+ }
+ function registrationStatus(args){
+  const key=checkedKey(args.registrationKey),id=registrations.get(key);
+  if(!id)return {status:'not-found'};
+  try{return {status:'committed',dataset:summary(registry.get(id,1))};}
+  catch(e){if(e.code==='UNKNOWN_DATASET')return {status:'deleted'};throw e;}
+ }
  function register(args,signal){
   const key=args.registrationKey;
   if(signal?.aborted)throw new DataError('ABORTED','Registration cancelled before commit');
   if(key===undefined)return signal?registry.registerCooperatively(args.input,{signal}).then(summary):summary(registry.register(args.input));
-  if(typeof key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(key)||/[^A-Za-z0-9_-]/.test(key))throw new DataError('INVALID_REGISTRATION_KEY','Invalid registration key');
+  checkedKey(key);
   const previous=registrations.get(key);
   if(previous){
    let original;
@@ -28,6 +38,7 @@ export function createWorkerService(options={}) {
  return function dispatch(operation,args={},signal) {
   switch(operation) {
    case 'register': return register(args,signal);
+   case 'registrationStatus': return registrationStatus(args);
    case 'list': return {datasets:registry.list().map(summary),activeId:registry.activeId,usage:registry.usage};
    case 'revise': return summary(registry.revise(args.id,args.version,args.patch));
    case 'delete': registry.delete(args.id,{expectedVersion:args.version});return null;

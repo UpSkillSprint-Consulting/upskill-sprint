@@ -3,6 +3,14 @@ on:
   pull_request:
     paths:
       - 'pyplot/**'
+      - 'site-nav.js'
+      - 'site-nav.css'
+      - 'site-sections.js'
+      - 'netlify.toml'
+      - 'scripts/exam-practice-browser.py'
+      - 'scripts/pyplot-browser-smoke.mjs'
+      - 'tests/site-nav.test.js'
+      - 'tests/exam-practice-section.test.js'
       - 'tests/pyplot-*.test.js'
       - 'scripts/pyplot-regression-compare.mjs'
       - 'scripts/pyplot-test-event-reporter.mjs'

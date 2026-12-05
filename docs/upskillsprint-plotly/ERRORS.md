@@ -37,7 +37,7 @@ Stable codes, not message strings, are the programmatic contract. Do not log imp
 | `MESSAGE_FAILED` | Unable to send worker request |
 | `OUTPUT_LIMIT` | Numeric projection exceeds current response budget |
 | `REVALIDATING` | Administrator authorization is being checked |
-| `ROW_WIDTH` | Row  |
+| `ROW_WIDTH` | Row width does not match declared column count |
 | `STALE_SESSION` | Workspace was cleared during import |
 | `UNKNOWN_COLUMN` | Column ID not found |
 | `UNKNOWN_DATASET` | Dataset not found |
@@ -49,7 +49,6 @@ Stable codes, not message strings, are the programmatic contract. Do not log imp
 | `WORKER_LOST` | Workspace worker failed. Unsaved data was discarded; reload to start again. |
 | `WORKSPACE_LIMIT` | Workspace dataset limit reached |
 | `WORKER_TIMEOUT` | Worker deadline exceeded; workspace terminated |
-| `WORKER_CLOSED` | Worker explicitly closed |
 | `WORKER_FAILURE` | Worker or transport error |
 
 Temporal parsing helpers throw RangeError for unsupported or invalid source tokens; adapters must translate these into explicit import validation outcomes.
@@ -62,3 +61,15 @@ Temporal parsing helpers throw RangeError for unsupported or invalid source toke
 | `REGISTRATION_CONFLICT` | Key already committed with different normalized input |
 | `REGISTRATION_DELETED` | Previously committed dataset was explicitly deleted |
 | `REGISTRATION_LIMIT` | Session ledger has reached its 1,024-key capacity |
+
+## Additional core validation codes
+
+| Code | Meaning |
+|---|---|
+| `INVALID_CELL` | Cell is not a supported scalar |
+| `INVALID_MESSAGE` | Invalid worker envelope |
+| `INVALID_ROLE` | Unsupported analytical role |
+| `INVALID_SOURCE` | Unsupported data source |
+| `INVALID_TEXT` | Required text is absent or invalid |
+
+| `INVALID_WORKSPACE` | Authorized workspace API binding is missing |
