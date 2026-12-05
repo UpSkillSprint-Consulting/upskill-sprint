@@ -67,3 +67,7 @@ Added versioned import configuration with independent column identity, role, uni
 ## P12-16 transport isolation
 
 Explicit workspace command allowlist now enforced at both authorized binding and actual worker entry. Legacy preview/analysis stay internal to service compatibility tests; arbitrary commands rejected before auth RPC or worker dispatch. Two focused tests added. No role policy changes, no parser activation. Full regression and browser CI remain mandatory.
+
+## B9.1 nested worker integration
+
+Prior head c675429 passed core, browser, stateless test bank and smart search CI. Full comparison still running at inspection. Added actual browser nested-worker fixture exercising supervisor and registry together, with six scenarios and state/ledger/transfer assertions in both browser engines. Fixtures reside in scripts, served only by test HTTP server. New browser CI pending. Production authorization/parent watchdog integration remains open; no imports enabled.

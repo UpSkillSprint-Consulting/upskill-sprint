@@ -4,6 +4,7 @@ on:
     paths:
       - 'pyplot/**'
       - 'scripts/pyplot-browser-smoke.mjs'
+      - 'scripts/pyplot-fixtures/**'
       - '.github/workflows/pyplot-browser.yml'
   workflow_dispatch:
 permissions:

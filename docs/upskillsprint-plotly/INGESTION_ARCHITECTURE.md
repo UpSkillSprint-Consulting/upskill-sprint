@@ -21,3 +21,7 @@ runIsolatedPreparation accepts a trusted child factory, payload, transfer list, 
 - Full-dataset profiling, warning acknowledgement, parser threat model, file limits, live role matrix, independent audit and owner activation approval.
 
 No new file parser, actual file selection or real import activation in this commit.
+
+## B9.1 real nested-worker fixture
+
+CI-only parent/child modules under scripts/pyplot-fixtures exercise the actual supervisor and registry in Chromium and WebKit. Cases: staged success, uncaught child error, hard stall, cancellation with late success, invalid staged payload and concurrent request rejection. Verify transfer ownership detachment, child termination, unchanged registry and registration ledger. No fixture command added to production workspace. Browser CI pending; production authorization revocation during nested preparation and parent watchdog integration remain untested, because the fixture is deliberately not wired to the authorized transport. Synthetic validation is not the final parser validation contract.

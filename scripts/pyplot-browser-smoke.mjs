@@ -8,6 +8,7 @@ const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){res.setHeader('Content-Type','text/html');const html=await readFile(resolve(root,'pyplot/index.html'),'utf8');res.end(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));return;}
  if(['/style.css','/site-nav.css','/pyplot/wizard.css'].includes(path)){try{res.setHeader('Content-Type','text/css');res.end(await readFile(resolve(root,'.'+path)));}catch{res.writeHead(404).end();}return;}
+ if(['/test-fixtures/preparation-parent.mjs','/test-fixtures/preparation-child.mjs'].includes(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'scripts/pyplot-fixtures',path.split('/').pop()),'utf8'));return;}
  if(!/^\/pyplot\/core\/[a-z-]+(?:\.worker)?\.mjs$/.test(path)){console.error('Fixture rejected module path:',path);res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'.'+path)));}catch{console.error('Fixture module not found:',path);res.writeHead(404).end();}
 });
@@ -41,6 +42,31 @@ try{
     }finally{session.dispose();}
    });
    assert.deepEqual(result,{retry:true,typed:true,values:[1,0],indices:[0,2],count:1,denied:true,isolated:true,signedOut:true});
+   // B9.1: real nested workers, real supervisor and registry, synthetic data only.
+   const nested=await page.evaluate(async()=>{
+    const worker=new Worker('/test-fixtures/preparation-parent.mjs',{type:'module'});
+    let next=0;
+    const request=(mode)=>new Promise((resolve,reject)=>{
+     const id=++next;
+     const timer=setTimeout(()=>{worker.removeEventListener('message',receive);reject(Error('Nested fixture timeout: '+mode));},20000);
+     function receive({data:m}){if(m.id!==id||m.kind==='progress')return;clearTimeout(timer);worker.removeEventListener('message',receive);resolve(m);}
+     worker.addEventListener('message',receive);worker.postMessage({id,kind:'prepare',mode});
+    });
+    try{
+     const out={};
+     for(const mode of ['success','crash','stall','cancel','invalid'])out[mode]=await request(mode);
+     const first=request('stall'),second=request('success');
+     out.busy=await second;out.afterBusy=await first;
+     return out;
+    }finally{worker.terminate();}
+   });
+   for(const mode of ['success','crash','stall','cancel','invalid','afterBusy']){
+    const r=nested[mode];assert.equal(r.preserved,true,mode);assert.equal(r.ledgerPreserved,true,mode);assert.equal(r.terminated,true,mode);assert.equal(r.detached,true,mode);
+   }
+   assert.deepEqual(nested.success.staged,{rows:[[7]]});
+   assert.equal(nested.success.ok,true);
+   for(const [mode,code] of Object.entries({crash:'PREPARATION_FAILED',stall:'PREPARATION_TIMEOUT',cancel:'ABORTED',invalid:'INVALID_STAGED',busy:'WORKER_BUSY',afterBusy:'PREPARATION_TIMEOUT'}))assert.equal(nested[mode].code,code,mode);
+   console.log(engine.name()+': B9.1 nested worker success/crash/stall/cancel/invalid/busy, transferable detachment, registry and ledger preservation passed');
    // Exercise actual landing markup and view controller with a controllable role provider.
    await page.evaluate(async()=>{
     const {createAccessView}=await import('/pyplot/core/access-view.mjs');
