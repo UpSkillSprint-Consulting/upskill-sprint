@@ -4,6 +4,7 @@ import {writeFileSync,mkdirSync} from 'node:fs';
 import {DatasetRegistry,DEFAULT_LIMITS} from '../pyplot/core/dataset.mjs';
 import {createDataAccess} from '../pyplot/core/data-access.mjs';
 import {SIZES,makeInput,projectionWidth} from './pyplot-fixtures/benchmark-data.mjs';
+import {benchmarkRevision} from './pyplot-benchmark-revision.mjs';
 const maxCells=Number(process.env.PYPLOT_BENCH_MAX_CELLS??DEFAULT_LIMITS.cells);
 if(!Number.isSafeInteger(maxCells)||maxCells<1||maxCells>DEFAULT_LIMITS.cells)throw Error('Invalid benchmark cell budget');
 const results=[];
@@ -23,5 +24,5 @@ for(const [rows,columns] of SIZES){
  // Snapshot deltas are not peak memory or proof of reclamation.
  results.push({rows,columns,cells,status:'passed',generationMs:generated-t0,registrationMs:registered-generated,rangeMs,projectionMs,projectionStatus,memory:{baseline,input:inputMemory,registered:registeredMemory,heapDeltaBytes:registeredMemory.heapUsed-baseline.heapUsed,rssDeltaBytes:registeredMemory.rss-baseline.rss},processMaxRssKiB:process.resourceUsage().maxRSS});
 }
-const report={version:1,commit:process.env.GITHUB_SHA??null,node:process.version,platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model,hostMemoryBytes:totalmem(),maxCells,results};
+const report={version:1,...benchmarkRevision(),node:process.version,platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model,hostMemoryBytes:totalmem(),maxCells,results};
 mkdirSync('artifacts/pyplot-benchmarks',{recursive:true});writeFileSync('artifacts/pyplot-benchmarks/core.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));

@@ -5,6 +5,7 @@ on:
       - 'pyplot/**'
       - 'tests/pyplot-*.test.js'
       - 'scripts/benchmark-pyplot-core.mjs'
+      - 'scripts/pyplot-benchmark-revision.mjs'
       - 'scripts/pyplot-fixtures/benchmark-data.mjs'
       - 'package.json'
       - 'site-nav.js'
@@ -33,6 +34,9 @@ jobs:
         run: npm run test:pyplot
       - name: Run bounded core benchmark
         run: npm run benchmark:pyplot
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYPLOT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
 
       - name: Archive core benchmark evidence
         if: always()

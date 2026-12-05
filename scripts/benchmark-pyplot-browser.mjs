@@ -5,6 +5,7 @@ import {resolve} from 'node:path';
 import {cpus,totalmem} from 'node:os';
 import assert from 'node:assert/strict';
 import {SIZES} from './pyplot-fixtures/benchmark-data.mjs';
+import {benchmarkRevision} from './pyplot-benchmark-revision.mjs';
 const root=process.cwd();
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
@@ -13,7 +14,7 @@ const server=createServer(async(req,res)=>{
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'.'+path)));}catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const report={version:1,commit:process.env.GITHUB_SHA??null,platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model,hostMemoryBytes:totalmem(),engines:[]};
+const report={version:1,...benchmarkRevision(),platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model,hostMemoryBytes:totalmem(),engines:[]};
 const maxCells=Number(process.env.PYPLOT_BENCH_MAX_CELLS??5000000);
 if(!Number.isSafeInteger(maxCells)||maxCells<1||maxCells>5000000){server.close();throw Error('Invalid cell budget');}
 try{

@@ -5,6 +5,7 @@ on:
       - 'pyplot/**'
       - 'scripts/pyplot-browser-smoke.mjs'
       - 'scripts/benchmark-pyplot-browser.mjs'
+      - 'scripts/pyplot-benchmark-revision.mjs'
       - 'scripts/pyplot-fixtures/**'
       - '.github/workflows/pyplot-browser.yml'
   workflow_dispatch:
@@ -38,6 +39,9 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - name: Run bounded browser benchmarks
         run: node scripts/benchmark-pyplot-browser.mjs
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYPLOT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       - name: Archive browser benchmark evidence
         if: always()
         uses: actions/upload-artifact@v4
