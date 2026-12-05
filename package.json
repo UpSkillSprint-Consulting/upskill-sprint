@@ -13,7 +13,8 @@
     "build:excel-sprint": "node scripts/generate-excel-sprint.mjs && node scripts/generate-excel-sprint-learning.mjs",
     "test:code-finder": "node --test tests/code-finder*.test.js",
     "test:pyplot": "node --test tests/pyplot-*.test.js",
-    "benchmark:pyplot": "node --expose-gc scripts/benchmark-pyplot-core.mjs"
+    "benchmark:pyplot": "node --expose-gc scripts/benchmark-pyplot-core.mjs",
+    "benchmark:pyplot:browser": "node scripts/benchmark-pyplot-browser.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "10.7.13"

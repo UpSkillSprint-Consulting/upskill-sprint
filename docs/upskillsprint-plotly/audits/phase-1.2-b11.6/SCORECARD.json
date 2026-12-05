@@ -1,0 +1,86 @@
+{
+ "audit": "B11.6 focused independent verification",
+ "pr": 439,
+ "verifiedHead": "3bc5e81e3f356a6883afe42a1d2b02979492721c",
+ "proposedCorrectionHead": "513f66f + 1a7b5f2 + B11.6 docs commit (see CORRECTION_COMMIT_REGISTER.md); not pushed",
+ "baseMainSha": "2f27b1ba5189473f1b07628f53dce32cff84ee7c",
+ "previousScore": {
+  "value": 68.5,
+  "sha": "090631dfb0188d0052efd81277b83dec3bfd62ee",
+  "status": "historical; not inherited"
+ },
+ "method": "weighted mean of dimension scores (0-10) x 10; weights sum to 100 (same ten dimensions and weights as the 090631d close-out re-audit)",
+ "dimensions": [
+  {
+   "name": "Architecture and boundaries",
+   "weight": 10,
+   "previousScore": 8.0,
+   "score": 8.0,
+   "basis": "Unchanged since 090631d; no code in this area changed between 090631d and 3bc5e81 (diff limited to comparator, one view line, tests, workflow argument and docs). Basis: Worker-owned registry, operation allowlist in binding and worker entry, versioned contracts; isolated preparation primitive exists but is not yet the transport"
+  },
+  {
+   "name": "Contracts (source, configuration, diagnostics)",
+   "weight": 12,
+   "previousScore": 7.5,
+   "score": 7.5,
+   "basis": "Unchanged since 090631d; no code in this area changed between 090631d and 3bc5e81 (diff limited to comparator, one view line, tests, workflow argument and docs). Basis: Contracts bounded and probe-verified; demo scope accepted by validationReady; sheet-name and subgroup-role gaps"
+  },
+  {
+   "name": "Lifecycle, cancellation, teardown",
+   "weight": 12,
+   "previousScore": 8.0,
+   "score": 8.0,
+   "basis": "Unchanged score; A10-03 adds four real-controller recovery tests, two of which fail without the late-feedback guard. Wall-clock grace (P12-03) still open."
+  },
+  {
+   "name": "Security and authorization",
+   "weight": 12,
+   "previousScore": 7.0,
+   "score": 7.0,
+   "basis": "Unchanged since 090631d; no code in this area changed between 090631d and 3bc5e81 (diff limited to comparator, one view line, tests, workflow argument and docs). Basis: Imports disabled, no policy/upload/parser change, legacy ops rejected; live non-admin role matrix deferred (Option B), simulated roles only"
+  },
+  {
+   "name": "Performance and capacity",
+   "weight": 10,
+   "previousScore": 6.5,
+   "score": 6.5,
+   "basis": "Unchanged since 090631d; no code in this area changed between 090631d and 3bc5e81 (diff limited to comparator, one view line, tests, workflow argument and docs). Basis: 5M-cell cap and OUTPUT_LIMIT verified; Chromium registration 3.9-4.4 s at 5M with 134-203 ms main-thread clone/timer gaps; worker peak memory unmeasured"
+  },
+  {
+   "name": "Accessibility",
+   "weight": 10,
+   "previousScore": 7.0,
+   "score": 7.0,
+   "basis": "Unchanged since 090631d; no code in this area changed between 090631d and 3bc5e81 (diff limited to comparator, one view line, tests, workflow argument and docs). Basis: 48 axe scans 0 violations, keyboard reach, focus fix; forced-colors selection not distinct, 17 px checkbox height; no manual assistive-technology test"
+  },
+  {
+   "name": "User experience",
+   "weight": 8,
+   "previousScore": 6.5,
+   "score": 6.5,
+   "basis": "Unchanged since 090631d; no code in this area changed between 090631d and 3bc5e81 (diff limited to comparator, one view line, tests, workflow argument and docs). Basis: Responsive at 320-1280, light/dark; configure step long (2,610 px at 320 px wide); demo-only flow"
+  },
+  {
+   "name": "Verification evidence and CI",
+   "weight": 14,
+   "previousScore": 5.0,
+   "score": 7.5,
+   "basis": "G-02 accepted:true at 3bc5e81 (run 47535760395: 173/173 existing failures, added/changed/missing/skipped 0); all 14 other checks green; Chromium and WebKit 7/7 smoke groups in CI; C13-01 fix mutation-verified (4 new tests fail on the old comparator). Not 9+: comparator still accepted tests introduced as skip/todo (B11.6-01, fixed locally, not yet on the PR); local baseline shows 172 vs CI 173 failures (environment-dependent pre-existing failure)."
+  },
+  {
+   "name": "Documentation",
+   "weight": 6,
+   "previousScore": 6.0,
+   "score": 7.0,
+   "basis": "Acceptance record, tracker, core status, plan and PR description reconciled to 62048ac/3bc5e81; 14 archived originals byte-identical to source ZIPs (SHA-256 and git blob). Not higher: records still say G-02 in progress (a docs commit cannot cite its own CI) and C13-10/B11.6-01 not yet reflected on the PR branch."
+  },
+  {
+   "name": "Operability",
+   "weight": 6,
+   "previousScore": 7.0,
+   "score": 7.0,
+   "basis": "Unchanged since 090631d; no code in this area changed between 090631d and 3bc5e81 (diff limited to comparator, one view line, tests, workflow argument and docs). Basis: Benchmark JSON structured; commit null outside CI; OOM-sensitive full suite at concurrency 2"
+  }
+ ],
+ "score": 72.6
+}

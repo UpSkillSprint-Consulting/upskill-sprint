@@ -3,6 +3,14 @@ on:
   pull_request:
     paths:
       - 'pyplot/**'
+      - 'site-nav.js'
+      - 'site-nav.css'
+      - 'site-sections.js'
+      - 'netlify.toml'
+      - 'scripts/exam-practice-browser.py'
+      - 'scripts/pyplot-browser-smoke.mjs'
+      - 'tests/site-nav.test.js'
+      - 'tests/exam-practice-section.test.js'
       - 'tests/pyplot-*.test.js'
       - 'scripts/pyplot-regression-compare.mjs'
       - 'scripts/pyplot-test-event-reporter.mjs'
@@ -13,7 +21,10 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    # Two sequential full suites (main baseline, then candidate). Observed
+    # 25-29 min in early December 2026 and 35+ min on slower runners, where
+    # the job was cancelled mid-candidate. Budget only; acceptance unchanged.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -30,7 +41,14 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pyplot-regression"
           out="$RUNNER_TEMP/pyplot-regression"
-          git worktree add --detach "$RUNNER_TEMP/pyplot-base" "$BASE_SHA"
+          git fetch origin main
+          latest=$(git rev-parse origin/main)
+          baseline=$(git rev-parse "$BASE_SHA")
+          candidate=$(git rev-parse HEAD)
+          printf 'baseline=%s\ncandidate=%s\ncurrent_main=%s\n' "$baseline" "$candidate" "$latest" | tee "$out/revisions.txt"
+          if [[ "$baseline" != "$latest" ]]; then echo "PR baseline is stale; update branch and rerun" >&2; exit 1; fi
+          git merge-base --is-ancestor "$baseline" "$candidate" || { echo "Candidate does not integrate main" >&2; exit 1; }
+          git worktree add --detach "$RUNNER_TEMP/pyplot-base" "$baseline"
           node --check scripts/pyplot-test-event-reporter.mjs
           cp scripts/pyplot-test-event-reporter.mjs "$out/reporter.mjs"
           for tree in "$RUNNER_TEMP/pyplot-base" "$GITHUB_WORKSPACE"; do
@@ -40,7 +58,7 @@ jobs:
               cd "$tree"
               npm ci
               set +e
-              node --test --test-reporter="$out/reporter.mjs" tests/*.test.js > "$out/$label.ndjson" 2> "$out/$label.stderr"
+              node --test --test-concurrency=2 --test-reporter="$out/reporter.mjs" tests/*.test.js > "$out/$label.ndjson" 2> "$out/$label.stderr"
               status=$?
               set -e
               echo "$status" > "$out/$label.exit"
@@ -51,7 +69,7 @@ jobs:
               if [[ "$status" == 1 ]] && ! grep -q '"type":"test:fail"' "$out/$label.ndjson"; then exit 1; fi
             )
           done
-          node scripts/pyplot-regression-compare.mjs "$out/baseline.ndjson" "$out/candidate.ndjson" "$out/comparison.json"
+          node scripts/pyplot-regression-compare.mjs "$out/baseline.ndjson" "$out/candidate.ndjson" "$out/comparison.json" "$RUNNER_TEMP/pyplot-base" "$GITHUB_WORKSPACE"
       - name: Preserve comparison evidence
         if: always()
         uses: actions/upload-artifact@v4

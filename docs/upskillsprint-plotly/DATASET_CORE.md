@@ -1,6 +1,6 @@
 # PyPlot Phase 1.1 — Dataset core
 
-Status: integrated administrator-only candidate; 56 native tests passed at 4a188b3, browser acceptance partially verified. Read ROADMAP.md first.
+Status: Phase 1.1 merged under owner-approved Option B. Phase 1.2 administrator-only synthetic wizard remains draft PR #439. Independent re-audit at 090631d scored 68.5/100 (G-02 failed on path-only causes). At 3bc5e81, G-02 passed (run 47535760395, accepted:true against main 2f27b1b) and all checks were green; B11.6 focused verification scored 72.6/100 and added comparator and benchmark-traceability corrections (513f66f, 1a7b5f2) that require their own exact-head CI. Required review and owner merge authorization remain. See FINAL_ACCEPTANCE_RECORD.md, PHASE_1_2_REMEDIATION_TRACKER.md and audits/phase-1.2-b11.6/. Actual imports disabled; live role matrix deferred only until activation. Read ROADMAP.md first.
 
 ## Architecture audit
 

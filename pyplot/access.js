@@ -2,8 +2,11 @@
 import {WorkspaceSession} from './core/session.mjs';
 import {bindWorkspace} from './core/workspace-binding.mjs';
 import {createAccessView} from './core/access-view.mjs';
+import {createImportWizardView} from './core/import-wizard-view.mjs';
 let binding;
-const {show}=createAccessView({document,request:operation=>binding.request(operation),redirect:url=>location.replace(url)});
+const accessView=createAccessView({document,request:operation=>binding.request(operation),redirect:url=>location.replace(url)});
+const wizardView=createImportWizardView({document});
+const show=state=>{accessView.show(state);wizardView.show(state);};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){
@@ -17,6 +20,6 @@ function init(){
  const session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show});
  binding=bindWorkspace({auth,session,document,window});
 }
-window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);},{once:true});
+window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);wizardView.dispose();},{once:true});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 init();

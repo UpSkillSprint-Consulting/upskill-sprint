@@ -1,0 +1,25 @@
+import {DataError} from './dataset.mjs';
+
+// Explicit modern UI surface. No generic dispatcher or legacy raw-row analysis.
+// All operations still traverse the authorized, serialized workspace binding.
+export function createWorkspaceApi(binding){
+ if(typeof binding?.request!=='function')throw new DataError('INVALID_WORKSPACE','An authorized workspace binding is required');
+ const call=(operation,args,options)=>binding.request(operation,args,options);
+ return Object.freeze({
+  list:()=>call('list'),
+  register:(input,{registrationKey,signal}={})=>{
+   if(typeof registrationKey!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(registrationKey)||/[^A-Za-z0-9_-]/.test(registrationKey))
+    return Promise.reject(new DataError('INVALID_REGISTRATION_KEY','A stable registration key is required'));
+   return call('register',{input,registrationKey},{signal});
+  },
+  registrationStatus:registrationKey=>call('registrationStatus',{registrationKey}),
+  metadata:args=>call('metadata',args),
+  range:args=>call('range',args),
+  projectNumeric:args=>call('projectNumeric',args),
+  provenance:args=>call('provenance',args),
+  revise:(id,version,patch)=>call('revise',{id,version,patch}),
+  delete:(id,version)=>call('delete',{id,version}),
+  duplicate:(id,name)=>call('duplicate',{id,name}),
+  activate:id=>call('activate',{id})
+ });
+}

@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "commit": null,
+  "node": "v22.23.5",
+  "platform": "linux",
+  "arch": "x64",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "hostMemoryBytes": 8413540352,
+  "maxCells": 5000000,
+  "results": [
+    {
+      "rows": 1000,
+      "columns": 10,
+      "cells": 10000,
+      "status": "passed",
+      "generationMs": 1.7952140000000014,
+      "registrationMs": 10.740963999999998,
+      "rangeMs": 0.5899880000000053,
+      "projectionMs": 1.0606709999999993,
+      "projectionStatus": "passed",
+      "memory": {
+        "baseline": {
+          "rss": 42872832,
+          "heapTotal": 7184384,
+          "heapUsed": 4265120,
+          "external": 1802160,
+          "arrayBuffers": 10475
+        },
+        "input": {
+          "rss": 46198784,
+          "heapTotal": 7184384,
+          "heapUsed": 4555688,
+          "external": 1772753,
+          "arrayBuffers": 10475
+        },
+        "registered": {
+          "rss": 49750016,
+          "heapTotal": 9805824,
+          "heapUsed": 5216656,
+          "external": 1880589,
+          "arrayBuffers": 16619
+        },
+        "heapDeltaBytes": 951536,
+        "rssDeltaBytes": 6877184
+      },
+      "processMaxRssKiB": 48840
+    },
+    {
+      "rows": 10000,
+      "columns": 10,
+      "cells": 100000,
+      "status": "passed",
+      "generationMs": 8.090309000000005,
+      "registrationMs": 40.573588,
+      "rangeMs": 0.7216159999999974,
+      "projectionMs": 8.893883000000002,
+      "projectionStatus": "passed",
+      "memory": {
+        "baseline": {
+          "rss": 50143232,
+          "heapTotal": 9805824,
+          "heapUsed": 4953440,
+          "external": 1920169,
+          "arrayBuffers": 56199
+        },
+        "input": {
+          "rss": 51990528,
+          "heapTotal": 9805824,
+          "heapUsed": 6649424,
+          "external": 1900169,
+          "arrayBuffers": 36199
+        },
+        "registered": {
+          "rss": 68775936,
+          "heapTotal": 26828800,
+          "heapUsed": 15940808,
+          "external": 1900169,
+          "arrayBuffers": 36199
+        },
+        "heapDeltaBytes": 10987368,
+        "rssDeltaBytes": 18632704
+      },
+      "processMaxRssKiB": 69852
+    },
+    {
+      "rows": 50000,
+      "columns": 20,
+      "cells": 1000000,
+      "status": "passed",
+      "generationMs": 36.043566999999996,
+      "registrationMs": 104.571619,
+      "rangeMs": 0.21050800000000436,
+      "projectionMs": 17.24923899999999,
+      "projectionStatus": "passed",
+      "memory": {
+        "baseline": {
+          "rss": 71528448,
+          "heapTotal": 26583040,
+          "heapUsed": 8154752,
+          "external": 2296029,
+          "arrayBuffers": 432059
+        },
+        "input": {
+          "rss": 79523840,
+          "heapTotal": 31182848,
+          "heapUsed": 21066256,
+          "external": 2076449,
+          "arrayBuffers": 212479
+        },
+        "registered": {
+          "rss": 122122240,
+          "heapTotal": 73584640,
+          "heapUsed": 50259944,
+          "external": 2076449,
+          "arrayBuffers": 212479
+        },
+        "heapDeltaBytes": 42105192,
+        "rssDeltaBytes": 50593792
+      },
+      "processMaxRssKiB": 122776
+    },
+    {
+      "rows": 100000,
+      "columns": 20,
+      "cells": 2000000,
+      "status": "passed",
+      "generationMs": 70.39338600000002,
+      "registrationMs": 238.85549999999995,
+      "rangeMs": 0.26337999999998374,
+      "projectionMs": 27.14255400000002,
+      "projectionStatus": "passed",
+      "memory": {
+        "baseline": {
+          "rss": 122138624,
+          "heapTotal": 65204224,
+          "heapUsed": 25369552,
+          "external": 4055829,
+          "arrayBuffers": 995999
+        },
+        "input": {
+          "rss": 124628992,
+          "heapTotal": 70991872,
+          "heapUsed": 51191664,
+          "external": 2859969,
+          "arrayBuffers": 995999
+        },
+        "registered": {
+          "rss": 176271360,
+          "heapTotal": 122982400,
+          "heapUsed": 92796072,
+          "external": 2859969,
+          "arrayBuffers": 995999
+        },
+        "heapDeltaBytes": 67426520,
+        "rssDeltaBytes": 54132736
+      },
+      "processMaxRssKiB": 175668
+    },
+    {
+      "rows": 250000,
+      "columns": 20,
+      "cells": 5000000,
+      "status": "passed",
+      "generationMs": 244.11773900000003,
+      "registrationMs": 710.1276089999999,
+      "rangeMs": 0.2965060000001358,
+      "projectionMs": null,
+      "projectionStatus": "bounded: OUTPUT_LIMIT verified",
+      "memory": {
+        "baseline": {
+          "rss": 171089920,
+          "heapTotal": 84893696,
+          "heapUsed": 39471544,
+          "external": 5247597,
+          "arrayBuffers": 1204247
+        },
+        "input": {
+          "rss": 173056000,
+          "heapTotal": 116785152,
+          "heapUsed": 96884464,
+          "external": 3068217,
+          "arrayBuffers": 1204247
+        },
+        "registered": {
+          "rss": 276799488,
+          "heapTotal": 220549120,
+          "heapUsed": 188997384,
+          "external": 3068217,
+          "arrayBuffers": 1204247
+        },
+        "heapDeltaBytes": 149525840,
+        "rssDeltaBytes": 105709568
+      },
+      "processMaxRssKiB": 270312
+    },
+    {
+      "rows": 500000,
+      "columns": 10,
+      "cells": 5000000,
+      "status": "passed",
+      "generationMs": 388.72629300000017,
+      "registrationMs": 1064.000119,
+      "rangeMs": 0.20151599999962855,
+      "projectionMs": null,
+      "projectionStatus": "bounded: OUTPUT_LIMIT verified",
+      "memory": {
+        "baseline": {
+          "rss": 268562432,
+          "heapTotal": 162979840,
+          "heapUsed": 95612888,
+          "external": 3068217,
+          "arrayBuffers": 1204247
+        },
+        "input": {
+          "rss": 275247104,
+          "heapTotal": 189792256,
+          "heapUsed": 168516288,
+          "external": 3068217,
+          "arrayBuffers": 1204247
+        },
+        "registered": {
+          "rss": 462020608,
+          "heapTotal": 403296256,
+          "heapUsed": 375643016,
+          "external": 3068217,
+          "arrayBuffers": 1204247
+        },
+        "heapDeltaBytes": 280030128,
+        "rssDeltaBytes": 193458176
+      },
+      "processMaxRssKiB": 451192
+    }
+  ]
+}

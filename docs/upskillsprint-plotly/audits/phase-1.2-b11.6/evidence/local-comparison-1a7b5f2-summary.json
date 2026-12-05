@@ -1,0 +1,39 @@
+{
+ "note": "Local corroboration only; CI run 47535760395 is authoritative for 3bc5e81. Raw NDJSON and full comparison JSON retained privately (contain existing-failure messages).",
+ "baseline": {
+  "sha": "2f27b1ba5189473f1b07628f53dce32cff84ee7c",
+  "tree": "reused worktree (prior runs left gitignored generated output)"
+ },
+ "candidate": {
+  "sha": "1a7b5f276a0957905413cc25c8c7ee8ea49eaf98",
+  "tree": "fresh worktree created this session"
+ },
+ "settings": "node --test --test-concurrency=1 with scripts/pyplot-test-event-reporter.mjs; compared with scripts/pyplot-regression-compare.mjs at 1a7b5f2",
+ "result": {
+  "baselineFailures": 172,
+  "candidateFailures": 173,
+  "baselineTests": 3783,
+  "candidateTests": 3878,
+  "added": 1,
+  "resolved": 0,
+  "changed": 1,
+  "missing": 0,
+  "skipped": 0,
+  "existing": 171,
+  "accepted": false
+ },
+ "added": [
+  [
+   "links between the tool and the guide point at real files",
+   0
+  ]
+ ],
+ "changed": [
+  [
+   "every standalone HTML page carries the exact shared controller tags",
+   0
+  ]
+ ],
+ "skipOrTodoEventsInCandidate": 0,
+ "explanation": "Both discrepancies follow the presence of gitignored engineering-tools/grade-specification-lookup/ (see state-dependence-summary.json); not attributable to PR #439. A clean rerun on fresh worktrees for both sides is reported separately."
+}

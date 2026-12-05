@@ -1,44 +1,67 @@
 import {DataError} from './dataset.mjs';
-// A client belongs to one verified administrator session. Never share across identities.
+// One verified session, one outstanding command. Progress is a control event,
+// not a result, and never leaves the authorization boundary.
 export class DatasetWorkerClient {
  #worker; #pending=new Map(); #next=0; #closed=false; #onClose;
- constructor({workerFactory=()=>new Worker(new URL('./dataset.worker.mjs',import.meta.url),{type:'module'}),timeoutMs=30000,onClose=()=>{}}={}) {
-  if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1) throw new DataError('INVALID_TIMEOUT','Invalid worker timeout');
+ #idle; #maximum; #cancelGrace;
+ constructor({workerFactory=()=>new Worker(new URL('./dataset.worker.mjs',import.meta.url),{type:'module'}),timeoutMs=30000,maxTaskMs=300000,cancelGraceMs=5000,onClose=()=>{}}={}) {
+  if(![timeoutMs,maxTaskMs,cancelGraceMs].every(v=>Number.isSafeInteger(v)&&v>=1&&v<=2147483647)||maxTaskMs<timeoutMs)throw new DataError('INVALID_TIMEOUT','Invalid worker timeout budget');
+  this.#idle=timeoutMs;this.#maximum=maxTaskMs;this.#cancelGrace=cancelGraceMs;
   this.timeoutMs=timeoutMs;
-  this.#onClose=onClose;
-  this.#worker=workerFactory();
+  this.#onClose=onClose;this.#worker=workerFactory();
   this.#worker.addEventListener('message',event=>{
    const m=event.data;
    if(m?.protocol!==1||!Number.isSafeInteger(m.id))return;
-   const task=this.#pending.get(m.id);
-   if(!task)return;
-   this.#pending.delete(m.id);clearTimeout(task.timer);
+   const task=this.#pending.get(m.id);if(!task)return;
+   if(m.kind==='progress'){
+    if(!task.cooperative||task.cancelling||!Number.isSafeInteger(m.completed)||!Number.isSafeInteger(m.total)||m.total!==task.total||m.completed<=task.completed||m.completed>m.total)return;
+    task.completed=m.completed;task.lastProgress=performance.now();this.#arm(task);return;
+   }
+   if(m.kind!==undefined||typeof m.ok!=='boolean')return;
+   this.#pending.delete(m.id);clearTimeout(task.timer);task.cleanup?.();
    if(m.ok===true)task.resolve(m.value);
    else task.reject(new DataError(m.error?.code??'WORKER_FAILURE',m.error?.message??'Worker operation failed'));
   });
   this.#worker.addEventListener('error',()=>this.close('WORKER_FAILURE'));
   this.#worker.addEventListener('messageerror',()=>this.close('WORKER_FAILURE'));
  }
- request(operation,args={}) {
+ #arm(task){
+  clearTimeout(task.timer);
+  const deadline=task.cancelling?task.cancelDeadline:Math.min(task.lastProgress+this.#idle,task.started+this.#maximum);
+  task.timer=setTimeout(()=>{
+   if(this.#pending.get(task.id)!==task)return;
+   if(performance.now()<deadline){this.#arm(task);return;}
+   if(task.cancelling||!task.cooperative){this.close('WORKER_TIMEOUT');return;}
+   this.#cancel(task);
+  },Math.max(1,Math.ceil(deadline-performance.now())));
+ }
+ #cancel(task){
+  if(task.cancelling)return;
+  task.cancelling=true;task.cancelDeadline=performance.now()+this.#cancelGrace;
+  try{this.#worker.postMessage({protocol:1,id:task.id,kind:'cancel'});}catch{/* Unknown outcome; wait for terminal reply or hard timeout. */}
+  this.#arm(task);
+ }
+ request(operation,args={}, {signal}={}) {
   if(this.#closed)return Promise.reject(new DataError('WORKER_CLOSED','Workspace worker is closed'));
-  // Serialize commands to avoid accumulating large queued clones.
+  if(signal?.aborted)return Promise.reject(new DataError('ABORTED','Operation cancelled before dispatch'));
+  if(signal&&operation!=='register')return Promise.reject(new DataError('INVALID_OPERATION','Cancellation is currently supported only for registration'));
   if(this.#pending.size)return Promise.reject(new DataError('WORKER_BUSY','Wait for the current operation'));
   return new Promise((resolve,reject)=>{
-   const id=++this.#next;
-   const timer=setTimeout(()=>this.close('WORKER_TIMEOUT'),this.timeoutMs);
-   this.#pending.set(id,{resolve,reject,timer});
-   try {this.#worker.postMessage({protocol:1,id,operation,args});}
-   catch {clearTimeout(timer);this.#pending.delete(id);reject(new DataError('MESSAGE_FAILED','Unable to send worker request'));}
+   const id=++this.#next,now=performance.now(),cooperative=operation==='register';
+   const task={id,resolve,reject,cooperative,total:cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
+   const cancel=()=>this.#cancel(task);
+   task.cleanup=()=>signal?.removeEventListener('abort',cancel);
+   this.#pending.set(id,task);this.#arm(task);
+   signal?.addEventListener('abort',cancel,{once:true});
+   try{this.#worker.postMessage({protocol:1,id,operation,args,cancellable:cooperative});}
+   catch{task.cleanup();clearTimeout(task.timer);this.#pending.delete(id);reject(new DataError('MESSAGE_FAILED','Unable to send worker request'));}
   });
  }
- // A synchronous worker operation cannot be interrupted by a message.
- // Hard cancellation intentionally discards the entire volatile workspace.
  close(code='WORKER_CLOSED') {
   if(this.#closed)return;
   this.#closed=true;this.#worker.terminate();
-  for(const task of this.#pending.values()){clearTimeout(task.timer);task.reject(new DataError(code,'Workspace worker closed; unsaved data discarded'));}
-  this.#pending.clear();
-  this.#onClose(code);
+  for(const task of this.#pending.values()){clearTimeout(task.timer);task.cleanup?.();task.reject(new DataError(code,'Workspace worker closed; unsaved data discarded'));}
+  this.#pending.clear();this.#onClose(code);
  }
  get closed(){return this.#closed;}
 }

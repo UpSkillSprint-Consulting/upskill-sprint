@@ -3,41 +3,87 @@ import {DatasetWorkerClient} from './worker-client.mjs';
 
 // Verification generations cancel superseded RPC waits. Workspace epochs change
 // only when the actual workspace is revoked, lost or replaced.
+// Retention is not authorization. Only known transport failures may suspend a
+// previously verified same-user worker; malformed/authentication failures revoke.
+const VERIFY_TIMEOUT=Symbol('verification timeout');
+function transientVerificationFailure(result){
+ const status=result?.status;
+ return status===0||[500,502,503,504].includes(status);
+}
+function transientException(error){
+ return error===VERIFY_TIMEOUT||error instanceof TypeError||
+  (error instanceof Error&&/^(network(?: error)?|failed to fetch|load failed)$/i.test(error.message));
+}
 export class WorkspaceSession {
- #worker=null; #identity=null; #verification=0; #epoch=0; #closed=false;
- #cancelCheck=null; #checking=null; #verify; #factory; #notify; #timeout; #state='idle';
- constructor({verify,workerFactory=options=>new DatasetWorkerClient(options),onState=()=>{},timeoutMs=8000}={}) {
-  if(typeof verify!=='function'||!Number.isSafeInteger(timeoutMs)||timeoutMs<1)throw new DataError('INVALID_SESSION','Invalid session configuration');
-  this.#verify=verify;this.#factory=workerFactory;this.#notify=onState;this.#timeout=timeoutMs;
+ #worker=null; #identity=null; #observedIdentity=null; #verification=0; #epoch=0; #closed=false;
+ #cancelCheck=null; #checking=null; #verify; #factory; #notify; #timeout; #state='idle'; #grace; #deadline=null; #expiryTimer=null;
+ constructor({verify,workerFactory=options=>new DatasetWorkerClient(options),onState=()=>{},timeoutMs=8000,suspensionMs=120000}={}) {
+  if(typeof verify!=='function'||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||!Number.isSafeInteger(suspensionMs)||suspensionMs<1||suspensionMs>120000)throw new DataError('INVALID_SESSION','Invalid session configuration');
+  this.#verify=verify;this.#factory=workerFactory;this.#notify=onState;this.#timeout=timeoutMs;this.#grace=suspensionMs;
  }
  get state(){return this.#state;}
  get epoch(){return this.#epoch;}
  #publish(state){if(this.#state===state)return;this.#state=state;this.#notify(state);}
  #cancelVerification(){const cancel=this.#cancelCheck;this.#cancelCheck=null;cancel?.();}
+ #clearSuspension(){
+  clearTimeout(this.#expiryTimer);this.#expiryTimer=null;this.#deadline=null;
+ }
+ #expire(){
+  if(this.#deadline===null||Date.now()<this.#deadline)return;
+  const worker=this.#worker;
+  this.#clearSuspension();
+  this.#worker=null;++this.#epoch;
+  worker?.close();
+  // The same identity cannot silently get a new empty workspace.
+  this.#publish('worker-lost');
+ }
+ #verificationFailed(user,transient){
+  this.#expire();
+  if(this.#state==='worker-lost'&&this.#identity===user.id)return;
+  if(transient&&this.#identity===user.id&&this.#worker&&!this.#worker.closed){
+   if(this.#deadline===null){
+    this.#deadline=Date.now()+this.#grace;
+    const expire=()=>{
+     if(this.#deadline===null)return;
+     this.#expire();
+     if(this.#deadline!==null)this.#expiryTimer=setTimeout(expire,Math.max(1,this.#deadline-Date.now()));
+    };
+    this.#expiryTimer=setTimeout(expire,this.#grace);
+   }
+   this.#publish('suspended');return;
+  }
+  this.#revoke();this.#publish('unavailable');
+ }
  #revoke(){
+  this.#clearSuspension();
   const worker=this.#worker;
   this.#worker=null;this.#identity=null;++this.#epoch;
   worker?.close();
  }
  #lost(worker){
   if(this.#worker!==worker||this.#closed)return;
-  this.#worker=null;++this.#epoch;
+  this.#clearSuspension();this.#worker=null;++this.#epoch;
   // Keep the identity and the explicit loss state; never silently recreate
   // an empty workspace on a routine authorization refresh.
   this.#publish('worker-lost');
  }
  update(user){
   if(this.#closed)return Promise.resolve();
+  this.#expire();
   const revision=++this.#verification;
   this.#cancelVerification();
   if(!user||typeof user.id!=='string'||!user.id){
-   this.#checking=null;this.#revoke();this.#publish('signed-out');return Promise.resolve();
+   this.#observedIdentity=null;this.#checking=null;this.#revoke();this.#publish('signed-out');return Promise.resolve();
   }
+  const sameObserved=this.#observedIdentity===user.id;
+  this.#observedIdentity=user.id;
   if(this.#identity!==user.id){
-   this.#revoke();this.#publish('checking');
+   if(!sameObserved||this.#state!=='denied'){
+    this.#revoke();this.#publish('checking');
+   }
   }else if(this.#worker?.closed){
    this.#lost(this.#worker);
-  }else if(!this.#worker&&this.#state!=='worker-lost'){
+  }else if(!this.#worker&&this.#state!=='worker-lost'&&this.#state!=='denied'){
    this.#publish('checking');
   }
   // Same-user checks keep the existing UI and worker intact. New work is
@@ -53,19 +99,21 @@ export class WorkspaceSession {
   try{
    result=await Promise.race([
     Promise.resolve().then(()=>this.#verify(user)),
-    new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),this.#timeout);}),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(VERIFY_TIMEOUT),this.#timeout);}),
     cancelled
    ]);
-  }catch{
+  }catch(error){
    if(revision!==this.#verification||this.#closed)return;
-   this.#revoke();this.#publish('unavailable');return;
+   this.#verificationFailed(user,transientException(error));return;
   }finally{clearTimeout(timer);if(this.#cancelCheck===cancel)this.#cancelCheck=null;}
   if(revision!==this.#verification||this.#closed)return;
+  this.#expire();
   if(!result||result.error||typeof result.data!=='string'){
-   this.#revoke();this.#publish('unavailable');return;
+   this.#verificationFailed(user,transientVerificationFailure(result));return;
   }
   if(result.data!=='administrator'){this.#revoke();this.#publish('denied');return;}
   if(this.#state==='worker-lost'&&this.#identity===user.id)return;
+  this.#clearSuspension();
   try{
    if(!this.#worker){
     let worker;
@@ -76,23 +124,29 @@ export class WorkspaceSession {
    this.#publish('ready');
   }catch{this.#revoke();this.#publish('unavailable');}
  }
- async request(operation,args={}){
+ async request(operation,args={},options={}){
+  this.#expire();
   if(this.#worker?.closed)this.#lost(this.#worker);
   if(this.#state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed. Unsaved data was discarded; reload to start again.');
+  if(this.#state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; verify access before retrying');
   if(this.#checking)throw new DataError('REVALIDATING','Administrator authorization is being checked');
   if(this.#state!=='ready'||!this.#worker)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
   const worker=this.#worker,epoch=this.#epoch;
-  let result;
-  try{result=await worker.request(operation,args);}
+  let result,failure,failed=false;
+  try{result=await worker.request(operation,args,options);}
   catch(e){
+   failed=true;failure=e;
    if(this.#worker===worker&&worker.closed)this.#lost(worker);
    if(this.#state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed. Unsaved data was discarded; reload to start again.');
    if(this.#epoch!==epoch||this.#worker!==worker)throw new DataError('STALE_SESSION','Workspace authorization changed');
-   throw e;
   }
   while(this.#checking&&this.#epoch===epoch&&!this.#closed)await this.#checking;
+  this.#expire();
+  if(this.#state==='suspended'&&this.#worker===worker&&this.#epoch===epoch)
+   throw new DataError('AUTH_SUSPENDED','Workspace locked; operation outcome may be unknown. Reconcile before retrying.');
   if(this.#closed||this.#worker!==worker||this.#epoch!==epoch||this.#state!=='ready')
    throw new DataError('STALE_SESSION','Workspace authorization changed');
+  if(failed)throw failure;
   return result;
  }
  dispose(){

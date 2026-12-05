@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "commit": null,
+  "platform": "linux",
+  "arch": "x64",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "hostMemoryBytes": 8413540352,
+  "engines": [
+    {
+      "engine": "chromium",
+      "version": "158.0.8127.88",
+      "cases": [
+        {
+          "rows": 1000,
+          "columns": 10,
+          "cells": 10000,
+          "status": "passed",
+          "generationMs": 1.5,
+          "registrationMs": 60.5,
+          "cloneDispatchMs": 0.3000000002793968,
+          "progressEvents": 1,
+          "rangeMs": 2,
+          "projectionMs": 5.300000000279397,
+          "projectionStatus": "passed",
+          "cancellationMs": 4.899999999906868,
+          "maxMainThreadTimerGapMs": 18.200000000186265,
+          "preserved": true,
+          "memory": {
+            "baseline": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 1129282,
+              "totalJSHeapSize": 2130094
+            },
+            "registered": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 1307455,
+              "totalJSHeapSize": 2654431
+            },
+            "available": true
+          }
+        },
+        {
+          "rows": 10000,
+          "columns": 10,
+          "cells": 100000,
+          "status": "passed",
+          "generationMs": 7.600000000093132,
+          "registrationMs": 93.39999999990687,
+          "cloneDispatchMs": 2,
+          "progressEvents": 12,
+          "rangeMs": 1,
+          "projectionMs": 7.600000000093132,
+          "projectionStatus": "passed",
+          "cancellationMs": 8,
+          "maxMainThreadTimerGapMs": 18.199999999720603,
+          "preserved": true,
+          "memory": {
+            "baseline": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 1129282,
+              "totalJSHeapSize": 2130094
+            },
+            "registered": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 1850691,
+              "totalJSHeapSize": 4751583
+            },
+            "available": true
+          }
+        },
+        {
+          "rows": 50000,
+          "columns": 20,
+          "cells": 1000000,
+          "status": "passed",
+          "generationMs": 50,
+          "registrationMs": 715.1000000000931,
+          "cloneDispatchMs": 18.59999999962747,
+          "progressEvents": 121,
+          "rangeMs": 1.2000000001862645,
+          "projectionMs": 25.5,
+          "projectionStatus": "passed",
+          "cancellationMs": 3.3999999999068677,
+          "maxMainThreadTimerGapMs": 19.899999999906868,
+          "preserved": true,
+          "memory": {
+            "baseline": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 1129282,
+              "totalJSHeapSize": 2130094
+            },
+            "registered": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 6857207,
+              "totalJSHeapSize": 12030175
+            },
+            "available": true
+          }
+        },
+        {
+          "rows": 100000,
+          "columns": 20,
+          "cells": 2000000,
+          "status": "passed",
+          "generationMs": 94.79999999981374,
+          "registrationMs": 1459.5,
+          "cloneDispatchMs": 33.89999999990687,
+          "progressEvents": 243,
+          "rangeMs": 3.7999999998137355,
+          "projectionMs": 53.10000000009313,
+          "projectionStatus": "passed",
+          "cancellationMs": 3.3000000002793968,
+          "maxMainThreadTimerGapMs": 35.3000000002794,
+          "preserved": true,
+          "memory": {
+            "baseline": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 1129282,
+              "totalJSHeapSize": 2130094
+            },
+            "registered": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 12069047,
+              "totalJSHeapSize": 21668063
+            },
+            "available": true
+          }
+        },
+        {
+          "rows": 250000,
+          "columns": 20,
+          "cells": 5000000,
+          "status": "passed",
+          "generationMs": 263,
+          "registrationMs": 3878.8000000002794,
+          "cloneDispatchMs": 199.60000000009313,
+          "progressEvents": 609,
+          "rangeMs": 1.1000000000931323,
+          "projectionMs": null,
+          "projectionStatus": "bounded: OUTPUT_LIMIT verified",
+          "cancellationMs": 3,
+          "maxMainThreadTimerGapMs": 202.70000000018626,
+          "preserved": true,
+          "memory": {
+            "baseline": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 1129282,
+              "totalJSHeapSize": 2130094
+            },
+            "registered": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 28432523,
+              "totalJSHeapSize": 58183903
+            },
+            "available": true
+          }
+        },
+        {
+          "rows": 500000,
+          "columns": 10,
+          "cells": 5000000,
+          "status": "passed",
+          "generationMs": 222.20000000018626,
+          "registrationMs": 4441.699999999721,
+          "cloneDispatchMs": 133.6999999997206,
+          "progressEvents": 609,
+          "rangeMs": 5.699999999720603,
+          "projectionMs": null,
+          "projectionStatus": "bounded: OUTPUT_LIMIT verified",
+          "cancellationMs": 8.600000000093132,
+          "maxMainThreadTimerGapMs": 134.89999999990687,
+          "preserved": true,
+          "memory": {
+            "baseline": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 1129282,
+              "totalJSHeapSize": 2130094
+            },
+            "registered": {
+              "scope": "browser-reported JS heap; not isolated worker or process peak",
+              "usedJSHeapSize": 44660555,
+              "totalJSHeapSize": 63115487
+            },
+            "available": true
+          }
+        }
+      ],
+      "transfer": [
+        {
+          "bytes": 1048576,
+          "roundTripMs": {
+            "min": 0.09999999962747097,
+            "median": 0.10000000009313226,
+            "max": 9.600000000093132,
+            "samples": [
+              0.09999999962747097,
+              0.10000000009313226,
+              9.600000000093132
+            ]
+          },
+          "detachmentVerified": true
+        },
+        {
+          "bytes": 10485760,
+          "roundTripMs": {
+            "min": 0,
+            "median": 0.09999999962747097,
+            "max": 0.3000000002793968,
+            "samples": [
+              0,
+              0.09999999962747097,
+              0.3000000002793968
+            ]
+          },
+          "detachmentVerified": true
+        },
+        {
+          "bytes": 41943040,
+          "roundTripMs": {
+            "min": 0.10000000009313226,
+            "median": 0.6999999997206032,
+            "max": 7.600000000093132,
+            "samples": [
+              0.10000000009313226,
+              0.6999999997206032,
+              7.600000000093132
+            ]
+          },
+          "detachmentVerified": true
+        }
+      ]
+    }
+  ]
+}

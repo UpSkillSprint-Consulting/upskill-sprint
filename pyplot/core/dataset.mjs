@@ -91,17 +91,24 @@ function columnRecord(c, factory, assigned = false) {
   }
   return Object.freeze(result);
 }
-function rowsRecord(rows, width, factory, assigned = false, maxStringUnits=DEFAULT_LIMITS.stringUnits) {
-  let stringUnits=0;
-  if (!Array.isArray(rows)) fail('INVALID_ROWS','Rows must be an array');
-  const result = Array.from(rows, (row, i) => {
-    const values = assigned ? record(row,'Row').values : row;
-    if (!Array.isArray(values) || values.length !== width) fail('ROW_WIDTH','Row '+(i+1)+' does not match column count');
-    // Array.from rejects sparse cells rather than silently creating holes.
-    return Object.freeze({id: assigned ? requireText(row.id,'Row ID') : newId(factory), values:Object.freeze(Array.from(values,v=>{ const result=cell(v); if(typeof result==='string') { stringUnits+=result.length; if(stringUnits>maxStringUnits) fail('DATASET_LIMIT','Dataset text exceeds configured string budget'); } return result; }))});
-  });
-  unique(result.map(r=>r.id),'Row IDs');
-  return Object.freeze(result);
+function rowBuilder(width,factory,assigned,maxStringUnits){
+  let stringUnits=0;const ids=new Set();
+  return (row,i)=>{
+    const values=assigned?record(row,'Row').values:row;
+    if(!Array.isArray(values)||values.length!==width)fail('ROW_WIDTH','Row '+(i+1)+' does not match column count');
+    const id=assigned?requireText(row.id,'Row ID'):newId(factory);
+    const normalized=Object.freeze(Array.from(values,v=>{
+      const result=cell(v);
+      if(typeof result==='string'){stringUnits+=result.length;if(stringUnits>maxStringUnits)fail('DATASET_LIMIT','Dataset text exceeds configured string budget');}
+      return result;
+    }));
+    if(ids.has(id))fail('DUPLICATE_ID','Row IDs must be unique');
+    ids.add(id);return Object.freeze({id,values:normalized});
+  };
+}
+function rowsRecord(rows,width,factory,assigned=false,maxStringUnits=DEFAULT_LIMITS.stringUnits){
+  if(!Array.isArray(rows))fail('INVALID_ROWS','Rows must be an array');
+  return Object.freeze(Array.from(rows,rowBuilder(width,factory,assigned,maxStringUnits)));
 }
 function columnsRecord(columns, factory, assigned = false, maxMetadata=DEFAULT_LIMITS.metadataUnits) {
   if (!Array.isArray(columns) || columns.length === 0) fail('INVALID_COLUMNS','At least one column is required');
@@ -128,7 +135,7 @@ function metadataUnits(value) {
   return 1;
 }
 function snapshotMetadataUnits(d){const {rows,...meta}=d;return metadataUnits(meta);}
-export function createDataset(input, {idFactory=idDefault,clock=()=>new Date(),limits={}}={}) {
+function prepareDataset(input, {idFactory=idDefault,clock=()=>new Date(),limits={}}={}) {
   record(input,'Dataset');
   const budget=checkedLimits(limits);
   if(!Array.isArray(input.rows)||!Array.isArray(input.columns)) fail('INVALID_DATASET','Rows and columns must be arrays');
@@ -139,8 +146,26 @@ export function createDataset(input, {idFactory=idDefault,clock=()=>new Date(),l
   const now=timestamp(clock),id=newId(idFactory);
   const meta={id,name,source,columns,version:1,createdAt:now,updatedAt:now,parentVersion:null,operation:source.kind==='derived'?'derived':'import'};
   if(metadataUnits(meta)>budget.metadataUnits)fail('DATASET_LIMIT','Dataset metadata exceeds configured budget');
-  const rows = rowsRecord(input.rows,columns.length,idFactory,false,budget.stringUnits);
+  return {meta,budget,idFactory};
+}
+export function createDataset(input,options={}){
+  const {meta,budget,idFactory}=prepareDataset(input,options);
+  const rows=rowsRecord(input.rows,meta.columns.length,idFactory,false,budget.stringUnits);
   return snapshot({...meta,rows});
+}
+const yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0));
+const checkAbort=signal=>{if(signal?.aborted)fail('ABORTED','Registration cancelled before commit');};
+async function prepareDatasetCooperatively(input,options,signal,onProgress){
+  checkAbort(signal);await yieldTask();checkAbort(signal);
+  const {meta,budget,idFactory}=prepareDataset(input,options);
+  const build=rowBuilder(meta.columns.length,idFactory,false,budget.stringUnits);
+  const rows=[];let cells=0;
+  for(let i=0;i<input.rows.length;i++){
+    rows.push(build(input.rows[i],i));cells+=meta.columns.length;
+    if(cells>=8192){cells=0;onProgress?.(i+1,input.rows.length);await yieldTask();checkAbort(signal);}
+  }
+  await yieldTask();checkAbort(signal);
+  return snapshot({...meta,rows:Object.freeze(rows)});
 }
 // Compare a retry to a validated original without allocating rows or generating IDs.
 export function matchesRegistration(original,input){
@@ -211,7 +236,7 @@ export class DatasetRegistry {
     return Object.freeze({datasets:this.#datasets.size,cells,stringUnits,metadataUnits});
   }
   register(input) {return this.#register(input,null);}
-  #register(input,parent) {
+  #preflight(input){
     const current=this.usage;
     if(current.datasets>=this.#workspaceLimits.datasets) fail('WORKSPACE_LIMIT','Workspace dataset limit reached');
     if(Array.isArray(input?.rows)&&Array.isArray(input?.columns)&&current.cells+input.rows.length*input.columns.length>this.#workspaceLimits.cells) fail('WORKSPACE_LIMIT','Workspace cell limit reached');
@@ -219,8 +244,22 @@ export class DatasetRegistry {
     if(remaining<0)fail('WORKSPACE_LIMIT','Workspace text limit reached');
     const metadataRemaining=this.#workspaceLimits.metadataUnits-current.metadataUnits;
     if(metadataRemaining<1)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
-    // Keep per-dataset error semantics, then reject aggregate budgets before committing.
-    let d=createDataset(input,this.#options);
+  }
+  #register(input,parent){
+    this.#preflight(input);
+    return this.#commit(createDataset(input,this.#options),parent);
+  }
+  async registerCooperatively(input,{signal,onProgress}={}){
+    this.#preflight(input);
+    const epoch=this.#epoch;
+    const d=await prepareDatasetCooperatively(input,this.#options,signal,onProgress);
+    checkAbort(signal);
+    if(this.#epoch!==epoch)fail('STALE_SESSION','Workspace changed during registration');
+    this.#preflight(input);
+    return this.#commit(d,null);
+  }
+  #commit(d,parent){
+    const current=this.usage;
     if(parent)d=snapshot({...d,operation:'duplicate'});
     const u={...usage(d),metadataUnits:snapshotMetadataUnits(d)};
     if(current.metadataUnits+u.metadataUnits>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');

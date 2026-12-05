@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "pr": 439,
+  "verifiedAt": "2026-12-05",
+  "verifiedRepositoryRevision": "a7140646e17f6abba3f78b59d229fe26f74d0229",
+  "scope": "Selected original public-safe files; not a complete public mirror of either archive",
+  "archives": [
+    {
+      "filename": "PYPLOT_PHASE_1_2_AUDIT_4788d94.zip",
+      "auditedHead": "4788d94d61963c4c5eede20629e910f1d774a2bf",
+      "bytes": 3492825,
+      "sha256": "b9dc246ceace2d00c96abdb512f86cf382ea5d4512cd74889e47a02ff93c40de",
+      "zipEntries": 74,
+      "files": 69,
+      "imageFiles": 55,
+      "crc": "passed",
+      "manifest": "not present",
+      "publicGitHubOriginalZip": false,
+      "verifiedArchivedFiles": 2
+    },
+    {
+      "filename": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "auditedHead": "090631dfb0188d0052efd81277b83dec3bfd62ee",
+      "bytes": 5761790,
+      "sha256": "fa5c3ed87a530288bdf259db9a79bffda4c10c3009bfa064675a42a84f971969",
+      "zipEntries": 94,
+      "files": 85,
+      "imageFiles": 53,
+      "crc": "passed",
+      "manifest": "84/84 entries verified; manifest itself excluded",
+      "publicGitHubOriginalZip": false,
+      "verifiedArchivedFiles": 12
+    }
+  ],
+  "files": [
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2/PYPLOT_PHASE_1_2_EXECUTIVE_SUMMARY.md",
+      "sourceArchive": "PYPLOT_PHASE_1_2_AUDIT_4788d94.zip",
+      "sourceMember": "PYPLOT_PHASE_1_2_EXECUTIVE_SUMMARY.md",
+      "bytes": 3825,
+      "sha256": "c13e5cbec37ae3a5cdb6bf806c61e49a06decec795172a732caaa1f7c6c1604a",
+      "gitBlobSha": "dbf3b3232bcc841bb5b91f1171a8e192c4b5b7f4"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.md",
+      "sourceArchive": "PYPLOT_PHASE_1_2_AUDIT_4788d94.zip",
+      "sourceMember": "PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.md",
+      "bytes": 42151,
+      "sha256": "1036502924fe0f687c686cac9647268a2670361c83b39a07bdcd3ee06fff000e",
+      "gitBlobSha": "de0148fd5d7dd66b84f024b43fddfe1d38645d35"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/PHASE_1_2_CLOSEOUT_INDEPENDENT_REAUDIT.md",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "PHASE_1_2_CLOSEOUT_INDEPENDENT_REAUDIT.md",
+      "bytes": 14364,
+      "sha256": "69672653992717e07b3fb789e3a9c4f1cc70788c9632163ab599e87d04a2db49",
+      "gitBlobSha": "b0476916a9d8e729cd5c3317f420669330516dbc"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/EXECUTIVE_SUMMARY.md",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "EXECUTIVE_SUMMARY.md",
+      "bytes": 2696,
+      "sha256": "fef09a28e651bbc399616ea29aa7dee88af2841b4b13a1f093be9ab15f4f16b0",
+      "gitBlobSha": "aeecfa416b6f44be878620eff693798e52d0ce97"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/SCORECARD.json",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "SCORECARD.json",
+      "bytes": 3068,
+      "sha256": "5d03624e0aae70c8d8e5928f117e73c3301ad59addc3dcc802308540a325fd6c",
+      "gitBlobSha": "ec93071c9dd176850932db15046827e0a236517a"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/DEFECT_REGISTER.csv",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "DEFECT_REGISTER.csv",
+      "bytes": 10110,
+      "sha256": "cf2c347197232d9256df6d875f20e4323571edbdc2aa6e6c0beba774f0fff7ef",
+      "gitBlobSha": "596116c4a2191ad2d8c4b01044c828fd4ba31eb3"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/evidence/ci-observations.json",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "evidence/ci-observations.json",
+      "bytes": 1894,
+      "sha256": "7241c96625b109cb3c0cc0be369b5dfbef7dfeebdc657fae308500e4f839cf37",
+      "gitBlobSha": "82422f9562827c5df65b3c4d430b94a3bf1498dd"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/evidence/comparator-normalize-repro.txt",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "evidence/comparator-normalize-repro.txt",
+      "bytes": 277,
+      "sha256": "85626a810fe63f779e6205869dbd27a8c7a56d93b6bc9e77082ef22fde2b3161",
+      "gitBlobSha": "d376db4de6c65d911b1948f8385ba6f9ff3ffd05"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/tools/normalize-repro.mjs",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "tools/normalize-repro.mjs",
+      "bytes": 722,
+      "sha256": "2fbb34b79fe086e3ebd9072193be8da1d3d160265f0c39421898d3c8d3391726",
+      "gitBlobSha": "d811712fd3709b69c19344ba9f7454ddc9c0bbe6"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/evidence/full-suite-compare-h3-vs-main.json",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "evidence/full-suite-compare-h3-vs-main.json",
+      "bytes": 2894,
+      "sha256": "614c1bd8ba3d12c0f47182d86442dd531e28688a2176af2b72e28c27c16f393f",
+      "gitBlobSha": "3f9cc3fdbbfafe99db82455b9baccf0489f14a95"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/evidence/full-suite/run-status.txt",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "evidence/full-suite/run-status.txt",
+      "bytes": 132,
+      "sha256": "ad6be53f8ecc1c8098cddc96c84513a37fe81708c01421eaf297b2010c6c8576",
+      "gitBlobSha": "6f43291aa87a321276d50737fd8890eafc8f250a"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/evidence/smoke-chrome-local.log",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "evidence/smoke-chrome-local.log",
+      "bytes": 1025,
+      "sha256": "f09f0f6b694cf60df8360fd05466f487f6dac7029a1c85db75bf47e12ebe6119",
+      "gitBlobSha": "3c6faabf46fea0df900fd39567b3d1aa0a95ee07"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/evidence/benchmarks/core.json",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "evidence/benchmarks/core.json",
+      "bytes": 6233,
+      "sha256": "538bb27f16843000588366f3fe3fc1730c7c5c3b473c18f87adb2e47a914110c",
+      "gitBlobSha": "c0972b7057d897fb27d3306169316ec75b6ccea6"
+    },
+    {
+      "path": "docs/upskillsprint-plotly/audits/phase-1.2-closeout/evidence/benchmarks/browser.json",
+      "sourceArchive": "PyPlot-Phase-1.2-closeout-reaudit-090631d.zip",
+      "sourceMember": "evidence/benchmarks/browser.json",
+      "bytes": 7594,
+      "sha256": "20240119f83631bd14f99c851d55da0d8f84b99ce4aa15b3b3289df12f11b04c",
+      "gitBlobSha": "c33e5d3b193eae8b277f306a2db1be7db04e0cc0"
+    }
+  ],
+  "restrictions": [
+    "Public repository; original full-suite TAP logs include an email address. Raw logs, signed-in screenshots and unreviewed material excluded from public Git history.",
+    "Original ZIP bytes available in conversation; private durable storage is outstanding. No binary upload of ZIPs attempted.",
+    "Archive hashes identify exact original archives. No claim of independent audit approval of later revisions."
+  ]
+}

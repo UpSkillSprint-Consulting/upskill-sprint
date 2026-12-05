@@ -1,6 +1,6 @@
 # PyPlot data access API v1
 
-Status: Phase 1.1b candidate. All future UI/analysis consumers use the worker boundary, not registry internals. The worker owns all dataset versions; only bounded results cross the boundary. No persistence or cloud transmission.
+Status: Phase 1.2 candidate. All future UI/analysis consumers use the worker boundary, not registry internals. The worker owns all dataset versions; only bounded results cross the boundary. No persistence or cloud transmission.
 
 ## Worker commands
 
@@ -9,6 +9,7 @@ Each command is called through the authorized workspace binding, `await binding.
 | Operation | Arguments | Result |
 |---|---|---|
 | register | input: normalized dataset, registrationKey? | metadata summary |
+| registrationStatus | registrationKey | not-found, committed (version 1 summary), or deleted |
 | list | none | datasets, activeId, usage |
 | revise | id, version, patch | updated metadata |
 | delete | id, version | null |
@@ -19,7 +20,7 @@ Each command is called through the authorized workspace binding, `await binding.
 | projectNumeric | datasetId, version, columnIds, missingPolicy?, blankPolicy?, invalidPolicy? | column metadata + Float64Array, rowIds, Int32Array sourceIndices, counts, exclusions |
 | provenance | datasetId, version, offset?, limit? | source/unmapped/identity relation, pinned parent and paginated identity mapping where available |
 
-Legacy preview and analysis commands are compatibility surfaces only. Do not use in new tools. Range and numeric output are bounded to 100,000 cells; range also 1,000 rows. Numeric limit applies before exclusions. Source indices are zero-based ingestion positions within the pinned dataset, not spreadsheet row numbers. Results are detached copies or newly allocated transferred buffers, not live storage handles. Consumer mutations never change registry values.
+Legacy preview and analysis commands are internal service-test compatibility helpers only; the authorized binding and actual worker entry reject them with UNKNOWN_OPERATION. Range and numeric output are bounded to 100,000 cells; range also 1,000 rows. Numeric limit applies before exclusions. Source indices are zero-based ingestion positions within the pinned dataset, not spreadsheet row numbers. Results are detached copies or newly allocated transferred buffers, not live storage handles. Consumer mutations never change registry values.
 
 ## Numeric policy
 
@@ -40,3 +41,15 @@ Current binding serializes commands and rejects overlapping calls with WORKER_BU
 See [temporal and observation contracts](TEMPORAL_AND_ROW_CONTRACTS.md), [error reference](ERRORS.md), and [remediation tracker](AUDIT_REMEDIATION.md).
 
 Metadata units charge strings (length plus one), scalar entries and container entries; this is a structural budget, not measured bytes. Both legacy and typed selection share exclusion precedence via selectionReason.
+
+## Cooperative registration (Phase 1.2.0c)
+
+Use `binding.request('register', {input, registrationKey}, {signal})` with a fresh AbortController per import. The signal stays on the main thread; the client posts a correlated cancel control message. Preflight cancellation rejects without dispatch. Worker registration yields at bounded row-cell checkpoints (8,192 cells, at most one additional row) and before atomic commit. No registry or retry-ledger entry is created on ABORTED; existing active dataset remains unchanged. A late cancel after commit returns the actual committed result. No automatic mutation retry; reconcile unknown outcomes by registration key. Current synchronous metadata preparation, keyed replay comparison, final budget accounting/commit, and structured-clone transport are not interruptible; later parser work must yield independently. Other commands do not support cancellation yet. Hard timeout/revocation still discards worker. No imports are enabled by this change.
+
+## Modern workspace facade
+
+New UI consumers use `createWorkspaceApi(binding)` from `core/workspace-api.mjs`, not the generic request dispatcher. Explicit methods omit legacy preview/analysis, and register requires a caller-owned stable key. `registrationStatus(key)` is a read-only worker-ledger query for unknown outcomes, authorized through the same binding. It distinguishes not-found, committed version 1, and deleted without resubmitting data. It is meaningful only inside the same surviving workspace epoch; a lost worker has lost its ledger. Never retry an uncertain mutation in a replacement workspace automatically. Low-level legacy helpers remain for internal compatibility tests only. The binding and worker entry enforce the explicit transport allowlist independently; this is command-surface restriction, not a replacement for authorization.
+
+## Progress-aware registration watchdog (P12-01)
+
+All client registration commands now use cooperative worker execution, even without a user AbortSignal. The worker emits internal protocol-1 correlated progress messages after completed row chunks. Only strictly increasing completed-row counts with the original total reset the inactivity timer. No progress data is exposed to UI consumers. Monotonic performance.now() enforces idle and absolute budgets. Development defaults: 30 seconds inactivity, 300 seconds total registration duration, 5 seconds cancellation acknowledgement grace; non-cooperative commands retain a hard 30-second inactivity timeout. On expiry the client requests cooperative cancellation first; an ABORTED response preserves existing datasets, a late success reports committed truth, and no terminal reply within grace terminates the worker and explicitly loses the workspace. No automatic retry. These defaults are provisional, not owner-approved production import limits. Synchronous metadata, replay, final commit and clone can still delay cancellation. Separate parser fault isolation, parser progress and benchmarking remain required before real imports; actual worker crashes cannot be recovered by this watchdog.
