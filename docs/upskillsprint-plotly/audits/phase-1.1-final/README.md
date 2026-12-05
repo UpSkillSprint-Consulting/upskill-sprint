@@ -1,0 +1,3 @@
+# Historical final independent audit
+
+Audited SHA: `8b5a1fabb27117d30e43ec1e07354e1c3e4558a0`. These four files preserve the owner-supplied audit text and supporting scripts/JSON as retrieved from conversation attachments (text extraction, not byte-for-byte verification). The probes intentionally assert defects at the audited revision; do not execute as current acceptance tests. Original scripts retain the auditor's local paths; use PYPLOT_ROOT for final-probes and a compatible Chrome/Playwright environment for binding-browser. The original comparison reflects the independent local run, not later CI. Option B and subsequent CI evidence are recorded on PR #437.
