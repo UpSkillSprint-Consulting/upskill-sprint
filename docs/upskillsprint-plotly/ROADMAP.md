@@ -1,6 +1,6 @@
 # UpSkillSprint Plotly — Development Roadmap
 
-Status: proposed roadmap; implementation status must be verified against the repository.
+Status: Phase 1 in progress; implementation status must be verified against the repository.
 Established: 2026-12-04.
 
 ## Mission
@@ -15,7 +15,7 @@ PyPlot is administrator-only until the owner explicitly approves public release.
 
 | Phase | Component | Scope | Status |
 |---|---|---|---|
-| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | Planned |
+| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | In progress — Phase 1.1 automated validation passed; browser acceptance blocked |
 | 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | Planned |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
@@ -44,6 +44,27 @@ Build the data foundation before production plotting tools. Keep ingestion, stor
 - Deliver architecture diagrams, schemas, API contracts, statistical conventions, security assessment, performance results, test evidence, persona audits, developer integration guide and reviewable PR/preview where supported.
 
 Phase 1 exit gate: complete, tested shared data workspace and analysis-ready data interface with stable identifiers, lineage and alignment. Validate using minimal test consumers. Do not build production marginal plots, themes or other chart tools in this phase.
+
+### Phase 1 milestone register
+
+| Milestone | Component | Status |
+|---|---|---|
+| 1.0 | Architecture planning | Established |
+| 1.1 | Universal dataset core, worker and administrator lifecycle | Implemented in draft PR #437; 34/34 native tests passed; browser acceptance outstanding |
+| 1.2 | Universal Data Import Wizard | Next, after foundation acceptance |
+| 1.3 | Source parsers and file safety | Planned |
+| 1.4 | Interactive Data Explorer | Planned |
+| 1.5 | Type inference and validation | Planned |
+| 1.6 | Multi-dataset management UI | Planned; registry primitives exist |
+| 1.7 | Statistical profiling | Planned |
+| 1.8 | Non-destructive transformation | Planned |
+| 1.9 | Universal variable selector | Planned |
+| 1.10 | Analysis Data Provider | Planned; initial pinned projection contract exists |
+| 1.11 | Workspace persistence | Planned |
+| 1.12 | Security and performance integration | Planned; initial guards implemented |
+| 1.13 | Final Phase 1 integration and audits | Planned |
+
+Phase 1.1 evidence: [PR #437](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/437), [native CI](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47460241144), [validation record](PHASE_1_1_VALIDATION.md). Do not interpret a successful preview build as live authorization or browser acceptance. No production merge or public release authorized.
 
 ## Phase 2 — Universal Theme Engine
 
@@ -89,5 +110,6 @@ Enforce statistical compatibility; theoretical combinations are not a promise of
 | Date | Decision | Evidence |
 |---|---|---|
 | 2026-12-04 | Establish ten-phase roadmap; prioritize independent shared data engine | Product planning discussion |
+| 2026-12-04 | Phase 1.1 automated validation passed; retain draft pending live browser acceptance | PR #437, CI run 47460241144, integrated validation record |
 
 This document is a living engineering reference, not evidence that any feature has been implemented.
