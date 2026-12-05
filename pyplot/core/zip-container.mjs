@@ -52,6 +52,22 @@ export async function inspectZip(blob,{maxSourceBytes,maxExpandedBytes,maxEntrie
 // Bound delivery to consumers even when native decompression emits huge chunks.
 // Native browser allocation remains outside this bound; do not infer heap safety.
 export const ZIP_DELIVERY_BYTES=65536;
+// Pull-driven source slices avoid handing the native stream a whole large Blob.
+// This bounds each input allocation, not native inflater output or queue size.
+function zipInputStream(blob,offset,length,signal){
+ let position=0,cancelled=false;
+ return new ReadableStream({async pull(controller){
+  if(cancelled)return;
+  if(signal?.aborted)throw new DataError('ABORTED','ZIP input cancelled');
+  if(position===length){controller.close();return;}
+  const size=Math.min(ZIP_DELIVERY_BYTES,length-position);
+  const bytes=new Uint8Array(await blob.slice(offset+position,offset+position+size).arrayBuffer());
+  if(cancelled)return;
+  if(signal?.aborted)throw new DataError('ABORTED','ZIP input cancelled');
+  if(bytes.length!==size)fail('ZIP input size mismatch');
+  position+=size;controller.enqueue(bytes);
+ },cancel(){cancelled=true;}},{highWaterMark:0});
+}
 // CRC/size validation precedes successful return. Staged output must be discarded
 // on any failure. Only one extraction per archive may be active at a time.
 export async function readZipEntry(archive,entry,{onChunk,signal}={}){
@@ -62,7 +78,7 @@ export async function readZipEntry(archive,entry,{onChunk,signal}={}){
  const abort=()=>reader?.cancel().catch(()=>{});
  try{
   check();
-  let stream=blob.slice(entry.offset,entry.offset+entry.compressedBytes).stream();
+  let stream=zipInputStream(blob,entry.offset,entry.compressedBytes,signal);
   if(entry.method===8){try{stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));}catch{fail('Deflate unsupported');}}
   reader=stream.getReader();signal?.addEventListener('abort',abort,{once:true});
   while(true){
