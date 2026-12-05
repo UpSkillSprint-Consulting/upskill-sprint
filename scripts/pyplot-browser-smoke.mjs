@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const root=process.cwd();
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
- if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>PyPlot smoke fixture</title>');return;}
+ if(path==='/'){res.setHeader('Content-Type','text/html');const html=await readFile(resolve(root,'pyplot/index.html'),'utf8');res.end(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));return;}
  if(!/^\/pyplot\/core\/[a-z-]+(?:\.worker)?\.mjs$/.test(path)){console.error('Fixture rejected module path:',path);res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'.'+path)));}catch{console.error('Fixture module not found:',path);res.writeHead(404).end();}
 });
@@ -40,6 +40,27 @@ try{
     }finally{session.dispose();}
    });
    assert.deepEqual(result,{retry:true,typed:true,values:[1,0],indices:[0,2],count:1,denied:true,isolated:true,signedOut:true});
+   // Exercise actual landing markup and view controller with a controllable role provider.
+   await page.evaluate(async()=>{
+    const {createAccessView}=await import('/pyplot/core/access-view.mjs');
+    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
+    let role='administrator',session;
+    const view=createAccessView({document,request:op=>session.request(op),redirect:()=>{}});
+    session=new WorkspaceSession({verify:async()=>({data:role}),onState:view.show});
+    window.smokeSession=session;
+    window.smokeRole=v=>{role=v;return session.update({id:'focus-admin'});};
+    await session.update({id:'focus-admin'});
+   });
+   const button=page.locator('#pyplot-test-workspace');
+   await button.focus();
+   await page.keyboard.press('Enter');
+   await page.waitForFunction(()=>document.getElementById('pyplot-workspace-status').textContent.includes('Workspace connected'));
+   await page.evaluate(()=>window.smokeRole('administrator'));
+   assert.equal(await button.evaluate(el=>document.activeElement===el),true);
+   assert.match(await page.locator('#pyplot-workspace-status').textContent(),/Workspace connected/);
+   await page.evaluate(()=>window.smokeRole('registered'));
+   assert.equal(await page.locator('#pyplot-member').isVisible(),false);
+   await page.evaluate(()=>window.smokeSession.dispose());
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': browser Worker, retry, projection, role revocation, account isolation and logout passed (simulated role provider)');
   }finally{await browser.close();}

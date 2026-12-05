@@ -1,4 +1,4 @@
-import {DataError,classifyCell} from './dataset.mjs';
+import {DataError,selectionReason} from './dataset.mjs';
 export const DATA_ACCESS_VERSION=1;
 const fail=(code,message)=>{throw new DataError(code,message);};
 const MAX_CELLS=100000;
@@ -46,16 +46,15 @@ export function createDataAccessFromStore(store){
    if(missing!=='listwise'||!['error','exclude'].includes(blank)||!['error','exclude'].includes(invalid))fail('INVALID_POLICY','Numeric projection requires safe exclusion or error policies');
    const buffers=indices.map(()=>new Float64Array(d.rowCount)),rowIds=[],sourceIndices=new Int32Array(d.rowCount);
    const exclusions={missingRowIds:[],invalidRowIds:[],blankRowIds:[]};
+   const types=indices.map(i=>d.columns[i].type);
    let n=0;
    for(let i=0;i<d.rowCount;i++){
     const values=indices.map(j=>reader.value(i,j));
-    const states=values.map((v,k)=>classifyCell(v,d.columns[indices[k]].type));
-    if(blank==='error'&&states.includes('blank'))fail('BLANK_ANALYSIS_VALUE','Selected data contains a blank value');
-    if(invalid==='error'&&states.includes('invalid'))fail('INVALID_ANALYSIS_VALUE','Selected data contains a value incompatible with its declared type');
+    const reason=selectionReason(values,types,{missing,blank,invalid});
     const id=reader.rowId(i);
-    if(states.includes('missing'))exclusions.missingRowIds.push(id);
-    else if(states.includes('invalid'))exclusions.invalidRowIds.push(id);
-    else if(states.includes('blank'))exclusions.blankRowIds.push(id);
+    if(reason==='missing')exclusions.missingRowIds.push(id);
+    else if(reason==='invalid')exclusions.invalidRowIds.push(id);
+    else if(reason==='blank')exclusions.blankRowIds.push(id);
     else{
      for(let j=0;j<values.length;j++)buffers[j][n]=values[j];
      sourceIndices[n]=i;rowIds.push(id);n++;

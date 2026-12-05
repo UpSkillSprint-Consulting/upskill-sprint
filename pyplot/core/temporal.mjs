@@ -16,14 +16,14 @@ export function isTemporalValue(value,type){
 const invalid=()=>{throw new RangeError('Invalid temporal value or unsupported format');};
 // Strict four-digit ISO civil date. Avoid Date.UTC's 1900 offset for years 0–99.
 export function parseIsoDate(text){
- if(typeof text!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(text))invalid();
+ if(typeof text!=='string'||text.trim()!==text||!/^\d{4}-\d{2}-\d{2}$/.test(text))invalid();
  const [y,m,d]=text.split('-').map(Number);
  const date=new Date(0);date.setUTCFullYear(y,m-1,d);
  if(date.getUTCFullYear()!==y||date.getUTCMonth()!==m-1||date.getUTCDate()!==d)invalid();
  return date.getTime()/DAY_MS;
 }
 export function parseIsoTime(text){
- if(typeof text!=='string')invalid();
+ if(typeof text!=='string'||text.trim()!==text)invalid();
  const m=/^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(text);
  if(!m)invalid();
  const h=+m[1],min=+m[2],s=+(m[3]??0),ms=+(m[4]??'').padEnd(3,'0');
@@ -33,7 +33,7 @@ export function parseIsoTime(text){
 // Offset required. Local ambiguous or nonexistent DST wall times are not
 // guessed; the future parser must resolve them explicitly.
 export function parseIsoDatetime(text){
- if(typeof text!=='string')invalid();
+ if(typeof text!=='string'||text.trim()!==text)invalid();
  const m=/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?)(Z|[+-]\d{2}:\d{2})$/.exec(text);
  if(!m)invalid();
  let offset=0;
