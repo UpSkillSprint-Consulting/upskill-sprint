@@ -53,10 +53,14 @@ Core CI passed on 33b5f80 (run 47482759188). Added Chromium/WebKit browser asser
 
 88/88 native and 11/11 navigation passed at 7865254 (run 47482934018). Browser run 47482933994 failed inside newly added contrast checker (double-escaped regular expressions prevented parsing actual computed colors). Corrected the checker to convert computed CSS colors to browser-rendered sRGB, resolve transparent backgrounds and assert opacity before contrast. No threshold relaxation. Removed duplicate wizard render on authorization transitions. Retest pending. See PHASE_1_2_PERSONA_AUDIT.md for internal source-review dispositions and remaining gates.
 
-## Current independent audit closeout (supersedes historical pending status)
+## Historical independent audit closeout (4788d94)
 
 Corrected candidate 4788d94 passed core 47483116664 and browser 47483116643; independent audit confirms 88 native/22 navigation, live administrator N-03/N-04, and conditional merge. Score 70.1/100. Full regression 47483116642 passed but used stale base 0b2a1f07. Main 2f27b1b integrated at 237b1b6; integrated core 47489524702 and browser 47489524878 passed, full regression 47489524840 pending. See PHASE_1_2_REMEDIATION_TRACKER.md for all 21 findings and 2 gates. Required review and owner merge approval outstanding. Package B before parser code; Package C before activation. No imports enabled.
 
-## Final internal closeout
+## Historical internal closeout
 
 See FINAL_INTERNAL_PERSONA_REVIEW.md and INDEPENDENT_REVIEW_HANDOFF.md for exact evidence and remaining gates. Prior de86da5 passed 144 native, 11 navigation, Chromium/WebKit smoke and 18 total core/browser benchmark cases. Full regression pending at closeout. Latest patch requires fresh verification. PR remains draft, no real imports, no independent approval.
+
+## Current acceptance — B11.5
+
+[FINAL_ACCEPTANCE_RECORD.md](FINAL_ACCEPTANCE_RECORD.md) is the current decision record. Independent re-audit at 090631d scored 68.5/100 and blocked merge on C13-01/G-02. Comparator correction and four recovery tests passed at 62048ac; full regression remains in_progress at inspection. Original public-safe evidence archived; complete private retention outstanding. Focused independent verification via INDEPENDENT_REVIEW_HANDOFF.md is required after exact-head acceptance; no merge or activation authorization.

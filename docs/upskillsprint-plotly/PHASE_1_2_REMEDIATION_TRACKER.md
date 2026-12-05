@@ -1,6 +1,6 @@
 # Phase 1.2 independent audit remediation tracker
 
-Sources: [earlier independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.md) at 4788d94 (70.1/100, historical) and independent close-out re-audit at 090631dfb0188d0052efd81277b83dec3bfd62ee (68.5/100). See [close-out findings and evidence index](audits/phase-1.2-closeout/README.md). Merge NO-GO at the audited head due to C13-01/G-02; correction committed at 59a9c4f, exact-current-head verification required. Parser development conditional after approved merge. Real imports NO-GO. Main 2f27b1b integrated at 237b1b6; recheck current main ancestry before merge. Table reflects the independent re-audit plus the comparator correction; chronological notes below are historical.
+Sources: [earlier independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.md) at 4788d94 (70.1/100, historical) and independent close-out re-audit at 090631dfb0188d0052efd81277b83dec3bfd62ee (68.5/100). See [close-out findings and evidence index](audits/phase-1.2-closeout/README.md). Merge NO-GO at the audited head due to C13-01/G-02; correction committed at 59a9c4f, exact-current-head verification required. Parser development conditional after approved merge. Real imports NO-GO. Main 2f27b1b integrated at 237b1b6; recheck current main ancestry before merge. Current acceptance record: [FINAL_ACCEPTANCE_RECORD.md](FINAL_ACCEPTANCE_RECORD.md). Table reflects independent re-audit and verified correction evidence through 62048ac; chronological notes below are historical.
 
 | ID | Severity | Finding | Deadline / package | Status |
 |---|---|---|---|---|
@@ -20,13 +20,13 @@ Sources: [earlier independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDE
 | P12-14 | P3 | Forced colors, target size, error association | D before activation | Open; forced-colors selection not distinct and 17 px checkbox targets; manual AT not tested |
 | P12-15 | P3 | Draft lost on temporary suspension | C owner decision | Open |
 | P12-16 | P3 | Legacy commands dispatchable | B before parser code | Fixed and independently verified at binding and worker entry |
-| P12-17 | P3 | Documentation drift | A before merge | Status table and DATASET_CORE reconciled with 090631d re-audit and comparator correction; final exact-head review pending |
-| P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | C13-01 root-level path false positives corrected at 59a9c4f; new tests; exact-head full comparison pending |
+| P12-17 | P3 | Documentation drift | A before merge | B11.5 reconciles acceptance record, tracker, core status, plan and focused handoff; independent C13-02 verification pending |
+| P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | C13-01 correction at 59a9c4f; all four new comparator tests passed at 62048ac (47535217921); G-02 remains open |
 | P12-19 | P2 | Full-data profile absent | C before activation | Open |
 | P12-20 | P3 | Configuration/metadata contract gaps | B before parser code | Configuration contract independently verified; C13-06 cross-reference checks and registry mapping before activation |
 | P12-21 | P4 | Minor lifecycle and duplicated regex | E later | Partially fixed; closed subscription independently verified; regex duplication remains later |
 | G-01 | Gate | Live non-admin denial and lifecycle matrix | C before activation | Unverified; owner Option B defers until before real imports, not shell merge |
-| G-02 | Gate | Full regression on integrated head/current main | A before merge | FAILED on 090631d (run 47496019235: 173/173 failures, 0 added/resolved/missing, 96 changed causes from checkout paths). C13-01 correction committed; require exact-current-head comparison against latest main, no waiver |
+| G-02 | Gate | Full regression on integrated head/current main | A before merge | FAILED on 090631d (run 47496019235: 173/173 failures, 0 added/resolved/missing, 96 changed causes from checkout paths). C13-01 tests passed at 62048ac; full comparison 47535218229 in_progress at inspection; exact merge-head acceptance required, no waiver |
 
 ## Owner decisions and release conditions
 
@@ -119,3 +119,7 @@ Four new JSDOM tests drive actual view buttons and real controller validation, i
 ## B11.4 archival evidence verification
 
 Both original audit ZIPs now accessible. CRC checks passed (74/94 ZIP entries, 69/85 actual files); closeout SHA-256 manifest 84/84 passed. Four standalone reports match closeout ZIP. Fourteen selected original files in public repository verified byte-for-byte by Git blob ID (12 closeout + 2 historical), including reproduction and benchmark JSON evidence. See audits/phase-1.2-closeout/ARCHIVE_MANIFEST.json. Raw TAP logs include an email address; full ZIPs, signed-in screenshots and other unreviewed material not public. Private full-evidence retention remains outstanding. Exact functional candidate da7d456 passed 154 native, 11 nav, both browser engines, all four A10-03 tests; G-02 still running at inspection. Archive-only changes do not substitute for exact final-head CI. No merge approval or import activation.
+
+## B11.5 current acceptance documentation (supersedes earlier pending statuses)
+
+See FINAL_ACCEPTANCE_RECORD.md for revision-pinned evidence and checklist. At 62048ac, core 47535217921 passed 154 native and 11 navigation tests, including all four new comparator and all four A10-03 recovery tests. Browser 47535217645 passed. Full comparison 47535218229 in_progress at inspection; no G-02 acceptance claimed. Main 2f27b1b verified ancestor, zero behind. Original audit score 68.5/100 applies to 090631d only. B11.1/2 automated verification complete; B11.3 open; B11.4 public-safe archive complete, private full retention open; B11.5 reconciled, B11.6 focused independent review and B11.7 approval outstanding. Subsequent doc commit requires exact-head CI; no imports enabled.

@@ -12,8 +12,8 @@ Source: owner-supplied independent re-audit, 2026-12-05, exact head 090631dfb018
 ## New defect disposition
 | ID | Gate | Finding | Status |
 |---|---|---|---|
-| C13-01 | Merge blocker | Checkout-root path normalization | Fixed in 59a9c4f, exact-head CI pending |
-| C13-02 | Merge | Stale tracker and core status | Reconciled to audited head and correction; fresh CI evidence pending |
+| C13-01 | Merge blocker | Checkout-root path normalization | Fixed in 59a9c4f; four new comparator tests passed at 62048ac; exact merge-head G-02 open |
+| C13-02 | Merge | Stale tracker and core status | B11.5 records reconciled; focused independent verification pending |
 | C13-03 | Activation | Demo report accepted by readiness | Open; require full scope on real activation path |
 | C13-04 | Activation | Watchdog cancellation reported ABORTED | Open |
 | C13-05 | Phase 1.3 | Excel sheet-name validation and silent trimming | Open |
@@ -22,7 +22,7 @@ Source: owner-supplied independent re-audit, 2026-12-05, exact head 090631dfb018
 | C13-08 | CI hygiene | OOM-sensitive parallel full-suite runs | Open; never suppress missing-test gate |
 | C13-09 | Existing main | Order-dependent generated-directory test | Open; not PR-attributable per auditor |
 | C13-10 | Later | Benchmark commit null outside CI | Open |
-| A10-03 | Merge minor | UI invalid task completion recovery not independently exercised | Targeted test outstanding |
+| A10-03 | Merge minor | UI invalid task completion recovery not independently exercised | Four targeted real-controller JSDOM tests passed at 62048ac; independent verification pending |
 
 ## Release decision
 NO-GO at 090631d. Conditional shell merge only after passing full comparison on exact current head against latest main, required approving review and explicit owner approval. Phase 1.3 conditional after approved merge; actual imports NO-GO. Owner Option B defers live role matrix until before activation only. No policy change, actual parser, upload or import enablement. No new score assigned to the correction. 
@@ -43,3 +43,5 @@ All four original closeout reports, comparator reproduction source/output, CI ob
 - [evidence/smoke-chrome-local.log](evidence/smoke-chrome-local.log)
 - [evidence/benchmarks/core.json](evidence/benchmarks/core.json)
 - [evidence/benchmarks/browser.json](evidence/benchmarks/browser.json)
+
+Current acceptance: [FINAL_ACCEPTANCE_RECORD.md](../../FINAL_ACCEPTANCE_RECORD.md). Original reports and checksum manifest preserved unchanged. B11.3 and focused independent approval remain open.
