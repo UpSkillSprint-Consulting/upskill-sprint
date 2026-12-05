@@ -1,6 +1,6 @@
 # Phase 1.3.0 — Direct ingestion contract and threat model
 
-Status: proposed architecture and pure contract hardening on a stacked draft. Dependency PR #439 must merge first. No actual parser, file input, public ingestion command or activation. P12-02 design only; real transport, memory measurements and authorized orchestration remain unimplemented. P12-20 pure mapping plan and ID binding only; atomic persistence of the sidecar remains open.
+Status: proposed architecture and pure contract hardening on draft PR #440. Dependency PR #439 merged; main 5cf2d03 integrated in this branch. Exact-head acceptance remains pending. No actual parser, file input, public ingestion command or activation. P12-02 design only; real transport, memory measurements and authorized orchestration remain unimplemented. P12-20 pure mapping plan and ID binding only; atomic persistence of the sidecar remains open.
 
 ## Transport and ownership
 1. UI captures immutable File/Blob only after administrator authorization, retains opaque source ID and session epoch. Never constructs complete row arrays or reads entire files on main thread. File/Blob clone is preferred; transfer raw ArrayBuffer ownership only when necessary. Browser structured clone of Blob is not claimed to be zero-copy.
