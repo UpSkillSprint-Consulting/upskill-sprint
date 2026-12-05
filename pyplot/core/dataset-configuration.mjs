@@ -30,6 +30,10 @@ function column(v,header,index){
  if(v.decimals!==undefined){if(!numeric(v.type)||!Number.isSafeInteger(v.decimals)||v.decimals<0||v.decimals>15)fail('Invalid display precision');out.decimals=v.decimals;}
  if(v.levels!==undefined){
   if(!Array.isArray(v.levels)||v.levels.length>10000||Array.from(v.levels).some(x=>!scalar(x))||new Set(v.levels).size!==v.levels.length)fail('Invalid category levels');
+  // Levels must be values the declared type can actually hold; temporal
+  // values are canonicalized later, so source-format levels are not accepted.
+  const fits={number:x=>typeof x==='number',integer:x=>Number.isSafeInteger(x),text:x=>typeof x==='string',boolean:x=>typeof x==='boolean'}[v.type];
+  if(temporal(v.type)||fits&&Array.from(v.levels).some(x=>!fits(x)))fail('Category levels do not match the column type');
   out.levels=freeze([...v.levels]);
  }
  if(v.temporal!==undefined){
@@ -67,6 +71,10 @@ export function normalizeConfiguration(value,preview){
  if(out.subgroupId!==undefined&&out.subgroupId===out.stageId)fail('Subgroup and stage must remain distinct');
  if(out.subgroupId!==undefined&&!byId.get(out.subgroupId).roles.includes('subgroup'))fail('Subgroup column requires the subgroup role');
  if(out.stageId!==undefined&&!byId.get(out.stageId).roles.includes('stage'))fail('Stage column requires the stage role');
+ // Designation roles must agree with the references in both directions: at
+ // most one column per role, and a role marker only on the referenced column.
+ const referenced={subgroup:out.subgroupId,stage:out.stageId,order:out.order.kind==='column'?out.order.columnId:undefined};
+ for(const role of ['subgroup','stage','order']){const marked=columns.filter(c=>c.roles.includes(role));if(marked.length>1||marked.length===1&&marked[0].id!==referenced[role])fail('The '+role+' role must mark only the referenced '+role+' column');}
  if(v.parser!==undefined){
   const p=obj(v.parser);exact(p,['delimiter','decimalSeparator','encoding','trimWhitespace']);
   const result={};

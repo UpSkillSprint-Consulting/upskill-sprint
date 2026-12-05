@@ -21,6 +21,20 @@ function exact(value,keys,label){
 }
 function id(v,label){const s=str(v,label,128);if(!/^[A-Za-z0-9_-]+$/.test(s))fail('Invalid '+label);return s;}
 const freeze=Object.freeze;
+// Unpaired UTF-16 surrogates cannot be stored in OOXML and would make two
+// different selectors render identically. Reject rather than repair them.
+const wellFormed=s=>!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+// Excel defined and table names: 1-255 characters, start with a letter,
+// underscore or backslash, then letters, digits, periods or underscores; no
+// spaces and never a cell reference (A1 or R1C1). Exact text, no trimming.
+function columnNumber(letters){let n=0;for(const c of letters.toUpperCase())n=n*26+c.charCodeAt(0)-64;return n;}
+function excelName(value,label){
+ if(typeof value!=='string'||value.length<1||value.length>255||!wellFormed(value)||!/^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u.test(value))fail('Invalid Excel '+label);
+ const a1=/^([A-Za-z]{1,3})([0-9]+)$/.exec(value);
+ if(a1&&columnNumber(a1[1])<=16384&&Number(a1[2])>=1&&Number(a1[2])<=1048576)fail('Excel '+label+' cannot be a cell reference');
+ if(/^[RrCc]$/.test(value)||/^[Rr][0-9]*[Cc][0-9]*$/.test(value)||/^[RrCc][0-9]+$/.test(value))fail('Excel '+label+' cannot be an R1C1 reference');
+ return value;
+}
 // Local immutable-source identity. A file fingerprint is NOT an authorization
 // credential. The adapter must verify actual content before reusing a preview.
 export function normalizeSource(value){
@@ -41,7 +55,7 @@ export function normalizeSource(value){
  }
  return freeze(out);
 }
-function sheet(v){const s=record(v,'Worksheet');exact(s,['id','name'],'worksheet');const name=s.name;if(typeof name!=='string'||!name.trim()||name.length>31||Array.from(name).some(c=>'\\/:*?[]'.includes(c)||c.charCodeAt(0)<32||c.charCodeAt(0)===127)||name.startsWith("'")||name.endsWith("'")||name.toLowerCase()==='history')fail('Invalid Excel worksheet name');return freeze({id:id(s.id,'worksheet id'),name});}
+function sheet(v){const s=record(v,'Worksheet');exact(s,['id','name'],'worksheet');const name=s.name;if(typeof name!=='string'||!name.trim()||name.length>31||!wellFormed(name)||Array.from(name).some(c=>'\\/:*?[]'.includes(c)||c.charCodeAt(0)<32||c.charCodeAt(0)===127)||name.startsWith("'")||name.endsWith("'")||name.toLowerCase()==='history')fail('Invalid Excel worksheet name');return freeze({id:id(s.id,'worksheet id'),name});}
 function address(v){
  const a=record(v,'Cell address');exact(a,['firstRow','lastRow','firstColumn','lastColumn'],'cell address');
  const out={firstRow:integer(a.firstRow,'first row',1,1048576),lastRow:integer(a.lastRow,'last row',1,1048576),firstColumn:integer(a.firstColumn,'first column',1,16384),lastColumn:integer(a.lastColumn,'last column',1,16384)};
@@ -63,10 +77,10 @@ export function normalizeLocation(value,source){
    exact(v,[...common,'sheet'],'location');out.sheet=sheet(v.sheet);break;
   case 'table':
    exact(v,[...common,'sheet','table'],'location');out.sheet=sheet(v.sheet);
-   {const t=record(v.table,'Table');exact(t,['id','name'],'table');out.table=freeze({id:id(t.id,'table id'),name:str(t.name,'table name')});}break;
+   {const t=record(v.table,'Table');exact(t,['id','name'],'table');out.table=freeze({id:id(t.id,'table id'),name:excelName(t.name,'table name')});}break;
   case 'named-range':
    exact(v,[...common,'sheet','name','scope','scopeSheet','address'],'location');
-   out.sheet=sheet(v.sheet);out.name=str(v.name,'defined name');
+   out.sheet=sheet(v.sheet);out.name=excelName(v.name,'defined name');
    if(!['workbook','worksheet'].includes(v.scope))fail('Invalid defined-name scope');
    out.scope=v.scope;
    if(v.scope==='worksheet')out.scopeSheet=sheet(v.scopeSheet);
@@ -91,10 +105,12 @@ export function locationIdentity(location){
 export function normalizeSelection(source,locations){
  const s=normalizeSource(source);
  if(!Array.isArray(locations)||locations.length<1||locations.length>MAX_SELECTED_LOCATIONS)fail('Invalid number of selected locations');
- const ids=new Set(),selectors=new Set(),sheetNames=new Map(),sheetIds=new Map();
+ const ids=new Set(),selectors=new Set(),sheetNames=new Map(),sheetIds=new Map(),tableNames=new Map(),tableIds=new Map();
  const checkSheet=sheet=>{if(!sheet)return;const key=sheet.name.toUpperCase();if(sheetIds.has(sheet.id)&&sheetIds.get(sheet.id)!==sheet.name||sheetNames.has(key)&&sheetNames.get(key)!==sheet.id)fail('Conflicting worksheet identity');sheetIds.set(sheet.id,sheet.name);sheetNames.set(key,sheet.id);};
+ // Table names are workbook-unique (case-insensitive) and a table lives on one sheet.
+ const checkTable=(table,sheet)=>{if(!table)return;const key=table.name.toUpperCase(),prior=tableIds.get(table.id);if(prior&&(prior.name!==table.name||prior.sheetId!==sheet.id)||tableNames.has(key)&&tableNames.get(key)!==table.id)fail('Conflicting table identity');tableIds.set(table.id,{name:table.name,sheetId:sheet.id});tableNames.set(key,table.id);};
  const normalized=Array.from(locations,v=>{
-  const n=normalizeLocation(v,s),key=locationIdentity(n);checkSheet(n.sheet);checkSheet(n.scopeSheet);
+  const n=normalizeLocation(v,s),key=locationIdentity(n);checkSheet(n.sheet);checkSheet(n.scopeSheet);checkTable(n.table,n.sheet);
   if(ids.has(n.id)||selectors.has(key))fail('Duplicate selected location');
   ids.add(n.id);selectors.add(key);return n;
  });
