@@ -5,6 +5,7 @@ on:
       - 'pyplot/**'
       - 'tests/pyplot-*.test.js'
       - 'scripts/benchmark-pyplot-core.mjs'
+      - 'scripts/pyplot-fixtures/benchmark-data.mjs'
       - 'package.json'
       - 'site-nav.js'
       - 'site-sections.js'
@@ -32,3 +33,10 @@ jobs:
         run: npm run test:pyplot
       - name: Run bounded core benchmark
         run: npm run benchmark:pyplot
+
+      - name: Archive core benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyplot-core-benchmark
+          path: artifacts/pyplot-benchmarks/core.json

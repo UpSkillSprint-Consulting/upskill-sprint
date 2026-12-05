@@ -4,7 +4,7 @@ const status=document.getElementById('pyplot-access-status');
 const member=document.getElementById('pyplot-member');
 const output=document.getElementById('pyplot-workspace-status');
 const button=document.getElementById('pyplot-test-workspace');
-const messages={checking:'Checking administrator access…',denied:'PyPlot is currently in private development and is available only to administrators.',unavailable:'Account verification is unavailable. Please reload or sign in again.',closed:'Workspace closed. Reload to continue.','worker-lost':'Workspace worker stopped. Unsaved data was discarded. Reload to start a new workspace.','signed-out':'Sign in to continue.'};
+const messages={checking:'Checking administrator access…',denied:'PyPlot is currently in private development and is available only to administrators.',suspended:'Connection interrupted. Workspace locked; existing datasets retained temporarily. Access resumes only after administrator verification. Do not reload while recovery is possible.',unavailable:'Account verification is unavailable. Please reload or sign in again.',closed:'Workspace closed. Reload to continue.','worker-lost':'Workspace worker stopped or authorization recovery expired. Unsaved data was discarded. Reload to start a new workspace.','signed-out':'Sign in to continue.'};
 let action=0,busy=false,ready=false;
 let lastState;
 function show(state){

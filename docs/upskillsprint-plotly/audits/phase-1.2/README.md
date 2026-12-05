@@ -1,0 +1,3 @@
+# Independent Phase 1.2 evidence
+
+Audited revision: 4788d94d61963c4c5eede20629e910f1d774a2bf. Independent AI audit by Claude, not a human certification. The two Markdown reports are recovered from the owner-supplied attachments using text extraction; byte identity has not been verified. Original ZIP and remaining supporting scripts, screenshots, CSV and JSON evidence have not yet been archived here. Screenshots from the live administrator session must be reviewed for privacy before publishing to a repository. See ../../PHASE_1_2_REMEDIATION_TRACKER.md for current dispositions. Do not run historical defect probes as correctness acceptance tests.

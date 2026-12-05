@@ -1,0 +1,25 @@
+{
+ "baseline": {
+  "tests": 3719,
+  "pass": 3543,
+  "fail": 176,
+  "cancelled": 0,
+  "skipped": 0
+ },
+ "candidate": {
+  "tests": 3783,
+  "pass": 3611,
+  "fail": 172,
+  "cancelled": 0,
+  "skipped": 0
+ },
+ "baselineFailingNames": 176,
+ "candidateFailingNames": 172,
+ "added": {},
+ "resolved": {
+  "six primary tabs render with directory links and closed chevrons": 1,
+  "mobile menu: section cards keep a clean name, a description, a library icon and a derived count": 1,
+  "mobile menu: every page carries the current stamped markup (run scripts/sync-site-nav.mjs after menu edits)": 1,
+  "links between the tool and the guide point at real files": 1
+ }
+}

@@ -1,6 +1,6 @@
 # PyPlot Phase 1.1 — Dataset core
 
-Status: integrated administrator-only candidate; 56 native tests passed at 4a188b3, browser acceptance partially verified. Read ROADMAP.md first.
+Status: Phase 1.1 merged under owner-approved Option B. Phase 1.2 synthetic wizard in draft PR #439; independent audit at 4788d94 verified 88 native and 22 navigation tests, local Chrome and CI WebKit. Integrated candidate 237b1b6 passed core and browser CI; full regression pending. See PHASE_1_2_REMEDIATION_TRACKER.md for current gates. Actual imports disabled. Read ROADMAP.md first.
 
 ## Architecture audit
 

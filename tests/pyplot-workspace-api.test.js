@@ -1,0 +1,30 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const mods=Promise.all([import('../pyplot/core/workspace-api.mjs'),import('../pyplot/core/worker-service.mjs')]);
+const input={name:'Example',source:{kind:'manual'},columns:[{name:'X',type:'number'}],rows:[[1]]};
+test('modern facade exposes only explicit methods and requires stable registration key',async()=>{
+ const [{createWorkspaceApi}]=await mods;const calls=[];
+ const api=createWorkspaceApi({request:async(...args)=>{calls.push(args);return 42;}});
+ assert.equal(Object.isFrozen(api),true);
+ for(const name of ['request','analysis','preview','registry'])assert.equal(api[name],undefined);
+ await assert.rejects(api.register(input),e=>e.code==='INVALID_REGISTRATION_KEY');
+ assert.equal(calls.length,0);
+ const signal=new AbortController().signal;
+ assert.equal(await api.register(input,{registrationKey:'wizard_key_000001',signal}),42);
+ assert.deepEqual(calls[0],['register',{input,registrationKey:'wizard_key_000001'},{signal}]);
+});
+test('registration status reconciles unknown outcomes without replay or mutation',async()=>{
+ const [{createWorkspaceApi},{createWorkerService}]=await mods;const dispatch=createWorkerService();
+ const api=createWorkspaceApi({request:async(op,args)=>dispatch(op,args)});
+ const key='wizard_key_000002';
+ assert.deepEqual(await api.registrationStatus(key),{status:'not-found'});
+ const saved=await api.register(input,{registrationKey:key});
+ assert.deepEqual(await api.registrationStatus(key),{status:'committed',dataset:saved});
+ const changed=await api.revise(saved.id,1,{name:'Changed'});
+ assert.equal(changed.version,2);
+ assert.deepEqual(await api.registrationStatus(key),{status:'committed',dataset:saved});
+ await api.delete(saved.id,2);
+ assert.deepEqual(await api.registrationStatus(key),{status:'deleted'});
+ assert.equal((await api.list()).datasets.length,0);
+ await assert.rejects(api.registrationStatus('bad'),e=>e.code==='INVALID_REGISTRATION_KEY');
+});

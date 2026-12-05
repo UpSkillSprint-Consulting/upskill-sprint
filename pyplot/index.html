@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PyPlot | UpSkill Sprint</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-nav.css"><script src="/theme.js"></script><script src="/site-nav.js" defer></script><script src="/site-sections.js" defer></script><script type="module" src="/pyplot/access.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PyPlot | UpSkill Sprint</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-nav.css"><link rel="stylesheet" href="/pyplot/wizard.css"><script src="/theme.js"></script><script src="/site-nav.js" defer></script><script src="/site-sections.js" defer></script><script type="module" src="/pyplot/access.js"></script></head>
 <body>
 <main style="max-width:850px;margin:64px auto;padding:24px">
 <p><a href="/">UpSkill Sprint</a> / PyPlot</p>
@@ -13,6 +13,14 @@
 <p>Workspace data is temporary and is discarded when access is revoked or the page closes.</p>
 <button id="pyplot-test-workspace" type="button" disabled>Check workspace connection</button>
 <p id="pyplot-workspace-status" role="status" aria-live="polite"></p>
+<section id="pyplot-import-wizard" class="pp-wizard" aria-labelledby="pp-wizard-title" hidden>
+  <div class="pp-wizard-header"><div><p class="pp-kicker">Universal Data Engine</p><h2 id="pp-wizard-title">Import dataset</h2></div><span class="pp-preview-label">Design preview</span></div>
+  <p class="pp-note">Explore the wizard using synthetic demonstration data. Real file selection and imports are disabled.</p>
+  <ol class="pp-steps" id="pp-steps" aria-label="Import steps"></ol>
+  <div id="pp-panel"></div>
+  <p id="pp-feedback" role="status" aria-live="polite"></p>
+  <div class="pp-actions"><button type="button" id="pp-restart">Restart</button><button type="button" id="pp-cancel" hidden>Cancel task</button><span class="pp-spacer"></span><button type="button" id="pp-back">Back</button><button type="button" id="pp-next" class="pp-primary">Next</button></div>
+</section>
 <a href="/">Return to UpSkill Sprint</a>
 </section>
 </main></body></html>

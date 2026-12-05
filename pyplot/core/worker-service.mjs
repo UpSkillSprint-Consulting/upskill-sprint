@@ -7,10 +7,21 @@ export function createWorkerService(options={}) {
  const access=createDataAccess(registry);
  const registrations=new Map();
  const maxRegistrationKeys=1024;
- function register(args){
-  const key=args.registrationKey;
-  if(key===undefined)return summary(registry.register(args.input));
+ function checkedKey(key){
   if(typeof key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(key)||/[^A-Za-z0-9_-]/.test(key))throw new DataError('INVALID_REGISTRATION_KEY','Invalid registration key');
+  return key;
+ }
+ function registrationStatus(args){
+  const key=checkedKey(args.registrationKey),id=registrations.get(key);
+  if(!id)return {status:'not-found'};
+  try{return {status:'committed',dataset:summary(registry.get(id,1))};}
+  catch(e){if(e.code==='UNKNOWN_DATASET')return {status:'deleted'};throw e;}
+ }
+ function register(args,signal,onProgress){
+  const key=args.registrationKey;
+  if(signal?.aborted)throw new DataError('ABORTED','Registration cancelled before commit');
+  if(key===undefined)return signal?registry.registerCooperatively(args.input,{signal,onProgress}).then(summary):summary(registry.register(args.input));
+  checkedKey(key);
   const previous=registrations.get(key);
   if(previous){
    let original;
@@ -21,13 +32,13 @@ export function createWorkerService(options={}) {
    return summary(original);
   }
   if(registrations.size>=maxRegistrationKeys)throw new DataError('REGISTRATION_LIMIT','Registration retry ledger is full; start a new session');
-  const d=registry.register(args.input);
-  registrations.set(key,d.id);
-  return summary(d);
+  const commit=d=>{registrations.set(key,d.id);return summary(d);};
+  return signal?registry.registerCooperatively(args.input,{signal,onProgress}).then(commit):commit(registry.register(args.input));
  }
- return function dispatch(operation,args={}) {
+ return function dispatch(operation,args={},signal,onProgress) {
   switch(operation) {
-   case 'register': return register(args);
+   case 'register': return register(args,signal,onProgress);
+   case 'registrationStatus': return registrationStatus(args);
    case 'list': return {datasets:registry.list().map(summary),activeId:registry.activeId,usage:registry.usage};
    case 'revise': return summary(registry.revise(args.id,args.version,args.patch));
    case 'delete': registry.delete(args.id,{expectedVersion:args.version});return null;

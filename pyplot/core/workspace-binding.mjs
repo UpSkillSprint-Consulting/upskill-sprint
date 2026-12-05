@@ -1,4 +1,5 @@
 import {DataError} from './dataset.mjs';
+import {isWorkspaceOperation} from './workspace-operations.mjs';
 
 // One operation at a time, including its authorization preflight. Auth events
 // still revoke promptly; ordinary same-user rechecks do not invalidate work.
@@ -22,7 +23,7 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
   if(disposed)return;disposed=true;++revision;
   clearTimeout(initialTimer);clearInterval(interval);
   document.removeEventListener('visibilitychange',visibility);
-  window.removeEventListener('focus',onFocus);window.removeEventListener('pagehide',dispose);
+  window.removeEventListener('focus',onFocus);window.removeEventListener('online',onFocus);window.removeEventListener('pagehide',dispose);
   session.dispose();
  }
  initialTimer=setTimeout(()=>{if(!known)dispose();},8000);
@@ -30,25 +31,31 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
  interval=setInterval(onFocus,intervalMs);
  document.addEventListener('visibilitychange',visibility);
  window.addEventListener('focus',onFocus);
+ window.addEventListener('online',onFocus);
  window.addEventListener('pagehide',dispose);
  return Object.freeze({
   dispose,
-  async request(operation,args){
+  async request(operation,args,options={}){
    if(disposed||!known||!latestUser)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
+   if(!isWorkspaceOperation(operation))throw new DataError('UNKNOWN_OPERATION','Unsupported workspace operation');
+   if(options.signal?.aborted)throw new DataError('ABORTED','Operation cancelled before authorization');
    if(busy)throw new DataError('WORKER_BUSY','Wait for the current workspace operation');
    if(session.state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed; reload to start again');
-   if(checking)throw new DataError('REVALIDATING','Administrator authorization is being checked');
-   if(session.state!=='ready')throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
+   if(!checking&&session.state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; wait for authorization recovery');
+   if(!checking&&session.state!=='ready')throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
    busy=true;
    try{
     const user=auth.getUser(),epoch=session.epoch;
     if(!user||user.id!==latestUser.id){await revalidate(user);throw new DataError('STALE_SESSION','Account changed');}
-    await revalidate(user);
+    // Reuse an in-progress verification for this identity rather than cancel it.
+    if(!checking)await revalidate(user);
     while(checking&&!disposed&&auth.getUser()?.id===user.id)await checking;
+    if(!disposed&&auth.getUser()?.id===user.id&&session.state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; wait for authorization recovery');
     if(disposed||session.state!=='ready'||auth.getUser()?.id!==user.id)
      throw new DataError('ACCESS_DENIED','Administrator authorization required');
     if(epoch!==session.epoch)throw new DataError('STALE_SESSION','Workspace changed during authorization');
-    return await session.request(operation,args);
+    if(options.signal?.aborted)throw new DataError('ABORTED','Operation cancelled before dispatch');
+    return await session.request(operation,args,options);
    }finally{busy=false;}
   }
  });
