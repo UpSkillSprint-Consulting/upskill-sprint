@@ -5,3 +5,7 @@ Draft metadata is independent of raw observations. Stable draft column IDs are d
 ## Phase 1.3.0
 
 Ordering columns require numeric or temporal types; subgroup and stage references require corresponding declared roles and distinct IDs. Pure configuration mapping plan preserves full sidecar and maps only registry-supported fields; ID binding checks ordered registry metadata. Atomic sidecar storage remains open, no registration path wired.
+
+## Phase 1.3.0 independent verification (V130-01/03)
+
+Designation roles and references must agree both ways: the `subgroup`, `stage` and `order` roles may each mark at most one column, and only the column referenced by `subgroupId`, `stageId` or `order.columnId`. Referenced subgroup and stage columns still require their role; an ordering column may be referenced without the optional `order` marker. Category levels must fit the column type (finite numbers, safe integers, strings or booleans); temporal columns cannot declare levels; `mixed` and `unknown` accept any scalar.

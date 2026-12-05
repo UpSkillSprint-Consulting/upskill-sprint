@@ -36,3 +36,29 @@ C13-05/06/07 code and tests, P12-20 mapping plan tests, design review of this th
 ## Internal review and remediation
 
 See [PHASE_1_3_0_REVIEW.md](PHASE_1_3_0_REVIEW.md). Mapping plans are same-realm immutable capabilities produced by the pure planner; do not serialize and reuse a forged plan across workers. Recreate from validated pinned draft and preview at the registry owner. Temporal metadata is canonicalized; signed-zero category levels preserved. Cross-selection worksheet identity checked. Exact-head acceptance pending.
+
+## Independent design and security review (Phase 1.3.0, Claude Code)
+
+Independent of the internal review above. Reviewed against the code at the verified head; nothing here is implemented transport code, and no ceiling below is owner-approved.
+
+### Architecture requirements to add before Phase 1.3.1 transport code
+| ID | Requirement | Why |
+|---|---|---|
+| R130-01 | Progress units for a task are source bytes (or archive entries), fixed when the task starts; rows/cells are reported separately in batch counters | Streaming CSV/JSON/XLSX row totals are unknown until parsed, so "fixed total" cannot be rows |
+| R130-02 | The parent counts cells, string units, metadata units and encoded bytes from each received batch itself and aborts on the first overrun; child-reported counters are informational only | Child output is untrusted; budgets must not rely on the child's arithmetic |
+| R130-03 | Each batch carries requestId, epoch, taskId and a contiguous sequence starting at 1; the parent ACKs by sequence; a gap, duplicate, stale epoch or second unacknowledged batch is a protocol violation that terminates the child and discards the stage | Makes the "one unacknowledged batch" rule enforceable and replay-proof |
+| R130-04 | Parent validates every batch and the final result against an exact schema before staging; `runIsolatedPreparation` currently returns the child's `value` unvalidated (independent probe) | Structured clone strips prototypes but not holes, extra keys, detached buffers or oversized values |
+| R130-05 | Source SHA-256 is verified before commit. `crypto.subtle.digest` is not incremental, so either hash the whole bounded source buffer (≤ the compressed ceiling) or ship a reviewed incremental SHA-256; state which | Fingerprint check is part of identity, and the memory cost must be counted |
+| R130-06 | ZIP reader rejects encrypted entries, multi-disk archives, ZIP64 fields beyond limits, data-descriptor size mismatches and duplicate canonical names; decompression uses `DecompressionStream('deflate-raw')` and fails closed where unsupported (Chrome 103+, Safari 16.4+, Firefox 113+) | Closes gaps in the ZIP threat row; avoids a hand-written inflater |
+| R130-07 | Staging is columnar (typed arrays for numeric/temporal, string tables for text) and child buffers are transferred, not copied; measure peak child + parent memory at 5M cells | Prevents a second whole-row copy in the worker (P12-02 goal) |
+
+### Proposed ceilings — review
+| Ceiling | Assessment | Recommendation |
+|---|---|---|
+| 200 MiB total expanded | A 5M-cell XLSX sheet is roughly 25-35 bytes of XML per cell, about 120-170 MiB before shared strings and styles, so a legitimate maximum-size workbook can approach or exceed this ceiling | Keep as provisional, but either raise to 256 MiB or document that the byte ceiling, not the 5M-cell cap, binds for XLSX; decide from measured fixtures |
+| 100:1 per-entry ratio | Repetitive numeric sheets can legitimately exceed 100:1 (e.g. long constant columns), while tiny entries reach high ratios trivially | Apply the ratio only to entries above 1 MiB expanded; rely on the aggregate expanded ceiling for the rest |
+| 50 MiB compressed / raw | Adequate for XLSX and CSV at the cell cap; row-oriented JSON repeats keys and can exceed 50 MiB well below 5M cells | Keep; document that JSON hits the byte ceiling first |
+| 10,000 entries, nesting 64, 1 MiB batch, 1 unacknowledged batch | Reasonable and conservative | Keep; derive the batch size from measured clone cost |
+
+### Contract findings corrected during verification
+V130-01 role/reference consistency, V130-02 unpaired surrogates in names, V130-03 levels versus type, V130-05 Excel table/defined-name syntax without trimming, V130-06 table identity conflicts. See `PHASE_1_3_0_REVIEW.md`.

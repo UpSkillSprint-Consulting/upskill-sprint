@@ -11,3 +11,7 @@ The wizard controller now accepts versioned selections through selectLocations(s
 ## B9.3 demonstration interface
 
 The Excel demo now uses the versioned multi-location controller path with five synthetic descriptors, distinct previews, active-dataset selector, per-stage completion and disabled aggregate import review. The all-zero fingerprint is a synthetic fixture marker only, not a verified file hash. Other sources retain the single-location synthetic path. Real discovery and parser verification remain unavailable.
+
+## Phase 1.3.0 independent verification (V130-02/05/06)
+
+Worksheet, table and defined names are kept exactly as supplied (no trimming) and reject unpaired UTF-16 surrogates. Table and defined names follow Excel syntax: 1-255 characters, first character a letter, underscore or backslash, then letters, digits, periods, underscores or backslashes; no spaces; never an A1 reference within XFD1048576 or an R1C1 form (`R`, `C`, `R1C1`, `R10`, `C3`). Within one selection a table ID keeps one name and one worksheet, and a table name (case-insensitive) maps to one table ID.
