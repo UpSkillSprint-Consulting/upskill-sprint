@@ -10,7 +10,7 @@ export function runIsolatedPreparation({workerFactory,payload,transfer=[],signal
  return new Promise((resolve,reject)=>{
   let child;
   try{child=workerFactory();}catch{reject(new DataError('PREPARATION_FAILED','Unable to start preparation worker'));return;}
-  const started=performance.now();let last=started,sequence=0,timer,done=false,cancelling=false,cancelDeadline,reason;
+  const started=performance.now();let last=started,sequence=0,completed=0,total=null,timer,done=false,cancelling=false,cancelDeadline,reason;
   const dispose=()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);try{child.terminate();}catch{/* child already stopped */}};
   function finish(error,value){if(done)return;done=true;dispose();if(error)reject(error);else resolve(value);}
   function cancel(code){if(done||cancelling)return;cancelling=true;reason=code;cancelDeadline=performance.now()+cancelGraceMs;try{child.postMessage({protocol:1,kind:'cancel'});}catch{/* wait for grace */}arm();}
@@ -31,6 +31,10 @@ export function runIsolatedPreparation({workerFactory,payload,transfer=[],signal
     if(done)return;
     const m=event.data;
     if(m?.protocol!==1)return;
+    // Reject a late completion even if the watchdog timer has not been serviced.
+    const now=performance.now();
+    if(!cancelling&&now>=Math.min(last+idleMs,started+maxMs))cancel('PREPARATION_TIMEOUT');
+    if(cancelling&&now>=cancelDeadline){finish(cancellationError());return;}
     // No success may escape a cancelled preparation. Unlike registration,
     // the child has no authority to commit anything, so discarding is safe.
     if(m.kind==='result'){
@@ -39,10 +43,9 @@ export function runIsolatedPreparation({workerFactory,payload,transfer=[],signal
      else if(m.ok===false)finish(new DataError('PREPARATION_FAILED','Preparation worker reported failure'));
      return;
     }
-    if(m.kind==='progress'&&!cancelling&&Number.isSafeInteger(m.sequence)&&m.sequence>sequence&&Number.isSafeInteger(m.completed)&&m.completed>=0&&Number.isSafeInteger(m.total)&&m.total>=m.completed){
-     // Sequence alone is not proof of actual work: adapters must report
-     // meaningful completed units; absolute deadline always remains bounded.
-     sequence=m.sequence;last=performance.now();arm();
+    if(m.kind==='progress'&&!cancelling&&Number.isSafeInteger(m.sequence)&&m.sequence>sequence&&Number.isSafeInteger(m.completed)&&m.completed>completed&&Number.isSafeInteger(m.total)&&m.total>=m.completed&&(total===null||m.total===total)){
+     // Only strictly increasing completed units with a stable total extend idle time.
+     sequence=m.sequence;completed=m.completed;total=m.total;last=performance.now();arm();
      try{onProgress(Object.freeze({sequence,completed:m.completed,total:m.total}));}catch{finish(new DataError('PREPARATION_FAILED','Preparation progress consumer failed'));}
     }
    });

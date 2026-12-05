@@ -61,10 +61,12 @@ export function normalizeConfiguration(value,preview){
  const out={version:1,name:text(v.name),hasHeaders:v.hasHeaders,columns:freeze(columns),columnTypes:freeze(columns.map(c=>c.type))};
  const order=obj(v.order??{kind:'source'});exact(order,['kind','columnId','direction']);
  if(order.kind==='source'){if(order.columnId!==undefined||order.direction!==undefined)fail('Source order cannot have a sort selector');out.order=freeze({kind:'source'});}
- else if(order.kind==='column'&&byId.has(order.columnId)&&['asc','desc'].includes(order.direction))out.order=freeze({kind:'column',columnId:order.columnId,direction:order.direction});
+ else if(order.kind==='column'&&byId.has(order.columnId)&&['number','integer','date','time','datetime','duration'].includes(byId.get(order.columnId).type)&&['asc','desc'].includes(order.direction))out.order=freeze({kind:'column',columnId:order.columnId,direction:order.direction});
  else fail('Invalid observation ordering');
  for(const k of ['subgroupId','stageId'])if(v[k]!==undefined){if(!byId.has(v[k]))fail('Unknown column reference');out[k]=v[k];}
  if(out.subgroupId!==undefined&&out.subgroupId===out.stageId)fail('Subgroup and stage must remain distinct');
+ if(out.subgroupId!==undefined&&!byId.get(out.subgroupId).roles.includes('subgroup'))fail('Subgroup column requires the subgroup role');
+ if(out.stageId!==undefined&&!byId.get(out.stageId).roles.includes('stage'))fail('Stage column requires the stage role');
  if(v.parser!==undefined){
   const p=obj(v.parser);exact(p,['delimiter','decimalSeparator','encoding','trimWhitespace']);
   const result={};

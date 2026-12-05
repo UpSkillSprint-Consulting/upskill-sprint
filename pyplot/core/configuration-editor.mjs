@@ -31,7 +31,7 @@ export function renderConfigurationEditor({document,panel,state,el,field,select,
  const refs=[['','Not specified'],...columns.map((c,i)=>[c.id,'Column '+(i+1)+': '+s.preview.headers[i]])];
  const analysis=detail('Observation order and SPC metadata');
  const order=choice([['','Original source order'],...refs.slice(1)],config?.order?.columnId??''),direction=choice([['asc','Ascending'],['desc','Descending']],config?.order?.direction??'asc'),subgroup=choice(refs,config?.subgroupId??''),stage=choice(refs,config?.stageId??'');
- analysis.append(field('Ordering column',order),field('Sort direction',direction),field('Subgroup column',subgroup),field('Process stage column',stage));panel.append(analysis);
+ analysis.append(field('Ordering column',order),field('Sort direction',direction),field('Subgroup column',subgroup),field('Process stage column',stage),el('p','Ordering requires a numeric or temporal column. Assign the subgroup or stage analytical role before choosing that column here.',{class:'pp-note'}));panel.append(analysis);
  const parser=detail('Parser interpretation options (future adapter)');
  const delimiter=choice([['','Not specified'],[',','Comma'],[';','Semicolon'],['\t','Tab'],['|','Pipe']],config?.parser?.delimiter??'');
  const encoding=choice([['','Not specified'],...['utf-8','utf-16le','utf-16be','windows-1252'].map(x=>[x,x])],config?.parser?.encoding??'');

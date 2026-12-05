@@ -41,7 +41,7 @@ export function normalizeSource(value){
  }
  return freeze(out);
 }
-function sheet(v){const s=record(v,'Worksheet');exact(s,['id','name'],'worksheet');return freeze({id:id(s.id,'worksheet id'),name:str(s.name,'worksheet name',31)});}
+function sheet(v){const s=record(v,'Worksheet');exact(s,['id','name'],'worksheet');const name=s.name;if(typeof name!=='string'||!name.trim()||name.length>31||/[\\/:*?\[\]\u0000-\u001f\u007f]/.test(name)||name.startsWith("'")||name.endsWith("'")||name.toLowerCase()==='history')fail('Invalid Excel worksheet name');return freeze({id:id(s.id,'worksheet id'),name});}
 function address(v){
  const a=record(v,'Cell address');exact(a,['firstRow','lastRow','firstColumn','lastColumn'],'cell address');
  const out={firstRow:integer(a.firstRow,'first row',1,1048576),lastRow:integer(a.lastRow,'last row',1,1048576),firstColumn:integer(a.firstColumn,'first column',1,16384),lastColumn:integer(a.lastColumn,'last column',1,16384)};
