@@ -21,7 +21,7 @@ Source: [independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.
 | P12-15 | P3 | Draft lost on temporary suspension | C owner decision | Open |
 | P12-16 | P3 | Legacy commands dispatchable | B before parser code | Open |
 | P12-17 | P3 | Documentation drift | A before merge | Documentation updated; final review pending |
-| P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | Open |
+| P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | Implemented; targeted and full CI pending |
 | P12-19 | P2 | Full-data profile absent | C before activation | Open |
 | P12-20 | P3 | Configuration/metadata contract gaps | B before parser code | Open |
 | P12-21 | P4 | Minor lifecycle and duplicated regex | E later | Open |
@@ -35,3 +35,7 @@ Keep existing 120-second window, current transient classification, draft clearin
 ## Evidence and limits
 
 Auditor reported 88 native / 22 navigation passed on candidate and local main integration; local Chrome passed, WebKit from CI; 54 probes (35 verification, 2 defect reproduction, 17 observations); 48 screenshot captures and zero automated axe violations; N-03/N-04 live administrator verified. Local integration introduced no new failure identities. Original regression CI used stale base. Integrated CI core 47489524702 and browser 47489524878 passed; full comparison pending. These are historical test observations, not proof of future import safety. The 70.1 weighted score is not directly comparable with the previous unweighted 72.
+
+## Regression evidence hardening
+
+Comparator now preserves terminal pass/fail/skip/todo outcomes, nesting and multiplicity; fingerprints error type, code, message, application frame and nested causes; blocks missing tests and changed causes. Eight dedicated tests added. Baseline workflow requires current main ancestry, records exact revisions, uses equal test concurrency of two. Conservative matching may flag flaky failures or changed messages; inspect raw artifacts rather than waive failures. Duplicate same-name/same-depth tests are still compared as multisets, not uniquely identified by parent path. Final integrated CI pending. This limited CI hardening is advanced from Package B into closeout; no parser or import activation work.

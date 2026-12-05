@@ -38,7 +38,14 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pyplot-regression"
           out="$RUNNER_TEMP/pyplot-regression"
-          git worktree add --detach "$RUNNER_TEMP/pyplot-base" "$BASE_SHA"
+          git fetch origin main
+          latest=$(git rev-parse origin/main)
+          baseline=$(git rev-parse "$BASE_SHA")
+          candidate=$(git rev-parse HEAD)
+          printf 'baseline=%s\ncandidate=%s\ncurrent_main=%s\n' "$baseline" "$candidate" "$latest" | tee "$out/revisions.txt"
+          if [[ "$baseline" != "$latest" ]]; then echo "PR baseline is stale; update branch and rerun" >&2; exit 1; fi
+          git merge-base --is-ancestor "$baseline" "$candidate" || { echo "Candidate does not integrate main" >&2; exit 1; }
+          git worktree add --detach "$RUNNER_TEMP/pyplot-base" "$baseline"
           node --check scripts/pyplot-test-event-reporter.mjs
           cp scripts/pyplot-test-event-reporter.mjs "$out/reporter.mjs"
           for tree in "$RUNNER_TEMP/pyplot-base" "$GITHUB_WORKSPACE"; do
@@ -48,7 +55,7 @@ jobs:
               cd "$tree"
               npm ci
               set +e
-              node --test --test-reporter="$out/reporter.mjs" tests/*.test.js > "$out/$label.ndjson" 2> "$out/$label.stderr"
+              node --test --test-concurrency=2 --test-reporter="$out/reporter.mjs" tests/*.test.js > "$out/$label.ndjson" 2> "$out/$label.stderr"
               status=$?
               set -e
               echo "$status" > "$out/$label.exit"
