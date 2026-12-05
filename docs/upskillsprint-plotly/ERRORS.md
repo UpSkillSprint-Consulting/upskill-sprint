@@ -96,3 +96,5 @@ Temporal parsing helpers throw RangeError for unsupported or invalid source toke
 | Code | Meaning |
 |---|---|
 | `INVALID_SOURCE_LOCATION` | Invalid or unsupported versioned source/location/selection descriptor |
+
+| `INVALID_DIAGNOSTICS` | Invalid structured diagnostic report, coordinates or resource budget |

@@ -1,5 +1,6 @@
 import {createImportWizard,IMPORT_STEPS,IMPORT_SOURCES} from './import-wizard.mjs';
 import {TYPES} from './dataset.mjs';
+import {validationReady} from './validation-diagnostics.mjs';
 const names={source:'Source',location:'Location',preview:'Preview',configure:'Configure',validate:'Validate',import:'Import',summary:'Summary'};
 const sources={excel:['Microsoft Excel','Workbook, worksheet, table or range'],csv:['CSV','Comma-separated data'],tsv:['TSV','Tab-separated data'],json:['JSON','Structured records'],clipboard:['Clipboard','Copied tabular data'],manual:['Manual entry','Enter observations'],sample:['Sample datasets','Practice and demonstrations']};
 const locations={excel:[['worksheet','Worksheet'],['table','Structured table'],['named-range','Named range'],['cell-range','Custom cell range']],csv:[['file','CSV file']],tsv:[['file','TSV file']],json:[['file','JSON file']],clipboard:[['clipboard','Clipboard']],manual:[['manual','Manual entry']],sample:[['sample','Sample dataset']]};
@@ -18,7 +19,7 @@ export function createImportWizardView({document,root=document.getElementById('p
   if(!visible||s.locked||s.closed){root.hidden=true;panel.replaceChildren();steps.replaceChildren();lastStep=null;return;}
   root.hidden=false;const changed=lastStep!==s.step;lastStep=s.step;
   steps.replaceChildren(...IMPORT_STEPS.map((step,i)=>{const n=el('li',(i+1)+'. '+names[step]);if(step===s.step)n.setAttribute('aria-current','step');if(i<IMPORT_STEPS.indexOf(s.step))n.className='pp-done';return n;}));
-  next.disabled=!!s.pending||s.step==='import'||s.step==='summary'||s.step==='source'&&!s.source||s.step==='location'&&!s.location||s.step==='preview'&&!s.preview||s.step==='configure'&&!s.config||s.step==='validate'&&(!s.validation||s.validation.errors!==0);
+  next.disabled=!!s.pending||s.step==='import'||s.step==='summary'||s.step==='source'&&!s.source||s.step==='location'&&!s.location||s.step==='preview'&&!s.preview||s.step==='configure'&&!s.config||s.step==='validate'&&!validationReady(s.validation);
   next.textContent=s.step==='import'?'Import disabled':'Next';
   back.disabled=!!s.pending||s.step==='source'||s.step==='summary';restart.disabled=!!s.pending;cancel.hidden=!s.pending;
   // Native radios retain focus while their state changes; avoid rebuilding the
@@ -50,7 +51,12 @@ export function createImportWizardView({document,root=document.getElementById('p
    const invalidateNext=()=>{next.disabled=true;};name.addEventListener('input',invalidateNext);header.addEventListener('change',invalidateNext);for(const n of choices)n.addEventListener('change',invalidateNext);
   }else if(s.step==='validate'){
    panel.append(el('p','Demonstration check only; no real file validation or type inference is performed.',{class:'pp-note'}));
-   if(s.validation)panel.append(el('p','Demo check: '+s.validation.errors+' errors, '+s.validation.warnings+' warnings.'));
+   if(s.validation){
+    panel.append(el('p','Demo check: '+s.validation.errors+' errors, '+s.validation.warnings+' warnings, '+s.validation.information+' information notices.'));
+    if(s.validation.entries.length){const list=el('ul');for(const d of s.validation.entries)list.append(el('li',d.severity+': '+d.message+' ('+d.occurrences+' occurrences)'));panel.append(list);}
+    if(s.validation.warnings&&s.validation.errors===0&&!s.validation.warningsAcknowledged)panel.append(button('Acknowledge warnings',()=>wizard.acknowledgeWarnings()));
+    if(s.validation.warningsAcknowledged)panel.append(el('p','Warnings acknowledged.'));
+   }
    else panel.append(button('Run demonstration check',()=>{const token=wizard.beginValidation();wizard.completeValidation(token,{errors:0,warnings:0});}));
   }else if(s.step==='import'){panel.append(el('p','Imports are disabled. File parsers and live authorization acceptance must be completed before activation. No dataset has been registered.'));}
   else panel.append(el('p','No registration has occurred.'));

@@ -1,0 +1,7 @@
+# Structured validation contract v1 — P12-06
+
+Each report is bound to the current location and validation task generation. Scope is demo, preview or full; complete indicates processing completion, not success. A preview or incomplete report cannot advance. Synthetic demo reports can advance only to disabled import. Real activation must separately require complete full-scope validation of the actual staged source/configuration; client report is not a trust boundary.
+
+Entries contain unique ID, stable code, severity (error/warning/info), message and positive occurrence count. Optional zero-based rowIndex/columnIndex refer to normalized dataset positions; columnId and sourceAddress carry adapter-provided traceability, not inferred spreadsheet coordinates. Expected/detected type and suggestion are optional. Omitted occurrence totals are mandatory and counted in blocking decisions. Limits: 200 displayed entries, 100,000 serialized entry text units and 5 million occurrences per severity. These are provisional engineering bounds, not import capacity. No raw data values or full rows in diagnostics.
+
+Errors block progression. Warnings require explicit acknowledgement for each location; revalidation, source/preview/configuration changes invalidate acknowledgement. Information is nonblocking. Immutable reports retained per location. Actual adapters must aggregate repeated issues, produce accurate full counts and verify source identity, coverage and config before registry commit; no parser or actual validation of user data introduced here.

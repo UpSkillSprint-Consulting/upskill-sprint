@@ -1,5 +1,6 @@
 import {DataError,DEFAULT_LIMITS,TYPES} from './dataset.mjs';
 import {normalizeSelection} from './source-location.mjs';
+import {normalizeDiagnostics,demoDiagnostics,validationReady} from './validation-diagnostics.mjs';
 
 export const IMPORT_STEPS=Object.freeze(['source','location','preview','configure','validate','import','summary']);
 export const IMPORT_SOURCES=Object.freeze(['excel','csv','tsv','json','clipboard','manual','sample']);
@@ -80,7 +81,7 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  function allReady(step){
   if(!state.selection)return true;
   save();
-  return [...drafts.values()].every(d=>step==='preview'?!!d.preview:step==='configure'?!!d.config:step==='validate'?!!d.validation&&d.validation.errors===0:true);
+  return [...drafts.values()].every(d=>step==='preview'?!!d.preview:step==='configure'?!!d.config:step==='validate'?validationReady(d.validation):true);
  }
  function beginPreview(){at('preview');if(!state.location)fail('WIZARD_STEP','Select a location first');state.preview=null;clearAfter('preview');return startTask('preview');}
  function completePreview(token,value){
@@ -104,13 +105,18 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  function beginValidation(){at('validate');if(!state.config)fail('WIZARD_STEP','Configure the dataset first');state.validation=null;state.outcome=null;return startTask('validate');}
  function completeValidation(token,value){
   if(closed||locked||!pending||pending.kind!=='validate'||token?.generation!==pending.generation||token.signal!==pending.controller.signal||token.locationId!==pending.locationId)return false;
-  if(!Number.isSafeInteger(value?.errors)||value.errors<0||!Number.isSafeInteger(value?.warnings)||value.warnings<0)fail('INVALID_WIZARD_INPUT','Invalid validation counts');
-  const validation=freeze({errors:value.errors,warnings:value.warnings});
+  const context={locationId:state.activeLocationId,rowCount:state.preview.rowCount,columnCount:state.preview.columnCount};
+  const validation=value?.version===undefined?demoDiagnostics(value,context):normalizeDiagnostics(value,context);
   accept(token,'validate');state.validation=validation;publish();return true;
+ }
+ function acknowledgeWarnings(){
+  at('validate');
+  if(!state.validation?.complete||state.validation.errors!==0||state.validation.warnings===0)fail('WIZARD_STEP','No eligible validation warnings to acknowledge');
+  state.validation=freeze({...state.validation,warningsAcknowledged:true});return publish();
  }
  function next(){
   editable();const step=state.step;
-  if(step==='source'&&!state.source||step==='location'&&!state.location||step==='preview'&&!state.preview||step==='configure'&&!state.config||step==='validate'&&(!state.validation||state.validation.errors!==0))fail('WIZARD_STEP','Complete the current step before continuing');
+  if(step==='source'&&!state.source||step==='location'&&!state.location||step==='preview'&&!state.preview||step==='configure'&&!state.config||step==='validate'&&!validationReady(state.validation))fail('WIZARD_STEP','Complete the current step before continuing');
   if(!allReady(step))fail('WIZARD_STEP','Complete this step for every selected location');
   if(step==='import'||step==='summary')fail('WIZARD_STEP','Registration is disabled in Phase 1.2');
   state.step=IMPORT_STEPS[IMPORT_STEPS.indexOf(step)+1];return publish();
@@ -124,5 +130,5 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  // Stable registration identity is reserved only on explicit future activation,
  // not exposed by any current UI action.
  function newRegistrationKey(){editable();const key=keyFactory();if(typeof key!=='string'||!keyPattern.test(key)||/[^A-Za-z0-9_-]/.test(key))fail('INVALID_REGISTRATION_KEY','Invalid generated registration key');return key;}
- return freeze({getState:snapshot,subscribe(fn){if(typeof fn!=='function')fail('INVALID_WIZARD_INPUT','Listener must be a function');listeners.add(fn);return ()=>listeners.delete(fn);},source,location,selectLocations,activateLocation,beginPreview,completePreview,configure,beginValidation,completeValidation,next,back,cancelTask,restart,lock,unlock,dispose,newRegistrationKey,importsEnabled:false});
+ return freeze({getState:snapshot,subscribe(fn){if(typeof fn!=='function')fail('INVALID_WIZARD_INPUT','Listener must be a function');listeners.add(fn);return ()=>listeners.delete(fn);},source,location,selectLocations,activateLocation,beginPreview,completePreview,configure,beginValidation,completeValidation,acknowledgeWarnings,next,back,cancelTask,restart,lock,unlock,dispose,newRegistrationKey,importsEnabled:false});
 }
