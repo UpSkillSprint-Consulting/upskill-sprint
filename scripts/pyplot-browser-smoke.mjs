@@ -8,7 +8,7 @@ const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){res.setHeader('Content-Type','text/html');const html=await readFile(resolve(root,'pyplot/index.html'),'utf8');res.end(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));return;}
  if(['/style.css','/site-nav.css','/pyplot/wizard.css'].includes(path)){try{res.setHeader('Content-Type','text/css');res.end(await readFile(resolve(root,'.'+path)));}catch{res.writeHead(404).end();}return;}
- if(['/test-fixtures/preparation-parent.mjs','/test-fixtures/preparation-child.mjs'].includes(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'scripts/pyplot-fixtures',path.split('/').pop()),'utf8'));return;}
+ if(['/test-fixtures/preparation-parent.mjs','/test-fixtures/preparation-child.mjs','/test-fixtures/ingestion-parent.mjs','/test-fixtures/ingestion-child.mjs'].includes(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'scripts/pyplot-fixtures',path.split('/').pop()),'utf8'));return;}
  if(!/^\/pyplot\/core\/[a-z-]+(?:\.worker)?\.mjs$/.test(path)){console.error('Fixture rejected module path:',path);res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'.'+path)));}catch{console.error('Fixture module not found:',path);res.writeHead(404).end();}
 });
@@ -20,6 +20,13 @@ try{
    const page=await browser.newPage();const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:'+server.address().port);
+   const transport=await page.evaluate(async()=>{
+    const run=(rows,mode)=>new Promise((resolve,reject)=>{const w=new Worker('/test-fixtures/ingestion-parent.mjs',{type:'module'});const timer=setTimeout(()=>{w.terminate();reject(Error('Ingestion fixture timeout'));},30000);w.onmessage=e=>{clearTimeout(timer);w.terminate();resolve(e.data);};w.onerror=e=>{clearTimeout(timer);w.terminate();reject(Error(e.message));};w.postMessage({rows,mode});});
+    return {small:await run(10000,'success'),large:await run(100000,'success'),revoke:await run(100000,'revoke')};
+   });
+   for(const [key,n] of [['small',10000],['large',100000]]){const r=transport[key];assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.rows,n);assert.equal(r.bytes,n*9);assert.equal(r.first,7);assert.equal(r.chunks,Math.ceil(n/4096));}
+   assert.deepEqual(transport.revoke,{ok:false,code:'ABORTED'});
+   console.log(engine.name()+': phase 1.3.1 actual nested-worker transport, transfer, ACK, revocation and timing samples '+JSON.stringify(transport));
    const result=await page.evaluate(async()=>{
     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
     let role='administrator';
