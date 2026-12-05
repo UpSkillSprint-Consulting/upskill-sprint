@@ -1,0 +1,9 @@
+Fixture rejected module path: /favicon.ico
+chromium: B9.6 legacy/arbitrary operation isolation at binding and production worker, registry/ledger integrity, modern projection and role denial passed
+chromium: B9.1 nested worker success/crash/stall/cancel/invalid/busy, transferable detachment, registry and ledger preservation passed
+chromium: B9.2 nested preparation cancellation, suspension/recovery, revocation, account switch, sign-out and parent loss passed (simulated role provider)
+chromium: real binding focus, online recovery, cooperative cancellation, quiet denial and pagehide passed (simulated role provider)
+chromium: B9.5 dirty navigation, restart, dataset switching, advanced settings, invalid apply, discard and retained configurations passed
+chromium: wizard responsive layout, contrast, keyboard, demo flow, disabled registration and role reset passed (simulated role provider)
+chromium: browser Worker, retry, projection, role revocation, account isolation and logout passed (simulated role provider)
+exit=0

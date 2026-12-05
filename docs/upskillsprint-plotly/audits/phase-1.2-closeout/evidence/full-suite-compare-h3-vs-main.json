@@ -1,0 +1,53 @@
+{
+ "baseline": {
+  "identities": 3783,
+  "fail": 172
+ },
+ "candidate": {
+  "identities": 3857,
+  "fail": 175
+ },
+ "added": [
+  "links between the tool and the guide point at real files #1"
+ ],
+ "newTestsFailing": [
+  "tests/test-bank-current-attempt-review.test.js #1",
+  "tests/test-bank-pmp-bank2.test.js #1"
+ ],
+ "resolved": [],
+ "missingInCandidate": [
+  "all 180 untimed reveals show rationales once, lock responses, and count as incorrect #1",
+  "all active certifications support review and correction in every mode #1",
+  "all active certifications support review and correction in every mode > nppe/focused #1",
+  "all active certifications support review and correction in every mode > nppe/full #1",
+  "all active certifications support review and correction in every mode > nppe/quick #1",
+  "completion snapshots support flags, visuals, safe explanations and independent copies #1",
+  "long matching and dropdown choices stay readable through selection, clearing, and reveal locking #1",
+  "perfect, unanswered, retake and certification changes cannot reuse a previous review #1",
+  "production player serves 180 Set 2 questions, keeps Set 1 intact, navigates, scores, reveals and retries all formats #1",
+  "review is memory-only and the deployed edge injects it exactly once #1"
+ ],
+ "changedCause": [],
+ "skipChanges": [],
+ "newTests": 84,
+ "isolatedRerunsOnHead": {
+  "files": {
+   "tests/steel-phase-workflow.test.js": "50/50 pass",
+   "tests/test-bank-pmp-bank2.test.js": "5/5 pass",
+   "tests/test-bank-current-attempt-review.test.js": "31/31 pass"
+  },
+  "missingResolution": {
+   "all 180 untimed reveals show rationales once, lock responses, and count as incorrect #1": "ok",
+   "all active certifications support review and correction in every mode #1": "ok",
+   "all active certifications support review and correction in every mode > nppe/focused #1": "ok",
+   "all active certifications support review and correction in every mode > nppe/full #1": "ok",
+   "all active certifications support review and correction in every mode > nppe/quick #1": "ok",
+   "completion snapshots support flags, visuals, safe explanations and independent copies #1": "ok",
+   "long matching and dropdown choices stay readable through selection, clearing, and reveal locking #1": "ok",
+   "perfect, unanswered, retake and certification changes cannot reuse a previous review #1": "ok",
+   "production player serves 180 Set 2 questions, keeps Set 1 intact, navigates, scores, reveals and retries all formats #1": "ok",
+   "review is memory-only and the deployed edge injects it exactly once #1": "ok"
+  },
+  "note": "Both newTestsFailing entries are file-level SIGKILL (memory cgroup OOM in 8 GB sandbox at --test-concurrency=2); the added failure is a pre-existing order-dependent flake (failed on main in run f2 at the same main SHA). None of the three files is changed by PR #439."
+ }
+}

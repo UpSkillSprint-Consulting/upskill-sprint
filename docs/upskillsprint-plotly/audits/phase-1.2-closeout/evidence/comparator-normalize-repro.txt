@@ -1,0 +1,2 @@
+{"baseline":"/home/runner/work/_temp/pyplot-base/test-bank-phase2-quality-assurance.js","candidate":"/home/runner/work/upskill-sprint/upskill-sprint/test-bank-phase2-quality-assurance.js","equal":false}
+{"baseline":"tests/x.test.js","candidate":"tests/x.test.js","equal":true}

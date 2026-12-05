@@ -1,0 +1,24 @@
+{
+ "observedVia": "GitHub web UI in owner's Chrome session (read-only); GitHub API not enabled for this sandbox; no artifacts downloaded",
+ "observedAt": "2026-12-05",
+ "pr": 439, "state": "Draft, open", "headSha": "090631dfb0188d0052efd81277b83dec3bfd62ee", "commits": 30,
+ "mainSha": "2f27b1ba5189473f1b07628f53dce32cff84ee7c", "mainUnchangedSincePreparation": true, "mainIsAncestorOfHead": true,
+ "runsAtHead": {
+  "PyPlot full regression comparison #32 (run 47496019235, job 145599195937)": "FAILURE (25m16s)",
+  "PyPlot core validation #63": "success", "PyPlot browser smoke #36": "success",
+  "Material checker validation #455": "success", "Exam access foundation #701": "success",
+  "Excel Formula Sprint validation #147": "success", "Stateless test bank #2140": "success",
+  "Individual tool access #600": "success", "Smart lesson search validation #1519": "success",
+  "Netlify deploy preview": "success"
+ },
+ "previousHeadFullComparison #31": "FAILURE (28m11s)",
+ "fullComparisonJobLog": {
+  "baseline": "2f27b1ba5189473f1b07628f53dce32cff84ee7c", "candidate": "090631dfb0188d0052efd81277b83dec3bfd62ee",
+  "baselineTests": 3783, "candidateTests": 3865, "baselineFailures": 173, "candidateFailures": 173,
+  "added": 0, "resolved": 0, "missing": 0, "skipped": 0, "accepted": false, "existingCount": 77,
+  "changed": 96, "changedFiles": 19,
+  "changedEntriesThatDifferAfterReplacingTheTwoCheckoutRoots": 0,
+  "causeOfChange": "ENOENT messages for repository-root files embed absolute checkout roots (/home/runner/work/_temp/pyplot-base vs /home/runner/work/upskill-sprint/upskill-sprint); normalize() in scripts/pyplot-regression-compare.mjs only strips roots that precede tests|scripts|pyplot|netlify|node_modules",
+  "artifact": "pyplot-regression-comparison 267 KB sha256:4059afa100cacc2b5a8284d15cbe1a1f64cb2dba05f6798c4b604e32005a4c6b (not downloaded; read from the job log)"
+ }
+}
