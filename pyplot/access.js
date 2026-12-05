@@ -1,58 +1,40 @@
-/* Administrator-only development entry. Server-confirmed role; fail closed.
-   Public static assets are not a security boundary. Future protected APIs
-   must independently enforce administrator authorization. */
-(function () {
-  'use strict';
-  var status = document.getElementById('pyplot-access-status');
-  var member = document.getElementById('pyplot-member');
-  var started = Date.now(), revision = 0, timer;
-  function hide(message) {
-    member.hidden = true;
-    status.hidden = false;
-    status.textContent = message;
-  }
-  function unavailable() {
-    revision++;
-    clearTimeout(timer);
-    hide('Account verification is unavailable. Please reload or sign in again.');
-  }
-  function init() {
-    var auth = window.UpskillAuth;
-    if (!auth || typeof auth.onChange !== 'function') {
-      if (Date.now() - started < 8000) return setTimeout(init, 50);
-      return unavailable();
-    }
-    if (!auth.isConfigured || !auth.isConfigured()) return unavailable();
-    timer = setTimeout(unavailable, 8000);
-    auth.onChange(function (user) {
-      clearTimeout(timer);
-      var request = ++revision;
-      hide('Checking administrator access…');
-      if (!user) {
-        location.replace('/sign-in.html?next=' + encodeURIComponent('/pyplot/'));
-        return;
-      }
-      var client = auth.getClient && auth.getClient();
-      if (!client || typeof client.rpc !== 'function') return unavailable();
-      timer = setTimeout(function () {
-        if (request === revision) unavailable();
-      }, 8000);
-      Promise.resolve().then(function () {
-        return client.rpc('current_access_level');
-      }).then(function (result) {
-        if (request !== revision) return;
-        clearTimeout(timer);
-        if (!result || result.error || typeof result.data !== 'string') return unavailable();
-        if (result.data !== 'administrator') {
-          hide('PyPlot is currently in private development and is available only to administrators.');
-          return;
-        }
-        member.hidden = false;
-        status.hidden = true;
-      }).catch(function () {
-        if (request === revision) unavailable();
-      });
-    });
-  }
-  init();
-})();
+/* Administrator-only development workspace. Static client assets are public. */
+import {WorkspaceSession} from './core/session.mjs';
+import {bindWorkspace} from './core/workspace-binding.mjs';
+const status=document.getElementById('pyplot-access-status');
+const member=document.getElementById('pyplot-member');
+const output=document.getElementById('pyplot-workspace-status');
+const button=document.getElementById('pyplot-test-workspace');
+const messages={checking:'Checking administrator access…',denied:'PyPlot is currently in private development and is available only to administrators.',unavailable:'Account verification is unavailable. Please reload or sign in again.',closed:'Workspace closed. Reload to continue.','signed-out':'Sign in to continue.'};
+let binding, action=0;
+function show(state){
+ const ready=state==='ready';
+ member.hidden=!ready;status.hidden=ready;
+ if(!ready){status.textContent=messages[state]??messages.unavailable;output.textContent='';++action;}
+ button.disabled=!ready;
+ if(state==='signed-out')location.replace('/sign-in.html?next='+encodeURIComponent('/pyplot/'));
+}
+const started=Date.now();
+let stopped=false,initTimer;
+function init(){
+ if(stopped)return;
+ const auth=window.UpskillAuth;
+ if(!auth||typeof auth.onChange!=='function'){
+  if(Date.now()-started<8000){initTimer=setTimeout(init,50);return;}
+  show('unavailable');return;
+ }
+ if(!auth.isConfigured?.()){show('unavailable');return;}
+ const session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show});
+ binding=bindWorkspace({auth,session,document,window});
+}
+button.addEventListener('click',async()=>{
+ const id=++action;button.disabled=true;
+ try{
+  const result=await binding.request('list');
+  if(id===action)output.textContent='Workspace connected. '+result.datasets.length+' datasets registered.';
+ }catch{
+  if(id===action)output.textContent='Workspace check failed. Reload and try again.';
+ }finally{if(id===action)button.disabled=false;}
+});
+window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);},{once:true});
+init();
