@@ -34,3 +34,10 @@
 .pp-table-scroll th{background:var(--pp-soft)}
 #pp-feedback{min-height:1.4em;color:var(--pp-muted);font-size:.875rem}
 @media(max-width:560px){.pp-source-grid{grid-template-columns:1fr}.pp-steps{grid-template-columns:repeat(4,minmax(0,1fr))}.pp-actions{gap:8px}.pp-wizard button{padding:8px 10px}.pp-spacer{display:none}}
+
+.pp-dataset-switcher{border:1px solid var(--pp-border)!important;border-radius:8px;padding:0 12px 10px!important;margin:12px 0 18px!important;background:var(--pp-soft)}
+.pp-dataset-switcher legend{padding:0 5px}
+.pp-location-list{display:grid;gap:8px;margin:12px 0!important}
+.pp-location-option{display:flex;gap:10px;align-items:center;min-height:44px;padding:8px 10px;border:1px solid var(--pp-border);border-radius:8px;overflow-wrap:anywhere;cursor:pointer}
+.pp-location-option input{flex:none;width:18px;height:18px;accent-color:var(--pp-accent)}
+.pp-location-option:has(input:checked){background:var(--pp-soft);border-color:var(--pp-accent)}

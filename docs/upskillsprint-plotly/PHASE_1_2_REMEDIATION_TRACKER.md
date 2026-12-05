@@ -75,3 +75,7 @@ Prior head c675429 passed core, browser, stateless test bank and smart search CI
 ## B9.2 lifecycle integration
 
 B9.1 browser run 47492410485 passed Chromium nested assertions but failed pageerror collection (intentional child crash propagated as null); WebKit not reached. Supervisor now prevents default propagation of handled child errors rather than filtering page errors. Added real WorkspaceSession/DatasetWorkerClient test with nested CI-only transport for cancellation, failure, temporary suspension and recovery, revoke, identity switch, sign-out, parent error and no silent recreation. Test role provider is simulated. Fixture maps register to staging only; production parser transport remains disabled. CI pending; child termination on parent termination follows browser lifecycle and is not independently instrumented. No role policy changes.
+
+## B9.3 multi-location demonstration UI
+
+Excel demonstration now offers five synthetic locations (worksheet/table/workbook name/custom range/saved spill). Explicit apply/discard, per-stage active dataset selector, independent previews across manufacturing/sales/finance/quality/inventory, per-stage completion count and all-location progression gates, dirty-switch rejection with selection restored, aggregate disabled import review. Native DOM and real browser regression coverage added. Non-Excel synthetic flow unchanged. B9.2 core CI passed (47492698473); browser and full regression pending at inspection. No file picker, actual workbook fingerprint or parser, no registration enabled. New CI pending.
