@@ -33,6 +33,8 @@ function sourceRecord(source) {
   for (const key of ['filename','sheet','table','range','encoding','delimiter','parentDatasetId']) {
     if (source[key] !== undefined) out[key] = requireText(source[key], key);
   }
+  if ((source.parentVersion === undefined) !== (source.parentDatasetId === undefined)) fail('INVALID_LINEAGE','Parent dataset and version must be supplied together');
+  if (source.parentDatasetId !== undefined && source.kind !== 'derived') fail('INVALID_LINEAGE','Only derived sources may have a parent');
   if (source.parentVersion !== undefined) {
     if (!Number.isSafeInteger(source.parentVersion) || source.parentVersion < 1) fail('INVALID_VERSION','Invalid source version');
     out.parentVersion = source.parentVersion;
@@ -116,6 +118,7 @@ export class DatasetRegistry {
   register(input) {
     const d=createDataset(input,this.#options);
     if(this.#datasets.has(d.id)) fail('DUPLICATE_ID','Dataset ID already registered');
+    if(d.source.parentDatasetId !== undefined) this.get(d.source.parentDatasetId,d.source.parentVersion);
     this.#datasets.set(d.id,[d]); this.#active=d.id; return d;
   }
   get(id,version) {
@@ -155,6 +158,18 @@ export class DatasetRegistry {
   }
   clear() { this.#epoch++; this.#datasets.clear(); this.#dependencies.clear(); this.#active=null; }
 }
+/* Classification does not cast or infer values. Temporal semantics are deferred to parsers. */
+export function classifyCell(value,type='unknown') {
+  cell(value);
+  if(!TYPES.includes(type)) fail('INVALID_TYPE','Unsupported column type');
+  if(value===null) return 'missing';
+  if(value==='') return 'blank';
+  if(type==='number'&&typeof value!=='number') return 'invalid';
+  if(type==='integer'&&!Number.isSafeInteger(value)) return 'invalid';
+  if(type==='boolean'&&typeof value!=='boolean') return 'invalid';
+  if(type==='text'&&typeof value!=='string') return 'invalid';
+  return 'valid';
+}
 /* Narrow analysis contract: ordered column projection with explicit complete-case policy.
  * No inference, aggregation, imputation or coercion. */
 export function selectAnalysisData(registry, request) {
@@ -172,13 +187,19 @@ export function selectAnalysisData(registry, request) {
   });
   const policy=request.missingPolicy??'preserve';
   if(!['preserve','listwise'].includes(policy)) fail('INVALID_POLICY','Unsupported missing-value policy');
-  const rows=[],excluded=[];
+  const rows=[],excluded=[],invalid=[];
+  const invalidPolicy=request.invalidPolicy??'preserve';
+  if(!['preserve','exclude','error'].includes(invalidPolicy)) fail('INVALID_POLICY','Unsupported invalid-value policy');
+  const types=indices.map(i=>d.columns[i].type);
   for(const r of d.rows) {
     const values=indices.map(i=>r.values[i]);
+    const mismatch=values.some((v,i)=>classifyCell(v,types[i])==='invalid');
+    if(invalidPolicy==='error'&&mismatch) fail('INVALID_ANALYSIS_VALUE','Selected data contains a value incompatible with its declared type');
     if(policy==='listwise'&&values.includes(null)) excluded.push(r.id);
+    else if(invalidPolicy==='exclude'&&mismatch) invalid.push(r.id);
     else rows.push(Object.freeze({id:r.id,values:Object.freeze(values)}));
   }
-  return Object.freeze({schemaVersion:SCHEMA_VERSION,datasetId:d.id,version:d.version,columns:Object.freeze(indices.map(i=>d.columns[i])),rows:Object.freeze(rows),counts:Object.freeze({original:d.rowCount,included:rows.length,excluded:excluded.length}),exclusions:Object.freeze({missingRowIds:Object.freeze(excluded)})});
+  return Object.freeze({schemaVersion:SCHEMA_VERSION,datasetId:d.id,version:d.version,columns:Object.freeze(indices.map(i=>d.columns[i])),rows:Object.freeze(rows),counts:Object.freeze({original:d.rowCount,included:rows.length,excluded:excluded.length+invalid.length}),exclusions:Object.freeze({missingRowIds:Object.freeze(excluded),invalidRowIds:Object.freeze(invalid)})});
 }
 /* Adapter boundary: parsers deliver normalized input; registry validates at commit. */
 export async function importFromAdapter(registry,adapter,input,{signal}={}) {
