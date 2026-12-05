@@ -30,7 +30,7 @@ export function createImportWizardView({document,root=document.getElementById('p
  const panel=root.querySelector('#pp-panel'),steps=root.querySelector('#pp-steps'),feedback=root.querySelector('#pp-feedback');
  const next=root.querySelector('#pp-next'),back=root.querySelector('#pp-back'),restart=root.querySelector('#pp-restart'),cancel=root.querySelector('#pp-cancel');
  let visible=false,lastStep=null,disposed=false,fieldSequence=0;
- function action(fn){if(disposed||!visible)return;try{feedback.textContent='';fn();}catch(e){feedback.textContent=e.message;}}
+ function action(fn){if(disposed||!visible)return;try{feedback.textContent='';fn();}catch(e){if(!disposed&&visible&&!wizard.getState().locked&&!wizard.getState().closed)feedback.textContent=e.message;}}
  // Focus loss during authorization teardown can emit a final change event.
  // Detached controls must never modify a replacement or revoked draft.
  function markEdited(control){if(disposed||!visible||!panel.contains(control))return false;const state=wizard.getState();if(state.locked||state.closed||state.pending)return false;wizard.markDirty();next.disabled=true;return true;}
