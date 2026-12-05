@@ -23,3 +23,23 @@ test('binding revokes worker on focus and account switch',async()=>{
 test('pagehide terminates workspace and rejects future commands',async()=>{
  const x=await setup();x.window.emit('pagehide');assert.equal(x.workers[0].closed,true);assert.equal(x.session.state,'closed');await assert.rejects(x.binding.request('list'),e=>e.code==='ACCESS_DENIED');x.switch({id:'c'});await x.flush();assert.equal(x.workers.length,1);
 });
+
+test('focus during registration preserves committed result; overlapping command reports busy',async()=>{
+ const [{WorkspaceSession},{bindWorkspace}]=await modules;
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const svc=createWorkerService();let finish,started;
+ const entered=new Promise(r=>started=r);
+ const worker={closed:false,close(){this.closed=true},request(op,args){const value=svc(op,args);if(op==='register'){started();return new Promise(r=>finish=()=>r(value));}return Promise.resolve(value);}};
+ const user={id:'admin'},auth={getUser:()=>user,onChange:f=>f(user)};
+ const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:()=>worker});
+ const win=target(),binding=bindWorkspace({auth,session,document:target(),window:win,intervalMs:100000});
+ try{
+  await new Promise(r=>setImmediate(r));
+  const pending=binding.request('register',{input:{name:'T',source:{kind:'manual'},columns:[{name:'X'}],rows:[[1]]}});
+  await entered;
+  win.emit('focus');
+  await assert.rejects(binding.request('list'),e=>e.code==='WORKER_BUSY');
+  finish();const saved=await pending;const result=await binding.request('list');
+  assert.equal(result.datasets.length,1);assert.equal(result.datasets[0].id,saved.id);
+ }finally{binding.dispose();}
+});

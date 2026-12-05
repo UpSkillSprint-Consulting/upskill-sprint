@@ -1,20 +1,19 @@
 import {DataError} from './dataset.mjs';
-// Auth callbacks are deferred outside the Supabase auth callback. Each event
-// immediately invalidates outstanding requests; role checks are serialized.
+
+// One operation at a time, including its authorization preflight. Auth events
+// still revoke promptly; ordinary same-user rechecks do not invalidate work.
 export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
- let disposed=false,known=false,latestUser=null,revision=0,checking=null;
+ let disposed=false,known=false,latestUser=null,revision=0,checking=null,busy=false;
  let initialTimer,interval;
  function revalidate(user=latestUser){
   if(disposed)return Promise.resolve();
   latestUser=user;const ticket=++revision;
-  const task=session.update(user);
-  checking=task;
-  return Promise.resolve(task).finally(()=>{if(ticket===revision)checking=null;});
+  const task=Promise.resolve(session.update(user)).finally(()=>{if(ticket===revision)checking=null;});
+  checking=task;return task;
  }
  function authChanged(user){
   if(disposed)return;
   known=true;clearTimeout(initialTimer);
-  // update() revokes synchronously on identity changes, and defers RPC itself.
   void revalidate(user);
  }
  function onFocus(){if(known&&!disposed&&!checking)void revalidate(auth.getUser());}
@@ -26,7 +25,7 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
   window.removeEventListener('focus',onFocus);window.removeEventListener('pagehide',dispose);
   session.dispose();
  }
- initialTimer=setTimeout(()=>{if(!known){dispose();}},8000);
+ initialTimer=setTimeout(()=>{if(!known)dispose();},8000);
  auth.onChange(authChanged);
  interval=setInterval(onFocus,intervalMs);
  document.addEventListener('visibilitychange',visibility);
@@ -35,13 +34,22 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
  return Object.freeze({
   dispose,
   async request(operation,args){
-   if(disposed||!known||!latestUser||session.state!=='ready')throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
-   // Verify current server role before every operation, not merely on entry.
-   const user=auth.getUser();
-   if(!user||user.id!==latestUser.id){await revalidate(user);throw new DataError('STALE_SESSION','Account changed');}
-   await revalidate(user);
-   if(disposed||session.state!=='ready'||auth.getUser()?.id!==user.id)throw new DataError('ACCESS_DENIED','Administrator authorization required');
-   return session.request(operation,args);
+   if(disposed||!known||!latestUser)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
+   if(busy)throw new DataError('WORKER_BUSY','Wait for the current workspace operation');
+   if(session.state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed; reload to start again');
+   if(checking)throw new DataError('REVALIDATING','Administrator authorization is being checked');
+   if(session.state!=='ready')throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
+   busy=true;
+   try{
+    const user=auth.getUser(),epoch=session.epoch;
+    if(!user||user.id!==latestUser.id){await revalidate(user);throw new DataError('STALE_SESSION','Account changed');}
+    await revalidate(user);
+    while(checking&&!disposed&&auth.getUser()?.id===user.id)await checking;
+    if(disposed||session.state!=='ready'||auth.getUser()?.id!==user.id)
+     throw new DataError('ACCESS_DENIED','Administrator authorization required');
+    if(epoch!==session.epoch)throw new DataError('STALE_SESSION','Workspace changed during authorization');
+    return await session.request(operation,args);
+   }finally{busy=false;}
   }
  });
 }

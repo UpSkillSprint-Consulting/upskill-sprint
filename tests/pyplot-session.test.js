@@ -50,3 +50,30 @@ test('superseded hung authorization settles without waiting for RPC',async()=>{
  let timer;try{await Promise.race([first,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('superseded check did not settle')),1000)})]);}finally{clearTimeout(timer);session.dispose();}
  assert.equal(workers.length,0);
 });
+
+test('same-administrator recheck holds results until verification succeeds without revoking workspace',async()=>{
+ const {WorkspaceSession}=await modulePromise;let verifier=async()=>admin;
+ const {session,workers,states}=fixture(WorkspaceSession,()=>verifier());
+ await session.update(user('a'));const epoch=session.epoch;
+ let reply,allow;workers[0].request=()=>new Promise(r=>reply=r);
+ const pending=session.request('register');verifier=()=>new Promise(r=>allow=r);
+ const check=session.update(user('a'));await Promise.resolve();
+ assert.equal(session.state,'ready');assert.equal(session.epoch,epoch);
+ await assert.rejects(session.request('list'),e=>e.code==='REVALIDATING');
+ let delivered=false;pending.then(()=>{delivered=true});reply(42);await new Promise(r=>setImmediate(r));
+ assert.equal(delivered,false);allow(admin);await check;assert.equal(await pending,42);
+ assert.equal(workers.length,1);assert.deepEqual(states,['checking','ready']);session.dispose();
+});
+test('role loss during operation rejects result and destroys worker',async()=>{
+ const {WorkspaceSession}=await modulePromise;let result=admin;
+ const {session,workers}=fixture(WorkspaceSession,async()=>result);
+ await session.update(user('a'));let reply;workers[0].request=()=>new Promise(r=>reply=r);
+ const pending=session.request('register');result={data:'registered'};await session.update(user('a'));reply(42);
+ await assert.rejects(pending,e=>e.code==='STALE_SESSION');assert.equal(workers[0].closed,true);session.dispose();
+});
+test('worker loss is explicit and routine reauthorization cannot silently recreate workspace',async()=>{
+ const {WorkspaceSession}=await modulePromise;const {session,workers}=fixture(WorkspaceSession,async()=>admin);
+ await session.update(user('a'));workers[0].close();
+ await assert.rejects(session.request('list'),e=>e.code==='WORKER_LOST');assert.equal(session.state,'worker-lost');
+ await session.update(user('a'));assert.equal(session.state,'worker-lost');assert.equal(workers.length,1);session.dispose();
+});

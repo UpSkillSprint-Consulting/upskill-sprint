@@ -1,10 +1,11 @@
 import {DataError} from './dataset.mjs';
 // A client belongs to one verified administrator session. Never share across identities.
 export class DatasetWorkerClient {
- #worker; #pending=new Map(); #next=0; #closed=false;
- constructor({workerFactory=()=>new Worker(new URL('./dataset.worker.mjs',import.meta.url),{type:'module'}),timeoutMs=30000}={}) {
+ #worker; #pending=new Map(); #next=0; #closed=false; #onClose;
+ constructor({workerFactory=()=>new Worker(new URL('./dataset.worker.mjs',import.meta.url),{type:'module'}),timeoutMs=30000,onClose=()=>{}}={}) {
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1) throw new DataError('INVALID_TIMEOUT','Invalid worker timeout');
   this.timeoutMs=timeoutMs;
+  this.#onClose=onClose;
   this.#worker=workerFactory();
   this.#worker.addEventListener('message',event=>{
    const m=event.data;
@@ -37,6 +38,7 @@ export class DatasetWorkerClient {
   this.#closed=true;this.#worker.terminate();
   for(const task of this.#pending.values()){clearTimeout(task.timer);task.reject(new DataError(code,'Workspace worker closed; unsaved data discarded'));}
   this.#pending.clear();
+  this.#onClose(code);
  }
  get closed(){return this.#closed;}
 }
