@@ -43,3 +43,10 @@ test('authorization timeout fails closed and disposal is terminal',async()=>{
  const {WorkspaceSession}=await modulePromise;let finish;const {session,workers}=fixture(WorkspaceSession,()=>new Promise(r=>finish=r),{timeoutMs:10});
  await session.update(user('a'));assert.equal(session.state,'unavailable');finish(admin);session.dispose();await session.update(user('a'));assert.equal(workers.length,0);assert.equal(session.state,'closed');
 });
+
+test('superseded hung authorization settles without waiting for RPC',async()=>{
+ const {WorkspaceSession}=await modulePromise;const {session,workers}=fixture(WorkspaceSession,()=>new Promise(()=>{}),{timeoutMs:60000});
+ const first=session.update(user('a'));await Promise.resolve();await session.update(null);
+ let timer;try{await Promise.race([first,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('superseded check did not settle')),1000)})]);}finally{clearTimeout(timer);session.dispose();}
+ assert.equal(workers.length,0);
+});
