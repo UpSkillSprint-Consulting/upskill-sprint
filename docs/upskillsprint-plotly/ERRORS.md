@@ -73,3 +73,12 @@ Temporal parsing helpers throw RangeError for unsupported or invalid source toke
 | `INVALID_TEXT` | Required text is absent or invalid |
 
 | `INVALID_WORKSPACE` | Authorized workspace API binding is missing |
+
+## Wizard state
+
+| Code | Meaning |
+|---|---|
+| `INVALID_WIZARD_INPUT` | Invalid or oversized wizard input |
+| `WIZARD_UNAVAILABLE` | Wizard closed or authorization locked |
+| `WIZARD_BUSY` | Pending task must finish or be cancelled |
+| `WIZARD_STEP` | Step requirements not met or action not available |

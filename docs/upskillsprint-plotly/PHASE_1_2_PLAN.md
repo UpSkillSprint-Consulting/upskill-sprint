@@ -36,3 +36,7 @@ Cooperative registration native CI passed on a3e70d8 (76/76; run 47481040347). E
 ## 1.2.0f — Evidence and contracts
 
 Final independent audit and supporting artifacts archived in commit 574d57d under audits/phase-1.1-final/. Regression workflow paths expanded; error catalogue updated. Modern facade isolates legacy commands from new UI consumers and requires a stable registration key. Read-only registrationStatus supports explicit reconciliation within the surviving worker. Two native regression tests added. CI pending. Live authorization matrix remains an activation gate; wizard design can proceed without activating imports.
+
+## 1.2.1a — Wizard architecture and state controller
+
+Implemented a DOM-independent seven-step controller, source-specific location contract, bounded immutable preview, downstream invalidation, cancellable generation tokens, validation gates and authorization lock/disposal. Import activation remains explicitly disabled. Added six native regression tests and IMPORT_WIZARD_DESIGN.md. CI pending. Next: accessible UI shell and browser tests.
