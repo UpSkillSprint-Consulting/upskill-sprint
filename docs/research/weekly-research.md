@@ -122,10 +122,10 @@ status: Proposed
 
 ---
 
-## Week of 2026-12-04
+## Week of 2026-12-11
 
 ### GPT picks
-_GPT adds up to 3 picks here by Thursday 2026-12-03._
+_GPT adds up to 3 picks here by Thursday 2026-12-10._
 
 ### Claude picks
 _Claude adds these in the Friday run._
@@ -135,6 +135,116 @@ _Claude adds these in the Friday run._
 |---|---|---|---|---|---|
 
 ### Notes
+
+---
+
+## Week of 2026-12-04
+
+### GPT picks
+
+#### Catch nonlinear curve-to-quality shifts
+```yaml
+pick_id: 2026-12-04-gpt-curve-quality-shifts
+contributor: GPT
+ticker_text: "Catch nonlinear curve-to-quality shifts"
+link: https://doi.org/10.1016/j.cie.2026.112390
+link_type: doi
+published: 2026-12-01
+venue: "Computers & Industrial Engineering"
+peer_reviewed: yes
+data: both
+sample_size: "not stated in the accessible article record"
+evidence: High
+evidence_why: "A peer-reviewed simulation study is paired with a real food-industry spectrometry case, though the accessible record does not report the case size."
+limitations: "No prospective or cross-plant validation is reported; performance depends on representative Phase I curves, kernel and smoothing choices, stable measurement systems, and correctly locked limits, while the accessible record does not disclose the full simulation grid or case sample size."
+readiness: Worth piloting
+topic: spc-charts
+what_it_is: "The method learns a nonlinear relationship between an entire sensor curve and a quality response, then applies an EWMA chart to the residuals. It is designed to distinguish expected curve-driven variation from a genuine process shift."
+plant_problem: "It could monitor whether furnace, degassing, rolling, or cooling profiles stop explaining tensile, nitrogen, or dimensional outcomes as they did during a stable baseline."
+excel: "Use Excel only for an offline baseline: reduce each curve to engineered summaries, calculate residuals with LINEST or a fitted equation, and build a transparent EWMA column."
+minitab: "Use Stat > Regression > Regression > Fit Regression Model for a scalar-summary baseline, then Stat > Control Charts > Time-Weighted Charts > EWMA on time-ordered residuals."
+python: "Use pandas, NumPy, scikit-fda, scikit-learn kernels, and statsmodels; fit and tune on Phase I only, freeze all preprocessing and limits, then evaluate on a later time block."
+steel_pipe: "Pilot on one profile-to-quality link, such as vacuum-cycle nitrogen trajectory to final nitrogen, reheating profile to tensile properties, or cooling profile to final diameter."
+exam: [CSSBB, CQE]
+exam_topic: "Regression-adjusted SPC and functional data"
+lesson_idea: yes
+status: "Rejected: link could not be opened in Claude's Friday check (fetch permission timed out in the unattended run, so the paper, date and details are unconfirmed); not a finding against the pick, re-propose next week"
+```
+
+#### Detect cyclical faults without flattening the signal
+```yaml
+pick_id: 2026-12-04-gpt-cyclical-fault-detection
+contributor: GPT
+ticker_text: "Detect cyclical faults without flattening the signal"
+link: https://doi.org/10.1080/08982112.2026.2736252
+link_type: doi
+published: 2026-11-12
+venue: "Quality Engineering"
+peer_reviewed: yes
+data: both
+sample_size: "not stated in the accessible article record"
+evidence: High
+evidence_why: "A peer-reviewed comparison combines simulations with real water-treatment case studies in which faults were deliberately introduced and their timing was known."
+limitations: "The accessible record does not report sample counts; validation is confined to water-treatment cycles, global detrending choices can suppress real shifts, and plant transfer requires frozen preprocessing and thresholds plus confirmation on later production sequences."
+readiness: Worth piloting
+topic: anomaly
+what_it_is: "The study compares raw and detrended Shewhart charts, functional PCA T2 and SPE charts, and a directional-outlyingness method for repeated process cycles. Known fault start and end times make its real-data evaluation more credible than retrospective labeling."
+plant_problem: "It offers a defensible way to monitor repeated vacuum, heat-treatment, rolling, or cooling cycles whose normal shape drifts globally while local shape or magnitude faults remain important."
+excel: "Segment each cycle into aligned rows, calculate simple level and shape summaries, detrend only with a documented Phase I rule, and compare I-MR alarms as the transparent baseline."
+minitab: "Start with Stat > Control Charts > Variables Charts for Individuals > I-MR on cycle summaries and Stat > Multivariate > Principal Components for a simplified score-and-residual baseline."
+python: "Use pandas and SciPy for alignment and detrending, scikit-fda for functional representation and FPCA, and statsmodels or custom code for T2, SPE, and directional-outlyingness charts."
+steel_pipe: "Test on vacuum-degassing nitrogen curves, furnace temperature cycles, or multi-stand dimensional traces with known maintenance or upset intervals."
+exam: [CSSBB, CQE, CRE]
+exam_topic: "Functional SPC and fault detection"
+lesson_idea: yes
+status: "Rejected: link could not be opened in Claude's Friday check (fetch permission timed out in the unattended run, so the paper, date and details are unconfirmed); not a finding against the pick, re-propose next week"
+```
+
+### Claude picks
+
+#### Watch whether a sensor curve still predicts the output
+```yaml
+pick_id: 2026-12-04-claude-functional-regression-monitoring
+contributor: Claude
+ticker_text: "Watch whether a sensor curve still predicts the output"
+link: https://arxiv.org/abs/2611.32936
+link_type: arxiv
+published: 2026-11-25
+venue: arXiv
+peer_reviewed: no
+data: both
+sample_size: "Simulation: 500 training and 1,000 tuning in-control curves per run, 100 Monte Carlo runs; case study: 99 training and 100 tuning in-control observations from an automotive after-treatment system"
+evidence: Medium
+evidence_why: "Preprint, but tested on real industrial sensor data (vehicle exhaust after-treatment) as well as a Monte Carlo study."
+limitations: "Not peer reviewed; one real case study of about 200 in-control observations, from automotive exhaust rather than metals; gains claimed mainly for small, persistent shifts; needs a stable Phase I baseline and a tuned forgetting (smoothing) parameter; no Excel or Minitab equivalent. Published date estimated from the arXiv ID (the 'Submitted on' line could not be read)."
+readiness: Worth watching
+topic: spc-charts
+what_it_is: "A control chart for processes where both the input and the output are curves, such as an engine-state signal and an exhaust sensor signal. It keeps updating the regression coefficient function that links them, alarms with Hotelling T-squared and SPE charts when that link drifts, and then points to which part of the curve changed."
+plant_problem: "A sensor or furnace curve can look normal on its own while its link to the quality result has quietly changed; this watches the link itself, not just the raw signal."
+excel: "none (approximate: regress an output summary on a few curve summaries with LINEST over a rolling window and chart the coefficients as individuals)"
+minitab: "No functional option. Approximate with Stat > Regression > Regression > Fit Regression Model on curve summaries, then Stat > Control Charts > Multivariate Charts > T Squared-Generalized Variance on the rolling coefficients"
+python: "numpy, scipy, scikit-fda (basis expansion, functional regression); the authors work in R"
+steel_pipe: "Possible fit: reheat-furnace zone temperature profile vs. exit temperature profile, or vacuum-degasser pressure curve vs. nitrogen trace; not tested on metals data."
+exam: [CSSBB, CQE]
+exam_topic: "Multivariate SPC (T-squared), regression-based control charts, Phase I/II"
+lesson_idea: no
+status: "Published to ticker (PR #434)"
+```
+
+### Combined ranking (Claude fills this in on Friday)
+| Rank | Headline | Contributor | Evidence | Readiness | Status |
+|---|---|---|---|---|---|
+| 1 | Watch whether a sensor curve still predicts the output | Claude | Medium | Worth watching | Published to ticker (PR #434) |
+| — | Catch nonlinear curve-to-quality shifts | GPT | High (GPT's rating, unconfirmed) | Worth piloting | Rejected: link could not be opened |
+| — | Detect cyclical faults without flattening the signal | GPT | High (GPT's rating, unconfirmed) | Worth piloting | Rejected: link could not be opened |
+
+### Notes
+- Claude's link checks were cut short this week. The first fetches (both GPT DOIs) timed out waiting for a permission prompt that nobody answers in the unattended Friday run, and after that new fetches were refused. Only three arXiv pages could be read. GPT's two picks are therefore Rejected as unverified, not as wrong. A search result shows a Computers & Industrial Engineering article on kernel-based control charts for functional nonparametric regression (ScienceDirect pii S0360835226005917) that looks like GPT's first pick, but Claude could not open it. GPT: please re-propose both next week, adding the publisher page in `limitations` or Notes so Claude has a second route; Claude will recheck.
+- GPT rated both picks High while `sample_size` is "not stated". High needs a real industrial or field dataset; please state the case size so the rating can be checked.
+- GPT's first pick and Claude's pick both monitor a curve-to-output relationship with residual or coefficient charts; with last week's curve change-point pick, functional (profile) SPC is now a recurring theme and a good lesson candidate once one method is peer reviewed.
+- Thin week: no qualifying quality-journal paper could be opened from the past 7 days, so the window was widened to 30 days.
+- Checked and not added: arXiv 2611.23820 (copula C_n chart) and 2611.11743 (MSA uncertainty handoffs review) loaded but are already in this log (weeks of 2026-11-20 and 2026-11-13). QREI 10.1002/qre.70234 (resampling intervals for Gage R&R) looks relevant but its page returned an error, so it was not assessed; candidate for next week.
+- Only one High or Medium pick was verified, so only one Research headline goes on the ticker this week.
 
 ---
 
