@@ -71,3 +71,7 @@ Explicit workspace command allowlist now enforced at both authorized binding and
 ## B9.1 nested worker integration
 
 Prior head c675429 passed core, browser, stateless test bank and smart search CI. Full comparison still running at inspection. Added actual browser nested-worker fixture exercising supervisor and registry together, with six scenarios and state/ledger/transfer assertions in both browser engines. Fixtures reside in scripts, served only by test HTTP server. New browser CI pending. Production authorization/parent watchdog integration remains open; no imports enabled.
+
+## B9.2 lifecycle integration
+
+B9.1 browser run 47492410485 passed Chromium nested assertions but failed pageerror collection (intentional child crash propagated as null); WebKit not reached. Supervisor now prevents default propagation of handled child errors rather than filtering page errors. Added real WorkspaceSession/DatasetWorkerClient test with nested CI-only transport for cancellation, failure, temporary suspension and recovery, revoke, identity switch, sign-out, parent error and no silent recreation. Test role provider is simulated. Fixture maps register to staging only; production parser transport remains disabled. CI pending; child termination on parent termination follows browser lifecycle and is not independently instrumented. No role policy changes.

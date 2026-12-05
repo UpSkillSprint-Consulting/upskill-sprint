@@ -67,6 +67,66 @@ try{
    assert.equal(nested.success.ok,true);
    for(const [mode,code] of Object.entries({crash:'PREPARATION_FAILED',stall:'PREPARATION_TIMEOUT',cancel:'ABORTED',invalid:'INVALID_STAGED',busy:'WORKER_BUSY',afterBusy:'PREPARATION_TIMEOUT'}))assert.equal(nested[mode].code,code,mode);
    console.log(engine.name()+': B9.1 nested worker success/crash/stall/cancel/invalid/busy, transferable detachment, registry and ledger preservation passed');
+   // B9.2: real session/client lifecycle with an isolated synthetic transport.
+   // Fixture maps register to staging only; production worker is unchanged.
+   const lifecycle=await page.evaluate(async()=>{
+    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
+    const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+    let role='administrator',offline=false,progress=null,created=0,closed=0;
+    const states=[];
+    const session=new WorkspaceSession({
+     verify:async()=>offline?{status:0,error:{message:'Failed to fetch'}}:{data:role},
+     onState:s=>states.push(s),
+     workerFactory:opts=>new DatasetWorkerClient({...opts,workerFactory:()=>{
+      created++;
+      const w=new Worker('/test-fixtures/preparation-parent.mjs',{type:'module'});
+      // Deliberately induced parent crash is handled by the actual client.
+      w.addEventListener('error',e=>e.preventDefault());
+      w.addEventListener('message',({data:m})=>{if(m.kind==='progress')progress?.();});
+      const terminate=w.terminate.bind(w);w.terminate=()=>{closed++;terminate();};
+      return w;
+     }})
+    });
+    const user={id:'nested-admin'},args=mode=>({mode,input:{rows:[[7]]}});
+    const waitProgress=()=>new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>{progress=null;reject(Error('No nested progress'));},6000);
+     progress=()=>{clearTimeout(timer);progress=null;resolve();};
+    });
+    const code=p=>p.then(()=> 'SUCCESS',e=>e.code);
+    const list=()=>session.request('list');
+    const begin=()=>{const started=waitProgress(),result=code(session.request('register',args('hold')));return {started,result};};
+    try{
+     await session.update(user);
+     const original=(await list()).datasets[0].id,epoch=session.epoch;
+     const c=new AbortController(),started=waitProgress();
+     const cancelled=code(session.request('register',args('hold'),{signal:c.signal}));
+     await started;c.abort();
+     const cancelCode=await cancelled,cancelPreserved=(await list()).datasets[0].id===original&&session.epoch===epoch;
+     const failure=await code(session.request('register',args('crash')));
+     const crashPreserved=(await list()).datasets[0].id===original&&session.epoch===epoch;
+     const suspendedTask=begin();await suspendedTask.started;offline=true;await session.update(user);
+     const suspended=session.state==='suspended'&&await code(list())==='AUTH_SUSPENDED';
+     // A terminal preparation timeout while suspended cannot expose a result.
+     const suspendedCode=await suspendedTask.result;offline=false;await session.update(user);
+     const recovered=(await list()).datasets[0].id===original&&session.epoch===epoch;
+     const revokedTask=begin();await revokedTask.started;role='registered';await session.update(user);
+     const revokedCode=await revokedTask.result,revoked=session.state==='denied'&&closed===1;
+     role='administrator';await session.update(user);
+     const newId=(await list()).datasets[0].id;
+     const switchTask=begin();await switchTask.started;await session.update({id:'other-admin'});
+     const switchCode=await switchTask.result,isolated=(await list()).datasets[0].id!==newId&&closed===2;
+     const logoutTask=begin();await logoutTask.started;await session.update(null);
+     const logoutCode=await logoutTask.result,signedOut=session.state==='signed-out'&&closed===3;
+     await session.update(user);
+     const parentCode=await code(session.request('register',args('parent-crash')));
+     const lost=session.state==='worker-lost'&&closed===4;
+     const count=created;await session.update(user);
+     const noRecreate=session.state==='worker-lost'&&created===count&&await code(list())==='WORKER_LOST';
+     return {cancelCode,cancelPreserved,failure,crashPreserved,suspended,suspendedCode,recovered,revokedCode,revoked,switchCode,isolated,logoutCode,signedOut,parentCode,lost,noRecreate};
+    }finally{session.dispose();}
+   });
+   assert.deepEqual(lifecycle,{cancelCode:'ABORTED',cancelPreserved:true,failure:'PREPARATION_FAILED',crashPreserved:true,suspended:true,suspendedCode:'AUTH_SUSPENDED',recovered:true,revokedCode:'STALE_SESSION',revoked:true,switchCode:'STALE_SESSION',isolated:true,logoutCode:'STALE_SESSION',signedOut:true,parentCode:'WORKER_LOST',lost:true,noRecreate:true});
+   console.log(engine.name()+': B9.2 nested preparation cancellation, suspension/recovery, revocation, account switch, sign-out and parent loss passed (simulated role provider)');
    // Exercise actual landing markup and view controller with a controllable role provider.
    await page.evaluate(async()=>{
     const {createAccessView}=await import('/pyplot/core/access-view.mjs');

@@ -46,7 +46,7 @@ export function runIsolatedPreparation({workerFactory,payload,transfer=[],signal
      try{onProgress(Object.freeze({sequence,completed:m.completed,total:m.total}));}catch{finish(new DataError('PREPARATION_FAILED','Preparation progress consumer failed'));}
     }
    });
-   const failed=()=>finish(cancelling?cancellationError():new DataError('PREPARATION_FAILED','Preparation worker failed'));
+   const failed=event=>{event?.preventDefault?.();finish(cancelling?cancellationError():new DataError('PREPARATION_FAILED','Preparation worker failed'));};
    child.addEventListener('error',failed);child.addEventListener('messageerror',failed);
    signal?.addEventListener('abort',abort,{once:true});
    arm();

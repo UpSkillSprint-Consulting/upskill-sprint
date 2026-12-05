@@ -25,3 +25,7 @@ No new file parser, actual file selection or real import activation in this comm
 ## B9.1 real nested-worker fixture
 
 CI-only parent/child modules under scripts/pyplot-fixtures exercise the actual supervisor and registry in Chromium and WebKit. Cases: staged success, uncaught child error, hard stall, cancellation with late success, invalid staged payload and concurrent request rejection. Verify transfer ownership detachment, child termination, unchanged registry and registration ledger. No fixture command added to production workspace. Browser CI pending; production authorization revocation during nested preparation and parent watchdog integration remain untested, because the fixture is deliberately not wired to the authorized transport. Synthetic validation is not the final parser validation contract.
+
+## B9.2 session integration fixture
+
+The actual session/client now have browser coverage in the CI fixture for nested preparation cancellation and crash preservation, suspension with a terminal result withheld, identity revocation/switch/sign-out and parent crash (explicit worker-lost, no same-identity recreation). Handled child error events prevent default propagation at the supervisor boundary. The synthetic parent exposes a test-only registration-shaped staging command, not production registration. Role verification is simulated; actual authorized parser transport and direct child termination observability on parent termination remain activation gates. Browser results pending.

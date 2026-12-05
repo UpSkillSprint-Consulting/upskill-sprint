@@ -7,7 +7,7 @@ self.onmessage=({data:m})=>{
  if(mode==='crash')throw Error('Synthetic preparation crash');
  if(mode==='stall'){while(true){}}
  self.postMessage({protocol:1,kind:'progress',sequence:1,completed:1,total:1});
- if(mode==='cancel')return;
+ if(mode==='cancel'||mode==='hold')return;
  const value=mode==='invalid'?{rows:[[{}]]}:{rows:[[new Uint8Array(buffer)[0]]]};
  self.postMessage({protocol:1,kind:'result',ok:true,value});
 };
