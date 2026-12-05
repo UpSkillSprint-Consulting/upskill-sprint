@@ -1,0 +1,21 @@
+{
+ "files": [
+  "tests/steel-phase-workflow.test.js",
+  "tests/steel-phase-guide-compliance.test.js"
+ ],
+ "tests": 66,
+ "generatedDirectory": "engineering-tools/grade-specification-lookup/ (gitignored, .gitignore:18)",
+ "results": {
+  "present": {
+   "main_2f27b1b": "1 fail (shared controller tags)",
+   "head_1a7b5f2": "1 fail (shared controller tags)",
+   "failureMessagesIdenticalAfterRootNormalisation": true
+  },
+  "absent": {
+   "main_2f27b1b": "2 fails (shared controller tags; dead link to /engineering-tools/grade-specification-lookup/)",
+   "head_1a7b5f2": "2 fails (same)",
+   "failureMessagesIdenticalAfterRootNormalisation": true
+  }
+ },
+ "conclusion": "Outcome depends on working-tree state, identical between main and head in each state."
+}

@@ -20,13 +20,15 @@ Sources: [earlier independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDE
 | P12-14 | P3 | Forced colors, target size, error association | D before activation | Open; forced-colors selection not distinct and 17 px checkbox targets; manual AT not tested |
 | P12-15 | P3 | Draft lost on temporary suspension | C owner decision | Open |
 | P12-16 | P3 | Legacy commands dispatchable | B before parser code | Fixed and independently verified at binding and worker entry |
-| P12-17 | P3 | Documentation drift | A before merge | B11.5 reconciles acceptance record, tracker, core status, plan and focused handoff; independent C13-02 verification pending |
-| P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | C13-01 correction at 59a9c4f; all four new comparator tests passed at 62048ac (47535217921); G-02 remains open |
+| P12-17 | P3 | Documentation drift | A before merge | B11.6: records reconciled to 3bc5e81 including the G-02 result; independent C13-02 verification done (see audits/phase-1.2-b11.6/) |
+| P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | C13-01 fixed at 59a9c4f and independently mutation-verified; B11.6-01 (tests introduced as skip/todo were accepted) fixed in 513f66f with a failing-without-fix test |
 | P12-19 | P2 | Full-data profile absent | C before activation | Open |
 | P12-20 | P3 | Configuration/metadata contract gaps | B before parser code | Configuration contract independently verified; C13-06 cross-reference checks and registry mapping before activation |
 | P12-21 | P4 | Minor lifecycle and duplicated regex | E later | Partially fixed; closed subscription independently verified; regex duplication remains later |
 | G-01 | Gate | Live non-admin denial and lifecycle matrix | C before activation | Unverified; owner Option B defers until before real imports, not shell merge |
-| G-02 | Gate | Full regression on integrated head/current main | A before merge | FAILED on 090631d (run 47496019235: 173/173 failures, 0 added/resolved/missing, 96 changed causes from checkout paths). C13-01 tests passed at 62048ac; full comparison 47535218229 in_progress at inspection; exact merge-head acceptance required, no waiver |
+| G-02 | Gate | Full regression on integrated head/current main | A before merge | PASSED at 3bc5e81: run 47535760395 baseline 2f27b1b = current main, 173/173 existing failures, added/resolved/changed/missing/skipped 0, accepted:true. Any later commit (including B11.6 corrections) requires a new passing run on that exact head; no waiver |
+| B11.6-01 | P3 | Comparator accepted tests introduced as skip/todo | A before merge (tooling) | Fixed in 513f66f; latent at 3bc5e81 (0 skip/todo tests in candidate) |
+| C13-10 | P4 | Benchmark evidence not tied to measured tree / PR head | E later | Fixed in 1a7b5f2 (measured commit, PR head/base, dirty flag) |
 
 ## Owner decisions and release conditions
 
@@ -123,3 +125,8 @@ Both original audit ZIPs now accessible. CRC checks passed (74/94 ZIP entries, 6
 ## B11.5 current acceptance documentation (supersedes earlier pending statuses)
 
 See FINAL_ACCEPTANCE_RECORD.md for revision-pinned evidence and checklist. At 62048ac, core 47535217921 passed 154 native and 11 navigation tests, including all four new comparator and all four A10-03 recovery tests. Browser 47535217645 passed. Full comparison 47535218229 in_progress at inspection; no G-02 acceptance claimed. Main 2f27b1b verified ancestor, zero behind. Original audit score 68.5/100 applies to 090631d only. B11.1/2 automated verification complete; B11.3 open; B11.4 public-safe archive complete, private full retention open; B11.5 reconciled, B11.6 focused independent review and B11.7 approval outstanding. Subsequent doc commit requires exact-head CI; no imports enabled.
+
+
+## B11.6 focused independent verification (supersedes B11.5 pending statuses)
+
+Verified at 3bc5e81 against main 2f27b1b (0 behind): C13-01 and A10-03 fixes mutation-verified; G-02 accepted:true (run 47535760395); all other checks green including Chromium and WebKit smoke; 14 archived originals byte-identical to source ZIPs. Corrections 513f66f (B11.6-01) and 1a7b5f2 (C13-10) add 5 tests (native 159/159). Fresh score 72.6/100 with the 090631d method. Verdicts: shell CONDITIONAL GO for the exact passing head subject to required review and owner authorization; Phase 1.3 CONDITIONAL GO after merge; real imports NO-GO. See [audits/phase-1.2-b11.6/](audits/phase-1.2-b11.6/README.md).

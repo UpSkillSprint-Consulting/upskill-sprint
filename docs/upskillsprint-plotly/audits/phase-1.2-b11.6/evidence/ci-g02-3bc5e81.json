@@ -1,0 +1,9 @@
+{
+ "observedVia": "GitHub job log in owner's signed-in Chrome (read-only); artifact not downloaded",
+ "run": 47535760395, "job": 145722666066, "workflow": "PyPlot full regression comparison #40", "conclusion": "success", "duration": "29m 9s",
+ "revisions": {"baseline": "2f27b1ba5189473f1b07628f53dce32cff84ee7c", "candidate": "3bc5e81e3f356a6883afe42a1d2b02979492721c", "current_main": "2f27b1ba5189473f1b07628f53dce32cff84ee7c"},
+ "result": {"baselineFailures": 173, "candidateFailures": 173, "baselineTests": 3783, "candidateTests": 3873, "added": 0, "resolved": 0, "changed": 0, "missing": 0, "skipped": 0, "existingCount": 173, "accepted": true},
+ "artifact": "pyplot-regression-comparison 265 KB sha256:a4310f7f8d932af07e996858922d42e1d3e03d5f5aea8b93bf03fc6800345008",
+ "otherChecksAt3bc5e81": "PR page: 14 successful, 1 neutral (Netlify 'Pages changed'), G-02 then in progress -> success. Successful: Exam access foundation; Excel Formula Sprint validation; Netlify header rules; Individual tool access permissions, Tools (chromium), Tools (webkit); Material checker validation; Netlify deploy preview; PyPlot browser smoke / browser-benchmark; PyPlot browser smoke / browser-smoke; PyPlot core validation; Netlify redirect rules; Smart lesson search validation; Stateless test bank Node 22 full suite.",
+ "mergeInfo": "Draft; 'At least 1 approving review is required'; no reviews"
+}
