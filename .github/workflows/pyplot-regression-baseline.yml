@@ -66,7 +66,7 @@ jobs:
               if [[ "$status" == 1 ]] && ! grep -q '"type":"test:fail"' "$out/$label.ndjson"; then exit 1; fi
             )
           done
-          node scripts/pyplot-regression-compare.mjs "$out/baseline.ndjson" "$out/candidate.ndjson" "$out/comparison.json"
+          node scripts/pyplot-regression-compare.mjs "$out/baseline.ndjson" "$out/candidate.ndjson" "$out/comparison.json" "$RUNNER_TEMP/pyplot-base" "$GITHUB_WORKSPACE"
       - name: Preserve comparison evidence
         if: always()
         uses: actions/upload-artifact@v4
