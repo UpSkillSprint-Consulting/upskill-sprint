@@ -12,7 +12,10 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
  const allowed=()=>authorize(task)===true&&!signal?.aborted;
  if(!allowed())throw error('ABORTED','Ingestion not authorized');
  const start=performance.now();
- const verified=await verifySourceBlob(blob,expected,{maxBytes:maxSourceBytes,signal});
+ // Bound the caller-visible hashing wait. Native WebCrypto is not interruptible;
+ // an abandoned digest may still complete in this worker, but cannot dispatch a child.
+ let hashTimer,hashAbort;
+ const verified=await Promise.race([verifySourceBlob(blob,expected,{maxBytes:maxSourceBytes,signal}),new Promise((_,reject)=>{hashAbort=()=>reject(error('ABORTED','Ingestion cancelled during source verification'));signal?.addEventListener('abort',hashAbort,{once:true});hashTimer=setTimeout(()=>reject(error('PREPARATION_TIMEOUT','Source verification exceeded deadline')),maxMs);if(signal?.aborted)hashAbort();})]).finally(()=>{clearTimeout(hashTimer);signal?.removeEventListener('abort',hashAbort);});
  if(!allowed())throw error('ABORTED','Ingestion not authorized');
  if(performance.now()-start>=maxMs)throw error('PREPARATION_TIMEOUT','Source verification exceeded deadline');
  const stage=createIngestionStage({identity:task,width,total:verified.size,limits,expectedSha256:verified.sha256,authorize:allowed});
@@ -30,6 +33,8 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
      if(!allowed()){abort();return;}
      if(performance.now()>=deadline())throw error('PREPARATION_TIMEOUT','Late ingestion message');
      const reply=stage.receive(m);
+     if(!allowed()){abort();return;}
+     if(performance.now()>=deadline())throw error('PREPARATION_TIMEOUT','Validation exceeded ingestion deadline');
      if(m.kind==='progress'){last=performance.now();arm();}
      else if(m.kind==='batch'){child.postMessage(reply);stage.acknowledgeSent(reply.sequence);}
      else if(m.kind==='result'){finish(null,stage.take());}

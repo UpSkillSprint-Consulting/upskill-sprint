@@ -5,6 +5,7 @@ on:
       - 'pyplot/**'
       - 'scripts/pyplot-browser-smoke.mjs'
       - 'scripts/benchmark-pyplot-browser.mjs'
+      - 'scripts/benchmark-pyplot-ingestion.mjs'
       - 'scripts/pyplot-benchmark-revision.mjs'
       - 'scripts/pyplot-fixtures/**'
       - '.github/workflows/pyplot-browser.yml'
@@ -48,3 +49,25 @@ jobs:
         with:
           name: pyplot-browser-benchmark
           path: artifacts/pyplot-benchmarks/browser.json
+
+  ingestion-benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Measure direct ingestion at capacity
+        run: node scripts/benchmark-pyplot-ingestion.mjs
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYPLOT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Archive ingestion benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyplot-ingestion-benchmark
+          path: artifacts/pyplot-benchmarks/ingestion.json
