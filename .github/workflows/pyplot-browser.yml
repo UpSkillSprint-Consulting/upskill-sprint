@@ -6,6 +6,7 @@ on:
       - 'scripts/pyplot-browser-smoke.mjs'
       - 'scripts/benchmark-pyplot-browser.mjs'
       - 'scripts/benchmark-pyplot-ingestion.mjs'
+      - 'scripts/benchmark-pyplot-archive.mjs'
       - 'scripts/pyplot-benchmark-revision.mjs'
       - 'scripts/pyplot-fixtures/**'
       - '.github/workflows/pyplot-browser.yml'
@@ -71,3 +72,21 @@ jobs:
         with:
           name: pyplot-ingestion-benchmark
           path: artifacts/pyplot-benchmarks/ingestion.json
+
+  archive-benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --expose-gc scripts/benchmark-pyplot-archive.mjs
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYPLOT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pyplot-archive-benchmark
+          path: artifacts/pyplot-benchmarks/archive.json

@@ -42,19 +42,21 @@ export async function inspectZip(blob,{maxSourceBytes,maxExpandedBytes,maxEntrie
   ranges.push([offset,finish]);entries.push(Object.freeze({name,method,crc,compressedBytes:compressed,expandedBytes:length,offset:data}));pos=next;
  }
  if(pos!==e)fail('Trailing central directory data');
+ const files=new Set(entries.filter(x=>!x.name.endsWith('/')).map(x=>x.name.normalize('NFC').toUpperCase()));for(const entry of entries){const parts=entry.name.replace(/\/$/,'').normalize('NFC').toUpperCase().split('/');for(let j=1;j<parts.length;j++)if(files.has(parts.slice(0,j).join('/')))fail('ZIP file/directory collision');}
  ranges.sort((a,b)=>a[0]-b[0]);let end=0;for(const [a,b] of ranges){if(a!==end)fail('ZIP overlap or hidden data');end=b;}if(end!==start)fail('Hidden ZIP payload');
- const archive=Object.freeze({entries:Object.freeze(entries),expandedBytes:expanded});privateArchives.set(archive,blob);return archive;
+ const archive=Object.freeze({entries:Object.freeze(entries),expandedBytes:expanded});privateArchives.set(archive,{blob,used:new Set(),failed:false});return archive;
 }
 // Streaming verified extraction. Consume each entry once through the caller;
 // CRC/size validation occurs before successful return. Caller must discard
 // any staged output if this rejects. No network or filesystem.
 export async function readZipEntry(archive,entry,{onChunk,signal}={}){
- const blob=privateArchives.get(archive);if(!blob||!archive.entries.includes(entry)||typeof onChunk!=='function')fail('Invalid ZIP entry handle');
+ const state=privateArchives.get(archive);if(!state||state.failed||!archive.entries.includes(entry)||typeof onChunk!=='function'||state.used.has(entry))fail('Invalid or consumed ZIP entry handle');
+ state.used.add(entry);const {blob}=state;
  let stream=blob.slice(entry.offset,entry.offset+entry.compressedBytes).stream();
  if(entry.method===8){try{stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));}catch{fail('Deflate unsupported');}}
  const reader=stream.getReader();let count=0,crc=0xffffffff;const abort=()=>reader.cancel().catch(()=>{});signal?.addEventListener('abort',abort,{once:true});
  try{while(true){if(signal?.aborted)throw new DataError('ABORTED','ZIP extraction cancelled');const {done,value}=await reader.read();if(signal?.aborted)throw new DataError('ABORTED','ZIP extraction cancelled');if(done)break;count+=value.byteLength;if(count>entry.expandedBytes)fail('Actual ZIP expansion exceeded declaration');crc=crcUpdate(crc,value);await onChunk(value);}
  if(count!==entry.expandedBytes||((crc^0xffffffff)>>>0)!==entry.crc)fail('ZIP size or CRC mismatch');
  return count;
- }finally{signal?.removeEventListener('abort',abort);await reader.cancel().catch(()=>{});reader.releaseLock();}
+ }catch(e){state.failed=true;throw e;}finally{signal?.removeEventListener('abort',abort);await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
