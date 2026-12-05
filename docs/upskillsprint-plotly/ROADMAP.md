@@ -51,7 +51,9 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 |---|---|---|
 | 1.0 | Architecture planning | Established |
 | 1.1 | Universal dataset core, worker and administrator lifecycle | Implemented in draft PR #437; 34/34 native tests passed; browser acceptance outstanding |
-| 1.2 | Universal Data Import Wizard | Next, after foundation acceptance |
+| 1.1a | Independent audit remediation | In progress; lifecycle, accessibility, navigation, sitemap and regression fixes |
+| 1.1b | Universal data contract hardening | Required before merge consideration and Phase 1.2; accessor API, safe policies, temporal and row-state contracts |
+| 1.2 | Universal Data Import Wizard | Blocked until 1.1a and 1.1b accepted |
 | 1.3 | Source parsers and file safety | Planned |
 | 1.4 | Interactive Data Explorer | Planned |
 | 1.5 | Type inference and validation | Planned |
@@ -65,6 +67,8 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | 1.13 | Final Phase 1 integration and audits | Planned |
 
 Phase 1.1 evidence: [PR #437](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/437), [native CI](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47460241144), [validation record](PHASE_1_1_VALIDATION.md). Do not interpret a successful preview build as live authorization or browser acceptance. No production merge or public release authorized.
+
+Independent audit: [report](INDEPENDENT_ARCHITECTURE_AUDIT.md), [remediation tracker](AUDIT_REMEDIATION.md). Audit reproduced 34 tests and found 4 P1 issues; no P0. Full repository baseline failures reported independently, including 3 navigation regressions. No public release authorized.
 
 ## Phase 2 — Universal Theme Engine
 
