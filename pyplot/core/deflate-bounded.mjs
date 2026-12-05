@@ -54,22 +54,22 @@ export function* inflateRawBounded(input,expected,{signal}={}){
   final=take(1);const type=take(2);
   if(type===0){
    take(held&7);const n=take(16),inv=take(16);if((n^65535)!==inv)fail('stored length mismatch');
-   for(let i=0;i<n;i++){put(take(8));if(used===output.length){check();yield output;output=new Uint8Array(65536);used=0;}}
+   for(let i=0;i<n;i++){put(take(8));if(used===output.length){check();yield output;check();output=new Uint8Array(65536);used=0;}}
   }else if(type===1||type===2){
    const [lit,dist]=type===1?[fixedLit,fixedDist]:dynamic();
    for(;;){
     const s=symbol(lit);if(s===256)break;
-    if(s<256){put(s);if(used===output.length){check();yield output;output=new Uint8Array(65536);used=0;}continue;}
+    if(s<256){put(s);if(used===output.length){check();yield output;check();output=new Uint8Array(65536);used=0;}continue;}
     if(s>285)fail('reserved length');
     const n=LB[s-257]+take(LE[s-257]),d=symbol(dist);
     if(d>29)fail('reserved distance');
     const distance=DB[d]+take(DE[d]);if(distance>Math.min(total,32768))fail('distance before history');
-    for(let i=0;i<n;i++){put(history[(head-distance)&32767]);if(used===output.length){check();yield output;output=new Uint8Array(65536);used=0;}}
+    for(let i=0;i<n;i++){put(history[(head-distance)&32767]);if(used===output.length){check();yield output;check();output=new Uint8Array(65536);used=0;}}
    }
   }else fail('reserved block type');
  }while(!final);
  check();if(total!==expected)fail('expanded size mismatch');
  // A final block may leave padding bits, but no complete trailing byte.
  if(pos-Math.floor(held/8)!==input.length)fail('trailing compressed bytes');
- if(used)yield output.slice(0,used);
+ if(used){yield output.slice(0,used);check();}
 }
