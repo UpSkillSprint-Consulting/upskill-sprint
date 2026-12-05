@@ -1,0 +1,44 @@
+# PyPlot Phase 1.1 — Dataset core
+
+Status: implementation candidate, review and CI pending. Read ROADMAP.md first.
+
+## Architecture audit
+
+The repository uses a static HTML/vanilla JavaScript site, Netlify staging and functions, and Node's built-in test runner (package.json). The staging script copies public directories recursively; browser ES modules under pyplot/ therefore fit this structure without introducing React, a new build system or a Python runtime. Tests belong under tests/ to participate in npm test. PR #436 handles navigation and the registered-user landing page separately; this module does not alter that page or depend on it. The roadmap is available on main.
+
+## Data flow
+
+Source adapter -> normalized input -> validated immutable dataset snapshot -> session-scoped registry -> version-pinned analysis projection -> future chart consumers.
+
+No rendering, network calls, persistence, DOM dependencies, external packages or authentication secrets in the core.
+
+## Contracts
+
+Import input: {name, source:{kind, filename?, sheet?, table?, range?, encoding?, delimiter?}, columns:[{name,type?,roles?,unit?,levels?}], rows:[[scalar,...],...]}. Cells are finite numbers, strings, booleans or null. Dates and durations are represented by scalar values with explicit metadata; parsers must normalize these in later milestones. Missingness is null only; empty strings, zero, false and identifiers with leading zeros are not implicitly changed. Invalid cells or ragged rows fail atomically. Duplicate display headers are allowed because stable IDs are authoritative.
+
+Snapshots are frozen and include schemaVersion, dataset ID, row and column IDs, version, parentVersion, timestamps, operation and dimensions. Metadata changes use optimistic version checks, share immutable row storage and retain the original snapshot. Type overrides do not cast values. Duplicate datasets have fresh IDs and source lineage. Dependency guards prevent accidental deletion; deletion is explicit and version checked.
+
+Registry is in-memory and must be instantiated per authenticated workspace/session, never as a global singleton. Clear the registry and cancel pending imports on sign-out or identity change. The pure module is public client code, not an authorization mechanism. Future server APIs and persistence require independent verified authorization, user isolation and explicit consent. No data is transmitted by this module.
+
+Analysis requests pin datasetId/version and ordered columnIds; preserve or listwise-null policies return row IDs, aligned values, counts and excluded row IDs. No independent column filtering. More complex policies, weights, grouping and selection schemas belong to later milestones. Treat imported strings as plain text; future UI must use text rendering and exports must mitigate formula injection.
+
+## Minimal consumer
+
+```js
+import { DatasetRegistry, selectAnalysisData } from '/pyplot/core/dataset.mjs';
+const registry = new DatasetRegistry();
+const dataset = registry.register({
+  name: 'Example', source: {kind:'manual'},
+  columns: [{name:'X',type:'number'},{name:'Y',type:'number'}],
+  rows: [[1,2],[null,3],[4,5]]
+});
+const result = selectAnalysisData(registry,{
+  datasetId:dataset.id,version:dataset.version,
+  columnIds:dataset.columns.map(c=>c.id),missingPolicy:'listwise'
+});
+// result.rows contains [1,2] and [4,5], with original row IDs.
+```
+
+## Review gates and known limits
+
+Run node --test tests/pyplot-dataset-core.test.js, npm test and npm run build:site. Review the 17 personas specified in ROADMAP.md before phase completion. No claim of executed tests, full persona audits or measured performance until evidence is available. This candidate uses immutable row arrays for simplicity; benchmark before selecting a columnar or chunked representation. No file parsers, inference, transforms, persistence, workspace UI, browser tests or production plots are included. File size/decompression limits, stale async work on account switch and security testing must be addressed before enabling uploads. The registry does not implement cross-session authorization; only future workspace integration can enforce lifecycle isolation. Do not mark Phase 1 complete.
