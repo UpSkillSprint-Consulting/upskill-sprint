@@ -266,15 +266,50 @@ try{
    await panel.getByRole('button',{name:'Generate synthetic preview'}).click();assert.equal(await panel.locator('tbody tr').count(),5);assert.equal(await next.isDisabled(),true);
    await picker.selectOption('demo-sales');await panel.getByRole('button',{name:'Generate synthetic preview'}).click();assert.match(await panel.textContent(),/Revenue/);
    await picker.selectOption('demo-production');assert.match(await panel.textContent(),/Cycle time/);await next.click();
-   await panel.getByRole('button',{name:'Apply configuration'}).click();assert.equal(await next.isDisabled(),true);
-   await picker.selectOption('demo-sales');
-   await panel.getByLabel('Dataset name').fill('Edited demo');assert.equal(await next.isDisabled(),true);
-   await picker.selectOption('demo-production');assert.equal(await picker.inputValue(),'demo-sales');assert.equal(await panel.getByLabel('Dataset name').inputValue(),'Edited demo');
-   await panel.getByRole('button',{name:'Apply configuration'}).click();await next.click();
-   await panel.getByRole('button',{name:'Run demonstration check'}).click();assert.equal(await next.isDisabled(),true);
+   // B9.5: exercise every dirty-control family in the actual browser.
+   const apply=panel.getByRole('button',{name:'Apply configuration',exact:true});
+   const discard=panel.getByRole('button',{name:'Discard unapplied changes',exact:true});
+   const back=wiz.locator('#pp-back'),restart=wiz.locator('#pp-restart');
+   const feedback=wiz.locator('#pp-feedback');
+   const col=panel.locator('.pp-config-detail').filter({has:panel.locator('summary',{hasText:'Column 2:'})}).first();
+   const edit=async(label,value)=>{const input=col.getByLabel(label,{exact:true});await input.fill(value);};
+   const open=async(label)=>{const d=panel.locator('details').filter({has:panel.locator('summary',{hasText:label})}).first();if(!(await d.evaluate(e=>e.open)))await d.locator(':scope > summary').click();return d;};
+   await apply.click();assert.equal(await next.isDisabled(),true);
+   await picker.selectOption('demo-sales');await apply.click();assert.equal(await next.isDisabled(),false);
+   const originalName=await panel.getByLabel('Dataset name').inputValue();
+   async function assertDirty(){
+    assert.equal(await next.isDisabled(),true);
+    await back.click();assert.match(await feedback.textContent(),/Apply or discard/);assert.equal(await panel.locator('h3').textContent(),'Configure');
+    await restart.click();assert.match(await feedback.textContent(),/Apply or discard/);assert.equal(await panel.locator('h3').textContent(),'Configure');
+    await picker.selectOption('demo-production');assert.equal(await picker.inputValue(),'demo-sales');assert.match(await feedback.textContent(),/Apply or discard/);
+   }
+   await panel.getByLabel('Dataset name').fill('Edited demo');
+   await assertDirty();assert.equal(await panel.getByLabel('Dataset name').inputValue(),'Edited demo');
+   await discard.click();assert.equal(await panel.getByLabel('Dataset name').inputValue(),originalName);assert.equal(await next.isDisabled(),false);
+   await panel.getByLabel('First row contains headers').uncheck();await assertDirty();await discard.click();assert.equal(await panel.getByLabel('First row contains headers').isChecked(),true);
+   await open('Column 2:');await edit('Measurement unit','CAD');await assertDirty();await apply.click();await open('Column 2:');assert.equal(await col.getByLabel('Measurement unit',{exact:true}).inputValue(),'CAD');
+   await edit('Decimal places (display only)','2');await assertDirty();await apply.click();
+   await open('Column 2:');await col.getByLabel('Data type',{exact:true}).selectOption('text');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/precision/);assert.equal(await next.isDisabled(),true);assert.equal(await col.getByLabel('Data type',{exact:true}).inputValue(),'text');
+   await discard.click();await open('Column 2:');assert.equal(await col.getByLabel('Data type',{exact:true}).inputValue(),'number');
+   await col.getByLabel('response',{exact:true}).check();await assertDirty();await apply.click();
+   await open('Column 2:');await edit('Category levels (JSON array, in declared order)','[1,2]');await assertDirty();await discard.click();
+   await open('Column 2:');await edit('Missing-value tokens (JSON string array)','["NA"]');await assertDirty();await apply.click();
+   await open('Column 2:');await col.locator('summary',{hasText:'Engineering specifications (optional)'}).click();
+   await edit('Lower specification limit','100');await edit('Upper specification limit','50');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/LSL must be less than USL/);assert.equal(await next.isDisabled(),true);assert.equal(await col.getByLabel('Lower specification limit',{exact:true}).inputValue(),'100');
+   await edit('Upper specification limit','2000');await edit('Target','1000');await apply.click();assert.equal(await next.isDisabled(),false);
+   const orderSection=await open('Observation order and SPC metadata');await orderSection.getByLabel('Ordering column',{exact:true}).selectOption('column-2');await assertDirty();await orderSection.getByLabel('Sort direction',{exact:true}).selectOption('desc');await apply.click();
+   const spc=await open('Observation order and SPC metadata');assert.equal(await spc.getByLabel('Sort direction',{exact:true}).inputValue(),'desc');await spc.getByLabel('Subgroup column',{exact:true}).selectOption('column-3');await assertDirty();await apply.click();
+   const stage=await open('Observation order and SPC metadata');await stage.getByLabel('Process stage column',{exact:true}).selectOption('column-3');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/Subgroup and stage/);await discard.click();
+   const parser=await open('Parser interpretation options');await parser.getByLabel('Encoding',{exact:true}).selectOption('utf-8');await assertDirty();await apply.click();
+   await open('Column 2:');await col.locator('summary',{hasText:'Temporal interpretation (optional)'}).click();await edit('Time zone (IANA)','UTC');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/Temporal settings/);await discard.click();
+   await panel.getByLabel('Dataset name').fill('Edited demo');await apply.click();await picker.selectOption('demo-production');await picker.selectOption('demo-sales');assert.equal(await panel.getByLabel('Dataset name').inputValue(),'Edited demo');
+   await next.click();await panel.getByRole('button',{name:'Run demonstration check'}).click();assert.equal(await next.isDisabled(),true);
    await picker.selectOption('demo-production');await panel.getByRole('button',{name:'Run demonstration check'}).click();await next.click();assert.match(await panel.textContent(),/Edited demo/);
    assert.equal(await next.isDisabled(),true);assert.match(await panel.textContent(),/No dataset has been registered/);
    assert.equal((await page.evaluate(()=>window.wizardTest.binding.request('list'))).datasets.length,0);
+   // Return to Configure, edit, then revoke: the old draft must never reappear.
+   await back.click();await back.click();await panel.getByLabel('Dataset name').fill('Discard on revoke');assert.equal(await next.isDisabled(),true);
+   console.log(engine.name()+': B9.5 dirty navigation, restart, dataset switching, advanced settings, invalid apply, discard and retained configurations passed');
    await page.evaluate(()=>window.wizardTest.setRole('premium'));await page.waitForFunction(()=>window.wizardTest.session.state==='denied');assert.equal(await wiz.isVisible(),false);assert.equal(await panel.locator('*').count(),0);
    await page.evaluate(()=>window.wizardTest.setRole('administrator'));await page.waitForFunction(()=>window.wizardTest.session.state==='ready');assert.equal(await panel.locator('h3').textContent(),'Source');assert.equal(await wiz.locator('input:checked').count(),0);
    await page.evaluate(()=>window.wizardTest.binding.dispose());
