@@ -1,5 +1,6 @@
 import {createWorkerService,handleMessage} from './worker-service.mjs';
 import {DataError} from './dataset.mjs';
+import {constrainIngestion} from './ingestion-policy.mjs';
 import {createIngestionLifecycle} from './ingestion-lifecycle.mjs';
 import {isWorkspaceOperation} from './workspace-operations.mjs';
 // Cancel is a control message for the current request, not a registry command.
@@ -22,9 +23,9 @@ export function attachWorker({listen,send,ingestionWorkerFactory}={}){
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&message.operation==='register'){
    const controller=new AbortController();
    const task={id:message.id,controller};active=task;
-   Promise.resolve().then(()=>dispatch('register',message.args,controller.signal,(completed,total)=>send({protocol:1,id:task.id,kind:'progress',completed,total},[]))).then(
-    value=>send({protocol:1,id:task.id,ok:true,value},[]),
-    e=>send(error(task.id,e instanceof DataError?e.code:'WORKER_FAILURE',e instanceof DataError?e.message:'Worker operation failed'),[])
+   Promise.resolve().then(()=>dispatch('register',message.args,controller.signal,(completed,total)=>{if(!disposed)send({protocol:1,id:task.id,kind:'progress',completed,total},[]);})).then(
+    value=>{if(!disposed)send({protocol:1,id:task.id,ok:true,value},[]);},
+    e=>{if(!disposed)send(error(task.id,e instanceof DataError?e.code:'WORKER_FAILURE',e instanceof DataError?e.message:'Worker operation failed'),[]);}
    ).finally(()=>{if(active===task)active=null;});
    return;
   }
@@ -40,7 +41,7 @@ export function attachWorker({listen,send,ingestionWorkerFactory}={}){
    const generation=epoch;
    // Identity is owned by this workspace instance; do not trust supplied epoch.
    const identity={requestId:crypto.randomUUID(),taskId:crypto.randomUUID(),epoch:generation};
-   const result=await ingestion.prepare({...options,identity});
+   const result=await ingestion.prepare({...constrainIngestion(options),identity});
    if(disposed||epoch!==generation)throw new DataError('ABORTED','Workspace generation changed');
    return result;
   },
