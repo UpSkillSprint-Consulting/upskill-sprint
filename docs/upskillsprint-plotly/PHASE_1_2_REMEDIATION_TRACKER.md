@@ -19,7 +19,7 @@ Source: [independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.
 | P12-13 | P3 | Visual and workflow issues | D before activation | Open |
 | P12-14 | P3 | Forced colors, target size, error association | D before activation | Open |
 | P12-15 | P3 | Draft lost on temporary suspension | C owner decision | Open |
-| P12-16 | P3 | Legacy commands dispatchable | B before parser code | Open |
+| P12-16 | P3 | Legacy commands dispatchable | B before parser code | Binding and actual worker allowlist implemented; CI pending |
 | P12-17 | P3 | Documentation drift | A before merge | Documentation updated; final review pending |
 | P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | Implemented; targeted and full CI pending |
 | P12-19 | P2 | Full-data profile absent | C before activation | Open |
@@ -63,3 +63,7 @@ Multi-location core CI 47491228286 passed. Added versioned immutable diagnostics
 ## P12-20 / P12-08
 
 Added versioned import configuration with independent column identity, role, unit, precision, levels, temporal and parser options, explicit missing tokens, source/order reference, subgroup/stage and user-entered specifications. Import draft only; no actual sort, coercion, token replacement or registry persistence. Legacy demo configure calls remain compatible. Controller dirty gate blocks forward/back/restart/location switching until apply/discard; demo view marks dirty on input without rebuilding fields and supplies discard buttons. Six focused tests added. CI pending. No parser activation or owner policy change.
+
+## P12-16 transport isolation
+
+Explicit workspace command allowlist now enforced at both authorized binding and actual worker entry. Legacy preview/analysis stay internal to service compatibility tests; arbitrary commands rejected before auth RPC or worker dispatch. Two focused tests added. No role policy changes, no parser activation. Full regression and browser CI remain mandatory.

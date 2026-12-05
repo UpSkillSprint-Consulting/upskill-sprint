@@ -1,5 +1,6 @@
 import {createWorkerService,handleMessage} from './worker-service.mjs';
 import {DataError} from './dataset.mjs';
+import {isWorkspaceOperation} from './workspace-operations.mjs';
 // Cancel is a control message for the current request, not a registry command.
 // Registration commits synchronously; cancellation after commit cannot undo it.
 export function attachWorker({listen,send}){
@@ -11,6 +12,7 @@ export function attachWorker({listen,send}){
    if(active?.id===message.id)active.controller?.abort();
    return;
   }
+  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&!isWorkspaceOperation(message.operation)){send(error(message.id,'UNKNOWN_OPERATION','Unsupported workspace operation'),[]);return;}
   if(active){send(error(message?.id,'WORKER_BUSY','Wait for the current operation'),[]);return;}
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&message.operation==='register'){
    const controller=new AbortController();

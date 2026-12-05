@@ -38,3 +38,5 @@ test('worker errors and timeout fail closed',async()=>{
  const t=new DatasetWorkerClient({workerFactory:fakeWorker,timeoutMs:10});await assert.rejects(t.request('list'),e=>e.code==='WORKER_TIMEOUT');
  assert.equal(t.closed,true);
 });
+
+test('worker entry independently rejects legacy commands',async()=>{const {attachWorker}=await import('../pyplot/core/worker-entry.mjs');let receive;const replies=[];attachWorker({listen:fn=>receive=fn,send:m=>replies.push(m)});for(const operation of ['preview','analysis','constructor'])receive({protocol:1,id:1,operation,args:{}});assert.ok(replies.every(m=>m.ok===false&&m.error.code==='UNKNOWN_OPERATION'));assert.equal(replies.length,3);receive({protocol:1,id:2,operation:'list'});assert.equal(replies[3].ok,true);});

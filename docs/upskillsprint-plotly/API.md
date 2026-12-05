@@ -20,7 +20,7 @@ Each command is called through the authorized workspace binding, `await binding.
 | projectNumeric | datasetId, version, columnIds, missingPolicy?, blankPolicy?, invalidPolicy? | column metadata + Float64Array, rowIds, Int32Array sourceIndices, counts, exclusions |
 | provenance | datasetId, version, offset?, limit? | source/unmapped/identity relation, pinned parent and paginated identity mapping where available |
 
-Legacy preview and analysis commands are compatibility surfaces only. Do not use in new tools. Range and numeric output are bounded to 100,000 cells; range also 1,000 rows. Numeric limit applies before exclusions. Source indices are zero-based ingestion positions within the pinned dataset, not spreadsheet row numbers. Results are detached copies or newly allocated transferred buffers, not live storage handles. Consumer mutations never change registry values.
+Legacy preview and analysis commands are internal service-test compatibility helpers only; the authorized binding and actual worker entry reject them with UNKNOWN_OPERATION. Range and numeric output are bounded to 100,000 cells; range also 1,000 rows. Numeric limit applies before exclusions. Source indices are zero-based ingestion positions within the pinned dataset, not spreadsheet row numbers. Results are detached copies or newly allocated transferred buffers, not live storage handles. Consumer mutations never change registry values.
 
 ## Numeric policy
 
@@ -48,7 +48,7 @@ Use `binding.request('register', {input, registrationKey}, {signal})` with a fre
 
 ## Modern workspace facade
 
-New UI consumers use `createWorkspaceApi(binding)` from `core/workspace-api.mjs`, not the generic request dispatcher. Explicit methods omit legacy preview/analysis, and register requires a caller-owned stable key. `registrationStatus(key)` is a read-only worker-ledger query for unknown outcomes, authorized through the same binding. It distinguishes not-found, committed version 1, and deleted without resubmitting data. It is meaningful only inside the same surviving workspace epoch; a lost worker has lost its ledger. Never retry an uncertain mutation in a replacement workspace automatically. Low-level compatibility commands remain for existing tests and internal consumers; this facade is an API boundary, not a separate security boundary.
+New UI consumers use `createWorkspaceApi(binding)` from `core/workspace-api.mjs`, not the generic request dispatcher. Explicit methods omit legacy preview/analysis, and register requires a caller-owned stable key. `registrationStatus(key)` is a read-only worker-ledger query for unknown outcomes, authorized through the same binding. It distinguishes not-found, committed version 1, and deleted without resubmitting data. It is meaningful only inside the same surviving workspace epoch; a lost worker has lost its ledger. Never retry an uncertain mutation in a replacement workspace automatically. Low-level legacy helpers remain for internal compatibility tests only. The binding and worker entry enforce the explicit transport allowlist independently; this is command-surface restriction, not a replacement for authorization.
 
 ## Progress-aware registration watchdog (P12-01)
 

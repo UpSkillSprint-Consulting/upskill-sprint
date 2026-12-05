@@ -53,3 +53,5 @@ test('first action after focus cannot dispatch if verification denies role',asyn
 test('first action after focus cannot cross account switch',async()=>{
  const x=await setup();try{x.window.emit('focus');const pending=x.binding.request('list');x.switch({id:'b'});await assert.rejects(pending,e=>['ACCESS_DENIED','STALE_SESSION'].includes(e.code));assert.equal(x.workers[0].closed,true);}finally{x.binding.dispose();}
 });
+
+test('legacy and arbitrary commands cannot reach authorized worker transport',async()=>{const x=await setup();try{const before=x.calls();for(const op of ['preview','analysis','constructor','__proto__',null])await assert.rejects(x.binding.request(op),e=>e.code==='UNKNOWN_OPERATION');assert.equal(x.calls(),before);assert.deepEqual(await x.binding.request('list'),{datasets:[]});}finally{x.binding.dispose();}});

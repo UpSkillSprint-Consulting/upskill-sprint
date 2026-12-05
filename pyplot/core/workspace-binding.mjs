@@ -1,4 +1,5 @@
 import {DataError} from './dataset.mjs';
+import {isWorkspaceOperation} from './workspace-operations.mjs';
 
 // One operation at a time, including its authorization preflight. Auth events
 // still revoke promptly; ordinary same-user rechecks do not invalidate work.
@@ -36,6 +37,7 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
   dispose,
   async request(operation,args,options={}){
    if(disposed||!known||!latestUser)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
+   if(!isWorkspaceOperation(operation))throw new DataError('UNKNOWN_OPERATION','Unsupported workspace operation');
    if(options.signal?.aborted)throw new DataError('ABORTED','Operation cancelled before authorization');
    if(busy)throw new DataError('WORKER_BUSY','Wait for the current workspace operation');
    if(session.state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed; reload to start again');
