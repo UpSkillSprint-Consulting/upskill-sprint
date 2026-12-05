@@ -91,3 +91,7 @@ B9.4 core failure 47493406666 was a test setup defect: it switched a configured 
 ## B9.6 browser command isolation
 
 Prior B9.5 core CI 47493625834 passed, including the corrected B9.4 DOM test; browser/full comparison pending at inspection. Added browser tests using real binding, session, client, facade and production dataset worker: 13 legacy/malformed/arbitrary operations denied at each boundary, no RPC or dispatch on binding rejection, registry and registration ledger unchanged, modern numeric projection remains usable, invalid protocol denied, facade excludes generic and legacy commands and simulated non-admin list denied. A raw worker owns a separate local registry, so command allowlisting is not a server-side auth boundary. No production command changes or imports enabled. New CI pending.
+
+## B9.7 benchmark implementation
+
+Prior head a8ba8ff core CI passed; browser run 47493785273 passed Chromium B9.6, B9.1/B9.2 then failed B9.5 locator timeout. Corrected relative locator scope for advanced panels; no assertion removed. New production-limit six-size core and Chromium/WebKit benchmark suite, range/projection limits, cooperative cancellation with registry/ledger invariants, main-thread timer gap and clone dispatch, transferable round-trip/detachment, memory snapshots where available and archived JSON evidence. Browser benchmark separate job. No performance claims until measured. Timing metrics observational; no owner-approved latency or memory thresholds. CI pending.
