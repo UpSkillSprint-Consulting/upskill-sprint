@@ -1,6 +1,6 @@
 # Independent Phase 1.2 close-out re-audit — evidence index
 
-Source: owner-supplied independent re-audit, dated 2026-12-05, exact head 090631dfb0188d0052efd81277b83dec3bfd62ee, main 2f27b1ba5189473f1b07628f53dce32cff84ee7c. Fresh score 68.5/100; earlier 70.1 is historical. This index summarizes the supplied evidence, not a new independent assessment. Supplied archive PyPlot-Phase-1.2-closeout-reaudit-090631d.zip inspected: 94 entries, including comparator-normalize-repro.txt. Original archive and four standalone files are supplied in the owner conversation; their bytes are not committed here. No claim of checksum validation or complete archive mirroring.
+Source: owner-supplied independent re-audit, 2026-12-05, exact head 090631dfb0188d0052efd81277b83dec3bfd62ee, main 2f27b1ba5189473f1b07628f53dce32cff84ee7c. Fresh score 68.5/100; earlier 70.1 historical. Original ZIP inspected and CRC checked; all 84 manifest-listed files verified against SHA-256. Four standalone original reports match their ZIP members. Public repository preserves byte-verified selected originals, not full ZIPs. See [archive manifest](ARCHIVE_MANIFEST.json).
 
 ## Evidence
 - PHASE_1_2_CLOSEOUT_INDEPENDENT_REAUDIT.md, EXECUTIVE_SUMMARY.md, DEFECT_REGISTER.csv, SCORECARD.json and original ZIP (probes, raw output, benchmarks, screenshots, CI notes, checksum list).
@@ -26,3 +26,20 @@ Source: owner-supplied independent re-audit, dated 2026-12-05, exact head 090631
 
 ## Release decision
 NO-GO at 090631d. Conditional shell merge only after passing full comparison on exact current head against latest main, required approving review and explicit owner approval. Phase 1.3 conditional after approved merge; actual imports NO-GO. Owner Option B defers live role matrix until before activation only. No policy change, actual parser, upload or import enablement. No new score assigned to the correction. 
+
+## B11.4 verified archival inventory
+
+All four original closeout reports, comparator reproduction source/output, CI observation, independent full-suite comparison/status, local smoke log and both benchmark JSON originals are archived below. All twelve Git blob hashes match the original bytes. Two historical reports also independently byte-verified. See ARCHIVE_MANIFEST.json for both original ZIP SHA-256 values and each archived file's SHA-256 and Git blob ID. Raw full-suite logs include an email address; neither full archive, raw logs, signed-in screenshots nor remaining unreviewed evidence has been committed to this public repository. Original ZIPs retained in the owner conversation; private durable storage not yet established. `scripts/stage-public-site.mjs` excludes `docs/` from staging; this is not a privacy boundary for public GitHub. No release gate waived; no merge or import activation.
+
+- [PHASE_1_2_CLOSEOUT_INDEPENDENT_REAUDIT.md](PHASE_1_2_CLOSEOUT_INDEPENDENT_REAUDIT.md)
+- [EXECUTIVE_SUMMARY.md](EXECUTIVE_SUMMARY.md)
+- [SCORECARD.json](SCORECARD.json)
+- [DEFECT_REGISTER.csv](DEFECT_REGISTER.csv)
+- [evidence/ci-observations.json](evidence/ci-observations.json)
+- [evidence/comparator-normalize-repro.txt](evidence/comparator-normalize-repro.txt)
+- [tools/normalize-repro.mjs](tools/normalize-repro.mjs)
+- [evidence/full-suite-compare-h3-vs-main.json](evidence/full-suite-compare-h3-vs-main.json)
+- [evidence/full-suite/run-status.txt](evidence/full-suite/run-status.txt)
+- [evidence/smoke-chrome-local.log](evidence/smoke-chrome-local.log)
+- [evidence/benchmarks/core.json](evidence/benchmarks/core.json)
+- [evidence/benchmarks/browser.json](evidence/benchmarks/browser.json)
