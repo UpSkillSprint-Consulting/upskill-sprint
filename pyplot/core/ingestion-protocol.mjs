@@ -1,4 +1,5 @@
 import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
+import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 export const INGESTION_PROTOCOL=1;
 const fail=message=>{throw new DataError('INVALID_INGESTION_PROTOCOL',message);};
 const integer=(v,min=0,max=Number.MAX_SAFE_INTEGER)=>{if(!Number.isSafeInteger(v)||v<min||v>max)fail('Invalid integer');return v;};
@@ -20,13 +21,21 @@ export function validateBatch(v,identity,{width,maxBatchBytes,maxRows=DEFAULT_LI
  function charge(a){if(!(a.buffer instanceof ArrayBuffer)||a.byteOffset!==0||a.byteLength!==a.buffer.byteLength||buffers.has(a.buffer))fail('Nonexclusive batch buffer');buffers.add(a.buffer);bytes+=a.byteLength;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
  for(const c of Array.from(v.columns)){
   metadataUnits+=1;
-  if(c?.kind==='number'){
+  if(['number','integer',...TEMPORAL_TYPES].includes(c?.kind)){
    exact(c,['kind','values','valid']);if(!(c.values instanceof Float64Array)||!(c.valid instanceof Uint8Array)||c.values.length!==rows||c.valid.length!==rows)fail('Invalid numeric column');charge(c.values);charge(c.valid);
-   for(let i=0;i<rows;i++)if(c.valid[i]!==0&&c.valid[i]!==1||!Number.isFinite(c.values[i])||c.valid[i]===0&&!Object.is(c.values[i],0))fail('Invalid numeric cell');
+   for(let i=0;i<rows;i++)if(c.valid[i]!==0&&c.valid[i]!==1||!Number.isFinite(c.values[i])||c.valid[i]===0&&!Object.is(c.values[i],0)||c.valid[i]===1&&(c.kind==='integer'&&!Number.isSafeInteger(c.values[i])||TEMPORAL_TYPES.includes(c.kind)&&!isTemporalValue(c.values[i],c.kind)))fail('Invalid numeric cell');
   }else if(c?.kind==='text'){
    exact(c,['kind','codes','dictionary']);if(!(c.codes instanceof Uint32Array)||c.codes.length!==rows||!Array.isArray(c.dictionary)||c.dictionary.length>rows)fail('Invalid text column');charge(c.codes);
    const unique=new Set();for(const s of Array.from(c.dictionary)){if(typeof s!=='string'||unique.has(s))fail('Invalid dictionary');unique.add(s);metadataUnits+=1+s.length;bytes+=4+2*s.length;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
    const used=new Set();for(const n of c.codes){if(n>c.dictionary.length)fail('Invalid dictionary code');if(n){used.add(n);stringUnits+=c.dictionary[n-1].length;if(stringUnits>DEFAULT_LIMITS.stringUnits)fail('Batch text budget exceeded');}}if(used.size!==c.dictionary.length)fail('Unused dictionary entry');
+   }else if(c?.kind==='mixed'){
+   exact(c,['kind','tags','numbers','codes','dictionary']);
+   if(!(c.tags instanceof Uint8Array)||!(c.numbers instanceof Float64Array)||!(c.codes instanceof Uint32Array)||[c.tags,c.numbers,c.codes].some(a=>a.length!==rows)||!Array.isArray(c.dictionary)||c.dictionary.length>rows)fail('Invalid mixed column');
+   charge(c.tags);charge(c.numbers);charge(c.codes);
+   const unique=new Set(),used=new Set();
+   for(const s of Array.from(c.dictionary)){if(typeof s!=='string'||unique.has(s))fail('Invalid mixed dictionary');unique.add(s);metadataUnits+=1+s.length;bytes+=4+2*s.length;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
+   for(let i=0;i<rows;i++){const tag=c.tags[i],n=c.numbers[i],code=c.codes[i];if(tag>4||!Number.isFinite(n)||tag!==1&&!Object.is(n,0)||tag!==2&&code!==0||tag===2&&(code===0||code>c.dictionary.length))fail('Invalid mixed cell');if(tag===2){used.add(code);stringUnits+=c.dictionary[code-1].length;if(stringUnits>DEFAULT_LIMITS.stringUnits)fail('Batch text budget exceeded');}}
+   if(used.size!==c.dictionary.length)fail('Unused dictionary entry');
   }else if(c?.kind==='boolean'){
    exact(c,['kind','values']);if(!(c.values instanceof Uint8Array)||c.values.length!==rows)fail('Invalid boolean column');charge(c.values);for(const n of c.values)if(n>2)fail('Invalid boolean code');
   }else fail('Unsupported column encoding');
