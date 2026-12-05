@@ -90,3 +90,9 @@ Temporal parsing helpers throw RangeError for unsupported or invalid source toke
 | `INVALID_PREPARATION` | Invalid internal preparation configuration |
 | `PREPARATION_FAILED` | Child preparation worker failed; no registry commit implied |
 | `PREPARATION_TIMEOUT` | Preparation exceeded idle or absolute budget |
+
+## Source location
+
+| Code | Meaning |
+|---|---|
+| `INVALID_SOURCE_LOCATION` | Invalid or unsupported versioned source/location/selection descriptor |
