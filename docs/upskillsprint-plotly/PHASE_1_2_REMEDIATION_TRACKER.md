@@ -29,6 +29,7 @@ Sources: [earlier independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDE
 | G-02 | Gate | Full regression on integrated head/current main | A before merge | PASSED at 3bc5e81: run 47535760395 baseline 2f27b1b = current main, 173/173 existing failures, added/resolved/changed/missing/skipped 0, accepted:true. Any later commit (including B11.6 corrections) requires a new passing run on that exact head; no waiver |
 | B11.6-01 | P3 | Comparator accepted tests introduced as skip/todo | A before merge (tooling) | Fixed in 513f66f; latent at 3bc5e81 (0 skip/todo tests in candidate) |
 | C13-10 | P4 | Benchmark evidence not tied to measured tree / PR head | E later | Fixed in 1a7b5f2 (measured commit, PR head/base, dirty flag) |
+| B11.6-04 | P2 | G-02 job budget too small: 35-minute timeout cancelled two runs at dd22c16 mid-candidate (main baseline alone took ~19 min) | A before merge (tooling) | Job budget raised to 60 minutes; comparator, inputs and acceptance rule unchanged; exact-head G-02 must pass on the resulting head |
 
 ## Owner decisions and release conditions
 

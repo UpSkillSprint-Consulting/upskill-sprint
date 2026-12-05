@@ -21,7 +21,10 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    # Two sequential full suites (main baseline, then candidate). Observed
+    # 25-29 min in early December 2026 and 35+ min on slower runners, where
+    # the job was cancelled mid-candidate. Budget only; acceptance unchanged.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
