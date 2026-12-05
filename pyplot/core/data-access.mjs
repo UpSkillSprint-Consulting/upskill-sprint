@@ -1,12 +1,19 @@
-import {DataError,selectAnalysisData,classifyCell} from './dataset.mjs';
-
+import {DataError,classifyCell} from './dataset.mjs';
 export const DATA_ACCESS_VERSION=1;
 const fail=(code,message)=>{throw new DataError(code,message);};
 const MAX_CELLS=100000;
-function resolve(registry,request){
+// Internal read-store protocol. A replacement store implements open and returns
+// metadata, rowId(index), value(row,column); consumers never see physical rows.
+export function rowStore(registry){
+ return {open(id,version){
+  const {rows,...metadata}=registry.get(id,version);
+  return {metadata,rowId:i=>rows[i].id,value:(i,j)=>rows[i].values[j]};
+ },provenance:(...args)=>registry.provenance(...args)};
+}
+function resolve(store,request){
  if(!request||typeof request!=='object'||Array.isArray(request))fail('INVALID_RECORD','Expected a data access request');
  if(!Number.isSafeInteger(request.version)||request.version<1)fail('INVALID_VERSION','Pin a dataset version');
- return registry.get(request.datasetId,request.version);
+ return store.open(request.datasetId,request.version);
 }
 function selected(d,ids){
  if(!Array.isArray(ids)||!ids.length)fail('INVALID_SELECTION','Select at least one column');
@@ -14,40 +21,47 @@ function selected(d,ids){
  const index=new Map(d.columns.map((c,i)=>[c.id,i]));
  return Array.from(ids,id=>{if(!index.has(id))fail('UNKNOWN_COLUMN','Selected column not found');return index.get(id);});
 }
-// The consumer contract never exposes registry storage. These methods alone
-// know how the current row store is represented. Output arrays are new copies.
-export function createDataAccess(registry){
+export function createDataAccess(registry){return createDataAccessFromStore(rowStore(registry));}
+export function createDataAccessFromStore(store){
  return Object.freeze({
-  metadata(request){
-   const {rows,...metadata}=resolve(registry,request);
-   return Object.freeze(metadata);
-  },
+  metadata(request){return Object.freeze({...resolve(store,request).metadata});},
   provenance(request){
-   const d=resolve(registry,request);
-   return registry.provenance(d.id,d.version,request.offset,request.limit);
+   const {metadata:d}=resolve(store,request);
+   return store.provenance(d.id,d.version,request.offset,request.limit);
   },
   range(request){
-   const d=resolve(registry,request);
+   const reader=resolve(store,request),d=reader.metadata;
    const indices=selected(d,request.columnIds??d.columns.map(c=>c.id));
    const offset=request.offset??0,limit=request.limit??Math.min(100,Math.floor(MAX_CELLS/indices.length));
    if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>1000||limit*indices.length>MAX_CELLS)fail('INVALID_PAGE','Requested range exceeds bounded preview limits');
-   const rows=d.rows.slice(offset,offset+limit);
-   return {accessVersion:DATA_ACCESS_VERSION,datasetId:d.id,version:d.version,offset,total:d.rowCount,rowIds:rows.map(r=>r.id),columns:indices.map(i=>({column:d.columns[i],values:rows.map(r=>r.values[i])}))};
+   const n=Math.max(0,Math.min(limit,d.rowCount-offset));
+   return {accessVersion:DATA_ACCESS_VERSION,datasetId:d.id,version:d.version,offset,total:d.rowCount,rowIds:Array.from({length:n},(_,i)=>reader.rowId(offset+i)),columns:indices.map(j=>({column:d.columns[j],values:Array.from({length:n},(_,i)=>reader.value(offset+i,j))}))};
   },
   projectNumeric(request){
-   const d=resolve(registry,request);
+   const reader=resolve(store,request),d=reader.metadata;
    const indices=selected(d,request.columnIds);
    if(indices.some(i=>!['number','integer'].includes(d.columns[i].type)))fail('INVALID_ANALYSIS_TYPE','Numeric projection requires declared numeric columns');
    if(d.rowCount*indices.length>MAX_CELLS)fail('OUTPUT_LIMIT','Numeric projection exceeds current response budget');
-   if(['missingPolicy','blankPolicy','invalidPolicy'].some(k=>request[k]==='preserve'))fail('INVALID_POLICY','Numeric projection cannot preserve nonnumeric values');
-   const r=selectAnalysisData(registry,request);
-   const columns=r.columns.map((column,i)=>{
-    const values=Float64Array.from(r.rows,row=>row.values[i]);
-    // Validate original scalar before coercion; typed output alone is not proof.
-    if(r.rows.some(row=>classifyCell(row.values[i],column.type)!=='valid'))fail('INVALID_ANALYSIS_VALUE','Numeric projection contains nonnumeric values');
-    return {column,values};
-   });
-   return {accessVersion:DATA_ACCESS_VERSION,datasetId:r.datasetId,version:r.version,rowIds:r.rows.map(row=>row.id),columns,counts:r.counts,exclusions:r.exclusions};
+   const missing=request.missingPolicy??'listwise',blank=request.blankPolicy??'error',invalid=request.invalidPolicy??'error';
+   if(missing!=='listwise'||!['error','exclude'].includes(blank)||!['error','exclude'].includes(invalid))fail('INVALID_POLICY','Numeric projection requires safe exclusion or error policies');
+   const buffers=indices.map(()=>new Float64Array(d.rowCount)),rowIds=[],sourceIndices=new Int32Array(d.rowCount);
+   const exclusions={missingRowIds:[],invalidRowIds:[],blankRowIds:[]};
+   let n=0;
+   for(let i=0;i<d.rowCount;i++){
+    const values=indices.map(j=>reader.value(i,j));
+    const states=values.map((v,k)=>classifyCell(v,d.columns[indices[k]].type));
+    if(blank==='error'&&states.includes('blank'))fail('BLANK_ANALYSIS_VALUE','Selected data contains a blank value');
+    if(invalid==='error'&&states.includes('invalid'))fail('INVALID_ANALYSIS_VALUE','Selected data contains a value incompatible with its declared type');
+    const id=reader.rowId(i);
+    if(states.includes('missing'))exclusions.missingRowIds.push(id);
+    else if(states.includes('invalid'))exclusions.invalidRowIds.push(id);
+    else if(states.includes('blank'))exclusions.blankRowIds.push(id);
+    else{
+     for(let j=0;j<values.length;j++)buffers[j][n]=values[j];
+     sourceIndices[n]=i;rowIds.push(id);n++;
+    }
+   }
+   return {accessVersion:DATA_ACCESS_VERSION,datasetId:d.id,version:d.version,rowIds,sourceIndices:sourceIndices.slice(0,n),columns:indices.map((j,k)=>({column:d.columns[j],values:buffers[k].slice(0,n)})),counts:{original:d.rowCount,included:n,excluded:d.rowCount-n},exclusions};
   }
  });
 }

@@ -1,3 +1,2 @@
-import {createWorkerService,handleMessage} from './worker-service.mjs';
-const dispatch=createWorkerService();
-self.addEventListener('message',event=>self.postMessage(handleMessage(dispatch,event.data)));
+import {attachWorker} from './worker-entry.mjs';
+attachWorker({listen:fn=>self.addEventListener('message',event=>fn(event.data)),send:(reply,transfer)=>self.postMessage(reply,transfer)});
