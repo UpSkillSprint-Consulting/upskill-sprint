@@ -334,9 +334,9 @@ try{
    const discard=panel.getByRole('button',{name:'Discard unapplied changes',exact:true});
    const back=wiz.locator('#pp-back'),restart=wiz.locator('#pp-restart');
    const feedback=wiz.locator('#pp-feedback');
-   const col=panel.locator('details').filter({has:page.locator('summary',{hasText:'Column 2:'})}).first();
+   const col=panel.locator('details[data-column-index="1"]');
    const edit=async(label,value)=>{const input=col.getByLabel(label,{exact:true});await input.fill(value);};
-   const open=async(label)=>{const d=panel.locator('details').filter({has:page.locator('summary',{hasText:label})}).first();if(!(await d.evaluate(e=>e.open)))await d.locator(':scope > summary').click();return d;};
+   const open=async(label)=>{const d=label==='Column 2:'?col:panel.locator('details').filter({has:page.locator('summary',{hasText:label})}).first();if(!(await d.evaluate(e=>e.open)))await d.locator(':scope > summary').click();assert.equal(await d.evaluate(e=>e.open),true);return d;};
    await apply.click();assert.equal(await next.isDisabled(),true);
    await picker.selectOption('demo-sales');await apply.click();assert.equal(await next.isDisabled(),false);
    const originalName=await panel.getByLabel('Dataset name').inputValue();

@@ -13,7 +13,7 @@ export function renderConfigurationEditor({document,panel,state,el,field,select,
  panel.append(field('Dataset name',name));const h=el('label',' First row contains headers');h.prepend(header);panel.append(h);
  const columns=s.preview.headers.map((original,i)=>{
   const c=config?.columns?.[i],id=c?.id??'column-'+(i+1);
-  const section=detail('Column '+(i+1)+': '+original),display=input(c?.name??(header.checked?original:'Column '+(i+1)));
+  const section=detail('Column '+(i+1)+': '+original);section.dataset.columnIndex=String(i);const display=input(c?.name??(header.checked?original:'Column '+(i+1)));
   const type=choice(TYPES.map(t=>[t,t]),c?.type??config?.columnTypes?.[i]??['integer','number','text'][i]??'unknown');
   const unit=input(c?.unit??'',256),decimals=input(c?.decimals??'',2);
   section.append(field('Display name',display),field('Data type',type),field('Measurement unit',unit),field('Decimal places (display only)',decimals));

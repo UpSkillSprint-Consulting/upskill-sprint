@@ -29,9 +29,9 @@ export function createImportWizardView({document,root=document.getElementById('p
  const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
  const panel=root.querySelector('#pp-panel'),steps=root.querySelector('#pp-steps'),feedback=root.querySelector('#pp-feedback');
  const next=root.querySelector('#pp-next'),back=root.querySelector('#pp-back'),restart=root.querySelector('#pp-restart'),cancel=root.querySelector('#pp-cancel');
- let visible=false,lastStep=null,disposed=false;
+ let visible=false,lastStep=null,disposed=false,fieldSequence=0;
  function action(fn){try{feedback.textContent='';fn();}catch(e){feedback.textContent=e.message;}}
- function field(label,control){const node=el('label',undefined,{class:'pp-field'});node.append(document.createTextNode(label),control);return node;}
+ function field(label,control){const node=el('label',undefined,{class:'pp-field'});const caption=el('span',label);const id='pp-field-'+(++fieldSequence);caption.id=id;control.setAttribute('aria-labelledby',id);node.append(caption,control);return node;}
  function select(options,value){const n=el('select');for(const [id,label] of options){const o=el('option',label,{value:id});n.append(o);}n.value=value??options[0][0];return n;}
  function button(label,fn){const n=el('button',label,{type:'button'});n.addEventListener('click',()=>action(fn));return n;}
  function render(s){
