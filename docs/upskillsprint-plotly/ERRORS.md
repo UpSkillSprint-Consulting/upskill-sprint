@@ -52,3 +52,12 @@ Stable codes, not message strings, are the programmatic contract. Do not log imp
 | `WORKER_FAILURE` | Worker or transport error |
 
 Temporal parsing helpers throw RangeError for unsupported or invalid source tokens; adapters must translate these into explicit import validation outcomes.
+
+## Keyed registration
+
+| Code | Meaning |
+|---|---|
+| `INVALID_REGISTRATION_KEY` | Key must be 16–128 ASCII letters, digits, underscores or hyphens |
+| `REGISTRATION_CONFLICT` | Key already committed with different normalized input |
+| `REGISTRATION_DELETED` | Previously committed dataset was explicitly deleted |
+| `REGISTRATION_LIMIT` | Session ledger has reached its 1,024-key capacity |
