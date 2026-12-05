@@ -1,0 +1,60 @@
+name: PyPlot full regression comparison
+on:
+  pull_request:
+    paths:
+      - 'pyplot/**'
+      - 'tests/pyplot-*.test.js'
+      - 'scripts/pyplot-regression-compare.mjs'
+      - 'scripts/pyplot-test-event-reporter.mjs'
+      - '.github/workflows/pyplot-regression-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Run baseline and candidate on separate worktrees
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pyplot-regression"
+          out="$RUNNER_TEMP/pyplot-regression"
+          git worktree add --detach "$RUNNER_TEMP/pyplot-base" "$BASE_SHA"
+          node --check scripts/pyplot-test-event-reporter.mjs
+          cp scripts/pyplot-test-event-reporter.mjs "$out/reporter.mjs"
+          for tree in "$RUNNER_TEMP/pyplot-base" "$GITHUB_WORKSPACE"; do
+            label=candidate
+            if [[ "$tree" == "$RUNNER_TEMP/pyplot-base" ]]; then label=baseline; fi
+            (
+              cd "$tree"
+              npm ci
+              set +e
+              node --test --test-reporter="$out/reporter.mjs" tests/*.test.js > "$out/$label.ndjson" 2> "$out/$label.stderr"
+              status=$?
+              set -e
+              echo "$status" > "$out/$label.exit"
+              if [[ ! -s "$out/$label.ndjson" ]]; then cat "$out/$label.stderr"; echo "Reporter produced no events" >&2; exit 1; fi
+              # Non-test runner failures must not be treated as zero failures.
+              node --input-type=module -e 'import fs from "node:fs"; const events=fs.readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse); if(!events.some(e=>e.type==="test:summary"&&e.data.file===undefined))throw Error("Missing final summary");' "$out/$label.ndjson"
+              if [[ "$status" != 0 && "$status" != 1 ]]; then exit "$status"; fi
+              if [[ "$status" == 1 ]] && ! grep -q '"type":"test:fail"' "$out/$label.ndjson"; then exit 1; fi
+            )
+          done
+          node scripts/pyplot-regression-compare.mjs "$out/baseline.ndjson" "$out/candidate.ndjson" "$out/comparison.json"
+      - name: Preserve comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyplot-regression-comparison
+          path: ${{ runner.temp }}/pyplot-regression/

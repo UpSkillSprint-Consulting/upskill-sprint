@@ -1,0 +1,63 @@
+# PyPlot error reference
+
+Stable codes, not message strings, are the programmatic contract. Do not log imported cells or raw files. Show actionable messages; do not retry mutations automatically. Worker loss discards volatile data. The list below includes codes emitted by current core paths; messages may vary by operation.
+
+| Code | Representative meaning |
+|---|---|
+| `ABORTED` | Import cancelled |
+| `ACCESS_DENIED` | Administrator workspace is not available |
+| `BLANK_ANALYSIS_VALUE` | Selected data contains a blank value |
+| `DATASET_LIMIT` | Too many declared category levels |
+| `DEPENDENT_ANALYSES` | Remove dependent analyses before deleting |
+| `DEPENDENT_DATASETS` | Remove derived datasets before deleting their parent |
+| `DUPLICATE_ID` | Duplicate column patch |
+| `INVALID_ADAPTER` | Adapter must implement parse |
+| `INVALID_ANALYSIS_TYPE` | Numeric projection requires declared numeric columns |
+| `INVALID_ANALYSIS_VALUE` | Selected data contains a value incompatible with its declared type |
+| `INVALID_CLOCK` | Invalid timestamp |
+| `INVALID_COLUMNS` | At least one column is required |
+| `INVALID_DATASET` | Rows and columns must be arrays |
+| `INVALID_LEVELS` | Levels must be an array |
+| `INVALID_LIMIT` | Invalid dataset limit |
+| `INVALID_LINEAGE` | Parent dataset and version must be supplied together |
+| `INVALID_OPERATION` | Unsupported dataset operation |
+| `INVALID_PAGE` | Invalid provenance page |
+| `INVALID_PATCH` | Only name and column metadata can be revised |
+| `INVALID_POLICY` | Unsupported missing-value policy |
+| `INVALID_RECORD` | Expected a data access request |
+| `INVALID_ROWS` | Rows must be an array |
+| `INVALID_SELECTION` | Select at least one column |
+| `INVALID_SESSION` | Invalid session configuration |
+| `INVALID_SNAPSHOT` | Expected a validated dataset snapshot |
+| `INVALID_TEMPORAL_METADATA` | Temporal metadata requires a temporal column |
+| `INVALID_TIMEOUT` | Invalid worker timeout |
+| `INVALID_TYPE` | Unsupported column type |
+| `INVALID_VERSION` | Invalid source version |
+| `MESSAGE_FAILED` | Unable to send worker request |
+| `OUTPUT_LIMIT` | Numeric projection exceeds current response budget |
+| `REVALIDATING` | Administrator authorization is being checked |
+| `ROW_WIDTH` | Row  |
+| `STALE_SESSION` | Workspace was cleared during import |
+| `UNKNOWN_COLUMN` | Column ID not found |
+| `UNKNOWN_DATASET` | Dataset not found |
+| `UNKNOWN_OPERATION` | Unsupported worker operation |
+| `UNKNOWN_VERSION` | Dataset version not found |
+| `VERSION_CONFLICT` | Dataset changed; reload before editing |
+| `WORKER_BUSY` | Wait for the current operation |
+| `WORKER_CLOSED` | Workspace worker is closed |
+| `WORKER_LOST` | Workspace worker failed. Unsaved data was discarded; reload to start again. |
+| `WORKSPACE_LIMIT` | Workspace dataset limit reached |
+| `WORKER_TIMEOUT` | Worker deadline exceeded; workspace terminated |
+| `WORKER_CLOSED` | Worker explicitly closed |
+| `WORKER_FAILURE` | Worker or transport error |
+
+Temporal parsing helpers throw RangeError for unsupported or invalid source tokens; adapters must translate these into explicit import validation outcomes.
+
+## Keyed registration
+
+| Code | Meaning |
+|---|---|
+| `INVALID_REGISTRATION_KEY` | Key must be 16–128 ASCII letters, digits, underscores or hyphens |
+| `REGISTRATION_CONFLICT` | Key already committed with different normalized input |
+| `REGISTRATION_DELETED` | Previously committed dataset was explicitly deleted |
+| `REGISTRATION_LIMIT` | Session ledger has reached its 1,024-key capacity |

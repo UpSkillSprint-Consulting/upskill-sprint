@@ -195,3 +195,14 @@
   to = "/faq"
   status = 301
   force = true
+
+# Administrator-only PyPlot preview; indexing directives are not authorization.
+[[headers]]
+  for = "/pyplot"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/pyplot/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

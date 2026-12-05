@@ -24,6 +24,7 @@ async function loadPage(t, file = 'lessons.html', url = 'https://upskillsprint.c
   t.after(() => dom.window.close());
   await new Promise(resolve => dom.window.addEventListener('load', resolve, { once: true }));
   dom.window.eval(SITE_JS);
+  dom.window.eval(read('site-nav.js'));
   if (file === 'lessons.html') {
     dom.window.eval(SEARCH_CORE_JS);
     dom.window.eval(SEARCH_UI_JS);
@@ -118,7 +119,9 @@ test('desktop and mobile navigation place the exam tab immediately after Lessons
     const { window } = await loadPage(t, file, 'https://upskillsprint.com' + route);
     for (const nav of window.document.querySelectorAll('nav.desktop-nav, nav.mobile-nav')) {
       const tabs = Array.from(nav.querySelectorAll('.nav-tab-link, .nav-acc-btn'));
-      assert.deepEqual(tabs.map((tab) => tab.textContent.trim()), ['Start Here', 'Lessons', 'Certification Exam Practice', 'Engineering Tools', 'Services', 'About'], `${file}: six primary tabs`);
+      assert.deepEqual(tabs.map((tab) => tab.textContent.trim()), ['Start Here', 'Lessons', 'Certification Exam Practice', 'Engineering Tools', 'PyPlot', 'Services', 'About'], `${file}: seven primary tabs`);
+      assert.equal(tabs[4].getAttribute('data-nav-tab'), 'pyplot');
+      assert.equal(nav.querySelectorAll('[data-nav-tab="pyplot"]').length, 1);
       const exam = tabs[2];
       assert.equal(exam.getAttribute('data-nav-tab'), 'exam', `${file}: exam tab follows Lessons`);
       if (exam.matches('a')) assert.equal(exam.getAttribute('href'), '/exam-practice');
