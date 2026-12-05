@@ -15,7 +15,7 @@ function transientException(error){
   (error instanceof Error&&/^(network(?: error)?|failed to fetch|load failed)$/i.test(error.message));
 }
 export class WorkspaceSession {
- #worker=null; #identity=null; #verification=0; #epoch=0; #closed=false;
+ #worker=null; #identity=null; #observedIdentity=null; #verification=0; #epoch=0; #closed=false;
  #cancelCheck=null; #checking=null; #verify; #factory; #notify; #timeout; #state='idle'; #grace; #deadline=null; #expiryTimer=null;
  constructor({verify,workerFactory=options=>new DatasetWorkerClient(options),onState=()=>{},timeoutMs=8000,suspensionMs=120000}={}) {
   if(typeof verify!=='function'||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||!Number.isSafeInteger(suspensionMs)||suspensionMs<1||suspensionMs>120000)throw new DataError('INVALID_SESSION','Invalid session configuration');
@@ -73,13 +73,17 @@ export class WorkspaceSession {
   const revision=++this.#verification;
   this.#cancelVerification();
   if(!user||typeof user.id!=='string'||!user.id){
-   this.#checking=null;this.#revoke();this.#publish('signed-out');return Promise.resolve();
+   this.#observedIdentity=null;this.#checking=null;this.#revoke();this.#publish('signed-out');return Promise.resolve();
   }
+  const sameObserved=this.#observedIdentity===user.id;
+  this.#observedIdentity=user.id;
   if(this.#identity!==user.id){
-   this.#revoke();this.#publish('checking');
+   if(!sameObserved||this.#state!=='denied'){
+    this.#revoke();this.#publish('checking');
+   }
   }else if(this.#worker?.closed){
    this.#lost(this.#worker);
-  }else if(!this.#worker&&this.#state!=='worker-lost'){
+  }else if(!this.#worker&&this.#state!=='worker-lost'&&this.#state!=='denied'){
    this.#publish('checking');
   }
   // Same-user checks keep the existing UI and worker intact. New work is

@@ -28,3 +28,7 @@ Default grace: 120 seconds from first recognized transport failure, not renewed 
 ## 1.2.0c — Cooperative registration transport
 
 N-04 native CI passed (72/72, run 47480853087). Added correlated cancel control messages, AbortSignal forwarding through binding/session/client, chunked row normalization and atomic commit, tests for pre-dispatch abort, mid-preparation abort, key reuse, validation, and late cancellation. Cancellation is not hard worker termination. Actual parser cancellation and browser integration still require validation. See API.md.
+
+## 1.2.0d — Real binding browser coverage
+
+Cooperative registration native CI passed on a3e70d8 (76/76; run 47481040347). Existing browser smoke passed. Expanded browser suite now drives actual window focus/online/pagehide events through bindWorkspace, actual landing view and real module worker, with controllable simulated authorization. Covers immediate Enter while check pending, focus retention, suspended UI, same dataset recovery, correlated cancellation after dispatch, key reuse, quiet denied refresh, account isolation and disposal. Same denied identity no longer emits checking on routine refresh; still re-verifies and can regain access. New native test added. Expanded browser CI pending. This is not a live Supabase role matrix or assistive-technology test.

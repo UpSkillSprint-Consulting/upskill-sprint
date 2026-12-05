@@ -139,3 +139,10 @@ test('initial outage never creates or suspends a workspace; routine timeout susp
   verify=async()=>admin;await session.update(user('a'));assert.equal(workers.length,1);assert.equal(session.state,'ready');
  }finally{session.dispose();}
 });
+
+test('same denied identity refresh does not announce checking again, but can regain administrator access',async()=>{
+ const {WorkspaceSession}=await modulePromise;let result={data:'registered'};const {session,workers,states}=fixture(WorkspaceSession,async()=>result);
+ try{await session.update(user('a'));await session.update(user('a'));assert.deepEqual(states,['checking','denied']);assert.equal(workers.length,0);
+ result=admin;await session.update(user('a'));assert.equal(session.state,'ready');assert.equal(workers.length,1);
+ }finally{session.dispose();}
+});
