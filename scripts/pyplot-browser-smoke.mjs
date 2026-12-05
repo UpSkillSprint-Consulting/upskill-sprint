@@ -372,8 +372,10 @@ try{
    assert.equal((await page.evaluate(()=>window.wizardTest.binding.request('list'))).datasets.length,0);
    // Return to Configure, edit, then revoke: the old draft must never reappear.
    await back.click();await back.click();await panel.getByLabel('Dataset name').fill('Discard on revoke');assert.equal(await next.isDisabled(),true);
+   await page.evaluate(()=>{window.staleWizardInput=document.querySelector('#pp-panel input[type=text]');});
    console.log(engine.name()+': B9.5 dirty navigation, restart, dataset switching, advanced settings, invalid apply, discard and retained configurations passed');
    await page.evaluate(()=>window.wizardTest.setRole('premium'));await page.waitForFunction(()=>window.wizardTest.session.state==='denied');assert.equal(await wiz.isVisible(),false);assert.equal(await panel.locator('*').count(),0);
+   await page.evaluate(()=>{window.staleWizardInput.dispatchEvent(new Event('change',{bubbles:true}));window.staleWizardInput.dispatchEvent(new Event('input',{bubbles:true}));});
    await page.evaluate(()=>window.wizardTest.setRole('administrator'));await page.waitForFunction(()=>window.wizardTest.session.state==='ready');assert.equal(await panel.locator('h3').textContent(),'Source');assert.equal(await wiz.locator('input:checked').count(),0);
    await page.evaluate(()=>window.wizardTest.binding.dispose());
    console.log(engine.name()+': wizard responsive layout, contrast, keyboard, demo flow, disabled registration and role reset passed (simulated role provider)');

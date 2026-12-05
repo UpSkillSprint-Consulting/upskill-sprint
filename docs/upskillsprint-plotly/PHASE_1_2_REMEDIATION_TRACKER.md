@@ -99,3 +99,7 @@ Prior head a8ba8ff core CI passed; browser run 47493785273 passed Chromium B9.6,
 ## B9.8 browser accessibility correction and benchmark evidence
 
 At fd08787, core CI 47494084943 passed 142 native and 11 navigation tests; all six core and twelve browser benchmark cases passed (browser job 145593131247). Chromium registration 31.9–4130.6 ms; WebKit 22–4832 ms; cancellation 2–3 ms, registry preservation all cases. Largest timer gaps 141.6/271 ms respectively; browser memory unsupported in WebKit and constant coarse values in Chromium, not usable as peak memory. Browser smoke failed locating exact Data type label because wrapping label includes select options; explicit aria-labelledby points at standalone caption, and stable column index identifies panel. Added DOM regression, preserved all smoke assertions. Full comparison 47494085028 still running at inspection. New candidate requires CI verification; no imports enabled.
+
+## B9.8 authorization teardown event race
+
+Browser run 47494565554 advanced beyond prior field locator failure but failed final pageerror assertion with Wizard is closed or locked. Focused dirty input can emit change while authorization removes its panel. Guard editor/location dirty callbacks against hidden, disposed, detached, locked, closed and pending state; hidden actions fail closed. Add DOM and browser tests for late events from revoked/obsolete controls. No pageerror filtering or acceptance assertion removal. Latest CI pending.

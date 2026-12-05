@@ -30,7 +30,10 @@ export function createImportWizardView({document,root=document.getElementById('p
  const panel=root.querySelector('#pp-panel'),steps=root.querySelector('#pp-steps'),feedback=root.querySelector('#pp-feedback');
  const next=root.querySelector('#pp-next'),back=root.querySelector('#pp-back'),restart=root.querySelector('#pp-restart'),cancel=root.querySelector('#pp-cancel');
  let visible=false,lastStep=null,disposed=false,fieldSequence=0;
- function action(fn){try{feedback.textContent='';fn();}catch(e){feedback.textContent=e.message;}}
+ function action(fn){if(disposed||!visible)return;try{feedback.textContent='';fn();}catch(e){feedback.textContent=e.message;}}
+ // Focus loss during authorization teardown can emit a final change event.
+ // Detached controls must never modify a replacement or revoked draft.
+ function markEdited(control){if(disposed||!visible||!panel.contains(control))return false;const state=wizard.getState();if(state.locked||state.closed||state.pending)return false;wizard.markDirty();next.disabled=true;return true;}
  function field(label,control){const node=el('label',undefined,{class:'pp-field'});const caption=el('span',label);const id='pp-field-'+(++fieldSequence);caption.id=id;control.setAttribute('aria-labelledby',id);node.append(caption,control);return node;}
  function select(options,value){const n=el('select');for(const [id,label] of options){const o=el('option',label,{value:id});n.append(o);}n.value=value??options[0][0];return n;}
  function button(label,fn){const n=el('button',label,{type:'button'});n.addEventListener('click',()=>action(fn));return n;}
@@ -78,12 +81,12 @@ export function createImportWizardView({document,root=document.getElementById('p
     const apply=button('Apply selected locations',()=>wizard.selectLocations(demoWorkbook,demoLocations.filter(l=>checks.some(c=>c.value===l.id&&c.checked))));
     const count=el('p',undefined,{class:'pp-note',role:'status'});
     const update=()=>{const n=checks.filter(c=>c.checked).length;count.textContent=n+' locations selected';apply.disabled=n===0;};
-    for(const check of checks)check.addEventListener('change',()=>{wizard.markDirty();next.disabled=true;update();});
+    for(const check of checks)check.addEventListener('change',()=>{if(markEdited(check))update();});
     update();panel.append(fs,count,apply,button('Discard unapplied changes',()=>wizard.discardChanges()));
    }else{
     panel.append(el('p','Choose a demonstration location. No file will be opened.',{class:'pp-note'}));
     const choice=select(locations[s.source],s.location?.kind);
-    choice.addEventListener('change',()=>{wizard.markDirty();next.disabled=true;});
+    choice.addEventListener('change',()=>{markEdited(choice);});
     panel.append(field('Location type',choice),button('Use demonstration location',()=>wizard.location({kind:choice.value,label:choice.options[choice.selectedIndex].textContent+' (demo)',sourceId:'demo-'+s.source+'-'+choice.value})));
     panel.append(button('Discard unapplied changes',()=>wizard.discardChanges()));
     if(s.location)panel.append(el('p','Selected: '+s.location.label,{class:'pp-note'}));
@@ -92,7 +95,7 @@ export function createImportWizardView({document,root=document.getElementById('p
    if(s.preview){panel.append(el('p','Synthetic preview · '+s.preview.rowCount+' rows × '+s.preview.columnCount+' columns',{class:'pp-note'}));const wrap=el('div',undefined,{class:'pp-table-scroll',tabindex:'0',role:'region','aria-label':'Demonstration dataset'}),table=el('table'),thead=el('thead'),tr=el('tr');for(const col of s.preview.headers)tr.append(el('th',col,{scope:'col'}));thead.append(tr);table.append(thead);const tbody=el('tbody');for(const row of s.preview.rows){const r=el('tr');for(const v of row)r.append(el('td',v===null?'Missing':String(v)));tbody.append(r);}table.append(tbody);wrap.append(table);panel.append(wrap);}
    else panel.append(button('Generate synthetic preview',()=>{const token=wizard.beginPreview();wizard.completePreview(token,previewFor(s.activeLocationId));}));
   }else if(s.step==='configure'){
-   const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:()=>{wizard.markDirty();next.disabled=true;}});
+   const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:event=>markEdited(event.currentTarget)});
    panel.append(button('Apply configuration',()=>wizard.configure(collect())),button('Discard unapplied changes',()=>wizard.discardChanges()));
    if(s.config)panel.append(el('p','Configuration applied. Change and apply again before proceeding.',{class:'pp-note'}));
   }else if(s.step==='validate'){
