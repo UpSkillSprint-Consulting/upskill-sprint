@@ -75,6 +75,12 @@
       foot: [['All tools →', '/engineering-tools', 'primary'], ['Suggest a tool', '/engineering-tools#suggest-a-tool', 'secondary']]
     },
     {
+      id: 'pyplot', label: 'PyPlot', href: '/pyplot/', head: 'UpSkillSprint PyPlot',
+      sub: 'Interactive statistical visualization · Registered users',
+      items: [['Explore PyPlot', '/pyplot/']],
+      foot: [['Discover PyPlot →', '/pyplot/', 'primary']]
+    },
+    {
       id: 'services', label: 'Services', href: '/services', head: 'Services', wide: true,
       sub: 'Training, coaching, consulting',
       items: [
@@ -360,6 +366,18 @@
       return;
     }
     doc.documentElement.setAttribute('data-nav-ready', 'true');
+    ['desktop', 'mobile'].forEach(function (kind) {
+      var selector = kind === 'mobile' ? 'data-nav-acc' : 'data-nav-item';
+      doc.querySelectorAll('nav.' + kind + '-nav').forEach(function (nav) {
+        var tools = nav.querySelector('[' + selector + '="tools"]');
+        if (!tools || nav.querySelector('[' + selector + '="pyplot"]')) return;
+        var template = doc.createElement('template');
+        var current = /^\/pyplot(?:\/|$)/.test(doc.location.pathname) ? 'pyplot' : '';
+        template.innerHTML = markup(kind, current);
+        var item = template.content.querySelector('[' + selector + '="pyplot"]');
+        if (item) tools.after(item);
+      });
+    });
     var header = doc.querySelector('header.site');
     if (header && header.getBoundingClientRect) {
       var height = header.getBoundingClientRect().height;
