@@ -29,8 +29,12 @@ function sourceRecord(source) {
   record(source, 'source');
   if (!SOURCES.includes(source.kind)) fail('INVALID_SOURCE', 'Unsupported source kind');
   const out = {kind: source.kind};
-  for (const key of ['filename','sheet','table','range','encoding','delimiter']) {
+  for (const key of ['filename','sheet','table','range','encoding','delimiter','parentDatasetId']) {
     if (source[key] !== undefined) out[key] = requireText(source[key], key);
+  }
+  if (source.parentVersion !== undefined) {
+    if (!Number.isSafeInteger(source.parentVersion) || source.parentVersion < 1) fail('INVALID_VERSION','Invalid source version');
+    out.parentVersion = source.parentVersion;
   }
   return Object.freeze(out);
 }
@@ -53,14 +57,13 @@ function columnRecord(c, factory, assigned = false) {
 }
 function rowsRecord(rows, width, factory, assigned = false) {
   if (!Array.isArray(rows)) fail('INVALID_ROWS','Rows must be an array');
-  const result = rows.map((row, i) => {
+  const result = Array.from(rows, (row, i) => {
     const values = assigned ? record(row,'Row').values : row;
     if (!Array.isArray(values) || values.length !== width) fail('ROW_WIDTH','Row '+(i+1)+' does not match column count');
     // Array.from rejects sparse cells rather than silently creating holes.
     return Object.freeze({id: assigned ? requireText(row.id,'Row ID') : newId(factory), values:Object.freeze(Array.from(values,cell))});
   });
-  if (result.some(r => !r)) fail('INVALID_ROWS','Sparse rows are not supported');
-  unique(Array.from(result,r=>r?.id),'Row IDs');
+  unique(result.map(r=>r.id),'Row IDs');
   return Object.freeze(result);
 }
 function columnsRecord(columns, factory, assigned = false) {
@@ -128,7 +131,7 @@ export class DatasetRegistry {
   }
   duplicate(id,name) {
     const d=this.get(id);
-    return this.register({name,source:{kind:'derived'},columns:d.columns,rows:d.rows.map(r=>r.values)});
+    return this.register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,rows:d.rows.map(r=>r.values)});
   }
   addDependency(id,analysisId) {
     this.get(id); requireText(analysisId,'Analysis ID');
