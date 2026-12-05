@@ -1,0 +1,80 @@
+{
+ "audit": "Phase 1.2 close-out independent re-audit",
+ "pr": 439,
+ "headSha": "090631dfb0188d0052efd81277b83dec3bfd62ee",
+ "baseMainSha": "2f27b1ba5189473f1b07628f53dce32cff84ee7c",
+ "previousAuditSha": "4788d94",
+ "previousScore": {
+  "value": 70.1,
+  "status": "historical; not inherited"
+ },
+ "method": "weighted mean of dimension scores (0-10) x 10; weights sum to 100",
+ "dimensions": [
+  {
+   "name": "Architecture and boundaries",
+   "weight": 10,
+   "score": 8.0,
+   "basis": "Worker-owned registry, operation allowlist in binding and worker entry, versioned contracts; isolated preparation primitive exists but is not yet the transport"
+  },
+  {
+   "name": "Contracts (source, configuration, diagnostics)",
+   "weight": 12,
+   "score": 7.5,
+   "basis": "Contracts bounded and probe-verified; demo scope accepted by validationReady; sheet-name and subgroup-role gaps"
+  },
+  {
+   "name": "Lifecycle, cancellation, teardown",
+   "weight": 12,
+   "score": 8.0,
+   "basis": "Progress-aware watchdog, cancel-before-terminate, dirty gate, stale-token rejection, lock/dispose verified; watchdog cancel reported as ABORTED; wall-clock grace open"
+  },
+  {
+   "name": "Security and authorization",
+   "weight": 12,
+   "score": 7.0,
+   "basis": "Imports disabled, no policy/upload/parser change, legacy ops rejected; live non-admin role matrix deferred (Option B), simulated roles only"
+  },
+  {
+   "name": "Performance and capacity",
+   "weight": 10,
+   "score": 6.5,
+   "basis": "5M-cell cap and OUTPUT_LIMIT verified; Chromium registration 3.9-4.4 s at 5M with 134-203 ms main-thread clone/timer gaps; worker peak memory unmeasured"
+  },
+  {
+   "name": "Accessibility",
+   "weight": 10,
+   "score": 7.0,
+   "basis": "48 axe scans 0 violations, keyboard reach, focus fix; forced-colors selection not distinct, 17 px checkbox height; no manual assistive-technology test"
+  },
+  {
+   "name": "User experience",
+   "weight": 8,
+   "score": 6.5,
+   "basis": "Responsive at 320-1280, light/dark; configure step long (2,610 px at 320 px wide); demo-only flow"
+  },
+  {
+   "name": "Verification evidence and CI",
+   "weight": 14,
+   "score": 5.0,
+   "basis": "Native/browser/benchmarks green; required full regression comparison FAILS at head (path-normalization defect); locally no PR-attributable regression"
+  },
+  {
+   "name": "Documentation",
+   "weight": 6,
+   "score": 6.0,
+   "basis": "Contracts documented; tracker and DATASET_CORE status stale relative to 090631d"
+  },
+  {
+   "name": "Operability",
+   "weight": 6,
+   "score": 7.0,
+   "basis": "Benchmark JSON structured; commit null outside CI; OOM-sensitive full suite at concurrency 2"
+  }
+ ],
+ "score": 68.5,
+ "verdicts": {
+  "phase1_2ShellMerge": "NO-GO at 090631d (required check G-02 failing). Becomes CONDITIONAL GO once the comparator fix lands and the full comparison passes on the exact merge head.",
+  "phase1_3ParserDevelopment": "CONDITIONAL GO (after merge), with C13-01 fixed first and C13-05/06/07 and P12-02 transport design addressed inside Phase 1.3",
+  "realImportsActivation": "NO-GO"
+ }
+}
