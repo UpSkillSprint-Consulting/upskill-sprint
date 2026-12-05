@@ -42,6 +42,69 @@ try{
     }finally{session.dispose();}
    });
    assert.deepEqual(result,{retry:true,typed:true,values:[1,0],indices:[0,2],count:1,denied:true,isolated:true,signedOut:true});
+   // B9.6: actual production worker and authorized binding; no synthetic dispatcher.
+   const isolation=await page.evaluate(async()=>{
+    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
+    const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+    const {bindWorkspace}=await import('/pyplot/core/workspace-binding.mjs');
+    const {createWorkspaceApi}=await import('/pyplot/core/workspace-api.mjs');
+    let rpc=0,dispatches=0,role='administrator';
+    const user={id:'isolation-admin'};
+    const session=new WorkspaceSession({verify:async()=>{rpc++;return {data:role};},workerFactory:opts=>new DatasetWorkerClient({...opts,workerFactory:()=>{
+     const w=new Worker('/pyplot/core/dataset.worker.mjs',{type:'module'});
+     const post=w.postMessage.bind(w);w.postMessage=(...args)=>{dispatches++;return post(...args);};return w;
+    }})});
+    const binding=bindWorkspace({auth:{getUser:()=>user,onChange:f=>f(user)},session,document,window,intervalMs:600000});
+    const api=createWorkspaceApi(binding);
+    const blocked=['preview','analysis','constructor','__proto__','toString','hasOwnProperty','LIST','list ','',null,42,{},['list']];
+    const code=p=>p.then(()=> 'SUCCESS',e=>e.code);
+    const input={name:'Isolation',source:{kind:'manual'},columns:[{name:'X',type:'number'}],rows:[[1],[2]]};
+    const key='isolation_fixture_001';
+    let raw;
+    try{
+     for(let i=0;i<500&&session.state!=='ready';i++)await new Promise(r=>setTimeout(r,10));
+     if(session.state!=='ready')throw Error('Isolation session not ready');
+     const saved=await api.register(input,{registrationKey:key});
+     const baseline=await api.list(),ledger=await api.registrationStatus(key);
+     const priorRpc=rpc,priorDispatch=dispatches;
+     const rejected=[];
+     for(const op of blocked)rejected.push(await code(binding.request(op,{id:saved.id,datasetId:saved.id,version:1,columnIds:[saved.columns[0].id]})));
+     const noRpc=rpc===priorRpc,noDispatch=dispatches===priorDispatch;
+     const same=JSON.stringify(await api.list())===JSON.stringify(baseline)&&JSON.stringify(await api.registrationStatus(key))===JSON.stringify(ledger);
+     const facadeHidden=['request','preview','analysis','registry'].every(k=>api[k]===undefined)&&Object.isFrozen(api);
+     const projection=await api.projectNumeric({datasetId:saved.id,version:1,columnIds:[saved.columns[0].id]});
+     const modernWorks=JSON.stringify([...projection.columns[0].values])==='[1,2]';
+     // Test the actual worker entry independently of the binding. A raw worker
+     // owns a separate empty registry; static modules are not auth credentials.
+     raw=new Worker('/pyplot/core/dataset.worker.mjs',{type:'module'});
+     let id=0;
+     const request=(operation,args={},extra={})=>new Promise((resolve,reject)=>{
+      const n=++id,t=setTimeout(()=>{raw.removeEventListener('message',receive);reject(Error('Raw worker request timed out'));},10000);
+      function receive({data:m}){if(m.id!==n||m.kind==='progress')return;clearTimeout(t);raw.removeEventListener('message',receive);resolve(m);}
+      raw.addEventListener('message',receive);raw.postMessage({protocol:1,id:n,operation,args,...extra});
+     });
+     const registered=await request('register',{input,registrationKey:key});
+     if(!registered.ok)throw Error('Raw fixture registration failed');
+     const d=registered.value,rawBefore=await request('list'),rawLedger=await request('registrationStatus',{registrationKey:key});
+     const rawRejected=[];
+     for(const op of blocked)rawRejected.push((await request(op,{id:d.id,datasetId:d.id,version:1,columnIds:[d.columns[0].id]})).error?.code);
+     const invalidProtocol=(await request('preview',{}, {protocol:2})).error?.code;
+     const rawAfter=await request('list'),rawAfterLedger=await request('registrationStatus',{registrationKey:key});
+     const rawSame=JSON.stringify(rawBefore.value)===JSON.stringify(rawAfter.value)&&JSON.stringify(rawLedger.value)===JSON.stringify(rawAfterLedger.value);
+     const rawProjection=await request('projectNumeric',{datasetId:d.id,version:1,columnIds:[d.columns[0].id]});
+     const rawModern=rawProjection.ok&&JSON.stringify([...rawProjection.value.columns[0].values])==='[1,2]';
+     role='registered';await session.update(user);
+     const denied=await code(binding.request('list'));
+     return {count:blocked.length,rejected,rawRejected,noRpc,noDispatch,same,facadeHidden,modernWorks,invalidProtocol,rawSame,rawModern,denied};
+    }finally{raw?.terminate();binding.dispose();}
+   });
+   assert.equal(isolation.count,13);
+   assert.deepEqual(isolation.rejected,Array(13).fill('UNKNOWN_OPERATION'));
+   assert.deepEqual(isolation.rawRejected,Array(13).fill('UNKNOWN_OPERATION'));
+   for(const k of ['noRpc','noDispatch','same','facadeHidden','modernWorks','rawSame','rawModern'])assert.equal(isolation[k],true,k);
+   assert.equal(isolation.invalidProtocol,'INVALID_MESSAGE');
+   assert.equal(isolation.denied,'ACCESS_DENIED');
+   console.log(engine.name()+': B9.6 legacy/arbitrary operation isolation at binding and production worker, registry/ledger integrity, modern projection and role denial passed');
    // B9.1: real nested workers, real supervisor and registry, synthetic data only.
    const nested=await page.evaluate(async()=>{
     const worker=new Worker('/test-fixtures/preparation-parent.mjs',{type:'module'});
