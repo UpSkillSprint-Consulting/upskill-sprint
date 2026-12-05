@@ -24,6 +24,7 @@ const cell = (v) => {
   fail('INVALID_CELL', 'Cells must be null, finite numbers, strings or booleans');
 };
 const idDefault = () => globalThis.crypto.randomUUID();
+const snapshots = new WeakSet();
 function newId(factory) { return requireText(factory(), 'Generated ID'); }
 function sourceRecord(source) {
   record(source, 'source');
@@ -43,13 +44,13 @@ function columnRecord(c, factory, assigned = false) {
   const type = c.type ?? 'unknown';
   if (!TYPES.includes(type)) fail('INVALID_TYPE', 'Unsupported column type');
   const roles = c.roles ?? [];
-  if (!Array.isArray(roles) || roles.some(r => !ROLES.includes(r))) fail('INVALID_ROLE', 'Unsupported analytical role');
+  if (!Array.isArray(roles) || Array.from(roles).some(r => !ROLES.includes(r))) fail('INVALID_ROLE', 'Unsupported analytical role');
   unique(roles, 'Roles');
   const result = {id: assigned ? requireText(c.id,'Column ID') : newId(factory), name: requireText(c.name,'Column name'), type, roles:Object.freeze([...roles])};
   if (c.unit !== undefined) result.unit = requireText(c.unit,'Unit');
   if (c.levels !== undefined) {
     if (!Array.isArray(c.levels)) fail('INVALID_LEVELS','Levels must be an array');
-    const levels = c.levels.map(cell);
+    const levels = Array.from(c.levels,cell);
     if (levels.includes(null)) fail('INVALID_LEVELS','Null is not a category level');
     unique(levels,'Levels'); result.levels = Object.freeze(levels);
   }
@@ -78,17 +79,21 @@ function timestamp(clock) {
   return d.toISOString();
 }
 function snapshot({id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation}) {
-  return Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation,rowCount:rows.length,columnCount:columns.length});
+  const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation,rowCount:rows.length,columnCount:columns.length});
+  snapshots.add(result); return result;
 }
 export function createDataset(input, {idFactory=idDefault,clock=()=>new Date()}={}) {
   record(input,'Dataset');
+  const name=requireText(input.name,'Dataset name');
+  const source=sourceRecord(input.source);
   const columns = columnsRecord(input.columns,idFactory);
   const rows = rowsRecord(input.rows,columns.length,idFactory);
   const now=timestamp(clock);
-  return snapshot({id:newId(idFactory),name:requireText(input.name,'Dataset name'),source:sourceRecord(input.source),columns,rows,version:1,createdAt:now,updatedAt:now,parentVersion:null,operation:'import'});
+  return snapshot({id:newId(idFactory),name,source,columns,rows,version:1,createdAt:now,updatedAt:now,parentVersion:null,operation:'import'});
 }
 /* Only metadata edits in milestone 1.1. No implicit casts, row deletion or overwrite. */
 export function reviseMetadata(previous, patch, {clock=()=>new Date()}={}) {
+  if (!snapshots.has(previous)) fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
   record(patch,'Patch');
   if (Object.keys(patch).some(k=>!['name','columns'].includes(k))) fail('INVALID_PATCH','Only name and column metadata can be revised');
   const changes=patch.columns ?? [];
@@ -105,7 +110,8 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date()}={}) {
   return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'});
 }
 export class DatasetRegistry {
-  #datasets=new Map(); #dependencies=new Map(); #options; #active=null;
+  #datasets=new Map(); #dependencies=new Map(); #options; #active=null; #epoch=0;
+  get epoch() { return this.#epoch; }
   constructor(options={}) { this.#options={...options}; }
   register(input) {
     const d=createDataset(input,this.#options);
@@ -147,7 +153,7 @@ export class DatasetRegistry {
     this.#datasets.delete(id); this.#dependencies.delete(id);
     if(this.#active===id) this.#active=this.list()[0]?.id??null;
   }
-  clear() { this.#datasets.clear(); this.#dependencies.clear(); this.#active=null; }
+  clear() { this.#epoch++; this.#datasets.clear(); this.#dependencies.clear(); this.#active=null; }
 }
 /* Narrow analysis contract: ordered column projection with explicit complete-case policy.
  * No inference, aggregation, imputation or coercion. */
@@ -158,9 +164,10 @@ export function selectAnalysisData(registry, request) {
   const ids=request.columnIds;
   if (!Array.isArray(ids)||!ids.length) fail('INVALID_SELECTION','Select at least one column');
   unique(ids,'Selected columns');
+  const columnIndex=new Map(d.columns.map((c,i)=>[c.id,i]));
   const indices=Array.from(ids,id=>{
-    const i=d.columns.findIndex(c=>c.id===id);
-    if(i<0) fail('UNKNOWN_COLUMN','Selected column not found');
+    const i=columnIndex.get(id);
+    if(i===undefined) fail('UNKNOWN_COLUMN','Selected column not found');
     return i;
   });
   const policy=request.missingPolicy??'preserve';
@@ -177,7 +184,9 @@ export function selectAnalysisData(registry, request) {
 export async function importFromAdapter(registry,adapter,input,{signal}={}) {
   if(!adapter||typeof adapter.parse!=='function') fail('INVALID_ADAPTER','Adapter must implement parse');
   if(signal?.aborted) fail('ABORTED','Import cancelled');
+  const epoch=registry.epoch;
   const normalized=await adapter.parse(input,{signal});
+  if(registry.epoch!==epoch) fail('STALE_SESSION','Workspace was cleared during import');
   if(signal?.aborted) fail('ABORTED','Import cancelled');
   return registry.register(normalized);
 }
