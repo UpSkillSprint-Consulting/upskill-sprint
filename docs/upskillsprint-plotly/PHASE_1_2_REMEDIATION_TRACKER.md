@@ -1,32 +1,32 @@
 # Phase 1.2 independent audit remediation tracker
 
-Source: [independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.md), audited 4788d94. Score 70.1/100. Merge CONDITIONAL GO; parser development CONDITIONAL GO; actual import activation NO-GO. No P0, 1 P1, 6 P2, 13 P3, 1 P4, 2 gates. The main integration commit 237b1b6 includes main 2f27b1b, PR #438, with no overlapping file changes. Current status below distinguishes implementation, retest and release acceptance.
+Sources: [earlier independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.md) at 4788d94 (70.1/100, historical) and independent close-out re-audit at 090631dfb0188d0052efd81277b83dec3bfd62ee (68.5/100). See [close-out findings and evidence index](audits/phase-1.2-closeout/README.md). Merge NO-GO at the audited head due to C13-01/G-02; correction committed at 59a9c4f, exact-current-head verification required. Parser development conditional after approved merge. Real imports NO-GO. Main 2f27b1b integrated at 237b1b6; recheck current main ancestry before merge. Table reflects the independent re-audit plus the comparator correction; chronological notes below are historical.
 
 | ID | Severity | Finding | Deadline / package | Status |
 |---|---|---|---|---|
-| P12-01 | P1 | Total-duration watchdog destroys workspace | B design; C implementation before activation | First cooperative progress watchdog implemented; CI, parser fault isolation and benchmarks pending |
-| P12-02 | P2 | Main-thread normalized input/clone | B before parser code | Design and isolated preparation primitive implemented; direct transport and authorized orchestration open |
-| P12-03 | P3 | Wall-clock grace deadline | C before activation | Open |
+| P12-01 | P1 | Total-duration watchdog destroys workspace | B design; C implementation before activation | Fixed for demonstration scope; progress-aware watchdog independently verified at 090631d; real parser isolation and timeout distinction C13-04 remain |
+| P12-02 | P2 | Main-thread normalized input/clone | B before parser code | Open; 134–203 ms main-thread clone/timer gap at 5M cells locally; direct ingestion and authorized orchestration before activation |
+| P12-03 | P3 | Wall-clock grace deadline | C before activation | Open; independent probe reproduced wall-clock deadline |
 | P12-04 | P3 | Transient status/exception classification | C before activation | Open; policy decision |
-| P12-05 | P2 | Thin single-location contract | B before parser code | Versioned contract core CI passed; per-location controller implemented; CI and UI migration pending |
-| P12-06 | P2 | Counts-only validation; warnings not acknowledged | B contract; C enforcement | Structured report and controller warning gates implemented; CI and full parser validation pending |
+| P12-05 | P2 | Thin single-location contract | B before parser code | Versioned source/location and per-location drafts independently verified; real adapter discovery and C13-05 before parsing |
+| P12-06 | P2 | Counts-only validation; warnings not acknowledged | B contract; C enforcement | Structured diagnostics and warning gates independently verified; C13-03 full-scope enforcement before activation |
 | P12-07 | P2 | Registration orchestration and reconciliation | C before activation | Open |
-| P12-08 | P3 | Dirty draft gate only in DOM | B before parser code | Controller gate and demo view wiring implemented; CI pending |
-| P12-09 | P3 | Cooperative yield overhead | E / 1.12 or watchdog implementation | Open |
+| P12-08 | P3 | Dirty draft gate only in DOM | B before parser code | Fixed and independently verified at 090631d |
+| P12-09 | P3 | Cooperative yield overhead | E / 1.12 or watchdog implementation | Open; cooperative overhead measured, track in later benchmarks |
 | P12-10 | P3 | Abort during authorization wait | C before activation | Open |
 | P12-11 | P3 | Silent empty workspace after revoke | C before activation | Open |
-| P12-12 | P3 | Focus on initial page load | D before activation | Open |
-| P12-13 | P3 | Visual and workflow issues | D before activation | Open |
-| P12-14 | P3 | Forced colors, target size, error association | D before activation | Open |
+| P12-12 | P3 | Focus on initial page load | D before activation | Fixed and independently verified at 090631d; initial load focus BODY |
+| P12-13 | P3 | Visual and workflow issues | D before activation | Open; configuration step 2610 px tall at 320 px; visual improvements before activation |
+| P12-14 | P3 | Forced colors, target size, error association | D before activation | Open; forced-colors selection not distinct and 17 px checkbox targets; manual AT not tested |
 | P12-15 | P3 | Draft lost on temporary suspension | C owner decision | Open |
-| P12-16 | P3 | Legacy commands dispatchable | B before parser code | Binding and actual worker allowlist implemented; CI pending |
-| P12-17 | P3 | Documentation drift | A before merge | Documentation updated; final review pending |
-| P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | Implemented; targeted and full CI pending |
+| P12-16 | P3 | Legacy commands dispatchable | B before parser code | Fixed and independently verified at binding and worker entry |
+| P12-17 | P3 | Documentation drift | A before merge | Status table and DATASET_CORE reconciled with 090631d re-audit and comparator correction; final exact-head review pending |
+| P12-18 | P2 | Regression comparison masks changed causes/missing tests | B before parser code | C13-01 root-level path false positives corrected at 59a9c4f; new tests; exact-head full comparison pending |
 | P12-19 | P2 | Full-data profile absent | C before activation | Open |
-| P12-20 | P3 | Configuration/metadata contract gaps | B before parser code | Versioned draft metadata contract implemented; CI and registry mapping pending |
-| P12-21 | P4 | Minor lifecycle and duplicated regex | E later | Open |
-| G-01 | Gate | Live non-admin denial and lifecycle matrix | C before activation | Unverified |
-| G-02 | Gate | Full regression on integrated head/current main | A before merge | CI 47489524840 pending at documentation update |
+| P12-20 | P3 | Configuration/metadata contract gaps | B before parser code | Configuration contract independently verified; C13-06 cross-reference checks and registry mapping before activation |
+| P12-21 | P4 | Minor lifecycle and duplicated regex | E later | Partially fixed; closed subscription independently verified; regex duplication remains later |
+| G-01 | Gate | Live non-admin denial and lifecycle matrix | C before activation | Unverified; owner Option B defers until before real imports, not shell merge |
+| G-02 | Gate | Full regression on integrated head/current main | A before merge | FAILED on 090631d (run 47496019235: 173/173 failures, 0 added/resolved/missing, 96 changed causes from checkout paths). C13-01 correction committed; require exact-current-head comparison against latest main, no waiver |
 
 ## Owner decisions and release conditions
 
@@ -107,3 +107,7 @@ Browser run 47494565554 advanced beyond prior field locator failure but failed f
 ## Current closeout (supersedes historical pending statuses)
 
 At de86da5, 144/144 native, 11/11 navigation and both browser engines passed; B9.1–B9.7 synthetic integration and benchmarks passed. G-02 full comparison 47494840579 still running. Current main 2f27b1b verified ancestor. See FINAL_INTERNAL_PERSONA_REVIEW.md and INDEPENDENT_REVIEW_HANDOFF.md. Closeout fixes stale actions, initial focus, failed synthetic task recovery and closed subscription; latest CI required. P12-05/06/08/16/20 demo paths verified on prior candidate, production mapping/full validation remain open. P12-01/02 direct authorized ingestion remains open. G-01 live role matrix deferred only until activation under Option B. P12-17 documentation reconciled pending independent review. No final merge approval or import activation.
+
+## Independent close-out re-audit (090631d) — current acceptance record
+
+Fresh weighted score 68.5/100; 146 native, 11 navigation, 23 new probes, local Chromium smoke and CI WebKit passed. 48 automated axe scans zero violations; manual assistive technology and live role matrix not tested. Required comparison failed with 96 path-only changed causes in 19 files, 173 failures on each side, no added/resolved/missing tests. Local comparison after root normalization identified no PR-attributable regression; two unrelated test-file OOM kills and one pre-existing flake are not waived by CI. C13-01 fix at 59a9c4f passes explicit checkout roots and preserves filenames, unrelated absolute paths, error types/codes/messages/frames/nested causes and missing/skipped/changed gates. Four focused tests added; fresh exact-head CI pending. No current-head pass claimed. C13-02 status drift reconciled here and in DATASET_CORE. A10-03 failed-task recovery UI path still needs targeted coverage. See [close-out index](audits/phase-1.2-closeout/README.md) for all C13 findings. No activation-policy changes or import enablement.

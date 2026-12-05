@@ -1,6 +1,6 @@
 # PyPlot Phase 1.1 — Dataset core
 
-Status: Phase 1.1 merged under owner-approved Option B. Phase 1.2 synthetic wizard in draft PR #439; independent audit at 4788d94 verified 88 native and 22 navigation tests, local Chrome and CI WebKit. Integrated candidate 237b1b6 passed core and browser CI; full regression pending. See PHASE_1_2_REMEDIATION_TRACKER.md for current gates. Actual imports disabled. Read ROADMAP.md first.
+Status: Phase 1.1 merged under owner-approved Option B. Phase 1.2 administrator-only synthetic wizard is draft PR #439. Independent close-out re-audit of 090631d against main 2f27b1b scored 68.5/100 (historical 70.1 not inherited): 146 native, 11 navigation, 23 probes, local Chromium and CI WebKit passed; required full regression failed on 96 checkout-path-only changed causes. C13-01 comparator correction committed at 59a9c4f. Exact-current-head full regression must pass against current main before merge; no waiver or inferred approval. See PHASE_1_2_REMEDIATION_TRACKER.md and audits/phase-1.2-closeout/README.md. Actual imports disabled; live roles deferred until activation under Option B. Read ROADMAP.md first.
 
 ## Architecture audit
 
