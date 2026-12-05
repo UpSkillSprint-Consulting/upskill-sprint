@@ -8,7 +8,7 @@ Source: [independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.
 | P12-02 | P2 | Main-thread normalized input/clone | B before parser code | Design and isolated preparation primitive implemented; direct transport and authorized orchestration open |
 | P12-03 | P3 | Wall-clock grace deadline | C before activation | Open |
 | P12-04 | P3 | Transient status/exception classification | C before activation | Open; policy decision |
-| P12-05 | P2 | Thin single-location contract | B before parser code | Versioned multi-location contract implemented; controller migration and CI pending |
+| P12-05 | P2 | Thin single-location contract | B before parser code | Versioned contract core CI passed; per-location controller implemented; CI and UI migration pending |
 | P12-06 | P2 | Counts-only validation; warnings not acknowledged | B contract; C enforcement | Open |
 | P12-07 | P2 | Registration orchestration and reconciliation | C before activation | Open |
 | P12-08 | P3 | Dirty draft gate only in DOM | B before parser code | Open |
@@ -51,3 +51,7 @@ Watchdog core and browser CI passed on 4585d4b (47490607013 / 47490606991). Full
 ## P12-05 source-location foundation
 
 Ingestion supervisor core CI 47490831585 passed; browser/full regression pending at inspection. Added source-location.mjs and eight dedicated tests: immutable source identity, file fingerprint, Excel worksheet/table/name scope/cell/spill selectors, duplicate prevention and ordered multiple selections. Existing synthetic wizard remains single-location; next migrate to per-location drafts before parser code. No actual imports or policy changes. See SOURCE_LOCATION_CONTRACT.md.
+
+## P12-05 controller integration
+
+Source-location core CI 47491044523 passed. Wizard controller now accepts versioned ordered selections, preserves unchanged per-location drafts, invalidates affected drafts on descriptor/source changes, requires all selected locations to complete each stage and binds pending task tokens to location identity. Seven native tests added. Existing single-location synthetic UI remains compatible; no real file selection or import activation. CI pending on controller changes. P12-06/P12-20 and P12-08 remain open.
