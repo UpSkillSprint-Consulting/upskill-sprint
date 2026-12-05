@@ -120,7 +120,7 @@ export class WorkspaceSession {
    this.#publish('ready');
   }catch{this.#revoke();this.#publish('unavailable');}
  }
- async request(operation,args={}){
+ async request(operation,args={},options={}){
   this.#expire();
   if(this.#worker?.closed)this.#lost(this.#worker);
   if(this.#state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed. Unsaved data was discarded; reload to start again.');
@@ -129,7 +129,7 @@ export class WorkspaceSession {
   if(this.#state!=='ready'||!this.#worker)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
   const worker=this.#worker,epoch=this.#epoch;
   let result,failure,failed=false;
-  try{result=await worker.request(operation,args);}
+  try{result=await worker.request(operation,args,options);}
   catch(e){
    failed=true;failure=e;
    if(this.#worker===worker&&worker.closed)this.#lost(worker);

@@ -34,8 +34,9 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
  window.addEventListener('pagehide',dispose);
  return Object.freeze({
   dispose,
-  async request(operation,args){
+  async request(operation,args,options={}){
    if(disposed||!known||!latestUser)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
+   if(options.signal?.aborted)throw new DataError('ABORTED','Operation cancelled before authorization');
    if(busy)throw new DataError('WORKER_BUSY','Wait for the current workspace operation');
    if(session.state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed; reload to start again');
    if(!checking&&session.state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; wait for authorization recovery');
@@ -51,7 +52,8 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
     if(disposed||session.state!=='ready'||auth.getUser()?.id!==user.id)
      throw new DataError('ACCESS_DENIED','Administrator authorization required');
     if(epoch!==session.epoch)throw new DataError('STALE_SESSION','Workspace changed during authorization');
-    return await session.request(operation,args);
+    if(options.signal?.aborted)throw new DataError('ABORTED','Operation cancelled before dispatch');
+    return await session.request(operation,args,options);
    }finally{busy=false;}
   }
  });

@@ -40,3 +40,7 @@ Current binding serializes commands and rejects overlapping calls with WORKER_BU
 See [temporal and observation contracts](TEMPORAL_AND_ROW_CONTRACTS.md), [error reference](ERRORS.md), and [remediation tracker](AUDIT_REMEDIATION.md).
 
 Metadata units charge strings (length plus one), scalar entries and container entries; this is a structural budget, not measured bytes. Both legacy and typed selection share exclusion precedence via selectionReason.
+
+## Cooperative registration (Phase 1.2.0c)
+
+Use `binding.request('register', {input, registrationKey}, {signal})` with a fresh AbortController per import. The signal stays on the main thread; the client posts a correlated cancel control message. Preflight cancellation rejects without dispatch. Worker registration yields at bounded row-cell checkpoints (8,192 cells, at most one additional row) and before atomic commit. No registry or retry-ledger entry is created on ABORTED; existing active dataset remains unchanged. A late cancel after commit returns the actual committed result. No automatic mutation retry; reconcile unknown outcomes by registration key. Current synchronous metadata preparation, keyed replay comparison, final budget accounting/commit, and structured-clone transport are not interruptible; later parser work must yield independently. Other commands do not support cancellation yet. Hard timeout/revocation still discards worker. No imports are enabled by this change.
