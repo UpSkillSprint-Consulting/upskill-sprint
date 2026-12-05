@@ -1,8 +1,10 @@
 import {DatasetRegistry,selectAnalysisData,DataError} from './dataset.mjs';
+import {createDataAccess} from './data-access.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion});
 export function createWorkerService(options={}) {
  const registry=new DatasetRegistry(options);
+ const access=createDataAccess(registry);
  return function dispatch(operation,args={}) {
   switch(operation) {
    case 'register': return summary(registry.register(args.input));
@@ -11,6 +13,9 @@ export function createWorkerService(options={}) {
    case 'delete': registry.delete(args.id,{expectedVersion:args.version});return null;
    case 'duplicate': return summary(registry.duplicate(args.id,args.name));
    case 'activate': registry.setActive(args.id);return null;
+   case 'metadata': return access.metadata(args);
+   case 'range': return access.range(args);
+   case 'projectNumeric': return access.projectNumeric(args);
    case 'preview': {
     const d=registry.get(args.id,args.version);
     const offset=args.offset??0,limit=args.limit??100;

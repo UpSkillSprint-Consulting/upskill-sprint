@@ -20,23 +20,25 @@ Snapshots are frozen and include schemaVersion, dataset ID, row and column IDs, 
 
 During development, PyPlot is administrator-only until explicit owner approval for public release. Verify server-managed administrator authorization before initializing the workspace; deny on errors and revoke on identity or role changes. Future protected services must independently enforce administrator access. Registry is in-memory and must be instantiated per authorized workspace/session, never as a global singleton. Clear the registry and cancel pending imports on sign-out or identity change. The pure module is public client code, not an authorization mechanism. Future server APIs and persistence require independent verified authorization, user isolation and explicit consent. No data is transmitted by this module.
 
-Analysis requests pin datasetId/version and ordered columnIds; preserve or listwise-null policies return row IDs, aligned values, counts and excluded row IDs. No independent column filtering. More complex policies, weights, grouping and selection schemas belong to later milestones. Treat imported strings as plain text; future UI must use text rendering and exports must mitigate formula injection.
+Analysis requests pin datasetId/version and ordered columnIds; default listwise-null, blank-error and invalid-error policies return row IDs, aligned values, counts and excluded row IDs. No independent column filtering. More complex policies, weights, grouping and selection schemas belong to later milestones. Treat imported strings as plain text; future UI must use text rendering and exports must mitigate formula injection.
 
 ## Minimal consumer
 
 ```js
-import { DatasetRegistry, selectAnalysisData } from '/pyplot/core/dataset.mjs';
+import { DatasetRegistry } from '/pyplot/core/dataset.mjs';
+import { createDataAccess } from '/pyplot/core/data-access.mjs';
 const registry = new DatasetRegistry();
 const dataset = registry.register({
   name: 'Example', source: {kind:'manual'},
   columns: [{name:'X',type:'number'},{name:'Y',type:'number'}],
   rows: [[1,2],[null,3],[4,5]]
 });
-const result = selectAnalysisData(registry,{
+const result = createDataAccess(registry).projectNumeric({
   datasetId:dataset.id,version:dataset.version,
   columnIds:dataset.columns.map(c=>c.id),missingPolicy:'listwise'
 });
-// result.rows contains [1,2] and [4,5], with original row IDs.
+// result.columns contains Float64Array values [1,4] and [2,5].
+// result.rowIds and counts preserve alignment and exclusion evidence.
 ```
 
 ## Review gates and known limits
@@ -56,3 +58,7 @@ Native validation commands: npm run test:pyplot and npm run benchmark:pyplot. Th
 The landing page now uses WorkspaceSession and bindWorkspace. Server-managed role verification gates worker initialization and each operation, plus focus, visibility and periodic 60-second rechecks. Superseded authorization waits settle and clear their timers; stale outcomes cannot restore access. Pagehide and account changes dispose or replace the worker. The existing role RPC remains the authority; static code is public and no new protected backend endpoints exist.
 
 See PHASE_1_1_VALIDATION.md for exact reviewed commit, 34-test native CI evidence, benchmark data and remaining browser gates. The integration candidate is not full Phase 1 completion.
+
+## Phase 1.1b data access contract (candidate)
+
+New consumers use `createDataAccess` or worker `metadata`, `range`, `projectNumeric` operations, all version-pinned. Raw range returns independent column arrays, row IDs, offset and total. Numeric projection requires declared number/integer columns, rejects preserve policies, and returns finite Float64Array values with shared row IDs and exclusion counts. Missing defaults to listwise deletion; blanks and invalid values default to errors. Explicit exclusion is supported. No implicit casts. Legacy row-shaped registry and worker operations remain internal/compatibility surfaces pending migration; do not build new tools against them. The current 100,000-cell response cap remains; typed transfer, worker-side computation, alternative storage parity and browser memory tests are not yet implemented.

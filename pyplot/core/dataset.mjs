@@ -218,12 +218,12 @@ export function selectAnalysisData(registry, request) {
     if(i===undefined) fail('UNKNOWN_COLUMN','Selected column not found');
     return i;
   });
-  const policy=request.missingPolicy??'preserve';
+  const policy=request.missingPolicy??'listwise';
   if(!['preserve','listwise'].includes(policy)) fail('INVALID_POLICY','Unsupported missing-value policy');
   const rows=[],excluded=[],invalid=[],blank=[];
-  const blankPolicy=request.blankPolicy??'preserve';
+  const blankPolicy=request.blankPolicy??'error';
   if(!['preserve','exclude','error'].includes(blankPolicy)) fail('INVALID_POLICY','Unsupported blank-value policy');
-  const invalidPolicy=request.invalidPolicy??'preserve';
+  const invalidPolicy=request.invalidPolicy??'error';
   if(!['preserve','exclude','error'].includes(invalidPolicy)) fail('INVALID_POLICY','Unsupported invalid-value policy');
   const types=indices.map(i=>d.columns[i].type);
   for(const r of d.rows) {

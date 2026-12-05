@@ -28,7 +28,7 @@ test('paired filtering retains row identity and zeros',async()=>{
 test('projection respects requested column order and historical version',async()=>{
  const {DatasetRegistry,selectAnalysisData}=await core;const reg=new DatasetRegistry(options());const d=reg.register(input());
  reg.revise(d.id,1,{columns:[{id:d.columns[0].id,name:'New'}]});
- const r=selectAnalysisData(reg,{datasetId:d.id,version:1,columnIds:[d.columns[1].id,d.columns[0].id]});
+ const r=selectAnalysisData(reg,{datasetId:d.id,version:1,columnIds:[d.columns[1].id,d.columns[0].id],missingPolicy:'preserve'});
  assert.deepEqual(r.rows[0].values,[2,1]);assert.equal(r.columns[1].name,'X');assert.equal(r.rows.length,4);
 });
 test('multiple datasets, duplication lineage and dependency protection',async()=>{
@@ -93,10 +93,10 @@ test('missing blank invalid and zero remain distinguishable',async()=>{
  assert.equal(classifyCell(false,'boolean'),'valid');
  const reg=new DatasetRegistry(options());const d=reg.register({...input(),rows:[[0,2],['bad',3],[null,4],['',5]]});
  const req={datasetId:d.id,version:1,columnIds:d.columns.map(c=>c.id),missingPolicy:'listwise'};
- const result=selectAnalysisData(reg,{...req,invalidPolicy:'exclude'});
+ const result=selectAnalysisData(reg,{...req,invalidPolicy:'exclude',blankPolicy:'preserve'});
  assert.deepEqual(result.rows.map(r=>r.values),[[0,2],['',5]]);
  assert.deepEqual(result.exclusions.invalidRowIds,[d.rows[1].id]);
- assert.throws(()=>selectAnalysisData(reg,{...req,invalidPolicy:'error'}),code('INVALID_ANALYSIS_VALUE'));
+ assert.throws(()=>selectAnalysisData(reg,{...req,invalidPolicy:'error',blankPolicy:'preserve'}),code('INVALID_ANALYSIS_VALUE'));
 });
 
 test('allocation limits reject oversized inputs before registration',async()=>{
