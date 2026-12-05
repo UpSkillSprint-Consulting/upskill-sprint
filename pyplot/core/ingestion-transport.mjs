@@ -20,7 +20,8 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
  if(performance.now()-start>=maxMs)throw error('PREPARATION_TIMEOUT','Source verification exceeded deadline');
  const stage=createIngestionStage({identity:task,width,total:verified.size,limits,expectedSha256:verified.sha256,authorize:allowed});
  return new Promise((resolve,reject)=>{
-  let child,timer,done=false,last=performance.now();
+  let child,timer,done=false,last=performance.now(),receipt=null;
+  const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
   const finish=(err,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);try{child?.terminate();}catch{}if(err){stage.discard();reject(err);}else resolve(value);};
   const abort=()=>finish(error('ABORTED','Ingestion cancelled'));
   const deadline=()=>Math.min(start+maxMs,last+idleMs);
@@ -32,11 +33,18 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
     try{
      if(!allowed()){abort();return;}
      if(performance.now()>=deadline())throw error('PREPARATION_TIMEOUT','Late ingestion message');
-     const reply=stage.receive(m);
+     // Each batch and terminal result must prove receipt of the previous ACK.
+     // Strip the transport-only field before the exact stage schema validation.
+     let payload=m;
+     if(m?.kind==='batch'||m?.kind==='result'){
+      if(!Object.hasOwn(m,'receipt')||m.receipt!==receipt)throw error('INVALID_INGESTION_PROTOCOL','Missing or stale ACK receipt');
+      const {receipt:unused,...rest}=m;payload=rest;
+     }
+     const reply=stage.receive(payload);
      if(!allowed()){abort();return;}
      if(performance.now()>=deadline())throw error('PREPARATION_TIMEOUT','Validation exceeded ingestion deadline');
      if(m.kind==='progress'){last=performance.now();arm();}
-     else if(m.kind==='batch'){child.postMessage(reply);stage.acknowledgeSent(reply.sequence);}
+     else if(m.kind==='batch'){receipt=token();child.postMessage({...reply,receipt});stage.acknowledgeSent(reply.sequence);}
      else if(m.kind==='result'){finish(null,stage.take());}
     }catch(e){finish(e);}
    });
