@@ -4,7 +4,7 @@ Source: [independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.
 
 | ID | Severity | Finding | Deadline / package | Status |
 |---|---|---|---|---|
-| P12-01 | P1 | Total-duration watchdog destroys workspace | B design; C implementation before activation | Open |
+| P12-01 | P1 | Total-duration watchdog destroys workspace | B design; C implementation before activation | First cooperative progress watchdog implemented; CI, parser fault isolation and benchmarks pending |
 | P12-02 | P2 | Main-thread normalized input/clone | B before parser code | Open |
 | P12-03 | P3 | Wall-clock grace deadline | C before activation | Open |
 | P12-04 | P3 | Transient status/exception classification | C before activation | Open; policy decision |
@@ -39,3 +39,7 @@ Auditor reported 88 native / 22 navigation passed on candidate and local main in
 ## Regression evidence hardening
 
 Comparator now preserves terminal pass/fail/skip/todo outcomes, nesting and multiplicity; fingerprints error type, code, message, application frame and nested causes; blocks missing tests and changed causes. Eight dedicated tests added. Baseline workflow requires current main ancestry, records exact revisions, uses equal test concurrency of two. Conservative matching may flag flaky failures or changed messages; inspect raw artifacts rather than waive failures. Duplicate same-name/same-depth tests are still compared as multisets, not uniquely identified by parent path. Final integrated CI pending. This limited CI hardening is advanced from Package B into closeout; no parser or import activation work.
+
+## P12-01 first watchdog implementation
+
+P12-18 core CI 47490082703 verified 96/96 native and 11/11 navigation; browser CI 47490082696 passed. Full strengthened comparison pending. Registration now runs cooperatively regardless of caller signal; progress refreshes inactivity, absolute budget remains bounded, cancellation grace precedes termination. Seven focused tests added. Development defaults 30s idle / 300s total / 5s cancellation grace retain existing idle threshold and add bounded extension; owner approval and benchmark tuning required before activation. No guarantee of survival of genuinely crashed or unresponsive workspace worker. P12-02 parser isolation and transport remain open. No imports enabled or authorization policy changes.

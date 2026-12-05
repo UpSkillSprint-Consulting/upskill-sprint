@@ -15,7 +15,7 @@ export function attachWorker({listen,send}){
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&message.operation==='register'){
    const controller=new AbortController();
    const task={id:message.id,controller};active=task;
-   Promise.resolve().then(()=>dispatch('register',message.args,controller.signal)).then(
+   Promise.resolve().then(()=>dispatch('register',message.args,controller.signal,(completed,total)=>send({protocol:1,id:task.id,kind:'progress',completed,total},[]))).then(
     value=>send({protocol:1,id:task.id,ok:true,value},[]),
     e=>send(error(task.id,e instanceof DataError?e.code:'WORKER_FAILURE',e instanceof DataError?e.message:'Worker operation failed'),[])
    ).finally(()=>{if(active===task)active=null;});

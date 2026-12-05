@@ -155,14 +155,14 @@ export function createDataset(input,options={}){
 }
 const yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0));
 const checkAbort=signal=>{if(signal?.aborted)fail('ABORTED','Registration cancelled before commit');};
-async function prepareDatasetCooperatively(input,options,signal){
+async function prepareDatasetCooperatively(input,options,signal,onProgress){
   checkAbort(signal);await yieldTask();checkAbort(signal);
   const {meta,budget,idFactory}=prepareDataset(input,options);
   const build=rowBuilder(meta.columns.length,idFactory,false,budget.stringUnits);
   const rows=[];let cells=0;
   for(let i=0;i<input.rows.length;i++){
     rows.push(build(input.rows[i],i));cells+=meta.columns.length;
-    if(cells>=8192){cells=0;await yieldTask();checkAbort(signal);}
+    if(cells>=8192){cells=0;onProgress?.(i+1,input.rows.length);await yieldTask();checkAbort(signal);}
   }
   await yieldTask();checkAbort(signal);
   return snapshot({...meta,rows:Object.freeze(rows)});
@@ -249,10 +249,10 @@ export class DatasetRegistry {
     this.#preflight(input);
     return this.#commit(createDataset(input,this.#options),parent);
   }
-  async registerCooperatively(input,{signal}={}){
+  async registerCooperatively(input,{signal,onProgress}={}){
     this.#preflight(input);
     const epoch=this.#epoch;
-    const d=await prepareDatasetCooperatively(input,this.#options,signal);
+    const d=await prepareDatasetCooperatively(input,this.#options,signal,onProgress);
     checkAbort(signal);
     if(this.#epoch!==epoch)fail('STALE_SESSION','Workspace changed during registration');
     this.#preflight(input);

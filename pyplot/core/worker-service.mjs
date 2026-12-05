@@ -17,10 +17,10 @@ export function createWorkerService(options={}) {
   try{return {status:'committed',dataset:summary(registry.get(id,1))};}
   catch(e){if(e.code==='UNKNOWN_DATASET')return {status:'deleted'};throw e;}
  }
- function register(args,signal){
+ function register(args,signal,onProgress){
   const key=args.registrationKey;
   if(signal?.aborted)throw new DataError('ABORTED','Registration cancelled before commit');
-  if(key===undefined)return signal?registry.registerCooperatively(args.input,{signal}).then(summary):summary(registry.register(args.input));
+  if(key===undefined)return signal?registry.registerCooperatively(args.input,{signal,onProgress}).then(summary):summary(registry.register(args.input));
   checkedKey(key);
   const previous=registrations.get(key);
   if(previous){
@@ -33,11 +33,11 @@ export function createWorkerService(options={}) {
   }
   if(registrations.size>=maxRegistrationKeys)throw new DataError('REGISTRATION_LIMIT','Registration retry ledger is full; start a new session');
   const commit=d=>{registrations.set(key,d.id);return summary(d);};
-  return signal?registry.registerCooperatively(args.input,{signal}).then(commit):commit(registry.register(args.input));
+  return signal?registry.registerCooperatively(args.input,{signal,onProgress}).then(commit):commit(registry.register(args.input));
  }
- return function dispatch(operation,args={},signal) {
+ return function dispatch(operation,args={},signal,onProgress) {
   switch(operation) {
-   case 'register': return register(args,signal);
+   case 'register': return register(args,signal,onProgress);
    case 'registrationStatus': return registrationStatus(args);
    case 'list': return {datasets:registry.list().map(summary),activeId:registry.activeId,usage:registry.usage};
    case 'revise': return summary(registry.revise(args.id,args.version,args.patch));
