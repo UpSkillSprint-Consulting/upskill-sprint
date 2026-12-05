@@ -36,10 +36,10 @@ export function createImportWizardView({document,root=document.getElementById('p
  function markEdited(control){if(disposed||!visible||!panel.contains(control))return false;const state=wizard.getState();if(state.locked||state.closed||state.pending)return false;wizard.markDirty();next.disabled=true;return true;}
  function field(label,control){const node=el('label',undefined,{class:'pp-field'});const caption=el('span',label);const id='pp-field-'+(++fieldSequence);caption.id=id;control.setAttribute('aria-labelledby',id);node.append(caption,control);return node;}
  function select(options,value){const n=el('select');for(const [id,label] of options){const o=el('option',label,{value:id});n.append(o);}n.value=value??options[0][0];return n;}
- function button(label,fn){const n=el('button',label,{type:'button'});n.addEventListener('click',()=>action(fn));return n;}
+ function button(label,fn){const n=el('button',label,{type:'button'});n.addEventListener('click',()=>{if(panel.contains(n))action(fn);});return n;}
  function render(s){
   if(!visible||s.locked||s.closed){root.hidden=true;panel.replaceChildren();steps.replaceChildren();lastStep=null;return;}
-  root.hidden=false;const changed=lastStep!==s.step;lastStep=s.step;
+  root.hidden=false;const changed=lastStep!==s.step,firstRender=lastStep===null;lastStep=s.step;
   steps.replaceChildren(...IMPORT_STEPS.map((step,i)=>{const n=el('li',(i+1)+'. '+names[step]);if(step===s.step)n.setAttribute('aria-current','step');if(i<IMPORT_STEPS.indexOf(s.step))n.className='pp-done';return n;}));
   next.disabled=s.dirty||!!s.pending||s.step==='import'||s.step==='summary'||s.step==='source'&&!s.source||s.step==='location'&&!s.location||s.step==='preview'&&!s.preview||s.step==='configure'&&!s.config||s.step==='validate'&&!validationReady(s.validation);
   if(s.selection&&!s.drafts.every(d=>stageReady(d,s.step)))next.disabled=true;
@@ -58,14 +58,14 @@ export function createImportWizardView({document,root=document.getElementById('p
    const options=s.drafts.map(d=>[d.location.id,d.location.label+' — '+(s.step==='import'?'review':stageReady(d,s.step)?'complete':'pending')]);
    const picker=select(options,s.activeLocationId);
    picker.disabled=!!s.pending;
-   picker.addEventListener('change',()=>action(()=>{try{wizard.activateLocation(picker.value);}catch(e){picker.value=wizard.getState().activeLocationId;throw e;}}));
+   picker.addEventListener('change',()=>{if(panel.contains(picker))action(()=>{try{wizard.activateLocation(picker.value);}catch(e){picker.value=wizard.getState().activeLocationId;throw e;}});});
    group.append(field('Active dataset',picker));
    if(s.step!=='import')group.append(el('p',s.drafts.filter(d=>stageReady(d,s.step)).length+' of '+s.drafts.length+' datasets complete at this step.',{class:'pp-note','role':'status'}));
    panel.append(group);
   }
   if(s.step==='source'){
    const fs=el('fieldset'),legend=el('legend','Choose a data source'),grid=el('div',undefined,{class:'pp-source-grid'});
-   for(const id of IMPORT_SOURCES){const label=el('label',undefined,{class:'pp-source-card'}),radio=el('input',undefined,{type:'radio',name:'pp-source',value:id}),copy=el('span');radio.checked=s.source===id;copy.append(el('strong',sources[id][0]),el('small',sources[id][1]));label.append(radio,copy);grid.append(label);radio.addEventListener('change',()=>action(()=>wizard.source(id)));}
+   for(const id of IMPORT_SOURCES){const label=el('label',undefined,{class:'pp-source-card'}),radio=el('input',undefined,{type:'radio',name:'pp-source',value:id}),copy=el('span');radio.checked=s.source===id;copy.append(el('strong',sources[id][0]),el('small',sources[id][1]));label.append(radio,copy);grid.append(label);radio.addEventListener('change',()=>{if(panel.contains(radio))action(()=>wizard.source(id));});}
    fs.append(legend,grid);panel.append(fs);
   }else if(s.step==='location'){
    if(s.source==='excel'){
@@ -93,7 +93,7 @@ export function createImportWizardView({document,root=document.getElementById('p
    }
   }else if(s.step==='preview'){
    if(s.preview){panel.append(el('p','Synthetic preview · '+s.preview.rowCount+' rows × '+s.preview.columnCount+' columns',{class:'pp-note'}));const wrap=el('div',undefined,{class:'pp-table-scroll',tabindex:'0',role:'region','aria-label':'Demonstration dataset'}),table=el('table'),thead=el('thead'),tr=el('tr');for(const col of s.preview.headers)tr.append(el('th',col,{scope:'col'}));thead.append(tr);table.append(thead);const tbody=el('tbody');for(const row of s.preview.rows){const r=el('tr');for(const v of row)r.append(el('td',v===null?'Missing':String(v)));tbody.append(r);}table.append(tbody);wrap.append(table);panel.append(wrap);}
-   else panel.append(button('Generate synthetic preview',()=>{const token=wizard.beginPreview();wizard.completePreview(token,previewFor(s.activeLocationId));}));
+   else panel.append(button('Generate synthetic preview',()=>{const token=wizard.beginPreview();try{wizard.completePreview(token,previewFor(s.activeLocationId));}catch(e){wizard.cancelTask();throw e;}}));
   }else if(s.step==='configure'){
    const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:event=>markEdited(event.currentTarget)});
    panel.append(button('Apply configuration',()=>wizard.configure(collect())),button('Discard unapplied changes',()=>wizard.discardChanges()));
@@ -106,10 +106,10 @@ export function createImportWizardView({document,root=document.getElementById('p
     if(s.validation.warnings&&s.validation.errors===0&&!s.validation.warningsAcknowledged)panel.append(button('Acknowledge warnings',()=>wizard.acknowledgeWarnings()));
     if(s.validation.warningsAcknowledged)panel.append(el('p','Warnings acknowledged.'));
    }
-   else panel.append(button('Run demonstration check',()=>{const token=wizard.beginValidation();wizard.completeValidation(token,demonstrationDiagnostics(s));}));
+   else panel.append(button('Run demonstration check',()=>{const token=wizard.beginValidation();try{wizard.completeValidation(token,demonstrationDiagnostics(s));}catch(e){wizard.cancelTask();throw e;}}));
   }else if(s.step==='import'){if(s.selection){const list=el('ul');for(const d of s.drafts)list.append(el('li',d.config.name+' — '+d.preview.rowCount+' rows × '+d.preview.columnCount+' columns; demo validation complete'));panel.append(list);}panel.append(el('p','Imports are disabled. File parsers and live authorization acceptance must be completed before activation. No dataset has been registered.'));}
   else panel.append(el('p','No registration has occurred.'));
-  if(changed||focusWasInside)h.focus();
+  if((changed&&!firstRender)||focusWasInside)h.focus();
  }
  const unsub=wizard.subscribe(render);
  next.addEventListener('click',()=>action(()=>wizard.next()));back.addEventListener('click',()=>action(()=>wizard.back()));restart.addEventListener('click',()=>action(()=>{wizard.restart();panel.querySelector('h3')?.focus();}));cancel.addEventListener('click',()=>action(()=>wizard.cancelTask()));

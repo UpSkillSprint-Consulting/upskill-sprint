@@ -103,3 +103,7 @@ At fd08787, core CI 47494084943 passed 142 native and 11 navigation tests; all s
 ## B9.8 authorization teardown event race
 
 Browser run 47494565554 advanced beyond prior field locator failure but failed final pageerror assertion with Wizard is closed or locked. Focused dirty input can emit change while authorization removes its panel. Guard editor/location dirty callbacks against hidden, disposed, detached, locked, closed and pending state; hidden actions fail closed. Add DOM and browser tests for late events from revoked/obsolete controls. No pageerror filtering or acceptance assertion removal. Latest CI pending.
+
+## Current closeout (supersedes historical pending statuses)
+
+At de86da5, 144/144 native, 11/11 navigation and both browser engines passed; B9.1–B9.7 synthetic integration and benchmarks passed. G-02 full comparison 47494840579 still running. Current main 2f27b1b verified ancestor. See FINAL_INTERNAL_PERSONA_REVIEW.md and INDEPENDENT_REVIEW_HANDOFF.md. Closeout fixes stale actions, initial focus, failed synthetic task recovery and closed subscription; latest CI required. P12-05/06/08/16/20 demo paths verified on prior candidate, production mapping/full validation remain open. P12-01/02 direct authorized ingestion remains open. G-01 live role matrix deferred only until activation under Option B. P12-17 documentation reconciled pending independent review. No final merge approval or import activation.
