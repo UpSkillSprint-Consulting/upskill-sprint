@@ -187,7 +187,7 @@ def main():
                 expect(page.locator('body')).to_have_attribute('data-directory-phase', 'ready' if premium else 'signedout')
 
             def nav_state(current):
-                expected = ['Start Here', 'Lessons', 'Certification Exam Practice', 'Engineering Tools', 'Services', 'About']
+                expected = ['Start Here', 'Lessons', 'Certification Exam Practice', 'Engineering Tools', 'PyPlot', 'Services', 'About']
                 for selector, control in (
                     ('nav.desktop-nav', 'a.nav-tab-link'),
                     ('nav.mobile-nav', 'button.nav-acc-btn'),

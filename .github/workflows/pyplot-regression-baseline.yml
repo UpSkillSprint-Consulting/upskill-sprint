@@ -31,6 +31,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pyplot-regression"
           out="$RUNNER_TEMP/pyplot-regression"
           git worktree add --detach "$RUNNER_TEMP/pyplot-base" "$BASE_SHA"
+          node --check scripts/pyplot-test-event-reporter.mjs
           cp scripts/pyplot-test-event-reporter.mjs "$out/reporter.mjs"
           for tree in "$RUNNER_TEMP/pyplot-base" "$GITHUB_WORKSPACE"; do
             label=candidate
@@ -43,6 +44,7 @@ jobs:
               status=$?
               set -e
               echo "$status" > "$out/$label.exit"
+              if [[ ! -s "$out/$label.ndjson" ]]; then cat "$out/$label.stderr"; echo "Reporter produced no events" >&2; exit 1; fi
               # Non-test runner failures must not be treated as zero failures.
               node --input-type=module -e 'import fs from "node:fs"; const events=fs.readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse); if(!events.some(e=>e.type==="test:summary"&&e.data.file===undefined))throw Error("Missing final summary");' "$out/$label.ndjson"
               if [[ "$status" != 0 && "$status" != 1 ]]; then exit "$status"; fi
