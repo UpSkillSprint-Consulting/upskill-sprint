@@ -7,6 +7,7 @@ on:
       - 'scripts/benchmark-pyplot-browser.mjs'
       - 'scripts/benchmark-pyplot-ingestion.mjs'
       - 'scripts/benchmark-pyplot-archive.mjs'
+      - 'scripts/benchmark-pyplot-browser-archive.mjs'
       - 'scripts/pyplot-benchmark-revision.mjs'
       - 'scripts/pyplot-fixtures/**'
       - '.github/workflows/pyplot-browser.yml'
@@ -90,3 +91,26 @@ jobs:
         with:
           name: pyplot-archive-benchmark
           path: artifacts/pyplot-benchmarks/archive.json
+
+  browser-archive-benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Measure bounded ZIP extraction in dedicated browser workers
+        run: node scripts/benchmark-pyplot-browser-archive.mjs
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYPLOT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Archive browser ZIP measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyplot-browser-archive-benchmark
+          path: artifacts/pyplot-benchmarks/browser-archive.json
+          if-no-files-found: error
