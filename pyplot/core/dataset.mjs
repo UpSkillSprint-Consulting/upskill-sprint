@@ -1,3 +1,4 @@
+import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 /* PyPlot dataset core v1: pure, dependency-free, browser/Node-compatible.
  * No DOM, network, persistence, or rendering dependencies. */
 export const SCHEMA_VERSION = 1;
@@ -57,6 +58,27 @@ function columnRecord(c, factory, assigned = false) {
   unique(roles, 'Roles');
   const result = {id: assigned ? requireText(c.id,'Column ID') : newId(factory), name: requireText(c.name,'Column name'), type, roles:Object.freeze([...roles])};
   if (c.unit !== undefined) result.unit = requireText(c.unit,'Unit');
+  if (c.temporal !== undefined && !TEMPORAL_TYPES.includes(type)) fail('INVALID_TEMPORAL_METADATA','Temporal metadata requires a temporal column');
+  if (TEMPORAL_TYPES.includes(type)) {
+    const meta=c.temporal??{};
+    record(meta,'Temporal metadata');
+    if(Object.keys(meta).some(k=>!['encoding','timezone','sourceFormat','precision'].includes(k)))fail('INVALID_TEMPORAL_METADATA','Unknown temporal metadata property');
+    const temporal={encoding:{date:'epoch-days',time:'midnight-ms',datetime:'unix-ms',duration:'elapsed-ms'}[type]};
+    if(meta.encoding!==undefined&&meta.encoding!==temporal.encoding)fail('INVALID_TEMPORAL_METADATA','Temporal encoding does not match column type');
+    if(meta.timezone!==undefined){
+      if(type!=='datetime')fail('INVALID_TEMPORAL_METADATA','Time zone applies only to datetime');
+      const zone=requireText(meta.timezone,'Time zone');
+      try{new Intl.DateTimeFormat('en',{timeZone:zone});}catch{fail('INVALID_TEMPORAL_METADATA','Invalid time zone');}
+      temporal.timezone=zone;
+    }
+    if(type==='datetime'&&!temporal.timezone)temporal.timezone='UTC';
+    if(meta.sourceFormat!==undefined)temporal.sourceFormat=requireText(meta.sourceFormat,'Source format');
+    if(meta.precision!==undefined){
+      if(!['day','hour','minute','second','millisecond'].includes(meta.precision)|| (type==='date'&&meta.precision!=='day'))fail('INVALID_TEMPORAL_METADATA','Invalid temporal precision');
+      temporal.precision=meta.precision;
+    }
+    result.temporal=Object.freeze(temporal);
+  }
   if (c.levels !== undefined) {
     if (!Array.isArray(c.levels)) fail('INVALID_LEVELS','Levels must be an array');
     const levels = Array.from(c.levels,cell);
@@ -114,12 +136,17 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date()}={}) {
   const byId=new Map();
   for (const change of changes) {
     record(change,'Column patch');
-    if (Object.keys(change).some(k=>!['id','name','type','roles','unit','levels'].includes(k))) fail('INVALID_PATCH','Unknown column patch property');
+    if (Object.keys(change).some(k=>!['id','name','type','roles','unit','levels','temporal'].includes(k))) fail('INVALID_PATCH','Unknown column patch property');
     if (byId.has(change.id)) fail('DUPLICATE_ID','Duplicate column patch');
     if (!previous.columns.some(c=>c.id===change.id)) fail('UNKNOWN_COLUMN','Column ID not found');
     byId.set(change.id,change);
   }
-  const columns=Object.freeze(previous.columns.map(c=>byId.has(c.id)?columnRecord({...c,...byId.get(c.id)},null,true):c));
+  const columns=Object.freeze(previous.columns.map(c=>{
+    if(!byId.has(c.id))return c;
+    const change=byId.get(c.id),next={...c,...change};
+    if(change.type!==undefined&&change.type!==c.type&&!Object.hasOwn(change,'temporal'))delete next.temporal;
+    return columnRecord(next,null,true);
+  }));
   return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'});
 }
 function usage(d) {
@@ -191,7 +218,7 @@ export class DatasetRegistry {
   }
   clear() { this.#epoch++; this.#datasets.clear(); this.#usage.clear(); this.#dependencies.clear(); this.#active=null; }
 }
-/* Classification does not cast or infer values. Temporal semantics are deferred to parsers. */
+/* Classification does not cast or infer values. Temporal values use canonical integer encodings. */
 export function classifyCell(value,type='unknown') {
   cell(value);
   if(!TYPES.includes(type)) fail('INVALID_TYPE','Unsupported column type');
@@ -201,6 +228,7 @@ export function classifyCell(value,type='unknown') {
   if(type==='integer'&&!Number.isSafeInteger(value)) return 'invalid';
   if(type==='boolean'&&typeof value!=='boolean') return 'invalid';
   if(type==='text'&&typeof value!=='string') return 'invalid';
+  if(TEMPORAL_TYPES.includes(type)&&!isTemporalValue(value,type)) return 'invalid';
   return 'valid';
 }
 /* Narrow analysis contract: ordered column projection with explicit complete-case policy.

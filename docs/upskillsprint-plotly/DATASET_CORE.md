@@ -14,7 +14,7 @@ No rendering, network calls, persistence, DOM dependencies, external packages or
 
 ## Contracts
 
-Import input: {name, source:{kind, filename?, sheet?, table?, range?, encoding?, delimiter?}, columns:[{name,type?,roles?,unit?,levels?}], rows:[[scalar,...],...]}. Cells are finite numbers, strings, booleans or null. Dates and durations are represented by scalar values with explicit metadata; parsers must normalize these in later milestones. Missingness is null only; empty strings, zero, false and identifiers with leading zeros are not implicitly changed. Invalid cells or ragged rows fail atomically. Duplicate display headers are allowed because stable IDs are authoritative.
+Import input: {name, source:{kind, filename?, sheet?, table?, range?, encoding?, delimiter?}, columns:[{name,type?,roles?,unit?,levels?}], rows:[[scalar,...],...]}. Cells are finite numbers, strings, booleans or null. Dates, times and durations use canonical integer encodings defined in [Temporal and row contracts](TEMPORAL_AND_ROW_CONTRACTS.md); parsers must normalize explicitly in later milestones. Missingness is null only; empty strings, zero, false and identifiers with leading zeros are not implicitly changed. Invalid cells or ragged rows fail atomically. Duplicate display headers are allowed because stable IDs are authoritative.
 
 Snapshots are frozen and include schemaVersion, dataset ID, row and column IDs, version, parentVersion, timestamps, operation and dimensions. Metadata changes use optimistic version checks, share immutable row storage and retain the original snapshot. Type overrides do not cast values. Duplicate datasets have fresh IDs and source lineage. Dependency guards prevent accidental deletion; deletion is explicit and version checked.
 
