@@ -50,7 +50,7 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
   if(closed||locked||!pending||pending.kind!=='preview'||token?.generation!==pending.generation||token.signal!==pending.controller.signal)return false;
   const {rowCount,columnCount,headers,rows}=value??{};
   if(!Number.isSafeInteger(rowCount)||rowCount<0||rowCount>DEFAULT_LIMITS.rows||!Number.isSafeInteger(columnCount)||columnCount<1||columnCount>DEFAULT_LIMITS.columns||rowCount*columnCount>DEFAULT_LIMITS.cells||!Array.isArray(headers)||headers.length!==columnCount||!Array.isArray(rows)||rows.length>Math.min(50,rowCount)||rows.length*columnCount>10000)fail('INVALID_WIZARD_INPUT','Preview dimensions exceed supported bounds');
-  if(headers.some(x=>typeof x!=='string'||x.length>4096)||rows.some(r=>!Array.isArray(r)||r.length!==columnCount||r.some(v=>!scalar(v)||(typeof v==='string'&&v.length>4096))))fail('INVALID_WIZARD_INPUT','Invalid preview cells or headers');
+  if(Array.from(headers).some(x=>typeof x!=='string'||x.length>4096)||Array.from(rows).some(r=>!Array.isArray(r)||r.length!==columnCount||Array.from(r).some(v=>!scalar(v)||(typeof v==='string'&&v.length>4096))))fail('INVALID_WIZARD_INPUT','Invalid preview cells or headers');
   let units=headers.reduce((n,v)=>n+v.length,0);for(const r of rows)for(const v of r)if(typeof v==='string')units+=v.length;
   if(units>100000)fail('INVALID_WIZARD_INPUT','Preview text exceeds display budget');
   const preview=freeze({rowCount,columnCount,headers:freeze([...headers]),rows:freeze(rows.map(r=>freeze([...r])))});
@@ -59,7 +59,7 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  function configure(value){
   at('configure');
   if(!state.preview)fail('WIZARD_STEP','Preview is required');
-  if(typeof value?.hasHeaders!=='boolean'||!Array.isArray(value.columnTypes)||value.columnTypes.length!==state.preview.columnCount||value.columnTypes.some(t=>!TYPES.includes(t)))fail('INVALID_WIZARD_INPUT','Invalid header or column type settings');
+  if(typeof value?.hasHeaders!=='boolean'||!Array.isArray(value.columnTypes)||value.columnTypes.length!==state.preview.columnCount||Array.from(value.columnTypes).some(t=>!TYPES.includes(t)))fail('INVALID_WIZARD_INPUT','Invalid header or column type settings');
   const next=freeze({name:text(value.name,'Dataset name'),hasHeaders:value.hasHeaders,columnTypes:freeze([...value.columnTypes])});
   if(JSON.stringify(next)!==JSON.stringify(state.config)){state.config=next;clearAfter('configure');}
   return publish();

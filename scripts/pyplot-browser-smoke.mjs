@@ -7,6 +7,7 @@ const root=process.cwd();
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){res.setHeader('Content-Type','text/html');const html=await readFile(resolve(root,'pyplot/index.html'),'utf8');res.end(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));return;}
+ if(['/style.css','/site-nav.css','/pyplot/wizard.css'].includes(path)){try{res.setHeader('Content-Type','text/css');res.end(await readFile(resolve(root,'.'+path)));}catch{res.writeHead(404).end();}return;}
  if(!/^\/pyplot\/core\/[a-z-]+(?:\.worker)?\.mjs$/.test(path)){console.error('Fixture rejected module path:',path);res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'.'+path)));}catch{console.error('Fixture module not found:',path);res.writeHead(404).end();}
 });
@@ -131,6 +132,59 @@ try{
    });
    assert.deepEqual(outcomes,{suspended:true,hidden:true,recovered:true,cancelled:true,retained:true,replay:true,quiet:true,denied:true,isolated:true,closed:true});
    console.log(engine.name()+': real binding focus, online recovery, cooperative cancellation, quiet denial and pagehide passed (simulated role provider)');
+   // Test the real wizard markup and all three production stylesheets.
+   await page.reload();
+   await page.evaluate(async()=>{
+    const {createImportWizardView}=await import('/pyplot/core/import-wizard-view.mjs');
+    const {createAccessView}=await import('/pyplot/core/access-view.mjs');
+    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
+    const {bindWorkspace}=await import('/pyplot/core/workspace-binding.mjs');
+    let role='administrator',binding;const user={id:'wizard-admin'};
+    const view=createImportWizardView({document});
+    const access=createAccessView({document,request:op=>binding.request(op),redirect:()=>{}});
+    const session=new WorkspaceSession({verify:async()=>({data:role}),onState:s=>{access.show(s);view.show(s);}});
+    binding=bindWorkspace({auth:{getUser:()=>user,onChange:f=>f(user)},session,document,window,intervalMs:600000});
+    window.wizardTest={session,binding,setRole:r=>{role=r;window.dispatchEvent(new Event('focus'));}};
+   });
+   await page.addStyleTag({url:'/style.css'});await page.addStyleTag({url:'/site-nav.css'});await page.addStyleTag({url:'/pyplot/wizard.css'});
+   await page.waitForFunction(()=>window.wizardTest.session.state==='ready');
+   const wiz=page.locator('#pyplot-import-wizard'),next=wiz.locator('#pp-next'),panel=wiz.locator('#pp-panel');
+   assert.equal(await wiz.isVisible(),true);
+   assert.equal(await next.isDisabled(),true);
+   const lum=rgb=>rgb.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+   for(const width of [320,768,1280]){
+    await page.setViewportSize({width,height:900});
+    for(const theme of ['light','dark']){
+     await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+     const metrics=await wiz.evaluate(el=>{
+      const get=n=>getComputedStyle(n),colors=n=>{const s=get(n);let p=n,bg=s.backgroundColor;while(p.parentElement&&(/rgba\\([^)]*,\\s*0\\)$/.test(bg)||bg==='transparent')){p=p.parentElement;bg=get(p).backgroundColor;}return {text:s.color,bg};};
+      return {width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,rootWidth:el.clientWidth,rootScroll:el.scrollWidth,grid:get(el.querySelector('.pp-source-grid')).gridTemplateColumns.split(' ').length,pairs:[...el.querySelectorAll('h2,h3,.pp-note,.pp-source-card strong,.pp-source-card small,[aria-current="step"]')].map(colors)};
+     });
+     assert.ok(metrics.scroll<=metrics.width+1,JSON.stringify({width,theme,metrics}));
+     assert.ok(metrics.rootScroll<=metrics.rootWidth+1);
+     assert.equal(metrics.grid,width===320?1:2);
+     for(const pair of metrics.pairs){const a=lum(pair.text.match(/[\\d.]+/g).map(Number)),b=lum(pair.bg.match(/[\\d.]+/g).map(Number));assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,JSON.stringify({theme,pair}));}
+    }
+   }
+   const excel=wiz.locator('input[value="excel"]');await excel.focus();await page.keyboard.press('Space');
+   assert.equal(await excel.isChecked(),true);assert.equal(await excel.evaluate(el=>document.activeElement===el),true);
+   await next.click();assert.equal(await panel.locator('h3').textContent(),'Location');
+   assert.equal(await panel.locator('h3').evaluate(el=>document.activeElement===el),true);
+   assert.equal(await panel.locator('select option').count(),4);
+   await panel.getByRole('button',{name:'Use demonstration location'}).click();
+   await panel.locator('select').selectOption('named-range');assert.equal(await next.isDisabled(),true);
+   await panel.getByRole('button',{name:'Use demonstration location'}).click();await next.click();
+   await panel.getByRole('button',{name:'Generate synthetic preview'}).click();assert.equal(await panel.locator('tbody tr').count(),5);await next.click();
+   await panel.getByRole('button',{name:'Apply configuration'}).click();
+   await panel.getByLabel('Dataset name').fill('Edited demo');assert.equal(await next.isDisabled(),true);
+   await panel.getByRole('button',{name:'Apply configuration'}).click();await next.click();
+   await panel.getByRole('button',{name:'Run demonstration check'}).click();await next.click();
+   assert.equal(await next.isDisabled(),true);assert.match(await panel.textContent(),/No dataset has been registered/);
+   assert.equal((await page.evaluate(()=>window.wizardTest.binding.request('list'))).datasets.length,0);
+   await page.evaluate(()=>window.wizardTest.setRole('premium'));await page.waitForFunction(()=>window.wizardTest.session.state==='denied');assert.equal(await wiz.isVisible(),false);assert.equal(await panel.locator('*').count(),0);
+   await page.evaluate(()=>window.wizardTest.setRole('administrator'));await page.waitForFunction(()=>window.wizardTest.session.state==='ready');assert.equal(await panel.locator('h3').textContent(),'Source');assert.equal(await wiz.locator('input:checked').count(),0);
+   await page.evaluate(()=>window.wizardTest.binding.dispose());
+   console.log(engine.name()+': wizard responsive layout, contrast, keyboard, demo flow, disabled registration and role reset passed (simulated role provider)');
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': browser Worker, retry, projection, role revocation, account isolation and logout passed (simulated role provider)');
   }finally{await browser.close();}

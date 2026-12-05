@@ -26,3 +26,5 @@ test('authorization lock discards staged preview and prevents late completion',a
 test('preview is bounded and immutable, invalid input cannot replace valid state',async()=>{
  const w=await setup();toPreview(w);const t=w.beginPreview();assert.throws(()=>w.completePreview(t,{...preview,rows:[[{}]]}),e=>e.code==='INVALID_WIZARD_INPUT');assert.equal(w.completePreview(t,preview),true);assert.equal(Object.isFrozen(w.getState().preview.rows[0]),true);assert.equal(w.getState().preview.rows[0][0],1);
 });
+
+test('sparse arrays cannot bypass preview and type validation',async()=>{const w=await setup();toPreview(w);const t=w.beginPreview();assert.throws(()=>w.completePreview(t,{...preview,headers:Array(1)}),e=>e.code==='INVALID_WIZARD_INPUT');assert.throws(()=>w.completePreview(t,{...preview,rows:[Array(1)]}),e=>e.code==='INVALID_WIZARD_INPUT');assert.equal(w.completePreview(t,preview),true);w.next();assert.throws(()=>w.configure({name:'D',hasHeaders:true,columnTypes:Array(1)}),e=>e.code==='INVALID_WIZARD_INPUT');});

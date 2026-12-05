@@ -9,7 +9,7 @@ export function createImportWizardView({document,root=document.getElementById('p
  const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
  const panel=root.querySelector('#pp-panel'),steps=root.querySelector('#pp-steps'),feedback=root.querySelector('#pp-feedback');
  const next=root.querySelector('#pp-next'),back=root.querySelector('#pp-back'),restart=root.querySelector('#pp-restart'),cancel=root.querySelector('#pp-cancel');
- let visible=false,lastStep=null,rendering=false;
+ let visible=false,lastStep=null,disposed=false;
  function action(fn){try{feedback.textContent='';fn();}catch(e){feedback.textContent=e.message;}}
  function field(label,control){const node=el('label',undefined,{class:'pp-field'});node.append(document.createTextNode(label),control);return node;}
  function select(options,value){const n=el('select');for(const [id,label] of options){const o=el('option',label,{value:id});n.append(o);}n.value=value??options[0][0];return n;}
@@ -23,8 +23,8 @@ export function createImportWizardView({document,root=document.getElementById('p
   back.disabled=!!s.pending||s.step==='source'||s.step==='summary';restart.disabled=!!s.pending;cancel.hidden=!s.pending;
   // Native radios retain focus while their state changes; avoid rebuilding the
   // same panel on source selection and configuration edits.
-  if(rendering)return;
   const oldFocus=document.activeElement;
+  const focusWasInside=panel.contains(oldFocus);
   if(!changed&&s.step==='source'&&panel.querySelector('fieldset')){for(const radio of panel.querySelectorAll('input[type="radio"]'))radio.checked=radio.value===s.source;return;}
   panel.replaceChildren();
   const h=el('h3',names[s.step],{tabindex:'-1'});panel.append(h);
@@ -35,6 +35,7 @@ export function createImportWizardView({document,root=document.getElementById('p
   }else if(s.step==='location'){
    panel.append(el('p','Choose a demonstration location. No file will be opened.',{class:'pp-note'}));
    const choice=select(locations[s.source],s.location?.kind);
+   choice.addEventListener('change',()=>{next.disabled=true;});
    panel.append(field('Location type',choice),button('Use demonstration location',()=>wizard.location({kind:choice.value,label:choice.options[choice.selectedIndex].textContent+' (demo)',sourceId:'demo-'+s.source+'-'+choice.value})));
    if(s.location)panel.append(el('p','Selected: '+s.location.label,{class:'pp-note'}));
   }else if(s.step==='preview'){
@@ -53,9 +54,9 @@ export function createImportWizardView({document,root=document.getElementById('p
    else panel.append(button('Run demonstration check',()=>{const token=wizard.beginValidation();wizard.completeValidation(token,{errors:0,warnings:0});}));
   }else if(s.step==='import'){panel.append(el('p','Imports are disabled. File parsers and live authorization acceptance must be completed before activation. No dataset has been registered.'));}
   else panel.append(el('p','No registration has occurred.'));
-  if(changed)h.focus();else if(oldFocus&&panel.contains(oldFocus))oldFocus.focus();
+  if(changed||focusWasInside)h.focus();
  }
  const unsub=wizard.subscribe(render);
  next.addEventListener('click',()=>action(()=>wizard.next()));back.addEventListener('click',()=>action(()=>wizard.back()));restart.addEventListener('click',()=>action(()=>{wizard.restart();panel.querySelector('h3')?.focus();}));cancel.addEventListener('click',()=>action(()=>wizard.cancelTask()));
- return Object.freeze({show(state){const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else wizard.lock();render(wizard.getState());},dispose(){visible=false;unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
+ return Object.freeze({show(state){if(disposed)return;const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else wizard.lock();render(wizard.getState());},dispose(){if(disposed)return;disposed=true;visible=false;unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
 }
