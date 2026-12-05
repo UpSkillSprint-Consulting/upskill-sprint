@@ -98,3 +98,13 @@ test('missing blank invalid and zero remain distinguishable',async()=>{
  assert.deepEqual(result.exclusions.invalidRowIds,[d.rows[1].id]);
  assert.throws(()=>selectAnalysisData(reg,{...req,invalidPolicy:'error'}),code('INVALID_ANALYSIS_VALUE'));
 });
+
+test('allocation limits reject oversized inputs before registration',async()=>{
+ const {DatasetRegistry}=await core;const reg=new DatasetRegistry({...options(),limits:{cells:7}});
+ assert.throws(()=>reg.register(input()),code('DATASET_LIMIT'));assert.equal(reg.list().length,0);
+});
+test('explicit blank policy preserves paired rows and accounts for exclusions',async()=>{
+ const {DatasetRegistry,selectAnalysisData}=await core;const reg=new DatasetRegistry(options());const d=reg.register({...input(),rows:[[0,1],['',2],[null,3],['bad',4]]});
+ const req={datasetId:d.id,version:1,columnIds:d.columns.map(c=>c.id),missingPolicy:'listwise',invalidPolicy:'exclude',blankPolicy:'exclude'};
+ const r=selectAnalysisData(reg,req);assert.deepEqual(r.rows.map(x=>x.values),[[0,1]]);assert.equal(r.counts.excluded,3);assert.deepEqual(r.exclusions.blankRowIds,[d.rows[1].id]);
+});
