@@ -13,6 +13,7 @@ const { markup } = require(path.join(root, 'site-nav.js'));
 
 export function currentTab(rel) {
   const file = rel.replace(/\\/g, '/');
+  if (file.startsWith('pyplot/')) return 'pyplot';
   if (/(^|\/)start-here\.html$/.test(file)) return 'start';
   if (/(^|\/)lessons\.html$/.test(file) || file.startsWith('lessons/') || file.includes('/lessons/')) return 'lessons';
   if (/exam-practice|test-bank|admin-exam-access/.test(file)) return 'exam';
