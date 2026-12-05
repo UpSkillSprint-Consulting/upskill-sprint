@@ -8,3 +8,27 @@ test('ZIP rejects mismatched local names, hidden bytes, multidisk and forged des
 test('ZIP detects actual CRC mismatch and cancellation; foreign handles rejected',async()=>{const {inspectZip,readZipEntry}=await mod;const b=zip([{name:'a'}]);b[31]^=1;const a=await inspectZip(new Blob([b]),opts);await assert.rejects(readZipEntry(a,a.entries[0],{onChunk:()=>{}}),invalid);await assert.rejects(readZipEntry(a,{...a.entries[0]},{onChunk:()=>{}}),invalid);const c=new AbortController();c.abort();const fresh=await inspectZip(new Blob([zip([{name:'b'}])]),opts);await assert.rejects(readZipEntry(fresh,fresh.entries[0],{signal:c.signal,onChunk:()=>{}}),e=>e.code==='ABORTED');});
 
 test('ZIP hierarchy collisions and repeat extraction fail closed',async()=>{const {inspectZip,readZipEntry}=await mod;await assert.rejects(inspectZip(new Blob([zip([{name:'a'},{name:'a/b'}])]),opts),invalid);const a=await inspectZip(new Blob([zip([{name:'a'}])]),opts);await readZipEntry(a,a.entries[0],{onChunk:()=>{}});await assert.rejects(readZipEntry(a,a.entries[0],{onChunk:()=>{}}),invalid);});
+
+test('ZIP delivery is bounded, independently owned and cancellation stops after first chunk',async()=>{
+ const {inspectZip,readZipEntry,ZIP_DELIVERY_BYTES}=await mod;
+ const data=Buffer.alloc(3*ZIP_DELIVERY_BYTES+17,65);
+ const source=zip([{name:'large',data,method:8}]);
+ const limits={...opts,maxExpandedBytes:data.length,ratioMinBytes:data.length+1};
+ const a=await inspectZip(new Blob([source]),limits);let total=0,chunks=0;
+ await readZipEntry(a,a.entries[0],{onChunk:b=>{assert.ok(b.byteLength<=ZIP_DELIVERY_BYTES);assert.equal(b.buffer.byteLength,b.byteLength);assert.ok(b.every(x=>x===65));total+=b.length;chunks++;b.fill(0);}});
+ assert.equal(total,data.length);assert.ok(chunks>=4);
+ const fresh=await inspectZip(new Blob([source]),limits),ctl=new AbortController();let delivered=0;
+ await assert.rejects(readZipEntry(fresh,fresh.entries[0],{signal:ctl.signal,onChunk:b=>{delivered+=b.length;ctl.abort();}}),e=>e.code==='ABORTED');
+ assert.ok(delivered>0&&delivered<=ZIP_DELIVERY_BYTES);
+});
+test('ZIP serializes entry extraction and invalidates archive after consumer failure',async()=>{
+ const {inspectZip,readZipEntry}=await mod;
+ const a=await inspectZip(new Blob([zip([{name:'a'},{name:'b'}])]),opts);
+ let release,entered;const gate=new Promise(r=>release=r),started=new Promise(r=>entered=r);
+ const first=readZipEntry(a,a.entries[0],{onChunk:async()=>{entered();await gate;}});
+ await started;
+ try{await assert.rejects(readZipEntry(a,a.entries[1],{onChunk:()=>{}}),invalid);}finally{release();}
+ await first;
+ await assert.rejects(readZipEntry(a,a.entries[1],{onChunk:()=>{throw Error('consumer failure');}}),/consumer failure/);
+ await assert.rejects(readZipEntry(a,a.entries[1],{onChunk:()=>{}}),invalid);
+});
