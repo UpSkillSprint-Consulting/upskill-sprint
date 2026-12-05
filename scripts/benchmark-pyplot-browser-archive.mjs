@@ -44,7 +44,9 @@ function fixture(mib,method,mode,entries=1){
 }
 let payload=null;
 const workerSource=`import {inspectBoundedZip,readZipEntry} from '/pyplot/core/zip-container.mjs';
-self.onmessage=async({data:{mode}})=>{
+import {inflateRawBounded} from '/pyplot/core/deflate-bounded.mjs';
+const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
+self.onmessage=async({data:{mode,decoder}})=>{
  const ctl=new AbortController();let bytes=0,chunks=0,maxChunkBytes=0,sourceBytes=0,inspectMs=null,extractMs=null,stage='fetch';
  const t=performance.now();
  try{
@@ -54,7 +56,24 @@ self.onmessage=async({data:{mode}})=>{
   stage='inspect';const start=performance.now();
   const a=await inspectBoundedZip(blob,{signal:ctl.signal});inspectMs=performance.now()-start;
   stage='extract';const extract=performance.now();
-  let count=0,entriesRead=0;for(const entry of a.entries){count+=await readZipEntry(a,entry,{signal:ctl.signal,onChunk:b=>{bytes+=b.byteLength;chunks++;maxChunkBytes=Math.max(maxChunkBytes,b.byteLength);if(mode==='cancel')ctl.abort();}});entriesRead++;}
+  let count=0,entriesRead=0;
+  const consume=b=>{bytes+=b.byteLength;chunks++;maxChunkBytes=Math.max(maxChunkBytes,b.byteLength);if(mode==='cancel')ctl.abort();};
+  for(const entry of a.entries){
+   if(decoder==='bounded-candidate'){
+    if(entry.method!==8)throw Error('candidate fixture requires DEFLATE');
+    const input=new Uint8Array(await blob.slice(entry.offset,entry.offset+entry.compressedBytes).arrayBuffer());
+    let entryBytes=0,crc=0xffffffff,delivered=0;
+    for(const b of inflateRawBounded(input,entry.expandedBytes,{signal:ctl.signal})){
+     for(const x of b)crc=crcTable[(crc^x)&255]^(crc>>>8);
+     entryBytes+=b.length;consume(b);
+     if(ctl.signal.aborted){const e=Error('candidate extraction cancelled');e.code='ABORTED';throw e;}
+     if(++delivered%16===0)await new Promise(r=>setTimeout(r,0));
+    }
+    if(entryBytes!==entry.expandedBytes||((crc^0xffffffff)>>>0)!==entry.crc)throw Error('candidate fixture CRC or size mismatch');
+    count+=entryBytes;
+   }else count+=await readZipEntry(a,entry,{signal:ctl.signal,onChunk:consume});
+   entriesRead++;
+  }
   extractMs=performance.now()-extract;
   self.postMessage({ok:true,stage,sourceBytes,bytes,chunks,maxChunkBytes,count,entriesRead,declaredBytes:a.expandedBytes,inspectMs,extractMs,totalMs:performance.now()-t});
  }catch(e){self.postMessage({ok:false,stage,code:e.code??null,message:e.message,sourceBytes,bytes,chunks,maxChunkBytes,inspectMs,extractMs,totalMs:performance.now()-t});}
@@ -73,7 +92,7 @@ const report={version:1,...benchmarkRevision(),memoryMethod:'Linux whole-browser
 try{
  for(const engine of [chromium,webkit]){
   const entry={engine:engine.name(),cases:[]};report.engines.push(entry);
-  for(const [mib,method,mode='success',entries=1,repeats=1] of [[1,0],[16,0],[32,0],[16,8],[64,8],[200,8],[16,8,'cancel'],[16,8,'ratio-reject'],[201,8,'expanded-reject'],[200,8,'success',8],[201,8,'expanded-reject',3],[32,8,'success',8,3]]){
+  for(const [mib,method,mode='success',entries=1,repeats=1,decoder='native'] of [[1,0],[16,0],[32,0],[16,8],[64,8],[200,8],[16,8,'cancel'],[16,8,'ratio-reject'],[201,8,'expanded-reject'],[200,8,'success',8],[201,8,'expanded-reject',3],[32,8,'success',8,3],[16,8,'success',1,1,'bounded-candidate'],[64,8,'success',1,1,'bounded-candidate'],[200,8,'success',1,1,'bounded-candidate'],[200,8,'success',8,1,'bounded-candidate'],[16,8,'cancel',1,1,'bounded-candidate'],[32,8,'success',8,3,'bounded-candidate']]){
    payload=Buffer.from(await fixture(mib,method,mode,entries).arrayBuffer());
    assert.ok(payload.length<=50*MiB,'fixture source exceeds policy');
    // Single-entry ZIP: local header contains compressed size.
@@ -87,7 +106,7 @@ try{
     let peak=baseline.bytes,samples=0,partialSamples=0,maxSampleGapMs=0,lastSample=performance.now(),stop=false;
     const sampler=(async()=>{while(!stop){const v=await treePss(pid);const now=performance.now();maxSampleGapMs=Math.max(maxSampleGapMs,now-lastSample);lastSample=now;if(v.processes){peak=Math.max(peak,v.bytes);samples++;if(v.processes!==v.expectedProcesses)partialSamples++;}await new Promise(r=>setTimeout(r,10));}})();
     let outcome;const iterations=[];
-    try{for(let iteration=0;iteration<repeats;iteration++){const before=await treePss(pid);outcome=await page.evaluate(mode=>new Promise((resolve,reject)=>{
+    try{for(let iteration=0;iteration<repeats;iteration++){const before=await treePss(pid);outcome=await page.evaluate(({mode,decoder})=>new Promise((resolve,reject)=>{
      let last=performance.now(),maxGap=0;
      const timer=setInterval(()=>{const now=performance.now();maxGap=Math.max(maxGap,now-last);last=now;},10);
      const worker=new Worker('/archive-worker.mjs',{type:'module'});
@@ -95,9 +114,9 @@ try{
      const timeout=setTimeout(()=>{cleanup();reject(Error('archive benchmark timeout'));},90000);
      worker.onmessage=e=>{cleanup();resolve({...e.data,maxMainThreadTimerGapMs:maxGap});};
      worker.onerror=e=>{cleanup();reject(Error(e.message));};
-     worker.postMessage({mode});
-    }),mode);await new Promise(r=>setTimeout(r,500));const after=await treePss(pid);iterations.push({iteration:iteration+1,outcome,beforePssBytes:before.bytes,after500msPssBytes:after.bytes,beforeComplete:before.processes===before.expectedProcesses,afterComplete:after.processes===after.expectedProcesses});}}finally{stop=true;await sampler;}
-    const result={mib,method,mode,ratio,entries,repeats,iterations,...outcome,memory:{baselinePssBytes:baseline.bytes,peakSampledPssBytes:peak,peakDeltaBytes:Math.max(0,peak-baseline.bytes),samples,partialSamples,maxSampleGapMs}};
+     worker.postMessage({mode,decoder});
+    }),{mode,decoder});await new Promise(r=>setTimeout(r,500));const after=await treePss(pid);iterations.push({iteration:iteration+1,outcome,beforePssBytes:before.bytes,after500msPssBytes:after.bytes,beforeComplete:before.processes===before.expectedProcesses,afterComplete:after.processes===after.expectedProcesses});}}finally{stop=true;await sampler;}
+    const result={mib,method,mode,decoder,ratio,entries,repeats,iterations,...outcome,memory:{baselinePssBytes:baseline.bytes,peakSampledPssBytes:peak,peakDeltaBytes:Math.max(0,peak-baseline.bytes),samples,partialSamples,maxSampleGapMs}};
     entry.cases.push(result);console.log(engine.name(),JSON.stringify(result));
     assert.ok(baseline.processes&&samples,'PSS sampling unavailable');
     for(const {outcome} of iterations){assert.equal(outcome.sourceBytes,payload.length);
