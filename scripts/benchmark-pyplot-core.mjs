@@ -9,7 +9,7 @@ for(const [rows,columns] of sizes) {
  global.gc?.();
  const baseline=process.memoryUsage();
  const input={name:'Synthetic benchmark',source:{kind:'sample'},columns:Array.from({length:columns},(_,i)=>({name:'C'+i,type:'number'})),rows:Array.from({length:rows},(_,i)=>Array.from({length:columns},(_,j)=>(i+j)%97===0?null:(i*17+j)%1000))};
- const reg=new DatasetRegistry();
+ const reg=new DatasetRegistry({limits:{rows:1000000,cells:maxCells}});
  const start=performance.now();const d=reg.register(input);const registered=performance.now();
  const result=selectAnalysisData(reg,{datasetId:d.id,version:1,columnIds:d.columns.slice(0,2).map(c=>c.id),missingPolicy:'listwise'});const projected=performance.now();
  if(result.counts.included+result.counts.excluded!==rows)throw Error('Row count invariant failed');
