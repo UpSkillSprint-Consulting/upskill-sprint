@@ -1,5 +1,5 @@
 # Phase 1.3.1–1.3.9 implementation register
-Dependency: PR #440 at 168cc8b remains unmerged at branch creation. Stacked draft; do not merge into dependency branch. Integrate and retarget after approved foundation merge. No actual imports or access changes.
+Dependency: PR #440 merged at ae35c05; current main integrated and PR #441 retargeted. Exact-head acceptance pending. No actual imports or access changes.
 
 | Package | Status / acceptance |
 |---|---|
