@@ -50,7 +50,7 @@ function column(v,header,index){
 }
 export function normalizeConfiguration(value,preview){
  const v=obj(value);
- if(!preview||!Array.isArray(preview.headers)||preview.headers.length!==preview.columnCount||preview.columnCount>DEFAULT_LIMITS.columns)fail('Preview required');
+ if(!preview||!Number.isSafeInteger(preview.columnCount)||preview.columnCount<1||preview.columnCount>DEFAULT_LIMITS.columns||!Array.isArray(preview.headers)||preview.headers.length!==preview.columnCount||Array.from(preview.headers).some(h=>typeof h!=='string'||h.length>4096))fail('Preview required');
  if(v.version!==1||typeof v.hasHeaders!=='boolean')fail('Invalid configuration version or header setting');
  exact(v,['version','name','hasHeaders','columns','order','subgroupId','stageId','parser']);
  if(!Array.isArray(v.columns)||v.columns.length!==preview.columnCount)fail('Column count mismatch');

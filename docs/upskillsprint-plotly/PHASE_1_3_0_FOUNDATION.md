@@ -32,3 +32,7 @@ The pure plan maps only fields supported by current registry (name/type/roles/un
 
 ## Exit gates
 C13-05/06/07 code and tests, P12-20 mapping plan tests, design review of this threat model, exact-head CI against integrated main after dependency merge, independent review. Actual adapter and transport code remains Phase 1.3.1 onward. Live role matrix, manual AT and remaining activation findings remain mandatory. 
+
+## Internal review and remediation
+
+See [PHASE_1_3_0_REVIEW.md](PHASE_1_3_0_REVIEW.md). Mapping plans are same-realm immutable capabilities produced by the pure planner; do not serialize and reuse a forged plan across workers. Recreate from validated pinned draft and preview at the registry owner. Temporal metadata is canonicalized; signed-zero category levels preserved. Cross-selection worksheet identity checked. Exact-head acceptance pending.

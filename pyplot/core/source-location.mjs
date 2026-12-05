@@ -91,9 +91,10 @@ export function locationIdentity(location){
 export function normalizeSelection(source,locations){
  const s=normalizeSource(source);
  if(!Array.isArray(locations)||locations.length<1||locations.length>MAX_SELECTED_LOCATIONS)fail('Invalid number of selected locations');
- const ids=new Set(),selectors=new Set();
+ const ids=new Set(),selectors=new Set(),sheetNames=new Map(),sheetIds=new Map();
+ const checkSheet=sheet=>{if(!sheet)return;const key=sheet.name.toUpperCase();if(sheetIds.has(sheet.id)&&sheetIds.get(sheet.id)!==sheet.name||sheetNames.has(key)&&sheetNames.get(key)!==sheet.id)fail('Conflicting worksheet identity');sheetIds.set(sheet.id,sheet.name);sheetNames.set(key,sheet.id);};
  const normalized=Array.from(locations,v=>{
-  const n=normalizeLocation(v,s),key=locationIdentity(n);
+  const n=normalizeLocation(v,s),key=locationIdentity(n);checkSheet(n.sheet);checkSheet(n.scopeSheet);
   if(ids.has(n.id)||selectors.has(key))fail('Duplicate selected location');
   ids.add(n.id);selectors.add(key);return n;
  });
