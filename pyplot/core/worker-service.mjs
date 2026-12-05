@@ -1,13 +1,47 @@
-import {DatasetRegistry,selectAnalysisData,DataError} from './dataset.mjs';
+import {DatasetRegistry,createDataset,selectAnalysisData,DataError} from './dataset.mjs';
 import {createDataAccess} from './data-access.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion});
+// Compare normalized registration content, excluding generated IDs and timestamps.
+function sameRegistration(a,b){
+ if(a.name!==b.name||a.rowCount!==b.rowCount||a.columnCount!==b.columnCount)return false;
+ const equal=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+ if(!equal(a.source,b.source))return false;
+ for(let j=0;j<a.columnCount;j++){
+  const {id:aid,...ac}=a.columns[j],{id:bid,...bc}=b.columns[j];
+  if(!equal(ac,bc))return false;
+ }
+ for(let i=0;i<a.rowCount;i++)for(let j=0;j<a.columnCount;j++)
+  if(!Object.is(a.rows[i].values[j],b.rows[i].values[j]))return false;
+ return true;
+}
 export function createWorkerService(options={}) {
  const registry=new DatasetRegistry(options);
  const access=createDataAccess(registry);
+ const registrations=new Map();
+ const maxRegistrationKeys=1024;
+ function register(args){
+  const key=args.registrationKey;
+  if(key===undefined)return summary(registry.register(args.input));
+  if(typeof key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(key))throw new DataError('INVALID_REGISTRATION_KEY','Invalid registration key');
+  const previous=registrations.get(key);
+  if(previous){
+   let original;
+   try{original=registry.get(previous,1);}catch(e){if(e.code==='UNKNOWN_DATASET')throw new DataError('REGISTRATION_DELETED','Previously registered dataset was deleted');throw e;}
+   // Compare against immutable version 1, not the latest edited metadata.
+   // Normalize via the same validation path without retaining a second copy.
+   const candidate=createDataset(args.input,options);
+   if(!sameRegistration(original,candidate))throw new DataError('REGISTRATION_CONFLICT','Registration key already used for different data');
+   return summary(original);
+  }
+  if(registrations.size>=maxRegistrationKeys)throw new DataError('REGISTRATION_LIMIT','Registration retry ledger is full; start a new session');
+  const d=registry.register(args.input);
+  registrations.set(key,d.id);
+  return summary(d);
+ }
  return function dispatch(operation,args={}) {
   switch(operation) {
-   case 'register': return summary(registry.register(args.input));
+   case 'register': return register(args);
    case 'list': return {datasets:registry.list().map(summary),activeId:registry.activeId,usage:registry.usage};
    case 'revise': return summary(registry.revise(args.id,args.version,args.patch));
    case 'delete': registry.delete(args.id,{expectedVersion:args.version});return null;

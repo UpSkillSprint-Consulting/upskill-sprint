@@ -8,7 +8,7 @@ Each command is called through the authorized workspace binding, `await binding.
 
 | Operation | Arguments | Result |
 |---|---|---|
-| register | input: normalized dataset | metadata summary |
+| register | input: normalized dataset, registrationKey? | metadata summary |
 | list | none | datasets, activeId, usage |
 | revise | id, version, patch | updated metadata |
 | delete | id, version | null |
@@ -35,6 +35,6 @@ Future analyses execute against a pinned reader inside the worker; return small 
 
 ## Mutation and retry
 
-Current binding serializes commands and rejects overlapping calls with WORKER_BUSY. Routine same-identity verification no longer invalidates successful mutations. No automatic replay on error. Future import commit protocol must use bounded session-scoped idempotency keys, bind key to normalized input identity, return prior committed result on identical replay and reject conflicting reuse; discard keys on session destruction. An operation with unknown outcome must reconcile registry state before retry. This protocol is a prerequisite for retryable import commits in 1.2, not an implemented guarantee.
+Current binding serializes commands and rejects overlapping calls with WORKER_BUSY. Routine same-identity verification no longer invalidates successful mutations. No automatic replay on error. Registration accepts an optional session-scoped key (16–128 ASCII letters, digits, underscores or hyphens). Up to 1024 successful keys are retained per worker without eviction. Identical normalized replay returns original version 1 metadata; conflicts and deleted registrations error. Failed validation does not reserve a key. The ledger stores dataset IDs, not input copies; replay validates a temporary candidate, so transient allocation remains a performance consideration. Keys are discarded on worker destruction. An operation with unknown outcome must reconcile registry state before retry. Phase 1.2 must supply stable keys and reconcile unknown outcomes; no automatic retry across lost sessions.
 
 See [temporal and observation contracts](TEMPORAL_AND_ROW_CONTRACTS.md), [error reference](ERRORS.md), and [remediation tracker](AUDIT_REMEDIATION.md).
