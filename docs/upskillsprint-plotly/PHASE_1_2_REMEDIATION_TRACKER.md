@@ -79,3 +79,7 @@ B9.1 browser run 47492410485 passed Chromium nested assertions but failed pageer
 ## B9.3 multi-location demonstration UI
 
 Excel demonstration now offers five synthetic locations (worksheet/table/workbook name/custom range/saved spill). Explicit apply/discard, per-stage active dataset selector, independent previews across manufacturing/sales/finance/quality/inventory, per-stage completion count and all-location progression gates, dirty-switch rejection with selection restored, aggregate disabled import review. Native DOM and real browser regression coverage added. Non-Excel synthetic flow unchanged. B9.2 core CI passed (47492698473); browser and full regression pending at inspection. No file picker, actual workbook fingerprint or parser, no registration enabled. New CI pending.
+
+## B9.4 advanced configuration and diagnostics UI
+
+B9.3 core/browser CI passed (47492898462/47492898465). Added native collapsible per-column configuration editor, versioned schema apply, roles, units, precision, JSON arrays for ordered category levels and missing tokens, engineering specifications, temporal options, ordering, subgroup/stage and parser declarations. Synthetic preview diagnostics show structured type mismatch, missing observations, duplicate display names and demo-only information. No actual parsing, sorting or coercion. Added DOM regression covering persistence and error gate; latest CI pending. Full parser validation, advanced browser acceptance and registry metadata mapping remain outstanding.

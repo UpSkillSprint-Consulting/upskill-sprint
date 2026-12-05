@@ -1,5 +1,5 @@
 import {createImportWizard,IMPORT_STEPS,IMPORT_SOURCES} from './import-wizard.mjs';
-import {TYPES} from './dataset.mjs';
+import {renderConfigurationEditor,demonstrationDiagnostics} from './configuration-editor.mjs';
 import {validationReady} from './validation-diagnostics.mjs';
 const names={source:'Source',location:'Location',preview:'Preview',configure:'Configure',validate:'Validate',import:'Import',summary:'Summary'};
 const sources={excel:['Microsoft Excel','Workbook, worksheet, table or range'],csv:['CSV','Comma-separated data'],tsv:['TSV','Tab-separated data'],json:['JSON','Structured records'],clipboard:['Clipboard','Copied tabular data'],manual:['Manual entry','Enter observations'],sample:['Sample datasets','Practice and demonstrations']};
@@ -92,22 +92,18 @@ export function createImportWizardView({document,root=document.getElementById('p
    if(s.preview){panel.append(el('p','Synthetic preview · '+s.preview.rowCount+' rows × '+s.preview.columnCount+' columns',{class:'pp-note'}));const wrap=el('div',undefined,{class:'pp-table-scroll',tabindex:'0',role:'region','aria-label':'Demonstration dataset'}),table=el('table'),thead=el('thead'),tr=el('tr');for(const col of s.preview.headers)tr.append(el('th',col,{scope:'col'}));thead.append(tr);table.append(thead);const tbody=el('tbody');for(const row of s.preview.rows){const r=el('tr');for(const v of row)r.append(el('td',v===null?'Missing':String(v)));tbody.append(r);}table.append(tbody);wrap.append(table);panel.append(wrap);}
    else panel.append(button('Generate synthetic preview',()=>{const token=wizard.beginPreview();wizard.completePreview(token,previewFor(s.activeLocationId));}));
   }else if(s.step==='configure'){
-   const name=el('input',undefined,{type:'text',maxlength:'4096'});name.value=s.config?.name??(s.selection?s.location.label:'Demonstration dataset');const header=el('input',undefined,{type:'checkbox'});header.checked=s.config?.hasHeaders??true;
-   panel.append(field('Dataset name',name));const label=el('label',' First row contains headers');label.prepend(header);panel.append(label);
-   const choices=s.preview.headers.map((col,i)=>{const sel=select(TYPES.map(t=>[t,t]),s.config?.columnTypes[i]??['integer','number','text'][i]);panel.append(field(col+' type',sel));return sel;});
-   panel.append(button('Apply configuration',()=>wizard.configure({name:name.value,hasHeaders:header.checked,columnTypes:choices.map(n=>n.value)})));
-   panel.append(button('Discard unapplied changes',()=>wizard.discardChanges()));
+   const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:()=>{wizard.markDirty();next.disabled=true;}});
+   panel.append(button('Apply configuration',()=>wizard.configure(collect())),button('Discard unapplied changes',()=>wizard.discardChanges()));
    if(s.config)panel.append(el('p','Configuration applied. Change and apply again before proceeding.',{class:'pp-note'}));
-   const invalidateNext=()=>{wizard.markDirty();next.disabled=true;};name.addEventListener('input',invalidateNext);header.addEventListener('change',invalidateNext);for(const n of choices)n.addEventListener('change',invalidateNext);
   }else if(s.step==='validate'){
    panel.append(el('p','Demonstration check only; no real file validation or type inference is performed.',{class:'pp-note'}));
    if(s.validation){
     panel.append(el('p','Demo check: '+s.validation.errors+' errors, '+s.validation.warnings+' warnings, '+s.validation.information+' information notices.'));
-    if(s.validation.entries.length){const list=el('ul');for(const d of s.validation.entries)list.append(el('li',d.severity+': '+d.message+' ('+d.occurrences+' occurrences)'));panel.append(list);}
+    if(s.validation.entries.length){const list=el('ul',undefined,{class:'pp-diagnostics'});for(const d of s.validation.entries){const item=el('li');item.append(el('strong',d.severity.toUpperCase()+' · '+d.code),el('p',d.message+' ('+d.occurrences+' occurrences)'));if(d.columnIndex!==undefined)item.append(el('p','Variable: '+s.config.columns[d.columnIndex].name+(d.rowIndex===undefined?'':' · Observation '+(d.rowIndex+1)),{class:'pp-note'}));if(d.expectedType)item.append(el('p','Expected '+d.expectedType+'; detected '+d.detectedType,{class:'pp-note'}));if(d.suggestion)item.append(el('p',d.suggestion,{class:'pp-note'}));list.append(item);}panel.append(list);}
     if(s.validation.warnings&&s.validation.errors===0&&!s.validation.warningsAcknowledged)panel.append(button('Acknowledge warnings',()=>wizard.acknowledgeWarnings()));
     if(s.validation.warningsAcknowledged)panel.append(el('p','Warnings acknowledged.'));
    }
-   else panel.append(button('Run demonstration check',()=>{const token=wizard.beginValidation();wizard.completeValidation(token,{errors:0,warnings:0});}));
+   else panel.append(button('Run demonstration check',()=>{const token=wizard.beginValidation();wizard.completeValidation(token,demonstrationDiagnostics(s));}));
   }else if(s.step==='import'){if(s.selection){const list=el('ul');for(const d of s.drafts)list.append(el('li',d.config.name+' — '+d.preview.rowCount+' rows × '+d.preview.columnCount+' columns; demo validation complete'));panel.append(list);}panel.append(el('p','Imports are disabled. File parsers and live authorization acceptance must be completed before activation. No dataset has been registered.'));}
   else panel.append(el('p','No registration has occurred.'));
   if(changed||focusWasInside)h.focus();
