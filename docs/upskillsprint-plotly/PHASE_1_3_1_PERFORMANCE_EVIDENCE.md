@@ -18,3 +18,31 @@ All ten numeric transport and post-progress cancellation cases passed. Maximum m
 ## Independent reviewer assignment (not an independent review)
 Review exact candidate head and current main. Verify R130-01–07; reproduce core, browser, capacity and regression results. Specifically test schema extras/sparse arrays, sender ACK causality (queued batches), cancellation during hashing, deadline after validation, ZIP local/central/descriptor agreement, canonical collision and hierarchy, decompression bounds/CRC, repeated entry extraction, actual memory accounting including metadata, and production session/registry isolation. Confirm all findings have severity, reproduction, disposition, fix commit and regression tests. Do not mark accepted until independently verified, production authorization boundary resolved, resource policy approved, and fresh exact-head CI passes. No merge/deployment or actual-import activation authorized. Phase 1.3.2 remains gated.
 
+
+## High-cardinality text evidence (head 90d034e; workflow 47579170876, job 145859413215)
+All six cases passed with cancellation. Values below are milliseconds and incremental sampled whole-browser PSS bytes.
+| Shape | Chromium ms | WebKit ms | Chromium PSS delta | WebKit PSS delta | Metadata units |
+|---|---:|---:|---:|---:|---:|
+| 10000 x 10 | 124.9 | 220 | 43471872 | 113599488 | 700040 |
+| 14000 x 10 | 171 | 314 | 51249152 | 85237760 | 980050 |
+| 70 x 2000 | 240.7 | 362 | 64977920 | 143852544 | 990000 |
+
+## Browser archive evidence (head c141d7c; workflow 47579728299, job 145861181650)
+18/18 scenarios passed on the pre-remediation candidate. Total time includes fixture fetch; memory includes the entire browser process tree, excludes the fixture server, and is sampled rather than instantaneous.
+| Expanded MiB / method | Chromium total ms | WebKit total ms | Chromium incremental PSS bytes | WebKit incremental PSS bytes |
+|---|---:|---:|---:|---:|
+| 1 stored | 47.4 | 90 | 19972096 | 68938752 |
+| 16 stored | 476.1 | 706 | 69153792 | 297188352 |
+| 32 stored | 896.3 | 1428 | 120451072 | 474996736 |
+| 16 deflated | 151.7 | 436 | 37990400 | 128523264 |
+| 64 deflated | 429.8 | 1612 | 65933312 | 341804032 |
+| 200 deflated | 1362.6 | 4713 | 137338880 | 589246464 |
+
+Both engines rejected a 1028.6:1 compression-ratio fixture and 201 MiB expanded fixture before delivering output. At 200 MiB WebKit reached 873885696 bytes absolute sampled PSS. WebKit delivered 64 MiB in one chunk in the 64 MiB case; cancellation of 16 MiB delivered all 16 MiB before abort, versus 65536 bytes in Chromium. Largest observed main-thread timer gap was 485 ms (WebKit 32 MiB stored); maximum sampling gap 154.5 ms. No partial samples recorded in these 18 cases.
+
+### Self-audit findings and remediation (not independent acceptance)
+- ZIP-01 high: engine-dependent chunk sizes and delayed downstream cancellation. Fix baafb76 caps consumer delivery at 65536 bytes, checks abort between deliveries and copies chunks to isolate backing storage. Regression tests 7b1e969; browser assertions fb67ba3. Verification pending on the new head.
+- ZIP-02 medium: concurrent entry extraction could multiply active decompression allocations. Fix baafb76 serializes per-archive extraction, invalidates on extraction or consumer failure and releases active state in finally. Regression tests 7b1e969. Verification pending.
+- ZIP-03 high, unresolved: native decompression allocations are not bounded by downstream slice size; WebKit memory and responsiveness remain concerning. Evaluate a bounded decoder or conservative engine/device resource policy before activation. No ceiling increase or production approval.
+- ZIP-04 outstanding: synthetic single-entry tests do not demonstrate actual parser, multi-entry aggregate memory, low-memory device or repeated-run behavior. Keep parser and production activation gated.
+Independent review, current-head CI and owner approval remain required. No production activation, deployment or merge authorized.
