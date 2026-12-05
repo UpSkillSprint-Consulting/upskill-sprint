@@ -42,8 +42,8 @@ test('multiple datasets, duplication lineage and dependency protection',async()=
 });
 test('reject malformed and sparse inputs atomically',async()=>{
  const {DatasetRegistry}=await core;const reg=new DatasetRegistry(options());
- for(const rows of [[[1]],[[1,Infinity]],[[1,{}]],[[1,undefined]],new Array(2),[new Array(2)]]){
-  assert.throws(()=>reg.register({...input(),rows}));
+ for(const [rows,expected] of [[[[1]],'ROW_WIDTH'],[[[1,Infinity]],'INVALID_CELL'],[[[1,{}]],'INVALID_CELL'],[[[1,undefined]],'INVALID_CELL'],[new Array(2),'ROW_WIDTH'],[[new Array(2)],'INVALID_CELL']]){
+  assert.throws(()=>reg.register({...input(),rows}),code(expected));
  }
  assert.equal(reg.list().length,0);
 });

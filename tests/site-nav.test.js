@@ -10,8 +10,8 @@ const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const navApi = require(path.join(ROOT, 'site-nav.js'));
 
-const TAB_LABELS = ['Start Here', 'Lessons', 'Certification Exam Practice', 'Engineering Tools', 'Services', 'About'];
-const TAB_HREFS = ['/start-here', '/lessons', '/exam-practice', '/engineering-tools', '/services', '/about'];
+const TAB_LABELS = ['Start Here', 'Lessons', 'Certification Exam Practice', 'Engineering Tools', 'PyPlot', 'Services', 'About'];
+const TAB_HREFS = ['/start-here', '/lessons', '/exam-practice', '/engineering-tools', '/pyplot/', '/services', '/about'];
 
 function pageDom(file, url) {
   const dom = new JSDOM(read(file), { url, pretendToBeVisual: true, runScripts: 'outside-only' });
@@ -30,14 +30,14 @@ function fileFor(urlPath) {
   return null;
 }
 
-test('six primary tabs render with directory links and closed chevrons', () => {
+test('seven primary tabs render with directory links and closed chevrons', () => {
   const dom = pageDom('index.html', 'https://upskillsprint.com/');
   const doc = dom.window.document;
   const links = [...doc.querySelectorAll('nav.desktop-nav .nav-tab-link')];
   assert.deepEqual(links.map((link) => link.textContent.trim()), TAB_LABELS);
   assert.deepEqual(links.map((link) => link.getAttribute('href')), TAB_HREFS);
   const buttons = [...doc.querySelectorAll('nav.desktop-nav .nav-chevron')];
-  assert.equal(buttons.length, 6);
+  assert.equal(buttons.length, 7);
   buttons.forEach((button) => {
     assert.equal(button.getAttribute('aria-expanded'), 'false');
     assert.ok(button.getAttribute('aria-controls'));
@@ -244,6 +244,7 @@ test('mobile menu: every page carries the current stamped markup (run scripts/sy
   const fallback = read('site-sections.js').match(/var USS_NAV_FALLBACK = (\{[\s\S]*?\});\n/);
   assert.ok(fallback);
   assert.equal(JSON.parse(fallback[1]).mobile, navApi.markup('mobile', ''));
+  assert.equal(JSON.parse(fallback[1]).desktop, navApi.markup('desktop', ''));
   for (const file of ['index.html', 'lessons.html', 'about.html', 'lessons/statistics/understanding-dot-notation.html']) {
     const html = read(file);
     const inner = html.match(/<nav[^>]*data-nav-root="mobile"[^>]*>([\s\S]*?)<\/nav>/);

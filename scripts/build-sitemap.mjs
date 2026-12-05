@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SITE = 'https://upskillsprint.com';
 // Sub-pages (iframes, report stubs, raw assets) and error pages are never listed.
-export const excludedPrefixes = ['assets/', 'lessons/assets/', 'test-bank-assets/', 'netlify/'];
+export const excludedPrefixes = ['assets/', 'lessons/assets/', 'test-bank-assets/', 'netlify/', 'pyplot/'];
 export const excludedFiles = new Set([
   '404.html', 'lesson-template.html', 'upskillsprint_lesson_theme_reference.html',
   'test-bank-report-form.html', 'test-bank.html'
