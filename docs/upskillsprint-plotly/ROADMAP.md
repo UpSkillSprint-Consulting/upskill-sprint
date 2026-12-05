@@ -1,0 +1,89 @@
+# UpSkillSprint Plotly — Development Roadmap
+
+Status: proposed roadmap; implementation status must be verified against the repository.
+Established: 2026-12-04.
+
+## Mission
+
+Build a reusable browser-based graphical and statistical analytics platform inside UpSkillSprint. Upload once, prepare once, analyze and visualize many times. Users must not need to install Python. Plotly.js is the primary proposed interactive rendering engine; browser-based Python/Pyodide and scientific graphics are optional engines subject to compatibility validation.
+
+## Roadmap
+
+| Phase | Component | Scope | Status |
+|---|---|---|---|
+| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | Planned |
+| 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | Planned |
+| 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
+| 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
+| 5 | Basic Graphical Analysis | Histograms, boxplots, scatterplots, density plots | Planned |
+| 6 | Statistical Computing Engine | Python, Pyodide, validated statistical algorithms | Planned |
+| 7 | Statistical Process Control | Control charts and process monitoring | Planned |
+| 8 | Process Capability | Normal and non-normal capability | Planned |
+| 9 | Advanced Analytics | Regression, DOE, PCA and machine learning | Planned |
+| 10 | Saved Analyses and Reporting | Dashboards, reusable analyses, report generation | Planned |
+
+## Phase 1 — Current implementation priority
+
+Build the data foundation before production plotting tools. Keep ingestion, storage, transformation and analysis data access independent of rendering libraries. Inspect existing repository architecture, dependencies, routes, design system, authentication, Supabase and Netlify configuration before selecting implementations.
+
+- Import XLSX, XLS, XLSM (data only), CSV/TSV/TXT with configurable delimiters, JSON, clipboard data, manual entry and diverse teaching datasets. Resolve worksheet/table/named range/cell range selections where supported; disclose unavailable cached formulas and dynamic range limitations. Never execute macros or arbitrary formulas.
+- Import wizard: source, location, parsing settings, preview, validation and registration. Support headers, ranges, encodings, locales, date formats and missing indicators.
+- Central dataset registry: multiple datasets, stable dataset/row/column IDs, versioned schemas, source metadata, lineage, original and derived data, dependency warnings on replacement/deletion.
+- Data explorer: virtualized grid, filtering, sorting, searching, editing, type overrides and dataset/column profiles. Separate display operations from persistent transformations.
+- Non-destructive preparation: missing data, duplicates, type conversions, text/numeric transformations, calculated columns using safe expressions, subsets, joins, append, pivot/unpivot. Preview, undo/redo, reset, recipe and history. Never silently discard or impute observations.
+- Variable selector: reusable schema-driven single/multiple X and Y, grouping, colour, size, symbol, facet, weight, frequency, time, subgroup, label and tooltip roles. Support one-to-one, one-to-many, many-to-one and many-to-many selections with explicit pairing semantics.
+- Shared Analysis Data Provider: versioned dataset/column IDs, row selection, filters, missing/invalid policies, sorting, grouping, weighting, aggregation and exclusion metadata. Preserve paired row alignment and time order where required.
+- Workspace: dataset manager, explorer, preparation, profiles, variable manager, history and future analysis navigation; retain data across navigation.
+- Browser-first privacy: explicit opt-in for persistent/cloud storage, account isolation, IndexedDB evaluation, no raw data in telemetry, no silent uploads. Validate signatures, limits, decompression and malformed content; prevent script and spreadsheet formula injection.
+- Performance: workers, cancellation, progress, virtualization, lazy profiling and memory-aware structures. Benchmark 10k, 50k, 100k and 500k rows across varying widths; publish measured limits, not guarantees.
+- Tests: unit, integration, end-to-end, security, browser compatibility and performance. Independently validate descriptive statistics and document conventions.
+- Deliver architecture diagrams, schemas, API contracts, statistical conventions, security assessment, performance results, test evidence, persona audits, developer integration guide and reviewable PR/preview where supported.
+
+Phase 1 exit gate: complete, tested shared data workspace and analysis-ready data interface with stable identifiers, lineage and alignment. Validate using minimal test consumers. Do not build production marginal plots, themes or other chart tools in this phase.
+
+## Phase 2 — Universal Theme Engine
+
+Centralize theme definitions and palettes; use adapters for rendering engines. Themes establish formatting defaults but users may override them, save custom themes and reset defaults. Include gallery, previews, favorites, import/export, accessibility and print checks.
+
+Proposed 24 themes: QAT Professional, Minitab Classic, Seaborn Statistical, Scientific Publication, Dark Analytics, Minimal Monochrome, Tableau Inspired, Excel Modern, Engineering Blueprint, High Contrast, Colour-Blind Accessible, Nature Inspired, IEEE Technical, Economist Inspired, Financial Terminal, Corporate Executive, Pastel Statistical, Industrial Safety, Earth and Mineral, Modern Editorial, Ocean Analytics, Matplotlib Classic, ggplot Inspired, Neon Data Science. These are custom inspired presets, not official publisher/software themes.
+
+Proposed 15 palettes: QAT Standard, Tableau Inspired, Seaborn Deep, Colour-Blind Friendly, Pastel, Dark and Bold, Earth Tones, Ocean, Viridis, Plasma, Inferno, Cividis, Cool to Warm, Grayscale, Neon. Separate categorical, sequential and diverging use cases.
+
+## Phases 3–4 — Universal and Marginal Plot Designers
+
+Build shared data selection, themes, formatting, axes, reference lines, layout, preview, output, edit and configuration persistence interfaces. Retain beginner presets and advanced independent plot controls. Original six presets: marginal histogram, boxplot, KDE, hexbin, regression and grouped marginal.
+
+Advanced central options (14): scatter, grouped scatter, bubble, hexbin, 2D histogram, KDE contour, filled density contour, linear regression, polynomial regression, LOESS, robust regression, quantile regression, probability ellipse and residual scatter.
+
+Independent top and right marginal options (13 each): histogram, boxplot, violin, KDE, rug, strip, beeswarm, ECDF, histogram + KDE, histogram + normal fit, histogram + custom distribution fit, raincloud and none.
+
+Enforce statistical compatibility; theoretical combinations are not a promise of support. Align shared axes and paired observations. Plot settings must be recoverable through the original creation wizard. Preserve appropriate figure proportions, readability and accessibility.
+
+## Phases 5–10 — Expansion
+
+- Basic graphics: histograms, boxplots, scatterplots, density, violin, dot, probability, ECDF, bar and Pareto charts.
+- Statistical engine: reusable validated calculations, explicit conventions, browser workers and optional Pyodide; no user Python installation. Validate dependencies and runtime performance. Earlier phases may need minimal validated statistical routines; phase 6 consolidates and expands them.
+- SPC: I-MR, X-bar R/S, P, NP, C, U, G, T, EWMA and CUSUM; preserve subgroup and sequence semantics.
+- Capability: normal/non-normal distributions, specification limits, capability estimates and uncertainty.
+- Advanced: regression diagnostics, DOE, PCA, clustering, reliability, forecasting and predictive quality.
+- Reporting: saved analyses, dashboards, workspace restoration, export and reproducibility.
+
+## Rules for AI agents and developers
+
+1. Read this roadmap and existing repository instructions before changing UpSkillSprint Plotly.
+2. Verify actual implementation status, open PRs and dependencies; do not infer completion from this plan.
+3. Work on the authorized phase only. Do not skip ahead without explicit approval. Implement shared services rather than duplicating upload or preparation logic per plot.
+4. Preserve existing website functionality, authentication, access controls and design conventions.
+5. Use dedicated branches and PRs; do not merge or deploy to production without explicit approval.
+6. Validate statistical correctness against independent reference outputs (Excel, Python, R or Minitab as appropriate); document conventions and tolerances.
+7. Conduct separate persona audits: software architect, frontend engineer, backend/database engineer, data engineer, data scientist, applied statistician, quality engineer, UI/UX designer, accessibility specialist, cybersecurity specialist, privacy/governance specialist, performance engineer, QA engineer, educational technology specialist, deployment engineer, maintainability reviewer and end-user workflow reviewer. Fix defects and retest; report evidence and blockers.
+8. Update roadmap status and decision records in the relevant PR when work is verified. Distinguish planned, in progress, blocked, in review and complete. Do not mark a phase complete until its acceptance criteria are satisfied.
+9. Document intentional deviations, unresolved limitations, dependency changes and migration impacts. Avoid speculative features or nonfunctional controls.
+
+## Progress and decision log
+
+| Date | Decision | Evidence |
+|---|---|---|
+| 2026-12-04 | Establish ten-phase roadmap; prioritize independent shared data engine | Product planning discussion |
+
+This document is a living engineering reference, not evidence that any feature has been implemented.
