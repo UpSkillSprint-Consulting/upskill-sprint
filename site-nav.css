@@ -806,3 +806,29 @@ nav.mobile-nav[data-nav-root="mobile"] .nav-poster a.nav-poster-cta:focus-visibl
     transition: none;
   }
 }
+
+/* PyPlot spotlight */
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] { margin: 0 3px; }
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link {
+ position: relative; display: inline-flex; padding: 8px 13px; margin: 0;
+ border: 1px solid #8294ff; border-radius: 999px;
+ background: linear-gradient(125deg,#263b91,#592a91); color: #fff;
+ box-shadow: 0 0 10px #6864ef66; font-weight: 700; text-decoration: none;
+}
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link::before,
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link::after {
+ content: ""; position: absolute; width: 10px; height: 10px; background: #ffe5a0;
+ clip-path: polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+ pointer-events: none;
+}
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link::before { top: -4px; right: -3px; }
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link::after { bottom: -3px; left: -2px; width: 7px; height: 7px; }
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link:hover,
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link:focus-visible { color: #fff; border-color: #e0c4ff; box-shadow: 0 0 14px #8864efaa; }
+header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+nav.mobile-nav[data-nav-root="mobile"] .nav-acc[data-nav-acc="pyplot"] { border-color: #8294ff; }
+nav.mobile-nav[data-nav-root="mobile"] .nav-badge[data-badge="pyplot"] { background: linear-gradient(125deg,#263b91,#592a91); color: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+ header.site nav.desktop-nav .nav-item[data-nav-item="pyplot"] .nav-tab-link:hover::before { animation: pyplot-twinkle 650ms ease-in-out 2; }
+}
+@keyframes pyplot-twinkle { 50% { transform: scale(1.35); opacity: .65; } }
