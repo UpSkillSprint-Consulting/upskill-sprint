@@ -4,7 +4,7 @@ Status: implementation candidate, review and CI pending. Read ROADMAP.md first.
 
 ## Architecture audit
 
-The repository uses a static HTML/vanilla JavaScript site, Netlify staging and functions, and Node's built-in test runner (package.json). The staging script copies public directories recursively; browser ES modules under pyplot/ therefore fit this structure without introducing React, a new build system or a Python runtime. Tests belong under tests/ to participate in npm test. PR #436 handles navigation and the registered-user landing page separately; this module does not alter that page or depend on it. The roadmap is available on main.
+The repository uses a static HTML/vanilla JavaScript site, Netlify staging and functions, and Node's built-in test runner (package.json). The staging script copies public directories recursively; browser ES modules under pyplot/ therefore fit this structure without introducing React, a new build system or a Python runtime. Tests belong under tests/ to participate in npm test. PR #436 handles navigation and the administrator-only development landing page separately; this module does not alter that page or depend on it. The roadmap is available on main.
 
 ## Data flow
 
@@ -18,7 +18,7 @@ Import input: {name, source:{kind, filename?, sheet?, table?, range?, encoding?,
 
 Snapshots are frozen and include schemaVersion, dataset ID, row and column IDs, version, parentVersion, timestamps, operation and dimensions. Metadata changes use optimistic version checks, share immutable row storage and retain the original snapshot. Type overrides do not cast values. Duplicate datasets have fresh IDs and source lineage. Dependency guards prevent accidental deletion; deletion is explicit and version checked.
 
-Registry is in-memory and must be instantiated per authenticated workspace/session, never as a global singleton. Clear the registry and cancel pending imports on sign-out or identity change. The pure module is public client code, not an authorization mechanism. Future server APIs and persistence require independent verified authorization, user isolation and explicit consent. No data is transmitted by this module.
+During development, PyPlot is administrator-only until explicit owner approval for public release. Verify server-managed administrator authorization before initializing the workspace; deny on errors and revoke on identity or role changes. Future protected services must independently enforce administrator access. Registry is in-memory and must be instantiated per authorized workspace/session, never as a global singleton. Clear the registry and cancel pending imports on sign-out or identity change. The pure module is public client code, not an authorization mechanism. Future server APIs and persistence require independent verified authorization, user isolation and explicit consent. No data is transmitted by this module.
 
 Analysis requests pin datasetId/version and ordered columnIds; preserve or listwise-null policies return row IDs, aligned values, counts and excluded row IDs. No independent column filtering. More complex policies, weights, grouping and selection schemas belong to later milestones. Treat imported strings as plain text; future UI must use text rendering and exports must mitigate formula injection.
 
