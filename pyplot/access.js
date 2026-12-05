@@ -6,12 +6,12 @@ const member=document.getElementById('pyplot-member');
 const output=document.getElementById('pyplot-workspace-status');
 const button=document.getElementById('pyplot-test-workspace');
 const messages={checking:'Checking administrator access…',denied:'PyPlot is currently in private development and is available only to administrators.',unavailable:'Account verification is unavailable. Please reload or sign in again.',closed:'Workspace closed. Reload to continue.','signed-out':'Sign in to continue.'};
-let binding, action=0;
+let binding, action=0,busy=false,ready=false;
 function show(state){
- const ready=state==='ready';
+ ready=state==='ready';
  member.hidden=!ready;status.hidden=ready;
- if(!ready){status.textContent=messages[state]??messages.unavailable;output.textContent='';++action;}
- button.disabled=!ready;
+ if(!ready){status.textContent=messages[state]??messages.unavailable;output.textContent='';if(state!=='checking'){++action;busy=false;}}
+ button.disabled=!ready||busy;
  if(state==='signed-out')location.replace('/sign-in.html?next='+encodeURIComponent('/pyplot/'));
 }
 const started=Date.now();
@@ -28,13 +28,15 @@ function init(){
  binding=bindWorkspace({auth,session,document,window});
 }
 button.addEventListener('click',async()=>{
- const id=++action;button.disabled=true;
+ if(busy||!ready||!binding)return;
+ const id=++action;busy=true;button.disabled=true;
  try{
   const result=await binding.request('list');
   if(id===action)output.textContent='Workspace connected. '+result.datasets.length+' datasets registered.';
  }catch{
   if(id===action)output.textContent='Workspace check failed. Reload and try again.';
- }finally{if(id===action)button.disabled=false;}
+ }finally{if(id===action){busy=false;button.disabled=!ready;}}
 });
 window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);},{once:true});
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 init();
