@@ -29,3 +29,7 @@ CI-only parent/child modules under scripts/pyplot-fixtures exercise the actual s
 ## B9.2 session integration fixture
 
 The actual session/client now have browser coverage in the CI fixture for nested preparation cancellation and crash preservation, suspension with a terminal result withheld, identity revocation/switch/sign-out and parent crash (explicit worker-lost, no same-identity recreation). Handled child error events prevent default propagation at the supervisor boundary. The synthetic parent exposes a test-only registration-shaped staging command, not production registration. Role verification is simulated; actual authorized parser transport and direct child termination observability on parent termination remain activation gates. Browser results pending.
+
+## Phase 1.3.0 foundation
+
+See [PHASE_1_3_0_FOUNDATION.md](PHASE_1_3_0_FOUNDATION.md) for proposed transport, staged budget, parser threat model and acceptance gates. Child progress now requires increasing completed units and stable total; late result checked against deadline. Actual direct transport remains unimplemented.
