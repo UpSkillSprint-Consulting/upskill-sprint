@@ -35,7 +35,7 @@ function fixture(mib,method,mode){
 let payload=null;
 const workerSource=`import {inspectBoundedZip,readZipEntry} from '/pyplot/core/zip-container.mjs';
 self.onmessage=async({data:{mode}})=>{
- const ctl=new AbortController();let bytes=0,chunks=0,sourceBytes=0,inspectMs=null,extractMs=null,stage='fetch';
+ const ctl=new AbortController();let bytes=0,chunks=0,maxChunkBytes=0,sourceBytes=0,inspectMs=null,extractMs=null,stage='fetch';
  const t=performance.now();
  try{
   const response=await fetch('/archive.zip',{cache:'no-store'});
@@ -44,10 +44,10 @@ self.onmessage=async({data:{mode}})=>{
   stage='inspect';const start=performance.now();
   const a=await inspectBoundedZip(blob,{signal:ctl.signal});inspectMs=performance.now()-start;
   stage='extract';const extract=performance.now();
-  const count=await readZipEntry(a,a.entries[0],{signal:ctl.signal,onChunk:b=>{bytes+=b.byteLength;chunks++;if(mode==='cancel')ctl.abort();}});
+  const count=await readZipEntry(a,a.entries[0],{signal:ctl.signal,onChunk:b=>{bytes+=b.byteLength;chunks++;maxChunkBytes=Math.max(maxChunkBytes,b.byteLength);if(mode==='cancel')ctl.abort();}});
   extractMs=performance.now()-extract;
-  self.postMessage({ok:true,stage,sourceBytes,bytes,chunks,count,declaredBytes:a.expandedBytes,inspectMs,extractMs,totalMs:performance.now()-t});
- }catch(e){self.postMessage({ok:false,stage,code:e.code??null,message:e.message,sourceBytes,bytes,chunks,inspectMs,extractMs,totalMs:performance.now()-t});}
+  self.postMessage({ok:true,stage,sourceBytes,bytes,chunks,maxChunkBytes,count,declaredBytes:a.expandedBytes,inspectMs,extractMs,totalMs:performance.now()-t});
+ }catch(e){self.postMessage({ok:false,stage,code:e.code??null,message:e.message,sourceBytes,bytes,chunks,maxChunkBytes,inspectMs,extractMs,totalMs:performance.now()-t});}
 };`;
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
@@ -91,8 +91,8 @@ try{
     entry.cases.push(result);console.log(engine.name(),JSON.stringify(result));
     assert.ok(baseline.processes&&samples,'PSS sampling unavailable');
     assert.equal(outcome.sourceBytes,payload.length);
-    if(mode==='success'){assert.equal(outcome.ok,true,JSON.stringify(outcome));assert.equal(outcome.bytes,mib*MiB);assert.equal(outcome.count,outcome.bytes);assert.equal(outcome.declaredBytes,outcome.bytes);assert.ok(outcome.chunks>0);}
-    else if(mode==='cancel'){assert.equal(outcome.ok,false);assert.equal(outcome.code,'ABORTED');assert.equal(outcome.stage,'extract');assert.equal(outcome.chunks,1);}
+    if(mode==='success'){assert.equal(outcome.ok,true,JSON.stringify(outcome));assert.equal(outcome.bytes,mib*MiB);assert.equal(outcome.count,outcome.bytes);assert.equal(outcome.declaredBytes,outcome.bytes);assert.ok(outcome.chunks>0);assert.ok(outcome.maxChunkBytes<=65536);}
+    else if(mode==='cancel'){assert.equal(outcome.ok,false);assert.equal(outcome.code,'ABORTED');assert.equal(outcome.stage,'extract');assert.equal(outcome.chunks,1);assert.ok(outcome.bytes>0&&outcome.bytes<=65536);assert.equal(outcome.maxChunkBytes,outcome.bytes);}
     else{assert.equal(outcome.ok,false);assert.equal(outcome.code,'INVALID_ZIP');assert.equal(outcome.stage,'inspect');assert.equal(outcome.bytes,0);assert.match(outcome.message,/expansion limit/i);}
    }finally{await browser?.close();await host.close();payload=null;}
   }
