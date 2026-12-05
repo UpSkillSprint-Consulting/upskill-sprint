@@ -1,0 +1,25 @@
+name: PyPlot core validation
+on:
+  pull_request:
+    paths:
+      - 'pyplot/**'
+      - 'tests/pyplot-*.test.js'
+      - 'scripts/benchmark-pyplot-core.mjs'
+      - 'package.json'
+      - '.github/workflows/pyplot-core.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Run PyPlot native tests
+        run: npm run test:pyplot
+      - name: Run bounded core benchmark
+        run: npm run benchmark:pyplot
