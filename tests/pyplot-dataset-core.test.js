@@ -37,8 +37,8 @@ test('multiple datasets, duplication lineage and dependency protection',async()=
  assert.equal(copy.source.parentDatasetId,d.id);assert.equal(copy.source.parentVersion,1);
  assert.equal(reg.activeId,copy.id);reg.addDependency(d.id,'analysis-1');
  assert.throws(()=>reg.delete(d.id,{expectedVersion:1}),code('DEPENDENT_ANALYSES'));
- reg.removeDependency(d.id,'analysis-1');reg.delete(d.id,{expectedVersion:1});
- assert.equal(reg.list().length,1);reg.clear();assert.equal(reg.activeId,null);
+ reg.removeDependency(d.id,'analysis-1');assert.throws(()=>reg.delete(d.id,{expectedVersion:1}),code('DEPENDENT_DATASETS'));reg.delete(copy.id,{expectedVersion:1});reg.delete(d.id,{expectedVersion:1});
+ assert.equal(reg.list().length,0);reg.clear();assert.equal(reg.activeId,null);
 });
 test('reject malformed and sparse inputs atomically',async()=>{
  const {DatasetRegistry}=await core;const reg=new DatasetRegistry(options());
@@ -112,9 +112,9 @@ test('explicit blank policy preserves paired rows and accounts for exclusions',a
 test('workspace aggregate cell budget is atomic and released by deletion',async()=>{
  const {DatasetRegistry}=await core;const reg=new DatasetRegistry({...options(),workspaceLimits:{cells:12}});
  const d=reg.register(input());assert.throws(()=>reg.register(input()),code('WORKSPACE_LIMIT'));
- assert.equal(reg.activeId,d.id);assert.deepEqual(reg.usage,{datasets:1,cells:8,stringUnits:0});
+ assert.equal(reg.activeId,d.id);assert.equal(reg.usage.datasets,1);assert.equal(reg.usage.cells,8);assert.equal(reg.usage.stringUnits,0);assert.ok(reg.usage.metadataUnits>0);
  reg.delete(d.id,{expectedVersion:1});assert.equal(reg.usage.cells,0);reg.register(input());reg.clear();
- assert.deepEqual(reg.usage,{datasets:0,cells:0,stringUnits:0});
+ assert.deepEqual(reg.usage,{datasets:0,cells:0,stringUnits:0,metadataUnits:0});
 });
 test('per-dataset and aggregate text budgets preserve original values',async()=>{
  const {DatasetRegistry}=await core;const raw={name:'Text',source:{kind:'manual'},columns:[{name:'Text'}],rows:[['abc']]};

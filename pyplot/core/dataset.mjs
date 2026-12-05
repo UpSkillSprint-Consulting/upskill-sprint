@@ -4,6 +4,7 @@ import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 export const SCHEMA_VERSION = 1;
 export const TYPES = Object.freeze(['unknown','number','integer','text','boolean','date','time','datetime','duration','mixed']);
 export const ROLES = Object.freeze(['continuous','discrete','nominal','ordinal','identifier','time','group','weight','frequency','response','predictor','subgroup','label']);
+export const OPERATIONS = Object.freeze(['import','duplicate','derived','metadata']);
 export const SOURCES = Object.freeze(['excel','csv','tsv','json','clipboard','manual','sample','derived']);
 export class DataError extends Error {
   constructor(code, message) { super(message); this.name = 'DataError'; this.code = code; }
@@ -11,6 +12,7 @@ export class DataError extends Error {
 const fail = (code, message) => { throw new DataError(code, message); };
 const requireText = (v, label) => {
   if (typeof v !== 'string' || !v.trim()) fail('INVALID_TEXT', label + ' must be nonempty text');
+  if(v.length>4096) fail('DATASET_LIMIT', label + ' exceeds metadata field length limit');
   return v;
 };
 const unique = (values, label) => {
@@ -25,8 +27,8 @@ const cell = (v) => {
   fail('INVALID_CELL', 'Cells must be null, finite numbers, strings or booleans');
 };
 const idDefault = () => globalThis.crypto.randomUUID();
-export const DEFAULT_LIMITS = Object.freeze({rows:500000,columns:2000,cells:5000000,stringUnits:16000000});
-export const DEFAULT_WORKSPACE_LIMITS = Object.freeze({datasets:32,cells:10000000,stringUnits:32000000,versions:100});
+export const DEFAULT_LIMITS = Object.freeze({rows:500000,columns:2000,cells:5000000,stringUnits:16000000,metadataUnits:1000000});
+export const DEFAULT_WORKSPACE_LIMITS = Object.freeze({datasets:32,cells:10000000,stringUnits:32000000,metadataUnits:4000000,versions:100});
 function checkedLimits(limits={}) {
   record(limits,'Limits'); const result={...DEFAULT_LIMITS,...limits};
   for(const key of Object.keys(result)) if(!Object.hasOwn(DEFAULT_LIMITS,key)||!Number.isSafeInteger(result[key])||result[key]<1) fail('INVALID_LIMIT','Invalid dataset limit');
@@ -39,7 +41,7 @@ function sourceRecord(source) {
   if (!SOURCES.includes(source.kind)) fail('INVALID_SOURCE', 'Unsupported source kind');
   const out = {kind: source.kind};
   for (const key of ['filename','sheet','table','range','encoding','delimiter','parentDatasetId']) {
-    if (source[key] !== undefined) out[key] = requireText(source[key], key);
+    if (source[key] !== undefined) out[key] = key==='delimiter'&&source[key]==='\t' ? '\t' : requireText(source[key], key);
   }
   if ((source.parentVersion === undefined) !== (source.parentDatasetId === undefined)) fail('INVALID_LINEAGE','Parent dataset and version must be supplied together');
   if (source.parentDatasetId !== undefined && source.kind !== 'derived') fail('INVALID_LINEAGE','Only derived sources may have a parent');
@@ -81,6 +83,8 @@ function columnRecord(c, factory, assigned = false) {
   }
   if (c.levels !== undefined) {
     if (!Array.isArray(c.levels)) fail('INVALID_LEVELS','Levels must be an array');
+    if(c.levels.length>10000)fail('DATASET_LIMIT','Too many declared category levels');
+    for(const level of c.levels)if(typeof level==='string'&&level.length>4096)fail('DATASET_LIMIT','Category level exceeds metadata field length limit');
     const levels = Array.from(c.levels,cell);
     if (levels.includes(null)) fail('INVALID_LEVELS','Null is not a category level');
     unique(levels,'Levels'); result.levels = Object.freeze(levels);
@@ -111,9 +115,17 @@ function timestamp(clock) {
   return d.toISOString();
 }
 function snapshot({id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation}) {
+  if(!OPERATIONS.includes(operation))fail('INVALID_OPERATION','Unsupported dataset operation');
   const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation,rowCount:rows.length,columnCount:columns.length});
   snapshots.add(result); return result;
 }
+function metadataUnits(value) {
+  if(typeof value==='string')return value.length;
+  if(Array.isArray(value))return value.reduce((n,v)=>n+metadataUnits(v),0);
+  if(value&&typeof value==='object')return Object.values(value).reduce((n,v)=>n+metadataUnits(v),0);
+  return 0;
+}
+function snapshotMetadataUnits(d){const {rows,...meta}=d;return metadataUnits(meta);}
 export function createDataset(input, {idFactory=idDefault,clock=()=>new Date(),limits={}}={}) {
   record(input,'Dataset');
   const budget=checkedLimits(limits);
@@ -122,9 +134,11 @@ export function createDataset(input, {idFactory=idDefault,clock=()=>new Date(),l
   const name=requireText(input.name,'Dataset name');
   const source=sourceRecord(input.source);
   const columns = columnsRecord(input.columns,idFactory);
+  const now=timestamp(clock),id=newId(idFactory);
+  const meta={id,name,source,columns,version:1,createdAt:now,updatedAt:now,parentVersion:null,operation:source.kind==='derived'?'derived':'import'};
+  if(metadataUnits(meta)>budget.metadataUnits)fail('DATASET_LIMIT','Dataset metadata exceeds configured budget');
   const rows = rowsRecord(input.rows,columns.length,idFactory,false,budget.stringUnits);
-  const now=timestamp(clock);
-  return snapshot({id:newId(idFactory),name,source,columns,rows,version:1,createdAt:now,updatedAt:now,parentVersion:null,operation:'import'});
+  return snapshot({...meta,rows});
 }
 /* Only metadata edits in milestone 1.1. No implicit casts, row deletion or overwrite. */
 export function reviseMetadata(previous, patch, {clock=()=>new Date()}={}) {
@@ -155,7 +169,7 @@ function usage(d) {
   return {cells:d.rowCount*d.columnCount,stringUnits};
 }
 export class DatasetRegistry {
-  #datasets=new Map(); #dependencies=new Map(); #options; #active=null; #epoch=0; #workspaceLimits; #usage=new Map();
+  #datasets=new Map(); #dependencies=new Map(); #options; #active=null; #epoch=0; #workspaceLimits; #usage=new Map(); #lineage=new Map();
   get epoch() { return this.#epoch; }
   constructor(options={}) {
     const {workspaceLimits={},...datasetOptions}=options;
@@ -165,20 +179,31 @@ export class DatasetRegistry {
     this.#options={...datasetOptions,limits:checkedLimits(datasetOptions.limits)};
   }
   get usage() {
-    let cells=0,stringUnits=0;
-    for(const u of this.#usage.values()) { cells+=u.cells; stringUnits+=u.stringUnits; }
-    return Object.freeze({datasets:this.#datasets.size,cells,stringUnits});
+    let cells=0,stringUnits=0,metadataUnits=0;
+    for(const u of this.#usage.values()) { cells+=u.cells; stringUnits+=u.stringUnits; metadataUnits+=u.metadataUnits; }
+    return Object.freeze({datasets:this.#datasets.size,cells,stringUnits,metadataUnits});
   }
-  register(input) {
+  register(input) {return this.#register(input,null);}
+  #register(input,parent) {
     const current=this.usage;
     if(current.datasets>=this.#workspaceLimits.datasets) fail('WORKSPACE_LIMIT','Workspace dataset limit reached');
     if(Array.isArray(input?.rows)&&Array.isArray(input?.columns)&&current.cells+input.rows.length*input.columns.length>this.#workspaceLimits.cells) fail('WORKSPACE_LIMIT','Workspace cell limit reached');
-    const d=createDataset(input,this.#options);
-    const u=usage(d);
+    const remaining=this.#workspaceLimits.stringUnits-current.stringUnits;
+    if(remaining<0)fail('WORKSPACE_LIMIT','Workspace text limit reached');
+    const metadataRemaining=this.#workspaceLimits.metadataUnits-current.metadataUnits;
+    if(metadataRemaining<1)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
+    // Keep per-dataset error semantics, then reject aggregate budgets before committing.
+    let d=createDataset(input,this.#options);
+    if(parent)d=snapshot({...d,operation:'duplicate'});
+    const u={...usage(d),metadataUnits:snapshotMetadataUnits(d)};
+    if(current.metadataUnits+u.metadataUnits>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
     if(current.stringUnits+u.stringUnits>this.#workspaceLimits.stringUnits) fail('WORKSPACE_LIMIT','Workspace text limit reached');
     if(this.#datasets.has(d.id)) fail('DUPLICATE_ID','Dataset ID already registered');
     if(d.source.parentDatasetId !== undefined) this.get(d.source.parentDatasetId,d.source.parentVersion);
-    this.#datasets.set(d.id,[d]); this.#usage.set(d.id,u); this.#active=d.id; return d;
+    if(d.source.kind==='derived'&&d.source.parentDatasetId===undefined)fail('INVALID_LINEAGE','Derived dataset requires a pinned parent');
+    this.#datasets.set(d.id,[d]); this.#usage.set(d.id,u); this.#active=d.id;
+    if(parent)this.#lineage.set(d.id,Object.freeze({kind:'identity',parentDatasetId:parent.id,parentVersion:parent.version}));
+    return d;
   }
   get(id,version) {
     const history=this.#datasets.get(id);
@@ -196,11 +221,25 @@ export class DatasetRegistry {
     if(current.version!==expectedVersion) fail('VERSION_CONFLICT','Dataset changed; reload before editing');
     if(current.version>=this.#workspaceLimits.versions) fail('WORKSPACE_LIMIT','Dataset version limit reached');
     const next=reviseMetadata(current,patch,this.#options);
+    const units=snapshotMetadataUnits(next),u=this.#usage.get(id);
+    if(units>this.#options.limits.metadataUnits)fail('DATASET_LIMIT','Dataset metadata exceeds configured budget');
+    if(this.usage.metadataUnits+units>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata history limit reached');
+    u.metadataUnits+=units;
     this.#datasets.get(id).push(next); return next;
   }
   duplicate(id,name) {
     const d=this.get(id);
-    return this.register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,rows:d.rows.map(r=>r.values)});
+    return this.#register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,rows:d.rows.map(r=>r.values)},d);
+  }
+  provenance(id,version,offset=0,limit=100){
+    const d=this.get(id,version);
+    if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>1000)fail('INVALID_PAGE','Invalid provenance page');
+    const relation=this.#lineage.get(id);
+    if(!relation)return {datasetId:id,version:d.version,kind:d.source.kind==='derived'?'unmapped':'source',offset,total:d.rowCount};
+    const parent=this.get(relation.parentDatasetId,relation.parentVersion);
+    return {datasetId:id,version:d.version,...relation,offset,total:d.rowCount,
+      rows:d.rows.slice(offset,offset+limit).map((r,i)=>({rowId:r.id,parentRowId:parent.rows[offset+i].id,parentRowIndex:offset+i})),
+      columns:d.columns.map((c,i)=>({columnId:c.id,parentColumnId:parent.columns[i].id}))};
   }
   addDependency(id,analysisId) {
     this.get(id); requireText(analysisId,'Analysis ID');
@@ -213,10 +252,11 @@ export class DatasetRegistry {
     const current=this.get(id);
     if(current.version!==expectedVersion) fail('VERSION_CONFLICT','Confirm current version before deletion');
     if(this.dependencies(id).length) fail('DEPENDENT_ANALYSES','Remove dependent analyses before deleting');
-    this.#datasets.delete(id); this.#usage.delete(id); this.#dependencies.delete(id);
+    if(this.list().some(d=>d.source.parentDatasetId===id))fail('DEPENDENT_DATASETS','Remove derived datasets before deleting their parent');
+    this.#datasets.delete(id); this.#usage.delete(id); this.#dependencies.delete(id); this.#lineage.delete(id);
     if(this.#active===id) this.#active=this.list()[0]?.id??null;
   }
-  clear() { this.#epoch++; this.#datasets.clear(); this.#usage.clear(); this.#dependencies.clear(); this.#active=null; }
+  clear() { this.#epoch++; this.#datasets.clear(); this.#usage.clear(); this.#dependencies.clear(); this.#lineage.clear(); this.#active=null; }
 }
 /* Classification does not cast or infer values. Temporal values use canonical integer encodings. */
 export function classifyCell(value,type='unknown') {

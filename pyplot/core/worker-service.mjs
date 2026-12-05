@@ -15,6 +15,7 @@ export function createWorkerService(options={}) {
    case 'activate': registry.setActive(args.id);return null;
    case 'metadata': return access.metadata(args);
    case 'range': return access.range(args);
+   case 'provenance': return access.provenance(args);
    case 'projectNumeric': return access.projectNumeric(args);
    case 'preview': {
     const d=registry.get(args.id,args.version);

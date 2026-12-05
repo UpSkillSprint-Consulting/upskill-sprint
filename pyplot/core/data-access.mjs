@@ -22,6 +22,10 @@ export function createDataAccess(registry){
    const {rows,...metadata}=resolve(registry,request);
    return Object.freeze(metadata);
   },
+  provenance(request){
+   const d=resolve(registry,request);
+   return registry.provenance(d.id,d.version,request.offset,request.limit);
+  },
   range(request){
    const d=resolve(registry,request);
    const indices=selected(d,request.columnIds??d.columns.map(c=>c.id));
