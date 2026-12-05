@@ -24,7 +24,8 @@ const cell = (v) => {
   fail('INVALID_CELL', 'Cells must be null, finite numbers, strings or booleans');
 };
 const idDefault = () => globalThis.crypto.randomUUID();
-export const DEFAULT_LIMITS = Object.freeze({rows:500000,columns:2000,cells:5000000});
+export const DEFAULT_LIMITS = Object.freeze({rows:500000,columns:2000,cells:5000000,stringUnits:16000000});
+export const DEFAULT_WORKSPACE_LIMITS = Object.freeze({datasets:32,cells:10000000,stringUnits:32000000,versions:100});
 function checkedLimits(limits={}) {
   record(limits,'Limits'); const result={...DEFAULT_LIMITS,...limits};
   for(const key of Object.keys(result)) if(!Object.hasOwn(DEFAULT_LIMITS,key)||!Number.isSafeInteger(result[key])||result[key]<1) fail('INVALID_LIMIT','Invalid dataset limit');
@@ -64,13 +65,14 @@ function columnRecord(c, factory, assigned = false) {
   }
   return Object.freeze(result);
 }
-function rowsRecord(rows, width, factory, assigned = false) {
+function rowsRecord(rows, width, factory, assigned = false, maxStringUnits=DEFAULT_LIMITS.stringUnits) {
+  let stringUnits=0;
   if (!Array.isArray(rows)) fail('INVALID_ROWS','Rows must be an array');
   const result = Array.from(rows, (row, i) => {
     const values = assigned ? record(row,'Row').values : row;
     if (!Array.isArray(values) || values.length !== width) fail('ROW_WIDTH','Row '+(i+1)+' does not match column count');
     // Array.from rejects sparse cells rather than silently creating holes.
-    return Object.freeze({id: assigned ? requireText(row.id,'Row ID') : newId(factory), values:Object.freeze(Array.from(values,cell))});
+    return Object.freeze({id: assigned ? requireText(row.id,'Row ID') : newId(factory), values:Object.freeze(Array.from(values,v=>{ const result=cell(v); if(typeof result==='string') { stringUnits+=result.length; if(stringUnits>maxStringUnits) fail('DATASET_LIMIT','Dataset text exceeds configured string budget'); } return result; }))});
   });
   unique(result.map(r=>r.id),'Row IDs');
   return Object.freeze(result);
@@ -98,7 +100,7 @@ export function createDataset(input, {idFactory=idDefault,clock=()=>new Date(),l
   const name=requireText(input.name,'Dataset name');
   const source=sourceRecord(input.source);
   const columns = columnsRecord(input.columns,idFactory);
-  const rows = rowsRecord(input.rows,columns.length,idFactory);
+  const rows = rowsRecord(input.rows,columns.length,idFactory,false,budget.stringUnits);
   const now=timestamp(clock);
   return snapshot({id:newId(idFactory),name,source,columns,rows,version:1,createdAt:now,updatedAt:now,parentVersion:null,operation:'import'});
 }
@@ -120,15 +122,36 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date()}={}) {
   const columns=Object.freeze(previous.columns.map(c=>byId.has(c.id)?columnRecord({...c,...byId.get(c.id)},null,true):c));
   return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'});
 }
+function usage(d) {
+  let stringUnits=0;
+  for(const row of d.rows) for(const v of row.values) if(typeof v==='string') stringUnits+=v.length;
+  return {cells:d.rowCount*d.columnCount,stringUnits};
+}
 export class DatasetRegistry {
-  #datasets=new Map(); #dependencies=new Map(); #options; #active=null; #epoch=0;
+  #datasets=new Map(); #dependencies=new Map(); #options; #active=null; #epoch=0; #workspaceLimits; #usage=new Map();
   get epoch() { return this.#epoch; }
-  constructor(options={}) { this.#options={...options}; }
+  constructor(options={}) {
+    const {workspaceLimits={},...datasetOptions}=options;
+    record(workspaceLimits,'Workspace limits');
+    this.#workspaceLimits={...DEFAULT_WORKSPACE_LIMITS,...workspaceLimits};
+    for(const [k,v] of Object.entries(this.#workspaceLimits)) if(!Object.hasOwn(DEFAULT_WORKSPACE_LIMITS,k)||!Number.isSafeInteger(v)||v<1) fail('INVALID_LIMIT','Invalid workspace limit');
+    this.#options={...datasetOptions,limits:checkedLimits(datasetOptions.limits)};
+  }
+  get usage() {
+    let cells=0,stringUnits=0;
+    for(const u of this.#usage.values()) { cells+=u.cells; stringUnits+=u.stringUnits; }
+    return Object.freeze({datasets:this.#datasets.size,cells,stringUnits});
+  }
   register(input) {
+    const current=this.usage;
+    if(current.datasets>=this.#workspaceLimits.datasets) fail('WORKSPACE_LIMIT','Workspace dataset limit reached');
+    if(Array.isArray(input?.rows)&&Array.isArray(input?.columns)&&current.cells+input.rows.length*input.columns.length>this.#workspaceLimits.cells) fail('WORKSPACE_LIMIT','Workspace cell limit reached');
     const d=createDataset(input,this.#options);
+    const u=usage(d);
+    if(current.stringUnits+u.stringUnits>this.#workspaceLimits.stringUnits) fail('WORKSPACE_LIMIT','Workspace text limit reached');
     if(this.#datasets.has(d.id)) fail('DUPLICATE_ID','Dataset ID already registered');
     if(d.source.parentDatasetId !== undefined) this.get(d.source.parentDatasetId,d.source.parentVersion);
-    this.#datasets.set(d.id,[d]); this.#active=d.id; return d;
+    this.#datasets.set(d.id,[d]); this.#usage.set(d.id,u); this.#active=d.id; return d;
   }
   get(id,version) {
     const history=this.#datasets.get(id);
@@ -144,6 +167,7 @@ export class DatasetRegistry {
   revise(id,expectedVersion,patch) {
     const current=this.get(id);
     if(current.version!==expectedVersion) fail('VERSION_CONFLICT','Dataset changed; reload before editing');
+    if(current.version>=this.#workspaceLimits.versions) fail('WORKSPACE_LIMIT','Dataset version limit reached');
     const next=reviseMetadata(current,patch,this.#options);
     this.#datasets.get(id).push(next); return next;
   }
@@ -162,10 +186,10 @@ export class DatasetRegistry {
     const current=this.get(id);
     if(current.version!==expectedVersion) fail('VERSION_CONFLICT','Confirm current version before deletion');
     if(this.dependencies(id).length) fail('DEPENDENT_ANALYSES','Remove dependent analyses before deleting');
-    this.#datasets.delete(id); this.#dependencies.delete(id);
+    this.#datasets.delete(id); this.#usage.delete(id); this.#dependencies.delete(id);
     if(this.#active===id) this.#active=this.list()[0]?.id??null;
   }
-  clear() { this.#epoch++; this.#datasets.clear(); this.#dependencies.clear(); this.#active=null; }
+  clear() { this.#epoch++; this.#datasets.clear(); this.#usage.clear(); this.#dependencies.clear(); this.#active=null; }
 }
 /* Classification does not cast or infer values. Temporal semantics are deferred to parsers. */
 export function classifyCell(value,type='unknown') {
