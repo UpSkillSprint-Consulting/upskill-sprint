@@ -1,0 +1,45 @@
+import {DataError} from './dataset.mjs';
+import {createIngestionStage} from './ingestion-stage.mjs';
+import {verifySourceBlob} from './source-verification.mjs';
+import {normalizeTaskIdentity} from './ingestion-protocol.mjs';
+// Internal workspace-worker transport. No adapter selection or registration API.
+// A trusted factory supplies a dedicated fixed-module child. Do not accept
+// a worker factory, URL or authorization callback from an untrusted message.
+export async function runIngestionTransport({workerFactory,blob,expected,maxSourceBytes,identity,width,limits,authorize,signal,idleMs=30000,maxMs=300000}={}){
+ const error=(code,message)=>new DataError(code,message);
+ const task=normalizeTaskIdentity(identity);
+ if(typeof workerFactory!=='function'||typeof authorize!=='function'||![idleMs,maxMs].every(n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647)||maxMs<idleMs)throw error('INVALID_INGESTION_PROTOCOL','Invalid transport options');
+ const allowed=()=>authorize(task)===true&&!signal?.aborted;
+ if(!allowed())throw error('ABORTED','Ingestion not authorized');
+ const start=performance.now();
+ const verified=await verifySourceBlob(blob,expected,{maxBytes:maxSourceBytes,signal});
+ if(!allowed())throw error('ABORTED','Ingestion not authorized');
+ if(performance.now()-start>=maxMs)throw error('PREPARATION_TIMEOUT','Source verification exceeded deadline');
+ const stage=createIngestionStage({identity:task,width,total:verified.size,limits,expectedSha256:verified.sha256,authorize:allowed});
+ return new Promise((resolve,reject)=>{
+  let child,timer,done=false,last=performance.now();
+  const finish=(err,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);try{child?.terminate();}catch{}if(err){stage.discard();reject(err);}else resolve(value);};
+  const abort=()=>finish(error('ABORTED','Ingestion cancelled'));
+  const deadline=()=>Math.min(start+maxMs,last+idleMs);
+  const arm=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(performance.now()<deadline())arm();else finish(error('PREPARATION_TIMEOUT','Ingestion exceeded deadline'));},Math.max(1,Math.ceil(deadline()-performance.now())));};
+  try{
+   child=workerFactory();
+   child.addEventListener('message',({data:m})=>{
+    if(done)return;
+    try{
+     if(!allowed()){abort();return;}
+     if(performance.now()>=deadline())throw error('PREPARATION_TIMEOUT','Late ingestion message');
+     const reply=stage.receive(m);
+     if(m.kind==='progress'){last=performance.now();arm();}
+     else if(m.kind==='batch'){child.postMessage(reply);stage.acknowledgeSent(reply.sequence);}
+     else if(m.kind==='result'){finish(null,stage.take());}
+    }catch(e){finish(e);}
+   });
+   const failed=e=>{e?.preventDefault?.();finish(error('PREPARATION_FAILED','Ingestion child failed'));};
+   child.addEventListener('error',failed);child.addEventListener('messageerror',failed);
+   signal?.addEventListener('abort',abort,{once:true});
+   if(!allowed()){abort();return;}
+   arm();child.postMessage({protocol:1,kind:'prepare',...task,source:blob,sha256:verified.sha256});
+  }catch(e){finish(e);}
+ });
+}

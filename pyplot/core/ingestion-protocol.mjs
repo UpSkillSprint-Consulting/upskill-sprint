@@ -16,21 +16,22 @@ export function validateBatch(v,identity,{width,maxBatchBytes,maxRows=DEFAULT_LI
  envelope(v,'batch',['sequence','rowCount','columns'],t);
  const sequence=integer(v.sequence,1),rows=integer(v.rowCount,1,maxRows);
  if(!Array.isArray(v.columns)||v.columns.length!==width||rows*width>DEFAULT_LIMITS.cells)fail('Invalid batch dimensions');
- let bytes=0,stringUnits=0;const buffers=new Set();
+ let bytes=0,stringUnits=0,metadataUnits=0;const buffers=new Set();
  function charge(a){if(!(a.buffer instanceof ArrayBuffer)||a.byteOffset!==0||a.byteLength!==a.buffer.byteLength||buffers.has(a.buffer))fail('Nonexclusive batch buffer');buffers.add(a.buffer);bytes+=a.byteLength;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
  for(const c of Array.from(v.columns)){
+  metadataUnits+=1;
   if(c?.kind==='number'){
    exact(c,['kind','values','valid']);if(!(c.values instanceof Float64Array)||!(c.valid instanceof Uint8Array)||c.values.length!==rows||c.valid.length!==rows)fail('Invalid numeric column');charge(c.values);charge(c.valid);
    for(let i=0;i<rows;i++)if(c.valid[i]!==0&&c.valid[i]!==1||!Number.isFinite(c.values[i])||c.valid[i]===0&&!Object.is(c.values[i],0))fail('Invalid numeric cell');
   }else if(c?.kind==='text'){
    exact(c,['kind','codes','dictionary']);if(!(c.codes instanceof Uint32Array)||c.codes.length!==rows||!Array.isArray(c.dictionary)||c.dictionary.length>rows)fail('Invalid text column');charge(c.codes);
-   const unique=new Set();for(const s of Array.from(c.dictionary)){if(typeof s!=='string'||unique.has(s))fail('Invalid dictionary');unique.add(s);bytes+=4+2*s.length;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
+   const unique=new Set();for(const s of Array.from(c.dictionary)){if(typeof s!=='string'||unique.has(s))fail('Invalid dictionary');unique.add(s);metadataUnits+=1+s.length;bytes+=4+2*s.length;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
    const used=new Set();for(const n of c.codes){if(n>c.dictionary.length)fail('Invalid dictionary code');if(n){used.add(n);stringUnits+=c.dictionary[n-1].length;if(stringUnits>DEFAULT_LIMITS.stringUnits)fail('Batch text budget exceeded');}}if(used.size!==c.dictionary.length)fail('Unused dictionary entry');
   }else if(c?.kind==='boolean'){
    exact(c,['kind','values']);if(!(c.values instanceof Uint8Array)||c.values.length!==rows)fail('Invalid boolean column');charge(c.values);for(const n of c.values)if(n>2)fail('Invalid boolean code');
   }else fail('Unsupported column encoding');
  }
- return Object.freeze({sequence,rows,cells:rows*width,stringUnits,bytes,transfer:Object.freeze([...buffers])});
+ return Object.freeze({sequence,rows,cells:rows*width,stringUnits,bytes,metadataUnits,transfer:Object.freeze([...buffers])});
 }
 export function validateProgress(v,identity,total,previous=0){const t=normalizeTaskIdentity(identity);envelope(v,'progress',['completed','total'],t);integer(total,1);if(v.total!==total)fail('Changed task total');const completed=integer(v.completed,1,total);if(completed<=previous)fail('Non-increasing progress');return completed;}
 export function validateResult(v,identity,{batches,rows}={}){const t=normalizeTaskIdentity(identity);envelope(v,'result',['batches','rows','sha256'],t);integer(batches);integer(rows);if(v.batches!==batches||v.rows!==rows||typeof v.sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.sha256))fail('Invalid terminal result');return Object.freeze({batches,rows,sha256:v.sha256});}
