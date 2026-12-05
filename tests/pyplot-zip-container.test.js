@@ -32,3 +32,22 @@ test('ZIP serializes entry extraction and invalidates archive after consumer fai
  await assert.rejects(readZipEntry(a,a.entries[1],{onChunk:()=>{throw Error('consumer failure');}}),/consumer failure/);
  await assert.rejects(readZipEntry(a,a.entries[1],{onChunk:()=>{}}),invalid);
 });
+
+test('ZIP stored reads use bounded pull-driven Blob slices',async()=>{
+ const {inspectZip,readZipEntry,ZIP_DELIVERY_BYTES}=await mod;
+ const raw=Buffer.alloc(3*ZIP_DELIVERY_BYTES+13,91),source=zip([{name:'stored',data:raw}]);
+ const reads=[];
+ class TrackingBlob extends Blob {
+  slice(start,end,type){reads.push(end-start);return super.slice(start,end,type);}
+  stream(){throw Error('Whole-Blob stream must not be used');}
+ }
+ const a=await inspectZip(new TrackingBlob([source]),{...opts,maxSourceBytes:source.length,maxExpandedBytes:raw.length});
+ let total=0;await readZipEntry(a,a.entries[0],{onChunk:b=>{total+=b.length;assert.ok(b.every(x=>x===91));}});
+ assert.equal(total,raw.length);assert.deepEqual(reads,[ZIP_DELIVERY_BYTES,ZIP_DELIVERY_BYTES,ZIP_DELIVERY_BYTES,13]);
+});
+test('ZIP aggregate expansion limit rejects individually valid entries before extraction',async()=>{
+ const {inspectZip}=await mod;
+ const source=zip([{name:'a',data:Buffer.alloc(600,1)},{name:'b',data:Buffer.alloc(600,2)}]);
+ await assert.rejects(inspectZip(new Blob([source]),{...opts,maxExpandedBytes:1000}),invalid);
+ const a=await inspectZip(new Blob([source]),{...opts,maxExpandedBytes:1200});assert.equal(a.expandedBytes,1200);
+});
