@@ -77,3 +77,65 @@ test('worker loss is explicit and routine reauthorization cannot silently recrea
  await assert.rejects(session.request('list'),e=>e.code==='WORKER_LOST');assert.equal(session.state,'worker-lost');
  await session.update(user('a'));assert.equal(session.state,'worker-lost');assert.equal(workers.length,1);session.dispose();
 });
+
+test('transient RPC outage locks existing datasets and restores same worker after verification',async()=>{
+ const {WorkspaceSession}=await modulePromise;const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ let result=admin,calls=0,closed=0,created=0;
+ const session=new WorkspaceSession({verify:async()=>result,workerFactory:()=>{created++;const svc=createWorkerService();return {closed:false,close(){this.closed=true;closed++},request:async(op,args)=>{calls++;return svc(op,args)}}}});
+ try{
+  await session.update(user('a'));const d=await session.request('register',{input:{name:'D',source:{kind:'manual'},columns:[{name:'X'}],rows:[[1]]}});
+  const epoch=session.epoch;result={status:0,error:{message:'Failed to fetch'}};await session.update(user('a'));
+  assert.equal(session.state,'suspended');assert.equal(session.epoch,epoch);const before=calls;
+  await assert.rejects(session.request('list'),e=>e.code==='AUTH_SUSPENDED');assert.equal(calls,before);assert.equal(closed,0);
+  result=admin;await session.update(user('a'));assert.equal(session.state,'ready');assert.equal(created,1);
+  assert.equal((await session.request('list')).datasets[0].id,d.id);
+ }finally{session.dispose();}
+});
+test('suspension does not retain data after explicit role loss or account change',async()=>{
+ const {WorkspaceSession}=await modulePromise;
+ for(const mode of ['denial','switch','logout','dispose','invalid','unauthorized']){
+  let result=admin;const {session,workers}=fixture(WorkspaceSession,async()=>result);
+  try{
+   await session.update(user('a'));result={status:503,error:{message:'unavailable'}};await session.update(user('a'));assert.equal(session.state,'suspended');
+   if(mode==='denial'){result={data:'premium'};await session.update(user('a'));assert.equal(session.state,'denied');}
+   if(mode==='switch'){result=admin;await session.update(user('b'));assert.equal(workers.length,2);}
+   if(mode==='logout')await session.update(null);
+   if(mode==='dispose')session.dispose();
+   if(mode==='invalid'){result={data:123};await session.update(user('a'));assert.equal(session.state,'unavailable');}
+   if(mode==='unauthorized'){result={status:401,error:{message:'expired'}};await session.update(user('a'));assert.equal(session.state,'unavailable');}
+   assert.equal(workers[0].closed,true,mode);
+  }finally{session.dispose();}
+ }
+});
+test('grace expiry destroys worker and prevents silent recreation even with repeated transport failure',async()=>{
+ const {WorkspaceSession}=await modulePromise;let result=admin;const {session,workers}=fixture(WorkspaceSession,async()=>result,{suspensionMs:20});
+ try{
+  await session.update(user('a'));result={status:502,error:{}};await session.update(user('a'));await session.update(user('a'));
+  await new Promise(r=>setTimeout(r,40));assert.equal(session.state,'worker-lost');assert.equal(workers[0].closed,true);
+  result=admin;await session.update(user('a'));assert.equal(session.state,'worker-lost');assert.equal(workers.length,1);
+  await assert.rejects(session.request('list'),e=>e.code==='WORKER_LOST');
+ }finally{session.dispose();}
+});
+test('results and worker errors are not exposed while authorization is suspended',async()=>{
+ const {WorkspaceSession}=await modulePromise;
+ for(const mode of ['success','failure']){
+  let result=admin;const {session,workers}=fixture(WorkspaceSession,async()=>result);
+  try{
+   await session.update(user('a'));let resolve,reject;
+   workers[0].request=()=>new Promise((r,j)=>{resolve=r;reject=j});
+   const pending=session.request('register');result={status:0,error:{}};await session.update(user('a'));
+   if(mode==='success')resolve('private data');else reject(new Error('private error'));
+   await assert.rejects(pending,e=>e.code==='AUTH_SUSPENDED');assert.equal(workers[0].closed,false);
+  }finally{session.dispose();}
+ }
+});
+test('initial outage never creates or suspends a workspace; routine timeout suspends verified worker',async()=>{
+ const {WorkspaceSession}=await modulePromise;let verify=async()=>{throw new TypeError('Failed to fetch')};
+ const {session,workers}=fixture(WorkspaceSession,()=>verify(),{timeoutMs:10});
+ try{
+  await session.update(user('a'));assert.equal(session.state,'unavailable');assert.equal(workers.length,0);
+  verify=async()=>admin;await session.update(user('a'));verify=()=>new Promise(()=>{});await session.update(user('a'));
+  assert.equal(session.state,'suspended');assert.equal(workers[0].closed,false);
+  verify=async()=>admin;await session.update(user('a'));assert.equal(workers.length,1);assert.equal(session.state,'ready');
+ }finally{session.dispose();}
+});

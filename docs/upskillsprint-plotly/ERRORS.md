@@ -6,6 +6,7 @@ Stable codes, not message strings, are the programmatic contract. Do not log imp
 |---|---|
 | `ABORTED` | Import cancelled |
 | `ACCESS_DENIED` | Administrator workspace is not available |
+| `AUTH_SUSPENDED` | Temporary verification failure; workspace locked; in-flight mutation outcome may be unknown, reconcile before retry |
 | `BLANK_ANALYSIS_VALUE` | Selected data contains a blank value |
 | `DATASET_LIMIT` | Too many declared category levels |
 | `DEPENDENT_ANALYSES` | Remove dependent analyses before deleting |

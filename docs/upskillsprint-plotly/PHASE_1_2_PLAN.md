@@ -19,4 +19,8 @@ No plots, themes, persistence, production import activation or public release in
 
 ## First implementation
 
-N-03: binding waits on an existing authorization check rather than rejecting immediately. The existing single-operation lock, identity and epoch checks remain. Three targeted regression tests added. CI execution pending.
+N-03: binding waits on an existing authorization check rather than rejecting immediately. The existing single-operation lock, identity and epoch checks remain. Three targeted regression tests passed in CI run 47480483834 (67/67 native and 11/11 navigation); browser smoke passed. Live retest pending.
+
+## N-04 implementation — bounded verification recovery
+
+Default grace: 120 seconds from first recognized transport failure, not renewed by repeated failures. Only a previously verified same-identity worker may be retained. Recognized failures: timeout, network exception, RPC status 0 or 500/502/503/504. Malformed responses and other RPC errors remain fail-closed and revoke. Logout, role denial, identity switch, pagehide and disposal revoke immediately. Expiry terminates the worker and retains explicit worker-lost state until reload or identity change. Online, focus and periodic checks may recover only after successful administrator verification. No command dispatch or result delivery while suspended. If a mutation had already dispatched, return AUTH_SUSPENDED rather than its result; the caller must reconcile using its stable registration key or inspect the registry after reauthorization, never blindly retry. Browser memory is not durable storage. The 120-second grace is a development default subject to owner/security review. Native regression tests added; real binding browser tests follow in 1.2.0d. No imports enabled.

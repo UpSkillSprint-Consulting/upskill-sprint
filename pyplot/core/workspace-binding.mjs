@@ -22,7 +22,7 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
   if(disposed)return;disposed=true;++revision;
   clearTimeout(initialTimer);clearInterval(interval);
   document.removeEventListener('visibilitychange',visibility);
-  window.removeEventListener('focus',onFocus);window.removeEventListener('pagehide',dispose);
+  window.removeEventListener('focus',onFocus);window.removeEventListener('online',onFocus);window.removeEventListener('pagehide',dispose);
   session.dispose();
  }
  initialTimer=setTimeout(()=>{if(!known)dispose();},8000);
@@ -30,6 +30,7 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
  interval=setInterval(onFocus,intervalMs);
  document.addEventListener('visibilitychange',visibility);
  window.addEventListener('focus',onFocus);
+ window.addEventListener('online',onFocus);
  window.addEventListener('pagehide',dispose);
  return Object.freeze({
   dispose,
@@ -37,6 +38,7 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
    if(disposed||!known||!latestUser)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
    if(busy)throw new DataError('WORKER_BUSY','Wait for the current workspace operation');
    if(session.state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed; reload to start again');
+   if(!checking&&session.state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; wait for authorization recovery');
    if(!checking&&session.state!=='ready')throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
    busy=true;
    try{
@@ -45,6 +47,7 @@ export function bindWorkspace({auth,session,document,window,intervalMs=60000}){
     // Reuse an in-progress verification for this identity rather than cancel it.
     if(!checking)await revalidate(user);
     while(checking&&!disposed&&auth.getUser()?.id===user.id)await checking;
+    if(!disposed&&auth.getUser()?.id===user.id&&session.state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; wait for authorization recovery');
     if(disposed||session.state!=='ready'||auth.getUser()?.id!==user.id)
      throw new DataError('ACCESS_DENIED','Administrator authorization required');
     if(epoch!==session.epoch)throw new DataError('STALE_SESSION','Workspace changed during authorization');
