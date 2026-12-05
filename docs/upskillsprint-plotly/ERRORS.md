@@ -82,3 +82,11 @@ Temporal parsing helpers throw RangeError for unsupported or invalid source toke
 | `WIZARD_UNAVAILABLE` | Wizard closed or authorization locked |
 | `WIZARD_BUSY` | Pending task must finish or be cancelled |
 | `WIZARD_STEP` | Step requirements not met or action not available |
+
+## Isolated preparation
+
+| Code | Meaning |
+|---|---|
+| `INVALID_PREPARATION` | Invalid internal preparation configuration |
+| `PREPARATION_FAILED` | Child preparation worker failed; no registry commit implied |
+| `PREPARATION_TIMEOUT` | Preparation exceeded idle or absolute budget |

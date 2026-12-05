@@ -5,7 +5,7 @@ Source: [independent audit](audits/phase-1.2/PYPLOT_PHASE_1_2_INDEPENDENT_AUDIT.
 | ID | Severity | Finding | Deadline / package | Status |
 |---|---|---|---|---|
 | P12-01 | P1 | Total-duration watchdog destroys workspace | B design; C implementation before activation | First cooperative progress watchdog implemented; CI, parser fault isolation and benchmarks pending |
-| P12-02 | P2 | Main-thread normalized input/clone | B before parser code | Open |
+| P12-02 | P2 | Main-thread normalized input/clone | B before parser code | Design and isolated preparation primitive implemented; direct transport and authorized orchestration open |
 | P12-03 | P3 | Wall-clock grace deadline | C before activation | Open |
 | P12-04 | P3 | Transient status/exception classification | C before activation | Open; policy decision |
 | P12-05 | P2 | Thin single-location contract | B before parser code | Open |
@@ -43,3 +43,7 @@ Comparator now preserves terminal pass/fail/skip/todo outcomes, nesting and mult
 ## P12-01 first watchdog implementation
 
 P12-18 core CI 47490082703 verified 96/96 native and 11/11 navigation; browser CI 47490082696 passed. Full strengthened comparison pending. Registration now runs cooperatively regardless of caller signal; progress refreshes inactivity, absolute budget remains bounded, cancellation grace precedes termination. Seven focused tests added. Development defaults 30s idle / 300s total / 5s cancellation grace retain existing idle threshold and add bounded extension; owner approval and benchmark tuning required before activation. No guarantee of survival of genuinely crashed or unresponsive workspace worker. P12-02 parser isolation and transport remain open. No imports enabled or authorization policy changes.
+
+## P12-02 first architecture package
+
+Watchdog core and browser CI passed on 4585d4b (47490607013 / 47490606991). Full regression pending. Added worker-side ingestion design and a parser-independent child preparation supervisor with six unit tests. Child failure/cancel/timeout cannot directly mutate registry; fake-worker unit tests only, not a real nested worker acceptance test. No actual adapter, file parsing or workspace command connected. See INGESTION_ARCHITECTURE.md. Defaults provisional; no owner policy change. P12-01 remains open for end-to-end fault isolation and benchmarks.
