@@ -84,13 +84,15 @@ async function readEntry(archive,entry,{onChunk,signal}={},candidate){
  try{
   check();
   if(candidate&&entry.method===8){
-   const input=new Uint8Array(await blob.slice(entry.offset,entry.offset+entry.compressedBytes).arrayBuffer());check();
-   if(input.length!==entry.compressedBytes)fail('ZIP input size mismatch');
    const deadline=performance.now()+300000;
    const checkpoint=()=>{if(performance.now()>=deadline)throw new DataError('TIMEOUT','ZIP candidate extraction deadline');};
+   const input=new Uint8Array(await blob.slice(entry.offset,entry.offset+entry.compressedBytes).arrayBuffer());check();checkpoint();
+   if(input.length!==entry.compressedBytes)fail('ZIP input size mismatch');
    let delivered=0;
-   for(const chunk of inflateRawBounded(input,entry.expandedBytes,{signal,checkpoint})){
-    check();checkpoint();count+=chunk.length;crc=crcUpdate(crc,chunk);await onChunk(chunk);check();checkpoint();
+   for(const chunk of inflateRawBounded(input,entry.expandedBytes,{signal,checkpoint,cooperative:true})){
+    check();checkpoint();
+    if(chunk===null){await new Promise(r=>setTimeout(r,0));check();checkpoint();continue;}
+    count+=chunk.length;crc=crcUpdate(crc,chunk);await onChunk(chunk);check();checkpoint();
     if(++delivered%16===0){await new Promise(r=>setTimeout(r,0));check();checkpoint();}
    }
    if(count!==entry.expandedBytes||((crc^0xffffffff)>>>0)!==entry.crc)fail('ZIP size or CRC mismatch');
