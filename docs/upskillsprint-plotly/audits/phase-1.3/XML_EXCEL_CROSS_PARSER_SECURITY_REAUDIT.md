@@ -281,3 +281,25 @@ Legend: **Pass** = tested and behaved as required (evidence given); **XS-nn** = 
 | `node probes/p16-option-contracts.mjs` | XS-14 |
 
 The checkout at `/home/claude/wt/rev-2de5c07` was not modified. Nothing was committed or pushed.
+
+---
+
+## 5. 2026-12-06 remediation and current-head re-audit
+
+This section preserves the historical review while recording remediation code commit `9b0707ebe320d0dbb546a7878c3da4870d9f1c06` following arrival head `c4e6b77576186f307f154827f1909e1b84489f2d`.
+
+| ID | Current disposition | Evidence / remaining gate |
+|---|---|---|
+| XS-01/02/04/05/09/14 | Implemented and native-tested | XLSX focused suite 16/16 and full suite pass. Generated structural/amplification fixtures remain unavailable for a complete replay. |
+| XS-03 | Tested | Precision probes reject unsafe rounding, overflow, underflow and unsafe integers. |
+| XS-06/07 | Tested | Clipboard surrogate rejection occurs before Blob construction; display controls remain value-safe. |
+| XS-08 | Tested | Generic XML tree default is 100,000 nodes; XLSX metadata parts are capped at 50,000. XML regression and probe pass; browser memory remains. |
+| XS-10 | Tested with corrected standard interpretation | Literal `]]>` rejects across chunks; triple-hyphen comments reject. `<!---> x -->` is valid XML and is intentionally accepted, correcting the earlier report's expectation. |
+| XS-11 | Tested | Valid percent-encoded UTF-8 targets resolve for followed relationship types; malformed encoding, encoded separators, traversal and schemes reject. Unused relationship targets are inert. |
+| XS-12 | Tested | Plain discovery/details/preview objects retain null prototypes; protocol and trust-boundary probes pass. |
+| XS-13 | Tested | Failure messages remain well-formed after truncation. |
+| XS-15 | Partially remediated | Worker failure normalization is centralized; residual historical duplication is non-blocking but remains technical debt. |
+| XS-16 | Tested | Existing rollback/retry-ledger tests pass; late CRC real-stack failure additionally proves no partial publication. |
+| XS-17 | Tested | Shared normalization maps allocation-like `RangeError` to `DATASET_LIMIT` and unexpected exceptions to generic worker failure. |
+
+Current native evidence: XLSX 16/16, ingestion stack 10/10, and full PyPlot 358/358. Portable XML, trust-boundary, precision, session, activation, text/JSON and clipboard probes pass. Generated fixtures, browser parity and independent human acceptance remain open.

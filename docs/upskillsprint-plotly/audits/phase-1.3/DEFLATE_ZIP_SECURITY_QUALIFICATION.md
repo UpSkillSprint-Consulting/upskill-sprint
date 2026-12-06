@@ -254,3 +254,23 @@ node scripts/native_error_probe.mjs /home/claude/wt/rev-2de5c07 corpus/zip/ratio
 ```
 
 Nothing was committed or pushed. The checkout under review was not modified.
+
+---
+
+## 7. 2026-12-06 remediation and current-head re-audit
+
+This section supersedes stale dispositions in the historical report without rewriting its original evidence. Review target: remediation code commit `9b0707ebe320d0dbb546a7878c3da4870d9f1c06` following arrival head `c4e6b77576186f307f154827f1909e1b84489f2d`.
+
+| ID | Current disposition | Evidence / remaining gate |
+|---|---|---|
+| DZ-01 | Optimization changed; evidence open | Fast Huffman root reduced 10 → 8. Focused DEFLATE/ZIP tests improved and pass 22/22, but the generated adversarial corpus and browser/PSS comparison are unavailable; do not call closed. |
+| DZ-02 | Implemented; corpus rerun open | Native differential tests pass, but the two generated reference corpora are absent from this checkout. |
+| DZ-03 | Tested | Workbook task checks use one absolute deadline across archive passes; XLSX regression passes. Browser parity remains. |
+| DZ-04 | Tested | Expansion is charged cumulatively across workbook passes; XLSX regression passes. Browser parity remains. |
+| DZ-05 | Tested in Node | Malformed native streams normalize to `INVALID_ZIP`; Chromium/WebKit native parity remains. |
+| DZ-06 | Audited with residual | Controls/format characters and dangerous paths are rejected. Comments/extras are inert and never rendered or extracted. Trailing-dot/space and NFKC aliases are not collapsed because no filesystem extraction occurs and lookup is exact; any future filesystem/display use must reopen the threat model. |
+| DZ-07 | Tested | Policy failures remain promise-only/asynchronous. |
+| DZ-08 | Tested | Local and central versions must match; stored/simple requires at least 10; DEFLATE or data descriptor requires at least 20; versions above supported 20 reject. |
+| DZ-09 | Tested | A real-stack late-CRC failure publishes zero datasets/cells; a valid retry then succeeds and deletion returns usage to zero. Browser e2e remains. |
+
+Current native evidence: 22/22 focused DEFLATE/ZIP tests, 10/10 ingestion-stack tests, and 358/358 full PyPlot tests. Independent human acceptance, the generated corpus, and browser-native evidence remain external gates.

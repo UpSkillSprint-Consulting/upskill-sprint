@@ -1,0 +1,131 @@
+# Phase 1.3 persistent execution register
+
+Branch: `feature/pyplot-ingestion-protocol` (PR #441)
+
+Base observed in the fresh checkout: `main` at `ae35c05a722075114d49687ab147a759c3c94b45`
+
+Implementation head observed on arrival: `c4e6b77576186f307f154827f1909e1b84489f2d`
+
+Current review target: remediation code commit `9b0707ebe320d0dbb546a7878c3da4870d9f1c06`
+
+Register started: 2026-12-06
+
+Production activation: **disabled and must remain disabled**
+
+Lifecycle: `NOT STARTED -> IN PROGRESS -> IMPLEMENTED -> TESTED -> AUDITED -> VERIFIED -> CLOSED`.
+
+This register is deliberately conservative. Existing code, reports, and earlier AI-generated results establish an implementation baseline, but they do not by themselves close a requirement at the current head. `CLOSED` requires current-head reproducible evidence plus reconciliation of the relevant audit. Human approval, merge, deployment, and production activation are separate external gates.
+
+## Resume instructions and next action
+
+1. Preserve the clean PR branch and read this register before changing code.
+2. **Next actionable task:** commit the verified remediation, then run exact-commit Chromium/WebKit, Linux PSS registry benchmarks, generated DZ/XS corpora, and required GitHub workflows.
+3. Record the resulting run URLs, benchmark artifacts, browser versions and committed SHA here.
+4. Obtain independent human security acceptance and an approving GitHub review.
+5. Push only verified logical increments. Do not merge or activate imports.
+
+## 2026-12-06 current-working-tree evidence
+
+- Arrival-head native baseline: 354/354 passed, zero failures/skips.
+- Remediation code commit: 358/358 passed, zero failures/skips/cancellations, 10.16 seconds on Node 24.22.3.
+- Focused: DEFLATE/ZIP 22/22, XLSX 16/16, real ingestion stack 10/10, registry comparator 1/1.
+- Portable probes passed: XML reader, trust boundary, precision, session, production gate, text/JSON boundaries and clipboard validation.
+- Browser/PSS, exact-head GitHub CI and generated adversarial-corpus reruns remain unavailable in this checkout and are not counted as passes.
+- Role-specific review records: `audits/phase-1.3/PHASE_1_3_SPECIALIST_AUDITS.md`.
+
+## Phase requirements
+
+| ID | Phase | Description | Severity | Lifecycle | Affected files | Required corrective action | Regression / verification | Evidence / commit | Blocker | Final acceptance |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R-1.3.1A | 1.3.1 | Exact ingestion protocol and schemas | High | TESTED | `ingestion-protocol.mjs`, transport/sender | Run browser parity and exact-head CI | protocol, transport, stack tests | 358-test run; shared failure normalization | browser/CI run | Pending |
+| R-1.3.1B | 1.3.1 | Immutable-source integrity and hashing | High | IMPLEMENTED | `source-verification.mjs`, `sha256.mjs`, service | Reverify streamed hashing, change detection, cancellation | SHA, service, stack tests | `49d72140`, `df9043eb` | current-head run | Pending |
+| R-1.3.1C | 1.3.1 | Monotonic progress, liveness and completion | Medium | IMPLEMENTED | protocol, client, entry, transport | Reverify discovery/validation/import/registration progress and watchdog | protocol, watchdog, browser e2e | `df9043eb`, `8e9c1476` | browser run | Pending |
+| R-1.3.1D | 1.3.1 | Independent cumulative resource accounting | High | IMPLEMENTED | stage, service, ZIP/task context | Reverify task-scoped cells, bytes, metadata and expansion | stage, capacity, ZIP boundary tests | `507a572d` | current-head run | Pending |
+| R-1.3.1E | 1.3.1 | Random ACK receipts and bounded in-flight data | High | IMPLEMENTED | sender, transport | Reverify replay/mismatch/timeout behavior | sender/transport tests | prior evidence | current-head run | Pending |
+| R-1.3.1F | 1.3.1 | Columnar encodings and exact typing | High | IMPLEMENTED | batch encoder, typing, column store | Reverify parity and invalid-value handling | typing, columnar parity tests | `49d72140`, `df12949b` | current-head run | Pending |
+| R-1.3.1G | 1.3.1 | Bounded ZIP and DEFLATE qualification | Critical | TESTED | `zip-container.mjs`, `deflate-bounded.mjs` | Rerun generated adversarial corpora and native browser parity | ZIP/DEFLATE suites and probes | 22/22 focused; 358/358 full | corpus/browser evidence | Pending |
+| R-1.3.1H | 1.3.1 | Session binding, revocation and termination | High | IMPLEMENTED | lifecycle, entry, session | Reverify revoke/downgrade/termination and fresh worker | session/cancellation/e2e | prior evidence | current-head run | Pending |
+| R-1.3.1I | 1.3.1 | Capacity and memory qualification | Critical | IN PROGRESS | column store, dataset, benchmarks | Reproduce PERF-04 comparison and expanded workload matrix | registry/import/browser benchmarks | `49d72140` | browser/PSS environment | Pending |
+| R-1.3.1J | 1.3.1 | Exact-head CI and current-main comparison | High | NOT STARTED | workflows, full repository | Run local comparison and exact-head CI | required workflows | none at `c4e6b775` | GitHub connectivity | Pending |
+| R-1.3.2 | 1.3.2 | Safe XLSX/XLSM parser, OPC, styles and dates | Critical | TESTED | XLSX adapter, XML reader, ZIP | Rerun generated structural corpus and browser parity | XLSX/XML suites and probes | 16/16 XLSX; XML full-suite/probe pass | corpus/browser evidence | Pending |
+| R-1.3.3 | 1.3.3 | Excel sheets, tables, ranges, names and spills | High | IN PROGRESS | XLSX adapter, wizard | Reverify locations, scopes, collisions, cancellation | XLSX/stack/XS structural probes | `df12949b` | current-head run | Pending |
+| R-1.3.4 | 1.3.4 | CSV/TSV/TXT parser and encodings | High | IMPLEMENTED | delimited adapter, text decoder | Reverify malformed, boundary and clipboard cases | delimited/decoder/stack tests | prior remediation | current-head run | Pending |
+| R-1.3.5 | 1.3.5 | Bounded JSON parser and precision | High | IMPLEMENTED | JSON reader/adapter | Reverify depth, duplicate keys, precision, prototype safety | JSON suites and XS precision probe | `df12949b` | current-head run | Pending |
+| R-1.3.6 | 1.3.6 | Clipboard and manual entry | Medium | IMPLEMENTED | live wizard, delimited/JSON adapters | Reverify shared validation and permissions fallback | wizard/stack/clipboard probe | `df9043eb` | current-head run | Pending |
+| R-1.3.7 | 1.3.7 | Cross-parser security and trust boundaries | Critical | AUDITED | all adapters, protocol, service | Obtain independent acceptance and exact-head browser/corpus evidence | security/adversarial/property tests | specialist compendium; 358/358 | human/browser/corpus | Pending |
+| R-1.3.8 | 1.3.8 | End-to-end import behind a closed production gate | Critical | IMPLEMENTED | worker entry/bootstrap, wizard | Reverify real UI flow and production denial | activation-gate and browser e2e | prior evidence | browser run | Pending |
+| R-1.3.9 | 1.3.9 | Specialist audits, remediation and acceptance record | High | IN PROGRESS | audit reports/register | Close browser/PSS/corpus/CI findings and obtain independent acceptance | audit-specific tests | 16 role records; 358/358 native | external evidence/acceptance | Pending |
+
+## DEFLATE / ZIP findings
+
+| ID | Phase | Description | Severity | Lifecycle | Affected files | Required corrective action | Regression / verification | Evidence / commit | Blocker | Final acceptance |
+|---|---|---|---|---|---|---|---|---|---|---|
+| DZ-01 | 1.3.1G | Dynamic-Huffman CPU amplification | Medium | IMPLEMENTED | `deflate-bounded.mjs` | Reproduce adversarial before/after and verify memory/cancel/deadline | `perf_probe*`, bounded tests | `df12949b`; committed result JSON | current-machine rerun | Pending |
+| DZ-02 | 1.3.1G | HDIST/reference differential | Low | IMPLEMENTED | `deflate-bounded.mjs` | Rerun both differential corpora; explain zero residual divergence | `diff_deflate.mjs` | `df12949b` | corpus runtime | Pending |
+| DZ-03 | 1.3.1G | Task-level deadline and idle budget | High | TESTED | ZIP, XLSX task context, transport | Verify native browser parity | ZIP/XLSX boundary tests | cumulative deadline regression; 358/358 | browser parity | Pending |
+| DZ-04 | 1.3.1G | Aggregate expansion accounting | High | TESTED | ZIP, XLSX adapter | Verify native browser parity | ZIP/XLSX boundary tests | cumulative expansion regression; 358/358 | browser parity | Pending |
+| DZ-05 | 1.3.1G | Native decompression error normalization | Medium | IMPLEMENTED | `zip-container.mjs` | Reproduce malformed native stream and invalidation | native probe, ZIP tests | `db8d8889`, `c4e6b775` | browser parity | Pending |
+| DZ-06 | 1.3.1G | Filename and hidden-metadata security | Medium | IN PROGRESS | `zip-container.mjs` | Verify controls, normalization, case/trailing collisions, comments/extras; document residuals | crafted ZIP corpus | `45933134`, `ad907cb4` | threat-model decision for comments/extras | Pending |
+| DZ-07 | 1.3.1G | Promise-only asynchronous error contract | Medium | IMPLEMENTED | ZIP policy wrapper | Verify no synchronous policy/config throws | ZIP lifecycle/tests | `399d9e06`, `6b57623c` | current-head run | Pending |
+| DZ-08 | 1.3.1G | Extraction-version validation | Medium | TESTED | `zip-container.mjs` | Verify native browser parity | ZIP tests/corpus | local/central/minimum-matrix regression; 22/22 | browser parity | Pending |
+| DZ-09 | 1.3.1G/1.3.8 | CRC verification and atomic rollback | High | TESTED | ZIP, stage, service/registry | Rerun in browser e2e | ZIP lifecycle + stack fault tests | real-stack late-CRC rollback; stack 10/10 | browser e2e | Pending |
+
+## XML / Excel and cross-parser findings
+
+| ID | Phase | Description | Severity | Lifecycle | Affected files | Required corrective action | Regression / verification | Evidence / commit | Blocker | Final acceptance |
+|---|---|---|---|---|---|---|---|---|---|---|
+| XS-01 | 1.3.2/3 | Quadratic spill/table router and cancellation stall | Medium | IMPLEMENTED | XLSX adapter | Rerun 16/64/256 anchors and cancellation probe | p03/p15, XLSX tests | `df12949b` | current-head run | Pending |
+| XS-02 | 1.3.2 | Cumulative cell/shared-string text amplification | Medium | IMPLEMENTED | XLSX adapter | Verify early per-append rejection and bounded memory | p02, XLSX tests | `df12949b` | current-head run | Pending |
+| XS-03 | 1.3.5 | JSON 17-digit silent rounding | Low | IMPLEMENTED | JSON reader | Verify shared precision policy | p11, JSON tests | `df12949b` | current-head run | Pending |
+| XS-04 | 1.3.3 | Duplicate table IDs and preview/read divergence | Low | IMPLEMENTED | XLSX adapter | Reverify duplicate rejection and unique locations | p03, XLSX tests | `df12949b` | current-head run | Pending |
+| XS-05 | 1.3.3 | Defined-name scope leading-zero bypass | Low | IMPLEMENTED | XLSX adapter | Reverify canonical scope and duplicate rejection | p03, XLSX tests | `df12949b` | current-head run | Pending |
+| XS-06 | 1.3.7 | Bidi/format controls in displayed labels | Low | IMPLEMENTED | protocol, live wizard | Verify display sanitization without changing stored values | p06/p13, wizard tests | `df9043eb` | current-head run | Pending |
+| XS-07 | 1.3.6/7 | Clipboard lone-surrogate contract gap | Low | IMPLEMENTED | live wizard, delimited adapter | Verify shared pre-Blob validation | p13, wizard tests | `df9043eb` | current-head run | Pending |
+| XS-08 | 1.3.2 | XML metadata tree memory amplification | Low | TESTED | XML reader, XLSX adapter | Measure retained memory in browser corpus | p05 and tree tests | 100k generic/50k XLSX caps; p01/full suite | browser memory | Pending |
+| XS-09 | 1.3.3 | Every table part parsed despite location cap | Low | IMPLEMENTED | XLSX adapter | Reverify parse cap, omitted count and targeted read | p03, XLSX tests | `df12949b` | current-head run | Pending |
+| XS-10 | 1.3.2 | XML well-formedness gaps | Info | TESTED | XML reader | Rerun browser parity | p01 + XML tests | `]]>`/comment regressions; p01/full suite | browser parity | Pending |
+| XS-11 | 1.3.2 | Over-strict unused/encoded relationship targets | Info | TESTED | XLSX adapter | Rerun generated OPC corpus | p03, XLSX tests | followed-only safe resolver; XLSX 16/16 | generated corpus | Pending |
+| XS-12 | 1.3.7 | Prototype-bearing discovery objects | Info | TESTED | protocol | Verify browser structured-clone parity | p09, protocol tests | null-prototype regression; p09/full suite | browser parity | Pending |
+| XS-13 | 1.3.7 | Failure truncation can create lone surrogate | Info | IMPLEMENTED | child/protocol | Verify code-point truncation and well-formed messages | p09, protocol tests | `df9043eb` | current-head run | Pending |
+| XS-14 | 1.3.7 | Adapter option/error inconsistency | Low | IMPLEMENTED | adapters/service | Reverify shared schemas and unknown-option rejection | p16, adapter tests | `df12949b` | current-head run | Pending |
+| XS-15 | 1.3.9 | Duplicated constants/dead/test-only paths | Info | IN PROGRESS | parser/protocol modules | Audit and remove harmful duplication/dead paths only | static audit + suite | partial cleanup | maintainability audit | Pending |
+| XS-16 | 1.3.8 | Post-registration rollback and retry ledger | Low | TESTED | service, worker service | Rerun browser e2e | existing fault-injection/parity tests | implemented before arrival; 358/358 | browser e2e | Pending |
+| XS-17 | 1.3.7 | Allocation failures lose resource classification | Info | TESTED | child/entry error mapping | Verify browser engine parity | protocol regression | shared normalization maps RangeError safely | browser parity | Pending |
+
+## Existing review findings and performance
+
+The detailed descriptions for SEC, DATA, ARC and V findings are preserved in `PHASE_1_3_TRACEABILITY_AND_FINDINGS.md` and the verification audit. The rows below ensure every retained ID has a current lifecycle disposition; their affected files and tests are those named in that traceability file.
+
+| ID(s) | Phase | Description | Severity | Lifecycle | Affected files / action / regression evidence | Evidence / commit | Blocker | Final acceptance |
+|---|---|---|---|---|---|---|---|---|
+| SEC-01..07 | 1.3.7 | Trust-boundary, metadata, failure and report hardening | Medium/Low | IMPLEMENTED | Reverify protocol/XLSX security suites | `aec8e892` | current-head run | Pending |
+| SEC-08 | 1.3.1G | Bounded decoder approval/qualification record | Info | AUDITED | Keep owner qualification distinct from independent acceptance | reports/source | human acceptance | Pending |
+| SEC-09/10/12 | 1.3.7 | Original descriptions unavailable | Unknown | AUDITED | Preserve evidence gap; replacement qualification is XS-01..17 | replacement audit | unavailable originals | Cannot verify originals |
+| SEC-11 | 1.3.8 | Empty stage registration | Medium | IMPLEMENTED | Reverify service rollback/empty-stage tests | `aec8e892` | current-head run | Pending |
+| DATA-01..12 | 1.3.2-6 | Parser/data-integrity remediation | High-Low | IMPLEMENTED | Reverify adapter, typing, stack and UI tests | prior commits through `df12949b` | current-head run | Pending |
+| DATA-13 | 1.3.4 | Diagnostic line/byte precision | Low | IN PROGRESS | Reassess feasible physical line/offset reporting; document if threat-free | prior limitation | design/compatibility | Pending |
+| DATA-14 | 1.3.6 | Manual rows and clipped names | Low | IMPLEMENTED | Reverify wizard boundary tests | `2aa35327` | current-head run | Pending |
+| DATA-17 | 1.3.8 | UI explanations | Low | IMPLEMENTED | Reverify live wizard notes | `2aa35327` | current-head run | Pending |
+| ARC-01..13 | 1.3.1-9 | Architecture review findings | High-Low | IMPLEMENTED | Reverify stack, benchmark, activation and UI suites; ARC-10 single hash changed in `df9043eb` | commits in traceability | current-head/browser runs | Pending |
+| ARC-14 | 1.3.9 | Original description unavailable | Unknown | AUDITED | Replacement qualification is XS-01..17 | replacement audit | unavailable original | Cannot verify original |
+| PERF-01..03 | 1.3.1I | Dictionary/raw-text/report capacity defects | High/Medium | IMPLEMENTED | Reverify capacity and high-cardinality workloads | `01d9a37a` | benchmark run | Pending |
+| PERF-04 | 1.3.1I | 0.8-1.3 GB PSS at five million cells | High | IN PROGRESS | Column store implemented; comparator now fail-closed, but reproduce before/after, retained memory, deletion/cancel/repeat/concurrency and browser PSS | `49d72140`; comparator regression | full Linux/browser benchmark matrix | Pending |
+| V-01..05 | 1.3.2-9 | Header, preview, routing, notes and real-stack gaps | Medium | IMPLEMENTED | Reverify stack/XLSX/benchmark tests | `9d8eafe1` | current-head run | Pending |
+| V-06/07 | 1.3.4/2 | Final blank record and Excel datetime semantics | Low | IMPLEMENTED | Reverify new explicit behaviors and UI diagnostics | `df12949b` | current-head run | Pending |
+| V-08/09 | 1.3.5/4 | Option and long-header drift | Low | IMPLEMENTED | Reverify service/stack tests | `9d8eafe1` | current-head run | Pending |
+| V-10/11 | 1.3.1C | Heartbeat and progress model | Low | IMPLEMENTED | Reverify watchdog and progress tests/browser flow | `df9043eb`, `8e9c1476` | browser run | Pending |
+| V-12 | 1.3.1F | Dead quadratic encoder scan | Low | IMPLEMENTED | Reverify typing/encoder suite | `9d8eafe1` | current-head run | Pending |
+| V-13 | 1.3.4 | Per-64KiB scheduling overhead | Low | IN PROGRESS | Measure in browser and optimize only with evidence | decoder/adapter/browser benchmark | browser benchmark | Pending |
+| V-14 | 1.3.7 | Failure/display control sanitization | Low | IMPLEMENTED | Reverify protocol/UI/security probes | `9d8eafe1`, `df9043eb` | current-head run | Pending |
+| V-15 | 1.3.7 | Validation counter cross-checks | Low | IMPLEMENTED | Reverify stack report cross-checks | `df9043eb` | current-head run | Pending |
+| V-16/17 | 1.3.9/8 | Stale docs and UI copy/progress chatter | Low | IN PROGRESS | Reconcile all docs at final head; recheck UI | prior commits + this register | final evidence | Pending |
+| V-18 | 1.3.8 | Static production-gate checks | Info | IMPLEMENTED | Reverify runtime production gate in browser e2e | prior e2e | browser run | Pending |
+
+## External gates (not engineering closure)
+
+| Gate | Status | Required owner/human action |
+|---|---|---|
+| Independent human security acceptance | Outstanding | Review ZIP/DEFLATE and XML/Excel qualification evidence |
+| Approving GitHub review | Outstanding / not observable from current tools | Connect authenticated GitHub access or have a reviewer approve PR #441 |
+| Production activation | Explicitly unauthorized | Separate reviewed authorization after merge readiness; do not change in this PR |
+| Merge | Explicitly unauthorized | Owner/human merges only after acceptance |

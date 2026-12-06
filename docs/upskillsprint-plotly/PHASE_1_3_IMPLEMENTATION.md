@@ -1,20 +1,26 @@
 # Phase 1.3.1–1.3.9 implementation register
 Dependency: PR #440 merged at ae35c05; current main integrated and PR #441 retargeted. Exact-head acceptance pending. No actual imports or access changes.
 
+## 2026-12-06 continuation at arrival head c4e6b775
+
+The status table below contains historical evidence from earlier commits. It does not make those runs evidence for the current remediation. A fresh arrival-head run passed 354/354 native tests; remediation code commit `9b0707ebe320d0dbb546a7878c3da4870d9f1c06` passes 358/358. ZIP extraction-version consistency, cumulative XLSX budgets/deadlines, late-CRC rollback, XML limits/well-formedness, OPC target handling, null-prototype output, shared error normalization, portable probes, and a strict registry benchmark comparator were added or hardened.
+
+Current closure state: Phase 1.3.9 is **IN PROGRESS**. Chromium/WebKit e2e, Linux PSS before/after results, generated DZ/XS corpora, exact-commit GitHub CI/review, and independent human security acceptance are outstanding. See `PHASE_1_3_EXECUTION_REGISTER.md` and `audits/phase-1.3/PHASE_1_3_SPECIALIST_AUDITS.md`. Production imports remain disabled.
+
 | Package | Status / acceptance (updated 2026-12-05, head after 1c9fd6a) |
 |---|---|
 | 1.3.1A–F | Protocol v1, source integrity, progress, accounting, ACK, columnar encodings implemented and tested (unit and browser) |
 | 1.3.1G | ZIP container + bounded DEFLATE implemented within owner ceilings; owner approval for qualification recorded; independent security acceptance pending |
 | 1.3.1H | Session binding, revocation and termination integrated; e2e revoke → STALE_SESSION |
-| 1.3.1I | Capacity measured (see performance evidence); PERF-04 memory awaits owner decision |
-| 1.3.1J | Exact-head CI green on both engines; human independent acceptance pending |
+| 1.3.1I | Column store implemented; current browser/PSS measurement and expanded workload evidence pending |
+| 1.3.1J | Historical CI is recorded; exact-new-commit CI and human acceptance pending |
 | 1.3.2–1.3.3 | Excel xlsx/xlsm adapter and locations (sheets, tables, names, spills, custom A1) implemented |
 | 1.3.4 | CSV/TSV implemented (encodings, delimiter detection, blank lines) |
 | 1.3.5 | JSON implemented (depth 64, duplicate-key policy, prototype safety, precision) |
 | 1.3.6 | Clipboard and manual entry implemented |
 | 1.3.7 | Cross-parser security remediated (SEC-01..07, SEC-11) |
 | 1.3.8 | End-to-end integration behind the activation gate; production remains disabled |
-| 1.3.9 | AI multi-perspective audits and remediation complete; human acceptance pending |
+| 1.3.9 | 16 AI role reviews recorded; remediation native-green; browser/PSS/corpus/CI findings and human acceptance pending |
 
 Full traceability, findings register, limitations and outstanding approvals: PHASE_1_3_TRACEABILITY_AND_FINDINGS.md.
 
