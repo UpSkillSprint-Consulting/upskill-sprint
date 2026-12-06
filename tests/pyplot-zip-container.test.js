@@ -107,3 +107,12 @@ test('ZIP rejects unsupported extraction versions in local and central headers (
  const source=zip([{name:'a'}]),central=source.indexOf(Buffer.from([80,75,1,2]));
  for(const offset of [4,central+6]){const b=Buffer.from(source);b.writeUInt16LE(21,offset);await assert.rejects(inspectZip(new Blob([b]),opts),invalid);}
 });
+
+test('native corrupt DEFLATE stream rejects with INVALID_ZIP (DZ-05)',async()=>{
+ const {inspectZip,readZipEntry}=await mod;
+ const b=zip([{name:'a',method:8},{name:'b'}]);
+ b[31]=7; // reserved DEFLATE block type
+ const a=await inspectZip(new Blob([b]),opts);
+ await assert.rejects(readZipEntry(a,a.entries[0],{onChunk(){}}),invalid);
+ await assert.rejects(readZipEntry(a,a.entries[1],{onChunk(){}}),invalid);
+});
