@@ -43,7 +43,7 @@ async function run(m){
    typing=createTyping({columns:spec.columns},{parser:spec.parser,dateSystem});
    if(request.mode==='import'){
     encoder=createBatchEncoder({encodings:typing.columns.map(c=>c.encoding),maxBatchBytes:m.batchBytes});
-    sender=createBatchSender({identity,port:self,width,maxBatchBytes:m.batchBytes,signal});
+    sender=createBatchSender({identity,port:self,width,maxBatchBytes:m.batchBytes,signal,dictionaryScope:'task'});
    }
   };
   const onRow=async cells=>{
@@ -56,7 +56,11 @@ async function run(m){
   };
   await runAdapter(request.format,'read',blob,options,{signal,onProgress,onStart,onRow});
   if(!typing)throw new DataError('INVALID_SOURCE_DATA','No data found in the selected location');
-  if(request.mode==='validate'){finishProgress();post(message('report',{report:{rows,...typing.report()}}));return;}
+  if(request.mode==='validate'){
+   // Column names are known to the parent; send counts only (bounded for 2,000 columns).
+   const r=typing.report();
+   finishProgress();post(message('report',{report:{rows,invalid:r.invalid,columns:r.columns.map(({name:_n,...counts})=>counts),examples:r.examples.map(e=>({row:e.row,column:e.column,reason:e.reason}))}}));return;
+  }
   const last=encoder.flush();if(last)await sender.send(last.columns,last.rowCount);
   if(!rows)throw new DataError('INVALID_SOURCE_DATA','The selected location contains no data rows');
   finishProgress();

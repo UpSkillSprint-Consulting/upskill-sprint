@@ -23,12 +23,14 @@ test('datetime wall times resolve in the declared zone; DST gaps and folds are i
  t.row(['2026-03-08T02:30:00'],3);t.row(['2026-11-01T01:30:00'],4);assert.equal(t.invalidCount,2);});
 test('durations need a unit and whole milliseconds',async()=>{const {createTyping}=await typing;const t=createTyping(cfg({type:'duration',temporal:{durationUnit:'s'}}));assert.deepEqual(t.row(['1.5'],1),[1500]);t.row(['0.0001'],2);assert.equal(t.invalidCount,1);const u=createTyping(cfg({type:'duration'}));u.row([5],1);assert.equal(u.invalidCount,1);});
 test('mixed columns keep each kind exactly',async()=>{const {createTyping}=await typing,{serialCell}=await cells;const t=createTyping(cfg({type:'mixed'}));assert.deepEqual(t.row(['a'],1),['a']);assert.deepEqual(t.row([3],1),[3]);assert.deepEqual(t.row([false],1),[false]);assert.deepEqual(t.row([serialCell(2,'date')],1),[2]);});
-test('batch encoder produces protocol-valid batches within the byte budget',async()=>{const {createBatchEncoder}=await enc,{validateBatch}=await proto;
- const e=createBatchEncoder({encodings:['number','text','boolean','mixed','date'],maxBatchBytes:4096});const id={requestId:'r',epoch:1,taskId:'t'};let seq=0,rows=0;const batches=[];
+test('batch encoder produces protocol-valid batches within the byte budget',async()=>{const {createBatchEncoder}=await enc,{validateBatch,createDictionaryState}=await proto;
+ const e=createBatchEncoder({encodings:['number','text','boolean','mixed','date'],maxBatchBytes:4096});const id={requestId:'r',epoch:1,taskId:'t'};let seq=0,rows=0;const batches=[];const dicts=createDictionaryState(5);let metadata=0;
  for(let i=0;i<1000;i++){const b=e.push([i%7?i:null,'v'+(i%50),i%3?i%2===0:null,i%4===0?'x'+i:i%4===1?i:i%4===2?true:null,i]);if(b)batches.push(b);}
  const last=e.flush();if(last)batches.push(last);
- for(const b of batches){const v=validateBatch({protocol:1,kind:'batch',...id,sequence:++seq,rowCount:b.rowCount,columns:b.columns},id,{width:5,maxBatchBytes:4096});rows+=v.rows;assert.ok(v.bytes<=4096);}
+ for(const b of batches){const v=validateBatch({protocol:1,kind:'batch',...id,sequence:++seq,rowCount:b.rowCount,columns:b.columns},id,{width:5,maxBatchBytes:4096,dictionaries:dicts.state});dicts.apply(v.additions);metadata+=v.metadataUnits;rows+=v.rows;assert.ok(v.bytes<=4096);}
  assert.equal(rows,1000);assert.ok(batches.length>1);
+ // 50 repeated labels are charged once per task, not once per batch.
+ assert.equal(dicts.state[1].list.length,50);assert.ok(metadata<5*batches.length+50*4+250*6+batches.length*4);
  const first=batches[0].columns;assert.equal(first[0].valid[0],0);assert.equal(first[2].values[0],0);assert.equal(first[2].values[1],1);assert.equal(first[3].tags[0],2);assert.equal(first[3].tags[2],4);});
 test('a single row larger than the batch budget fails closed',async()=>{const {createBatchEncoder}=await enc;const e=createBatchEncoder({encodings:['text'],maxBatchBytes:128});assert.throws(()=>e.push(['x'.repeat(100)]),e=>e.code==='DATASET_LIMIT');});
 test('protocol revives preview cells, rejects forged ones and bounds discovery/failure messages',async()=>{const p=await proto;const id={requestId:'r',epoch:1,taskId:'t'};
@@ -45,3 +47,8 @@ test('protocol revives preview cells, rejects forged ones and bounds discovery/f
 test('stage accounts numeric, boolean, text, mixed and missing values independently of the child',async()=>{const {validateBatch}=await proto;const id={requestId:'r',epoch:1,taskId:'t'};
  const v=validateBatch({protocol:1,kind:'batch',...id,sequence:1,rowCount:2,columns:[{kind:'number',values:new Float64Array([1,0]),valid:new Uint8Array([1,0])},{kind:'boolean',values:new Uint8Array([0,2])},{kind:'text',codes:new Uint32Array([1,0]),dictionary:['a']},{kind:'mixed',tags:new Uint8Array([0,3]),numbers:new Float64Array(2),codes:new Uint32Array(2),dictionary:[]}]},id,{width:4,maxBatchBytes:4096});
  assert.deepEqual({...v.values},{numeric:1,boolean:1,text:1,mixed:1,missing:4});});
+test('task-scoped dictionaries reject repeated, unused or out-of-range entries across batches',async()=>{const {validateBatch,createDictionaryState}=await proto;const id={requestId:'r',epoch:1,taskId:'t'};const d=createDictionaryState(1);
+ const b=(seq,codes,dictionary)=>({protocol:1,kind:'batch',...id,sequence:seq,rowCount:codes.length,columns:[{kind:'text',codes:Uint32Array.from(codes),dictionary}]});
+ const v1=validateBatch(b(1,[1,2,1],['a','b']),id,{width:1,maxBatchBytes:4096,dictionaries:d.state});d.apply(v1.additions);
+ const v2=validateBatch(b(2,[2,3,0],['c']),id,{width:1,maxBatchBytes:4096,dictionaries:d.state});assert.equal(v2.metadataUnits,1+2);d.apply(v2.additions);
+ for(const [codes,dict] of [[[1],['a']],[[4],[]],[[1],['z']],[[5],['z']]])assert.throws(()=>validateBatch(b(3,codes,dict),id,{width:1,maxBatchBytes:4096,dictionaries:d.state}),e=>e.code==='INVALID_INGESTION_PROTOCOL',JSON.stringify([codes,dict]));});

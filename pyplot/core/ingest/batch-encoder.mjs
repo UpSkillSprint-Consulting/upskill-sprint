@@ -1,7 +1,8 @@
 // Encodes typed rows into protocol v1 columnar batches (ingestion-protocol.mjs).
 // Column encodings are fixed by the declared configuration for the whole task,
 // so every batch has the same schema. Mixed tags: 0 missing, 1 number, 2 text,
-// 3 false, 4 true. Text dictionaries are per batch and contain only used values.
+// 3 false, 4 true. Dictionaries are task-scoped: each batch carries only values
+// first seen in that batch, and codes index the cumulative per-column list.
 import {DataError,DEFAULT_LIMITS} from '../dataset.mjs';
 import {TEMPORAL_TYPES} from '../temporal.mjs';
 
@@ -15,10 +16,12 @@ export function createBatchEncoder({encodings,maxBatchBytes,maxRows=8192}){
  const fixed=encodings.reduce((n,e)=>n+(NUMERIC.has(e)?9:e==='boolean'?1:e==='text'?4:13),0);
  if(fixed>maxBatchBytes)throw new DataError('DATASET_LIMIT','A single row exceeds the batch byte budget');
  let rows=[],bytes=0,dicts=encodings.map(()=>new Map());
+ // Task-wide value -> code maps; `dicts` holds values new in the open batch.
+ const global=encodings.map(()=>new Map());
  const stringCost=s=>4+2*s.length;
  function rowCost(row){
   let extra=0;const seen=[];
-  for(let j=0;j<width;j++){const v=row[j];if(typeof v==='string'&&(encodings[j]==='text'||encodings[j]==='mixed')&&!dicts[j].has(v)){
+  for(let j=0;j<width;j++){const v=row[j];if(typeof v==='string'&&(encodings[j]==='text'||encodings[j]==='mixed')&&!dicts[j].has(v)&&!global[j].has(v)){
    // A value repeated within the same row is charged once.
    if(!seen.some(([c,s])=>c===j&&s===v)){seen.push([j,v]);extra+=stringCost(v);}
   }}
@@ -33,8 +36,8 @@ export function createBatchEncoder({encodings,maxBatchBytes,maxRows=8192}){
     return {kind:e,values,valid};
    }
    if(e==='boolean'){const values=new Uint8Array(n);for(let i=0;i<n;i++){const v=rows[i][j];values[i]=v===null?0:v?2:1;}return {kind:'boolean',values};}
-   const dict=new Map(),dictionary=[];
-   const code=s=>{let c=dict.get(s);if(c===undefined){dictionary.push(s);c=dictionary.length;dict.set(s,c);}return c;};
+   const dict=global[j],dictionary=[];
+   const code=s=>{let c=dict.get(s);if(c===undefined){dictionary.push(s);c=dict.size+1;dict.set(s,c);}return c;};
    if(e==='text'){const codes=new Uint32Array(n);for(let i=0;i<n;i++){const v=rows[i][j];codes[i]=v===null?0:code(v);}return {kind:'text',codes,dictionary};}
    const tags=new Uint8Array(n),numbers=new Float64Array(n),codes=new Uint32Array(n);
    for(let i=0;i<n;i++){const v=rows[i][j];

@@ -20,7 +20,7 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
  const verified=await Promise.race([verifySourceBlob(blob,expected,{maxBytes:maxSourceBytes,signal}),new Promise((_,reject)=>{hashAbort=()=>reject(error('ABORTED','Ingestion cancelled during source verification'));signal?.addEventListener('abort',hashAbort,{once:true});hashTimer=setTimeout(()=>reject(error('PREPARATION_TIMEOUT','Source verification exceeded deadline')),maxMs);if(signal?.aborted)hashAbort();})]).finally(()=>{clearTimeout(hashTimer);signal?.removeEventListener('abort',hashAbort);});
  if(!allowed())throw error('ABORTED','Ingestion not authorized');
  if(performance.now()-start>=maxMs)throw error('PREPARATION_TIMEOUT','Source verification exceeded deadline');
- const stage=createIngestionStage({identity:task,width,total:verified.size,limits,expectedSha256:verified.sha256,authorize:allowed});
+ const stage=createIngestionStage({identity:task,width,total:verified.size,limits,expectedSha256:verified.sha256,authorize:allowed,dictionaryScope:adapterRequest?'task':'batch'});
  return new Promise((resolve,reject)=>{
   let child,timer,done=false,last=performance.now(),receipt=null;
   const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');

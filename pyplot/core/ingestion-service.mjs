@@ -52,18 +52,22 @@ function filenameOf(v){
  const name=v.split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,255);
  return name||undefined;
 }
-function decodeChunks(chunks,width,signal){
+function decodeChunks(chunks,width,signal,scope='task'){
  const rows=[];
+ // Task-scoped dictionaries accumulate across chunks (see validateBatch).
+ const lists=Array.from({length:width},()=>[]);
  for(const chunk of chunks){
   if(signal?.aborted)fail('ABORTED','Import cancelled before registration');
   const n=chunk.rowCount,start=rows.length;
   for(let i=0;i<n;i++)rows.push(new Array(width));
   chunk.columns.forEach((c,j)=>{
+   let list=c.dictionary;
+   if(scope==='task'&&c.dictionary){for(const v of c.dictionary)lists[j].push(v);list=lists[j];}
    for(let i=0;i<n;i++){
     let v=null;
     if(c.kind==='boolean'){const b=c.values[i];v=b===0?null:b===2;}
-    else if(c.kind==='text'){const code=c.codes[i];v=code?c.dictionary[code-1]:null;}
-    else if(c.kind==='mixed'){const t=c.tags[i];v=t===0?null:t===1?c.numbers[i]:t===2?c.dictionary[c.codes[i]-1]:t===4;}
+    else if(c.kind==='text'){const code=c.codes[i];v=code?list[code-1]:null;}
+    else if(c.kind==='mixed'){const t=c.tags[i];v=t===0?null:t===1?c.numbers[i]:t===2?list[c.codes[i]-1]:t===4;}
     else v=c.valid[i]?c.values[i]:null;
     rows[start+i][j]=v;
    }
@@ -121,7 +125,7 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   const staged=await prepare({blob:s.blob,expected:{size:expected.size,sha256:expected.sha256},width:spec.plan.columns.length,signal,request:{...spec.request,mode:'import'},onProgress:n=>progress?.(n)});
   if(!isCurrent())fail('ABORTED','Workspace changed before registration');
   const width=spec.plan.columns.length;
-  const rows=decodeChunks(staged.chunks,width,signal);
+  const rows=decodeChunks(staged.chunks,width,signal,staged.dictionaryScope??'task');
   const source={kind:s.kind};
   const filename=filenameOf(args.filename);if(filename&&['excel','csv','tsv','json'].includes(s.kind))source.filename=filename;
   if(spec.location?.sheet)source.sheet=spec.location.sheet.name;

@@ -13,7 +13,10 @@ export const SLICE_BYTES=65536;
 export const MAX_SOURCE_BYTES=50*1024*1024;
 export const MAX_CLIPBOARD_UNITS=10000000;
 export const DETECTION_UNITS=65536,DETECTION_RECORDS=100;
-export const DELIMITED_LIMITS=Object.freeze({fieldUnits:32767,columns:DEFAULT_LIMITS.columns,rows:DEFAULT_LIMITS.rows,cells:DEFAULT_LIMITS.cells,stringUnits:DEFAULT_LIMITS.stringUnits,metadataUnits:DEFAULT_LIMITS.metadataUnits});
+// Raw field text is not dataset text: numbers arrive as text and are typed later.
+// It is bounded by the 50 MiB source (units <= bytes); the 16M dataset text
+// budget is enforced on typed text by the ingestion stage and the registry.
+export const DELIMITED_LIMITS=Object.freeze({fieldUnits:32767,columns:DEFAULT_LIMITS.columns,rows:DEFAULT_LIMITS.rows,cells:DEFAULT_LIMITS.cells,stringUnits:52428800,metadataUnits:DEFAULT_LIMITS.metadataUnits});
 export const PREVIEW_LIMITS=Object.freeze({rows:50,cells:10000,units:100000});
 const CR=13,LF=10,QUOTE=34,SP=32,TAB=9;
 const REC=0,FIELD=1,UNQ=2,QUO=3,QQ=4,POSTQ=5,CRWAIT=6;

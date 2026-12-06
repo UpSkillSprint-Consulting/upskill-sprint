@@ -24,10 +24,11 @@ export function previewFromDiscovery(p,details){
  return {rowCount:Math.max(rowCount,rows.length),columnCount,headers,rows:rows.map(r=>Array.from({length:columnCount},(_,j)=>displayCell(r[j]??null)))};
 }
 // Converts a worker validation report into the versioned diagnostics contract.
-export function reportToDiagnostics(report,{locationId,rowCount}){
+export function reportToDiagnostics(report,{locationId,rowCount,names=[]}){
  const entries=[];let errors=0,warnings=0,information=0;
  const add=(severity,code,message,occurrences,extra={})=>{if(!occurrences)return;if(entries.length<200)entries.push({id:'d'+entries.length,severity,code,message,occurrences,...extra});else if(severity==='error')errors+=occurrences;else if(severity==='warning')warnings+=occurrences;else information+=occurrences;};
- for(const c of report.columns){
+ for(const raw of report.columns){
+  const c={...raw,name:names[raw.index]??raw.name??'Column '+(raw.index+1)};
   const example=report.examples.find(e=>e.column===c.index);
   add('error','INVALID_VALUE','Values in "'+String(c.name).slice(0,200)+'" do not match the declared type',c.invalid,{columnIndex:c.index,...(example&&example.row-1<rowCount?{rowIndex:example.row-1}:{}),suggestion:example?'First problem: row '+example.row+' ('+String(example.reason).slice(0,200)+'). Change the type, add a missing-value token or correct the source.':'Change the type or correct the source.'});
   add('warning','SOURCE_ERROR_VALUES','Spreadsheet error values in "'+String(c.name).slice(0,200)+'" will be imported as missing',c.error,{columnIndex:c.index});
@@ -137,7 +138,7 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
  function renderValidate(state,panel){
   if(state.validation)return false;
   if(state.pending?.kind==='validate'){panel.append(el('p','Checking every row in the workspace worker…',{class:'pp-note',role:'status'}));return true;}
-  panel.append(el('p','Every row is read and checked against the declared types. Nothing is imported yet.',{class:'pp-note'}),button('Validate all rows',()=>{runTask(()=>wizard.beginValidation(),(t,report)=>wizard.completeValidation(t,reportToDiagnostics(report,{locationId:state.activeLocationId,rowCount:state.preview.rowCount})),signal=>api.validateSource(requestArgs(state),{signal}));}));
+  panel.append(el('p','Every row is read and checked against the declared types. Nothing is imported yet.',{class:'pp-note'}),button('Validate all rows',()=>{runTask(()=>wizard.beginValidation(),(t,report)=>wizard.completeValidation(t,reportToDiagnostics(report,{locationId:state.activeLocationId,rowCount:state.preview.rowCount,names:state.config.columns.map(c=>c.name)})),signal=>api.validateSource(requestArgs(state),{signal}));}));
   return true;
  }
  function renderImport(state,panel){
