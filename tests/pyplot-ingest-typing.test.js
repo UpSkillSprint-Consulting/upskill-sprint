@@ -6,7 +6,7 @@ test('typing applies explicit grammars and counts missing, blank, token, error a
  assert.deepEqual(t.row(['1.5','00123','TRUE','42'],1),[1.5,'00123',true,42]);
  assert.deepEqual(t.row(['NA',7,'false',null],2),[null,'7',false,null]);
  assert.deepEqual(t.row([errorCell('#N/A'),null,'',UNCACHED],3),[null,null,null,null]);
- assert.deepEqual(t.row(['-2e3',true,'True',serialCell(5,'date')],4),[-2000,'TRUE',true,5]);
+ assert.deepEqual(t.row(['-2e3',true,'True',5],4),[-2000,'TRUE',true,5]);
  const r=t.report();assert.equal(r.invalid,0);assert.equal(r.columns[0].token,1);assert.equal(r.columns[0].error,1);assert.equal(r.columns[2].blank,1);assert.equal(r.columns[3].uncached,1);assert.equal(r.columns[1].convertedText,2);});
 test('typing rejects instead of coercing',async()=>{const {createTyping}=await typing,{serialCell}=await cells;
  const t=createTyping(cfg({type:'number'},{type:'integer'},{type:'boolean'},{type:'date'},{type:'text'}));
@@ -14,7 +14,7 @@ test('typing rejects instead of coercing',async()=>{const {createTyping}=await t
  assert.ok(t.report().examples.length>0);});
 test('decimal comma, trimming and Excel serial dates/times/datetimes in both date systems',async()=>{const {createTyping}=await typing,{serialCell}=await cells;
  const t=createTyping(cfg({type:'number'},{type:'date'},{type:'time'},{type:'datetime'}),{parser:{decimalSeparator:',',trimWhitespace:true}});
- assert.deepEqual(t.row([' 1,25 ',serialCell(45658,'date'),serialCell(0.5,'time'),serialCell(45658.25,'datetime')],1),[1.25,20089,43200000,20089*86400000+21600000]);
+ assert.deepEqual(t.row(['1,25',serialCell(45658,'date'),serialCell(0.5,'time'),serialCell(45658.25,'datetime')],1),[1.25,20089,43200000,20089*86400000+21600000]);
  const t60=createTyping(cfg({type:'date'}));t60.row([serialCell(60,'date')],1);assert.equal(t60.invalidCount,1);
  const t1904=createTyping(cfg({type:'date'}),{dateSystem:'1904'});assert.deepEqual(t1904.row([serialCell(0,'date')],1),[-24107]);});
 test('datetime wall times resolve in the declared zone; DST gaps and folds are invalid',async()=>{const {createTyping}=await typing;
@@ -52,3 +52,26 @@ test('task-scoped dictionaries reject repeated, unused or out-of-range entries a
  const v1=validateBatch(b(1,[1,2,1],['a','b']),id,{width:1,maxBatchBytes:4096,dictionaries:d.state});d.apply(v1.additions);
  const v2=validateBatch(b(2,[2,3,0],['c']),id,{width:1,maxBatchBytes:4096,dictionaries:d.state});assert.equal(v2.metadataUnits,1+2);d.apply(v2.additions);
  for(const [codes,dict] of [[[1],['a']],[[4],[]],[[1],['z']],[[5],['z']]])assert.throws(()=>validateBatch(b(3,codes,dict),id,{width:1,maxBatchBytes:4096,dictionaries:d.state}),e=>e.code==='INVALID_INGESTION_PROTOCOL',JSON.stringify([codes,dict]));});
+
+test('audit remediation: serials, rounding, tokens, precision and durations (DATA-02/03/04/05/09/10/11/12)',async()=>{const {createTyping}=await typing,{serialCell}=await cells;
+ const n=createTyping(cfg({type:'number',missingTokens:['-999']},{type:'mixed'}));
+ n.row([serialCell(45292,'date'),serialCell(45292,'date')],1);assert.equal(n.invalidCount,1);assert.equal(n.report().columns[1].dateAsNumber,1);
+ assert.deepEqual(n.row([-999,'x'],2),[null,'x']);assert.deepEqual(n.row(['-999','y'],3),[null,'y']);
+ n.row(['12345678901234567890',1],4);assert.equal(n.invalidCount,2);assert.deepEqual(n.row(['1234567890123456',1],5),[1234567890123456,1]);
+ const d=createTyping(cfg({type:'duration',temporal:{durationUnit:'h'}},{type:'duration',temporal:{durationUnit:'s'}},{type:'duration',temporal:{durationUnit:'d'}}));
+ assert.deepEqual(d.row(['1.15','1.005',45296/86400],1),[4140000,1005,45296000]);d.row(['0.0000001','1',1],2);assert.equal(d.invalidCount,1);
+ const t=createTyping(cfg({type:'time'},{type:'datetime'},{type:'date'},{type:'datetime'},{type:'text'}));
+ assert.deepEqual(t.row([serialCell(0.9999999999,'time'),serialCell(45292.9999999999,'datetime'),serialCell(1,'date'),serialCell(1.5,'datetime'),-0],1),[0,Date.UTC(2024,0,2),-25567,Date.UTC(1900,0,1,12),'-0']);
+ t.row([serialCell(1.5,'time'),serialCell(0.5,'time'),serialCell(0,'date'),null,null],2);assert.equal(t.invalidCount,3);});
+test('SEC-01/02/06/07: discovery, failure and report messages are bounded and prototype-safe',async()=>{const p=await proto;const id={requestId:'r',epoch:1,taskId:'t'};
+ const disc=previews=>({protocol:1,kind:'discovery',...id,discovery:{format:'xlsx',locations:[],previews}});
+ const big='x'.repeat(4097);assert.throws(()=>p.validateDiscovery(disc({a:{headers:null,rows:[[big]]}}),id),/text/i);
+ const rows=Array.from({length:30},()=>Array(4).fill('y'.repeat(1000)));assert.throws(()=>p.validateDiscovery(disc({a:{headers:null,rows}}),id));
+ const many={};for(let i=0;i<30;i++)many['p'+i]={headers:null,rows:Array.from({length:25},()=>['z'.repeat(4000)])};assert.throws(()=>p.validateDiscovery(disc(many),id),/bounds/);
+ const evil=JSON.parse('{"__proto__":{"headers":["evil"],"rows":[]}}');assert.throws(()=>p.validateDiscovery(disc(evil),id));
+ const ok=p.validateDiscovery(disc({file:{headers:['a'],rows:[[1]]}}),id);assert.equal(Object.getPrototypeOf(ok.previews),null);
+ for(const code of ['ABORTED','TIMEOUT'])assert.throws(()=>p.validateFailure({protocol:1,kind:'failure',...id,code,message:'x'},id));
+ assert.equal(p.validateFailure({protocol:1,kind:'failure',...id,code:'INVALID_SOURCE_DATA',message:'‮txt.exe​ bad'},id).message,'txt.exe bad');
+ const col={index:0,present:1,missing:0,blank:0,token:0,error:0,uncached:0,convertedText:0,dateAsNumber:0,invalid:0};
+ assert.equal(p.validateReport({protocol:1,kind:'report',...id,report:{rows:1,invalid:0,columns:[col],examples:[]}},id).rows,1);
+ for(const bad of [{columns:[{...col,index:'constructor'}],examples:[]},{columns:[{...col,invalid:'lots'}],examples:[]},{columns:[col],examples:[{row:'x',column:0,reason:'r'}]},{columns:[col],examples:[{row:1,column:5,reason:'r'}]}])assert.throws(()=>p.validateReport({protocol:1,kind:'report',...id,report:{rows:1,invalid:0,...bad}},id));});

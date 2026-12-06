@@ -102,12 +102,23 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   if(cols.length>DEFAULT_LIMITS.columns)fail('DATASET_LIMIT','Too many columns');
   const columns=cols.map(c=>{const o={name:c.name,type:c.type};if(c.missingTokens?.length)o.missingTokens=[...c.missingTokens];if(c.temporal)o.temporal={...c.temporal};return o;});
   const headers=cols.map(c=>plan.configuration.hasHeaders&&typeof c.originalHeader==='string'?c.originalHeader:null);
-  const parser={};if(plan.configuration.parser?.decimalSeparator)parser.decimalSeparator=plan.configuration.parser.decimalSeparator;if(plan.configuration.parser?.trimWhitespace!==undefined)parser.trimWhitespace=plan.configuration.parser.trimWhitespace;
+  const parser={};if(plan.configuration.parser?.decimalSeparator)parser.decimalSeparator=plan.configuration.parser.decimalSeparator;
   let location=null;
   if(s.kind==='excel'){if(!s.source)fail('INVALID_INGESTION_REQUEST','Excel imports require a fingerprinted source');location=normalizeLocation(args.location,s.source);}
   const options=adapterOptions({...args.options,hasHeaders:plan.configuration.hasHeaders},s.kind,location);
-  if(plan.configuration.parser?.delimiter&&options.delimiter===undefined)options.delimiter=plan.configuration.parser.delimiter;
-  if(plan.configuration.parser?.encoding&&options.encoding===undefined)options.encoding=plan.configuration.parser.encoding;
+  // Delimiter and encoding are fixed when the source is read (Location step).
+  // A different choice in Configure would not match the preview: reject it
+  // explicitly instead of silently ignoring it (ARC-13).
+  const delimited=['csv','tsv'].includes(s.format);
+  for(const k of ['delimiter','encoding']){
+   const chosen=plan.configuration.parser?.[k];
+   if(chosen===undefined)continue;
+   if(!delimited)fail('INVALID_CONFIGURATION','The '+k+' option applies only to delimited text');
+   if(options[k]!==undefined&&options[k]!==chosen)fail('INVALID_CONFIGURATION','The '+k+' differs from the one used to read the source; read the source again with the new '+k);
+   options[k]=chosen;
+  }
+  // Whitespace trimming happens in the delimited adapter (unquoted fields only).
+  if(plan.configuration.parser?.trimWhitespace!==undefined){if(!delimited)fail('INVALID_CONFIGURATION','Whitespace trimming applies only to delimited text');options.trimWhitespace=plan.configuration.parser.trimWhitespace;}
   return {plan,location,request:{format:s.format,options,import:{columns,headers,parser}}};
  }
  function expectedOf(s,args){
@@ -131,10 +142,14 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   // committed dataset for identical data and rejects different data for the key.
   const expected=expectedOf(s,args)??await fingerprintBlob(s.blob,{maxBytes:INGESTION_CEILINGS.maxSourceBytes,signal});
   const total=s.blob.size;
-  const staged=await prepare({blob:s.blob,expected:{size:expected.size,sha256:expected.sha256},width:spec.plan.columns.length,signal,request:{...spec.request,mode:'import'},onProgress:n=>progress?.(n)});
+  let staged=await prepare({blob:s.blob,expected:{size:expected.size,sha256:expected.sha256},width:spec.plan.columns.length,signal,request:{...spec.request,mode:'import'},onProgress:n=>progress?.(n)});
   if(!isCurrent())fail('ABORTED','Workspace changed before registration');
+  // An empty stage is never registered (SEC-11).
+  if(!Number.isSafeInteger(staged.rows)||staged.rows<1)fail('INVALID_SOURCE_DATA','The selected data contains no rows');
   const width=spec.plan.columns.length;
   const rows=decodeChunks(staged.chunks,width,signal,staged.dictionaryScope??'task');
+  // Release staged buffers before registration builds the registry rows (PERF-04).
+  const stagedRows=staged.rows,stagedBytes=staged.bytes;staged=null;
   const source={kind:s.kind};
   const filename=filenameOf(args.filename);if(filename&&['excel','csv','tsv','json'].includes(s.kind))source.filename=filename;
   if(spec.location?.sheet)source.sheet=spec.location.sheet.name;
@@ -147,7 +162,7 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   const dataset=await dispatch('register',{input,registrationKey:key},signal,(done,n)=>progress?.(total+Math.floor(total*done/n)));
   try{bindConfigurationColumnIds(spec.plan,dataset.columns);}
   catch(e){try{dispatch('delete',{id:dataset.id,version:dataset.version});}catch{}throw e;}
-  return {dataset,rows:staged.rows,bytes:staged.bytes};
+  return {dataset,rows:stagedRows,bytes:stagedBytes};
  }
  return Object.freeze({discoverSource,validateSource,importSource});
 }

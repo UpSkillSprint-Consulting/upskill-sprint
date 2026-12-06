@@ -58,7 +58,9 @@ const rectRows=r=>r.lastRow-r.firstRow+1,rectCols=r=>r.lastColumn-r.firstColumn+
 // ST_Xstring escapes (_xHHHH_) as written by Excel and other producers.
 function decodeX(s){
  if(s.indexOf('_x')<0)return s;
- const out=s.replace(/_x([0-9A-Fa-f]{4})_/g,(_,h)=>String.fromCharCode(parseInt(h,16)));
+ // Characters XML 1.0 forbids (C0 controls other than tab/LF/CR, U+FFFE/FFFF)
+ // become U+FFFD so escapes cannot smuggle NUL or terminal controls (SEC-05).
+ const out=s.replace(/_x([0-9A-Fa-f]{4})_/g,(_,h)=>{const n=parseInt(h,16);return n<32&&n!==9&&n!==10&&n!==13||n===0xfffe||n===0xffff?'\ufffd':String.fromCharCode(n);});
  if(!wellFormed(out))invalid('Invalid escaped character in workbook text');
  return out;
 }
@@ -73,6 +75,8 @@ const BUILTIN_KINDS=new Map([[9,'percent'],[10,'percent'],[14,'date'],[15,'date'
  [27,'date'],[28,'date'],[29,'date'],[30,'date'],[31,'date'],[32,'datetime'],[33,'datetime'],[34,'datetime'],[35,'datetime'],[36,'date'],[50,'date'],[51,'date'],[52,'date'],[53,'date'],[54,'date'],[55,'date'],[56,'date'],[57,'date'],[58,'date']]);
 export function classifyNumberFormat(code){
  if(typeof code!=='string')return 'general';
+ // Excel limits format codes to 255 characters; longer codes are rejected
+ // upstream. Classification below is linear (SEC-03).
  let section='',elapsed=false;
  for(let i=0;i<code.length;i++){
   const c=code[i];
@@ -88,8 +92,11 @@ export function classifyNumberFormat(code){
  const tokens=[];
  for(let i=0;i<s.length;){const c=s[i].toLowerCase();if('ydmhsge'.includes(c)){let j=i+1;while(j<s.length&&s[j].toLowerCase()===c)j++;tokens.push(c);i=j;}else i++;}
  let date=false,time=ampm;
+ const prevNonM=new Array(tokens.length),nextNonM=new Array(tokens.length);
+ for(let k=0,p;k<tokens.length;k++){prevNonM[k]=p;if(tokens[k]!=='m')p=tokens[k];}
+ for(let k=tokens.length-1,n;k>=0;k--){nextNonM[k]=n;if(tokens[k]!=='m')n=tokens[k];}
  tokens.forEach((t,k)=>{
-  if(t==='m'){const prev=tokens.slice(0,k).reverse().find(x=>x!=='m'),next=tokens.slice(k+1).find(x=>x!=='m');if(prev==='h'||next==='s')time=true;else date=true;}
+  if(t==='m'){const prev=prevNonM[k],next=nextNonM[k];if(prev==='h'||next==='s')time=true;else date=true;}
   else if(t==='h'||t==='s')time=true;else date=true;
  });
  if(date&&time)return 'datetime';if(date)return 'date';if(time)return 'time';
@@ -208,7 +215,8 @@ async function readStyles(ctx,part){
    if(e.ns!==MAIN)return;
    if(d===2)section=e.local==='numFmts'||e.local==='cellXfs'?e.local:null;
    else if(d===3&&section==='numFmts'&&e.local==='numFmt'){
-    const id=Number(e.attrs.numFmtId);if(!/^[0-9]{1,6}$/.test(e.attrs.numFmtId??'')||typeof e.attrs.formatCode!=='string')invalid('Invalid number format');
+    const id=Number(e.attrs.numFmtId);if(!/^[0-9]{1,6}$/.test(e.attrs.numFmtId??'')||typeof e.attrs.formatCode!=='string'||e.attrs.formatCode.length>255)invalid('Invalid number format');
+    if(custom.size>=4096)tooLarge('Workbook defines too many number formats');
     custom.set(id,classifyNumberFormat(e.attrs.formatCode));
    }else if(d===3&&section==='cellXfs'&&e.local==='xf'){
     const raw=e.attrs.numFmtId??'0';if(!/^[0-9]{1,6}$/.test(raw))invalid('Invalid cell format');
@@ -502,6 +510,8 @@ export async function discover(blob,options={},{signal,onProgress}={}){
    if(n.scopeSheet===false){unresolved.push({...label,scope:'worksheet',reason:'invalid scope sheet'});continue;}
    const res=resolveDefinedName(n.text,model.sheets);
    if(res.reason){unresolved.push({...label,reason:res.reason});continue;}
+   // Bound per-cell work (SEC-04): at most 512 names are previewed as locations.
+   if(nameJobs.length>=512){unresolved.push({...label,reason:'too many defined names to preview (limit 512)'});continue;}
    {const clip=res.clipRows||res.clipCols;nameJobs.push({n,res,label,col:collector(res.rect,clip,clip)});}
   }
   for(const sheet of model.sheets){
@@ -512,11 +522,14 @@ export async function discover(blob,options={},{signal,onProgress}={}){
    const tjobs=tables.filter(t=>t.supported).map(t=>({t,header:new Map(),col:collector({...t.rect,firstRow:t.rect.firstRow+t.header,lastRow:t.rect.lastRow-t.totals})}));
    for(const t of tables)if(!t.supported)notes.push('Table '+t.displayName.slice(0,64)+' has an unsupported header/totals layout');
    const njobs=nameJobs.filter(j=>j.res.sheet===sheet);
+   // Offer cells only to names whose rows contain the current row.
+   let activeRow=0,active=[];
    await streamSheet(ctx,model,sheet,{cell(row,col,cell,spill){
+    if(row!==activeRow){activeRow=row;active=njobs.filter(j=>row>=j.res.rect.firstRow&&row<=j.res.rect.lastRow);}
     track.add(row,col);const u=track.u;
     ws.offer(row,col,cell,u);
     for(const j of tjobs){j.col.offer(row,col,cell,u);if(j.t.header&&row===j.t.rect.firstRow&&col>=j.t.rect.firstColumn&&col<=j.t.rect.lastColumn)j.header.set(col,cell);}
-    for(const j of njobs)j.col.offer(row,col,cell,u);
+    for(const j of active)j.col.offer(row,col,cell,u);
     if(spill&&spills.length<XLSX_LIMITS.maxLocations){const c=collector(spill);spills.push({rect:spill,col:c});}
     for(const s of spills)s.col.offer(row,col,cell,u);
    },end(){}});

@@ -25,7 +25,11 @@ function same(actual,expected,where){
  if(actual.t==='n'||actual.t==='serial'){
   assert.ok(Math.abs(actual.v-expected.v)<=Math.abs(expected.v)*1e-15+1e-12,where+': '+actual.v+' vs '+expected.v);
   if(actual.t==='serial')assert.equal(actual.kind,expected.kind,where);
- }else assert.deepEqual(actual,expected,where);
+ }else{
+  // SEC-05 policy: _xHHHH_ escapes for characters XML 1.0 forbids become U+FFFD.
+  const e=typeof expected.v==='string'?{...expected,v:expected.v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'\ufffd')}:expected;
+  assert.deepEqual(actual,e,where);
+ }
 }
 function letters(n){let s='';while(n>0){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=(n-1-r)/26;}return s;}
 function parseRange(ref){const m=/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(ref);const col=l=>[...l].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);const a={r:+m[2],c:col(m[1])},b=m[3]?{r:+m[4],c:col(m[3])}:a;return {firstRow:a.r,lastRow:b.r,firstColumn:a.c,lastColumn:b.c};}
@@ -241,3 +245,7 @@ test('raw cells satisfy the shared cell contract',async()=>{
  const {rawCellKind}=await cellsMod;const {discover}=await adapter;
  for(const file of ['types.xlsx','raw-features.xlsx']){const d=await discover(load(file));for(const p of Object.values(d.previews))for(const row of p.rows)for(const c of row)assert.notEqual(rawCellKind(c),'invalid');}
 });
+
+test('SEC-03/05: number format classification is linear and escapes cannot smuggle control characters',async()=>{const m=await import('../pyplot/core/ingest/xlsx-adapter.mjs');
+ const t=performance.now();for(let i=0;i<10;i++)m.classifyNumberFormat('m'.repeat(65534));assert.ok(performance.now()-t<2000,'classification should be linear');
+ assert.equal(m.classifyNumberFormat('yyyy-mm-dd hh:mm'),'datetime');assert.equal(m.classifyNumberFormat('mm:ss'),'time');assert.equal(m.classifyNumberFormat('d mmm'),'date');});

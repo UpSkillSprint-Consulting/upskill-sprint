@@ -9,7 +9,7 @@ import {createTyping} from './ingest/typing.mjs';
 import {createBatchEncoder} from './ingest/batch-encoder.mjs';
 import {runAdapter} from './ingest/adapters.mjs';
 
-const FAILURE_CODES=new Set(['INVALID_SOURCE_DATA','UNSUPPORTED_SOURCE','DATASET_LIMIT','INVALID_SOURCE_LOCATION','INVALID_ZIP','INVALID_CONFIGURATION','ABORTED','TIMEOUT','INVALID_INGESTION_PROTOCOL']);
+const FAILURE_CODES=new Set(['INVALID_SOURCE_DATA','UNSUPPORTED_SOURCE','DATASET_LIMIT','INVALID_SOURCE_LOCATION','INVALID_ZIP','INVALID_CONFIGURATION','INVALID_INGESTION_PROTOCOL']);
 let started=false;const controller=new AbortController();
 const post=(m,t)=>self.postMessage(m,t);
 self.addEventListener('message',({data:m})=>{
@@ -17,6 +17,22 @@ self.addEventListener('message',({data:m})=>{
  if(m?.kind!=='prepare'||started)return;
  started=true;run(m);
 });
+// Previews are display aids: cells are cut to 4,096 characters and rows are
+// dropped once a preview reaches 100,000 text units (parent enforces the same).
+function boundPreviews(d){
+ if(!d||!d.previews)return d;
+ const previews={};
+ for(const [k,p] of Object.entries(d.previews)){
+  if(!p){previews[k]=p;continue;}
+  let units=0,truncated=!!p.truncated;const rows=[];
+  const cut=v=>typeof v==='string'&&v.length>4096?(truncated=true,v.slice(0,4096)):v;
+  const headers=Array.isArray(p.headers)?p.headers.map(cut):p.headers;
+  for(const h of headers??[])if(typeof h==='string')units+=h.length;
+  for(const r of p.rows??[]){const row=r.map(cut);const u=row.reduce((n,v)=>n+(typeof v==='string'?v.length:0),0);if(units+u>100000){truncated=true;break;}units+=u;rows.push(row);}
+  previews[k]={...p,headers,rows,truncated};
+ }
+ return {...d,previews};
+}
 async function run(m){
  let identity;
  try{identity=normalizeTaskIdentity({requestId:m.requestId,epoch:m.epoch,taskId:m.taskId});}catch{self.close();return;}
@@ -30,7 +46,7 @@ async function run(m){
   const finishProgress=()=>{if(reported<total){reported=total;post(message('progress',{completed:total,total}));}};
   const options={...request.options,format:request.format};
   if(request.mode==='discover'){
-   const discovery=await runAdapter(request.format,'discover',blob,options,{signal,onProgress});
+   const discovery=boundPreviews(await runAdapter(request.format,'discover',blob,options,{signal,onProgress}));
    finishProgress();post(message('discovery',{discovery}));return;
   }
   if(request.mode==='preview'){
@@ -44,7 +60,7 @@ async function run(m){
    finally{signal.removeEventListener('abort',relay);}
    if(signal.aborted)throw new DataError('ABORTED','Preview cancelled');
    const id=request.options.location?.id??'location';
-   finishProgress();post(message('discovery',{discovery:{format:request.format,locations:[],previews:{[id]:{headers,rows:rows.slice(0,50),rowCount:null,columnCount:columns,truncated:rows.length>50}},details:{}}}));return;
+   finishProgress();post(message('discovery',{discovery:boundPreviews({format:request.format,locations:[],previews:{[id]:{headers,rows:rows.slice(0,50),rowCount:null,columnCount:columns,truncated:rows.length>50}},details:{}})}));return;
   }
   const spec=request.import,width=spec.columns.length;
   let typing=null,encoder=null,sender=null,rows=0;
@@ -80,8 +96,9 @@ async function run(m){
   const terminal=sender.finish();
   post(message('result',{...terminal,rows,sha256:m.sha256}));
  }catch(e){
-  const code=e instanceof DataError&&FAILURE_CODES.has(e.code)?e.code:'INVALID_SOURCE_DATA';
+  const code=e instanceof DataError&&FAILURE_CODES.has(e.code)?e.code:e instanceof DataError&&(e.code==='ABORTED'||e.code==='TIMEOUT')?'INVALID_SOURCE_DATA':'INVALID_SOURCE_DATA';
   const text=e instanceof DataError?String(e.message):'The file could not be read';
+  // ABORTED/TIMEOUT are reported by the parent; anything else maps to an allowed code.
   post(message('failure',{code,message:text.replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,300)}));
  }
 }

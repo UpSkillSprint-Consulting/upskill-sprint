@@ -8,18 +8,31 @@ import {rawCellKind} from './cells.mjs';
 export const ENCODINGS=Object.freeze({number:'number',integer:'integer',date:'date',time:'time',datetime:'datetime',duration:'duration',text:'text',boolean:'boolean',mixed:'mixed',unknown:'mixed'});
 const UNIT_MS=Object.freeze({ms:1,s:1000,min:60000,h:3600000,d:DAY_MS});
 // Missing-value reasons reported per column; 'invalid' is never silently kept.
-export const COUNTERS=Object.freeze(['present','missing','blank','token','error','uncached','convertedText','invalid']);
+export const COUNTERS=Object.freeze(['present','missing','blank','token','error','uncached','convertedText','dateAsNumber','invalid']);
 const MAX_EXAMPLES=20;
 
 function decimalGrammar(sep){
  const d=sep===','?',':'\\.';
  return new RegExp('^[+-]?(?:\\d+(?:'+d+'\\d*)?|'+d+'\\d+)(?:[eE][+-]?\\d+)?$');
 }
+// Significant decimal digits of a valid lexeme, used to refuse silent rounding
+// (DATA-09): more than 15 significant digits must round-trip exactly.
+function significant(text){
+ const m=text.replace(/^[+-]/,'').split(/[eE]/)[0].replace(/[.,]/,'').replace(/^0+/,'').replace(/0+$/,'');
+ return m;
+}
 function parseDecimal(text,grammar,sep){
  if(!grammar.test(text))return undefined;
- const n=Number(sep===','?text.replace(',','.'):text);
- return Number.isFinite(n)?n:undefined;
+ const plain=sep===','?text.replace(',','.'):text;
+ const n=Number(plain);
+ if(!Number.isFinite(n))return undefined;
+ const digits=significant(plain);
+ if(digits.length>15&&n!==0){const exact=significant(n.toPrecision(Math.min(100,digits.length)));if(exact!==digits)return NaN;}
+ return n;
 }
+// Excel time fractions and decimal unit conversions are not exact in binary.
+// Round to the nearest millisecond only when within floating-point error.
+function wholeMs(x){const r=Math.round(x);return Math.abs(x-r)<=Math.abs(x)*8*Number.EPSILON+1e-9?r:undefined;}
 // Interpret a timezone-free wall time in an IANA zone. Gaps and folds are
 // invalid rather than guessed (TEMPORAL_AND_ROW_CONTRACTS.md).
 const zoneFormatters=new Map();
@@ -42,7 +55,9 @@ export function wallTimeToInstant(wall,zone){
 export function createTyping(config,{parser={},dateSystem='1900'}={}){
  if(!config||!Array.isArray(config.columns)||!config.columns.length)throw new DataError('INVALID_CONFIGURATION','Typing requires a validated configuration');
  if(!['1900','1904'].includes(dateSystem))throw new DataError('INVALID_CONFIGURATION','Invalid date system');
- const sep=parser.decimalSeparator??'.',grammar=decimalGrammar(sep),trim=parser.trimWhitespace===true;
+ // Whitespace trimming is an adapter (delimited-text) option, never applied
+ // to quoted text or spreadsheet strings here (DATA-08).
+ const sep=parser.decimalSeparator??'.',grammar=decimalGrammar(sep);
  const columns=config.columns.map((c,index)=>Object.freeze({index,name:c.name,type:c.type,encoding:ENCODINGS[c.type],tokens:new Set(c.missingTokens??[]),zone:c.temporal?.timezone??'UTC',unit:c.temporal?.durationUnit??null}));
  const counts=columns.map(()=>Object.fromEntries(COUNTERS.map(k=>[k,0])));
  const examples=[];
@@ -52,14 +67,21 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
   if(examples.length<MAX_EXAMPLES)examples.push(Object.freeze({row,column:col,columnName:columns[col].name,reason}));
   return undefined;
  }
- function serialToTemporal(serial,type,zone){
-  const day=Math.floor(serial),frac=serial-day;
-  if(type==='date'){if(frac!==0)return undefined;try{return excelSerialToDate(day,dateSystem);}catch{return undefined;}}
-  if(type==='time'){if(day!==0||serial<0)return undefined;const ms=Math.round(frac*DAY_MS);return ms<DAY_MS?ms:undefined;}
+ // Serial kind must suit the column (DATA-11): time-only cells are not dates,
+ // and 1900-system serial 0 ("1900-01-00") is as invalid as serial 60.
+ function serialToTemporal(serial,kind,type,zone){
+  if(serial<0)return undefined;
+  if(type==='date'&&kind==='time'||type==='datetime'&&kind==='time'||type==='time'&&kind==='date')return undefined;
+  let day=Math.floor(serial),ms=Math.round((serial-day)*DAY_MS);
+  // A fraction that rounds to 24:00 rolls over to the next day (DATA-10).
+  if(ms>=DAY_MS){ms-=DAY_MS;day+=1;}
+  // Time columns take time-only cells (whole part 0) or the time of day of a
+  // datetime cell; a fraction rounding to 24:00 becomes 00:00.
+  if(type==='time'){if(kind==='time'&&Math.floor(serial)!==0)return undefined;return ms;}
+  if(dateSystem==='1900'&&day===0)return undefined;
+  if(type==='date'){if(serial!==Math.floor(serial))return undefined;try{return excelSerialToDate(day,dateSystem);}catch{return undefined;}}
   if(type==='datetime'){
-   if(serial<0)return undefined;
    let date;try{date=excelSerialToDate(day,dateSystem);}catch{return undefined;}
-   const ms=Math.round(frac*DAY_MS);if(ms>=DAY_MS)return undefined;
    const value=wallTimeToInstant(date*DAY_MS+ms,zone);
    return value!==undefined&&isTemporalValue(value,'datetime')?value:undefined;
   }
@@ -87,16 +109,21 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
   if(k==='missing'){n.missing++;return null;}
   if(k==='error'){n.error++;return null;}
   if(k==='uncached'){n.uncached++;return null;}
-  let text=k==='text'?(trim?raw.replace(/^[ \t]+|[ \t]+$/g,''):raw):null;
-  if(text!==null&&c.tokens.has(text)){n.token++;return null;}
+  const text=k==='text'?raw:null;
+  // Missing tokens match text and the canonical text of numbers/booleans, so a
+  // sentinel such as -999 is missing whether stored as text or number (DATA-05).
+  if(c.tokens.size&&(text!==null&&c.tokens.has(text)||k==='number'&&c.tokens.has(String(raw))||k==='boolean'&&(c.tokens.has(raw?'TRUE':'FALSE')||c.tokens.has(String(raw))))){n.token++;return null;}
   switch(c.encoding){
    case 'text':
     if(k==='text'){n.present++;return text;}
-    if(k==='number'||k==='boolean'){n.convertedText++;n.present++;return k==='boolean'?(raw?'TRUE':'FALSE'):String(raw);}
+    if(k==='number'||k==='boolean'){n.convertedText++;n.present++;return k==='boolean'?(raw?'TRUE':'FALSE'):Object.is(raw,-0)?'-0':String(raw);}
     return invalid(row,col,'date/time cell in a text column');
    case 'number':case 'integer':{
     let v;
-    if(k==='number')v=raw;else if(k==='serial')v=raw.serial;else if(k==='text'){if(text===''){n.blank++;return null;}v=parseDecimal(text,grammar,sep);}
+    // Date/time-formatted cells are not numbers; declare a date/time type (DATA-02).
+    if(k==='serial')return invalid(row,col,'date/time cell in a number column');
+    if(k==='number')v=raw;else if(k==='text'){if(text===''){n.blank++;return null;}v=parseDecimal(text,grammar,sep);}
+    if(Number.isNaN(v))return invalid(row,col,'more digits than a number can hold exactly');
     if(v===undefined||k==='boolean')return invalid(row,col,'not a number');
     if(c.encoding==='integer'&&!Number.isSafeInteger(v))return invalid(row,col,'not a safe integer');
     n.present++;return v;
@@ -108,7 +135,7 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
    case 'date':case 'time':case 'datetime':{
     let v;
     // Plain numbers are not dates: only date/time-formatted Excel cells or ISO text.
-    if(k==='serial')v=serialToTemporal(raw.serial,c.type,c.zone);
+    if(k==='serial')v=serialToTemporal(raw.serial,raw.kind,c.type,c.zone);
     else if(k==='text'){if(text===''){n.blank++;return null;}v=textToTemporal(text,c);}
     if(v===undefined)return invalid(row,col,'not a valid '+c.type);
     n.present++;return v;
@@ -116,13 +143,15 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
    case 'duration':{
     if(!c.unit)return invalid(row,col,'duration requires a declared unit');
     let v;if(k==='number')v=raw;else if(k==='text'){if(text===''){n.blank++;return null;}v=parseDecimal(text,grammar,sep);}
-    if(v===undefined)return invalid(row,col,'not a duration');
-    const ms=v*UNIT_MS[c.unit];
-    if(!Number.isSafeInteger(ms))return invalid(row,col,'duration is not a whole number of milliseconds');
+    if(v===undefined||Number.isNaN(v))return invalid(row,col,'not a duration');
+    const ms=wholeMs(v*UNIT_MS[c.unit]);
+    if(ms===undefined||!Number.isSafeInteger(ms))return invalid(row,col,'duration is not a whole number of milliseconds');
     n.present++;return ms;
    }
    case 'mixed':
-    if(k==='serial'){n.present++;return raw.serial;}
+    // Kept as the serial number but counted so the user is warned (DATA-03).
+    if(k==='serial'){n.dateAsNumber++;n.present++;return raw.serial;}
+    if(k==='number'&&Number.isNaN(raw))return invalid(row,col,'invalid number');
     n.present++;return k==='text'?text:raw;
   }
   throw new DataError('INVALID_CONFIGURATION','Unsupported column type');

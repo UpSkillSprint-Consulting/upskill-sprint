@@ -128,35 +128,54 @@ export function normalizeIngestionRequest(v){
 // Terminal discovery message from the child. Bounded and prototype-free; preview
 // cells revived to canonical raw cells. Location descriptors are validated by
 // the workspace against the source contract when a user selects one.
+export const PREVIEW_TEXT_LIMITS=Object.freeze({cellUnits:4096,previewUnits:100000,totalUnits:2000000});
 export function validateDiscovery(v,identity){
  const t=normalizeTaskIdentity(identity);envelope(v,'discovery',['discovery'],t);
  const d=v.discovery;
- if(!d||typeof d!=='object'||Array.isArray(d)||!Array.isArray(d.locations)||d.locations.length>DISCOVERY_LIMITS.locations||!d.previews||typeof d.previews!=='object'||Array.isArray(d.previews))fail('Invalid discovery');
+ if(!d||typeof d!=='object'||Array.isArray(d)||Object.getPrototypeOf(d)!==Object.prototype||!Array.isArray(d.locations)||d.locations.length>DISCOVERY_LIMITS.locations||!d.previews||typeof d.previews!=='object'||Array.isArray(d.previews)||Object.getPrototypeOf(d.previews)!==Object.prototype)fail('Invalid discovery');
  const {previews,...rest}=d;
  const meta=plainData(rest,{nodes:DISCOVERY_LIMITS.nodes,textUnits:DISCOVERY_LIMITS.textUnits,depth:DISCOVERY_LIMITS.depth});
- const out={};let cells=0;
+ // Null-prototype result keyed only by location ids (SEC-02); preview text is
+ // bounded per cell, per preview and in total at this trust boundary (SEC-01).
+ const out=Object.create(null);let cells=0,total=0,infoUnits=0;
  const keys=Object.keys(previews);if(keys.length>DISCOVERY_LIMITS.locations)fail('Too many previews');
  for(const k of keys){
-  const p=previews[k];if(!p||typeof p!=='object'||Array.isArray(p)||!Array.isArray(p.rows)||p.rows.length>DISCOVERY_LIMITS.previewRows)fail('Invalid preview');
-  const rows=Array.from(p.rows,r=>{if(!Array.isArray(r)||r.length>DEFAULT_LIMITS.columns)fail('Invalid preview row');dense(r);cells+=r.length;if(cells>DISCOVERY_LIMITS.previewCells*8)fail('Preview exceeds bounds');return Object.freeze(Array.from(r,reviveRawCell));});
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(k)||k==='__proto__')fail('Invalid preview key');
+  const p=previews[k];if(p===null)continue;
+  if(typeof p!=='object'||Array.isArray(p)||Object.getPrototypeOf(p)!==Object.prototype||!Array.isArray(p.rows)||p.rows.length>DISCOVERY_LIMITS.previewRows)fail('Invalid preview');
+  let units=0;
+  const count=x=>{if(typeof x==='string'){if(x.length>PREVIEW_TEXT_LIMITS.cellUnits)fail('Preview cell text exceeds bounds');units+=x.length;}};
+  const rows=Array.from(p.rows,r=>{if(!Array.isArray(r)||r.length>DEFAULT_LIMITS.columns)fail('Invalid preview row');dense(r);cells+=r.length;if(cells>DISCOVERY_LIMITS.previewCells*8)fail('Preview exceeds bounds');const row=Object.freeze(Array.from(r,c=>{const x=reviveRawCell(c);count(x);return x;}));return row;});
   const {rows:_r,...info}=p;
-  out[k]=Object.freeze({...plainData(info,{nodes:4000,textUnits:200000,depth:4}),rows:Object.freeze(rows)});
+  const infoData=plainData(info,{nodes:4000,textUnits:200000,depth:4});
+  for(const h of Array.isArray(infoData.headers)?infoData.headers:[])count(h);
+  infoUnits+=JSON.stringify(infoData).length;
+  if(units>PREVIEW_TEXT_LIMITS.previewUnits)fail('Preview text exceeds bounds');
+  total+=units;if(total+infoUnits>PREVIEW_TEXT_LIMITS.totalUnits)fail('Discovery text exceeds bounds');
+  out[k]=Object.freeze({...infoData,rows:Object.freeze(rows)});
  }
  return Object.freeze({...meta,previews:Object.freeze(out)});
 }
 
-const FAILURE_CODES=new Set(['INVALID_SOURCE_DATA','UNSUPPORTED_SOURCE','DATASET_LIMIT','INVALID_SOURCE_LOCATION','INVALID_ZIP','INVALID_CONFIGURATION','ABORTED','TIMEOUT','INVALID_INGESTION_PROTOCOL']);
+// ABORTED and TIMEOUT are parent-owned outcomes; a child cannot claim them (SEC-06).
+const FAILURE_CODES=new Set(['INVALID_SOURCE_DATA','UNSUPPORTED_SOURCE','DATASET_LIMIT','INVALID_SOURCE_LOCATION','INVALID_ZIP','INVALID_CONFIGURATION','INVALID_INGESTION_PROTOCOL']);
 // Child failure is reported to the user, so the text is bounded and stripped of
 // control characters; it never carries stacks, paths or raw file contents.
 export function validateFailure(v,identity){
  const t=normalizeTaskIdentity(identity);envelope(v,'failure',['code','message'],t);
  if(!FAILURE_CODES.has(v.code)||typeof v.message!=='string'||v.message.length>300||/[\u0000-\u001f\u007f]/.test(v.message))fail('Invalid failure message');
- return new DataError(v.code,v.message||'The file could not be read');
+ // Strip bidi overrides and invisible format characters before display.
+ const text=v.message.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/g,'').trim();
+ return new DataError(v.code,text||'The file could not be read');
 }
 export function validateReport(v,identity){
  const t=normalizeTaskIdentity(identity);envelope(v,'report',['report'],t);
  const r=plainData(v.report,{nodes:30000,textUnits:100000,depth:4});
- if(!r||typeof r!=='object'||Array.isArray(r)||!Number.isSafeInteger(r.rows)||r.rows<0||!Number.isSafeInteger(r.invalid)||r.invalid<0||!Array.isArray(r.columns)||!Array.isArray(r.examples)||r.examples.length>20)fail('Invalid validation report');
+ if(!r||typeof r!=='object'||Array.isArray(r)||!Number.isSafeInteger(r.rows)||r.rows<0||!Number.isSafeInteger(r.invalid)||r.invalid<0||!Array.isArray(r.columns)||r.columns.length<1||r.columns.length>DEFAULT_LIMITS.columns||!Array.isArray(r.examples)||r.examples.length>20)fail('Invalid validation report');
+ // Exact shapes (SEC-07): integer counters per column in index order.
+ const counters=['present','missing','blank','token','error','uncached','convertedText','dateAsNumber','invalid'];
+ r.columns.forEach((c,i)=>{if(!c||typeof c!=='object'||Array.isArray(c)||c.index!==i||Object.keys(c).some(k=>k!=='index'&&!counters.includes(k))||counters.some(k=>!Number.isSafeInteger(c[k])||c[k]<0))fail('Invalid validation report column');});
+ for(const e of r.examples)if(!e||typeof e!=='object'||Object.keys(e).sort().join()!=='column,reason,row'||!Number.isSafeInteger(e.row)||e.row<1||!Number.isSafeInteger(e.column)||e.column<0||e.column>=r.columns.length||typeof e.reason!=='string'||e.reason.length>200)fail('Invalid validation example');
  return Object.freeze(r);
 }
 
