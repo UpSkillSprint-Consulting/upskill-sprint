@@ -1,4 +1,4 @@
-import {DataError,selectionReason} from './dataset.mjs';
+import {DataError,selectionReason,datasetReader} from './dataset.mjs';
 export const DATA_ACCESS_VERSION=1;
 const fail=(code,message)=>{throw new DataError(code,message);};
 const MAX_CELLS=100000;
@@ -6,8 +6,8 @@ const MAX_CELLS=100000;
 // metadata, rowId(index), value(row,column); consumers never see physical rows.
 export function rowStore(registry){
  return {open(id,version){
-  const {rows,...metadata}=registry.get(id,version);
-  return {metadata,rowId:i=>rows[i].id,value:(i,j)=>rows[i].values[j]};
+  const d=registry.get(id,version),{rows,...metadata}=d,reader=datasetReader(d);
+  return {metadata,rowId:reader.rowId,value:(i,j)=>reader.value(i,j)};
  },provenance:(...args)=>registry.provenance(...args)};
 }
 function resolve(store,request){

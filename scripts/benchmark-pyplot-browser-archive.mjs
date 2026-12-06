@@ -71,7 +71,7 @@ const server=createServer(async(req,res)=>{
  if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Archive benchmark</title>');return;}
  if(path==='/archive-worker.mjs'){res.setHeader('Content-Type','text/javascript');res.end(workerSource);return;}
  if(path==='/archive.zip'&&payload){res.setHeader('Content-Type','application/zip');res.setHeader('Content-Length',payload.length);res.end(payload);return;}
- if(!/^\/pyplot\/core\/[a-z-]+\.mjs$/.test(path)){res.writeHead(404).end();return;}
+ if(!/^\/pyplot\/core\/(?:ingest\/)?[a-z0-9-]+\.mjs$/.test(path)){res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(process.cwd(),'.'+path)));}catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));

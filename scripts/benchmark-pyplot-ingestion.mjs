@@ -6,7 +6,7 @@ import {performance} from 'node:perf_hooks';
 import assert from 'node:assert/strict';
 import {benchmarkRevision} from './pyplot-benchmark-revision.mjs';
 const root=process.cwd();
-const server=createServer(async(req,res)=>{const path=new URL(req.url,'http://localhost').pathname;if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Ingestion benchmark</title>');return;}const fixture=['/test-fixtures/ingestion-parent.mjs','/test-fixtures/ingestion-child.mjs'].includes(path);if(!fixture&&!/^\/pyplot\/core\/[a-z-]+\.mjs$/.test(path)){res.writeHead(404).end();return;}try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,fixture?'scripts/pyplot-fixtures/'+path.split('/').pop():'.'+path)));}catch{res.writeHead(404).end();}});
+const server=createServer(async(req,res)=>{const path=new URL(req.url,'http://localhost').pathname;if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Ingestion benchmark</title>');return;}const fixture=['/test-fixtures/ingestion-parent.mjs','/test-fixtures/ingestion-child.mjs'].includes(path);if(!fixture&&!/^\/pyplot\/core\/(?:ingest\/)?[a-z0-9-]+\.mjs$/.test(path)){res.writeHead(404).end();return;}try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,fixture?'scripts/pyplot-fixtures/'+path.split('/').pop():'.'+path)));}catch{res.writeHead(404).end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 // Linux /proc PSS sums proportional resident pages of the entire browser
 // process tree, including both workers, not an isolated JS heap measurement.

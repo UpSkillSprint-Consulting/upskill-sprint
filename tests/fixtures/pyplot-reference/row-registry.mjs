@@ -1,0 +1,395 @@
+// Frozen copy of the Phase 1.1 row-based registry (pyplot/core/dataset.mjs at
+// 2de5c07), kept ONLY as the reference implementation for columnar parity
+// tests (tests/pyplot-columnar-parity.test.js). Not imported by product code.
+import {TEMPORAL_TYPES,isTemporalValue} from '../../../pyplot/core/temporal.mjs';
+/* PyPlot dataset core v1: pure, dependency-free, browser/Node-compatible.
+ * No DOM, network, persistence, or rendering dependencies. */
+export const SCHEMA_VERSION = 1;
+export const TYPES = Object.freeze(['unknown','number','integer','text','boolean','date','time','datetime','duration','mixed']);
+export const ROLES = Object.freeze(['continuous','discrete','nominal','ordinal','identifier','time','group','weight','frequency','response','predictor','subgroup','label']);
+export const OPERATIONS = Object.freeze(['import','duplicate','derived','metadata']);
+export const SOURCES = Object.freeze(['excel','csv','tsv','json','clipboard','manual','sample','derived']);
+export class DataError extends Error {
+  constructor(code, message) { super(message); this.name = 'DataError'; this.code = code; }
+}
+const fail = (code, message) => { throw new DataError(code, message); };
+const requireText = (v, label) => {
+  if (typeof v !== 'string' || !v.trim()) fail('INVALID_TEXT', label + ' must be nonempty text');
+  if(v.length>4096) fail('DATASET_LIMIT', label + ' exceeds metadata field length limit');
+  return v;
+};
+const unique = (values, label) => {
+  if (new Set(values).size !== values.length) fail('DUPLICATE_ID', label + ' must be unique');
+};
+const record = (v, label) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) fail('INVALID_RECORD', label + ' must be an object');
+  return v;
+};
+const cell = (v) => {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return v;
+  fail('INVALID_CELL', 'Cells must be null, finite numbers, strings or booleans');
+};
+const idDefault = () => globalThis.crypto.randomUUID();
+export const DEFAULT_LIMITS = Object.freeze({rows:500000,columns:2000,cells:5000000,stringUnits:16000000,metadataUnits:1000000});
+export const DEFAULT_WORKSPACE_LIMITS = Object.freeze({datasets:32,cells:10000000,stringUnits:32000000,metadataUnits:4000000,versions:100});
+function checkedLimits(limits={}) {
+  record(limits,'Limits'); const result={...DEFAULT_LIMITS,...limits};
+  for(const key of Object.keys(result)) if(!Object.hasOwn(DEFAULT_LIMITS,key)||!Number.isSafeInteger(result[key])||result[key]<1) fail('INVALID_LIMIT','Invalid dataset limit');
+  return result;
+}
+const snapshots = new WeakSet();
+function newId(factory) { return requireText(factory(), 'Generated ID'); }
+function sourceRecord(source) {
+  record(source, 'source');
+  if (!SOURCES.includes(source.kind)) fail('INVALID_SOURCE', 'Unsupported source kind');
+  const out = {kind: source.kind};
+  for (const key of ['filename','sheet','table','range','encoding','delimiter','parentDatasetId']) {
+    if (source[key] !== undefined) out[key] = key==='delimiter'&&source[key]==='\t' ? '\t' : requireText(source[key], key);
+  }
+  if ((source.parentVersion === undefined) !== (source.parentDatasetId === undefined)) fail('INVALID_LINEAGE','Parent dataset and version must be supplied together');
+  if (source.parentDatasetId !== undefined && source.kind !== 'derived') fail('INVALID_LINEAGE','Only derived sources may have a parent');
+  if (source.parentVersion !== undefined) {
+    if (!Number.isSafeInteger(source.parentVersion) || source.parentVersion < 1) fail('INVALID_VERSION','Invalid source version');
+    out.parentVersion = source.parentVersion;
+  }
+  return Object.freeze(out);
+}
+function columnRecord(c, factory, assigned = false) {
+  record(c, 'column');
+  const type = c.type ?? 'unknown';
+  if (!TYPES.includes(type)) fail('INVALID_TYPE', 'Unsupported column type');
+  const roles = c.roles ?? [];
+  if (!Array.isArray(roles) || Array.from(roles).some(r => !ROLES.includes(r))) fail('INVALID_ROLE', 'Unsupported analytical role');
+  unique(roles, 'Roles');
+  const result = {id: assigned ? requireText(c.id,'Column ID') : newId(factory), name: requireText(c.name,'Column name'), type, roles:Object.freeze([...roles])};
+  if (c.unit !== undefined) result.unit = requireText(c.unit,'Unit');
+  if (c.temporal !== undefined && !TEMPORAL_TYPES.includes(type)) fail('INVALID_TEMPORAL_METADATA','Temporal metadata requires a temporal column');
+  if (TEMPORAL_TYPES.includes(type)) {
+    const meta=c.temporal??{};
+    record(meta,'Temporal metadata');
+    if(Object.keys(meta).some(k=>!['encoding','timezone','sourceFormat','precision'].includes(k)))fail('INVALID_TEMPORAL_METADATA','Unknown temporal metadata property');
+    const temporal={encoding:{date:'epoch-days',time:'midnight-ms',datetime:'unix-ms',duration:'elapsed-ms'}[type]};
+    if(meta.encoding!==undefined&&meta.encoding!==temporal.encoding)fail('INVALID_TEMPORAL_METADATA','Temporal encoding does not match column type');
+    if(meta.timezone!==undefined){
+      if(type!=='datetime')fail('INVALID_TEMPORAL_METADATA','Time zone applies only to datetime');
+      const zone=requireText(meta.timezone,'Time zone');
+      try{new Intl.DateTimeFormat('en',{timeZone:zone});}catch{fail('INVALID_TEMPORAL_METADATA','Invalid time zone');}
+      temporal.timezone=zone;
+    }
+    if(type==='datetime'&&!temporal.timezone)temporal.timezone='UTC';
+    if(meta.sourceFormat!==undefined)temporal.sourceFormat=requireText(meta.sourceFormat,'Source format');
+    if(meta.precision!==undefined){
+      if(!['day','hour','minute','second','millisecond'].includes(meta.precision)|| (type==='date'&&meta.precision!=='day'))fail('INVALID_TEMPORAL_METADATA','Invalid temporal precision');
+      temporal.precision=meta.precision;
+    }
+    result.temporal=Object.freeze(temporal);
+  }
+  if (c.levels !== undefined) {
+    if (!Array.isArray(c.levels)) fail('INVALID_LEVELS','Levels must be an array');
+    if(c.levels.length>10000)fail('DATASET_LIMIT','Too many declared category levels');
+    for(const level of c.levels)if(typeof level==='string'&&level.length>4096)fail('DATASET_LIMIT','Category level exceeds metadata field length limit');
+    const levels = Array.from(c.levels,cell);
+    if (levels.includes(null)) fail('INVALID_LEVELS','Null is not a category level');
+    unique(levels,'Levels'); result.levels = Object.freeze(levels);
+  }
+  return Object.freeze(result);
+}
+function rowBuilder(width,factory,assigned,maxStringUnits){
+  let stringUnits=0;const ids=new Set();
+  return (row,i)=>{
+    const values=assigned?record(row,'Row').values:row;
+    if(!Array.isArray(values)||values.length!==width)fail('ROW_WIDTH','Row '+(i+1)+' does not match column count');
+    const id=assigned?requireText(row.id,'Row ID'):newId(factory);
+    const normalized=Object.freeze(Array.from(values,v=>{
+      const result=cell(v);
+      if(typeof result==='string'){stringUnits+=result.length;if(stringUnits>maxStringUnits)fail('DATASET_LIMIT','Dataset text exceeds configured string budget');}
+      return result;
+    }));
+    if(ids.has(id))fail('DUPLICATE_ID','Row IDs must be unique');
+    ids.add(id);return Object.freeze({id,values:normalized});
+  };
+}
+function rowsRecord(rows,width,factory,assigned=false,maxStringUnits=DEFAULT_LIMITS.stringUnits){
+  if(!Array.isArray(rows))fail('INVALID_ROWS','Rows must be an array');
+  return Object.freeze(Array.from(rows,rowBuilder(width,factory,assigned,maxStringUnits)));
+}
+function columnsRecord(columns, factory, assigned = false, maxMetadata=DEFAULT_LIMITS.metadataUnits) {
+  if (!Array.isArray(columns) || columns.length === 0) fail('INVALID_COLUMNS','At least one column is required');
+  let units=1;
+  const result = Array.from(columns,c=>{const value=columnRecord(c,factory,assigned);units+=metadataUnits(value);if(units>maxMetadata)fail('DATASET_LIMIT','Column metadata exceeds configured budget');return value;});
+  unique(result.map(c=>c.id),'Column IDs');
+  return Object.freeze(result);
+}
+function timestamp(clock) {
+  const d = clock();
+  if (!(d instanceof Date) || !Number.isFinite(d.getTime())) fail('INVALID_CLOCK','Invalid timestamp');
+  return d.toISOString();
+}
+function snapshot({id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation}) {
+  if(!OPERATIONS.includes(operation))fail('INVALID_OPERATION','Unsupported dataset operation');
+  const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation,rowCount:rows.length,columnCount:columns.length});
+  snapshots.add(result); return result;
+}
+// Conservative structural units, not bytes: charge every scalar and container.
+function metadataUnits(value) {
+  if(typeof value==='string')return 1+value.length;
+  if(Array.isArray(value))return value.reduce((n,v)=>n+metadataUnits(v),1);
+  if(value&&typeof value==='object')return Object.values(value).reduce((n,v)=>n+metadataUnits(v),1);
+  return 1;
+}
+function snapshotMetadataUnits(d){const {rows,...meta}=d;return metadataUnits(meta);}
+function prepareDataset(input, {idFactory=idDefault,clock=()=>new Date(),limits={}}={}) {
+  record(input,'Dataset');
+  const budget=checkedLimits(limits);
+  if(!Array.isArray(input.rows)||!Array.isArray(input.columns)) fail('INVALID_DATASET','Rows and columns must be arrays');
+  if(input.rows.length>budget.rows||input.columns.length>budget.columns||input.rows.length*input.columns.length>budget.cells) fail('DATASET_LIMIT','Dataset exceeds configured row, column or cell budget');
+  const name=requireText(input.name,'Dataset name');
+  const source=sourceRecord(input.source);
+  const columns = columnsRecord(input.columns,idFactory,false,budget.metadataUnits);
+  const now=timestamp(clock),id=newId(idFactory);
+  const meta={id,name,source,columns,version:1,createdAt:now,updatedAt:now,parentVersion:null,operation:source.kind==='derived'?'derived':'import'};
+  if(metadataUnits(meta)>budget.metadataUnits)fail('DATASET_LIMIT','Dataset metadata exceeds configured budget');
+  return {meta,budget,idFactory};
+}
+export function createDataset(input,options={}){
+  const {meta,budget,idFactory}=prepareDataset(input,options);
+  const rows=rowsRecord(input.rows,meta.columns.length,idFactory,false,budget.stringUnits);
+  return snapshot({...meta,rows});
+}
+const yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0));
+const checkAbort=signal=>{if(signal?.aborted)fail('ABORTED','Registration cancelled before commit');};
+async function prepareDatasetCooperatively(input,options,signal,onProgress){
+  checkAbort(signal);await yieldTask();checkAbort(signal);
+  const {meta,budget,idFactory}=prepareDataset(input,options);
+  const build=rowBuilder(meta.columns.length,idFactory,false,budget.stringUnits);
+  const rows=[];let cells=0;
+  for(let i=0;i<input.rows.length;i++){
+    rows.push(build(input.rows[i],i));cells+=meta.columns.length;
+    if(cells>=8192){cells=0;onProgress?.(i+1,input.rows.length);await yieldTask();checkAbort(signal);}
+  }
+  await yieldTask();checkAbort(signal);
+  return snapshot({...meta,rows:Object.freeze(rows)});
+}
+// Compare a retry to a validated original without allocating rows or generating IDs.
+export function matchesRegistration(original,input){
+  if(!snapshots.has(original))fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
+  record(input,'Dataset');
+  if(!Array.isArray(input.rows)||!Array.isArray(input.columns))fail('INVALID_DATASET','Rows and columns must be arrays');
+  if(requireText(input.name,'Dataset name')!==original.name||input.rows.length!==original.rowCount||input.columns.length!==original.columnCount)return false;
+  const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  if(!equal(sourceRecord(input.source),original.source))return false;
+  for(let j=0;j<original.columnCount;j++){
+    const c=record(input.columns[j],'column');
+    const normalized=columnRecord({...c,id:original.columns[j].id},null,true);
+    if(!equal(normalized,original.columns[j]))return false;
+    // JSON does not distinguish signed zero in declared category levels.
+    if(normalized.levels?.some((v,k)=>!Object.is(v,original.columns[j].levels[k])))return false;
+  }
+  for(let i=0;i<original.rowCount;i++){
+    const row=input.rows[i];
+    if(!Array.isArray(row)||row.length!==original.columnCount)fail('ROW_WIDTH','Retry row width does not match original');
+    for(let j=0;j<row.length;j++)if(!Object.is(cell(row[j]),original.rows[i].values[j]))return false;
+  }
+  return true;
+}
+/* Only metadata edits in milestone 1.1. No implicit casts, row deletion or overwrite. */
+export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}={}) {
+  const budget=checkedLimits(limits);
+  if (!snapshots.has(previous)) fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
+  record(patch,'Patch');
+  if (Object.keys(patch).some(k=>!['name','columns'].includes(k))) fail('INVALID_PATCH','Only name and column metadata can be revised');
+  const changes=patch.columns ?? [];
+  if (!Array.isArray(changes)) fail('INVALID_PATCH','Column changes must be an array');
+  const byId=new Map();
+  for (const change of changes) {
+    record(change,'Column patch');
+    if (Object.keys(change).some(k=>!['id','name','type','roles','unit','levels','temporal'].includes(k))) fail('INVALID_PATCH','Unknown column patch property');
+    if (byId.has(change.id)) fail('DUPLICATE_ID','Duplicate column patch');
+    if (!previous.columns.some(c=>c.id===change.id)) fail('UNKNOWN_COLUMN','Column ID not found');
+    byId.set(change.id,change);
+  }
+  let units=1;
+  const charge=c=>{units+=metadataUnits(c);if(units>budget.metadataUnits)fail('DATASET_LIMIT','Column metadata exceeds configured budget');return c;};
+  const columns=Object.freeze(previous.columns.map(c=>{
+    if(!byId.has(c.id))return charge(c);
+    const change=byId.get(c.id),next={...c,...change};
+    if(change.type!==undefined&&change.type!==c.type&&!Object.hasOwn(change,'temporal'))delete next.temporal;
+    return charge(columnRecord(next,null,true));
+  }));
+  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'});
+}
+function usage(d) {
+  let stringUnits=0;
+  for(const row of d.rows) for(const v of row.values) if(typeof v==='string') stringUnits+=v.length;
+  return {cells:d.rowCount*d.columnCount,stringUnits};
+}
+export class DatasetRegistry {
+  #datasets=new Map(); #dependencies=new Map(); #options; #active=null; #epoch=0; #workspaceLimits; #usage=new Map(); #lineage=new Map();
+  get epoch() { return this.#epoch; }
+  constructor(options={}) {
+    const {workspaceLimits={},...datasetOptions}=options;
+    record(workspaceLimits,'Workspace limits');
+    this.#workspaceLimits={...DEFAULT_WORKSPACE_LIMITS,...workspaceLimits};
+    for(const [k,v] of Object.entries(this.#workspaceLimits)) if(!Object.hasOwn(DEFAULT_WORKSPACE_LIMITS,k)||!Number.isSafeInteger(v)||v<1) fail('INVALID_LIMIT','Invalid workspace limit');
+    this.#options={...datasetOptions,limits:checkedLimits(datasetOptions.limits)};
+  }
+  get usage() {
+    let cells=0,stringUnits=0,metadataUnits=0;
+    for(const u of this.#usage.values()) { cells+=u.cells; stringUnits+=u.stringUnits; metadataUnits+=u.metadataUnits; }
+    return Object.freeze({datasets:this.#datasets.size,cells,stringUnits,metadataUnits});
+  }
+  register(input) {return this.#register(input,null);}
+  #preflight(input){
+    const current=this.usage;
+    if(current.datasets>=this.#workspaceLimits.datasets) fail('WORKSPACE_LIMIT','Workspace dataset limit reached');
+    if(Array.isArray(input?.rows)&&Array.isArray(input?.columns)&&current.cells+input.rows.length*input.columns.length>this.#workspaceLimits.cells) fail('WORKSPACE_LIMIT','Workspace cell limit reached');
+    const remaining=this.#workspaceLimits.stringUnits-current.stringUnits;
+    if(remaining<0)fail('WORKSPACE_LIMIT','Workspace text limit reached');
+    const metadataRemaining=this.#workspaceLimits.metadataUnits-current.metadataUnits;
+    if(metadataRemaining<1)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
+  }
+  #register(input,parent){
+    this.#preflight(input);
+    return this.#commit(createDataset(input,this.#options),parent);
+  }
+  async registerCooperatively(input,{signal,onProgress}={}){
+    this.#preflight(input);
+    const epoch=this.#epoch;
+    const d=await prepareDatasetCooperatively(input,this.#options,signal,onProgress);
+    checkAbort(signal);
+    if(this.#epoch!==epoch)fail('STALE_SESSION','Workspace changed during registration');
+    this.#preflight(input);
+    return this.#commit(d,null);
+  }
+  #commit(d,parent){
+    const current=this.usage;
+    if(parent)d=snapshot({...d,operation:'duplicate'});
+    const u={...usage(d),metadataUnits:snapshotMetadataUnits(d)};
+    if(current.metadataUnits+u.metadataUnits>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
+    if(current.stringUnits+u.stringUnits>this.#workspaceLimits.stringUnits) fail('WORKSPACE_LIMIT','Workspace text limit reached');
+    if(this.#datasets.has(d.id)) fail('DUPLICATE_ID','Dataset ID already registered');
+    if(d.source.parentDatasetId !== undefined) this.get(d.source.parentDatasetId,d.source.parentVersion);
+    if(d.source.kind==='derived'&&d.source.parentDatasetId===undefined)fail('INVALID_LINEAGE','Derived dataset requires a pinned parent');
+    this.#datasets.set(d.id,[d]); this.#usage.set(d.id,u); this.#active=d.id;
+    if(parent)this.#lineage.set(d.id,Object.freeze({kind:'identity',parentDatasetId:parent.id,parentVersion:parent.version}));
+    return d;
+  }
+  get(id,version) {
+    const history=this.#datasets.get(id);
+    if(!history) fail('UNKNOWN_DATASET','Dataset not found');
+    if(version===undefined) return history[history.length-1];
+    if(!Number.isSafeInteger(version)||version<1||version>history.length) fail('UNKNOWN_VERSION','Dataset version not found');
+    return history[version-1];
+  }
+  list() { return Object.freeze([...this.#datasets.values()].map(h=>h[h.length-1])); }
+  history(id) { this.get(id); return Object.freeze([...this.#datasets.get(id)]); }
+  get activeId() { return this.#active; }
+  setActive(id) { this.get(id); this.#active=id; }
+  revise(id,expectedVersion,patch) {
+    const current=this.get(id);
+    if(current.version!==expectedVersion) fail('VERSION_CONFLICT','Dataset changed; reload before editing');
+    if(current.version>=this.#workspaceLimits.versions) fail('WORKSPACE_LIMIT','Dataset version limit reached');
+    const next=reviseMetadata(current,patch,this.#options);
+    const units=snapshotMetadataUnits(next),u=this.#usage.get(id);
+    if(units>this.#options.limits.metadataUnits)fail('DATASET_LIMIT','Dataset metadata exceeds configured budget');
+    if(this.usage.metadataUnits+units>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata history limit reached');
+    u.metadataUnits+=units;
+    this.#datasets.get(id).push(next); return next;
+  }
+  duplicate(id,name) {
+    const d=this.get(id);
+    return this.#register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,rows:d.rows.map(r=>r.values)},d);
+  }
+  provenance(id,version,offset=0,limit=100){
+    const d=this.get(id,version);
+    if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>1000)fail('INVALID_PAGE','Invalid provenance page');
+    const relation=this.#lineage.get(id);
+    if(!relation)return {datasetId:id,version:d.version,kind:d.source.kind==='derived'?'unmapped':'source',offset,total:d.rowCount};
+    const parent=this.get(relation.parentDatasetId,relation.parentVersion);
+    return {datasetId:id,version:d.version,...relation,offset,total:d.rowCount,
+      rows:d.rows.slice(offset,offset+limit).map((r,i)=>({rowId:r.id,parentRowId:parent.rows[offset+i].id,parentRowIndex:offset+i})),
+      columns:d.columns.map((c,i)=>({columnId:c.id,parentColumnId:parent.columns[i].id}))};
+  }
+  addDependency(id,analysisId) {
+    this.get(id); requireText(analysisId,'Analysis ID');
+    if(!this.#dependencies.has(id)) this.#dependencies.set(id,new Set());
+    this.#dependencies.get(id).add(analysisId);
+  }
+  removeDependency(id,analysisId) { this.#dependencies.get(id)?.delete(analysisId); }
+  dependencies(id) { this.get(id); return Object.freeze([...(this.#dependencies.get(id)??[])]); }
+  delete(id,{expectedVersion}={}) {
+    const current=this.get(id);
+    if(current.version!==expectedVersion) fail('VERSION_CONFLICT','Confirm current version before deletion');
+    if(this.dependencies(id).length) fail('DEPENDENT_ANALYSES','Remove dependent analyses before deleting');
+    if(this.list().some(d=>d.source.parentDatasetId===id))fail('DEPENDENT_DATASETS','Remove derived datasets before deleting their parent');
+    this.#datasets.delete(id); this.#usage.delete(id); this.#dependencies.delete(id); this.#lineage.delete(id);
+    if(this.#active===id) this.#active=this.list()[0]?.id??null;
+  }
+  clear() { this.#epoch++; this.#datasets.clear(); this.#usage.clear(); this.#dependencies.clear(); this.#lineage.clear(); this.#active=null; }
+}
+/* Classification does not cast or infer values. Temporal values use canonical integer encodings. */
+export function classifyCell(value,type='unknown') {
+  cell(value);
+  if(!TYPES.includes(type)) fail('INVALID_TYPE','Unsupported column type');
+  if(value===null) return 'missing';
+  if(value==='') return 'blank';
+  if(type==='number'&&typeof value!=='number') return 'invalid';
+  if(type==='integer'&&!Number.isSafeInteger(value)) return 'invalid';
+  if(type==='boolean'&&typeof value!=='boolean') return 'invalid';
+  if(type==='text'&&typeof value!=='string') return 'invalid';
+  if(TEMPORAL_TYPES.includes(type)&&!isTemporalValue(value,type)) return 'invalid';
+  return 'valid';
+}
+// Shared selection precedence for legacy and typed consumers.
+export function selectionReason(values,types,{missing,blank,invalid}){
+  const states=values.map((v,i)=>classifyCell(v,types[i]));
+  if(blank==='error'&&states.includes('blank'))fail('BLANK_ANALYSIS_VALUE','Selected data contains a blank value');
+  if(invalid==='error'&&states.includes('invalid'))fail('INVALID_ANALYSIS_VALUE','Selected data contains a value incompatible with its declared type');
+  if(missing==='listwise'&&states.includes('missing'))return 'missing';
+  if(invalid==='exclude'&&states.includes('invalid'))return 'invalid';
+  if(blank==='exclude'&&states.includes('blank'))return 'blank';
+  return null;
+}
+/* Narrow analysis contract: ordered column projection with explicit complete-case policy.
+ * No inference, aggregation, imputation or coercion. */
+export function selectAnalysisData(registry, request) {
+  record(request,'Analysis request');
+  if (!Number.isSafeInteger(request.version)||request.version<1) fail('INVALID_VERSION','Pin a dataset version');
+  const d=registry.get(request.datasetId,request.version);
+  const ids=request.columnIds;
+  if (!Array.isArray(ids)||!ids.length) fail('INVALID_SELECTION','Select at least one column');
+  unique(ids,'Selected columns');
+  const columnIndex=new Map(d.columns.map((c,i)=>[c.id,i]));
+  const indices=Array.from(ids,id=>{
+    const i=columnIndex.get(id);
+    if(i===undefined) fail('UNKNOWN_COLUMN','Selected column not found');
+    return i;
+  });
+  const policy=request.missingPolicy??'listwise';
+  if(!['preserve','listwise'].includes(policy)) fail('INVALID_POLICY','Unsupported missing-value policy');
+  const rows=[],excluded=[],invalid=[],blank=[];
+  const blankPolicy=request.blankPolicy??'error';
+  if(!['preserve','exclude','error'].includes(blankPolicy)) fail('INVALID_POLICY','Unsupported blank-value policy');
+  const invalidPolicy=request.invalidPolicy??'error';
+  if(!['preserve','exclude','error'].includes(invalidPolicy)) fail('INVALID_POLICY','Unsupported invalid-value policy');
+  const types=indices.map(i=>d.columns[i].type);
+  for(const r of d.rows) {
+    const values=indices.map(i=>r.values[i]);
+    const reason=selectionReason(values,types,{missing:policy,blank:blankPolicy,invalid:invalidPolicy});
+    if(reason==='missing')excluded.push(r.id);
+    else if(reason==='invalid')invalid.push(r.id);
+    else if(reason==='blank')blank.push(r.id);
+    else rows.push(Object.freeze({id:r.id,values:Object.freeze(values)}));
+  }
+  return Object.freeze({schemaVersion:SCHEMA_VERSION,datasetId:d.id,version:d.version,columns:Object.freeze(indices.map(i=>d.columns[i])),rows:Object.freeze(rows),counts:Object.freeze({original:d.rowCount,included:rows.length,excluded:excluded.length+invalid.length+blank.length}),exclusions:Object.freeze({missingRowIds:Object.freeze(excluded),invalidRowIds:Object.freeze(invalid),blankRowIds:Object.freeze(blank)})});
+}
+/* Adapter boundary: parsers deliver normalized input; registry validates at commit. */
+export async function importFromAdapter(registry,adapter,input,{signal}={}) {
+  if(!adapter||typeof adapter.parse!=='function') fail('INVALID_ADAPTER','Adapter must implement parse');
+  if(signal?.aborted) fail('ABORTED','Import cancelled');
+  const epoch=registry.epoch;
+  const normalized=await adapter.parse(input,{signal});
+  if(registry.epoch!==epoch) fail('STALE_SESSION','Workspace was cleared during import');
+  if(signal?.aborted) fail('ABORTED','Import cancelled');
+  return registry.register(normalized);
+}

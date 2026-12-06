@@ -6,6 +6,8 @@ on:
       - 'scripts/pyplot-browser-smoke.mjs'
       - 'scripts/pyplot-browser-import-e2e.mjs'
       - 'scripts/benchmark-pyplot-import.mjs'
+      - 'scripts/benchmark-pyplot-registry.mjs'
+      - 'scripts/compare-pyplot-registry.mjs'
       - 'tests/fixtures/**'
       - 'scripts/benchmark-pyplot-browser.mjs'
       - 'scripts/benchmark-pyplot-ingestion.mjs'
@@ -74,6 +76,53 @@ jobs:
         with:
           name: pyplot-import-benchmark
           path: artifacts/pyplot-benchmarks/import.json
+
+  # PERF-04 before/after qualification (Work Package A7/A8). The baseline is
+  # the last row-registry candidate of PR #441 (2de5c07); the same script and
+  # workloads run against both trees on the same runner.
+  registry-benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Prepare row-registry baseline tree (2de5c07)
+        run: git worktree add --detach "$RUNNER_TEMP/baseline" 2de5c073bad2ea5c1a9e4bfc5ef57ba65b5465dc
+      - name: Baseline registry benchmark
+        run: node scripts/benchmark-pyplot-registry.mjs
+        env:
+          PYPLOT_ROOT: ${{ runner.temp }}/baseline
+          PYPLOT_LABEL: baseline
+          PYPLOT_COMMIT: 2de5c073bad2ea5c1a9e4bfc5ef57ba65b5465dc
+          PYPLOT_ENGINES: ${{ matrix.engine }}
+          PYPLOT_TRIALS: '3'
+          PYPLOT_OUT: artifacts/pyplot-benchmarks/registry-baseline-${{ matrix.engine }}.json
+      - name: Candidate registry benchmark
+        run: node scripts/benchmark-pyplot-registry.mjs
+        env:
+          PYPLOT_LABEL: candidate
+          PYPLOT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          PYPLOT_ENGINES: ${{ matrix.engine }}
+          PYPLOT_TRIALS: '3'
+          PYPLOT_OUT: artifacts/pyplot-benchmarks/registry-candidate-${{ matrix.engine }}.json
+      - name: Compare and apply acceptance criteria
+        run: node scripts/compare-pyplot-registry.mjs artifacts/pyplot-benchmarks/registry-baseline-${{ matrix.engine }}.json artifacts/pyplot-benchmarks/registry-candidate-${{ matrix.engine }}.json artifacts/pyplot-benchmarks/registry-summary-${{ matrix.engine }}.md
+      - name: Archive registry benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyplot-registry-benchmark-${{ matrix.engine }}
+          path: artifacts/pyplot-benchmarks/registry-*
 
   browser-benchmark:
     runs-on: ubuntu-24.04
