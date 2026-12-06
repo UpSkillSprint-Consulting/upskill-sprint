@@ -1,4 +1,5 @@
 import {DataError} from './dataset.mjs';
+import {inflateRawBounded} from './deflate-bounded.mjs';
 import {constrainArchive} from './ingestion-policy.mjs';
 // Production-facing entry; low-level inspectZip remains available for stress tests.
 export function inspectBoundedZip(blob,options){return inspectZip(blob,constrainArchive(options));}
@@ -70,7 +71,11 @@ function zipInputStream(blob,offset,length,signal){
 }
 // CRC/size validation precedes successful return. Staged output must be discarded
 // on any failure. Only one extraction per archive may be active at a time.
-export async function readZipEntry(archive,entry,{onChunk,signal}={}){
+export async function readZipEntry(archive,entry,options){return readEntry(archive,entry,options,false);}
+// Qualification-only route: shares archive ownership, CRC and failure handling.
+// No production caller; never choose this from untrusted archive metadata.
+export async function readZipEntryCandidate(archive,entry,options){return readEntry(archive,entry,options,true);}
+async function readEntry(archive,entry,{onChunk,signal}={},candidate){
  const state=privateArchives.get(archive);if(!state||state.failed||state.active||!archive.entries.includes(entry)||typeof onChunk!=='function'||state.used.has(entry))fail('Invalid, busy or consumed ZIP entry handle');
  state.used.add(entry);state.active=true;const {blob}=state;
  let reader,count=0,crc=0xffffffff;
@@ -78,6 +83,19 @@ export async function readZipEntry(archive,entry,{onChunk,signal}={}){
  const abort=()=>reader?.cancel().catch(()=>{});
  try{
   check();
+  if(candidate&&entry.method===8){
+   const input=new Uint8Array(await blob.slice(entry.offset,entry.offset+entry.compressedBytes).arrayBuffer());check();
+   if(input.length!==entry.compressedBytes)fail('ZIP input size mismatch');
+   const deadline=performance.now()+300000;
+   const checkpoint=()=>{if(performance.now()>=deadline)throw new DataError('TIMEOUT','ZIP candidate extraction deadline');};
+   let delivered=0;
+   for(const chunk of inflateRawBounded(input,entry.expandedBytes,{signal,checkpoint})){
+    check();checkpoint();count+=chunk.length;crc=crcUpdate(crc,chunk);await onChunk(chunk);check();checkpoint();
+    if(++delivered%16===0){await new Promise(r=>setTimeout(r,0));check();checkpoint();}
+   }
+   if(count!==entry.expandedBytes||((crc^0xffffffff)>>>0)!==entry.crc)fail('ZIP size or CRC mismatch');
+   check();checkpoint();return count;
+  }
   let stream=zipInputStream(blob,entry.offset,entry.compressedBytes,signal);
   if(entry.method===8){try{stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));}catch{fail('Deflate unsupported');}}
   reader=stream.getReader();signal?.addEventListener('abort',abort,{once:true});
