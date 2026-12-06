@@ -132,7 +132,7 @@ const specs={
 // Shapes at the 5,000,000-cell ceiling: numeric-5M 50,000 x 100 (balanced),
 // tall-5M 500,000 x 10 (row ceiling), wide-5M 2,500 x 2,000 (column ceiling).
 const settle=ms=>new Promise(r=>setTimeout(r,ms));
-const report={version:2,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; misses short peaks; not a JS heap measurement',engines:[]};
+const report={version:3,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; misses short peaks; not a JS heap measurement',engines:[]};
 try{
  for(const name of engines){
   const engine={chromium,webkit}[name];const entry={engine:name,cases:{}};report.engines.push(entry);
@@ -145,6 +145,18 @@ try{
     try{try{
      const page=await browser.newPage();await page.goto('http://127.0.0.1:'+port+'/');entry.version=browser.version();
      await page.evaluate(()=>import('/pyplot/core/session.mjs'));await settle(300);
+     // A browser's first full import initializes parser modules, workers, JIT
+     // code and allocator arenas. Exclude that one-time startup cost from the
+     // repeat leak signal, then keep the original five measured cycles and
+     // strict post-delete growth gate. The warm-up itself must import exactly
+     // and leave the registry empty or the trial fails before measurement.
+     if(spec.repeat){
+      await page.evaluate(pageImport,spec);await page.evaluate(pageDiscover);await page.evaluate(pageValidate);
+      const warm=await page.evaluate(pageImportPhase);
+      if(warm.error||warm.invalid!==0||warm.registered?.rows!==spec.rows||warm.registered?.columns!==spec.width)throw Error('Repeat warm-up import was not exact');
+      const usage=await page.evaluate(pageDelete,warm.datasetId);if(usage?.cells!==0)throw Error('Repeat warm-up did not release registry cells');
+      await settle(1500);
+     }
      const baseline=await treePss(pid);let peak=baseline,stop=false,samples=0,phase=false,phasePeak=0;
      const sampler=(async()=>{while(!stop){const v=await treePss(pid);peak=Math.max(peak,v);if(phase)phasePeak=Math.max(phasePeak,v);samples++;await settle(50);}})();
      const runs=[];

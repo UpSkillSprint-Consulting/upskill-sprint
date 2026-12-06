@@ -23,7 +23,7 @@ function report(label){
   if(name==='repeat-1Mx5')run.repeats=Array.from({length:5},()=>({importMs:100,retainedBytes:80*MiB,afterDeleteBytes:10*MiB,error:null,invalid:0,registered:{rows:shape[0],columns:shape[1]},registryBytes:40*MiB,usageAfterDelete:{cells:0}}));
   return run;
  });
- return {version:2,label,root:'checkout',generatedAt:'2026-12-06T00:00:00Z',commit:(candidate?'b':'a').repeat(40),trials:3,memoryMethod:'sampled whole-browser process-tree PSS',engines:[{engine:'chromium',version:'1',cases}]};
+ return {version:3,label,root:'checkout',generatedAt:'2026-12-06T00:00:00Z',commit:(candidate?'b':'a').repeat(40),trials:3,repeatWarmups:1,memoryMethod:'sampled whole-browser process-tree PSS',engines:[{engine:'chromium',version:'1',cases}]};
 }
 function compare(base,candidate){
  const dir=mkdtempSync(join(tmpdir(),'pyplot-compare-')),b=join(dir,'base.json'),c=join(dir,'candidate.json');

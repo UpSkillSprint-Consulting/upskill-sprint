@@ -17,9 +17,10 @@ const CASES=Object.freeze({
 const REQUIRED_CASES=Object.keys(CASES),EXPECTED_TRIALS=3;
 const finite=(value,label,{nullable=false}={})=>{if(nullable&&value===null)return;if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw Error(label+' must be a finite non-negative number');};
 function validateReport(report,label){
- if(!report||report.version!==2||report.label!==label)throw Error(label+' report must use schema version 2 and label '+label);
+ if(!report||report.version!==3||report.label!==label)throw Error(label+' report must use schema version 3 and label '+label);
  if(typeof report.commit!=='string'||!/^[a-f0-9]{40}$/i.test(report.commit))throw Error(label+' report has no exact commit SHA');
  if(report.trials!==EXPECTED_TRIALS)throw Error(label+' report must contain exactly '+EXPECTED_TRIALS+' trials per case');
+ if(report.repeatWarmups!==1)throw Error(label+' report must contain exactly one unmeasured repeat warm-up');
  if(typeof report.memoryMethod!=='string'||!report.memoryMethod.includes('PSS'))throw Error(label+' report has no PSS measurement method');
  if(!Array.isArray(report.engines)||report.engines.length!==1||!['chromium','webkit'].includes(report.engines[0]?.engine))throw Error(label+' report must contain exactly one supported engine');
  const engine=report.engines[0],names=Object.keys(engine.cases??{}).sort(),required=[...REQUIRED_CASES].sort();

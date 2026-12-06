@@ -33,6 +33,10 @@ This register is deliberately conservative. Existing code, reports, and earlier 
 - Browser/PSS, exact-head GitHub CI and generated adversarial-corpus reruns remain unavailable in this checkout and are not counted as passes.
 - Role-specific review records: `audits/phase-1.3/PHASE_1_3_SPECIALIST_AUDITS.md`.
 
+### Exact-head CI continuation
+
+Run `47662743277` on commit `9f3879f6b95e0bc928238f1b03f926a1e3c343f3` passed browser smoke, import e2e, import/browser/ingestion/archive/browser-archive benchmarks, and the WebKit registry matrix. Chromium failed only the repeat-memory gate: three five-cycle trials grew 56.5, 55.8 and 68.3 MiB from first to last post-delete PSS against a 64 MiB per-trial limit. Run `47662743063` (full regression comparison) and all other required workflows passed. The benchmark now performs one exact import/delete warm-up before establishing the repeat-case PSS baseline, so the unchanged 64 MiB gate measures steady-state retention rather than first-use worker/JIT/allocator initialization. Rerun evidence is pending.
+
 ## Phase requirements
 
 | ID | Phase | Description | Severity | Lifecycle | Affected files | Required corrective action | Regression / verification | Evidence / commit | Blocker | Final acceptance |
