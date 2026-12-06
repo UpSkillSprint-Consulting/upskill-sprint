@@ -1,0 +1,1018 @@
+{
+ "adversarial": [
+  "adv-absolute-target.xlsx",
+  "adv-attributes.xlsx",
+  "adv-bad-boolean.xlsx",
+  "adv-bad-number.xlsx",
+  "adv-bad-ref.xlsx",
+  "adv-billion-laughs.xlsx",
+  "adv-decreasing-cell.xlsx",
+  "adv-decreasing-row.xlsx",
+  "adv-deep.xlsx",
+  "adv-doctype.xlsx",
+  "adv-duplicate-cell.xlsx",
+  "adv-entity.xlsx",
+  "adv-no-content-types.xlsx",
+  "adv-pi.xlsx",
+  "adv-ratio.xlsx",
+  "adv-sst-range.xlsx",
+  "adv-template.xlsx",
+  "adv-traversal.xlsx",
+  "adv-unknown-error.xlsx",
+  "adv-utf8.xlsx"
+ ],
+ "dates1904.xlsx": {
+  "dateSystem": "1904",
+  "grids": [
+   {
+    "cells": {
+     "A1": {
+      "kind": "date",
+      "t": "serial",
+      "v": 0.0
+     },
+     "A2": {
+      "kind": "date",
+      "t": "serial",
+      "v": 1.0
+     },
+     "A3": {
+      "kind": "date",
+      "t": "serial",
+      "v": 35064.0
+     },
+     "A4": {
+      "kind": "date",
+      "t": "serial",
+      "v": 44195.0
+     },
+     "B1": {
+      "kind": "datetime",
+      "t": "serial",
+      "v": 42521.5
+     }
+    },
+    "range": "A1:B4",
+    "sheet": "Dates"
+   }
+  ]
+ },
+ "inline.xlsx": {
+  "dateSystem": "1900",
+  "grids": [
+   {
+    "cells": {
+     "A1": {
+      "t": "s",
+      "v": "inline text"
+     },
+     "A2": {
+      "t": "s",
+      "v": "\u0007bell"
+     },
+     "B1": {
+      "t": "s",
+      "v": "plain bold"
+     },
+     "B2": {
+      "t": "n",
+      "v": 42
+     },
+     "C1": {
+      "t": "s",
+      "v": " keep "
+     }
+    },
+    "range": "A1:C2",
+    "sheet": "Inline"
+   }
+  ]
+ },
+ "large.xlsx": {
+  "rows": 8000,
+  "usedRange": "A1:C8001"
+ },
+ "lo-roundtrip.xlsx": {
+  "grids": [
+   {
+    "cells": {
+     "A1": {
+      "t": "s",
+      "v": "name"
+     },
+     "A2": {
+      "t": "s",
+      "v": "alpha"
+     },
+     "A3": {
+      "t": "s",
+      "v": "beta"
+     },
+     "A4": {
+      "t": "s",
+      "v": "gamma"
+     },
+     "B1": {
+      "t": "s",
+      "v": "qty"
+     },
+     "B2": {
+      "t": "n",
+      "v": 1.25
+     },
+     "B3": {
+      "t": "n",
+      "v": -3
+     },
+     "B4": {
+      "t": "n",
+      "v": 0
+     },
+     "C1": {
+      "t": "s",
+      "v": "ok"
+     },
+     "C2": {
+      "t": "b",
+      "v": true
+     },
+     "C3": {
+      "t": "b",
+      "v": false
+     },
+     "C4": {
+      "t": "b",
+      "v": true
+     }
+    },
+    "range": "A1:C4",
+    "sheet": "LO"
+   }
+  ]
+ },
+ "macro.xlsm": {
+  "format": "xlsm",
+  "grids": [
+   {
+    "cells": {
+     "A1": {
+      "t": "s",
+      "v": "m"
+     },
+     "B1": {
+      "t": "n",
+      "v": 1
+     }
+    },
+    "range": "A1:B1",
+    "sheet": "Macro"
+   }
+  ]
+ },
+ "mismatch.xlsx": {
+  "table": {
+   "cellHeaders": [
+    "Alpha",
+    "Beta"
+   ],
+   "headers": [
+    "First",
+    "Beta"
+   ],
+   "name": "Mism",
+   "rows": [
+    [
+     {
+      "t": "n",
+      "v": 1
+     },
+     {
+      "t": "n",
+      "v": 2
+     }
+    ],
+    [
+     {
+      "t": "n",
+      "v": 3
+     },
+     {
+      "t": "n",
+      "v": 4
+     }
+    ]
+   ]
+  }
+ },
+ "raw-features.xlsx": {
+  "externalLinkParts": 1,
+  "externalRelationships": 1,
+  "grids": [
+   {
+    "cells": {
+     "A1": {
+      "t": "e",
+      "v": "#NULL!"
+     },
+     "A2": {
+      "t": "uncached"
+     },
+     "A3": {
+      "t": "s",
+      "v": "  shared  "
+     },
+     "A4": {
+      "t": "n",
+      "v": 1
+     },
+     "B1": {
+      "t": "e",
+      "v": "#DIV/0!"
+     },
+     "B2": {
+      "t": "uncached"
+     },
+     "B3": {
+      "t": "s",
+      "v": "Rich"
+     },
+     "B4": {
+      "t": "n",
+      "v": 2
+     },
+     "C1": {
+      "t": "e",
+      "v": "#VALUE!"
+     },
+     "C2": {
+      "t": "uncached"
+     },
+     "C3": {
+      "t": "s",
+      "v": "in line"
+     },
+     "C6": {
+      "kind": "date",
+      "t": "serial",
+      "v": 45000
+     },
+     "D1": {
+      "t": "e",
+      "v": "#REF!"
+     },
+     "D2": {
+      "t": "s",
+      "v": "2024-03-01T12:00:00"
+     },
+     "E1": {
+      "t": "e",
+      "v": "#NAME?"
+     },
+     "E2": {
+      "t": "s",
+      "v": ""
+     },
+     "E4": {
+      "t": "n",
+      "v": 5
+     },
+     "F1": {
+      "t": "e",
+      "v": "#NUM!"
+     },
+     "F4": {
+      "t": "n",
+      "v": 6
+     },
+     "G1": {
+      "t": "e",
+      "v": "#N/A"
+     },
+     "H1": {
+      "t": "e",
+      "v": "#GETTING_DATA"
+     },
+     "I1": {
+      "t": "e",
+      "v": "#SPILL!"
+     },
+     "J1": {
+      "t": "e",
+      "v": "#CALC!"
+     },
+     "K1": {
+      "t": "e",
+      "v": "#FIELD!"
+     },
+     "L1": {
+      "t": "e",
+      "v": "#BLOCKED!"
+     },
+     "M1": {
+      "t": "e",
+      "v": "#CONNECT!"
+     },
+     "N1": {
+      "t": "e",
+      "v": "#BUSY!"
+     },
+     "O1": {
+      "t": "e",
+      "v": "#UNKNOWN!"
+     },
+     "P1": {
+      "t": "e",
+      "v": "#PYTHON!"
+     }
+    },
+    "range": "A1:P7",
+    "sheet": "Raw"
+   }
+  ],
+  "isoDateCells": 1,
+  "usedRange": "A1:P6"
+ },
+ "sparse.xlsx": {
+  "grids": [
+   {
+    "cells": {
+     "A1": {
+      "t": "s",
+      "v": "start"
+     },
+     "C3": {
+      "t": "n",
+      "v": 3
+     }
+    },
+    "range": "A1:C3",
+    "sheet": "Sparse"
+   },
+   {
+    "cells": {
+     "XFD1048576": {
+      "t": "s",
+      "v": "end"
+     }
+    },
+    "range": "XFB1048575:XFD1048576",
+    "sheet": "Sparse"
+   }
+  ],
+  "usedRange": "A1:XFD1048576"
+ },
+ "spill.xlsx": {
+  "spills": [
+   {
+    "address": "B2:C4",
+    "rows": [
+     [
+      {
+       "t": "n",
+       "v": 1
+      },
+      {
+       "t": "n",
+       "v": 2
+      }
+     ],
+     [
+      {
+       "t": "n",
+       "v": 3
+      },
+      {
+       "t": "n",
+       "v": 4
+      }
+     ],
+     [
+      {
+       "t": "n",
+       "v": 5
+      },
+      {
+       "t": "n",
+       "v": 6
+      }
+     ]
+    ],
+    "sheet": "Spill"
+   }
+  ]
+ },
+ "tables.xlsx": {
+  "builtIn": [
+   "_xlnm.Print_Area"
+  ],
+  "grids": [
+   {
+    "cells": {
+     "A1": {
+      "t": "s",
+      "v": "Region"
+     },
+     "A2": {
+      "t": "s",
+      "v": "North"
+     },
+     "A3": {
+      "t": "s",
+      "v": "South"
+     },
+     "A4": {
+      "t": "s",
+      "v": "East"
+     },
+     "A5": {
+      "t": "s",
+      "v": "West"
+     },
+     "B1": {
+      "t": "s",
+      "v": "Units"
+     },
+     "B2": {
+      "t": "n",
+      "v": 10
+     },
+     "B3": {
+      "t": "n",
+      "v": 20
+     },
+     "B4": {
+      "t": "n",
+      "v": 30
+     },
+     "B5": {
+      "t": "n",
+      "v": 40
+     },
+     "C1": {
+      "t": "s",
+      "v": "Price"
+     },
+     "C2": {
+      "t": "n",
+      "v": 1.5
+     },
+     "C3": {
+      "t": "n",
+      "v": 2.5
+     },
+     "C4": {
+      "t": "n",
+      "v": 3.5
+     },
+     "C5": {
+      "t": "n",
+      "v": 4.5
+     }
+    },
+    "range": "A1:C5",
+    "sheet": "Sales Data"
+   }
+  ],
+  "names": {
+   "DataBlock": {
+    "address": "A1:C5",
+    "scope": "workbook",
+    "sheet": "Sales Data"
+   },
+   "LocalName@It's": {
+    "address": "A1:B3",
+    "scope": "worksheet",
+    "sheet": "It's"
+   },
+   "LocalName@Sales Data": {
+    "address": "B2:B5",
+    "scope": "worksheet",
+    "sheet": "Sales Data"
+   },
+   "RelRef": {
+    "address": "A2:B3",
+    "scope": "workbook",
+    "sheet": "Sales Data"
+   },
+   "SingleCell": {
+    "address": "B2",
+    "scope": "workbook",
+    "sheet": "It's"
+   },
+   "WholeCols": {
+    "address": "A1:B6",
+    "scope": "workbook",
+    "sheet": "Sales Data"
+   },
+   "WholeRows": {
+    "address": "A2:F3",
+    "scope": "workbook",
+    "sheet": "Sales Data"
+   }
+  },
+  "tables": [
+   {
+    "headerRowCount": 1,
+    "headers": [
+     "Region",
+     "Units",
+     "Price"
+    ],
+    "name": "SalesTbl",
+    "ref": "A1:C6",
+    "rows": [
+     [
+      {
+       "t": "s",
+       "v": "North"
+      },
+      {
+       "t": "n",
+       "v": 10
+      },
+      {
+       "t": "n",
+       "v": 1.5
+      }
+     ],
+     [
+      {
+       "t": "s",
+       "v": "South"
+      },
+      {
+       "t": "n",
+       "v": 20
+      },
+      {
+       "t": "n",
+       "v": 2.5
+      }
+     ],
+     [
+      {
+       "t": "s",
+       "v": "East"
+      },
+      {
+       "t": "n",
+       "v": 30
+      },
+      {
+       "t": "n",
+       "v": 3.5
+      }
+     ],
+     [
+      {
+       "t": "s",
+       "v": "West"
+      },
+      {
+       "t": "n",
+       "v": 40
+      },
+      {
+       "t": "n",
+       "v": 4.5
+      }
+     ]
+    ],
+    "sheet": "Sales Data",
+    "totalsRowCount": 1
+   },
+   {
+    "headerRowCount": 0,
+    "headers": null,
+    "name": "NoHeader",
+    "ref": "E2:F3",
+    "rows": [
+     [
+      {
+       "t": "n",
+       "v": 1
+      },
+      {
+       "t": "n",
+       "v": 2
+      }
+     ],
+     [
+      {
+       "t": "n",
+       "v": 3
+      },
+      {
+       "t": "n",
+       "v": 4
+      }
+     ]
+    ],
+    "sheet": "Sales Data",
+    "totalsRowCount": 0
+   }
+  ],
+  "unresolved": {
+   "BadRef": "invalid reference (#REF!)",
+   "Blank": "empty after clipping to the used range",
+   "ExtRef": "external reference",
+   "FormulaName": "not a single range reference (formula or constant)",
+   "Konst": "not a single range reference (formula or constant)",
+   "MultiArea": "multiple areas"
+  }
+ },
+ "types.xlsx": {
+  "dateSystem": "1900",
+  "grids": [
+   {
+    "cells": {
+     "A1": {
+      "t": "s",
+      "v": "Label"
+     },
+     "A10": {
+      "t": "s",
+      "v": "true"
+     },
+     "A11": {
+      "t": "s",
+      "v": "false"
+     },
+     "A12": {
+      "t": "s",
+      "v": "formula number"
+     },
+     "A13": {
+      "t": "s",
+      "v": "formula text"
+     },
+     "A14": {
+      "t": "s",
+      "v": "formula bool"
+     },
+     "A15": {
+      "t": "s",
+      "v": "formula uncached"
+     },
+     "A16": {
+      "t": "s",
+      "v": "error #DIV/0!"
+     },
+     "A17": {
+      "t": "s",
+      "v": "error #N/A"
+     },
+     "A18": {
+      "t": "s",
+      "v": "error #NAME?"
+     },
+     "A19": {
+      "t": "s",
+      "v": "error #NULL!"
+     },
+     "A2": {
+      "t": "s",
+      "v": "zero"
+     },
+     "A20": {
+      "t": "s",
+      "v": "error #NUM!"
+     },
+     "A21": {
+      "t": "s",
+      "v": "error #REF!"
+     },
+     "A22": {
+      "t": "s",
+      "v": "error #VALUE!"
+     },
+     "A24": {
+      "t": "s",
+      "v": "rich"
+     },
+     "A25": {
+      "t": "s",
+      "v": "padded"
+     },
+     "A26": {
+      "t": "s",
+      "v": "multiline"
+     },
+     "A27": {
+      "t": "s",
+      "v": "control"
+     },
+     "A28": {
+      "t": "s",
+      "v": "literal escape"
+     },
+     "A29": {
+      "t": "s",
+      "v": "unicode"
+     },
+     "A3": {
+      "t": "s",
+      "v": "negative"
+     },
+     "A30": {
+      "t": "s",
+      "v": "markup"
+     },
+     "A31": {
+      "t": "s",
+      "v": "date"
+     },
+     "A32": {
+      "t": "s",
+      "v": "time"
+     },
+     "A33": {
+      "t": "s",
+      "v": "datetime"
+     },
+     "A34": {
+      "t": "s",
+      "v": "builtin 14"
+     },
+     "A35": {
+      "t": "s",
+      "v": "builtin 22"
+     },
+     "A36": {
+      "t": "s",
+      "v": "elapsed"
+     },
+     "A37": {
+      "t": "s",
+      "v": "quoted literal"
+     },
+     "A38": {
+      "t": "s",
+      "v": "colour"
+     },
+     "A39": {
+      "t": "s",
+      "v": "minutes"
+     },
+     "A4": {
+      "t": "s",
+      "v": "tiny"
+     },
+     "A40": {
+      "t": "s",
+      "v": "ampm"
+     },
+     "A41": {
+      "t": "s",
+      "v": "month year"
+     },
+     "A42": {
+      "t": "s",
+      "v": "scientific"
+     },
+     "A43": {
+      "t": "s",
+      "v": "serial 60"
+     },
+     "A5": {
+      "t": "s",
+      "v": "avogadro"
+     },
+     "A6": {
+      "t": "s",
+      "v": "bigint"
+     },
+     "A7": {
+      "t": "s",
+      "v": "huge"
+     },
+     "A8": {
+      "t": "s",
+      "v": "percent"
+     },
+     "A9": {
+      "t": "s",
+      "v": "leading zeros"
+     },
+     "B1": {
+      "t": "s",
+      "v": "Value"
+     },
+     "B10": {
+      "t": "b",
+      "v": true
+     },
+     "B11": {
+      "t": "b",
+      "v": false
+     },
+     "B12": {
+      "t": "n",
+      "v": 2
+     },
+     "B13": {
+      "t": "s",
+      "v": "ab"
+     },
+     "B14": {
+      "t": "b",
+      "v": true
+     },
+     "B15": {
+      "t": "uncached"
+     },
+     "B16": {
+      "t": "e",
+      "v": "#DIV/0!"
+     },
+     "B17": {
+      "t": "e",
+      "v": "#N/A"
+     },
+     "B18": {
+      "t": "e",
+      "v": "#NAME?"
+     },
+     "B19": {
+      "t": "e",
+      "v": "#NULL!"
+     },
+     "B2": {
+      "t": "n",
+      "v": 0
+     },
+     "B20": {
+      "t": "e",
+      "v": "#NUM!"
+     },
+     "B21": {
+      "t": "e",
+      "v": "#REF!"
+     },
+     "B22": {
+      "t": "e",
+      "v": "#VALUE!"
+     },
+     "B24": {
+      "t": "s",
+      "v": "Bold and plain"
+     },
+     "B25": {
+      "t": "s",
+      "v": "  padded  "
+     },
+     "B26": {
+      "t": "s",
+      "v": "line1\nline2"
+     },
+     "B27": {
+      "t": "s",
+      "v": "\u0001ctl"
+     },
+     "B28": {
+      "t": "s",
+      "v": "_x0041_"
+     },
+     "B29": {
+      "t": "s",
+      "v": "\ud83d\ude00 \u00fcn\u00ef \u65e5\u672c"
+     },
+     "B3": {
+      "t": "n",
+      "v": -1.5
+     },
+     "B30": {
+      "t": "s",
+      "v": "<b>&amp;\"'"
+     },
+     "B31": {
+      "kind": "date",
+      "t": "serial",
+      "v": 45351.0
+     },
+     "B32": {
+      "kind": "time",
+      "t": "serial",
+      "v": 0.5626736111111111
+     },
+     "B33": {
+      "kind": "datetime",
+      "t": "serial",
+      "v": 45293.12783564815
+     },
+     "B34": {
+      "kind": "date",
+      "t": "serial",
+      "v": 45000
+     },
+     "B35": {
+      "kind": "datetime",
+      "t": "serial",
+      "v": 45000.25
+     },
+     "B36": {
+      "t": "n",
+      "v": 1.5
+     },
+     "B37": {
+      "kind": "date",
+      "t": "serial",
+      "v": 45001
+     },
+     "B38": {
+      "t": "n",
+      "v": 3.25
+     },
+     "B39": {
+      "kind": "time",
+      "t": "serial",
+      "v": 0.01
+     },
+     "B4": {
+      "t": "n",
+      "v": 1.5e-10
+     },
+     "B40": {
+      "kind": "time",
+      "t": "serial",
+      "v": 0.75
+     },
+     "B41": {
+      "kind": "date",
+      "t": "serial",
+      "v": 45002
+     },
+     "B42": {
+      "t": "n",
+      "v": 12345
+     },
+     "B43": {
+      "kind": "date",
+      "t": "serial",
+      "v": 60
+     },
+     "B5": {
+      "t": "n",
+      "v": 6.02214076e+23
+     },
+     "B6": {
+      "t": "n",
+      "v": 1.2345678901234568e+16
+     },
+     "B7": {
+      "t": "n",
+      "v": 1e+300
+     },
+     "B8": {
+      "t": "n",
+      "v": 0.125
+     },
+     "B9": {
+      "t": "s",
+      "v": "00123"
+     },
+     "D1": {
+      "t": "s",
+      "v": "Note"
+     },
+     "D2": {
+      "t": "n",
+      "v": 7
+     },
+     "D43": {
+      "t": "s",
+      "v": "last"
+     }
+    },
+    "range": "A1:D43",
+    "sheet": "Types"
+   }
+  ],
+  "sheets": [
+   {
+    "name": "Types",
+    "type": "worksheet",
+    "usedRange": "A1:D43",
+    "visibility": "visible"
+   },
+   {
+    "name": "Hidden",
+    "type": "worksheet",
+    "usedRange": "A1",
+    "visibility": "hidden"
+   },
+   {
+    "name": "Secret",
+    "type": "worksheet",
+    "usedRange": "A1",
+    "visibility": "veryHidden"
+   },
+   {
+    "name": "Chart1",
+    "type": "chartsheet",
+    "usedRange": null,
+    "visibility": "visible"
+   }
+  ]
+ }
+}
