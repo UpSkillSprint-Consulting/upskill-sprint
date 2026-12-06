@@ -51,3 +51,23 @@ test('ZIP aggregate expansion limit rejects individually valid entries before ex
  await assert.rejects(inspectZip(new Blob([source]),{...opts,maxExpandedBytes:1000}),invalid);
  const a=await inspectZip(new Blob([source]),{...opts,maxExpandedBytes:1200});assert.equal(a.expandedBytes,1200);
 });
+
+test('integrated candidate shares CRC, ownership, cancellation and fail-closed handling',async()=>{
+ const {inspectZip,readZipEntryCandidate,readZipEntry}=await mod;
+ const raw=Buffer.alloc(200000,65),source=zip([{name:'first',data:raw,method:8},{name:'second',data:'abc'}]);
+ const limits={...opts,maxExpandedBytes:raw.length+3,ratioMinBytes:raw.length+1};
+ const a=await inspectZip(new Blob([source]),limits);let total=0;
+ await readZipEntryCandidate(a,a.entries[0],{onChunk:b=>{assert.ok(b.length<=65536&&b.every(x=>x===65));total+=b.length;b.fill(0);}});
+ assert.equal(total,raw.length);
+ await assert.rejects(readZipEntry(a,a.entries[0],{onChunk(){}}),invalid);
+ assert.equal(await readZipEntryCandidate(a,a.entries[1],{onChunk(){}}),3);
+ const b=await inspectZip(new Blob([source]),limits),ctl=new AbortController();let delivered=0;
+ await assert.rejects(readZipEntryCandidate(b,b.entries[0],{signal:ctl.signal,onChunk:x=>{delivered+=x.length;ctl.abort();}}),e=>e.code==='ABORTED');
+ assert.equal(delivered,65536);await assert.rejects(readZipEntry(b,b.entries[1],{onChunk(){}}),invalid);
+ // Forge matching local/central CRC fields while leaving compressed data intact.
+ const damaged=Buffer.from(source),central=damaged.indexOf(Buffer.from([80,75,1,2]));
+ damaged.writeUInt32LE(0,14);damaged.writeUInt32LE(0,central+16);
+ const c=await inspectZip(new Blob([damaged]),limits);
+ await assert.rejects(readZipEntryCandidate(c,c.entries[0],{onChunk(){}}),invalid);
+ await assert.rejects(readZipEntry(c,c.entries[1],{onChunk(){}}),invalid);
+});
