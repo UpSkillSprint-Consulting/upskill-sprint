@@ -56,3 +56,23 @@ Independent review, current-head CI and owner approval remain required. No produ
 ## Bounded DEFLATE qualification candidate
 891ed85 implements a separate RFC 1951 candidate with 32 KiB history, 64 KiB output chunks and bounded per-tree lookup tables; rejects invalid tree/block/distance/length, truncation, trailing bytes and expansion past the exact declaration. f543ca1 checks cancellation immediately on iterator resume. be5634f and da9d9b0 add 35 configuration/data differential cases plus 64 deterministic corpus cases against Node zlib and targeted malformed-stream/cancellation checks. All are pending CI verification.
 1b9ae9e adds browser-only comparative qualification for native versus candidate decoding: 16/64/200 MiB single-entry, 200 MiB eight-entry, cancellation and repeated 32 MiB eight-entry runs. Candidate fixture verifies CRC and length and retains the existing ZIP inspection policy. It reads a whole compressed entry bounded by source policy; this is not a constant-space input reader. Decoder heap, cumulative allocation/GC, CPU work on hostile block streams, cancellation fairness, input retention, real-world interoperability and dependency-free implementation security require independent review. Candidate is NOT wired into production or the active ZIP extraction path. Do not close ZIP-03 until qualified and independently accepted. No resource ceiling change.
+
+## Comparative qualification evidence (3a55510)
+Workflow 47581146134, browser archive job 145865630710: 44 execution attempts passed; all five candidate workflows passed. 99 differential cases passed with core validation. Native versus candidate incremental sampled whole-browser PSS bytes and total milliseconds:
+| Browser | Workload | Native bytes | Candidate bytes | Native ms | Candidate ms |
+|---|---|---:|---:|---:|---:|
+| Chromium | 16 MiB | 45692928 | 24068096 | 213.5 | 507.9 |
+| Chromium | 64 MiB | 83553280 | 34493440 | 616.6 | 1980.1 |
+| Chromium | 200 MiB | 102318080 | 66896896 | 1709.6 | 6000.2 |
+| Chromium | 200 MiB / 8 entries | 105509888 | 77329408 | 1904.6 | 6635.2 |
+| Chromium | 32 MiB repeated | 81652736 | 33324032 | 310.4 | 1094 |
+| WebKit | 16 MiB | 76906496 | 101991424 | 418 | 809 |
+| WebKit | 64 MiB | 143757312 | 172685312 | 1535 | 3298 |
+| WebKit | 200 MiB | 266646528 | 331661312 | 4820 | 11742 |
+| WebKit | 200 MiB / 8 entries | 253734912 | 296557568 | 4891 | 8610 |
+| WebKit | 32 MiB repeated | 112299008 | 129483776 | 827 | 1575 |
+
+Repeated workload times are last iteration, peaks span all three. Both routes cancelled after 65536 delivered bytes. Native aggregate rejection delivered zero. After 500 ms on the third repeated run Chromium native/candidate retained absolute PSS 185345024/185831424 bytes and WebKit 359117824/363053056 bytes. These are not leak guarantees. Bounded decoder reduces Chromium sampled incremental PSS but increases WebKit sampled PSS and slows both. Unconditional replacement NOT accepted.
+
+### Optimization and isolated integration
+f489f82 halves lookup entry width, bulk copies eligible history runs, adds a 1M block ceiling and checkpoint callback. 67fcb26 exposes an internal qualification-only readZipEntryCandidate sharing archive state, CRC and fail-closed handling; default readZipEntry remains native. 60c791a benchmarks this integrated route rather than duplicate fixture code. 965d37b and ac132d9 add block/checkpoint and archive security regressions. Cooperative 300s candidate decoding deadline starts after compressed entry read; supervisor termination still required for stalled I/O, consumers or uninterruptible work. Candidate still allocates whole compressed entry. All new-head verification pending. ZIP-03 remains open; no production activation, limit increase or independent acceptance.
