@@ -45,9 +45,14 @@ async function run(m){
   let reported=0;
   const onProgress=bytes=>{const n=Math.min(total,Math.floor(bytes));if(Number.isSafeInteger(n)&&n>reported){reported=n;post(message('progress',{completed:n,total}));}};
   const finishProgress=()=>{if(reported<total){reported=total;post(message('progress',{completed:total,total}));}};
+  // V-10: liveness after the last source byte. Raised only from real work
+  // callbacks (parser slices, rows); strictly increasing; at most 5 per second.
+  // The parent still enforces the absolute task deadline.
+  let work=0,lastActivity=0;
+  const onActivity=()=>{work++;const now=performance.now();if(now-lastActivity>=200){lastActivity=now;post(message('activity',{units:work}));}};
   const options={...request.options,format:request.format};
   if(request.mode==='discover'){
-   const discovery=boundPreviews(await runAdapter(request.format,'discover',blob,options,{signal,onProgress}));
+   const discovery=boundPreviews(await runAdapter(request.format,'discover',blob,options,{signal,onProgress,onActivity}));
    finishProgress();post(message('discovery',{discovery}));return;
   }
   if(request.mode==='preview'){
@@ -76,13 +81,13 @@ async function run(m){
   };
   const onRow=async cells=>{
    if(!typing)throw new DataError('INVALID_SOURCE_DATA','Adapter emitted rows before start');
-   rows++;const typed=typing.row(cells,rows);
+   rows++;onActivity();const typed=typing.row(cells,rows);
    if(request.mode!=='import')return;
    if(typing.invalidCount){const e=typing.report().examples[0];throw new DataError('INVALID_SOURCE_DATA','Row '+e.row+', column "'+e.columnName.slice(0,64)+'": '+e.reason+'. Fix the source, add a missing-value token or change the column type.');}
    const batch=encoder.push(typed);
    if(batch)await sender.send(batch.columns,batch.rowCount);
   };
-  await runAdapter(request.format,'read',blob,options,{signal,onProgress,onStart,onRow});
+  await runAdapter(request.format,'read',blob,options,{signal,onProgress,onStart,onRow,onActivity});
   if(!typing)throw new DataError('INVALID_SOURCE_DATA','No data found in the selected location');
   if(request.mode==='validate'){
    // Column names are known to the parent; send counts only (bounded for 2,000 columns).
@@ -98,6 +103,8 @@ async function run(m){
   const code=e instanceof DataError&&FAILURE_CODES.has(e.code)?e.code:e instanceof DataError&&(e.code==='ABORTED'||e.code==='TIMEOUT')?'INVALID_SOURCE_DATA':'INVALID_SOURCE_DATA';
   const text=e instanceof DataError?String(e.message):'The file could not be read';
   // ABORTED/TIMEOUT are reported by the parent; anything else maps to an allowed code.
-  post(message('failure',{code,message:text.replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,300)}));
+  // XS-13: never cut a surrogate pair in half when truncating.
+  let m=text.replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,300);if(/[\ud800-\udbff]$/.test(m))m=m.slice(0,-1);
+  post(message('failure',{code,message:m}));
  }
 }

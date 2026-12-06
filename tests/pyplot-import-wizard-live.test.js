@@ -36,3 +36,13 @@ test('CSV files offer encoding and separator before reading (DATA-01)',async()=>
  const selects=[...x.panel.querySelectorAll('select')];assert.equal(selects.length,2);selects[0].value='windows-1252';selects[1].value=';';
  const input=x.panel.querySelector('input[type=file]');const file=new x.dom.window.File(['a;b\n1;2'],'data.csv');Object.defineProperty(input,'files',{value:[file]});input.dispatchEvent(new x.dom.window.Event('change'));await x.settle();
  assert.deepEqual(api.calls[0][1].options,{encoding:'windows-1252',delimiter:';'});}finally{x.view.dispose();}});
+test('DATA-03 date cells kept as serial numbers are reported to the user',async()=>{const m=await live;
+ const d=m.reportToDiagnostics({rows:4,invalid:0,columns:[{index:0,name:'When',invalid:0,error:0,uncached:0,blank:0,convertedText:0,dateAsNumber:3}],examples:[]},{locationId:'l',rowCount:4});
+ const e=d.entries.find(x=>x.code==='DATE_AS_NUMBER');assert.equal(e.occurrences,3);assert.equal(e.severity,'warning');assert.match(e.message,/serial numbers/);});
+test('XS-06/XS-07 bidi controls are neutralised for display and ill-formed text is refused',async()=>{const m=await live;
+ assert.equal(m.displayCell('a‮txt.exe'),'a�txt.exe');assert.equal(m.safeText('Sheet⁦x⁩'),'Sheet�x�');assert.equal(m.displayCell(5),5);
+ for(const t of ['ok','emoji 😀'])assert.equal(m.isWellFormed(t),true,t);
+ for(const t of ['\uD83D','x\uDE00y','\uDE00\uD83D'])assert.equal(m.isWellFormed(t),false,JSON.stringify(t));
+ const api=fakeApi(),x=await fixture(api);try{x.view.show('ready');x.document.querySelector('[value=clipboard]').click();x.next();
+  const area=x.panel.querySelector('textarea');area.value='a,b\n1,\uD83D\n';x.btn('Read pasted data').click();await x.settle();
+  assert.equal(api.calls.length,0,'nothing is sent to the worker');assert.match(x.root.textContent,/unpaired/);}finally{x.view.dispose();}});

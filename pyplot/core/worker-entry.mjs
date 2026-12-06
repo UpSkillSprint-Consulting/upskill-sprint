@@ -39,8 +39,11 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
    const controller=new AbortController();
    const task={id:message.id,controller};active=task;
    const progress=(completed,total)=>{if(!disposed)send({protocol:1,id:task.id,kind:'progress',completed,total},[]);};
-   const sourceTotal=2*(message.args?.blob?.size??0);
-   const run=message.operation==='register'?()=>dispatch('register',message.args,controller.signal,progress):()=>sources[message.operation](message.args,controller.signal,n=>progress(Math.min(sourceTotal,Math.max(1,n)),sourceTotal));
+   // Source operations: 3 x size scale (V-11). Activity is forwarded at most
+   // 4 times per second and only while the task is current (V-10).
+   const sourceTotal=3*(message.args?.blob?.size??0);let lastActivity=0;
+   const activity=phase=>{const now=performance.now();if(disposed||active!==task||now-lastActivity<250||!['process','register'].includes(phase))return;lastActivity=now;send({protocol:1,id:task.id,kind:'activity',phase},[]);};
+   const run=message.operation==='register'?()=>dispatch('register',message.args,controller.signal,progress):()=>sources[message.operation](message.args,controller.signal,n=>progress(Math.min(sourceTotal,Math.max(1,n)),sourceTotal),activity);
    Promise.resolve().then(run).then(
     value=>{if(!disposed)send({protocol:1,id:task.id,ok:true,value},[]);},
     e=>{if(!disposed)send(error(task.id,e instanceof DataError?e.code:'WORKER_FAILURE',e instanceof DataError?e.message:'Worker operation failed'),[]);}

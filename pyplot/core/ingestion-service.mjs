@@ -3,12 +3,14 @@
 // UI never receives full rows, and staged data is registered atomically only
 // after independent stage validation and a final authorization check.
 import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
+import {storeFromChunks} from './column-store.mjs';
 import {normalizeSource,normalizeLocation} from './source-location.mjs';
 import {planConfigurationMapping,bindConfigurationColumnIds} from './configuration-mapping.mjs';
-import {fingerprintBlob} from './source-verification.mjs';
 import {INGESTION_CEILINGS} from './ingestion-policy.mjs';
 
 const fail=(code,message)=>{throw new DataError(code,message);};
+const yieldTask=()=>new Promise(r=>setTimeout(r,0));
+const checkAbort=signal=>{if(signal?.aborted)fail('ABORTED','Import cancelled before registration');};
 const FORMATS=Object.freeze({excel:['xlsx','xlsm'],csv:['csv'],tsv:['tsv'],json:['json'],clipboard:['tsv','csv'],manual:['json']});
 // Adapter options accepted from the UI. Anything else is rejected, not ignored.
 const OPTION_KEYS=Object.freeze(['location','hasHeaders','delimiter','encoding','raggedRows','trimWhitespace','path','nested']);
@@ -52,54 +54,37 @@ function filenameOf(v){
  const name=v.split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,255);
  return name||undefined;
 }
-// Registry input rows decoded lazily from the staged columnar chunks (ARC-01):
-// the registry builds its own frozen rows one at a time, so no complete
-// intermediate row-array copy of the dataset exists. Task-scoped dictionaries
-// accumulate across chunks (see validateBatch).
-function lazyRows(chunks,width,scope='task'){
- const starts=[],lists=Array.from({length:width},()=>[]),dicts=[];let n=0;
- for(const chunk of chunks){
-  starts.push(n);n+=chunk.rowCount;
-  dicts.push(chunk.columns.map((c,j)=>{if(!c.dictionary)return null;if(scope!=='task')return c.dictionary;for(const v of c.dictionary)lists[j].push(v);return lists[j];}));
- }
- let current=0;
- const locate=i=>{if(i<starts[current]||i>=starts[current]+chunks[current].rowCount){let lo=0,hi=chunks.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(starts[mid]<=i)lo=mid;else hi=mid-1;}current=lo;}return current;};
- const decode=i=>{
-  const k=locate(i),chunk=chunks[k],r=i-starts[k],row=new Array(width);
-  for(let j=0;j<width;j++){
-   const c=chunk.columns[j],list=dicts[k][j];let v=null;
-   if(c.kind==='boolean'){const b=c.values[r];v=b===0?null:b===2;}
-   else if(c.kind==='text'){const code=c.codes[r];v=code?list[code-1]:null;}
-   else if(c.kind==='mixed'){const t=c.tags[r];v=t===0?null:t===1?c.numbers[r]:t===2?list[c.codes[r]-1]:t===4;}
-   else v=c.valid[r]?c.values[r]:null;
-   row[j]=v;
-  }
-  return row;
- };
- return new Proxy(new Array(n),{get(target,key,receiver){
-  if(typeof key==='string'){const i=Number(key);if(Number.isSafeInteger(i)&&i>=0&&String(i)===key)return i<n?decode(i):undefined;}
-  return Reflect.get(target,key,receiver);
- },set(){return false;},defineProperty(){return false;},deleteProperty(){return false;}});
-}
 export function createIngestionService({prepare,dispatch,isCurrent,importsEnabled=false}){
  if(typeof prepare!=='function'||typeof dispatch!=='function'||typeof isCurrent!=='function')fail('INVALID_INGESTION_PROTOCOL','Invalid ingestion service');
  const enabled=()=>{if(importsEnabled!==true)fail('IMPORTS_DISABLED','File imports are not enabled for this workspace');};
- async function discoverSource(args,signal,progress){
+ // Progress model (V-11): source operations report on a fixed scale of
+ // 3 x source size: [0,size) hashing, [size,2size) reading and parsing source
+ // bytes, [2size,3size] registration (imports only; other operations finish
+ // there). After the last byte, `activity(phase)` signals validated work
+ // without inventing a percentage (V-10).
+ const phases=(size,progress,activity)=>({
+  onVerifyProgress:b=>progress?.(Math.min(size,b)),
+  onProgress:n=>progress?.(size+Math.min(size,n)),
+  onActivity:p=>activity?.(p)
+ });
+ async function discoverSource(args,signal,progress,activity){
   enabled();
-  const s=sourceOf(args,{requireFingerprint:false});
-  const fingerprint=await fingerprintBlob(s.blob,{maxBytes:INGESTION_CEILINGS.maxSourceBytes,signal});
-  progress?.(Math.floor(s.blob.size/2));
+  const s=sourceOf(args,{requireFingerprint:false}),size=s.blob.size;
   // An explicit Excel location (e.g. a typed range) gets a bounded preview of
-  // that location only; the caller's source must match the fingerprint.
-  let location=null;
+  // that location only; the transport verifies the caller's fingerprint.
+  let location=null,source=null;
   if(args.location!==undefined){
    if(s.kind!=='excel')fail('INVALID_INGESTION_REQUEST','Only Excel sources accept a location preview');
-   const source=normalizeSource(args.source);
-   if(source.fingerprint.sha256!==fingerprint.sha256||source.fingerprint.size!==fingerprint.size)fail('INVALID_SOURCE_LOCATION','Source changed since it was opened');
+   source=normalizeSource(args.source);
    location=normalizeLocation(args.location,source);
   }
-  const discovery=await prepare({blob:s.blob,expected:{size:fingerprint.size,sha256:fingerprint.sha256},width:1,signal,
-   request:{mode:location?'preview':'discover',format:s.format,options:adapterOptions(args.options,s.kind,location)},onProgress:n=>progress?.(Math.floor(s.blob.size/2)+Math.floor(n/2))});
+  // ARC-10: the source is hashed once, by the transport, which establishes
+  // (or, for a known source, verifies) the fingerprint before the child runs.
+  let fingerprint=null;
+  const expected=source?{size:source.fingerprint.size,sha256:source.fingerprint.sha256}:{size,sha256:null};
+  const discovery=await prepare({blob:s.blob,expected,width:1,signal,onVerified:f=>{fingerprint=f;},...phases(size,progress,activity),
+   request:{mode:location?'preview':'discover',format:s.format,options:adapterOptions(args.options,s.kind,location)}});
+  if(!fingerprint)fail('INVALID_INGESTION_PROTOCOL','Source fingerprint unavailable');
   return {fingerprint:{size:fingerprint.size,sha256:fingerprint.sha256},discovery};
  }
  function importSpec(args,s){
@@ -133,28 +118,35 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   // computed here, in the worker, and bound for the remainder of the task.
   return null;
  }
- async function validateSource(args,signal,progress){
+ async function validateSource(args,signal,progress,activity){
   enabled();
   const s=sourceOf(args,{requireFingerprint:true}),spec=importSpec(args,s);
-  const expected=expectedOf(s,args)??await fingerprintBlob(s.blob,{maxBytes:INGESTION_CEILINGS.maxSourceBytes,signal});
-  return prepare({blob:s.blob,expected:{size:expected.size,sha256:expected.sha256},width:1,signal,request:{...spec.request,mode:'validate'},onProgress:n=>progress?.(n)});
+  const expected=expectedOf(s,args)??{size:s.blob.size,sha256:null};
+  return prepare({blob:s.blob,expected,width:1,signal,request:{...spec.request,mode:'validate'},...phases(s.blob.size,progress,activity)});
  }
- async function importSource(args,signal,progress){
+ async function importSource(args,signal,progress,activity){
   enabled();
   const s=sourceOf(args,{requireFingerprint:true}),spec=importSpec(args,s);
   const key=args.registrationKey;
   if(typeof key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(key))fail('INVALID_REGISTRATION_KEY','A stable registration key is required');
   // Retries re-parse and go through the registration ledger, which returns the
   // committed dataset for identical data and rejects different data for the key.
-  const expected=expectedOf(s,args)??await fingerprintBlob(s.blob,{maxBytes:INGESTION_CEILINGS.maxSourceBytes,signal});
+  const expected=expectedOf(s,args)??{size:s.blob.size,sha256:null};
   const total=s.blob.size;
-  let staged=await prepare({blob:s.blob,expected:{size:expected.size,sha256:expected.sha256},width:spec.plan.columns.length,signal,request:{...spec.request,mode:'import'},onProgress:n=>progress?.(n)});
+  let staged=await prepare({blob:s.blob,expected,width:spec.plan.columns.length,signal,request:{...spec.request,mode:'import'},...phases(total,progress,activity)});
   if(!isCurrent())fail('ABORTED','Workspace changed before registration');
   // An empty stage is never registered (SEC-11).
   if(!Number.isSafeInteger(staged.rows)||staged.rows<1)fail('INVALID_SOURCE_DATA','The selected data contains no rows');
   const width=spec.plan.columns.length;
-  const rows=lazyRows(staged.chunks,width,staged.dictionaryScope??'task');
+  // PERF-04: staged columnar chunks become the registry's column store
+  // directly; no row representation is built. Chunks are released as they are
+  // copied. Only task-scoped dictionaries are produced by the adapters.
+  if((staged.dictionaryScope??'task')!=='task')fail('INVALID_INGESTION_PROTOCOL','Unexpected dictionary scope');
+  const chunks=[...staged.chunks],encodings=chunks.length?chunks[0].columns.map(c=>c?.kind):[];
+  if(encodings.length!==width)fail('INVALID_INGESTION_PROTOCOL','Staged data does not match the configuration');
   const stagedRows=staged.rows,stagedBytes=staged.bytes;staged=null;
+  const columnar=await storeFromChunks(chunks,encodings,{signal,yieldTask,checkAbort,onProgress:(done,n)=>progress?.(2*total+Math.floor(total*done/(2*n)))});
+  if(columnar.rowCount!==stagedRows)fail('INVALID_INGESTION_PROTOCOL','Staged row count mismatch');
   const source={kind:s.kind};
   const filename=filenameOf(args.filename);if(filename&&['excel','csv','tsv','json'].includes(s.kind))source.filename=filename;
   if(spec.location?.sheet)source.sheet=spec.location.sheet.name;
@@ -162,11 +154,11 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   if(spec.location?.address){const a=spec.location.address,col=n=>{let s='';for(;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;};source.range=col(a.firstColumn)+a.firstRow+':'+col(a.lastColumn)+a.lastRow;}
   if(spec.request.options.delimiter)source.delimiter=spec.request.options.delimiter;
   if(spec.request.options.encoding)source.encoding=spec.request.options.encoding;
-  const input={name:spec.plan.name,source,columns:spec.plan.columns.map(c=>({...c})),rows};
+  const input={name:spec.plan.name,source,columns:spec.plan.columns.map(c=>({...c})),columnar};
   if(!isCurrent()||signal?.aborted)fail('ABORTED','Import cancelled before registration');
-  const dataset=await dispatch('register',{input,registrationKey:key},signal,(done,n)=>progress?.(total+Math.floor(total*done/n)));
+  const dataset=await dispatch('register',{input,registrationKey:key},signal,(done,n)=>progress?.(2*total+Math.floor(total*(n+done)/(2*n))));
   try{bindConfigurationColumnIds(spec.plan,dataset.columns);}
-  catch(e){try{dispatch('delete',{id:dataset.id,version:dataset.version});}catch{}throw e;}
+  catch(e){dispatch('rollbackRegistration',{registrationKey:key,id:dataset.id});throw e;}
   return {dataset,rows:stagedRows,bytes:stagedBytes};
  }
  return Object.freeze({discoverSource,validateSource,importSource});

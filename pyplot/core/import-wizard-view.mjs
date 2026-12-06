@@ -47,7 +47,7 @@ export function createImportWizardView({document,root=document.getElementById('p
   status=el('div',undefined,{class:'pp-status',role:'status','aria-live':'polite'});const text=el('span'),bar=el('progress',undefined,{max:'100','aria-label':'Task progress'});bar.hidden=true;status.append(text,bar);feedback.before(status);
   const note=root.querySelector('.pp-wizard-header + .pp-note');if(note)note.textContent='Choose a file, paste data or type it in. Data is read in your browser and checked before anything is imported.';
   const label=root.querySelector('.pp-preview-label');if(label)label.textContent='Live import';
-  status.set=(message,fraction)=>{if(text.textContent!==message)text.textContent=message;if(fraction===undefined||fraction===null){bar.hidden=true;bar.removeAttribute('value');}else{bar.hidden=false;bar.value=Math.round(Math.max(0,Math.min(1,fraction))*100);}};
+  status.set=(message,fraction)=>{if(text.textContent!==message)text.textContent=message;if(fraction===undefined||fraction===null){bar.hidden=true;bar.removeAttribute('value');}else if(fraction==='indeterminate'){bar.hidden=false;bar.removeAttribute('value');}else{bar.hidden=false;bar.value=Math.round(Math.max(0,Math.min(1,fraction))*100);}};
  }
  const livePanels=live?createLivePanels({api:live.api,document,wizard,el,field,select,button,action,markEdited,feedback,status}):null;
  const rerender=()=>{if(!disposed&&visible)render(wizard.getState());};

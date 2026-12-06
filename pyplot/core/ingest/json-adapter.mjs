@@ -200,7 +200,7 @@ async function readText(blob,{signal,onProgress},limits){
 async function load(blob,request,ctx){
  const limits=limitsOf(ctx),req=requestOf(request);
  const text=await readText(blob,ctx||{},limits);
- const root=await parseJsonTextAsync(text,{limits:limits.reader,signal:ctx?.signal});
+ const root=await parseJsonTextAsync(text,{limits:limits.reader,signal:ctx?.signal,onActivity:ctx?.onActivity});
  abortCheck(ctx?.signal);
  return {root,req,limits};
 }
@@ -224,7 +224,7 @@ export async function discover(blob,options={},ctx={}){
    const units=row.reduce((s,v)=>typeof v==='string'?s+v.length:s,0);
    if(cells+row.length<=PREVIEW_LIMITS.cells&&text+units<=PREVIEW_LIMITS.textUnits&&rows.length===r){rows.push(row);cells+=row.length;text+=units;}
   }
-  if(r%ROW_YIELD===ROW_YIELD-1){await yieldToEventLoop();abortCheck(signal);}
+  if(r%ROW_YIELD===ROW_YIELD-1){try{ctx?.onActivity?.();}catch{}await yieldToEventLoop();abortCheck(signal);}
  }
  const preview={headers:t.headers,rows,rowCount:t.rowCount,columnCount:t.width,truncated:rows.length<t.rowCount};
  return {...base,previews:{[JSON_LOCATION.id]:preview},selectionRequired:false,shape:t.shape,path:t.path,rowCount:t.rowCount,columnCount:t.width};

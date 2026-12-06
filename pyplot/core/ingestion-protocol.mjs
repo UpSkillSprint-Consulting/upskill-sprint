@@ -60,14 +60,19 @@ export function validateBatch(v,identity,{width,maxBatchBytes,maxRows=DEFAULT_LI
  }
  return Object.freeze({sequence,rows,cells:rows*width,stringUnits,bytes,metadataUnits,values:Object.freeze(values),additions:Object.freeze(additions),transfer:Object.freeze([...buffers])});
 }
+// V-10: child liveness after the last byte. Strictly increasing work counter;
+// it renews only the idle budget and never the absolute task deadline.
+export function validateActivity(v,identity,previous=0){const t=normalizeTaskIdentity(identity);envelope(v,'activity',['units'],t);if(!Number.isSafeInteger(v.units)||v.units<=previous||v.units>2147483647)fail('Invalid activity');return v.units;}
 export function validateProgress(v,identity,total,previous=0){const t=normalizeTaskIdentity(identity);envelope(v,'progress',['completed','total'],t);integer(total,1);if(v.total!==total)fail('Changed task total');const completed=integer(v.completed,1,total);if(completed<=previous)fail('Non-increasing progress');return completed;}
 export function validateResult(v,identity,{batches,rows}={}){const t=normalizeTaskIdentity(identity);envelope(v,'result',['batches','rows','sha256'],t);integer(batches);integer(rows);if(v.batches!==batches||v.rows!==rows||typeof v.sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.sha256))fail('Invalid terminal result');return Object.freeze({batches,rows,sha256:v.sha256});}
 
 // ---- Phase 1.3 adapter requests and bounded discovery (parent <-> child) ----
 export const INGESTION_FORMATS=Object.freeze(['xlsx','xlsm','csv','tsv','json']);
 const DISCOVERY_LIMITS=Object.freeze({nodes:60000,textUnits:400000,depth:10,locations:512,previewRows:50,previewCells:10000});
-// Bounded, prototype-free check of a plain data tree (strings, finite numbers,
-// booleans, null, arrays, plain objects). Returns a structurally fresh copy.
+// Bounded check of a plain data tree (strings, finite numbers, booleans,
+// null, arrays, plain objects). Returns a structurally fresh copy made of
+// ordinary objects; '__proto__' keys and symbols are rejected, so no input can
+// set a prototype (XS-12: the copy itself has Object.prototype).
 export function plainData(value,{nodes=20000,textUnits=200000,depth=8}={}){
  let n=0,units=0;
  const walk=(v,d)=>{
@@ -167,7 +172,8 @@ export function validateFailure(v,identity){
  // Strip bidi overrides and invisible format characters; C0/C1 controls and
  // line/paragraph separators become spaces.
  const text=v.message.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/g,'').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g,' ').trim();
- return new DataError(v.code,text||'The file could not be read');
+ // Lone surrogates (malformed or truncated text) become U+FFFD.
+ return new DataError(v.code,text.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,'\ufffd')||'The file could not be read');
 }
 export function validateReport(v,identity){
  const t=normalizeTaskIdentity(identity);envelope(v,'report',['report'],t);
@@ -176,7 +182,20 @@ export function validateReport(v,identity){
  // Exact shapes (SEC-07): integer counters per column in index order.
  const counters=['present','missing','blank','token','error','uncached','convertedText','dateAsNumber','invalid'];
  r.columns.forEach((c,i)=>{if(!c||typeof c!=='object'||Array.isArray(c)||c.index!==i||Object.keys(c).some(k=>k!=='index'&&!counters.includes(k))||counters.some(k=>!Number.isSafeInteger(c[k])||c[k]<0))fail('Invalid validation report column');});
+ // V-15: counters must be internally consistent. Every data cell has exactly
+ // one outcome (present, missing, blank, token, error, uncached or invalid);
+ // conversion counters are subsets of present; the invalid total is the sum
+ // of the column counts; the shape is within the dataset ceilings.
+ if(r.rows>DEFAULT_LIMITS.rows||r.rows*r.columns.length>DEFAULT_LIMITS.cells)fail('Validation report exceeds dataset ceilings');
+ let invalidSum=0;
+ for(const c of r.columns){
+  const outcomes=c.present+c.missing+c.blank+c.token+c.error+c.uncached+c.invalid;
+  if(outcomes!==r.rows||c.convertedText+c.dateAsNumber>c.present)fail('Inconsistent validation report counters');
+  invalidSum+=c.invalid;
+ }
+ if(invalidSum!==r.invalid||r.examples.length>Math.min(20,r.invalid))fail('Inconsistent validation report counters');
  for(const e of r.examples)if(!e||typeof e!=='object'||Object.keys(e).sort().join()!=='column,reason,row'||!Number.isSafeInteger(e.row)||e.row<1||!Number.isSafeInteger(e.column)||e.column<0||e.column>=r.columns.length||typeof e.reason!=='string'||e.reason.length>200)fail('Invalid validation example');
+ for(const e of r.examples)if(e.row>r.rows||r.columns[e.column].invalid<1)fail('Inconsistent validation report examples');
  return Object.freeze(r);
 }
 
