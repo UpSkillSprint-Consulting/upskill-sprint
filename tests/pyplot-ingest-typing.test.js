@@ -75,3 +75,41 @@ test('SEC-01/02/06/07: discovery, failure and report messages are bounded and pr
  const col={index:0,present:1,missing:0,blank:0,token:0,error:0,uncached:0,convertedText:0,dateAsNumber:0,invalid:0};
  assert.equal(p.validateReport({protocol:1,kind:'report',...id,report:{rows:1,invalid:0,columns:[col],examples:[]}},id).rows,1);
  for(const bad of [{columns:[{...col,index:'constructor'}],examples:[]},{columns:[{...col,invalid:'lots'}],examples:[]},{columns:[col],examples:[{row:'x',column:0,reason:'r'}]},{columns:[col],examples:[{row:1,column:5,reason:'r'}]}])assert.throws(()=>p.validateReport({protocol:1,kind:'report',...id,report:{rows:1,invalid:0,...bad}},id));});
+test('V-07 time columns never drop a date part; time-only cells convert exactly in both date systems',async()=>{const {createTyping}=await typing,{serialCell}=await cells;
+ for(const dateSystem of ['1900','1904']){
+  const t=createTyping(cfg({type:'time'}),{dateSystem});
+  assert.deepEqual(t.row([serialCell(0.5,'time')],1),[43200000]);
+  assert.deepEqual(t.row([serialCell(0.25,'datetime')],2),[21600000],'a datetime-formatted cell with no date part is a time');
+  assert.deepEqual(t.row([serialCell(0.999999999,'time')],3),[0],'a fraction rounding to 24:00 becomes 00:00 (DATA-10)');
+  t.row([serialCell(45658.25,'datetime')],4);t.row([serialCell(1.5,'time')],5);t.row([serialCell(45658,'date')],6);
+  assert.equal(t.invalidCount,3,dateSystem);
+  assert.match(JSON.stringify(t.report().examples),/date would be lost/);
+  const dt=createTyping(cfg({type:'datetime'}),{dateSystem});
+  assert.equal(dt.row([serialCell(45658.25,'datetime')],1)[0]%86400000,21600000,'datetime columns keep date and time');
+ }
+});
+test('V-15 every typed cell has exactly one outcome, and inconsistent reports are rejected at the trust boundary',async()=>{
+ const {createTyping}=await typing,{serialCell,errorCell,UNCACHED}=await cells,p=await import('../pyplot/core/ingestion-protocol.mjs');
+ const types=['number','integer','text','boolean','date','time','datetime','duration','mixed','unknown'];
+ const pool=[null,'','NA',' 1','1','1.5','-0','abc','TRUE','false',0,-0,2.5,1e300,true,false,serialCell(45000,'date'),serialCell(0.5,'time'),serialCell(45000.5,'datetime'),errorCell('#N/A'),UNCACHED,'2026-01-02','10:30','2026-01-02T10:30:00','P1D','1e400','123456789012345678'];
+ let s=7;const r=()=>(s=(s*1103515245+12345)>>>0)/2**32;
+ const t=createTyping({columns:types.map((type,i)=>({name:'C'+i,type,...(i%3===0?{missingTokens:['NA']}:{})}))});
+ const rows=500;for(let i=1;i<=rows;i++)t.row(types.map(()=>pool[Math.floor(r()*pool.length)]),i);
+ const rep=t.report();
+ for(const c of rep.columns){const outcomes=c.present+c.missing+c.blank+c.token+c.error+c.uncached+c.invalid;assert.equal(outcomes,rows,'column '+c.index);assert.ok(c.convertedText+c.dateAsNumber<=c.present);}
+ const id={requestId:'r',epoch:1,taskId:'t'},msg=report=>({protocol:1,kind:'report',...id,report});
+ const clean={rows,invalid:rep.invalid,columns:rep.columns.map(({name,...c})=>c),examples:rep.examples.map(({row,column,reason})=>({row,column,reason}))};
+ assert.equal(p.validateReport(msg(clean),id).rows,rows);
+ const col=clean.columns[0];
+ const forged=[
+  {...clean,rows:rows+1},                                              // counters no longer cover every row
+  {...clean,invalid:clean.invalid+1},                                  // total differs from column sum
+  {...clean,columns:clean.columns.map((c,i)=>i?c:{...c,present:c.present+1})},
+  {...clean,columns:clean.columns.map((c,i)=>i?c:{...c,convertedText:c.present+1})},
+  {...clean,examples:[...clean.examples.slice(0,1).map(e=>({...e,row:rows+5}))]},
+  {rows:1,invalid:0,columns:[{...col,present:1,missing:0,blank:0,token:0,error:0,uncached:0,invalid:0,convertedText:0,dateAsNumber:0}],examples:[{row:1,column:0,reason:'r'}]},
+  {rows:600000,invalid:0,columns:[{...col,present:600000,missing:0,blank:0,token:0,error:0,uncached:0,invalid:0,convertedText:0,dateAsNumber:0}],examples:[]},
+  {...clean,columns:clean.columns.map((c,i)=>i?c:{...c,present:-1})},
+ ];
+ for(const f of forged)assert.throws(()=>p.validateReport(msg(f),id),JSON.stringify(f).slice(0,80));
+});

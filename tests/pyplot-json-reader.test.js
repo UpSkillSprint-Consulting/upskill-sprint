@@ -139,12 +139,15 @@ test('policy rejections that JSON.parse accepts: duplicates, depth, lone surroga
 test('precision policy accepts exact values and preserves -0',async()=>{
  const R=await load();
  const ok={'9007199254740991':9007199254740991,'-9007199254740991':-9007199254740991,'0.1':0.1,'1e300':1e300,'1.5E+300':1.5e300,
-  '0.30000000000000004':0.30000000000000004,'0.12345678901234567':0.12345678901234567,'0.1000000000000000000000':0.1,
+  '0.30000000000000004':0.30000000000000004,'0.12345678901234566':0.12345678901234566,'0.1000000000000000000000':0.1,
   '3.1415926535897930000':3.141592653589793,'9007199254740994.0':9007199254740994,'1e21':1e21,'5e-324':5e-324,
   '2.2250738585072014e-308':2.2250738585072014e-308,'1.7976931348623157e308':1.7976931348623157e308,'0e999999':0,'0.000e-99999':0,'123.456e-2':1.23456};
  for(const [s,v] of Object.entries(ok))assert.ok(Object.is(R.parseJsonText(s),v),s);
  for(const s of ['-0','-0.0','-0e10','-0.000E-5'])assert.ok(Object.is(R.parseJsonText(s),-0),s);
  assert.ok(Object.is(R.parseJsonText('[-0]')[0],-0));
+ // XS-03: like delimited text (DATA-09), digits that are not the double's own
+ // digits at the written precision are rejected instead of silently rounded.
+ for(const s of ['0.30000000000000001','0.12345678901234567','1.00000000000000001'])assert.throws(()=>R.parseJsonText(s),/represented exactly/,s);
  assert.ok(Object.is(R.toPlainValue(R.parseJsonText('{"z":-0}')).z,-0));
  assert.equal(R.serializeJson(R.parseJsonText('[-0,0,1.5,1e21]')),'[-0,0,1.5,1e+21]');
  code(()=>R.parseJsonText('1'.repeat(1025)),'DATASET_LIMIT','limit');

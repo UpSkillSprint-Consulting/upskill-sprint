@@ -105,7 +105,14 @@ function number(lex,integer){
  const L=decimal(lex.charCodeAt(0)===45?lex.slice(1):lex);
  if(L.digits===''){return n;} // any spelling of zero; sign preserved by Number()
  if(a===0)return 'Number underflows to zero';
- if(L.digits.length>17||a<MIN_NORMAL||a>Number.MAX_SAFE_INTEGER){
+ // XS-03: the same exactness rule as delimited text (typing.parseDecimal):
+ // with more than 15 significant digits the written digits must equal the
+ // double's own digits at that precision, so 0.30000000000000001 is rejected
+ // rather than silently stored as 0.3.
+ if(L.digits.length>15){
+  const R=decimal(a.toPrecision(Math.min(100,L.digits.length)));
+  if(R.digits!==L.digits||R.exp!==L.exp)return 'Number cannot be represented exactly';
+ }else if(a<MIN_NORMAL||a>Number.MAX_SAFE_INTEGER){
   const R=decimal(String(a));
   if(R.digits!==L.digits||R.exp!==L.exp)return 'Number cannot be represented exactly';
  }
@@ -262,10 +269,10 @@ export function parseJsonText(text,{limits}={}){
 }
 // Cooperative parse: yields to the event loop and checks the signal every
 // sliceUnits (default 64 Ki) code units of input.
-export async function parseJsonTextAsync(text,{limits,signal,sliceUnits=SLICE_UNITS}={}){
+export async function parseJsonTextAsync(text,{limits,signal,sliceUnits=SLICE_UNITS,onActivity}={}){
  if(!Number.isSafeInteger(sliceUnits)||sliceUnits<1||sliceUnits>SLICE_UNITS)fail('DATASET_LIMIT','Invalid slice size','limit');
  const p=new Parser(text,jsonLimits(limits));checkAbort(signal);
- for(let limit=sliceUnits;!p.run(limit);limit=p.i+sliceUnits){await yieldToEventLoop();checkAbort(signal);}
+ for(let limit=sliceUnits;!p.run(limit);limit=p.i+sliceUnits){try{onActivity?.();}catch{}await yieldToEventLoop();checkAbort(signal);}
  return p.root;
 }
 // Bytes (Uint8Array/ArrayBuffer) -> strict UTF-8 decode -> parse.

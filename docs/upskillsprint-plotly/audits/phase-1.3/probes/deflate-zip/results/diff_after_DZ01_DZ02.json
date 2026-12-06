@@ -1,0 +1,22 @@
+{
+ "deflate": {
+  "cases": 19276,
+  "totalInputBytes": 178952304,
+  "totalIdenticalOutputBytes": 392634574,
+  "anomalyCount": 0,
+  "referenceDisagreementCount": 0,
+  "maxCaseMs": 34.709224,
+  "divergences": 0,
+  "falseRejects": 0
+ },
+ "deflate_seed2": {
+  "cases": 19253,
+  "totalInputBytes": 171233766,
+  "totalIdenticalOutputBytes": 376867477,
+  "anomalyCount": 0,
+  "referenceDisagreementCount": 0,
+  "maxCaseMs": 36.294458,
+  "divergences": 0,
+  "falseRejects": 0
+ }
+}

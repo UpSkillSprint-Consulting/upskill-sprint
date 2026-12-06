@@ -1,0 +1,33 @@
+{
+ "cases": 19276,
+ "totals": {
+  "cases": 19276,
+  "refAccept": 9537,
+  "refReject": 9739,
+  "identical": 9537,
+  "rejectedValid": 0,
+  "rejectedInvalid": 9619,
+  "acceptedInvalid": 120,
+  "wrongOutput": 0,
+  "offByOneAccepted": 0,
+  "coopChecked": 3855
+ },
+ "divergences": 120,
+ "falseRejects": 0,
+ "anomalies": 0,
+ "refDisagree": 0,
+ "maxMs": 26.300848,
+ "maxMsCase": {
+  "id": 2061,
+  "cat": "A_zlib_valid",
+  "dlen": 160408,
+  "out": 196608
+ },
+ "maxNsPerByte": 192329.97435897434,
+ "maxNsCase": {
+  "id": 1249,
+  "cat": "A_zlib_valid",
+  "dlen": 78,
+  "ms": 15.001738
+ }
+}

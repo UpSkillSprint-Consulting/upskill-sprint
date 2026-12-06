@@ -24,6 +24,11 @@ const UNSUPPORTED_WORKBOOK_TYPES=[CT+'template.main+xml','application/vnd.ms-exc
 const SHEET_TYPES={[REL+'worksheet']:'worksheet',[REL+'chartsheet']:'chartsheet',[REL+'dialogsheet']:'dialogsheet',[MS_REL+'xlMacrosheet']:'macrosheet',[MS_REL+'xlIntlMacrosheet']:'macrosheet'};
 const MiB=1048576,SMALL_PART=8*MiB,MAX_CELL_TEXT=32767,MAX_ROW=1048576,MAX_COL=16384;
 const XML_OPTIONS={maxTextLength:MAX_CELL_TEXT*8};
+// XS-02: raw cell text (before _xHHHH_ decoding, at most 7 raw units per
+// character) is bounded while it accumulates across runs and text nodes, not
+// only when the element closes.
+const MAX_RAW_CELL_TEXT=MAX_CELL_TEXT*7;
+const appendBounded=(acc,t)=>{if(acc.length+t.length>MAX_RAW_CELL_TEXT)tooLarge('Cell text exceeds 32,767 characters');return acc+t;};
 // Body rows preview 200 columns. The first row (header candidate) spans up to
 // the 2,000-column dataset ceiling so every column has a name (V-02).
 const PREVIEW={rows:50,columns:200,headerColumns:2000,cells:10000,textUnits:100000};
@@ -232,7 +237,7 @@ async function readStyles(ctx,part){
 async function readSharedStrings(ctx,part){
  const out=[];let d=0,inSi=false,inRun=false,cap=false,text='',units=0;
  await streamXml(ctx,part,e=>{
-  if(e.type==='text'){if(cap)text+=e.text;return;}
+  if(e.type==='text'){if(cap)text=appendBounded(text,e.text);return;}
   if(e.type==='start'){
    d++;
    if(d===1){if(e.ns!==MAIN||e.local!=='sst')invalid('Invalid shared strings part');return;}
@@ -299,7 +304,9 @@ async function openWorkbook(ctx,options={}){
  for(const n of children(child(wb,'definedNames')??{children:[]},'definedName')){
   const {name,localSheetId,hidden}=n.attrs;
   if(typeof name!=='string'||!name||name.length>255)invalid('Invalid defined name');
-  if(localSheetId!==undefined&&!/^[0-9]{1,5}$/.test(localSheetId))invalid('Invalid defined name scope');
+  // XS-05: canonical sheet index (no leading zeros) so '1' and '01' cannot
+  // pass the duplicate-name check as different scopes.
+  if(localSheetId!==undefined&&!/^(?:0|[1-9][0-9]{0,4})$/.test(localSheetId))invalid('Invalid defined name scope');
   const scope=localSheetId===undefined?null:sheets[Number(localSheetId)]??false;
   const key=name.toUpperCase()+'\u0000'+(localSheetId??'');
   if(seen.has(key))invalid('Duplicate defined name');seen.add(key);
@@ -311,10 +318,14 @@ async function openWorkbook(ctx,options={}){
  if(sstRel&&hasPart(ctx,sstRel.part)){if(typeOf(sstRel.part)!==CT+'sharedStrings+xml')invalid('Shared strings part has the wrong content type');sst=await readSharedStrings(ctx,sstRel.part);}
  return {format,dateSystem,sheets,definedNames,xfKinds,sst,diag,typeOf};
 }
-async function readTables(ctx,model,sheet){
- const rels=await readRels(ctx,sheet.part,model.diag),tables=[];
+// XS-09: discovery parses at most `limit` table parts (the location budget);
+// the rest are counted, not parsed. A read stops at the requested table.
+// XS-04: table ids must be unique in the workbook (seen spans sheets).
+async function readTables(ctx,model,sheet,{limit=Infinity,wantId=null,seen=new Set()}={}){
+ const rels=await readRels(ctx,sheet.part,model.diag),tables=[];let skipped=0;
  for(const r of rels.list){
   if(r.external||r.type!==REL+'table')continue;
+  if(tables.length>=limit){skipped++;continue;}
   if(!hasPart(ctx,r.part)||model.typeOf(r.part)!==CT+'table+xml')invalid('Table part missing or of the wrong content type');
   const t=await readTree(ctx,r.part);
   if(t.ns!==MAIN||t.local!=='table')invalid('Invalid table part');
@@ -323,8 +334,11 @@ async function readTables(ctx,model,sheet){
   const columns=children(child(t,'tableColumns')??{children:[]},'tableColumn').map(c=>{if(typeof c.attrs.name!=='string')invalid('Invalid table column');return cellText(c.attrs.name);});
   if(columns.length!==rectCols(rect))invalid('Table column count does not match its range');
   const header=Number(headerRowCount),totals=Number(totalsRowCount);
+  if(seen.has(id))invalid('Duplicate table id '+id);seen.add(id);
   tables.push({id:'table-'+id,tableId:Number(id),name:name??displayName,displayName,rect,header,totals,columns,sheet,supported:header<=1&&header+totals<=rectRows(rect)});
+  if(wantId!==null&&'table-'+id===wantId)break;
  }
+ tables.skipped=skipped;
  return tables;
 }
 
@@ -421,7 +435,7 @@ function createSheetParser(model,sink){
   if(cell!==null)sink.cell(row,col,cell,spill);
  }
  const handler=e=>{
-  if(e.type==='text'){if(cap===1)v+=e.text;else if(cap===2)isText+=e.text;return;}
+  if(e.type==='text'){if(cap===1)v=appendBounded(v,e.text);else if(cap===2)isText=appendBounded(isText,e.text);return;}
   if(e.type==='start'){
    d++;
    if(d===1){if(e.ns!==MAIN||e.local!=='worksheet')invalid('Part is not a worksheet');return;}
@@ -465,17 +479,30 @@ function usedTracker(){
 
 // ---- Discovery previews -------------------------------------------------------------
 const textUnits=c=>typeof c==='string'?c.length:0;
-// V-03: route each cell only to collectors whose rectangle contains it.
-// Active sets change only at rectangle row boundaries, so column buckets are
-// rebuilt rarely; per-cell cost is proportional to the matching collectors.
+// V-03 / XS-01: route each cell only to collectors that can use it. A
+// collector keeps at most PREVIEW.rows rows (after a table header) and
+// PREVIEW.headerColumns columns, so a job is routed only over that span.
+// Worksheet rows arrive in strictly increasing order (enforced by the sheet
+// parser), so each job is activated and retired exactly once and its column
+// buckets are updated incrementally: total routing work is bounded by
+// jobs x span width, independent of how rectangles overlap or stagger.
 function rectRouter(){
- const jobs=[];let row=0,key='',buckets=new Map(),dirty=true;
- return {add(job){jobs.push(job);dirty=true;},get size(){return jobs.length;},
-  at(r,c){
-   if(r!==row||dirty){row=r;dirty=false;const active=[];for(let i=0;i<jobs.length;i++){const x=jobs[i].rect;if(r>=x.firstRow&&r<=x.lastRow)active.push(i);}
-    const k=active.join();if(k!==key){key=k;buckets=new Map();for(const i of active){const x=jobs[i].rect;for(let cc=x.firstColumn;cc<=Math.min(x.lastColumn,MAX_COL);cc++){let b=buckets.get(cc);if(!b)buckets.set(cc,b=[]);b.push(jobs[i]);}}}}
-   return buckets.get(c)??EMPTY;
-  }};
+ const waiting=[],active=new Set(),buckets=new Map();let row=0,sorted=true;
+ const spanOf=x=>({firstRow:x.firstRow,lastRow:Math.min(x.lastRow,x.firstRow+PREVIEW.rows+1),firstColumn:x.firstColumn,lastColumn:Math.min(x.lastColumn,x.firstColumn+PREVIEW.headerColumns-1,MAX_COL)});
+ const activate=j=>{active.add(j);for(let c=j.span.firstColumn;c<=j.span.lastColumn;c++){let b=buckets.get(c);if(!b)buckets.set(c,b=[]);b.push(j);}};
+ const retire=j=>{active.delete(j);for(let c=j.span.firstColumn;c<=j.span.lastColumn;c++){const b=buckets.get(c);if(!b)continue;const k=b.indexOf(j);if(k>=0)b.splice(k,1);if(!b.length)buckets.delete(c);}};
+ const advance=r=>{
+  if(!sorted){waiting.sort((x,y)=>y.span.firstRow-x.span.firstRow);sorted=true;}
+  for(const j of active)if(j.span.lastRow<r)retire(j);
+  while(waiting.length&&waiting[waiting.length-1].span.firstRow<=r){const j=waiting.pop();if(j.span.lastRow>=r)activate(j);}
+  row=r;
+ };
+ return {
+  add(job){job.span=spanOf(job.rect);if(job.span.lastRow<job.span.firstRow||job.span.lastColumn<job.span.firstColumn)return;
+   if(job.span.firstRow<=row){if(job.span.lastRow>=row)activate(job);}else{waiting.push(job);sorted=false;}},
+  get size(){return active.size+waiting.length;},
+  at(r,c){if(r!==row)advance(r);return buckets.get(c)??EMPTY;}
+ };
 }
 const EMPTY=Object.freeze([]);
 function collector(rect,clipRows=false,clipCols=false){
@@ -511,6 +538,10 @@ function validDescriptor(loc,source){try{normalizeLocation({version:1,sourceId:'
 export async function discover(blob,options={},{signal,onProgress}={}){
  try{
   if(options===null||typeof options!=='object')throw new TypeError('options must be an object');
+  // XS-14: unknown options are rejected, as in the CSV and JSON adapters.
+  // hasHeaders is accepted and ignored here: header rows are decided per
+  // location in the wizard, after discovery.
+  for(const k of Object.keys(options))if(k!=='format'&&k!=='hasHeaders')throw new DataError('INVALID_CONFIGURATION','Unknown workbook option: '+String(k).slice(0,64));
   await preflight(blob,signal);
   const ctx=makeContext(blob,{signal,onProgress}),model=await openWorkbook(ctx,options);
   const source=probeSource(model.format,blob.size),locations=[],details={},previews={},unresolved=[],builtInNames=[],notes=[];
@@ -530,10 +561,12 @@ export async function discover(blob,options={},{signal,onProgress}={}){
    if(nameJobs.length>=512){unresolved.push({...label,reason:'too many defined names to preview (limit 512)'});continue;}
    {const clip=res.clipRows||res.clipCols;nameJobs.push({n,res,label,col:collector(res.rect,clip,clip)});}
   }
+  const tableIdsSeen=new Set();
   for(const sheet of model.sheets){
    checkAbort(signal);
    if(sheet.type!=='worksheet')continue;
-   const tables=await readTables(ctx,model,sheet),track=usedTracker(),spills=[];
+   const tables=await readTables(ctx,model,sheet,{limit:Math.max(0,XLSX_LIMITS.maxLocations-locations.length),seen:tableIdsSeen}),track=usedTracker(),spills=[];
+   if(tables.skipped)notes.push(tables.skipped+' further tables on sheet '+sheet.name.slice(0,64)+' were not examined (limit '+XLSX_LIMITS.maxLocations+' locations)');
    const ws=collector({firstRow:1,lastRow:MAX_ROW,firstColumn:1,lastColumn:MAX_COL},true,true);
    // Only as many tables as can still be offered as locations are previewed.
    const tjobs=tables.filter(t=>t.supported).slice(0,Math.max(0,XLSX_LIMITS.maxLocations-locations.length)).map(t=>({t,rect:t.rect,header:new Map(),col:collector({...t.rect,firstRow:t.rect.firstRow+t.header,lastRow:t.rect.lastRow-t.totals})}));
@@ -596,6 +629,7 @@ export async function discover(blob,options={},{signal,onProgress}={}){
 export async function read(blob,request,{signal,onProgress,onRow,onStart}={}){
  try{
   if(!request||typeof request!=='object')badLocation('Read request must be an object');
+  for(const k of Object.keys(request))if(!['format','location','hasHeaders'].includes(k))throw new DataError('INVALID_CONFIGURATION','Unknown workbook option: '+String(k).slice(0,64));
   if(typeof onRow!=='function')throw new TypeError('onRow must be a function');
   if(onStart!==undefined&&typeof onStart!=='function')throw new TypeError('onStart must be a function');
   const hasHeaders=request.hasHeaders??false;if(typeof hasHeaders!=='boolean')badLocation('hasHeaders must be boolean');
@@ -613,7 +647,7 @@ export async function read(blob,request,{signal,onProgress,onRow,onStart}={}){
    case 'cell-range':rect=loc.address;break;
    case 'spill-range':rect=loc.address;anchor=loc.anchor;break;
    case 'table':{
-    const tables=await readTables(ctx,model,sheet);table=tables.find(t=>t.id===loc.table.id);
+    const tables=await readTables(ctx,model,sheet,{wantId:loc.table.id});table=tables.find(t=>t.id===loc.table.id);
     if(!table||table.displayName!==loc.table.name)badLocation('Table does not match the workbook');
     if(!table.supported)unsupported('Table header/totals layout is not supported');
     rect={...table.rect,lastRow:table.rect.lastRow-table.totals};break;

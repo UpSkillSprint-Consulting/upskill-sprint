@@ -69,15 +69,18 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
  }
  // Serial kind must suit the column (DATA-11): time-only cells are not dates,
  // and 1900-system serial 0 ("1900-01-00") is as invalid as serial 60.
+ const DATE_PART_IN_TIME=Symbol('date part in time column');
  function serialToTemporal(serial,kind,type,zone){
   if(serial<0)return undefined;
   if(type==='date'&&kind==='time'||type==='datetime'&&kind==='time'||type==='time'&&kind==='date')return undefined;
   let day=Math.floor(serial),ms=Math.round((serial-day)*DAY_MS);
   // A fraction that rounds to 24:00 rolls over to the next day (DATA-10).
   if(ms>=DAY_MS){ms-=DAY_MS;day+=1;}
-  // Time columns take time-only cells (whole part 0) or the time of day of a
-  // datetime cell; a fraction rounding to 24:00 becomes 00:00.
-  if(type==='time'){if(kind==='time'&&Math.floor(serial)!==0)return undefined;return ms;}
+  // Time columns take time-only cells (whole part 0); a fraction rounding to
+  // 24:00 becomes 00:00. A cell with a date part is invalid instead of being
+  // reduced to its time of day (V-07): the date would be lost silently. Use a
+  // datetime column to keep both; no implicit date-to-time conversion exists.
+  if(type==='time'){if(Math.floor(serial)!==0)return DATE_PART_IN_TIME;return ms;}
   if(dateSystem==='1900'&&day===0)return undefined;
   if(type==='date'){if(serial!==Math.floor(serial))return undefined;try{return excelSerialToDate(day,dateSystem);}catch{return undefined;}}
   if(type==='datetime'){
@@ -137,6 +140,7 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
     // Plain numbers are not dates: only date/time-formatted Excel cells or ISO text.
     if(k==='serial')v=serialToTemporal(raw.serial,raw.kind,c.type,c.zone);
     else if(k==='text'){if(text===''){n.blank++;return null;}v=textToTemporal(text,c);}
+    if(v===DATE_PART_IN_TIME)return invalid(row,col,'date and time value in a time column (the date would be lost; use a datetime column)');
     if(v===undefined)return invalid(row,col,'not a valid '+c.type);
     n.present++;return v;
    }

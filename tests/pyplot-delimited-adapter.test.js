@@ -176,3 +176,26 @@ test('DATA-06 blank lines are missing values in single-column text and skipped o
  const rows=[];const r=await m.read(new Blob(['x\n1\n\n3\n\n5\n']),{format:'csv',hasHeaders:true},{onRow:c=>{rows.push(c);}});assert.deepEqual(rows,[['1'],[null],['3'],[null],['5']]);assert.equal(r.diagnostics.blankLinesAsMissing,2);
  const two=[];await m.read(new Blob(['a,b\n1,2\n\n3,4\n']),{format:'csv',hasHeaders:true},{onRow:c=>{two.push(c);}});assert.deepEqual(two,[['1','2'],['3','4']]);
  const skip=[];await m.read(new Blob(['x\n1\n\n3\n']),{format:'csv',hasHeaders:true,blankLines:'skip'},{onRow:c=>{skip.push(c);}});assert.deepEqual(skip,[['1'],['3']]);});
+test('V-06 blank-line policy: terminal newline, trailing blanks, interior blanks, quoted empties; preview equals import',async()=>{
+ const m=await mod;
+ const cases=[
+  // [text, hasHeaders, expected rows, trailingBlankLines]
+  ['v\n1\n2\n',true,[['1'],['2']],0],               // normal terminal line ending
+  ['v\n1\n2',true,[['1'],['2']],0],                 // no final newline
+  ['v\n1\n2\n\n',true,[['1'],['2']],1],             // one trailing blank line (single column)
+  ['v\n1\n2\n\n\n\r\n',true,[['1'],['2']],3],       // several trailing blank lines, mixed endings
+  ['v\n1\n\n2\n',true,[['1'],[null],['2']],0],      // interior blank = missing value
+  ['v\n1\n\n\n2\n\n',true,[['1'],[null],[null],['2']],1],
+  ['v\n1\n""\n',true,[['1'],['']],0],               // quoted empty string is a value, never blank
+  ['v\n1\n""\n\n',true,[['1'],['']],1],
+  ['a,b\n1,2\n\n3,4\n\n',true,[['1','2'],['3','4']],0], // multi-column: blank lines skipped
+ ];
+ for(const [t,h,rows,trailing] of cases){
+  const r=m.parseDelimitedText(t,{hasHeaders:h});
+  assert.deepEqual(r.data,rows,JSON.stringify(t));
+  assert.equal(r.diagnostics.trailingBlankLines,trailing,JSON.stringify(t));
+  const d=m.describeDelimitedText(t,{hasHeaders:h});
+  const pv=Object.values(d.previews)[0];assert.deepEqual(pv.rows,rows,'preview uses the same rule: '+JSON.stringify(t));assert.equal(pv.rowCount,rows.length);
+ }
+ const multi=m.parseDelimitedText('a,b\n1,2\n\n3,4\n\n',{hasHeaders:true});assert.equal(multi.diagnostics.skippedBlankLines,2);
+});

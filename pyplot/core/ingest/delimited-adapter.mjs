@@ -175,12 +175,23 @@ export function detectDelimiter(sampleText,{complete=false}={}){
 const BLANK_RECORD=Object.freeze([]);
 class Assembler{
  constructor(o,mode,emit){this.o=o;this.mode=mode;this.emit=emit;this.l=o.limits;this.width=undefined;this.headers=null;this.rows=0;this.cells=0;this.units=0;this.short=0;this.long=0;this.padded=0;this.trimmed=0;this.firstRagged=null;this.maxFields=0;this.preview=[];this.previewCells=0;this.previewUnits=0;this.previewFull=false;this.emptyHeaders=[];this.duplicateHeaders=[];}
+ // Blank-line policy (DATA-06, V-06), identical for preview and import:
+ // - the line ending that terminates the last record is not a record;
+ // - in multi-column data every unquoted blank line is skipped (counted);
+ // - in single-column data a blank line between records is a missing value,
+ //   but blank lines after the last non-blank record are trailing padding and
+ //   are ignored (counted as trailingBlankLines). They are held back until a
+ //   later record shows that they are interior.
+ // - a quoted empty field ("") is a record holding an empty string, never blank.
  record(fields,row,line){
   if(fields===BLANK_RECORD){
-   // Blank line: a missing value in established single-column data, else skipped.
    if(this.width!==1){this.skippedBlank=(this.skippedBlank??0)+1;return;}
-   this.blankAsMissing=(this.blankAsMissing??0)+1;fields=[null];
+   this.pendingBlank=(this.pendingBlank??0)+1;return;
   }
+  if(this.pendingBlank){const n=this.pendingBlank;this.pendingBlank=0;for(let k=0;k<n;k++){this.blankAsMissing=(this.blankAsMissing??0)+1;this.accept([null],row,line);}}
+  this.accept(fields,row,line);
+ }
+ accept(fields,row,line){
   if(fields.length>this.maxFields)this.maxFields=fields.length;
   if(this.width===undefined){
    this.width=fields.length;
@@ -239,7 +250,7 @@ function createCore(o,mode,emit,{text=false}={}){
      encoding:decoder?decoder.encoding:null,bom:decoder?decoder.bom:null,delimiter,delimiterSource:o.delimiter!==undefined?'explicit':detection?'detected':'format-default',delimiterDetection:detection,
      hasHeaders:o.hasHeaders,records:tokenizer.records,rows:asm.rows,columns:asm.width,maxFieldCount:asm.maxFields,cells:asm.cells,stringUnits:asm.units,
      raggedRows:Object.freeze({short:asm.short,long:asm.long,padded:asm.padded,trimmedEmpty:asm.trimmed,firstRow:asm.firstRagged}),
-     blankLines:tokenizer.blank,blankLinesAsMissing:asm.blankAsMissing??0,lineEndings:Object.freeze({...tokenizer.endings}),finalNewline:tokenizer.finalNewline,
+     blankLines:tokenizer.blank,blankLinesAsMissing:asm.blankAsMissing??0,trailingBlankLines:asm.pendingBlank??0,skippedBlankLines:asm.skippedBlank??0,lineEndings:Object.freeze({...tokenizer.endings}),finalNewline:tokenizer.finalNewline,
      emptyHeaderIndices:Object.freeze(asm.emptyHeaders),duplicateHeaderIndices:Object.freeze(asm.duplicateHeaders),trimWhitespace:o.trimWhitespace,raggedPolicy:mode==='count'?'report':mode
     })
    };

@@ -1,0 +1,35 @@
+[
+ {
+  "name": "node zlib inflateRawSync on same 48 MB 15-bit header flood",
+  "ms": 2656.1,
+  "nsPerInputByte": 55.3
+ },
+ {
+  "name": "len-258 matches dist 258 ~200 MiB",
+  "inputBytes": 2032377,
+  "out": 209714784,
+  "ms": 129.2,
+  "nsPerOutputByte": 0.62,
+  "err": null
+ },
+ {
+  "name": "200 x (1 MiB-1) dist-1 entries (ratio-exempt) via readZipEntryCandidate",
+  "zipBytes": 1350402,
+  "aggregateRatio": 155,
+  "entriesRead": 200,
+  "expanded": 209715000,
+  "archiveExpandedBytes": 209715000,
+  "ms": 6506.9,
+  "err": null
+ },
+ {
+  "name": "201 such entries (> 200 MiB aggregate)",
+  "outcome": "INVALID_ZIP ZIP expansion limit"
+ },
+ {
+  "name": "two-entry 48 MB header flood via readZipEntryCandidate (0 output)",
+  "zipBytes": 48000178,
+  "ms": 174820.7,
+  "maxEventLoopGapMs": 49.9
+ }
+]
