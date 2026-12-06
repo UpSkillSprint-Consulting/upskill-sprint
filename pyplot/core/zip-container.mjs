@@ -8,7 +8,7 @@ const bounded=(n,label)=>{if(!Number.isSafeInteger(n)||n<1)fail('Invalid '+label
 const decode=new TextDecoder('utf-8',{fatal:true});
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let n=i;for(let j=0;j<8;j++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
 function crcUpdate(crc,bytes){for(const b of bytes)crc=crcTable[(crc^b)&255]^(crc>>>8);return crc>>>0;}
-function nameOf(bytes,utf8){if(!utf8&&bytes.some(n=>n>127))fail('Unsupported ZIP filename encoding');let n;try{n=decode.decode(bytes);}catch{fail('Invalid ZIP filename');}if(!n||n.length>4096||n.startsWith('/')||n.includes('\\')||n.includes(':')||n.includes('%')||Array.from(n).some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127)||n.replace(/\/$/,'').split('/').some(c=>!c||c==='.'||c==='..'))fail('Unsafe ZIP path');return n;}
+function nameOf(bytes,utf8){if(!utf8&&bytes.some(n=>n>127))fail('Unsupported ZIP filename encoding');let n;try{n=decode.decode(bytes);}catch{fail('Invalid ZIP filename');}if(!n||n.length>4096||n.startsWith('/')||n.includes('\\')||n.includes(':')||n.includes('%')||/[\p{Cc}\p{Cf}]/u.test(n)||n.replace(/\/$/,'').split('/').some(c=>!c||c==='.'||c==='..'))fail('Unsafe ZIP path');return n;}
 function extras(v,offset,length){const end=offset+length;while(offset<end){if(offset+4>end)fail('Truncated ZIP extra');const id=v.getUint16(offset,true),size=v.getUint16(offset+2,true);offset+=4;if(offset+size>end||id===1||id===0x7075||id===0x9901)fail('Unsupported ZIP extra');offset+=size;}}
 const privateArchives=new WeakMap();
 // Conservative OPC-compatible ZIP subset: single disk, no ZIP64, encryption,
@@ -28,13 +28,13 @@ export async function inspectZip(blob,{maxSourceBytes,maxExpandedBytes,maxEntrie
  for(let i=0;i<count;i++){
   abort();if(pos+46>e||u32(pos)!==0x02014b50)fail('Invalid central entry');
   const flags=u16(pos+8),method=u16(pos+10),crc=u32(pos+16),compressed=u32(pos+20),length=u32(pos+24),nl=u16(pos+28),xl=u16(pos+30),cl=u16(pos+32),disk=u16(pos+34),attr=u32(pos+38),offset=u32(pos+42),next=pos+46+nl+xl+cl;
-  if(next>e||disk||flags&~0x080e||![0,8].includes(method)||[compressed,length,offset].includes(0xffffffff)||method===0&&(compressed!==length||flags&6))fail('Unsupported ZIP entry');
+  if(next>e||disk||u16(pos+6)>20||flags&~0x080e||![0,8].includes(method)||[compressed,length,offset].includes(0xffffffff)||method===0&&(compressed!==length||flags&6))fail('Unsupported ZIP entry');
   const type=(attr>>>16)&0xf000;if(type&&![0x8000,0x4000].includes(type))fail('ZIP links or special entries forbidden');
   const name=nameOf(raw.subarray(pos+46,pos+46+nl),flags&0x800),key=name.replace(/\/$/,'').normalize('NFC').toUpperCase();
   if(seen.has(key)||type===0x4000&&!name.endsWith('/')||name.endsWith('/')&&(length||compressed))fail('Duplicate or invalid ZIP path');seen.add(key);
   extras(v,pos+46+nl,xl);expanded+=length;
   if(expanded>maxExpandedBytes||length>=ratioMinBytes&&length>compressed*maxEntryRatio)fail('ZIP expansion limit');
-  if(offset+30>start||u32(offset)!==0x04034b50||u16(offset+6)!==flags||u16(offset+8)!==method)fail('Invalid local entry');
+  if(offset+30>start||u32(offset)!==0x04034b50||u16(offset+4)>20||u16(offset+6)!==flags||u16(offset+8)!==method)fail('Invalid local entry');
   const ln=u16(offset+26),lx=u16(offset+28),data=offset+30+ln+lx,end=data+compressed;
   if(end>start||ln!==nl||raw.subarray(offset+30,offset+30+ln).some((b,j)=>b!==raw[pos+46+j]))fail('Local ZIP name or bounds mismatch');extras(v,offset+30+ln,lx);
   let finish=end;
