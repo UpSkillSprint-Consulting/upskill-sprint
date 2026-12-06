@@ -44,3 +44,12 @@ test('bounded DEFLATE rejects malformed dynamic tree headers and checks final de
  const ctl=new AbortController(),it=inflateRawBounded(deflateRawSync(Buffer.of(1)),1,{signal:ctl.signal});
  assert.deepEqual([...it.next().value],[1]);ctl.abort();assert.throws(()=>it.next(),e=>e.code==='ABORTED');
 });
+
+test('bounded DEFLATE enforces block and checkpoint budgets',async()=>{
+ const {inflateRawBounded}=await mod;
+ // Two empty stored blocks, then a final empty stored block.
+ const bytes=Buffer.from([0,0,0,255,255,0,0,0,255,255,1,0,0,255,255]);
+ assert.deepEqual([...inflateRawBounded(bytes,0,{maxBlocks:3})],[]);
+ assert.throws(()=>[...inflateRawBounded(bytes,0,{maxBlocks:2})],e=>e.code==='INVALID_ZIP');
+ assert.throws(()=>[...inflateRawBounded(bytes,0,{checkpoint(){throw Error('budget');}})],/budget/);
+});
