@@ -27,8 +27,8 @@ function tree(lengths,kind){
 }
 const fixedLit=tree(Uint8Array.from({length:288},(_,i)=>i<144?8:i<256?9:i<280?7:8),'literal');
 const fixedDist=tree(new Uint8Array(32).fill(5),'distance');
-export function* inflateRawBounded(input,expected,{signal,maxBlocks=1000000,checkpoint}={}){
- if(!(input instanceof Uint8Array)||!Number.isSafeInteger(expected)||expected<0||!Number.isSafeInteger(maxBlocks)||maxBlocks<1||maxBlocks>1000000||(checkpoint!==undefined&&typeof checkpoint!=='function'))fail('invalid input');
+export function* inflateRawBounded(input,expected,{signal,maxBlocks=1000000,checkpoint,cooperative=false}={}){
+ if(!(input instanceof Uint8Array)||!Number.isSafeInteger(expected)||expected<0||!Number.isSafeInteger(maxBlocks)||maxBlocks<1||maxBlocks>1000000||typeof cooperative!=='boolean'||(checkpoint!==undefined&&typeof checkpoint!=='function'))fail('invalid input');
  let pos=0,bits=0,held=0,total=0,used=0,head=0;
  const history=new Uint8Array(32768);let output=new Uint8Array(65536);
  const check=()=>{if(signal?.aborted)throw new DataError('ABORTED','DEFLATE cancelled');checkpoint?.();};
@@ -50,8 +50,12 @@ export function* inflateRawBounded(input,expected,{signal,maxBlocks=1000000,chec
   return [tree(lens.subarray(0,nl),'literal'),tree(lens.subarray(nl),'distance')];
  }
  let final=0,blocks=0;
+ // Internal cooperative mode emits null work checkpoints (never data) so a
+ // stream of empty blocks cannot starve the worker event loop.
+
  do{
   check();if(++blocks>maxBlocks||blocks>input.length*8+1)fail('block limit');
+  if(cooperative&&blocks%64===0){yield null;check();}
   final=take(1);const type=take(2);
   if(type===0){
    take(held&7);const n=take(16),inv=take(16);if((n^65535)!==inv)fail('stored length mismatch');
