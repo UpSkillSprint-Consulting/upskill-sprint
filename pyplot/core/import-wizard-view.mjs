@@ -105,7 +105,8 @@ export function createImportWizardView({document,root=document.getElementById('p
    else if(s.preview){panel.append(el('p',(livePanels?'Preview':'Synthetic preview')+' · '+s.preview.rowCount+' rows × '+s.preview.columnCount+' columns',{class:'pp-note'}));const wrap=el('div',undefined,{class:'pp-table-scroll',tabindex:'0',role:'region','aria-label':'Demonstration dataset'}),table=el('table'),thead=el('thead'),tr=el('tr');for(const col of s.preview.headers)tr.append(el('th',col,{scope:'col'}));thead.append(tr);table.append(thead);const tbody=el('tbody');for(const row of s.preview.rows){const r=el('tr');for(const v of row)r.append(el('td',v===null?'Missing':String(v)));tbody.append(r);}table.append(tbody);wrap.append(table);panel.append(wrap);}
    else panel.append(button('Generate synthetic preview',()=>{const token=wizard.beginPreview();try{wizard.completePreview(token,previewFor(s.activeLocationId));}catch(e){wizard.cancelTask();throw e;}}));
   }else if(s.step==='configure'){
-   const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:event=>markEdited(event.currentTarget)});
+   if(livePanels&&!s.config&&s.source!=='sample')panel.append(el('p','Suggested types come from the preview rows only. Check them; validation reads every row.',{class:'pp-note'}));
+   const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:event=>markEdited(event.currentTarget),suggestedTypes:livePanels&&s.source!=='sample'?livePanels.suggestTypes(s):null});
    panel.append(button('Apply configuration',()=>wizard.configure(collect())),button('Discard unapplied changes',()=>wizard.discardChanges()));
    if(s.config)panel.append(el('p','Configuration applied. Change and apply again before proceeding.',{class:'pp-note'}));
   }else if(s.step==='validate'){

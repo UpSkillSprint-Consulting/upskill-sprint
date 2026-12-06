@@ -37,6 +37,30 @@ export function reportToDiagnostics(report,{locationId,rowCount}){
  }
  return {version:1,scope:'full',locationId,complete:true,entries,omitted:{errors,warnings,information}};
 }
+// Suggestion only (from bounded preview rows); the user confirms the types and
+// full validation checks every row. Leading-zero numbers stay text (identifiers).
+export function suggestColumnTypes(rawRows,columnCount){
+ const numeric=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/,leadingZero=/^[+-]?0\d/,isoDate=/^\d{4}-\d{2}-\d{2}$/;
+ return Array.from({length:columnCount},(_,j)=>{
+  const kinds=new Set();let integer=true,zeros=false;
+  for(const row of rawRows){
+   const v=row[j]??null;if(v===null||v==='')continue;
+   if(typeof v==='object'){if('serial' in v)kinds.add(v.kind);continue;}
+   if(typeof v==='boolean'){kinds.add('boolean');continue;}
+   if(typeof v==='number'){kinds.add('number');if(!Number.isSafeInteger(v))integer=false;continue;}
+   const t=String(v);
+   if(leadingZero.test(t)&&numeric.test(t))zeros=true;
+   if(numeric.test(t)&&!leadingZero.test(t)){kinds.add('number');if(!Number.isSafeInteger(Number(t))||/[.eE]/.test(t))integer=false;}
+   else if(/^(true|false)$/i.test(t))kinds.add('boolean');
+   else if(isoDate.test(t))kinds.add('date');
+   else kinds.add('text');
+  }
+  if(!kinds.size)return 'text';
+  // Leading-zero identifiers mixed with plain numbers are kept as text.
+  if(kinds.size>1)return zeros&&[...kinds].every(k=>k==='text'||k==='number')?'text':'mixed';
+  const k=[...kinds][0];return k==='number'?(integer?'integer':'number'):k;
+ });
+}
 export function createLivePanels({api,document,wizard,el,field,select,button,action,markEdited,feedback}){
  if(!api||typeof api.discoverSource!=='function')throw new DataError('INVALID_WIZARD_INPUT','Live imports require a workspace API');
  let source=null,discoveryTask=null,keys=new Map();
@@ -123,5 +147,6 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
   if(!keys.has(draftKey))keys.set(draftKey,wizard.newRegistrationKey());
   panel.append(el('p','Ready to import '+state.preview.rowCount+' rows × '+state.preview.columnCount+' columns as "'+state.config.name+'".'),button('Import dataset',()=>{runTask(()=>wizard.beginImport(),(t,r)=>wizard.completeImport(t,{datasetId:r.dataset.id,name:r.dataset.name,version:r.dataset.version,rowCount:r.dataset.rowCount,columnCount:r.dataset.columnCount}),signal=>api.importSource(requestArgs(state,{registrationKey:keys.get(draftKey)}),{signal}));}));
  }
- return Object.freeze({renderLocation,renderPreview,renderValidate,renderImport,reset,get busy(){return busy();}});
+ function suggestTypes(state){const p=source?pickPreview(state):null;return p?suggestColumnTypes(p.rows,state.preview.columnCount):null;}
+ return Object.freeze({suggestTypes,renderLocation,renderPreview,renderValidate,renderImport,reset,get busy(){return busy();}});
 }

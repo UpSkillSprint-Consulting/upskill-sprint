@@ -2,7 +2,7 @@ import {TYPES,ROLES,DataError} from './dataset.mjs';
 
 // Native controls, bounded text inputs and explicit metadata. No coercion or
 // modification of the source rows occurs in this editor.
-export function renderConfigurationEditor({document,panel,state,el,field,select,onDirty}){
+export function renderConfigurationEditor({document,panel,state,el,field,select,onDirty,suggestedTypes=null}){
  const s=state,config=s.config,controls=[];
  const watch=n=>{controls.push(n);return n;};
  const input=(value='',max=4096)=>{const n=watch(el('input',undefined,{type:'text',maxlength:String(max)}));n.value=value;return n;};
@@ -14,7 +14,7 @@ export function renderConfigurationEditor({document,panel,state,el,field,select,
  const columns=s.preview.headers.map((original,i)=>{
   const c=config?.columns?.[i],id=c?.id??'column-'+(i+1);
   const section=detail('Column '+(i+1)+': '+original);section.dataset.columnIndex=String(i);const display=input(c?.name??(header.checked?original:'Column '+(i+1)));
-  const type=choice(TYPES.map(t=>[t,t]),c?.type??config?.columnTypes?.[i]??['integer','number','text'][i]??'unknown');
+  const type=choice(TYPES.map(t=>[t,t]),c?.type??config?.columnTypes?.[i]??suggestedTypes?.[i]??['integer','number','text'][i]??'unknown');
   const unit=input(c?.unit??'',256),decimals=input(c?.decimals??'',2);
   section.append(field('Display name',display),field('Data type',type),field('Measurement unit',unit),field('Decimal places (display only)',decimals));
   const roles=el('fieldset');roles.append(el('legend','Analytical roles'));

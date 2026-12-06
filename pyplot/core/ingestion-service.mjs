@@ -38,6 +38,13 @@ function sourceOf(args,{requireFingerprint}){
  if(['excel','csv','tsv','json'].includes(kind)&&requireFingerprint)source=normalizeSource(args.source);
  return {kind,format,source,blob:args.blob};
 }
+// The wizard holds normalized configurations; mapping re-validates the draft
+// form against the pinned preview, so derived fields are removed first.
+function draftOf(config){
+ if(!config||typeof config!=='object'||Array.isArray(config)||!Array.isArray(config.columns))fail('INVALID_CONFIGURATION','A dataset configuration is required');
+ const {columnTypes:_t,...rest}=config;
+ return {...rest,columns:config.columns.map(c=>{if(!c||typeof c!=='object')fail('INVALID_CONFIGURATION','Invalid configuration column');const {originalHeader:_h,sourceIndex:_i,...col}=c;return col;})};
+}
 function filenameOf(v){
  if(v===undefined)return undefined;
  if(typeof v!=='string')fail('INVALID_INGESTION_REQUEST','Invalid file name');
@@ -77,7 +84,7 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   return {fingerprint:{size:fingerprint.size,sha256:fingerprint.sha256},discovery};
  }
  function importSpec(args,s){
-  const plan=planConfigurationMapping(args.configuration,args.preview);
+  const plan=planConfigurationMapping(draftOf(args.configuration),args.preview);
   const cols=plan.configuration.columns;
   if(cols.length>DEFAULT_LIMITS.columns)fail('DATASET_LIMIT','Too many columns');
   const columns=cols.map(c=>{const o={name:c.name,type:c.type};if(c.missingTokens?.length)o.missingTokens=[...c.missingTokens];if(c.temporal)o.temporal={...c.temporal};return o;});

@@ -102,6 +102,44 @@ try{
     return out;
    });
    evidence.engines[name]={result,errors};
+   // UI path: the real wizard view in live mode, driven like a user (keyboard-free
+   // clicks plus a real file chooser), against the same enabled worker.
+   const page2=await browser.newPage();page2.on('pageerror',e=>errors.push(e.message));
+   await page2.goto('http://127.0.0.1:'+port+'/');
+   await page2.evaluate(async()=>{
+    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+    const {createWorkspaceApi}=await import('/pyplot/core/workspace-api.mjs');const {createImportWizardView}=await import('/pyplot/core/import-wizard-view.mjs');
+    const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:o=>new DatasetWorkerClient({...o,workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs',{type:'module'})})});
+    await session.update({id:'admin-ui'});
+    window.__session=session;
+    document.getElementById('pyplot-member').hidden=false;const view=createImportWizardView({document,live:{api:createWorkspaceApi({request:(op,args,opts)=>session.request(op,args,opts)})}});view.show('ready');
+   });
+   const panel=page2.locator('#pp-panel'),next=page2.locator('#pp-next');
+   const click=async t=>{await panel.getByRole('button',{name:t,exact:true}).click();};
+   const step=async()=>{await next.click();};
+   await panel.locator('input[value=csv]').check();await step();
+   await panel.locator('input[type=file]').setInputFiles({name:'pulls.csv',mimeType:'text/csv',buffer:Buffer.from('Strength,Lot\n500,A\n510,B\nNA,C\n')});
+   await panel.getByRole('button',{name:'Use this data'}).waitFor({timeout:30000});await click('Use this data');await step();
+   await click('Load preview');await panel.locator('table').waitFor();await step();
+   // Suggested type for 'Strength' (500, 510, NA) is mixed; declare number to exercise blocking.
+   {const c0=panel.locator('details[data-column-index="0"]');if(!(await c0.evaluate(e=>e.open)))await c0.locator(':scope > summary').click();await c0.getByLabel('Data type',{exact:true}).selectOption('number');}
+   await click('Apply configuration');await step();
+   await click('Validate all rows');await panel.getByText(/Full check:/).waitFor({timeout:30000}).catch(async e=>{throw Error('UI validation did not complete: '+(await page2.locator('#pp-feedback').textContent())+' | '+(await panel.textContent()).slice(0,300));});
+   const firstValidation=await panel.textContent();
+   // 'NA' in the integer column is an error: blocked, then corrected via a declared missing token.
+   assert.match(firstValidation,/[1-9]\d* errors/);assert.equal(await next.isDisabled(),true);
+   await page2.locator('#pp-back').click();
+   const col0=panel.locator('details[data-column-index="0"]');if(!(await col0.evaluate(e=>e.open)))await col0.locator(':scope > summary').click();
+   await col0.getByLabel('Missing-value tokens (JSON string array)',{exact:true}).fill('["NA"]');
+   await click('Apply configuration');await step();await click('Validate all rows');await panel.getByText(/Full check:/).waitFor({timeout:30000});
+   const uiValidation=await panel.textContent();assert.match(uiValidation,/Full check: 0 errors/);
+   if(await panel.getByRole('button',{name:'Acknowledge warnings'}).count())await click('Acknowledge warnings');
+   await step();await click('Import dataset');await panel.getByText(/^Imported /).waitFor({timeout:60000});await step();
+   const summary=await panel.textContent();
+   const listed=await page2.evaluate(async()=>(await window.__session.request('list')).datasets.map(d=>({name:d.name,rows:d.rowCount,columns:d.columnCount,kind:d.source.kind,filename:d.source.filename})));
+   evidence.engines[name].ui={validation:uiValidation.slice(0,300),summary:summary.slice(0,300),listed};
+   assert.match(summary,/Registered "/);assert.equal(listed.length,1);assert.equal(listed[0].rows,3);assert.equal(listed[0].filename,'pulls.csv');
+   await page2.close();
    const r=result;
    assert.equal(r.csv.dataset.rowCount,3);assert.equal(r.csv.report.invalid,0);
    assert.equal(r.clipboard.dataset.rowCount,2);assert.equal(r.manual.dataset.rowCount,2);
@@ -109,6 +147,8 @@ try{
    assert.equal(r.large.dataset.rowCount,200000);assert.equal(r.large.dataset.columnCount,5);
    assert.equal(r.cancel.code,'ABORTED');assert.equal(r.cancelRegistered,0);
    assert.notEqual(r.revoke.completed,true);
+   // Revocation tears down the worker workspace: no partial or new dataset survives.
+   assert.ok(typeof r.revokeRegistered!=='number'||r.revokeRegistered<=0);
    assert.deepEqual(errors,[]);
    console.log(name+': e2e imports passed '+JSON.stringify({csv:r.csv.ms,large:r.large.ms,cancel:r.cancel,revoke:r.revoke}));
   }finally{await browser.close();}
