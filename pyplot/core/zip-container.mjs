@@ -2,7 +2,7 @@ import {DataError} from './dataset.mjs';
 import {inflateRawBounded} from './deflate-bounded.mjs';
 import {constrainArchive} from './ingestion-policy.mjs';
 // Production-facing entry; low-level inspectZip remains available for stress tests.
-export function inspectBoundedZip(blob,options){return inspectZip(blob,constrainArchive(options));}
+export async function inspectBoundedZip(blob,options){return inspectZip(blob,constrainArchive(options));}
 const fail=m=>{throw new DataError('INVALID_ZIP',m);};
 const bounded=(n,label)=>{if(!Number.isSafeInteger(n)||n<1)fail('Invalid '+label);return n;};
 const decode=new TextDecoder('utf-8',{fatal:true});
