@@ -38,13 +38,16 @@ test('registry comparator accepts only a complete, exact benchmark manifest',()=
   r.retainedBytes=-2*MiB;r.preImportBytes=-MiB;r.afterDeleteBytes=-3*MiB;
   for(const x of r.repeats){x.retainedBytes=-2*MiB;x.afterDeleteBytes=-3*MiB;}
  }
+ for(const r of signedBase.engines[0].cases['repeat-1Mx5'])for(const x of r.repeats)x.registryBytes=null;
  assert.equal(compare(signedBase,signedCandidate).status,0,'signed PSS deltas below a warmed baseline are valid');
  const mutations=[
   r=>{r.engines=[];},
   r=>{delete r.engines[0].cases['numeric-2M'];},
   r=>{r.engines[0].cases['sparse-1M'].pop();},
   r=>{r.engines[0].cases['repeat-1Mx5'][0].repeats[2].registered.rows=1;},
-  r=>{r.commit=null;}
+  r=>{r.commit=null;},
+  r=>{r.engines[0].cases['repeat-1Mx5'][0].repeats[0].registryBytes=null;},
+  r=>{r.engines[0].cases['repeat-1Mx5'][0].repeats[0].registryBytes=-1;}
  ];
  for(const mutate of mutations){const candidate=report('candidate');mutate(candidate);const result=compare(report('baseline'),candidate);assert.notEqual(result.status,0,result.stdout+'\n'+result.stderr);}
 });

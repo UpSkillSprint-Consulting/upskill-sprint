@@ -39,6 +39,8 @@ Run `47662743277` on commit `9f3879f6b95e0bc928238f1b03f926a1e3c343f3` passed br
 
 The first warm-up rerun (`47690409440`) reached both engine comparators, then exposed a schema defect: post-delete PSS can legitimately be below the warmed baseline, but the v3 comparator treated every delta as non-negative. Relative retained/pre-import/post-delete PSS fields now accept finite signed values; absolute baseline bytes, peak increments, durations, samples, registry bytes and counts remain non-negative. A regression fixture covers below-baseline signed deltas. Exact-head rerun evidence is pending.
 
+The next exact-head rerun (`47692693754`) confirmed that distinction and exposed one historical-schema compatibility case before applying the gates: baseline commit `2de5c073bad2ea5c1a9e4bfc5ef57ba65b5465dc` predates registry byte accounting, so its repeat records correctly contain `null` for `registryBytes`. The comparator now permits that absent measurement only in the historical baseline; candidate repeat registry bytes remain required, finite and non-negative. Regression fixtures reject missing or negative candidate registry bytes. Exact-head rerun evidence is pending.
+
 ## Phase requirements
 
 | ID | Phase | Description | Severity | Lifecycle | Affected files | Required corrective action | Regression / verification | Evidence / commit | Blocker | Final acceptance |
