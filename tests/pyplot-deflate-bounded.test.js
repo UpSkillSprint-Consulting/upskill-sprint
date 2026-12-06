@@ -53,3 +53,12 @@ test('bounded DEFLATE enforces block and checkpoint budgets',async()=>{
  assert.throws(()=>[...inflateRawBounded(bytes,0,{maxBlocks:2})],e=>e.code==='INVALID_ZIP');
  assert.throws(()=>[...inflateRawBounded(bytes,0,{checkpoint(){throw Error('budget');}})],/budget/);
 });
+
+test('cooperative DEFLATE checkpoints interrupt long streams with no expanded output',async()=>{
+ const {inflateRawBounded}=await mod;
+ const blocks=Buffer.concat([...Array.from({length:128},()=>Buffer.from([0,0,0,255,255])),Buffer.from([1,0,0,255,255])]);
+ assert.deepEqual([...inflateRawBounded(blocks,0)],[]);
+ assert.deepEqual([...inflateRawBounded(blocks,0,{cooperative:true})],[null,null]);
+ const ctl=new AbortController(),it=inflateRawBounded(blocks,0,{cooperative:true,signal:ctl.signal});
+ assert.equal(it.next().value,null);ctl.abort();assert.throws(()=>it.next(),e=>e.code==='ABORTED');
+});
