@@ -37,6 +37,8 @@ This register is deliberately conservative. Existing code, reports, and earlier 
 
 Run `47662743277` on commit `9f3879f6b95e0bc928238f1b03f926a1e3c343f3` passed browser smoke, import e2e, import/browser/ingestion/archive/browser-archive benchmarks, and the WebKit registry matrix. Chromium failed only the repeat-memory gate: three five-cycle trials grew 56.5, 55.8 and 68.3 MiB from first to last post-delete PSS against a 64 MiB per-trial limit. Run `47662743063` (full regression comparison) and all other required workflows passed. The benchmark now performs one exact import/delete warm-up before establishing the repeat-case PSS baseline, so the unchanged 64 MiB gate measures steady-state retention rather than first-use worker/JIT/allocator initialization. Rerun evidence is pending.
 
+The first warm-up rerun (`47690409440`) reached both engine comparators, then exposed a schema defect: post-delete PSS can legitimately be below the warmed baseline, but the v3 comparator treated every delta as non-negative. Relative retained/pre-import/post-delete PSS fields now accept finite signed values; absolute baseline bytes, peak increments, durations, samples, registry bytes and counts remain non-negative. A regression fixture covers below-baseline signed deltas. Exact-head rerun evidence is pending.
+
 ## Phase requirements
 
 | ID | Phase | Description | Severity | Lifecycle | Affected files | Required corrective action | Regression / verification | Evidence / commit | Blocker | Final acceptance |

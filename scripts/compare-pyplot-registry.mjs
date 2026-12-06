@@ -15,7 +15,7 @@ const CASES=Object.freeze({
  'tsv-1M':[100000,10],'repeat-1Mx5':[100000,10],'cancel-5M':null
 });
 const REQUIRED_CASES=Object.keys(CASES),EXPECTED_TRIALS=3;
-const finite=(value,label,{nullable=false}={})=>{if(nullable&&value===null)return;if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw Error(label+' must be a finite non-negative number');};
+const finite=(value,label,{nullable=false,signed=false}={})=>{if(nullable&&value===null)return;if(typeof value!=='number'||!Number.isFinite(value)||!signed&&value<0)throw Error(label+' must be a finite '+(signed?'number':'non-negative number'));};
 function validateReport(report,label){
  if(!report||report.version!==3||report.label!==label)throw Error(label+' report must use schema version 3 and label '+label);
  if(typeof report.commit!=='string'||!/^[a-f0-9]{40}$/i.test(report.commit))throw Error(label+' report has no exact commit SHA');
@@ -29,11 +29,12 @@ function validateReport(report,label){
   const runs=engine.cases[name];if(!Array.isArray(runs)||runs.length!==EXPECTED_TRIALS)throw Error(label+' '+engine.engine+' '+name+' must have '+EXPECTED_TRIALS+' trials');
   if(new Set(runs.map(r=>r.trial)).size!==EXPECTED_TRIALS||runs.some((r,i)=>r.trial!==i))throw Error(label+' '+engine.engine+' '+name+' has invalid trial identities');
   for(const r of runs){
-   for(const [key,value] of Object.entries({peakIncrementalBytes:r.peakIncrementalBytes,importPhaseIncrementBytes:r.importPhaseIncrementBytes,retainedBytes:r.retainedBytes,baselineBytes:r.baselineBytes,preImportBytes:r.preImportBytes,samples:r.samples,maxMainThreadGapMs:r.maxMainThreadGapMs,discoverMs:r.ms?.discover,validateMs:r.ms?.validate,importMs:r.ms?.import}))finite(value,label+' '+engine.engine+' '+name+' '+key);
+   for(const [key,value] of Object.entries({peakIncrementalBytes:r.peakIncrementalBytes,importPhaseIncrementBytes:r.importPhaseIncrementBytes,baselineBytes:r.baselineBytes,samples:r.samples,maxMainThreadGapMs:r.maxMainThreadGapMs,discoverMs:r.ms?.discover,validateMs:r.ms?.validate,importMs:r.ms?.import}))finite(value,label+' '+engine.engine+' '+name+' '+key);
+   for(const [key,value] of Object.entries({retainedBytes:r.retainedBytes,preImportBytes:r.preImportBytes}))finite(value,label+' '+engine.engine+' '+name+' '+key,{signed:true});
    if(name==='cancel-5M'){if(r.error!=='ABORTED')throw Error(label+' '+engine.engine+' cancel-5M must end ABORTED');finite(r.cancelMs,label+' '+engine.engine+' cancel-5M cancelMs');continue;}
    const [rows,columns]=CASES[name];if(r.error!==null&&r.error!==undefined)throw Error(label+' '+engine.engine+' '+name+' contains '+r.error);if(r.invalid!==0||r.registered?.rows!==rows||r.registered?.columns!==columns)throw Error(label+' '+engine.engine+' '+name+' did not register the exact dataset');
-   finite(r.afterDeleteBytes,label+' '+engine.engine+' '+name+' afterDeleteBytes');
-   if(name==='repeat-1Mx5'){if(!Array.isArray(r.repeats)||r.repeats.length!==5)throw Error(label+' '+engine.engine+' '+name+' must contain five repeats');for(const x of r.repeats){finite(x.importMs,label+' repeat importMs');finite(x.retainedBytes,label+' repeat retainedBytes');finite(x.afterDeleteBytes,label+' repeat afterDeleteBytes');if(x.error!==null&&x.error!==undefined||x.invalid!==0||x.registered?.rows!==rows||x.registered?.columns!==columns||x.usageAfterDelete?.cells!==0)throw Error(label+' '+engine.engine+' '+name+' contains an invalid repeat');}}
+   finite(r.afterDeleteBytes,label+' '+engine.engine+' '+name+' afterDeleteBytes',{signed:true});
+   if(name==='repeat-1Mx5'){if(!Array.isArray(r.repeats)||r.repeats.length!==5)throw Error(label+' '+engine.engine+' '+name+' must contain five repeats');for(const x of r.repeats){finite(x.importMs,label+' repeat importMs');finite(x.retainedBytes,label+' repeat retainedBytes',{signed:true});finite(x.afterDeleteBytes,label+' repeat afterDeleteBytes',{signed:true});finite(x.registryBytes,label+' repeat registryBytes');if(x.error!==null&&x.error!==undefined||x.invalid!==0||x.registered?.rows!==rows||x.registered?.columns!==columns||x.usageAfterDelete?.cells!==0)throw Error(label+' '+engine.engine+' '+name+' contains an invalid repeat');}}
   }
  }
  return engine;

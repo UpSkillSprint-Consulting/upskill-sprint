@@ -33,6 +33,12 @@ function compare(base,candidate){
 
 test('registry comparator accepts only a complete, exact benchmark manifest',()=>{
  assert.equal(compare(report('baseline'),report('candidate')).status,0);
+ const signedBase=report('baseline'),signedCandidate=report('candidate');
+ for(const r of [...signedBase.engines[0].cases['repeat-1Mx5'],...signedCandidate.engines[0].cases['repeat-1Mx5']]){
+  r.retainedBytes=-2*MiB;r.preImportBytes=-MiB;r.afterDeleteBytes=-3*MiB;
+  for(const x of r.repeats){x.retainedBytes=-2*MiB;x.afterDeleteBytes=-3*MiB;}
+ }
+ assert.equal(compare(signedBase,signedCandidate).status,0,'signed PSS deltas below a warmed baseline are valid');
  const mutations=[
   r=>{r.engines=[];},
   r=>{delete r.engines[0].cases['numeric-2M'];},
