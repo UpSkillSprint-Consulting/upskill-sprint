@@ -26,13 +26,14 @@ Mandate: complete Section 1.3 (1.3.1–1.3.9) on PR #441, branch `feature/pyplot
 ## Work packages and status
 | Package | Status |
 |---|---|
-| Shared contract, typing, encoder, child worker, service, workspace ops | Implemented, unit-tested (f8c6af2 and earlier) |
-| CSV/TSV + text decoder + clipboard (agent branch p13-csv) | In progress |
-| JSON reader + adapter (agent branch p13-json) | In progress |
-| XML reader + XLSX adapter incl. locations (agent branch p13-xlsx) | In progress |
-| Wizard live-import path (file/clipboard/manual input, discovery, preview, full validation, import progress/cancel, summary) behind the activation flag | Next |
-| Browser end-to-end (Chromium/WebKit) with enabled test bootstrap, benchmarks per format | Pending |
-| 1.3.9 multi-perspective audit (separate reviewer agent, not human acceptance) and remediation | Pending |
+| Shared contract, typing, encoder, child worker, service, workspace ops | Implemented and tested |
+| CSV/TSV, text decoder, clipboard | Merged (e09a294, 6274505) |
+| JSON reader and adapter | Merged (1357979) |
+| XML reader, XLSX adapter and locations | Merged (a4adf40, c3bbc5d, 899da3c) |
+| Live wizard import path behind the activation flag | Implemented (2c6e197, faf1d53, 2aa3532) |
+| Browser e2e (Chromium/WebKit) and import benchmark in CI | Implemented (be8dcce, 3fa8954, 1c9fd6a) |
+| 1.3.9 AI audits (security, data, architecture) and remediation | Done (aec8e89, 2aa3532, 1c9fd6a); AI verification audit on 1c9fd6a |
+| Human independent acceptance, PERF-04 decision, production activation, merge | Outstanding (owner/human) |
 
 ## How to resume
 1. Read this file and `PHASE_1_3_IMPLEMENTATION.md`.

@@ -1,26 +1,22 @@
 # Phase 1.3.1–1.3.9 implementation register
 Dependency: PR #440 merged at ae35c05; current main integrated and PR #441 retargeted. Exact-head acceptance pending. No actual imports or access changes.
 
-| Package | Status / acceptance |
+| Package | Status / acceptance (updated 2026-12-05, head after 1c9fd6a) |
 |---|---|
-| 1.3.1A | Internal v1 exact child batch/progress/result and parent ACK/cancel schemas implemented; tests pending |
-| 1.3.1B | Worker-only bounded whole-Blob SHA-256 verification primitive; actual worker ownership wiring pending |
-| 1.3.1C | Fixed source total progress validation; supervisor wiring pending |
-| 1.3.1D | Independent numeric/text/boolean payload byte, cell and expanded-string counters; metadata budget and actual heap measurement pending |
-| 1.3.1E | Receiver stage contiguous sequence and pending ACK invariant; real private channel and ACK dispatch integration pending |
-| 1.3.1F | Columnar numeric/boolean/string dictionary chunks, exclusive transferable buffer validation; mixed types, full adapter mapping and actual transfer tests pending |
-| 1.3.1G | ZIP security design R130-06 only; no ZIP reader yet |
-| 1.3.1H | Stage authorization callback and discard primitive; actual session binding, child termination, timeout and ledger integration pending |
-| 1.3.1I | Benchmarks and measured resource ceilings pending |
-| 1.3.1J | Exact-head CI, integrated browser tests and independent audit pending |
-| 1.3.2 | Excel parser pending transport acceptance |
-| 1.3.3 | Excel locations pending Excel reader |
-| 1.3.4 | CSV/TSV pending transport acceptance |
-| 1.3.5 | JSON pending transport acceptance |
-| 1.3.6 | Clipboard/manual pending transport acceptance |
-| 1.3.7 | Parser security enforcement pending |
-| 1.3.8 | End-to-end integration and regression pending |
-| 1.3.9 | Independent audit and remediation pending |
+| 1.3.1A–F | Protocol v1, source integrity, progress, accounting, ACK, columnar encodings implemented and tested (unit and browser) |
+| 1.3.1G | ZIP container + bounded DEFLATE implemented within owner ceilings; owner approval for qualification recorded; independent security acceptance pending |
+| 1.3.1H | Session binding, revocation and termination integrated; e2e revoke → STALE_SESSION |
+| 1.3.1I | Capacity measured (see performance evidence); PERF-04 memory awaits owner decision |
+| 1.3.1J | Exact-head CI green on both engines; human independent acceptance pending |
+| 1.3.2–1.3.3 | Excel xlsx/xlsm adapter and locations (sheets, tables, names, spills, custom A1) implemented |
+| 1.3.4 | CSV/TSV implemented (encodings, delimiter detection, blank lines) |
+| 1.3.5 | JSON implemented (depth 64, duplicate-key policy, prototype safety, precision) |
+| 1.3.6 | Clipboard and manual entry implemented |
+| 1.3.7 | Cross-parser security remediated (SEC-01..07, SEC-11) |
+| 1.3.8 | End-to-end integration behind the activation gate; production remains disabled |
+| 1.3.9 | AI multi-perspective audits and remediation complete; human acceptance pending |
+
+Full traceability, findings register, limitations and outstanding approvals: PHASE_1_3_TRACEABILITY_AND_FINDINGS.md.
 
 Wire payload bytes are structural estimates of typed buffer bytes and UTF-16 dictionary storage, not structured-clone heap or actual wire byte measurements. No arbitrary metadata accepted in this first protocol subset. Numeric null bitmap uses 0/1, boolean encoding 0 null/1 false/2 true, text code 0 null and positive 1-based dictionary index. No coercion. Temporal values require later canonical type validation, mixed/unknown values require a tagged encoding. Caller supplies explicit provisional test limits; no production default byte limits. Parent must actually verify immutable source independently; result hash comparison alone is not verification. Stage is not a registry mutation API. No production callers or network/persistence introduced. Final acceptance requires all R130-01..07, current-main exact-head regression, real Chromium/WebKit worker tests, independent review and owner approval. Do not begin production parser code before transport acceptance.
 

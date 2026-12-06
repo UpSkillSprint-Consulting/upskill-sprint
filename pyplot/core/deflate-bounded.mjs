@@ -1,6 +1,9 @@
 // RFC 1951 raw DEFLATE candidate. No native decompression or third-party code.
 // Fixed 32 KiB history, 64 KiB output and bounded Huffman tables. Input is a
 // caller-owned byte array; ZIP source policy bounds its allocation separately.
+// SEC-08: the owner approved this optimized bounded decoder for qualification on
+// 2026-12-05 (Phase 1.3 mandate), subject to independent security acceptance.
+// Production use stays behind the import activation gate until that acceptance.
 import {DataError} from './dataset.mjs';
 const fail=m=>{throw new DataError('INVALID_ZIP','DEFLATE: '+m);};
 const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
