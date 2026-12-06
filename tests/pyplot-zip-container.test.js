@@ -95,3 +95,15 @@ test('candidate archive shares its deadline across stored and deflated entries (
   await assert.rejects(readZipEntryCandidate(a,a.entries[2],{onChunk(){}}),invalid);
  }finally{Object.defineProperty(globalThis,'performance',original);}
 });
+
+test('ZIP rejects control and format characters in UTF-8 paths (DZ-06)',async()=>{
+ const {inspectZip}=await mod;
+ for(const name of ['a\u202eb','a\u200bb','a\u0085b'])await assert.rejects(inspectZip(new Blob([zip([{name,flags:0x800}])]),opts),invalid);
+ const a=await inspectZip(new Blob([zip([{name:'caf\u00e9.xml',flags:0x800}])]),opts);
+ assert.equal(a.entries[0].name,'caf\u00e9.xml');
+});
+test('ZIP rejects unsupported extraction versions in local and central headers (DZ-08)',async()=>{
+ const {inspectZip}=await mod;
+ const source=zip([{name:'a'}]),central=source.indexOf(Buffer.from([80,75,1,2]));
+ for(const offset of [4,central+6]){const b=Buffer.from(source);b.writeUInt16LE(21,offset);await assert.rejects(inspectZip(new Blob([b]),opts),invalid);}
+});
