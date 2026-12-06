@@ -21,7 +21,7 @@ function adapterOptions(v,source,location){
  if(v.raggedRows!==undefined){if(!['error','pad'].includes(v.raggedRows))fail('INVALID_INGESTION_REQUEST','Invalid ragged-row policy');out.raggedRows=v.raggedRows;}
  if(v.trimWhitespace!==undefined){if(typeof v.trimWhitespace!=='boolean')fail('INVALID_INGESTION_REQUEST','Invalid trim option');out.trimWhitespace=v.trimWhitespace;}
  if(v.path!==undefined){if(typeof v.path!=='string'||v.path.length>512||v.path&&!v.path.startsWith('/'))fail('INVALID_INGESTION_REQUEST','Invalid JSON path');out.path=v.path;}
- if(v.nested!==undefined){if(!['error','json-text'].includes(v.nested))fail('INVALID_INGESTION_REQUEST','Invalid nested-value policy');out.nested=v.nested;}
+ if(v.nested!==undefined){if(!['reject','json-text'].includes(v.nested))fail('INVALID_INGESTION_REQUEST','Invalid nested-value policy');out.nested=v.nested;}
  if(location)out.location=location;
  return out;
 }

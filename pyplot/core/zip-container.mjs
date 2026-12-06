@@ -72,8 +72,11 @@ function zipInputStream(blob,offset,length,signal){
 // CRC/size validation precedes successful return. Staged output must be discarded
 // on any failure. Only one extraction per archive may be active at a time.
 export async function readZipEntry(archive,entry,options){return readEntry(archive,entry,options,false);}
-// Qualification-only route: shares archive ownership, CRC and failure handling.
-// No production caller; never choose this from untrusted archive metadata.
+// Bounded-decoder route (owner-approved for qualification 2026-12-05; SEC-08):
+// shares archive ownership, CRC and failure handling. Used by the xlsx adapter,
+// which is reachable only when imports are enabled (production keeps them
+// disabled pending independent security acceptance). Never choose this from
+// untrusted archive metadata.
 export async function readZipEntryCandidate(archive,entry,options){return readEntry(archive,entry,options,true);}
 async function readEntry(archive,entry,{onChunk,signal}={},candidate){
  const state=privateArchives.get(archive);if(!state||state.failed||state.active||!archive.entries.includes(entry)||typeof onChunk!=='function'||state.used.has(entry))fail('Invalid, busy or consumed ZIP entry handle');

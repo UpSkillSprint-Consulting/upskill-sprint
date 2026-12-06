@@ -26,8 +26,8 @@ test('type suggestions come from preview rows and keep identifiers as text',asyn
 
 test('UI remediation: reversed ranges normalise, discovery notes are explained, manual grid grows incrementally',async()=>{const m=await live;
  assert.deepEqual(m.parseA1Range('D20:B2'),{firstColumn:2,firstRow:2,lastColumn:4,lastRow:20});
- const notes=m.discoveryNotes({diagnostics:{blankLines:3,duplicateHeaders:[0,2],macroProject:true,uncachedFormulaCells:2,delimiterDetection:{ambiguous:true}}});
- assert.equal(notes.length,5);assert.match(notes.join(' '),/macros; they are ignored/);
+ const notes=m.discoveryNotes({diagnostics:{blankLines:3,duplicateHeaderIndices:[0,2],raggedRows:{short:1,long:2},macroProject:true,uncachedFormulaCells:2,delimiterDetection:{ambiguous:true}}});
+ assert.equal(notes.length,6);assert.match(notes.join(' '),/3 rows have a different number/);assert.match(notes.join(' '),/macros; they are ignored/);
  const api=fakeApi(),x=await fixture(api);try{x.view.show('ready');x.document.querySelector('[value=manual]').click();x.next();
   const before=x.panel.querySelector('.pp-manual-grid input');x.btn('Add row').click();x.btn('Add column').click();
   assert.equal(x.panel.querySelector('.pp-manual-grid input'),before,'existing inputs are kept, not rebuilt');assert.equal(x.panel.querySelectorAll('.pp-manual-grid tr').length,5);assert.equal(x.panel.querySelectorAll('.pp-manual-grid tr')[0].children.length,4);

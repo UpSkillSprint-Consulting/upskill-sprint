@@ -141,7 +141,7 @@ test('sparse sheet with XFD1048576 is never densified; selections are limit-chec
  const {discover}=await adapter;const blob=load('sparse.xlsx'),exp=EXPECTED['sparse.xlsx'];
  const before=process.memoryUsage().heapUsed,d=await discover(blob);
  const u=d.sheets[0].usedRange;assert.equal('A1:'+letters(u.lastColumn)+u.lastRow,exp.usedRange);
- const p=d.previews['ws-1'];assert.equal(p.rowCount,1048576);assert.equal(p.columnCount,16384);assert.equal(p.rows.length,50);assert.equal(p.rows[0].length,200);assert.equal(p.truncated,true);
+ const p=d.previews['ws-1'];assert.equal(p.rowCount,1048576);assert.equal(p.columnCount,16384);assert.equal(p.rows[0].length,2000,'header candidate row spans the dataset column ceiling (V-02)');assert.equal(p.rows[1].length,200);assert.equal(p.rows.length,41);assert.ok(p.rows.reduce((n,r)=>n+r.length,0)<=10000);assert.equal(p.truncated,true);
  assert.ok(process.memoryUsage().heapUsed-before<64*1048576);
  for(const g of exp.grids)await checkGrid('sparse.xlsx',g);
  const sheet=await sheetRef(blob,'Sparse');let called=0,started=0;

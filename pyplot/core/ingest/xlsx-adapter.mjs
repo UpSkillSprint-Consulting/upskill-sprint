@@ -24,7 +24,9 @@ const UNSUPPORTED_WORKBOOK_TYPES=[CT+'template.main+xml','application/vnd.ms-exc
 const SHEET_TYPES={[REL+'worksheet']:'worksheet',[REL+'chartsheet']:'chartsheet',[REL+'dialogsheet']:'dialogsheet',[MS_REL+'xlMacrosheet']:'macrosheet',[MS_REL+'xlIntlMacrosheet']:'macrosheet'};
 const MiB=1048576,SMALL_PART=8*MiB,MAX_CELL_TEXT=32767,MAX_ROW=1048576,MAX_COL=16384;
 const XML_OPTIONS={maxTextLength:MAX_CELL_TEXT*8};
-const PREVIEW={rows:50,columns:200,cells:10000,textUnits:100000};
+// Body rows preview 200 columns. The first row (header candidate) spans up to
+// the 2,000-column dataset ceiling so every column has a name (V-02).
+const PREVIEW={rows:50,columns:200,headerColumns:2000,cells:10000,textUnits:100000};
 export const XLSX_LIMITS=Object.freeze({maxLocations:256,maxSharedStrings:DEFAULT_LIMITS.cells,maxCellXfs:131072,smallPartBytes:SMALL_PART,preview:Object.freeze({...PREVIEW})});
 
 const invalid=m=>{throw new DataError('INVALID_SOURCE_DATA',m);};
@@ -463,6 +465,19 @@ function usedTracker(){
 
 // ---- Discovery previews -------------------------------------------------------------
 const textUnits=c=>typeof c==='string'?c.length:0;
+// V-03: route each cell only to collectors whose rectangle contains it.
+// Active sets change only at rectangle row boundaries, so column buckets are
+// rebuilt rarely; per-cell cost is proportional to the matching collectors.
+function rectRouter(){
+ const jobs=[];let row=0,key='',buckets=new Map(),dirty=true;
+ return {add(job){jobs.push(job);dirty=true;},get size(){return jobs.length;},
+  at(r,c){
+   if(r!==row||dirty){row=r;dirty=false;const active=[];for(let i=0;i<jobs.length;i++){const x=jobs[i].rect;if(r>=x.firstRow&&r<=x.lastRow)active.push(i);}
+    const k=active.join();if(k!==key){key=k;buckets=new Map();for(const i of active){const x=jobs[i].rect;for(let cc=x.firstColumn;cc<=Math.min(x.lastColumn,MAX_COL);cc++){let b=buckets.get(cc);if(!b)buckets.set(cc,b=[]);b.push(jobs[i]);}}}}
+   return buckets.get(c)??EMPTY;
+  }};
+}
+const EMPTY=Object.freeze([]);
 function collector(rect,clipRows=false,clipCols=false){
  const rows=new Map();let units=0,cutoff=Infinity;
  return {rect,clipRows,clipCols,
@@ -470,7 +485,7 @@ function collector(rect,clipRows=false,clipCols=false){
    const start=clipRows?Math.max(rect.firstRow,u.firstRow):rect.firstRow;
    if(row<start||row>rect.lastRow||row>=start+PREVIEW.rows||row>=cutoff||col<rect.firstColumn||col>rect.lastColumn)return;
    const left=clipCols?Math.max(rect.firstColumn,u.firstColumn):rect.firstColumn;
-   if(col>=left+PREVIEW.columns)return;
+   if(col>=left+(row===start?PREVIEW.headerColumns:PREVIEW.columns))return;
    units+=textUnits(cell);
    if(units>PREVIEW.textUnits){cutoff=row;rows.delete(row);return;}
    let list=rows.get(row);if(!list)rows.set(row,list=[]);list.push([col,cell]);
@@ -478,11 +493,12 @@ function collector(rect,clipRows=false,clipCols=false){
   finish(final){
    if(!final)return {rows:[],rowCount:0,columnCount:0,truncated:false};
    const total=Math.max(0,rectRows(final)),width=rectCols(final);
-   const pc=Math.min(PREVIEW.columns,width),pr=Math.min(PREVIEW.rows,total,Math.floor(PREVIEW.cells/Math.max(1,pc)));
+   const pc=Math.min(PREVIEW.columns,width),hw=Math.min(PREVIEW.headerColumns,width),pr=Math.min(PREVIEW.rows,total,1+Math.floor(Math.max(0,PREVIEW.cells-hw)/Math.max(1,pc)));
    const out=[];let used=0;
    for(let r=final.firstRow;r<final.firstRow+pr&&r<cutoff;r++){
-    const a=new Array(pc).fill(null);let n=0;
-    for(const [c,cell] of rows.get(r)??[])if(c>=final.firstColumn&&c<final.firstColumn+pc){a[c-final.firstColumn]=cell;n+=textUnits(cell);}
+    const w=r===final.firstRow?Math.min(PREVIEW.headerColumns,width):pc;
+    const a=new Array(w).fill(null);let n=0;
+    for(const [c,cell] of rows.get(r)??[])if(c>=final.firstColumn&&c<final.firstColumn+w){a[c-final.firstColumn]=cell;n+=textUnits(cell);}
     if(used+n>PREVIEW.textUnits)break;used+=n;out.push(a);
    }
    return {rows:out,rowCount:total,columnCount:width,truncated:out.length<total||pc<width};
@@ -519,7 +535,9 @@ export async function discover(blob,options={},{signal,onProgress}={}){
    if(sheet.type!=='worksheet')continue;
    const tables=await readTables(ctx,model,sheet),track=usedTracker(),spills=[];
    const ws=collector({firstRow:1,lastRow:MAX_ROW,firstColumn:1,lastColumn:MAX_COL},true,true);
-   const tjobs=tables.filter(t=>t.supported).map(t=>({t,header:new Map(),col:collector({...t.rect,firstRow:t.rect.firstRow+t.header,lastRow:t.rect.lastRow-t.totals})}));
+   // Only as many tables as can still be offered as locations are previewed.
+   const tjobs=tables.filter(t=>t.supported).slice(0,Math.max(0,XLSX_LIMITS.maxLocations-locations.length)).map(t=>({t,rect:t.rect,header:new Map(),col:collector({...t.rect,firstRow:t.rect.firstRow+t.header,lastRow:t.rect.lastRow-t.totals})}));
+   const tableRoute=rectRouter(),spillRoute=rectRouter();for(const j of tjobs)tableRoute.add(j);
    for(const t of tables)if(!t.supported)notes.push('Table '+t.displayName.slice(0,64)+' has an unsupported header/totals layout');
    const njobs=nameJobs.filter(j=>j.res.sheet===sheet);
    // Offer cells only to names whose rows contain the current row.
@@ -528,10 +546,10 @@ export async function discover(blob,options={},{signal,onProgress}={}){
     if(row!==activeRow){activeRow=row;active=njobs.filter(j=>row>=j.res.rect.firstRow&&row<=j.res.rect.lastRow);}
     track.add(row,col);const u=track.u;
     ws.offer(row,col,cell,u);
-    for(const j of tjobs){j.col.offer(row,col,cell,u);if(j.t.header&&row===j.t.rect.firstRow&&col>=j.t.rect.firstColumn&&col<=j.t.rect.lastColumn)j.header.set(col,cell);}
+    for(const j of tableRoute.at(row,col)){j.col.offer(row,col,cell,u);if(j.t.header&&row===j.t.rect.firstRow)j.header.set(col,cell);}
     for(const j of active)j.col.offer(row,col,cell,u);
-    if(spill&&spills.length<XLSX_LIMITS.maxLocations){const c=collector(spill);spills.push({rect:spill,col:c});}
-    for(const s of spills)s.col.offer(row,col,cell,u);
+    if(spill&&spills.length<XLSX_LIMITS.maxLocations){const c=collector(spill);const sj={rect:spill,col:c};spills.push(sj);spillRoute.add(sj);}
+    for(const s of spillRoute.at(row,col))s.col.offer(row,col,cell,u);
    },end(){}});
    const used=track.range();sheetOut[sheet.index].usedRange=used;
    const sheetRef={id:sheet.id,name:sheet.name};

@@ -41,7 +41,7 @@ Fields: ID, source, severity, summary, disposition, commit, test/evidence. "AI" 
 | SEC-06 | Medium | Child could claim ABORTED/TIMEOUT; bidi text in failures | Fixed: codes restricted; bidi/format chars stripped | aec8e89 | protocol tests |
 | SEC-07 | Low | Validation report schema loose | Fixed: exact schema | aec8e89 | protocol tests |
 | SEC-08 | Info | Bounded DEFLATE decoder approval not recorded | Documented: owner approval for qualification recorded in `deflate-bounded.mjs`; independent security acceptance still required | this increment | source comment |
-| SEC-09, SEC-10, SEC-12 | Low/Info | Documentation items from the security review | Documented in §3 (limitations) | this increment | — |
+| SEC-09, SEC-10, SEC-12 | Low/Info | Documentation-only items from the security review; original text not retained in repo | Unverifiable (see V-series note) | — | — |
 | SEC-11 | Medium | An empty stage could be registered | Fixed: never registered | aec8e89 | service tests |
 
 ### Data integrity (AI data review)
@@ -87,7 +87,30 @@ Fields: ID, source, severity, summary, disposition, commit, test/evidence. "AI" 
 | PERF-03 | Medium | Wide validation reports exceeded message bounds | Fixed: counts-only report | 01d9a37 |
 | PERF-04 | High | 0.8–1.3 GB sampled PSS at the 5M-cell ceiling | **Open: owner decision** (device-memory gating, lower default ceiling, or columnar registry) | — |
 
-The verification audit on 1c9fd6a (§5) adds V-series findings.
+### Verification audit (AI, separate context) on 1c9fd6a — V-series
+Full report: `audits/phase-1.3/PHASE_1_3_VERIFICATION_AUDIT.md`. No Critical/High. Remediation commit: see §6.
+| ID | Sev | Summary | Disposition | Evidence |
+|---|---|---|---|---|
+| V-01 | Medium | Trimming chosen in Configure tripped header drift | Fixed: headers compared after trimming (`ingest/headers.mjs`) | `pyplot-ingestion-stack` real-stack trim test |
+| V-02 | Medium | Excel preview cut at 200 columns; later columns unnamed/suggested text | Fixed: header-candidate row spans 2,000 columns within the 10,000-cell cap; unpreviewed columns suggested `mixed` | xlsx sparse test; stack test |
+| V-03 | Medium | Discovery offered every cell to every table/spill collector | Fixed: rectangle router with column buckets; tables limited to remaining location budget. Probe t4000: 22.9 s → 5.8 s (Node); residual cost is parsing table parts, bounded by ZIP entry ceiling | probe p03 rerun |
+| V-04 | Medium | Discovery notes read keys the CSV adapter never emits | Fixed: notes read `raggedRows`, `duplicateHeaderIndices`, `emptyHeaderIndices` | stack test with the real adapter |
+| V-05 | Medium | Integration seams tested only against fakes; benchmark never failed | Fixed: `tests/pyplot-ingestion-stack.test.js` runs the real child worker, entry, transport, stage, client and API; benchmark exits non-zero on inexact imports | new tests; benchmark |
+| V-06 | Low | Single-column CSV ending in a blank line adds a missing row | Open (accepted, documented); final empty line is ambiguous for one-column data | — |
+| V-07 | Low | `time` column drops date part of Excel datetimes | Open (accepted, documented) | — |
+| V-08 | Low | Service accepted `nested:'error'`, adapter `'reject'` | Fixed: service accepts `'reject'` | — |
+| V-09 | Low | Headers >4,096 chars always failed drift check | Fixed: prefix comparison | stack test |
+| V-10 | Low | No UI heartbeat after last source byte (gaps 2–3 s observed, limit 30 s) | Open, documented | — |
+| V-11 | Low | Discovery/validation progress stops near 50 % | Open, documented (bar completes at terminal) | — |
+| V-12 | Low | Dead O(width²) scan in batch encoder | Fixed | suite |
+| V-13 | Low | `setTimeout(0)` yields per 64 KiB | Open, not measured in browser | — |
+| V-14 | Low | Failure sanitiser passed C1 controls and U+2028/2029 | Fixed for failure text (replaced by spaces); workbook labels are rendered with `textContent` only | — |
+| V-15 | Low | Validation report counters not cross-checked | Open, documented | — |
+| V-16 | Low | Stale docs | Fixed: checkpoint, register and this document updated | — |
+| V-17 | Low | Live preview labelled "Demonstration dataset"; chatty progress text | Fixed: "Source preview"; announced text in 10 % steps | — |
+| V-18 | Info | Static gate tests are pattern checks | Accepted: complemented by the runtime production-gate check in browser e2e | e2e `productionGate` |
+
+Prior-ID re-verification: DATA-13 and ARC-10 remain accepted limitations (§3); ARC-02 residual is V-10; ARC-06 now asserts (V-05); DATA-03 count is reported by the worker but not yet shown in the wizard (open, low); SEC-08 now recorded in `deflate-bounded.mjs` and `zip-container.mjs`. SEC-09, SEC-10, SEC-12 and ARC-14 could not be re-verified: their original descriptions were returned in-session by the earlier reviewers and were not retained in the repository. That gap is recorded here.
 
 ## 3. Known limitations
 - Memory at the 5M-cell ceiling (PERF-04) is unsuitable for low-memory devices. The row-based registry from Phase 1.1 is the main contributor.
@@ -97,6 +120,8 @@ The verification audit on 1c9fd6a (§5) adds V-series findings.
 - Only xlsx/xlsm are supported. Legacy .xls (OLE) and .xlsb are rejected. Formulas use cached values only, so a formula with no cached value becomes missing and is counted.
 - Memory figures are sampled whole-browser PSS. They miss transient peaks and do not isolate JS heaps.
 - Performance figures come from GitHub-hosted Linux runners only. No mobile or low-end device measurements exist.
+- Open low findings V-06, V-07, V-10, V-11, V-13, V-15 (see register).
+- Discovery of workbooks with thousands of tables still parses every table part (V-03 residual).
 - Clipboard reading depends on browser permission. Paste-into-textarea is the fallback.
 
 ## 4. External dependencies and approvals outstanding

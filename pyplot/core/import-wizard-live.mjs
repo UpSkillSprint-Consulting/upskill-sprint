@@ -79,7 +79,8 @@ export function suggestColumnTypes(rawRows,columnCount){
    else if(isoDate.test(t))kinds.add('date');
    else kinds.add('text');
   }
-  if(!kinds.size)return 'text';
+  // V-02: a column beyond every previewed row was not sampled; suggest mixed.
+  if(!kinds.size)return rawRows.length&&!rawRows.some(r=>r.length>j)?'mixed':'text';
   // Leading-zero identifiers mixed with plain numbers are kept as text.
   if(kinds.size>1)return zeros&&[...kinds].every(k=>k==='text'||k==='number')?'text':'mixed';
   const k=[...kinds][0];return k==='number'?(integer?'integer':'number'):k;
@@ -89,9 +90,11 @@ export function suggestColumnTypes(rawRows,columnCount){
 export function discoveryNotes(d){
  const g=d?.diagnostics??{},out=[];const n=(k,text)=>{const v=g[k];if(Number.isSafeInteger(v)&&v>0)out.push(text.replace('#',v.toLocaleString('en')));};
  n('blankLines','# blank lines were found; in single-column data they are kept as missing values, otherwise they are skipped');
- n('raggedRows','# rows have a different number of fields from the header');
- if(Array.isArray(g.duplicateHeaders)&&g.duplicateHeaders.length)out.push('Duplicate column headers: '+g.duplicateHeaders.slice(0,10).map(i=>'column '+(i+1)).join(', '));
- if(Array.isArray(g.emptyHeaders)&&g.emptyHeaders.length)out.push('Unnamed columns will be called "Column N": '+g.emptyHeaders.slice(0,10).map(i=>'column '+(i+1)).join(', '));
+ // V-04: keys as produced by the delimited adapter.
+ {const r=g.raggedRows,k=r&&typeof r==='object'?(r.short|0)+(r.long|0):0;if(k>0)out.push(k.toLocaleString('en')+' rows have a different number of fields from the header');}
+ const dup=g.duplicateHeaderIndices,empty=g.emptyHeaderIndices;
+ if(Array.isArray(dup)&&dup.length)out.push('Duplicate column headers: '+dup.slice(0,10).map(i=>'column '+(i+1)).join(', '));
+ if(Array.isArray(empty)&&empty.length)out.push('Unnamed columns will be called "Column N": '+empty.slice(0,10).map(i=>'column '+(i+1)).join(', '));
  if(g.delimiterDetection?.ambiguous)out.push('The separator was ambiguous; check that columns split correctly or choose the separator explicitly');
  n('isoDateCells','# cells store ISO date text; declare a date type to convert them');
  n('uncachedFormulaCells','# formulas have no saved result and will be missing (formulas are never calculated)');
@@ -109,7 +112,8 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
  function reset(){discoveryTask?.controller.abort();discoveryTask=null;source=null;keys=new Map();headerRows=new Map();customs=[];manual=null;setStatus('',null);}
  // Discovery is owned by the view; a newer request or reset invalidates it.
  // Throttled progress display: total is the worker's fixed 2x-source scale.
- const progressFor=label=>{let shown=0;return (done,total)=>{const now=performance.now();if(now-shown<250&&done<total)return;shown=now;setStatus(label+' '+Math.floor(100*done/total)+'%',done/total);};};
+ // The bar updates up to 4×/s; the announced text changes only in 10% steps.
+ const progressFor=label=>{let shown=0;return (done,total)=>{const now=performance.now();if(now-shown<250&&done<total)return;shown=now;setStatus(label+' '+(10*Math.floor(10*done/total))+'%',done/total);};};
  async function discover(blob,kind,format,meta,rerender){
   reset();
   const task={controller:new AbortController()};discoveryTask=task;rerender();

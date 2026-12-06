@@ -20,11 +20,10 @@ export function createBatchEncoder({encodings,maxBatchBytes,maxRows=8192}){
  const global=encodings.map(()=>new Map());
  const stringCost=s=>4+2*s.length;
  function rowCost(row){
-  let extra=0;const seen=[];
-  for(let j=0;j<width;j++){const v=row[j];if(typeof v==='string'&&(encodings[j]==='text'||encodings[j]==='mixed')&&!dicts[j].has(v)&&!global[j].has(v)){
-   // A value repeated within the same row is charged once.
-   if(!seen.some(([c,s])=>c===j&&s===v)){seen.push([j,v]);extra+=stringCost(v);}
-  }}
+  // Dictionaries are per column and each column appears once per row, so a
+  // new value is charged exactly once here (V-12: no cross-column scan).
+  let extra=0;
+  for(let j=0;j<width;j++){const v=row[j];if(typeof v==='string'&&(encodings[j]==='text'||encodings[j]==='mixed')&&!dicts[j].has(v)&&!global[j].has(v))extra+=stringCost(v);}
   return fixed+extra;
  }
  function build(){

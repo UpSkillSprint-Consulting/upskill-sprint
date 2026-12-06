@@ -77,4 +77,7 @@ try{
  }
  await mkdir(resolve(root,'artifacts/pyplot-benchmarks'),{recursive:true});
  await writeFile(resolve(root,'artifacts/pyplot-benchmarks/import.json'),JSON.stringify(report,null,1));
+ // V-05/ARC-06: the benchmark fails when any case did not import exactly.
+ const broken=report.engines.flatMap(e=>e.cases.filter(c=>c.error||c.invalid!==0||c.registered?.rows!==c.rows||c.registered?.columns!==c.width).map(c=>e.engine+' '+c.case+': '+(c.error??'registered '+JSON.stringify(c.registered)+' invalid '+c.invalid)));
+ if(broken.length){console.error('Import benchmark failures:\n'+broken.join('\n'));process.exitCode=1;}
 }finally{server.close();}

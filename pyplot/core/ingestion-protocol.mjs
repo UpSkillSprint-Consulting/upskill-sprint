@@ -164,8 +164,9 @@ const FAILURE_CODES=new Set(['INVALID_SOURCE_DATA','UNSUPPORTED_SOURCE','DATASET
 export function validateFailure(v,identity){
  const t=normalizeTaskIdentity(identity);envelope(v,'failure',['code','message'],t);
  if(!FAILURE_CODES.has(v.code)||typeof v.message!=='string'||v.message.length>300||/[\u0000-\u001f\u007f]/.test(v.message))fail('Invalid failure message');
- // Strip bidi overrides and invisible format characters before display.
- const text=v.message.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/g,'').trim();
+ // Strip bidi overrides and invisible format characters; C0/C1 controls and
+ // line/paragraph separators become spaces.
+ const text=v.message.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/g,'').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g,' ').trim();
  return new DataError(v.code,text||'The file could not be read');
 }
 export function validateReport(v,identity){
