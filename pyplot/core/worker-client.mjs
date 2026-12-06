@@ -23,7 +23,7 @@ export class DatasetWorkerClient {
    // V-10: validated work after the last source byte renews only the idle
    // budget; the absolute task deadline (maxTaskMs) is unchanged.
    if(m.kind==='activity'){
-    if(!task.cooperative||task.cancelling||!['process','register'].includes(m.phase))return;
+    if(!task.source||task.cancelling||!['process','register'].includes(m.phase))return;
     task.lastProgress=performance.now();this.#arm(task);
     try{task.onActivity?.(m.phase);}catch{}
     return;
@@ -62,7 +62,7 @@ export class DatasetWorkerClient {
    const id=++this.#next,now=performance.now(),cooperative=operation==='register'||sourceOperation;
    // Source tasks report hashing, source bytes, then registration, on a fixed 3x size scale.
    if(onProgress!==undefined&&typeof onProgress!=='function'||onActivity!==undefined&&typeof onActivity!=='function'){reject(new DataError('INVALID_OPERATION','Invalid progress callback'));return;}
-   const task={id,resolve,reject,onProgress,onActivity,cooperative,total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
+   const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
    const cancel=()=>this.#cancel(task);
    task.cleanup=()=>signal?.removeEventListener('abort',cancel);
    this.#pending.set(id,task);this.#arm(task);

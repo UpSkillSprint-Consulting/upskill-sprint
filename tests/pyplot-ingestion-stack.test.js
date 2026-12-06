@@ -55,3 +55,24 @@ test('type suggestion: columns beyond the previewed width are suggested as mixed
   assert.deepEqual(suggestColumnTypes([['1','a'],['2','b']],4),['integer','text','mixed','mixed']);
  });
 });
+test('V-11 import progress is monotonic on the 3 x size scale and reaches the total',async()=>{
+ const {api}=await makeStack();
+ const {blob,preview,source}=await prepare(api,'x,y\n'+Array.from({length:2000},(_,i)=>i+','+(i*0.5)).join('\n')+'\n');
+ const configuration={version:1,name:'P3',hasHeaders:true,columns:preview.headers.map((h,j)=>({id:'c'+j,name:h,type:'number',roles:[]}))};
+ const seen=[];await api.importSource({blob,source,format:'csv',options:{},configuration,preview,registrationKey:'k_'+'p'.repeat(20)},{onProgress:(c,t)=>seen.push([c,t])});
+ assert.ok(seen.length>=2);for(let i=1;i<seen.length;i++)assert.ok(seen[i][0]>seen[i-1][0]);
+ assert.ok(seen.every(([,t])=>t===3*blob.size));assert.equal(seen.at(-1)[0],3*blob.size);
+ assert.ok(seen.some(([c])=>c<=blob.size),'hashing phase reported');
+});
+test('V-10 validated child activity reaches the caller during long JSON parsing',async()=>{
+ const {api}=await makeStack();
+ const rows=Array.from({length:120000},(_,i)=>({a:i,b:'v'+(i%97),c:i*0.25}));const blob=new Blob([JSON.stringify(rows)]);
+ const phases=[];await api.discoverSource({blob,source:{kind:'manual'},format:'json',options:{}},{onActivity:p=>phases.push(p)});
+ assert.ok(phases.length>=1,'activity reported');assert.ok(phases.every(p=>p==='process'));
+});
+test('V-10 activity messages are validated at the trust boundary',async()=>{
+ const p=await import(CORE+'ingestion-protocol.mjs');const id={requestId:'r',epoch:1,taskId:'t'},m=u=>({protocol:1,kind:'activity',...id,units:u});
+ assert.equal(p.validateActivity(m(3),id,2),3);
+ for(const [u,prev] of [[2,2],[1,2],[1.5,0],[-1,0],[2**31,0],['3',0]])assert.throws(()=>p.validateActivity(m(u),id,prev),String(u));
+ assert.throws(()=>p.validateActivity({...m(1),extra:1},id,0));assert.throws(()=>p.validateActivity({...m(1),taskId:'other'},id,0));
+});

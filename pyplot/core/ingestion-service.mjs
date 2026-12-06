@@ -157,6 +157,7 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   const input={name:spec.plan.name,source,columns:spec.plan.columns.map(c=>({...c})),columnar};
   if(!isCurrent()||signal?.aborted)fail('ABORTED','Import cancelled before registration');
   const dataset=await dispatch('register',{input,registrationKey:key},signal,(done,n)=>progress?.(2*total+Math.floor(total*(n+done)/(2*n))));
+  progress?.(3*total);
   try{bindConfigurationColumnIds(spec.plan,dataset.columns);}
   catch(e){dispatch('rollbackRegistration',{registrationKey:key,id:dataset.id});throw e;}
   return {dataset,rows:stagedRows,bytes:stagedBytes};
