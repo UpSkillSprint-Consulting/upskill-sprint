@@ -43,9 +43,7 @@ function fixture(mib,method,mode,entries=1){
  return blob;
 }
 let payload=null;
-const workerSource=`import {inspectBoundedZip,readZipEntry} from '/pyplot/core/zip-container.mjs';
-import {inflateRawBounded} from '/pyplot/core/deflate-bounded.mjs';
-const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
+const workerSource=`import {inspectBoundedZip,readZipEntry,readZipEntryCandidate} from '/pyplot/core/zip-container.mjs';
 self.onmessage=async({data:{mode,decoder}})=>{
  const ctl=new AbortController();let bytes=0,chunks=0,maxChunkBytes=0,sourceBytes=0,inspectMs=null,extractMs=null,stage='fetch';
  const t=performance.now();
@@ -59,19 +57,8 @@ self.onmessage=async({data:{mode,decoder}})=>{
   let count=0,entriesRead=0;
   const consume=b=>{bytes+=b.byteLength;chunks++;maxChunkBytes=Math.max(maxChunkBytes,b.byteLength);if(mode==='cancel')ctl.abort();};
   for(const entry of a.entries){
-   if(decoder==='bounded-candidate'){
-    if(entry.method!==8)throw Error('candidate fixture requires DEFLATE');
-    const input=new Uint8Array(await blob.slice(entry.offset,entry.offset+entry.compressedBytes).arrayBuffer());
-    let entryBytes=0,crc=0xffffffff,delivered=0;
-    for(const b of inflateRawBounded(input,entry.expandedBytes,{signal:ctl.signal})){
-     for(const x of b)crc=crcTable[(crc^x)&255]^(crc>>>8);
-     entryBytes+=b.length;consume(b);
-     if(ctl.signal.aborted){const e=Error('candidate extraction cancelled');e.code='ABORTED';throw e;}
-     if(++delivered%16===0)await new Promise(r=>setTimeout(r,0));
-    }
-    if(entryBytes!==entry.expandedBytes||((crc^0xffffffff)>>>0)!==entry.crc)throw Error('candidate fixture CRC or size mismatch');
-    count+=entryBytes;
-   }else count+=await readZipEntry(a,entry,{signal:ctl.signal,onChunk:consume});
+   const read=decoder==='bounded-candidate'?readZipEntryCandidate:readZipEntry;
+   count+=await read(a,entry,{signal:ctl.signal,onChunk:consume});
    entriesRead++;
   }
   extractMs=performance.now()-extract;
