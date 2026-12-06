@@ -95,3 +95,26 @@ Browser job 145879666383, workflow 47585572466: 44 attempts passed; core validat
 Repeated times are last iteration; peaks span all iterations. Optimized bounded decoding materially narrows the processing-time gap, but WebKit incremental PSS remains higher than native in these runs. Candidate peak absolute PSS on WebKit single-entry 200 MiB was 606255104 bytes. No device-independent heap claim. Proposed engineering selection: bounded decoder for future parser qualification because it enforces expansion before writing output, subject to independent review and explicit owner acceptance; do not switch default now. Native retained only as existing comparison path pending decision. ZIP-03 remains open for whole-source allocations, hostile input work, real parser and low-memory-device qualification. No ceiling increase.
 
 DEF-01/02: d6b29fb core validation 47585782922 passed after cooperative empty-block checkpoints and deadline moved before compressed-entry read. Browser and full regression for that revision were outstanding at observation. No independent PR review submissions were present. Do not treat self-audit or CI as independent acceptance. The release gate remains closed; no new scope beyond closure requirements.
+
+## Phase 1.3.2–1.3.8 end-to-end import capacity (head 3fa8954; workflow 47590959765)
+Real pipeline: in-page generated source → workspace-worker SHA-256 fingerprint → ingestion child (adapter, typing, columnar encoding) → ACK transport → stage → atomic registry registration. The bootstrap with imports enabled is test-only. Each case ran in a fresh browser. Times are wall-clock in the page. Memory is the incremental sampled PSS of the whole browser process tree (all workers plus browser overhead, transient garbage included, polled every 50 ms). It is not an exact peak and not a JS heap measurement.
+
+| Case | Source | Chromium discover / validate / import ms | WebKit discover / validate / import ms | Chromium Δ PSS | WebKit Δ PSS |
+|---|---|---|---|---:|---:|
+| CSV numeric 1M cells (100k×10) | ~8 MB | 362 / 543 / 1353 | 328 / 348 / 1397 | 215 MB | 340 MB |
+| CSV numeric 5M cells (500k×10) | ~41 MB | 1665 / 2576 / 7084 | 1105 / 1632 / 7158 | 831 MB | 1279 MB |
+| CSV mixed 1M (text 5,000 labels, booleans, blanks) | ~7 MB | 276 / 365 / 1249 | 231 / 251 / 1437 | 170 MB | 275 MB |
+| JSON records 1M (100k×10) | ~12 MB | 619 / 641 / 1509 | 984 / 1026 / 2082 | 309 MB | 460 MB |
+| CSV wide 2M (1,000×2,000) | ~11 MB | 630 / 815 / 2258 | 451 / 677 / 2825 | 342 MB | 529 MB |
+
+End-to-end qualification (`import-e2e` job, both engines passed):
+- CSV/TSV/JSON/manual/clipboard and real workbooks (table, workbook name, dynamic-array spill, 1904 dates, xlsm, custom A1 range) imported with exact values.
+- An invalid value blocked the import with nothing registered.
+- A 1M-cell import completed; cancellation took about 150–195 ms.
+- Revocation discarded the workspace.
+- Hostile workbooks were rejected: entity expansion, path traversal and legacy OLE. An oversized sparse sheet was flagged.
+- The real wizard UI flow (file chooser through to summary) passed in Chromium and WebKit.
+
+Full regression 47590959693: baseline main ae35c05, 3893 → 4024 tests, 173/173 existing failures, added/changed/missing/skipped 0, accepted:true.
+
+Finding PERF-04 (high, open): incremental memory at the 5M-cell ceiling is 0.8–1.3 GB sampled PSS. It is driven by transient parse strings in the child, staged chunks, decoded rows and the row-based registry representation (Phase 1.1 design). The 5M ceiling is functionally achievable, but it is not safe for low-memory devices. Owner decision required: device-memory gating, a lower default ceiling, or a columnar registry in a later phase. No ceiling was changed.
