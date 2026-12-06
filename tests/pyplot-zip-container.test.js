@@ -81,3 +81,17 @@ test('bounded ZIP policy failures reject asynchronously (DZ-07)',async()=>{
  const archive=await inspectBoundedZip(blob,{maxEntries:1});
  assert.equal(archive.entries.length,1);
 });
+
+test('candidate archive shares its deadline across stored and deflated entries (DZ-03)',async()=>{
+ const {inspectZip,readZipEntryCandidate}=await mod;
+ const a=await inspectZip(new Blob([zip([{name:'a'},{name:'b',method:8},{name:'c'}])]),opts);
+ const original=Object.getOwnPropertyDescriptor(globalThis,'performance');
+ let now=0;
+ Object.defineProperty(globalThis,'performance',{configurable:true,value:{now:()=>now}});
+ try{
+  await readZipEntryCandidate(a,a.entries[0],{onChunk(){now=299999;}});
+  now=300000;
+  await assert.rejects(readZipEntryCandidate(a,a.entries[1],{onChunk(){assert.fail('expired archive delivered data');}}),e=>e.code==='TIMEOUT');
+  await assert.rejects(readZipEntryCandidate(a,a.entries[2],{onChunk(){}}),invalid);
+ }finally{Object.defineProperty(globalThis,'performance',original);}
+});
