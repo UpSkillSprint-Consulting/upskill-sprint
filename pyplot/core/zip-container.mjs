@@ -106,7 +106,7 @@ async function readEntry(archive,entry,{onChunk,signal}={},candidate){
   if(entry.method===8){try{stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));}catch{fail('Deflate unsupported');}}
   reader=stream.getReader();signal?.addEventListener('abort',abort,{once:true});
   while(true){
-   check();const {done,value}=await reader.read();check();if(done)break;
+   check();let result;try{result=await reader.read();}catch(e){check();if(e instanceof DataError)throw e;fail('Invalid ZIP compressed stream');}const {done,value}=result;check();if(done)break;
    if(count+value.byteLength>entry.expandedBytes)fail('Actual ZIP expansion exceeded declaration');
    for(let offset=0;offset<value.byteLength;offset+=ZIP_DELIVERY_BYTES){
     check();const chunk=value.subarray(offset,offset+ZIP_DELIVERY_BYTES);
