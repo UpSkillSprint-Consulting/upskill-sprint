@@ -5,6 +5,7 @@ on:
       - 'pyplot/**'
       - 'scripts/pyplot-browser-smoke.mjs'
       - 'scripts/pyplot-browser-import-e2e.mjs'
+      - 'scripts/benchmark-pyplot-import.mjs'
       - 'tests/fixtures/**'
       - 'scripts/benchmark-pyplot-browser.mjs'
       - 'scripts/benchmark-pyplot-ingestion.mjs'
@@ -52,6 +53,27 @@ jobs:
         with:
           name: pyplot-import-e2e
           path: artifacts/pyplot-benchmarks/import-e2e.json
+
+  import-benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Run import capacity benchmark (CSV/JSON, up to 5M cells)
+        run: node scripts/benchmark-pyplot-import.mjs
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - name: Archive import benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyplot-import-benchmark
+          path: artifacts/pyplot-benchmarks/import.json
 
   browser-benchmark:
     runs-on: ubuntu-24.04
