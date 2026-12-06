@@ -71,3 +71,13 @@ test('integrated candidate shares CRC, ownership, cancellation and fail-closed h
  await assert.rejects(readZipEntryCandidate(c,c.entries[0],{onChunk(){}}),invalid);
  await assert.rejects(readZipEntry(c,c.entries[1],{onChunk(){}}),invalid);
 });
+
+test('bounded ZIP policy failures reject asynchronously (DZ-07)',async()=>{
+ const {inspectBoundedZip}=await mod;
+ const blob=new Blob([zip([{name:'a'}])]);
+ const promise=inspectBoundedZip(blob,{maxEntries:10001});
+ assert.ok(promise instanceof Promise);
+ await assert.rejects(promise,e=>e.code==='DATASET_LIMIT');
+ const archive=await inspectBoundedZip(blob,{maxEntries:1});
+ assert.equal(archive.entries.length,1);
+});
