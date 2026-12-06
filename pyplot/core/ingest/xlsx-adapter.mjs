@@ -127,11 +127,13 @@ async function preflight(blob,signal){
 }
 function makeContext(blob,{signal,onProgress}={}){
  if(onProgress!==undefined&&typeof onProgress!=='function')throw new TypeError('onProgress must be a function');
- return {blob,signal,onProgress,archive:null,parts:null,consumed:new Map(),total:0,reported:0};
+ return {blob,signal,onProgress,archive:null,parts:null,consumed:new Map(),total:0,reported:0,expandedRead:0,deadline:performance.now()+INGESTION_CEILINGS.maxMs};
 }
+function checkTask(ctx){checkAbort(ctx.signal);if(performance.now()>=ctx.deadline)throw new DataError('TIMEOUT','Workbook task deadline exceeded');}
 async function inspect(ctx){
+ checkTask(ctx);
  ctx.archive=await inspectBoundedZip(ctx.blob,{signal:ctx.signal});
- ctx.parts=new Map();for(const e of ctx.archive.entries)if(!e.name.endsWith('/'))ctx.parts.set(partKey(e.name),e);
+ checkTask(ctx);ctx.parts=new Map();for(const e of ctx.archive.entries)if(!e.name.endsWith('/'))ctx.parts.set(partKey(e.name),e);
 }
 function progress(ctx,entry,seen){
  if(!ctx.onProgress)return;
@@ -150,13 +152,16 @@ const hasPart=(ctx,name)=>ctx.parts.has(partKey(name));
 // push(chunk) may return a promise; awaited before the next chunk is requested.
 async function streamPart(ctx,name,push){
  const entry=ctx.parts.get(partKey(name));if(!entry)invalid('Missing workbook part');
+ checkTask(ctx);
+ if(entry.expandedBytes>INGESTION_CEILINGS.maxExpandedBytes-ctx.expandedRead)tooLarge('Cumulative workbook expansion limit exceeded');
+ ctx.expandedRead+=entry.expandedBytes;
  let seen=0;
  await readZipEntryCandidate(ctx.archive,entry,{signal:ctx.signal,onChunk:async chunk=>{
-  const r=push(chunk);if(r&&typeof r.then==='function')await r;
+  checkTask(ctx);const r=push(chunk);if(r&&typeof r.then==='function')await r;
   seen+=chunk.length;progress(ctx,entry,seen);
-  checkAbort(ctx.signal);await tick();checkAbort(ctx.signal);
+  checkTask(ctx);await tick();checkTask(ctx);
  }});
- return entry;
+ checkTask(ctx);return entry;
 }
 async function readTree(ctx,name){
  const entry=ctx.parts.get(partKey(name));if(!entry)invalid('Missing workbook part');
