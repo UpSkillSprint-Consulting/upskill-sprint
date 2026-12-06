@@ -1,0 +1,127 @@
+// Live-import panels for the existing wizard view (same shell, controller and
+// configuration editor). Used only when the view is created with a workspace
+// API and the workspace worker has imports enabled; production bootstrap does
+// not enable it. The UI holds only the user's File/text, bounded previews and
+// confirmed registration metadata; parsing runs in the workspace worker.
+import {DataError} from './dataset.mjs';
+import {normalizeSource} from './source-location.mjs';
+
+const FILE_FORMATS=Object.freeze({excel:{accept:'.xlsx,.xlsm',formats:{xlsx:'xlsx',xlsm:'xlsm'}},csv:{accept:'.csv,text/csv',formats:{csv:'csv'}},tsv:{accept:'.tsv,.tab,text/tab-separated-values',formats:{tsv:'tsv',tab:'tsv'}},json:{accept:'.json,application/json',formats:{json:'json'}}});
+const MAX_CLIPBOARD=10000000;
+const randomId=prefix=>prefix+'-'+globalThis.crypto.randomUUID().replace(/-/g,'');
+// Display form of a raw preview cell. Values are shown, never interpreted.
+export function displayCell(v){
+ if(v===null)return null;
+ if(typeof v==='object'){if(v.error)return v.error;if(v.uncached)return null;if('serial' in v)return v.serial;}
+ return typeof v==='string'&&v.length>4096?v.slice(0,4096):v;
+}
+export function previewFromDiscovery(p,details){
+ if(!p)throw new DataError('INVALID_WIZARD_INPUT','No preview is available for this location');
+ const rows=p.rows.slice(0,50);
+ const columnCount=Math.max(1,p.columnCount??p.headers?.length??rows[0]?.length??1);
+ const headers=Array.from({length:columnCount},(_,j)=>{const h=p.headers?.[j];return typeof h==='string'&&h.trim()?h.slice(0,4096):'Column '+(j+1);});
+ const rowCount=Number.isSafeInteger(details?.rows)?details.rows:Number.isSafeInteger(p.rowCount)?p.rowCount:rows.length;
+ return {rowCount:Math.max(rowCount,rows.length),columnCount,headers,rows:rows.map(r=>Array.from({length:columnCount},(_,j)=>displayCell(r[j]??null)))};
+}
+// Converts a worker validation report into the versioned diagnostics contract.
+export function reportToDiagnostics(report,{locationId,rowCount}){
+ const entries=[];let errors=0,warnings=0,information=0;
+ const add=(severity,code,message,occurrences,extra={})=>{if(!occurrences)return;if(entries.length<200)entries.push({id:'d'+entries.length,severity,code,message,occurrences,...extra});else if(severity==='error')errors+=occurrences;else if(severity==='warning')warnings+=occurrences;else information+=occurrences;};
+ for(const c of report.columns){
+  const example=report.examples.find(e=>e.column===c.index);
+  add('error','INVALID_VALUE','Values in "'+String(c.name).slice(0,200)+'" do not match the declared type',c.invalid,{columnIndex:c.index,...(example&&example.row-1<rowCount?{rowIndex:example.row-1}:{}),suggestion:example?'First problem: row '+example.row+' ('+String(example.reason).slice(0,200)+'). Change the type, add a missing-value token or correct the source.':'Change the type or correct the source.'});
+  add('warning','SOURCE_ERROR_VALUES','Spreadsheet error values in "'+String(c.name).slice(0,200)+'" will be imported as missing',c.error,{columnIndex:c.index});
+  add('warning','UNCACHED_FORMULAS','Formulas without saved results in "'+String(c.name).slice(0,200)+'" will be imported as missing (formulas are never calculated)',c.uncached,{columnIndex:c.index});
+  add('info','BLANK_AS_MISSING','Blank cells in "'+String(c.name).slice(0,200)+'" will be imported as missing',c.blank,{columnIndex:c.index});
+  add('info','CONVERTED_TO_TEXT','Numbers or booleans in text column "'+String(c.name).slice(0,200)+'" will be stored as text',c.convertedText,{columnIndex:c.index});
+ }
+ return {version:1,scope:'full',locationId,complete:true,entries,omitted:{errors,warnings,information}};
+}
+export function createLivePanels({api,document,wizard,el,field,select,button,action,markEdited,feedback}){
+ if(!api||typeof api.discoverSource!=='function')throw new DataError('INVALID_WIZARD_INPUT','Live imports require a workspace API');
+ let source=null,discoveryTask=null,keys=new Map();
+ const busy=()=>!!discoveryTask||!!wizard.getState().pending;
+ function reset(){discoveryTask?.controller.abort();discoveryTask=null;source=null;keys=new Map();}
+ // Discovery is owned by the view; a newer request or reset invalidates it.
+ async function discover(blob,kind,format,meta,rerender){
+  reset();
+  const task={controller:new AbortController()};discoveryTask=task;rerender();
+  try{
+   const result=await api.discoverSource({blob,source:{kind},format,options:meta.options??{}},{signal:task.controller.signal});
+   if(discoveryTask!==task)return;
+   const descriptor=['excel','csv','tsv','json'].includes(kind)?normalizeSource({version:1,kind,id:randomId('src'),format,fingerprint:{size:result.fingerprint.size,lastModified:meta.lastModified??0,sha256:result.fingerprint.sha256}}):normalizeSource({version:1,kind,id:randomId('src')});
+   source={blob,kind,format,descriptor,discovery:result.discovery,filename:meta.filename,options:meta.options??{}};
+  }catch(e){if(discoveryTask===task)feedback.textContent=e.message;}
+  finally{if(discoveryTask===task){discoveryTask=null;rerender();}}
+ }
+ function locationsFor(s){
+  if(s.kind!=='excel'){const kind=['csv','tsv','json'].includes(s.kind)?'file':s.kind;return [{version:1,id:kind,sourceId:s.descriptor.id,kind,label:s.filename??(s.kind==='clipboard'?'Pasted data':'Manual entry')}];}
+  return s.discovery.locations.map(l=>({...l,version:1,sourceId:s.descriptor.id}));
+ }
+ function renderLocation(state,panel,rerender){
+  const kind=state.source;
+  if(source&&source.kind!==kind)reset();
+  if(discoveryTask){panel.append(el('p','Reading the source in the workspace worker…',{class:'pp-note',role:'status'}),button('Cancel reading',()=>{reset();rerender();}));return;}
+  if(FILE_FORMATS[kind]){
+   const input=el('input',undefined,{type:'file',accept:FILE_FORMATS[kind].accept});
+   input.addEventListener('change',()=>action(()=>{const f=input.files?.[0];if(!f)return;const ext=f.name.split('.').pop().toLowerCase(),format=FILE_FORMATS[kind].formats[ext];if(!format)throw new DataError('INVALID_WIZARD_INPUT','Choose a '+Object.keys(FILE_FORMATS[kind].formats).join(', ')+' file');discover(f,kind,format,{filename:f.name,lastModified:f.lastModified},rerender);}));
+   panel.append(field('Choose a file (read only in your browser; nothing is uploaded)',input));
+  }else if(kind==='clipboard'){
+   const area=el('textarea',undefined,{rows:'8',spellcheck:'false'});const delim=select([['\t','Tab (copied from Excel)'],[',','Comma'],[';','Semicolon']],'\t');
+   panel.append(field('Paste tabular data',area),field('Separator',delim),button('Read pasted data',()=>{const text=area.value;if(!text.trim())throw new DataError('INVALID_WIZARD_INPUT','Paste some data first');if(text.length>MAX_CLIPBOARD)throw new DataError('DATASET_LIMIT','Pasted data exceeds 10,000,000 characters');discover(new Blob([text],{type:'text/plain'}),'clipboard',delim.value==='\t'?'tsv':'csv',{options:{delimiter:delim.value}},rerender);}));
+  }else if(kind==='manual'){
+   renderManual(panel,rerender);
+  }
+  if(!source)return;
+  const all=locationsFor(source);
+  if(source.kind==='excel'){
+   const fs=el('fieldset',undefined,{class:'pp-location-list'});fs.append(el('legend',source.filename??'Workbook'));
+   const details=source.discovery.details??{};
+   const checks=all.map((l,i)=>{const check=el('input',undefined,{type:'checkbox',value:l.id});check.checked=i===0;const d=details[l.id];const label=el('label',undefined,{class:'pp-location-option'});label.append(check,el('span',l.label+(d&&Number.isSafeInteger(d.rows)?' · '+d.rows+' rows × '+d.columns+' columns':'')+(d?.visibility&&d.visibility!=='visible'?' · '+d.visibility:'')));fs.append(label);check.addEventListener('change',()=>markEdited(check));return check;});
+   if(!all.length)fs.append(el('p','No importable worksheets, tables or names were found.',{class:'pp-note'}));
+   panel.append(fs);
+   for(const u of (source.discovery.unresolved??[]).slice(0,20))panel.append(el('p','Not available: '+String(u.name??u.label??'name')+' — '+String(u.reason??'unsupported reference'),{class:'pp-note'}));
+   panel.append(button('Apply selected locations',()=>wizard.selectLocations(source.descriptor,all.filter(l=>checks.some(c=>c.value===l.id&&c.checked)))));
+  }else panel.append(button('Use this data',()=>wizard.selectLocations(source.descriptor,all)));
+ }
+ function renderManual(panel,rerender){
+  const grid={rows:3,cols:3};
+  const table=el('table',undefined,{class:'pp-manual-grid'});
+  const build=()=>{table.replaceChildren();for(let i=0;i<=grid.rows;i++){const tr=el('tr');for(let j=0;j<grid.cols;j++){const input=el('input',undefined,{type:'text','aria-label':(i===0?'Header ':'Row '+i+' ')+'column '+(j+1)});input.dataset.row=String(i);input.dataset.col=String(j);tr.append(el('td'));tr.lastChild.append(input);}table.append(tr);}};
+  build();
+  const values=()=>{const rows=[];for(let i=0;i<=grid.rows;i++){const row=[];for(let j=0;j<grid.cols;j++){const v=table.querySelector('input[data-row="'+i+'"][data-col="'+j+'"]').value;row.push(v===''?null:v);}rows.push(row);}return rows;};
+  const resize=(dr,dc)=>()=>{const old=values();grid.rows=Math.min(1000,Math.max(1,grid.rows+dr));grid.cols=Math.min(50,Math.max(1,grid.cols+dc));build();old.forEach((r,i)=>r.forEach((v,j)=>{const n=table.querySelector('input[data-row="'+i+'"][data-col="'+j+'"]');if(n&&v!==null)n.value=v;}));};
+  panel.append(el('p','First row holds column names. Values are entered as text and typed in the Configure step.',{class:'pp-note'}),table,button('Add row',resize(1,0)),button('Remove row',resize(-1,0)),button('Add column',resize(0,1)),button('Remove column',resize(0,-1)),
+   button('Use entered data',()=>{const rows=values();if(rows.slice(1).every(r=>r.every(v=>v===null)))throw new DataError('INVALID_WIZARD_INPUT','Enter at least one value');discover(new Blob([JSON.stringify(rows)],{type:'application/json'}),'manual','json',{options:{hasHeaders:true}},rerender);}));
+ }
+ // Single-location sources may key their only preview by any id.
+ function pickPreview(state){const p=source.discovery.previews??{};if(p[state.activeLocationId])return p[state.activeLocationId];if(source.kind!=='excel'){const keys=Object.keys(p);if(keys.length===1)return p[keys[0]];}return null;}
+ function adapterOptions(){const o={...source.options};return o;}
+ async function runTask(begin,complete,call){
+  const token=begin();
+  try{const value=await call(token.signal);complete(token,value);}
+  catch(e){if(wizard.getState().pending?.generation===token.generation){wizard.cancelTask();}if(e?.code!=='ABORTED')feedback.textContent=e.message;}
+ }
+ function requestArgs(state,extra){
+  return {blob:source.blob,source:source.descriptor.fingerprint?{...source.descriptor,fingerprint:{...source.descriptor.fingerprint}}:{kind:source.kind},format:source.format,location:state.location,options:adapterOptions(),configuration:state.config,preview:state.preview,filename:source.filename,...extra};
+ }
+ function renderPreview(state,panel){
+  if(state.preview)return false;
+  panel.append(button('Load preview',()=>{const token=wizard.beginPreview();try{wizard.completePreview(token,previewFromDiscovery(pickPreview(state),source.discovery.details?.[state.activeLocationId]));}catch(e){wizard.cancelTask();throw e;}}));
+  return true;
+ }
+ function renderValidate(state,panel){
+  if(state.validation)return false;
+  if(state.pending?.kind==='validate'){panel.append(el('p','Checking every row in the workspace worker…',{class:'pp-note',role:'status'}));return true;}
+  panel.append(el('p','Every row is read and checked against the declared types. Nothing is imported yet.',{class:'pp-note'}),button('Validate all rows',()=>{runTask(()=>wizard.beginValidation(),(t,report)=>wizard.completeValidation(t,reportToDiagnostics(report,{locationId:state.activeLocationId,rowCount:state.preview.rowCount})),signal=>api.validateSource(requestArgs(state),{signal}));}));
+  return true;
+ }
+ function renderImport(state,panel){
+  if(state.outcome){panel.append(el('p','Imported "'+state.outcome.name+'": '+state.outcome.rowCount+' rows × '+state.outcome.columnCount+' columns.',{role:'status'}));return;}
+  if(state.pending?.kind==='import'){panel.append(el('p','Importing in the workspace worker. You can cancel until registration completes.',{class:'pp-note',role:'status'}));return;}
+  const draftKey=state.activeLocationId+'|'+JSON.stringify(state.config);
+  if(!keys.has(draftKey))keys.set(draftKey,wizard.newRegistrationKey());
+  panel.append(el('p','Ready to import '+state.preview.rowCount+' rows × '+state.preview.columnCount+' columns as "'+state.config.name+'".'),button('Import dataset',()=>{runTask(()=>wizard.beginImport(),(t,r)=>wizard.completeImport(t,{datasetId:r.dataset.id,name:r.dataset.name,version:r.dataset.version,rowCount:r.dataset.rowCount,columnCount:r.dataset.columnCount}),signal=>api.importSource(requestArgs(state,{registrationKey:keys.get(draftKey)}),{signal}));}));
+ }
+ return Object.freeze({renderLocation,renderPreview,renderValidate,renderImport,reset,get busy(){return busy();}});
+}
