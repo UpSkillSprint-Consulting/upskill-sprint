@@ -76,3 +76,22 @@ Repeated workload times are last iteration, peaks span all three. Both routes ca
 
 ### Optimization and isolated integration
 f489f82 halves lookup entry width, bulk copies eligible history runs, adds a 1M block ceiling and checkpoint callback. 67fcb26 exposes an internal qualification-only readZipEntryCandidate sharing archive state, CRC and fail-closed handling; default readZipEntry remains native. 60c791a benchmarks this integrated route rather than duplicate fixture code. 965d37b and ac132d9 add block/checkpoint and archive security regressions. Cooperative 300s candidate decoding deadline starts after compressed entry read; supervisor termination still required for stalled I/O, consumers or uninterruptible work. Candidate still allocates whole compressed entry. All new-head verification pending. ZIP-03 remains open; no production activation, limit increase or independent acceptance.
+
+## Optimized integrated decoder evidence (ac132d9)
+Browser job 145879666383, workflow 47585572466: 44 attempts passed; core validation 47585572422 passed. Times in ms, incremental sampled whole-browser PSS in bytes.
+| Engine | Workload | Native ms | Bounded ms | Native PSS delta | Bounded PSS delta |
+|---|---|---:|---:|---:|---:|
+| Chromium | 16 MiB | 213.3 | 267.7 | 45518848 | 25239552 |
+| Chromium | 64 MiB | 716.3 | 878.3 | 88608768 | 39680000 |
+| Chromium | 200 MiB | 1806.9 | 2458.2 | 103609344 | 69665792 |
+| Chromium | 200 MiB / 8 entries | 1703.6 | 2811 | 111284224 | 73655296 |
+| Chromium | 32 MiB repeated | 279.6 | 341.8 | 85818368 | 35835904 |
+| WebKit | 16 MiB | 437 | 443 | 74435584 | 93381632 |
+| WebKit | 64 MiB | 1549 | 1728 | 141189120 | 164139008 |
+| WebKit | 200 MiB | 4630 | 5418 | 274203648 | 321231872 |
+| WebKit | 200 MiB / 8 entries | 4871 | 5470 | 269878272 | 288265216 |
+| WebKit | 32 MiB repeated | 801 | 840 | 107763712 | 109471744 |
+
+Repeated times are last iteration; peaks span all iterations. Optimized bounded decoding materially narrows the processing-time gap, but WebKit incremental PSS remains higher than native in these runs. Candidate peak absolute PSS on WebKit single-entry 200 MiB was 606255104 bytes. No device-independent heap claim. Proposed engineering selection: bounded decoder for future parser qualification because it enforces expansion before writing output, subject to independent review and explicit owner acceptance; do not switch default now. Native retained only as existing comparison path pending decision. ZIP-03 remains open for whole-source allocations, hostile input work, real parser and low-memory-device qualification. No ceiling increase.
+
+DEF-01/02: d6b29fb core validation 47585782922 passed after cooperative empty-block checkpoints and deadline moved before compressed-entry read. Browser and full regression for that revision were outstanding at observation. No independent PR review submissions were present. Do not treat self-audit or CI as independent acceptance. The release gate remains closed; no new scope beyond closure requirements.
