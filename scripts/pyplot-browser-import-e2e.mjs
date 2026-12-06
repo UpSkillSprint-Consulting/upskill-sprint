@@ -1,0 +1,118 @@
+// Phase 1.3.8 end-to-end import qualification in real Chromium and WebKit.
+// Uses the real session, worker client, workspace worker, ingestion child,
+// adapters, typing, transport and registry, with a TEST-ONLY enabled bootstrap
+// (scripts/pyplot-fixtures/live-import.worker.mjs). Role checks are simulated.
+import {createServer} from 'node:http';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {resolve,normalize} from 'node:path';
+import assert from 'node:assert/strict';
+const root=process.cwd();
+const playwrightModule=process.env.PYPLOT_PLAYWRIGHT_MODULE??'playwright';
+const {chromium,webkit}=await import(playwrightModule);
+const engines=(process.env.PYPLOT_ENGINES??'chromium,webkit').split(',');
+const executablePath=process.env.PYPLOT_CHROME_PATH;
+const types={'.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json'};
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://localhost').pathname;
+ try{
+  if(path==='/'){res.setHeader('Content-Type','text/html');const html=await readFile(resolve(root,'pyplot/index.html'),'utf8');res.end(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));return;}
+  let file=null;
+  if(/^\/pyplot\/core\/(?:ingest\/)?[a-z0-9-]+(?:\.worker)?\.mjs$/.test(path))file='.'+path;
+  else if(path==='/test-fixtures/live-import.worker.mjs')file='scripts/pyplot-fixtures/live-import.worker.mjs';
+  else if(/^\/fixtures\/(?:xlsx|delimited|json)\/[A-Za-z0-9_.-]+$/.test(path))file='tests'+path;
+  else if(path==='/pyplot/wizard.css')file='pyplot/wizard.css';
+  if(!file){res.writeHead(404).end();return;}
+  const abs=normalize(resolve(root,file));if(!abs.startsWith(root)){res.writeHead(404).end();return;}
+  const ext=abs.slice(abs.lastIndexOf('.'));res.setHeader('Content-Type',types[ext]??'application/octet-stream');res.end(await readFile(abs));
+ }catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const port=server.address().port;
+const evidence={generatedAt:new Date().toISOString(),commit:process.env.GITHUB_SHA??null,engines:{}};
+try{
+ for(const name of engines){
+  const engine={chromium,webkit}[name];if(!engine)throw Error('Unknown engine '+name);
+  const browser=await engine.launch({headless:true,...(name==='chromium'&&executablePath?{executablePath}:{})});
+  try{
+   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto('http://127.0.0.1:'+port+'/');
+   const result=await page.evaluate(async()=>{
+    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
+    const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+    const {createWorkspaceApi}=await import('/pyplot/core/workspace-api.mjs');
+    let role='administrator';
+    const session=new WorkspaceSession({verify:async()=>({data:role}),workerFactory:o=>new DatasetWorkerClient({...o,workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs',{type:'module'})})});
+    await session.update({id:'admin-e2e'});
+    const api=createWorkspaceApi({request:(op,args,opts)=>session.request(op,args,opts)});
+    const key=()=>'e2e_'+crypto.randomUUID().replace(/-/g,'');
+    const fetchBlob=async p=>new Blob([await (await fetch(p)).arrayBuffer()]);
+    const configFor=(preview,name,types)=>({version:1,name,hasHeaders:true,columns:preview.headers.map((h,j)=>({id:'c'+j,name:(typeof h==='string'&&h.trim()?h:'Column '+(j+1)).slice(0,256),type:types[j]??'mixed',roles:[]}))});
+    const display=v=>v===null?null:typeof v==='object'?(v.error??(v.uncached?null:v.serial)):v;
+    async function importBlob({blob,kind,format,types,location,options={},name}){
+     const t0=performance.now();
+     const d=await api.discoverSource({blob,source:{kind},format,options});
+     const tDiscover=performance.now()-t0;
+     const source=['excel','csv','tsv','json'].includes(kind)?{version:1,kind,id:'src-'+crypto.randomUUID().replace(/-/g,''),format,fingerprint:{size:d.fingerprint.size,lastModified:0,sha256:d.fingerprint.sha256}}:{kind};
+     const loc=location?location(d.discovery):d.discovery.locations[0];
+     const fullLoc=kind==='excel'?{...loc,version:1,sourceId:source.id}:undefined;
+     const p=d.discovery.previews[loc.id]??Object.values(d.discovery.previews)[0];
+     const rowCount=d.discovery.details?.[loc.id]?.rows??p.rowCount;
+     const columnCount=p.columnCount;
+     const headers=Array.from({length:columnCount},(_,j)=>typeof p.headers?.[j]==='string'&&p.headers[j].trim()?p.headers[j]:'Column '+(j+1));
+     const preview={rowCount,columnCount,headers,rows:p.rows.map(r=>Array.from({length:columnCount},(_,j)=>display(r[j]??null)))};
+     const configuration=configFor(preview,name,types(preview));
+     const args={blob,source,format,location:fullLoc,options,configuration,preview,filename:name+'.'+format};
+     const t1=performance.now();const report=await api.validateSource(args);const tValidate=performance.now()-t1;
+     const t2=performance.now();const r=await api.importSource({...args,registrationKey:key()});const tImport=performance.now()-t2;
+     const page1=await session.request('range',{datasetId:r.dataset.id,version:1,offset:0,limit:Math.min(50,r.dataset.rowCount||1)}).catch(e=>({error:e.code}));
+     return {dataset:r.dataset,report:{rows:report.rows,invalid:report.invalid},ms:{discover:tDiscover,validate:tValidate,import:tImport},first:page1};
+    }
+    const out={};
+    // CSV with explicit types.
+    out.csv=await importBlob({blob:new Blob(['id,strength,ok,when\n001,500.5,true,2026-01-02\n002,,false,2026-01-03\n003,-1e3,TRUE,\n']),kind:'csv',format:'csv',name:'Pulls',types:()=>['text','number','boolean','date']});
+    // Clipboard (TSV) and manual (JSON) through the same pipeline.
+    out.clipboard=await importBlob({blob:new Blob(['A\tB\r\n1\tx\r\n2\t"y\tz"\r\n']),kind:'clipboard',format:'tsv',options:{delimiter:'\t'},name:'Paste',types:()=>['integer','text']});
+    out.manual=await importBlob({blob:new Blob([JSON.stringify([['Name','Value'],['a','1.5'],['b',null]])]),kind:'manual',format:'json',options:{hasHeaders:true},name:'Manual',types:()=>['text','number']});
+    // Invalid value fails the whole import; nothing is registered.
+    const before=(await session.request('list')).datasets.length;
+    try{await importBlob({blob:new Blob(['x\n1\nabc\n']),kind:'csv',format:'csv',name:'Bad',types:()=>['number']});out.invalid={ok:true};}catch(e){out.invalid={ok:false,code:e.code,message:e.message.slice(0,120)};}
+    out.invalidRegistered=(await session.request('list')).datasets.length-before;
+    // Large CSV: 200k rows x 5 columns (1M cells), mixed numbers/text.
+    const lines=['a,b,c,d,e'];for(let i=0;i<200000;i++)lines.push(i+','+(i*0.5)+',t'+(i%997)+','+(i%2?'true':'false')+','+(i%5?i:''));
+    const big=new Blob([lines.join('\n')]);
+    out.large=await importBlob({blob:big,kind:'csv',format:'csv',name:'Large',types:()=>['integer','number','text','boolean','number']});
+    out.large.sourceBytes=big.size;
+    // Cancellation during import leaves no dataset and the workspace usable.
+    const n0=(await session.request('list')).datasets.length;
+    const d=await api.discoverSource({blob:big,source:{kind:'clipboard'},format:'csv',options:{}});
+    const p=d.discovery.previews[Object.keys(d.discovery.previews)[0]];
+    const preview={rowCount:200000,columnCount:5,headers:p.headers,rows:p.rows};
+    const c=new AbortController();const tc=performance.now();
+    const pending=api.importSource({blob:big,source:{kind:'clipboard'},format:'csv',options:{},configuration:configFor(preview,'Cancelled',['integer','number','text','boolean','number']),preview,registrationKey:key()},{signal:c.signal});
+    setTimeout(()=>c.abort(),150);
+    try{await pending;out.cancel={completed:true};}catch(e){out.cancel={code:e.code,ms:performance.now()-tc};}
+    out.cancelRegistered=(await session.request('list')).datasets.length-n0;
+    // Revocation during import: role removed mid-task; no registration survives.
+    const n1=(await session.request('list')).datasets.length;
+    const rev=api.importSource({blob:big,source:{kind:'clipboard'},format:'csv',options:{},configuration:configFor(preview,'Revoked',['integer','number','text','boolean','number']),preview,registrationKey:key()});
+    setTimeout(()=>{role='premium';session.update({id:'admin-e2e'});},150);
+    try{await rev;out.revoke={completed:true};}catch(e){out.revoke={code:e.code};}
+    role='administrator';await session.update({id:'admin-e2e'});
+    try{out.revokeRegistered=(await session.request('list')).datasets.length-n1;}catch(e){out.revokeRegistered='unavailable:'+e.code;}
+    return out;
+   });
+   evidence.engines[name]={result,errors};
+   const r=result;
+   assert.equal(r.csv.dataset.rowCount,3);assert.equal(r.csv.report.invalid,0);
+   assert.equal(r.clipboard.dataset.rowCount,2);assert.equal(r.manual.dataset.rowCount,2);
+   assert.equal(r.invalid.ok,false);assert.equal(r.invalid.code,'INVALID_SOURCE_DATA');assert.equal(r.invalidRegistered,0);
+   assert.equal(r.large.dataset.rowCount,200000);assert.equal(r.large.dataset.columnCount,5);
+   assert.equal(r.cancel.code,'ABORTED');assert.equal(r.cancelRegistered,0);
+   assert.notEqual(r.revoke.completed,true);
+   assert.deepEqual(errors,[]);
+   console.log(name+': e2e imports passed '+JSON.stringify({csv:r.csv.ms,large:r.large.ms,cancel:r.cancel,revoke:r.revoke}));
+  }finally{await browser.close();}
+ }
+ await mkdir(resolve(root,'artifacts/pyplot-benchmarks'),{recursive:true});
+ await writeFile(resolve(root,'artifacts/pyplot-benchmarks/import-e2e.json'),JSON.stringify(evidence,null,1));
+}finally{server.close();}

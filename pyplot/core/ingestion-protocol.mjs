@@ -20,29 +20,32 @@ export function validateBatch(v,identity,{width,maxBatchBytes,maxRows=DEFAULT_LI
  if(!Array.isArray(v.columns)||v.columns.length!==width||rows*width>DEFAULT_LIMITS.cells)fail('Invalid batch dimensions');
  dense(v.columns);
  let bytes=0,stringUnits=0,metadataUnits=0;const buffers=new Set();
+ // Independent per-kind value accounting (1.3.1D); never taken from the child.
+ const values={numeric:0,boolean:0,text:0,mixed:0,missing:0};
  function charge(a){if(!(a.buffer instanceof ArrayBuffer)||a.byteOffset!==0||a.byteLength!==a.buffer.byteLength||buffers.has(a.buffer))fail('Nonexclusive batch buffer');buffers.add(a.buffer);bytes+=a.byteLength;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
  for(const c of Array.from(v.columns)){
   metadataUnits+=1;
   if(['number','integer',...TEMPORAL_TYPES].includes(c?.kind)){
    exact(c,['kind','values','valid']);if(!(c.values instanceof Float64Array)||!(c.valid instanceof Uint8Array)||c.values.length!==rows||c.valid.length!==rows)fail('Invalid numeric column');charge(c.values);charge(c.valid);
+   for(let i=0;i<rows;i++){if(c.valid[i]===1)values.numeric++;else values.missing++;}
    for(let i=0;i<rows;i++)if(c.valid[i]!==0&&c.valid[i]!==1||!Number.isFinite(c.values[i])||c.valid[i]===0&&!Object.is(c.values[i],0)||c.valid[i]===1&&(c.kind==='integer'&&!Number.isSafeInteger(c.values[i])||TEMPORAL_TYPES.includes(c.kind)&&!isTemporalValue(c.values[i],c.kind)))fail('Invalid numeric cell');
   }else if(c?.kind==='text'){
    exact(c,['kind','codes','dictionary']);if(!(c.codes instanceof Uint32Array)||c.codes.length!==rows||!Array.isArray(c.dictionary)||c.dictionary.length>rows)fail('Invalid text column');charge(c.codes);
    dense(c.dictionary);const unique=new Set();for(const s of Array.from(c.dictionary)){if(typeof s!=='string'||unique.has(s))fail('Invalid dictionary');unique.add(s);metadataUnits+=1+s.length;bytes+=4+2*s.length;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
-   const used=new Set();for(const n of c.codes){if(n>c.dictionary.length)fail('Invalid dictionary code');if(n){used.add(n);stringUnits+=c.dictionary[n-1].length;if(stringUnits>DEFAULT_LIMITS.stringUnits)fail('Batch text budget exceeded');}}if(used.size!==c.dictionary.length)fail('Unused dictionary entry');
+   const used=new Set();for(const n of c.codes){if(n>c.dictionary.length)fail('Invalid dictionary code');if(!n)values.missing++;else values.text++;if(n){used.add(n);stringUnits+=c.dictionary[n-1].length;if(stringUnits>DEFAULT_LIMITS.stringUnits)fail('Batch text budget exceeded');}}if(used.size!==c.dictionary.length)fail('Unused dictionary entry');
    }else if(c?.kind==='mixed'){
    exact(c,['kind','tags','numbers','codes','dictionary']);
    if(!(c.tags instanceof Uint8Array)||!(c.numbers instanceof Float64Array)||!(c.codes instanceof Uint32Array)||[c.tags,c.numbers,c.codes].some(a=>a.length!==rows)||!Array.isArray(c.dictionary)||c.dictionary.length>rows)fail('Invalid mixed column');
    charge(c.tags);charge(c.numbers);charge(c.codes);
    dense(c.dictionary);const unique=new Set(),used=new Set();
    for(const s of Array.from(c.dictionary)){if(typeof s!=='string'||unique.has(s))fail('Invalid mixed dictionary');unique.add(s);metadataUnits+=1+s.length;bytes+=4+2*s.length;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
-   for(let i=0;i<rows;i++){const tag=c.tags[i],n=c.numbers[i],code=c.codes[i];if(tag>4||!Number.isFinite(n)||tag!==1&&!Object.is(n,0)||tag!==2&&code!==0||tag===2&&(code===0||code>c.dictionary.length))fail('Invalid mixed cell');if(tag===2){used.add(code);stringUnits+=c.dictionary[code-1].length;if(stringUnits>DEFAULT_LIMITS.stringUnits)fail('Batch text budget exceeded');}}
+   for(let i=0;i<rows;i++){const tag=c.tags[i],n=c.numbers[i],code=c.codes[i];if(tag>4||!Number.isFinite(n)||tag!==1&&!Object.is(n,0)||tag!==2&&code!==0||tag===2&&(code===0||code>c.dictionary.length))fail('Invalid mixed cell');if(tag===0)values.missing++;else values.mixed++;if(tag===2){used.add(code);stringUnits+=c.dictionary[code-1].length;if(stringUnits>DEFAULT_LIMITS.stringUnits)fail('Batch text budget exceeded');}}
    if(used.size!==c.dictionary.length)fail('Unused dictionary entry');
   }else if(c?.kind==='boolean'){
-   exact(c,['kind','values']);if(!(c.values instanceof Uint8Array)||c.values.length!==rows)fail('Invalid boolean column');charge(c.values);for(const n of c.values)if(n>2)fail('Invalid boolean code');
+   exact(c,['kind','values']);if(!(c.values instanceof Uint8Array)||c.values.length!==rows)fail('Invalid boolean column');charge(c.values);for(const n of c.values){if(n>2)fail('Invalid boolean code');if(n)values.boolean++;else values.missing++;}
   }else fail('Unsupported column encoding');
  }
- return Object.freeze({sequence,rows,cells:rows*width,stringUnits,bytes,metadataUnits,transfer:Object.freeze([...buffers])});
+ return Object.freeze({sequence,rows,cells:rows*width,stringUnits,bytes,metadataUnits,values:Object.freeze(values),transfer:Object.freeze([...buffers])});
 }
 export function validateProgress(v,identity,total,previous=0){const t=normalizeTaskIdentity(identity);envelope(v,'progress',['completed','total'],t);integer(total,1);if(v.total!==total)fail('Changed task total');const completed=integer(v.completed,1,total);if(completed<=previous)fail('Non-increasing progress');return completed;}
 export function validateResult(v,identity,{batches,rows}={}){const t=normalizeTaskIdentity(identity);envelope(v,'result',['batches','rows','sha256'],t);integer(batches);integer(rows);if(v.batches!==batches||v.rows!==rows||typeof v.sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.sha256))fail('Invalid terminal result');return Object.freeze({batches,rows,sha256:v.sha256});}
