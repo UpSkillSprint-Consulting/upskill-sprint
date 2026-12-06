@@ -8,5 +8,7 @@ const ADAPTERS=Object.freeze({xlsx,xlsm:xlsx,csv:delimited,tsv:delimited,json});
 export async function runAdapter(format,operation,blob,options,hooks){
  const adapter=Object.hasOwn(ADAPTERS,format)?ADAPTERS[format]:null;
  if(!adapter||!['discover','read'].includes(operation))throw new DataError('UNSUPPORTED_SOURCE','Unsupported source format');
- return adapter[operation](blob,options,hooks);
+ // Each adapter receives only the option keys it defines.
+ const {format:_format,...rest}=options;
+ return adapter[operation](blob,adapter===json?rest:options,hooks);
 }
