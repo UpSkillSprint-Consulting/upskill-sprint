@@ -4,6 +4,7 @@ on:
     paths:
       - 'pyplot/**'
       - 'tests/pyplot-*.test.js'
+      - 'tests/helpers/pyplot-*.mjs'
       - 'scripts/benchmark-pyplot-core.mjs'
       - 'scripts/pyplot-benchmark-revision.mjs'
       - 'scripts/pyplot-fixtures/benchmark-data.mjs'

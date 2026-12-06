@@ -39,6 +39,10 @@ export function createWorkerService(options={}) {
   switch(operation) {
    case 'register': return register(args,signal,onProgress);
    case 'registrationStatus': return registrationStatus(args);
+   // XS-16: internal only (not in the workspace operation allowlist). Undo a
+   // registration whose post-commit step failed: delete the dataset and forget
+   // the key so a retry registers again instead of hitting a deleted dataset.
+   case 'rollbackRegistration':{const key=checkedKey(args.registrationKey);if(registrations.get(key)!==args.id)throw new DataError('INVALID_OPERATION','Registration does not match');registry.delete(args.id,{expectedVersion:1});registrations.delete(key);return null;}
    case 'list': return {datasets:registry.list().map(summary),activeId:registry.activeId,usage:registry.usage};
    case 'revise': return summary(registry.revise(args.id,args.version,args.patch));
    case 'delete': registry.delete(args.id,{expectedVersion:args.version});return null;

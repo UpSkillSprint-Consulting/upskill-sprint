@@ -1,0 +1,9 @@
+id	name	note	value	flag
+00123	Ana, María	"He said ""hi"""	1.50	TRUE
+00124	"Zoë	Tab"	"line1
+line2"	-2	false
+7	Crlf	"a
+b"	1e3	yes
+8		"only ""quotes"" """""	=SUM(A1:A2)	@cmd
+9	Unicode 中文 😀	é € ß	+41	 spaced 
+10	CR	"xy"	0x1F	NaN

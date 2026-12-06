@@ -15,7 +15,10 @@ const scalar=v=>v===null||typeof v==='boolean'||typeof v==='string'||(typeof v==
 
 // Phase 1.2 controller deliberately contains no file bytes, full datasets,
 // parsers, network operations, worker handles or production registration calls.
-export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID()}={}){
+export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(),liveImports=false}={}){
+ // Live imports accept only complete full-scope validation (C13-03); the demo
+ // shell keeps demonstration reports and never reaches registration.
+ const ready=report=>validationReady(report)&&(!liveImports||report.scope==='full');
  let state=initial(),generation=0,pending=null,closed=false,locked=false;
  const listeners=new Set();
  let drafts=new Map();
@@ -85,7 +88,7 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  function allReady(step){
   if(!state.selection)return true;
   save();
-  return [...drafts.values()].every(d=>step==='preview'?!!d.preview:step==='configure'?!!d.config:step==='validate'?validationReady(d.validation):true);
+  return [...drafts.values()].every(d=>step==='preview'?!!d.preview:step==='configure'?!!d.config:step==='validate'?ready(d.validation):step==='import'?!liveImports||!!d.outcome:true);
  }
  function beginPreview(){at('preview');if(!state.location)fail('WIZARD_STEP','Select a location first');state.preview=null;clearAfter('preview');return startTask('preview');}
  function completePreview(token,value){
@@ -115,8 +118,17 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  function completeValidation(token,value){
   if(closed||locked||!pending||pending.kind!=='validate'||token?.generation!==pending.generation||token.signal!==pending.controller.signal||token.locationId!==pending.locationId)return false;
   const context={locationId:state.activeLocationId,rowCount:state.preview.rowCount,columnCount:state.preview.columnCount};
+  if(liveImports&&value?.version===undefined)fail('INVALID_WIZARD_INPUT','Live imports require a full validation report');
   const validation=value?.version===undefined?demoDiagnostics(value,context):normalizeDiagnostics(value,context);
   accept(token,'validate');state.validation=validation;publish();return true;
+ }
+ // Import outcome is recorded only from a confirmed workspace registration.
+ function beginImport(){at('import');if(!liveImports)fail('WIZARD_STEP','Registration is disabled');if(!ready(state.validation))fail('WIZARD_STEP','Validate the dataset first');if(state.outcome)fail('WIZARD_STEP','This dataset has already been imported');return startTask('import');}
+ function completeImport(token,value){
+  if(!accept(token,'import'))return false;
+  const {datasetId,name,version,rowCount,columnCount}=value??{};
+  if(typeof datasetId!=='string'||!datasetId||datasetId.length>4096||typeof name!=='string'||!Number.isSafeInteger(version)||version<1||!Number.isSafeInteger(rowCount)||rowCount<0||!Number.isSafeInteger(columnCount)||columnCount<1)fail('INVALID_WIZARD_INPUT','Invalid import outcome');
+  state.outcome=freeze({datasetId,name,version,rowCount,columnCount});publish();return true;
  }
  function acknowledgeWarnings(){
   at('validate');
@@ -127,9 +139,10 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  function discardChanges(){editable();dirty=false;return publish();}
  function next(){
   editable();clean();const step=state.step;
-  if(step==='source'&&!state.source||step==='location'&&!state.location||step==='preview'&&!state.preview||step==='configure'&&!state.config||step==='validate'&&!validationReady(state.validation))fail('WIZARD_STEP','Complete the current step before continuing');
+  if(step==='source'&&!state.source||step==='location'&&!state.location||step==='preview'&&!state.preview||step==='configure'&&!state.config||step==='validate'&&!ready(state.validation))fail('WIZARD_STEP','Complete the current step before continuing');
   if(!allReady(step))fail('WIZARD_STEP','Complete this step for every selected location');
-  if(step==='import'||step==='summary')fail('WIZARD_STEP','Registration is disabled in Phase 1.2');
+  if(step==='summary'||step==='import'&&!liveImports)fail('WIZARD_STEP','Registration is disabled in Phase 1.2');
+  if(step==='import'&&!state.outcome)fail('WIZARD_STEP','Import every selected dataset before continuing');
   state.step=IMPORT_STEPS[IMPORT_STEPS.indexOf(step)+1];return publish();
  }
  function back(){editable();clean();const i=IMPORT_STEPS.indexOf(state.step);if(i===0||state.step==='summary')fail('WIZARD_STEP','Cannot go back');state.step=IMPORT_STEPS[i-1];return publish();}
@@ -141,5 +154,5 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  // Stable registration identity is reserved only on explicit future activation,
  // not exposed by any current UI action.
  function newRegistrationKey(){editable();const key=keyFactory();if(typeof key!=='string'||!keyPattern.test(key)||/[^A-Za-z0-9_-]/.test(key))fail('INVALID_REGISTRATION_KEY','Invalid generated registration key');return key;}
- return freeze({getState:snapshot,subscribe(fn){if(closed)fail('WIZARD_UNAVAILABLE','Wizard is closed');if(typeof fn!=='function')fail('INVALID_WIZARD_INPUT','Listener must be a function');listeners.add(fn);return ()=>listeners.delete(fn);},source,location,selectLocations,activateLocation,beginPreview,completePreview,configure,beginValidation,completeValidation,acknowledgeWarnings,markDirty,discardChanges,next,back,cancelTask,restart,lock,unlock,dispose,newRegistrationKey,importsEnabled:false});
+ return freeze({getState:snapshot,subscribe(fn){if(closed)fail('WIZARD_UNAVAILABLE','Wizard is closed');if(typeof fn!=='function')fail('INVALID_WIZARD_INPUT','Listener must be a function');listeners.add(fn);return ()=>listeners.delete(fn);},source,location,selectLocations,activateLocation,beginPreview,completePreview,configure,beginValidation,completeValidation,acknowledgeWarnings,beginImport,completeImport,markDirty,discardChanges,next,back,cancelTask,restart,lock,unlock,dispose,newRegistrationKey,importsEnabled:liveImports});
 }

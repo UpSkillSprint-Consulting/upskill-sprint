@@ -10,7 +10,7 @@ const root=process.cwd();
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>PyPlot benchmark</title>');return;}
- if(!/^\/pyplot\/core\/[a-z-]+(?:\.worker)?\.mjs$/.test(path)&&!['/scripts/pyplot-fixtures/benchmark-data.mjs','/scripts/pyplot-fixtures/benchmark-transfer.mjs'].includes(path)){res.writeHead(404).end();return;}
+ if(!/^\/pyplot\/core\/(?:ingest\/)?[a-z0-9-]+(?:\.worker)?\.mjs$/.test(path)&&!['/scripts/pyplot-fixtures/benchmark-data.mjs','/scripts/pyplot-fixtures/benchmark-transfer.mjs'].includes(path)){res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'.'+path)));}catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));

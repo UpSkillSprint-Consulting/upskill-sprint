@@ -1,0 +1,167 @@
+{
+ "node": "22.23.5",
+ "measurements": [
+  {
+   "name": "empty fixed blocks x999,999 (cooperative)",
+   "inputBytes": 1249999,
+   "outputBytes": 0,
+   "ms": 56.5,
+   "nsPerInputByte": 45.2,
+   "nsPerOutputByte": null,
+   "maxSyncSliceMs": 3.65,
+   "slices": 15625,
+   "nullYields": 15624,
+   "error": null
+  },
+  {
+   "name": "empty fixed blocks x1,000,001 (block-limit)",
+   "inputBytes": 1250002,
+   "outputBytes": 0,
+   "ms": 61.9,
+   "nsPerInputByte": 49.6,
+   "nsPerOutputByte": null,
+   "maxSyncSliceMs": 3.18,
+   "slices": 15625,
+   "nullYields": 15625,
+   "error": "DEFLATE: block limit"
+  },
+  {
+   "name": "empty stored blocks x999,999 (cooperative)",
+   "inputBytes": 4999995,
+   "outputBytes": 0,
+   "ms": 76.9,
+   "nsPerInputByte": 15.4,
+   "nsPerOutputByte": null,
+   "maxSyncSliceMs": 0.24,
+   "slices": 15625,
+   "nullYields": 15624,
+   "error": null
+  },
+  {
+   "name": "dynamic 15-bit-tree headers x100,000 (cooperative)",
+   "inputBytes": 4800000,
+   "outputBytes": 0,
+   "ms": 1337.2,
+   "nsPerInputByte": 278.6,
+   "nsPerOutputByte": null,
+   "maxSyncSliceMs": 7.42,
+   "slices": 1563,
+   "nullYields": 1562,
+   "error": null
+  },
+  {
+   "name": "dynamic 15-bit-tree headers x999,999 (cooperative)",
+   "inputBytes": 48000000,
+   "outputBytes": 0,
+   "ms": 12643,
+   "nsPerInputByte": 263.4,
+   "nsPerOutputByte": null,
+   "maxSyncSliceMs": 8.92,
+   "slices": 15626,
+   "nullYields": 15625,
+   "error": null
+  },
+  {
+   "name": "len-258 matches dist 1, ~200 MiB out (cooperative)",
+   "inputBytes": 1320879,
+   "outputBytes": 209714527,
+   "ms": 4220.6,
+   "nsPerInputByte": 3195.3,
+   "nsPerOutputByte": 20.13,
+   "maxSyncSliceMs": 7.23,
+   "slices": 3201,
+   "nullYields": 0,
+   "error": null
+  },
+  {
+   "name": "len-258 matches dist 7, ~200 MiB out (cooperative)",
+   "inputBytes": 1422491,
+   "outputBytes": 209714533,
+   "ms": 2690.6,
+   "nsPerInputByte": 1891.5,
+   "nsPerOutputByte": 12.83,
+   "maxSyncSliceMs": 4.2,
+   "slices": 3201,
+   "nullYields": 0,
+   "error": null
+  },
+  {
+   "name": "len-258 matches dist 258, ~200 MiB out (cooperative)",
+   "inputBytes": 2032377,
+   "outputBytes": 209714784,
+   "ms": 116.1,
+   "nsPerInputByte": 57.1,
+   "nsPerOutputByte": 0.55,
+   "maxSyncSliceMs": 0.73,
+   "slices": 3201,
+   "nullYields": 0,
+   "error": null
+  },
+  {
+   "name": "stored blocks 48 MiB payload",
+   "inputBytes": 50339323,
+   "outputBytes": 50331648,
+   "ms": 1404.3,
+   "nsPerInputByte": 27.9,
+   "nsPerOutputByte": 27.9,
+   "maxSyncSliceMs": 8.96,
+   "slices": 792,
+   "nullYields": 23,
+   "error": null
+  },
+  {
+   "name": "huffman-only random 48 MiB",
+   "inputBytes": 50347013,
+   "outputBytes": 50331648,
+   "ms": 1102.9,
+   "nsPerInputByte": 21.9,
+   "nsPerOutputByte": 21.91,
+   "maxSyncSliceMs": 5.79,
+   "slices": 817,
+   "nullYields": 48,
+   "error": null
+  },
+  {
+   "name": "level-9 text-like 48 MiB",
+   "inputBytes": 309878,
+   "outputBytes": 50331648,
+   "ms": 62.7,
+   "nsPerInputByte": 202.5,
+   "nsPerOutputByte": 1.25,
+   "maxSyncSliceMs": 0.72,
+   "slices": 769,
+   "nullYields": 0,
+   "error": null
+  }
+ ],
+ "zip": [
+  {
+   "name": "cancel during 15-bit dynamic-header flood (999,999 blocks)",
+   "abortAfterMs": 500,
+   "outcome": "ABORTED",
+   "cancelLatencyMs": 1.02,
+   "totalMs": 502,
+   "delivered": 0,
+   "maxEventLoopGapMs": 40.6
+  },
+  {
+   "name": "cancel during empty-fixed flood",
+   "abortAfterMs": 200,
+   "outcome": "ABORTED",
+   "cancelLatencyMs": 0.16,
+   "totalMs": 200.1,
+   "delivered": 0,
+   "maxEventLoopGapMs": 2.11
+  },
+  {
+   "name": "dist-1 match flood via ZIP",
+   "skipped": "ratio 159:1 exceeds 100:1 policy (rejected at inspection)"
+  },
+  {
+   "name": "deadline: clock advanced by 300,001 ms at t=100 ms",
+   "outcome": "TIMEOUT",
+   "msg": "ZIP candidate extraction deadline",
+   "realMsUntilRejection": 100.3
+  }
+ ]
+}

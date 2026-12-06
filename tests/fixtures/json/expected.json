@@ -1,0 +1,623 @@
+{
+ "records-basic": {
+  "file": "records-basic.json",
+  "results": [
+   {
+    "request": {},
+    "shape": "records",
+    "headers": [
+     "a",
+     "b",
+     "c"
+    ],
+    "columns": 3,
+    "rows": [
+     [
+      1,
+      "x",
+      null
+     ],
+     [
+      null,
+      "y",
+      true
+     ],
+     [
+      null,
+      null,
+      null
+     ],
+     [
+      2.5,
+      null,
+      -0.0
+     ]
+    ]
+   }
+  ]
+ },
+ "records-proto-keys": {
+  "file": "records-proto-keys.json",
+  "results": [
+   {
+    "request": {},
+    "error": "INVALID_SOURCE_DATA"
+   },
+   {
+    "request": {
+     "nested": "json-text"
+    },
+    "shape": "records",
+    "headers": [
+     "__proto__",
+     "constructor",
+     "prototype",
+     "toString"
+    ],
+    "columns": 4,
+    "rows": [
+     [
+      "{\"polluted\":1}",
+      "c",
+      null,
+      null
+     ],
+     [
+      3,
+      null,
+      null,
+      2
+     ]
+    ]
+   }
+  ]
+ },
+ "records-unicode": {
+  "file": "records-unicode.json",
+  "results": [
+   {
+    "request": {},
+    "shape": "records",
+    "headers": [
+     "name",
+     "名"
+    ],
+    "columns": 2,
+    "rows": [
+     [
+      "été 😀",
+      "中文"
+     ],
+     [
+      "tab\tquote\"slash/",
+      " "
+     ]
+    ]
+   }
+  ]
+ },
+ "records-integer-keys": {
+  "file": "records-integer-keys.json",
+  "results": [
+   {
+    "request": {},
+    "shape": "records",
+    "headers": [
+     "b",
+     "10",
+     "2",
+     "a"
+    ],
+    "columns": 4,
+    "rows": [
+     [
+      1,
+      2,
+      3,
+      4
+     ]
+    ]
+   }
+  ]
+ },
+ "records-nested": {
+  "file": "records-nested.json",
+  "results": [
+   {
+    "request": {},
+    "error": "INVALID_SOURCE_DATA"
+   },
+   {
+    "request": {
+     "nested": "json-text"
+    },
+    "shape": "records",
+    "headers": [
+     "id",
+     "tags",
+     "meta"
+    ],
+    "columns": 3,
+    "rows": [
+     [
+      1,
+      "[\"x\",\"y\"]",
+      "{\"z\":1,\"a\":[true,null],\"s\":\"q\\\"\\n\"}"
+     ],
+     [
+      2,
+      "[]",
+      "{}"
+     ]
+    ]
+   }
+  ]
+ },
+ "rows-headers": {
+  "file": "rows-headers.json",
+  "results": [
+   {
+    "request": {
+     "hasHeaders": true
+    },
+    "shape": "rows",
+    "headers": [
+     "x",
+     "y",
+     null
+    ],
+    "columns": 3,
+    "rows": [
+     [
+      1,
+      2,
+      3
+     ],
+     [
+      4.5,
+      "t",
+      false
+     ]
+    ]
+   },
+   {
+    "request": {},
+    "shape": "rows",
+    "headers": null,
+    "columns": 3,
+    "rows": [
+     [
+      "x",
+      "y",
+      null
+     ],
+     [
+      1,
+      2,
+      3
+     ],
+     [
+      4.5,
+      "t",
+      false
+     ]
+    ]
+   }
+  ]
+ },
+ "rows-ragged": {
+  "file": "rows-ragged.json",
+  "results": [
+   {
+    "request": {
+     "hasHeaders": true
+    },
+    "error": "INVALID_SOURCE_DATA"
+   },
+   {
+    "request": {
+     "hasHeaders": true,
+     "raggedRows": "pad"
+    },
+    "shape": "rows",
+    "headers": [
+     "h1",
+     "h2",
+     "h3"
+    ],
+    "columns": 3,
+    "rows": [
+     [
+      1,
+      null,
+      null
+     ],
+     [
+      1,
+      2,
+      3
+     ],
+     [
+      1,
+      2,
+      null
+     ]
+    ]
+   }
+  ]
+ },
+ "rows-bad-header": {
+  "file": "rows-bad-header.json",
+  "results": [
+   {
+    "request": {
+     "hasHeaders": true
+    },
+    "error": "INVALID_SOURCE_DATA"
+   },
+   {
+    "request": {},
+    "shape": "rows",
+    "headers": null,
+    "columns": 2,
+    "rows": [
+     [
+      "a",
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ]
+   }
+  ]
+ },
+ "rows-nested": {
+  "file": "rows-nested.json",
+  "results": [
+   {
+    "request": {},
+    "error": "INVALID_SOURCE_DATA"
+   },
+   {
+    "request": {
+     "nested": "json-text"
+    },
+    "shape": "rows",
+    "headers": null,
+    "columns": 2,
+    "rows": [
+     [
+      1,
+      "[2,3]"
+     ],
+     [
+      4,
+      "{\"k\":5}"
+     ]
+    ]
+   }
+  ]
+ },
+ "manual-entry": {
+  "file": "manual-entry.json",
+  "results": [
+   {
+    "request": {
+     "hasHeaders": true
+    },
+    "shape": "rows",
+    "headers": [
+     "Sample",
+     "Heat",
+     "Charpy J"
+    ],
+    "columns": 3,
+    "rows": [
+     [
+      "S-1",
+      "H100",
+      54.5
+     ],
+     [
+      "S-2",
+      "H101",
+      null
+     ],
+     [
+      "S-3",
+      "",
+      61
+     ]
+    ]
+   }
+  ]
+ },
+ "columns": {
+  "file": "columns.json",
+  "results": [
+   {
+    "request": {},
+    "shape": "columns",
+    "headers": [
+     "t",
+     "v",
+     "ok"
+    ],
+    "columns": 3,
+    "rows": [
+     [
+      1,
+      "a",
+      true
+     ],
+     [
+      2,
+      "b",
+      false
+     ],
+     [
+      3,
+      "c",
+      null
+     ]
+    ]
+   }
+  ]
+ },
+ "columns-single-scalar": {
+  "file": "columns-single-scalar.json",
+  "results": [
+   {
+    "request": {},
+    "shape": "columns",
+    "headers": [
+     "only"
+    ],
+    "columns": 1,
+    "rows": [
+     [
+      1
+     ],
+     [
+      2
+     ]
+    ]
+   }
+  ]
+ },
+ "columns-unequal": {
+  "file": "columns-unequal.json",
+  "results": [
+   {
+    "request": {},
+    "error": "INVALID_SOURCE_DATA"
+   }
+  ]
+ },
+ "wrapper-records": {
+  "file": "wrapper-records.json",
+  "results": [
+   {
+    "request": {},
+    "error": "UNSUPPORTED_SOURCE"
+   },
+   {
+    "request": {
+     "path": "/data"
+    },
+    "shape": "records",
+    "headers": [
+     "a",
+     "b"
+    ],
+    "columns": 2,
+    "rows": [
+     [
+      1,
+      null
+     ],
+     [
+      2,
+      3
+     ]
+    ]
+   },
+   {
+    "request": {
+     "path": "/meta/inner/rows"
+    },
+    "shape": "rows",
+    "headers": null,
+    "columns": 2,
+    "rows": [
+     [
+      1,
+      2
+     ],
+     [
+      3,
+      4
+     ]
+    ]
+   }
+  ]
+ },
+ "wrapper-single": {
+  "file": "wrapper-single.json",
+  "results": [
+   {
+    "request": {},
+    "error": "UNSUPPORTED_SOURCE"
+   },
+   {
+    "request": {
+     "path": "/data"
+    },
+    "shape": "records",
+    "headers": [
+     "a",
+     "b"
+    ],
+    "columns": 2,
+    "rows": [
+     [
+      1,
+      null
+     ],
+     [
+      null,
+      2
+     ]
+    ]
+   }
+  ]
+ },
+ "escaped-path": {
+  "file": "escaped-path.json",
+  "results": [
+   {
+    "request": {
+     "hasHeaders": true,
+     "path": "/a~1b/m~0n"
+    },
+    "shape": "rows",
+    "headers": [
+     "k"
+    ],
+    "columns": 1,
+    "rows": [
+     [
+      "v"
+     ]
+    ]
+   }
+  ]
+ },
+ "empty-array": {
+  "file": "empty-array.json",
+  "results": [
+   {
+    "request": {},
+    "shape": "empty",
+    "headers": null,
+    "columns": 0,
+    "rows": []
+   }
+  ]
+ },
+ "empty-object": {
+  "file": "empty-object.json",
+  "results": [
+   {
+    "request": {},
+    "error": "UNSUPPORTED_SOURCE"
+   }
+  ]
+ },
+ "mixed-array": {
+  "file": "mixed-array.json",
+  "results": [
+   {
+    "request": {},
+    "error": "UNSUPPORTED_SOURCE"
+   }
+  ]
+ },
+ "scalar-array": {
+  "file": "scalar-array.json",
+  "results": [
+   {
+    "request": {},
+    "error": "UNSUPPORTED_SOURCE"
+   }
+  ]
+ },
+ "scalar-top": {
+  "file": "scalar-top.json",
+  "results": [
+   {
+    "request": {},
+    "error": "UNSUPPORTED_SOURCE"
+   }
+  ]
+ },
+ "bom-records": {
+  "file": "bom-records.json",
+  "results": [
+   {
+    "request": {},
+    "shape": "records",
+    "headers": [
+     "a"
+    ],
+    "columns": 1,
+    "rows": [
+     [
+      "b"
+     ]
+    ]
+   }
+  ]
+ },
+ "duplicate-key": {
+  "file": "duplicate-key.json",
+  "results": [
+   {
+    "request": {},
+    "error": "INVALID_SOURCE_DATA"
+   }
+  ]
+ },
+ "numbers": {
+  "file": "numbers.json",
+  "results": [
+   {
+    "request": {},
+    "shape": "records",
+    "headers": [
+     "i",
+     "n",
+     "f",
+     "e",
+     "z",
+     "s"
+    ],
+    "columns": 6,
+    "rows": [
+     [
+      9007199254740991,
+      -9007199254740991,
+      0.1,
+      1.5e+300,
+      -0.0,
+      5e-324
+     ]
+    ]
+   }
+  ]
+ },
+ "whitespace": {
+  "file": "whitespace.json",
+  "results": [
+   {
+    "request": {
+     "nested": "json-text"
+    },
+    "shape": "records",
+    "headers": [
+     "a",
+     "b"
+    ],
+    "columns": 2,
+    "rows": [
+     [
+      "[]",
+      "{}"
+     ]
+    ]
+   }
+  ]
+ }
+}
