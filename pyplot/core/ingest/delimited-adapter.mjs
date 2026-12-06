@@ -42,17 +42,19 @@ function checkOptions(v,{text=false,requireHeaders=false}={}){
  if(v.encoding!==undefined&&!TEXT_ENCODINGS.includes(v.encoding))config('Invalid encoding');
  if(requireHeaders?typeof v.hasHeaders!=='boolean':v.hasHeaders!==undefined&&typeof v.hasHeaders!=='boolean')config('Header setting must be boolean');
  if(v.raggedRows!==undefined&&!['error','pad'].includes(v.raggedRows))config('Invalid ragged-row policy');
- if(v.blankLines!==undefined&&!['skip','error'].includes(v.blankLines))config('Invalid blank-line policy');
+ // 'auto' (default): in single-column data a blank line is a missing value
+ // (spreadsheets export empty cells that way, DATA-06); otherwise it is skipped.
+ if(v.blankLines!==undefined&&!['auto','skip','error'].includes(v.blankLines))config('Invalid blank-line policy');
  if(v.trimWhitespace!==undefined&&typeof v.trimWhitespace!=='boolean')config('Invalid whitespace option');
  if(v.decimalSeparator!==undefined&&!['.',','].includes(v.decimalSeparator))config('Invalid decimal separator');
- return {format:v.format??'csv',delimiter:v.delimiter,encoding:v.encoding,hasHeaders:v.hasHeaders??true,raggedRows:v.raggedRows??'error',trimWhitespace:v.trimWhitespace===true,blankLines:v.blankLines??'skip',limits:checkLimits(v.limits)};
+ return {format:v.format??'csv',delimiter:v.delimiter,encoding:v.encoding,hasHeaders:v.hasHeaders??true,raggedRows:v.raggedRows??'error',trimWhitespace:v.trimWhitespace===true,blankLines:v.blankLines??'auto',limits:checkLimits(v.limits)};
 }
 // Strict RFC 4180 tokenizer over arbitrary text pieces. onRecord(fields,row,line)
 // receives each non-blank record; row is the 1-based record number (blank lines
 // excluded), line the 1-based physical line where the record starts.
 class Tokenizer{
- constructor({delimiter,trimWhitespace=false,blankLines='skip',fieldUnits=DELIMITED_LIMITS.fieldUnits,columns=DELIMITED_LIMITS.columns},onRecord){
-  this.d=delimiter==null?-1:delimiter.charCodeAt(0);this.trim=trimWhitespace;this.blankError=blankLines==='error';this.maxField=fieldUnits;this.maxColumns=columns;this.onRecord=onRecord;
+ constructor({delimiter,trimWhitespace=false,blankLines='auto',fieldUnits=DELIMITED_LIMITS.fieldUnits,columns=DELIMITED_LIMITS.columns},onRecord){
+  this.d=delimiter==null?-1:delimiter.charCodeAt(0);this.trim=trimWhitespace;this.blankError=blankLines==='error';this.blankAuto=blankLines==='auto';this.maxField=fieldUnits;this.maxColumns=columns;this.onRecord=onRecord;
   this.st=REC;this.field='';this.fields=[];this.records=0;this.line=1;this.recordLine=1;this.prevCR=false;this.blank=0;this.endings={crlf:0,lf:0,cr:0};this.chars=0;this.failed=false;this.closed=false;
  }
  loc(){return where(this.records+1,this.fields.length+1,this.line);}
@@ -109,6 +111,7 @@ class Tokenizer{
        this.blank++;
        if(this.blankError)invalid('Blank line before row '+(this.records+1)+' (line '+(this.line-1)+')',{row:this.records+1,line:this.line-1});
        if(c===CR)st=CRWAIT;else this.endings.lf++;
+       if(this.blankAuto)this.onRecord(BLANK_RECORD,this.records+1,this.line-1);
        this.recordLine=this.line;break;
       }
       this.endField(false);this.st=st=c===CR?CRWAIT:REC;if(c===LF)this.endings.lf++;this.endRecord();break;
@@ -142,7 +145,7 @@ export function tokenizeDelimited(text,{delimiter=',',trimWhitespace=false,limit
  if(typeof text!=='string')config('Text required');
  if(delimiter!==null&&!DELIMITERS.includes(delimiter))config('Invalid delimiter');
  const l=checkLimits(limits),records=[];
- const t=new Tokenizer({delimiter,trimWhitespace,fieldUnits:l.fieldUnits,columns:l.columns},f=>records.push(f));
+ const t=new Tokenizer({delimiter,trimWhitespace,fieldUnits:l.fieldUnits,columns:l.columns},f=>{if(f!==BLANK_RECORD)records.push(f);});
  t.push(text);t.end();
  return {records,blankLines:t.blank,lineEndings:{...t.endings}};
 }
@@ -169,9 +172,15 @@ export function detectDelimiter(sampleText,{complete=false}={}){
  return Object.freeze({delimiter:winner.delimiter,confidence:winner.consistency,fieldCount:winner.fieldCount,ambiguous:tied.length>1,singleColumn:false,candidates:Object.freeze(candidates)});
 }
 // Width, header, ragged-row and dataset-limit policy over tokenized records.
+const BLANK_RECORD=Object.freeze([]);
 class Assembler{
  constructor(o,mode,emit){this.o=o;this.mode=mode;this.emit=emit;this.l=o.limits;this.width=undefined;this.headers=null;this.rows=0;this.cells=0;this.units=0;this.short=0;this.long=0;this.padded=0;this.trimmed=0;this.firstRagged=null;this.maxFields=0;this.preview=[];this.previewCells=0;this.previewUnits=0;this.previewFull=false;this.emptyHeaders=[];this.duplicateHeaders=[];}
  record(fields,row,line){
+  if(fields===BLANK_RECORD){
+   // Blank line: a missing value in established single-column data, else skipped.
+   if(this.width!==1){this.skippedBlank=(this.skippedBlank??0)+1;return;}
+   this.blankAsMissing=(this.blankAsMissing??0)+1;fields=[null];
+  }
   if(fields.length>this.maxFields)this.maxFields=fields.length;
   if(this.width===undefined){
    this.width=fields.length;
@@ -230,7 +239,7 @@ function createCore(o,mode,emit,{text=false}={}){
      encoding:decoder?decoder.encoding:null,bom:decoder?decoder.bom:null,delimiter,delimiterSource:o.delimiter!==undefined?'explicit':detection?'detected':'format-default',delimiterDetection:detection,
      hasHeaders:o.hasHeaders,records:tokenizer.records,rows:asm.rows,columns:asm.width,maxFieldCount:asm.maxFields,cells:asm.cells,stringUnits:asm.units,
      raggedRows:Object.freeze({short:asm.short,long:asm.long,padded:asm.padded,trimmedEmpty:asm.trimmed,firstRow:asm.firstRagged}),
-     blankLines:tokenizer.blank,lineEndings:Object.freeze({...tokenizer.endings}),finalNewline:tokenizer.finalNewline,
+     blankLines:tokenizer.blank,blankLinesAsMissing:asm.blankAsMissing??0,lineEndings:Object.freeze({...tokenizer.endings}),finalNewline:tokenizer.finalNewline,
      emptyHeaderIndices:Object.freeze(asm.emptyHeaders),duplicateHeaderIndices:Object.freeze(asm.duplicateHeaders),trimWhitespace:o.trimWhitespace,raggedPolicy:mode==='count'?'report':mode
     })
    };

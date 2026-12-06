@@ -52,28 +52,34 @@ function filenameOf(v){
  const name=v.split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,255);
  return name||undefined;
 }
-function decodeChunks(chunks,width,signal,scope='task'){
- const rows=[];
- // Task-scoped dictionaries accumulate across chunks (see validateBatch).
- const lists=Array.from({length:width},()=>[]);
+// Registry input rows decoded lazily from the staged columnar chunks (ARC-01):
+// the registry builds its own frozen rows one at a time, so no complete
+// intermediate row-array copy of the dataset exists. Task-scoped dictionaries
+// accumulate across chunks (see validateBatch).
+function lazyRows(chunks,width,scope='task'){
+ const starts=[],lists=Array.from({length:width},()=>[]),dicts=[];let n=0;
  for(const chunk of chunks){
-  if(signal?.aborted)fail('ABORTED','Import cancelled before registration');
-  const n=chunk.rowCount,start=rows.length;
-  for(let i=0;i<n;i++)rows.push(new Array(width));
-  chunk.columns.forEach((c,j)=>{
-   let list=c.dictionary;
-   if(scope==='task'&&c.dictionary){for(const v of c.dictionary)lists[j].push(v);list=lists[j];}
-   for(let i=0;i<n;i++){
-    let v=null;
-    if(c.kind==='boolean'){const b=c.values[i];v=b===0?null:b===2;}
-    else if(c.kind==='text'){const code=c.codes[i];v=code?list[code-1]:null;}
-    else if(c.kind==='mixed'){const t=c.tags[i];v=t===0?null:t===1?c.numbers[i]:t===2?list[c.codes[i]-1]:t===4;}
-    else v=c.valid[i]?c.values[i]:null;
-    rows[start+i][j]=v;
-   }
-  });
+  starts.push(n);n+=chunk.rowCount;
+  dicts.push(chunk.columns.map((c,j)=>{if(!c.dictionary)return null;if(scope!=='task')return c.dictionary;for(const v of c.dictionary)lists[j].push(v);return lists[j];}));
  }
- return rows;
+ let current=0;
+ const locate=i=>{if(i<starts[current]||i>=starts[current]+chunks[current].rowCount){let lo=0,hi=chunks.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(starts[mid]<=i)lo=mid;else hi=mid-1;}current=lo;}return current;};
+ const decode=i=>{
+  const k=locate(i),chunk=chunks[k],r=i-starts[k],row=new Array(width);
+  for(let j=0;j<width;j++){
+   const c=chunk.columns[j],list=dicts[k][j];let v=null;
+   if(c.kind==='boolean'){const b=c.values[r];v=b===0?null:b===2;}
+   else if(c.kind==='text'){const code=c.codes[r];v=code?list[code-1]:null;}
+   else if(c.kind==='mixed'){const t=c.tags[r];v=t===0?null:t===1?c.numbers[r]:t===2?list[c.codes[r]-1]:t===4;}
+   else v=c.valid[r]?c.values[r]:null;
+   row[j]=v;
+  }
+  return row;
+ };
+ return new Proxy(new Array(n),{get(target,key,receiver){
+  if(typeof key==='string'){const i=Number(key);if(Number.isSafeInteger(i)&&i>=0&&String(i)===key)return i<n?decode(i):undefined;}
+  return Reflect.get(target,key,receiver);
+ },set(){return false;},defineProperty(){return false;},deleteProperty(){return false;}});
 }
 export function createIngestionService({prepare,dispatch,isCurrent,importsEnabled=false}){
  if(typeof prepare!=='function'||typeof dispatch!=='function'||typeof isCurrent!=='function')fail('INVALID_INGESTION_PROTOCOL','Invalid ingestion service');
@@ -147,8 +153,7 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   // An empty stage is never registered (SEC-11).
   if(!Number.isSafeInteger(staged.rows)||staged.rows<1)fail('INVALID_SOURCE_DATA','The selected data contains no rows');
   const width=spec.plan.columns.length;
-  const rows=decodeChunks(staged.chunks,width,signal,staged.dictionaryScope??'task');
-  // Release staged buffers before registration builds the registry rows (PERF-04).
+  const rows=lazyRows(staged.chunks,width,staged.dictionaryScope??'task');
   const stagedRows=staged.rows,stagedBytes=staged.bytes;staged=null;
   const source={kind:s.kind};
   const filename=filenameOf(args.filename);if(filename&&['excel','csv','tsv','json'].includes(s.kind))source.filename=filename;

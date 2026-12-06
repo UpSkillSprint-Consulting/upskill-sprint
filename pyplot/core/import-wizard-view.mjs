@@ -40,7 +40,16 @@ export function createImportWizardView({document,root=document.getElementById('p
  function field(label,control){const node=el('label',undefined,{class:'pp-field'});const caption=el('span',label);const id='pp-field-'+(++fieldSequence);caption.id=id;control.setAttribute('aria-labelledby',id);node.append(caption,control);return node;}
  function select(options,value){const n=el('select');for(const [id,label] of options){const o=el('option',label,{value:id});n.append(o);}n.value=value??options[0][0];return n;}
  function button(label,fn){const n=el('button',label,{type:'button'});n.addEventListener('click',()=>{if(panel.contains(n))action(fn);});return n;}
- const livePanels=live?createLivePanels({api:live.api,document,wizard,el,field,select,button,action,markEdited,feedback}):null;
+ // One persistent status region with a progress bar (ARC-03/ARC-11): updates
+ // to an existing live region are announced, unlike freshly inserted nodes.
+ let status=null;
+ if(live){
+  status=el('div',undefined,{class:'pp-status',role:'status','aria-live':'polite'});const text=el('span'),bar=el('progress',undefined,{max:'100','aria-label':'Task progress'});bar.hidden=true;status.append(text,bar);feedback.before(status);
+  const note=root.querySelector('.pp-wizard-header + .pp-note');if(note)note.textContent='Choose a file, paste data or type it in. Data is read in your browser and checked before anything is imported.';
+  const label=root.querySelector('.pp-preview-label');if(label)label.textContent='Live import';
+  status.set=(message,fraction)=>{if(text.textContent!==message)text.textContent=message;if(fraction===undefined||fraction===null){bar.hidden=true;bar.removeAttribute('value');}else{bar.hidden=false;bar.value=Math.round(Math.max(0,Math.min(1,fraction))*100);}};
+ }
+ const livePanels=live?createLivePanels({api:live.api,document,wizard,el,field,select,button,action,markEdited,feedback,status}):null;
  const rerender=()=>{if(!disposed&&visible)render(wizard.getState());};
  function render(s){
   if(!visible||s.locked||s.closed){root.hidden=true;panel.replaceChildren();steps.replaceChildren();lastStep=null;return;}
@@ -127,5 +136,5 @@ export function createImportWizardView({document,root=document.getElementById('p
  }
  const unsub=wizard.subscribe(render);
  next.addEventListener('click',()=>action(()=>wizard.next()));back.addEventListener('click',()=>action(()=>wizard.back()));restart.addEventListener('click',()=>action(()=>{wizard.restart();panel.querySelector('h3')?.focus();}));cancel.addEventListener('click',()=>action(()=>wizard.cancelTask()));
- return Object.freeze({show(state){if(disposed)return;const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else{livePanels?.reset();wizard.lock();}},dispose(){if(disposed)return;disposed=true;visible=false;livePanels?.reset();unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
+ return Object.freeze({show(state){if(disposed)return;const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else{livePanels?.reset();wizard.lock();}},dispose(){if(disposed)return;disposed=true;visible=false;livePanels?.reset();status?.remove();unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
 }

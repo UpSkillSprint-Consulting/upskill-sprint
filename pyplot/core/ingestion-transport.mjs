@@ -56,7 +56,9 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
      if(!allowed()){abort();return;}
      if(performance.now()>=deadline())throw error('PREPARATION_TIMEOUT','Validation exceeded ingestion deadline');
      if(m.kind==='progress'){last=performance.now();arm();try{onProgress?.(stage.status().progress);}catch{}}
-     else if(m.kind==='batch'){receipt=token();child.postMessage({...reply,receipt});stage.acknowledgeSent(reply.sequence);}
+     // An accepted, independently validated batch is evidence of work: it renews
+     // the idle budget (ARC-02); the absolute budget still bounds the task.
+     else if(m.kind==='batch'){receipt=token();child.postMessage({...reply,receipt});stage.acknowledgeSent(reply.sequence);last=performance.now();arm();}
      else if(m.kind==='result'){finish(null,stage.take());}
     }catch(e){finish(e);}
    });

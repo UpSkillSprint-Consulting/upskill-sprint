@@ -171,3 +171,8 @@ test('options are validated strictly',async()=>{
  assert.throws(()=>createDelimitedStream({hasHeaders:true}).write('text'),badConfig);
  const s=createDelimitedStream({hasHeaders:false,delimiter:','});assert.throws(()=>s.write(new Uint8Array([0x22,0x61,0x22,0x62])),invalid);assert.throws(()=>s.write(new Uint8Array([0x61])),invalid);
 });
+
+test('DATA-06 blank lines are missing values in single-column text and skipped otherwise',async()=>{const m=await import('../pyplot/core/ingest/delimited-adapter.mjs');
+ const rows=[];const r=await m.read(new Blob(['x\n1\n\n3\n\n5\n']),{format:'csv',hasHeaders:true},{onRow:c=>{rows.push(c);}});assert.deepEqual(rows,[['1'],[null],['3'],[null],['5']]);assert.equal(r.diagnostics.blankLinesAsMissing,2);
+ const two=[];await m.read(new Blob(['a,b\n1,2\n\n3,4\n']),{format:'csv',hasHeaders:true},{onRow:c=>{two.push(c);}});assert.deepEqual(two,[['1','2'],['3','4']]);
+ const skip=[];await m.read(new Blob(['x\n1\n\n3\n']),{format:'csv',hasHeaders:true,blankLines:'skip'},{onRow:c=>{skip.push(c);}});assert.deepEqual(skip,[['1'],['3']]);});

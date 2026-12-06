@@ -23,11 +23,11 @@ export function createWorkspaceApi(binding){
   activate:id=>call('activate',{id}),
   // Source operations take a Blob (File) and run in the workspace worker. They
   // fail closed with IMPORTS_DISABLED until imports are activated by the owner.
-  discoverSource:(args,{signal}={})=>call('discoverSource',args,{signal}),
-  validateSource:(args,{signal}={})=>call('validateSource',args,{signal}),
-  importSource:(args,{signal}={})=>{
+  discoverSource:(args,{signal,onProgress}={})=>call('discoverSource',args,{signal,onProgress}),
+  validateSource:(args,{signal,onProgress}={})=>call('validateSource',args,{signal,onProgress}),
+  importSource:(args,{signal,onProgress}={})=>{
    if(typeof args?.registrationKey!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(args.registrationKey))return Promise.reject(new DataError('INVALID_REGISTRATION_KEY','A stable registration key is required'));
-   return call('importSource',args,{signal});
+   return call('importSource',args,{signal,onProgress});
   }
  });
 }

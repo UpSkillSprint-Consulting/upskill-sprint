@@ -15,7 +15,10 @@ export class DatasetWorkerClient {
    const task=this.#pending.get(m.id);if(!task)return;
    if(m.kind==='progress'){
     if(!task.cooperative||task.cancelling||!Number.isSafeInteger(m.completed)||!Number.isSafeInteger(m.total)||m.total!==task.total||m.completed<=task.completed||m.completed>m.total)return;
-    task.completed=m.completed;task.lastProgress=performance.now();this.#arm(task);return;
+    task.completed=m.completed;task.lastProgress=performance.now();this.#arm(task);
+    // Accepted progress is also offered to the caller for display (ARC-03).
+    try{task.onProgress?.(m.completed,m.total);}catch{}
+    return;
    }
    if(m.kind!==undefined||typeof m.ok!=='boolean')return;
    this.#pending.delete(m.id);clearTimeout(task.timer);task.cleanup?.();
@@ -41,7 +44,7 @@ export class DatasetWorkerClient {
   try{this.#worker.postMessage({protocol:1,id:task.id,kind:'cancel'});}catch{/* Unknown outcome; wait for terminal reply or hard timeout. */}
   this.#arm(task);
  }
- request(operation,args={}, {signal}={}) {
+ request(operation,args={}, {signal,onProgress}={}) {
   if(this.#closed)return Promise.reject(new DataError('WORKER_CLOSED','Workspace worker is closed'));
   if(signal?.aborted)return Promise.reject(new DataError('ABORTED','Operation cancelled before dispatch'));
   const sourceOperation=['discoverSource','validateSource','importSource'].includes(operation);
@@ -50,7 +53,8 @@ export class DatasetWorkerClient {
   return new Promise((resolve,reject)=>{
    const id=++this.#next,now=performance.now(),cooperative=operation==='register'||sourceOperation;
    // Source tasks report verified bytes, then registration, on a fixed 2x size scale.
-   const task={id,resolve,reject,cooperative,total:sourceOperation?2*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
+   if(onProgress!==undefined&&typeof onProgress!=='function'){reject(new DataError('INVALID_OPERATION','Invalid progress callback'));return;}
+   const task={id,resolve,reject,onProgress,cooperative,total:sourceOperation?2*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
    const cancel=()=>this.#cancel(task);
    task.cleanup=()=>signal?.removeEventListener('abort',cancel);
    this.#pending.set(id,task);this.#arm(task);
