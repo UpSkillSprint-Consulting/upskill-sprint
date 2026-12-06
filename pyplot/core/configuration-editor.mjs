@@ -2,14 +2,14 @@ import {TYPES,ROLES,DataError} from './dataset.mjs';
 
 // Native controls, bounded text inputs and explicit metadata. No coercion or
 // modification of the source rows occurs in this editor.
-export function renderConfigurationEditor({document,panel,state,el,field,select,onDirty,suggestedTypes=null}){
+export function renderConfigurationEditor({document,panel,state,el,field,select,onDirty,suggestedTypes=null,suggestedHeaders=true}){
  const s=state,config=s.config,controls=[];
  const watch=n=>{controls.push(n);return n;};
  const input=(value='',max=4096)=>{const n=watch(el('input',undefined,{type:'text',maxlength:String(max)}));n.value=value;return n;};
  const choice=(options,value)=>watch(select(options,value));
  const detail=(label)=>{const d=el('details',undefined,{class:'pp-config-detail'});d.append(el('summary',label));return d;};
  const name=input(config?.name??(s.selection?s.location.label:'Demonstration dataset'));
- const header=watch(el('input',undefined,{type:'checkbox'}));header.checked=config?.hasHeaders??true;
+ const header=watch(el('input',undefined,{type:'checkbox'}));header.checked=config?.hasHeaders??suggestedHeaders;
  panel.append(field('Dataset name',name));const h=el('label',' First row contains headers');h.prepend(header);panel.append(h);
  const columns=s.preview.headers.map((original,i)=>{
   const c=config?.columns?.[i],id=c?.id??'column-'+(i+1);

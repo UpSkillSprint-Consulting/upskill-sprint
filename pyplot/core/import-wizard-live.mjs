@@ -8,6 +8,20 @@ import {normalizeSource} from './source-location.mjs';
 
 const FILE_FORMATS=Object.freeze({excel:{accept:'.xlsx,.xlsm',formats:{xlsx:'xlsx',xlsm:'xlsm'}},csv:{accept:'.csv,text/csv',formats:{csv:'csv'}},tsv:{accept:'.tsv,.tab,text/tab-separated-values',formats:{tsv:'tsv',tab:'tsv'}},json:{accept:'.json,application/json',formats:{json:'json'}}});
 const MAX_CLIPBOARD=10000000;
+// A1-style range ('B2:D20', '$B$2:$D$20', or a single cell). Returns a 1-based
+// address within the Excel grid, or throws a user-facing error.
+export function parseA1Range(text){
+ const m=/^\s*\$?([A-Za-z]{1,3})\$?(\d{1,7})(?::\$?([A-Za-z]{1,3})\$?(\d{1,7}))?\s*$/.exec(String(text??''));
+ if(!m)throw new DataError('INVALID_WIZARD_INPUT','Enter a range such as A1:D20');
+ const col=t=>{let n=0;for(const c of t.toUpperCase())n=n*26+c.charCodeAt(0)-64;return n;};
+ const a={firstColumn:col(m[1]),firstRow:Number(m[2]),lastColumn:col(m[3]??m[1]),lastRow:Number(m[4]??m[2])};
+ if(a.firstColumn>16384||a.lastColumn>16384||a.firstRow<1||a.lastRow<1||a.firstRow>1048576||a.lastRow>1048576)throw new DataError('INVALID_WIZARD_INPUT','The range is outside the Excel grid (XFD1048576)');
+ if(a.firstRow>a.lastRow||a.firstColumn>a.lastColumn)throw new DataError('INVALID_WIZARD_INPUT','Write the range from its top-left to its bottom-right cell');
+ const rows=a.lastRow-a.firstRow+1,cols=a.lastColumn-a.firstColumn+1;
+ if(rows>500001||cols>2000||rows*cols>5002000)throw new DataError('DATASET_LIMIT','The range exceeds 500,000 rows, 2,000 columns or 5,000,000 cells');
+ return a;
+}
+export function exceedsLimits(d){return !!d&&Number.isSafeInteger(d.rows)&&Number.isSafeInteger(d.columns)&&(d.rows>500001||d.columns>2000||d.rows*d.columns>5002000);}
 const randomId=prefix=>prefix+'-'+globalThis.crypto.randomUUID().replace(/-/g,'');
 // Display form of a raw preview cell. Values are shown, never interpreted.
 export function displayCell(v){
@@ -15,13 +29,20 @@ export function displayCell(v){
  if(typeof v==='object'){if(v.error)return v.error;if(v.uncached)return null;if('serial' in v)return v.serial;}
  return typeof v==='string'&&v.length>4096?v.slice(0,4096):v;
 }
+// Excel locations other than tables are discovered without a header decision
+// (headers null, all rows). A first row of text cells is suggested as the
+// header row; the user can change it in Configure. Returns the bounded wizard
+// preview and whether the first row was taken as headers.
 export function previewFromDiscovery(p,details){
  if(!p)throw new DataError('INVALID_WIZARD_INPUT','No preview is available for this location');
- const rows=p.rows.slice(0,50);
+ let rows=p.rows.slice(0,51),rowCount=Number.isSafeInteger(details?.rows)?details.rows:Number.isSafeInteger(p.rowCount)?p.rowCount:rows.length;
  const columnCount=Math.max(1,p.columnCount??p.headers?.length??rows[0]?.length??1);
- const headers=Array.from({length:columnCount},(_,j)=>{const h=p.headers?.[j];return typeof h==='string'&&h.trim()?h.slice(0,4096):'Column '+(j+1);});
- const rowCount=Number.isSafeInteger(details?.rows)?details.rows:Number.isSafeInteger(p.rowCount)?p.rowCount:rows.length;
- return {rowCount:Math.max(rowCount,rows.length),columnCount,headers,rows:rows.map(r=>Array.from({length:columnCount},(_,j)=>displayCell(r[j]??null)))};
+ let names=p.headers??null,headerRow=false;
+ if(names===null&&rows.length>1&&rows[0].some(v=>typeof v==='string'&&v.trim())&&rows[0].every(v=>v===null||typeof v==='string')){names=rows[0];rows=rows.slice(1);rowCount=Math.max(0,rowCount-1);headerRow=true;}
+ else if(names!==null)headerRow=true;
+ rows=rows.slice(0,50);
+ const headers=Array.from({length:columnCount},(_,j)=>{const h=names?.[j];return typeof h==='string'&&h.trim()?h.slice(0,4096):'Column '+(j+1);});
+ return {preview:{rowCount:Math.max(rowCount,rows.length),columnCount,headers,rows:rows.map(r=>Array.from({length:columnCount},(_,j)=>displayCell(r[j]??null)))},headerRow};
 }
 // Converts a worker validation report into the versioned diagnostics contract.
 export function reportToDiagnostics(report,{locationId,rowCount,names=[]}){
@@ -64,9 +85,9 @@ export function suggestColumnTypes(rawRows,columnCount){
 }
 export function createLivePanels({api,document,wizard,el,field,select,button,action,markEdited,feedback}){
  if(!api||typeof api.discoverSource!=='function')throw new DataError('INVALID_WIZARD_INPUT','Live imports require a workspace API');
- let source=null,discoveryTask=null,keys=new Map();
+ let source=null,discoveryTask=null,keys=new Map(),headerRows=new Map(),customs=[];
  const busy=()=>!!discoveryTask||!!wizard.getState().pending;
- function reset(){discoveryTask?.controller.abort();discoveryTask=null;source=null;keys=new Map();}
+ function reset(){discoveryTask?.controller.abort();discoveryTask=null;source=null;keys=new Map();headerRows=new Map();customs=[];}
  // Discovery is owned by the view; a newer request or reset invalidates it.
  async function discover(blob,kind,format,meta,rerender){
   reset();
@@ -77,6 +98,12 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
    const descriptor=['excel','csv','tsv','json'].includes(kind)?normalizeSource({version:1,kind,id:randomId('src'),format,fingerprint:{size:result.fingerprint.size,lastModified:meta.lastModified??0,sha256:result.fingerprint.sha256}}):normalizeSource({version:1,kind,id:randomId('src')});
    source={blob,kind,format,descriptor,discovery:result.discovery,filename:meta.filename,options:meta.options??{}};
   }catch(e){if(discoveryTask===task)feedback.textContent=e.message;}
+  finally{if(discoveryTask===task){discoveryTask=null;rerender();}}
+ }
+ async function previewLocation(loc,rerender){
+  const task={controller:new AbortController()},current=source;discoveryTask=task;rerender();
+  try{const r=await api.discoverSource({blob:current.blob,source:current.descriptor,format:current.format,location:loc,options:{}},{signal:task.controller.signal});if(discoveryTask!==task||source!==current)return;customs.push({location:loc});current.discovery={...current.discovery,previews:{...current.discovery.previews,...r.discovery.previews},details:{...current.discovery.details,[loc.id]:{rows:loc.address.lastRow-loc.address.firstRow+1,columns:loc.address.lastColumn-loc.address.firstColumn+1}}};}
+  catch(e){if(discoveryTask===task)feedback.textContent=e.message;}
   finally{if(discoveryTask===task){discoveryTask=null;rerender();}}
  }
  function locationsFor(s){
@@ -102,11 +129,22 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
   if(source.kind==='excel'){
    const fs=el('fieldset',undefined,{class:'pp-location-list'});fs.append(el('legend',source.filename??'Workbook'));
    const details=source.discovery.details??{};
-   const checks=all.map((l,i)=>{const check=el('input',undefined,{type:'checkbox',value:l.id});check.checked=i===0;const d=details[l.id];const label=el('label',undefined,{class:'pp-location-option'});label.append(check,el('span',l.label+(d&&Number.isSafeInteger(d.rows)?' · '+d.rows+' rows × '+d.columns+' columns':'')+(d?.visibility&&d.visibility!=='visible'?' · '+d.visibility:'')));fs.append(label);check.addEventListener('change',()=>markEdited(check));return check;});
+   const checks=all.map((l,i)=>{const check=el('input',undefined,{type:'checkbox',value:l.id});const d=details[l.id];const tooLarge=exceedsLimits(d);check.checked=i===0&&!tooLarge;check.disabled=tooLarge;const label=el('label',undefined,{class:'pp-location-option'});label.append(check,el('span',l.label+(d&&Number.isSafeInteger(d.rows)?' · '+d.rows+' rows × '+d.columns+' columns':'')+(d?.visibility&&d.visibility!=='visible'?' · '+d.visibility:'')+(tooLarge?' · exceeds import limits':'')));fs.append(label);check.addEventListener('change',()=>markEdited(check));return check;});
    if(!all.length)fs.append(el('p','No importable worksheets, tables or names were found.',{class:'pp-note'}));
    panel.append(fs);
    for(const u of (source.discovery.unresolved??[]).slice(0,20))panel.append(el('p','Not available: '+String(u.name??u.label??'name')+' — '+String(u.reason??'unsupported reference'),{class:'pp-note'}));
-   panel.append(button('Apply selected locations',()=>wizard.selectLocations(source.descriptor,all.filter(l=>checks.some(c=>c.value===l.id&&c.checked)))));
+   // Custom range on a worksheet: previewed (and size-checked) by the worker.
+   const sheets=(source.discovery.sheets??[]).filter(x=>x.supported!==false&&x.type==='worksheet');
+   if(sheets.length){
+    const sheetChoice=select(sheets.map(x=>[x.id,x.name]),sheets[0].id),range=el('input',undefined,{type:'text',placeholder:'A1:D20',maxlength:'40'});
+    panel.append(field('Worksheet for a custom range',sheetChoice),field('Cell range (A1 style)',range),button('Add custom range',()=>{
+     const address=parseA1Range(range.value),sh=sheets.find(x=>x.id===sheetChoice.value);
+     const loc={version:1,id:'range-'+(customs.length+1),sourceId:source.descriptor.id,kind:'cell-range',label:sh.name+' — '+range.value.trim().toUpperCase().replace(/\$/g,''),sheet:{id:sh.id,name:sh.name},address};
+     previewLocation(loc,rerender);
+    }));
+   }
+   panel.append(button('Apply selected locations',()=>wizard.selectLocations(source.descriptor,[...all.filter(l=>checks.some(c=>c.value===l.id&&c.checked)),...customs.map(c=>c.location)])));
+   for(const c of customs)panel.append(el('p','Custom range added: '+c.location.label,{class:'pp-note'}));
   }else panel.append(button('Use this data',()=>wizard.selectLocations(source.descriptor,all)));
  }
  function renderManual(panel,rerender){
@@ -132,7 +170,7 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
  }
  function renderPreview(state,panel){
   if(state.preview)return false;
-  panel.append(button('Load preview',()=>{const token=wizard.beginPreview();try{wizard.completePreview(token,previewFromDiscovery(pickPreview(state),source.discovery.details?.[state.activeLocationId]));}catch(e){wizard.cancelTask();throw e;}}));
+  panel.append(button('Load preview',()=>{const token=wizard.beginPreview();try{const {preview,headerRow}=previewFromDiscovery(pickPreview(state),source.discovery.details?.[state.activeLocationId]);headerRows.set(state.activeLocationId,headerRow);wizard.completePreview(token,preview);}catch(e){wizard.cancelTask();throw e;}}));
   return true;
  }
  function renderValidate(state,panel){
@@ -148,6 +186,7 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
   if(!keys.has(draftKey))keys.set(draftKey,wizard.newRegistrationKey());
   panel.append(el('p','Ready to import '+state.preview.rowCount+' rows × '+state.preview.columnCount+' columns as "'+state.config.name+'".'),button('Import dataset',()=>{runTask(()=>wizard.beginImport(),(t,r)=>wizard.completeImport(t,{datasetId:r.dataset.id,name:r.dataset.name,version:r.dataset.version,rowCount:r.dataset.rowCount,columnCount:r.dataset.columnCount}),signal=>api.importSource(requestArgs(state,{registrationKey:keys.get(draftKey)}),{signal}));}));
  }
- function suggestTypes(state){const p=source?pickPreview(state):null;return p?suggestColumnTypes(p.rows,state.preview.columnCount):null;}
- return Object.freeze({suggestTypes,renderLocation,renderPreview,renderValidate,renderImport,reset,get busy(){return busy();}});
+ function suggestTypes(state){const p=source?pickPreview(state):null;if(!p)return null;const rows=p.headers===null&&headerRows.get(state.activeLocationId)?p.rows.slice(1):p.rows;return suggestColumnTypes(rows,state.preview.columnCount);}
+ function suggestHeaders(state){return headerRows.get(state.activeLocationId)??true;}
+ return Object.freeze({suggestTypes,suggestHeaders,renderLocation,renderPreview,renderValidate,renderImport,reset,get busy(){return busy();}});
 }

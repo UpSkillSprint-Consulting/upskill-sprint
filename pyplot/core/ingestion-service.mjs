@@ -83,8 +83,17 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   const s=sourceOf(args,{requireFingerprint:false});
   const fingerprint=await fingerprintBlob(s.blob,{maxBytes:INGESTION_CEILINGS.maxSourceBytes,signal});
   progress?.(Math.floor(s.blob.size/2));
+  // An explicit Excel location (e.g. a typed range) gets a bounded preview of
+  // that location only; the caller's source must match the fingerprint.
+  let location=null;
+  if(args.location!==undefined){
+   if(s.kind!=='excel')fail('INVALID_INGESTION_REQUEST','Only Excel sources accept a location preview');
+   const source=normalizeSource(args.source);
+   if(source.fingerprint.sha256!==fingerprint.sha256||source.fingerprint.size!==fingerprint.size)fail('INVALID_SOURCE_LOCATION','Source changed since it was opened');
+   location=normalizeLocation(args.location,source);
+  }
   const discovery=await prepare({blob:s.blob,expected:{size:fingerprint.size,sha256:fingerprint.sha256},width:1,signal,
-   request:{mode:'discover',format:s.format,options:adapterOptions(args.options,s.kind,null)},onProgress:n=>progress?.(Math.floor(s.blob.size/2)+Math.floor(n/2))});
+   request:{mode:location?'preview':'discover',format:s.format,options:adapterOptions(args.options,s.kind,location)},onProgress:n=>progress?.(Math.floor(s.blob.size/2)+Math.floor(n/2))});
   return {fingerprint:{size:fingerprint.size,sha256:fingerprint.sha256},discovery};
  }
  function importSpec(args,s){

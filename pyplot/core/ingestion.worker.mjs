@@ -33,6 +33,19 @@ async function run(m){
    const discovery=await runAdapter(request.format,'discover',blob,options,{signal,onProgress});
    finishProgress();post(message('discovery',{discovery}));return;
   }
+  if(request.mode==='preview'){
+   // Bounded preview of one explicitly selected location (e.g. a typed cell
+   // range): read until 50 rows or 10,000 cells, then stop the adapter.
+   const rows=[];let headers=null,columns=0,cells=0;const stop=new AbortController();
+   const relay=()=>stop.abort();signal.addEventListener('abort',relay,{once:true});
+   const STOP=new DataError('ABORTED','preview complete');
+   try{await runAdapter(request.format,'read',blob,{...options,hasHeaders:false},{signal:stop.signal,onProgress,onStart:s=>{headers=null;columns=s.columns;},onRow:r=>{rows.push(r);cells+=r.length;if(rows.length>=51||cells>=10000){throw STOP;}}});}
+   catch(e){if(e!==STOP&&!(stop.signal.aborted&&!signal.aborted&&e?.code==='ABORTED'))throw e;}
+   finally{signal.removeEventListener('abort',relay);}
+   if(signal.aborted)throw new DataError('ABORTED','Preview cancelled');
+   const id=request.options.location?.id??'location';
+   finishProgress();post(message('discovery',{discovery:{format:request.format,locations:[],previews:{[id]:{headers,rows:rows.slice(0,50),rowCount:null,columnCount:columns,truncated:rows.length>50}},details:{}}}));return;
+  }
   const spec=request.import,width=spec.columns.length;
   let typing=null,encoder=null,sender=null,rows=0;
   const onStart=({headers,columns,dateSystem='1900'})=>{

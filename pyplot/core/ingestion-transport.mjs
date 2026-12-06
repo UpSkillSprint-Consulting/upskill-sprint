@@ -41,7 +41,7 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
      if(m?.kind==='discovery'||m?.kind==='report'){
       // Non-import tasks end without batches, after the full source total.
       const st=stage.status();
-      if(m.kind!==(mode==='discover'?'discovery':mode==='validate'?'report':null)||st.sequence!==0||st.pending!==null||st.progress!==verified.size)throw error('INVALID_INGESTION_PROTOCOL','Unexpected terminal message');
+      if(m.kind!==(mode==='discover'||mode==='preview'?'discovery':mode==='validate'?'report':null)||st.sequence!==0||st.pending!==null||st.progress!==verified.size)throw error('INVALID_INGESTION_PROTOCOL','Unexpected terminal message');
       const value=m.kind==='discovery'?validateDiscovery(m,task):validateReport(m,task);
       if(!allowed()){abort();return;}
       stage.discard();finish(null,value);return;

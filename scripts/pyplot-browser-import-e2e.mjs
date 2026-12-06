@@ -66,12 +66,13 @@ try{
      const source=['excel','csv','tsv','json'].includes(kind)?{version:1,kind,id:'src-'+crypto.randomUUID().replace(/-/g,''),format,fingerprint:{size:d.fingerprint.size,lastModified:0,sha256:d.fingerprint.sha256}}:{kind};
      const loc=location?location(d.discovery):d.discovery.locations[0];
      const fullLoc=kind==='excel'?{...loc,version:1,sourceId:source.id}:undefined;
-     const p=d.discovery.previews[loc.id]??Object.values(d.discovery.previews)[0];
+     let p=d.discovery.previews[loc.id];
+     if(!p&&kind==='excel'){const pr=await api.discoverSource({blob,source,format,location:fullLoc,options:{}});p=pr.discovery.previews[loc.id];d.discovery.details={...d.discovery.details,[loc.id]:{rows:loc.address.lastRow-loc.address.firstRow+1,columns:loc.address.lastColumn-loc.address.firstColumn+1}};}
+     p??=Object.values(d.discovery.previews)[0];
      const rowCount=d.discovery.details?.[loc.id]?.rows??p.rowCount;
-     const columnCount=p.columnCount;
-     const headers=Array.from({length:columnCount},(_,j)=>typeof p.headers?.[j]==='string'&&p.headers[j].trim()?p.headers[j]:'Column '+(j+1));
-     const preview={rowCount,columnCount,headers,rows:p.rows.map(r=>Array.from({length:columnCount},(_,j)=>display(r[j]??null)))};
-     const configuration=configFor(preview,name,types(preview));
+     const {previewFromDiscovery}=await import('/pyplot/core/import-wizard-live.mjs');
+     const {preview,headerRow}=previewFromDiscovery(p,d.discovery.details?.[loc.id]);
+     const configuration={...configFor(preview,name,types(preview)),hasHeaders:headerRow};
      const args={blob,source,format,location:fullLoc,options,configuration,preview,filename:name+'.'+format};
      const t1=performance.now();const report=await api.validateSource(args);const tValidate=performance.now()-t1;
      const t2=performance.now();const r=await api.importSource({...args,registrationKey:key()});const tImport=performance.now()-t2;
@@ -110,6 +111,18 @@ try{
     try{await rev;out.revoke={completed:true};}catch(e){out.revoke={code:e.code};}
     role='administrator';await session.update({id:'admin-e2e'});
     try{out.revokeRegistered=(await session.request('list')).datasets.length-n1;}catch(e){out.revokeRegistered='unavailable:'+e.code;}
+    // Real workbooks generated independently (openpyxl/xlsxwriter/LibreOffice).
+    const xlsx=async(file,pick,types,extra={})=>importBlob({blob:await fetchBlob('/fixtures/xlsx/'+file),kind:'excel',format:file.endsWith('.xlsm')?'xlsm':'xlsx',location:pick,name:file.replace(/\W/g,'_'),types,...extra});
+    out.xlsxTable=await xlsx('tables.xlsx',d=>d.locations.find(l=>l.kind==='table'),p=>p.headers.map((_,j)=>j?'number':'text'));
+    out.xlsxName=await xlsx('tables.xlsx',d=>d.locations.find(l=>l.kind==='named-range'&&l.name==='DataBlock'),p=>p.headers.map((_,j)=>j?'number':'text'));
+    out.xlsxSpill=await xlsx('spill.xlsx',d=>d.locations.find(l=>l.kind==='spill-range'),p=>p.headers.map(()=>'number'),{options:{}});
+    out.xlsxDates=await xlsx('dates1904.xlsx',d=>d.locations.find(l=>l.kind==='worksheet'),p=>['date','datetime'].slice(0,p.columnCount));
+    out.xlsxMacro=await xlsx('macro.xlsm',d=>d.locations.find(l=>l.kind==='worksheet'),p=>p.headers.map(()=>'mixed'));
+    out.xlsxCustomRange=await xlsx('tables.xlsx',d=>{const ws=d.locations.find(l=>l.kind==='worksheet');return {id:'custom-range',kind:'cell-range',label:'B1:C3',sheet:ws.sheet,address:{firstRow:1,lastRow:3,firstColumn:2,lastColumn:3}};},()=>['number','number']).catch(e=>({error:e.code+' '+e.message}));
+    {const {exceedsLimits}=await import('/pyplot/core/import-wizard-live.mjs');const d=await api.discoverSource({blob:await fetchBlob('/fixtures/xlsx/sparse.xlsx'),source:{kind:'excel'},format:'xlsx',options:{}});const ws=d.discovery.locations.find(l=>l.kind==='worksheet');out.xlsxSparseFlagged={exceeds:exceedsLimits(d.discovery.details[ws.id]),details:d.discovery.details[ws.id]};}
+    for(const [k,file] of [['xlsxSparse','sparse.xlsx'],['xlsxBillion','adv-billion-laughs.xlsx'],['xlsxTraversal','adv-traversal.xlsx'],['xlsxOle','legacy-ole.xls']]){
+     try{out[k]=await xlsx(file,d=>d.locations.find(l=>l.kind==='worksheet'),p=>p.headers.map(()=>'mixed'));}catch(e){out[k]={error:e.code};}
+    }
     return out;
    });
    stopSampling=true;await sampler;
@@ -161,6 +174,13 @@ try{
    assert.notEqual(r.revoke.completed,true);
    // Revocation tears down the worker workspace: no partial or new dataset survives.
    assert.ok(typeof r.revokeRegistered!=='number'||r.revokeRegistered<=0);
+   const values=(x,j)=>x.first.columns[j].values;
+   assert.equal(r.xlsxTable.dataset.rowCount,4);assert.deepEqual(values(r.xlsxTable,1),[10,20,30,40]);assert.deepEqual(values(r.xlsxTable,0),['North','South','East','West']);
+   assert.equal(r.xlsxName.dataset.rowCount,4);assert.deepEqual(values(r.xlsxSpill,0).length,r.xlsxSpill.dataset.rowCount);
+   assert.equal(r.xlsxDates.dataset.columns[0].type,'date');
+   assert.ok(r.xlsxMacro.dataset.rowCount>=1);
+   assert.equal(r.xlsxCustomRange.dataset.rowCount,2);assert.deepEqual(values(r.xlsxCustomRange,0),[10,20]);assert.equal(r.xlsxSparseFlagged.exceeds,true);
+   for(const k of ['xlsxSparse','xlsxBillion','xlsxTraversal','xlsxOle'])assert.ok(r[k].error,k+' must fail closed: '+JSON.stringify(r[k]).slice(0,200));
    assert.deepEqual(errors,[]);
    console.log(name+': e2e imports passed '+JSON.stringify({csv:r.csv.ms,large:r.large.ms,cancel:r.cancel,revoke:r.revoke}));
   }finally{await browser.close();await host.close();}

@@ -106,7 +106,7 @@ export function createImportWizardView({document,root=document.getElementById('p
    else panel.append(button('Generate synthetic preview',()=>{const token=wizard.beginPreview();try{wizard.completePreview(token,previewFor(s.activeLocationId));}catch(e){wizard.cancelTask();throw e;}}));
   }else if(s.step==='configure'){
    if(livePanels&&!s.config&&s.source!=='sample')panel.append(el('p','Suggested types come from the preview rows only. Check them; validation reads every row.',{class:'pp-note'}));
-   const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:event=>markEdited(event.currentTarget),suggestedTypes:livePanels&&s.source!=='sample'?livePanels.suggestTypes(s):null});
+   const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:event=>markEdited(event.currentTarget),suggestedTypes:livePanels&&s.source!=='sample'?livePanels.suggestTypes(s):null,suggestedHeaders:livePanels&&s.source!=='sample'?livePanels.suggestHeaders(s):true});
    panel.append(button('Apply configuration',()=>wizard.configure(collect())),button('Discard unapplied changes',()=>wizard.discardChanges()));
    if(s.config)panel.append(el('p','Configuration applied. Change and apply again before proceeding.',{class:'pp-note'}));
   }else if(s.step==='validate'){

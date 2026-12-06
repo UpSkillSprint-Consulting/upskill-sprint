@@ -102,11 +102,11 @@ export function reviveRawCell(v){
 const TYPES=['unknown','number','integer','text','boolean','date','time','datetime','duration','mixed'];
 export function normalizeIngestionRequest(v){
  exact(v,v?.mode==='import'||v?.mode==='validate'?['mode','format','options','import']:['mode','format','options']);
- if(!['discover','validate','import'].includes(v.mode)||!INGESTION_FORMATS.includes(v.format))fail('Invalid ingestion request');
+ if(!['discover','preview','validate','import'].includes(v.mode)||!INGESTION_FORMATS.includes(v.format))fail('Invalid ingestion request');
  const options=plainData(v.options,{nodes:2000,textUnits:20000,depth:6});
  if(!options||typeof options!=='object'||Array.isArray(options))fail('Invalid adapter options');
  const out={mode:v.mode,format:v.format,options};
- if(v.mode!=='discover'){
+ if(v.mode==='import'||v.mode==='validate'){
   const i=v.import;exact(i,['columns','headers','parser']);
   if(!Array.isArray(i.columns)||!i.columns.length||i.columns.length>DEFAULT_LIMITS.columns||!Array.isArray(i.headers)||i.headers.length!==i.columns.length)fail('Invalid import columns');
   dense(i.columns);dense(i.headers);
