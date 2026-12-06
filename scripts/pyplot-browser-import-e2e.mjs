@@ -3,7 +3,7 @@
 // adapters, typing, transport and registry, with a TEST-ONLY enabled bootstrap
 // (scripts/pyplot-fixtures/live-import.worker.mjs). Role checks are simulated.
 import {createServer} from 'node:http';
-import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
 import {resolve,normalize} from 'node:path';
 import assert from 'node:assert/strict';
 const root=process.cwd();
@@ -11,6 +11,14 @@ const playwrightModule=process.env.PYPLOT_PLAYWRIGHT_MODULE??'playwright';
 const {chromium,webkit}=await import(playwrightModule);
 const engines=(process.env.PYPLOT_ENGINES??'chromium,webkit').split(',');
 const executablePath=process.env.PYPLOT_CHROME_PATH;
+// Linux /proc PSS of the whole browser process tree (both workers, browser
+// overhead); sampled, so short peaks can be missed. Not a JS heap measurement.
+async function treePss(pid){
+ const all=await readdir('/proc');const records=await Promise.all(all.filter(x=>/^\d+$/.test(x)).map(async x=>{try{const s=await readFile('/proc/'+x+'/stat','utf8');return [Number(x),Number(s.slice(s.lastIndexOf(')')+2).split(' ')[1])];}catch{return null;}}));
+ const ids=new Set([pid]);let changed=true;while(changed){changed=false;for(const r of records){if(r&&ids.has(r[1])&&!ids.has(r[0])){ids.add(r[0]);changed=true;}}}
+ let bytes=0;for(const id of ids){try{const s=await readFile('/proc/'+id+'/smaps_rollup','utf8');const m=/^Pss:\s+(\d+) kB/m.exec(s);if(m)bytes+=Number(m[1])*1024;}catch{}}
+ return bytes;
+}
 const types={'.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json'};
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
@@ -32,10 +40,13 @@ const evidence={generatedAt:new Date().toISOString(),commit:process.env.GITHUB_S
 try{
  for(const name of engines){
   const engine={chromium,webkit}[name];if(!engine)throw Error('Unknown engine '+name);
-  const browser=await engine.launch({headless:true,...(name==='chromium'&&executablePath?{executablePath}:{})});
+  const host=await engine.launchServer({headless:true,...(name==='chromium'&&executablePath?{executablePath}:{})});
+  const browser=await engine.connect(host.wsEndpoint());const pid=host.process().pid;
   try{
    const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:'+port+'/');
+   const baselinePss=await treePss(pid);let peakPss=baselinePss,samples=0,stopSampling=false;
+   const sampler=(async()=>{while(!stopSampling){peakPss=Math.max(peakPss,await treePss(pid));samples++;await new Promise(r=>setTimeout(r,50));}})();
    const result=await page.evaluate(async()=>{
     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
     const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
@@ -101,7 +112,8 @@ try{
     try{out.revokeRegistered=(await session.request('list')).datasets.length-n1;}catch(e){out.revokeRegistered='unavailable:'+e.code;}
     return out;
    });
-   evidence.engines[name]={result,errors};
+   stopSampling=true;await sampler;
+   evidence.engines[name]={version:browser.version(),result,errors,memory:{method:'sampled Linux whole-browser process-tree PSS during the API scenarios (includes 1M-cell import); not an exact peak or JS heap',baselineBytes:baselinePss,peakBytes:peakPss,incrementalBytes:peakPss-baselinePss,samples}};
    // UI path: the real wizard view in live mode, driven like a user (keyboard-free
    // clicks plus a real file chooser), against the same enabled worker.
    const page2=await browser.newPage();page2.on('pageerror',e=>errors.push(e.message));
@@ -151,7 +163,7 @@ try{
    assert.ok(typeof r.revokeRegistered!=='number'||r.revokeRegistered<=0);
    assert.deepEqual(errors,[]);
    console.log(name+': e2e imports passed '+JSON.stringify({csv:r.csv.ms,large:r.large.ms,cancel:r.cancel,revoke:r.revoke}));
-  }finally{await browser.close();}
+  }finally{await browser.close();await host.close();}
  }
  await mkdir(resolve(root,'artifacts/pyplot-benchmarks'),{recursive:true});
  await writeFile(resolve(root,'artifacts/pyplot-benchmarks/import-e2e.json'),JSON.stringify(evidence,null,1));
