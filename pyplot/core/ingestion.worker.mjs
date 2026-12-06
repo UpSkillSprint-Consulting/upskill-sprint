@@ -4,13 +4,12 @@
 // network, DOM or storage access and never evaluates formulas or scripts.
 import {DataError} from './dataset.mjs';
 import {headerMatches} from './ingest/headers.mjs';
-import {normalizeTaskIdentity,normalizeIngestionRequest} from './ingestion-protocol.mjs';
+import {normalizeTaskIdentity,normalizeIngestionRequest,normalizeIngestionFailure} from './ingestion-protocol.mjs';
 import {createBatchSender} from './ingestion-sender.mjs';
 import {createTyping} from './ingest/typing.mjs';
 import {createBatchEncoder} from './ingest/batch-encoder.mjs';
 import {runAdapter} from './ingest/adapters.mjs';
 
-const FAILURE_CODES=new Set(['INVALID_SOURCE_DATA','UNSUPPORTED_SOURCE','DATASET_LIMIT','INVALID_SOURCE_LOCATION','INVALID_ZIP','INVALID_CONFIGURATION','INVALID_INGESTION_PROTOCOL']);
 let started=false;const controller=new AbortController();
 const post=(m,t)=>self.postMessage(m,t);
 self.addEventListener('message',({data:m})=>{
@@ -100,8 +99,7 @@ async function run(m){
   const terminal=sender.finish();
   post(message('result',{...terminal,rows,sha256:m.sha256}));
  }catch(e){
-  const code=e instanceof DataError&&FAILURE_CODES.has(e.code)?e.code:e instanceof DataError&&(e.code==='ABORTED'||e.code==='TIMEOUT')?'INVALID_SOURCE_DATA':'INVALID_SOURCE_DATA';
-  const text=e instanceof DataError?String(e.message):'The file could not be read';
+  const failure=normalizeIngestionFailure(e),code=failure.code,text=failure.message;
   // ABORTED/TIMEOUT are reported by the parent; anything else maps to an allowed code.
   // XS-13: never cut a surrogate pair in half when truncating.
   let m=text.replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,300);if(/[\ud800-\udbff]$/.test(m))m=m.slice(0,-1);

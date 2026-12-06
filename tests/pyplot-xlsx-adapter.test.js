@@ -232,9 +232,10 @@ test('number format classification and safe relationship resolution',async()=>{
   'dd" days"':'date','#,##0;"m"':'general','A/P':'time','[<=9999999]###-####;(###) ###-####':'general'};
  for(const [f,want] of Object.entries(cases))assert.equal(k(f),want,f);
  assert.equal(resolveTarget('xl/workbook.xml','worksheets/sheet1.xml'),'xl/worksheets/sheet1.xml');
+ assert.equal(resolveTarget('xl/workbook.xml','worksheets/sheet%31.xml'),'xl/worksheets/sheet1.xml');
  assert.equal(resolveTarget('xl/worksheets/sheet1.xml','../tables/table1.xml'),'xl/tables/table1.xml');
  assert.equal(resolveTarget('xl/workbook.xml','/xl/styles.xml'),'xl/styles.xml');
- for(const t of ['../../x.xml','http://evil/x','file:///etc/passwd','//host/share','a\\b.xml','a%2e%2e/x','x.xml?y','x.xml#f','','/'])assert.throws(()=>resolveTarget('xl/workbook.xml',t),code('INVALID_SOURCE_DATA'),t);
+ for(const t of ['../../x.xml','http://evil/x','file:///etc/passwd','//host/share','a\\b.xml','%2e%2e/%2e%2e/x','a%2fb.xml','a%5cb.xml','x.xml?y','x.xml#f','%zz','','/'])assert.throws(()=>resolveTarget('xl/workbook.xml',t),code('INVALID_SOURCE_DATA'),t);
  const sheets=[{name:'Data',type:'worksheet'},{name:"It's here",type:'worksheet'},{name:'Chart',type:'chartsheet'}];
  assert.deepEqual(resolveDefinedName("'It''s here'!$A$1:$B$2",sheets).rect,{firstRow:1,lastRow:2,firstColumn:1,lastColumn:2});
  assert.deepEqual(resolveDefinedName('data!B9:A1',sheets).rect,{firstRow:1,lastRow:9,firstColumn:1,lastColumn:2});
@@ -249,3 +250,4 @@ test('raw cells satisfy the shared cell contract',async()=>{
 test('SEC-03/05: number format classification is linear and escapes cannot smuggle control characters',async()=>{const m=await import('../pyplot/core/ingest/xlsx-adapter.mjs');
  const t=performance.now();for(let i=0;i<10;i++)m.classifyNumberFormat('m'.repeat(65534));assert.ok(performance.now()-t<2000,'classification should be linear');
  assert.equal(m.classifyNumberFormat('yyyy-mm-dd hh:mm'),'datetime');assert.equal(m.classifyNumberFormat('mm:ss'),'time');assert.equal(m.classifyNumberFormat('d mmm'),'date');});
+test('DZ-03/04 workbook deadline and expansion budget remain cumulative across archive passes',async()=>{const {checkWorkbookTask,chargeWorkbookExpansion}=await adapter;const MiB=1048576,ctx={signal:null,deadline:100,expandedRead:0};checkWorkbookTask(ctx,99);assert.throws(()=>checkWorkbookTask(ctx,100),code('TIMEOUT'));assert.equal(chargeWorkbookExpansion(ctx,120*MiB),120*MiB);assert.equal(chargeWorkbookExpansion(ctx,80*MiB),200*MiB);assert.throws(()=>chargeWorkbookExpansion(ctx,1),code('DATASET_LIMIT'));assert.equal(ctx.expandedRead,200*MiB);const ctl=new AbortController();ctl.abort();assert.throws(()=>checkWorkbookTask({...ctx,signal:ctl.signal},0),code('ABORTED'));});

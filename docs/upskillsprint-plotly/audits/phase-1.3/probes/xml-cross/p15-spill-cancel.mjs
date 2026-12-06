@@ -1,6 +1,6 @@
 // XS probe 15: cancellation latency during spill-route rebuilds (xs-spill-256.xlsx, 4 KB).
 import {readFileSync} from 'node:fs';
-const X=await import((process.env.REV??'/home/claude/wt/rev-2de5c07')+'/pyplot/core/ingest/xlsx-adapter.mjs');
+import {rootUrl} from './probe-root.mjs';const X=await import(rootUrl('pyplot','core','ingest','xlsx-adapter.mjs'));
 const c=new AbortController();const t=performance.now();let abortedAt=null;
 setTimeout(()=>{abortedAt=performance.now()-t;c.abort();},200);
 const lag=[];let last=performance.now();const iv=setInterval(()=>{const n=performance.now();lag.push(n-last);last=n;},50);

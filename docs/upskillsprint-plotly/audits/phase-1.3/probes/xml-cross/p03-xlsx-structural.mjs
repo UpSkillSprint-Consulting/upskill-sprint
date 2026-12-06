@@ -1,13 +1,13 @@
 // XS probe 03: discovery/read over crafted structural workbooks, with network/eval traps.
 import {readFileSync} from 'node:fs';
-const ROOT=process.env.REV??'/home/claude/wt/rev-2de5c07';
+import {rootUrl} from './probe-root.mjs';
 const calls=[];
 globalThis.fetch=(...a)=>{calls.push(['fetch',String(a[0])]);throw new Error('fetch trapped');};
 globalThis.XMLHttpRequest=function(){calls.push(['xhr']);throw new Error('xhr trapped');};
 globalThis.WebSocket=function(){calls.push(['ws']);throw new Error('ws trapped');};
 const realEval=globalThis.eval;globalThis.eval=(...a)=>{calls.push(['eval']);return realEval(...a);};
 const RealFunction=Function;
-const X=await import(ROOT+'/pyplot/core/ingest/xlsx-adapter.mjs');
+const X=await import(rootUrl('pyplot','core','ingest','xlsx-adapter.mjs'));
 const FIX=new URL('../fixtures/',import.meta.url);
 const load=f=>new Blob([readFileSync(new URL(f,FIX))]);
 const only=process.argv.slice(2);
@@ -36,5 +36,5 @@ for(const f of ['xs-external.xlsm','xs-macrosheet.xlsm']){if(!want(f))continue;c
 for(const f of ['xs-xltx.xlsx','xs-xltm.xlsx','xs-xlam.xlsx','xs-xlsb.xlsx','xs-xlsm-as-xlsx.xlsx','xs-rel-dotdot.xlsx','xs-rel-abs.xlsx','xs-rel-dot.xlsx','xs-rel-pct.xlsx','xs-rel-backslash.xlsx','xs-rel-scheme.xlsx','xs-rel-external-sheet.xlsx','xs-rel-case.xlsx','xs-rel-unused-unsafe.xlsx']){
  if(!want(f))continue;const r=await disc(f,f==='xs-xlsm-as-xlsx.xlsx'?{format:'xlsx'}:{});out(f,{ok:r.ok,code:r.code,msg:r.msg,format:r.d?.format,locs:r.d?.locations.length});
 }
-if(want('legacy')){const T=new URL('file://'+ROOT+'/tests/fixtures/xlsx/');for(const f of ['legacy-ole.xls','adv-billion-laughs.xlsx','adv-entity.xlsx','adv-doctype.xlsx','adv-pi.xlsx','adv-traversal.xlsx','adv-absolute-target.xlsx','adv-template.xlsx','macro.xlsm','adv-deep.xlsx','adv-ratio.xlsx','adv-utf8.xlsx']){const t=performance.now();try{const d=await X.discover(new Blob([readFileSync(new URL(f,T))]));out('repo:'+f,{ok:true,macro:d.diagnostics.macroProject});}catch(e){out('repo:'+f,{ok:false,code:e.code,msg:e.message});}}}
+if(want('legacy')){const T=new URL(rootUrl('tests','fixtures','xlsx')+'/');for(const f of ['legacy-ole.xls','adv-billion-laughs.xlsx','adv-entity.xlsx','adv-doctype.xlsx','adv-pi.xlsx','adv-traversal.xlsx','adv-absolute-target.xlsx','adv-template.xlsx','macro.xlsm','adv-deep.xlsx','adv-ratio.xlsx','adv-utf8.xlsx']){const t=performance.now();try{const d=await X.discover(new Blob([readFileSync(new URL(f,T))]));out('repo:'+f,{ok:true,macro:d.diagnostics.macroProject});}catch(e){out('repo:'+f,{ok:false,code:e.code,msg:e.message});}}}
 out('TRAPS',{calls});

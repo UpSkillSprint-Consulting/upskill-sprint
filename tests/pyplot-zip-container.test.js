@@ -106,6 +106,10 @@ test('ZIP rejects unsupported extraction versions in local and central headers (
  const {inspectZip}=await mod;
  const source=zip([{name:'a'}]),central=source.indexOf(Buffer.from([80,75,1,2]));
  for(const offset of [4,central+6]){const b=Buffer.from(source);b.writeUInt16LE(21,offset);await assert.rejects(inspectZip(new Blob([b]),opts),invalid);}
+ const mismatch=Buffer.from(source);mismatch.writeUInt16LE(10,central+6);await assert.rejects(inspectZip(new Blob([mismatch]),opts),invalid);
+ const stored10=Buffer.from(source);stored10.writeUInt16LE(10,4);stored10.writeUInt16LE(10,central+6);assert.equal((await inspectZip(new Blob([stored10]),opts)).entries.length,1);
+ const stored0=Buffer.from(source);stored0.writeUInt16LE(0,4);stored0.writeUInt16LE(0,central+6);await assert.rejects(inspectZip(new Blob([stored0]),opts),invalid);
+ for(const specs of [[{name:'a',method:8}],[{name:'a',flags:8}]]){const b=zip(specs),c=b.indexOf(Buffer.from([80,75,1,2]));b.writeUInt16LE(10,4);b.writeUInt16LE(10,c+6);await assert.rejects(inspectZip(new Blob([b]),opts),invalid);}
 });
 
 test('native corrupt DEFLATE stream rejects with INVALID_ZIP (DZ-05)',async()=>{

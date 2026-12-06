@@ -4,6 +4,7 @@ import {constrainIngestion} from './ingestion-policy.mjs';
 import {createIngestionLifecycle} from './ingestion-lifecycle.mjs';
 import {isWorkspaceOperation} from './workspace-operations.mjs';
 import {createIngestionService} from './ingestion-service.mjs';
+import {normalizeIngestionFailure} from './ingestion-protocol.mjs';
 const SOURCE_OPERATIONS=new Set(['discoverSource','validateSource','importSource']);
 // Cancel is a control message for the current request, not a registry command.
 // Registration commits synchronously; cancellation after commit cannot undo it.
@@ -46,7 +47,7 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
    const run=message.operation==='register'?()=>dispatch('register',message.args,controller.signal,progress):()=>sources[message.operation](message.args,controller.signal,n=>progress(Math.min(sourceTotal,Math.max(1,n)),sourceTotal),activity);
    Promise.resolve().then(run).then(
     value=>{if(!disposed)send({protocol:1,id:task.id,ok:true,value},[]);},
-    e=>{if(!disposed)send(error(task.id,e instanceof DataError?e.code:'WORKER_FAILURE',e instanceof DataError?e.message:'Worker operation failed'),[]);}
+    e=>{if(!disposed){const f=normalizeIngestionFailure(e,{allowedCodes:null,fallbackCode:'WORKER_FAILURE',fallbackMessage:'Worker operation failed'});send(error(task.id,f.code,f.message),[]);}}
    ).finally(()=>{if(active===task)active=null;});
    return;
   }

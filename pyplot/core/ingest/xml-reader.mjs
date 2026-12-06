@@ -8,8 +8,9 @@
 import {DataError} from '../dataset.mjs';
 export const XML_NS='http://www.w3.org/XML/1998/namespace';
 const XMLNS_NS='http://www.w3.org/2000/xmlns/';
-export const XML_LIMITS=Object.freeze({maxDepth:256,maxAttributes:64,maxNameLength:256,maxAttributeLength:65536,maxTextLength:65534});
+export const XML_LIMITS=Object.freeze({maxDepth:256,maxAttributes:64,maxNameLength:256,maxAttributeLength:65536,maxTextLength:65534,maxTreeNodes:100000});
 const MAX_TEXT_CAP=1<<24;
+const MAX_TREE_NODES=1000000;
 const bad=m=>{throw new DataError('INVALID_SOURCE_DATA','XML: '+m);};
 const limit=m=>{throw new DataError('DATASET_LIMIT','XML: '+m);};
 const EMPTY=Object.freeze(Object.create(null));
@@ -43,7 +44,7 @@ export function createXmlReader(onEvent,options={}){
  const maxBytes=options.maxBytes===undefined?Infinity:bound(options.maxBytes,0,Number.MAX_SAFE_INTEGER,'byte limit');
  let decoder=null,head=new Uint8Array(0),utf16=false,bytes=0,ended=false,failed=false,pendingCR=false;
  let state=TEXT,consumed=0,ltAt=-1,rootSeen=false,rootDone=false;
- let text='',textLen=0,buf='',refBody='',refReturn=TEXT,dashes=0,quote=0;
+ let text='',textLen=0,textTail='',buf='',refBody='',refReturn=TEXT,dashes=0,quote=0;
  let name='',attrs=[],attrName='',attrValue='',sawSpace=true;
  const stack=[];let scope=new Map([['xml',XML_NS],['',''] ]);
  let ltPos=-1,ampPos=-1;
@@ -105,8 +106,9 @@ export function createXmlReader(onEvent,options={}){
      if(ltPos<i){ltPos=s.indexOf('<',i);if(ltPos<0)ltPos=n;}
      if(ampPos<i){ampPos=s.indexOf('&',i);if(ampPos<0)ampPos=n;}
      const j=ltPos<ampPos?ltPos:ampPos;
-     if(j>i){if(!stack.length){const seg=s.slice(i,j);if(/[^ \n\t\r]/.test(seg))bad('text outside the root element');}else appendText(s.slice(i,j));}
+     if(j>i){const seg=s.slice(i,j);if((textTail+seg).includes(']]>'))bad(']]> is not allowed in character data');textTail=(textTail+seg).slice(-2);if(!stack.length){if(/[^ \n\t\r]/.test(seg))bad('text outside the root element');}else appendText(seg);}
      i=j;if(i>=n)break;
+     textTail='';
      if(s.charCodeAt(i)===38){state=REF;refBody='';refReturn=TEXT;i++;}
      else{state=LT;ltAt=consumed+i;i++;}
      break;
@@ -135,13 +137,13 @@ export function createXmlReader(onEvent,options={}){
     case COMMENT:{
      const c=s.charCodeAt(i++);
      if(c===45)dashes++;
-     else{if(dashes>=2){if(c===62){state=TEXT;dashes=0;break;}bad('double hyphen in comment');}dashes=0;}
+     else{if(dashes>=2){if(dashes===2&&c===62){state=TEXT;textTail='';dashes=0;break;}bad('double hyphen in comment');}dashes=0;}
      break;
     }
     case CDATA:{
      // dashes counts trailing ']' characters (max meaningful 2)
      const c=s.charCodeAt(i);
-     if(c===62&&dashes>=2){text=text.slice(0,-2);textLen-=2;state=TEXT;dashes=0;i++;break;}
+     if(c===62&&dashes>=2){text=text.slice(0,-2);textLen-=2;state=TEXT;textTail='';dashes=0;i++;break;}
      if(c===93){dashes++;appendText(']');i++;break;}
      dashes=0;
      let j=i;while(j<n){const d=s.charCodeAt(j);if(d===93||d===62)break;j++;}
@@ -264,7 +266,7 @@ export function createXmlReader(onEvent,options={}){
 // Minimal element tree for small parts. Each element: {ns,local,attrs,children,text}
 // where text concatenates the element's direct character data.
 export function createXmlTreeBuilder(options={}){
- const maxBytes=options.maxBytes??8388608,maxNodes=options.maxNodes??1000000;
+ const maxBytes=options.maxBytes??8388608,maxNodes=bound(options.maxNodes,XML_LIMITS.maxTreeNodes,MAX_TREE_NODES,'tree node count');
  let root=null,nodes=0;const stack=[];
  const reader=createXmlReader(e=>{
   if(e.type==='start'){

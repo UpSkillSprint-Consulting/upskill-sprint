@@ -1,6 +1,6 @@
 // XS probe 07: isolate the WORKER_FAILURE seen in p06 case D (typing error path).
-const ROOT=process.env.REV??'/home/claude/wt/rev-2de5c07';
-const {makeStack,CORE}=await import(ROOT+'/tests/helpers/pyplot-ingestion-stack.mjs');
+import {rootUrl} from './probe-root.mjs';
+const {makeStack,CORE}=await import(rootUrl('tests','helpers','pyplot-ingestion-stack.mjs'));
 const {previewFromDiscovery}=await import(CORE+'import-wizard-live.mjs');
 const {planConfigurationMapping}=await import(CORE+'configuration-mapping.mjs');
 const key=()=>'k_'+crypto.randomUUID().replace(/-/g,'');

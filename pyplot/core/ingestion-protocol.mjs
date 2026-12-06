@@ -71,8 +71,8 @@ export const INGESTION_FORMATS=Object.freeze(['xlsx','xlsm','csv','tsv','json'])
 const DISCOVERY_LIMITS=Object.freeze({nodes:60000,textUnits:400000,depth:10,locations:512,previewRows:50,previewCells:10000});
 // Bounded check of a plain data tree (strings, finite numbers, booleans,
 // null, arrays, plain objects). Returns a structurally fresh copy made of
-// ordinary objects; '__proto__' keys and symbols are rejected, so no input can
-// set a prototype (XS-12: the copy itself has Object.prototype).
+// null-prototype objects; '__proto__' keys and symbols are rejected, so neither
+// input data nor inherited properties can affect keyed lookups (XS-12).
 export function plainData(value,{nodes=20000,textUnits=200000,depth=8}={}){
  let n=0,units=0;
  const walk=(v,d)=>{
@@ -85,7 +85,7 @@ export function plainData(value,{nodes=20000,textUnits=200000,depth=8}={}){
    const out=Object.create(null);
    for(const k of Object.keys(v)){if(k.length>256||k==='__proto__')fail('Invalid key');units+=k.length;out[k]=walk(v[k],d+1);}
    if(Object.getOwnPropertySymbols(v).length)fail('Invalid key');
-   return Object.assign({},out);
+   return out;
   }
   fail('Unsupported message value');
  };
@@ -163,7 +163,13 @@ export function validateDiscovery(v,identity){
 }
 
 // ABORTED and TIMEOUT are parent-owned outcomes; a child cannot claim them (SEC-06).
-const FAILURE_CODES=new Set(['INVALID_SOURCE_DATA','UNSUPPORTED_SOURCE','DATASET_LIMIT','INVALID_SOURCE_LOCATION','INVALID_ZIP','INVALID_CONFIGURATION','INVALID_INGESTION_PROTOCOL']);
+export const INGESTION_FAILURE_CODES=Object.freeze(['INVALID_SOURCE_DATA','UNSUPPORTED_SOURCE','DATASET_LIMIT','INVALID_SOURCE_LOCATION','INVALID_ZIP','INVALID_CONFIGURATION','INVALID_INGESTION_PROTOCOL']);
+const FAILURE_CODES=new Set(INGESTION_FAILURE_CODES);
+export function normalizeIngestionFailure(error,{allowedCodes=INGESTION_FAILURE_CODES,fallbackCode='INVALID_SOURCE_DATA',fallbackMessage='The file could not be read'}={}){
+ if(error instanceof DataError&&(allowedCodes===null||allowedCodes.includes(error.code)))return Object.freeze({code:error.code,message:String(error.message)});
+ if(error instanceof RangeError)return Object.freeze({code:'DATASET_LIMIT',message:'The file exceeds available resource limits'});
+ return Object.freeze({code:fallbackCode,message:fallbackMessage});
+}
 // Child failure is reported to the user, so the text is bounded and stripped of
 // control characters; it never carries stacks, paths or raw file contents.
 export function validateFailure(v,identity){

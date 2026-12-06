@@ -17,7 +17,9 @@ const ORDER=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
 // bit-by-bit decoding over a count/symbol list (as in zlib's puff). A flood of
 // dynamic headers therefore costs O(2^FAST + symbols) per block instead of
 // O(2^15), and decoding results are unchanged.
-const FAST=10;
+// Eight root bits keep dynamic-block construction cheap under hostile header
+// floods while retaining a direct path for the most common literal codes.
+const FAST=8;
 function tree(lengths,kind){
  const counts=new Uint16Array(16);let max=0;
  for(const n of lengths){if(n>15)fail('code length');if(n){counts[n]++;max=Math.max(max,n);}}

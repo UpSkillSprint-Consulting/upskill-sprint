@@ -1,7 +1,7 @@
 // XS probe 06: end-to-end through the real child worker, workspace entry, transport, stage, client and API.
 import {readFileSync} from 'node:fs';
-const ROOT=process.env.REV??'/home/claude/wt/rev-2de5c07';
-const {makeStack,CORE}=await import(ROOT+'/tests/helpers/pyplot-ingestion-stack.mjs');
+import {rootUrl} from './probe-root.mjs';
+const {makeStack,CORE}=await import(rootUrl('tests','helpers','pyplot-ingestion-stack.mjs'));
 const {previewFromDiscovery}=await import(CORE+'import-wizard-live.mjs');
 const out=(name,o)=>console.log(JSON.stringify({name,...o}));
 const key=()=>'k_'+crypto.randomUUID().replace(/-/g,'');

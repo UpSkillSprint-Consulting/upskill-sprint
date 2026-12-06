@@ -1,6 +1,6 @@
 // XS probe 01: XML tokenizer conformance and limits (read-only import of the reviewed module).
-const ROOT=process.env.REV??'/home/claude/wt/rev-2de5c07';
-const {createXmlReader,parseXmlTree,XML_LIMITS}=await import(ROOT+'/pyplot/core/ingest/xml-reader.mjs');
+import {rootUrl} from './probe-root.mjs';
+const {createXmlReader,parseXmlTree,XML_LIMITS}=await import(rootUrl('pyplot','core','ingest','xml-reader.mjs'));
 const enc=s=>new TextEncoder().encode(s);
 function run(bytes,chunk=65536,opts={}){const ev=[];try{const r=createXmlReader(e=>ev.push(e),opts);for(let i=0;i<bytes.length;i+=chunk)r.push(bytes.subarray(i,i+chunk));r.end();return {ok:true,ev};}catch(e){return {ok:false,code:e.code??e.name,msg:e.message};}}
 const results=[];const T=(name,bytes,expectOk,opts)=>{const r=run(typeof bytes==='string'?enc(bytes):bytes,65536,opts);results.push({name,expectOk,ok:r.ok,code:r.code,msg:r.msg,pass:r.ok===expectOk});return r;};
@@ -55,7 +55,7 @@ T('cdata ok','<a><![CDATA[<&]]]]></a>',true);
 const cd=run(enc('<a><![CDATA[x]]]>y</a>'));results.push({name:'cdata ]]]> value',pass:cd.ok&&cd.ev[1].text==='x]y',got:cd.ev?.[1]?.text});
 T('"]]>" in text (XML 1.0 forbids)','<a>]]></a>',false);
 T('comment "--->" (XML 1.0 forbids)','<a><!-- x ---></a>',false);
-T('comment "<!--->" (XML 1.0 forbids)','<a><!---> x --></a>',false);
+T('comment content may begin with a single hyphen','<a><!---> x --></a>',true);
 T('comment -- inside','<a><!-- a -- b --></a>',false);
 T('lt in attr','<a b="<"/>',false);
 T('unquoted attr','<a b=1/>',false);
@@ -80,6 +80,6 @@ results.push({name:'chunk-boundary equivalence (sizes 1..17)',pass:fuzzOk,detail
 const crlf=run(enc('<a b="x\r\ny">p\r\nq\rr</a>'));results.push({name:'EOL normalization',pass:crlf.ok&&crlf.ev[0].attrs.b==='x y'&&crlf.ev[1].text==='p\nq\nr',got:[crlf.ev?.[0]?.attrs?.b,crlf.ev?.[1]?.text]});
 // Tree builder memory: many tiny nodes within 8 MiB
 const many='<a>'+'<b/>'.repeat(1_000_000)+'</a>';const t0=process.memoryUsage().heapUsed;let tr;const tt=performance.now();try{tr=parseXmlTree(enc(many));}catch(e){tr=e;}
-results.push({name:'tree 1M nodes in 4 MB (default maxNodes 1e6)',info:true,outcome:tr instanceof Error?tr.code+': '+tr.message:'built '+tr.children.length+' children',heapDeltaMB:Math.round((process.memoryUsage().heapUsed-t0)/1048576),ms:Math.round(performance.now()-tt)});
+results.push({name:'tree 1M nodes in 4 MB (default maxNodes 100k)',info:true,outcome:tr instanceof Error?tr.code+': '+tr.message:'built '+tr.children.length+' children',heapDeltaMB:Math.round((process.memoryUsage().heapUsed-t0)/1048576),ms:Math.round(performance.now()-tt)});
 for(const r of results)console.log(JSON.stringify(r));
-console.log('SUMMARY',results.filter(r=>r.pass===false).map(r=>r.name));
+const failures=results.filter(r=>r.pass===false);console.log('SUMMARY',failures.map(r=>r.name));if(failures.length)process.exitCode=1;

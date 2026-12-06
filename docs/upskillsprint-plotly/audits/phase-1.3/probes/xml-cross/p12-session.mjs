@@ -1,6 +1,6 @@
 // XS probe 12: session/workspace isolation on identity change and revocation during an import request.
-const ROOT=process.env.REV??'/home/claude/wt/rev-2de5c07';
-const {WorkspaceSession}=await import('file://'+ROOT+'/pyplot/core/session.mjs');
+import {rootUrl} from './probe-root.mjs';
+const {WorkspaceSession}=await import(rootUrl('pyplot','core','session.mjs'));
 const out=(name,o)=>console.log(JSON.stringify({name,...o}));
 let made=0;const workers=[];
 const factory=({onClose})=>{const w={n:++made,closed:false,close(){this.closed=true;},request:(op)=>new Promise(r=>setTimeout(()=>r({op,worker:w.n}),50))};workers.push(w);return w;};

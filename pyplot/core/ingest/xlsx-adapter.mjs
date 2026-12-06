@@ -22,7 +22,7 @@ const CT='application/vnd.openxmlformats-officedocument.spreadsheetml.';
 const WORKBOOK_TYPES={[CT+'sheet.main+xml']:'xlsx','application/vnd.ms-excel.sheet.macroEnabled.main+xml':'xlsm'};
 const UNSUPPORTED_WORKBOOK_TYPES=[CT+'template.main+xml','application/vnd.ms-excel.template.macroEnabled.main+xml','application/vnd.ms-excel.sheet.binary.macroEnabled.main','application/vnd.ms-excel.addin.macroEnabled.main+xml'];
 const SHEET_TYPES={[REL+'worksheet']:'worksheet',[REL+'chartsheet']:'chartsheet',[REL+'dialogsheet']:'dialogsheet',[MS_REL+'xlMacrosheet']:'macrosheet',[MS_REL+'xlIntlMacrosheet']:'macrosheet'};
-const MiB=1048576,SMALL_PART=8*MiB,MAX_CELL_TEXT=32767,MAX_ROW=1048576,MAX_COL=16384;
+const MiB=1048576,SMALL_PART=8*MiB,MAX_CELL_TEXT=32767,MAX_ROW=1048576,MAX_COL=16384,MAX_METADATA_NODES=50000;
 const XML_OPTIONS={maxTextLength:MAX_CELL_TEXT*8};
 // XS-02: raw cell text (before _xHHHH_ decoding, at most 7 raw units per
 // character) is bounded while it accumulates across runs and text nodes, not
@@ -129,7 +129,9 @@ function makeContext(blob,{signal,onProgress}={}){
  if(onProgress!==undefined&&typeof onProgress!=='function')throw new TypeError('onProgress must be a function');
  return {blob,signal,onProgress,archive:null,parts:null,consumed:new Map(),total:0,reported:0,expandedRead:0,deadline:performance.now()+INGESTION_CEILINGS.maxMs};
 }
-function checkTask(ctx){checkAbort(ctx.signal);if(performance.now()>=ctx.deadline)throw new DataError('TIMEOUT','Workbook task deadline exceeded');}
+export function checkWorkbookTask(ctx,now=performance.now()){checkAbort(ctx.signal);if(now>=ctx.deadline)throw new DataError('TIMEOUT','Workbook task deadline exceeded');}
+export function chargeWorkbookExpansion(ctx,bytes,limit=INGESTION_CEILINGS.maxExpandedBytes){if(!Number.isSafeInteger(bytes)||bytes<0||!Number.isSafeInteger(ctx.expandedRead)||ctx.expandedRead<0)throw new TypeError('Invalid workbook expansion accounting');if(bytes>limit-ctx.expandedRead)tooLarge('Cumulative workbook expansion limit exceeded');ctx.expandedRead+=bytes;return ctx.expandedRead;}
+const checkTask=checkWorkbookTask;
 async function inspect(ctx){
  checkTask(ctx);
  ctx.archive=await inspectBoundedZip(ctx.blob,{signal:ctx.signal});
@@ -153,8 +155,7 @@ const hasPart=(ctx,name)=>ctx.parts.has(partKey(name));
 async function streamPart(ctx,name,push){
  const entry=ctx.parts.get(partKey(name));if(!entry)invalid('Missing workbook part');
  checkTask(ctx);
- if(entry.expandedBytes>INGESTION_CEILINGS.maxExpandedBytes-ctx.expandedRead)tooLarge('Cumulative workbook expansion limit exceeded');
- ctx.expandedRead+=entry.expandedBytes;
+ chargeWorkbookExpansion(ctx,entry.expandedBytes);
  let seen=0;
  await readZipEntryCandidate(ctx.archive,entry,{signal:ctx.signal,onChunk:async chunk=>{
   checkTask(ctx);const r=push(chunk);if(r&&typeof r.then==='function')await r;
@@ -166,7 +167,9 @@ async function streamPart(ctx,name,push){
 async function readTree(ctx,name){
  const entry=ctx.parts.get(partKey(name));if(!entry)invalid('Missing workbook part');
  if(entry.expandedBytes>SMALL_PART)tooLarge('Workbook metadata part exceeds 8 MiB');
- const b=createXmlTreeBuilder({...XML_OPTIONS,maxBytes:SMALL_PART});
+ // Metadata parts are small semantically even when an attacker packs them with
+ // unknown elements. Bound retained tree nodes independently of the byte cap.
+ const b=createXmlTreeBuilder({...XML_OPTIONS,maxBytes:SMALL_PART,maxNodes:MAX_METADATA_NODES});
  await streamPart(ctx,name,c=>b.push(c));
  return b.end();
 }
@@ -180,9 +183,11 @@ const child=(el,local,ns=MAIN)=>el.children.find(c=>c.ns===ns&&c.local===local);
 function dirOf(part){const i=part.lastIndexOf('/');return i<0?'':part.slice(0,i);}
 function relsPartOf(part){const d=dirOf(part),b=part.slice(part.lastIndexOf('/')+1);return (d?d+'/':'')+'_rels/'+b+'.rels';}
 export function resolveTarget(sourcePart,target){
- if(typeof target!=='string'||!target||target.length>2048||/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target)||target.startsWith('//')||/[\\%?#\u0000-\u001f]/.test(target))invalid('Unsafe relationship target');
- const out=target.startsWith('/')?[]:dirOf(sourcePart).split('/').filter(Boolean);
- for(const seg of target.split('/')){
+ if(typeof target!=='string'||!target||target.length>2048||/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target)||target.startsWith('//')||/[\\?#\u0000-\u001f]/.test(target)||/%(?![0-9A-Fa-f]{2})/.test(target)||/%(?:2f|5c)/i.test(target))invalid('Unsafe relationship target');
+ let decoded;try{decoded=decodeURIComponent(target);}catch{invalid('Unsafe relationship target');}
+ if(/^[A-Za-z][A-Za-z0-9+.-]*:/.test(decoded)||decoded.startsWith('//')||/[\\:?#\u0000-\u001f]/.test(decoded))invalid('Unsafe relationship target');
+ const out=decoded.startsWith('/')?[]:dirOf(sourcePart).split('/').filter(Boolean);
+ for(const seg of decoded.split('/')){
   if(seg===''||seg==='.')continue;
   if(seg==='..'){if(!out.length)invalid('Relationship target escapes the package');out.pop();continue;}
   out.push(seg);
@@ -190,6 +195,7 @@ export function resolveTarget(sourcePart,target){
  if(!out.length)invalid('Unsafe relationship target');
  return out.join('/');
 }
+const FOLLOWED_RELATIONSHIPS=new Set([REL+'officeDocument',STRICT_DOC,...Object.keys(SHEET_TYPES),REL+'styles',REL+'sharedStrings',REL+'table']);
 async function readRels(ctx,sourcePart,diag){
  const name=sourcePart===''?'_rels/.rels':relsPartOf(sourcePart);
  const rels={byId:new Map(),list:[]};
@@ -201,7 +207,9 @@ async function readRels(ctx,sourcePart,diag){
   if(typeof id!=='string'||!id||typeof type!=='string'||typeof target!=='string'||rels.byId.has(id))invalid('Invalid or duplicate relationship');
   if(mode!==undefined&&mode!=='External'&&mode!=='Internal')invalid('Invalid relationship target mode');
   // External targets are counted for diagnostics only: never resolved or fetched.
-  const rel=mode==='External'?{id,type,external:true}:{id,type,external:false,part:resolveTarget(sourcePart,target)};
+  // Resolve only relationship types this adapter follows. Unknown relationship
+  // targets are inert metadata and cannot make an otherwise valid workbook fail.
+  const rel=mode==='External'?{id,type,external:true}:{id,type,external:false,part:FOLLOWED_RELATIONSHIPS.has(type)?resolveTarget(sourcePart,target):null};
   if(rel.external)diag.externalRelationships++;
   rels.byId.set(id,rel);rels.list.push(rel);
  }

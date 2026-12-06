@@ -27,14 +27,15 @@ export async function inspectZip(blob,{maxSourceBytes,maxExpandedBytes,maxEntrie
  const entries=[],seen=new Set(),ranges=[];let expanded=0,pos=start;
  for(let i=0;i<count;i++){
   abort();if(pos+46>e||u32(pos)!==0x02014b50)fail('Invalid central entry');
-  const flags=u16(pos+8),method=u16(pos+10),crc=u32(pos+16),compressed=u32(pos+20),length=u32(pos+24),nl=u16(pos+28),xl=u16(pos+30),cl=u16(pos+32),disk=u16(pos+34),attr=u32(pos+38),offset=u32(pos+42),next=pos+46+nl+xl+cl;
-  if(next>e||disk||u16(pos+6)>20||flags&~0x080e||![0,8].includes(method)||[compressed,length,offset].includes(0xffffffff)||method===0&&(compressed!==length||flags&6))fail('Unsupported ZIP entry');
+  const version=u16(pos+6),flags=u16(pos+8),method=u16(pos+10),crc=u32(pos+16),compressed=u32(pos+20),length=u32(pos+24),nl=u16(pos+28),xl=u16(pos+30),cl=u16(pos+32),disk=u16(pos+34),attr=u32(pos+38),offset=u32(pos+42),next=pos+46+nl+xl+cl;
+  const requiredVersion=method===8||flags&8?20:10;
+  if(next>e||disk||version<requiredVersion||version>20||flags&~0x080e||![0,8].includes(method)||[compressed,length,offset].includes(0xffffffff)||method===0&&(compressed!==length||flags&6))fail('Unsupported ZIP entry');
   const type=(attr>>>16)&0xf000;if(type&&![0x8000,0x4000].includes(type))fail('ZIP links or special entries forbidden');
   const name=nameOf(raw.subarray(pos+46,pos+46+nl),flags&0x800),key=name.replace(/\/$/,'').normalize('NFC').toUpperCase();
   if(seen.has(key)||type===0x4000&&!name.endsWith('/')||name.endsWith('/')&&(length||compressed))fail('Duplicate or invalid ZIP path');seen.add(key);
   extras(v,pos+46+nl,xl);expanded+=length;
   if(expanded>maxExpandedBytes||length>=ratioMinBytes&&length>compressed*maxEntryRatio)fail('ZIP expansion limit');
-  if(offset+30>start||u32(offset)!==0x04034b50||u16(offset+4)>20||u16(offset+6)!==flags||u16(offset+8)!==method)fail('Invalid local entry');
+  if(offset+30>start||u32(offset)!==0x04034b50||u16(offset+4)!==version||u16(offset+6)!==flags||u16(offset+8)!==method)fail('Invalid local entry');
   const ln=u16(offset+26),lx=u16(offset+28),data=offset+30+ln+lx,end=data+compressed;
   if(end>start||ln!==nl||raw.subarray(offset+30,offset+30+ln).some((b,j)=>b!==raw[pos+46+j]))fail('Local ZIP name or bounds mismatch');extras(v,offset+30+ln,lx);
   let finish=end;

@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-const X=await import((process.env.REV??'/home/claude/wt/rev-2de5c07')+'/pyplot/core/ingest/xlsx-adapter.mjs');
+import {rootUrl} from './probe-root.mjs';const X=await import(rootUrl('pyplot','core','ingest','xlsx-adapter.mjs'));
 const blob=new Blob([readFileSync(new URL('../fixtures/xs-wb-nodes.xlsx',import.meta.url))]);
 let peak=0;const iv=setInterval(()=>{const m=process.memoryUsage();peak=Math.max(peak,m.heapUsed);},2);
 const b=process.memoryUsage().heapUsed,t=performance.now();

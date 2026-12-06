@@ -1,6 +1,6 @@
 // XS probe 09: parent-side validation of child (untrusted) discovery/failure messages.
-const ROOT=process.env.REV??'/home/claude/wt/rev-2de5c07';
-const P=await import('file://'+ROOT+'/pyplot/core/ingestion-protocol.mjs');
+import {rootUrl} from './probe-root.mjs';
+const P=await import(rootUrl('pyplot','core','ingestion-protocol.mjs'));
 const out=(name,o)=>console.log(JSON.stringify({name,...o}));
 const id={requestId:'r1',epoch:0,taskId:'t1'};
 const env=(kind,f)=>({protocol:1,kind,...id,...f});

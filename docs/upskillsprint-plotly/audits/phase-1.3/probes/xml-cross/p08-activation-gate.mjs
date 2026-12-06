@@ -1,6 +1,6 @@
 // XS probe 08: production activation gate (dataset.worker.mjs) and untrusted-message attempts to reach qualification paths.
-const ROOT=process.env.REV??'/home/claude/wt/rev-2de5c07';
-const CORE='file://'+ROOT+'/pyplot/core/';
+import {rootUrl} from './probe-root.mjs';
+const CORE=rootUrl('pyplot','core')+'/';
 const out=(name,o)=>console.log(JSON.stringify({name,...o}));
 let workerCtor=0;globalThis.Worker=class{constructor(u){workerCtor++;this.u=String(u);}postMessage(){}addEventListener(){}terminate(){}};
 const self=new EventTarget();const replies=[];self.postMessage=(m)=>replies.push(m);self.close=()=>{};

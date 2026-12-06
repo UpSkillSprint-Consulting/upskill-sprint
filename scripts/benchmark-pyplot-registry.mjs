@@ -18,7 +18,7 @@ const {chromium,webkit}=await import(process.env.PYPLOT_PLAYWRIGHT_MODULE??'play
 const engines=(process.env.PYPLOT_ENGINES??'chromium,webkit').split(',');
 const trials=Number(process.env.PYPLOT_TRIALS??3);
 const executablePath=process.env.PYPLOT_CHROME_PATH;
-const ALL='numeric-10k,numeric-100k,numeric-500k,numeric-1M,numeric-5M,tall-5M,wide-5M,mixed-5M,text-hc,json-1M,tsv-1M,repeat-1Mx5,cancel-5M';
+const ALL='numeric-10k,numeric-100k,numeric-500k,numeric-1M,numeric-2M,numeric-5M,tall-5M,wide-5M,mixed-5M,sparse-1M,text-hc,json-1M,tsv-1M,repeat-1Mx5,cancel-5M';
 const cases=(process.env.PYPLOT_REGISTRY_CASES??ALL).split(',');
 async function treePss(pid){
  const all=await readdir('/proc');const records=await Promise.all(all.filter(x=>/^\d+$/.test(x)).map(async x=>{try{const s=await readFile('/proc/'+x+'/stat','utf8');return [Number(x),Number(s.slice(s.lastIndexOf(')')+2).split(' ')[1])];}catch{return null;}}));
@@ -31,7 +31,7 @@ async function treePss(pid){
 // so the measurement covers the import pipeline rather than test-data creation.
 import {createWriteStream} from 'node:fs';import {tmpdir} from 'node:os';
 const sourceDir=resolve(process.env.PYPLOT_SOURCE_DIR??tmpdir()+'/pyplot-registry-sources');
-function cell(kind,i,j){return kind==='mixed'?(j%3===1?'t'+((i*7+j)%5000):j%3===2?(i%11?'':(i%2?'true':'false')):String(i*0.25+j)):kind==='text-hc'?(j===0?String(i):'u'+(i%30000).toString(36)+'_'+j):String(i*0.25+j);}
+function cell(kind,i,j){return kind==='mixed'?(j%3===1?'t'+((i*7+j)%5000):j%3===2?(i%11?'':(i%2?'true':'false')):String(i*0.25+j)):kind==='text-hc'?(j===0?String(i):'u'+(i%30000).toString(36)+'_'+j):kind==='sparse'?((i+j)%20?'':String(i+j)):String(i*0.25+j);}
 async function writeSource(name,spec){
  await mkdir(sourceDir,{recursive:true});const file=resolve(sourceDir,name+'.src');
  const out=createWriteStream(file);const write=t=>new Promise(r=>out.write(t)?r():out.once('drain',r));
@@ -122,9 +122,9 @@ async function pageJsMemory(){if(!self.crossOriginIsolated||typeof performance.m
 async function pageDelete(id){const {session}=window.__bench;const l=await session.request('list');for(const d of l.datasets)if(!id||d.id===id)await session.request('delete',{id:d.id,version:d.version});return (await session.request('list')).usage;}
 const specs={
  'numeric-10k':{format:'csv',rows:1000,width:10},'numeric-100k':{format:'csv',rows:10000,width:10},'numeric-500k':{format:'csv',rows:50000,width:10},
- 'numeric-1M':{format:'csv',rows:100000,width:10},'numeric-5M':{format:'csv',rows:50000,width:100},'tall-5M':{format:'csv',rows:500000,width:10},
+ 'numeric-1M':{format:'csv',rows:100000,width:10},'numeric-2M':{format:'csv',rows:200000,width:10},'numeric-5M':{format:'csv',rows:50000,width:100},'tall-5M':{format:'csv',rows:500000,width:10},
  'wide-5M':{format:'csv',rows:2500,width:2000},'mixed-5M':{format:'csv',rows:500000,width:10,kind:'mixed'},
- 'text-hc':{format:'csv',rows:400000,width:4,kind:'text-hc'},'json-1M':{format:'json',rows:100000,width:10},'tsv-1M':{format:'tsv',rows:100000,width:10},
+ 'sparse-1M':{format:'csv',rows:100000,width:10,kind:'sparse'},'text-hc':{format:'csv',rows:400000,width:4,kind:'text-hc'},'json-1M':{format:'json',rows:100000,width:10},'tsv-1M':{format:'tsv',rows:100000,width:10},
  'repeat-1Mx5':{format:'csv',rows:100000,width:10,repeat:5},'cancel-5M':{format:'csv',rows:500000,width:10,cancelAt:1500}
 };
 // text-hc: 3 text columns x 30,000 distinct labels each (about 0.7M dictionary
@@ -132,7 +132,7 @@ const specs={
 // Shapes at the 5,000,000-cell ceiling: numeric-5M 50,000 x 100 (balanced),
 // tall-5M 500,000 x 10 (row ceiling), wide-5M 2,500 x 2,000 (column ceiling).
 const settle=ms=>new Promise(r=>setTimeout(r,ms));
-const report={version:1,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; misses short peaks; not a JS heap measurement',engines:[]};
+const report={version:2,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; misses short peaks; not a JS heap measurement',engines:[]};
 try{
  for(const name of engines){
   const engine={chromium,webkit}[name];const entry={engine:name,cases:{}};report.engines.push(entry);
@@ -166,7 +166,7 @@ try{
      if(!spec.repeat&&first.datasetId){first.usageAfterDelete=await page.evaluate(pageDelete,first.datasetId);await settle(1500);afterDelete=await treePss(pid)-baseline;first.jsHeap.afterDelete=await page.evaluate(pageJsMemory);}
      stop=true;await sampler;
      const rec={trial:t,...first,peakIncrementalBytes:peak-baseline,baselineBytes:baseline,afterDeleteBytes:spec.repeat?runs.at(-1).afterDeleteBytes:afterDelete,samples};
-     if(spec.repeat)rec.repeats=runs.map(r=>({importMs:r.ms.import,retainedBytes:r.retainedBytes,afterDeleteBytes:r.afterDeleteBytes,error:r.error}));
+     if(spec.repeat)rec.repeats=runs.map(r=>({importMs:r.ms.import,retainedBytes:r.retainedBytes,afterDeleteBytes:r.afterDeleteBytes,error:r.error,invalid:r.invalid,registered:r.registered,registryBytes:r.registryBytes,usageAfterDelete:r.usageAfterDelete}));
      entry.cases[c].push(rec);
      console.log(label+' '+name+' '+c+' #'+t+': '+JSON.stringify({phasesMB:Object.fromEntries(Object.entries(first.phaseSettledBytes??{}).map(([k,v])=>[k,Math.round(v/1048576)])),importMs:Math.round(first.ms.import),importPhaseIncMB:Math.round(first.importPhaseIncrementBytes/1048576),jsMB:first.jsHeap&&Object.fromEntries(Object.entries(first.jsHeap).map(([k,v])=>[k,v==null?null:Math.round(v/1048576)])),peakMB:Math.round(rec.peakIncrementalBytes/1048576),retainedMB:Math.round(first.retainedBytes/1048576),afterDeleteMB:rec.afterDeleteBytes===null?null:Math.round(rec.afterDeleteBytes/1048576),error:first.error,cancelMs:first.cancelMs}));
     }catch(e){entry.cases[c].push({trial:t,error:'HARNESS: '+String(e.message).slice(0,300)});console.log(label+' '+name+' '+c+' #'+t+': harness error '+String(e.message).slice(0,200));}
@@ -181,7 +181,7 @@ try{
   const spec=specs[c];
   if(spec.cancelAt){if(r.error!=='ABORTED')broken.push(e.engine+' '+c+': expected ABORTED, got '+r.error);continue;}
   if(r.error||r.invalid!==0||r.registered?.rows!==spec.rows||r.registered?.columns!==spec.width)broken.push(e.engine+' '+c+': '+JSON.stringify({error:r.error,invalid:r.invalid,registered:r.registered}));
-  for(const x of r.repeats??[])if(x.error)broken.push(e.engine+' '+c+' repeat: '+x.error);
+  for(const x of r.repeats??[])if(x.error||x.invalid!==0||x.registered?.rows!==spec.rows||x.registered?.columns!==spec.width||x.usageAfterDelete?.cells!==0)broken.push(e.engine+' '+c+' repeat: '+JSON.stringify({error:x.error,invalid:x.invalid,registered:x.registered,usageAfterDelete:x.usageAfterDelete}));
  }
  if(broken.length){console.error('Registry benchmark failures:\n'+broken.join('\n'));process.exitCode=1;}
 }finally{server.close();}

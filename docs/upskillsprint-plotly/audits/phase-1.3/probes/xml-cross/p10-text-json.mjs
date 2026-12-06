@@ -1,6 +1,6 @@
 // XS probe 10: CSV/TSV, text decoder, clipboard and JSON reader/adapter edge cases (direct module calls).
-const ROOT=process.env.REV??'/home/claude/wt/rev-2de5c07';
-const C='file://'+ROOT+'/pyplot/core/ingest/';
+import {rootUrl} from './probe-root.mjs';
+const C=rootUrl('pyplot','core','ingest')+'/';
 const D=await import(C+'delimited-adapter.mjs'),T=await import(C+'text-decoder.mjs'),JR=await import(C+'json-reader.mjs'),JA=await import(C+'json-adapter.mjs');
 const out=(name,o)=>console.log(JSON.stringify({name,...o}));
 const tryIt=async(name,f)=>{try{const r=await f();out(name,{ok:true,r});}catch(e){out(name,{ok:false,code:e.code??e.name,msg:String(e.message).slice(0,160)});}};

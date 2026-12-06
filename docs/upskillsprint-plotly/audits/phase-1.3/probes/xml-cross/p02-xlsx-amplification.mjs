@@ -1,7 +1,7 @@
 // XS probe 02: text accumulation across runs/child elements before the 32,767-char cell check.
 import {readFileSync} from 'node:fs';
-const ROOT=process.env.REV??'/home/claude/wt/rev-2de5c07';
-const X=await import(ROOT+'/pyplot/core/ingest/xlsx-adapter.mjs');
+import {rootUrl} from './probe-root.mjs';
+const X=await import(rootUrl('pyplot','core','ingest','xlsx-adapter.mjs'));
 const FIX=new URL('../fixtures/',import.meta.url);
 const file=process.argv[2];
 const blob=new Blob([readFileSync(new URL(file,FIX))]);

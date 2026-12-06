@@ -56,9 +56,11 @@ test('XML rejects DTDs, entities, PIs, invalid references and control characters
 });
 test('XML rejects malformed structure',async()=>{
  for(const d of ['','   ','<a>','<a></b>','</a>','<a><b></a></b>','<a/><b/>','x<a/>','<a/>x','<a x="1" x="2"/>','<a xmlns:p="u" xmlns:q="u" p:x="1" q:x="2"/>',
-  '<p:a/>','<a p:x="1"/>','<a x=1/>','<a x="1"y="2"/>','<a x="<"/>','<a x="1/>','<a><!-- x -- y --></a>','<1a/>','<a:b:c/>','<a xmlns:p=""/>','<a xmlns:xmlns="u"/>',
+  '<p:a/>','<a p:x="1"/>','<a x=1/>','<a x="1"y="2"/>','<a x="<"/>','<a x="1/>','<a><!-- x -- y --></a>','<a><!-- x ---></a>','<a>]]></a>','<1a/>','<a:b:c/>','<a xmlns:p=""/>','<a xmlns:xmlns="u"/>',
   '<a xmlns:xml="urn:not-xml"/>','<a><![CDATA[x]]></b>','<![CDATA[x]]><a/>','<a>&</a>','< a/>','<a></ a>','<a x/>','<a !/>'])
   await rejects(d,'INVALID_SOURCE_DATA');
+ const {parseXmlTree}=await mod;assert.equal(parseXmlTree(enc('<a><!---> x -->ok</a>')).text,'ok');
+ for(const step of [1,2,3])await assert.rejects(events(enc('<a>]]></a>'),undefined,step),code('INVALID_SOURCE_DATA'));
 });
 test('XML structural limits are enforced at the boundary',async()=>{
  const {parseXmlTree,XML_LIMITS}=await mod;
@@ -77,6 +79,8 @@ test('XML structural limits are enforced at the boundary',async()=>{
  assert.equal(parseXmlTree(enc(`<a>${'x'.repeat(100000)}</a>`),{maxTextLength:100000}).text.length,100000);
  for(const o of [{maxTextLength:(1<<24)+1},{maxDepth:257},{maxAttributes:65},{maxDepth:0}])assert.throws(()=>parseXmlTree(enc('<a/>'),o),code('DATASET_LIMIT'));
  await rejects('<a>'+'x'.repeat(100)+'</a>','DATASET_LIMIT',{maxBytes:50});
+ assert.ok(parseXmlTree(enc('<r><a/><b/></r>'),{maxNodes:3}));
+ await rejects('<r><a/><b/><c/></r>','DATASET_LIMIT',{maxNodes:3});
  // Text split by child elements is bounded per text node, not per element.
  assert.ok(parseXmlTree(enc(`<a>${('x'.repeat(60000)+'<b/>').repeat(3)}</a>`)));
 });
