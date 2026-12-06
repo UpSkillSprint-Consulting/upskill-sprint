@@ -44,11 +44,13 @@ export class DatasetWorkerClient {
  request(operation,args={}, {signal}={}) {
   if(this.#closed)return Promise.reject(new DataError('WORKER_CLOSED','Workspace worker is closed'));
   if(signal?.aborted)return Promise.reject(new DataError('ABORTED','Operation cancelled before dispatch'));
-  if(signal&&operation!=='register')return Promise.reject(new DataError('INVALID_OPERATION','Cancellation is currently supported only for registration'));
+  const sourceOperation=['discoverSource','validateSource','importSource'].includes(operation);
+  if(signal&&operation!=='register'&&!sourceOperation)return Promise.reject(new DataError('INVALID_OPERATION','Cancellation is supported only for registration and source operations'));
   if(this.#pending.size)return Promise.reject(new DataError('WORKER_BUSY','Wait for the current operation'));
   return new Promise((resolve,reject)=>{
-   const id=++this.#next,now=performance.now(),cooperative=operation==='register';
-   const task={id,resolve,reject,cooperative,total:cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
+   const id=++this.#next,now=performance.now(),cooperative=operation==='register'||sourceOperation;
+   // Source tasks report verified bytes, then registration, on a fixed 2x size scale.
+   const task={id,resolve,reject,cooperative,total:sourceOperation?2*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
    const cancel=()=>this.#cancel(task);
    task.cleanup=()=>signal?.removeEventListener('abort',cancel);
    this.#pending.set(id,task);this.#arm(task);

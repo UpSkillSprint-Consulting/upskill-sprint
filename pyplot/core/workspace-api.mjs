@@ -20,6 +20,14 @@ export function createWorkspaceApi(binding){
   revise:(id,version,patch)=>call('revise',{id,version,patch}),
   delete:(id,version)=>call('delete',{id,version}),
   duplicate:(id,name)=>call('duplicate',{id,name}),
-  activate:id=>call('activate',{id})
+  activate:id=>call('activate',{id}),
+  // Source operations take a Blob (File) and run in the workspace worker. They
+  // fail closed with IMPORTS_DISABLED until imports are activated by the owner.
+  discoverSource:(args,{signal}={})=>call('discoverSource',args,{signal}),
+  validateSource:(args,{signal}={})=>call('validateSource',args,{signal}),
+  importSource:(args,{signal}={})=>{
+   if(typeof args?.registrationKey!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(args.registrationKey))return Promise.reject(new DataError('INVALID_REGISTRATION_KEY','A stable registration key is required'));
+   return call('importSource',args,{signal});
+  }
  });
 }

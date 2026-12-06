@@ -1,0 +1,44 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const typing=import('../pyplot/core/ingest/typing.mjs');const cells=import('../pyplot/core/ingest/cells.mjs');const enc=import('../pyplot/core/ingest/batch-encoder.mjs');const proto=import('../pyplot/core/ingestion-protocol.mjs');
+const cfg=(...cols)=>({columns:cols.map((c,i)=>({name:'C'+i,...c}))});
+test('typing applies explicit grammars and counts missing, blank, token, error and uncached cells',async()=>{const {createTyping}=await typing,{errorCell,serialCell,UNCACHED}=await cells;
+ const t=createTyping(cfg({type:'number',missingTokens:['NA']},{type:'text'},{type:'boolean'},{type:'integer'}));
+ assert.deepEqual(t.row(['1.5','00123','TRUE','42'],1),[1.5,'00123',true,42]);
+ assert.deepEqual(t.row(['NA',7,'false',null],2),[null,'7',false,null]);
+ assert.deepEqual(t.row([errorCell('#N/A'),null,'',UNCACHED],3),[null,null,null,null]);
+ assert.deepEqual(t.row(['-2e3',true,'True',serialCell(5,'date')],4),[-2000,'TRUE',true,5]);
+ const r=t.report();assert.equal(r.invalid,0);assert.equal(r.columns[0].token,1);assert.equal(r.columns[0].error,1);assert.equal(r.columns[2].blank,1);assert.equal(r.columns[3].uncached,1);assert.equal(r.columns[1].convertedText,2);});
+test('typing rejects instead of coercing',async()=>{const {createTyping}=await typing,{serialCell}=await cells;
+ const t=createTyping(cfg({type:'number'},{type:'integer'},{type:'boolean'},{type:'date'},{type:'text'}));
+ for(const [row,col] of [[['1,5',1,true,null,'x'],0],[[' 1',1,true,null,'x'],0],[['0x10',1,true,null,'x'],0],[['1',1.5,true,null,'x'],1],[['1',1,1,null,'x'],2],[['1',1,'yes',null,'x'],2],[['1',1,true,45000,'x'],3],[['1',1,true,'2026-13-01','x'],3],[['1',1,true,null,serialCell(1,'date')],4]]){const before=t.invalidCount;t.row(row,9);assert.equal(t.invalidCount,before+1,JSON.stringify(row));}
+ assert.ok(t.report().examples.length>0);});
+test('decimal comma, trimming and Excel serial dates/times/datetimes in both date systems',async()=>{const {createTyping}=await typing,{serialCell}=await cells;
+ const t=createTyping(cfg({type:'number'},{type:'date'},{type:'time'},{type:'datetime'}),{parser:{decimalSeparator:',',trimWhitespace:true}});
+ assert.deepEqual(t.row([' 1,25 ',serialCell(45658,'date'),serialCell(0.5,'time'),serialCell(45658.25,'datetime')],1),[1.25,20089,43200000,20089*86400000+21600000]);
+ const t60=createTyping(cfg({type:'date'}));t60.row([serialCell(60,'date')],1);assert.equal(t60.invalidCount,1);
+ const t1904=createTyping(cfg({type:'date'}),{dateSystem:'1904'});assert.deepEqual(t1904.row([serialCell(0,'date')],1),[-24107]);});
+test('datetime wall times resolve in the declared zone; DST gaps and folds are invalid',async()=>{const {createTyping}=await typing;
+ const t=createTyping(cfg({type:'datetime',temporal:{timezone:'America/New_York'}}));
+ assert.deepEqual(t.row(['2026-06-01T12:00:00'],1),[Date.UTC(2026,5,1,16)]);assert.deepEqual(t.row(['2026-06-01T12:00:00Z'],2),[Date.UTC(2026,5,1,12)]);
+ t.row(['2026-03-08T02:30:00'],3);t.row(['2026-11-01T01:30:00'],4);assert.equal(t.invalidCount,2);});
+test('durations need a unit and whole milliseconds',async()=>{const {createTyping}=await typing;const t=createTyping(cfg({type:'duration',temporal:{durationUnit:'s'}}));assert.deepEqual(t.row(['1.5'],1),[1500]);t.row(['0.0001'],2);assert.equal(t.invalidCount,1);const u=createTyping(cfg({type:'duration'}));u.row([5],1);assert.equal(u.invalidCount,1);});
+test('mixed columns keep each kind exactly',async()=>{const {createTyping}=await typing,{serialCell}=await cells;const t=createTyping(cfg({type:'mixed'}));assert.deepEqual(t.row(['a'],1),['a']);assert.deepEqual(t.row([3],1),[3]);assert.deepEqual(t.row([false],1),[false]);assert.deepEqual(t.row([serialCell(2,'date')],1),[2]);});
+test('batch encoder produces protocol-valid batches within the byte budget',async()=>{const {createBatchEncoder}=await enc,{validateBatch}=await proto;
+ const e=createBatchEncoder({encodings:['number','text','boolean','mixed','date'],maxBatchBytes:4096});const id={requestId:'r',epoch:1,taskId:'t'};let seq=0,rows=0;const batches=[];
+ for(let i=0;i<1000;i++){const b=e.push([i%7?i:null,'v'+(i%50),i%3?i%2===0:null,i%4===0?'x'+i:i%4===1?i:i%4===2?true:null,i]);if(b)batches.push(b);}
+ const last=e.flush();if(last)batches.push(last);
+ for(const b of batches){const v=validateBatch({protocol:1,kind:'batch',...id,sequence:++seq,rowCount:b.rowCount,columns:b.columns},id,{width:5,maxBatchBytes:4096});rows+=v.rows;assert.ok(v.bytes<=4096);}
+ assert.equal(rows,1000);assert.ok(batches.length>1);
+ const first=batches[0].columns;assert.equal(first[0].valid[0],0);assert.equal(first[2].values[0],0);assert.equal(first[2].values[1],1);assert.equal(first[3].tags[0],2);assert.equal(first[3].tags[2],4);});
+test('a single row larger than the batch budget fails closed',async()=>{const {createBatchEncoder}=await enc;const e=createBatchEncoder({encodings:['text'],maxBatchBytes:128});assert.throws(()=>e.push(['x'.repeat(100)]),e=>e.code==='DATASET_LIMIT');});
+test('protocol revives preview cells, rejects forged ones and bounds discovery/failure messages',async()=>{const p=await proto;const id={requestId:'r',epoch:1,taskId:'t'};
+ assert.deepEqual(p.reviveRawCell({error:'#N/A'}),{error:'#N/A'});assert.ok(Object.isFrozen(p.reviveRawCell({serial:1,kind:'date'})));
+ for(const bad of [{error:'#EVIL'},{serial:1,kind:'date',x:1},{uncached:1},NaN,[1],{__proto__:{error:'#N/A'}}])assert.throws(()=>p.reviveRawCell(bad));
+ const d=p.validateDiscovery({protocol:1,kind:'discovery',...id,discovery:{format:'csv',locations:[{id:'file',kind:'file'}],previews:{file:{headers:['a'],rows:[[1,'x',null,{error:'#N/A'}]],rowCount:1,columnCount:4}}}},id);
+ assert.equal(d.previews.file.rows[0][3].error,'#N/A');
+ assert.throws(()=>p.validateDiscovery({protocol:1,kind:'discovery',...id,discovery:{locations:[],previews:{x:{rows:Array(51).fill([1])}}}},id));
+ assert.throws(()=>p.validateDiscovery({protocol:1,kind:'discovery',...id,discovery:{locations:[{a:'x'.repeat(500000)}],previews:{}}},id));
+ assert.equal(p.validateFailure({protocol:1,kind:'failure',...id,code:'INVALID_SOURCE_DATA',message:'Row 2 bad'},id).code,'INVALID_SOURCE_DATA');
+ for(const f of [{code:'EVIL',message:'x'},{code:'DATASET_LIMIT',message:'a\nb'},{code:'DATASET_LIMIT',message:'x'.repeat(301)}])assert.throws(()=>p.validateFailure({protocol:1,kind:'failure',...id,...f},id));
+ const req=p.normalizeIngestionRequest({mode:'import',format:'csv',options:{hasHeaders:true},import:{columns:[{name:'A',type:'number',missingTokens:['NA']}],headers:['A'],parser:{decimalSeparator:','}}});assert.equal(req.import.columns[0].type,'number');
+ for(const bad of [{mode:'run',format:'csv',options:{}},{mode:'discover',format:'exe',options:{}},{mode:'discover',format:'csv',options:{},extra:1},{mode:'import',format:'csv',options:{},import:{columns:[{name:'A',type:'evil'}],headers:[null],parser:{}}}])assert.throws(()=>p.normalizeIngestionRequest(bad));});

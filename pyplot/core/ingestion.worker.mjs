@@ -1,0 +1,68 @@
+// Dedicated per-task ingestion child (fixed module URL). Selects an allowlisted
+// adapter by format, parses only the verified Blob supplied by the parent, and
+// streams typed columnar batches under ACK backpressure. It has no registry,
+// network, DOM or storage access and never evaluates formulas or scripts.
+import {DataError} from './dataset.mjs';
+import {normalizeTaskIdentity,normalizeIngestionRequest} from './ingestion-protocol.mjs';
+import {createBatchSender} from './ingestion-sender.mjs';
+import {createTyping} from './ingest/typing.mjs';
+import {createBatchEncoder} from './ingest/batch-encoder.mjs';
+import {runAdapter} from './ingest/adapters.mjs';
+
+const FAILURE_CODES=new Set(['INVALID_SOURCE_DATA','UNSUPPORTED_SOURCE','DATASET_LIMIT','INVALID_SOURCE_LOCATION','INVALID_ZIP','INVALID_CONFIGURATION','ABORTED','TIMEOUT','INVALID_INGESTION_PROTOCOL']);
+let started=false;const controller=new AbortController();
+const post=(m,t)=>self.postMessage(m,t);
+self.addEventListener('message',({data:m})=>{
+ if(m?.kind==='cancel'){controller.abort();return;}
+ if(m?.kind!=='prepare'||started)return;
+ started=true;run(m);
+});
+async function run(m){
+ let identity;
+ try{identity=normalizeTaskIdentity({requestId:m.requestId,epoch:m.epoch,taskId:m.taskId});}catch{self.close();return;}
+ const message=(kind,fields)=>({protocol:1,kind,...identity,...fields});
+ try{
+  const keys=Object.keys(m).sort().join(',');
+  if(keys!=='batchBytes,epoch,kind,protocol,request,requestId,sha256,source,taskId'||m.protocol!==1||!(m.source instanceof Blob)||typeof m.sha256!=='string'||!Number.isSafeInteger(m.batchBytes)||m.batchBytes<64)throw new DataError('INVALID_INGESTION_PROTOCOL','Invalid preparation message');
+  const request=normalizeIngestionRequest(m.request),blob=m.source,total=blob.size,signal=controller.signal;
+  let reported=0;
+  const onProgress=bytes=>{const n=Math.min(total,Math.floor(bytes));if(Number.isSafeInteger(n)&&n>reported){reported=n;post(message('progress',{completed:n,total}));}};
+  const finishProgress=()=>{if(reported<total){reported=total;post(message('progress',{completed:total,total}));}};
+  const options={...request.options,format:request.format};
+  if(request.mode==='discover'){
+   const discovery=await runAdapter(request.format,'discover',blob,options,{signal,onProgress});
+   finishProgress();post(message('discovery',{discovery}));return;
+  }
+  const spec=request.import,width=spec.columns.length;
+  let typing=null,encoder=null,sender=null,rows=0;
+  const onStart=({headers,columns,dateSystem='1900'})=>{
+   if(columns!==width)throw new DataError('INVALID_CONFIGURATION','Selected data has '+columns+' columns; configuration expects '+width);
+   for(let j=0;j<width;j++){const expected=spec.headers[j];const actual=headers?.[j]??null;if(expected!==null&&expected!==actual)throw new DataError('INVALID_CONFIGURATION','Column '+(j+1)+' header changed since preview');}
+   typing=createTyping({columns:spec.columns},{parser:spec.parser,dateSystem});
+   if(request.mode==='import'){
+    encoder=createBatchEncoder({encodings:typing.columns.map(c=>c.encoding),maxBatchBytes:m.batchBytes});
+    sender=createBatchSender({identity,port:self,width,maxBatchBytes:m.batchBytes,signal});
+   }
+  };
+  const onRow=async cells=>{
+   if(!typing)throw new DataError('INVALID_SOURCE_DATA','Adapter emitted rows before start');
+   rows++;const typed=typing.row(cells,rows);
+   if(request.mode!=='import')return;
+   if(typing.invalidCount){const e=typing.report().examples[0];throw new DataError('INVALID_SOURCE_DATA','Row '+e.row+', column "'+e.columnName.slice(0,64)+'": '+e.reason+'. Fix the source, add a missing-value token or change the column type.');}
+   const batch=encoder.push(typed);
+   if(batch)await sender.send(batch.columns,batch.rowCount);
+  };
+  await runAdapter(request.format,'read',blob,options,{signal,onProgress,onStart,onRow});
+  if(!typing)throw new DataError('INVALID_SOURCE_DATA','No data found in the selected location');
+  if(request.mode==='validate'){finishProgress();post(message('report',{report:{rows,...typing.report()}}));return;}
+  const last=encoder.flush();if(last)await sender.send(last.columns,last.rowCount);
+  if(!rows)throw new DataError('INVALID_SOURCE_DATA','The selected location contains no data rows');
+  finishProgress();
+  const terminal=sender.finish();
+  post(message('result',{...terminal,rows,sha256:m.sha256}));
+ }catch(e){
+  const code=e instanceof DataError&&FAILURE_CODES.has(e.code)?e.code:'INVALID_SOURCE_DATA';
+  const text=e instanceof DataError?String(e.message):'The file could not be read';
+  post(message('failure',{code,message:text.replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,300)}));
+ }
+}

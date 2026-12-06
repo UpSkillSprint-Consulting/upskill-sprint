@@ -3,27 +3,45 @@ import {DataError} from './dataset.mjs';
 import {constrainIngestion} from './ingestion-policy.mjs';
 import {createIngestionLifecycle} from './ingestion-lifecycle.mjs';
 import {isWorkspaceOperation} from './workspace-operations.mjs';
+import {createIngestionService} from './ingestion-service.mjs';
+const SOURCE_OPERATIONS=new Set(['discoverSource','validateSource','importSource']);
 // Cancel is a control message for the current request, not a registry command.
 // Registration commits synchronously; cancellation after commit cannot undo it.
-export function attachWorker({listen,send,ingestionWorkerFactory}={}){
+export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=false}={}){
  const dispatch=createWorkerService();
  let active=null,disposed=false,epoch=0;
  // This private handle is returned only to the trusted worker bootstrap, never
  // exposed through the public message dispatcher. No production parser yet.
  const ingestion=typeof ingestionWorkerFactory==='function'?createIngestionLifecycle({authorize:()=>!disposed,workerFactory:ingestionWorkerFactory}):null;
  const error=(id,code,message)=>({protocol:1,id,ok:false,error:{code,message}});
+ async function prepareTask(options){
+  if(disposed||!ingestion)throw new DataError('ACCESS_DENIED','Internal ingestion unavailable');
+  const generation=epoch;
+  // Identity is owned by this workspace instance; do not trust supplied epoch.
+  const identity={requestId:crypto.randomUUID(),taskId:crypto.randomUUID(),epoch:generation};
+  const result=await ingestion.prepare({...constrainIngestion(options),identity});
+  if(disposed||epoch!==generation)throw new DataError('ABORTED','Workspace generation changed');
+  return result;
+ }
+ // Production bootstrap passes importsEnabled=false; the operations then fail
+ // closed with IMPORTS_DISABLED before reading the source.
+ const sources=createIngestionService({prepare:prepareTask,dispatch,isCurrent:()=>!disposed,importsEnabled:importsEnabled===true&&!!ingestion});
  listen(message=>{
   if(disposed)return;
   if(message?.protocol===1&&message.kind==='cancel'){
    if(active?.id===message.id)active.controller?.abort();
    return;
   }
+  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&SOURCE_OPERATIONS.has(message.operation)&&message.cancellable!==true){send(error(message.id,'INVALID_MESSAGE','Source operations must be cancellable'),[]);return;}
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&!isWorkspaceOperation(message.operation)){send(error(message.id,'UNKNOWN_OPERATION','Unsupported workspace operation'),[]);return;}
   if(active||ingestion?.busy){send(error(message?.id,'WORKER_BUSY','Wait for the current operation'),[]);return;}
-  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&message.operation==='register'){
+  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&(message.operation==='register'||SOURCE_OPERATIONS.has(message.operation))){
    const controller=new AbortController();
    const task={id:message.id,controller};active=task;
-   Promise.resolve().then(()=>dispatch('register',message.args,controller.signal,(completed,total)=>{if(!disposed)send({protocol:1,id:task.id,kind:'progress',completed,total},[]);})).then(
+   const progress=(completed,total)=>{if(!disposed)send({protocol:1,id:task.id,kind:'progress',completed,total},[]);};
+   const sourceTotal=2*(message.args?.blob?.size??0);
+   const run=message.operation==='register'?()=>dispatch('register',message.args,controller.signal,progress):()=>sources[message.operation](message.args,controller.signal,n=>progress(Math.min(sourceTotal,Math.max(1,n)),sourceTotal));
+   Promise.resolve().then(run).then(
     value=>{if(!disposed)send({protocol:1,id:task.id,ok:true,value},[]);},
     e=>{if(!disposed)send(error(task.id,e instanceof DataError?e.code:'WORKER_FAILURE',e instanceof DataError?e.message:'Worker operation failed'),[]);}
    ).finally(()=>{if(active===task)active=null;});

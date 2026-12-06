@@ -14,3 +14,16 @@ export async function verifySourceBlob(blob,expected,{maxBytes,signal}={}){
  if(sha256!==expected.sha256)fail('INVALID_SOURCE_LOCATION','Source fingerprint mismatch');
  return Object.freeze({size:buffer.byteLength,sha256});
 }
+
+// Establish a content fingerprint inside the worker (never on the UI thread).
+export async function fingerprintBlob(blob,{maxBytes,signal}={}){
+ if(signal?.aborted)throw new DataError('ABORTED','Source fingerprint cancelled');
+ if(!(blob instanceof Blob)||!Number.isSafeInteger(maxBytes)||maxBytes<1)throw new DataError('INVALID_SOURCE_LOCATION','Invalid source');
+ if(blob.size<1||blob.size>maxBytes)throw new DataError('DATASET_LIMIT','Source is empty or exceeds the size limit');
+ const buffer=await blob.arrayBuffer();
+ if(signal?.aborted)throw new DataError('ABORTED','Source fingerprint cancelled');
+ if(buffer.byteLength!==blob.size)throw new DataError('INVALID_SOURCE_LOCATION','Source size changed');
+ const hash=await globalThis.crypto.subtle.digest('SHA-256',buffer);
+ if(signal?.aborted)throw new DataError('ABORTED','Source fingerprint cancelled');
+ return Object.freeze({size:buffer.byteLength,sha256:Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')});
+}

@@ -1,13 +1,15 @@
 import {DataError} from './dataset.mjs';
 import {createIngestionStage} from './ingestion-stage.mjs';
 import {verifySourceBlob} from './source-verification.mjs';
-import {normalizeTaskIdentity} from './ingestion-protocol.mjs';
+import {normalizeTaskIdentity,normalizeIngestionRequest,validateDiscovery,validateReport,validateFailure} from './ingestion-protocol.mjs';
 // Internal workspace-worker transport. No adapter selection or registration API.
 // A trusted factory supplies a dedicated fixed-module child. Do not accept
 // a worker factory, URL or authorization callback from an untrusted message.
-export async function runIngestionTransport({workerFactory,blob,expected,maxSourceBytes,identity,width,limits,authorize,signal,idleMs=30000,maxMs=300000}={}){
+export async function runIngestionTransport({workerFactory,blob,expected,maxSourceBytes,identity,width,limits,authorize,signal,idleMs=30000,maxMs=300000,request,onProgress}={}){
  const error=(code,message)=>new DataError(code,message);
  const task=normalizeTaskIdentity(identity);
+ // Optional only for the transport-level fixtures; production always supplies one.
+ const adapterRequest=request===undefined?undefined:normalizeIngestionRequest(request),mode=adapterRequest?.mode??'import';
  if(typeof workerFactory!=='function'||typeof authorize!=='function'||![idleMs,maxMs].every(n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647)||maxMs<idleMs)throw error('INVALID_INGESTION_PROTOCOL','Invalid transport options');
  const allowed=()=>authorize(task)===true&&!signal?.aborted;
  if(!allowed())throw error('ABORTED','Ingestion not authorized');
@@ -35,6 +37,16 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
      if(performance.now()>=deadline())throw error('PREPARATION_TIMEOUT','Late ingestion message');
      // Each batch and terminal result must prove receipt of the previous ACK.
      // Strip the transport-only field before the exact stage schema validation.
+     if(m?.kind==='failure'){finish(validateFailure(m,task));return;}
+     if(m?.kind==='discovery'||m?.kind==='report'){
+      // Non-import tasks end without batches, after the full source total.
+      const st=stage.status();
+      if(m.kind!==(mode==='discover'?'discovery':mode==='validate'?'report':null)||st.sequence!==0||st.pending!==null||st.progress!==verified.size)throw error('INVALID_INGESTION_PROTOCOL','Unexpected terminal message');
+      const value=m.kind==='discovery'?validateDiscovery(m,task):validateReport(m,task);
+      if(!allowed()){abort();return;}
+      stage.discard();finish(null,value);return;
+     }
+     if(m?.kind==='batch'&&mode!=='import')throw error('INVALID_INGESTION_PROTOCOL','Batches are not allowed for this task');
      let payload=m;
      if(m?.kind==='batch'||m?.kind==='result'){
       if(!Object.hasOwn(m,'receipt')||m.receipt!==receipt)throw error('INVALID_INGESTION_PROTOCOL','Missing or stale ACK receipt');
@@ -43,7 +55,7 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
      const reply=stage.receive(payload);
      if(!allowed()){abort();return;}
      if(performance.now()>=deadline())throw error('PREPARATION_TIMEOUT','Validation exceeded ingestion deadline');
-     if(m.kind==='progress'){last=performance.now();arm();}
+     if(m.kind==='progress'){last=performance.now();arm();try{onProgress?.(stage.status().progress);}catch{}}
      else if(m.kind==='batch'){receipt=token();child.postMessage({...reply,receipt});stage.acknowledgeSent(reply.sequence);}
      else if(m.kind==='result'){finish(null,stage.take());}
     }catch(e){finish(e);}
@@ -52,7 +64,7 @@ export async function runIngestionTransport({workerFactory,blob,expected,maxSour
    child.addEventListener('error',failed);child.addEventListener('messageerror',failed);
    signal?.addEventListener('abort',abort,{once:true});
    if(!allowed()){abort();return;}
-   arm();child.postMessage({protocol:1,kind:'prepare',...task,source:blob,sha256:verified.sha256});
+   arm();child.postMessage({protocol:1,kind:'prepare',...task,source:blob,sha256:verified.sha256,...(adapterRequest?{request:adapterRequest,batchBytes:limits.batchBytes}:{})});
   }catch(e){finish(e);}
  });
 }

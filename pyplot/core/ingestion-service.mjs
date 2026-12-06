@@ -1,0 +1,133 @@
+// Workspace-worker orchestration of source discovery, full validation and
+// import. Runs inside the authorized workspace worker (registry owner). The
+// UI never receives full rows, and staged data is registered atomically only
+// after independent stage validation and a final authorization check.
+import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
+import {normalizeSource,normalizeLocation} from './source-location.mjs';
+import {planConfigurationMapping,bindConfigurationColumnIds} from './configuration-mapping.mjs';
+import {fingerprintBlob} from './source-verification.mjs';
+import {INGESTION_CEILINGS} from './ingestion-policy.mjs';
+
+const fail=(code,message)=>{throw new DataError(code,message);};
+const FORMATS=Object.freeze({excel:['xlsx','xlsm'],csv:['csv'],tsv:['tsv'],json:['json'],clipboard:['tsv','csv'],manual:['json']});
+// Adapter options accepted from the UI. Anything else is rejected, not ignored.
+const OPTION_KEYS=Object.freeze(['location','hasHeaders','delimiter','encoding','raggedRows','trimWhitespace','path','nested']);
+function adapterOptions(v,source,location){
+ if(v===undefined)v={};
+ if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!OPTION_KEYS.includes(k)||k==='location'))fail('INVALID_INGESTION_REQUEST','Unsupported import option');
+ const out={hasHeaders:v.hasHeaders!==false};
+ if(v.delimiter!==undefined){if(![',',';','\t','|'].includes(v.delimiter))fail('INVALID_INGESTION_REQUEST','Invalid delimiter');out.delimiter=v.delimiter;}
+ if(v.encoding!==undefined){if(!['utf-8','utf-16le','utf-16be','windows-1252'].includes(v.encoding))fail('INVALID_INGESTION_REQUEST','Invalid encoding');out.encoding=v.encoding;}
+ if(v.raggedRows!==undefined){if(!['error','pad'].includes(v.raggedRows))fail('INVALID_INGESTION_REQUEST','Invalid ragged-row policy');out.raggedRows=v.raggedRows;}
+ if(v.trimWhitespace!==undefined){if(typeof v.trimWhitespace!=='boolean')fail('INVALID_INGESTION_REQUEST','Invalid trim option');out.trimWhitespace=v.trimWhitespace;}
+ if(v.path!==undefined){if(typeof v.path!=='string'||v.path.length>512||v.path&&!v.path.startsWith('/'))fail('INVALID_INGESTION_REQUEST','Invalid JSON path');out.path=v.path;}
+ if(v.nested!==undefined){if(!['error','json-text'].includes(v.nested))fail('INVALID_INGESTION_REQUEST','Invalid nested-value policy');out.nested=v.nested;}
+ if(location)out.location=location;
+ return out;
+}
+// Text sources (clipboard, manual) are created by the UI as Blobs; file sources
+// carry a content fingerprint established by discovery in this worker.
+function sourceOf(args,{requireFingerprint}){
+ if(!args||typeof args!=='object'||!(args.blob instanceof Blob))fail('INVALID_INGESTION_REQUEST','A source Blob is required');
+ if(args.blob.size<1||args.blob.size>INGESTION_CEILINGS.maxSourceBytes)fail('DATASET_LIMIT','Source exceeds the 50 MiB limit or is empty');
+ const kind=args.source?.kind;
+ if(!Object.hasOwn(FORMATS,kind))fail('INVALID_INGESTION_REQUEST','Unsupported source kind');
+ const format=args.format;
+ if(!FORMATS[kind].includes(format))fail('INVALID_INGESTION_REQUEST','Unsupported source format');
+ let source=null;
+ if(['excel','csv','tsv','json'].includes(kind)&&requireFingerprint)source=normalizeSource(args.source);
+ return {kind,format,source,blob:args.blob};
+}
+function filenameOf(v){
+ if(v===undefined)return undefined;
+ if(typeof v!=='string')fail('INVALID_INGESTION_REQUEST','Invalid file name');
+ // Base name only; never a path. Control characters removed, length bounded.
+ const name=v.split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,255);
+ return name||undefined;
+}
+function decodeChunks(chunks,width,signal){
+ const rows=[];
+ for(const chunk of chunks){
+  if(signal?.aborted)fail('ABORTED','Import cancelled before registration');
+  const n=chunk.rowCount,start=rows.length;
+  for(let i=0;i<n;i++)rows.push(new Array(width));
+  chunk.columns.forEach((c,j)=>{
+   for(let i=0;i<n;i++){
+    let v=null;
+    if(c.kind==='boolean'){const b=c.values[i];v=b===0?null:b===2;}
+    else if(c.kind==='text'){const code=c.codes[i];v=code?c.dictionary[code-1]:null;}
+    else if(c.kind==='mixed'){const t=c.tags[i];v=t===0?null:t===1?c.numbers[i]:t===2?c.dictionary[c.codes[i]-1]:t===4;}
+    else v=c.valid[i]?c.values[i]:null;
+    rows[start+i][j]=v;
+   }
+  });
+ }
+ return rows;
+}
+export function createIngestionService({prepare,dispatch,isCurrent,importsEnabled=false}){
+ if(typeof prepare!=='function'||typeof dispatch!=='function'||typeof isCurrent!=='function')fail('INVALID_INGESTION_PROTOCOL','Invalid ingestion service');
+ const enabled=()=>{if(importsEnabled!==true)fail('IMPORTS_DISABLED','File imports are not enabled for this workspace');};
+ async function discoverSource(args,signal,progress){
+  enabled();
+  const s=sourceOf(args,{requireFingerprint:false});
+  const fingerprint=await fingerprintBlob(s.blob,{maxBytes:INGESTION_CEILINGS.maxSourceBytes,signal});
+  progress?.(Math.floor(s.blob.size/2));
+  const discovery=await prepare({blob:s.blob,expected:{size:fingerprint.size,sha256:fingerprint.sha256},width:1,signal,
+   request:{mode:'discover',format:s.format,options:adapterOptions(args.options,s.kind,null)},onProgress:n=>progress?.(Math.floor(s.blob.size/2)+Math.floor(n/2))});
+  return {fingerprint:{size:fingerprint.size,sha256:fingerprint.sha256},discovery};
+ }
+ function importSpec(args,s){
+  const plan=planConfigurationMapping(args.configuration,args.preview);
+  const cols=plan.configuration.columns;
+  if(cols.length>DEFAULT_LIMITS.columns)fail('DATASET_LIMIT','Too many columns');
+  const columns=cols.map(c=>{const o={name:c.name,type:c.type};if(c.missingTokens?.length)o.missingTokens=[...c.missingTokens];if(c.temporal)o.temporal={...c.temporal};return o;});
+  const headers=cols.map(c=>plan.configuration.hasHeaders&&typeof c.originalHeader==='string'?c.originalHeader:null);
+  const parser={};if(plan.configuration.parser?.decimalSeparator)parser.decimalSeparator=plan.configuration.parser.decimalSeparator;if(plan.configuration.parser?.trimWhitespace!==undefined)parser.trimWhitespace=plan.configuration.parser.trimWhitespace;
+  let location=null;
+  if(s.kind==='excel'){if(!s.source)fail('INVALID_INGESTION_REQUEST','Excel imports require a fingerprinted source');location=normalizeLocation(args.location,s.source);}
+  const options=adapterOptions({...args.options,hasHeaders:plan.configuration.hasHeaders},s.kind,location);
+  if(plan.configuration.parser?.delimiter&&options.delimiter===undefined)options.delimiter=plan.configuration.parser.delimiter;
+  if(plan.configuration.parser?.encoding&&options.encoding===undefined)options.encoding=plan.configuration.parser.encoding;
+  return {plan,location,request:{format:s.format,options,import:{columns,headers,parser}}};
+ }
+ function expectedOf(s,args){
+  if(s.source)return {size:s.source.fingerprint.size,sha256:s.source.fingerprint.sha256};
+  // Clipboard/manual text is produced in this session; its digest is still
+  // computed here, in the worker, and bound for the remainder of the task.
+  return null;
+ }
+ async function validateSource(args,signal,progress){
+  enabled();
+  const s=sourceOf(args,{requireFingerprint:true}),spec=importSpec(args,s);
+  const expected=expectedOf(s,args)??await fingerprintBlob(s.blob,{maxBytes:INGESTION_CEILINGS.maxSourceBytes,signal});
+  return prepare({blob:s.blob,expected:{size:expected.size,sha256:expected.sha256},width:1,signal,request:{...spec.request,mode:'validate'},onProgress:n=>progress?.(n)});
+ }
+ async function importSource(args,signal,progress){
+  enabled();
+  const s=sourceOf(args,{requireFingerprint:true}),spec=importSpec(args,s);
+  const key=args.registrationKey;
+  if(typeof key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(key))fail('INVALID_REGISTRATION_KEY','A stable registration key is required');
+  // Retries re-parse and go through the registration ledger, which returns the
+  // committed dataset for identical data and rejects different data for the key.
+  const expected=expectedOf(s,args)??await fingerprintBlob(s.blob,{maxBytes:INGESTION_CEILINGS.maxSourceBytes,signal});
+  const total=s.blob.size;
+  const staged=await prepare({blob:s.blob,expected:{size:expected.size,sha256:expected.sha256},width:spec.plan.columns.length,signal,request:{...spec.request,mode:'import'},onProgress:n=>progress?.(n)});
+  if(!isCurrent())fail('ABORTED','Workspace changed before registration');
+  const width=spec.plan.columns.length;
+  const rows=decodeChunks(staged.chunks,width,signal);
+  const source={kind:s.kind};
+  const filename=filenameOf(args.filename);if(filename&&['excel','csv','tsv','json'].includes(s.kind))source.filename=filename;
+  if(spec.location?.sheet)source.sheet=spec.location.sheet.name;
+  if(spec.location?.table)source.table=spec.location.table.name;
+  if(spec.location?.address){const a=spec.location.address,col=n=>{let s='';for(;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;};source.range=col(a.firstColumn)+a.firstRow+':'+col(a.lastColumn)+a.lastRow;}
+  if(spec.request.options.delimiter)source.delimiter=spec.request.options.delimiter;
+  if(spec.request.options.encoding)source.encoding=spec.request.options.encoding;
+  const input={name:spec.plan.name,source,columns:spec.plan.columns.map(c=>({...c})),rows};
+  if(!isCurrent()||signal?.aborted)fail('ABORTED','Import cancelled before registration');
+  const dataset=await dispatch('register',{input,registrationKey:key},signal,(done,n)=>progress?.(total+Math.floor(total*done/n)));
+  try{bindConfigurationColumnIds(spec.plan,dataset.columns);}
+  catch(e){try{dispatch('delete',{id:dataset.id,version:dataset.version});}catch{}throw e;}
+  return {dataset,rows:staged.rows,bytes:staged.bytes};
+ }
+ return Object.freeze({discoverSource,validateSource,importSource});
+}
