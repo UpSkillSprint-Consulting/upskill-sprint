@@ -3,6 +3,7 @@
 // streams typed columnar batches under ACK backpressure. It has no registry,
 // network, DOM or storage access and never evaluates formulas or scripts.
 import {DataError} from './dataset.mjs';
+import {headerMatches} from './ingest/headers.mjs';
 import {normalizeTaskIdentity,normalizeIngestionRequest} from './ingestion-protocol.mjs';
 import {createBatchSender} from './ingestion-sender.mjs';
 import {createTyping} from './ingest/typing.mjs';
@@ -66,9 +67,7 @@ async function run(m){
   let typing=null,encoder=null,sender=null,rows=0;
   const onStart=({headers,columns,dateSystem='1900'})=>{
    if(columns!==width)throw new DataError('INVALID_CONFIGURATION','Selected data has '+columns+' columns; configuration expects '+width);
-   for(let j=0;j<width;j++){const expected=spec.headers[j];const actual=headers?.[j]??null;
-    // Unnamed source headers are displayed (and configured) as 'Column N'.
-    if(expected!==null&&expected!==(actual===null||actual===''?'Column '+(j+1):actual))throw new DataError('INVALID_CONFIGURATION','Column '+(j+1)+' header changed since preview');}
+   for(let j=0;j<width;j++)if(!headerMatches(spec.headers[j],headers?.[j],j))throw new DataError('INVALID_CONFIGURATION','Column '+(j+1)+' header changed since preview');
    typing=createTyping({columns:spec.columns},{parser:spec.parser,dateSystem});
    if(request.mode==='import'){
     encoder=createBatchEncoder({encodings:typing.columns.map(c=>c.encoding),maxBatchBytes:m.batchBytes});

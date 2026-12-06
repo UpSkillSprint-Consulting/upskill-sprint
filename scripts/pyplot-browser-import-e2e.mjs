@@ -127,6 +127,25 @@ try{
    });
    stopSampling=true;await sampler;
    evidence.engines[name]={version:browser.version(),result,errors,memory:{method:'sampled Linux whole-browser process-tree PSS during the API scenarios (includes 1M-cell import); not an exact peak or JS heap',baselineBytes:baselinePss,peakBytes:peakPss,incrementalBytes:peakPss-baselinePss,samples}};
+   // ARC-07: the production worker bootstrap must fail closed before reading the source.
+   const gatePage=await browser.newPage();gatePage.on('pageerror',e=>errors.push(e.message));
+   await gatePage.goto('http://127.0.0.1:'+port+'/');
+   const gate=await gatePage.evaluate(async()=>{
+    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
+    const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+    const {createWorkspaceApi}=await import('/pyplot/core/workspace-api.mjs');
+    const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:o=>new DatasetWorkerClient(o)});
+    await session.update({id:'admin-gate'});
+    const api=createWorkspaceApi({request:(op,args,opts)=>session.request(op,args,opts)});
+    const codes=[];
+    for(const op of ['discoverSource','validateSource','importSource']){
+     try{await api[op]({blob:new Blob(['a,b\n1,2']),source:{kind:'file',filename:'g.csv'},format:'csv',registrationKey:'gate_'+crypto.randomUUID().replace(/-/g,'')});codes.push('RESOLVED');}catch(e){codes.push(e.code);}
+    }
+    const listed=(await session.request('list')).datasets.length;session.close?.();return {codes,listed};
+   });
+   await gatePage.close();
+   if(gate.codes.some(c=>c!=='IMPORTS_DISABLED')||gate.listed!==0)throw Error(name+': production gate did not fail closed '+JSON.stringify(gate));
+   evidence.engines[name].productionGate=gate;
    // UI path: the real wizard view in live mode, driven like a user (keyboard-free
    // clicks plus a real file chooser), against the same enabled worker.
    const page2=await browser.newPage();page2.on('pageerror',e=>errors.push(e.message));

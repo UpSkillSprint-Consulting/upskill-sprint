@@ -54,14 +54,9 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
  });
  return Object.freeze({
   async prepareInternal(options){
-   if(disposed||!ingestion)throw new DataError('ACCESS_DENIED','Internal ingestion unavailable');
-   if(active||ingestion.busy)throw new DataError('WORKER_BUSY','Workspace operation already active');
-   const generation=epoch;
-   // Identity is owned by this workspace instance; do not trust supplied epoch.
-   const identity={requestId:crypto.randomUUID(),taskId:crypto.randomUUID(),epoch:generation};
-   const result=await ingestion.prepare({...constrainIngestion(options),identity});
-   if(disposed||epoch!==generation)throw new DataError('ABORTED','Workspace generation changed');
-   return result;
+   // ARC-09: single code path for identity and generation checks.
+   if(!disposed&&ingestion&&(active||ingestion.busy))throw new DataError('WORKER_BUSY','Workspace operation already active');
+   return prepareTask(options);
   },
   cancelInternal(){ingestion?.cancel();},
   dispose(){if(disposed)return;disposed=true;++epoch;ingestion?.dispose();active?.controller.abort();}
