@@ -48,7 +48,7 @@ export async function inspectZip(blob,{maxSourceBytes,maxExpandedBytes,maxEntrie
  if(pos!==e)fail('Trailing central directory data');
  const files=new Set(entries.filter(x=>!x.name.endsWith('/')).map(x=>x.name.normalize('NFC').toUpperCase()));for(const entry of entries){const parts=entry.name.replace(/\/$/,'').normalize('NFC').toUpperCase().split('/');for(let j=1;j<parts.length;j++)if(files.has(parts.slice(0,j).join('/')))fail('ZIP file/directory collision');}
  ranges.sort((a,b)=>a[0]-b[0]);let end=0;for(const [a,b] of ranges){if(a!==end)fail('ZIP overlap or hidden data');end=b;}if(end!==start)fail('Hidden ZIP payload');
- const archive=Object.freeze({entries:Object.freeze(entries),expandedBytes:expanded});privateArchives.set(archive,{blob,used:new Set(),failed:false});return archive;
+ const archive=Object.freeze({entries:Object.freeze(entries),expandedBytes:expanded});privateArchives.set(archive,{blob,used:new Set(),failed:false,deadline:null});return archive;
 }
 // Bound delivery to consumers even when native decompression emits huge chunks.
 // Native browser allocation remains outside this bound; do not infer heap safety.
@@ -82,13 +82,14 @@ async function readEntry(archive,entry,{onChunk,signal}={},candidate){
  const state=privateArchives.get(archive);if(!state||state.failed||state.active||!archive.entries.includes(entry)||typeof onChunk!=='function'||state.used.has(entry))fail('Invalid, busy or consumed ZIP entry handle');
  state.used.add(entry);state.active=true;const {blob}=state;
  let reader,count=0,crc=0xffffffff;
- const check=()=>{if(signal?.aborted)throw new DataError('ABORTED','ZIP extraction cancelled');};
+ // A single wall-clock budget covers all reads on a candidate archive handle.
+ if(candidate&&state.deadline===null)state.deadline=performance.now()+300000;
+ const check=()=>{if(signal?.aborted)throw new DataError('ABORTED','ZIP extraction cancelled');if(state.deadline!==null&&performance.now()>=state.deadline)throw new DataError('TIMEOUT','ZIP candidate extraction deadline');};
  const abort=()=>reader?.cancel().catch(()=>{});
  try{
   check();
   if(candidate&&entry.method===8){
-   const deadline=performance.now()+300000;
-   const checkpoint=()=>{if(performance.now()>=deadline)throw new DataError('TIMEOUT','ZIP candidate extraction deadline');};
+   const checkpoint=check;
    const input=new Uint8Array(await blob.slice(entry.offset,entry.offset+entry.compressedBytes).arrayBuffer());check();checkpoint();
    if(input.length!==entry.compressedBytes)fail('ZIP input size mismatch');
    let delivered=0;
