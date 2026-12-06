@@ -16,7 +16,8 @@ function tree(lengths,kind){
  if(left&&!(kind!=='code'&&max===1&&counts[1]===1))fail('incomplete tree');
  const next=new Uint16Array(16);let code=0;
  for(let i=1;i<=15;i++){code=(code+counts[i-1])*2;next[i]=code;}
- const table=new Int32Array(1<<max);table.fill(-1);
+ // 288 symbols x 16 fit in a signed 16-bit lookup entry.
+ const table=new Int16Array(1<<max);table.fill(-1);
  for(let s=0;s<lengths.length;s++){
   const n=lengths[s];if(!n)continue;let x=next[n]++,rev=0;
   for(let i=0;i<n;i++){rev=(rev<<1)|(x&1);x>>>=1;}
@@ -26,11 +27,11 @@ function tree(lengths,kind){
 }
 const fixedLit=tree(Uint8Array.from({length:288},(_,i)=>i<144?8:i<256?9:i<280?7:8),'literal');
 const fixedDist=tree(new Uint8Array(32).fill(5),'distance');
-export function* inflateRawBounded(input,expected,{signal}={}){
- if(!(input instanceof Uint8Array)||!Number.isSafeInteger(expected)||expected<0)fail('invalid input');
+export function* inflateRawBounded(input,expected,{signal,maxBlocks=1000000,checkpoint}={}){
+ if(!(input instanceof Uint8Array)||!Number.isSafeInteger(expected)||expected<0||!Number.isSafeInteger(maxBlocks)||maxBlocks<1||maxBlocks>1000000||(checkpoint!==undefined&&typeof checkpoint!=='function'))fail('invalid input');
  let pos=0,bits=0,held=0,total=0,used=0,head=0;
  const history=new Uint8Array(32768);let output=new Uint8Array(65536);
- const check=()=>{if(signal?.aborted)throw new DataError('ABORTED','DEFLATE cancelled');};
+ const check=()=>{if(signal?.aborted)throw new DataError('ABORTED','DEFLATE cancelled');checkpoint?.();};
  function fill(n){while(held<n&&pos<input.length){bits|=input[pos++]<<held;held+=8;}}
  function take(n){fill(n);if(held<n)fail('truncated stream');const v=bits&((1<<n)-1);bits>>>=n;held-=n;return v;}
  function symbol(t){if(!t)fail('missing distance tree');fill(t.max);const v=t.table[bits&(t.table.length-1)];if(v<0||(v&15)>held)fail('invalid or truncated code');bits>>>=v&15;held-=v&15;return v>>>4;}
@@ -50,7 +51,7 @@ export function* inflateRawBounded(input,expected,{signal}={}){
  }
  let final=0,blocks=0;
  do{
-  check();if(++blocks>input.length*8+1)fail('block limit');
+  check();if(++blocks>maxBlocks||blocks>input.length*8+1)fail('block limit');
   final=take(1);const type=take(2);
   if(type===0){
    take(held&7);const n=take(16),inv=take(16);if((n^65535)!==inv)fail('stored length mismatch');
@@ -64,7 +65,19 @@ export function* inflateRawBounded(input,expected,{signal}={}){
     const n=LB[s-257]+take(LE[s-257]),d=symbol(dist);
     if(d>29)fail('reserved distance');
     const distance=DB[d]+take(DE[d]);if(distance>Math.min(total,32768))fail('distance before history');
-    for(let i=0;i<n;i++){put(history[(head-distance)&32767]);if(used===output.length){check();yield output;check();output=new Uint8Array(65536);used=0;}}
+    if(n>expected-total)fail('actual expansion exceeded declaration');
+    // Copy overlapping history in runs bounded by distance and both ring edges.
+    // No temporary output-sized buffer; subarray is a view, and TypedArray.set
+    // handles overlap. Each run uses already-produced history only.
+    let remaining=n;
+    while(remaining){
+     const from=(head-distance)&32767;
+     const run=Math.min(remaining,distance,32768-from,32768-head,output.length-used);
+     if(run<8){for(let i=0;i<run;i++)put(history[(head-distance)&32767]);}
+     else{const src=history.subarray(from,from+run);output.set(src,used);history.set(src,head);head=(head+run)&32767;used+=run;total+=run;}
+     remaining-=run;
+     if(used===output.length){check();yield output;check();output=new Uint8Array(65536);used=0;}
+    }
    }
   }else fail('reserved block type');
  }while(!final);
