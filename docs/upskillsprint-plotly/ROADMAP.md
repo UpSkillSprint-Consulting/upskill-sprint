@@ -56,8 +56,8 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | 1.2.0 | Workspace resilience and import safety gates | N-03/N-04 resolved live for administrator; cooperative cancellation and binding tests passed; live non-admin gate open |
 | 1.2 | Universal Data Import Wizard | Synthetic shell implemented and independently audited; conditional merge, integrated CI pending |
 | 1.3 | Source parsers and file safety | Conditional entry; complete architecture hardening Package B before parser code; imports disabled until Package C acceptance |
-| 1.4 | Interactive Data Explorer | Implemented on feature branch, in qualification |
-| 1.5 | Type inference and validation | Planned |
+| 1.4 | Interactive Data Explorer | Merged in PR #442 |
+| 1.5 | Type inference and validation | Implemented, exact-candidate qualification in progress |
 | 1.6 | Multi-dataset management UI | Planned; registry primitives exist |
 | 1.7 | Statistical profiling | Planned |
 | 1.8 | Non-destructive transformation | Planned |

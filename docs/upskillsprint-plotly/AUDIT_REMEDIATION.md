@@ -25,7 +25,7 @@ Owner policy: retain attractive visible navigation, administrator-only workspace
 | P2-12 | P2 | PyPlot navigation (PR #436, on `main`) breaks 3 site-nav tests; no CI workflow runs `npm test`, so it went unnoticed. | M (PyPlot-caused 3), L (rest) | 11 site-nav tests passed; exam-practice-section seven-tab mismatch corrected; CI pending; unrelated baseline remains |
 | P2-13 | P2 | Timeout or hard cancel terminates the worker and discards the entire workspace; no per-task cancellation. | 1.2 | Open |
 | P2-14 | P2 | After a worker crash or timeout the session stays `ready`; the next request reports `ACCESS_DENIED`; the next re-check silently creates an empty workspace. | B | Automated regression passed |
-| P3-01 | P3 | Type overrides and levels are not checked against data; no warnings. | 1.5 | Open |
+| P3-01 | P3 | Type overrides and levels are not checked against data; no warnings. | 1.5 | Implemented with exact preview and revision evidence; final verification in Phase 1.5 PR |
 | P3-02 | P3 | `operation` is not an enum; duplicates labelled `import`. | B | Operation enum and duplicate regression passed |
 | P3-03 | P3 | Whitespace-only text semantics; single-reason exclusion attribution; error-before-exclusion precedence undocumented in UI-facing conventions. | 1.10 | Open |
 | P3-04 | P3 | No guard against integers beyond 2^53 being parsed as numbers (IDs, heat numbers). | 1.3 | Open |
@@ -36,7 +36,7 @@ Owner policy: retain attractive visible navigation, administrator-only workspace
 | P3-09 | P3 | PyPlot highlighted in primary navigation for all visitors. | M (owner decision) | Accepted design: visible attractive nav, restricted workspace |
 | P3-10 | P3 | 4 high advisories in dev dependencies (pre-existing). | L | Open |
 | P3-11 | P3 | Build rewrites and deletes tracked files. | L | Open |
-| P3-12 | P3 | No representation for censored values (`<0.01`, below detection limit). | 1.5 | Open |
+| P3-12 | P3 | No representation for censored values (`<0.01`, below detection limit). | 1.5 | Implemented with stored bound tokens and pinned metadata; final verification in Phase 1.5 PR |
 | P3-13 | P3 | Very dense code, no JSDoc or API reference. | B | API and error reference committed; formatting/JSDoc review remains |
 | P3-14 | P3 | Stale PR description; status spread over several documents. | M | Roadmap, core docs and PR description updated; final candidate evidence pending |
 | P4-01 | P4 | Unrelated site scripts share the PyPlot realm. | 1.11 | Open |
