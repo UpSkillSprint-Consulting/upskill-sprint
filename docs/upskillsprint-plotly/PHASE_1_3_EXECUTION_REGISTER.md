@@ -6,7 +6,7 @@ Base observed in the fresh checkout: `main` at `ae35c05a722075114d49687ab147a759
 
 Implementation head observed on arrival: `c4e6b77576186f307f154827f1909e1b84489f2d`
 
-Current review target: working tree after exact-head run `47722271215` on `499262efd48e48aa0be9e792126f1550a3b588b4`
+Latest engineering revision verified by CI: `1cb3732d9f09219a7cc19b45428ffbb6c46e7054`. Check the PR for the current head and its own CI results after any follow-up commit.
 
 Register started: 2026-12-06
 
@@ -19,9 +19,9 @@ This register is deliberately conservative. Existing code, reports, and earlier 
 ## Resume instructions and next action
 
 1. Preserve the clean PR branch and read this register before changing code.
-2. **Next actionable task:** commit and push schema-v7 retained-memory sampling after requested engine GC, then verify its exact-commit Chromium/WebKit registry matrix and required GitHub workflows.
-3. Record the resulting run URLs, benchmark artifacts, browser versions and committed SHA here.
-4. Obtain independent human security acceptance and an approving GitHub review.
+2. **Next actionable task:** check the latest PR head for all five required workflows after documentation reconciliation.
+3. Complete the outstanding workbook-corpus evidence on an environment with the required fixture generator and reconcile the individual finding dispositions.
+4. Obtain independent human security acceptance and an approving GitHub review. The PR was open and in draft with zero submitted GitHub reviews when checked.
 5. Push only verified logical increments. Do not merge or activate imports.
 
 ## 2026-12-06 current-working-tree evidence
@@ -30,11 +30,13 @@ This register is deliberately conservative. Existing code, reports, and earlier 
 - Remediation code commit: 358/358 passed, zero failures/skips/cancellations, 10.16 seconds on Node 24.22.3.
 - Focused: DEFLATE/ZIP 22/22, XLSX 16/16, real ingestion stack 10/10, registry comparator 1/1.
 - Portable probes passed: XML reader, trust boundary, precision, session, production gate, text/JSON boundaries and clipboard validation.
-- Browser/PSS, exact-head GitHub CI and generated adversarial-corpus reruns remain unavailable in this checkout and are not counted as passes.
+- Browser/PSS and all five GitHub workflows passed in CI at the engineering revision above. See the linked results below for commit-specific evidence. The missing Python-generated workbook corpus is a separate evidence gap.
 - Role-specific review records: `audits/phase-1.3/PHASE_1_3_SPECIALIST_AUDITS.md`.
 - Latest working-tree remediation: 359/359 PyPlot tests passed. Wide staged arrays remain zero-copy segments and numeric batches share fully covered, disjoint backing buffers. Comparator schema v7 freezes the first-cycle peak before recovery work, requires an empty registry after every deletion, explicitly requests engine garbage collection before every post-delete PSS sample, performs one exact wide recovery warm-up, then measures two exact steady-state cycles. Each cycle keeps the 500 MiB peak cap and a 96 MiB single-cycle outlier cap; aggregate two-cycle growth must stay below 96 MiB (under 48 MiB per cycle on average).
 
 ### Exact-head CI continuation
+
+All five workflows passed at `1cb3732d9f09219a7cc19b45428ffbb6c46e7054`: [core](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597285), [stateless](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597350), [lesson search](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597234), [browser](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597213) and [current-main regression comparison](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597336). The browser run passed all nine jobs, including the [Chromium](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597213/job/146341998621) and [WebKit](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597213/job/146341998533) schema-v7 registry comparators. Each comparator passed its tested five-million-cell peak, exact deletion, post-GC retention and responsiveness gates. PSS is sampled whole-browser memory on hosted Linux runners. Low-end and mobile devices remain outside this evidence.
 
 Run `47662743277` on commit `9f3879f6b95e0bc928238f1b03f926a1e3c343f3` passed browser smoke, import e2e, import/browser/ingestion/archive/browser-archive benchmarks, and the WebKit registry matrix. Chromium failed only the repeat-memory gate: three five-cycle trials grew 56.5, 55.8 and 68.3 MiB from first to last post-delete PSS against a 64 MiB per-trial limit. Run `47662743063` (full regression comparison) and all other required workflows passed. The benchmark now performs one exact import/delete warm-up before establishing the repeat-case PSS baseline, so the unchanged 64 MiB gate measures steady-state retention rather than first-use worker/JIT/allocator initialization. Rerun evidence is pending.
 
@@ -64,8 +66,8 @@ Portable current-head evidence also passed XML well-formedness/limits, activatio
 | R-1.3.1F | 1.3.1 | Columnar encodings and exact typing | High | IMPLEMENTED | batch encoder, typing, column store | Reverify parity and invalid-value handling | typing, columnar parity tests | `49d72140`, `df12949b` | current-head run | Pending |
 | R-1.3.1G | 1.3.1 | Bounded ZIP and DEFLATE qualification | Critical | TESTED | `zip-container.mjs`, `deflate-bounded.mjs` | Rerun generated adversarial corpora and native browser parity | ZIP/DEFLATE suites and probes | 22/22 focused; 358/358 full | corpus/browser evidence | Pending |
 | R-1.3.1H | 1.3.1 | Session binding, revocation and termination | High | IMPLEMENTED | lifecycle, entry, session | Reverify revoke/downgrade/termination and fresh worker | session/cancellation/e2e | prior evidence | current-head run | Pending |
-| R-1.3.1I | 1.3.1 | Capacity and memory qualification | Critical | IN PROGRESS | column store, dataset, benchmarks | Verify packed wide batches, zero-copy conversion and schema-v7 GC-conditioned two-cycle recovery matrix | registry/import/browser benchmarks | runs through `47728713665`; Chromium qualified on v5; 359/359 local | exact-head rerun | Pending |
-| R-1.3.1J | 1.3.1 | Exact-head CI and current-main comparison | High | IN PROGRESS | workflows, full repository | Rerun all checks after final performance remediation | required workflows | exact-head runs through `84ea09a6`; only registry jobs failed | new exact head | Pending |
+| R-1.3.1I | 1.3.1 | Capacity and memory qualification | Critical | VERIFIED | column store, dataset, benchmarks | Preserve packed wide batches, zero-copy conversion and two-cycle recovery coverage | registry/import/browser benchmarks | `47731597213`, both engines; 359/359 local | none for tested Linux browser matrix | Gates passed at `1cb3732d` |
+| R-1.3.1J | 1.3.1 | Exact-head CI and current-main comparison | High | VERIFIED | workflows, full repository | Recheck CI after each subsequent commit | required workflows | Five passing runs linked above | subsequent head requires fresh CI evidence | Passed at `1cb3732d` |
 | R-1.3.2 | 1.3.2 | Safe XLSX/XLSM parser, OPC, styles and dates | Critical | TESTED | XLSX adapter, XML reader, ZIP | Rerun generated structural corpus and browser parity | XLSX/XML suites and probes | 16/16 XLSX; XML full-suite/probe pass | corpus/browser evidence | Pending |
 | R-1.3.3 | 1.3.3 | Excel sheets, tables, ranges, names and spills | High | IN PROGRESS | XLSX adapter, wizard | Reverify locations, scopes, collisions, cancellation | XLSX/stack/XS structural probes | `df12949b` | current-head run | Pending |
 | R-1.3.4 | 1.3.4 | CSV/TSV/TXT parser and encodings | High | IMPLEMENTED | delimited adapter, text decoder | Reverify malformed, boundary and clipboard cases | delimited/decoder/stack tests | prior remediation | current-head run | Pending |
@@ -128,7 +130,7 @@ The detailed descriptions for SEC, DATA, ARC and V findings are preserved in `PH
 | ARC-01..13 | 1.3.1-9 | Architecture review findings | High-Low | IMPLEMENTED | Reverify stack, benchmark, activation and UI suites; ARC-10 single hash changed in `df9043eb` | commits in traceability | current-head/browser runs | Pending |
 | ARC-14 | 1.3.9 | Original description unavailable | Unknown | AUDITED | Replacement qualification is XS-01..17 | replacement audit | unavailable original | Cannot verify original |
 | PERF-01..03 | 1.3.1I | Dictionary/raw-text/report capacity defects | High/Medium | IMPLEMENTED | Reverify capacity and high-cardinality workloads | `01d9a37a` | benchmark run | Pending |
-| PERF-04 | 1.3.1I | 0.8-1.3 GB PSS at five million cells | High | IN PROGRESS | Packed numeric batches and zero-copy wide segments implemented; schema-v7 requests GC before post-delete samples and gates independent first/steady peaks, exact deletion, two-cycle wide retention, repeat cycles, cancellation and responsiveness | `49d72140`; runs through `47728713665`; Chromium qualified on v5; 359/359 remediation suite | exact-head Linux/browser matrix | Pending |
+| PERF-04 | 1.3.1I | 0.8-1.3 GB PSS at five million cells | High | VERIFIED | Packed numeric batches and zero-copy wide segments. Schema v7 requests GC before post-delete samples and gates independent first/steady peaks, exact deletion, two-cycle wide retention, repeat cycles, cancellation and responsiveness | `1cb3732d`; `47731597213`, Chromium and WebKit | Measurement scope is hosted Linux browsers | Benchmark gates passed |
 | V-01..05 | 1.3.2-9 | Header, preview, routing, notes and real-stack gaps | Medium | IMPLEMENTED | Reverify stack/XLSX/benchmark tests | `9d8eafe1` | current-head run | Pending |
 | V-06/07 | 1.3.4/2 | Final blank record and Excel datetime semantics | Low | IMPLEMENTED | Reverify new explicit behaviors and UI diagnostics | `df12949b` | current-head run | Pending |
 | V-08/09 | 1.3.5/4 | Option and long-header drift | Low | IMPLEMENTED | Reverify service/stack tests | `9d8eafe1` | current-head run | Pending |
@@ -145,6 +147,6 @@ The detailed descriptions for SEC, DATA, ARC and V findings are preserved in `PH
 | Gate | Status | Required owner/human action |
 |---|---|---|
 | Independent human security acceptance | Outstanding | Review ZIP/DEFLATE and XML/Excel qualification evidence |
-| Approving GitHub review | Outstanding / not observable from current tools | Connect authenticated GitHub access or have a reviewer approve PR #441 |
+| Approving GitHub review | Outstanding. No submitted review observed on PR #441 | Complete an approving review after resolving remaining evidence gaps |
 | Production activation | Explicitly unauthorized | Separate reviewed authorization after merge readiness; do not change in this PR |
 | Merge | Explicitly unauthorized | Owner/human merges only after acceptance |
