@@ -126,9 +126,25 @@ test('progress is monotonic to blob.size with 64 KiB slices; cancellation via Ab
  const pre=new AbortController();pre.abort();await assert.rejects(read(blob,{hasHeaders:true},{signal:pre.signal}),e=>e.code==='ABORTED');
  const mid=new AbortController();let calls=0;await assert.rejects(read(blob,{hasHeaders:true},{signal:mid.signal,onProgress:()=>{calls++;mid.abort();}}),e=>e.code==='ABORTED');assert.equal(calls,1);
  const d=new AbortController();await assert.rejects(discover(blob,{},{signal:d.signal,onProgress:()=>d.abort()}),e=>e.code==='ABORTED');
+ const queued=new AbortController(),offsets=[];
+ await assert.rejects(read(blob,{hasHeaders:true},{signal:queued.signal,onProgress:n=>{
+  offsets.push(n);
+  if(offsets.length===1)setImmediate(()=>queued.abort());
+ }}),e=>e.code==='ABORTED');
+ assert.deepEqual(offsets,[SLICE_BYTES],'queued cancellation runs before the next slice');
  const slices=[];class Tracking extends Blob{slice(a,z){slices.push(z-a);return super.slice(a,z);}}
  await read(new Tracking([b]),{hasHeaders:true});assert.ok(slices.every(n=>n<=SLICE_BYTES));assert.equal(slices.reduce((x,y)=>x+y,0),b.length);
  const empty=[];await assert.rejects(read(new Blob([]),{hasHeaders:true},{onProgress:n=>empty.push(n)}),invalid);assert.deepEqual(empty,[0]);
+});
+test('malformed multiline CSV distinguishes the logical record from the physical line',async()=>{
+ const {read}=await mod;
+ const source=new Blob(['h,v\r\n"a\r\nb",1\r\noops",2']);
+ await assert.rejects(read(source,{hasHeaders:true,delimiter:','},{sliceBytes:2}),e=>{
+  assert.equal(e.code,'INVALID_SOURCE_DATA');
+  assert.deepEqual(e.location,{row:3,column:1,line:4});
+  assert.match(e.message,/row 3, column 1 \(line 4\)/);
+  return true;
+ });
 });
 test('async onStart/onRow are awaited in order: no row is delivered while a previous onRow is pending; abort re-checked after each',async()=>{
  const {read}=await mod;const e=MANIFEST.find(x=>x.file==='large-mixed.csv');const blob=new Blob([bytesOf(e.file)]);

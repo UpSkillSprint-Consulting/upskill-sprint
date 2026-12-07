@@ -23,6 +23,8 @@
 // (reason 'non-finite'). -0 is preserved as -0.
 import {DataError,DEFAULT_LIMITS} from '../dataset.mjs';
 import {INGESTION_CEILINGS} from '../ingestion-policy.mjs';
+import {yieldToEventLoop} from './yield-to-event-loop.mjs';
+export {yieldToEventLoop};
 
 export const JSON_LIMITS=Object.freeze({
  maxDepth:INGESTION_CEILINGS.jsonDepth,   // open containers; the 65th fails
@@ -55,9 +57,6 @@ export class JsonObject{
  has(key){return this.keys.includes(key);}
  get(key){const i=this.keys.indexOf(key);return i<0?undefined:this.values[i];}
 }
-export const yieldToEventLoop=typeof setImmediate==='function'?()=>new Promise(r=>setImmediate(r))
- :typeof MessageChannel==='function'?()=>new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=()=>{c.port1.close();r();};c.port2.postMessage(0);})
- :()=>new Promise(r=>setTimeout(r,0));
 const checkAbort=signal=>{if(signal?.aborted)fail('ABORTED','JSON parsing cancelled');};
 
 // Streaming strict UTF-8 decoder. push(bytes) returns decoded text; end()

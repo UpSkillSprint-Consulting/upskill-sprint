@@ -6,7 +6,7 @@ Base observed in the fresh checkout: `main` at `ae35c05a722075114d49687ab147a759
 
 Implementation head observed on arrival: `c4e6b77576186f307f154827f1909e1b84489f2d`
 
-Latest engineering revision verified by CI: `1cb3732d9f09219a7cc19b45428ffbb6c46e7054`. Check the PR for the current head and its own CI results after any follow-up commit.
+Latest completed CI at handoff: `6b3689417d829603de3a242765b42d638080c35e`. Suite results below identify their tested revision. Verify the follow-up commit in GitHub before recording final engineering acceptance.
 
 Register started: 2026-12-06
 
@@ -19,8 +19,8 @@ This register is deliberately conservative. Existing code, reports, and earlier 
 ## Resume instructions and next action
 
 1. Preserve the clean PR branch and read this register before changing code.
-2. **Next actionable task:** check the latest PR head for all five required workflows after documentation reconciliation.
-3. Complete the outstanding workbook-corpus evidence on an environment with the required fixture generator and reconcile the individual finding dispositions.
+2. **Next actionable task:** check the handoff follow-up commit in all five required GitHub workflows, including CSV/JSON performance and the exact current-main comparison.
+3. Use the finding dispositions below to review remaining original-corpus evidence and browser-specific security parity. Python 3.12 is available in the bundled runtime. A generated ordinary workbook verified exact worksheet, table and named-range imports. This does not qualify the original adversarial corpus.
 4. Obtain independent human security acceptance and an approving GitHub review. The PR was open and in draft with zero submitted GitHub reviews when checked.
 5. Push only verified logical increments. Do not merge or activate imports.
 
@@ -35,6 +35,22 @@ This register is deliberately conservative. Existing code, reports, and earlier 
 - Latest working-tree remediation: 359/359 PyPlot tests passed. Wide staged arrays remain zero-copy segments and numeric batches share fully covered, disjoint backing buffers. Comparator schema v7 freezes the first-cycle peak before recovery work, requires an empty registry after every deletion, explicitly requests engine garbage collection before every post-delete PSS sample, performs one exact wide recovery warm-up, then measures two exact steady-state cycles. Each cycle keeps the 500 MiB peak cap and a 96 MiB single-cycle outlier cap; aggregate two-cycle growth must stay below 96 MiB (under 48 MiB per cycle on average).
 
 ### Exact-head CI continuation
+
+At the [handoff review](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/441#pullrequestreview-6215575846), the documentation-only revision `6b3689417d829603de3a242765b42d638080c35e` passed [core](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47743642442), [stateless](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47743642548), [lesson search](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47743642495), [browser](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47743642441) and [current-main regression comparison](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47743642502). The current-main comparison workflow requires the PR base to equal fetched main before testing. The observed SHA was `ae35c05a722075114d49687ab147a759c3c94b45`.
+
+### Handoff follow-up evidence
+
+| Phase | Engineering disposition | Evidence or remaining gate |
+|---|---|---|
+| 1.3.1 | Transport, integrity, ACK, accounting, progress and session contracts tested. PERF-04 verified at handoff for hosted Linux. | Exact follow-up browser and regression runs. ZIP qualification retains the DZ dispositions below. |
+| 1.3.2 | XLSX/XLSM parser, limits, date/style decoding and relationship policy tested. | Original generated corpus and XS-08 browser-specific metadata memory evidence remain open. |
+| 1.3.3 | VERIFIED for supported locations. | Native fixtures verify worksheet, table headers/totals, global/local names, overlaps, cached spills, custom ranges and sparse boundaries. An ordinary generated workbook independently verified worksheet, table and name reads. |
+| 1.3.4 | CSV/TSV contracts tested. | Shared task yield fixes timer clamping (V-13). Tests retain 64 KiB progress cadence and queued cancellation, and verify physical line diagnostics (DATA-13). Exact byte offsets remain outside the diagnostic contract. |
+| 1.3.5 | Bounded JSON and precision tested. | JSON uses the shared yield with the existing cancellation and progress contracts. |
+| 1.3.6 | Clipboard/manual paths tested. | Local wizard/stack and handoff import e2e. |
+| 1.3.7 | Defensive controls implemented and tested. | Original historical corpus gaps and independent human security acceptance remain open. |
+| 1.3.8 | Production denial and fixture-only import integration verified at handoff. | Both engines checked the production gate. |
+| 1.3.9 | Specialist reports reconciled with follow-up evidence. | Final head CI and independent role/security review requirements remain distinct. |
 
 All five workflows passed at `1cb3732d9f09219a7cc19b45428ffbb6c46e7054`: [core](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597285), [stateless](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597350), [lesson search](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597234), [browser](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597213) and [current-main regression comparison](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597336). The browser run passed all nine jobs, including the [Chromium](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597213/job/146341998621) and [WebKit](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47731597213/job/146341998533) schema-v7 registry comparators. Each comparator passed its tested five-million-cell peak, exact deletion, post-GC retention and responsiveness gates. PSS is sampled whole-browser memory on hosted Linux runners. Low-end and mobile devices remain outside this evidence.
 
@@ -69,7 +85,7 @@ Portable current-head evidence also passed XML well-formedness/limits, activatio
 | R-1.3.1I | 1.3.1 | Capacity and memory qualification | Critical | VERIFIED | column store, dataset, benchmarks | Preserve packed wide batches, zero-copy conversion and two-cycle recovery coverage | registry/import/browser benchmarks | `47731597213`, both engines; 359/359 local | none for tested Linux browser matrix | Gates passed at `1cb3732d` |
 | R-1.3.1J | 1.3.1 | Exact-head CI and current-main comparison | High | VERIFIED | workflows, full repository | Recheck CI after each subsequent commit | required workflows | Five passing runs linked above | subsequent head requires fresh CI evidence | Passed at `1cb3732d` |
 | R-1.3.2 | 1.3.2 | Safe XLSX/XLSM parser, OPC, styles and dates | Critical | TESTED | XLSX adapter, XML reader, ZIP | Rerun generated structural corpus and browser parity | XLSX/XML suites and probes | 16/16 XLSX; XML full-suite/probe pass | corpus/browser evidence | Pending |
-| R-1.3.3 | 1.3.3 | Excel sheets, tables, ranges, names and spills | High | IN PROGRESS | XLSX adapter, wizard | Reverify locations, scopes, collisions, cancellation | XLSX/stack/XS structural probes | `df12949b` | current-head run | Pending |
+| R-1.3.3 | 1.3.3 | Excel sheets, tables, ranges, names and spills | High | VERIFIED | XLSX adapter, wizard | Preserve exact discovery/read location agreement | XLSX fixtures, generated ordinary workbook and browser e2e | native adapter tests; browser `47743642441` | original XS corpus tracked separately | Supported location behavior verified |
 | R-1.3.4 | 1.3.4 | CSV/TSV/TXT parser and encodings | High | IMPLEMENTED | delimited adapter, text decoder | Reverify malformed, boundary and clipboard cases | delimited/decoder/stack tests | prior remediation | current-head run | Pending |
 | R-1.3.5 | 1.3.5 | Bounded JSON parser and precision | High | IMPLEMENTED | JSON reader/adapter | Reverify depth, duplicate keys, precision, prototype safety | JSON suites and XS precision probe | `df12949b` | current-head run | Pending |
 | R-1.3.6 | 1.3.6 | Clipboard and manual entry | Medium | IMPLEMENTED | live wizard, delimited/JSON adapters | Reverify shared validation and permissions fallback | wizard/stack/clipboard probe | `df9043eb` | current-head run | Pending |
@@ -124,7 +140,7 @@ The detailed descriptions for SEC, DATA, ARC and V findings are preserved in `PH
 | SEC-09/10/12 | 1.3.7 | Original descriptions unavailable | Unknown | AUDITED | Preserve evidence gap; replacement qualification is XS-01..17 | replacement audit | unavailable originals | Cannot verify originals |
 | SEC-11 | 1.3.8 | Empty stage registration | Medium | IMPLEMENTED | Reverify service rollback/empty-stage tests | `aec8e892` | current-head run | Pending |
 | DATA-01..12 | 1.3.2-6 | Parser/data-integrity remediation | High-Low | IMPLEMENTED | Reverify adapter, typing, stack and UI tests | prior commits through `df12949b` | current-head run | Pending |
-| DATA-13 | 1.3.4 | Diagnostic line/byte precision | Low | IN PROGRESS | Reassess feasible physical line/offset reporting; document if threat-free | prior limitation | design/compatibility | Pending |
+| DATA-13 | 1.3.4 | Diagnostic line/byte precision | Low | VERIFIED | Multiline CRLF tests confirm logical and physical line differ and both are reported. Raw byte offsets across source encodings are outside the diagnostic contract. | delimited adapter regression | none for current coordinate contract | Accepted byte-offset limitation |
 | DATA-14 | 1.3.6 | Manual rows and clipped names | Low | IMPLEMENTED | Reverify wizard boundary tests | `2aa35327` | current-head run | Pending |
 | DATA-17 | 1.3.8 | UI explanations | Low | IMPLEMENTED | Reverify live wizard notes | `2aa35327` | current-head run | Pending |
 | ARC-01..13 | 1.3.1-9 | Architecture review findings | High-Low | IMPLEMENTED | Reverify stack, benchmark, activation and UI suites; ARC-10 single hash changed in `df9043eb` | commits in traceability | current-head/browser runs | Pending |
@@ -136,7 +152,7 @@ The detailed descriptions for SEC, DATA, ARC and V findings are preserved in `PH
 | V-08/09 | 1.3.5/4 | Option and long-header drift | Low | IMPLEMENTED | Reverify service/stack tests | `9d8eafe1` | current-head run | Pending |
 | V-10/11 | 1.3.1C | Heartbeat and progress model | Low | IMPLEMENTED | Reverify watchdog and progress tests/browser flow | `df9043eb`, `8e9c1476` | browser run | Pending |
 | V-12 | 1.3.1F | Dead quadratic encoder scan | Low | IMPLEMENTED | Reverify typing/encoder suite | `9d8eafe1` | current-head run | Pending |
-| V-13 | 1.3.4 | Per-64KiB scheduling overhead | Low | IN PROGRESS | Measure in browser and optimize only with evidence | decoder/adapter/browser benchmark | browser benchmark | Pending |
+| V-13 | 1.3.4 | Per-64KiB scheduling overhead | Low | TESTED | CSV and JSON use a shared task yield without nested browser timer clamping where MessageChannel is available. Preserve chunk cadence and cancellation. | queued-abort and adapter tests | follow-up browser benchmark | Local pass |
 | V-14 | 1.3.7 | Failure/display control sanitization | Low | IMPLEMENTED | Reverify protocol/UI/security probes | `9d8eafe1`, `df9043eb` | current-head run | Pending |
 | V-15 | 1.3.7 | Validation counter cross-checks | Low | IMPLEMENTED | Reverify stack report cross-checks | `df9043eb` | current-head run | Pending |
 | V-16/17 | 1.3.9/8 | Stale docs and UI copy/progress chatter | Low | IN PROGRESS | Reconcile all docs at final head; recheck UI | prior commits + this register | final evidence | Pending |

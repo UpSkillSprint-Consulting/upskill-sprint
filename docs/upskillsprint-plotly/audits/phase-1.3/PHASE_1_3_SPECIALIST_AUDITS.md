@@ -12,6 +12,10 @@ Nature of review: AI technical review in separate role-focused passes; **not ind
 
 ## Shared evidence
 
+The original role notes below describe the evidence available at their review revision. Subsequent handoff CI at `6b368941` passed Chromium/WebKit browser smoke, import and memory benchmarks, plus the full main comparison. See the [execution register](../../PHASE_1_3_EXECUTION_REGISTER.md) for links and revision boundaries. This updates the evidence gaps in Audits 01, 03, 07, 09, 10, 12, 14 and 16 for the scope of those workflows. It does not supply independent human acceptance, an original corpus replay, device-wide performance qualification or a general assistive-technology audit.
+
+The handoff follow-up also confirms physical CSV line diagnostics across multiline CRLF and replaces the CSV per-chunk timer with the same worker yield used by JSON. This consolidates scheduling for Audit 15 and preserves queued cancellation for Audit 11. Normal workbook tests independently exercised worksheet, table and defined-name discovery and exact reads for Audits 06 and 07. Audit 05's metadata residual applies only while archive comments and extra fields are inert, names are used for exact internal lookups, and no filesystem extraction, filename rendering or forwarding of hidden metadata is added. Reassess that boundary if any of these assumptions change.
+
 - Exact arrival-head native baseline after dependency installation: 354 tests passed, 0 failed, 0 skipped.
 - Current working-tree native suite: 358 tests passed, 0 failed, 0 skipped, 0 cancelled, in 10.16 seconds on Node 24.22.3.
 - Focused results: DEFLATE/ZIP 22/22; XLSX 16/16; real ingestion stack 10/10; registry comparator 1/1.

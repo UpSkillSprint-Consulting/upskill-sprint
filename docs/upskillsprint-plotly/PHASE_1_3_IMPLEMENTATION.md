@@ -1,11 +1,11 @@
 # Phase 1.3.1–1.3.9 implementation register
-Dependency: PR #440 merged at ae35c05; current main integrated and PR #441 retargeted. Exact-head acceptance pending. No actual imports or access changes.
+Dependency PR #440 merged at `ae35c05a722075114d49687ab147a759c3c94b45`. PR #441 targets main. See the [execution register](PHASE_1_3_EXECUTION_REGISTER.md) for revision-specific workflow results and acceptance gates.
 
 ## 2026-12-06 continuation at arrival head c4e6b775
 
 The status table below contains historical evidence from earlier commits. It does not make those runs evidence for the current remediation. A fresh arrival-head run passed 354/354 native tests; remediation code commit `9b0707ebe320d0dbb546a7878c3da4870d9f1c06` passes 358/358. ZIP extraction-version consistency, cumulative XLSX budgets/deadlines, late-CRC rollback, XML limits/well-formedness, OPC target handling, null-prototype output, shared error normalization, portable probes, and a strict registry benchmark comparator were added or hardened.
 
-Current closure state: Phase 1.3.9 is **IN PROGRESS**. Chromium/WebKit e2e, Linux PSS before/after results, generated DZ/XS corpora, exact-commit GitHub CI/review, and independent human security acceptance are outstanding. See `PHASE_1_3_EXECUTION_REGISTER.md` and `audits/phase-1.3/PHASE_1_3_SPECIALIST_AUDITS.md`. Production imports remain disabled.
+The arrival-head record below is historical. At the handoff revision `6b368941`, Chromium/WebKit e2e, hosted-Linux registry benchmarks and all five workflows passed. The [execution register](PHASE_1_3_EXECUTION_REGISTER.md) tracks the follow-up revision, original-corpus evidence gaps and independent human security acceptance. Production imports are disabled.
 
 | Package | Status / acceptance (updated 2026-12-05, head after 1c9fd6a) |
 |---|---|

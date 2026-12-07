@@ -7,6 +7,7 @@
 // See docs/upskillsprint-plotly/PHASE_1_3_PARSER_CONTRACT.md.
 import {DataError,DEFAULT_LIMITS} from '../dataset.mjs';
 import {createTextDecoder,TEXT_ENCODINGS} from './text-decoder.mjs';
+import {yieldToEventLoop} from './yield-to-event-loop.mjs';
 export const DELIMITERS=Object.freeze([',',';','\t','|']);
 export const DELIMITED_FORMATS=Object.freeze(['csv','tsv']);
 export const SLICE_BYTES=65536;
@@ -258,7 +259,6 @@ function createCore(o,mode,emit,{text=false}={}){
   asm
  };
 }
-const yieldTurn=()=>new Promise(r=>setTimeout(r,0));
 function checkBlob(blob){
  if(!blob||typeof blob.slice!=='function'||!Number.isSafeInteger(blob.size))config('Blob source required');
  if(blob.size>MAX_SOURCE_BYTES)limit('Source exceeds '+MAX_SOURCE_BYTES+' bytes');
@@ -273,7 +273,7 @@ async function pump(blob,core,{signal,onProgress,sliceBytes=SLICE_BYTES},afterSl
   core.bytes(bytes);offset=end;
   await afterSlice?.();
   onProgress?.(offset);
-  await yieldTurn();aborted(signal);
+  await yieldToEventLoop();aborted(signal);
  }
  if(blob.size===0)onProgress?.(0);
  const result=core.end();await afterSlice?.();aborted(signal);return result;
