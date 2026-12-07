@@ -17,3 +17,4 @@ Requirement IDs, controlling sources, acceptance criteria and progress are in th
 | EX-AUD-08 | Low | Long row tab sequences and repeated announcements. | Roving row tab stop, virtual indices and changing row-range status. |
 | EX-AUD-09 | Medium | Displayed temporal values did not search or round-trip at all supported endpoints. | Search ISO display values and accept canonical signed six-digit dates. |
 | EX-AUD-10 | Low | Post-commit refresh could be mistaken for a failed edit. | Apply the returned revision before reloading the list. |
+| EX-AUD-11 | Low | Cancel or failure could leave the initial query loading caption visible. | Replace loading with recovery instructions, clear stale table geometry and scrub table dimensions when access is lost. |

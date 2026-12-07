@@ -35,13 +35,17 @@ export function createExplorerView({document,api}){
   el['dataset-profile'].disabled=el['column-profile'].disabled=el.cell.disabled=el.discard.disabled=busy;
   el.scroll.setAttribute('aria-busy',String(busy));
  }
- function run(job,{cancellable=true}={}){
+ function run(job,{cancellable=true,onError}={}){
   if(!ready||active)return;
   const controller=new AbortController(),ticket=generation;
   const currentView=()=>ready&&ticket===generation;
   active=controller;setBusy(true,cancellable);status('Working…');
   return Promise.resolve().then(()=>job(controller.signal,currentView)).catch(error=>{
-   if(currentView())status(error?.code==='ABORTED'?'Operation cancelled.':error?.message??'Explorer operation failed.');
+   if(currentView()){
+    const cancelled=error?.code==='ABORTED';
+    onError?.(cancelled);
+    status(cancelled?'Operation cancelled.':error?.message??'Explorer operation failed.');
+   }
   }).finally(()=>{
    if(active!==controller)return;
    active=null;
@@ -65,6 +69,7 @@ export function createExplorerView({document,api}){
  function choose(dataset){
   current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;cache.clear();
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
+  el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
   el.profile.textContent=el['edit-label'].textContent='';el.search.value=el.filter.value=el.sort.value='';
   el.kind.value='text';el.type.value='unknown';
   el.work.hidden=!current;el.edit.hidden=el.cell.hidden=true;el.value.value='';el.scroll.scrollTop=0;
@@ -142,7 +147,10 @@ export function createExplorerView({document,api}){
    cache.set(key,page);
    if(cache.size>3)cache.delete(cache.keys().next().value);
    showTile(page);
-  });
+  },{onError:cancelled=>{
+   wanted=null;
+   if(!tile)el.caption.textContent=cancelled?'View cancelled. Apply the view to try again.':'Rows could not be loaded. Apply the view to try again.';
+  }});
  }
  function changeWindow(offset){
   el.scroll.scrollTop=offset*ROW_HEIGHT;
@@ -196,7 +204,9 @@ export function createExplorerView({document,api}){
    ...(el.sort.value?{sort:{columnId,direction:el.sort.value}}:{})};
   cache.clear();selected=null;draft=null;wanted=null;tile=null;
   el.edit.hidden=el.cell.hidden=true;el.value.value='';
-  el.profile.textContent='';el.body.replaceChildren();el.caption.textContent='Loading matching rows…';
+  el.profile.textContent='';el.body.replaceChildren();el.head.replaceChildren();
+  el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
+  el.caption.textContent='Loading matching rows…';
   el['rows-prev'].disabled=el['rows-next'].disabled=true;
   changeWindow(0);
  });

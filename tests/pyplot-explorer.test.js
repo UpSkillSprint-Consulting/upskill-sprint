@@ -149,7 +149,13 @@ test('a narrowed query discards queued offsets from the old grid and revocation 
  const gate=new Promise(resolve=>{release=resolve;});
  const view=createExplorerView({document,api:{
   list:async()=>({datasets:exposed()}),
-  explorerPage:async(args,{signal})=>{if(args.query.search)await gate;return explorer.page(args,signal);}
+  explorerPage:async(args,{signal})=>{
+   if(args.query.search==='cancel view')await new Promise((_,reject)=>signal.addEventListener('abort',()=>{
+    reject(Object.assign(new Error('Cancelled'),{code:'ABORTED'}));
+   },{once:true}));
+   if(args.query.search)await gate;
+   return explorer.page(args,signal);
+  }
  }});
  async function until(check){
   for(let i=0;i<100;i++){if(check())return;await new Promise(resolve=>setImmediate(resolve));}
@@ -170,5 +176,15 @@ test('a narrowed query discards queued offsets from the old grid and revocation 
   assert.equal(get('edit-label').textContent,'');
   assert.equal(get('value').value,'');
   assert.equal(get('body').children.length,0);
+  assert.equal(get('table').hasAttribute('aria-rowcount'),false);
+  assert.equal(get('table').hasAttribute('aria-colcount'),false);
+  view.show('ready');get('refresh').click();
+  await until(()=>get('caption').textContent.includes('of 300'));
+  get('search').value='cancel view';
+  get('query').dispatchEvent(new Event('submit',{cancelable:true}));
+  await new Promise(resolve=>setImmediate(resolve));
+  get('cancel').click();
+  await until(()=>get('caption').textContent.startsWith('View cancelled.'));
+  assert.equal(get('status').textContent,'Operation cancelled.');
  }finally{dom.window.close();}
 });
