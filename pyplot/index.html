@@ -35,7 +35,7 @@
     <form id="pe-query" class="pp-explorer-controls">
       <label>Search all columns <input id="pe-search" type="search" maxlength="256"></label>
       <label>Column <select id="pe-column"></select></label>
-      <label>Filter <select id="pe-filter"><option value="">All values</option><option value="valid">Valid</option><option value="missing">Missing</option><option value="blank">Blank text</option><option value="invalid">Invalid for type</option></select></label>
+      <label>Filter <select id="pe-filter"><option value="">All values</option><option value="valid">Valid</option><option value="missing">Missing</option><option value="blank">Blank text</option><option value="invalid">Invalid for type</option><option value="censored">Censored</option><option value="unresolved">Unresolved</option></select></label>
       <label>Sort <select id="pe-sort"><option value="">Source order</option><option value="asc">Ascending</option><option value="desc">Descending</option></select></label>
       <button type="submit">Apply view</button>
     </form>
@@ -53,10 +53,68 @@
       <button id="pe-column-profile" type="button">Selected column profile</button>
     </div>
     <p id="pe-profile" role="status"></p>
-    <form id="pe-override" class="pp-explorer-controls">
-      <label>Selected column’s declared type <select id="pe-type"></select></label>
-      <button type="submit">Save type declaration</button>
-    </form>
+    <section id="pv-panel" aria-labelledby="pv-title">
+      <h3 id="pv-title">Data validation</h3>
+      <p class="pp-note">Review the selected dataset version. Declarations and policies preserve stored observations. A censored value records a bound on a measurement.</p>
+      <div class="pp-explorer-controls">
+        <button id="pv-infer" type="button">Infer types</button>
+        <button id="pv-validate" type="button">Validate dataset</button>
+        <label>Show columns <select id="pv-filter">
+          <option value="">All columns</option><option value="invalid">Invalid observations</option>
+          <option value="missing">Missing observations</option><option value="censored">Censored observations</option>
+          <option value="unresolved">Unresolved observations</option><option value="mixed">Ambiguous types</option>
+          <option value="disagreement">Inferred and declared types differ</option><option value="review">Require review</option>
+        </select></label>
+        <label>Column order <select id="pv-sort"><option value="">Dataset order</option><option value="invalid">Most invalid</option><option value="missing">Most missing</option><option value="censored">Most censored</option></select></label>
+      </div>
+      <p id="pv-summary" role="status"></p>
+      <div id="pv-columns" class="pp-table-scroll" role="region" aria-label="Column validation" tabindex="0" hidden>
+        <table><caption>Column validation</caption><thead><tr>
+          <th scope="col">Column</th><th scope="col">Inferred</th><th scope="col">Declared</th>
+          <th scope="col">Valid</th><th scope="col">Missing</th><th scope="col">Invalid</th><th scope="col">Censored</th><th scope="col">Unresolved</th><th scope="col">Status</th>
+        </tr></thead><tbody id="pv-column-rows"></tbody></table>
+      </div>
+      <div class="pp-explorer-controls">
+        <button id="pv-prev" type="button" hidden>Previous validation columns</button>
+        <button id="pv-next" type="button" hidden>Next validation columns</button>
+      </div>
+      <form id="pe-override">
+        <div class="pp-explorer-controls">
+          <label>Selected column’s declared type <select id="pe-type"></select></label>
+          <button type="submit">Check proposed declaration</button>
+          <button id="pv-apply" type="button" disabled>Save declaration and policy</button>
+        </div>
+        <details>
+          <summary>Selected column policy</summary>
+          <div class="pp-explorer-controls">
+            <label>Numeric locale <select id="pv-locale"><option value="strict">Ungrouped decimal point</option><option value="en">1,234.56</option><option value="eu">1.234,56</option><option value="space">1 234,56</option></select></label>
+            <label>Date format <select id="pv-date"><option value="iso">ISO</option><option value="dmy">Day/month/year</option><option value="mdy">Month/day/year</option></select></label>
+            <label>Missing indicators, one per line <textarea id="pv-missing" maxlength="4128" rows="2"></textarea></label>
+            <label>Non-detect indicators, one per line <textarea id="pv-nondetect" maxlength="4128" rows="2"></textarea></label>
+            <label>Detection limit <input id="pv-limit" type="text" maxlength="256"></label>
+            <label>Allowed levels as a JSON array <input id="pv-levels" type="text" maxlength="32767" placeholder='["A","B"]'></label>
+            <label>Category role <select id="pv-role"><option value="">Unspecified</option><option value="nominal">Nominal</option><option value="ordinal">Ordinal (listed order)</option></select></label>
+            <label><input id="pv-case" type="checkbox"> Ignore indicator case</label>
+            <label><input id="pv-trim" type="checkbox"> Trim indicator whitespace</label>
+            <label><input id="pv-blank" type="checkbox" checked> Empty text is missing</label>
+            <label><input id="pv-space" type="checkbox"> Whitespace-only text is missing</label>
+            <label><input id="pv-censor" type="checkbox" checked> Recognize censoring operators</label>
+            <label><input id="pv-words" type="checkbox"> Accept Yes and No as Boolean</label>
+            <label><input id="pv-binary" type="checkbox"> Accept 1 and 0 as Boolean</label>
+            <button id="pv-reset" type="button">Reset policy controls</button>
+          </div>
+        </details>
+      </form>
+      <p id="pv-preview" role="status"></p>
+      <div class="pp-explorer-controls">
+        <label>Observations <select id="pv-state"><option value="invalid,unresolved,censored">Invalid, unresolved, or censored</option><option value="invalid">Invalid</option><option value="unresolved">Unresolved</option><option value="censored">Censored</option><option value="missing">Missing</option></select></label>
+        <button id="pv-inspect" type="button">Inspect selected column</button>
+        <button id="pv-more" type="button" hidden>Next observations</button>
+      </div>
+      <div id="pv-details" class="pp-table-scroll" role="region" aria-label="Observation details" tabindex="0" hidden>
+        <table><caption id="pv-detail-caption"></caption><thead><tr><th scope="col">Source row</th><th scope="col">Stored value</th><th scope="col">Classification</th><th scope="col">Explanation</th></tr></thead><tbody id="pv-detail-rows"></tbody></table>
+      </div>
+    </section>
     <button id="pe-cell" type="button" hidden>Load full cell for editing</button>
     <form id="pe-edit" class="pp-explorer-controls" hidden>
       <p id="pe-edit-label"></p>

@@ -36,7 +36,7 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&(SOURCE_OPERATIONS.has(message.operation)||isCooperativeExplorerOperation(message.operation))&&message.cancellable!==true){send(error(message.id,'INVALID_MESSAGE','Operation must be cancellable'),[]);return;}
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&!isWorkspaceOperation(message.operation)){send(error(message.id,'UNKNOWN_OPERATION','Unsupported workspace operation'),[]);return;}
   if(active||ingestion?.busy){send(error(message?.id,'WORKER_BUSY','Wait for the current operation'),[]);return;}
-  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&(message.operation==='register'||SOURCE_OPERATIONS.has(message.operation)||isCooperativeExplorerOperation(message.operation))){
+  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&(message.operation==='register'||message.operation==='revise'||SOURCE_OPERATIONS.has(message.operation)||isCooperativeExplorerOperation(message.operation))){
    const controller=new AbortController();
    const task={id:message.id,controller};active=task;
    const progress=(completed,total)=>{if(!disposed)send({protocol:1,id:task.id,kind:'progress',completed,total},[]);};

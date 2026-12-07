@@ -1,6 +1,7 @@
 import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
 import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
+import {createValidationView} from './validation-view.mjs';
 export {formatExplorerValue,parseExplorerEdit};
 
 const ROW_HEIGHT=32, STEP=EXPLORER_PAGE_ROWS-16;
@@ -25,6 +26,30 @@ export function createExplorerView({document,api}){
   status('Save or discard the current cell edit first.');return false;
  };
  setOptions(el.type,TYPES.map(type=>[type,type]));
+ const validation=createValidationView({document,api,setStatus:status,
+  context:()=>({dataset:current,key:current?currentKey():null,column:chooseColumn()}),
+  run:job=>current&&canLeave()?run(job):undefined,
+  selectColumn:id=>{
+   if(!current||active||!canLeave())return;
+   el.column.value=id;
+   el.column.dispatchEvent(new document.defaultView.Event('change'));
+  },
+  locate:(issue,columnId)=>{
+   if(!current||active||!canLeave())return;
+   view={};el.search.value=el.filter.value=el.sort.value='';cache.clear();
+   if(el.column.value!==columnId){el.column.value=columnId;el.type.value=chooseColumn().type;validation.columnChanged(chooseColumn());}
+   columnOffset=Math.floor(current.columns.findIndex(c=>c.id===columnId)/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
+   selected={id:issue.rowId,index:issue.rowIndex};draft=null;
+   changeWindow(Math.floor(issue.rowIndex/STEP)*STEP);
+   el.scroll.focus({preventScroll:true});
+  },
+  committed:(next,columnId)=>{
+   const index=datasets.findIndex(item=>item.id===next.id);
+   if(index>=0)datasets[index]=next;
+   setOptions(el.dataset,datasets.map(item=>[item.id,item.name+' · v'+item.version]));
+   choose(next,columnId);wanted=0;
+  }
+ });
 
  function setBusy(busy,cancellable=false){
   el.dataset.disabled=busy||!datasets.length;el.column.disabled=busy;
@@ -34,12 +59,15 @@ export function createExplorerView({document,api}){
    form.querySelector('button[type="submit"]').disabled=busy;
   el['dataset-profile'].disabled=el['column-profile'].disabled=el.cell.disabled=el.discard.disabled=busy;
   el.scroll.setAttribute('aria-busy',String(busy));
+  validation.setBusy(busy);
  }
  function run(job,{cancellable=true,onError}={}){
   if(!ready||active)return;
   const controller=new AbortController(),ticket=generation;
+  const startFocus=document.activeElement;
   const currentView=()=>ready&&ticket===generation;
   active=controller;setBusy(true,cancellable);status('Working…');
+  if(cancellable&&root.contains(startFocus)&&startFocus.disabled)el.cancel.focus({preventScroll:true});
   return Promise.resolve().then(()=>job(controller.signal,currentView)).catch(error=>{
    if(currentView()){
     const cancelled=error?.code==='ABORTED';
@@ -50,8 +78,11 @@ export function createExplorerView({document,api}){
    if(active!==controller)return;
    active=null;
    if(currentView()){
+    const returnFocus=document.activeElement===el.cancel;
     setBusy(false);
     if(wanted!==null){const offset=wanted;wanted=null;load(offset);}
+    if(returnFocus&&!active&&(startFocus?.isConnected&&!startFocus.disabled))startFocus.focus({preventScroll:true});
+    else if(returnFocus&&!active)el.scroll.focus({preventScroll:true});
    }
   });
  }
@@ -66,17 +97,19 @@ export function createExplorerView({document,api}){
    else status('No datasets in this workspace. Open the sample or refresh after registering data.');
   });
  }
- function choose(dataset){
+ function choose(dataset,columnId){
   current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;cache.clear();
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
   el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
   el.profile.textContent=el['edit-label'].textContent='';el.search.value=el.filter.value=el.sort.value='';
   el.kind.value='text';el.type.value='unknown';
   el.work.hidden=!current;el.edit.hidden=el.cell.hidden=true;el.value.value='';el.scroll.scrollTop=0;
-  if(!current){setOptions(el.column,[]);return;}
+  if(!current){setOptions(el.column,[]);validation.reset(null);return;}
   el.dataset.value=current.id;
   setOptions(el.column,current.columns.map(c=>[c.id,c.name]));
+  if(columnId&&current.columns.some(c=>c.id===columnId))el.column.value=columnId;
   el.type.value=chooseColumn()?.type??'unknown';
+  validation.reset(chooseColumn());
  }
  function spacer(height,width){
   const tr=node('tr'),td=node('td');tr.className='pe-spacer';tr.setAttribute('aria-hidden','true');td.colSpan=width;
@@ -116,7 +149,8 @@ export function createExplorerView({document,api}){
    });
    th.append(pick);tr.append(th);
    for(let i=0;i<row.values.length;i++){
-    const c=row.values[i],text=formatExplorerValue(c.value,page.columns[i].type)+(c.truncated?'…':'');
+    const c=row.values[i],col=page.columns[i];
+    const text=formatExplorerValue(c.value,col.storedType??col.type)+(c.truncated?'…':'');
     const td=node('td',text);td.title=text;td.setAttribute('aria-colindex',String(page.columnOffset+i+2));
     if(c.value===null||c.value==='')td.className='pe-empty-value';
     tr.append(td);
@@ -168,10 +202,11 @@ export function createExplorerView({document,api}){
   showValue(cell.value,column);
  }
  function showValue(value,column){
+  const storedType=tile?.columns.find(c=>c.id===column.id)?.storedType??column.type;
   el.edit.hidden=false;el.cell.hidden=true;
   el['edit-label'].textContent='Source row '+(selected.index+1)+' · '+column.name+'. Earlier versions keep their original data.';
   el.kind.value=value===null?'missing':typeof value==='string'?'text':typeof value;
-  el.value.value=value===null?'':typeof value==='number'&&['date','time','datetime'].includes(column.type)
+  el.value.value=value===null?'':typeof value==='number'&&storedType===column.type&&['date','time','datetime'].includes(storedType)
    ?formatExplorerValue(value,column.type):asText(value);
   draft={rowId:selected.id,columnId:column.id,original:value,initial:el.value.value,kind:el.kind.value};
  }
@@ -192,6 +227,7 @@ export function createExplorerView({document,api}){
   if(!canLeave()){el.column.value=draft.columnId;return;}
   draft=null;el.edit.hidden=el.cell.hidden=true;el.value.value='';
   el.type.value=chooseColumn()?.type??'unknown';el.profile.textContent='';
+  validation.columnChanged(chooseColumn());
   if(tile&&!tile.columns.some(c=>c.id===el.column.value)&&!active){
    columnOffset=Math.floor(current.columns.findIndex(c=>c.id===el.column.value)/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
    load(tile.offset);
@@ -231,19 +267,11 @@ export function createExplorerView({document,api}){
    else{
     const {counts,min,max}=profile;
     el.profile.textContent=col.name+' · '+counts.valid+' valid · '+counts.missing+' missing · '+counts.blank+' blank · '+counts.invalid+' invalid'+
+     (counts.censored?' · '+counts.censored+' censored':'')+(counts.unresolved?' · '+counts.unresolved+' unresolved':'')+
      (min!==null?' · Minimum '+formatExplorerValue(min,col.type)+' · Maximum '+formatExplorerValue(max,col.type):'');
    }
    status('Profile ready.');
   }));
- el.override.addEventListener('submit',event=>{
-  event.preventDefault();
-  if(!canLeave())return;
-  run(async(signal,isCurrent)=>{
-   if(!current)return;
-   const next=await api.explorerOverride({...currentKey(),columnId:el.column.value,type:el.type.value});
-   if(isCurrent())await list(signal,isCurrent,next.id);
-  },{cancellable:false});
- });
  el.cell.addEventListener('click',()=>run(async(_signal,isCurrent)=>{
   const column=chooseColumn(),row=selected;
   if(!column||!row)return;

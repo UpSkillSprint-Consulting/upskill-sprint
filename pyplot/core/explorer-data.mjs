@@ -1,7 +1,8 @@
-import {DataError,classifyCell,TYPES} from './dataset.mjs';
+import {DataError,TYPES} from './dataset.mjs';
 import {rowStore} from './data-access.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {formatExplorerValue} from './explorer-values.mjs';
+import {createObservationValidator} from './validation-values.mjs';
 
 export const EXPLORER_PAGE_ROWS=80;
 export const EXPLORER_PAGE_COLUMNS=12;
@@ -76,11 +77,14 @@ export function createExplorerData(registry){
    if(typeof search!=='string'||search.length>MAX_TEXT)fail('INVALID_EXPLORER_REQUEST','Search is too long or invalid');
    const needle=search.toLowerCase();
    const searchIndex=q.searchColumnId===undefined?-1:columnIndex(m,q.searchColumnId);
-   let filterIndex=-1,filterState,sortIndex=-1,direction=1;
+   let filterIndex=-1,filterState,filterObservation,sortIndex=-1,direction=1;
    if(q.filter!==undefined){
     fields(q.filter,['columnId','state']);
     filterIndex=columnIndex(m,q.filter.columnId);filterState=q.filter.state;
-    if(!['valid','missing','blank','invalid'].includes(filterState))fail('INVALID_EXPLORER_REQUEST','Invalid filter');
+    if(!['valid','missing','blank','invalid','censored','unresolved'].includes(filterState))fail('INVALID_EXPLORER_REQUEST','Invalid filter');
+    const column=m.columns[filterIndex];
+    const validate=createObservationValidator(column,column.validationPolicy??m.validationPolicy,reader.storedType(filterIndex));
+    filterObservation=value=>value===''?'blank':validate(value).state;
    }
    if(q.sort!==undefined){
     fields(q.sort,['columnId','direction']);
@@ -98,14 +102,15 @@ export function createExplorerData(registry){
      let work=0;
      for(let i=0;i<m.rowCount;i++){
       if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
-      if(filterIndex>=0&&classifyCell(reader.value(i,filterIndex),m.columns[filterIndex].type)!==filterState)continue;
+      if(filterObservation&&filterObservation(reader.value(i,filterIndex))!==filterState)continue;
       if(needle){
        let found=false;
        const first=searchIndex<0?0:searchIndex,last=searchIndex<0?m.columnCount:searchIndex+1;
        for(let j=first;j<last;j++){
         if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
         const value=reader.value(i,j);
-        if(value!==null&&formatExplorerValue(value,m.columns[j].type).toLowerCase().includes(needle)){found=true;break;}
+        const type=reader.storedType(j);
+        if(value!==null&&formatExplorerValue(value,type).toLowerCase().includes(needle)){found=true;break;}
        }
        if(!found)continue;
       }
@@ -116,7 +121,10 @@ export function createExplorerData(registry){
      cached={key,indices,total};
     }else({indices,total}=cached);
    }
-   const columns=m.columns.slice(colStart,colStart+width).map(({id,name,type})=>({id,name,type}));
+   const columns=m.columns.slice(colStart,colStart+width).map(({id,name,type},i)=>{
+    const storedType=reader.storedType(colStart+i);
+    return {id,name,type,...(storedType!==type?{storedType}:{})};
+   });
    const rows=[];
    for(let i=offset;i<Math.min(total,offset+limit);i++){
     const index=indices?indices[i]:i;
@@ -140,13 +148,14 @@ export function createExplorerData(registry){
    abort(signal);
    const reader=open(request,['columnId']),m=reader.metadata;
    if(request.columnId===undefined)return {rows:m.rowCount,columns:m.columnCount,cells:m.rowCount*m.columnCount};
-   const c=columnIndex(m,request.columnId),type=m.columns[c].type;
+   const c=columnIndex(m,request.columnId);
+   const validate=createObservationValidator(m.columns[c],m.columns[c].validationPolicy??m.validationPolicy,reader.storedType(c));
    const checkpoint=checkpoints(signal);
    const counts={valid:0,missing:0,blank:0,invalid:0};
    let min=null,max=null;
    for(let i=0;i<m.rowCount;i++){
-    const value=reader.value(i,c),state=classifyCell(value,type);
-    counts[state]++;
+    const value=reader.value(i,c),state=value===''?'blank':validate(value).state;
+    counts[state]=(counts[state]??0)+1;
     if(state==='valid'&&typeof value==='number'){
      min=min===null?value:Math.min(min,value);
      max=max===null?value:Math.max(max,value);
@@ -156,11 +165,13 @@ export function createExplorerData(registry){
    return {columnId:request.columnId,counts,min,max};
   },
   async edit(request,signal){
-   const {metadata:m,rowId}=open(request,['rowIndex','rowId','columnId','value']);
+   const reader=open(request,['rowIndex','rowId','columnId','value']),{metadata:m,rowId}=reader;
    const row=integer(request.rowIndex,0,m.rowCount-1),c=columnIndex(m,request.columnId);
    if(request.rowId!==rowId(row))fail('VERSION_CONFLICT','The source row changed');
    if(typeof request.value==='string'&&request.value.length>32767)fail('DATASET_LIMIT','Edited cell text exceeds 32,767 characters');
-   if(classifyCell(request.value,m.columns[c].type)==='invalid')fail('INVALID_CELL','Value does not match the declared column type');
+   const column=m.columns[c];
+   const validate=createObservationValidator(column,column.validationPolicy??m.validationPolicy,reader.storedType(c));
+   if(request.value!==''&&validate(request.value).state==='invalid')fail('INVALID_CELL','Value does not match the declared column type');
    return registry.reviseCell(m.id,m.version,row,c,request.value,{signal});
   },
   override(request){

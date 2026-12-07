@@ -1,6 +1,9 @@
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCell} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
+import {normalizeValidationPolicy} from './validation-policy.mjs';
+import {DataError} from './data-error.mjs';
+export {DataError};
 /* PyPlot dataset core v1: pure, dependency-free, browser/Node-compatible.
  * No DOM, network, persistence, or rendering dependencies. */
 export const SCHEMA_VERSION = 1;
@@ -8,9 +11,6 @@ export const TYPES = Object.freeze(['unknown','number','integer','text','boolean
 export const ROLES = Object.freeze(['continuous','discrete','nominal','ordinal','identifier','time','group','weight','frequency','response','predictor','subgroup','label']);
 export const OPERATIONS = Object.freeze(['import','duplicate','derived','metadata']);
 export const SOURCES = Object.freeze(['excel','csv','tsv','json','clipboard','manual','sample','derived']);
-export class DataError extends Error {
-  constructor(code, message) { super(message); this.name = 'DataError'; this.code = code; }
-}
 const fail = (code, message) => { throw new DataError(code, message); };
 const requireText = (v, label) => {
   if (typeof v !== 'string' || !v.trim()) fail('INVALID_TEXT', label + ' must be nonempty text');
@@ -86,12 +86,15 @@ function columnRecord(c, factory, assigned = false) {
     }
     result.temporal=Object.freeze(temporal);
   }
-  if (c.levels !== undefined) {
+  if (c.validationPolicy !== undefined && c.validationPolicy !== null) {
+    result.validationPolicy = normalizeValidationPolicy(c.validationPolicy);
+  }
+  if (c.levels !== undefined && c.levels !== null) {
     if (!Array.isArray(c.levels)) fail('INVALID_LEVELS','Levels must be an array');
     if(c.levels.length>10000)fail('DATASET_LIMIT','Too many declared category levels');
     for(const level of c.levels)if(typeof level==='string'&&level.length>4096)fail('DATASET_LIMIT','Category level exceeds metadata field length limit');
     const levels = Array.from(c.levels,cell);
-    if (levels.includes(null)) fail('INVALID_LEVELS','Null is not a category level');
+    if (levels.includes(null) || levels.includes('')) fail('INVALID_LEVELS','Category levels must be nonempty');
     unique(levels,'Levels'); result.levels = Object.freeze(levels);
   }
   return Object.freeze(result);
@@ -108,19 +111,19 @@ function timestamp(clock) {
   if (!(d instanceof Date) || !Number.isFinite(d.getTime())) fail('INVALID_CLOCK','Invalid timestamp');
   return d.toISOString();
 }
-function snapshot({id,name,source,columns,version,createdAt,updatedAt,parentVersion,operation},inner) {
+function snapshot({id,name,source,columns,version,createdAt,updatedAt,parentVersion,operation,validationPolicy},inner) {
   if(!OPERATIONS.includes(operation))fail('INVALID_OPERATION','Unsupported dataset operation');
   const {store,namespace}=inner;
   const rowId=i=>namespace+':'+i;
-  const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows:inner.rows??createRowsView(store,rowId),version,createdAt,updatedAt,parentVersion,operation,rowCount:store.rowCount,columnCount:columns.length});
-  internals.set(result,{store,namespace,rowId,rows:result.rows});snapshots.add(result); return result;
+  const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows:inner.rows??createRowsView(store,rowId),version,createdAt,updatedAt,parentVersion,operation,rowCount:store.rowCount,columnCount:columns.length,...(validationPolicy?{validationPolicy}:{})});
+  internals.set(result,{store,namespace,rowId,rows:result.rows,storedTypes:inner.storedTypes??columns.map(c=>c.type)});snapshots.add(result); return result;
 }
 /* Column-oriented read access for internal consumers (data access, analysis,
  * provenance). Never materialises rows. */
 export function datasetReader(d){
   const inner=internals.get(d);if(!inner)fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
   const cols=inner.store.columns;
-  return Object.freeze({rowCount:inner.store.rowCount,rowId:inner.rowId,value:(i,j)=>columnValue(cols[j],i),column:j=>cols[j],bytes:inner.store.bytes});
+  return Object.freeze({rowCount:inner.store.rowCount,rowId:inner.rowId,value:(i,j)=>columnValue(cols[j],i),column:j=>cols[j],storedType:j=>inner.storedTypes[j],bytes:inner.store.bytes});
 }
 // Conservative structural units, not bytes: charge every scalar and container.
 function metadataUnits(value) {
@@ -147,6 +150,7 @@ function prepareDataset(input, {idFactory=idDefault,clock=()=>new Date(),limits=
   const columns = columnsRecord(input.columns,idFactory,false,budget.metadataUnits);
   const now=timestamp(clock),id=newId(idFactory),namespace=newId(idFactory);
   const meta={id,name,source,columns,version:1,createdAt:now,updatedAt:now,parentVersion:null,operation:source.kind==='derived'?'derived':'import'};
+  if(input.validationPolicy!==undefined)meta.validationPolicy=normalizeValidationPolicy(input.validationPolicy);
   if(metadataUnits(meta)>budget.metadataUnits)fail('DATASET_LIMIT','Dataset metadata exceeds configured budget');
   return {meta,budget,idFactory,namespace};
 }
@@ -178,11 +182,14 @@ export function matchesRegistration(original,input){
   const rowCount=inputRowCount(input);
   if(requireText(input.name,'Dataset name')!==original.name||rowCount!==original.rowCount||input.columns.length!==original.columnCount)return false;
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const samePolicy=(a,b)=>equal(a,b)&&Object.is(a?.detectionLimit,b?.detectionLimit);
   if(!equal(sourceRecord(input.source),original.source))return false;
+  if(!samePolicy(input.validationPolicy===undefined?undefined:normalizeValidationPolicy(input.validationPolicy),original.validationPolicy))return false;
   for(let j=0;j<original.columnCount;j++){
     const c=record(input.columns[j],'column');
     const normalized=columnRecord({...c,id:original.columns[j].id},null,true);
-    if(!equal(normalized,original.columns[j]))return false;
+    if(!equal(normalized,original.columns[j])||!Object.is(normalized.validationPolicy?.detectionLimit,
+      original.columns[j].validationPolicy?.detectionLimit))return false;
     // JSON does not distinguish signed zero in declared category levels.
     if(normalized.levels?.some((v,k)=>!Object.is(v,original.columns[j].levels[k])))return false;
   }
@@ -204,13 +211,13 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}
   const budget=checkedLimits(limits);
   if (!snapshots.has(previous)) fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
   record(patch,'Patch');
-  if (Object.keys(patch).some(k=>!['name','columns'].includes(k))) fail('INVALID_PATCH','Only name and column metadata can be revised');
+  if (Object.keys(patch).some(k=>!['name','columns','validationPolicy'].includes(k))) fail('INVALID_PATCH','Only metadata can be revised');
   const changes=patch.columns ?? [];
   if (!Array.isArray(changes)) fail('INVALID_PATCH','Column changes must be an array');
   const byId=new Map();
   for (const change of changes) {
     record(change,'Column patch');
-    if (Object.keys(change).some(k=>!['id','name','type','roles','unit','levels','temporal'].includes(k))) fail('INVALID_PATCH','Unknown column patch property');
+    if (Object.keys(change).some(k=>!['id','name','type','roles','unit','levels','temporal','validationPolicy'].includes(k))) fail('INVALID_PATCH','Unknown column patch property');
     if (byId.has(change.id)) fail('DUPLICATE_ID','Duplicate column patch');
     if (!previous.columns.some(c=>c.id===change.id)) fail('UNKNOWN_COLUMN','Column ID not found');
     byId.set(change.id,change);
@@ -224,7 +231,9 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}
     return charge(columnRecord(next,null,true));
   }));
   // Cell storage and row identities are shared with the previous version.
-  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},internals.get(previous));
+  const validationPolicy=patch.validationPolicy===undefined?previous.validationPolicy:
+    patch.validationPolicy===null?undefined:normalizeValidationPolicy(patch.validationPolicy);
+  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,validationPolicy,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},internals.get(previous));
 }
 function usage(d) {
   const {store}=internals.get(d);
@@ -271,7 +280,7 @@ export class DatasetRegistry {
   }
   #commit(d,parent,operation='duplicate'){
     const current=this.usage;
-    if(parent)d=snapshot({...d,operation},internals.get(d));
+    if(parent)d=snapshot({...d,operation},{...internals.get(d),storedTypes:internals.get(parent).storedTypes});
     const u={...usage(d),metadataUnits:snapshotMetadataUnits(d)};
     if(current.metadataUnits+u.metadataUnits>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
     if(current.stringUnits+u.stringUnits>this.#workspaceLimits.stringUnits) fail('WORKSPACE_LIMIT','Workspace text limit reached');
@@ -294,10 +303,20 @@ export class DatasetRegistry {
   get activeId() { return this.#active; }
   setActive(id) { this.get(id); this.#active=id; }
   revise(id,expectedVersion,patch) {
+    return this.commitMetadata(this.prepareMetadata(id,expectedVersion,patch));
+  }
+  prepareMetadata(id,expectedVersion,patch) {
     const current=this.get(id);
     if(current.version!==expectedVersion) fail('VERSION_CONFLICT','Dataset changed; reload before editing');
     if(current.version>=this.#workspaceLimits.versions) fail('WORKSPACE_LIMIT','Dataset version limit reached');
-    const next=reviseMetadata(current,patch,this.#options);
+    return reviseMetadata(current,patch,this.#options);
+  }
+  commitMetadata(next) {
+    const current=this.get(next.id),id=current.id;
+    if(!snapshots.has(next)||next.operation!=='metadata'||next.parentVersion!==current.version||
+       next.version!==current.version+1||internals.get(next).rows!==internals.get(current).rows)
+      fail('VERSION_CONFLICT','Dataset changed; reload before editing');
+    if(current.version>=this.#workspaceLimits.versions) fail('WORKSPACE_LIMIT','Dataset version limit reached');
     const units=snapshotMetadataUnits(next),u=this.#usage.get(id);
     if(units>this.#options.limits.metadataUnits)fail('DATASET_LIMIT','Dataset metadata exceeds configured budget');
     if(this.usage.metadataUnits+units>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata history limit reached');
@@ -307,7 +326,7 @@ export class DatasetRegistry {
   duplicate(id,name) {
     const d=this.get(id);
     // Immutable column storage is shared; the copy gets new row identities.
-    return this.#register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,columnar:internals.get(d).store},d);
+    return this.#register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,validationPolicy:d.validationPolicy,columnar:internals.get(d).store},d);
   }
   async reviseCell(id,version,row,column,value,{signal}={}){
     const parent=this.get(id);
@@ -326,7 +345,7 @@ export class DatasetRegistry {
     if(current.stringUnits+next.stringUnits>this.#workspaceLimits.stringUnits)fail('WORKSPACE_LIMIT','Workspace text history limit reached');
     const metadata=snapshotMetadataUnits(parent)+next.entries;
     if(current.metadataUnits+metadata>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata history limit reached');
-    const edited=snapshot({...parent,version:version+1,parentVersion:version,updatedAt:timestamp(this.#options.clock??(()=>new Date())),operation:'derived'},{namespace:inner.namespace,store:next.store});
+    const edited=snapshot({...parent,version:version+1,parentVersion:version,updatedAt:timestamp(this.#options.clock??(()=>new Date())),operation:'derived'},{namespace:inner.namespace,store:next.store,storedTypes:inner.storedTypes});
     const u=this.#usage.get(id);
     u.stringUnits+=next.stringUnits;u.metadataUnits+=metadata;
     u.bytes+=64*next.entries+2*next.stringUnits+8*parent.columnCount;

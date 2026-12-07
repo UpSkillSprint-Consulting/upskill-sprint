@@ -6,6 +6,7 @@
 import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
 import {normalizeSource,columnNumber} from './source-location.mjs';
 import {MAX_CLIPBOARD_UNITS} from './ingestion-policy.mjs';
+import {createInference} from './validation-values.mjs';
 
 const FILE_FORMATS=Object.freeze({excel:{accept:'.xlsx,.xlsm',formats:{xlsx:'xlsx',xlsm:'xlsm'}},csv:{accept:'.csv,text/csv',formats:{csv:'csv'}},tsv:{accept:'.tsv,.tab,text/tab-separated-values',formats:{tsv:'tsv',tab:'tsv'}},json:{accept:'.json,application/json',formats:{json:'json'}}});
 const MAX_CLIPBOARD=MAX_CLIPBOARD_UNITS;
@@ -70,6 +71,7 @@ export function reportToDiagnostics(report,{locationId,rowCount,names=[]}){
   add('warning','UNCACHED_FORMULAS','Formulas without saved results in "'+String(c.name).slice(0,200)+'" will be imported as missing (formulas are never calculated)',c.uncached,{columnIndex:c.index});
   add('info','BLANK_AS_MISSING','Blank cells in "'+String(c.name).slice(0,200)+'" will be imported as missing',c.blank,{columnIndex:c.index});
   add('info','CONVERTED_TO_TEXT','Numbers or booleans in text column "'+String(c.name).slice(0,200)+'" will be stored as text',c.convertedText,{columnIndex:c.index});
+  add('info','CENSOR_BOUNDS_PRESERVED','Detection bounds in "'+String(c.name).slice(0,200)+'" will be kept as source text. Inspect them after registration in Data Explorer.',c.censored,{columnIndex:c.index});
   // DATA-03: date/time-formatted cells in a mixed column keep their Excel
   // serial number; say so instead of converting silently.
   add('warning','DATE_AS_NUMBER','Date or time cells in "'+String(c.name).slice(0,200)+'" will be stored as their Excel serial numbers. Choose a date, time or datetime type to store them as dates',c.dateAsNumber,{columnIndex:c.index});
@@ -79,26 +81,18 @@ export function reportToDiagnostics(report,{locationId,rowCount,names=[]}){
 // Suggestion only (from bounded preview rows); the user confirms the types and
 // full validation checks every row. Leading-zero numbers stay text (identifiers).
 export function suggestColumnTypes(rawRows,columnCount){
- const numeric=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/,leadingZero=/^[+-]?0\d/,isoDate=/^\d{4}-\d{2}-\d{2}$/;
  return Array.from({length:columnCount},(_,j)=>{
-  const kinds=new Set();let integer=true,zeros=false;
+  const inference=createInference({type:'unknown'});
   for(const row of rawRows){
-   const v=row[j]??null;if(v===null||v==='')continue;
-   if(typeof v==='object'){if('serial' in v)kinds.add(v.kind);continue;}
-   if(typeof v==='boolean'){kinds.add('boolean');continue;}
-   if(typeof v==='number'){kinds.add('number');if(!Number.isSafeInteger(v))integer=false;continue;}
-   const t=String(v);
-   if(leadingZero.test(t)&&numeric.test(t))zeros=true;
-   if(numeric.test(t)&&!leadingZero.test(t)){kinds.add('number');if(!Number.isSafeInteger(Number(t))||/[.eE]/.test(t))integer=false;}
-   else if(/^(true|false)$/i.test(t))kinds.add('boolean');
-   else if(isoDate.test(t))kinds.add('date');
-   else kinds.add('text');
+   const value=row[j]??null;
+   if(value&&typeof value==='object')inference.observe(null,'serial' in value?value.kind:undefined);
+   else inference.observe(value);
   }
-  // V-02: a column beyond every previewed row was not sampled; suggest mixed.
-  if(!kinds.size)return rawRows.length&&!rawRows.some(r=>r.length>j)?'mixed':'text';
-  // Leading-zero identifiers mixed with plain numbers are kept as text.
-  if(kinds.size>1)return zeros&&[...kinds].every(k=>k==='text'||k==='number')?'text':'mixed';
-  const k=[...kinds][0];return k==='number'?(integer?'integer':'number'):k;
+  const result=inference.finish(rawRows.length);
+  if(result.censored)return 'mixed'; // Keep the operator and bound in the registered value.
+  if(result.suggestions.includes('identifier')&&result.candidates.every(c=>['text','integer','number'].includes(c.type)))return 'text';
+  if(result.type==='unknown')return rawRows.length&&!rawRows.some(r=>r.length>j)?'mixed':'text';
+  return result.type;
  });
 }
 // Plain-language notes from discovery diagnostics (DATA-06): never silent.

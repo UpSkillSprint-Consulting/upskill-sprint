@@ -1,0 +1,27 @@
+# Phase 1.5 type and validation contract
+
+## Stored values and declarations
+
+The registry keeps null, finite IEEE-754 numbers, text, and Booleans. It retains the original registered scalar and stable row and column identities on metadata revisions. Canonical declared types are unknown, mixed, number, integer, text, Boolean, date, time, datetime and duration. Number includes decimals. Identifier, nominal category and ordinal category are roles. The order of explicit ordinal levels is the declared order. Category matching preserves case, whitespace, Unicode spelling and scalar kind. Category allowlists take precedence over operator recognition. Null and empty category labels are invalid. Duplicate labels fail before revision. Unused levels remain declared. Inferred level examples are limited to four, labeled as sample evidence, and distinct from declarations.
+
+## Inference and exact validation
+
+Inference examines up to 512 evenly spaced source positions per column, including both endpoints. The sampled count is explicit. Null and policy-recognized missing and censored observations are outside candidate support. The engine counts lexical and native candidates. Safe integers support integer and number. All-integer evidence prefers integer. Competing compatible groups yield mixed when no group covers all eligible observations. Censored-only samples suggest number. All-missing is certified by a full count. Leading zeros and repeated text yield role suggestions. Binary numbers remain numeric during inference. Candidate support is a count and has no probability interpretation.
+
+Exact validation examines every observation in the requested columns. The five primary states reconcile: valid, missing, invalid, censored and unresolved. Stored null, configured empty or whitespace text, and missing tokens have distinct reasons. Explicit flags take precedence over type checks. Named non-detects with an unknown limit remain unresolved. Parser reports can identify uncached formulas and source errors. An already normalized null cannot recover which reason produced it. Counts and reason codes are machine-readable. State fractions use all observations in the column, and compatibility uses valid divided by total less missing and censored, including unresolved in the denominator. An empty denominator produces null.
+
+Each inspection is tied to a dataset ID, version, column and source row ID. The detail window carries up to 40 results and at most 256 UTF-16 units per stored string. Long values remain available through the existing bounded editor. Reported interpretations support validation and do not change stored data.
+
+## Precision, locale and censoring
+
+Policy precedence is explicit per-request override, versioned column policy, versioned dataset default, then built-in defaults. Token matching is exact by default. Optional case folding and trimming apply only to indicators. Native finite numbers remain within their registered binary64 representation. Unsafe lexical integers, overflow, underflow and excess significant decimal digits have separate diagnostics. Explicit scientific notation supports large floating-point magnitudes under the binary64 precision policy. Leading-zero numeric-looking text remains unresolved for a numeric declaration. Signed zero is preserved. Grouping is opt-in with English, European or space/NBSP conventions. No browser locale is inferred.
+
+ISO is the default date convention. Ambiguous regional strings require an explicit day/month/year or month/day/year policy. ISO datetime requires an explicit offset; date-only values retain their civil date. Registered temporal numbers require their original canonical encoding. Excel serial handling remains with the source adapter. Boolean tokens accept true and false, with opt-in Yes/No and 1/0. Unsupported conversions require a later explicit transformation.
+
+An explicit censor operator produces a left or right bound, inclusivity and source method. Non-detect indicators with a configured limit produce an exclusive upper bound. The stored observation remains intact. Limits are never passed to numeric projection as exact observations. Numeric projection can report censored or unresolved row IDs and continues to honor existing blank and invalid safeguards. A numeric compatibility result for a text token does not authorize a cast. Interval censoring and statistical substitution are outside this phase.
+
+## Worker lifecycle
+
+`validationSummary` accepts dataset/version, selected columns, a policy override and inference-only mode. `validationInspect` accepts a column, bounded continuation offset, classifications and an optional proposed declaration. `validationRevision` previews or commits a policy/metadata change and returns the exact validation evidence. The generic versioned metadata revision uses the same worker validator. `ABORTED`, `VERSION_CONFLICT`, `UNKNOWN_COLUMN` and invalid request or policy errors are stable worker errors.
+
+The worker retains a single summary keyed by authorization session (worker lifetime), dataset version, column selection and normalized policy. Edits, metadata revisions, deletion and worker close discard or replace cached data. Scans check cancellation every 1,024 cells and yield on a time budget. Progress is throttled to about four updates per second. No full row arrays are cached or transferred. Metadata remains under existing workspace accounting.

@@ -154,7 +154,8 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   if(spec.location?.address){const a=spec.location.address;source.range=columnLetters(a.firstColumn)+a.firstRow+':'+columnLetters(a.lastColumn)+a.lastRow;}
   if(spec.request.options.delimiter)source.delimiter=spec.request.options.delimiter;
   if(spec.request.options.encoding)source.encoding=spec.request.options.encoding;
-  const input={name:spec.plan.name,source,columns:spec.plan.columns.map(c=>({...c})),columnar};
+  const input={name:spec.plan.name,source,columns:spec.plan.columns.map(c=>({...c})),columnar,
+   ...(spec.request.import.parser.decimalSeparator===','?{validationPolicy:{numericLocale:'eu'}}:{})};
   if(!isCurrent()||signal?.aborted)fail('ABORTED','Import cancelled before registration');
   const dataset=await dispatch('register',{input,registrationKey:key},signal,(done,n)=>progress?.(2*total+Math.floor(total*(n+done)/(2*n))));
   progress?.(3*total);
