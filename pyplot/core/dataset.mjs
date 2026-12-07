@@ -1,4 +1,5 @@
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
+import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView} from './column-store.mjs';
 /* PyPlot dataset core v1: pure, dependency-free, browser/Node-compatible.
  * No DOM, network, persistence, or rendering dependencies. */
 export const SCHEMA_VERSION = 1;
@@ -35,6 +36,9 @@ function checkedLimits(limits={}) {
   return result;
 }
 const snapshots = new WeakSet();
+// Snapshot internals (ADR-131-1): immutable column store shared across
+// versions, and the row-identity namespace. Row IDs are `${namespace}:${index}`.
+const internals = new WeakMap();
 function newId(factory) { return requireText(factory(), 'Generated ID'); }
 function sourceRecord(source) {
   record(source, 'source');
@@ -91,25 +95,6 @@ function columnRecord(c, factory, assigned = false) {
   }
   return Object.freeze(result);
 }
-function rowBuilder(width,factory,assigned,maxStringUnits){
-  let stringUnits=0;const ids=new Set();
-  return (row,i)=>{
-    const values=assigned?record(row,'Row').values:row;
-    if(!Array.isArray(values)||values.length!==width)fail('ROW_WIDTH','Row '+(i+1)+' does not match column count');
-    const id=assigned?requireText(row.id,'Row ID'):newId(factory);
-    const normalized=Object.freeze(Array.from(values,v=>{
-      const result=cell(v);
-      if(typeof result==='string'){stringUnits+=result.length;if(stringUnits>maxStringUnits)fail('DATASET_LIMIT','Dataset text exceeds configured string budget');}
-      return result;
-    }));
-    if(ids.has(id))fail('DUPLICATE_ID','Row IDs must be unique');
-    ids.add(id);return Object.freeze({id,values:normalized});
-  };
-}
-function rowsRecord(rows,width,factory,assigned=false,maxStringUnits=DEFAULT_LIMITS.stringUnits){
-  if(!Array.isArray(rows))fail('INVALID_ROWS','Rows must be an array');
-  return Object.freeze(Array.from(rows,rowBuilder(width,factory,assigned,maxStringUnits)));
-}
 function columnsRecord(columns, factory, assigned = false, maxMetadata=DEFAULT_LIMITS.metadataUnits) {
   if (!Array.isArray(columns) || columns.length === 0) fail('INVALID_COLUMNS','At least one column is required');
   let units=1;
@@ -122,10 +107,19 @@ function timestamp(clock) {
   if (!(d instanceof Date) || !Number.isFinite(d.getTime())) fail('INVALID_CLOCK','Invalid timestamp');
   return d.toISOString();
 }
-function snapshot({id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation}) {
+function snapshot({id,name,source,columns,version,createdAt,updatedAt,parentVersion,operation},inner) {
   if(!OPERATIONS.includes(operation))fail('INVALID_OPERATION','Unsupported dataset operation');
-  const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows,version,createdAt,updatedAt,parentVersion,operation,rowCount:rows.length,columnCount:columns.length});
-  snapshots.add(result); return result;
+  const {store,namespace}=inner;
+  const rowId=i=>namespace+':'+i;
+  const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows:inner.rows??createRowsView(store,rowId),version,createdAt,updatedAt,parentVersion,operation,rowCount:store.rowCount,columnCount:columns.length});
+  internals.set(result,{store,namespace,rowId,rows:result.rows});snapshots.add(result); return result;
+}
+/* Column-oriented read access for internal consumers (data access, analysis,
+ * provenance). Never materialises rows. */
+export function datasetReader(d){
+  const inner=internals.get(d);if(!inner)fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
+  const cols=inner.store.columns;
+  return Object.freeze({rowCount:inner.store.rowCount,rowId:inner.rowId,value:(i,j)=>columnValue(cols[j],i),column:j=>cols[j],bytes:inner.store.bytes});
 }
 // Conservative structural units, not bytes: charge every scalar and container.
 function metadataUnits(value) {
@@ -135,44 +129,53 @@ function metadataUnits(value) {
   return 1;
 }
 function snapshotMetadataUnits(d){const {rows,...meta}=d;return metadataUnits(meta);}
+// Row count of registry input: row arrays or a column store built in-worker.
+function inputRowCount(input){
+  if(input.columnar!==undefined){if(!isColumnStore(input.columnar))fail('INVALID_DATASET','Columnar input must be built by the column store');if(input.rows!==undefined)fail('INVALID_DATASET','Supply rows or columnar data, not both');return input.columnar.rowCount;}
+  if(!Array.isArray(input.rows))fail('INVALID_DATASET','Rows and columns must be arrays');
+  return input.rows.length;
+}
 function prepareDataset(input, {idFactory=idDefault,clock=()=>new Date(),limits={}}={}) {
   record(input,'Dataset');
   const budget=checkedLimits(limits);
-  if(!Array.isArray(input.rows)||!Array.isArray(input.columns)) fail('INVALID_DATASET','Rows and columns must be arrays');
-  if(input.rows.length>budget.rows||input.columns.length>budget.columns||input.rows.length*input.columns.length>budget.cells) fail('DATASET_LIMIT','Dataset exceeds configured row, column or cell budget');
+  if(!Array.isArray(input.columns)) fail('INVALID_DATASET','Rows and columns must be arrays');
+  const rowCount=inputRowCount(input);
+  if(rowCount>budget.rows||input.columns.length>budget.columns||rowCount*input.columns.length>budget.cells) fail('DATASET_LIMIT','Dataset exceeds configured row, column or cell budget');
   const name=requireText(input.name,'Dataset name');
   const source=sourceRecord(input.source);
   const columns = columnsRecord(input.columns,idFactory,false,budget.metadataUnits);
-  const now=timestamp(clock),id=newId(idFactory);
+  const now=timestamp(clock),id=newId(idFactory),namespace=newId(idFactory);
   const meta={id,name,source,columns,version:1,createdAt:now,updatedAt:now,parentVersion:null,operation:source.kind==='derived'?'derived':'import'};
   if(metadataUnits(meta)>budget.metadataUnits)fail('DATASET_LIMIT','Dataset metadata exceeds configured budget');
-  return {meta,budget,idFactory};
+  return {meta,budget,idFactory,namespace};
+}
+function checkedColumnar(store,width,budget){
+  if(store.columns.length!==width)fail('ROW_WIDTH','Columnar data does not match column count');
+  if(store.stringUnits>budget.stringUnits)fail('DATASET_LIMIT','Dataset text exceeds configured string budget');
+  return store;
 }
 export function createDataset(input,options={}){
-  const {meta,budget,idFactory}=prepareDataset(input,options);
-  const rows=rowsRecord(input.rows,meta.columns.length,idFactory,false,budget.stringUnits);
-  return snapshot({...meta,rows});
+  const {meta,budget,namespace}=prepareDataset(input,options);
+  const store=input.columnar!==undefined?checkedColumnar(input.columnar,meta.columns.length,budget):storeFromRows(input.rows,meta.columns.length,{maxStringUnits:budget.stringUnits});
+  return snapshot(meta,{store,namespace});
 }
 const yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0));
 const checkAbort=signal=>{if(signal?.aborted)fail('ABORTED','Registration cancelled before commit');};
 async function prepareDatasetCooperatively(input,options,signal,onProgress){
   checkAbort(signal);await yieldTask();checkAbort(signal);
-  const {meta,budget,idFactory}=prepareDataset(input,options);
-  const build=rowBuilder(meta.columns.length,idFactory,false,budget.stringUnits);
-  const rows=[];let cells=0;
-  for(let i=0;i<input.rows.length;i++){
-    rows.push(build(input.rows[i],i));cells+=meta.columns.length;
-    if(cells>=8192){cells=0;onProgress?.(i+1,input.rows.length);await yieldTask();checkAbort(signal);}
-  }
+  const {meta,budget,namespace}=prepareDataset(input,options);
+  const store=input.columnar!==undefined?checkedColumnar(input.columnar,meta.columns.length,budget)
+    :await storeFromRowsCooperatively(input.rows,meta.columns.length,{maxStringUnits:budget.stringUnits,signal,onProgress,yieldTask,checkAbort});
   await yieldTask();checkAbort(signal);
-  return snapshot({...meta,rows:Object.freeze(rows)});
+  return snapshot(meta,{store,namespace});
 }
 // Compare a retry to a validated original without allocating rows or generating IDs.
 export function matchesRegistration(original,input){
   if(!snapshots.has(original))fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
   record(input,'Dataset');
-  if(!Array.isArray(input.rows)||!Array.isArray(input.columns))fail('INVALID_DATASET','Rows and columns must be arrays');
-  if(requireText(input.name,'Dataset name')!==original.name||input.rows.length!==original.rowCount||input.columns.length!==original.columnCount)return false;
+  if(!Array.isArray(input.columns))fail('INVALID_DATASET','Rows and columns must be arrays');
+  const rowCount=inputRowCount(input);
+  if(requireText(input.name,'Dataset name')!==original.name||rowCount!==original.rowCount||input.columns.length!==original.columnCount)return false;
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   if(!equal(sourceRecord(input.source),original.source))return false;
   for(let j=0;j<original.columnCount;j++){
@@ -182,10 +185,16 @@ export function matchesRegistration(original,input){
     // JSON does not distinguish signed zero in declared category levels.
     if(normalized.levels?.some((v,k)=>!Object.is(v,original.columns[j].levels[k])))return false;
   }
+  const stored=datasetReader(original);
+  if(input.columnar!==undefined){
+    const cols=input.columnar.columns;if(cols.length!==original.columnCount)fail('ROW_WIDTH','Retry column count does not match original');
+    for(let j=0;j<cols.length;j++)for(let i=0;i<rowCount;i++)if(!Object.is(columnValue(cols[j],i),stored.value(i,j)))return false;
+    return true;
+  }
   for(let i=0;i<original.rowCount;i++){
     const row=input.rows[i];
     if(!Array.isArray(row)||row.length!==original.columnCount)fail('ROW_WIDTH','Retry row width does not match original');
-    for(let j=0;j<row.length;j++)if(!Object.is(cell(row[j]),original.rows[i].values[j]))return false;
+    for(let j=0;j<row.length;j++)if(!Object.is(cell(row[j]),stored.value(i,j)))return false;
   }
   return true;
 }
@@ -213,12 +222,12 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}
     if(change.type!==undefined&&change.type!==c.type&&!Object.hasOwn(change,'temporal'))delete next.temporal;
     return charge(columnRecord(next,null,true));
   }));
-  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'});
+  // Cell storage and row identities are shared with the previous version.
+  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},internals.get(previous));
 }
 function usage(d) {
-  let stringUnits=0;
-  for(const row of d.rows) for(const v of row.values) if(typeof v==='string') stringUnits+=v.length;
-  return {cells:d.rowCount*d.columnCount,stringUnits};
+  const {store}=internals.get(d);
+  return {cells:d.rowCount*d.columnCount,stringUnits:store.stringUnits,bytes:store.bytes};
 }
 export class DatasetRegistry {
   #datasets=new Map(); #dependencies=new Map(); #options; #active=null; #epoch=0; #workspaceLimits; #usage=new Map(); #lineage=new Map();
@@ -231,15 +240,16 @@ export class DatasetRegistry {
     this.#options={...datasetOptions,limits:checkedLimits(datasetOptions.limits)};
   }
   get usage() {
-    let cells=0,stringUnits=0,metadataUnits=0;
-    for(const u of this.#usage.values()) { cells+=u.cells; stringUnits+=u.stringUnits; metadataUnits+=u.metadataUnits; }
-    return Object.freeze({datasets:this.#datasets.size,cells,stringUnits,metadataUnits});
+    let cells=0,stringUnits=0,metadataUnits=0,bytes=0;
+    for(const u of this.#usage.values()) { cells+=u.cells; stringUnits+=u.stringUnits; metadataUnits+=u.metadataUnits; bytes+=u.bytes; }
+    return Object.freeze({datasets:this.#datasets.size,cells,stringUnits,metadataUnits,bytes});
   }
   register(input) {return this.#register(input,null);}
   #preflight(input){
     const current=this.usage;
     if(current.datasets>=this.#workspaceLimits.datasets) fail('WORKSPACE_LIMIT','Workspace dataset limit reached');
-    if(Array.isArray(input?.rows)&&Array.isArray(input?.columns)&&current.cells+input.rows.length*input.columns.length>this.#workspaceLimits.cells) fail('WORKSPACE_LIMIT','Workspace cell limit reached');
+    const rowCount=Array.isArray(input?.rows)?input.rows.length:isColumnStore(input?.columnar)?input.columnar.rowCount:null;
+    if(rowCount!==null&&Array.isArray(input?.columns)&&current.cells+rowCount*input.columns.length>this.#workspaceLimits.cells) fail('WORKSPACE_LIMIT','Workspace cell limit reached');
     const remaining=this.#workspaceLimits.stringUnits-current.stringUnits;
     if(remaining<0)fail('WORKSPACE_LIMIT','Workspace text limit reached');
     const metadataRemaining=this.#workspaceLimits.metadataUnits-current.metadataUnits;
@@ -260,7 +270,7 @@ export class DatasetRegistry {
   }
   #commit(d,parent){
     const current=this.usage;
-    if(parent)d=snapshot({...d,operation:'duplicate'});
+    if(parent)d=snapshot({...d,operation:'duplicate'},internals.get(d));
     const u={...usage(d),metadataUnits:snapshotMetadataUnits(d)};
     if(current.metadataUnits+u.metadataUnits>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
     if(current.stringUnits+u.stringUnits>this.#workspaceLimits.stringUnits) fail('WORKSPACE_LIMIT','Workspace text limit reached');
@@ -295,7 +305,8 @@ export class DatasetRegistry {
   }
   duplicate(id,name) {
     const d=this.get(id);
-    return this.#register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,rows:d.rows.map(r=>r.values)},d);
+    // Immutable column storage is shared; the copy gets new row identities.
+    return this.#register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,columnar:internals.get(d).store},d);
   }
   provenance(id,version,offset=0,limit=100){
     const d=this.get(id,version);
@@ -304,7 +315,7 @@ export class DatasetRegistry {
     if(!relation)return {datasetId:id,version:d.version,kind:d.source.kind==='derived'?'unmapped':'source',offset,total:d.rowCount};
     const parent=this.get(relation.parentDatasetId,relation.parentVersion);
     return {datasetId:id,version:d.version,...relation,offset,total:d.rowCount,
-      rows:d.rows.slice(offset,offset+limit).map((r,i)=>({rowId:r.id,parentRowId:parent.rows[offset+i].id,parentRowIndex:offset+i})),
+      rows:Array.from({length:Math.max(0,Math.min(limit,d.rowCount-offset))},(_,i)=>({rowId:internals.get(d).rowId(offset+i),parentRowId:internals.get(parent).rowId(offset+i),parentRowIndex:offset+i})),
       columns:d.columns.map((c,i)=>({columnId:c.id,parentColumnId:parent.columns[i].id}))};
   }
   addDependency(id,analysisId) {
@@ -370,13 +381,14 @@ export function selectAnalysisData(registry, request) {
   const invalidPolicy=request.invalidPolicy??'error';
   if(!['preserve','exclude','error'].includes(invalidPolicy)) fail('INVALID_POLICY','Unsupported invalid-value policy');
   const types=indices.map(i=>d.columns[i].type);
-  for(const r of d.rows) {
-    const values=indices.map(i=>r.values[i]);
+  const reader=datasetReader(d);
+  for(let r=0;r<d.rowCount;r++) {
+    const values=indices.map(i=>reader.value(r,i)),id=reader.rowId(r);
     const reason=selectionReason(values,types,{missing:policy,blank:blankPolicy,invalid:invalidPolicy});
-    if(reason==='missing')excluded.push(r.id);
-    else if(reason==='invalid')invalid.push(r.id);
-    else if(reason==='blank')blank.push(r.id);
-    else rows.push(Object.freeze({id:r.id,values:Object.freeze(values)}));
+    if(reason==='missing')excluded.push(id);
+    else if(reason==='invalid')invalid.push(id);
+    else if(reason==='blank')blank.push(id);
+    else rows.push(Object.freeze({id,values:Object.freeze(values)}));
   }
   return Object.freeze({schemaVersion:SCHEMA_VERSION,datasetId:d.id,version:d.version,columns:Object.freeze(indices.map(i=>d.columns[i])),rows:Object.freeze(rows),counts:Object.freeze({original:d.rowCount,included:rows.length,excluded:excluded.length+invalid.length+blank.length}),exclusions:Object.freeze({missingRowIds:Object.freeze(excluded),invalidRowIds:Object.freeze(invalid),blankRowIds:Object.freeze(blank)})});
 }

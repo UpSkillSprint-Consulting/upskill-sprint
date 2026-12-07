@@ -8,8 +8,8 @@ const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){res.setHeader('Content-Type','text/html');const html=await readFile(resolve(root,'pyplot/index.html'),'utf8');res.end(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));return;}
  if(['/style.css','/site-nav.css','/pyplot/wizard.css'].includes(path)){try{res.setHeader('Content-Type','text/css');res.end(await readFile(resolve(root,'.'+path)));}catch{res.writeHead(404).end();}return;}
- if(['/test-fixtures/preparation-parent.mjs','/test-fixtures/preparation-child.mjs'].includes(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'scripts/pyplot-fixtures',path.split('/').pop()),'utf8'));return;}
- if(!/^\/pyplot\/core\/[a-z-]+(?:\.worker)?\.mjs$/.test(path)){console.error('Fixture rejected module path:',path);res.writeHead(404).end();return;}
+ if(['/test-fixtures/preparation-parent.mjs','/test-fixtures/preparation-child.mjs','/test-fixtures/ingestion-parent.mjs','/test-fixtures/ingestion-child.mjs'].includes(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'scripts/pyplot-fixtures',path.split('/').pop()),'utf8'));return;}
+ if(!/^\/pyplot\/core\/(?:ingest\/)?[a-z0-9-]+(?:\.worker)?\.mjs$/.test(path)){console.error('Fixture rejected module path:',path);res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'.'+path)));}catch{console.error('Fixture module not found:',path);res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -20,6 +20,13 @@ try{
    const page=await browser.newPage();const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:'+server.address().port);
+   const transport=await page.evaluate(async()=>{
+    const run=(rows,mode)=>new Promise((resolve,reject)=>{const w=new Worker('/test-fixtures/ingestion-parent.mjs',{type:'module'});const timer=setTimeout(()=>{w.terminate();reject(Error('Ingestion fixture timeout'));},30000);w.onmessage=e=>{clearTimeout(timer);w.terminate();resolve(e.data);};w.onerror=e=>{clearTimeout(timer);w.terminate();reject(Error(e.message));};w.postMessage({rows,mode});});
+    return {small:await run(10000,'success'),large:await run(100000,'success'),revoke:await run(100000,'revoke')};
+   });
+   for(const [key,n] of [['small',10000],['large',100000]]){const r=transport[key];assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.rows,n);assert.equal(r.bytes,n*9);assert.equal(r.first,7);assert.equal(r.chunks,Math.ceil(n/4096));}
+   assert.deepEqual(transport.revoke,{ok:false,code:'ABORTED'});
+   console.log(engine.name()+': phase 1.3.1 actual nested-worker transport, transfer, ACK, revocation and timing samples '+JSON.stringify(transport));
    const result=await page.evaluate(async()=>{
     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
     let role='administrator';
@@ -363,7 +370,7 @@ try{
    const orderSection=await open('Observation order and SPC metadata');await orderSection.getByLabel('Ordering column',{exact:true}).selectOption('column-2');await assertDirty();await orderSection.getByLabel('Sort direction',{exact:true}).selectOption('desc');await apply.click();
    const col3=await open('Column 3:');await col3.getByRole('checkbox',{name:'subgroup',exact:true}).check();const spc=await open('Observation order and SPC metadata');assert.equal(await spc.getByLabel('Sort direction',{exact:true}).inputValue(),'desc');await spc.getByLabel('Subgroup column',{exact:true}).selectOption('column-3');await assertDirty();await apply.click();
    const stage=await open('Observation order and SPC metadata');await stage.getByLabel('Process stage column',{exact:true}).selectOption('column-3');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/Subgroup and stage/);await discard.click();
-   const parser=await open('Parser interpretation options');await parser.getByLabel('Encoding',{exact:true}).selectOption('utf-8');await assertDirty();await apply.click();
+   const parser=await open('Text parsing options');await parser.getByLabel('Encoding',{exact:true}).selectOption('utf-8');await assertDirty();await apply.click();
    await open('Column 2:');await col.locator('summary',{hasText:'Temporal interpretation (optional)'}).click();await edit('Time zone (IANA)','UTC');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/Temporal settings/);await discard.click();
    await panel.getByLabel('Dataset name').fill('Edited demo');await apply.click();await picker.selectOption('demo-production');await picker.selectOption('demo-sales');assert.equal(await panel.getByLabel('Dataset name').inputValue(),'Edited demo');
    await next.click();await panel.getByRole('button',{name:'Run demonstration check'}).click();assert.equal(await next.isDisabled(),true);

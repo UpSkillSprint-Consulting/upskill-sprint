@@ -1,0 +1,6 @@
+Heat	C %	Comment
+A123	0,045	ok
+A124	0.051	"two
+lines"
+A125		"say ""x"""
+00126	TRUE	"tab	here"

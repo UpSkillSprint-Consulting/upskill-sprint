@@ -15,7 +15,18 @@ export class DatasetWorkerClient {
    const task=this.#pending.get(m.id);if(!task)return;
    if(m.kind==='progress'){
     if(!task.cooperative||task.cancelling||!Number.isSafeInteger(m.completed)||!Number.isSafeInteger(m.total)||m.total!==task.total||m.completed<=task.completed||m.completed>m.total)return;
-    task.completed=m.completed;task.lastProgress=performance.now();this.#arm(task);return;
+    task.completed=m.completed;task.lastProgress=performance.now();this.#arm(task);
+    // Accepted progress is also offered to the caller for display (ARC-03).
+    try{task.onProgress?.(m.completed,m.total);}catch{}
+    return;
+   }
+   // V-10: validated work after the last source byte renews only the idle
+   // budget; the absolute task deadline (maxTaskMs) is unchanged.
+   if(m.kind==='activity'){
+    if(!task.source||task.cancelling||!['process','register'].includes(m.phase))return;
+    task.lastProgress=performance.now();this.#arm(task);
+    try{task.onActivity?.(m.phase);}catch{}
+    return;
    }
    if(m.kind!==undefined||typeof m.ok!=='boolean')return;
    this.#pending.delete(m.id);clearTimeout(task.timer);task.cleanup?.();
@@ -41,14 +52,17 @@ export class DatasetWorkerClient {
   try{this.#worker.postMessage({protocol:1,id:task.id,kind:'cancel'});}catch{/* Unknown outcome; wait for terminal reply or hard timeout. */}
   this.#arm(task);
  }
- request(operation,args={}, {signal}={}) {
+ request(operation,args={}, {signal,onProgress,onActivity}={}) {
   if(this.#closed)return Promise.reject(new DataError('WORKER_CLOSED','Workspace worker is closed'));
   if(signal?.aborted)return Promise.reject(new DataError('ABORTED','Operation cancelled before dispatch'));
-  if(signal&&operation!=='register')return Promise.reject(new DataError('INVALID_OPERATION','Cancellation is currently supported only for registration'));
+  const sourceOperation=['discoverSource','validateSource','importSource'].includes(operation);
+  if(signal&&operation!=='register'&&!sourceOperation)return Promise.reject(new DataError('INVALID_OPERATION','Cancellation is supported only for registration and source operations'));
   if(this.#pending.size)return Promise.reject(new DataError('WORKER_BUSY','Wait for the current operation'));
   return new Promise((resolve,reject)=>{
-   const id=++this.#next,now=performance.now(),cooperative=operation==='register';
-   const task={id,resolve,reject,cooperative,total:cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
+   const id=++this.#next,now=performance.now(),cooperative=operation==='register'||sourceOperation;
+   // Source tasks report hashing, source bytes, then registration, on a fixed 3x size scale.
+   if(onProgress!==undefined&&typeof onProgress!=='function'||onActivity!==undefined&&typeof onActivity!=='function'){reject(new DataError('INVALID_OPERATION','Invalid progress callback'));return;}
+   const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
    const cancel=()=>this.#cancel(task);
    task.cleanup=()=>signal?.removeEventListener('abort',cancel);
    this.#pending.set(id,task);this.#arm(task);

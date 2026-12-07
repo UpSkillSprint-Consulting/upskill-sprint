@@ -1,6 +1,7 @@
 import {createImportWizard,IMPORT_STEPS,IMPORT_SOURCES} from './import-wizard.mjs';
 import {renderConfigurationEditor,demonstrationDiagnostics} from './configuration-editor.mjs';
 import {validationReady} from './validation-diagnostics.mjs';
+import {createLivePanels} from './import-wizard-live.mjs';
 const names={source:'Source',location:'Location',preview:'Preview',configure:'Configure',validate:'Validate',import:'Import',summary:'Summary'};
 const sources={excel:['Microsoft Excel','Workbook, worksheet, table or range'],csv:['CSV','Comma-separated data'],tsv:['TSV','Tab-separated data'],json:['JSON','Structured records'],clipboard:['Clipboard','Copied tabular data'],manual:['Manual entry','Enter observations'],sample:['Sample datasets','Practice and demonstrations']};
 const locations={excel:[['worksheet','Worksheet'],['table','Structured table'],['named-range','Named range'],['cell-range','Custom cell range']],csv:[['file','CSV file']],tsv:[['file','TSV file']],json:[['file','JSON file']],clipboard:[['clipboard','Clipboard']],manual:[['manual','Manual entry']],sample:[['sample','Sample dataset']]};
@@ -25,7 +26,9 @@ const demoData={
 };
 const previewFor=id=>{const d=demoData[id];return d?{rowCount:d.rows.length,columnCount:d.headers.length,headers:d.headers,rows:d.rows}:example();};
 const stageReady=(d,step)=>step==='preview'?!!d.preview:step==='configure'?!!d.config:step==='validate'?validationReady(d.validation):true;
-export function createImportWizardView({document,root=document.getElementById('pyplot-import-wizard'),wizard=createImportWizard()}={}){
+// `live` ({api}) enables real file, clipboard and manual imports through the
+// workspace API; without it the view remains the synthetic Phase 1.2 shell.
+export function createImportWizardView({document,root=document.getElementById('pyplot-import-wizard'),live=null,wizard=createImportWizard({liveImports:!!live})}={}){
  const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
  const panel=root.querySelector('#pp-panel'),steps=root.querySelector('#pp-steps'),feedback=root.querySelector('#pp-feedback');
  const next=root.querySelector('#pp-next'),back=root.querySelector('#pp-back'),restart=root.querySelector('#pp-restart'),cancel=root.querySelector('#pp-cancel');
@@ -37,13 +40,25 @@ export function createImportWizardView({document,root=document.getElementById('p
  function field(label,control){const node=el('label',undefined,{class:'pp-field'});const caption=el('span',label);const id='pp-field-'+(++fieldSequence);caption.id=id;control.setAttribute('aria-labelledby',id);node.append(caption,control);return node;}
  function select(options,value){const n=el('select');for(const [id,label] of options){const o=el('option',label,{value:id});n.append(o);}n.value=value??options[0][0];return n;}
  function button(label,fn){const n=el('button',label,{type:'button'});n.addEventListener('click',()=>{if(panel.contains(n))action(fn);});return n;}
+ // One persistent status region with a progress bar (ARC-03/ARC-11): updates
+ // to an existing live region are announced, unlike freshly inserted nodes.
+ let status=null;
+ if(live){
+  status=el('div',undefined,{class:'pp-status',role:'status','aria-live':'polite'});const text=el('span'),bar=el('progress',undefined,{max:'100','aria-label':'Task progress'});bar.hidden=true;status.append(text,bar);feedback.before(status);
+  const note=root.querySelector('.pp-wizard-header + .pp-note');if(note)note.textContent='Choose a file, paste data or type it in. Data is read in your browser and checked before anything is imported.';
+  const label=root.querySelector('.pp-preview-label');if(label)label.textContent='Live import';
+  status.set=(message,fraction)=>{if(text.textContent!==message)text.textContent=message;if(fraction===undefined||fraction===null){bar.hidden=true;bar.removeAttribute('value');}else if(fraction==='indeterminate'){bar.hidden=false;bar.removeAttribute('value');}else{bar.hidden=false;bar.value=Math.round(Math.max(0,Math.min(1,fraction))*100);}};
+ }
+ const livePanels=live?createLivePanels({api:live.api,document,wizard,el,field,select,button,action,markEdited,feedback,status}):null;
+ const rerender=()=>{if(!disposed&&visible)render(wizard.getState());};
  function render(s){
   if(!visible||s.locked||s.closed){root.hidden=true;panel.replaceChildren();steps.replaceChildren();lastStep=null;return;}
   root.hidden=false;const changed=lastStep!==s.step,firstRender=lastStep===null;lastStep=s.step;
   steps.replaceChildren(...IMPORT_STEPS.map((step,i)=>{const n=el('li',(i+1)+'. '+names[step]);if(step===s.step)n.setAttribute('aria-current','step');if(i<IMPORT_STEPS.indexOf(s.step))n.className='pp-done';return n;}));
   next.disabled=s.dirty||!!s.pending||s.step==='import'||s.step==='summary'||s.step==='source'&&!s.source||s.step==='location'&&!s.location||s.step==='preview'&&!s.preview||s.step==='configure'&&!s.config||s.step==='validate'&&!validationReady(s.validation);
   if(s.selection&&!s.drafts.every(d=>stageReady(d,s.step)))next.disabled=true;
-  next.textContent=s.step==='import'?'Import disabled':'Next';
+  if(livePanels&&s.step==='import')next.disabled=!s.outcome||s.dirty||!!s.pending||(s.selection&&!s.drafts.every(d=>!!d.outcome));
+  next.textContent=s.step==='import'?(livePanels?'Finish':'Import disabled'):'Next';
   back.disabled=!!s.pending||s.step==='source'||s.step==='summary';restart.disabled=!!s.pending;cancel.hidden=!s.pending;
   // Native radios retain focus while their state changes; avoid rebuilding the
   // source panel on selection changes. Other panels rebuild after commit.
@@ -67,6 +82,9 @@ export function createImportWizardView({document,root=document.getElementById('p
    const fs=el('fieldset'),legend=el('legend','Choose a data source'),grid=el('div',undefined,{class:'pp-source-grid'});
    for(const id of IMPORT_SOURCES){const label=el('label',undefined,{class:'pp-source-card'}),radio=el('input',undefined,{type:'radio',name:'pp-source',value:id}),copy=el('span');radio.checked=s.source===id;copy.append(el('strong',sources[id][0]),el('small',sources[id][1]));label.append(radio,copy);grid.append(label);radio.addEventListener('change',()=>{if(panel.contains(radio))action(()=>wizard.source(id));});}
    fs.append(legend,grid);panel.append(fs);
+  }else if(s.step==='location'&&livePanels&&s.source!=='sample'){
+   livePanels.renderLocation(s,panel,rerender);
+   if(s.selection)panel.append(el('p','Selected: '+s.drafts.map(d=>d.location.label).join(', '),{class:'pp-note'}));
   }else if(s.step==='location'){
    if(s.source==='excel'){
     panel.append(el('p','Choose one or more demonstration locations in a synthetic workbook. No file will be opened.',{class:'pp-note'}));
@@ -92,26 +110,31 @@ export function createImportWizardView({document,root=document.getElementById('p
     if(s.location)panel.append(el('p','Selected: '+s.location.label,{class:'pp-note'}));
    }
   }else if(s.step==='preview'){
-   if(s.preview){panel.append(el('p','Synthetic preview · '+s.preview.rowCount+' rows × '+s.preview.columnCount+' columns',{class:'pp-note'}));const wrap=el('div',undefined,{class:'pp-table-scroll',tabindex:'0',role:'region','aria-label':'Demonstration dataset'}),table=el('table'),thead=el('thead'),tr=el('tr');for(const col of s.preview.headers)tr.append(el('th',col,{scope:'col'}));thead.append(tr);table.append(thead);const tbody=el('tbody');for(const row of s.preview.rows){const r=el('tr');for(const v of row)r.append(el('td',v===null?'Missing':String(v)));tbody.append(r);}table.append(tbody);wrap.append(table);panel.append(wrap);}
+   if(livePanels&&s.source!=='sample'&&livePanels.renderPreview(s,panel)){}
+   else if(s.preview){panel.append(el('p',(livePanels?'Preview':'Synthetic preview')+' · '+s.preview.rowCount+' rows × '+s.preview.columnCount+' columns',{class:'pp-note'}));const wrap=el('div',undefined,{class:'pp-table-scroll',tabindex:'0',role:'region','aria-label':livePanels?'Source preview':'Demonstration dataset'}),table=el('table'),thead=el('thead'),tr=el('tr');for(const col of s.preview.headers)tr.append(el('th',col,{scope:'col'}));thead.append(tr);table.append(thead);const tbody=el('tbody');for(const row of s.preview.rows){const r=el('tr');for(const v of row)r.append(el('td',v===null?'Missing':String(v)));tbody.append(r);}table.append(tbody);wrap.append(table);panel.append(wrap);}
    else panel.append(button('Generate synthetic preview',()=>{const token=wizard.beginPreview();try{wizard.completePreview(token,previewFor(s.activeLocationId));}catch(e){wizard.cancelTask();throw e;}}));
   }else if(s.step==='configure'){
-   const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:event=>markEdited(event.currentTarget)});
+   if(livePanels&&!s.config&&s.source!=='sample')panel.append(el('p','Suggested types come from the preview rows only. Check them; validation reads every row.',{class:'pp-note'}));
+   const collect=renderConfigurationEditor({document,panel,state:s,el,field,select,onDirty:event=>markEdited(event.currentTarget),suggestedTypes:livePanels&&s.source!=='sample'?livePanels.suggestTypes(s):null,suggestedHeaders:livePanels&&s.source!=='sample'?livePanels.suggestHeaders(s):true});
    panel.append(button('Apply configuration',()=>wizard.configure(collect())),button('Discard unapplied changes',()=>wizard.discardChanges()));
    if(s.config)panel.append(el('p','Configuration applied. Change and apply again before proceeding.',{class:'pp-note'}));
   }else if(s.step==='validate'){
-   panel.append(el('p','Demonstration check only; no real file validation or type inference is performed.',{class:'pp-note'}));
+   if(!livePanels)panel.append(el('p','Demonstration check only; no real file validation or type inference is performed.',{class:'pp-note'}));
+   if(livePanels&&s.source!=='sample'&&livePanels.renderValidate(s,panel)){}else
    if(s.validation){
-    panel.append(el('p','Demo check: '+s.validation.errors+' errors, '+s.validation.warnings+' warnings, '+s.validation.information+' information notices.'));
+    panel.append(el('p',(livePanels?'Full check: ':'Demo check: ')+s.validation.errors+' errors, '+s.validation.warnings+' warnings, '+s.validation.information+' information notices.'));
     if(s.validation.entries.length){const list=el('ul',undefined,{class:'pp-diagnostics'});for(const d of s.validation.entries){const item=el('li');item.append(el('strong',d.severity.toUpperCase()+' · '+d.code),el('p',d.message+' ('+d.occurrences+' occurrences)'));if(d.columnIndex!==undefined)item.append(el('p','Variable: '+s.config.columns[d.columnIndex].name+(d.rowIndex===undefined?'':' · Observation '+(d.rowIndex+1)),{class:'pp-note'}));if(d.expectedType)item.append(el('p','Expected '+d.expectedType+'; detected '+d.detectedType,{class:'pp-note'}));if(d.suggestion)item.append(el('p',d.suggestion,{class:'pp-note'}));list.append(item);}panel.append(list);}
     if(s.validation.warnings&&s.validation.errors===0&&!s.validation.warningsAcknowledged)panel.append(button('Acknowledge warnings',()=>wizard.acknowledgeWarnings()));
     if(s.validation.warningsAcknowledged)panel.append(el('p','Warnings acknowledged.'));
    }
    else panel.append(button('Run demonstration check',()=>{const token=wizard.beginValidation();try{wizard.completeValidation(token,demonstrationDiagnostics(s));}catch(e){wizard.cancelTask();throw e;}}));
-  }else if(s.step==='import'){if(s.selection){const list=el('ul');for(const d of s.drafts)list.append(el('li',d.config.name+' — '+d.preview.rowCount+' rows × '+d.preview.columnCount+' columns; demo validation complete'));panel.append(list);}panel.append(el('p','Imports are disabled. File parsers and live authorization acceptance must be completed before activation. No dataset has been registered.'));}
+  }else if(s.step==='import'&&livePanels&&s.source!=='sample'){livePanels.renderImport(s,panel);}
+  else if(s.step==='summary'&&livePanels){const list=el('ul');for(const d of s.drafts)if(d.outcome)list.append(el('li','Registered "'+d.outcome.name+'" — '+d.outcome.rowCount+' rows × '+d.outcome.columnCount+' columns'));panel.append(list,el('p','The datasets are available in this workspace.'));}
+  else if(s.step==='import'){if(s.selection){const list=el('ul');for(const d of s.drafts)list.append(el('li',d.config.name+' — '+d.preview.rowCount+' rows × '+d.preview.columnCount+' columns; demo validation complete'));panel.append(list);}panel.append(el('p','Imports are disabled. File parsers and live authorization acceptance must be completed before activation. No dataset has been registered.'));}
   else panel.append(el('p','No registration has occurred.'));
   if((changed&&!firstRender)||focusWasInside)h.focus();
  }
  const unsub=wizard.subscribe(render);
  next.addEventListener('click',()=>action(()=>wizard.next()));back.addEventListener('click',()=>action(()=>wizard.back()));restart.addEventListener('click',()=>action(()=>{wizard.restart();panel.querySelector('h3')?.focus();}));cancel.addEventListener('click',()=>action(()=>wizard.cancelTask()));
- return Object.freeze({show(state){if(disposed)return;const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else wizard.lock();},dispose(){if(disposed)return;disposed=true;visible=false;unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
+ return Object.freeze({show(state){if(disposed)return;const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else{livePanels?.reset();wizard.lock();}},dispose(){if(disposed)return;disposed=true;visible=false;livePanels?.reset();status?.remove();unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
 }

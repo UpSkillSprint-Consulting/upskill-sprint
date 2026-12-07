@@ -114,7 +114,7 @@ test('workspace aggregate cell budget is atomic and released by deletion',async(
  const d=reg.register(input());assert.throws(()=>reg.register(input()),code('WORKSPACE_LIMIT'));
  assert.equal(reg.activeId,d.id);assert.equal(reg.usage.datasets,1);assert.equal(reg.usage.cells,8);assert.equal(reg.usage.stringUnits,0);assert.ok(reg.usage.metadataUnits>0);
  reg.delete(d.id,{expectedVersion:1});assert.equal(reg.usage.cells,0);reg.register(input());reg.clear();
- assert.deepEqual(reg.usage,{datasets:0,cells:0,stringUnits:0,metadataUnits:0});
+ assert.deepEqual(reg.usage,{datasets:0,cells:0,stringUnits:0,metadataUnits:0,bytes:0});
 });
 test('per-dataset and aggregate text budgets preserve original values',async()=>{
  const {DatasetRegistry}=await core;const raw={name:'Text',source:{kind:'manual'},columns:[{name:'Text'}],rows:[['abc']]};
