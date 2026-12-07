@@ -5,7 +5,8 @@
 // text source containing them is binary data or was decoded with the wrong
 // encoding (for example UTF-16 without a BOM read as UTF-8).
 import {DataError} from '../dataset.mjs';
-export const TEXT_ENCODINGS=Object.freeze(['utf-8','utf-16le','utf-16be','windows-1252']);
+import {TEXT_ENCODINGS} from '../ingestion-policy.mjs';
+export {TEXT_ENCODINGS};
 export const DEFAULT_TEXT_ENCODING='utf-8';
 const invalid=m=>{throw new DataError('INVALID_SOURCE_DATA',m);};
 // Returns {encoding,length} for a UTF-8/UTF-16 BOM at the start of bytes, else null.

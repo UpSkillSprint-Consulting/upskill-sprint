@@ -3,27 +3,30 @@
 // API and the workspace worker has imports enabled; production bootstrap does
 // not enable it. The UI holds only the user's File/text, bounded previews and
 // confirmed registration metadata; parsing runs in the workspace worker.
-import {DataError} from './dataset.mjs';
-import {normalizeSource} from './source-location.mjs';
+import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
+import {normalizeSource,columnNumber} from './source-location.mjs';
+import {MAX_CLIPBOARD_UNITS} from './ingestion-policy.mjs';
 
 const FILE_FORMATS=Object.freeze({excel:{accept:'.xlsx,.xlsm',formats:{xlsx:'xlsx',xlsm:'xlsm'}},csv:{accept:'.csv,text/csv',formats:{csv:'csv'}},tsv:{accept:'.tsv,.tab,text/tab-separated-values',formats:{tsv:'tsv',tab:'tsv'}},json:{accept:'.json,application/json',formats:{json:'json'}}});
-const MAX_CLIPBOARD=10000000;
+const MAX_CLIPBOARD=MAX_CLIPBOARD_UNITS;
+// Selection dimensions can include one header row across the maximum width.
+const exceedsSelection=(rows,columns)=>rows>DEFAULT_LIMITS.rows+1||columns>DEFAULT_LIMITS.columns||
+ rows*columns>DEFAULT_LIMITS.cells+DEFAULT_LIMITS.columns;
 // A1-style range ('B2:D20', '$B$2:$D$20', or a single cell). Returns a 1-based
 // address within the Excel grid, or throws a user-facing error.
 export function parseA1Range(text){
  const m=/^\s*\$?([A-Za-z]{1,3})\$?(\d{1,7})(?::\$?([A-Za-z]{1,3})\$?(\d{1,7}))?\s*$/.exec(String(text??''));
  if(!m)throw new DataError('INVALID_WIZARD_INPUT','Enter a range such as A1:D20');
- const col=t=>{let n=0;for(const c of t.toUpperCase())n=n*26+c.charCodeAt(0)-64;return n;};
- const a={firstColumn:col(m[1]),firstRow:Number(m[2]),lastColumn:col(m[3]??m[1]),lastRow:Number(m[4]??m[2])};
+ const a={firstColumn:columnNumber(m[1]),firstRow:Number(m[2]),lastColumn:columnNumber(m[3]??m[1]),lastRow:Number(m[4]??m[2])};
  if(a.firstColumn>16384||a.lastColumn>16384||a.firstRow<1||a.lastRow<1||a.firstRow>1048576||a.lastRow>1048576)throw new DataError('INVALID_WIZARD_INPUT','The range is outside the Excel grid (XFD1048576)');
  // Excel accepts corners in any order (D20:A1); normalise them (DATA-17).
  if(a.firstRow>a.lastRow)[a.firstRow,a.lastRow]=[a.lastRow,a.firstRow];
  if(a.firstColumn>a.lastColumn)[a.firstColumn,a.lastColumn]=[a.lastColumn,a.firstColumn];
  const rows=a.lastRow-a.firstRow+1,cols=a.lastColumn-a.firstColumn+1;
- if(rows>500001||cols>2000||rows*cols>5002000)throw new DataError('DATASET_LIMIT','The range exceeds 500,000 rows, 2,000 columns or 5,000,000 cells');
+ if(exceedsSelection(rows,cols))throw new DataError('DATASET_LIMIT','The range exceeds 500,000 rows, 2,000 columns or 5,000,000 cells');
  return a;
 }
-export function exceedsLimits(d){return !!d&&Number.isSafeInteger(d.rows)&&Number.isSafeInteger(d.columns)&&(d.rows>500001||d.columns>2000||d.rows*d.columns>5002000);}
+export function exceedsLimits(d){return !!d&&Number.isSafeInteger(d.rows)&&Number.isSafeInteger(d.columns)&&exceedsSelection(d.rows,d.columns);}
 const randomId=prefix=>prefix+'-'+globalThis.crypto.randomUUID().replace(/-/g,'');
 // Display form of a raw preview cell. Values are shown, never interpreted.
 // V-14 / XS-06: bidirectional override and isolate controls in source text

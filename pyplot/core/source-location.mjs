@@ -27,7 +27,8 @@ const wellFormed=s=>!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\u
 // Excel defined and table names: 1-255 characters, start with a letter,
 // underscore or backslash, then letters, digits, periods or underscores; no
 // spaces and never a cell reference (A1 or R1C1). Exact text, no trimming.
-function columnNumber(letters){let n=0;for(const c of letters.toUpperCase())n=n*26+c.charCodeAt(0)-64;return n;}
+export function columnNumber(letters){let n=0;for(const c of letters.toUpperCase())n=n*26+c.charCodeAt(0)-64;return n;}
+export function columnLetters(n){let s='';while(n>0){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=(n-1-r)/26;}return s;}
 function excelName(value,label){
  if(typeof value!=='string'||value.length<1||value.length>255||!wellFormed(value)||!/^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u.test(value))fail('Invalid Excel '+label);
  const a1=/^([A-Za-z]{1,3})([0-9]+)$/.exec(value);

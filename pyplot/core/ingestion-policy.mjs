@@ -3,6 +3,9 @@ import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
 // Encoded bytes are not heap bytes. The wider mixed workload reached 842 MiB
 // sampled absolute browser PSS. Keep public import disabled pending parser tests.
 const MiB=1048576;
+export const DELIMITERS=Object.freeze([',',';','\t','|']);
+export const TEXT_ENCODINGS=Object.freeze(['utf-8','utf-16le','utf-16be','windows-1252']);
+export const MAX_CLIPBOARD_UNITS=10000000;
 export const INGESTION_CEILINGS=Object.freeze({
  maxSourceBytes:50*MiB,maxExpandedBytes:200*MiB,maxEntries:10000,maxEntryRatio:100,ratioMinBytes:MiB,
  columns:DEFAULT_LIMITS.columns,rows:DEFAULT_LIMITS.rows,cells:DEFAULT_LIMITS.cells,

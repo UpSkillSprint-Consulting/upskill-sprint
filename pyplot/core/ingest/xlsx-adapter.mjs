@@ -6,7 +6,7 @@
 import {DataError,DEFAULT_LIMITS} from '../dataset.mjs';
 import {inspectBoundedZip,readZipEntryCandidate} from '../zip-container.mjs';
 import {INGESTION_CEILINGS} from '../ingestion-policy.mjs';
-import {normalizeLocation} from '../source-location.mjs';
+import {normalizeLocation,columnNumber,columnLetters} from '../source-location.mjs';
 import {createXmlReader,createXmlTreeBuilder} from './xml-reader.mjs';
 import {errorCell,serialCell,UNCACHED} from './cells.mjs';
 
@@ -44,8 +44,7 @@ const partKey=n=>n.normalize('NFC').toUpperCase();
 const wellFormed=s=>!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
 
 // ---- A1 references ------------------------------------------------------
-export function columnNumber(letters){let n=0;for(let i=0;i<letters.length;i++)n=n*26+letters.charCodeAt(i)-64;return n;}
-export function columnLetters(n){let s='';while(n>0){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=(n-1-r)/26;}return s;}
+export {columnNumber,columnLetters};
 const CELL_RE=/^([A-Z]{1,3})([1-9][0-9]{0,6})$/;
 export function parseCellRef(text){
  const m=CELL_RE.exec(text);if(!m)return null;
@@ -739,4 +738,3 @@ export async function read(blob,request,{signal,onProgress,onRow,onStart}={}){
 }
 // Discovery locations carry only selector fields; integrators add
 // {version:1, sourceId} before normalizeLocation.
-export function toLocationDescriptor(location,sourceId){return {version:1,sourceId,...location};}

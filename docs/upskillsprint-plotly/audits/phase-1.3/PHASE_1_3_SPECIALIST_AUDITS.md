@@ -206,6 +206,8 @@ Acceptance: native regression is green; exact-head CI is not self-certified.
 
 ## Audit 15 — Maintainability and Technical Debt
 
+XS-15 follow-up: Consolidated source, clipboard and selection limits, allowed text encodings/delimiters, Excel error values, and A1 column conversions. Removed the unreferenced location wrapper. Kept existing adapter exports used by tests and the production option and source contracts. The shared worker error normalization already replaced the dead branch in the original finding.
+
 Scope: shared policies, duplicated logic, portable tooling, benchmark contracts, and documentation drift.
 
 Findings and disposition:

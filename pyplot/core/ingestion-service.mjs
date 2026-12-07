@@ -4,9 +4,9 @@
 // after independent stage validation and a final authorization check.
 import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
 import {storeFromChunks} from './column-store.mjs';
-import {normalizeSource,normalizeLocation} from './source-location.mjs';
+import {normalizeSource,normalizeLocation,columnLetters} from './source-location.mjs';
 import {planConfigurationMapping,bindConfigurationColumnIds} from './configuration-mapping.mjs';
-import {INGESTION_CEILINGS} from './ingestion-policy.mjs';
+import {DELIMITERS,INGESTION_CEILINGS,TEXT_ENCODINGS} from './ingestion-policy.mjs';
 
 const fail=(code,message)=>{throw new DataError(code,message);};
 const yieldTask=()=>new Promise(r=>setTimeout(r,0));
@@ -18,8 +18,8 @@ function adapterOptions(v,source,location){
  if(v===undefined)v={};
  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!OPTION_KEYS.includes(k)||k==='location'))fail('INVALID_INGESTION_REQUEST','Unsupported import option');
  const out={hasHeaders:v.hasHeaders!==false};
- if(v.delimiter!==undefined){if(![',',';','\t','|'].includes(v.delimiter))fail('INVALID_INGESTION_REQUEST','Invalid delimiter');out.delimiter=v.delimiter;}
- if(v.encoding!==undefined){if(!['utf-8','utf-16le','utf-16be','windows-1252'].includes(v.encoding))fail('INVALID_INGESTION_REQUEST','Invalid encoding');out.encoding=v.encoding;}
+ if(v.delimiter!==undefined){if(!DELIMITERS.includes(v.delimiter))fail('INVALID_INGESTION_REQUEST','Invalid delimiter');out.delimiter=v.delimiter;}
+ if(v.encoding!==undefined){if(!TEXT_ENCODINGS.includes(v.encoding))fail('INVALID_INGESTION_REQUEST','Invalid encoding');out.encoding=v.encoding;}
  if(v.raggedRows!==undefined){if(!['error','pad'].includes(v.raggedRows))fail('INVALID_INGESTION_REQUEST','Invalid ragged-row policy');out.raggedRows=v.raggedRows;}
  if(v.trimWhitespace!==undefined){if(typeof v.trimWhitespace!=='boolean')fail('INVALID_INGESTION_REQUEST','Invalid trim option');out.trimWhitespace=v.trimWhitespace;}
  if(v.path!==undefined){if(typeof v.path!=='string'||v.path.length>512||v.path&&!v.path.startsWith('/'))fail('INVALID_INGESTION_REQUEST','Invalid JSON path');out.path=v.path;}
@@ -151,7 +151,7 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   const filename=filenameOf(args.filename);if(filename&&['excel','csv','tsv','json'].includes(s.kind))source.filename=filename;
   if(spec.location?.sheet)source.sheet=spec.location.sheet.name;
   if(spec.location?.table)source.table=spec.location.table.name;
-  if(spec.location?.address){const a=spec.location.address,col=n=>{let s='';for(;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;};source.range=col(a.firstColumn)+a.firstRow+':'+col(a.lastColumn)+a.lastRow;}
+  if(spec.location?.address){const a=spec.location.address;source.range=columnLetters(a.firstColumn)+a.firstRow+':'+columnLetters(a.lastColumn)+a.lastRow;}
   if(spec.request.options.delimiter)source.delimiter=spec.request.options.delimiter;
   if(spec.request.options.encoding)source.encoding=spec.request.options.encoding;
   const input={name:spec.plan.name,source,columns:spec.plan.columns.map(c=>({...c})),columnar};

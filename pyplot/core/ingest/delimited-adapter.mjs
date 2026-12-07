@@ -6,13 +6,13 @@
 // = + - @ stay plain text; export protection belongs to export features.
 // See docs/upskillsprint-plotly/PHASE_1_3_PARSER_CONTRACT.md.
 import {DataError,DEFAULT_LIMITS} from '../dataset.mjs';
-import {createTextDecoder,TEXT_ENCODINGS} from './text-decoder.mjs';
+import {DELIMITERS,INGESTION_CEILINGS,MAX_CLIPBOARD_UNITS,TEXT_ENCODINGS} from '../ingestion-policy.mjs';
+import {createTextDecoder} from './text-decoder.mjs';
 import {yieldToEventLoop} from './yield-to-event-loop.mjs';
-export const DELIMITERS=Object.freeze([',',';','\t','|']);
+export {DELIMITERS,MAX_CLIPBOARD_UNITS};
 export const DELIMITED_FORMATS=Object.freeze(['csv','tsv']);
 export const SLICE_BYTES=65536;
-export const MAX_SOURCE_BYTES=50*1024*1024;
-export const MAX_CLIPBOARD_UNITS=10000000;
+export const MAX_SOURCE_BYTES=INGESTION_CEILINGS.maxSourceBytes;
 export const DETECTION_UNITS=65536,DETECTION_RECORDS=100;
 // Raw field text is not dataset text: numbers arrive as text and are typed later.
 // It is bounded by the 50 MiB source (units <= bytes); the 16M dataset text

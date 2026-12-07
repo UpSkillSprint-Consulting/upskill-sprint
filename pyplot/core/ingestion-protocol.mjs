@@ -1,5 +1,6 @@
 import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
+import {EXCEL_ERRORS} from './ingest/cells.mjs';
 export const INGESTION_PROTOCOL=1;
 const fail=message=>{throw new DataError('INVALID_INGESTION_PROTOCOL',message);};
 const integer=(v,min=0,max=Number.MAX_SAFE_INTEGER)=>{if(!Number.isSafeInteger(v)||v<min||v>max)fail('Invalid integer');return v;};
@@ -101,14 +102,14 @@ export function plainData(value,{nodes=20000,textUnits=200000,depth=8}={}){
  };
  return walk(value,0);
 }
-const EXCEL_ERRORS=new Set(['#NULL!','#DIV/0!','#VALUE!','#REF!','#NAME?','#NUM!','#N/A','#GETTING_DATA','#SPILL!','#CALC!','#FIELD!','#BLOCKED!','#CONNECT!','#BUSY!','#UNKNOWN!','#PYTHON!']);
+const excelErrorCodes=new Set(EXCEL_ERRORS);
 // Structured clone drops freezing, so raw cells are rebuilt from exact shapes.
 export function reviveRawCell(v){
  if(v===null||typeof v==='boolean'||typeof v==='string')return v;
  if(typeof v==='number'){if(!Number.isFinite(v))fail('Invalid preview cell');return v;}
  if(v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype){
   const keys=Object.keys(v).sort().join(',');
-  if(keys==='error'&&EXCEL_ERRORS.has(v.error))return Object.freeze({error:v.error});
+  if(keys==='error'&&excelErrorCodes.has(v.error))return Object.freeze({error:v.error});
   if(keys==='uncached'&&v.uncached===true)return Object.freeze({uncached:true});
   if(keys==='kind,serial'&&typeof v.serial==='number'&&Number.isFinite(v.serial)&&['date','time','datetime'].includes(v.kind))return Object.freeze({serial:v.serial,kind:v.kind});
  }

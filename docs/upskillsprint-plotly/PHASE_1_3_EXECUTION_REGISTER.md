@@ -40,6 +40,10 @@ At the [handoff review](https://github.com/UpSkillSprint-Consulting/upskill-spri
 
 ### Handoff follow-up evidence
 
+The [handoff regression archive](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47743642502/artifacts/16028961681) matches the published SHA-256. It reports 3,893 baseline tests and 4,078 candidate tests, with 173 unchanged failures on each side and zero added, resolved, changed, missing or skipped cases. The comparator accepted the candidate.
+
+The [import end-to-end archive](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47748949358/artifacts/16029058615) matches the published SHA-256. It tested the merge ref for branch revision `b1e001a0` against `ae35c05a`. The merge ref and branch revision have the same Git tree. Chromium 145 and WebKit 26 recorded 21 outcomes each with zero unexpected browser errors or production registrations. This evidence applies to that revision and requires a new run for the XS-15 follow-up.
+
 | Phase | Engineering disposition | Evidence or remaining gate |
 |---|---|---|
 | 1.3.1 | Transport, integrity, ACK, accounting, progress and session contracts tested. PERF-04 verified at handoff for hosted Linux. | Exact follow-up browser and regression runs. ZIP qualification retains the DZ dispositions below. |
@@ -125,7 +129,7 @@ Portable current-head evidence also passed XML well-formedness/limits, activatio
 | XS-12 | 1.3.7 | Prototype-bearing discovery objects | Info | TESTED | protocol | Verify browser structured-clone parity | p09, protocol tests | null-prototype regression; p09/full suite | browser parity | Pending |
 | XS-13 | 1.3.7 | Failure truncation can create lone surrogate | Info | IMPLEMENTED | child/protocol | Verify code-point truncation and well-formed messages | p09, protocol tests | `df9043eb` | current-head run | Pending |
 | XS-14 | 1.3.7 | Adapter option/error inconsistency | Low | IMPLEMENTED | adapters/service | Reverify shared schemas and unknown-option rejection | p16, adapter tests | `df12949b` | current-head run | Pending |
-| XS-15 | 1.3.9 | Duplicated constants/dead/test-only paths | Info | IN PROGRESS | parser/protocol modules | Audit and remove harmful duplication/dead paths only | static audit + suite | partial cleanup | maintainability audit | Pending |
+| XS-15 | 1.3.9 | Duplicated constants/dead/test-only paths | Info | TESTED | parser/protocol modules, location helpers, wizard | Share policy values and coordinate conversions, remove unused descriptor export, retain intentional test seams | static audit and native suite | handoff follow-up | CI on the consolidation commit | Local pass |
 | XS-16 | 1.3.8 | Post-registration rollback and retry ledger | Low | TESTED | service, worker service | Rerun browser e2e | existing fault-injection/parity tests | implemented before arrival; 358/358 | browser e2e | Pending |
 | XS-17 | 1.3.7 | Allocation failures lose resource classification | Info | TESTED | child/entry error mapping | Verify browser engine parity | protocol regression | shared normalization maps RangeError safely | browser parity | Pending |
 
