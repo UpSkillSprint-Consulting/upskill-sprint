@@ -19,5 +19,6 @@
 | TR18-UI-04 | Low | Independent accessibility | Removed duplicate tab stop and bounded variable-ID scroll height. Real browser keyboard and focus qualification applies. |
 | TR18-QA-01 | Medium | Independent QA | Browser journey calls the same serialized public facade as the workspace UI. Chromium and WebKit rerun passed. |
 | TR18-PER-01 | Medium | Independent performance and deployment | Workflow paths include the benchmark. Benchmarks report repeated operation medians and maxima, validation, evaluation, atomic commit and end-to-end timing. |
+| TR18-ACC-01 | Medium | Final author verification | Conversion counts reconcile across preview and commit. Combined sample text is capped across both sides and never cuts a surrogate pair. |
 
 Detailed individual contexts and final disposition are reconciled with the immutable PR candidate. No reviewer context represents independent human approval.

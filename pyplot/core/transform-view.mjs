@@ -3,7 +3,7 @@ import {expressionFunctions,predicateOperators} from './transform-expression.mjs
 const types=['number','integer','text','boolean','date','time','datetime','duration','mixed'];
 const windowLimit=180;
 const tableLabels={strings:'Output text units',missing:'Missing output cells',invalid:'Invalid outputs replaced',
- generatedValues:'Generated cells',excludedRows:'Excluded rows'};
+ generatedValues:'Generated cells',excludedRows:'Excluded rows',addedColumns:'New calculated columns',removedColumns:'Unreferenced source columns'};
 const impactLabels={unknownRows:'Unknown conditions',retainedFraction:'Retained rows',matched:'Matches',rejected:'Failed conditions',
  leftRows:'First source rows',rightRows:'Second source rows',matchedKeys:'Matched keys',duplicateLeft:'Duplicate first-source keys',
  duplicateRight:'Duplicate second-source keys',unmatchedLeft:'Unmatched first-source rows',unmatchedRight:'Unmatched second-source rows',
@@ -329,6 +329,7 @@ export function createTransformView({document,api}){
   output.replaceChildren(element('h3','Transformation preview'),
    element('p',data.inputs.map(input=>input.rows+' × '+input.columns).join(' and ')+' → '+data.output.rows+' × '+data.output.columns));
   output.append(element('p','Preview shows up to 12 rows and 24 variables. Confirming creates a new dataset.'));
+  if(data.sampleTextLimited)output.append(element('p','Some preview text is shortened to fit the display limit.'));
   if(data.sourceRows.length)output.append(table('Source observations in original order',data.sourceSchema,
    data.sourceRows.filter(Boolean)));
   output.append(table('Derived observations',headers.slice(0,24),data.resultRows));

@@ -123,3 +123,22 @@ test('column projections share immutable buffers while retaining logical charges
  assert.equal(after.trackedBytes-before.trackedBytes,rows.length*4+16);
  assert.deepEqual(dispatch('range',{...result.outputPin,limit:1}).columns.map(col=>col.values),[[1],[0]]);
 });
+
+test('conversion preview reconciles outcome counts and bounds combined sample text',async()=>{
+ const {createWorkerService}=await worker,dispatch=createWorkerService();
+ const d=dispatch('register',input([{name:'Raw',type:'mixed'}],[[2],['3'],['bad'],[null]]));
+ const conversion=spec('convert',[pin(d)],{columnId:d.columns[0].id,outputName:'Parsed',type:'number',onFailure:'null'});
+ const preview=await dispatch('transform',{action:'preview',specification:conversion});
+ assert.deepEqual(preview.details,{converted:1,unchanged:1,sourceMissing:1,censored:0,failed:1});
+ const result=await dispatch('transform',{action:'execute',token:preview.token,confirmed:true,requestKey:key(8)});
+ assert.deepEqual(result.details,preview.details);
+ const large='😀'.repeat(1000);
+ const wide=dispatch('register',input(Array.from({length:24},(_,i)=>({name:'Text '+i,type:'text'})),
+  Array.from({length:12},()=>Array(24).fill(large))));
+ const limit=await dispatch('transform',{action:'preview',specification:spec('columns',[pin(wide)],
+  {action:'keep',columnIds:wide.columns.map(c=>c.id)})});
+ const text=[...limit.sourceRows.flat(),...limit.resultRows.flat()];
+ assert.equal(limit.sampleTextLimited,true);
+ assert.ok(text.reduce((sum,value)=>sum+value.length,0)<=32000);
+ assert.ok(text.every(value=>!value.includes(String.fromCharCode(0xfffd))&&!/[\ud800-\udbff]…$/.test(value)));
+});

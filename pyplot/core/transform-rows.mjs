@@ -205,22 +205,26 @@ export function convert(ctx,p){
  const f=ctx.field(p.columnId),type=choices(p.type,types,'Choose the target type');
  const policy=p.policy??f.policy,validate=validator({type},policy,undefined);
  const onFailure=choices(p.onFailure??'reject',['reject','null'],'Choose a conversion failure policy');
- return single(ctx,[...ctx.columns(),derivedColumn(p.outputName,type,row=>{
+ const details={converted:0,unchanged:0,sourceMissing:0,censored:0,failed:0};
+ const converted=(value,result)=>{details[Object.is(value,result)?'unchanged':'converted']++;return result;};
+ const failure=(message,warning='CONVERSION_FAILURE')=>{
+  if(onFailure==='null'){details.failed++;ctx.warn(warning);return null;}
+  domain(message);
+ };
+ return {...single(ctx,[...ctx.columns(),derivedColumn(p.outputName,type,row=>{
   const value=f.read(row),status=f.state(row);
-  if(status==='missing')return null;
-  if(status==='censored'){ctx.warn('CENSORED_EXCLUDED');return null;}
-  if(type==='text')return Object.is(value,-0)?'-0':String(value);
+  if(status==='missing'){details.sourceMissing++;return null;}
+  if(status==='censored'){details.censored++;ctx.warn('CENSORED_EXCLUDED');return null;}
+  if(type==='text')return converted(value,Object.is(value,-0)?'-0':String(value));
   const parsed=validate(value);
   if(f.column.roles.includes('identifier')&&typeof value==='string'&&numberType(type)&&
       (/^[+-]?0[0-9]/.test(value)||/^[-+]?\d{16,}$/.test(value))){
-   if(onFailure==='null'){ctx.warn('IDENTIFIER_CONVERSION_REJECTED');return null;}
-   domain('Converting this identifier may lose digits or leading zeros');
+   return failure('Converting this identifier may lose digits or leading zeros','IDENTIFIER_CONVERSION_REJECTED');
   }
   const out=parsed.interpreted??value;
-  if(parsed.state==='valid'&&compatible(type,out))return out;
-  if(onFailure==='null'){ctx.warn('CONVERSION_FAILURE');return null;}
-  domain('A value does not match the requested target type');
- },[f.origin])]);
+  if(parsed.state==='valid'&&compatible(type,out))return converted(value,out);
+  return failure('A value does not match the requested target type');
+ },[f.origin])]),details};
 }
 
 const mappedValue=(value)=>{requireRule(scalar(value),'Use a finite recoding value');return value;};

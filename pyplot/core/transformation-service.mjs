@@ -89,11 +89,15 @@ function outputValue(ctx,spec,plan,row,col,stats){
   return null;
  }
 }
-function safeCell(value){
- return typeof value==='string'&&value.length>200?value.slice(0,200)+'…':value;
+function safeCell(value,limit=200){
+ if(typeof value!=='string'||value.length<=limit)return value;
+ if(limit===0)return '';
+ let end=limit-1;
+ if(end&&/[\ud800-\udbff]/.test(value[end-1]))end--;
+ return value.slice(0,end)+'…';
 }
 function measure(ctx,spec,plan,shape){
- const stats={strings:0,missing:0,invalid:0,omitted:0,generatedValues:0};
+ const stats={strings:0,missing:0,invalid:0,generatedValues:0};
  const read=row=>{
   plan.prepareRow?.(row);
   const cells=plan.columns.map((col,index)=>{
@@ -118,9 +122,12 @@ function dimensions(registry,ctx,plan){
   stringLimit:Math.min(limits.stringUnits,registry.limits.stringUnits-usage.stringUnits)};
 }
 function report(ctx,spec,plan,shape,stats){
+ const referenced=new Set(plan.columns.flatMap(column=>column.origins.map(origin=>origin.sourceSlot+'|'+origin.columnId)));
  return {operation:spec.operation,sourcePins:spec.sourcePins,inputs:ctx.inputs.map(({dataset})=>({rows:dataset.rowCount,columns:dataset.columnCount})),
   output:{rows:shape.rows,columns:shape.columns},schema:plan.columns.slice(0,48).map(({column})=>({name:safeCell(column.name),type:column.type,unit:column.unit&&safeCell(column.unit)})),
   omittedColumns:Math.max(0,shape.columns-48),statistics:{...stats,
+   addedColumns:plan.columns.filter(column=>column.strict).length,
+   removedColumns:ctx.inputs.reduce((count,input)=>count+input.fields.length,0)-referenced.size,
    excludedRows:plan.excludedRows??(ctx.descriptor.category==='Rows'?Math.max(0,ctx.inputs[0].dataset.rowCount-shape.rows):0)},
   warnings:[...ctx.warnings].sort(),resource:{...shape,textUnits:stats.strings},details:plan.details??null};
 }
@@ -168,22 +175,28 @@ export function createTransformationService(registry){
   if(action!=='preview'){ctx.complete();return {status:'valid',operation:spec.operation,resource:shape,validationMs,details:plan.details??null};}
   const {stats,read}=measure(ctx,spec,plan,shape);
   const resultRows=[],sourceRows=[],cap=Math.min(shape.rows,12);
+  let sampleText=32000;
+  const boundedCell=value=>{
+   const result=safeCell(value,Math.min(200,sampleText));
+   if(typeof result==='string')sampleText-=result.length;
+   return result;
+  };
   let chunk=0;
   for(let row=0;row<shape.rows;row++){
    const cells=read(row);
    if(row<cap){
-    resultRows.push(cells.slice(0,Math.min(shape.columns,24)).map(safeCell));
+    resultRows.push(cells.slice(0,Math.min(shape.columns,24)).map(boundedCell));
    }
    if(++chunk*Math.max(1,shape.columns)>=8192){await ctx.check(chunk);chunk=0;}
   }
   const primary=ctx.inputs[0];
-  for(let row=0;row<Math.min(12,primary.dataset.rowCount);row++)sourceRows.push(primary.fields.slice(0,24).map(f=>safeCell(f.read(row))));
+  for(let row=0;row<Math.min(12,primary.dataset.rowCount);row++)sourceRows.push(primary.fields.slice(0,24).map(f=>boundedCell(f.read(row))));
   ctx.complete();
   const token=crypto.randomUUID(),summary=report(ctx,spec,plan,shape,stats);
   if(previews.size===MAX_PREVIEWS)previews.delete(previews.keys().next().value);
   previews.set(token,{spec,signature:signature(spec),summary});
   return {status:'preview',token,...summary,resultRows,sourceRows,
-   sourceSchema:ctx.inputs[0].fields.slice(0,24).map(field=>safeCell(field.column.name))};
+   sourceSchema:ctx.inputs[0].fields.slice(0,24).map(field=>safeCell(field.column.name)),sampleTextLimited:sampleText===0};
  }
  async function execute(args,signal,progress){
   const requestKey=commandKey(args.requestKey),match=committed.get(requestKey);
