@@ -17,11 +17,12 @@ const CASES=Object.freeze({
 const REQUIRED_CASES=Object.keys(CASES),EXPECTED_TRIALS=3;
 const finite=(value,label,{nullable=false,signed=false}={})=>{if(nullable&&value===null)return;if(typeof value!=='number'||!Number.isFinite(value)||!signed&&value<0)throw Error(label+' must be a finite '+(signed?'number':'non-negative number'));};
 function validateReport(report,label){
- if(!report||report.version!==5||report.label!==label)throw Error(label+' report must use schema version 5 and label '+label);
+ if(!report||report.version!==6||report.label!==label)throw Error(label+' report must use schema version 6 and label '+label);
  if(typeof report.commit!=='string'||!/^[a-f0-9]{40}$/i.test(report.commit))throw Error(label+' report has no exact commit SHA');
  if(report.trials!==EXPECTED_TRIALS)throw Error(label+' report must contain exactly '+EXPECTED_TRIALS+' trials per case');
  if(report.repeatWarmups!==1)throw Error(label+' report must contain exactly one unmeasured repeat warm-up');
  if(report.wideRecoveryWarmups!==1)throw Error(label+' report must contain exactly one unmeasured wide recovery warm-up');
+ if(report.wideRecoveryProbes!==2)throw Error(label+' report must contain exactly two measured wide recovery probes');
  if(typeof report.memoryMethod!=='string'||!report.memoryMethod.includes('PSS'))throw Error(label+' report has no PSS measurement method');
  if(!Array.isArray(report.engines)||report.engines.length!==1||!['chromium','webkit'].includes(report.engines[0]?.engine))throw Error(label+' report must contain exactly one supported engine');
  const engine=report.engines[0],names=Object.keys(engine.cases??{}).sort(),required=[...REQUIRED_CASES].sort();
@@ -37,7 +38,8 @@ function validateReport(report,label){
    finite(r.afterDeleteBytes,label+' '+engine.engine+' '+name+' afterDeleteBytes',{signed:true});
    if(r.usageAfterDelete?.datasets!==0||r.usageAfterDelete?.cells!==0||r.usageAfterDelete?.bytes!==0&&r.usageAfterDelete?.bytes!==undefined)throw Error(label+' '+engine.engine+' '+name+' did not empty the registry after delete');
    if(name==='wide-5M'){
-    for(const [kind,p] of [['recoveryWarmup',r.recoveryWarmup],['recoveryProbe',r.recoveryProbe]]){finite(p?.afterDeleteBytes,label+' '+engine.engine+' '+name+' '+kind+' afterDeleteBytes',{signed:true});finite(p?.registryBytes,label+' '+engine.engine+' '+name+' '+kind+' registryBytes',{nullable:label==='baseline'});if(kind==='recoveryProbe')finite(p?.peakIncrementalBytes,label+' '+engine.engine+' '+name+' '+kind+' peakIncrementalBytes');
+    if(!Array.isArray(r.recoveryProbes)||r.recoveryProbes.length!==2)throw Error(label+' '+engine.engine+' '+name+' must contain two recovery probes');
+    for(const [kind,p] of [['recoveryWarmup',r.recoveryWarmup],...r.recoveryProbes.map((p,i)=>['recoveryProbe'+(i+1),p])]){finite(p?.afterDeleteBytes,label+' '+engine.engine+' '+name+' '+kind+' afterDeleteBytes',{signed:true});finite(p?.registryBytes,label+' '+engine.engine+' '+name+' '+kind+' registryBytes',{nullable:label==='baseline'});if(kind!=='recoveryWarmup')finite(p?.peakIncrementalBytes,label+' '+engine.engine+' '+name+' '+kind+' peakIncrementalBytes');
      if(p?.error!==null&&p?.error!==undefined||p?.invalid!==0||p?.registered?.rows!==rows||p?.registered?.columns!==columns||p?.usageAfterDelete?.datasets!==0||p?.usageAfterDelete?.cells!==0||p?.usageAfterDelete?.bytes!==0&&p?.usageAfterDelete?.bytes!==undefined)throw Error(label+' '+engine.engine+' '+name+' '+kind+' was not exact or did not empty the registry');}
    }
    if(name==='repeat-1Mx5'){if(!Array.isArray(r.repeats)||r.repeats.length!==5)throw Error(label+' '+engine.engine+' '+name+' must contain five repeats');for(const x of r.repeats){finite(x.importMs,label+' repeat importMs');finite(x.retainedBytes,label+' repeat retainedBytes',{signed:true});finite(x.afterDeleteBytes,label+' repeat afterDeleteBytes',{signed:true});finite(x.registryBytes,label+' repeat registryBytes',{nullable:label==='baseline'});if(x.error!==null&&x.error!==undefined||x.invalid!==0||x.registered?.rows!==rows||x.registered?.columns!==columns||x.usageAfterDelete?.cells!==0)throw Error(label+' '+engine.engine+' '+name+' contains an invalid repeat');}}
@@ -99,7 +101,7 @@ for(const ce of cand.engines){
    if(pre!=null&&del!=null)check(del-pre<=16,'JS heap recovered after delete ('+fmt(del)+' MiB vs '+fmt(pre)+' MiB before import)');
    const prePss=med(runs,metrics.preImportPssMiB),delPss=med(runs,metrics.afterDeletePssMiB);
    if(c==='wide-5M'){
-    for(const r of runs){const steadyGrowth=(r.recoveryProbe.afterDeleteBytes-r.recoveryWarmup.afterDeleteBytes)/MiB;check(steadyGrowth<64,'steady-state exact import/delete PSS growth '+fmt(steadyGrowth)+' MiB < 64 MiB after allocator warm-up');const recoveryPeak=r.recoveryProbe.peakIncrementalBytes/MiB;check(recoveryPeak<500,'steady-state peak incremental PSS '+fmt(recoveryPeak)+' MiB < 500 MiB');}
+    for(const r of runs){let prior=r.recoveryWarmup.afterDeleteBytes;for(const p of r.recoveryProbes){const step=(p.afterDeleteBytes-prior)/MiB;check(step<96,'steady-state single-cycle PSS growth '+fmt(step)+' MiB < 96 MiB');const recoveryPeak=p.peakIncrementalBytes/MiB;check(recoveryPeak<500,'steady-state peak incremental PSS '+fmt(recoveryPeak)+' MiB < 500 MiB');prior=p.afterDeleteBytes;}const total=(prior-r.recoveryWarmup.afterDeleteBytes)/MiB;check(total<96,'two-cycle steady-state PSS growth '+fmt(total)+' MiB < 96 MiB (average < 48 MiB/cycle)');}
    }else check(delPss-prePss<=128,'PSS recovered after delete within 128 MiB of pre-import ('+fmt(delPss)+' MiB vs '+fmt(prePss)+' MiB)');
    const bt=med(bRuns,metrics.importMs),ct=med(runs,metrics.importMs);check(ct<=1.1*bt,'import time '+fmt(ct)+' ms not more than 10% slower than baseline '+fmt(bt)+' ms');
   }

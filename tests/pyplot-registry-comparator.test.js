@@ -20,11 +20,11 @@ function report(label){
   const run={trial,peakIncrementalBytes:(candidate?100:200)*MiB,importPhaseIncrementBytes:(candidate&&['tall-5M','mixed-5M'].includes(name)?40:100)*MiB,retainedBytes:(candidate?80:160)*MiB,baselineBytes:300*MiB,preImportBytes:20*MiB,afterDeleteBytes:10*MiB,samples:10,maxMainThreadGapMs:20,ms:{discover:10,validate:10,import:100},jsHeap:{preImport:10*MiB,afterImport:(candidate?40:100)*MiB,afterDelete:10*MiB},registryBytes:40*MiB,invalid:0,error:null,usageAfterDelete:{datasets:0,cells:0,bytes:0}};
   if(name==='cancel-5M'){run.error='ABORTED';run.cancelMs=100;run.afterDeleteBytes=null;delete run.registered;}
   else run.registered={rows:shape[0],columns:shape[1]};
-  if(name==='wide-5M'){run.recoveryWarmup={afterDeleteBytes:11*MiB,error:null,invalid:0,registered:{rows:shape[0],columns:shape[1]},registryBytes:40*MiB,usageAfterDelete:{datasets:0,cells:0,bytes:0}};run.recoveryProbe={peakIncrementalBytes:100*MiB,afterDeleteBytes:12*MiB,error:null,invalid:0,registered:{rows:shape[0],columns:shape[1]},registryBytes:40*MiB,usageAfterDelete:{datasets:0,cells:0,bytes:0}};}
+  if(name==='wide-5M'){run.recoveryWarmup={afterDeleteBytes:11*MiB,error:null,invalid:0,registered:{rows:shape[0],columns:shape[1]},registryBytes:40*MiB,usageAfterDelete:{datasets:0,cells:0,bytes:0}};run.recoveryProbes=[12,13].map(after=>({peakIncrementalBytes:100*MiB,afterDeleteBytes:after*MiB,error:null,invalid:0,registered:{rows:shape[0],columns:shape[1]},registryBytes:40*MiB,usageAfterDelete:{datasets:0,cells:0,bytes:0}}));}
   if(name==='repeat-1Mx5')run.repeats=Array.from({length:5},()=>({importMs:100,retainedBytes:80*MiB,afterDeleteBytes:10*MiB,error:null,invalid:0,registered:{rows:shape[0],columns:shape[1]},registryBytes:40*MiB,usageAfterDelete:{cells:0}}));
   return run;
  });
- return {version:5,label,root:'checkout',generatedAt:'2026-12-06T00:00:00Z',commit:(candidate?'b':'a').repeat(40),trials:3,repeatWarmups:1,wideRecoveryWarmups:1,memoryMethod:'sampled whole-browser process-tree PSS',engines:[{engine:'chromium',version:'1',cases}]};
+ return {version:6,label,root:'checkout',generatedAt:'2026-12-06T00:00:00Z',commit:(candidate?'b':'a').repeat(40),trials:3,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,memoryMethod:'sampled whole-browser process-tree PSS',engines:[{engine:'chromium',version:'1',cases}]};
 }
 function compare(base,candidate){
  const dir=mkdtempSync(join(tmpdir(),'pyplot-compare-')),b=join(dir,'base.json'),c=join(dir,'candidate.json');
@@ -49,10 +49,11 @@ test('registry comparator accepts only a complete, exact benchmark manifest',()=
   r=>{r.commit=null;},
   r=>{r.engines[0].cases['repeat-1Mx5'][0].repeats[0].registryBytes=null;},
   r=>{r.engines[0].cases['repeat-1Mx5'][0].repeats[0].registryBytes=-1;},
-  r=>{r.engines[0].cases['wide-5M'][0].recoveryProbe.usageAfterDelete.cells=1;},
-  r=>{r.engines[0].cases['wide-5M'][1].recoveryProbe.afterDeleteBytes=100*MiB;},
+  r=>{r.engines[0].cases['wide-5M'][0].recoveryProbes[0].usageAfterDelete.cells=1;},
+  r=>{r.engines[0].cases['wide-5M'][1].recoveryProbes[1].afterDeleteBytes=200*MiB;},
   r=>{delete r.engines[0].cases['wide-5M'][0].recoveryWarmup;},
-  r=>{r.engines[0].cases['wide-5M'][0].recoveryProbe.peakIncrementalBytes=600*MiB;}
+  r=>{r.engines[0].cases['wide-5M'][0].recoveryProbes.pop();},
+  r=>{r.engines[0].cases['wide-5M'][0].recoveryProbes[0].peakIncrementalBytes=600*MiB;}
  ];
  for(const mutate of mutations){const candidate=report('candidate');mutate(candidate);const result=compare(report('baseline'),candidate);assert.notEqual(result.status,0,result.stdout+'\n'+result.stderr);}
 });
