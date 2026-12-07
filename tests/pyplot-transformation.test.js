@@ -132,6 +132,13 @@ test('conversion preview reconciles outcome counts and bounds combined sample te
  assert.deepEqual(preview.details,{converted:1,unchanged:1,sourceMissing:1,censored:0,failed:1});
  const result=await dispatch('transform',{action:'execute',token:preview.token,confirmed:true,requestKey:key(8)});
  assert.deepEqual(result.details,preview.details);
+ const globalNull={...conversion,parameters:{...conversion.parameters,onFailure:'reject'},
+  executionPolicy:{invalidValuePolicy:'null'}};
+ const reconciled=await dispatch('transform',{action:'preview',specification:globalNull});
+ assert.deepEqual(reconciled.details,preview.details);
+ assert.equal(reconciled.statistics.invalid,1);
+ const replay=await dispatch('transform',{action:'execute',token:reconciled.token,confirmed:true,requestKey:key(9)});
+ assert.deepEqual(replay.details,reconciled.details);
  const large='😀'.repeat(1000);
  const wide=dispatch('register',input(Array.from({length:24},(_,i)=>({name:'Text '+i,type:'text'})),
   Array.from({length:12},()=>Array(24).fill(large))));

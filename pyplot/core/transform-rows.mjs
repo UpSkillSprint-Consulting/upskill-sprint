@@ -208,7 +208,9 @@ export function convert(ctx,p){
  const details={converted:0,unchanged:0,sourceMissing:0,censored:0,failed:0};
  const converted=(value,result)=>{details[Object.is(value,result)?'unchanged':'converted']++;return result;};
  const failure=(message,warning='CONVERSION_FAILURE')=>{
-  if(onFailure==='null'){details.failed++;ctx.warn(warning);return null;}
+  details.failed++;
+  ctx.warn(warning);
+  if(onFailure==='null')return null;
   domain(message);
  };
  return {...single(ctx,[...ctx.columns(),derivedColumn(p.outputName,type,row=>{
