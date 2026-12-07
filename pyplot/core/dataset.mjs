@@ -1,5 +1,6 @@
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
-import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView} from './column-store.mjs';
+import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCell} from './column-store.mjs';
+import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 /* PyPlot dataset core v1: pure, dependency-free, browser/Node-compatible.
  * No DOM, network, persistence, or rendering dependencies. */
 export const SCHEMA_VERSION = 1;
@@ -255,9 +256,9 @@ export class DatasetRegistry {
     const metadataRemaining=this.#workspaceLimits.metadataUnits-current.metadataUnits;
     if(metadataRemaining<1)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
   }
-  #register(input,parent){
+  #register(input,parent,operation){
     this.#preflight(input);
-    return this.#commit(createDataset(input,this.#options),parent);
+    return this.#commit(createDataset(input,this.#options),parent,operation);
   }
   async registerCooperatively(input,{signal,onProgress}={}){
     this.#preflight(input);
@@ -268,9 +269,9 @@ export class DatasetRegistry {
     this.#preflight(input);
     return this.#commit(d,null);
   }
-  #commit(d,parent){
+  #commit(d,parent,operation='duplicate'){
     const current=this.usage;
-    if(parent)d=snapshot({...d,operation:'duplicate'},internals.get(d));
+    if(parent)d=snapshot({...d,operation},internals.get(d));
     const u={...usage(d),metadataUnits:snapshotMetadataUnits(d)};
     if(current.metadataUnits+u.metadataUnits>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
     if(current.stringUnits+u.stringUnits>this.#workspaceLimits.stringUnits) fail('WORKSPACE_LIMIT','Workspace text limit reached');
@@ -307,6 +308,30 @@ export class DatasetRegistry {
     const d=this.get(id);
     // Immutable column storage is shared; the copy gets new row identities.
     return this.#register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,columnar:internals.get(d).store},d);
+  }
+  async reviseCell(id,version,row,column,value,{signal}={}){
+    const parent=this.get(id);
+    if(parent.version!==version)fail('VERSION_CONFLICT','Dataset changed; reload before editing');
+    if(!Number.isSafeInteger(row)||row<0||row>=parent.rowCount||!Number.isSafeInteger(column)||column<0||column>=parent.columnCount)
+      fail('INVALID_CELL','Cell is outside the dataset');
+    cell(value);
+    checkAbort(signal);
+    if(parent.version>=this.#workspaceLimits.versions)fail('WORKSPACE_LIMIT','Dataset version limit reached');
+    const epoch=this.#epoch,inner=internals.get(parent);
+    await yieldToEventLoop();
+    if(epoch!==this.#epoch||this.get(id)!==parent)fail('VERSION_CONFLICT','Dataset changed before the edit could commit');
+    checkAbort(signal);
+    const next=storeWithCell(inner.store,row,column,value),current=this.usage;
+    if(next.store.stringUnits>this.#options.limits.stringUnits)fail('DATASET_LIMIT','Dataset text exceeds configured string budget');
+    if(current.stringUnits+next.stringUnits>this.#workspaceLimits.stringUnits)fail('WORKSPACE_LIMIT','Workspace text history limit reached');
+    const metadata=snapshotMetadataUnits(parent)+next.entries;
+    if(current.metadataUnits+metadata>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata history limit reached');
+    const edited=snapshot({...parent,version:version+1,parentVersion:version,updatedAt:timestamp(this.#options.clock??(()=>new Date())),operation:'derived'},{namespace:inner.namespace,store:next.store});
+    const u=this.#usage.get(id);
+    u.stringUnits+=next.stringUnits;u.metadataUnits+=metadata;
+    u.bytes+=64*next.entries+2*next.stringUnits+8*parent.columnCount;
+    this.#datasets.get(id).push(edited);
+    return edited;
   }
   provenance(id,version,offset=0,limit=100){
     const d=this.get(id,version);

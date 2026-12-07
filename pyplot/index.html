@@ -21,6 +21,52 @@
   <p id="pp-feedback" role="status" aria-live="polite"></p>
   <div class="pp-actions"><button type="button" id="pp-restart">Restart</button><button type="button" id="pp-cancel" hidden>Cancel task</button><span class="pp-spacer"></span><button type="button" id="pp-back">Back</button><button type="button" id="pp-next" class="pp-primary">Next</button></div>
 </section>
+<section id="pp-explorer" class="pp-wizard pp-explorer" aria-labelledby="pp-explorer-title" hidden>
+  <h2 id="pp-explorer-title">Data explorer</h2>
+  <p class="pp-note">Explore registered data in this temporary workspace. Search, filter and sort only change this view.</p>
+  <div class="pp-explorer-controls">
+    <label>Dataset <select id="pe-dataset" aria-label="Dataset"></select></label>
+    <button id="pe-refresh" type="button">Refresh datasets</button>
+    <button id="pe-sample" type="button">Open sample dataset</button>
+    <button id="pe-cancel" type="button" hidden>Cancel operation</button>
+  </div>
+  <p id="pe-status" role="status" aria-live="polite"></p>
+  <div id="pe-work" hidden>
+    <form id="pe-query" class="pp-explorer-controls">
+      <label>Search all columns <input id="pe-search" type="search" maxlength="256"></label>
+      <label>Column <select id="pe-column"></select></label>
+      <label>Filter <select id="pe-filter"><option value="">All values</option><option value="valid">Valid</option><option value="missing">Missing</option><option value="blank">Blank text</option><option value="invalid">Invalid for type</option></select></label>
+      <label>Sort <select id="pe-sort"><option value="">Source order</option><option value="asc">Ascending</option><option value="desc">Descending</option></select></label>
+      <button type="submit">Apply view</button>
+    </form>
+    <div class="pp-explorer-controls">
+      <button id="pe-rows-prev" type="button">Previous rows</button>
+      <button id="pe-rows-next" type="button">Next rows</button>
+      <button id="pe-cols-prev" type="button">Previous columns</button>
+      <button id="pe-cols-next" type="button">Next columns</button>
+    </div>
+    <div id="pe-scroll" class="pp-table-scroll" tabindex="0" role="region" aria-label="Dataset rows and columns">
+      <table id="pe-table"><caption id="pe-caption"></caption><thead id="pe-head"></thead><tbody id="pe-body"></tbody></table>
+    </div>
+    <div class="pp-explorer-controls">
+      <button id="pe-dataset-profile" type="button">Dataset profile</button>
+      <button id="pe-column-profile" type="button">Selected column profile</button>
+    </div>
+    <p id="pe-profile" role="status"></p>
+    <form id="pe-override" class="pp-explorer-controls">
+      <label>Selected column’s declared type <select id="pe-type"></select></label>
+      <button type="submit">Save type declaration</button>
+    </form>
+    <button id="pe-cell" type="button" hidden>Load full cell for editing</button>
+    <form id="pe-edit" class="pp-explorer-controls" hidden>
+      <p id="pe-edit-label"></p>
+      <label>Value kind <select id="pe-kind"><option value="text">Text</option><option value="number">Number</option><option value="boolean">Boolean</option><option value="missing">Missing</option></select></label>
+      <label>Cell value <textarea id="pe-value" maxlength="32767" rows="2"></textarea></label>
+      <button type="submit">Save cell revision</button>
+      <button id="pe-discard" type="button">Discard edit</button>
+    </form>
+  </div>
+</section>
 <a href="/">Return to UpSkill Sprint</a>
 </section>
 </main></body></html>

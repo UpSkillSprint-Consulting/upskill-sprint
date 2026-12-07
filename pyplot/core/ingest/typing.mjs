@@ -30,6 +30,8 @@ function parseDecimal(text,grammar,sep){
  if(digits.length>15&&n!==0){const exact=significant(n.toPrecision(Math.min(100,digits.length)));if(exact!==digits)return NaN;}
  return n;
 }
+const dotDecimalGrammar=decimalGrammar('.');
+export const parseDotDecimal=text=>parseDecimal(text,dotDecimalGrammar,'.');
 // Excel time fractions and decimal unit conversions are not exact in binary.
 // Round to the nearest millisecond only when within floating-point error.
 function wholeMs(x){const r=Math.round(x);return Math.abs(x-r)<=Math.abs(x)*8*Number.EPSILON+1e-9?r:undefined;}

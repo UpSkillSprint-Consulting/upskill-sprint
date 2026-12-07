@@ -386,6 +386,71 @@ try{
    await page.evaluate(()=>window.wizardTest.setRole('administrator'));await page.waitForFunction(()=>window.wizardTest.session.state==='ready');assert.equal(await panel.locator('h3').textContent(),'Source');assert.equal(await wiz.locator('input:checked').count(),0);
    await page.evaluate(()=>window.wizardTest.binding.dispose());
    console.log(engine.name()+': wizard responsive layout, contrast, keyboard, demo flow, disabled registration and role reset passed (simulated role provider)');
+   const explore=await browser.newPage({viewport:{width:390,height:780}});
+   explore.on('pageerror',e=>errors.push(e.message));
+   await explore.goto('http://127.0.0.1:'+server.address().port);
+   await explore.addStyleTag({url:'/style.css'});await explore.addStyleTag({url:'/pyplot/wizard.css'});
+   await explore.evaluate(async()=>{
+    const {createExplorerView}=await import('/pyplot/core/explorer-view.mjs');
+    const {createWorkspaceApi}=await import('/pyplot/core/workspace-api.mjs');
+    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
+    const {bindWorkspace}=await import('/pyplot/core/workspace-binding.mjs');
+    const user={id:'explorer-admin'};let role='administrator',rpc=0,binding;
+    const api=createWorkspaceApi({request:(...args)=>binding.request(...args)}),view=createExplorerView({document,api});
+    const session=new WorkspaceSession({verify:async()=>{rpc++;return {data:role};},onState:s=>{
+     document.getElementById('pyplot-member').hidden=s!=='ready';view.show(s);
+    }});
+    binding=bindWorkspace({auth:{getUser:()=>user,onChange:f=>f(user)},session,document,window,intervalMs:600000});
+    window.explorerTest={api,session,rpc:()=>rpc,revoke:()=>{role='premium';window.dispatchEvent(new Event('focus'));}};
+   });
+   const e=explore.locator('#pp-explorer');
+   await e.waitFor();
+   await e.getByRole('button',{name:'Open sample dataset'}).focus();
+   await explore.keyboard.press('Enter');
+   await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('of 4'));
+   assert.match(await e.locator('tbody').textContent(),/10.06/);
+   await e.getByLabel('Search all columns',{exact:true}).fill('night');
+   await e.getByRole('button',{name:'Apply view'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pe-status').textContent.includes('of 2 matching'));
+   assert.doesNotMatch(await e.locator('tbody').textContent(),/Day/);
+   await e.getByRole('button',{name:'Select source row 2'}).click();
+   await e.getByLabel('Cell value').fill('<b>Literal</b>');
+   await e.getByRole('button',{name:'Save cell revision'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pe-dataset').selectedOptions[0]?.textContent.endsWith('v2')&&document.querySelector('#pe-caption').textContent.includes('of 4'));
+   assert.match(await e.locator('tbody').textContent(),/<b>Literal<\/b>/);
+   assert.equal(await e.locator('tbody b').count(),0);
+   await e.getByLabel('Selected column’s declared type').selectOption('mixed');
+   await e.getByRole('button',{name:'Save type declaration'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pe-dataset').selectedOptions[0]?.textContent.endsWith('v3')&&document.querySelector('#pe-caption').textContent.includes('of 4'));
+   const wide=await explore.evaluate(async()=>{
+    const api=window.explorerTest.api;
+    return api.register({name:'Explorer scale fixture',source:{kind:'sample'},
+     columns:Array.from({length:18},(_,i)=>({name:'Column '+(i+1),type:'number'})),
+     rows:Array.from({length:1000},(_,i)=>Array.from({length:18},(_,j)=>i*100+j))
+    },{registrationKey:'explorer_wide_scale_01'});
+   });
+   await e.getByRole('button',{name:'Refresh datasets'}).click();
+   await e.locator('#pe-dataset').selectOption(wide.id);
+   await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('of 1000'));
+   assert.ok(await e.locator('tbody tr').count()<=82,'row DOM is bounded');
+   assert.equal(await e.locator('thead th').count(),13);
+   await e.getByRole('button',{name:'Next rows'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('Rows 65'));
+   const beforeBack=await explore.evaluate(()=>window.explorerTest.rpc());
+   await e.getByRole('button',{name:'Previous rows'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('Rows 1–'));
+   assert.equal(await explore.evaluate(()=>window.explorerTest.rpc()),beforeBack,'cached tile does not repeat authorization RPC');
+   await e.getByRole('button',{name:'Next columns'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('columns 13'));
+   assert.equal(await e.locator('thead th').count(),7);
+   assert.ok(await explore.evaluate(()=>document.documentElement.scrollWidth===innerWidth),'mobile explorer must not overflow the page');
+   await explore.evaluate(()=>window.explorerTest.revoke());
+   await explore.waitForFunction(()=>document.querySelector('#pp-explorer').hidden);
+   assert.equal(await e.locator('tbody tr').count(),0);
+   assert.equal(await e.getByLabel('Cell value').inputValue(),'');
+   assert.equal(await e.locator('#pe-edit-label').textContent(),'');
+   await explore.close();
+   console.log(engine.name()+': explorer registered sample, view filtering, literal text, versioned editing, type override, bounded grid, cached paging, and role revocation passed');
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': browser Worker, retry, projection, role revocation, account isolation and logout passed (simulated role provider)');
   }finally{await browser.close();}

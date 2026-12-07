@@ -1,4 +1,5 @@
 import {DataError} from './dataset.mjs';
+import {isCooperativeExplorerOperation} from './workspace-operations.mjs';
 // One verified session, one outstanding command. Progress is a control event,
 // not a result, and never leaves the authorization boundary.
 export class DatasetWorkerClient {
@@ -30,7 +31,8 @@ export class DatasetWorkerClient {
    }
    if(m.kind!==undefined||typeof m.ok!=='boolean')return;
    this.#pending.delete(m.id);clearTimeout(task.timer);task.cleanup?.();
-   if(m.ok===true)task.resolve(m.value);
+   if(m.ok===true&&task.cancelling&&task.discardOnCancel)task.reject(new DataError('ABORTED','Explorer operation cancelled'));
+   else if(m.ok===true)task.resolve(m.value);
    else task.reject(new DataError(m.error?.code??'WORKER_FAILURE',m.error?.message??'Worker operation failed'));
   });
   this.#worker.addEventListener('error',()=>this.close('WORKER_FAILURE'));
@@ -56,13 +58,16 @@ export class DatasetWorkerClient {
   if(this.#closed)return Promise.reject(new DataError('WORKER_CLOSED','Workspace worker is closed'));
   if(signal?.aborted)return Promise.reject(new DataError('ABORTED','Operation cancelled before dispatch'));
   const sourceOperation=['discoverSource','validateSource','importSource'].includes(operation);
-  if(signal&&operation!=='register'&&!sourceOperation)return Promise.reject(new DataError('INVALID_OPERATION','Cancellation is supported only for registration and source operations'));
+  const cooperative=operation==='register'||sourceOperation||isCooperativeExplorerOperation(operation);
+  if(signal&&!cooperative)return Promise.reject(new DataError('INVALID_OPERATION','This operation does not support cancellation'));
   if(this.#pending.size)return Promise.reject(new DataError('WORKER_BUSY','Wait for the current operation'));
   return new Promise((resolve,reject)=>{
-   const id=++this.#next,now=performance.now(),cooperative=operation==='register'||sourceOperation;
+   const id=++this.#next,now=performance.now();
    // Source tasks report hashing, source bytes, then registration, on a fixed 3x size scale.
    if(onProgress!==undefined&&typeof onProgress!=='function'||onActivity!==undefined&&typeof onActivity!=='function'){reject(new DataError('INVALID_OPERATION','Invalid progress callback'));return;}
-   const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
+   const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,
+    discardOnCancel:operation==='explorerPage'||operation==='explorerProfile',
+    total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
    const cancel=()=>this.#cancel(task);
    task.cleanup=()=>signal?.removeEventListener('abort',cancel);
    this.#pending.set(id,task);this.#arm(task);

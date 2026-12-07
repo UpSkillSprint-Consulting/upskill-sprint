@@ -32,6 +32,20 @@
 .pp-table-scroll table{border-collapse:collapse;width:100%;font-size:.875rem}
 .pp-table-scroll th,.pp-table-scroll td{text-align:left;padding:8px;border-bottom:1px solid var(--pp-border);overflow-wrap:anywhere}
 .pp-table-scroll th{background:var(--pp-soft)}
+.pp-explorer-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.pp-explorer-controls label{display:grid;gap:4px;min-width:0;color:var(--pp-ink)}
+.pp-explorer select{max-width:min(100%,22rem)}
+.pp-explorer input[type="search"],.pp-explorer textarea{max-width:100%;padding:8px;color:var(--pp-ink);background:var(--pp-surface);border:1px solid var(--pp-border);border-radius:6px;font:inherit}
+.pp-explorer .pp-table-scroll{height:360px;overflow-anchor:none}
+.pp-explorer table{table-layout:fixed;width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
+.pp-explorer caption{text-align:left;padding:6px;background:var(--pp-surface)}
+.pp-explorer thead{position:sticky;top:0;z-index:1}
+.pp-explorer th,.pp-explorer td{width:9rem;height:32px;padding:0 6px;white-space:nowrap;max-width:9rem;overflow:hidden;text-overflow:ellipsis}
+.pp-explorer th:first-child{width:5rem}
+.pp-explorer th button{min-height:24px;padding:0 5px}
+.pp-explorer .pe-spacer td{padding:0;border:0;height:0}
+.pp-explorer .pe-empty-value{font-style:italic;color:var(--pp-muted)}
+.pp-explorer tr[aria-selected="true"] td{background:var(--pp-soft)}
 #pp-feedback{min-height:1.4em;color:var(--pp-muted);font-size:.875rem}
 @media(max-width:560px){.pp-source-grid{grid-template-columns:1fr}.pp-steps{grid-template-columns:repeat(4,minmax(0,1fr))}.pp-actions{gap:8px}.pp-wizard button{padding:8px 10px}.pp-spacer{display:none}}
 

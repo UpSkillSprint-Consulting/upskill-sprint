@@ -70,6 +70,10 @@ function segmentOf(c,i){
 }
 
 export function columnValue(c,i){
+ if(c.overlay){
+  if(c.overlay.has(i))return c.overlay.get(i);
+  c=c.base;
+ }
  const g=segmentOf(c,i),r=i-g.start;
  switch(c.kind){
   case 'number':{const v=g.values[r];return v!==v?null:v;}
@@ -79,6 +83,11 @@ export function columnValue(c,i){
  }
 }
 export function columnBytes(c){
+ if(c.overlay){
+  let bytes=columnBytes(c.base)+64*c.overlay.size;
+  for(const value of c.overlay.values())if(typeof value==='string')bytes+=2*value.length;
+  return bytes;
+ }
  let b=0;for(const g of c.segments)for(const k of ['values','tags','numbers','codes'])if(g[k])b+=g[k].byteLength;
  if(c.dictionary)for(const x of c.dictionary)b+=2*x.length+16;
  return b;
@@ -92,6 +101,18 @@ function makeStore(columns,rowCount){
  stores.add(store);return store;
 }
 export function isColumnStore(s){return stores.has(s);}
+
+// A sparse immutable edit never copies the base column or chains lookups.
+// The registry caps versions and accounts for each retained map and value.
+export function storeWithCell(store,row,column,value){
+ const old=store.columns[column],base=old.base??old,overlay=new Map(old.overlay);
+ const stringLength=x=>typeof x==='string'?x.length:0;
+ const stringUnits=old.stringUnits-stringLength(columnValue(old,row))+stringLength(value);
+ overlay.set(row,checkCell(value));
+ const columns=store.columns.slice();
+ columns[column]=Object.freeze({base,overlay,length:old.length,stringUnits});
+ return {store:makeStore(columns,store.rowCount),entries:overlay.size,stringUnits:stringLength(value)};
+}
 
 // Row-wise input (validated cells) -> store. Cooperative variant yields.
 export function storeFromRows(rows,width,{maxStringUnits=Infinity}={}){

@@ -1,0 +1,173 @@
+import {DataError,classifyCell,TYPES} from './dataset.mjs';
+import {rowStore} from './data-access.mjs';
+import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
+import {formatExplorerValue} from './explorer-values.mjs';
+
+export const EXPLORER_PAGE_ROWS=80;
+export const EXPLORER_PAGE_COLUMNS=12;
+const MAX_TEXT=256, SLICE=2048;
+const fail=(code,message)=>{throw new DataError(code,message);};
+const abort=signal=>{if(signal?.aborted)fail('ABORTED','Explorer operation cancelled');};
+function checkpoints(signal){
+ let last=-Infinity;
+ return ()=>{
+  abort(signal);
+  // Count work cheaply and yield on elapsed time. Yielding after every small
+  // slice over a merge sort can swamp slower browser worker schedulers.
+  if(performance.now()-last<8)return null;
+  return yieldToEventLoop().then(()=>{last=performance.now();abort(signal);});
+ };
+}
+function fields(input,keys){
+ if(!input||Object.getPrototypeOf(input)!==Object.prototype&&Object.getPrototypeOf(input)!==null||
+  Object.keys(input).some(k=>!keys.includes(k)))fail('INVALID_EXPLORER_REQUEST','Invalid explorer request');
+}
+function integer(v,min,max){
+ if(!Number.isSafeInteger(v)||v<min||v>max)fail('INVALID_EXPLORER_REQUEST','Explorer offset or limit is invalid');
+ return v;
+}
+function columnIndex(metadata,id){
+ const c=metadata.columns.findIndex(x=>x.id===id);
+ if(c<0)fail('UNKNOWN_COLUMN','Column not found');
+ return c;
+}
+const primitives=['string','number','boolean'];
+function compare(a,b,direction){
+ if(a===b)return 0;
+ if(a===null)return 1;
+ if(b===null)return -1;
+ const x=primitives.indexOf(typeof a),y=primitives.indexOf(typeof b);
+ return direction*(x!==y?x-y:a<b?-1:1);
+}
+async function sortRows(rows,count,read,column,direction,checkpoint){
+ let from=rows,to=new Uint32Array(count);
+ for(let span=1;span<count;span*=2){
+  let work=0;
+  for(let lo=0;lo<count;lo+=span*2){
+   const mid=Math.min(count,lo+span),hi=Math.min(count,lo+span*2);
+   let a=lo,b=mid;
+   for(let out=lo;out<hi;out++){
+    to[out]=b>=hi||a<mid&&compare(read(from[a],column),read(from[b],column),direction)<=0?from[a++]:from[b++];
+    if(++work===SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
+   }
+  }
+  [from,to]=[to,from];
+ }
+ return from;
+}
+
+export function createExplorerData(registry){
+ const store=rowStore(registry);
+ let cached;
+ const open=(request,keys)=>{
+  fields(request,['datasetId','version',...keys]);
+  integer(request.version,1,Number.MAX_SAFE_INTEGER);
+  return store.open(request.datasetId,request.version);
+ };
+ return Object.freeze({
+  async page(request,signal){
+   abort(signal);
+   const reader=open(request,['query','offset','limit','columnOffset','columnLimit']),m=reader.metadata;
+   const offset=integer(request.offset??0,0,m.rowCount),limit=integer(request.limit??EXPLORER_PAGE_ROWS,1,EXPLORER_PAGE_ROWS);
+   const colStart=integer(request.columnOffset??0,0,m.columnCount),width=integer(request.columnLimit??EXPLORER_PAGE_COLUMNS,1,EXPLORER_PAGE_COLUMNS);
+   const q=request.query??{};
+   fields(q,['search','searchColumnId','filter','sort']);
+   const search=q.search??'';
+   if(typeof search!=='string'||search.length>MAX_TEXT)fail('INVALID_EXPLORER_REQUEST','Search is too long or invalid');
+   const needle=search.toLowerCase();
+   const searchIndex=q.searchColumnId===undefined?-1:columnIndex(m,q.searchColumnId);
+   let filterIndex=-1,filterState,sortIndex=-1,direction=1;
+   if(q.filter!==undefined){
+    fields(q.filter,['columnId','state']);
+    filterIndex=columnIndex(m,q.filter.columnId);filterState=q.filter.state;
+    if(!['valid','missing','blank','invalid'].includes(filterState))fail('INVALID_EXPLORER_REQUEST','Invalid filter');
+   }
+   if(q.sort!==undefined){
+    fields(q.sort,['columnId','direction']);
+    sortIndex=columnIndex(m,q.sort.columnId);
+    if(!['asc','desc'].includes(q.sort.direction))fail('INVALID_EXPLORER_REQUEST','Invalid sort direction');
+    direction=q.sort.direction==='desc'?-1:1;
+   }
+   const key=JSON.stringify([m.id,m.version,needle,searchIndex,filterIndex,filterState,sortIndex,direction]);
+   let indices=null,total=m.rowCount;
+   if(needle||filterIndex>=0||sortIndex>=0){
+    if(cached?.key!==key){
+     const checkpoint=checkpoints(signal);
+     cached=null;
+     indices=new Uint32Array(m.rowCount);total=0;
+     let work=0;
+     for(let i=0;i<m.rowCount;i++){
+      if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
+      if(filterIndex>=0&&classifyCell(reader.value(i,filterIndex),m.columns[filterIndex].type)!==filterState)continue;
+      if(needle){
+       let found=false;
+       const first=searchIndex<0?0:searchIndex,last=searchIndex<0?m.columnCount:searchIndex+1;
+       for(let j=first;j<last;j++){
+        if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
+        const value=reader.value(i,j);
+        if(value!==null&&formatExplorerValue(value,m.columns[j].type).toLowerCase().includes(needle)){found=true;break;}
+       }
+       if(!found)continue;
+      }
+      indices[total++]=i;
+     }
+     if(sortIndex>=0)indices=await sortRows(indices,total,reader.value,sortIndex,direction,checkpoint);
+     abort(signal);
+     cached={key,indices,total};
+    }else({indices,total}=cached);
+   }
+   const columns=m.columns.slice(colStart,colStart+width).map(({id,name,type})=>({id,name,type}));
+   const rows=[];
+   for(let i=offset;i<Math.min(total,offset+limit);i++){
+    const index=indices?indices[i]:i;
+    const values=columns.map((_,j)=>{
+     const value=reader.value(index,colStart+j);
+     return typeof value==='string'&&value.length>MAX_TEXT?{value:value.slice(0,MAX_TEXT),truncated:true}:{value,truncated:false};
+    });
+    rows.push({index,id:reader.rowId(index),values});
+   }
+   return {datasetId:m.id,version:m.version,total,offset,columnOffset:colStart,columns,rows};
+  },
+  cell(request){
+   const reader=open(request,['rowIndex','rowId','columnId']),m=reader.metadata;
+   const row=integer(request.rowIndex,0,m.rowCount-1),c=columnIndex(m,request.columnId);
+   if(reader.rowId(row)!==request.rowId)fail('VERSION_CONFLICT','The source row changed');
+   const value=reader.value(row,c);
+   if(typeof value==='string'&&value.length>32767)fail('DATASET_LIMIT','Cell is too large for the editor.');
+   return value;
+  },
+  async profile(request,signal){
+   abort(signal);
+   const reader=open(request,['columnId']),m=reader.metadata;
+   if(request.columnId===undefined)return {rows:m.rowCount,columns:m.columnCount,cells:m.rowCount*m.columnCount};
+   const c=columnIndex(m,request.columnId),type=m.columns[c].type;
+   const checkpoint=checkpoints(signal);
+   const counts={valid:0,missing:0,blank:0,invalid:0};
+   let min=null,max=null;
+   for(let i=0;i<m.rowCount;i++){
+    const value=reader.value(i,c),state=classifyCell(value,type);
+    counts[state]++;
+    if(state==='valid'&&typeof value==='number'){
+     min=min===null?value:Math.min(min,value);
+     max=max===null?value:Math.max(max,value);
+    }
+    if((i+1)%SLICE===0){const wait=checkpoint();if(wait)await wait;}
+   }
+   return {columnId:request.columnId,counts,min,max};
+  },
+  async edit(request,signal){
+   const {metadata:m,rowId}=open(request,['rowIndex','rowId','columnId','value']);
+   const row=integer(request.rowIndex,0,m.rowCount-1),c=columnIndex(m,request.columnId);
+   if(request.rowId!==rowId(row))fail('VERSION_CONFLICT','The source row changed');
+   if(typeof request.value==='string'&&request.value.length>32767)fail('DATASET_LIMIT','Edited cell text exceeds 32,767 characters');
+   if(classifyCell(request.value,m.columns[c].type)==='invalid')fail('INVALID_CELL','Value does not match the declared column type');
+   return registry.reviseCell(m.id,m.version,row,c,request.value,{signal});
+  },
+  override(request){
+   const {metadata:m}=open(request,['columnId','type']);
+   columnIndex(m,request.columnId);
+   if(!TYPES.includes(request.type))fail('INVALID_TYPE','Choose a supported column type');
+   return registry.revise(m.id,m.version,{columns:[{id:request.columnId,type:request.type}]});
+  }
+ });
+}
