@@ -174,20 +174,25 @@ export function createDatasetManagerView({document,api,explorer}){
  async function view(pin,signal,isCurrent,focus,nextWorkspace=workspace,paging={columns,history}){
   if(!pin){
    if(isCurrent()){workspace=nextWorkspace;listRows();detail=null;adopted=null;el.details.hidden=true;explorer.adopt(null);}
-   return;
+   return isCurrent();
   }
   const value=await request('details',{pin,columns:{offset:paging.columns},history:{offset:paging.history}},signal);
-  if(!isCurrent()||desired)return;
+  if(!isCurrent()||desired)return false;
   const historical=value.dataset.version!==value.dataset.latestVersion;
   const isDifferent=!same(adopted,pin)||adopted?.historical!==historical;
   let dataset=null;
   if(isDifferent)dataset=await api.metadata({datasetId:pin.id,version:pin.version});
-  if(!isCurrent()||desired)return;
+  if(!isCurrent()||desired)return false;
+  if(isDifferent&&!explorer.canSwitch()){
+   say('Workspace selection changed. Save or discard the current Data Explorer edit to refresh.');
+   return false;
+  }
   workspace=nextWorkspace;columns=paging.columns;history=paging.history;
   listRows();detail=value;detailRows();
   if(isDifferent){
    adopted={...pin,historical};explorer.adopt(dataset,{historical,focus});
   }else if(focus)document.getElementById(focus==='validation'?'pv-panel':'pp-explorer').focus();
+  return true;
  }
  function select(pin,focus=null,focusDetails=false){
   if(!ready||!pin)return;
@@ -205,8 +210,8 @@ export function createDatasetManagerView({document,api,explorer}){
     say('Workspace selection changed. Save or discard the current Data Explorer edit to refresh.');
     return;
    }
-   await view(next.active,signal,current,focus,next);
-   if(!current()||desired)return;
+   const presented=await view(next.active,signal,current,focus,next);
+   if(!presented||!current()||desired)return;
    refreshQueued=false;
    say('Dataset selection updated.');
    if(focusDetails)el['detail-title'].focus({preventScroll:true});
@@ -219,8 +224,8 @@ export function createDatasetManagerView({document,api,explorer}){
    const next=await request('list',{},signal);
    if(!current()||desired)return;
    if(!same(workspace?.active,next.active)){columns=0;history=0;}
-   await view(next.active,signal,current,null,next);
-   if(current()&&!desired)say(next.datasets.length?'Workspace ready.':'Workspace is empty.');
+   const presented=await view(next.active,signal,current,null,next);
+   if(presented&&current()&&!desired)say(next.datasets.length?'Workspace ready.':'Workspace is empty.');
   });
  }
  function page(axis,delta){

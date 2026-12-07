@@ -15,5 +15,6 @@ Independent AI review contexts considered the implementation worktree based on `
 | DM-A09 | Medium | Tracked storage recalculated dictionary text sizes on repeated detail reads. | Reuse an immutable dictionary-size cache and compute dataset storage once per detail response. |
 | DM-A10 | Low | Generic source provenance could look like a shared-storage relation in the details view. | Display provenance and verified shared-storage relationships separately. |
 | DM-A11 | High | Registering a sample while editing could clear an unsaved observation. | Guard the sample and selection actions, and defer activation from external refresh until the user saves or discards the draft. |
+| DM-A12 | High | A new draft entered during a slow metadata request could still disappear at the moment of adoption. | Recheck the editor after the last asynchronous read, retain the current view while a draft is dirty, and reconcile after save or discard. |
 
 All reported issues have candidate fixes and focused verification. Live screen-reader coverage is unavailable. Exact-head hosted results and independent human approval remain separate.

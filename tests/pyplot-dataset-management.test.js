@@ -170,3 +170,50 @@ test('late manager reads are discarded while successful committed writes remain 
  }
  client.close();
 });
+
+test('a draft entered while the next dataset metadata loads survives the pending selection',async()=>{
+ const [,,{createWorkerService}]=await modules;
+ const {createManagedDatasetViews}=await import('../pyplot/core/managed-dataset-views.mjs');
+ const {JSDOM}=require('jsdom');
+ const {readFileSync}=require('node:fs');
+ const {resolve}=require('node:path');
+ const dom=new JSDOM(readFileSync(resolve(__dirname,'../pyplot/index.html'),'utf8'));
+ const {document}=dom.window;
+ const dispatch=createWorkerService();
+ const b=dispatch('register',{input:fixture('B',[['old B']],'text')});
+ const a=dispatch('register',{input:fixture('A',[['old A']],'text')});
+ let complete;
+ let hold=true;
+ const views=createManagedDatasetViews({document,request:async(operation,args,options)=>{
+  if(operation==='metadata'&&args.datasetId===b.id&&hold){
+   await new Promise(resolve=>{complete=resolve;});
+   hold=false;
+  }
+  return dispatch(operation,args,options?.signal);
+ }});
+ const until=async predicate=>{
+  for(let attempt=0;attempt<300;attempt++){
+   if(predicate())return;
+   await new Promise(resolve=>setTimeout(resolve,5));
+  }
+  assert.fail('The expected dataset view was not rendered');
+ };
+ const el=id=>document.getElementById(id);
+ try{
+  views.show('ready');
+  await until(()=>el('pe-caption').textContent.includes('of 1'));
+  document.querySelector('#pe-body button').click();
+  document.querySelector('#dm-rows button[data-dataset-id="'+b.id+'"]').click();
+  await until(()=>complete);
+  el('pe-value').value='new draft for A';
+  complete();
+  await until(()=>el('dm-status').textContent.includes('Save or discard'));
+  assert.match(el('pe-pin').textContent,/^A · v1/);
+  assert.equal(el('pe-value').value,'new draft for A');
+  assert.equal(el('pe-edit').hidden,false);
+  assert.deepEqual(dispatch('manageDatasets',{action:'list'}).active,pin(b));
+  assert.equal(dispatch('range',{datasetId:a.id,version:1}).columns[0].values[0],'old A');
+  el('pe-discard').click();
+  await until(()=>el('pe-pin').textContent.startsWith('B · v1'));
+ }finally{views.show('closed');dom.window.close();}
+});
