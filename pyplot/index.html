@@ -16,6 +16,7 @@
 <nav class="pp-explorer-controls" aria-label="PyPlot workspace">
   <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Import wizard</a>
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
+  <a href="#pp-statistical-profile">Statistical profile</a>
 </nav>
 <section id="pp-dataset-manager" class="pp-wizard pp-manager" aria-labelledby="dm-title" tabindex="-1" hidden>
   <h2 id="dm-title">Dataset manager</h2>
@@ -203,6 +204,62 @@
       <button id="pe-discard" type="button">Discard edit</button>
     </form>
   </div>
+</section>
+<section id="pp-statistical-profile" class="pp-wizard pp-statistical-profile" aria-labelledby="sp-title" tabindex="-1" hidden>
+  <h2 id="sp-title">Statistical profile</h2>
+  <p id="sp-context" class="pp-note"></p>
+  <p id="sp-state" role="status"></p>
+  <progress id="sp-progress" aria-label="Profiling progress" hidden></progress>
+  <div id="sp-controls" hidden>
+    <div class="pp-explorer-controls">
+      <button id="sp-overview" type="button">Check dataset quality</button>
+      <a href="#pp-dataset-manager">Change dataset or version</a>
+    </div>
+    <form id="sp-form">
+      <div class="pp-explorer-controls">
+        <label>Profile type
+          <select id="sp-kind">
+            <option value="column">Variable profile</option>
+            <option value="pair">Paired relationship</option>
+            <option value="duplicates">Duplicate keys</option>
+          </select>
+        </label>
+        <label>Search variables <input id="sp-search" type="search" maxlength="256"></label>
+      </div>
+      <p id="sp-choices" class="pp-note"></p>
+      <div class="pp-explorer-controls">
+        <label>First variable <select id="sp-first" aria-describedby="sp-choices"></select></label>
+        <label>Second variable <select id="sp-second" aria-describedby="sp-choices"></select></label>
+      </div>
+      <details id="sp-settings">
+        <summary>Profile settings</summary>
+        <div class="pp-explorer-controls">
+          <label>Detail
+            <select id="sp-detail">
+              <option value="distribution">Distribution and summary</option>
+              <option value="summary">Summary only</option>
+            </select>
+          </label>
+          <label>Percentiles
+            <select id="sp-percentiles">
+              <option value="standard">Standard P1–P99 set</option>
+              <option value="quartiles">Quartiles only</option>
+            </select>
+          </label>
+          <label>Histogram bins <input id="sp-bins" type="number" inputmode="numeric" min="1" max="80" placeholder="Automatic" aria-describedby="sp-bins-help"></label>
+          <label class="pp-sp-check"><input id="sp-ratio" type="checkbox"> Meaningful zero for CV</label>
+        </div>
+        <p id="sp-bins-help" class="pp-note">Enter 1–80 bins or leave blank for Sturges’ rule.</p>
+        <p class="pp-note">The coefficient of variation measures sample standard deviation as a percentage of the absolute mean. Use it for measurements with a meaningful zero, such as mass.</p>
+        <button id="sp-reset" type="button">Reset profile settings</button>
+      </details>
+      <div class="pp-explorer-controls">
+        <button id="sp-run" type="submit" class="pp-primary">Run profile</button>
+        <button id="sp-cancel" type="button" hidden>Cancel profile</button>
+      </div>
+    </form>
+  </div>
+  <div id="sp-results" aria-label="Profile results"></div>
 </section>
 <a href="/">Return to UpSkill Sprint</a>
 </section>

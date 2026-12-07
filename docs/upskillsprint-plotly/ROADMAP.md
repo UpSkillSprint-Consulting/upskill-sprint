@@ -58,8 +58,8 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | 1.3 | Source parsers and file safety | Conditional entry; complete architecture hardening Package B before parser code; imports disabled until Package C acceptance |
 | 1.4 | Interactive Data Explorer | Merged in PR #442 |
 | 1.5 | Type inference and validation | Merged in PR #443 |
-| 1.6 | Multi-dataset management UI | Implemented, exact-candidate qualification in progress |
-| 1.7 | Statistical profiling | Planned |
+| 1.6 | Multi-dataset management UI | Merged in PR #444 |
+| 1.7 | Statistical profiling | Implemented on `feature/pyplot-phase-1-7`; base R comparison complete; exact-candidate qualification and external approval tracked in the [acceptance report](PHASE_1_7_FINAL_ACCEPTANCE_REPORT.md) |
 | 1.8 | Non-destructive transformation | Planned |
 | 1.9 | Universal variable selector | Planned |
 | 1.10 | Analysis Data Provider | Planned; initial pinned projection contract exists |
@@ -70,6 +70,8 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 Phase 1.1 evidence: [PR #437](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/437), [native CI](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47460241144), [validation record](PHASE_1_1_VALIDATION.md). Do not interpret a successful preview build as live authorization or browser acceptance. Phase 1.1 merged with owner authorization; public release remains unauthorized.
 
 Independent audit: [report](INDEPENDENT_ARCHITECTURE_AUDIT.md), [remediation tracker](AUDIT_REMEDIATION.md). Audit reproduced 34 tests and found 4 P1 issues; no P0. Full repository baseline failures reported independently, including 3 navigation regressions. No public release authorized.
+
+Phase 1.7 uses exact empirical summaries for pinned data, with explicit resource outcomes for large category sets. A full pair matrix, hypothesis tests, preparation operations, and production graph authoring belong to later phases. [Profiling conventions](PHASE_1_7_STATISTICAL_CONVENTIONS.md) · [R verification](PHASE_1_7_REFERENCE_VALIDATION.md).
 
 ## Phase 2 — Universal Theme Engine
 
