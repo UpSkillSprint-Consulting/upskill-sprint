@@ -13,6 +13,84 @@
 <p>Workspace data is temporary and is discarded when access is revoked or the page closes.</p>
 <button id="pyplot-test-workspace" type="button" disabled>Check workspace connection</button>
 <p id="pyplot-workspace-status" role="status" aria-live="polite"></p>
+<nav class="pp-explorer-controls" aria-label="PyPlot workspace">
+  <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Import wizard</a>
+  <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
+</nav>
+<section id="pp-dataset-manager" class="pp-wizard pp-manager" aria-labelledby="dm-title" tabindex="-1" hidden>
+  <h2 id="dm-title">Dataset manager</h2>
+  <p id="dm-status" role="status" aria-live="polite"></p>
+  <div class="pp-explorer-controls">
+    <label>Search datasets <input id="dm-search" type="search" maxlength="256"></label>
+    <label>Sort by <select id="dm-sort"><option value="recent">Last modified</option><option value="name">Name</option>
+      <option value="created">Date created</option><option value="rows">Row count</option>
+      <option value="columns">Column count</option><option value="source">Source</option></select></label>
+    <button id="dm-refresh" type="button">Refresh workspace</button>
+    <button id="dm-sample" type="button">Load sample dataset</button>
+    <button id="dm-cancel" type="button" hidden>Cancel dataset operation</button>
+  </div>
+  <p id="dm-usage" class="pp-note"></p>
+  <div id="dm-empty" hidden>
+    <p>No datasets are registered in this workspace.</p>
+    <p><a href="#pyplot-import-wizard">Open import wizard</a> or load a sample dataset.</p>
+    <p class="pp-note">Production source imports are disabled.</p>
+  </div>
+  <div id="dm-list" class="pp-table-scroll" role="region" aria-label="Registered datasets" tabindex="0" hidden>
+    <table><caption id="dm-caption">Registered datasets</caption><thead><tr><th scope="col">Dataset</th><th scope="col">Source</th>
+      <th scope="col">Rows × columns</th><th scope="col">Version</th><th scope="col">Validation</th>
+      <th scope="col">Modified</th><th scope="col">Workspace selection</th></tr></thead><tbody id="dm-rows"></tbody></table>
+  </div>
+  <section id="dm-details" aria-labelledby="dm-detail-title" hidden>
+    <h3 id="dm-detail-title" tabindex="-1"></h3>
+    <p id="dm-pin"></p>
+    <div class="pp-explorer-controls">
+      <button id="dm-open" type="button">Open in Data Explorer</button>
+      <button id="dm-validation" type="button">Go to validation</button>
+      <button id="dm-latest" type="button" hidden>Open current version</button>
+    </div>
+    <details id="dm-actions"><summary>Dataset actions</summary>
+      <div class="pp-explorer-controls">
+        <button id="dm-rename" type="button">Rename dataset</button>
+        <button id="dm-duplicate" type="button">Duplicate selected version</button>
+        <button id="dm-replace" type="button">Create linked replacement</button>
+        <button id="dm-delete" type="button">Review deletion</button>
+      </div>
+      <p class="pp-note">Replacement uses another registered dataset and keeps both originals. Source-file replacement requires enabled imports.</p>
+    </details>
+    <dl id="dm-description" class="pp-manager-description"></dl>
+    <details><summary>Schema</summary>
+      <div class="pp-table-scroll" role="region" aria-label="Dataset schema" tabindex="0">
+        <table><caption id="dm-schema-caption">Schema</caption><thead><tr><th scope="col">Column</th><th scope="col">Declared</th>
+          <th scope="col">Inferred</th><th scope="col">Unit</th><th scope="col">Policy</th></tr></thead><tbody id="dm-schema"></tbody></table>
+      </div>
+      <div class="pp-explorer-controls"><button id="dm-schema-prev" type="button">Previous schema columns</button>
+        <button id="dm-schema-next" type="button">Next schema columns</button></div>
+    </details>
+    <details><summary>Version history</summary>
+      <div class="pp-table-scroll" role="region" aria-label="Dataset version history" tabindex="0">
+        <table><caption id="dm-history-caption">Version history</caption><thead><tr><th scope="col">Version</th>
+          <th scope="col">Updated</th><th scope="col">Operation</th><th scope="col">Changes</th><th scope="col">State</th>
+        </tr></thead><tbody id="dm-history"></tbody></table>
+      </div>
+      <div class="pp-explorer-controls"><button id="dm-history-prev" type="button">Newer versions</button>
+        <button id="dm-history-next" type="button">Older versions</button></div>
+      <p class="pp-note">Historical versions are read-only. Restoring a historical state is unavailable.</p>
+    </details>
+    <details><summary>Lineage and dependencies</summary><ul id="dm-lineage"></ul></details>
+  </section>
+  <dialog id="dm-dialog" aria-labelledby="dm-dialog-title">
+    <form id="dm-form">
+      <h3 id="dm-dialog-title"></h3>
+      <p id="dm-impact"></p>
+      <ul id="dm-affected"></ul>
+      <label id="dm-name-wrap">Dataset name <input id="dm-name" type="text" maxlength="4096"></label>
+      <label id="dm-source-wrap">Registered replacement source <select id="dm-source"></select></label>
+      <p id="dm-dialog-status" role="status"></p>
+      <div class="pp-explorer-controls"><button id="dm-dismiss" type="button">Cancel</button>
+        <button id="dm-confirm" type="submit"></button></div>
+    </form>
+  </dialog>
+</section>
 <section id="pyplot-import-wizard" class="pp-wizard" aria-labelledby="pp-wizard-title" hidden>
   <div class="pp-wizard-header"><div><p class="pp-kicker">Universal Data Engine</p><h2 id="pp-wizard-title">Import dataset</h2></div><span class="pp-preview-label">Design preview</span></div>
   <p class="pp-note">Explore the wizard using synthetic demonstration data. Real file selection and imports are disabled.</p>
@@ -21,7 +99,7 @@
   <p id="pp-feedback" role="status" aria-live="polite"></p>
   <div class="pp-actions"><button type="button" id="pp-restart">Restart</button><button type="button" id="pp-cancel" hidden>Cancel task</button><span class="pp-spacer"></span><button type="button" id="pp-back">Back</button><button type="button" id="pp-next" class="pp-primary">Next</button></div>
 </section>
-<section id="pp-explorer" class="pp-wizard pp-explorer" aria-labelledby="pp-explorer-title" hidden>
+<section id="pp-explorer" class="pp-wizard pp-explorer" aria-labelledby="pp-explorer-title" tabindex="-1" hidden>
   <h2 id="pp-explorer-title">Data explorer</h2>
   <p class="pp-note">Explore registered data in this temporary workspace. Search, filter and sort only change this view.</p>
   <div class="pp-explorer-controls">
@@ -31,6 +109,7 @@
     <button id="pe-cancel" type="button" hidden>Cancel operation</button>
   </div>
   <p id="pe-status" role="status" aria-live="polite"></p>
+  <p id="pe-pin" class="pp-note"></p>
   <div id="pe-work" hidden>
     <form id="pe-query" class="pp-explorer-controls">
       <label>Search all columns <input id="pe-search" type="search" maxlength="256"></label>
@@ -53,7 +132,7 @@
       <button id="pe-column-profile" type="button">Selected column profile</button>
     </div>
     <p id="pe-profile" role="status"></p>
-    <section id="pv-panel" aria-labelledby="pv-title">
+    <section id="pv-panel" aria-labelledby="pv-title" tabindex="-1">
       <h3 id="pv-title">Data validation</h3>
       <p class="pp-note">Review the selected dataset version. Declarations and policies preserve stored observations. A censored value records a bound on a measurement.</p>
       <div class="pp-explorer-controls">

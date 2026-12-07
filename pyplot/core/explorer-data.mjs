@@ -66,6 +66,7 @@ export function createExplorerData(registry){
   return store.open(request.datasetId,request.version);
  };
  return Object.freeze({
+  invalidate(){cached=null;},
   async page(request,signal){
    abort(signal);
    const reader=open(request,['query','offset','limit','columnOffset','columnLimit']),m=reader.metadata;

@@ -162,11 +162,14 @@ try{
    await page2.goto('http://127.0.0.1:'+port+'/');
    await page2.evaluate(async()=>{
     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
-    const {createWorkspaceApi}=await import('/pyplot/core/workspace-api.mjs');const {createImportWizardView}=await import('/pyplot/core/import-wizard-view.mjs');
+    const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');const {createImportWizardView}=await import('/pyplot/core/import-wizard-view.mjs');
     const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:o=>new DatasetWorkerClient({...o,workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs',{type:'module'})})});
     await session.update({id:'admin-ui'});
     window.__session=session;
-    document.getElementById('pyplot-member').hidden=false;const view=createImportWizardView({document,live:{api:createWorkspaceApi({request:(op,args,opts)=>session.request(op,args,opts)})}});view.show('ready');
+    document.getElementById('pyplot-member').hidden=false;
+    const views=createManagedDatasetViews({document,request:(op,args,opts)=>session.request(op,args,opts)});
+    const view=createImportWizardView({document,live:{api:views.api}});
+    view.show('ready');views.show('ready');
    });
    const panel=page2.locator('#pp-panel'),next=page2.locator('#pp-next');
    const click=async t=>{await panel.getByRole('button',{name:t,exact:true}).click();};
@@ -191,7 +194,9 @@ try{
    await step();await click('Import dataset');await panel.getByText(/^Imported /).waitFor({timeout:60000});await step();
    const summary=await panel.textContent();
    const listed=await page2.evaluate(async()=>(await window.__session.request('list')).datasets.map(d=>({name:d.name,rows:d.rowCount,columns:d.columnCount,kind:d.source.kind,filename:d.source.filename})));
-   evidence.engines[name].ui={validation:uiValidation.slice(0,300),summary:summary.slice(0,300),listed};
+   await page2.waitForFunction(()=>document.querySelector('#dm-caption').textContent.includes('1 of 1')&&
+    document.querySelector('#dm-description').textContent.includes('pulls.csv')&&document.querySelector('#pe-caption').textContent.includes('of 3'));
+   evidence.engines[name].ui={validation:uiValidation.slice(0,300),summary:summary.slice(0,300),listed,managerRefreshed:true};
    assert.match(summary,/Registered "/);assert.equal(listed.length,1);assert.equal(listed[0].rows,3);assert.equal(listed[0].filename,'pulls.csv');
    await page2.close();
    const r=result;
