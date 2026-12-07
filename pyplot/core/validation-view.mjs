@@ -172,8 +172,14 @@ export function createValidationView({document, api, context, run, setStatus, se
   }
   el.infer.addEventListener('click', () => summarize(true));
   el.validate.addEventListener('click', () => summarize(false));
-  el.prev.addEventListener('click', () => { page -= PAGE; render(); });
-  el.next.addEventListener('click', () => { page += PAGE; render(); });
+  function paginate(button, opposite, direction) {
+    const returnFocus = document.activeElement === button;
+    page += direction * PAGE;
+    render();
+    if (returnFocus && button.hidden) (opposite.hidden ? el.columns : opposite).focus({preventScroll:true});
+  }
+  el.prev.addEventListener('click', () => paginate(el.prev,el.next,-1));
+  el.next.addEventListener('click', () => paginate(el.next,el.prev,1));
   for (const control of [el.filter,el.sort]) control.addEventListener('change', () => { page = 0; render(); });
   form.addEventListener('input', invalidatePreview);
   el.reset.addEventListener('click', () => { fillPolicy(null); invalidatePreview(); });

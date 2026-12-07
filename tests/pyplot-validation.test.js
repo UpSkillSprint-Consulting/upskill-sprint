@@ -222,3 +222,24 @@ test('operator-like category labels remain levels while import reports retained 
   numeric.row(['≤0.01'],61);
   assert.match(numeric.report().examples[0].reason,/Select mixed storage/);
 });
+
+test('typed intake rejects unsafe lexical precision while preserving legitimate signed zero', async () => {
+  const {createTyping} = await import('../pyplot/core/ingest/typing.mjs');
+  const typing = createTyping({columns:[{name:'Measurement',type:'number'},{name:'Elapsed',type:'duration',temporal:{durationUnit:'s'}}]});
+  assert.deepEqual(typing.row(['-0e-512','0'],1),[-0,0]);
+  assert.deepEqual(typing.row(['1e-512','1e-512'],2),[undefined,undefined]);
+  assert.deepEqual(typing.row(['00025','0'],3),[undefined,0]);
+  assert.deepEqual(typing.row(['9007199254740992','0'],4),[undefined,0]);
+  assert.equal(typing.invalidCount,4);
+});
+
+test('registration retry identity preserves signed detection thresholds independently of JSON', async () => {
+  const [{createDataset,matchesRegistration}] = await modules;
+  const base = {name:'Assay',source:{kind:'sample'},columns:[{name:'Result',type:'number',
+    validationPolicy:{nonDetectTokens:['ND'],detectionLimit:-0}}],rows:[['ND']],
+    validationPolicy:{nonDetectTokens:['ND'],detectionLimit:-0}};
+  const snapshot = createDataset(base);
+  assert.equal(matchesRegistration(snapshot,base),true);
+  assert.equal(matchesRegistration(snapshot,{...base,validationPolicy:{nonDetectTokens:['ND'],detectionLimit:0}}),false);
+  assert.equal(matchesRegistration(snapshot,{...base,columns:[{...base.columns[0],validationPolicy:{nonDetectTokens:['ND'],detectionLimit:0}}]}),false);
+});

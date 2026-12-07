@@ -4,7 +4,7 @@
 import {DataError} from '../dataset.mjs';
 import {TEMPORAL_TYPES,DAY_MS,isTemporalValue,parseIsoDate,parseIsoTime,parseIsoDatetime,excelSerialToDate} from '../temporal.mjs';
 import {rawCellKind} from './cells.mjs';
-import {createObservationValidator} from '../validation-values.mjs';
+import {createObservationValidator,interpretNumber} from '../validation-values.mjs';
 import {normalizeValidationPolicy} from '../validation-policy.mjs';
 
 export const ENCODINGS=Object.freeze({number:'number',integer:'integer',date:'date',time:'time',datetime:'datetime',duration:'duration',text:'text',boolean:'boolean',mixed:'mixed',unknown:'mixed'});
@@ -24,7 +24,7 @@ function significant(text){
  return m;
 }
 function parseDecimal(text,grammar,sep){
- if(!grammar.test(text))return undefined;
+ if(!grammar.test(text)||/\s$/.test(text))return undefined;
  const plain=sep===','?text.replace(',','.'):text;
  const n=Number(plain);
  if(!Number.isFinite(n))return undefined;
@@ -32,6 +32,7 @@ function parseDecimal(text,grammar,sep){
  if(digits.length>15&&n!==0){const exact=significant(n.toPrecision(Math.min(100,digits.length)));if(exact!==digits)return NaN;}
  return n;
 }
+const underflow=(value,text)=>value===0&&/[1-9]/.test(text.split(/[eE]/,1)[0]);
 const dotDecimalGrammar=decimalGrammar('.');
 export const parseDotDecimal=text=>parseDecimal(text,dotDecimalGrammar,'.');
 // Excel time fractions and decimal unit conversions are not exact in binary.
@@ -135,7 +136,14 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
     let v;
     // Date/time-formatted cells are not numbers; declare a date/time type (DATA-02).
     if(k==='serial')return invalid(row,col,'date/time cell in a number column');
-    if(k==='number')v=raw;else if(k==='text'){if(text===''){n.blank++;return null;}v=parseDecimal(text,grammar,sep);}
+    if(k==='number')v=raw;else if(k==='text'){
+     if(text===''){n.blank++;return null;}
+     if(/^[+-]?0\d/.test(text)&&grammar.test(text))return invalid(row,col,'Leading zeros may be part of an identifier. Choose text or mixed storage.');
+     v=parseDecimal(text,grammar,sep);
+     if(underflow(v,text))return invalid(row,col,'Nonzero number is too small to represent.');
+     if(Number.isInteger(v)&&!Number.isSafeInteger(v)&&interpretNumber(sep===','?text.replace(',','.'):text).state!=='valid')
+      return invalid(row,col,'Number cannot be represented at the requested precision.');
+    }
     if(Number.isNaN(v))return invalid(row,col,'more digits than a number can hold exactly');
     if(v===undefined||k==='boolean')return invalid(row,col,'not a number');
     if(c.encoding==='integer'&&!Number.isSafeInteger(v))return invalid(row,col,'not a safe integer');
@@ -156,7 +164,11 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
    }
    case 'duration':{
     if(!c.unit)return invalid(row,col,'duration requires a declared unit');
-    let v;if(k==='number')v=raw;else if(k==='text'){if(text===''){n.blank++;return null;}v=parseDecimal(text,grammar,sep);}
+    let v;if(k==='number')v=raw;else if(k==='text'){
+     if(text===''){n.blank++;return null;}
+     v=parseDecimal(text,grammar,sep);
+     if(underflow(v,text))return invalid(row,col,'Nonzero duration is too small to represent.');
+    }
     if(v===undefined||Number.isNaN(v))return invalid(row,col,'not a duration');
     const ms=wholeMs(v*UNIT_MS[c.unit]);
     if(ms===undefined||!Number.isSafeInteger(ms))return invalid(row,col,'duration is not a whole number of milliseconds');

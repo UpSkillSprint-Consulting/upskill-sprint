@@ -182,12 +182,14 @@ export function matchesRegistration(original,input){
   const rowCount=inputRowCount(input);
   if(requireText(input.name,'Dataset name')!==original.name||rowCount!==original.rowCount||input.columns.length!==original.columnCount)return false;
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const samePolicy=(a,b)=>equal(a,b)&&Object.is(a?.detectionLimit,b?.detectionLimit);
   if(!equal(sourceRecord(input.source),original.source))return false;
-  if(!equal(input.validationPolicy===undefined?undefined:normalizeValidationPolicy(input.validationPolicy),original.validationPolicy))return false;
+  if(!samePolicy(input.validationPolicy===undefined?undefined:normalizeValidationPolicy(input.validationPolicy),original.validationPolicy))return false;
   for(let j=0;j<original.columnCount;j++){
     const c=record(input.columns[j],'column');
     const normalized=columnRecord({...c,id:original.columns[j].id},null,true);
-    if(!equal(normalized,original.columns[j]))return false;
+    if(!equal(normalized,original.columns[j])||!Object.is(normalized.validationPolicy?.detectionLimit,
+      original.columns[j].validationPolicy?.detectionLimit))return false;
     // JSON does not distinguish signed zero in declared category levels.
     if(normalized.levels?.some((v,k)=>!Object.is(v,original.columns[j].levels[k])))return false;
   }

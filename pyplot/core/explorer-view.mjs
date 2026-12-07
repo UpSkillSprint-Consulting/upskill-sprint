@@ -64,8 +64,10 @@ export function createExplorerView({document,api}){
  function run(job,{cancellable=true,onError}={}){
   if(!ready||active)return;
   const controller=new AbortController(),ticket=generation;
+  const startFocus=document.activeElement;
   const currentView=()=>ready&&ticket===generation;
   active=controller;setBusy(true,cancellable);status('Working…');
+  if(cancellable&&root.contains(startFocus)&&startFocus.disabled)el.cancel.focus({preventScroll:true});
   return Promise.resolve().then(()=>job(controller.signal,currentView)).catch(error=>{
    if(currentView()){
     const cancelled=error?.code==='ABORTED';
@@ -76,8 +78,11 @@ export function createExplorerView({document,api}){
    if(active!==controller)return;
    active=null;
    if(currentView()){
+    const returnFocus=document.activeElement===el.cancel;
     setBusy(false);
     if(wanted!==null){const offset=wanted;wanted=null;load(offset);}
+    if(returnFocus&&!active&&(startFocus?.isConnected&&!startFocus.disabled))startFocus.focus({preventScroll:true});
+    else if(returnFocus&&!active)el.scroll.focus({preventScroll:true});
    }
   });
  }

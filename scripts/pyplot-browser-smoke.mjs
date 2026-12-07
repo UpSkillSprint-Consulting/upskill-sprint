@@ -431,8 +431,8 @@ try{
    const wide=await explore.evaluate(async()=>{
     const api=window.explorerTest.api;
     return api.register({name:'Explorer scale fixture',source:{kind:'sample'},
-     columns:Array.from({length:18},(_,i)=>({name:'Column '+(i+1),type:'number'})),
-     rows:Array.from({length:1000},(_,i)=>Array.from({length:18},(_,j)=>i===75&&j===0?'≤0.01':i===89&&j===0?'review':i*100+j))
+     columns:Array.from({length:26},(_,i)=>({name:'Column '+(i+1),type:'number'})),
+     rows:Array.from({length:1000},(_,i)=>Array.from({length:26},(_,j)=>i===75&&j===0?'≤0.01':i===89&&j===0?'review':i*100+j))
     },{registrationKey:'explorer_wide_scale_01'});
    });
    await e.getByRole('button',{name:'Refresh datasets'}).click();
@@ -448,10 +448,23 @@ try{
    assert.equal(await explore.evaluate(()=>window.explorerTest.rpc()),beforeBack,'cached tile does not repeat authorization RPC');
    await e.getByRole('button',{name:'Next columns'}).click();
    await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('columns 13'));
-   assert.equal(await e.locator('#pe-head th').count(),7);
+   assert.equal(await e.locator('#pe-head th').count(),13);
+   const cancellationFocus=await explore.evaluate(()=>{
+    const validate=document.getElementById('pv-validate'),cancel=document.getElementById('pe-cancel');
+    validate.focus();validate.click();const whileWorking=document.activeElement.id;
+    cancel.click();return whileWorking;
+   });
+   assert.equal(cancellationFocus,'pe-cancel');
+   await explore.waitForFunction(()=>document.querySelector('#pe-status').textContent==='Operation cancelled.'&&
+    document.activeElement.id==='pv-validate');
    await e.getByRole('button',{name:'Validate dataset'}).click();
-   await explore.waitForFunction(()=>document.querySelector('#pv-summary').textContent.includes('18000 cells evaluated'));
+   await explore.waitForFunction(()=>document.querySelector('#pv-summary').textContent.includes('26000 cells evaluated'));
    assert.match(await e.locator('#pv-summary').textContent(),/1 invalid.*1 censored/);
+   await e.getByRole('button',{name:'Next validation columns'}).focus();
+   await explore.keyboard.press('Enter');
+   assert.equal(await explore.evaluate(()=>document.activeElement.id),'pv-prev');
+   await explore.keyboard.press('Enter');
+   assert.equal(await explore.evaluate(()=>document.activeElement.id),'pv-next');
    await e.getByRole('button',{name:'Inspect selected column'}).click();
    await e.getByRole('button',{name:'Go to source row 76'}).waitFor();
    assert.match(await e.locator('#pv-detail-rows').textContent(),/≤0.01.*censored.*At or below 0.01/);
