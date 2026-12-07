@@ -1,10 +1,12 @@
 import {DatasetRegistry,matchesRegistration,selectAnalysisData,DataError} from './dataset.mjs';
 import {createDataAccess} from './data-access.mjs';
+import {createExplorerData} from './explorer-data.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion});
 export function createWorkerService(options={}) {
  const registry=new DatasetRegistry(options);
  const access=createDataAccess(registry);
+ const explorer=createExplorerData(registry);
  const registrations=new Map();
  const maxRegistrationKeys=1024;
  function checkedKey(key){
@@ -37,6 +39,11 @@ export function createWorkerService(options={}) {
  }
  return function dispatch(operation,args={},signal,onProgress) {
   switch(operation) {
+   case 'explorerPage': return explorer.page(args,signal);
+   case 'explorerProfile': return explorer.profile(args,signal);
+   case 'explorerCell': return explorer.cell(args);
+   case 'explorerEdit': return explorer.edit(args,signal).then(summary);
+   case 'explorerOverride': return summary(explorer.override(args));
    case 'register': return register(args,signal,onProgress);
    case 'registrationStatus': return registrationStatus(args);
    // XS-16: internal only (not in the workspace operation allowlist). Undo a

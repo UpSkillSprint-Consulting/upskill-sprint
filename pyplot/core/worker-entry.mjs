@@ -2,7 +2,7 @@ import {createWorkerService,handleMessage} from './worker-service.mjs';
 import {DataError} from './dataset.mjs';
 import {constrainIngestion} from './ingestion-policy.mjs';
 import {createIngestionLifecycle} from './ingestion-lifecycle.mjs';
-import {isWorkspaceOperation} from './workspace-operations.mjs';
+import {isWorkspaceOperation,isCooperativeExplorerOperation} from './workspace-operations.mjs';
 import {createIngestionService} from './ingestion-service.mjs';
 import {normalizeIngestionFailure} from './ingestion-protocol.mjs';
 const SOURCE_OPERATIONS=new Set(['discoverSource','validateSource','importSource']);
@@ -33,10 +33,10 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
    if(active?.id===message.id)active.controller?.abort();
    return;
   }
-  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&SOURCE_OPERATIONS.has(message.operation)&&message.cancellable!==true){send(error(message.id,'INVALID_MESSAGE','Source operations must be cancellable'),[]);return;}
+  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&(SOURCE_OPERATIONS.has(message.operation)||isCooperativeExplorerOperation(message.operation))&&message.cancellable!==true){send(error(message.id,'INVALID_MESSAGE','Operation must be cancellable'),[]);return;}
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&!isWorkspaceOperation(message.operation)){send(error(message.id,'UNKNOWN_OPERATION','Unsupported workspace operation'),[]);return;}
   if(active||ingestion?.busy){send(error(message?.id,'WORKER_BUSY','Wait for the current operation'),[]);return;}
-  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&(message.operation==='register'||SOURCE_OPERATIONS.has(message.operation))){
+  if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&(message.operation==='register'||SOURCE_OPERATIONS.has(message.operation)||isCooperativeExplorerOperation(message.operation))){
    const controller=new AbortController();
    const task={id:message.id,controller};active=task;
    const progress=(completed,total)=>{if(!disposed)send({protocol:1,id:task.id,kind:'progress',completed,total},[]);};
@@ -44,7 +44,9 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
    // 4 times per second and only while the task is current (V-10).
    const sourceTotal=3*(message.args?.blob?.size??0);let lastActivity=0;
    const activity=phase=>{const now=performance.now();if(disposed||active!==task||now-lastActivity<250||!['process','register'].includes(phase))return;lastActivity=now;send({protocol:1,id:task.id,kind:'activity',phase},[]);};
-   const run=message.operation==='register'?()=>dispatch('register',message.args,controller.signal,progress):()=>sources[message.operation](message.args,controller.signal,n=>progress(Math.min(sourceTotal,Math.max(1,n)),sourceTotal),activity);
+   const run=SOURCE_OPERATIONS.has(message.operation)
+    ?()=>sources[message.operation](message.args,controller.signal,n=>progress(Math.min(sourceTotal,Math.max(1,n)),sourceTotal),activity)
+    :()=>dispatch(message.operation,message.args,controller.signal,progress);
    Promise.resolve().then(run).then(
     value=>{if(!disposed)send({protocol:1,id:task.id,ok:true,value},[]);},
     e=>{if(!disposed){const f=normalizeIngestionFailure(e,{allowedCodes:null,fallbackCode:'WORKER_FAILURE',fallbackMessage:'Worker operation failed'});send(error(task.id,f.code,f.message),[]);}}
