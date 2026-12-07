@@ -59,7 +59,13 @@ test('compensation, exact binary fallback and shifted deviations retain resolvab
   const subnormal = await profile([Number.MAX_VALUE, Number.MIN_VALUE, -Number.MAX_VALUE], {ratioScale: true});
   assert.equal(subnormal.metrics.sum.value, Number.MIN_VALUE);
   assert.equal(subnormal.metrics.mean.reason, 'UNDERFLOW');
-  assert.equal(subnormal.metrics.coefficientOfVariation.reason, 'UNDERFLOW');
+  assert.equal(subnormal.metrics.coefficientOfVariation.reason, 'OVERFLOW');
+  const tinyScale = await profile([Number.MIN_VALUE, 0, 0], {ratioScale: true});
+  assert.equal(tinyScale.metrics.mean.reason, 'UNDERFLOW');
+  close(tinyScale.metrics.coefficientOfVariation.value, 100 * Math.sqrt(3));
+  const mixedScale = await profile([1e308, -1e308, 1e-20], {ratioScale: true});
+  assert.ok(mixedScale.metrics.mean.value > 0);
+  assert.equal(mixedScale.metrics.coefficientOfVariation.reason, 'OVERFLOW');
   const recovered = await profile([1, 1e-200, 1e-300, -1, -1e-200]);
   assert.equal(recovered.metrics.sum.value, 1e-300);
   const nearby = await profile([1e16, 1e16 + 2]);

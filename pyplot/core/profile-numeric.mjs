@@ -39,7 +39,7 @@ function accumulator() {
 
 // Rare fallback for near-complete cancellation or terms subnormal after
 // scaling. Each bit pattern is an integer multiple of 2^-1074.
-async function exactTotals(values, checkpoint) {
+async function exactTotals(values, scale, checkpoint) {
   const bits = new DataView(new ArrayBuffer(8));
   let total = 0n;
   for (let index = 0; index < values.length; index++) {
@@ -50,7 +50,9 @@ async function exactTotals(values, checkpoint) {
     const result = roundedBinaryRatio(total, divisor, -1074);
     return result.reason ? absent(result.reason.slice('NUMERIC_'.length)) : result;
   };
-  return {sum: rounded(1n), mean: rounded(BigInt(values.length))};
+  const count = BigInt(values.length);
+  return {sum: rounded(1n), mean: rounded(count),
+    normalizedMean: roundedBinaryRatio(total, count, -1074 - Math.log2(scale))};
 }
 
 function blend(a, b, fraction) {
@@ -205,8 +207,9 @@ export async function numericProfile(values, {
     if (index % SLICE === SLICE - 1) await checkpoint('scan');
   }
   const total = sum.result();
-  const central = losesScaledTerm || (negative && positive && Math.abs(total) <= 8 * n * Number.EPSILON) ?
-    await exactTotals(values, checkpoint) : {sum: scaled(total, scale), mean: scaled(total / n, scale)};
+  const {normalizedMean, ...central} = losesScaledTerm || (negative && positive && Math.abs(total) <= 8 * n * Number.EPSILON) ?
+    await exactTotals(values, scale, checkpoint) :
+    {sum: scaled(total, scale), mean: scaled(total / n, scale), normalizedMean: {value: total / n}};
   const center = shifted.result() / n;
   const maxDeviation = Math.max(Math.abs(min / scale - anchorScaled - center),
     Math.abs(max / scale - anchorScaled - center));
@@ -230,7 +233,6 @@ export async function numericProfile(values, {
   const insufficient = absent('INSUFFICIENT_OBSERVATIONS');
   const constant = absent('CONSTANT_OBSERVATIONS');
   const nonpositive = absent('NONPOSITIVE_OBSERVATION');
-  const normalizedMean = central.mean.value === null ? total / n : central.mean.value / scale;
   const unavailable = absent('NOT_REQUESTED');
   Object.assign(metrics, central, {
     zeroCount: scalar(n - positive - negative), positiveCount: scalar(positive), negativeCount: scalar(negative),
@@ -243,9 +245,9 @@ export async function numericProfile(values, {
     standardError: n >= 2 ? scaled(sampleSD / Math.sqrt(n), scale) : insufficient,
     meanAbsoluteDeviation: scaled(maxDeviation * (absolute.result() / n), scale),
     coefficientOfVariation: !ratioScale ? absent('RATIO_SCALE_REQUIRED') :
-      n < 2 ? insufficient : central.mean.reason === 'UNDERFLOW' ? absent('UNDERFLOW') :
-        normalizedMean === 0 ? absent('ZERO_MEAN') :
-        scalar((sampleSD / Math.abs(normalizedMean)) * 100),
+      n < 2 ? insufficient : normalizedMean.value === null ? absent('OVERFLOW') :
+        normalizedMean.value === 0 ? absent('ZERO_MEAN') :
+        scalar((sampleSD / Math.abs(normalizedMean.value)) * 100),
     geometricMean: positive !== n ? nonpositive :
       scalar(min === max ? min : Math.min(max, Math.max(min, Math.exp(logarithms.result() / n)))),
     harmonicMean: positive !== n ? nonpositive :

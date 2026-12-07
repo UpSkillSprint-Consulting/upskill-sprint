@@ -16,6 +16,7 @@ The [execution register](PHASE_1_7_EXECUTION_REGISTER.md) indexes 102 requiremen
 | DEP-01 | Medium | SP-12.08, SP-14.07 | New profiling performance job would use the synthetic merge checkout. | Explicit exact-head checkout, with both revisions recorded. |
 | MNT-01 | Low | SP-01.02, SP-02.04 | Repeated binary64 decoding and rounding could diverge. | Share a single binary64 conversion and rounding implementation. |
 | A11Y-01 | Medium | SP-09.09 | Chromium drops focus when a focused Run or Overview control is disabled. | Capture focus before updating controls and restore it on completion or cancellation. |
+| STAT-03 | Medium | SP-02.03, SP-02.04 | A rounded absolute mean caused CV to be reported as unavailable or zero-mean at extreme scales. | Use the normalized mean for this dimensionless statistic and verify finite tiny-scale and overflowing mixed-scale cases. |
 
 Review outcomes refer to the working candidate developed on main `b75ee36a283c794ea9dd12434cc6d41e56ab158a`. Final rechecks and engineering dispositions are recorded in the stable exact-head PR evidence.
 
