@@ -1,5 +1,5 @@
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
-import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCell} from './column-store.mjs';
+import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCell,trackedStoreBytes} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {normalizeValidationPolicy} from './validation-policy.mjs';
 import {DataError} from './data-error.mjs';
@@ -9,7 +9,7 @@ export {DataError};
 export const SCHEMA_VERSION = 1;
 export const TYPES = Object.freeze(['unknown','number','integer','text','boolean','date','time','datetime','duration','mixed']);
 export const ROLES = Object.freeze(['continuous','discrete','nominal','ordinal','identifier','time','group','weight','frequency','response','predictor','subgroup','label']);
-export const OPERATIONS = Object.freeze(['import','duplicate','derived','metadata']);
+export const OPERATIONS = Object.freeze(['import','duplicate','derived','metadata','replacement']);
 export const SOURCES = Object.freeze(['excel','csv','tsv','json','clipboard','manual','sample','derived']);
 const fail = (code, message) => { throw new DataError(code, message); };
 const requireText = (v, label) => {
@@ -240,7 +240,9 @@ function usage(d) {
   return {cells:d.rowCount*d.columnCount,stringUnits:store.stringUnits,bytes:store.bytes};
 }
 export class DatasetRegistry {
-  #datasets=new Map(); #dependencies=new Map(); #options; #active=null; #epoch=0; #workspaceLimits; #usage=new Map(); #lineage=new Map();
+  #datasets=new Map(); #dependencies=new Map(); #options; #active=null; #activePin=null; #epoch=0;
+  #workspaceLimits; #usage=new Map(); #lineage=new Map(); #replacements=new Map();
+  #trackedWorkspaceBytes=null;
   get epoch() { return this.#epoch; }
   constructor(options={}) {
     const {workspaceLimits={},...datasetOptions}=options;
@@ -253,6 +255,18 @@ export class DatasetRegistry {
     let cells=0,stringUnits=0,metadataUnits=0,bytes=0;
     for(const u of this.#usage.values()) { cells+=u.cells; stringUnits+=u.stringUnits; metadataUnits+=u.metadataUnits; bytes+=u.bytes; }
     return Object.freeze({datasets:this.#datasets.size,cells,stringUnits,metadataUnits,bytes});
+  }
+  get limits(){return Object.freeze({...this.#workspaceLimits});}
+  storage(id){
+    const groups=id===undefined?[...this.#datasets.values()]:[this.history(id)];
+    const stores=new Set(groups.flatMap(history=>history.map(dataset=>internals.get(dataset).store)));
+    return trackedStoreBytes(stores);
+  }
+  get trackedBytes(){return this.#trackedWorkspaceBytes??=this.storage();}
+  resourceUsage(id){
+    this.get(id);
+    const {cells,stringUnits,metadataUnits}=this.#usage.get(id);
+    return {logicalCells:cells,chargedStringUnits:stringUnits,metadataUnits,trackedBytes:this.storage(id)};
   }
   register(input) {return this.#register(input,null);}
   #preflight(input){
@@ -287,7 +301,8 @@ export class DatasetRegistry {
     if(this.#datasets.has(d.id)) fail('DUPLICATE_ID','Dataset ID already registered');
     if(d.source.parentDatasetId !== undefined) this.get(d.source.parentDatasetId,d.source.parentVersion);
     if(d.source.kind==='derived'&&d.source.parentDatasetId===undefined)fail('INVALID_LINEAGE','Derived dataset requires a pinned parent');
-    this.#datasets.set(d.id,[d]); this.#usage.set(d.id,u); this.#active=d.id;
+    this.#datasets.set(d.id,[d]); this.#usage.set(d.id,u); this.#active=d.id;this.#activePin=null;
+    this.#trackedWorkspaceBytes=null;
     if(parent)this.#lineage.set(d.id,Object.freeze({kind:'identity',parentDatasetId:parent.id,parentVersion:parent.version}));
     return d;
   }
@@ -301,7 +316,13 @@ export class DatasetRegistry {
   list() { return Object.freeze([...this.#datasets.values()].map(h=>h[h.length-1])); }
   history(id) { this.get(id); return Object.freeze([...this.#datasets.get(id)]); }
   get activeId() { return this.#active; }
-  setActive(id) { this.get(id); this.#active=id; }
+  get activeVersion() { return this.#active===null?null:this.#activePin??this.get(this.#active).version; }
+  setActive(id,version) {
+    const latest=this.get(id),selected=this.get(id,version);
+    this.#active=id;
+    this.#activePin=selected.version===latest.version?null:selected.version;
+    return selected;
+  }
   revise(id,expectedVersion,patch) {
     return this.commitMetadata(this.prepareMetadata(id,expectedVersion,patch));
   }
@@ -323,10 +344,45 @@ export class DatasetRegistry {
     u.metadataUnits+=units;
     this.#datasets.get(id).push(next); return next;
   }
-  duplicate(id,name) {
-    const d=this.get(id);
+  duplicate(id,name,{version,expectedVersion}={}) {
+    const d=this.get(id,version);
+    if(expectedVersion!==undefined&&this.get(id).version!==expectedVersion)
+      fail('VERSION_CONFLICT','Dataset changed before duplication');
     // Immutable column storage is shared; the copy gets new row identities.
     return this.#register({name,source:{kind:'derived',parentDatasetId:d.id,parentVersion:d.version},columns:d.columns,validationPolicy:d.validationPolicy,columnar:internals.get(d).store},d);
+  }
+  replacementCandidates(targetPin,sourcePin){
+    const target=this.get(targetPin.id),source=this.get(sourcePin.id);
+    if(target.version!==targetPin.version||source.version!==sourcePin.version)
+      fail('VERSION_CONFLICT','A replacement dataset changed. Review the current versions.');
+    if(source.id===target.id)fail('INVALID_REPLACEMENT','Choose a different registered dataset');
+    return {target,source};
+  }
+  replace(targetPin,sourcePin,name){
+    const {target,source}=this.replacementCandidates(targetPin,sourcePin);
+    const replacement=this.#register({name,source:{kind:'derived',parentDatasetId:source.id,parentVersion:source.version},
+      columns:source.columns,validationPolicy:source.validationPolicy,columnar:internals.get(source).store},source,'replacement');
+    this.#replacements.set(replacement.id,Object.freeze({id:target.id,version:target.version}));
+    return replacement;
+  }
+  replacementOf(id){this.get(id);return this.#replacements.get(id)??null;}
+  sharesParentStorage(id){this.get(id);return this.#lineage.get(id)?.kind==='identity';}
+  dependents(id,{transitive=false}={}){
+    this.get(id);
+    const reached=new Set([id]),result=[],datasets=this.list();
+    for(const parent of reached){
+      for(const dataset of datasets){
+        if(reached.has(dataset.id))continue;
+        const source=dataset.source;
+        const target=this.#replacements.get(dataset.id);
+        if(source.parentDatasetId!==parent&&target?.id!==parent)continue;
+        reached.add(dataset.id);
+        result.push({dataset,via:parent,relation:source.parentDatasetId===parent?'source':'replacement',
+          parentVersion:source.parentDatasetId===parent?source.parentVersion:target.version});
+      }
+      if(!transitive)break;
+    }
+    return result;
   }
   async reviseCell(id,version,row,column,value,{signal}={}){
     const parent=this.get(id);
@@ -350,6 +406,7 @@ export class DatasetRegistry {
     u.stringUnits+=next.stringUnits;u.metadataUnits+=metadata;
     u.bytes+=64*next.entries+2*next.stringUnits+8*parent.columnCount;
     this.#datasets.get(id).push(edited);
+    this.#trackedWorkspaceBytes=null;
     return edited;
   }
   provenance(id,version,offset=0,limit=100){
@@ -373,11 +430,13 @@ export class DatasetRegistry {
     const current=this.get(id);
     if(current.version!==expectedVersion) fail('VERSION_CONFLICT','Confirm current version before deletion');
     if(this.dependencies(id).length) fail('DEPENDENT_ANALYSES','Remove dependent analyses before deleting');
-    if(this.list().some(d=>d.source.parentDatasetId===id))fail('DEPENDENT_DATASETS','Remove derived datasets before deleting their parent');
+    if(this.dependents(id).length)fail('DEPENDENT_DATASETS','Remove related datasets before deleting their parent');
     this.#datasets.delete(id); this.#usage.delete(id); this.#dependencies.delete(id); this.#lineage.delete(id);
-    if(this.#active===id) this.#active=this.list()[0]?.id??null;
+    this.#replacements.delete(id);this.#trackedWorkspaceBytes=null;
+    if(this.#active===id){this.#active=this.list()[0]?.id??null;this.#activePin=null;}
   }
-  clear() { this.#epoch++; this.#datasets.clear(); this.#usage.clear(); this.#dependencies.clear(); this.#lineage.clear(); this.#active=null; }
+  clear() { this.#epoch++; this.#datasets.clear(); this.#usage.clear(); this.#dependencies.clear(); this.#lineage.clear(); this.#replacements.clear();
+    this.#active=null;this.#activePin=null;this.#trackedWorkspaceBytes=null; }
 }
 /* Classification does not cast or infer values. Temporal values use canonical integer encodings. */
 export function classifyCell(value,type='unknown') {

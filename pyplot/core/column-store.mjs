@@ -20,6 +20,7 @@
 import {DataError} from './dataset.mjs';
 const fail=(code,message)=>{throw new DataError(code,message);};
 const stores=new WeakSet();
+const dictionarySizes=new WeakMap();
 const MISSING=0,NUM=1,TEXT=2,FALSE=3,TRUE=4;
 
 function checkCell(v){
@@ -91,6 +92,47 @@ export function columnBytes(c){
  let b=0;for(const g of c.segments)for(const k of ['values','tags','numbers','codes'])if(g[k])b+=g[k].byteLength;
  if(c.dictionary)for(const x of c.dictionary)b+=2*x.length+16;
  return b;
+}
+
+// Deduplicate shared backing buffers, dictionaries and overlays across retained versions.
+export function trackedStoreBytes(stores){
+ const seen=new Set();
+ let total=0;
+ const charge=(part,bytes)=>{
+  if(!seen.has(part)){seen.add(part);total+=bytes();}
+ };
+ const visit=column=>{
+  if(seen.has(column))return;
+  seen.add(column);
+  if(column.overlay){
+   charge(column.overlay,()=>{
+    let bytes=64*column.overlay.size;
+    for(const value of column.overlay.values())if(typeof value==='string')bytes+=2*value.length;
+    return bytes;
+   });
+   visit(column.base);
+   return;
+  }
+  for(const segment of column.segments){
+   for(const key of ['values','tags','numbers','codes']){
+    const buffer=segment[key]?.buffer;
+    if(buffer)charge(buffer,()=>buffer.byteLength);
+   }
+  }
+  if(column.dictionary)charge(column.dictionary,()=>{
+   let bytes=dictionarySizes.get(column.dictionary);
+   if(bytes===undefined){
+    bytes=column.dictionary.reduce((size,value)=>size+2*value.length+16,0);
+    dictionarySizes.set(column.dictionary,bytes);
+   }
+   return bytes;
+  });
+ };
+ for(const store of stores){
+  charge(store,()=>8*store.columns.length);
+  for(const column of store.columns)visit(column);
+ }
+ return total;
 }
 
 // A frozen, branded store: the only way to create one is through this module,

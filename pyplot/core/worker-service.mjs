@@ -2,6 +2,7 @@ import {DatasetRegistry,matchesRegistration,selectAnalysisData,DataError} from '
 import {createDataAccess} from './data-access.mjs';
 import {createExplorerData} from './explorer-data.mjs';
 import {createValidationService} from './validation-service.mjs';
+import {createDatasetManagement} from './dataset-management.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{})});
 export function createWorkerService(options={}) {
@@ -9,6 +10,7 @@ export function createWorkerService(options={}) {
  const access=createDataAccess(registry);
  const explorer=createExplorerData(registry);
  const validation=createValidationService(registry);
+ const management=createDatasetManagement(registry);
  const revised=({dataset,validation:evidence})=>({...summary(dataset),validation:evidence});
  const registrations=new Map();
  const maxRegistrationKeys=1024;
@@ -51,11 +53,20 @@ export function createWorkerService(options={}) {
     if(Object.keys(args).some(key=>!['datasetId','version','columnId','type'].includes(key)))throw new DataError('INVALID_VALIDATION_REQUEST','Unexpected request fields');
     return validation.revision({datasetId,version,columnId,change:{type},apply:true},{signal,onProgress}).then(revised);
    }
-   case 'validationSummary': return validation.summary(args,{signal,onProgress});
+   case 'validationSummary': return validation.summary(args,{signal,onProgress}).then(result=>{
+    if(!signal?.aborted)management.recordValidation(args,result);
+    return result;
+   });
    case 'validationInspect': return validation.inspect(args,{signal,onProgress});
    case 'validationRevision': return validation.revision(args,{signal,onProgress}).then(result=>result.dataset?revised(result):result);
    case 'register': return register(args,signal,onProgress);
    case 'registrationStatus': return registrationStatus(args);
+   case 'manageDatasets': {
+    if(signal?.aborted)throw new DataError('ABORTED','Dataset management cancelled before dispatch');
+    const result=management.dispatch(args);
+    if(args.action==='delete'){validation.invalidate();explorer.invalidate();}
+    return result;
+   }
    // XS-16: internal only (not in the workspace operation allowlist). Undo a
    // registration whose post-commit step failed: delete the dataset and forget
    // the key so a retry registers again instead of hitting a deleted dataset.
@@ -67,7 +78,7 @@ export function createWorkerService(options={}) {
      throw new DataError('INVALID_MESSAGE','Validation-aware revision must support cancellation');
     const updated=registry.revise(args.id,args.version,args.patch);validation.invalidate();return summary(updated);
    }
-   case 'delete': registry.delete(args.id,{expectedVersion:args.version});validation.invalidate();return null;
+   case 'delete': registry.delete(args.id,{expectedVersion:args.version});validation.invalidate();explorer.invalidate();management.forget(args.id);return null;
    case 'duplicate': return summary(registry.duplicate(args.id,args.name));
    case 'activate': registry.setActive(args.id);return null;
    case 'metadata': return access.metadata(args);

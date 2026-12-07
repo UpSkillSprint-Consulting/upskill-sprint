@@ -43,6 +43,19 @@
 .pp-explorer th,.pp-explorer td{width:9rem;height:32px;padding:0 6px;white-space:nowrap;max-width:9rem;overflow:hidden;text-overflow:ellipsis}
 .pp-explorer th:first-child{width:5rem}
 .pp-explorer th button{min-height:24px;padding:0 5px}
+.pp-manager .pp-table-scroll{max-height:22rem}
+.pp-manager table{min-width:40rem}
+.pp-manager td{vertical-align:top}
+.pp-manager td:first-child,.pp-manager th:first-child{min-width:8rem}
+.pp-manager td button{overflow-wrap:anywhere;text-align:left}
+.pp-manager [aria-current="true"]{font-weight:700;background:var(--pp-soft)}
+.pp-manager-description{display:grid;grid-template-columns:minmax(7rem,1fr) 3fr;gap:8px;overflow-wrap:anywhere}
+.pp-manager-description dt{font-weight:650}
+.pp-manager-description dd{margin:0}
+.pp-manager details{margin:12px 0}
+.pp-manager details>summary{cursor:pointer;font-weight:650}
+.pp-manager dialog{width:min(36rem,calc(100vw - 2rem));max-height:calc(100vh - 2rem);padding:24px;border:1px solid var(--pp-border);border-radius:12px;color:var(--pp-ink);background:var(--pp-surface);overflow-wrap:anywhere}
+.pp-manager dialog::backdrop{background:#0c152880}
 .pp-explorer .pe-spacer td{padding:0;border:0;height:0}
 .pp-explorer .pe-empty-value{font-style:italic;color:var(--pp-muted)}
 .pp-explorer tr[aria-selected="true"] td{background:var(--pp-soft)}

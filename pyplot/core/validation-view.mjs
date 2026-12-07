@@ -34,8 +34,8 @@ export function createValidationView({document, api, context, run, setStatus, se
   };
   function refreshButtons() {
     for (const id of ['infer', 'validate', 'inspect', 'more', 'reset', 'state']) el[id].disabled = busy;
-    for (const control of form.querySelectorAll('input,textarea,select')) control.disabled = busy;
-    el.apply.disabled = busy || !preview;
+    for (const control of form.querySelectorAll('input,textarea,select')) control.disabled = busy || context().readOnly;
+    el.apply.disabled = busy || !preview || context().readOnly;
     el.panel.setAttribute('aria-busy', String(busy));
   }
   function invalidatePreview() {
@@ -188,6 +188,7 @@ export function createValidationView({document, api, context, run, setStatus, se
   el.more.addEventListener('click', () => { if (cursor !== null) inspect(cursor); });
   form.addEventListener('submit', event => {
     event.preventDefault();
+    if(context().readOnly)return;
     run(async (signal, isCurrent) => {
       const {key,column} = context();
       invalidatePreview();
@@ -201,7 +202,7 @@ export function createValidationView({document, api, context, run, setStatus, se
     });
   });
   el.apply.addEventListener('click', () => {
-    if (!preview) return;
+    if (!preview||context().readOnly) return;
     run(async (signal, isCurrent) => {
       const {key,column} = context(), {change} = preview;
       const next = await api.validationRevision({...key, columnId: column.id, change, apply: true},

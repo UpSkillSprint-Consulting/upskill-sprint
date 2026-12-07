@@ -2,20 +2,21 @@ import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
 import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
 import {createValidationView} from './validation-view.mjs';
+import {registerWorkspaceSample} from './workspace-navigation.mjs';
 export {formatExplorerValue,parseExplorerEdit};
 
 const ROW_HEIGHT=32, STEP=EXPLORER_PAGE_ROWS-16;
 const asText=value=>Object.is(value,-0)?'-0':String(value);
 
-export function createExplorerView({document,api}){
+export function createExplorerView({document,api,managed=false,onChanged=()=>{}}){
  const root=document.getElementById('pp-explorer');
  const ids=['dataset','refresh','sample','cancel','status','work','query','search','column','filter','sort','rows-prev','rows-next',
-  'cols-prev','cols-next','scroll','table','caption','head','body','dataset-profile','column-profile','profile','override','type','cell','edit','edit-label','kind','value','discard'];
+  'cols-prev','cols-next','scroll','table','caption','head','body','dataset-profile','column-profile','profile','override','type','cell','edit','edit-label','kind','value','discard','pin'];
  const el=Object.fromEntries(ids.map(id=>[id,document.getElementById('pe-'+id)]));
  const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const option=(name,value)=>{const n=node('option',name);n.value=value;return n;};
  const setOptions=(select,entries)=>select.replaceChildren(...entries.map(([value,name])=>option(name,value)));
- let ready=false,generation=0,active=null,wanted=null,datasets=[],current=null,view={},tile=null,columnOffset=0,selected=null,draft=null;
+ let ready=false,generation=0,active=null,wanted=null,datasets=[],current=null,view={},tile=null,columnOffset=0,selected=null,draft=null,readOnly=false;
  const cache=new Map();
  const currentKey=()=>({datasetId:current.id,version:current.version});
  const chooseColumn=()=>current?.columns.find(c=>c.id===el.column.value);
@@ -26,8 +27,9 @@ export function createExplorerView({document,api}){
   status('Save or discard the current cell edit first.');return false;
  };
  setOptions(el.type,TYPES.map(type=>[type,type]));
+ if(managed)for(const control of [el.dataset.closest('label'),el.refresh,el.sample])control.hidden=true;
  const validation=createValidationView({document,api,setStatus:status,
-  context:()=>({dataset:current,key:current?currentKey():null,column:chooseColumn()}),
+  context:()=>({dataset:current,key:current?currentKey():null,column:chooseColumn(),readOnly}),
   run:job=>current&&canLeave()?run(job):undefined,
   selectColumn:id=>{
    if(!current||active||!canLeave())return;
@@ -48,6 +50,7 @@ export function createExplorerView({document,api}){
    if(index>=0)datasets[index]=next;
    setOptions(el.dataset,datasets.map(item=>[item.id,item.name+' · v'+item.version]));
    choose(next,columnId);wanted=0;
+   onChanged();
   }
  });
 
@@ -55,8 +58,8 @@ export function createExplorerView({document,api}){
   el.dataset.disabled=busy||!datasets.length;el.column.disabled=busy;
   el.refresh.disabled=el.sample.disabled=busy;
   el.cancel.hidden=!busy||!cancellable;
-  for(const form of [el.query,el.edit,el.override])
-   form.querySelector('button[type="submit"]').disabled=busy;
+  el.query.querySelector('button[type="submit"]').disabled=busy;
+  for(const form of [el.edit,el.override])form.querySelector('button[type="submit"]').disabled=busy||readOnly;
   el['dataset-profile'].disabled=el['column-profile'].disabled=el.cell.disabled=el.discard.disabled=busy;
   el.scroll.setAttribute('aria-busy',String(busy));
   validation.setBusy(busy);
@@ -104,6 +107,8 @@ export function createExplorerView({document,api}){
   el.profile.textContent=el['edit-label'].textContent='';el.search.value=el.filter.value=el.sort.value='';
   el.kind.value='text';el.type.value='unknown';
   el.work.hidden=!current;el.edit.hidden=el.cell.hidden=true;el.value.value='';el.scroll.scrollTop=0;
+  el.pin.textContent=current?current.name+' · v'+current.version+(readOnly?' · Historical version (read-only)':''):'';
+  el.override.hidden=readOnly;
   if(!current){setOptions(el.column,[]);validation.reset(null);return;}
   el.dataset.value=current.id;
   setOptions(el.column,current.columns.map(c=>[c.id,c.name]));
@@ -191,6 +196,7 @@ export function createExplorerView({document,api}){
   load(offset);
  }
  function showEditor(){
+  if(readOnly){el.edit.hidden=el.cell.hidden=true;return;}
   const column=chooseColumn(),index=tile?.columns.findIndex(c=>c.id===column?.id)??-1;
   if(draft&&draft.rowId===selected?.id&&draft.columnId===column?.id)return;
   draft=null;
@@ -212,10 +218,7 @@ export function createExplorerView({document,api}){
  }
  el.refresh.addEventListener('click',()=>{if(canLeave())run(list,{cancellable:false});});
  el.sample.addEventListener('click',()=>{if(canLeave())run(async(signal,isCurrent)=>{
-  const registrationKey='explorer_sample_'+crypto.randomUUID().replace(/-/g,'');
-  const sample=await api.register({name:'Sample process measurements',source:{kind:'sample'},columns:[
-   {name:'Shift',type:'text'},{name:'Diameter (mm)',type:'number'},{name:'Passed',type:'boolean'}
-  ],rows:[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]},{registrationKey,signal});
+  const sample=await registerWorkspaceSample(api,signal);
   if(isCurrent())await list(signal,isCurrent,sample.id);
  });});
  el.cancel.addEventListener('click',()=>{wanted=null;active?.abort();});
@@ -282,6 +285,7 @@ export function createExplorerView({document,api}){
  },{cancellable:false}));
  el.edit.addEventListener('submit',event=>{
   event.preventDefault();
+  if(readOnly)return;
   run(async(signal,isCurrent)=>{
    const column=chooseColumn(),row=selected;
    if(!current||!row||draft?.rowId!==row.id||draft.columnId!==column?.id)return;
@@ -289,6 +293,7 @@ export function createExplorerView({document,api}){
    const next=await api.explorerEdit({...currentKey(),columnId:column.id,rowIndex:row.index,rowId:row.id,value},{signal});
    if(isCurrent()){
     choose(next);
+    if(managed){wanted=0;onChanged();return;}
     try{await list(signal,isCurrent,next.id);}
     catch{if(isCurrent()){wanted=0;status('Cell revision saved. Refresh datasets to reconcile the list.');}}
    }
@@ -298,14 +303,27 @@ export function createExplorerView({document,api}){
   selected=null;draft=null;el.edit.hidden=el.cell.hidden=true;el.value.value='';
   for(const pick of el.body.querySelectorAll('button'))pick.setAttribute('aria-pressed','false');
   el.scroll.focus({preventScroll:true});status('Cell edit discarded.');
+  onChanged();
  });
  setBusy(false);
- return Object.freeze({show(state){
+ return Object.freeze({
+  canSwitch:canLeave,
+  adopt(dataset,{historical=false,focus=null}={}){
+   if(!ready)return;
+   if(current?.id!==dataset?.id||current?.version!==dataset?.version||historical!==readOnly){
+    generation++;active?.abort();active=null;readOnly=historical;
+    choose(dataset);setBusy(false);
+    if(current)load(0);
+   }
+   if(focus==='validation')document.getElementById('pv-panel').focus();
+   if(focus==='explorer')root.focus();
+  },
+  show(state){
   const allowed=state==='ready';
   if(allowed===ready)return;
   ready=allowed;root.hidden=!allowed;++generation;
   if(!allowed){
-   active?.abort();active=null;datasets=[];choose(null);
+   active?.abort();active=null;datasets=[];readOnly=false;choose(null);
    setOptions(el.dataset,[]);el.value.value='';status('');setBusy(false);
   }else status('Refresh datasets or open the sample dataset.');
  }});
