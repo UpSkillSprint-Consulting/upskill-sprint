@@ -132,7 +132,7 @@ const specs={
 // Shapes at the 5,000,000-cell ceiling: numeric-5M 50,000 x 100 (balanced),
 // tall-5M 500,000 x 10 (row ceiling), wide-5M 2,500 x 2,000 (column ceiling).
 const settle=ms=>new Promise(r=>setTimeout(r,ms));
-const report={version:6,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; misses short peaks; not a JS heap measurement',engines:[]};
+const report={version:7,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,gcMethod:'Playwright page.requestGC before every post-delete PSS sample',memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; post-delete samples follow requested GC; misses short peaks; not a JS heap measurement',engines:[]};
 try{
  for(const name of engines){
   const engine={chromium,webkit}[name];const entry={engine:name,cases:{}};report.engines.push(entry);
@@ -145,6 +145,11 @@ try{
     try{try{
      const page=await browser.newPage();await page.goto('http://127.0.0.1:'+port+'/');entry.version=browser.version();
      await page.evaluate(()=>import('/pyplot/core/session.mjs'));await settle(300);
+     // Post-delete PSS is a retained-memory signal only after the engine has
+     // had an explicit collection opportunity. Without this, WebKit can keep
+     // an entire unreachable typed-array store until a later heuristic GC and
+     // make collection timing look like a live registry leak.
+     const collect=async()=>{await page.requestGC();await settle(1500);};
      // A browser's first full import initializes parser modules, workers, JIT
      // code and allocator arenas. Exclude that one-time startup cost from the
      // repeat leak signal, then keep the original five measured cycles and
@@ -155,7 +160,7 @@ try{
       const warm=await page.evaluate(pageImportPhase);
       if(warm.error||warm.invalid!==0||warm.registered?.rows!==spec.rows||warm.registered?.columns!==spec.width)throw Error('Repeat warm-up import was not exact');
       const usage=await page.evaluate(pageDelete,warm.datasetId);if(usage?.cells!==0)throw Error('Repeat warm-up did not release registry cells');
-      await settle(1500);
+      await collect();
      }
      const baseline=await treePss(pid);let peak=baseline,stop=false,samples=0,phase=false,phasePeak=0,recoverySampling=false,recoveryPeak=0;
      const sampler=(async()=>{while(!stop){const v=await treePss(pid);peak=Math.max(peak,v);if(phase)phasePeak=Math.max(phasePeak,v);if(recoverySampling)recoveryPeak=Math.max(recoveryPeak,v);samples++;await settle(50);}})();
@@ -171,11 +176,11 @@ try{
       const r=await page.evaluate(pageImportPhase);phase=false;r.preImportBytes=preImport-baseline;r.phaseSettledBytes=phasePss;r.importPhaseIncrementBytes=phasePeak-preImport;
       await settle(1000);r.retainedBytes=await treePss(pid)-baseline;
       r.jsHeap={preImport:jsPre,afterImport:await page.evaluate(pageJsMemory)};
-      if(spec.repeat){r.usageAfterDelete=await page.evaluate(pageDelete,r.datasetId);await settle(1000);r.afterDeleteBytes=await treePss(pid)-baseline;}
+      if(spec.repeat){r.usageAfterDelete=await page.evaluate(pageDelete,r.datasetId);await collect();r.afterDeleteBytes=await treePss(pid)-baseline;}
       runs.push(r);
      }
      const first=runs[0];let afterDelete=null;
-     if(!spec.repeat&&first.datasetId){first.usageAfterDelete=await page.evaluate(pageDelete,first.datasetId);await settle(1500);afterDelete=await treePss(pid)-baseline;first.jsHeap.afterDelete=await page.evaluate(pageJsMemory);}
+     if(!spec.repeat&&first.datasetId){first.usageAfterDelete=await page.evaluate(pageDelete,first.datasetId);await collect();afterDelete=await treePss(pid)-baseline;first.jsHeap.afterDelete=await page.evaluate(pageJsMemory);}
      // Freeze the one-shot peak before any recovery cycles. Mixing later cycles
      // into this value double-counts allocator reuse and is not the documented
      // incremental peak measurement.
@@ -187,7 +192,7 @@ try{
      if(c==='wide-5M'&&first.datasetId){
       await page.evaluate(pageImport,spec);await page.evaluate(pageDiscover);await page.evaluate(pageValidate);
       const warm=await page.evaluate(pageImportPhase);
-      warm.usageAfterDelete=await page.evaluate(pageDelete,warm.datasetId);await settle(1500);
+      warm.usageAfterDelete=await page.evaluate(pageDelete,warm.datasetId);await collect();
       warm.afterDeleteBytes=await treePss(pid)-baseline;
       recoveryWarmup={afterDeleteBytes:warm.afterDeleteBytes,error:warm.error,invalid:warm.invalid,registered:warm.registered,registryBytes:warm.registryBytes,usageAfterDelete:warm.usageAfterDelete};
       recoveryProbes=[];
@@ -195,7 +200,7 @@ try{
        const recoveryBase=await treePss(pid);recoveryPeak=recoveryBase;recoverySampling=true;
        await page.evaluate(pageImport,spec);await page.evaluate(pageDiscover);await page.evaluate(pageValidate);
        const probe=await page.evaluate(pageImportPhase);
-       probe.usageAfterDelete=await page.evaluate(pageDelete,probe.datasetId);await settle(1500);recoverySampling=false;
+       probe.usageAfterDelete=await page.evaluate(pageDelete,probe.datasetId);await collect();recoverySampling=false;
        probe.afterDeleteBytes=await treePss(pid)-baseline;
        recoveryProbes.push({peakIncrementalBytes:recoveryPeak-recoveryBase,afterDeleteBytes:probe.afterDeleteBytes,error:probe.error,invalid:probe.invalid,registered:probe.registered,registryBytes:probe.registryBytes,usageAfterDelete:probe.usageAfterDelete});
       }

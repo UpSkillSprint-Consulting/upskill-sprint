@@ -24,7 +24,7 @@ function report(label){
   if(name==='repeat-1Mx5')run.repeats=Array.from({length:5},()=>({importMs:100,retainedBytes:80*MiB,afterDeleteBytes:10*MiB,error:null,invalid:0,registered:{rows:shape[0],columns:shape[1]},registryBytes:40*MiB,usageAfterDelete:{cells:0}}));
   return run;
  });
- return {version:6,label,root:'checkout',generatedAt:'2026-12-06T00:00:00Z',commit:(candidate?'b':'a').repeat(40),trials:3,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,memoryMethod:'sampled whole-browser process-tree PSS',engines:[{engine:'chromium',version:'1',cases}]};
+ return {version:7,label,root:'checkout',generatedAt:'2026-12-06T00:00:00Z',commit:(candidate?'b':'a').repeat(40),trials:3,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,gcMethod:'Playwright page.requestGC before every post-delete PSS sample',memoryMethod:'sampled whole-browser process-tree PSS',engines:[{engine:'chromium',version:'1',cases}]};
 }
 function compare(base,candidate){
  const dir=mkdtempSync(join(tmpdir(),'pyplot-compare-')),b=join(dir,'base.json'),c=join(dir,'candidate.json');
@@ -47,6 +47,7 @@ test('registry comparator accepts only a complete, exact benchmark manifest',()=
   r=>{r.engines[0].cases['sparse-1M'].pop();},
   r=>{r.engines[0].cases['repeat-1Mx5'][0].repeats[2].registered.rows=1;},
   r=>{r.commit=null;},
+  r=>{delete r.gcMethod;},
   r=>{r.engines[0].cases['repeat-1Mx5'][0].repeats[0].registryBytes=null;},
   r=>{r.engines[0].cases['repeat-1Mx5'][0].repeats[0].registryBytes=-1;},
   r=>{r.engines[0].cases['wide-5M'][0].recoveryProbes[0].usageAfterDelete.cells=1;},
