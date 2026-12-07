@@ -23,7 +23,7 @@ export function validateBatch(v,identity,{width,maxBatchBytes,maxRows=DEFAULT_LI
  const sequence=integer(v.sequence,1),rows=integer(v.rowCount,1,maxRows);
  if(!Array.isArray(v.columns)||v.columns.length!==width||rows*width>DEFAULT_LIMITS.cells)fail('Invalid batch dimensions');
  dense(v.columns);
- let bytes=0,stringUnits=0,metadataUnits=0;const buffers=new Set();
+ let bytes=0,stringUnits=0,metadataUnits=0;const buffers=new Map();
  // Independent per-kind value accounting (1.3.1D); never taken from the child.
  const values={numeric:0,boolean:0,text:0,mixed:0,missing:0};
  if(dictionaries!==undefined&&(!Array.isArray(dictionaries)||dictionaries.length!==width))fail('Invalid dictionary state');
@@ -35,7 +35,14 @@ export function validateBatch(v,identity,{width,maxBatchBytes,maxRows=DEFAULT_LI
   for(const s of Array.from(c.dictionary)){if(typeof s!=='string'||unique.has(s)||priorSet?.has(s))fail('Invalid dictionary');unique.add(s);metadataUnits+=1+s.length;bytes+=4+2*s.length;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
   return {prior,size:prior.length+c.dictionary.length,text:n=>n<=prior.length?prior[n-1]:c.dictionary[n-prior.length-1]};
  };
- function charge(a){if(!(a.buffer instanceof ArrayBuffer)||a.byteOffset!==0||a.byteLength!==a.buffer.byteLength||buffers.has(a.buffer))fail('Nonexclusive batch buffer');buffers.add(a.buffer);bytes+=a.byteLength;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
+ function charge(a){
+  if(!(a.buffer instanceof ArrayBuffer)||a.byteLength===0)fail('Invalid batch buffer');
+  let ranges=buffers.get(a.buffer);
+  if(!ranges){ranges=[];buffers.set(a.buffer,ranges);bytes+=a.buffer.byteLength;if(bytes>maxBatchBytes)fail('Batch byte budget exceeded');}
+  const start=a.byteOffset,end=start+a.byteLength;
+  if(ranges.some(([lo,hi])=>start<hi&&end>lo))fail('Overlapping batch buffer views');
+  ranges.push([start,end]);
+ }
  for(const c of Array.from(v.columns)){
   metadataUnits+=1;col++;additions[col]=null;
   if(['number','integer',...TEMPORAL_TYPES].includes(c?.kind)){
@@ -58,7 +65,10 @@ export function validateBatch(v,identity,{width,maxBatchBytes,maxRows=DEFAULT_LI
    exact(c,['kind','values']);if(!(c.values instanceof Uint8Array)||c.values.length!==rows)fail('Invalid boolean column');charge(c.values);for(const n of c.values){if(n>2)fail('Invalid boolean code');if(n)values.boolean++;else values.missing++;}
   }else fail('Unsupported column encoding');
  }
- return Object.freeze({sequence,rows,cells:rows*width,stringUnits,bytes,metadataUnits,values:Object.freeze(values),additions:Object.freeze(additions),transfer:Object.freeze([...buffers])});
+ // A shared backing buffer must be represented completely by disjoint views.
+ // This prevents hidden transfer amplification while permitting packed batches.
+ for(const [buffer,ranges] of buffers){if(ranges.reduce((n,[lo,hi])=>n+hi-lo,0)!==buffer.byteLength)fail('Incomplete batch buffer coverage');}
+ return Object.freeze({sequence,rows,cells:rows*width,stringUnits,bytes,metadataUnits,values:Object.freeze(values),additions:Object.freeze(additions),transfer:Object.freeze([...buffers.keys()])});
 }
 // V-10: child liveness after the last byte. Strictly increasing work counter;
 // it renews only the idle budget and never the absolute task deadline.

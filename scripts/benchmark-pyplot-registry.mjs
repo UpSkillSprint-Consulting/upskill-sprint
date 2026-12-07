@@ -132,7 +132,7 @@ const specs={
 // Shapes at the 5,000,000-cell ceiling: numeric-5M 50,000 x 100 (balanced),
 // tall-5M 500,000 x 10 (row ceiling), wide-5M 2,500 x 2,000 (column ceiling).
 const settle=ms=>new Promise(r=>setTimeout(r,ms));
-const report={version:4,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; misses short peaks; not a JS heap measurement',engines:[]};
+const report={version:5,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,wideRecoveryWarmups:1,memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; misses short peaks; not a JS heap measurement',engines:[]};
 try{
  for(const name of engines){
   const engine={chromium,webkit}[name];const entry={engine:name,cases:{}};report.engines.push(entry);
@@ -157,8 +157,8 @@ try{
       const usage=await page.evaluate(pageDelete,warm.datasetId);if(usage?.cells!==0)throw Error('Repeat warm-up did not release registry cells');
       await settle(1500);
      }
-     const baseline=await treePss(pid);let peak=baseline,stop=false,samples=0,phase=false,phasePeak=0;
-     const sampler=(async()=>{while(!stop){const v=await treePss(pid);peak=Math.max(peak,v);if(phase)phasePeak=Math.max(phasePeak,v);samples++;await settle(50);}})();
+     const baseline=await treePss(pid);let peak=baseline,stop=false,samples=0,phase=false,phasePeak=0,recoverySampling=false,recoveryPeak=0;
+     const sampler=(async()=>{while(!stop){const v=await treePss(pid);peak=Math.max(peak,v);if(phase)phasePeak=Math.max(phasePeak,v);if(recoverySampling)recoveryPeak=Math.max(recoveryPeak,v);samples++;await settle(50);}})();
      const runs=[];
      for(let k=0;k<(spec.repeat??1);k++){
       // Settled PSS after each preparation phase (generation, discovery, validation).
@@ -176,21 +176,29 @@ try{
      }
      const first=runs[0];let afterDelete=null;
      if(!spec.repeat&&first.datasetId){first.usageAfterDelete=await page.evaluate(pageDelete,first.datasetId);await settle(1500);afterDelete=await treePss(pid)-baseline;first.jsHeap.afterDelete=await page.evaluate(pageJsMemory);}
-     // A one-shot wide import creates tens of thousands of small typed-array
-     // allocations. Browser allocators need not return those arenas to the OS,
-     // so absolute post-delete PSS is not a sound leak test for this shape.
-     // Run a second exact wide cycle in the same process and gate the growth
-     // between post-delete plateaus, while also requiring an empty registry.
-     let recoveryProbe=null;
+     // Freeze the one-shot peak before any recovery cycles. Mixing later cycles
+     // into this value double-counts allocator reuse and is not the documented
+     // incremental peak measurement.
+     const firstPeak=peak;
+     // A one-shot wide import initializes allocator arenas. Run one exact
+     // unmeasured recovery warm-up, then a third exact cycle whose peak and
+     // post-delete plateau measure steady-state reuse/leak behavior.
+     let recoveryWarmup=null,recoveryProbe=null;
      if(c==='wide-5M'&&first.datasetId){
       await page.evaluate(pageImport,spec);await page.evaluate(pageDiscover);await page.evaluate(pageValidate);
+      const warm=await page.evaluate(pageImportPhase);
+      warm.usageAfterDelete=await page.evaluate(pageDelete,warm.datasetId);await settle(1500);
+      warm.afterDeleteBytes=await treePss(pid)-baseline;
+      recoveryWarmup={afterDeleteBytes:warm.afterDeleteBytes,error:warm.error,invalid:warm.invalid,registered:warm.registered,registryBytes:warm.registryBytes,usageAfterDelete:warm.usageAfterDelete};
+      const recoveryBase=await treePss(pid);recoveryPeak=recoveryBase;recoverySampling=true;
+      await page.evaluate(pageImport,spec);await page.evaluate(pageDiscover);await page.evaluate(pageValidate);
       const probe=await page.evaluate(pageImportPhase);
-      probe.usageAfterDelete=await page.evaluate(pageDelete,probe.datasetId);await settle(1500);
+      probe.usageAfterDelete=await page.evaluate(pageDelete,probe.datasetId);await settle(1500);recoverySampling=false;
       probe.afterDeleteBytes=await treePss(pid)-baseline;
-      recoveryProbe={afterDeleteBytes:probe.afterDeleteBytes,error:probe.error,invalid:probe.invalid,registered:probe.registered,registryBytes:probe.registryBytes,usageAfterDelete:probe.usageAfterDelete};
+      recoveryProbe={peakIncrementalBytes:recoveryPeak-recoveryBase,afterDeleteBytes:probe.afterDeleteBytes,error:probe.error,invalid:probe.invalid,registered:probe.registered,registryBytes:probe.registryBytes,usageAfterDelete:probe.usageAfterDelete};
      }
      stop=true;await sampler;
-     const rec={trial:t,...first,peakIncrementalBytes:peak-baseline,baselineBytes:baseline,afterDeleteBytes:spec.repeat?runs.at(-1).afterDeleteBytes:afterDelete,samples,...(recoveryProbe?{recoveryProbe}:{})};
+     const rec={trial:t,...first,peakIncrementalBytes:firstPeak-baseline,baselineBytes:baseline,afterDeleteBytes:spec.repeat?runs.at(-1).afterDeleteBytes:afterDelete,samples,...(recoveryProbe?{recoveryWarmup,recoveryProbe}:{})};
      if(spec.repeat)rec.repeats=runs.map(r=>({importMs:r.ms.import,retainedBytes:r.retainedBytes,afterDeleteBytes:r.afterDeleteBytes,error:r.error,invalid:r.invalid,registered:r.registered,registryBytes:r.registryBytes,usageAfterDelete:r.usageAfterDelete}));
      entry.cases[c].push(rec);
      console.log(label+' '+name+' '+c+' #'+t+': '+JSON.stringify({phasesMB:Object.fromEntries(Object.entries(first.phaseSettledBytes??{}).map(([k,v])=>[k,Math.round(v/1048576)])),importMs:Math.round(first.ms.import),importPhaseIncMB:Math.round(first.importPhaseIncrementBytes/1048576),jsMB:first.jsHeap&&Object.fromEntries(Object.entries(first.jsHeap).map(([k,v])=>[k,v==null?null:Math.round(v/1048576)])),peakMB:Math.round(rec.peakIncrementalBytes/1048576),retainedMB:Math.round(first.retainedBytes/1048576),afterDeleteMB:rec.afterDeleteBytes===null?null:Math.round(rec.afterDeleteBytes/1048576),error:first.error,cancelMs:first.cancelMs}));

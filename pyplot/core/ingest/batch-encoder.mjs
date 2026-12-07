@@ -28,9 +28,17 @@ export function createBatchEncoder({encodings,maxBatchBytes,maxRows=8192}){
  }
  function build(){
   const n=rows.length;
+  // Pack homogeneous numeric arrays into two batch-owned buffers. Wide files
+  // otherwise create thousands of ArrayBuffers per batch, which needlessly
+  // amplifies browser allocator metadata and transfer bookkeeping. Each
+  // column still receives a disjoint view and the protocol validates complete,
+  // non-overlapping ownership before transferring either backing buffer.
+  const numeric=encodings.reduce((a,e,j)=>(NUMERIC.has(e)&&a.push(j),a),[]);
+  const numericSlot=new Map(numeric.map((j,k)=>[j,k]));
+  const numericValues=new Float64Array(n*numeric.length),numericValid=new Uint8Array(n*numeric.length);
   const columns=encodings.map((e,j)=>{
    if(NUMERIC.has(e)){
-    const values=new Float64Array(n),valid=new Uint8Array(n);
+    const k=numericSlot.get(j),values=numericValues.subarray(k*n,(k+1)*n),valid=numericValid.subarray(k*n,(k+1)*n);
     for(let i=0;i<n;i++){const v=rows[i][j];if(v!==null){values[i]=v;valid[i]=1;}}
     return {kind:e,values,valid};
    }
