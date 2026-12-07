@@ -25,7 +25,9 @@ test('staged chunks become column segments without copying and are released',asy
  const chunks=[{rowCount:3,columns:[a,txt([1,0,2],['x','y']),flag([2,0,1]),mixed([1,2,0],[7,0,0],[0,1,0],['m'])]},{rowCount:2,columns:[b,txt([3,1],['z']),flag([1,1]),mixed([4,1],[0,-0],[0,0],[])]}];
  const s=await storeFromChunks(chunks,['number','text','boolean','mixed'],noYield);
  assert.deepEqual(chunks,[null,null],'chunks are released as they are consumed');
- assert.equal(s.columns[0].segments.length,1,'short columns are merged into one array (wide data)');
+ assert.equal(s.columns[0].segments.length,2,'transferred chunks remain zero-copy segments for wide data');
+ assert.equal(s.columns[0].segments[0].values,a.values);
+ assert.equal(s.columns[0].segments[1].values,b.values);
  const col=(j)=>Array.from({length:5},(_,i)=>columnValue(s.columns[j],i));
  assert.deepEqual(col(0),[1,null,3,4,5]);assert.deepEqual(col(1),['x',null,'y','z','x']);assert.deepEqual(col(2),[true,null,false,false,false]);
  const m=col(3);assert.deepEqual(m.slice(0,4),[7,'m',null,true]);assert.ok(Object.is(m[4],-0));

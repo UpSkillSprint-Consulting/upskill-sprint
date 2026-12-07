@@ -132,7 +132,7 @@ const specs={
 // Shapes at the 5,000,000-cell ceiling: numeric-5M 50,000 x 100 (balanced),
 // tall-5M 500,000 x 10 (row ceiling), wide-5M 2,500 x 2,000 (column ceiling).
 const settle=ms=>new Promise(r=>setTimeout(r,ms));
-const report={version:3,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; misses short peaks; not a JS heap measurement',engines:[]};
+const report={version:4,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; misses short peaks; not a JS heap measurement',engines:[]};
 try{
  for(const name of engines){
   const engine={chromium,webkit}[name];const entry={engine:name,cases:{}};report.engines.push(entry);
@@ -176,8 +176,21 @@ try{
      }
      const first=runs[0];let afterDelete=null;
      if(!spec.repeat&&first.datasetId){first.usageAfterDelete=await page.evaluate(pageDelete,first.datasetId);await settle(1500);afterDelete=await treePss(pid)-baseline;first.jsHeap.afterDelete=await page.evaluate(pageJsMemory);}
+     // A one-shot wide import creates tens of thousands of small typed-array
+     // allocations. Browser allocators need not return those arenas to the OS,
+     // so absolute post-delete PSS is not a sound leak test for this shape.
+     // Run a second exact wide cycle in the same process and gate the growth
+     // between post-delete plateaus, while also requiring an empty registry.
+     let recoveryProbe=null;
+     if(c==='wide-5M'&&first.datasetId){
+      await page.evaluate(pageImport,spec);await page.evaluate(pageDiscover);await page.evaluate(pageValidate);
+      const probe=await page.evaluate(pageImportPhase);
+      probe.usageAfterDelete=await page.evaluate(pageDelete,probe.datasetId);await settle(1500);
+      probe.afterDeleteBytes=await treePss(pid)-baseline;
+      recoveryProbe={afterDeleteBytes:probe.afterDeleteBytes,error:probe.error,invalid:probe.invalid,registered:probe.registered,registryBytes:probe.registryBytes,usageAfterDelete:probe.usageAfterDelete};
+     }
      stop=true;await sampler;
-     const rec={trial:t,...first,peakIncrementalBytes:peak-baseline,baselineBytes:baseline,afterDeleteBytes:spec.repeat?runs.at(-1).afterDeleteBytes:afterDelete,samples};
+     const rec={trial:t,...first,peakIncrementalBytes:peak-baseline,baselineBytes:baseline,afterDeleteBytes:spec.repeat?runs.at(-1).afterDeleteBytes:afterDelete,samples,...(recoveryProbe?{recoveryProbe}:{})};
      if(spec.repeat)rec.repeats=runs.map(r=>({importMs:r.ms.import,retainedBytes:r.retainedBytes,afterDeleteBytes:r.afterDeleteBytes,error:r.error,invalid:r.invalid,registered:r.registered,registryBytes:r.registryBytes,usageAfterDelete:r.usageAfterDelete}));
      entry.cases[c].push(rec);
      console.log(label+' '+name+' '+c+' #'+t+': '+JSON.stringify({phasesMB:Object.fromEntries(Object.entries(first.phaseSettledBytes??{}).map(([k,v])=>[k,Math.round(v/1048576)])),importMs:Math.round(first.ms.import),importPhaseIncMB:Math.round(first.importPhaseIncrementBytes/1048576),jsMB:first.jsHeap&&Object.fromEntries(Object.entries(first.jsHeap).map(([k,v])=>[k,v==null?null:Math.round(v/1048576)])),peakMB:Math.round(rec.peakIncrementalBytes/1048576),retainedMB:Math.round(first.retainedBytes/1048576),afterDeleteMB:rec.afterDeleteBytes===null?null:Math.round(rec.afterDeleteBytes/1048576),error:first.error,cancelMs:first.cancelMs}));

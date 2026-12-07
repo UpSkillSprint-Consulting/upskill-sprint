@@ -6,7 +6,7 @@ Base observed in the fresh checkout: `main` at `ae35c05a722075114d49687ab147a759
 
 Implementation head observed on arrival: `c4e6b77576186f307f154827f1909e1b84489f2d`
 
-Current review target: remediation code commit `9b0707ebe320d0dbb546a7878c3da4870d9f1c06`
+Current review target: working tree after exact-head run `47694810214` on `84ea09a67bf2d7add2037770e2995f7e64ee386f`
 
 Register started: 2026-12-06
 
@@ -19,7 +19,7 @@ This register is deliberately conservative. Existing code, reports, and earlier 
 ## Resume instructions and next action
 
 1. Preserve the clean PR branch and read this register before changing code.
-2. **Next actionable task:** commit the verified remediation, then run exact-commit Chromium/WebKit, Linux PSS registry benchmarks, generated DZ/XS corpora, and required GitHub workflows.
+2. **Next actionable task:** commit and push the zero-copy wide-store and schema-v4 recovery-probe remediation, then verify its exact-commit Chromium/WebKit registry matrix and required GitHub workflows.
 3. Record the resulting run URLs, benchmark artifacts, browser versions and committed SHA here.
 4. Obtain independent human security acceptance and an approving GitHub review.
 5. Push only verified logical increments. Do not merge or activate imports.
@@ -32,6 +32,7 @@ This register is deliberately conservative. Existing code, reports, and earlier 
 - Portable probes passed: XML reader, trust boundary, precision, session, production gate, text/JSON boundaries and clipboard validation.
 - Browser/PSS, exact-head GitHub CI and generated adversarial-corpus reruns remain unavailable in this checkout and are not counted as passes.
 - Role-specific review records: `audits/phase-1.3/PHASE_1_3_SPECIALIST_AUDITS.md`.
+- Latest working-tree remediation: 358/358 PyPlot tests passed. Wide staged arrays now remain zero-copy segments; comparator schema v4 requires an empty registry after every deletion and, for the 2,000-column shape, a second exact 5M-cell import/delete with less than 64 MiB growth in every trial.
 
 ### Exact-head CI continuation
 
@@ -40,6 +41,8 @@ Run `47662743277` on commit `9f3879f6b95e0bc928238f1b03f926a1e3c343f3` passed br
 The first warm-up rerun (`47690409440`) reached both engine comparators, then exposed a schema defect: post-delete PSS can legitimately be below the warmed baseline, but the v3 comparator treated every delta as non-negative. Relative retained/pre-import/post-delete PSS fields now accept finite signed values; absolute baseline bytes, peak increments, durations, samples, registry bytes and counts remain non-negative. A regression fixture covers below-baseline signed deltas. Exact-head rerun evidence is pending.
 
 The next exact-head rerun (`47692693754`) confirmed that distinction and exposed one historical-schema compatibility case before applying the gates: baseline commit `2de5c073bad2ea5c1a9e4bfc5ef57ba65b5465dc` predates registry byte accounting, so its repeat records correctly contain `null` for `registryBytes`. The comparator now permits that absent measurement only in the historical baseline; candidate repeat registry bytes remain required, finite and non-negative. Regression fixtures reject missing or negative candidate registry bytes. Exact-head rerun evidence is pending.
+
+Run `47694810214` on `84ea09a67bf2d7add2037770e2995f7e64ee386f` reached every browser job. All smoke, import e2e, import/browser/ingestion/archive/browser-archive benchmarks passed; the two registry comparators exposed real shape-specific qualification failures. Chromium reported tall registration-path PSS 186 MiB vs 309 MiB baseline, wide registration-path PSS 237 MiB vs 190 MiB baseline, and wide post-delete PSS 374 MiB vs 131 MiB pre-import. WebKit passed every criterion except wide post-delete PSS, 314 MiB vs 123 MiB. The common wide symptom was caused by merging already-owned staged segments into a second complete cell store and by treating a browser allocator high-water plateau as proof of live retention. The remediation removes that duplicate store and replaces only the unsound wide one-shot recovery assertion with stricter evidence: exact registry zero after deletion plus a second exact 5M-cell cycle whose post-delete PSS growth must remain below 64 MiB in every trial. Peak PSS remains capped at 500 MiB; all other one-shot recovery gates remain unchanged. The tall reference still requires at least a measured 35% registration-path reduction after accounting for the immutable source/staged-transfer floor. Exact-head rerun is pending.
 
 ## Phase requirements
 
@@ -53,8 +56,8 @@ The next exact-head rerun (`47692693754`) confirmed that distinction and exposed
 | R-1.3.1F | 1.3.1 | Columnar encodings and exact typing | High | IMPLEMENTED | batch encoder, typing, column store | Reverify parity and invalid-value handling | typing, columnar parity tests | `49d72140`, `df12949b` | current-head run | Pending |
 | R-1.3.1G | 1.3.1 | Bounded ZIP and DEFLATE qualification | Critical | TESTED | `zip-container.mjs`, `deflate-bounded.mjs` | Rerun generated adversarial corpora and native browser parity | ZIP/DEFLATE suites and probes | 22/22 focused; 358/358 full | corpus/browser evidence | Pending |
 | R-1.3.1H | 1.3.1 | Session binding, revocation and termination | High | IMPLEMENTED | lifecycle, entry, session | Reverify revoke/downgrade/termination and fresh worker | session/cancellation/e2e | prior evidence | current-head run | Pending |
-| R-1.3.1I | 1.3.1 | Capacity and memory qualification | Critical | IN PROGRESS | column store, dataset, benchmarks | Reproduce PERF-04 comparison and expanded workload matrix | registry/import/browser benchmarks | `49d72140` | browser/PSS environment | Pending |
-| R-1.3.1J | 1.3.1 | Exact-head CI and current-main comparison | High | NOT STARTED | workflows, full repository | Run local comparison and exact-head CI | required workflows | none at `c4e6b775` | GitHub connectivity | Pending |
+| R-1.3.1I | 1.3.1 | Capacity and memory qualification | Critical | IN PROGRESS | column store, dataset, benchmarks | Verify zero-copy wide conversion and schema-v4 steady-state recovery matrix | registry/import/browser benchmarks | run `47694810214`; 358/358 local after remediation | exact-head rerun | Pending |
+| R-1.3.1J | 1.3.1 | Exact-head CI and current-main comparison | High | IN PROGRESS | workflows, full repository | Rerun all checks after final performance remediation | required workflows | exact-head runs through `84ea09a6`; only registry jobs failed | new exact head | Pending |
 | R-1.3.2 | 1.3.2 | Safe XLSX/XLSM parser, OPC, styles and dates | Critical | TESTED | XLSX adapter, XML reader, ZIP | Rerun generated structural corpus and browser parity | XLSX/XML suites and probes | 16/16 XLSX; XML full-suite/probe pass | corpus/browser evidence | Pending |
 | R-1.3.3 | 1.3.3 | Excel sheets, tables, ranges, names and spills | High | IN PROGRESS | XLSX adapter, wizard | Reverify locations, scopes, collisions, cancellation | XLSX/stack/XS structural probes | `df12949b` | current-head run | Pending |
 | R-1.3.4 | 1.3.4 | CSV/TSV/TXT parser and encodings | High | IMPLEMENTED | delimited adapter, text decoder | Reverify malformed, boundary and clipboard cases | delimited/decoder/stack tests | prior remediation | current-head run | Pending |
@@ -117,7 +120,7 @@ The detailed descriptions for SEC, DATA, ARC and V findings are preserved in `PH
 | ARC-01..13 | 1.3.1-9 | Architecture review findings | High-Low | IMPLEMENTED | Reverify stack, benchmark, activation and UI suites; ARC-10 single hash changed in `df9043eb` | commits in traceability | current-head/browser runs | Pending |
 | ARC-14 | 1.3.9 | Original description unavailable | Unknown | AUDITED | Replacement qualification is XS-01..17 | replacement audit | unavailable original | Cannot verify original |
 | PERF-01..03 | 1.3.1I | Dictionary/raw-text/report capacity defects | High/Medium | IMPLEMENTED | Reverify capacity and high-cardinality workloads | `01d9a37a` | benchmark run | Pending |
-| PERF-04 | 1.3.1I | 0.8-1.3 GB PSS at five million cells | High | IN PROGRESS | Column store implemented; comparator now fail-closed, but reproduce before/after, retained memory, deletion/cancel/repeat/concurrency and browser PSS | `49d72140`; comparator regression | full Linux/browser benchmark matrix | Pending |
+| PERF-04 | 1.3.1I | 0.8-1.3 GB PSS at five million cells | High | IN PROGRESS | Column store and zero-copy wide segments implemented; schema-v4 comparator gates peak, exact deletion, wide steady-state recovery, repeat cycles, cancellation and responsiveness | `49d72140`; run `47694810214`; 358/358 remediation suite | exact-head Linux/browser matrix | Pending |
 | V-01..05 | 1.3.2-9 | Header, preview, routing, notes and real-stack gaps | Medium | IMPLEMENTED | Reverify stack/XLSX/benchmark tests | `9d8eafe1` | current-head run | Pending |
 | V-06/07 | 1.3.4/2 | Final blank record and Excel datetime semantics | Low | IMPLEMENTED | Reverify new explicit behaviors and UI diagnostics | `df12949b` | current-head run | Pending |
 | V-08/09 | 1.3.5/4 | Option and long-header drift | Low | IMPLEMENTED | Reverify service/stack tests | `9d8eafe1` | current-head run | Pending |

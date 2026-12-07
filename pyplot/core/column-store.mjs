@@ -171,21 +171,12 @@ export async function storeFromChunks(chunks,encodings,{maxStringUnits=Infinity,
   onProgress?.(offset,n);
   if(yieldTask){await yieldTask();checkAbort?.(signal);}
  }
- // Wide data arrives as many short segments (each 1 MiB batch holds few rows),
- // where per-array overhead would outweigh the cells. Columns of up to
- // MERGE_ROWS rows with several segments are merged into one array per field
- // (a bounded copy, one column at a time).
- const MERGE_ROWS=65536;
- const merge=list=>{
-  if(list.length<2||n>MERGE_ROWS)return list;
-  const out={start:0,length:n};
-  for(const f of ['values','tags','numbers','codes']){
-   const first=list.find(g=>g[f]);if(!first)continue;
-   const a=new first[f].constructor(n);for(const g of list)if(g[f])a.set(g[f],g.start);out[f]=a;
-  }
-  return [out];
- };
- for(let j=0;j<width;j++)segs[j]=merge(segs[j]);
+ // Keep the transferred arrays as segments for every shape. In particular,
+ // wide data has many short arrays: merging those arrays allocated a second
+ // full cell store during registration and left the browser allocator at a
+ // substantially higher high-water mark after deletion. Sequential reads use
+ // the segment cursor and random reads use binary search, so the extra segment
+ // boundaries do not require a duplicate cell representation.
  const columns=kinds.map((kind,j)=>{
   if(kind!=='mixed')return makeColumn(kind,n,segs[j],kind==='text'?dicts[j]:null,stringUnits[j]);
   // Compact a mixed column whose values turned out to be of one kind, in place.
