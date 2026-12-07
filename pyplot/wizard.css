@@ -104,3 +104,13 @@
 .pp-sp-whisker::after{inset-inline-end:0}
 .pp-sp-iqr{inset-block-start:25%;block-size:50%;border:2px solid var(--pp-accent);background:var(--pp-soft);box-sizing:border-box}
 .pp-sp-median{inset-block-start:25%;block-size:50%;border-inline-start:2px solid var(--pp-ink)}
+.pp-transform label { min-width: 0; }
+.pp-transform input:not([type=checkbox]), .pp-transform select, .pp-transform textarea { max-width: 100%; }
+.pp-transform textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; }
+.pp-transform table { width: 100%; border-collapse: collapse; }
+.pp-transform caption { text-align: left; font-weight: 700; }
+.pp-transform td, .pp-transform th { text-align: left; padding: .35rem .55rem; overflow-wrap: anywhere; }
+.pp-transform #tr-result { display: grid; gap: .65rem; margin-block: .75rem; }
+.pp-transform #tr-result ul { margin: .35rem 0; }
+.pp-transform #tr-columns .pp-table-scroll { max-block-size: 18rem; }
+.pp-transform pre { white-space: pre-wrap; overflow-wrap: anywhere; }

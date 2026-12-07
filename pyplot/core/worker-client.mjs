@@ -18,7 +18,7 @@ export class DatasetWorkerClient {
    if(m.kind==='progress'){
     if(!task.cooperative||task.cancelling||!Number.isSafeInteger(m.completed)||!Number.isSafeInteger(m.total)||
        m.total<1||m.completed<=task.completed||m.completed>m.total)return;
-    if(task.total===undefined&&task.validationProgress&&m.total<=DEFAULT_LIMITS.cells+512*DEFAULT_LIMITS.columns)task.total=m.total;
+    if(task.total===undefined&&task.progressLimit&&m.total<=task.progressLimit)task.total=m.total;
     if(m.total!==task.total)return;
     task.completed=m.completed;task.lastProgress=performance.now();this.#arm(task);
     // Accepted progress is also offered to the caller for display (ARC-03).
@@ -71,8 +71,11 @@ export class DatasetWorkerClient {
    if(onProgress!==undefined&&typeof onProgress!=='function'||onActivity!==undefined&&typeof onActivity!=='function'){reject(new DataError('INVALID_OPERATION','Invalid progress callback'));return;}
    const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,
     discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||operation==='statisticalProfile'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
-     operation==='manageDatasets'&&['list','details','deletePreview','replacementPreview'].includes(args?.action),
-    validationProgress:isValidationRead(operation)||['revise','explorerOverride','validationRevision','statisticalProfile'].includes(operation),
+     operation==='manageDatasets'&&['list','details','deletePreview','replacementPreview'].includes(args?.action)||
+     operation==='transform'&&args?.action!=='execute',
+    progressLimit:operation==='transform'?257*DEFAULT_LIMITS.rows+1:
+     isValidationRead(operation)||['revise','explorerOverride','validationRevision','statisticalProfile'].includes(operation)?
+      DEFAULT_LIMITS.cells+512*DEFAULT_LIMITS.columns:0,
     total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
    const cancel=()=>this.#cancel(task);
    task.cleanup=()=>signal?.removeEventListener('abort',cancel);

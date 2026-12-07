@@ -4,6 +4,7 @@ import {createExplorerData} from './explorer-data.mjs';
 import {createValidationService} from './validation-service.mjs';
 import {createDatasetManagement} from './dataset-management.mjs';
 import {createStatisticalProfiling} from './statistical-profiling.mjs';
+import {createTransformationService} from './transformation-service.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{})});
 export function createWorkerService(options={}) {
@@ -13,6 +14,8 @@ export function createWorkerService(options={}) {
  const validation=createValidationService(registry);
  const management=createDatasetManagement(registry);
  const profiles=createStatisticalProfiling(registry);
+ const transformations=createTransformationService(registry);
+ const invalidateProfile=id=>{profiles.invalidate(id);transformations.invalidate(id);};
  const revised=({dataset,validation:evidence})=>({...summary(dataset),validation:evidence});
  const registrations=new Map();
  const maxRegistrationKeys=1024;
@@ -49,12 +52,12 @@ export function createWorkerService(options={}) {
    case 'explorerPage': return explorer.page(args,signal);
    case 'explorerProfile': return explorer.profile(args,signal);
    case 'explorerCell': return explorer.cell(args);
-   case 'explorerEdit': return explorer.edit(args,signal).then(dataset=>{validation.invalidate();profiles.invalidate(dataset.id);return summary(dataset);});
+   case 'explorerEdit': return explorer.edit(args,signal).then(dataset=>{validation.invalidate();invalidateProfile(dataset.id);return summary(dataset);});
    case 'explorerOverride': {
     const {datasetId,version,columnId,type}=args;
     if(Object.keys(args).some(key=>!['datasetId','version','columnId','type'].includes(key)))throw new DataError('INVALID_VALIDATION_REQUEST','Unexpected request fields');
     return validation.revision({datasetId,version,columnId,change:{type},apply:true},{signal,onProgress})
-     .then(result=>{profiles.invalidate(result.dataset.id);return revised(result);});
+     .then(result=>{invalidateProfile(result.dataset.id);return revised(result);});
    }
    case 'validationSummary': return validation.summary(args,{signal,onProgress}).then(result=>{
     if(!signal?.aborted)management.recordValidation(args,result);
@@ -63,16 +66,17 @@ export function createWorkerService(options={}) {
    case 'validationInspect': return validation.inspect(args,{signal,onProgress});
    case 'validationRevision': return validation.revision(args,{signal,onProgress}).then(result=>{
     if(!result.dataset)return result;
-    profiles.invalidate(result.dataset.id);return revised(result);
+    invalidateProfile(result.dataset.id);return revised(result);
    });
    case 'statisticalProfile': return profiles.run(args,{signal,onProgress});
+   case 'transform': return transformations.dispatch(args,signal,onProgress);
    case 'register': return register(args,signal,onProgress);
    case 'registrationStatus': return registrationStatus(args);
    case 'manageDatasets': {
     if(signal?.aborted)throw new DataError('ABORTED','Dataset management cancelled before dispatch');
     const result=management.dispatch(args);
-    if(args.action==='delete'){validation.invalidate();explorer.invalidate();profiles.invalidate(args.pin.id);}
-    if(args.action==='rename'||args.action==='replace')profiles.invalidate(args.pin.id);
+    if(args.action==='delete'){validation.invalidate();explorer.invalidate();invalidateProfile(args.pin.id);}
+    if(args.action==='rename'||args.action==='replace')invalidateProfile(args.pin.id);
     return result;
    }
    // XS-16: internal only (not in the workspace operation allowlist). Undo a
@@ -82,12 +86,12 @@ export function createWorkerService(options={}) {
    case 'list': return {datasets:registry.list().map(summary),activeId:registry.activeId,usage:registry.usage};
    case 'revise': {
     if(signal)return validation.revisePatch(args.id,args.version,args.patch,{signal,onProgress})
-     .then(result=>{profiles.invalidate(args.id);return revised(result);});
+     .then(result=>{invalidateProfile(args.id);return revised(result);});
     if(Array.isArray(args.patch?.columns)&&args.patch.columns.length||args.patch?.validationPolicy!==undefined)
      throw new DataError('INVALID_MESSAGE','Validation-aware revision must support cancellation');
-    const updated=registry.revise(args.id,args.version,args.patch);validation.invalidate();profiles.invalidate(args.id);return summary(updated);
+    const updated=registry.revise(args.id,args.version,args.patch);validation.invalidate();invalidateProfile(args.id);return summary(updated);
    }
-   case 'delete': registry.delete(args.id,{expectedVersion:args.version});validation.invalidate();explorer.invalidate();profiles.invalidate(args.id);management.forget(args.id);return null;
+   case 'delete': registry.delete(args.id,{expectedVersion:args.version});validation.invalidate();explorer.invalidate();invalidateProfile(args.id);management.forget(args.id);return null;
    case 'duplicate': return summary(registry.duplicate(args.id,args.name));
    case 'activate': registry.setActive(args.id);return null;
    case 'metadata': return access.metadata(args);
