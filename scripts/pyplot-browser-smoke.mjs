@@ -408,32 +408,38 @@ try{
    await e.getByRole('button',{name:'Open sample dataset'}).focus();
    await explore.keyboard.press('Enter');
    await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('of 4'));
-   assert.match(await e.locator('tbody').textContent(),/10.06/);
+   assert.match(await e.locator('#pe-body').textContent(),/10.06/);
    await e.getByLabel('Search all columns',{exact:true}).fill('night');
    await e.getByRole('button',{name:'Apply view'}).click();
    await explore.waitForFunction(()=>document.querySelector('#pe-status').textContent.includes('of 2 matching'));
-   assert.doesNotMatch(await e.locator('tbody').textContent(),/Day/);
+   assert.doesNotMatch(await e.locator('#pe-body').textContent(),/Day/);
    await e.getByRole('button',{name:'Select source row 2'}).click();
    await e.getByLabel('Cell value').fill('<b>Literal</b>');
    await e.getByRole('button',{name:'Save cell revision'}).click();
    await explore.waitForFunction(()=>document.querySelector('#pe-dataset').selectedOptions[0]?.textContent.endsWith('v2')&&document.querySelector('#pe-caption').textContent.includes('of 4'));
-   assert.match(await e.locator('tbody').textContent(),/<b>Literal<\/b>/);
-   assert.equal(await e.locator('tbody b').count(),0);
+   assert.match(await e.locator('#pe-body').textContent(),/<b>Literal<\/b>/);
+   assert.equal(await e.locator('#pe-body b').count(),0);
    await e.getByLabel('Selected column’s declared type').selectOption('mixed');
-   await e.getByRole('button',{name:'Save type declaration'}).click();
+   await e.getByRole('button',{name:'Infer types'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pv-summary').textContent.includes('Inference only'));
+   await e.getByRole('button',{name:'Validate dataset'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pv-summary').textContent.includes('12 cells evaluated'));
+   await e.getByRole('button',{name:'Check proposed declaration'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pv-preview').textContent.includes('Proposed mixed'));
+   await e.getByRole('button',{name:'Save declaration and policy'}).click();
    await explore.waitForFunction(()=>document.querySelector('#pe-dataset').selectedOptions[0]?.textContent.endsWith('v3')&&document.querySelector('#pe-caption').textContent.includes('of 4'));
    const wide=await explore.evaluate(async()=>{
     const api=window.explorerTest.api;
     return api.register({name:'Explorer scale fixture',source:{kind:'sample'},
      columns:Array.from({length:18},(_,i)=>({name:'Column '+(i+1),type:'number'})),
-     rows:Array.from({length:1000},(_,i)=>Array.from({length:18},(_,j)=>i*100+j))
+     rows:Array.from({length:1000},(_,i)=>Array.from({length:18},(_,j)=>i===75&&j===0?'≤0.01':i===89&&j===0?'review':i*100+j))
     },{registrationKey:'explorer_wide_scale_01'});
    });
    await e.getByRole('button',{name:'Refresh datasets'}).click();
    await e.locator('#pe-dataset').selectOption(wide.id);
    await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('of 1000'));
-   assert.ok(await e.locator('tbody tr').count()<=82,'row DOM is bounded');
-   assert.equal(await e.locator('thead th').count(),13);
+   assert.ok(await e.locator('#pe-body tr').count()<=82,'row DOM is bounded');
+   assert.equal(await e.locator('#pe-head th').count(),13);
    await e.getByRole('button',{name:'Next rows'}).click();
    await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('Rows 65'));
    const beforeBack=await explore.evaluate(()=>window.explorerTest.rpc());
@@ -442,13 +448,49 @@ try{
    assert.equal(await explore.evaluate(()=>window.explorerTest.rpc()),beforeBack,'cached tile does not repeat authorization RPC');
    await e.getByRole('button',{name:'Next columns'}).click();
    await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('columns 13'));
-   assert.equal(await e.locator('thead th').count(),7);
+   assert.equal(await e.locator('#pe-head th').count(),7);
+   await e.getByRole('button',{name:'Validate dataset'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pv-summary').textContent.includes('18000 cells evaluated'));
+   assert.match(await e.locator('#pv-summary').textContent(),/1 invalid.*1 censored/);
+   await e.getByRole('button',{name:'Inspect selected column'}).click();
+   await e.getByRole('button',{name:'Go to source row 76'}).waitFor();
+   assert.match(await e.locator('#pv-detail-rows').textContent(),/≤0.01.*censored.*At or below 0.01/);
+   await e.getByRole('button',{name:'Go to source row 76'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('Rows 65'));
+   await explore.waitForFunction(()=>document.querySelector('#pe-value').value==='≤0.01');
+   await e.getByText('Selected column policy',{exact:true}).click();
+   await e.getByLabel('Missing indicators, one per line').fill('review');
+   await e.getByLabel('Numeric locale').selectOption('eu');
+   await e.getByRole('button',{name:'Check proposed declaration'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pv-preview').textContent.includes('1 missing'));
+   await e.getByRole('button',{name:'Save declaration and policy'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pv-preview').textContent.includes('Saved v2')&&
+    document.querySelector('#pe-caption').textContent.includes('of 1000'));
+   const validationLifecycle=await explore.evaluate(async id=>{
+    const api=window.explorerTest.api,version=2;
+    const controller=new AbortController();
+    const code=await api.validationSummary({datasetId:id,version},{signal:controller.signal,onProgress:()=>controller.abort()})
+     .then(()=>null,error=>error.code);
+    const recovered=await api.validationSummary({datasetId:id,version});
+    const previous=await api.validationSummary({datasetId:id,version:1});
+    return {code,missing:recovered.counts.missing,previousInvalid:previous.counts.invalid};
+   },wide.id);
+   assert.deepEqual(validationLifecycle,{code:'ABORTED',missing:1,previousInvalid:1});
    assert.ok(await explore.evaluate(()=>document.documentElement.scrollWidth===innerWidth),'mobile explorer must not overflow the page');
+   await explore.evaluate(async id=>{
+    await window.explorerTest.api.delete(id,2);
+    if((await window.explorerTest.api.list()).datasets.some(dataset=>dataset.id===id))throw Error('Dataset was not deleted');
+   },wide.id);
+   await e.getByRole('button',{name:'Refresh datasets'}).click();
+   await explore.waitForFunction(()=>document.querySelector('#pe-caption').textContent.includes('of 4'));
+   assert.equal(await e.locator('#pv-detail-rows').textContent(),'');
    await explore.evaluate(()=>window.explorerTest.revoke());
    await explore.waitForFunction(()=>document.querySelector('#pp-explorer').hidden);
    assert.equal(await e.locator('tbody tr').count(),0);
    assert.equal(await e.getByLabel('Cell value').inputValue(),'');
    assert.equal(await e.locator('#pe-edit-label').textContent(),'');
+   assert.equal(await e.locator('#pv-summary').textContent(),'');
+   assert.equal(await e.locator('#pv-detail-rows').textContent(),'');
    await explore.close();
    console.log(engine.name()+': explorer registered sample, view filtering, literal text, versioned editing, type override, bounded grid, cached paging, and role revocation passed');
    assert.deepEqual(errors,[]);

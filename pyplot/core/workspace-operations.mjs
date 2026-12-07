@@ -1,6 +1,9 @@
 // Explicit allowlist for the authorized workspace transport. Internal legacy
 // service helpers remain available only for compatibility tests.
 const operations=new Set(['list','register','registrationStatus','metadata','range','projectNumeric','provenance','revise','delete','duplicate','activate','discoverSource','validateSource','importSource','explorerPage','explorerProfile','explorerCell','explorerEdit','explorerOverride']);
+const validationReads=new Set(['validationSummary','validationInspect']);
+export const isValidationRead=operation=>validationReads.has(operation);
+for(const operation of [...validationReads,'validationRevision'])operations.add(operation);
 export const isWorkspaceOperation=operation=>typeof operation==='string'&&operations.has(operation);
-const cooperativeExplorer=new Set(['explorerPage','explorerProfile','explorerEdit']);
+const cooperativeExplorer=new Set(['explorerPage','explorerProfile','explorerEdit','explorerOverride','validationRevision',...validationReads]);
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);

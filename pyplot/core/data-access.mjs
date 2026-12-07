@@ -1,4 +1,5 @@
 import {DataError,selectionReason,datasetReader} from './dataset.mjs';
+import {createObservationValidator} from './validation-values.mjs';
 export const DATA_ACCESS_VERSION=1;
 const fail=(code,message)=>{throw new DataError(code,message);};
 const MAX_CELLS=100000;
@@ -7,7 +8,7 @@ const MAX_CELLS=100000;
 export function rowStore(registry){
  return {open(id,version){
   const d=registry.get(id,version),{rows,...metadata}=d,reader=datasetReader(d);
-  return {metadata,rowId:reader.rowId,value:(i,j)=>reader.value(i,j)};
+  return {metadata,rowId:reader.rowId,value:(i,j)=>reader.value(i,j),storedType:reader.storedType};
  },provenance:(...args)=>registry.provenance(...args)};
 }
 function resolve(store,request){
@@ -40,19 +41,34 @@ export function createDataAccessFromStore(store){
   projectNumeric(request){
    const reader=resolve(store,request),d=reader.metadata;
    const indices=selected(d,request.columnIds);
-   if(indices.some(i=>!['number','integer'].includes(d.columns[i].type)))fail('INVALID_ANALYSIS_TYPE','Numeric projection requires declared numeric columns');
+   if(indices.some(i=>!['number','integer'].includes(d.columns[i].type)||d.columns[i].roles.includes('identifier')))
+    fail('INVALID_ANALYSIS_TYPE','Numeric projection requires declared numeric measurement columns');
    if(d.rowCount*indices.length>MAX_CELLS)fail('OUTPUT_LIMIT','Numeric projection exceeds current response budget');
    const missing=request.missingPolicy??'listwise',blank=request.blankPolicy??'error',invalid=request.invalidPolicy??'error';
    if(missing!=='listwise'||!['error','exclude'].includes(blank)||!['error','exclude'].includes(invalid))fail('INVALID_POLICY','Numeric projection requires safe exclusion or error policies');
    const buffers=indices.map(()=>new Float64Array(d.rowCount)),rowIds=[],sourceIndices=new Int32Array(d.rowCount);
    const exclusions={missingRowIds:[],invalidRowIds:[],blankRowIds:[]};
    const types=indices.map(i=>d.columns[i].type);
+   const policies=indices.map(i=>d.columns[i].validationPolicy??d.validationPolicy);
+   const validators=indices.map((i,k)=>createObservationValidator(d.columns[i],policies[k],reader.storedType?.(i)??d.columns[i].type));
    let n=0;
    for(let i=0;i<d.rowCount;i++){
     const values=indices.map(j=>reader.value(i,j));
-    const reason=selectionReason(values,types,{missing,blank,invalid});
     const id=reader.rowId(i);
-    if(reason==='missing')exclusions.missingRowIds.push(id);
+    const classifications=values.map((value,index)=>{
+     if(value==='')return null;
+     const result=validators[index](value);
+     return result.state==='unresolved'&&!policies[index]?'invalid':result.state;
+    });
+    const classifiedValues=values.map((value,index)=>{
+     const state=classifications[index];
+     if(['missing','censored','unresolved'].includes(state))return null;
+     return state==='invalid'&&typeof value==='number'?false:value;
+    });
+    const reason=selectionReason(classifiedValues,types,{missing,blank,invalid});
+    if(classifications.includes('censored'))(exclusions.censoredRowIds??=[]).push(id);
+    else if(classifications.includes('unresolved'))(exclusions.unresolvedRowIds??=[]).push(id);
+    else if(reason==='missing')exclusions.missingRowIds.push(id);
     else if(reason==='invalid')exclusions.invalidRowIds.push(id);
     else if(reason==='blank')exclusions.blankRowIds.push(id);
     else{

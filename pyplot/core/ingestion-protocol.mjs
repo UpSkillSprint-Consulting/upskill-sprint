@@ -198,7 +198,8 @@ export function validateReport(v,identity){
  if(!r||typeof r!=='object'||Array.isArray(r)||!Number.isSafeInteger(r.rows)||r.rows<0||!Number.isSafeInteger(r.invalid)||r.invalid<0||!Array.isArray(r.columns)||r.columns.length<1||r.columns.length>DEFAULT_LIMITS.columns||!Array.isArray(r.examples)||r.examples.length>20)fail('Invalid validation report');
  // Exact shapes (SEC-07): integer counters per column in index order.
  const counters=['present','missing','blank','token','error','uncached','convertedText','dateAsNumber','invalid'];
- r.columns.forEach((c,i)=>{if(!c||typeof c!=='object'||Array.isArray(c)||c.index!==i||Object.keys(c).some(k=>k!=='index'&&!counters.includes(k))||counters.some(k=>!Number.isSafeInteger(c[k])||c[k]<0))fail('Invalid validation report column');});
+ r.columns.forEach((c,i)=>{if(!c||typeof c!=='object'||Array.isArray(c)||c.index!==i||Object.keys(c).some(k=>k!=='index'&&k!=='censored'&&!counters.includes(k))||counters.some(k=>!Number.isSafeInteger(c[k])||c[k]<0)||
+  c.censored!==undefined&&(!Number.isSafeInteger(c.censored)||c.censored<0))fail('Invalid validation report column');});
  // V-15: counters must be internally consistent. Every data cell has exactly
  // one outcome (present, missing, blank, token, error, uncached or invalid);
  // conversion counters are subsets of present; the invalid total is the sum
@@ -207,7 +208,7 @@ export function validateReport(v,identity){
  let invalidSum=0;
  for(const c of r.columns){
   const outcomes=c.present+c.missing+c.blank+c.token+c.error+c.uncached+c.invalid;
-  if(outcomes!==r.rows||c.convertedText+c.dateAsNumber>c.present)fail('Inconsistent validation report counters');
+  if(outcomes!==r.rows||c.convertedText+c.dateAsNumber+(c.censored??0)>c.present)fail('Inconsistent validation report counters');
   invalidSum+=c.invalid;
  }
  if(invalidSum!==r.invalid||r.examples.length>Math.min(20,r.invalid))fail('Inconsistent validation report counters');

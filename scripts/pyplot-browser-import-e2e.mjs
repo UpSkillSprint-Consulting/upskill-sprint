@@ -14,6 +14,7 @@ const executablePath=process.env.PYPLOT_CHROME_PATH;
 // Linux /proc PSS of the whole browser process tree (both workers, browser
 // overhead); sampled, so short peaks can be missed. Not a JS heap measurement.
 async function treePss(pid){
+ if(process.platform!=='linux')return null;
  const all=await readdir('/proc');const records=await Promise.all(all.filter(x=>/^\d+$/.test(x)).map(async x=>{try{const s=await readFile('/proc/'+x+'/stat','utf8');return [Number(x),Number(s.slice(s.lastIndexOf(')')+2).split(' ')[1])];}catch{return null;}}));
  const ids=new Set([pid]);let changed=true;while(changed){changed=false;for(const r of records){if(r&&ids.has(r[1])&&!ids.has(r[0])){ids.add(r[0]);changed=true;}}}
  let bytes=0;for(const id of ids){try{const s=await readFile('/proc/'+id+'/smaps_rollup','utf8');const m=/^Pss:\s+(\d+) kB/m.exec(s);if(m)bytes+=Number(m[1])*1024;}catch{}}
@@ -46,8 +47,9 @@ try{
    const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:'+port+'/');
    const baselinePss=await treePss(pid);let peakPss=baselinePss,samples=0,stopSampling=false;
-   const sampler=(async()=>{while(!stopSampling){peakPss=Math.max(peakPss,await treePss(pid));samples++;await new Promise(r=>setTimeout(r,50));}})();
-   const result=await page.evaluate(async()=>{
+   const sampler=baselinePss===null?Promise.resolve():(async()=>{while(!stopSampling){peakPss=Math.max(peakPss,await treePss(pid));samples++;await new Promise(r=>setTimeout(r,50));}})();
+   let result;
+   try{result=await page.evaluate(async()=>{
     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
     const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
     const {createWorkspaceApi}=await import('/pyplot/core/workspace-api.mjs');
@@ -77,11 +79,20 @@ try{
      const t1=performance.now();const report=await api.validateSource(args);const tValidate=performance.now()-t1;
      const t2=performance.now();const r=await api.importSource({...args,registrationKey:key()});const tImport=performance.now()-t2;
      const page1=await session.request('range',{datasetId:r.dataset.id,version:1,offset:0,limit:Math.min(50,r.dataset.rowCount||1)}).catch(e=>({error:e.code}));
-     return {dataset:r.dataset,report:{rows:report.rows,invalid:report.invalid},ms:{discover:tDiscover,validate:tValidate,import:tImport},first:page1};
+     return {dataset:r.dataset,report:{rows:report.rows,invalid:report.invalid,censored:report.columns.reduce((n,c)=>n+(c.censored??0),0)},ms:{discover:tDiscover,validate:tValidate,import:tImport},first:page1};
     }
     const out={};
     // CSV with explicit types.
     out.csv=await importBlob({blob:new Blob(['id,strength,ok,when\n001,500.5,true,2026-01-02\n002,,false,2026-01-03\n003,-1e3,TRUE,\n']),kind:'csv',format:'csv',name:'Pulls',types:()=>['text','number','boolean','date']});
+    const bounds=new Blob([['Assay',...Array(60).fill('0.20'),'≤0.01','>100'].join('\n')]);
+    const mixed=await importBlob({blob:bounds,kind:'csv',format:'csv',name:'Assay',types:()=>['mixed']});
+    const resultPin={datasetId:mixed.dataset.id,version:1,columnId:mixed.dataset.columns[0].id};
+    const declaration=await api.validationRevision({...resultPin,change:{type:'number'},apply:true});
+    const inspection=await api.validationInspect({...resultPin,version:2,states:['censored']});
+    out.censoring={importCount:mixed.report.censored,declaredCount:declaration.validation.columns[0].counts.censored,
+     originals:inspection.observations.map(item=>item.value)};
+    if(out.censoring.importCount!==2||out.censoring.declaredCount!==2||
+       JSON.stringify(out.censoring.originals)!==JSON.stringify(['≤0.01','>100']))throw Error('Censoring outside the import preview was lost');
     // Clipboard (TSV) and manual (JSON) through the same pipeline.
     out.clipboard=await importBlob({blob:new Blob(['A\tB\r\n1\tx\r\n2\t"y\tz"\r\n']),kind:'clipboard',format:'tsv',options:{delimiter:'\t'},name:'Paste',types:()=>['integer','text']});
     out.manual=await importBlob({blob:new Blob([JSON.stringify([['Name','Value'],['a','1.5'],['b',null]])]),kind:'manual',format:'json',options:{hasHeaders:true},name:'Manual',types:()=>['text','number']});
@@ -124,9 +135,8 @@ try{
      try{out[k]=await xlsx(file,d=>d.locations.find(l=>l.kind==='worksheet'),p=>p.headers.map(()=>'mixed'));}catch(e){out[k]={error:e.code};}
     }
     return out;
-   });
-   stopSampling=true;await sampler;
-   evidence.engines[name]={version:browser.version(),result,errors,memory:{method:'sampled Linux whole-browser process-tree PSS during the API scenarios (includes 1M-cell import); not an exact peak or JS heap',baselineBytes:baselinePss,peakBytes:peakPss,incrementalBytes:peakPss-baselinePss,samples}};
+   });}finally{stopSampling=true;await sampler;}
+   evidence.engines[name]={version:browser.version(),result,errors,memory:{method:'sampled Linux whole-browser process-tree PSS during the API scenarios (includes 1M-cell import); not an exact peak or JS heap',baselineBytes:baselinePss,peakBytes:peakPss,incrementalBytes:baselinePss===null?null:peakPss-baselinePss,samples}};
    // ARC-07: the production worker bootstrap must fail closed before reading the source.
    const gatePage=await browser.newPage();gatePage.on('pageerror',e=>errors.push(e.message));
    await gatePage.goto('http://127.0.0.1:'+port+'/');

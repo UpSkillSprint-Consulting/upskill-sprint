@@ -1,5 +1,6 @@
 import {DataError} from './dataset.mjs';
-import {isCooperativeExplorerOperation} from './workspace-operations.mjs';
+import {isCooperativeExplorerOperation,isValidationRead} from './workspace-operations.mjs';
+import {DEFAULT_LIMITS} from './dataset.mjs';
 // One verified session, one outstanding command. Progress is a control event,
 // not a result, and never leaves the authorization boundary.
 export class DatasetWorkerClient {
@@ -15,7 +16,10 @@ export class DatasetWorkerClient {
    if(m?.protocol!==1||!Number.isSafeInteger(m.id))return;
    const task=this.#pending.get(m.id);if(!task)return;
    if(m.kind==='progress'){
-    if(!task.cooperative||task.cancelling||!Number.isSafeInteger(m.completed)||!Number.isSafeInteger(m.total)||m.total!==task.total||m.completed<=task.completed||m.completed>m.total)return;
+    if(!task.cooperative||task.cancelling||!Number.isSafeInteger(m.completed)||!Number.isSafeInteger(m.total)||
+       m.total<1||m.completed<=task.completed||m.completed>m.total)return;
+    if(task.total===undefined&&task.validationProgress&&m.total<=DEFAULT_LIMITS.cells+512*DEFAULT_LIMITS.columns)task.total=m.total;
+    if(m.total!==task.total)return;
     task.completed=m.completed;task.lastProgress=performance.now();this.#arm(task);
     // Accepted progress is also offered to the caller for display (ARC-03).
     try{task.onProgress?.(m.completed,m.total);}catch{}
@@ -58,7 +62,7 @@ export class DatasetWorkerClient {
   if(this.#closed)return Promise.reject(new DataError('WORKER_CLOSED','Workspace worker is closed'));
   if(signal?.aborted)return Promise.reject(new DataError('ABORTED','Operation cancelled before dispatch'));
   const sourceOperation=['discoverSource','validateSource','importSource'].includes(operation);
-  const cooperative=operation==='register'||sourceOperation||isCooperativeExplorerOperation(operation);
+  const cooperative=operation==='register'||operation==='revise'||sourceOperation||isCooperativeExplorerOperation(operation);
   if(signal&&!cooperative)return Promise.reject(new DataError('INVALID_OPERATION','This operation does not support cancellation'));
   if(this.#pending.size)return Promise.reject(new DataError('WORKER_BUSY','Wait for the current operation'));
   return new Promise((resolve,reject)=>{
@@ -66,7 +70,8 @@ export class DatasetWorkerClient {
    // Source tasks report hashing, source bytes, then registration, on a fixed 3x size scale.
    if(onProgress!==undefined&&typeof onProgress!=='function'||onActivity!==undefined&&typeof onActivity!=='function'){reject(new DataError('INVALID_OPERATION','Invalid progress callback'));return;}
    const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,
-    discardOnCancel:operation==='explorerPage'||operation==='explorerProfile',
+    discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false,
+    validationProgress:isValidationRead(operation)||['revise','explorerOverride','validationRevision'].includes(operation),
     total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
    const cancel=()=>this.#cancel(task);
    task.cleanup=()=>signal?.removeEventListener('abort',cancel);

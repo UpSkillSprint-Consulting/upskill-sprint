@@ -4,6 +4,8 @@
 import {DataError} from '../dataset.mjs';
 import {TEMPORAL_TYPES,DAY_MS,isTemporalValue,parseIsoDate,parseIsoTime,parseIsoDatetime,excelSerialToDate} from '../temporal.mjs';
 import {rawCellKind} from './cells.mjs';
+import {createObservationValidator} from '../validation-values.mjs';
+import {normalizeValidationPolicy} from '../validation-policy.mjs';
 
 export const ENCODINGS=Object.freeze({number:'number',integer:'integer',date:'date',time:'time',datetime:'datetime',duration:'duration',text:'text',boolean:'boolean',mixed:'mixed',unknown:'mixed'});
 const UNIT_MS=Object.freeze({ms:1,s:1000,min:60000,h:3600000,d:DAY_MS});
@@ -60,6 +62,7 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
  // Whitespace trimming is an adapter (delimited-text) option, never applied
  // to quoted text or spreadsheet strings here (DATA-08).
  const sep=parser.decimalSeparator??'.',grammar=decimalGrammar(sep);
+ const classifyBound=createObservationValidator({type:'unknown'},normalizeValidationPolicy({numericLocale:sep===','?'eu':'strict'}));
  const columns=config.columns.map((c,index)=>Object.freeze({index,name:c.name,type:c.type,encoding:ENCODINGS[c.type],tokens:new Set(c.missingTokens??[]),zone:c.temporal?.timezone??'UTC',unit:c.temporal?.durationUnit??null}));
  const counts=columns.map(()=>Object.fromEntries(COUNTERS.map(k=>[k,0])));
  const examples=[];
@@ -118,6 +121,11 @@ export function createTyping(config,{parser={},dateSystem='1900'}={}){
   // Missing tokens match text and the canonical text of numbers/booleans, so a
   // sentinel such as -999 is missing whether stored as text or number (DATA-05).
   if(c.tokens.size&&(text!==null&&c.tokens.has(text)||k==='number'&&c.tokens.has(String(raw))||k==='boolean'&&(c.tokens.has(raw?'TRUE':'FALSE')||c.tokens.has(String(raw))))){n.token++;return null;}
+  if(text&&/^[<>≤≥]/.test(text)&&classifyBound(text).state==='censored'){
+   if(c.encoding==='number'||c.encoding==='integer')
+    return invalid(row,col,'Censored measurement. Select mixed storage to preserve the original bound, then declare the measurement type in the explorer.');
+   if(c.encoding==='text'||c.encoding==='mixed'){n.censored=(n.censored??0)+1;n.present++;return text;}
+  }
   switch(c.encoding){
    case 'text':
     if(k==='text'){n.present++;return text;}

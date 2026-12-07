@@ -46,6 +46,13 @@
 .pp-explorer .pe-spacer td{padding:0;border:0;height:0}
 .pp-explorer .pe-empty-value{font-style:italic;color:var(--pp-muted)}
 .pp-explorer tr[aria-selected="true"] td{background:var(--pp-soft)}
+#pv-panel{margin-top:24px}
+#pv-panel .pp-table-scroll{height:auto;max-height:24rem}
+#pv-details td,#pv-details th{height:auto;white-space:normal;padding:8px}
+#pv-details th:last-child,#pv-details td:last-child{width:14rem;max-width:14rem}
+#pv-panel details{margin:8px 0}
+#pv-panel input[type="checkbox"]{margin:0;accent-color:var(--pp-accent)}
+#pv-panel label:has(input[type="checkbox"]){display:flex;align-items:center}
 #pp-feedback{min-height:1.4em;color:var(--pp-muted);font-size:.875rem}
 @media(max-width:560px){.pp-source-grid{grid-template-columns:1fr}.pp-steps{grid-template-columns:repeat(4,minmax(0,1fr))}.pp-actions{gap:8px}.pp-wizard button{padding:8px 10px}.pp-spacer{display:none}}
 

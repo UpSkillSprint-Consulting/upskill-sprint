@@ -1,12 +1,15 @@
 import {DatasetRegistry,matchesRegistration,selectAnalysisData,DataError} from './dataset.mjs';
 import {createDataAccess} from './data-access.mjs';
 import {createExplorerData} from './explorer-data.mjs';
+import {createValidationService} from './validation-service.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
-const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion});
+const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{})});
 export function createWorkerService(options={}) {
  const registry=new DatasetRegistry(options);
  const access=createDataAccess(registry);
  const explorer=createExplorerData(registry);
+ const validation=createValidationService(registry);
+ const revised=({dataset,validation:evidence})=>({...summary(dataset),validation:evidence});
  const registrations=new Map();
  const maxRegistrationKeys=1024;
  function checkedKey(key){
@@ -42,8 +45,15 @@ export function createWorkerService(options={}) {
    case 'explorerPage': return explorer.page(args,signal);
    case 'explorerProfile': return explorer.profile(args,signal);
    case 'explorerCell': return explorer.cell(args);
-   case 'explorerEdit': return explorer.edit(args,signal).then(summary);
-   case 'explorerOverride': return summary(explorer.override(args));
+   case 'explorerEdit': return explorer.edit(args,signal).then(dataset=>{validation.invalidate();return summary(dataset);});
+   case 'explorerOverride': {
+    const {datasetId,version,columnId,type}=args;
+    if(Object.keys(args).some(key=>!['datasetId','version','columnId','type'].includes(key)))throw new DataError('INVALID_VALIDATION_REQUEST','Unexpected request fields');
+    return validation.revision({datasetId,version,columnId,change:{type},apply:true},{signal,onProgress}).then(revised);
+   }
+   case 'validationSummary': return validation.summary(args,{signal,onProgress});
+   case 'validationInspect': return validation.inspect(args,{signal,onProgress});
+   case 'validationRevision': return validation.revision(args,{signal,onProgress}).then(result=>result.dataset?revised(result):result);
    case 'register': return register(args,signal,onProgress);
    case 'registrationStatus': return registrationStatus(args);
    // XS-16: internal only (not in the workspace operation allowlist). Undo a
@@ -51,8 +61,13 @@ export function createWorkerService(options={}) {
    // the key so a retry registers again instead of hitting a deleted dataset.
    case 'rollbackRegistration':{const key=checkedKey(args.registrationKey);if(registrations.get(key)!==args.id)throw new DataError('INVALID_OPERATION','Registration does not match');registry.delete(args.id,{expectedVersion:1});registrations.delete(key);return null;}
    case 'list': return {datasets:registry.list().map(summary),activeId:registry.activeId,usage:registry.usage};
-   case 'revise': return summary(registry.revise(args.id,args.version,args.patch));
-   case 'delete': registry.delete(args.id,{expectedVersion:args.version});return null;
+   case 'revise': {
+    if(signal)return validation.revisePatch(args.id,args.version,args.patch,{signal,onProgress}).then(revised);
+    if(Array.isArray(args.patch?.columns)&&args.patch.columns.length||args.patch?.validationPolicy!==undefined)
+     throw new DataError('INVALID_MESSAGE','Validation-aware revision must support cancellation');
+    const updated=registry.revise(args.id,args.version,args.patch);validation.invalidate();return summary(updated);
+   }
+   case 'delete': registry.delete(args.id,{expectedVersion:args.version});validation.invalidate();return null;
    case 'duplicate': return summary(registry.duplicate(args.id,args.name));
    case 'activate': registry.setActive(args.id);return null;
    case 'metadata': return access.metadata(args);
