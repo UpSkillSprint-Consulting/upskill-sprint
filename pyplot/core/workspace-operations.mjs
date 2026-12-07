@@ -5,6 +5,7 @@ const validationReads=new Set(['validationSummary','validationInspect']);
 export const isValidationRead=operation=>validationReads.has(operation);
 for(const operation of [...validationReads,'validationRevision'])operations.add(operation);
 export const isWorkspaceOperation=operation=>typeof operation==='string'&&operations.has(operation);
-const cooperativeExplorer=new Set(['explorerPage','explorerProfile','explorerEdit','explorerOverride','validationRevision','manageDatasets',...validationReads]);
+const cooperativeExplorer=new Set(['explorerPage','explorerProfile','explorerEdit','explorerOverride','validationRevision','manageDatasets','statisticalProfile',...validationReads]);
 operations.add('manageDatasets');
+operations.add('statisticalProfile');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);

@@ -70,9 +70,9 @@ export class DatasetWorkerClient {
    // Source tasks report hashing, source bytes, then registration, on a fixed 3x size scale.
    if(onProgress!==undefined&&typeof onProgress!=='function'||onActivity!==undefined&&typeof onActivity!=='function'){reject(new DataError('INVALID_OPERATION','Invalid progress callback'));return;}
    const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,
-    discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
+    discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||operation==='statisticalProfile'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
      operation==='manageDatasets'&&['list','details','deletePreview','replacementPreview'].includes(args?.action),
-    validationProgress:isValidationRead(operation)||['revise','explorerOverride','validationRevision'].includes(operation),
+    validationProgress:isValidationRead(operation)||['revise','explorerOverride','validationRevision','statisticalProfile'].includes(operation),
     total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
    const cancel=()=>this.#cancel(task);
    task.cleanup=()=>signal?.removeEventListener('abort',cancel);

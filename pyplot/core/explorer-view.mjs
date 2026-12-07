@@ -8,7 +8,7 @@ export {formatExplorerValue,parseExplorerEdit};
 const ROW_HEIGHT=32, STEP=EXPLORER_PAGE_ROWS-16;
 const asText=value=>Object.is(value,-0)?'-0':String(value);
 
-export function createExplorerView({document,api,managed=false,onChanged=()=>{}}){
+export function createExplorerView({document,api,managed=false,onChanged=()=>{},onDataset=()=>{}}){
  const root=document.getElementById('pp-explorer');
  const ids=['dataset','refresh','sample','cancel','status','work','query','search','column','filter','sort','rows-prev','rows-next',
   'cols-prev','cols-next','scroll','table','caption','head','body','dataset-profile','column-profile','profile','override','type','cell','edit','edit-label','kind','value','discard','pin'];
@@ -102,6 +102,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{}}
  }
  function choose(dataset,columnId){
   current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;cache.clear();
+  onDataset(current,{historical:readOnly});
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
   el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
   el.profile.textContent=el['edit-label'].textContent='';el.search.value=el.filter.value=el.sort.value='';

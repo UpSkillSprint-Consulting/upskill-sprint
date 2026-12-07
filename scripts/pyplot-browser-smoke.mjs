@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {checkDatasetManager} from './pyplot-fixtures/manager-browser-check.mjs';
+import {checkStatisticalProfile} from './pyplot-fixtures/profile-browser-check.mjs';
 const root=process.cwd();
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
@@ -509,6 +510,8 @@ try{
    console.log(engine.name()+': explorer registered sample, view filtering, literal text, versioned editing, type override, bounded grid, cached paging, and role revocation passed');
    await checkDatasetManager(browser,'http://127.0.0.1:'+server.address().port,errors);
    console.log(engine.name()+': dataset manager keyboard and mobile flows, rapid switching, validation, lineage, lifecycle and revocation passed');
+   await checkStatisticalProfile(browser,'http://127.0.0.1:'+server.address().port,errors);
+   console.log(engine.name()+': statistical profile worker, scope, keyboard focus, charts, history, cancellation and revocation passed');
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': browser Worker, retry, projection, role revocation, account isolation and logout passed (simulated role provider)');
   }finally{await browser.close();}
