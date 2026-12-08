@@ -114,7 +114,7 @@
 .pp-transform #tr-result ul { margin: .35rem 0; }
 .pp-transform #tr-columns .pp-table-scroll { max-block-size: 18rem; }
 .pp-transform pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.pp-vs { display:grid; gap:.8rem; overflow-wrap:anywhere; }
+.pp-vs { display:grid; grid-template-columns:minmax(0,1fr); gap:.8rem; overflow-wrap:anywhere; }
 .pp-vs-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr); gap:12px; align-items:start; }
 .pp-vs-panel { min-width:0; border:1px solid var(--pp-border); border-radius:10px; padding:12px; }
 .pp-vs-settings { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.45rem .65rem; align-items:center; }
@@ -140,6 +140,7 @@
 .pp-vs #vs-validation { margin-block:.7rem; }
 .pp-vs-diagnostic-table { margin-block:.55rem; }
 .pp-vs-diagnostic-table table { min-inline-size:40rem; }
+.pp-vs-diagnostic-table caption { padding:.3rem .5rem; text-align:start; }
 .pp-vs-diagnostic-table th { overflow-wrap:normal; }
 .pp-vs details { margin-block:.65rem; }
 .pp-vs textarea { resize:vertical; }

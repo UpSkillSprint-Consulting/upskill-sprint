@@ -1,7 +1,7 @@
 import {DataError} from './data-error.mjs';
 export const MAX_PAIRS=256;
 const MODES=['none','one-to-one','one-to-many','many-to-one','all-combinations','corresponding','custom','symmetric'];
-const presentations=['separate','overlay-x','overlay-y','matrix'];
+export const PAIR_PRESENTATIONS=Object.freeze(['separate','overlay-x','overlay-y','panel-per-x','panel-per-y','matrix']);
 const fail=(message,code='INVALID_PAIRING')=>{throw new DataError(code,message);};
 
 export function buildPairing(roles,pairing={},options={}){
@@ -9,7 +9,8 @@ export function buildPairing(roles,pairing={},options={}){
  const {x=[],y=[],measurement=[]}=roles;
  const mode=pairing.mode??'none',presentation=pairing.presentation??'separate';
  const triangle=pairing.triangle??'upper',diagonal=pairing.diagonal??false;
- if(!MODES.includes(mode)||!presentations.includes(presentation))fail('Choose a supported pairing and presentation');
+ if(!MODES.includes(mode)||!PAIR_PRESENTATIONS.includes(presentation))fail('Choose a supported pairing and presentation');
+ if(mode==='symmetric'&&!['separate','matrix'].includes(presentation))fail('Choose a matrix presentation for symmetric roles');
  if(!Number.isSafeInteger(maxPairs)||maxPairs<1||maxPairs>MAX_PAIRS||!Number.isSafeInteger(previewLimit)||previewLimit<0||previewLimit>MAX_PAIRS)
   fail('Invalid pairing budget');
  if(mode!=='custom'&&pairing.pairs!==undefined)fail('Custom pair references require custom pairing');
@@ -34,7 +35,7 @@ export function buildPairing(roles,pairing={},options={}){
  const pairCount=mode==='symmetric'?measurement.length*(measurement.length-1)/(triangle==='both'?1:2)+(diagonal?measurement.length:0):
   mode==='corresponding'?x.length:mode==='custom'?explicit.length:x.length*y.length;
  if(!Number.isSafeInteger(pairCount)||pairCount>maxPairs)fail('The selection creates '+pairCount+' pairs. The limit is '+maxPairs+'.','PAIRING_LIMIT');
- const pairs=[];
+ const pairs=[],panelRole=presentation.startsWith('panel-per-')?presentation.at(-1):null,panels=new Set();
  const add=(left,right)=>{if(pairs.length<previewLimit)pairs.push({x:left,y:right});};
  if(mode==='custom'){
   const left=new Set(x),right=new Set(y),seen=new Set();
@@ -43,6 +44,7 @@ export function buildPairing(roles,pairing={},options={}){
    const key=JSON.stringify([item.x,item.y]);
    if(seen.has(key))fail('Duplicate custom pairs are not supported','DUPLICATE_PAIR');
    seen.add(key);add(item.x,item.y);
+   if(panelRole)panels.add(item[panelRole]);
   }
  }else if(mode==='symmetric'){
   for(let i=0;i<measurement.length;i++)for(let j=0;j<measurement.length;j++){
@@ -53,7 +55,9 @@ export function buildPairing(roles,pairing={},options={}){
  }else{
   for(const left of x)for(const right of y)add(left,right);
  }
- return {mode,presentation,pairCount,panelCount:presentation.startsWith('overlay')?1:pairCount,
+ const panelCount=panelRole?(mode==='custom'?panels.size:panelRole==='x'?x.length:y.length):
+  presentation.startsWith('overlay')?1:pairCount;
+ return {mode,presentation,pairCount,panelCount,...(panelRole?{panelRole,seriesRole:panelRole==='x'?'y':'x'}:{}),
   xCount:mode==='symmetric'?measurement.length:x.length,yCount:mode==='symmetric'?measurement.length:y.length,
   pairs,truncated:pairs.length<pairCount};
 }

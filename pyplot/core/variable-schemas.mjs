@@ -1,4 +1,5 @@
 import {TYPES} from './dataset.mjs';
+import {PAIR_PRESENTATIONS} from './variable-pairing.mjs';
 
 export const VARIABLE_SCHEMA_VERSION=1;
 export const VERSION=VARIABLE_SCHEMA_VERSION;
@@ -107,7 +108,7 @@ const config=new Map([
   withRole('label'),withRole('tooltip')
  ],{pairingModes:PAIR_MODES,missingPolicies:[...MISSING_POLICIES,'pairwise-complete'],
   conflicts:[['x','y'],['facetRow','facetColumn']],crossRole:[cross('colour-mode','colour')],
-  options:{colourModes:['categorical','continuous','ordered'],presentations:['separate','overlay-y','overlay-x','matrix']}}),
+  options:{colourModes:['categorical','continuous','ordered'],presentations:PAIR_PRESENTATIONS}}),
  schema('histogram','Histogram','Assign one or more numeric measurements. Frequency describes how many observations a row represents.',[
   withRole('measurement',1),group,frequency
  ],{missingPolicies:[...MISSING_POLICIES,'preserve']}),
@@ -118,7 +119,7 @@ const config=new Map([
  schema('correlation','Correlation','Choose at least two numeric variables and declare which observations can form each pair.',[
   withRole('measurement',2)
  ],{pairingModes:['symmetric'],missingPolicies:[...MISSING_POLICIES,'pairwise-complete'],
-  options:{triangles:['upper','lower','both'],allowDiagonal:true}}),
+  options:{presentations:['separate','matrix'],triangles:['upper','lower','both'],allowDiagonal:true}}),
  schema('regression','Regression','Choose a numeric response and one or more numeric or categorical predictors.',[
   withRole('response',1),withRole('continuousPredictor',0,MAX_ROLE_COLUMNS),withRole('categoricalPredictor',0,12),
   weight,withRole('identifier'),withRole('covariate',0,12)

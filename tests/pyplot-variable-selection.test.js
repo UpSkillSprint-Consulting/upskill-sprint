@@ -19,6 +19,10 @@ test('pair plans preserve directed order, matrix settings, and expansion bounds'
   [{x:'x1',y:'y1'},{x:'x2',y:'y1'}]);
  assert.throws(()=>buildPairing(roles,{mode:'custom',pairs:[{x:'unknown',y:'y1'}]}),{code:'INVALID_CUSTOM_PAIR'});
  assert.equal(buildPairing({measurement:['a','b','c']},{mode:'symmetric',triangle:'both',diagonal:true}).pairCount,9);
+ const panels=buildPairing(roles,{mode:'all-combinations',presentation:'panel-per-x'});
+ assert.deepEqual([panels.pairCount,panels.panelCount,panels.panelRole,panels.seriesRole],[4,2,'x','y']);
+ const customPanel=buildPairing(roles,{mode:'custom',presentation:'panel-per-y',pairs:[{x:'x1',y:'y1'},{x:'x2',y:'y1'}]});
+ assert.deepEqual([customPanel.pairCount,customPanel.panelCount,customPanel.panelRole,customPanel.seriesRole],[2,1,'y','x']);
  assert.deepEqual(buildPairing({measurement:['a','b','c']},{mode:'symmetric',triangle:'lower'}).pairs,
   [{x:'b',y:'a'},{x:'c',y:'a'},{x:'c',y:'b'}]);
  assert.throws(()=>buildPairing({x:Array.from({length:20},(_,i)=>'X'+i),y:Array.from({length:20},(_,i)=>'Y'+i)},
@@ -93,6 +97,42 @@ test('metadata category filter identifies declared categories and remapping uses
  assert.ok(rejected.remapping.every(entry=>entry.status==='unmapped'));
 });
 
+test('one-to-many derived lineage requires an explicit destination even for same-name source columns',async()=>{
+ const {createWorkerService}=await worker,dispatch=createWorkerService();
+ const source=register(dispatch,[{name:'Repeated',type:'number'},{name:'Repeated',type:'number'}],[[null,10],[2,11]]);
+ const [x,y]=source.columns;
+ assert.notEqual(x.id,y.id);
+ assert.equal(x.name,y.name);
+ const selected=spec(source,'scatter',{x:[x.id],y:[y.id]},{mode:'one-to-one'});
+ const check=(action,fields)=>dispatch('variableSelection',{action,...fields});
+ const original=await check('confirm',{specification:selected});
+ assert.equal(original.status,'valid');
+ assert.equal(original.diagnostics.pairs[0].eligible,1);
+ assert.equal(original.diagnostics.pairs[0].counts.missing,1);
+
+ const preview=await dispatch('transform',{action:'preview',specification:{schemaVersion:1,operation:'columns',
+  sourcePins:[pin(source)],parameters:{action:'duplicate',columnId:x.id,name:'Duplicated measurement'},
+  output:{name:'Ambiguous lineage fixture'}}});
+ const derived=await dispatch('transform',{action:'execute',requestKey:'phase19_ambiguous_lineage',confirmed:true,token:preview.token});
+ const input={serialized:JSON.stringify(selected),datasetPin:derived.outputPin};
+ const pending=await check('remap',input);
+ assert.equal(pending.status,'invalid');
+ assert.equal(pending.errors[0].code,'REMAP_CONFIRMATION_REQUIRED');
+ assert.deepEqual(pending.remapping.map(entry=>entry.status),['ambiguous','lineage']);
+ assert.equal(pending.remapping[0].to,null);
+
+ const page=await check('variables',{datasetPin:derived.outputPin});
+ const chosen=page.items.find(column=>column.name==='Duplicated measurement');
+ assert.ok(chosen);
+ const remapped=await check('remap',{...input,mappings:[{from:x.id,to:chosen.id}]});
+ assert.equal(remapped.status,'valid');
+ assert.deepEqual(remapped.remapping.map(entry=>entry.status),['explicit','lineage']);
+ assert.deepEqual(remapped.specification.datasetPin,derived.outputPin);
+ assert.deepEqual(remapped.specification.roles.x,[chosen.id]);
+ assert.deepEqual(remapped.diagnostics.pairs[0].counts,original.diagnostics.pairs[0].counts);
+ assert.deepEqual(original.specification.datasetPin,pin(source));
+});
+
 test('invalid counts, weights and an unresolved secondary timestamp tie block confirmation',async()=>{
  const {createWorkerService}=await worker,dispatch=createWorkerService();
  const dataset=register(dispatch,[{name:'Count',type:'number'},{name:'Size',type:'number'},{name:'Time',type:'time'},
@@ -108,6 +148,30 @@ test('invalid counts, weights and an unresolved secondary timestamp tie block co
  const t=await validate(spec(dataset,'sequence',{measurement:[sampleSize],time:[time]},null,null,
   {timeTies:'require-secondary',secondaryOrderColumnId:secondary}));
  assert.ok(t.errors.some(x=>x.code==='TIME_TIE_POLICY'));
+});
+test('sequence diagnostics warn about unresolved time, repeated order keys, subgroup gaps and sorted provenance',async()=>{
+ const {createWorkerService}=await worker,dispatch=createWorkerService();
+ const base=register(dispatch,[{name:'Measurement',type:'number'},{name:'Order',type:'number'},
+  {name:'Time',type:'date'},{name:'Group',type:'text'}],[[6,1,'01/02/03','A'],[5,1,null,null],[4,2,'2026-11-26','B']]);
+ const [measurement,order,time,subgroup]=base.columns.map(column=>column.id);
+ const selection=spec(base,'sequence',{measurement:[measurement],order:[order],time:[time]},null,
+  {observationOrder:'column-order'},{orderDirection:'asc'});
+ const confirm=specification=>dispatch('variableSelection',{action:'confirm',specification});
+ const reviewed=await confirm(selection);
+ assert.ok(reviewed.warnings.some(issue=>issue.code==='DUPLICATE_ORDER_KEYS'));
+ assert.ok(reviewed.warnings.some(issue=>issue.code==='TIME_UNRESOLVED'));
+ const grouped=await confirm(spec(base,'subgroup',{measurement:[measurement],subgroup:[subgroup]}));
+ assert.ok(grouped.warnings.some(issue=>issue.code==='MISSING_SUBGROUP_EXCLUDED'));
+ const fixed=await confirm(spec(base,'subgroup',{measurement:[measurement]},null,null,
+  {subgroupMode:'fixed',subgroupSize:2,subgroupOrder:'column-order'}));
+ assert.ok(fixed.errors.some(issue=>issue.code==='SUBGROUP_ORDER_REQUIRED'));
+ const preview=await dispatch('transform',{action:'preview',specification:{schemaVersion:1,operation:'sort',
+  sourcePins:[pin(base)],parameters:{keys:[{columnId:order,direction:'desc'}]},output:{name:'Sorted source'}}});
+ const transformed=await dispatch('transform',{action:'execute',requestKey:'phase19_sorted_source',confirmed:true,token:preview.token});
+ const recovered=await dispatch('variableSelection',{action:'remap',serialized:JSON.stringify(selection),datasetPin:transformed.outputPin});
+ assert.equal(recovered.status,'valid');
+ assert.ok(recovered.remapping.every(entry=>entry.status==='lineage'));
+ assert.ok(recovered.warnings.some(issue=>issue.code==='SORTED_SOURCE'));
 });
 test('malformed fields, forged metadata and cancelled scans cannot authorize confirmation',async()=>{
  const {createWorkerService}=await worker,dispatch=createWorkerService();

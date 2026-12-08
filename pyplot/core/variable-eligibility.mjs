@@ -30,7 +30,7 @@ export async function inspectEligibility(dataset,assignments,plan,spec,{signal,o
  const companion=assignments.filter(item=>item.rule.companion||item.rule.min>0&&!['x','y','measurement'].includes(item.rule.id));
  const conditions=new Map(assignments.map(item=>[item.rule.id+'|'+item.column.id,{...item,
   measures:{...counts(),eligible:0,violations:0,zero:0},total:0,limited:false,
-  keys:item.checks.some(check=>['category-cardinality','duplicate-time'].includes(check))?new Set():null,
+  keys:item.checks.some(check=>['category-cardinality','duplicate-time','duplicate-order'].includes(check))?new Set():null,
   duplicates:0,decreasingRows:0,previousTime:null,unresolvedTies:0,textUnits:0,examples:[],combined:new Map()}]));
  const all=[...cols.keys()];
  const sets=(!plan.pairs.length?[{x:null,y:null}]:plan.pairs).map(pair=>{

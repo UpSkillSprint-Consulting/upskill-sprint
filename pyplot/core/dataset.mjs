@@ -423,7 +423,8 @@ export class DatasetRegistry {
       return new Map(source.columns.map((column,index)=>[column.id,target.columns[index].id]));
     }
     const result=new Map();
-    if(relation?.kind==='transformation')for(const [index,origins] of relation.origins.entries()){
+    if(relation?.kind==='transformation'&&['columns','filter','removeMissing','sort','uniqueRows'].includes(relation.history.specification.operation))
+    for(const [index,origins] of relation.origins.entries()){
       if(origins.length!==1||!matches(relation.parents[origins[0].sourceSlot]))continue;
       const from=origins[0].columnId;
       result.set(from,result.has(from)?null:target.columns[index].id);

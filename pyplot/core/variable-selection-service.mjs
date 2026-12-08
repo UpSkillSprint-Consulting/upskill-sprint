@@ -34,6 +34,7 @@ const checkRoleOptions=options=>{
 };
 const polar=(results,kind)=>results.some(result=>result[kind]>0);
 const emptyPair=()=>({pairCount:0,pairs:[],truncated:false});
+const selectedOrder=(spec)=>spec.options.orderColumnId??spec.roles.order?.[0]??spec.roles.time?.[0]??spec.roles.eventTime?.[0];
 function structural(dataset,schema,spec){
  const errors=[],warnings=[],notices=[],assignments=[];
  const byId=new Map(dataset.columns.map((column,i)=>[column.id,{column,index:i}]));
@@ -65,11 +66,16 @@ function structural(dataset,schema,spec){
    if(options.subgroupMode==='fixed'){
     if(!options.subgroupSize||spec.roles.subgroup.length)errors.push(issue('INVALID_SUBGROUP_MODE','Supply a fixed subgroup size without an identifier.',{roleId:'subgroup'}));
    }else if(!spec.roles.subgroup.length||options.subgroupSize)errors.push(issue('SUBGROUP_REQUIRED','Choose a subgroup identifier or fixed-size intent.',{roleId:'subgroup'}));
+   if(options.subgroupOrder==='column-order'&&!selectedOrder(spec))
+    errors.push(issue('SUBGROUP_ORDER_REQUIRED','Assign a variable to determine subgroup order.',{roleId:'order'}));
   }
  }
  if(options.weightType&&!schema.options.weightModes?.includes(options.weightType)||
     options.colourMode&&!schema.options.colourModes?.includes(options.colourMode)||
     options.subgroupMode&&!schema.options.subgroupModes?.includes(options.subgroupMode)||
+    options.subgroupSize&&!schema.options.subgroupModes||
+    options.subgroupOrder&&!schema.options.subgroupOrder?.includes(options.subgroupOrder)||
+    options.missingSubgroup&&!schema.options.missingSubgroupPolicies?.includes(options.missingSubgroup)||
     options.timeTies&&!schema.options.timeTiePolicies?.includes(options.timeTies))
   errors.push(issue('OPTION_NOT_APPLICABLE','An option is unavailable for the current analysis schema.'));
  if(policies.missingValues==='prepared'||policies.invalidValues==='prepared'){
@@ -78,18 +84,25 @@ function structural(dataset,schema,spec){
  if(policies.observationOrder==='derived-order'&&dataset.source.kind!=='derived')
   errors.push(issue('DERIVED_ORDER_REQUIRED','Derived order requires a derived dataset.'));
  if(policies.observationOrder==='column-order'){
-  if(!options.orderColumnId&&!spec.roles.order?.length&&!spec.roles.time?.length&&!spec.roles.eventTime?.length)
+  if(!selectedOrder(spec))
    errors.push(issue('ORDER_VARIABLE_REQUIRED','Choose the variable that determines observation order.'));
   if(!options.orderDirection)errors.push(issue('ORDER_DIRECTION_REQUIRED','Choose ascending or descending observation order.'));
  }
  for(const id of [options.orderColumnId,options.secondaryOrderColumnId].filter(Boolean)){
   const entry=byId.get(id);
   if(!entry||!['number','integer','date','time','datetime','duration'].includes(entry.column.type)||
-    entry.column.roles.some(role=>['identifier','nominal','ordinal'].includes(role)))
+    ['identifier','nominal'].includes(measurementLevel(entry.column)))
    errors.push(issue('INVALID_ORDER_VARIABLE','Order references require a compatible numeric or temporal variable.',{columnId:id}));
   else if(!assignments.some(a=>a.column.id===id)){
    const rule={id:'order',label:'Observation order',companion:true,min:0};
    assignments.push({...entry,rule,checks:[]});
+  }
+ }
+ if(policies.observationOrder==='column-order'||options.subgroupOrder==='column-order'){
+  const primary=selectedOrder(spec);
+  for(const assignment of assignments){
+   if(assignment.column.id===primary&&!assignment.checks.includes('duplicate-time'))
+    assignment.checks=[...assignment.checks,'duplicate-order'];
   }
  }
  if((spec.roles.time?.length||spec.roles.eventTime?.length||spec.roles.order?.length)&&policies.observationOrder==='source-order')
@@ -97,6 +110,9 @@ function structural(dataset,schema,spec){
  let pairingSummary=emptyPair();
  try{pairingSummary=buildPairing(spec.roles,spec.pairing);}
  catch(e){if(!e.code)throw e;errors.push(issue(e.code,e.message));}
+ const series=pairingSummary.seriesRole??(spec.pairing.presentation.startsWith('overlay-')?spec.pairing.presentation.at(-1):null);
+ if(series&&new Set((spec.roles[series]??[]).map(id=>byId.get(id)?.column.unit??null)).size>1)
+  warnings.push(issue('OVERLAY_UNIT_MISMATCH','Variables sharing a displayed axis have different recorded units. Review the intended series before use.',{roleId:series}));
  if(dataset.version!==spec.datasetPin.version)errors.push(issue('STALE_PIN','Select an exact current or historical dataset version.'));
  if(dataset.rowCount===0)warnings.push(issue('EMPTY_DATASET','This registered dataset has no observations.'));
  return {errors,warnings,notices,pairingSummary,assignments};
@@ -126,6 +142,12 @@ function inspectOutcomes(result,spec,diagnostics){
   if(role.zero)warnings.push(issue('ZERO_ROLE_VALUES','The selected role contains zero-weight or zero-frequency rows.',key));
   if(role.roleId==='subgroup'&&role.missing&&spec.options.missingSubgroup==='reject')
    errors.push(issue('MISSING_SUBGROUP','Subgroup identifiers must be present.',key));
+  else if(role.roleId==='subgroup'&&role.missing)
+   warnings.push(issue('MISSING_SUBGROUP_EXCLUDED','Some examined rows lack a subgroup identifier.',key));
+  if(role.checks.includes('duplicate-time')&&(role.unresolved||role.invalid))
+   warnings.push(issue('TIME_UNRESOLVED','Some examined time values could not be interpreted.',key));
+  if(role.checks.includes('duplicate-order')&&(role.duplicates||role.cardinalityLimited))
+   warnings.push(issue('DUPLICATE_ORDER_KEYS','Some order keys repeat or could not be counted fully. Review how ties will be ordered.',key));
   if(role.checks.includes('category-cardinality')&&(role.distinct>20||role.cardinalityLimited))
    warnings.push(issue('ROLE_MANY_LEVELS','The selected variable has many observed categories or reached the counting limit.',key));
   if(role.decreasingRows&&spec.policies.observationOrder!=='column-order')
@@ -180,6 +202,9 @@ export function createVariableSelection(registry){
   const found=scan?cache.get(key):null;
   if(found){cache.delete(key);cache.set(key,found);return structuredClone(found);}
   const {assignments,...result}=structural(dataset,schema,spec);
+  if(schema.roles.some(role=>['order','time','eventTime','subgroup'].includes(role.id))&&dataset.source.kind==='derived'&&
+     registry.transformationHistory(dataset.id,dataset.version)?.specification.operation==='sort')
+   result.warnings.push(issue('SORTED_SOURCE','A recorded transformation sorted this version’s source rows. Review the intended order.'));
   let diagnostics={mode:'metadata-only',totalRows:dataset.rowCount,examinedRows:0,pairs:[],roleChecks:[]};
   if(scan&&!result.errors.length){
    diagnostics=await inspectEligibility(dataset,assignments,result.pairingSummary,spec,context);
@@ -232,12 +257,14 @@ export function createVariableSelection(registry){
   for(const from of all){
    const old=before.get(from),to=updates.get(from)??(previous?.id===next.id&&after.has(from)?from:lineage.get(from)??null);
    const value=after.get(to);
-   entries.set(from,{from,to,status:!value?'unmapped':updates.has(from)?'explicit':previous?.id===next.id?'verified':'lineage',
+   const status=value?(updates.has(from)?'explicit':previous?.id===next.id?'verified':'lineage'):
+    lineage.has(from)?'ambiguous':'unmapped';
+   entries.set(from,{from,to,status,
     typeChanged:old&&value?old.type!==value.type:false,unitChanged:old&&value?old.unit!==value.unit:false,
     sourceMetadataUnavailable:!old});
   }
   const remapping=[...entries.values()];
-  if(remapping.some(item=>item.status==='unmapped')||args.acknowledgeChanges!==true&&remapping.some(item=>item.typeChanged||item.unitChanged||item.sourceMetadataUnavailable))
+  if(remapping.some(item=>!item.to)||args.acknowledgeChanges!==true&&remapping.some(item=>item.typeChanged||item.unitChanged||item.sourceMetadataUnavailable))
    return {status:'invalid',errors:[issue('REMAP_CONFIRMATION_REQUIRED','Resolve missing references and acknowledge changed or unavailable source metadata.')],warnings:[],notices:[],remapping};
   const map=id=>entries.get(id)?.to??id;
   const roles=Object.fromEntries(Object.entries(spec.roles).map(([role,ids])=>[role,ids.map(map)])),pairing={...spec.pairing};

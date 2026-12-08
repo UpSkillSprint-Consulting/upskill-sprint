@@ -125,7 +125,8 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
     };
     const remove=button('Remove',()=>{
      items.splice(i,1);
-     if(draft.pairing?.pairs)draft.pairing.pairs=draft.pairing.pairs.filter(pair=>pair.x!==id&&pair.y!==id);
+     if(draft.pairing?.pairs&&['x','y'].includes(rule.id))
+      draft.pairing.pairs=draft.pairing.pairs.filter(pair=>pair[rule.id]!==id);
      for(const key of ['orderColumnId','secondaryOrderColumnId']){
       if(draft.options?.[key]===id&&!['order','time','eventTime'].some(role=>draft.roles[role]?.includes(id)))delete draft.options[key];
      }
@@ -284,7 +285,11 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
   const n=lastReview?.pairingSummary;
   const symmetric=p.mode==='symmetric';
   const selectionCount=symmetric?(draft.roles.measurement?.length??0)+' measurements':x.length+' X · '+y.length+' Y';
-  status.append(node('p',selectionCount+' · '+labelWords(p.mode)+(n?' · '+n.pairCount+' analytical pairs':'')));
+  const pairIssues=(lastReview?.errors??[]).filter(issue=>['INVALID_PAIRING','PAIRING_LIMIT'].includes(issue.code));
+  status.append(node('p',selectionCount+' · '+labelWords(p.mode)+(n&&!pairIssues.length?' · '+n.pairCount+' analytical pairs':'')));
+  if(n?.panelCount&&!pairIssues.length)
+   status.append(node('p',n.panelCount+(n.panelCount===1?' presentation panel':' presentation panels')));
+  for(const issue of pairIssues)status.append(node('p',issue.message));
   if(p.mode==='corresponding'&&x.length!==y.length)status.append(node('p','Corresponding pairing requires the same number of X and Y variables.'));
   const pairs=n?.pairs??n?.preview??n?.previewPairs??[];
   if(Array.isArray(pairs)&&pairs.length){
@@ -592,7 +597,7 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
    const result=await request('pair',{specification,limit:24},opts);
    if(!current()||selectionSignature()!==signature)return;
    lastReview=result.pairingSummary?result:{pairingSummary:result};renderPairing();
-   say('Pair preview loaded.');
+   say(result.errors?.find(issue=>['INVALID_PAIRING','PAIRING_LIMIT'].includes(issue.code))?.message??'Pair preview loaded.');
   });
  });
  for(const [key,specKey] of Object.entries({missing:'missingValues',invalid:'invalidValues',censored:'censoredValues',order:'observationOrder'}))

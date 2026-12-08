@@ -1,5 +1,6 @@
 import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
+import {PAIR_PRESENTATIONS} from './variable-pairing.mjs';
 export const SELECTION_VERSION=1;
 export const MAX_SELECTIONS=96;
 export const MAX_SERIALIZED=65536;
@@ -34,7 +35,7 @@ export function normalizeSelection(input,schema){
  const pairingSource=input.pairing??{};
  fields(pairingSource,['mode','pairs','presentation','triangle','diagonal']);
  const mode=oneOf(pairingSource.mode??schema.pairingModes[0],schema.pairingModes,'pairing mode');
- const presentation=oneOf(pairingSource.presentation??'separate',['separate','overlay-x','overlay-y','matrix'],'presentation');
+ const presentation=oneOf(pairingSource.presentation??'separate',PAIR_PRESENTATIONS,'presentation');
  const pairing={mode,presentation};
  if(mode==='symmetric'){
   pairing.triangle=oneOf(pairingSource.triangle??'upper',['upper','lower','both'],'matrix triangle');

@@ -86,6 +86,8 @@ try{
         if(runIndex===1)x.reverse();
         if(runIndex===2)y.reverse();
         const spec=specification(x,y,runIndex===2?'matrix':'separate');
+        const structure=await record('structuralValidation',()=>run({action:'pair',specification:spec,limit:1}));
+        if(structure.status!=='pending'||structure.pairingSummary.pairCount!==9)throw Error('Structural qualification failed');
         const pairs=await record('pairPreview',()=>run({action:'pair',specification:spec,limit:4}));
         if(pairs.pairingSummary.pairCount!==9||!pairs.pairingSummary.truncated)throw Error('Pair preview limits failed');
         const result=await record('eligibility',()=>run({action:'validate',specification:spec}));
@@ -94,12 +96,15 @@ try{
         const saved=await record('serialization',()=>run({action:'serialize',specification:spec}));
         const restore=await record('restoration',()=>run({action:'restore',serialized:saved.serialized}));
         if(cached.status!=='valid'||restore.status!=='valid')throw Error('Replay failed');
-        samples.push({timings,examined:result.diagnostics.examinedRows,mode:result.diagnostics.mode});
+        samples.push({timings,selectedVariables:x.length+y.length+1,pairCount:pairs.pairingSummary.pairCount,
+         examined:result.diagnostics.examinedRows,mode:result.diagnostics.mode});
        }
-       let expansion=null;
+       let expansion=null,expansionMs=null;
        if(numeric.length>=40){
         const request=specification(numeric.slice(0,20),numeric.slice(20,40));
+        const start=performance.now();
         const result=await run({action:'pair',specification:request});
+        expansionMs=performance.now()-start;
         expansion=result.errors.find(error=>error.code==='PAIRING_LIMIT')?.code;
         if(expansion!=='PAIRING_LIMIT')throw Error('Excessive pairing was not rejected');
        }
@@ -110,7 +115,7 @@ try{
        const cancellationMs=performance.now()-when;
        await client.request('manageDatasets',{action:'delete',pin:{id:dataset.id,version:1},confirmed:true});
        const resources=(await client.request('manageDatasets',{action:'list'})).resources;
-       return {samples,expansion,cancelled,cancellationMs,maxBytes,maxGap,resources};
+       return {samples,expansion,expansionMs,cancelled,cancellationMs,maxBytes,maxGap,resources};
       }finally{clearInterval(tick);}
      });}finally{clearInterval(sampling);await pending;}
      await page.requestGC();
@@ -122,11 +127,12 @@ try{
       const values=trials.samples.map(sample=>sample.timings[key]).sort((a,b)=>a-b);
       return [key,{median:values[1],max:values[2]}];
      }));
-     const item={rows,columns,timing,...trials,emptyPss,seededPss,peakPss:peakPss||null,samples,afterDeletePss,afterClosePss};
+     const item={rows,columns,timing,...trials,emptyPss,seededPss,peakPss:peakPss||null,memorySamples:samples,afterDeletePss,afterClosePss};
      cases.push(item);console.log(engine.name(),rows,columns,JSON.stringify(timing));
      assert.equal(trials.cancelled,'ABORTED');
      assert.deepEqual(trials.resources,{datasets:0,logicalCells:0,chargedStringUnits:0,metadataUnits:0,trackedBytes:0});
      assert.ok(trials.maxBytes<256*1024&&trials.maxGap<1000&&trials.cancellationMs<1000);
+     if(trials.expansionMs!==null)assert.ok(trials.expansionMs<1500,'Pairing rejection exceeded its budget');
      for(const [stage,{max}] of Object.entries(timing))assert.ok(max<(stage==='eligibility'?15000:1500),stage+' exceeded its budget');
     }finally{await page.close();}
    }
