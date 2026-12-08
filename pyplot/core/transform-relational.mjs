@@ -361,7 +361,8 @@ export async function impute(ctx,p){
  if(coordinate)requireRule(['number','integer','datetime','duration','date','time'].includes(coordinate.type),'Choose a numeric or temporal coordinate');
  const maxGap=p.maxGap??n;
  requireRule(bounded(maxGap,0,n),'Choose a valid maximum fill gap');
- let missing=0,imputed=0;
+ let missing=0,imputed=0,estimatedGroups=0;
+ const estimates=[];
  const validate=validator({...f.column,type},f.policy,type===f.type?f.storedType:type);
  function fill(row,value){
   if(compatible(type,value)&&validate(value).state==='valid'){values[row]=value;imputed++;}
@@ -373,6 +374,12 @@ export async function impute(ctx,p){
   if(sequence)rows.sort((a,b)=>sequence[a]-sequence[b]);
   if(!isOrdered){
    const estimate=method==='constant'?p.value:await imputationEstimate(ctx,f,rows,method);
+   estimatedGroups++;
+   if(estimates.length<12){
+    const truncated=typeof estimate==='string'&&estimate.length>128;
+    const end=truncated&&estimate.charCodeAt(127)>=55296&&estimate.charCodeAt(127)<=56319?127:128;
+    estimates.push({group:estimatedGroups,value:truncated?estimate.slice(0,end):estimate,truncated});
+   }
    for(let i=0;i<rows.length;i++){
     const row=rows[i];
     if(estimate!==null&&f.state(row)==='missing')fill(row,estimate);
@@ -415,6 +422,7 @@ export async function impute(ctx,p){
   storedType:type===f.type?f.storedType:type,preserve:true};
  const columns=[...ctx.columns(),output];
  if(p.indicator!==undefined)columns.push(derivedColumn(p.indicator,'boolean',row=>values[row]!==undefined,[f.origin]));
- return {...single(ctx,columns),retainedBytes:n*8,details:{method,missing,imputed,remainingMissing:missing-imputed}};
+ return {...single(ctx,columns),retainedBytes:n*8,details:{method,missing,imputed,remainingMissing:missing-imputed,
+  groupingVariables:groups.map(group=>group.column.id),estimates,estimatedGroups}};
 }
 export const transformations={join,append,combine,stack,unpivot:stack,pivot,unstack:pivot,aggregate,impute};

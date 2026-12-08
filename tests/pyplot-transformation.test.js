@@ -102,12 +102,24 @@ test('imputation preserves declared missing indicators and ordered ratios avoid 
  const preview=await dispatch('transform',{action:'preview',specification:spec('impute',[pin(d)],
   {columnId:d.columns[0].id,outputName:'Filled',indicator:'Was filled',method:'mean'})});
  assert.equal(preview.details.imputed,0);assert.equal(preview.details.remainingMissing,1);
+ assert.deepEqual(preview.details.estimates,[{group:1,value:0,truncated:false}]);
  assert.ok(preview.warnings.includes('IMPUTATION_POLICY_CONFLICT'));
  assert.deepEqual(preview.resultRows[1],[null,null,false]);
  const e=dispatch('register',input([{name:'Measure',type:'number'}],[[1e308],[-1e308]]));
  const percent=await dispatch('transform',{action:'preview',specification:spec('ordered',[pin(e)],
   {columnId:e.columns[0].id,outputName:'Change',sourceOrder:true,method:'percentage'})});
  assert.equal(percent.resultRows[1][1],-200);
+});
+
+test('operation descriptors identify input, parameter, lineage, ordering and resource contracts',async()=>{
+ const {createWorkerService}=await worker,dispatch=createWorkerService();
+ const {operations}=await dispatch('transform',{action:'list'});
+ assert.equal(new Set(operations.map(operation=>operation.id)).size,operations.length);
+ for(const operation of operations){
+  assert.ok(operation.name&&operation.help&&operation.category&&operation.preview);
+  assert.ok(operation.inputTypes.length&&Array.isArray(operation.required)&&Array.isArray(operation.optional));
+  assert.ok(operation.validation&&operation.outputSchema&&operation.missing&&operation.ordering&&operation.lineage&&operation.resource);
+ }
 });
 
 test('column projections share immutable buffers while retaining logical charges and row mappings',async()=>{

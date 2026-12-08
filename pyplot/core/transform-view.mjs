@@ -4,7 +4,7 @@ const types=['number','integer','text','boolean','date','time','datetime','durat
 const windowLimit=180;
 const tableLabels={strings:'Output text units',missing:'Missing output cells',invalid:'Invalid outputs replaced',
  generatedValues:'Generated cells',excludedRows:'Excluded rows',addedColumns:'New calculated columns',removedColumns:'Unreferenced source columns'};
-const impactLabels={unknownRows:'Unknown conditions',retainedFraction:'Retained rows',matched:'Matches',rejected:'Failed conditions',
+const impactLabels={unknownRows:'Unknown conditions',retainedFraction:'Retained rows',excludedFraction:'Excluded share',matched:'Matches',rejected:'Failed conditions',
  leftRows:'First source rows',rightRows:'Second source rows',matchedKeys:'Matched keys',duplicateLeft:'Duplicate first-source keys',
  duplicateRight:'Duplicate second-source keys',unmatchedLeft:'Unmatched first-source rows',unmatchedRight:'Unmatched second-source rows',
  expansion:'Expansion factor',remainingMissing:'Still missing',actualBins:'Actual intervals',requestedBins:'Requested intervals',
@@ -118,6 +118,7 @@ export function createTransformView({document,api}){
   query('mode-label').textContent='Structured settings';
   const item=op();if(!item)return;
   query('help').textContent=item.help;
+  query('mode-label').title=item.validation;
   secondary.hidden=item.parentCount!==2;
   const added=(key,label,items,opts={})=>{
    const field=element('label'),control=element(items?'select':'input');
@@ -338,11 +339,13 @@ export function createTransformView({document,api}){
    ['Estimated temporary bytes',data.resource.temporaryBytes]);
   for(const [name,value] of Object.entries(data.details??{}))if(typeof value!=='object'){
    const label=impactLabels[name]??name.replace(/([A-Z])/g,' $1').toLowerCase();
-   const formatted=typeof value!=='number'?value:name==='retainedFraction'?
+   const formatted=typeof value!=='number'?value:['retainedFraction','excludedFraction'].includes(name)?
     (value*100).toLocaleString(undefined,{maximumFractionDigits:1})+'%':value.toLocaleString(undefined,{maximumFractionDigits:3});
    entries.push([label,formatted]);
   }
   output.append(table('Impact',['Measure','Value'],entries));
+  if(data.details?.estimates?.length)output.append(table('Replacement estimates (first 12 groups)',['Group in source order','Estimate'],
+   data.details.estimates.map(item=>[item.group,item.truncated?item.value+'…':item.value])));
   if(data.warnings.length){const list=element('ul');for(const code of data.warnings)list.append(element('li',warnings[code]??code.replaceAll('_',' ').toLowerCase()));output.append(list);}
   query('confirm').hidden=false;query('expansion').hidden=!data.warnings.includes('MANY_TO_MANY');
  }

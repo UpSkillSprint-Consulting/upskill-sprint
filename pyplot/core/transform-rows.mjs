@@ -42,6 +42,7 @@ export async function filter(ctx,p){
  await scanRows(ctx,row=>{const result=include(row);if(result===true)rows.push(row);else if(result===null)unknown++;});
  return {...single(ctx,ctx.columns(),Uint32Array.from(rows)),details:{matched:rows.length,unknownRows:unknown,
   retainedFraction:ctx.inputs[0].dataset.rowCount?rows.length/ctx.inputs[0].dataset.rowCount:null,
+  excludedFraction:ctx.inputs[0].dataset.rowCount?1-rows.length/ctx.inputs[0].dataset.rowCount:null,
   rejected:ctx.inputs[0].dataset.rowCount-rows.length-unknown}};
 }
 

@@ -4,6 +4,7 @@ import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {canonicalSpecification,compatible,fail,fields,requireRule,signature,validator} from './transform-contract.mjs';
 import {fieldColumn,transformations as rowOperations} from './transform-rows.mjs';
 import {transformations as relationalOperations} from './transform-relational.mjs';
+import {operationMetadata} from './transform-descriptors.mjs';
 
 const definitions=[
  ['filter','Filter rows','Rows','Keep rows that match a typed Boolean condition.'],
@@ -29,8 +30,10 @@ const definitions=[
  ['combine','Combine columns','Combine and reshape','Combine by row position with explicit row-alignment acknowledgement.'],
  ['aggregate','Summarize groups','Combine and reshape','Create exact grouped summaries and member provenance.']
 ];
-const descriptors=Object.freeze(definitions.map(([id,name,category,help])=>Object.freeze({id,name,category,help,
- parentCount:['join','append','combine'].includes(id)?2:1,preview:true})));
+const descriptors=Object.freeze(definitions.map(([id,name,category,help])=>{
+ const parentCount=['join','append','combine'].includes(id)?2:1;
+ return Object.freeze({id,name,category,help,parentCount,preview:true,...operationMetadata(id,parentCount)});
+}));
 const handlers=new Map(Object.entries({...rowOperations,...relationalOperations}));
 const registryDescriptors=new Map(descriptors.map(item=>[item.id,item]));
 const commandKey=value=>{requireRule(typeof value==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(value),'Use a stable transformation request key');return value;};
