@@ -48,9 +48,12 @@ function compileScope(input,dataset,reader){
   return {mode,values,upper:values.size};
  }
  if(mode==='mask'){
-  if(!(input.mask instanceof Uint8Array)||input.mask.length!==total||input.mask.some(value=>value!==0&&value!==1))
+  if(!(input.mask instanceof Uint8Array)||!(input.mask.buffer instanceof ArrayBuffer)||input.mask.length!==total)
    fail('INVALID_ROW_SELECTION','Supply one byte per source row with a value of zero or one');
-  return {mode,mask:input.mask,upper:input.mask.reduce((n,value)=>n+value,0)};
+  const mask=Uint8Array.from(input.mask);
+  if(mask.some(value=>value!==0&&value!==1))
+   fail('INVALID_ROW_SELECTION','Supply one byte per source row with a value of zero or one');
+  return {mode,mask,upper:mask.reduce((n,value)=>n+value,0)};
  }
  return {mode,filter:compileObservationFilter(input.filter,dataset,reader),upper:total};
 }
@@ -118,7 +121,9 @@ export function compileAnalysisPlan(registry,input){
  const optionalPresentation=new Set(['label','tooltip','colour','symbol']);
  const required=assignments.filter(a=>!optionalPresentation.has(a.rule.id));
  const companion=assignments.filter(a=>a.rule.companion&&!optionalPresentation.has(a.rule.id));
- const outputs=(pairs.length?pairs:[{pairId:'main'}]).map(pair=>{
+ const commonMatrix=schema.id==='correlation'&&format==='matrix'&&specification.policies.missingValues!=='pairwise-complete';
+ const outputPairs=pairs.length?(commonMatrix?[{pairId:'matrix'},...pairs]:pairs):[{pairId:'main'}];
+ const outputs=outputPairs.map(pair=>{
   const evaluation=specification.policies.missingValues==='pairwise-complete'&&pair.x?
    required.filter(item=>item.column.id===pair.x||item.column.id===pair.y||companion.includes(item)):required;
   const axisIds=new Set([pair.x,pair.y]);

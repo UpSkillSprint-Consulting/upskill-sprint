@@ -201,12 +201,21 @@ const derived = {
   calculated:original('SELECT base*factor AS result FROM source ORDER BY sourceRow').map(row => row.result),
   aggregate:original('SELECT code,sum(base) AS result FROM source GROUP BY code ORDER BY min(sourceRow)').map(row => [row.code,row.result])
 };
+const derivedLineage = {
+  filtered:positions(original('SELECT sourceRow FROM source WHERE base>=2 ORDER BY sourceRow')).map(row=>[[row-1]]),
+  sorted:positions(original('SELECT sourceRow FROM source ORDER BY base,sourceRow')).map(row=>[[row-1]]),
+  calculated:positions(original('SELECT sourceRow FROM source ORDER BY sourceRow')).map(row=>[[row-1]]),
+  aggregate:original('SELECT group_concat(sourceRow) AS members FROM (SELECT * FROM source ORDER BY sourceRow) GROUP BY code ORDER BY min(sourceRow)')
+    .map(row=>[list(row.members).map(position=>position-1)])
+};
 database.exec("CREATE TABLE lookup(code TEXT, score INTEGER); INSERT INTO lookup VALUES ('A',2),('B',5)");
 derived.joined = original('SELECT base,score FROM source INNER JOIN lookup ON source.code=lookup.code ORDER BY sourceRow').map(row => [row.base,row.score]);
+derivedLineage.joined = original('SELECT sourceRow,lookup.rowid AS rightRow FROM source INNER JOIN lookup ON source.code=lookup.code ORDER BY sourceRow')
+  .map(row=>[[row.sourceRow-1],[row.rightRow-1]]);
 
 const payload = {
   oracle: {sqlite},
-  datasets, pairCases, groupQueries, order, subgroups, totals, counts, derived, properties,
+  datasets, pairCases, groupQueries, order, subgroups, totals, counts, derived, derivedLineage, properties,
   censoring: {
     kept:[1], preserved:[1,2,3,4],
     states:['valid','censored','censored','censored'],

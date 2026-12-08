@@ -69,11 +69,14 @@ function assignmentCheck(item,spec,options){
    return [0,false];
   }
   if(observation.state==='missing'){
-   if(id==='group')return options.missingGroup==='preserve'?[0,false]:[reasonBit.MISSING_GROUP,options.missingGroup==='reject'];
+   const grouped=id==='group'||id==='factor';
+   if(spec.policies.missingValues==='reject')
+    return [reasonBit[grouped?'MISSING_GROUP':id==='subgroup'?'MISSING_SUBGROUP':'MISSING'],true];
+   if(grouped)return options.missingGroup==='preserve'?[0,false]:[reasonBit.MISSING_GROUP,options.missingGroup==='reject'];
    if(id==='subgroup')return [reasonBit.MISSING_SUBGROUP,spec.options.missingSubgroup==='reject'];
    if(spec.policies.missingValues==='preserve'&&!invalidRoles[id]&&!['frequency','weight','sampleSize','exposure','opportunity'].includes(id))
     return [0,false];
-   return [reasonBit.MISSING,spec.policies.missingValues==='reject'];
+   return [reasonBit.MISSING,false];
   }
   if(observation.state==='censored'){
    if(options.censoring==='preserve'&&id==='measurement')return [0,false];

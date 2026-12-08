@@ -108,6 +108,44 @@ test('cancellation and late cancellation publish no retained analysis handles',a
  assert.equal(resources.value.handles,0);
 });
 
+test('correlation publishes a common matrix only when all measurements share eligibility',async()=>{
+ const {createWorkerService}=await worker,dispatch=createWorkerService();
+ const d=register(dispatch,[{name:'A',type:'number'},{name:'B',type:'number'},{name:'C',type:'number'}],
+  [[1,2,3],[2,null,4],[3,4,null],[4,5,6]]);
+ const input=request(d,'correlation',{measurement:d.columns.map(c=>c.id)},
+  {policies:{missingValues:'listwise-complete'}});
+ const exact=await action(dispatch,'prepare',{request:input});
+ assert.equal(exact.diagnostics.outputs[0].pairId,'matrix');
+ const matrix=await action(dispatch,'page',{handle:exact.handle,pairId:'matrix'});
+ assert.deepEqual(matrix.rows.map(row=>row.values.map(cell=>cell.value)),[[1,2,3],[4,5,6]]);
+ const pair=await action(dispatch,'page',{handle:exact.handle,pairId:'p1'});
+ assert.equal(pair.columns.length,2);
+ assert.deepEqual(pair.rows.map(row=>row.rowId),matrix.rows.map(row=>row.rowId));
+ const separate=await action(dispatch,'prepare',{request:{...input,selection:{...input.selection,policies:{missingValues:'pairwise-complete'}}}});
+ assert.ok(separate.warnings.some(warning=>warning.code==='PAIRWISE_MATRIX_DIFFERENT_SCOPES'));
+ assert.deepEqual(separate.diagnostics.outputs.map(output=>[output.pairId,output.eligible]),[['p1',3],['p2',3],['p3',2]]);
+});
+
+test('large text uses exact bounded chunks without truncation or crossing preparation membership',async()=>{
+ const {createWorkerService}=await worker,dispatch=createWorkerService();
+ const text='abc🙂'.repeat(75000),d=register(dispatch,[{name:'X',type:'number'},{name:'Y',type:'number'},
+  {name:'Label',type:'text'},{name:'Unselected',type:'text'}],[[1,2,text,'private fixture']]);
+ const [x,y,label,unselected]=d.columns.map(c=>c.id);
+ const prepared=await action(dispatch,'prepare',{request:request(d,'scatter',{x:[x],y:[y],label:[label]})});
+ const page=await action(dispatch,'page',{handle:prepared.handle});
+ assert.deepEqual(page.rows[0].values[2],{state:'valid',value:null,text:{length:text.length,delivery:'text-chunks'}});
+ const args={handle:prepared.handle,pairId:'p1',rowOffset:0,columnId:label};
+ let offset=0,reconstructed='';
+ while(offset!==null){
+  const chunk=await action(dispatch,'text',{...args,offset});
+  assert.equal(chunk.rowId,page.rows[0].rowId);
+  assert.ok(chunk.value.length<=4096);
+  reconstructed+=chunk.value;offset=chunk.nextOffset;
+ }
+ assert.equal(reconstructed,text);
+ await assert.rejects(action(dispatch,'text',{...args,columnId:unselected}),{code:'INVALID_PROVIDER_PAGE'});
+});
+
 test('exact boundaries reject resources and constrain columns and handles without changing predecessor APIs',async()=>{
  const {createWorkerService}=await worker,dispatch=createWorkerService();
  const d=register(dispatch,Array.from({length:48},(_,i)=>({name:'Variable '+i,type:'number'})),

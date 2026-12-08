@@ -245,9 +245,111 @@ test('Phase 1.10 SQLite K rejects invalid count relationships and preserves posi
     const rows=await pages(dispatch,result,'main');
     assertAlignment(dispatch,data,rows,verification.counts[id==='binomial'?'binomial':'exposure']);
     for(const reason of config.reasons)assert.ok(result.diagnostics.outputs[0].reasons[reason]>0);
+    if(id==='binomial')assert.equal(result.diagnostics.outputs[0].reasons.DEFECTIVES_EXCEED_SAMPLE_SIZE,1,
+      'An out-of-domain or zero denominator must not be counted as a valid binomial comparison');
     assert.equal(result.diagnostics.outputs[0].eligible+result.diagnostics.outputs[0].excluded,data.rowCount);
     await release(dispatch,result);
   });
+});
+
+test('Phase 1.10 J and O preserve true zero weights separately from missing and invalid weights',async t=>{
+  const cases=[
+    {source:datasets.weightMissingZero,reference:verification.totals.weightMissingZero,positions:[1,3]},
+    {source:datasets.allWeightsZero,reference:verification.totals.allWeightsZero,positions:[1,2]},
+    {source:{...datasets.weightMissingZero,rows:[[1,2,-1],[3,4,1],[5,6,2]]},
+      reference:{denominator:3,numerator:13,mean:13/3},positions:[2,3],invalid:true}
+  ];
+  for (const {source,reference,positions,invalid} of cases) await t.test(source.domain+(invalid?' with a negative weight':''), async step=>{
+    const dispatch=await open(),data=register(dispatch,source);
+    const selected=specification(data,'regression',{response:['wait'],continuousPredictor:['volume'],weight:['weight']},
+      {options:{weightType:'analytical'}});
+    const columnId=data.ids.get('wait'),weightColumnId=data.ids.get('weight');
+    const result=await prepare(dispatch,selected,{options:{aggregates:[
+      {operation:'weight-total',columnId:weightColumnId},{operation:'weighted-sum',columnId,weightColumnId},
+      {operation:'weighted-mean',columnId,weightColumnId}
+    ]}});
+    step.after(()=>release(dispatch,result));
+    const rows=await pages(dispatch,result,'main',2);
+    assertAlignment(dispatch,data,rows,positions);
+    const {aggregates,weights}=result.outputs[0];
+    assert.deepEqual(aggregates.slice(0,2).map(metric=>metric.value),[reference.denominator,reference.numerator]);
+    near(aggregates[2].value,reference.mean);
+    assert.equal(weights.total,reference.denominator);
+    assert.equal(weights.zeroCount,rows.filter(row=>row.values[row.columns.indexOf(weightColumnId)].value===0).length);
+    if(reference.denominator===0)assert.equal(aggregates[2].reason,'ZERO_TOTAL_WEIGHT');
+    if(invalid)assert.equal(result.diagnostics.outputs[0].reasons.INVALID_WEIGHT,1);
+  });
+});
+
+test('Phase 1.10 L preserves exact historical values after editing and changing the active dataset',async t=>{
+  const dispatch=await open(), before=register(dispatch,datasets.history);
+  const historical=specification(before,'scatter',{x:['before'],y:['actual']});
+  const source=dispatch('range',pin(before));
+  const original=await prepare(dispatch,historical);
+  t.after(()=>release(dispatch,original));
+  const latest=await dispatch('explorerEdit',{...pin(before),rowIndex:1,rowId:source.rowIds[1],columnId:before.ids.get('actual'),value:8});
+  assert.equal(latest.version,before.version+1);
+  const renamed=await dispatch('manageDatasets',{action:'rename',pin:{id:latest.id,version:latest.version},name:'Revised synthetic project'});
+  const latestData={...before,version:renamed.dataset.version};
+  const foreign=register(dispatch,datasets.marketing);
+  await dispatch('activate',{id:foreign.id});
+  const replay=await prepare(dispatch,historical);
+  t.after(()=>release(dispatch,replay));
+  const revised=await prepare(dispatch,specification(latestData,'scatter',{x:['before'],y:['actual']}));
+  t.after(()=>release(dispatch,revised));
+  const prior=await pages(dispatch,original,'p1',1), repeated=await pages(dispatch,replay,'p1',2);
+  const updated=await pages(dispatch,revised,'p1',3);
+  assert.deepEqual(prior,repeated);
+  assert.deepEqual(replay.datasetPin,pin(before));
+  assert.deepEqual(revised.datasetPin,pin(latestData));
+  assert.notEqual(revised.selectionIdentity,replay.selectionIdentity);
+  assert.deepEqual(updated.map(row=>row.rowId),prior.map(row=>row.rowId));
+  assert.deepEqual(updated.map(row=>row.columns),prior.map(row=>row.columns));
+  assert.deepEqual(prior.map(row=>row.values[1].value),[3,6,9]);
+  assert.deepEqual(updated.map(row=>row.values[1].value),[3,8,9]);
+  assert.deepEqual(dispatch('range',pin(before)),source);
+});
+
+test('Phase 1.10 SQLite M verifies values and source-row lineage across five real transformations',async t=>{
+  const dispatch=await open(),data=register(dispatch,datasets.derived),lookup=register(dispatch,datasets.lookup);
+  const id=name=>data.ids.get(name), field=columnId=>({type:'column',columnId});
+  const recipe={
+    filtered:{operation:'filter',parameters:{predicate:{type:'comparison',columnId:id('base'),operator:'gte',value:2}},columns:['Base']},
+    sorted:{operation:'sort',parameters:{keys:[{columnId:id('base'),direction:'asc'}]},columns:['Base']},
+    calculated:{operation:'calculate',parameters:{expression:{type:'call',name:'multiply',args:[field(id('base')),field(id('factor'))]},
+      type:'number',outputName:'Result'},columns:['Result']},
+    aggregate:{operation:'aggregate',parameters:{groupIds:[id('code')],metrics:[{name:'Sum',method:'sum',columnId:id('base')}]},columns:['Code','Sum']},
+    joined:{operation:'join',parameters:{kind:'inner',leftKeys:[id('code')],rightKeys:[lookup.ids.get('code')]},
+      columns:['Base','Lookup score'],parents:[data,lookup]}
+  };
+  const sourcesBefore=[data,lookup].map(item=>dispatch('range',pin(item)));
+  for(const [key,configuration] of Object.entries(recipe))await t.test(key,async step=>{
+    const {operation,parameters,columns,parents=[data]}=configuration;
+    const record={schemaVersion:1,operation,parameters,sourcePins:parents.map(pin),output:{name:'Reference '+key}};
+    const preview=await dispatch('transform',{action:'preview',specification:record});
+    const saved=await dispatch('transform',{action:'execute',requestKey:'phase110_reference_'+key,token:preview.token,confirmed:true,acceptExpansion:true});
+    assert.equal(saved.status,'committed');
+    const derived=dispatch('metadata',saved.outputPin);
+    const indexed={...derived,ids:new Map(derived.columns.map(column=>[column.name,column.id]))};
+    const roles=key==='aggregate'?{group:[columns[0]],measurement:[columns[1]]}:{measurement:columns};
+    const result=await prepare(dispatch,specification(indexed,'histogram',roles));
+    step.after(()=>release(dispatch,result));
+    assert.equal(result.status,'complete');
+    assert.equal(result.provenance.sourceKind,'derived');
+    assert.deepEqual(result.provenance.parentPin,pin(data));
+    assert.deepEqual(result.datasetPin,saved.outputPin);
+    const first=await pages(dispatch,result,'main',1), all=await pages(dispatch,result,'main',80);
+    assert.deepEqual(first,all);
+    assertAlignment(dispatch,indexed,all,verification.derived[key].map((_,position)=>position+1));
+    for(const [position,row] of all.entries()){
+      const values=columns.map(name=>row.values[row.columns.indexOf(indexed.ids.get(name))].value);
+      assert.deepEqual(values,[verification.derived[key][position]].flat());
+      const lineage=await dispatch('transform',{action:'lineage',pin:saved.outputPin,row:position});
+      assert.equal(lineage.rowId,row.rowId);
+      assert.deepEqual(lineage.sources.map(parent=>parent.members.map(member=>member.rowIndex)),verification.derivedLineage[key][position]);
+    }
+  });
+  assert.deepEqual([data,lookup].map(item=>dispatch('range',pin(item))),sourcesBefore);
 });
 
 test('Phase 1.10 N range, explicit stable IDs, typed masks and filters agree across chunk sizes',async()=>{

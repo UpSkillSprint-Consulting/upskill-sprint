@@ -178,3 +178,61 @@ test('large category keys and subgroup expansion fail through bounded resource o
  await assert.rejects(partitionAnalysisRows(scope(20001),[],{roles:{},options:{subgroupMode:'fixed',subgroupSize:1}},
   ()=>({state:'valid',value:0})),{code:'ANALYSIS_GROUP_LIMIT'});
 });
+
+const worker=import('../pyplot/core/worker-service.mjs');
+const workspaceFixture=async(columns,rows)=>{
+ const {createWorkerService}=await worker,dispatch=createWorkerService();
+ const dataset=dispatch('register',{input:{name:'Provider structure integration fixture',source:{kind:'sample'},columns,rows}});
+ return {dispatch,dataset,ids:dataset.columns.map(column=>column.id)};
+};
+const providerRequest=(dataset,analysisId,roles,policies={},options={})=>({
+ providerSchemaVersion:1,selection:{schemaVersion:1,analysisSchemaVersion:1,analysisId,
+  datasetPin:{datasetId:dataset.id,version:dataset.version},roles,policies},
+ output:{kind:'auto',delivery:'bounded'},options
+});
+
+test('mandatory selection rejection takes precedence over preserved groups and missing subgroup exclusion',async()=>{
+ const {dataset,dispatch,ids:[measurement,group]}=await workspaceFixture(
+  [{name:'Measurement',type:'number'},{name:'Batch',type:'text'}],[[1,'A'],[2,null],[3,'B']]);
+ const prepare=(request)=>dispatch('analysisData',{action:'prepare',request});
+ const missingValues='reject';
+ const grouped=await prepare(providerRequest(dataset,'histogram',{measurement:[measurement],group:[group]},
+  {missingValues},{missingGroup:'preserve'}));
+ assert.equal(grouped.status,'rejected');
+ assert.equal(grouped.handle,undefined);
+ assert.equal(grouped.diagnostics.outputs[0].reasons.MISSING_GROUP,1);
+ const subgrouped=await prepare(providerRequest(dataset,'subgroup',{measurement:[measurement],subgroup:[group]},{missingValues}));
+ assert.equal(subgrouped.status,'rejected');
+ assert.equal(subgrouped.handle,undefined);
+ assert.equal(subgrouped.diagnostics.outputs[0].reasons.MISSING_SUBGROUP,1);
+ assert.equal((await dispatch('analysisData',{action:'resources'})).handles,0);
+});
+
+test('default source-order time auditing reports duplicate times while preserving row order',async()=>{
+ const {dataset,dispatch,ids:[measurement,time]}=await workspaceFixture(
+  [{name:'Reading',type:'number'},{name:'Time',type:'date'}],[[1,'2026-12-02'],[2,'2026-12-01'],[3,'2026-12-01']]);
+ const result=await dispatch('analysisData',{action:'prepare',request:
+  providerRequest(dataset,'sequence',{measurement:[measurement],time:[time]})});
+ assert.equal(result.status,'complete');
+ assert.equal(result.diagnostics.order.duplicateKeys,1);
+ assert.ok(result.warnings.some(item=>item.code==='DUPLICATE_TIME'));
+ const page=await dispatch('analysisData',{action:'page',handle:result.handle});
+ assert.deepEqual(page.rows.map(row=>row.sourceRow),[1,2,3]);
+});
+
+test('sparse ordering and subgroup indices preserve high absolute row offsets',async()=>{
+ const {orderAnalysisRows,partitionAnalysisRows}=await structures;
+ const rows=[12,460000,499999];
+ const values=new Map([[12,{order:2,stage:'A',weight:1}],[460000,{order:3,stage:'A',weight:0}],
+  [499999,{order:1,stage:'B',weight:2}]]);
+ const get=(row,id)=>({state:'valid',value:values.get(row)[id]});
+ const sorted=await orderAnalysisRows(rows,{keys:[{columnId:'order'}]},get);
+ assert.deepEqual(Array.from(sorted.rows),[499999,12,460000]);
+ const result=await partitionAnalysisRows(sorted.rows,[499999,460000],{
+  roles:{stage:['stage'],weight:['weight']},options:{subgroupMode:'fixed',subgroupSize:2,subgroupOrder:'column-order'}
+ },get);
+ assert.deepEqual(Array.from(result.stageIds),[1,2]);
+ assert.deepEqual(Array.from(result.subgroupIds),[1,2]);
+ assert.deepEqual(Array.from(result.sequenceGaps),[0,1]);
+ assert.deepEqual([result.weights.sourceCount,result.weights.eligibleCount,result.weights.total],[3,2,2]);
+});

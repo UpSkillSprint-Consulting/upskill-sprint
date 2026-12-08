@@ -1,21 +1,26 @@
 const PAGE_SIZE=12;
+const PAGE_COLUMNS=16;
 const PAIR_SUMMARY_LIMIT=24;
 const MISSING='—';
 const words=value=>typeof value==='string'?value.replace(/[-_]/g,' '):MISSING;
 const whole=value=>Number.isSafeInteger(value)&&value>=0;
 const count=value=>whole(value)?value.toLocaleString():MISSING;
 const short=value=>value.length>180?value.slice(0,180)+'…':value;
+const samePin=(left,right)=>left?.datasetId===right?.datasetId&&left?.version===right?.version;
 
 function formatCell(cell){
  if(!cell)return MISSING;
  if(typeof cell!=='object')return typeof cell==='string'?short(cell):String(cell);
  if(cell.state==='censored'){
   const censor=cell.censor??cell.censoring??cell;
-  const relation=censor.operator??censor.qualifier??censor.comparator??censor.relation;
-  const limit=censor.limit??censor.bound;
+  const relation=censor.kind==='left'?(censor.upperInclusive?'≤':'<'):
+   censor.kind==='right'?(censor.lowerInclusive?'≥':'>'):null;
+  const limit=censor.upperBound??censor.lowerBound;
   return typeof relation==='string'&&typeof limit==='number'?'Censored '+relation+' '+limit:'Censored';
  }
  if(cell.state&&cell.state!=='valid')return words(cell.state);
+ if(cell.text?.delivery==='text-chunks'&&whole(cell.text.length))
+  return 'Long text · '+count(cell.text.length)+' UTF-16 units';
  if(cell.value===null||cell.value===undefined)return MISSING;
  return typeof cell.value==='string'?short(cell.value):String(cell.value);
 }
@@ -31,6 +36,7 @@ export function createAnalysisDataView({document,api,editSelection}){
  };
  let ready=false,selection=null,context=null,signature=null,sourceAvailable=false;
  let active=null,plan=null,prepared=null,output=null,page=null,selectedPair='main',focusAfterRequest=null;
+ let columnOffset=0,rowHistory=[];
 
  function status(message){el('status').textContent=message;}
  function clearError(){el('error').hidden=true;el('error').textContent='';}
@@ -99,8 +105,11 @@ export function createAnalysisDataView({document,api,editSelection}){
   el('release').disabled=busy;
   el('edit').disabled=!selection||busy;
   el('pair').disabled=!prepared;
-  el('prev').disabled=busy||!page||page.offset===0;
-  el('next').disabled=busy||!page||page.offset+page.rows.length>=page.total;
+  el('prev').disabled=busy||!page||!rowHistory.length;
+  el('next').disabled=busy||!page||page.nextOffset===null;
+  el('prev-columns').hidden=el('next-columns').hidden=!page||page.columnTotal<=PAGE_COLUMNS;
+  el('prev-columns').disabled=busy||!page||page.columnOffset===0;
+  el('next-columns').disabled=busy||!page||page.columnOffset+page.columns.length>=page.columnTotal;
  }
  function safeFocus(target){
   if(!target?.disabled&&!target?.closest('[hidden]'))target?.focus();
@@ -128,7 +137,7 @@ export function createAnalysisDataView({document,api,editSelection}){
    if(['UNKNOWN_DATASET','UNKNOWN_VERSION'].includes(failure.code)){
     sourceAvailable=false;
     clearOutput();
-   }else if(['UNKNOWN_HANDLE','INVALID_HANDLE','STALE_HANDLE','HANDLE_NOT_FOUND'].includes(failure.code))clearOutput();
+   }else if(['STALE_PROVIDER_HANDLE','INVALID_PROVIDER_HANDLE'].includes(failure.code))clearOutput();
    if(failure.code==='ABORTED')status('Request cancelled.');
    else error(typeof failure.message==='string'?short(failure.message):'The workspace could not complete this request.');
   }finally{
@@ -152,11 +161,14 @@ export function createAnalysisDataView({document,api,editSelection}){
   prepared=null;
   output=null;
   selectedPair='main';
+  columnOffset=0;
+  rowHistory=[];
   resetPage();
   el('pair').replaceChildren();
   el('result-facts').replaceChildren();
   el('pairs').replaceChildren();
   el('warnings').replaceChildren();
+  el('partitions').replaceChildren();
   el('pairs-note').textContent='';
   el('pairs-note').hidden=true;
   el('result').hidden=true;
@@ -178,6 +190,7 @@ export function createAnalysisDataView({document,api,editSelection}){
   return {providerSchemaVersion:1,selection,rowSelection,output:{kind:'auto',delivery:'bounded'}};
  }
  function requestName(id){
+  if(id==='matrix')return 'Common measurement matrix';
   const pair=output?.pairs?.find(entry=>entry.pairId===id);
   return pair?.x&&pair?.y?name(pair.x)+' × '+name(pair.y):'Selected variables';
  }
@@ -199,10 +212,11 @@ export function createAnalysisDataView({document,api,editSelection}){
  function showPlan(result,scope){
   el('plan-output').hidden=false;
   const total=result.pairCount??result.pairs?.length??result.pairing?.pairCount;
-  const sourceRows=result.sourceRows??result.diagnostics?.sourceRows??result.rowCount;
+  const sourceRows=context?.sourceRows;
   facts('plan-facts',[
    ['Row scope',scope.mode==='all'?'All rows in this version':'Source rows '+count(scope.offset+1)+'–'+count(scope.offset+scope.count)],
    ['Source observations',whole(sourceRows)?count(sourceRows):undefined],
+   ['Maximum selected observations',whole(result.maximumSelectedRows)?count(result.maximumSelectedRows):undefined],
    ['Analytical pairs',whole(total)?count(total):undefined],
    ['Output format',result.format?words(result.format):undefined],
    ['Execution','Exact preparation. Rows have not been evaluated.']
@@ -215,7 +229,7 @@ export function createAnalysisDataView({document,api,editSelection}){
  function warnings(result,outputs){
   const target=el('warnings');
   target.replaceChildren();
-  const entries=[...(result.errors??[]),...(result.warnings??[]),...(result.diagnostics?.warnings??[])].slice(0,12);
+  const entries=[...(result.errors??[]),...(result.warnings??[]),...(result.outputs?.flatMap(item=>item.warnings??[])??[])].slice(0,12);
   if(outputs.length>1&&selection?.policies?.missingValues==='pairwise-complete')
    entries.push('Pairs can contain different rows. Check pair-specific counts before comparing results.');
   if(!entries.length)return;
@@ -223,14 +237,36 @@ export function createAnalysisDataView({document,api,editSelection}){
   for(const entry of entries)list.append(node('li',issueText(entry)));
   target.append(node('h4','Preparation notes'),list);
  }
+ function outputStructure(pairId){
+  const item=output?.outputs?.find(entry=>entry.pairId===pairId);
+  return item?.structureRef?output.outputs.find(entry=>entry.pairId===item.structureRef):item;
+ }
+ function partitionSummaries(){
+  const target=el('partitions');
+  target.replaceChildren();
+  const structure=outputStructure(selectedPair);
+  for(const [key,label] of [['groups','Groups'],['subgroups','Subgroups'],['stages','Stages']]){
+   const entries=structure?.[key]??[];
+   if(!entries.length)continue;
+   const details=node('details'),summary=node('summary',label+' ('+count(entries.length)+')');
+   details.append(summary,table(label+' in this output',['ID','Values','Source rows','Eligible','Excluded','Status'],
+    entries.slice(0,PAIR_SUMMARY_LIMIT).map(item=>[
+     item.id,(item.values??[]).map(value=>value===null?'Missing':formatCell({state:'valid',value})).join(' · '),
+     count(item.sourceCount),count(item.eligibleCount),count(item.excludedCount),
+     item.incomplete?'Incomplete':item.empty?'Empty':MISSING
+    ])));
+   if(entries.length>PAIR_SUMMARY_LIMIT)
+    details.append(node('p','Showing the first '+PAIR_SUMMARY_LIMIT+' '+label.toLowerCase()+'.'));
+   target.append(details);
+  }
+ }
  function renderOutput(result){
   output=result;
   el('result').hidden=false;
   const d=result.diagnostics??{},outputs=d.outputs??[];
   const scope=configuration()?.rowSelection;
   const combined=outputs.length===1?outputs[0]:null;
-  const groups=combined?.groupCount??d.groupCount;
-  const subgroups=combined?.subgroupCount??d.subgroupCount;
+  const structure=combined?outputStructure(combined.pairId):null;
   const counts=[
    ['Result',result.status==='rejected'?'Preparation rejected':result.status==='empty'?'Exact empty output':'Exact complete output'],
    ['Row scope',scope?.mode==='range'?'Requested source range':'All rows in this version'],
@@ -240,25 +276,32 @@ export function createAnalysisDataView({document,api,editSelection}){
    ['Eligible',combined?count(combined.eligible):undefined],
    ['Excluded by eligibility',combined?count(combined.excluded):undefined],
    ['Outputs',count(outputs.length)],
-   ['Groups',whole(groups)?count(groups):undefined],
-   ['Subgroups',whole(subgroups)?count(subgroups):undefined],
-   ['Represented observations',whole(combined?.frequencyTotal)?count(combined.frequencyTotal):undefined],
-   ['Total weight',Number.isFinite(combined?.weightTotal)?String(combined.weightTotal):undefined]
+   ['Groups',structure?.groups?.length?count(structure.groups.length):undefined],
+   ['Subgroups',structure?.subgroups?.length?count(structure.subgroups.length):undefined],
+   ['Stages',structure?.stages?.length?count(structure.stages.length):undefined],
+   ['Represented observations',whole(structure?.frequencies?.total)?count(structure.frequencies.total):undefined],
+   ['Total weight',Number.isFinite(structure?.weights?.total)?String(structure.weights.total):undefined],
+   ['Duplicate order keys',d.order?count(d.order.duplicateKeys):undefined],
+   ['Unresolved order ties',d.order?count(d.order.unresolvedTies):undefined],
+   ['Missing order keys',d.order?count(d.order.missingKeys):undefined],
+   ['Invalid order keys',d.order?count(d.order.invalidKeys):undefined]
   ];
   facts('result-facts',counts);
   warnings(result,outputs);
   const pairs=outputs.slice(0,PAIR_SUMMARY_LIMIT).map(entry=>{
-   const nonzero=Object.entries(entry.reasons??{}).filter(([,n])=>n>0);
+   const nonzero=Object.entries(entry.primaryReasons??entry.reasons??{}).filter(([,n])=>n>0);
    const excluded=nonzero.map(([reason,n])=>words(reason)+' '+count(n)).join(', ')||'None';
    const diagnosticExamples=(entry.examples??[]).slice(0,4).map(example=>{
     const sourceRow=example.sourceRow??example.sourceIndex;
     return typeof sourceRow==='number'?count(sourceRow):MISSING;
    }).join(', ');
-   return [requestName(entry.pairId),count(entry.eligible),count(entry.excluded),excluded,diagnosticExamples||MISSING];
+   const partitions=outputStructure(entry.pairId);
+   return [requestName(entry.pairId),count(entry.eligible),count(entry.excluded),
+    partitions?.groups?.length?count(partitions.groups.length):MISSING,excluded,diagnosticExamples||MISSING];
   });
   el('pairs').replaceChildren();
   if(pairs.length)el('pairs').append(table('Observation eligibility by output',
-   ['Output','Eligible','Excluded','Exclusion reasons','Example source rows'],pairs));
+   ['Output','Eligible','Excluded','Groups','Primary exclusions','Example source rows'],pairs));
   el('pairs-note').hidden=outputs.length<=PAIR_SUMMARY_LIMIT;
   if(!el('pairs-note').hidden)el('pairs-note').textContent='Showing '+PAIR_SUMMARY_LIMIT+' of '+outputs.length+' output summaries.';
   const options=outputs.filter(entry=>entry.eligible>0);
@@ -267,37 +310,52 @@ export function createAnalysisDataView({document,api,editSelection}){
    option.value=entry.pairId;
    return option;
   }));
-  selectedPair=options[0]?.pairId??'main';
+  selectedPair=options[0]?.pairId??outputs[0]?.pairId??'main';
   el('preview').hidden=!prepared||!options.length;
+  partitionSummaries();
   buttons();
  }
- function renderPage(result){
-  if(!Array.isArray(result.rows)||!Array.isArray(result.columns)||!whole(result.total)||!whole(result.offset)||
-     result.rows.length>PAGE_SIZE||result.offset+result.rows.length>result.total||result.exactness!=='exact-page')
+ function renderPage(result,expected){
+  if(result?.status!=='complete'||result.exactness!=='exact-page'||result.handle!==expected.handle||
+     result.pairId!==expected.pairId||!samePin(result.datasetPin,selection.datasetPin)||result.selectionIdentity!==output.selectionIdentity||
+     result.offset!==expected.offset||result.columnOffset!==expected.columnOffset||
+     !Array.isArray(result.rows)||!Array.isArray(result.columns)||!whole(result.total)||!whole(result.columnTotal)||
+     result.columns.length>PAGE_COLUMNS||result.columnOffset+result.columns.length>result.columnTotal||result.rows.length>PAGE_SIZE||
+     result.offset+result.rows.length>result.total||
+     result.nextOffset!==(result.offset+result.rows.length<result.total?result.offset+result.rows.length:null)||
+     result.rows.some(row=>!row||typeof row.rowId!=='string'||!whole(row.sourceRow)||!Array.isArray(row.values)||row.values.length!==result.columns.length))
    throw Error('The workspace returned an invalid prepared preview.');
   page=result;
   const columns=result.columns,rows=result.rows;
   setColumns(columns);
   const controls=[
    ['groupId','Group'],
+   ['facetId','Facet'],
+   ['colourId','Colour category'],
+   ['symbolId','Symbol category'],
    ['subgroupId','Subgroup'],
-   ['stageId','Stage']
+   ['stageId','Stage'],
+   ['sequencePosition','Sequence position'],
+   ['sequenceGap','Excluded rows since previous position']
   ].filter(([key])=>rows.some(row=>row[key]!==null&&row[key]!==undefined));
-  const headings=['Source row','Stable row ID',...controls.map(([,title])=>title),...columns.map(header)];
+  const headings=['Source row',...controls.map(([,title])=>title),...columns.map(header),'Stable row ID'];
   const values=rows.map(row=>[
    row.sourceRow,
-   row.rowId,
    ...controls.map(([key])=>row[key]),
-   ...columns.map((_,i)=>formatCell(row.values?.[i]))
+   ...columns.map((_,i)=>formatCell(row.values?.[i])),
+   row.rowId
   ]);
   el('page').replaceChildren(table('Bounded prepared observations',headings,values));
-  el('page-status').textContent='Preview rows '+count(page.offset+1)+'–'+count(page.offset+rows.length)+' of '+count(page.total)+' eligible observations.';
+  const columnRange=page.columnTotal>columns.length?' Selected columns '+count(page.columnOffset+1)+'–'+
+   count(page.columnOffset+columns.length)+' of '+count(page.columnTotal)+'.':'';
+  el('page-status').textContent='Preview rows '+count(page.offset+1)+'–'+count(page.offset+rows.length)+' of '+count(page.total)+' eligible observations.'+columnRange;
  }
  async function fetchPage(offset,opts,current){
   const handle=prepared,pairId=selectedPair;
-  const result=await api.analysisData({action:'page',handle,pairId,offset,limit:PAGE_SIZE},opts);
+  const request={action:'page',handle,pairId,offset,limit:PAGE_SIZE,columnOffset,columnLimit:PAGE_COLUMNS};
+  const result=await api.analysisData(request,opts);
   if(!current()||handle!==prepared||selectedPair!==pairId)return;
-  renderPage(result);
+  renderPage(result,request);
  }
  function loadPage(offset,trigger){
   if(!prepared)return;
@@ -320,7 +378,8 @@ export function createAnalysisDataView({document,api,editSelection}){
   void run('Planning data preparation.',el('plan'),async(opts,current)=>{
    const result=await api.analysisData({action:'plan',request},opts);
    if(!current())return;
-   if(result.status!=='planned')throw Error(result.errors?.[0]?.message??'The selected configuration could not be planned.');
+   if(result?.status!=='planned'||!samePin(result.datasetPin,selection.datasetPin))
+    throw Error(result?.errors?.[0]?.message??'The selected configuration could not be planned.');
    plan=result;
    showPlan(result,request.rowSelection);
    status('Preparation plan ready.');
@@ -333,12 +392,15 @@ export function createAnalysisDataView({document,api,editSelection}){
   void run('Preparing analysis data.',el('prepare'),async(opts,current)=>{
    const result=await api.analysisData({action:'prepare',request},opts);
    if(!current()){release(result?.handle);return;}
-   if(!['complete','empty','rejected'].includes(result.status)||!Array.isArray(result.diagnostics?.outputs)){
+   if(result?.status==='invalid')throw Error(result.errors?.[0]?.message??'Review and confirm a valid selection.');
+   if(!result||!['complete','empty','rejected'].includes(result.status)||!samePin(result.datasetPin,selection.datasetPin)||
+      !Array.isArray(result.diagnostics?.outputs)||result.exactness!==(result.status==='rejected'?'exact-diagnostics':'exact')){
     release(result?.handle);
     throw Error('The workspace returned an incomplete preparation result.');
    }
    if(result.status==='complete'&&!result.handle)throw Error('The workspace returned no prepared data handle.');
-   prepared=result.handle??null;
+   prepared=result.status==='complete'?result.handle:null;
+   if(!prepared)release(result.handle);
    renderOutput(result);
    if(result.status==='rejected'){error('Preparation was rejected. Review the output diagnostics.');return;}
    if(result.status==='empty'){status('Preparation completed with no eligible observations.');return;}
@@ -363,9 +425,19 @@ export function createAnalysisDataView({document,api,editSelection}){
   safeFocus(el('prepare'));
  });
  for(const id of ['scope','first','count'])el(id).addEventListener('change',changeScope);
- el('pair').addEventListener('change',()=>{selectedPair=el('pair').value;loadPage(0,el('pair'));});
- el('prev').addEventListener('click',()=>{if(page)loadPage(Math.max(0,page.offset-PAGE_SIZE),el('prev'));});
- el('next').addEventListener('click',()=>{if(page)loadPage(page.offset+page.rows.length,el('next'));});
+ el('pair').addEventListener('change',()=>{
+  selectedPair=el('pair').value;columnOffset=0;rowHistory=[];partitionSummaries();loadPage(0,el('pair'));
+ });
+ el('prev').addEventListener('click',()=>{if(page&&rowHistory.length)loadPage(rowHistory.pop(),el('prev'));});
+ el('next').addEventListener('click',()=>{
+  if(page&&page.nextOffset!==null){rowHistory.push(page.offset);loadPage(page.nextOffset,el('next'));}
+ });
+ for(const [id,direction] of [['prev-columns',-1],['next-columns',1]])el(id).addEventListener('click',()=>{
+  if(!page)return;
+  columnOffset=page.columnOffset+direction*PAGE_COLUMNS;
+  rowHistory=[];
+  loadPage(0,el(id));
+ });
 
  return Object.freeze({
   show(state){

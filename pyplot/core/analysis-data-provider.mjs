@@ -5,9 +5,10 @@ import {fail,integer} from './variable-selection-contract.mjs';
 
 const ACTIONS={
  plan:['action','request'],prepare:['action','request'],page:['action','handle','pairId','offset','limit','columnOffset','columnLimit'],
+ text:['action','handle','pairId','rowOffset','columnId','offset','limit'],
  describe:['action','handle'],release:['action','handle'],resources:['action']
 };
-const encoder=new TextEncoder(),MAX_AGE=15*60*1000,MAX_STRUCTURE_SUMMARY=64*1024;
+const encoder=new TextEncoder(),MAX_AGE=15*60*1000,MAX_STRUCTURE_SUMMARY=64*1024,TEXT_CHUNK_UNITS=4096;
 const protectedColumns=entries=>entries.map(({column})=>{
  const {id,name,type,unit}=column;
  return {id,name:name.slice(0,200),type,...(unit?{unit:unit.slice(0,80)}:{})};
@@ -28,7 +29,12 @@ function publicDescription(plan){
    datasetId:dataset.source.parentDatasetId,version:dataset.source.parentVersion}}:{}),
    rowSelectionMode:scope.mode,pairing:specification.pairing.mode,presentation:specification.pairing.presentation,
    observationOrder:specification.policies.observationOrder,...(plan.keys.length?{ordering:plan.keys.map(({columnId,direction})=>({columnId,direction}))}:{})},
-  policies:specification.policies,errors:plan.errors,warnings:plan.warnings
+  policies:specification.policies,errors:plan.errors,warnings:[
+   ...plan.warnings,
+   ...(plan.schema.id==='correlation'&&specification.policies.missingValues==='pairwise-complete'?[{
+    code:'PAIRWISE_MATRIX_DIFFERENT_SCOPES',message:'Pairwise inputs can use different row sets. Each pair is delivered separately.'
+   }]:[])
+  ]
  };
 }
 async function identity(specification){
@@ -100,12 +106,12 @@ export function createAnalysisDataProvider(registry){
    if(plan.specification.options.subgroupOrder==='column-order')subgroupScopeRows=ordered.rows;
    orderDiagnostics=ordered.diagnostics;
    description.warnings=[...description.warnings,...(ordered.warnings??[])];
-  }else if(plan.specification.options.timeTies&&plan.specification.options.timeTies!=='allow'){
+  }else if(plan.specification.options.timeTies!=='allow'){
    const primaryTimeId=plan.specification.roles.time?.[0]??plan.specification.roles.eventTime?.[0];
    if(primaryTimeId){
     const secondaryTimeId=plan.specification.options.secondaryOrderColumnId;
     const keys=[primaryTimeId,secondaryTimeId].filter(Boolean).map(columnId=>({columnId,direction:'asc'}));
-    const audited=await orderAnalysisRows(scope,{keys,primaryTimeId,secondaryTimeId,tiePolicy:plan.specification.options.timeTies},get,checkpoint);
+    const audited=await orderAnalysisRows(scope,{keys,primaryTimeId,secondaryTimeId,tiePolicy:plan.specification.options.timeTies??'warn'},get,checkpoint);
     orderDiagnostics=audited.diagnostics;
     description.warnings=[...description.warnings,...(audited.warnings??[])];
    }
@@ -159,7 +165,7 @@ export function createAnalysisDataProvider(registry){
   return structuredClone(summary);
  }
  async function page(item,args,signal){
-  const pairId=args.pairId??(item.outputs.size===1?item.outputs.keys().next().value:'main');
+  const pairId=args.pairId??item.outputs.keys().next().value;
   const output=item.outputs.get(pairId);
   if(!output)fail('INVALID_PROVIDER_OUTPUT','Choose a prepared output or pair');
   const {rows,columns,memberships}=output,offset=args.offset??0,limit=args.limit??40,columnOffset=args.columnOffset??0;
@@ -177,7 +183,11 @@ export function createAnalysisDataProvider(registry){
   for(let i=offset;i<end;i++){
    await checkpoint();
    const index=rows[i],row={rowId:item.rowId(index),sourceRow:index+1,
-    values:selected.map(({id})=>item.get(index,id))};
+    values:selected.map(({id})=>{
+     const cell=item.get(index,id);
+     return typeof cell.value==='string'&&cell.value.length>TEXT_CHUNK_UNITS?
+      {...cell,value:null,text:{length:cell.value.length,delivery:'text-chunks'}}:cell;
+    })};
    for(const [key,property] of Object.entries(membershipKeys))if(memberships[key]?.length)
     row[property]=key==='sequenceGaps'?memberships[key][i]:memberships[key][i]||null;
    measured+=bytes(row)+1;
@@ -190,6 +200,19 @@ export function createAnalysisDataProvider(registry){
   const next=offset+response.rows.length;
   if(signal?.aborted)fail('ABORTED','Analysis page cancelled');
   return structuredClone({...response,nextOffset:next<rows.length?next:null});
+ }
+ function readText(item,args){
+  const pairId=args.pairId??item.outputs.keys().next().value,output=item.outputs.get(pairId);
+  if(!output||!integer(args.rowOffset,0,output.rows.length-1)||!output.columns.some(column=>column.id===args.columnId))
+   fail('INVALID_PROVIDER_PAGE','Choose a visible row and selected variable in this prepared output');
+  const row=output.rows[args.rowOffset],{state,value}=item.get(row,args.columnId);
+  if(state!=='valid'||typeof value!=='string')fail('INVALID_PROVIDER_PAGE','The chosen cell has no exact text value');
+  const offset=args.offset??0,limit=args.limit??TEXT_CHUNK_UNITS;
+  if(!integer(offset,0,value.length)||!integer(limit,1,TEXT_CHUNK_UNITS))
+   fail('INVALID_PROVIDER_PAGE','Choose a bounded text range');
+  const next=Math.min(value.length,offset+limit);
+  return {providerSchemaVersion:PROVIDER_VERSION,status:'complete',exactness:'exact-text-chunk',pairId,
+   rowId:item.rowId(row),columnId:args.columnId,offset,total:value.length,nextOffset:next<value.length?next:null,value:value.slice(offset,next)};
  }
  return Object.freeze({
   invalidate(datasetId){
@@ -204,6 +227,7 @@ export function createAnalysisDataProvider(registry){
     case 'release':return {status:'released',released:handles.delete(handleKey(args.handle))};
     case 'describe':return structuredClone(getHandle(args.handle).summary);
     case 'page':return page(getHandle(args.handle),args,signal);
+    case 'text':return readText(getHandle(args.handle),args);
     default:{
      const plan=compileAnalysisPlan(registry,args.request),description=publicDescription(plan);
      if(args.action==='plan')return {...description,status:plan.errors.length?'invalid':'planned',exactness:'unevaluated',

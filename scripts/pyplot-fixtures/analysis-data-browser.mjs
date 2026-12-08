@@ -11,7 +11,7 @@ async function bindFixture(page,address){
   const {createAccessView}=await import('/pyplot/core/access-view.mjs');
   const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');
   const user={id:'analysis-data-browser-admin'},calls=[],outcomes=[];
-  let binding,client,role='administrator',armed=null;
+  let binding,client,role='administrator',armed=null,corruptPage=false;
   const access=createAccessView({document,request:(...args)=>binding.request(...args),redirect:()=>{}});
   const views=createManagedDatasetViews({document,request:async(operation,args,options)=>{
    if(operation!=='analysisData')return binding.request(operation,args,options);
@@ -26,6 +26,10 @@ async function bindFixture(page,address){
     if(action==='terminate')client.close('WORKER_FAILURE');
    }});
    outcomes.push({action:args.action,result});
+   if(args.action==='page'&&corruptPage){
+    corruptPage=false;
+    return {...result,selectionIdentity:'invalid fixture identity'};
+   }
    return result;
   }});
   const session=new WorkspaceSession({
@@ -34,7 +38,8 @@ async function bindFixture(page,address){
    onState:state=>{access.show(state);views.show(state);}
   });
   binding=bindWorkspace({auth:{getUser:()=>user,onChange:fn=>fn(user)},session,document,window,intervalMs:600000});
-  window.adpBrowser={api:views.api,calls,outcomes,state:()=>session.state,arm:action=>{armed=action;}};
+  window.adpBrowser={api:views.api,calls,outcomes,state:()=>session.state,arm:action=>{armed=action;},
+   corruptPage(){corruptPage=true;}};
  });
 }
 
@@ -84,6 +89,17 @@ function controls(page){
  return {view,selector,adp,vs,has,status,vsStatus,register,active,analysis,assign,confirm,plan,prepare,exact,snapshot};
 }
 
+async function keyboardTo(page,target,key){
+ for(let i=0;i<140;i++){
+  if(await target.evaluate(element=>document.activeElement===element)){
+   if(key)await page.keyboard.press(key);
+   return;
+  }
+  await page.keyboard.press('Tab');
+ }
+ throw Error('Tab order did not reach '+await target.evaluate(element=>element.id||element.textContent));
+}
+
 export async function checkAnalysisDataProvider(browser,address,errors,{capture}={}){
  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
  page.setDefaultTimeout(20000);
@@ -124,6 +140,47 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   await f.has('adp-page-status','13–16 of 16');
   assert.equal(await f.adp('page').locator('tbody tr').count(),4);
   if(capture)await capture(page,'narrow');
+  const other=await browser.newPage();
+  try{
+   await bindFixture(other,address);
+   const code=await other.evaluate(async handle=>{
+    try{await window.adpBrowser.api.analysisData({action:'page',handle,pairId:'main',offset:0,limit:1});return null;}
+    catch(error){return error.code;}
+   },first.handle);
+   assert.equal(code,'STALE_PROVIDER_HANDLE');
+  }finally{await other.close();}
+  await page.evaluate(()=>window.adpBrowser.corruptPage());
+  await f.adp('prev').press('Enter');
+  await f.has('adp-error','invalid prepared preview');
+  assert.equal(await f.adp('page').getByRole('table').count(),0);
+  await f.adp('release').press('Enter');
+  await f.status('Prepared data released.');
+  await keyboardTo(page,f.adp('scope'),'ArrowDown');
+  assert.equal(await f.adp('scope').inputValue(),'range');
+  await keyboardTo(page,f.adp('first'),'Control+a');
+  await page.keyboard.type('0');
+  await keyboardTo(page,f.adp('count'),'Control+a');
+  await page.keyboard.type('3');
+  await keyboardTo(page,f.adp('plan'),'Enter');
+  await f.has('adp-error','positive first source row');
+  assert.equal(await f.adp('error').getAttribute('role'),'alert');
+  assert.equal(await f.adp('first').evaluate(node=>document.activeElement===node),true);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('2');
+  await keyboardTo(page,f.adp('plan'),'Enter');
+  await f.status('Preparation plan ready.');
+  assert.equal(await f.adp('prepare').evaluate(node=>document.activeElement===node),true);
+  await page.keyboard.press('Enter');
+  await f.status('Exact preparation complete.');
+  await f.has('adp-page-status','1–3 of 3');
+  const rangeRows=await f.adp('page').locator('tbody tr td:first-child').allTextContents();
+  assert.deepEqual(rangeRows,['2','3','4']);
+  await keyboardTo(page,f.adp('page').getByRole('region',{name:'Bounded prepared observations'}));
+  assert.equal(await f.adp('page').getByRole('region').evaluate(node=>document.activeElement===node),true);
+  await keyboardTo(page,f.adp('scope'),'ArrowUp');
+  await f.exact();
+  await f.adp('next').press('Enter');await f.has('adp-page-status','13–16 of 16');
+  const editableHandle=await page.evaluate(()=>window.adpBrowser.outcomes.findLast(item=>item.action==='prepare').result.handle);
   await f.adp('edit').press('Enter');
   await f.vsStatus('restored as an editable draft');
   await f.assign('group','Work group');
@@ -137,10 +194,13 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   const released=await page.evaluate(async handle=>{
    try{await window.adpBrowser.api.analysisData({action:'page',handle,pairId:'main',offset:0,limit:1});return false;}
    catch{return true;}
-  },first.handle);
+  },editableHandle);
   assert.equal(released,true);
   const grouped=await f.exact();
   assert.equal(grouped.diagnostics.outputs[0].eligible,16);
+  await f.has('adp-result-facts','Represented observations15');
+  await f.adp('partitions').getByText('Groups (2)',{exact:true}).click();
+  assert.match(await f.adp('partitions').getByRole('table',{name:'Groups in this output'}).textContent(),/North.*South|South.*North/);
   const groupedRows=await page.evaluate(({handle,pairId})=>window.adpBrowser.api.analysisData({action:'page',handle,pairId,offset:0,limit:16}),
    {handle:grouped.handle,pairId:grouped.diagnostics.outputs[0].pairId});
   assert.equal(new Set(groupedRows.rows.map(row=>row.groupId)).size,2);
@@ -178,7 +238,7 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   assert.equal(await f.adp('page').locator('img').count(),0);
 
   await f.analysis('sequence');
-  await f.assign('measurement','Yield strength');await f.assign('order','Observation order');
+  await f.assign('measurement','Tensile response');await f.assign('order','Observation order');
   if(!await f.vs('order').isVisible())await f.vs('policies').locator('summary').click();
   await f.vs('order').selectOption('column-order');
   if(!await f.vs('option-orderDirection').isVisible())await f.vs('advanced').locator('summary').click();
@@ -186,13 +246,17 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   await f.confirm();
   await f.exact();
   const firstOrderedRows=(await f.adp('page').locator('tbody tr td:first-child').allTextContents()).slice(0,3);
-  assert.deepEqual(firstOrderedRows,['2','1','3']);
+  assert.deepEqual(firstOrderedRows,['1','3','4']);
+  await f.adp('page').getByRole('columnheader',{name:'Excluded rows since previous position'}).waitFor();
+  const gapColumn=(await f.adp('page').getByRole('columnheader').allTextContents()).indexOf('Excluded rows since previous position');
+  assert.equal(await f.adp('page').locator('tbody tr').first().locator('td').nth(gapColumn).textContent(),'1');
 
   await f.analysis('subgroup');
   await f.assign('measurement','Yield strength');await f.assign('subgroup','Shift category');await f.assign('stage','Stage label');
   await f.confirm();
   await f.exact();
   assert.match(await f.adp('page').getByRole('row').first().textContent(),/SubgroupStage/);
+  assert.match(await f.adp('partitions').textContent(),/Subgroups.*Stages/);
 
   await f.analysis('regression');
   await f.assign('response','Yield strength');await f.assign('continuousPredictor','Temperature');await f.assign('weight','Analytical weight');
@@ -200,6 +264,7 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   await f.vs('option-weightType').selectOption('analytical');
   await f.confirm();
   await f.exact();
+  await f.has('adp-result-facts','Total weight128');
   const badWeight=await page.evaluate(async columnId=>{
    const fixture=window.adpBrowser,request=structuredClone(fixture.calls.findLast(item=>item.action==='prepare').request);
    request.selection.roles.weight=[columnId];
@@ -240,6 +305,16 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   await f.active(wide.id);await f.assign('measurement','Measure 2000');await f.confirm();
   await f.exact();
   assert.match(await f.adp('page').textContent(),/Measure 2000.*2000/);
+  await f.vs('search').clear();await f.has('vs-count','1–24 of 2000');
+  await f.vs('page').click();await f.vs('add').click();
+  await f.confirm();await f.exact();
+  await f.has('adp-page-status','Selected columns 1–16 of 25.');
+  await f.adp('next-columns').press('Enter');await f.status('Prepared preview loaded.');
+  await f.has('adp-page-status','Selected columns 17–25 of 25.');
+  assert.match(await f.adp('page').textContent(),/Measure 0024/);
+  await f.adp('prev-columns').press('Enter');await f.status('Prepared preview loaded.');
+  await f.has('adp-page-status','Selected columns 1–16 of 25.');
+  assert.match(await f.adp('page').textContent(),/Measure 2000/);
   if(capture){await page.setViewportSize({width:1440,height:1024});await capture(page,'desktop');}
 
   const tall=await page.evaluate(()=>window.adpBrowser.api.register({source:{kind:'sample'},name:'Tall analysis fixture',
@@ -253,6 +328,7 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   await f.adp('prepare').press('Enter');await f.status('Request cancelled.');
   assert.equal(await f.adp('result').isVisible(),false);
   assert.equal(await f.adp('prepare').evaluate(node=>document.activeElement===node),true);
+  assert.equal((await page.evaluate(()=>window.adpBrowser.api.analysisData({action:'resources'}))).handles,0);
   await page.evaluate(()=>window.adpBrowser.arm('revoke'));
   await f.adp('prepare').press('Enter');
   await f.view.waitFor({state:'hidden'});

@@ -13,6 +13,23 @@ const compareTyped=(a,b)=>a===b&&a===0?Number(Object.is(b,-0))-Number(Object.is(
 const indices=values=>Uint32Array.from(values);
 const warning=(code,message)=>({code,message});
 
+// Keep direct addressing for dense scopes and bound lookup storage for a
+// sparse selection near the end of a large pinned dataset.
+async function sourceSlots(rows,checkpoint){
+ let span=0;
+ for(let index=0;index<rows.length;index++){
+  span=Math.max(span,rows[index]+1);
+  if((index+1)%SLICE===0)await checkpoint();
+ }
+ if(span<=rows.length*4)return {size:span,at:row=>row};
+ const slots=new Map();
+ for(let index=0;index<rows.length;index++){
+  slots.set(rows[index],index);
+  if((index+1)%SLICE===0)await checkpoint();
+ }
+ return {size:rows.length,at:row=>slots.get(row)};
+}
+
 export function validateRoleValue(check,value){
  switch(check){
   case 'positive':return finite(value)&&value>0;
@@ -49,18 +66,14 @@ export async function orderAnalysisRows(rows,{keys=[],tiePolicy='allow',primaryT
  const needed=new Map(criteria.map(item=>[item.columnId,item]));
  for(const id of [primaryTimeId,secondaryTimeId])if(id&&!needed.has(id))needed.set(id,{columnId:id});
  if(!needed.size||!rows.length)return {rows:source,diagnostics,warnings};
- let span=0;
- for(let position=0;position<rows.length;position++){
-  span=Math.max(span,rows[position]+1);
-  if((position+1)%SLICE===0)await checkpoint();
- }
- const values=new Map([...needed.keys()].map(id=>[id,new Array(span)]));
+ const slots=await sourceSlots(rows,checkpoint);
+ const values=new Map([...needed.keys()].map(id=>[id,new Array(slots.size)]));
  for(let position=0;position<source.length;position++){
-  const row=source[position];
+  const row=source[position],slot=slots.at(row);
   let missing=false,invalid=false;
   for(const [id,vector] of values){
    const cell=get(row,id);
-   vector[row]=cell.state==='valid'?cell.value:null;
+   vector[slot]=cell.state==='valid'?cell.value:null;
    if(cell.state==='missing')missing=true;
    else if(cell.state!=='valid')invalid=true;
   }
@@ -69,7 +82,7 @@ export async function orderAnalysisRows(rows,{keys=[],tiePolicy='allow',primaryT
   if((position+1)%SLICE===0)await checkpoint();
  }
  const compareOn=(a,b,rule)=>{
-  const vector=values.get(rule.columnId),av=vector[a],bv=vector[b];
+  const vector=values.get(rule.columnId),av=vector[slots.at(a)],bv=vector[slots.at(b)];
   const order=valueOrder(av,bv,rule.ranks);
   return av===null||bv===null||rule.direction!=='desc'?order:-order;
  };
@@ -91,12 +104,12 @@ export async function orderAnalysisRows(rows,{keys=[],tiePolicy='allow',primaryT
   const primaryValues=values.get(primaryTimeId),secondaryValues=values.get(secondaryTimeId);
   let start=0;
   while(start<sequence.length){
-   const initial=sequence[start],time=primaryValues[initial];
+   const initial=slots.at(sequence[start]),time=primaryValues[initial];
    if(time===null)break;
    let end=start+1,unresolved=needsSecondary&&(!secondaryValues||secondaryValues[initial]===null);
-   while(end<sequence.length&&primaryValues[sequence[end]]===time){
+   while(end<sequence.length&&primaryValues[slots.at(sequence[end])]===time){
     if(needsSecondary&&secondaryValues){
-     const current=secondaryValues[sequence[end]],previous=secondaryValues[sequence[end-1]];
+     const current=secondaryValues[slots.at(sequence[end])],previous=secondaryValues[slots.at(sequence[end-1])];
      if(current===null||previous===null||compareTyped(current,previous)===0)unresolved=true;
     }
     end++;
@@ -189,16 +202,20 @@ function partitionOrder(table,order,categoryLevels,sameScope){
  return entries;
 }
 
-function collectEligibilityRows(scopeRows,eligibleRows,limit){
- const positions=new Uint32Array(limit);
- for(let index=0;index<scopeRows.length;index++)positions[scopeRows[index]]=index+1;
+async function collectEligibilityRows(scopeRows,eligibleRows,slots,checkpoint){
+ const positions=new Uint32Array(slots.size);
+ for(let index=0;index<scopeRows.length;index++){
+  positions[slots.at(scopeRows[index])]=index+1;
+  if((index+1)%SLICE===0)await checkpoint();
+ }
  const sequencePositions=new Uint32Array(eligibleRows.length),sequenceGaps=new Uint32Array(eligibleRows.length);
  let previous=0;
  for(let index=0;index<eligibleRows.length;index++){
-  const position=positions[eligibleRows[index]];
+  const position=positions[slots.at(eligibleRows[index])];
   sequencePositions[index]=position;
   sequenceGaps[index]=Math.max(0,position-previous-1);
   previous=position;
+  if((index+1)%SLICE===0)await checkpoint();
  }
  return {sequencePositions,sequenceGaps};
 }
@@ -233,22 +250,18 @@ async function temporalPartitions(scopeRows,eligibleRows,stageColumn,subgroupCol
   fail('ANALYSIS_GROUP_LIMIT','The fixed-size subgroup count exceeds the bounded preparation budget');
  const needSequence=Boolean(hasSubgroup||hasStage||options.includeSequence||scopeRows.length!==eligibleRows.length);
  if(!needSequence)return {subgroupIds,stageIds,subgroups,stages,sequencePositions:new Uint32Array(),sequenceGaps:new Uint32Array()};
- let limit=0;
- for(let index=0;index<scopeRows.length;index++){
-  limit=Math.max(limit,scopeRows[index]+1);
-  if((index+1)%SLICE===0)await checkpoint();
- }
- const eligiblePositions=new Uint32Array(limit);
+ const slots=await sourceSlots(scopeRows,checkpoint);
+ const eligiblePositions=new Uint32Array(slots.size);
  for(let index=0;index<eligibleRows.length;index++){
-  eligiblePositions[eligibleRows[index]]=index+1;
+  eligiblePositions[slots.at(eligibleRows[index])]=index+1;
   if((index+1)%SLICE===0)await checkpoint();
  }
- const {sequencePositions,sequenceGaps}=collectEligibilityRows(scopeRows,eligibleRows,limit);
+ const {sequencePositions,sequenceGaps}=await collectEligibilityRows(scopeRows,eligibleRows,slots,checkpoint);
  let stage=null,previousStageKey=null;
- const stageFor=hasStage&&hasSubgroup?new Uint32Array(limit):null;
+ const stageFor=hasStage&&hasSubgroup?new Uint32Array(slots.size):null;
  if(hasStage){
   for(let index=0;index<scopeRows.length;index++){
-   const row=scopeRows[index],cell=get(row,stageColumn);
+   const row=scopeRows[index],slot=slots.at(row),cell=get(row,stageColumn);
    if(cell.state!=='valid'&&cell.state!=='missing'){
     stage=null;
     previousStageKey=null;
@@ -262,10 +275,10 @@ async function temporalPartitions(scopeRows,eligibleRows,stageColumn,subgroupCol
     previousStageKey=typed;
     stages.push(stage);
    }
-   const position=eligiblePositions[row];
+   const position=eligiblePositions[slot];
    countRun(stage,row,position-1,position>0);
    if(position)stageIds[position-1]=stage.id;
-   if(stageFor)stageFor[row]=stage.id;
+   if(stageFor)stageFor[slot]=stage.id;
    if((index+1)%SLICE===0)await checkpoint();
   }
  }
@@ -274,7 +287,7 @@ async function temporalPartitions(scopeRows,eligibleRows,stageColumn,subgroupCol
    await orderIndices(indices(scopeRows),(a,b)=>a-b,checkpoint));
   let group=null,lastKey=null,lastStage=null;
   for(let index=0;index<subgroupRows.length;index++){
-   const row=subgroupRows[index],stageId=stageFor?.[row]??0;
+   const row=subgroupRows[index],slot=slots.at(row),stageId=stageFor?.[slot]??0;
    const observed=fixed?null:get(row,subgroupColumn);
    if(observed&&observed.state!=='valid'){
     group=null;
@@ -290,7 +303,7 @@ async function temporalPartitions(scopeRows,eligibleRows,stageColumn,subgroupCol
     lastStage=stageId;
     subgroups.push(group);
    }
-   const position=eligiblePositions[row];
+   const position=eligiblePositions[slot];
    countRun(group,row,position-1,position>0);
    if(position)subgroupIds[position-1]=group.id;
    if((index+1)%SLICE===0)await checkpoint();
@@ -338,16 +351,13 @@ export async function partitionAnalysisRows(scopeRows,eligibleRows,{roles,option
  const weightColumn=roles.weight?.[0],frequencyColumn=roles.frequency?.[0],weightType=options.weightType??'analytical';
  const weight=amount(weightType,weightColumn),frequency=amount('frequency',frequencyColumn);
  const byGroup=new Map(),bits=new DataView(new ArrayBuffer(8)),sameScope=scopeRows.length===eligibleRows.length;
- let includedScope;
+ let includedScope,isIncluded;
  if(!sameScope&&(weight||frequency)){
-  let size=0;
-  for(let position=0;position<scopeRows.length;position++){
-   size=Math.max(size,scopeRows[position]+1);
-   if((position+1)%SLICE===0)await checkpoint();
-  }
-  includedScope=new Uint8Array(size);
+  const slots=await sourceSlots(scopeRows,checkpoint);
+  includedScope=new Uint8Array(slots.size);
+  isIncluded=row=>includedScope[slots.at(row)]===1;
   for(let position=0;position<eligibleRows.length;position++){
-   includedScope[eligibleRows[position]]=1;
+   includedScope[slots.at(eligibleRows[position])]=1;
    if((position+1)%SLICE===0)await checkpoint();
   }
  }
@@ -372,7 +382,7 @@ export async function partitionAnalysisRows(scopeRows,eligibleRows,{roles,option
   const row=scopeRows[position];
   const groupId=grouping.length?group.countSource(row,get)?.id:null;
   for(const {view,ids} of contexts)if(ids.length&&view!==group)view.countSource(row,get);
-  if(includedScope)addAmounts(row,groupId,includedScope[row]===1);
+  if(isIncluded)addAmounts(row,groupId,isIncluded(row));
   if((position+1)%SLICE===0)await checkpoint();
  }
  const warnings=[];
