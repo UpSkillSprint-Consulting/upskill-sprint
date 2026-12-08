@@ -26,8 +26,9 @@ export function createManagedDatasetViews({document,request}){
   onDataset:(dataset,options)=>{profile.adopt(dataset,options);transform.adopt(dataset,options);selector.adopt(dataset,options);}});
  const manager=createDatasetManagerView({document,api,explorer});
  return Object.freeze({api,show(state){
-  if(state!=='ready')navigation.invalidate();
+  const drained=state==='ready'?undefined:navigation.invalidate();
   profile.show(state);transform.show(state);selector.show(state);
   explorer.show(state);manager.show(state);
+  return drained;
  }});
 }

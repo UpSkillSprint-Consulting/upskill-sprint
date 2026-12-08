@@ -141,7 +141,7 @@ try{
         const timeout=setTimeout(()=>{observer.disconnect();reject(Error('Manager did not initialize'));},5000);
         observer.observe(document.getElementById('pe-caption'),{childList:true,subtree:true});
        });
-       view.show('closed');
+        await view.show('closed');
        await call('delete',{pin:sourcePin,confirmed:true});await call('delete',{pin:targetPin,confirmed:true});
        return {before,trials,after:(await call('list')).resources,maxGap,maxBytes,cancelCode,cancelMs,managerMs};
       }finally{clearInterval(timer);}

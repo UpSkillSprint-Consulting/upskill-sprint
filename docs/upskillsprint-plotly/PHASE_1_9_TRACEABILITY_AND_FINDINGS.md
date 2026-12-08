@@ -10,5 +10,6 @@
 | VS19-06 | Quality Engineering | A fixed subgroup with column-order intent needed a selected order key. Confirmation now blocks until the configuration supplies one. Independent worker replay passed. |
 | VS19-07 | Quality Engineering | Sequence and subgroup diagnostics missed numeric ordering ties, unresolved timestamps, missing subgroup keys and explicit sort provenance. Worker checks and warnings now expose each condition. Independent worker replay passed against a real Phase 1.8 sort. |
 | VS19-08 | Frontend and accessibility | The category filter excluded numeric-coded categories and mobile diagnostic tables compressed headings. The filter now uses measurement levels and diagnostic tables use focusable internal overflow. Chromium and WebKit replay passed. |
+| VS19-09 | Predecessor qualification | Closing a fixture-driven workspace could leave an active selector request awaiting cancellation acknowledgement. Workspace closure now exposes the existing navigation drain so the Dataset Manager benchmark waits before issuing deletion. Existing benchmark limits and cleanup checks still apply. |
 
 Merge and owner approval remain separate from these engineering dispositions.
