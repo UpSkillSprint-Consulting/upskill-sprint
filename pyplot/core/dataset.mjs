@@ -415,6 +415,22 @@ export class DatasetRegistry {
     if(item?.kind!=='transformation')return null;
     return {...structuredClone(item.history),output:{datasetId:id,version:1},updatedVersion:snapshot.version,createdAt:this.get(id,1).createdAt};
   }
+  selectionColumnOrigins(id,version,sourcePin){
+    const target=this.get(id,version),relation=this.#lineage.get(id);
+    const matches=pin=>pin.datasetId===sourcePin.datasetId&&pin.version===sourcePin.version;
+    if(relation?.kind==='identity'&&matches({datasetId:relation.parentDatasetId,version:relation.parentVersion})){
+      const source=this.get(sourcePin.datasetId,sourcePin.version);
+      return new Map(source.columns.map((column,index)=>[column.id,target.columns[index].id]));
+    }
+    const result=new Map();
+    if(relation?.kind==='transformation'&&['columns','filter','removeMissing','sort','uniqueRows'].includes(relation.history.specification.operation))
+    for(const [index,origins] of relation.origins.entries()){
+      if(origins.length!==1||!matches(relation.parents[origins[0].sourceSlot]))continue;
+      const from=origins[0].columnId;
+      result.set(from,result.has(from)?null:target.columns[index].id);
+    }
+    return result;
+  }
   transformationLineage(id,version,{row=0,offset=0,limit=50,columnOffset=0}={}){
     const d=this.get(id,version),item=this.#lineage.get(id);
     if(!Number.isSafeInteger(row)||row<0||row>Math.max(0,d.rowCount-1)||!Number.isSafeInteger(offset)||offset<0||

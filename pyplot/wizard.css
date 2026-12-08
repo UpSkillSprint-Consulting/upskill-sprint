@@ -114,3 +114,34 @@
 .pp-transform #tr-result ul { margin: .35rem 0; }
 .pp-transform #tr-columns .pp-table-scroll { max-block-size: 18rem; }
 .pp-transform pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pp-vs { display:grid; grid-template-columns:minmax(0,1fr); gap:.8rem; overflow-wrap:anywhere; }
+.pp-vs-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr); gap:12px; align-items:start; }
+.pp-vs-panel { min-width:0; border:1px solid var(--pp-border); border-radius:10px; padding:12px; }
+.pp-vs-settings { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.45rem .65rem; align-items:center; }
+.pp-vs input[type=search],.pp-vs textarea { display:block; width:100%; min-width:0; font:inherit; padding:.55rem; border:1px solid var(--pp-border); border-radius:6px; background:var(--pp-surface); color:var(--pp-ink); }
+.pp-vs-inline { display:flex; flex-wrap:wrap; gap:.35rem; margin-block:.5rem; }
+.pp-vs #vs-status:empty,.pp-vs #vs-pin:empty { display:none; }
+.pp-vs #vs-status { margin:0; }
+.pp-vs #vs-variables { list-style:none; padding:0; margin:.55rem 0; border:1px solid var(--pp-border); border-radius:6px; max-block-size:24rem; overflow:auto; }
+.pp-vs [role=option] { padding:.42rem .55rem; cursor:pointer; border-block-end:1px solid var(--pp-border); }
+.pp-vs [role=option]:last-child { border-block-end:0; }
+.pp-vs [role=option][aria-selected=true] { background:var(--pp-soft); font-weight:700; }
+.pp-vs [role=option][data-current=true] { outline:2px solid var(--pp-focus); outline-offset:-2px; }
+.pp-vs [role=option] small { display:block; color:var(--pp-muted); }
+.pp-vs-role { border-block-start:1px solid var(--pp-border); padding-block:.55rem; margin-block:.35rem; }
+.pp-vs-role[data-active=true] { border-inline-start:3px solid var(--pp-accent); padding-inline-start:.5rem; }
+.pp-vs-role :is(h4,p) { margin-block:.25rem; }
+.pp-vs-role ol,.pp-vs #vs-custom-pairs { padding-inline-start:1.35rem; }
+.pp-vs-role li>span { display:block; }
+.pp-vs-role li>button { margin:.15rem .25rem .15rem 0; }
+.pp-vs-role button,.pp-vs #vs-custom-pairs button { min-height:32px; padding:4px 7px; }
+.pp-vs #vs-variable-detail dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.3rem 1rem; }
+.pp-vs #vs-variable-detail dd { margin:0; }
+.pp-vs #vs-validation { margin-block:.7rem; }
+.pp-vs-diagnostic-table { margin-block:.55rem; }
+.pp-vs-diagnostic-table table { min-inline-size:40rem; }
+.pp-vs-diagnostic-table caption { padding:.3rem .5rem; text-align:start; }
+.pp-vs-diagnostic-table th { overflow-wrap:normal; }
+.pp-vs details { margin-block:.65rem; }
+.pp-vs textarea { resize:vertical; }
+@media(max-width:640px) { .pp-vs-layout { grid-template-columns:minmax(0,1fr); } }

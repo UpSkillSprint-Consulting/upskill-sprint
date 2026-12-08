@@ -23,6 +23,9 @@ export function createWorkspaceNavigation(request){
    tail=pending.catch(()=>{});
    return pending;
   },
-  invalidate(){generation++;}
+  invalidate(){
+   generation++;
+   return tail;
+  }
  };
 }
