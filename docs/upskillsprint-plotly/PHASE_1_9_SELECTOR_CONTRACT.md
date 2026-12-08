@@ -1,0 +1,7 @@
+# Variable selector contract
+
+`workspaceApi.variableSelection(args, {signal,onProgress})` crosses the existing administrator-only, cancellable worker transport. `schemas`, `roles` and `schema` expose registered choices. `variables` accepts one exact `datasetPin`, schema/role context, and a bounded search, filter, sort and selection query. `compatibility` evaluates one authoritative column. `pair` returns bounded plan metadata. `validate` and `confirm` repeat structural and data checks. `serialize`, `restore` and `remap` produce or read versioned configurations without persistence.
+
+A specification contains `schemaVersion:1`, `analysisId`, `analysisSchemaVersion:1`, `datasetPin:{datasetId,version}`, ordered arrays keyed by role ID, pairing intent, policies and validated options. Unknown fields, IDs, schemas and future versions fail closed. Selection cardinality caps at 96 assignments and pairing at 256 pairs. Pages have up to 80 columns, with compact names/metadata. Exact identities are never truncated.
+
+Validation returns errors, warnings, notices, a pairing summary, diagnostics, canonical specification and alignment metadata. Status is pending for metadata-only plan work, invalid for blocking outcomes and valid for the completed checks. A valid sample discloses examined rows. Reject policies and mandatory constraints require an exact scan. The UI discards delayed responses after the draft or pin changes.

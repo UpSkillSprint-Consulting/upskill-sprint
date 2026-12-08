@@ -1,0 +1,3 @@
+# Selector security and privacy
+
+The administrator workspace binding rechecks access before each operation. Authority derives from the session-scoped worker, and dataset IDs resolve exclusively within that registry. Worker messages accept explicit action-specific fields. Role and schema lookup uses closed declarations. Restoration treats JSON as untrusted and rejects unknown keys and oversized records. Labels render as text. Bounded pages, selection counts, execution budgets and pair caps prevent amplification. The small validation cache stores derived summaries, never source observations. On revocation the worker and all local UI state are discarded. Production import denial remains enforced by the existing owner-controlled gate.

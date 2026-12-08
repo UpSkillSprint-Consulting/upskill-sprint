@@ -1,0 +1,5 @@
+# Selector performance qualification
+
+Chromium and WebKit run 10,000×10, 50,000×20, 100,000×20, 500,000×10 and 2,500×2,000 using the existing workspace worker. Three trials cover metadata, roles and search, filtered and late-column discovery, pair preview, aligned eligibility, cache, serialization and restoration. The wide workload also verifies pre-allocation pair-limit rejection. Cancellation and deletion verify response latency and tracked cleanup. The smoke suite covers the real form rendering and assignment interaction.
+
+Established gates are 15 seconds for bounded diagnostic work and 1.5 seconds for individual metadata and cache stages. Main-thread timer gap and cancellation each have a one-second threshold. Benchmark reply payloads stay below 256 KiB. Registry storage returns to zero after deletion. These leave room beneath the existing worker deadlines and keep interactive metadata fast. Linux process-tree PSS is sampled separately from logical registry and deduplicated storage accounting.

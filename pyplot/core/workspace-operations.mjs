@@ -10,4 +10,6 @@ cooperativeExplorer.add('transform');
 operations.add('manageDatasets');
 operations.add('statisticalProfile');
 operations.add('transform');
+operations.add('variableSelection');
+cooperativeExplorer.add('variableSelection');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);

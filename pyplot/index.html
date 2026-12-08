@@ -18,6 +18,7 @@
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
   <a href="#pp-statistical-profile">Statistical profile</a>
   <a href="#pp-transformation">Transform data</a>
+  <a href="#pp-variable-selector">Select variables</a>
 </nav>
 <section id="pp-dataset-manager" class="pp-wizard pp-manager" aria-labelledby="dm-title" tabindex="-1" hidden>
   <h2 id="dm-title">Dataset manager</h2>
@@ -308,6 +309,98 @@
     </div>
     <button id="tr-reconcile" type="button" hidden>Check pending outcome</button>
   </div>
+</section>
+<section id="pp-variable-selector" class="pp-wizard pp-vs" aria-labelledby="vs-title" tabindex="-1" hidden>
+  <h2 id="vs-title">Select variables</h2>
+  <p class="pp-note">Choose the variables and policies for an analysis configuration.</p>
+  <div class="pp-vs-settings">
+    <label for="vs-dataset">Dataset</label><select id="vs-dataset"></select>
+    <label for="vs-version">Version</label><select id="vs-version"></select>
+    <label for="vs-analysis">Analysis</label><select id="vs-analysis"></select>
+  </div>
+  <div class="pp-vs-inline" aria-label="Dataset selection actions">
+    <button id="vs-refresh-datasets" type="button">Refresh datasets</button><button id="vs-follow" type="button">Use workspace selection</button>
+  </div>
+  <p id="vs-pin" class="pp-note"></p>
+  <p id="vs-status" role="status" aria-live="polite"></p>
+  <div id="vs-editor" hidden>
+    <div class="pp-vs-layout">
+      <section aria-labelledby="vs-available-title" class="pp-vs-panel">
+        <h3 id="vs-available-title">Available variables</h3>
+        <label for="vs-search">Search variables</label><input id="vs-search" type="search" maxlength="160" autocomplete="off" placeholder="Name, type, or column ID">
+        <div class="pp-vs-settings pp-vs-filters">
+          <label for="vs-type">Type</label><select id="vs-type"></select>
+          <label for="vs-sort">Order</label><select id="vs-sort"></select>
+        </div>
+        <label><input type="checkbox" id="vs-eligible"> Show assignable variables only</label>
+        <p class="pp-note" id="vs-browser-help">Use arrow keys to navigate, Space to select, or Enter to add the current variable.</p>
+        <p id="vs-count" aria-live="polite" class="pp-note"></p>
+        <ul id="vs-variables" role="listbox" aria-labelledby="vs-available-title" aria-describedby="vs-browser-help vs-count" aria-multiselectable="true" tabindex="0"></ul>
+        <div class="pp-vs-inline">
+          <button id="vs-add" type="button">Add selected</button><button id="vs-page" type="button">Select page</button>
+        </div>
+        <div class="pp-vs-inline" aria-label="Variable pages">
+          <button id="vs-prev" type="button">Previous page</button><button id="vs-next" type="button">Next page</button>
+        </div>
+        <details><summary>Variable details</summary><div id="vs-variable-detail"></div></details>
+      </section>
+      <section aria-labelledby="vs-roles-title" class="pp-vs-panel">
+        <h3 id="vs-roles-title">Assign roles</h3>
+        <label for="vs-role">Active role</label><select id="vs-role"></select>
+        <p id="vs-role-hint" class="pp-note"></p>
+        <div id="vs-roles"></div>
+        <details id="vs-more-roles" hidden><summary>Optional roles</summary><div id="vs-extra-roles"></div></details>
+      </section>
+    </div>
+    <fieldset id="vs-pairing" hidden>
+      <legend>Pair variables</legend>
+      <div class="pp-vs-settings">
+        <label for="vs-mode">Pairing</label><select id="vs-mode"></select>
+        <label for="vs-presentation">Arrangement</label><select id="vs-presentation"></select>
+      </div>
+      <div id="vs-custom" hidden>
+        <div class="pp-vs-settings"><label for="vs-custom-x">X variable</label><select id="vs-custom-x"></select><label for="vs-custom-y">Y variable</label><select id="vs-custom-y"></select></div>
+        <button id="vs-add-pair" type="button">Add pair</button>
+        <ol id="vs-custom-pairs"></ol>
+      </div>
+      <button id="vs-preview-pairs" type="button">Preview pairs</button>
+      <div id="vs-pair-preview" aria-live="polite"></div>
+    </fieldset>
+    <details id="vs-policies">
+      <summary>Observation policies</summary>
+      <div class="pp-vs-settings">
+        <label for="vs-missing">Missing observations</label><select id="vs-missing"></select>
+        <label for="vs-invalid">Invalid observations</label><select id="vs-invalid"></select>
+        <label for="vs-censored">Censored observations</label><select id="vs-censored"></select>
+        <label for="vs-order">Observation order</label><select id="vs-order"></select>
+      </div>
+    </details>
+    <details id="vs-advanced" hidden>
+      <summary>Role options</summary>
+      <div id="vs-role-options" class="pp-vs-settings"></div>
+    </details>
+    <section id="vs-validation" aria-labelledby="vs-validation-title">
+      <h3 id="vs-validation-title">Selection review</h3>
+      <p id="vs-summary" class="pp-note"></p>
+      <div id="vs-diagnostics"></div>
+    </section>
+    <div class="pp-vs-inline pp-actions">
+      <button id="vs-validate" type="button">Review selection</button><button id="vs-confirm" type="button" class="pp-primary" aria-describedby="vs-status" disabled>Confirm selection</button>
+      <button id="vs-cancel" type="button">Cancel edits</button><button id="vs-reset" type="button">Reset</button>
+    </div>
+  </div>
+  <details id="vs-transfer">
+    <summary>Copy or restore a selection</summary>
+    <label for="vs-serialized">Selection configuration (JSON)</label><textarea id="vs-serialized" rows="5" maxlength="65536" spellcheck="false"></textarea>
+    <div class="pp-vs-inline"><button id="vs-export" type="button" disabled>Show confirmed configuration</button><button id="vs-restore" type="button">Restore as draft</button></div>
+    <details>
+      <summary>Remap to the selected dataset version</summary>
+      <p class="pp-note">Review and confirm the remapped draft. Enter old and new column IDs when a stable ID is unavailable.</p>
+      <label for="vs-mappings">Explicit column mappings (JSON, optional)</label><textarea id="vs-mappings" rows="3" maxlength="32768" spellcheck="false" placeholder='[{"from":"old-column-id","to":"new-column-id"}]'></textarea>
+      <label><input id="vs-ack-mapping" type="checkbox"> Acknowledge changes to mapped types and units</label>
+      <button id="vs-remap" type="button">Review remapping</button>
+    </details>
+  </details>
 </section>
 <a href="/">Return to UpSkill Sprint</a>
 </section>

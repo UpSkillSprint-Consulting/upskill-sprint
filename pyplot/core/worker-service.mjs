@@ -5,6 +5,7 @@ import {createValidationService} from './validation-service.mjs';
 import {createDatasetManagement} from './dataset-management.mjs';
 import {createStatisticalProfiling} from './statistical-profiling.mjs';
 import {createTransformationService} from './transformation-service.mjs';
+import {createVariableSelection} from './variable-selection-service.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{})});
 export function createWorkerService(options={}) {
@@ -15,7 +16,8 @@ export function createWorkerService(options={}) {
  const management=createDatasetManagement(registry);
  const profiles=createStatisticalProfiling(registry);
  const transformations=createTransformationService(registry);
- const invalidateProfile=id=>{profiles.invalidate(id);transformations.invalidate(id);};
+ const variableSelection=createVariableSelection(registry);
+ const invalidateProfile=id=>{profiles.invalidate(id);transformations.invalidate(id);variableSelection.invalidate(id);};
  const revised=({dataset,validation:evidence})=>({...summary(dataset),validation:evidence});
  const registrations=new Map();
  const maxRegistrationKeys=1024;
@@ -70,6 +72,7 @@ export function createWorkerService(options={}) {
    });
    case 'statisticalProfile': return profiles.run(args,{signal,onProgress});
    case 'transform': return transformations.dispatch(args,signal,onProgress);
+   case 'variableSelection': return variableSelection.dispatch(args,signal,onProgress);
    case 'register': return register(args,signal,onProgress);
    case 'registrationStatus': return registrationStatus(args);
    case 'manageDatasets': {

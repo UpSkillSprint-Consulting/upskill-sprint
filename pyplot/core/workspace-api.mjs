@@ -10,6 +10,7 @@ export function createWorkspaceApi(binding){
   manageDatasets:(args,options)=>call('manageDatasets',args,options),
   statisticalProfile:(args,options)=>call('statisticalProfile',args,options),
   transform:(args,options)=>call('transform',args,options),
+  variableSelection:(args,options)=>call('variableSelection',args,options),
   register:(input,{registrationKey,signal}={})=>{
    if(typeof registrationKey!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(registrationKey)||/[^A-Za-z0-9_-]/.test(registrationKey))
     return Promise.reject(new DataError('INVALID_REGISTRATION_KEY','A stable registration key is required'));
