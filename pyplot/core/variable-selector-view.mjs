@@ -481,7 +481,9 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
    if(!validated){say('Review the selection issues before confirming.');return;}
    if(confirm){
     confirmed=freeze(clone(result.specification??snapshot));confirmedSource=source;confirmedSchema=schema;
-    onConfirm(confirmed);say('Selection confirmed for '+source.name+' · v'+source.version+'.');
+    const columns=new Map(Object.values(confirmed.roles).flat().map(id=>[id,columnIndex.get(id)]));
+    onConfirm(confirmed,{datasetName:source.name,schemaLabel:schema.label,columns});
+    say('Selection confirmed for '+source.name+' · v'+source.version+'.');
    }else say('Selection reviewed. You can confirm this configuration.');
   });
  }

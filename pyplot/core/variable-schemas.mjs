@@ -41,7 +41,7 @@ const roleDefinitions=new Map([
  role('x','X variables','Select numeric or temporal variables for the horizontal axis.',{...measurement,
   acceptedTypes:[...NUMBER_TYPES,...TEMPORAL_TYPES],acceptedMeasurementLevels:[...MEASUREMENT_LEVELS,'temporal']}),
  role('y','Y variables','Select numeric measurement variables for the vertical axis.',measurement),
- role('group','Group','Assign one or more group identifiers in the intended order.',keys),
+ role('group','Group','Assign one or more group identifiers in the intended order.',{...keys,acceptedTypes:[...keys.acceptedTypes,'mixed']}),
  role('colour','Colour','Choose a variable for numeric, categorical, or ordered category colour.',{
   acceptedTypes:[...CATEGORY_TYPES,...TEMPORAL_TYPES],advanced:true}),
  role('size','Size','Select a nonnegative numeric measurement for size.',{...measurement,max:1,constraint:'nonnegative',advanced:true}),

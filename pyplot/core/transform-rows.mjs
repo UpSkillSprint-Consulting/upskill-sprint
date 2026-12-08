@@ -114,27 +114,9 @@ async function sorted(ctx,keys,rows){
    else c.values[row]=c.ignoreCase&&typeof v==='string'?v.toLowerCase():v;
   });
  }
- const order=rows??Uint32Array.from({length:size},(_,index)=>index);
  const compareRows=(a,b)=>compareOrder(a,b,criteria);
- // Bound the time in each native sort, then merge sorted runs cooperatively.
- const chunk=4096;
- for(let start=0;start<order.length;start+=chunk){
-  order.subarray(start,Math.min(start+chunk,order.length)).sort((a,b)=>compareRows(a,b)||a-b);
-  await ctx.check(0,true);
- }
- let from=order,to=new Uint32Array(order.length);
- for(let width=chunk;width<order.length;width*=2){
-  for(let start=0;start<order.length;start+=2*width){
-   const middle=Math.min(start+width,order.length),end=Math.min(start+2*width,order.length);
-   let i=start,j=middle;
-   for(let k=start;k<end;k++){
-    to[k]=j>=end||i<middle&&compareRows(from[i],from[j])<=0?from[i++]:from[j++];
-    if((k+1)%2048===0)await ctx.check(0);
-   }
-  }
-  [from,to]=[to,from];
- }
- return {order:from,compareRows,valid:row=>criteria.every(c=>c.status[row]===0)};
+ const order=await orderIndices(rows??Uint32Array.from({length:size},(_,index)=>index),compareRows,force=>ctx.check(0,force));
+ return {order,compareRows,valid:row=>criteria.every(c=>c.status[row]===0)};
 }
 export async function sort(ctx,p){
  fields(p,['keys']);
@@ -447,3 +429,4 @@ export async function ordered(ctx,p){
 }
 export const transformations={filter,removeMissing,uniqueRows,sort,rank,columns,calculate,convert,recode,bin,encode,math:mathTransform,ordered};
 export {readValid,selectColumns,sorted,typedKey};
+import {orderIndices} from './order-indices.mjs';

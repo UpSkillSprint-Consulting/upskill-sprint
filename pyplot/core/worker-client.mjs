@@ -72,8 +72,8 @@ export class DatasetWorkerClient {
    const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,
     discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||operation==='statisticalProfile'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
      operation==='manageDatasets'&&['list','details','deletePreview','replacementPreview'].includes(args?.action)||
-     operation==='transform'&&args?.action!=='execute'||operation==='variableSelection',
-    progressLimit:operation==='transform'?257*DEFAULT_LIMITS.rows+1:operation==='variableSelection'?DEFAULT_LIMITS.rows:
+     operation==='transform'&&args?.action!=='execute'||operation==='variableSelection'||operation==='analysisData',
+    progressLimit:operation==='transform'?257*DEFAULT_LIMITS.rows+1:['variableSelection','analysisData'].includes(operation)?DEFAULT_LIMITS.rows:
      isValidationRead(operation)||['revise','explorerOverride','validationRevision','statisticalProfile'].includes(operation)?
       DEFAULT_LIMITS.cells+512*DEFAULT_LIMITS.columns:0,
     total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};

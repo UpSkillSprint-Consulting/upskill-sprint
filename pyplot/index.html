@@ -18,7 +18,7 @@
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
   <a href="#pp-statistical-profile">Statistical profile</a>
   <a href="#pp-transformation">Transform data</a>
-  <a href="#pp-variable-selector">Select variables</a>
+  <a href="#pp-variable-selector">Select variables</a><a href="#pp-analysis-data">Prepare analysis data</a>
 </nav>
 <section id="pp-dataset-manager" class="pp-wizard pp-manager" aria-labelledby="dm-title" tabindex="-1" hidden>
   <h2 id="dm-title">Dataset manager</h2>
@@ -401,6 +401,51 @@
       <button id="vs-remap" type="button">Review remapping</button>
     </details>
   </details>
+</section>
+<section id="pp-analysis-data" class="pp-wizard pp-adp" aria-labelledby="adp-title" tabindex="-1" hidden>
+  <h2 id="adp-title">Prepare analysis data</h2>
+  <p id="adp-status" role="status" aria-live="polite" aria-atomic="true"></p>
+  <p id="adp-error" role="alert" hidden></p>
+  <div id="adp-work" hidden>
+    <dl id="adp-selection" class="pp-adp-facts"></dl>
+    <div class="pp-adp-controls">
+      <label>Observation scope
+        <select id="adp-scope"><option value="all">All rows in this version</option><option value="range">Source row range</option></select>
+      </label>
+      <div id="adp-range" class="pp-adp-controls" hidden>
+        <label>First source row <input id="adp-first" type="number" min="1" step="1" value="1"></label>
+        <label>Number of rows <input id="adp-count" type="number" min="1" step="1" value="20"></label>
+      </div>
+    </div>
+    <div class="pp-actions">
+      <button id="adp-plan" type="button">Review preparation plan</button>
+      <button id="adp-prepare" type="button" class="pp-primary" disabled>Prepare data</button>
+      <button id="adp-cancel" type="button" hidden>Cancel request</button>
+      <button id="adp-edit" type="button">Edit variable selection</button>
+      <button id="adp-release" type="button" hidden>Release prepared data</button>
+    </div>
+    <progress id="adp-progress" aria-label="Preparation progress" hidden></progress>
+    <section id="adp-plan-output" class="pp-adp-section" aria-labelledby="adp-plan-title" hidden>
+      <h3 id="adp-plan-title">Preparation plan</h3>
+      <dl id="adp-plan-facts" class="pp-adp-facts"></dl>
+    </section>
+    <section id="adp-result" class="pp-adp-section" aria-labelledby="adp-result-title" hidden>
+      <h3 id="adp-result-title" tabindex="-1">Preparation result</h3>
+      <dl id="adp-result-facts" class="pp-adp-facts"></dl>
+      <div id="adp-warnings"></div>
+      <div id="adp-pairs"></div>
+      <p id="adp-pairs-note" class="pp-note" hidden></p>
+      <div id="adp-preview" hidden>
+        <div class="pp-adp-controls">
+          <label>Output to preview <select id="adp-pair"></select></label>
+          <button id="adp-prev" type="button" disabled>Previous preview rows</button>
+          <button id="adp-next" type="button" disabled>Next preview rows</button>
+        </div>
+        <p id="adp-page-status" class="pp-note" aria-live="polite"></p>
+        <div id="adp-page"></div>
+      </div>
+    </section>
+  </div>
 </section>
 <a href="/">Return to UpSkill Sprint</a>
 </section>

@@ -12,4 +12,6 @@ operations.add('statisticalProfile');
 operations.add('transform');
 operations.add('variableSelection');
 cooperativeExplorer.add('variableSelection');
+operations.add('analysisData');
+cooperativeExplorer.add('analysisData');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);

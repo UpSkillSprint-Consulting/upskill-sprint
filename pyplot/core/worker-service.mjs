@@ -6,6 +6,7 @@ import {createDatasetManagement} from './dataset-management.mjs';
 import {createStatisticalProfiling} from './statistical-profiling.mjs';
 import {createTransformationService} from './transformation-service.mjs';
 import {createVariableSelection} from './variable-selection-service.mjs';
+import {createAnalysisDataProvider} from './analysis-data-provider.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{})});
 export function createWorkerService(options={}) {
@@ -17,6 +18,7 @@ export function createWorkerService(options={}) {
  const profiles=createStatisticalProfiling(registry);
  const transformations=createTransformationService(registry);
  const variableSelection=createVariableSelection(registry);
+ const analysisData=createAnalysisDataProvider(registry);
  const invalidateProfile=id=>{profiles.invalidate(id);transformations.invalidate(id);variableSelection.invalidate(id);};
  const revised=({dataset,validation:evidence})=>({...summary(dataset),validation:evidence});
  const registrations=new Map();
@@ -73,12 +75,13 @@ export function createWorkerService(options={}) {
    case 'statisticalProfile': return profiles.run(args,{signal,onProgress});
    case 'transform': return transformations.dispatch(args,signal,onProgress);
    case 'variableSelection': return variableSelection.dispatch(args,signal,onProgress);
+   case 'analysisData': return analysisData.dispatch(args,signal,onProgress);
    case 'register': return register(args,signal,onProgress);
    case 'registrationStatus': return registrationStatus(args);
    case 'manageDatasets': {
     if(signal?.aborted)throw new DataError('ABORTED','Dataset management cancelled before dispatch');
     const result=management.dispatch(args);
-    if(args.action==='delete'){validation.invalidate();explorer.invalidate();invalidateProfile(args.pin.id);}
+    if(args.action==='delete'){validation.invalidate();explorer.invalidate();invalidateProfile(args.pin.id);analysisData.invalidate(args.pin.id);}
     if(args.action==='rename'||args.action==='replace')invalidateProfile(args.pin.id);
     return result;
    }
@@ -94,7 +97,7 @@ export function createWorkerService(options={}) {
      throw new DataError('INVALID_MESSAGE','Validation-aware revision must support cancellation');
     const updated=registry.revise(args.id,args.version,args.patch);validation.invalidate();invalidateProfile(args.id);return summary(updated);
    }
-   case 'delete': registry.delete(args.id,{expectedVersion:args.version});validation.invalidate();explorer.invalidate();invalidateProfile(args.id);management.forget(args.id);return null;
+   case 'delete': registry.delete(args.id,{expectedVersion:args.version});validation.invalidate();explorer.invalidate();invalidateProfile(args.id);analysisData.invalidate(args.id);management.forget(args.id);return null;
    case 'duplicate': return summary(registry.duplicate(args.id,args.name));
    case 'activate': registry.setActive(args.id);return null;
    case 'metadata': return access.metadata(args);

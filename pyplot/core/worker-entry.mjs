@@ -10,7 +10,7 @@ const SOURCE_OPERATIONS=new Set(['discoverSource','validateSource','importSource
 // Registration commits synchronously; cancellation after commit cannot undo it.
 export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=false}={}){
  const dispatch=createWorkerService();
- let active=null,disposed=false,epoch=0;
+ let active=null,disposed=false,epoch=0,lastPreparation=null;
  // This private handle is returned only to the trusted worker bootstrap, never
  // exposed through the public message dispatcher. No production parser yet.
  const ingestion=typeof ingestionWorkerFactory==='function'?createIngestionLifecycle({authorize:()=>!disposed,workerFactory:ingestionWorkerFactory}):null;
@@ -31,11 +31,17 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
   if(disposed)return;
   if(message?.protocol===1&&message.kind==='cancel'){
    if(active?.id===message.id)active.controller?.abort();
+   if(lastPreparation?.id===message.id){
+    const {handle}=lastPreparation;
+    lastPreparation=null;
+    void dispatch('analysisData',{action:'release',handle}).catch(()=>{});
+   }
    return;
   }
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&(SOURCE_OPERATIONS.has(message.operation)||isCooperativeExplorerOperation(message.operation))&&message.cancellable!==true){send(error(message.id,'INVALID_MESSAGE','Operation must be cancellable'),[]);return;}
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&!isWorkspaceOperation(message.operation)){send(error(message.id,'UNKNOWN_OPERATION','Unsupported workspace operation'),[]);return;}
   if(active||ingestion?.busy){send(error(message?.id,'WORKER_BUSY','Wait for the current operation'),[]);return;}
+  lastPreparation=null;
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&(message.operation==='register'||message.operation==='revise'||SOURCE_OPERATIONS.has(message.operation)||isCooperativeExplorerOperation(message.operation))){
    const controller=new AbortController();
    const task={id:message.id,controller};active=task;
@@ -48,7 +54,12 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
     ?()=>sources[message.operation](message.args,controller.signal,n=>progress(Math.min(sourceTotal,Math.max(1,n)),sourceTotal),activity)
     :()=>dispatch(message.operation,message.args,controller.signal,progress);
    Promise.resolve().then(run).then(
-    value=>{if(!disposed)send({protocol:1,id:task.id,ok:true,value},[]);},
+    value=>{
+     if(disposed)return;
+     if(message.operation==='analysisData'&&message.args?.action==='prepare'&&value.handle)
+      lastPreparation={id:task.id,handle:value.handle};
+     send({protocol:1,id:task.id,ok:true,value},[]);
+    },
     e=>{if(!disposed){const f=normalizeIngestionFailure(e,{allowedCodes:null,fallbackCode:'WORKER_FAILURE',fallbackMessage:'Worker operation failed'});send(error(task.id,f.code,f.message),[]);}}
    ).finally(()=>{if(active===task)active=null;});
    return;

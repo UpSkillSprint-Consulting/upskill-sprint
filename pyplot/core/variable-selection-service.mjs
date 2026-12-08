@@ -117,6 +117,11 @@ function structural(dataset,schema,spec){
  if(dataset.rowCount===0)warnings.push(issue('EMPTY_DATASET','This registered dataset has no observations.'));
  return {errors,warnings,notices,pairingSummary,assignments};
 }
+export function prepareSelectionStructure(registry,input){
+ const schema=schemaFor(input?.analysisId),specification=normalizeSelection(input,schema);
+ const pin=specification.datasetPin,dataset=registry.get(pin.datasetId,pin.version);
+ return {dataset,schema,specification,...structural(dataset,schema,specification)};
+}
 function inspectOutcomes(result,spec,diagnostics){
  const {errors,warnings,notices}=result,{pairs,roleChecks,crossChecks}=diagnostics;
  if(diagnostics.mode==='sampled'){
@@ -198,10 +203,9 @@ export function createVariableSelection(registry){
  const open=pin=>{const p=datasetPin(pin);return registry.get(p.datasetId,p.version);};
  function resolve(input){const schema=schemaFor(input?.analysisId),spec=normalizeSelection(input,schema);return {spec,schema};}
  async function validate(input,context,scan=true){
-  const {spec,schema}=resolve(input),dataset=open(spec.datasetPin),key=JSON.stringify(spec);
+  const {dataset,schema,specification:spec,assignments,...result}=prepareSelectionStructure(registry,input),key=JSON.stringify(spec);
   const found=scan?cache.get(key):null;
   if(found){cache.delete(key);cache.set(key,found);return structuredClone(found);}
-  const {assignments,...result}=structural(dataset,schema,spec);
   if(schema.roles.some(role=>['order','time','eventTime','subgroup'].includes(role.id))&&dataset.source.kind==='derived'&&
      registry.transformationHistory(dataset.id,dataset.version)?.specification.operation==='sort')
    result.warnings.push(issue('SORTED_SOURCE','A recorded transformation sorted this version’s source rows. Review the intended order.'));
