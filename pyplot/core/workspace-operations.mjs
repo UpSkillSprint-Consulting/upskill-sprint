@@ -6,6 +6,8 @@ export const isValidationRead=operation=>validationReads.has(operation);
 for(const operation of [...validationReads,'validationRevision'])operations.add(operation);
 export const isWorkspaceOperation=operation=>typeof operation==='string'&&operations.has(operation);
 const cooperativeExplorer=new Set(['explorerPage','explorerProfile','explorerEdit','explorerOverride','validationRevision','manageDatasets','statisticalProfile',...validationReads]);
+cooperativeExplorer.add('transform');
 operations.add('manageDatasets');
 operations.add('statisticalProfile');
+operations.add('transform');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);

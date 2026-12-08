@@ -17,6 +17,7 @@
   <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Import wizard</a>
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
   <a href="#pp-statistical-profile">Statistical profile</a>
+  <a href="#pp-transformation">Transform data</a>
 </nav>
 <section id="pp-dataset-manager" class="pp-wizard pp-manager" aria-labelledby="dm-title" tabindex="-1" hidden>
   <h2 id="dm-title">Dataset manager</h2>
@@ -260,6 +261,53 @@
     </form>
   </div>
   <div id="sp-results" aria-label="Profile results"></div>
+</section>
+<section id="pp-transformation" class="pp-wizard pp-transform" aria-labelledby="tr-heading" tabindex="-1" hidden>
+  <h2 id="tr-heading">Transform data</h2>
+  <p id="tr-context" class="pp-note"></p>
+  <p id="tr-status" class="pp-note" role="status" aria-live="polite"></p>
+  <div id="tr-controls" hidden>
+    <div class="pp-explorer-controls">
+      <a href="#pp-dataset-manager">Choose dataset or version</a>
+      <button id="tr-history" type="button">Transformation history</button>
+    </div>
+    <form id="tr-form">
+      <div class="pp-explorer-controls">
+        <label>Operation <select id="tr-operation"></select></label>
+        <label>Derived dataset name <input id="tr-name" required maxlength="240"></label>
+      </div>
+      <p id="tr-help" class="pp-note"></p>
+      <label>Find variables <input id="tr-search" maxlength="150" type="search" aria-describedby="tr-search-help"></label>
+      <p id="tr-search-help" class="pp-note">Search by name, type, or ID. Each selector shows up to 180 matches and keeps your selections.</p>
+      <div id="tr-secondary" class="pp-explorer-controls" hidden>
+        <button id="tr-datasets" type="button">Load second-source datasets</button>
+        <label>Second dataset <select id="tr-dataset"></select></label>
+        <label>Version <input id="tr-version" type="number" min="1" step="1" value="1"></label>
+        <button id="tr-load" type="button">Load pinned schema</button>
+        <p id="tr-second-context" class="pp-note" aria-live="polite"></p>
+      </div>
+      <div id="tr-parameters" class="pp-explorer-controls"></div>
+      <details id="tr-structured">
+        <summary id="tr-mode-label">Structured settings</summary>
+        <label><input id="tr-use-json" type="checkbox"> Use structured settings for this preview</label>
+        <label>Operation parameters <textarea id="tr-json" rows="8" maxlength="32768" spellcheck="false"></textarea></label>
+        <p class="pp-note">Use the IDs below to reference variables. Select Apply form settings to copy the form values and enable structured settings.</p>
+        <button id="tr-insert" type="button">Apply form settings</button>
+        <div id="tr-columns" aria-label="Pinned variable identifiers"></div>
+      </details>
+      <label><input id="tr-invalid" type="checkbox"> Convert invalid calculated results to missing</label>
+      <div class="pp-explorer-controls">
+        <button id="tr-preview" type="submit" class="pp-primary">Preview transformation</button>
+        <button id="tr-cancel" type="button" hidden>Cancel transformation</button>
+      </div>
+    </form>
+    <div id="tr-result" aria-label="Transformation preview"></div>
+    <div id="tr-confirm" class="pp-explorer-controls" hidden>
+      <label id="tr-expansion" hidden><input id="tr-accept" type="checkbox"> Accept the displayed many-to-many expansion</label>
+      <button id="tr-commit" type="button" class="pp-primary">Create derived dataset</button>
+    </div>
+    <button id="tr-reconcile" type="button" hidden>Check pending outcome</button>
+  </div>
 </section>
 <a href="/">Return to UpSkill Sprint</a>
 </section>

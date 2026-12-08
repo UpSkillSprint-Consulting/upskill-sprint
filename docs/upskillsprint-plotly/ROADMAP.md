@@ -59,8 +59,8 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | 1.4 | Interactive Data Explorer | Merged in PR #442 |
 | 1.5 | Type inference and validation | Merged in PR #443 |
 | 1.6 | Multi-dataset management UI | Merged in PR #444 |
-| 1.7 | Statistical profiling | Implemented on `feature/pyplot-phase-1-7`; base R comparison complete; exact-candidate qualification and external approval tracked in the [acceptance report](PHASE_1_7_FINAL_ACCEPTANCE_REPORT.md) |
-| 1.8 | Non-destructive transformation | Planned |
+| 1.7 | Statistical profiling | Merged in PR #445 after exact-head qualification |
+| 1.8 | Non-destructive transformation | Implemented on `feature/pyplot-phase-1-8`. Qualification and external approvals tracked in the [acceptance report](PHASE_1_8_FINAL_ACCEPTANCE_REPORT.md). |
 | 1.9 | Universal variable selector | Planned |
 | 1.10 | Analysis Data Provider | Planned; initial pinned projection contract exists |
 | 1.11 | Workspace persistence | Planned |

@@ -164,6 +164,8 @@ export function createDatasetManagerView({document,api,explorer}){
   if(lineage.source)line(el.lineage,(lineage.source.shared?'Shared storage source: ':'Source provenance: ')+
    lineage.source.name+' · v'+lineage.source.version+' · '+lineage.source.id.slice(0,8));
   else line(el.lineage,'Original registered source.');
+  for(const parent of lineage.transformationParents??[])if(parent.id!==lineage.source?.id)
+   line(el.lineage,'Transformation input: '+parent.name+' · v'+parent.version+' · '+parent.id.slice(0,8));
   if(lineage.replaces)line(el.lineage,'Linked predecessor: '+lineage.replaces.name+' · v'+lineage.replaces.version);
   for(const dependent of lineage.dependents)
    line(el.lineage,dependent.name+' · v'+dependent.version+' · '+dependent.relation+' link to '+dependent.via.slice(0,8)+' v'+dependent.parentVersion);

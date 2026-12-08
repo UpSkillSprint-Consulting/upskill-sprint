@@ -143,6 +143,11 @@ function makeStore(columns,rowCount){
  stores.add(store);return store;
 }
 export function isColumnStore(s){return stores.has(s);}
+export function storeFromColumnSelection(store,indices){
+ if(!isColumnStore(store)||!Array.isArray(indices)||!indices.length||indices.some(index=>
+   !Number.isSafeInteger(index)||index<0||index>=store.columns.length))fail('INVALID_COLUMNS','Choose existing immutable columns');
+ return makeStore(indices.map(index=>store.columns[index]),store.rowCount);
+}
 
 // A sparse immutable edit never copies the base column or chains lookups.
 // The registry caps versions and accounts for each retained map and value.
@@ -169,6 +174,22 @@ export async function storeFromRowsCooperatively(rows,width,{maxStringUnits=Infi
   if(cells>=8192){cells=0;onProgress?.(i+1,n);await yieldTask();checkAbort(signal);}
  }
  return makeStore(builders.map(b=>b.finish()),n);
+}
+
+export async function storeFromComputedRows(rowCount,width,read,{maxStringUnits,checkpoint}){
+ const builders=Array.from({length:width},()=>createColumnBuilder(rowCount));
+ let units=0,cells=0;
+ for(let row=0;row<rowCount;row++){
+  units=addRow(builders,read(row),row,width,units,maxStringUnits);
+  cells+=width;
+  if(cells>=8192){cells=0;await checkpoint(row+1);}
+ }
+ const columns=[];
+ for(const builder of builders){
+  columns.push(builder.finish());
+  if(columns.length%16===0)await checkpoint(rowCount);
+ }
+ return makeStore(columns,rowCount);
 }
 function addRow(builders,values,i,width,units,max){
  if(!Array.isArray(values)||values.length!==width)fail('ROW_WIDTH','Row '+(i+1)+' does not match column count');

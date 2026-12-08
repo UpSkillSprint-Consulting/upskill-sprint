@@ -1,0 +1,5 @@
+# Expression engine
+
+Expressions contain a literal, a stable column ID, or a call with argument subtrees. A call is compiled to one allowlisted function. The tree has a 12-level depth and 128-node budget in addition to the enclosing specification limit. Function arity and temporal operands are checked during compilation. Unary and binary precedence come from the explicit tree. No runtime source parser or callable property access is exposed.
+
+Arithmetic arguments require numbers. Division and modulo by zero, domain errors and overflow produce an explicit result error. `if` only evaluates the selected branch. `coalesce`, `and` and `or` short-circuit. Under the default policy, ordinary calls propagate unavailable values. Observation status predicates read the existing validation classification. Text indexing uses zero-based UTF-16 code units. Replacement substitutes the first literal match. Calendar functions use validated canonical calendar-only or UTC encodings. Date difference uses days for canonical dates and milliseconds for times or datetimes.

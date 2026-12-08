@@ -1,5 +1,5 @@
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
-import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCell,trackedStoreBytes} from './column-store.mjs';
+import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCell,trackedStoreBytes,storeFromColumnSelection} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {normalizeValidationPolicy} from './validation-policy.mjs';
 import {DataError} from './data-error.mjs';
@@ -123,7 +123,8 @@ function snapshot({id,name,source,columns,version,createdAt,updatedAt,parentVers
 export function datasetReader(d){
   const inner=internals.get(d);if(!inner)fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
   const cols=inner.store.columns;
-  return Object.freeze({rowCount:inner.store.rowCount,rowId:inner.rowId,value:(i,j)=>columnValue(cols[j],i),column:j=>cols[j],storedType:j=>inner.storedTypes[j],bytes:inner.store.bytes});
+  return Object.freeze({rowCount:inner.store.rowCount,rowId:inner.rowId,value:(i,j)=>columnValue(cols[j],i),column:j=>cols[j],
+   storedType:j=>inner.storedTypes[j],bytes:inner.store.bytes,project:indices=>storeFromColumnSelection(inner.store,indices)});
 }
 // Conservative structural units, not bytes: charge every scalar and container.
 function metadataUnits(value) {
@@ -257,10 +258,14 @@ export class DatasetRegistry {
     return Object.freeze({datasets:this.#datasets.size,cells,stringUnits,metadataUnits,bytes});
   }
   get limits(){return Object.freeze({...this.#workspaceLimits});}
+  get datasetLimits(){return Object.freeze({...this.#options.limits});}
   storage(id){
     const groups=id===undefined?[...this.#datasets.values()]:[this.history(id)];
     const stores=new Set(groups.flatMap(history=>history.map(dataset=>internals.get(dataset).store)));
-    return trackedStoreBytes(stores);
+    const lineage=id===undefined?this.#lineage.values():[this.#lineage.get(id)];
+    let bytes=trackedStoreBytes(stores);
+    for(const item of lineage)if(item?.kind==='transformation')bytes+=item.bufferBytes;
+    return bytes;
   }
   get trackedBytes(){return this.#trackedWorkspaceBytes??=this.storage();}
   resourceUsage(id){
@@ -292,10 +297,46 @@ export class DatasetRegistry {
     this.#preflight(input);
     return this.#commit(d,null);
   }
-  #commit(d,parent,operation='duplicate'){
+  assertDerivedBudget(rows,width,{strings=0,lineageUnits=0}={}){
+    const limit=this.#options.limits,workspace=this.#workspaceLimits,current=this.usage;
+    if(!Number.isSafeInteger(rows)||rows<0||rows>limit.rows||!Number.isSafeInteger(width)||width<1||
+       width>limit.columns||rows*width>limit.cells||strings>limit.stringUnits||lineageUnits>limit.metadataUnits)
+      fail('DATASET_LIMIT','Transformation exceeds the dataset resource budget');
+    if(current.datasets>=workspace.datasets||current.cells+rows*width>workspace.cells||
+       current.stringUnits+strings>workspace.stringUnits||current.metadataUnits+lineageUnits>=workspace.metadataUnits)
+      fail('WORKSPACE_LIMIT','Transformation exceeds the remaining workspace resource budget');
+  }
+  registerDerived({name,columns,columnar,parents,history,origins,vectors,storedTypes,validationPolicy},{signal,epoch}={}){
+    checkAbort(signal);
+    if(epoch!==this.#epoch)fail('STALE_SESSION','Workspace changed during transformation');
+    if(!isColumnStore(columnar)||!Array.isArray(parents)||!parents.length||parents.length>2||vectors.length!==parents.length||
+       origins.length!==columns.length||!Array.isArray(storedTypes)||storedTypes.length!==columns.length||storedTypes.some(type=>!TYPES.includes(type)))
+      fail('INVALID_LINEAGE','Transformation requires a complete provenance mapping');
+    const pinned=parents.map(pin=>this.get(pin.datasetId,pin.version));
+    const maps=vectors.map((vector,slot)=>{
+      const {indices,offsets,sourceColumns}=vector;
+      if(!(indices instanceof Uint32Array)||indices.some(row=>row!==0xffffffff&&row>=pinned[slot].rowCount)||
+        (!offsets&&indices.length!==columnar.rowCount)||offsets&&(!(offsets instanceof Uint32Array)||offsets.length!==columnar.rowCount+1||
+          offsets[0]!==0||offsets.at(-1)!==indices.length||offsets.some((n,i)=>i&&n<offsets[i-1]))||
+        sourceColumns&&(!(sourceColumns instanceof Uint32Array)||sourceColumns.length!==indices.length||
+          sourceColumns.some(column=>column!==0xffffffff&&column>=pinned[slot].columnCount)))
+        fail('INVALID_LINEAGE','Invalid transformation source mapping');
+      return {indices:indices.slice(),offsets:offsets?.slice(),sourceColumns:sourceColumns?.slice()};
+    });
+    const record=structuredClone({history,origins,parents});
+    const bufferBytes=maps.reduce((n,v)=>n+v.indices.byteLength+(v.offsets?.byteLength??0)+(v.sourceColumns?.byteLength??0),0);
+    const units=bufferBytes/4+metadataUnits(record);
+    this.assertDerivedBudget(columnar.rowCount,columns.length,{strings:columnar.stringUnits,lineageUnits:units});
+    const [primary]=parents;
+    const created=createDataset({name,columns,columnar,validationPolicy,source:{kind:'derived',parentDatasetId:primary.datasetId,parentVersion:primary.version}},this.#options);
+    const derived=snapshot(created,{...internals.get(created),storedTypes:[...storedTypes]});
+    return this.#commit(derived,null,'derived',{kind:'transformation',...record,maps,bufferBytes,units});
+  }
+  #commit(d,parent,operation='duplicate',transformation){
     const current=this.usage;
     if(parent)d=snapshot({...d,operation},{...internals.get(d),storedTypes:internals.get(parent).storedTypes});
-    const u={...usage(d),metadataUnits:snapshotMetadataUnits(d)};
+    const u={...usage(d),metadataUnits:snapshotMetadataUnits(d)+(transformation?.units??0)};
+    if(transformation&&u.metadataUnits>this.#options.limits.metadataUnits)fail('DATASET_LIMIT','Transformation metadata exceeds configured budget');
     if(current.metadataUnits+u.metadataUnits>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata limit reached');
     if(current.stringUnits+u.stringUnits>this.#workspaceLimits.stringUnits) fail('WORKSPACE_LIMIT','Workspace text limit reached');
     if(this.#datasets.has(d.id)) fail('DUPLICATE_ID','Dataset ID already registered');
@@ -303,7 +344,8 @@ export class DatasetRegistry {
     if(d.source.kind==='derived'&&d.source.parentDatasetId===undefined)fail('INVALID_LINEAGE','Derived dataset requires a pinned parent');
     this.#datasets.set(d.id,[d]); this.#usage.set(d.id,u); this.#active=d.id;this.#activePin=null;
     this.#trackedWorkspaceBytes=null;
-    if(parent)this.#lineage.set(d.id,Object.freeze({kind:'identity',parentDatasetId:parent.id,parentVersion:parent.version}));
+    if(transformation)this.#lineage.set(d.id,transformation);
+    else if(parent)this.#lineage.set(d.id,Object.freeze({kind:'identity',parentDatasetId:parent.id,parentVersion:parent.version}));
     return d;
   }
   get(id,version) {
@@ -367,6 +409,33 @@ export class DatasetRegistry {
   }
   replacementOf(id){this.get(id);return this.#replacements.get(id)??null;}
   sharesParentStorage(id){this.get(id);return this.#lineage.get(id)?.kind==='identity';}
+  transformationParents(id){this.get(id);return structuredClone(this.#lineage.get(id)?.parents??[]);}
+  transformationHistory(id,version){
+    const snapshot=this.get(id,version),item=this.#lineage.get(id);
+    if(item?.kind!=='transformation')return null;
+    return {...structuredClone(item.history),output:{datasetId:id,version:1},updatedVersion:snapshot.version,createdAt:this.get(id,1).createdAt};
+  }
+  transformationLineage(id,version,{row=0,offset=0,limit=50,columnOffset=0}={}){
+    const d=this.get(id,version),item=this.#lineage.get(id);
+    if(!Number.isSafeInteger(row)||row<0||row>Math.max(0,d.rowCount-1)||!Number.isSafeInteger(offset)||offset<0||
+       !Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(columnOffset)||columnOffset<0)
+      fail('INVALID_PAGE','Choose a bounded provenance page');
+    if(item?.kind!=='transformation')return null;
+    const sources=item.parents.map((pin,slot)=>{
+      const parent=this.get(pin.datasetId,pin.version),reader=datasetReader(parent),map=item.maps[slot];
+      const start=map.offsets?.[row]??row,end=map.offsets?.[row+1]??Math.min(row+1,map.indices.length);
+      const members=[];
+      for(let index=Math.min(end,start+offset);index<Math.min(end,start+offset+limit);index++){
+        const source=map.indices[index],sourceColumn=map.sourceColumns?.[index];
+        if(source!==0xffffffff)members.push({rowIndex:source,rowId:reader.rowId(source),
+         ...(sourceColumn===undefined||sourceColumn===0xffffffff?{}:{columnId:parent.columns[sourceColumn].id})});
+      }
+      return {...pin,name:parent.name,total:!map.offsets&&map.indices[row]===0xffffffff?0:end-start,members};
+    });
+    return {datasetId:id,version,rowIndex:d.rowCount?row:null,rowId:d.rowCount?datasetReader(d).rowId(row):null,sources,
+      columns:d.columns.slice(columnOffset,columnOffset+limit).map((column,index)=>
+       ({columnId:column.id,origins:structuredClone(item.origins[columnOffset+index])})),columnCount:d.columnCount};
+  }
   dependents(id,{transitive=false}={}){
     this.get(id);
     const reached=new Set([id]),result=[],datasets=this.list();
@@ -375,10 +444,11 @@ export class DatasetRegistry {
         if(reached.has(dataset.id))continue;
         const source=dataset.source;
         const target=this.#replacements.get(dataset.id);
-        if(source.parentDatasetId!==parent&&target?.id!==parent)continue;
+        const other=this.#lineage.get(dataset.id)?.parents?.find(pin=>pin.datasetId===parent);
+        if(source.parentDatasetId!==parent&&target?.id!==parent&&!other)continue;
         reached.add(dataset.id);
-        result.push({dataset,via:parent,relation:source.parentDatasetId===parent?'source':'replacement',
-          parentVersion:source.parentDatasetId===parent?source.parentVersion:target.version});
+        result.push({dataset,via:parent,relation:source.parentDatasetId===parent||other?'source':'replacement',
+          parentVersion:source.parentDatasetId===parent?source.parentVersion:other?.version??target.version});
       }
       if(!transitive)break;
     }
@@ -413,7 +483,7 @@ export class DatasetRegistry {
     const d=this.get(id,version);
     if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>1000)fail('INVALID_PAGE','Invalid provenance page');
     const relation=this.#lineage.get(id);
-    if(!relation)return {datasetId:id,version:d.version,kind:d.source.kind==='derived'?'unmapped':'source',offset,total:d.rowCount};
+    if(!relation||relation.kind==='transformation')return {datasetId:id,version:d.version,kind:relation?.kind??(d.source.kind==='derived'?'unmapped':'source'),offset,total:d.rowCount};
     const parent=this.get(relation.parentDatasetId,relation.parentVersion);
     return {datasetId:id,version:d.version,...relation,offset,total:d.rowCount,
       rows:Array.from({length:Math.max(0,Math.min(limit,d.rowCount-offset))},(_,i)=>({rowId:internals.get(d).rowId(offset+i),parentRowId:internals.get(parent).rowId(offset+i),parentRowIndex:offset+i})),

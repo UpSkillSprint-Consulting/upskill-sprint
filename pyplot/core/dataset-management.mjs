@@ -109,7 +109,8 @@ export function createDatasetManagement(registry){
     ({id:column.id,name:compact(column.name),type:column.type,roles:column.roles,unit:column.unit&&compact(column.unit,80),
       inferred:result?.types.get(column.id),policyOverride:!!column.validationPolicy}))},
    history:{items:history,total:snapshots.length,offset:versionStart},
-   lineage:{source:sourceRelation,replaces:replacement?shortPin(registry.get(replacement.id,replacement.version)):null,dependents},
+   lineage:{source:sourceRelation,replaces:replacement?shortPin(registry.get(replacement.id,replacement.version)):null,
+    transformationParents:registry.transformationParents(dataset.id).map(pin=>shortPin(registry.get(pin.datasetId,pin.version))),dependents},
    impact:impact(latest,resources)};
  }
  return {
