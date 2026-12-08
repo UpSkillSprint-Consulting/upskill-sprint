@@ -32,6 +32,18 @@ function columnIndex(metadata,id){
  if(c<0)fail('UNKNOWN_COLUMN','Column not found');
  return c;
 }
+export function compileObservationFilter(filter,metadata,reader){
+ fields(filter,['columnId','state']);
+ const index=columnIndex(metadata,filter.columnId);
+ if(!['valid','missing','blank','invalid','censored','unresolved'].includes(filter.state))
+  fail('INVALID_EXPLORER_REQUEST','Invalid filter');
+ const column=metadata.columns[index];
+ const validate=createObservationValidator(column,column.validationPolicy??metadata.validationPolicy,reader.storedType(index));
+ return {index,state:filter.state,matches(row){
+  const value=reader.value(row,index);
+  return (value===''?'blank':validate(value).state)===filter.state;
+ }};
+}
 const primitives=['string','number','boolean'];
 function compare(a,b,direction){
  if(a===b)return 0;
@@ -78,24 +90,17 @@ export function createExplorerData(registry){
    if(typeof search!=='string'||search.length>MAX_TEXT)fail('INVALID_EXPLORER_REQUEST','Search is too long or invalid');
    const needle=search.toLowerCase();
    const searchIndex=q.searchColumnId===undefined?-1:columnIndex(m,q.searchColumnId);
-   let filterIndex=-1,filterState,filterObservation,sortIndex=-1,direction=1;
-   if(q.filter!==undefined){
-    fields(q.filter,['columnId','state']);
-    filterIndex=columnIndex(m,q.filter.columnId);filterState=q.filter.state;
-    if(!['valid','missing','blank','invalid','censored','unresolved'].includes(filterState))fail('INVALID_EXPLORER_REQUEST','Invalid filter');
-    const column=m.columns[filterIndex];
-    const validate=createObservationValidator(column,column.validationPolicy??m.validationPolicy,reader.storedType(filterIndex));
-    filterObservation=value=>value===''?'blank':validate(value).state;
-   }
+   const filter=q.filter===undefined?null:compileObservationFilter(q.filter,m,reader);
+   let sortIndex=-1,direction=1;
    if(q.sort!==undefined){
     fields(q.sort,['columnId','direction']);
     sortIndex=columnIndex(m,q.sort.columnId);
     if(!['asc','desc'].includes(q.sort.direction))fail('INVALID_EXPLORER_REQUEST','Invalid sort direction');
     direction=q.sort.direction==='desc'?-1:1;
    }
-   const key=JSON.stringify([m.id,m.version,needle,searchIndex,filterIndex,filterState,sortIndex,direction]);
+   const key=JSON.stringify([m.id,m.version,needle,searchIndex,filter?.index??-1,filter?.state,sortIndex,direction]);
    let indices=null,total=m.rowCount;
-   if(needle||filterIndex>=0||sortIndex>=0){
+   if(needle||filter||sortIndex>=0){
     if(cached?.key!==key){
      const checkpoint=checkpoints(signal);
      cached=null;
@@ -103,7 +108,7 @@ export function createExplorerData(registry){
      let work=0;
      for(let i=0;i<m.rowCount;i++){
       if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
-      if(filterObservation&&filterObservation(reader.value(i,filterIndex))!==filterState)continue;
+      if(filter&&!filter.matches(i))continue;
       if(needle){
        let found=false;
        const first=searchIndex<0?0:searchIndex,last=searchIndex<0?m.columnCount:searchIndex+1;

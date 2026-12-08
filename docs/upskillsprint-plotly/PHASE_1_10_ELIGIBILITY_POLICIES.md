@@ -1,0 +1,3 @@
+# Phase 1.10 eligibility policies
+
+Each non-exact value retains a structured state. Exclusion precedence first records role constraints and invalid denominators, then censored, invalid, unresolved and missing values. Every output records overlapping reason counts separately from exclusive primary reason counts. Histogram preservation retains missing values explicitly. When authorized, histogram censor preservation carries direction, bound and inclusivity while its observed value stays null. Reject policies are evaluated over the entire selected scope. Prepared intent requires a pinned derived dataset.

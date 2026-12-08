@@ -1,0 +1,3 @@
+# Phase 1.10 provider contract
+
+Call `api.analysisData({action:'plan',request})` before executing. Supply `providerSchemaVersion:1`, a Phase 1.9 `selection`, `rowSelection:{mode:'all'}`, and `output:{kind:'auto',delivery:'bounded'}`. The prepare action uses the same request. `describe` returns the current handle description. `page` takes `handle,pairId,offset,limit,columnOffset,columnLimit`. `release` is idempotent. `resources` reports logical accounting. Preparation yields exact outputs and diagnostics, or an explicit invalid or rejected outcome. Transport carries cancellation, authorization, stale and resource errors. Output IDs are `main` or `p1,p2,…`. An output can point to a preceding shared `structureRef` when both evaluate the same eligible rows.

@@ -16,6 +16,7 @@ on:
       - 'scripts/benchmark-pyplot-profiling.mjs'
       - 'scripts/benchmark-pyplot-transformations.mjs'
       - 'scripts/benchmark-pyplot-variable-selection.mjs'
+      - 'scripts/benchmark-pyplot-analysis-data.mjs'
       - 'scripts/benchmark-pyplot-ingestion.mjs'
       - 'scripts/benchmark-pyplot-archive.mjs'
       - 'scripts/benchmark-pyplot-browser-archive.mjs'
@@ -147,6 +148,28 @@ jobs:
           name: pyplot-profiling-benchmark
           path: artifacts/pyplot-benchmarks/profiling.json
           if-no-files-found: error
+
+  analysis-data-benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node scripts/benchmark-pyplot-analysis-data.mjs
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYPLOT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pyplot-analysis-data-benchmark
+          path: artifacts/pyplot-benchmarks/analysis-data.json
 
   variable-selection-benchmark:
     runs-on: ubuntu-24.04

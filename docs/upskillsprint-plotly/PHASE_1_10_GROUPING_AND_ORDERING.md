@@ -1,0 +1,3 @@
+# Phase 1.10 grouping and ordering
+
+Group keys retain primitive types, preserve declared component order, and distinguish a missing key from text named Missing. Default group order follows first appearance. Key and declared-level orders are selectable in the contract. Order policies use source order, derived order or compatible canonical keys. Sorting retains deterministic source-order ties. Missing or invalid order values have explicit diagnostics. Secondary ordering and duplicate time policies remain governed by the selector. Sequence positions and exclusions preserve gaps in the scoped observation order.
