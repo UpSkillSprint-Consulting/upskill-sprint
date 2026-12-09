@@ -11,3 +11,9 @@ The reviewed files were `workspace-local-storage.mjs`, `workspace-portable.mjs`,
 | Existing committed data must remain available after quota, cancellation and chunk corruption. | Acceptance check | The real IndexedDB fixture covers a bounded account quota, cancellation during chunk writes, digest failure and a retained recoverable revision. Both engines passed the focused ArrayBuffer replay. |
 
 The adapter review passed local storage checks. Exact-head benchmark measurements and main comparison remain owned by final engineering qualification.
+
+## Independent measurement review
+
+The local benchmark artifact records Chromium 151.0.7922.34 and WebKit 26.5 on Windows with Node 24.22.3. The real worker performed three IndexedDB saves and restores for each required shape. All observed saves and restores met the shape targets. The 2,500 × 2,000 case peaked at 570.4 ms save and 1,644.1 ms restore in Chromium, and 1,445 ms save and 6,372 ms restore in WebKit. Its archive was 40,673,676 bytes per revision and 122,021,028 retained bytes after three saves. The largest sampled main-thread gap was 147 ms and the longest observed cancellation was 133 ms across both engines. The scenario checked that cancellation published no save and deletion removed the logical listing.
+
+The raw benchmark records a dirty snapshot with Windows process memory unavailable. It supports the measured local timing claims. Exact-head hosted timing and physical memory evidence remain separate gates. The benchmark registry fixture covers the five required shapes. It does not establish the full additional composition matrix or separate budgets for worker message size, progress overhead and temporary memory amplification.

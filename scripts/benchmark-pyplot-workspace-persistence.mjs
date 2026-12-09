@@ -5,6 +5,9 @@ import {dirname,resolve} from 'node:path';
 import {chromium,webkit} from 'playwright';
 import {benchmarkRevision} from './pyplot-benchmark-revision.mjs';
 
+const engineFilter=process.env.PYPLOT_PERSISTENCE_ENGINE;
+const engines=[chromium,webkit].filter(engine=>!engineFilter||engine.name()===engineFilter);
+if(!engines.length)throw Error('Unknown persistence benchmark engine');
 const shapes=[[10000,10,1000],[50000,20,3000],[100000,20,5000],[500000,10,10000],[2500,2000,10000]];
 const fixture='/scripts/pyplot-fixtures/transformation-benchmark.worker.mjs';
 const output=resolve(process.env.PYPLOT_PERSISTENCE_OUT??'artifacts/pyplot-benchmarks/workspace-persistence.json');
@@ -35,7 +38,7 @@ async function pss(root){
 }
 
 try{
- for(const engine of [chromium,webkit]){
+ for(const engine of engines){
   const host=process.platform==='linux'?await engine.launchServer():null;
   const pid=host?.process().pid;
   const browser=host?await engine.connect(host.wsEndpoint()):await engine.launch();

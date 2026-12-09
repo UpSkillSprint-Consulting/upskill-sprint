@@ -5,3 +5,9 @@ Reviewer was an implementation author. Independent QA acceptance remains pending
 The integrated browser fixture exercises save, autosave, New, reload, restored history and analyst settings, portable download, concurrent-tab conflict, separate copy, deletion, account switch, and revocation. The adapter fixture covers transaction errors and resource limits below the UI.
 
 The initial open action was attempted inside a closed disclosure. The fixture now opens the row disclosure with the keyboard before choosing Open. The browser fixture also checks that the intended role exists before assigning a variable after the selected analysis changes.
+
+## Independent QA review
+
+I exercised the UI state transition with the real WorkspaceSession and a minimal DOM test double. Dirty state survived a same-user transient authorization failure, the browser unload listener requested confirmation while the workspace was suspended, and New opened a confirmation after recovery. A separate direct worker check confirmed the recovery generation for a committed replacement.
+
+The existing account menu sign-out directly invokes the authentication API. The persistence view's browser-unload warning does not guard an in-page sign-out. Requirement 85 needs an explicit dirty-state guard on user-initiated sign-out, with server revocation and account changes continuing to take effect unconditionally. The shipping integration and its browser replay remain to be verified.

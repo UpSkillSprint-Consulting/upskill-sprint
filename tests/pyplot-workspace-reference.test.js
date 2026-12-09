@@ -230,3 +230,82 @@ test('SQLite verifies ordered manufacturing subgroup and stage boundaries before
   assert.equal(actual.incomplete,row.source_count!==2||row.eligible_count!==row.source_count);
  }
 });
+
+test('SQLite checks conversion rates and campaign scope after restoring marketing observations',async t=>{
+ const {createWorkerService}=await worker,source=createWorkerService();
+ const raw=[['Spring','Mail','West',1000,44,9,22,220],['Spring','Search','East',1400,62,13,95,340],
+  ['Summer','Social','West',900,29,4,56,130],['Summer','Mail','East',0,0,0,10,0]];
+ const sql=reference(t,['campaign','channel','region','impressions','clicks','conversions','cost','revenue'],raw);
+ const dataset=register(source,'Campaign reference',[
+  ['Campaign','text'],['Channel','text'],['Region','text'],['Impressions'],['Clicks'],['Conversions'],['Cost'],['Revenue'],['Conversion rate']
+ ],raw.map(row=>[...row,row[4]===0?null:row[5]/row[4]]));
+ const config=request(dataset,'regression',{response:[8],continuousPredictor:[3,6,7],categoricalPredictor:[1]});
+ const before=await prepare(source,config,2),{destination,after}=await restore(source,config,before);
+ const rows=sql('SELECT row_no, impressions, cost, revenue, channel, 1.0*conversions/nullif(clicks,0) AS rate FROM observations WHERE clicks>0 ORDER BY row_no');
+ const result=after.outputs.get('main'),ids=dataset.columns.map(c=>c.id);
+ assert.deepEqual(result.rows.map(r=>r.sourceRow),rows.map(r=>r.row_no));
+ assert.deepEqual(values(result,[ids[3],ids[6],ids[7],ids[1],ids[8]]),rows.map(r=>[r.impressions,r.cost,r.revenue,r.channel,r.rate]));
+ assert.deepEqual(destination('range',pin(dataset)).columns[0].values,raw.map(r=>r[0]));
+});
+
+test('SQLite checks mining failure totals, observation spacing and exposure after restore',async t=>{
+ const {createWorkerService}=await worker,source=createWorkerService();
+ const rows=[['Hauler A',20,1,3,'In use',5,18],['Hauler B',30,0,0,'In use',3,30],
+  ['Hauler A',40,3,7,'Service',2,38],['Hauler B',10,1,2,'Service',8,8]];
+ const sql=reference(t,['equipment','hours','failures','downtime','stage','spacing','exposure'],rows);
+ const data=register(source,'Mining equipment reference',[['Equipment','text'],['Hours'],['Failures','integer'],['Downtime'],
+  ['Stage','text'],['Event spacing'],['Exposure']],rows);
+ const [,hours,failures,downtime,,spacing,exposure]=data.columns.map(c=>c.id);
+ const config=request(data,'count-exposure',{defectCount:[2],exposure:[6],group:[0,4],order:[5]},
+  {policies:{observationOrder:'column-order'},selectionOptions:{orderDirection:'asc'}});
+ const before=await prepare(source,config,2),{destination,after}=await restore(source,config,before);
+ const expected=sql('SELECT row_no, failures, exposure, spacing FROM observations ORDER BY spacing,row_no');
+ const output=after.outputs.get('main');
+ positions(output,expected.map(row=>row.row_no),source('range',pin(data)).rowIds);
+ assert.deepEqual(values(output,[failures,exposure,spacing]),expected.map(r=>[r.failures,r.exposure,r.spacing]));
+ const result=destination('range',{...pin(data),columnIds:[hours,downtime]});
+ const [totals]=sql('SELECT sum(hours) AS hours,sum(downtime) AS downtime FROM observations');
+ assert.deepEqual(result.columns.map(c=>c.values.reduce((a,b)=>a+b)),[totals.hours,totals.downtime]);
+});
+
+test('SQLite checks engineering factor and response pairs with units and block metadata',async t=>{
+ const {createWorkerService}=await worker,source=createWorkerService();
+ const rows=[[10,60,13,5,'Block A',1],[15,65,16,6,'Block A',2],[10,65,14,null,'Block B',1],[15,60,15,5,'Block B',2]];
+ const sql=reference(t,['load','heat','strength','deflection','block','replicate'],rows);
+ const specs=[{name:'Load',unit:'N'},{name:'Temperature',unit:'°C'},{name:'Strength',unit:'MPa'},
+  {name:'Deflection',unit:'mm'},{name:'Block',type:'text'},{name:'Replicate',type:'integer'}];
+ const data=source('register',{input:{name:'Engineering reference',source:{kind:'sample'},
+  columns:specs.map(column=>({type:'number',...column})),rows}});
+ const config=request(data,'scatter',{x:[0,1],y:[2,3],group:[4]},{pairing:{mode:'all-combinations'},policies:{missingValues:'pairwise-complete'}});
+ const before=await prepare(source,config,2),{destination,after}=await restore(source,config,before);
+ const ids=data.columns.map(c=>c.id),keys=['load','heat','strength','deflection'];
+ assert.equal(after.summary.pairs.length,4);
+ for(const {x,y,pairId} of after.summary.pairs){
+  const xField=keys[ids.indexOf(x)],yField=keys[ids.indexOf(y)];
+  const expected=sql('SELECT '+xField+' AS x,'+yField+' AS y FROM observations WHERE '+yField+' IS NOT NULL ORDER BY row_no');
+  assert.deepEqual(values(after.outputs.get(pairId),[x,y]),expected.map(row=>[row.x,row.y]));
+ }
+ assert.deepEqual(destination('metadata',pin(data)).columns.map(c=>c.unit),specs.map(c=>c.unit));
+ assert.deepEqual(destination('range',{...pin(data),columnIds:[ids[4],ids[5]]}).columns.map(c=>c.values),
+  [rows.map(row=>row[4]),rows.map(row=>row[5])]);
+});
+
+test('SQLite checks seasonal environmental observations while retaining non-detect and censoring tokens',async t=>{
+ const {createWorkerService}=await worker,source=createWorkerService();
+ const rows=[['North',1735689600000,4,2,'Winter'],['South',1736467200000,'<2',2,'Winter'],
+  ['North',1751328000000,8,2,'Summer'],['South',1751414400000,'ND',3,'Summer'],
+  ['North',1751500800000,null,2,'Summer'],['South',1751587200000,6,3,'Summer']];
+ const sql=reference(t,['location','observed','measure','detection_limit','season'],rows);
+ const data=register(source,'Environmental monitoring reference',[['Location','text'],['Timestamp','datetime'],
+  ['Concentration'],['Limit'],['Season','text']],rows);
+ const config=request(data,'histogram',{measurement:[2],group:[4,0]},
+  {policies:{censoredValues:'exclude-and-report'},options:{groupOrder:'first'}});
+ const before=await prepare(source,config,1),{destination,after}=await restore(source,config,before);
+ const dataIds=data.columns.map(c=>c.id),output=after.outputs.get('main');
+ const accepted=sql("SELECT row_no, measure, season, location FROM observations WHERE typeof(measure) IN ('integer','real') ORDER BY row_no");
+ positions(output,accepted.map(row=>row.row_no),source('range',pin(data)).rowIds);
+ assert.deepEqual(values(output,[dataIds[2],dataIds[4],dataIds[0]]),accepted.map(row=>[row.measure,row.season,row.location]));
+ assert.deepEqual(destination('range',{...pin(data),columnIds:dataIds.slice(1,4)}).columns.map(c=>c.values),
+  [rows.map(row=>row[1]),rows.map(row=>row[2]),rows.map(row=>row[3])]);
+ assert.equal(after.summary.diagnostics.outputs[0].excluded,3);
+});

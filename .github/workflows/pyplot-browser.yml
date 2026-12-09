@@ -157,6 +157,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -167,11 +169,13 @@ jobs:
         run: node scripts/pyplot-workspace-cloud-browser.mjs
         env:
           PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYPLOT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pyplot-workspace-cloud-isolated
           path: artifacts/pyplot-benchmarks/workspace-cloud.json
+          if-no-files-found: error
 
   workspace-persistence-benchmark:
     runs-on: ubuntu-24.04
@@ -194,6 +198,7 @@ jobs:
         with:
           name: pyplot-workspace-persistence-benchmark
           path: artifacts/pyplot-benchmarks/workspace-persistence.json
+          if-no-files-found: error
 
   analysis-data-benchmark:
     runs-on: ubuntu-24.04

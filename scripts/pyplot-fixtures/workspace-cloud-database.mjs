@@ -46,3 +46,11 @@ export async function cloudRpc(db,id,operation,input={},role){
  return asCloudAccount(db,id,async()=>(await db.query('select public.pyplot_workspace_cloud($1,$2::jsonb) as data',
   [operation,JSON.stringify(input)])).rows[0].data,role);
 }
+
+export async function createWorkspaceFixture(name,rows=1){
+ const {createWorkerService}=await import('../../pyplot/core/worker-service.mjs');
+ const worker=createWorkerService();
+ worker('register',{input:{name,source:{kind:'sample'},columns:[{name:'Observation',type:'number'},{name:'Region',type:'text'}],
+  rows:Array.from({length:rows},(_,i)=>[i===0?-0:i/8,'Region '+(i%17)])}});
+ return worker('workspacePersistence',{action:'capture',confirmed:true});
+}

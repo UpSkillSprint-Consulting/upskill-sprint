@@ -17,6 +17,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  let ready=false,local=false,autosave=false,active=null,loadedRevision=null,operation=null,epoch=0;
  let dirty=false,changes=0,lastSave=0,items=[],history=[],historyWorkspace=null,prompt=null,trigger=null;
  let timer=null,conflicted=false,queryPending=false,autoBlocked=false,retrySave=null;
+ let viewState=null,suspended=null,replacementGeneration=0;
  const request=(action,args={},options)=>api.workspacePersistence({action,...args},options);
 
  function say(message){el('status').textContent=message;}
@@ -24,27 +25,28 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  function clearTimer(){if(timer!==null){win.clearTimeout(timer);timer=null;}}
  const stillCurrent=ticket=>ready&&ticket===epoch;
  function update(){
-  const busy=Boolean(operation);
+  const busy=Boolean(operation),recovering=Boolean(suspended);
   root.setAttribute('aria-busy',String(busy));
   el('mode').textContent=local?'Browser-local saving enabled':'Session only';
   el('dirty').textContent=dirty?'Unsaved changes':active?'Saved locally':'No unsaved changes';
   el('revision').textContent=active?'Saved revision '+shortId(loadedRevision??active.revision):'';
   el('consent').hidden=local;
   el('library').hidden=!local;
-  el('enable').disabled=busy||!el('consent-check').checked;
+  el('enable').disabled=busy||recovering||!el('consent-check').checked;
   el('session-only').hidden=!local;
   el('autosave-label').hidden=!local||!active;
   el('autosave').checked=autosave;
-  for(const id of ['new','export','export-mode','name','refresh','save-as','session-only','autosave'])el(id).disabled=busy;
-  el('save').disabled=busy||!local||conflicted;
-  el('save-as').disabled=busy||!local;
+  for(const id of ['new','export','export-mode','name','refresh','save-as','session-only','autosave'])el(id).disabled=busy||recovering;
+  el('save').disabled=busy||recovering||!local||conflicted;
+  el('save-as').disabled=busy||recovering||!local;
   el('cancel').hidden=!busy||operation.committed;
   el('progress').hidden=!busy;
-  el('retry').hidden=!conflicted&&!autoBlocked;
+  el('retry').hidden=!recovering&&!conflicted&&!autoBlocked;
+  el('retry').textContent=recovering?'Retry workspace recovery':'Retry or refresh saved workspaces';
  }
  function schedule(){
   clearTimer();
-  if(!ready||!dirty||!autosave||!active||operation||conflicted||autoBlocked)return;
+  if(!ready||suspended||!dirty||!autosave||!active||operation||conflicted||autoBlocked)return;
   timer=win.setTimeout(()=>{timer=null;void save(false,true);},Math.max(AUTO_DELAY,AUTO_INTERVAL-(Date.now()-lastSave)));
  }
  function changed(){
@@ -147,7 +149,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    const tr=node('tr'),name=node('th',row.name);name.scope='row';tr.append(name);
    for(const value of ['Browser-local',date(row.updatedAt),String(row.datasetCount??0),size(row.byteLength),shortId(row.revision)])tr.append(node('td',value));
    const actions=node('td');actions.append(configureActions(row,open.has(row.id)));tr.append(actions);
-   if(operation)for(const button of actions.querySelectorAll('button'))button.disabled=true;
+   if(operation||suspended)for(const button of actions.querySelectorAll('button'))button.disabled=true;
    tbody.append(tr);
   }
   if(focused)focus([...tbody.querySelectorAll('[data-wp-focus]')].find(button=>button.dataset.wpFocus===focused));
@@ -160,7 +162,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   if(!history.length){container.append(node('li','No compatible revisions available.'));return;}
   for(const revision of history){
    const item=node('li'),label=shortId(revision.id)+' · '+date(revision.createdAt)+' · '+String(revision.datasetCount??0)+' datasets';
-   item.append(node('span',label+' '),makeButton('Open revision '+shortId(revision.id),event=>openPrompt(historyWorkspace,revision.id,event.currentTarget),Boolean(operation)));
+   item.append(node('span',label+' '),makeButton('Open revision '+shortId(revision.id),event=>openPrompt(historyWorkspace,revision.id,event.currentTarget),Boolean(operation||suspended)));
    container.append(item);
   }
  }
@@ -172,7 +174,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   }
  }
  function refresh(announce=true){
-  if(!ready||!local)return;
+  if(!ready||suspended||!local)return;
   if(operation){queryPending=true;return;}
   return run('Loading saved workspaces…',async(opts,current)=>{
    await fetchList(opts,current);
@@ -188,6 +190,15 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    say('Choose a saved revision to restore.');focus(el('history-panel').querySelector('summary'));
   });
  }
+ function useReplacement(result){
+  replacementGeneration=result.generation;
+  active=result.workspace??null;loadedRevision=result.revision?.id??active?.revision??null;
+  el('name').value=active?.name??'Untitled workspace';
+  dirty=conflicted=autoBlocked=autosave=false;retrySave=null;changes++;
+  if(result.action==='new'){
+   local=false;items=[];historyWorkspace=null;history=[];el('consent-check').checked=false;
+  }
+ }
  function openPrompt(row,revision,source){
   if(!canReplace())return;
   const runOpen=()=>void run('Validating and restoring workspace…',async(opts,current,committed)=>{
@@ -197,9 +208,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    committed();
    await applyConfiguration(result,current);
    if(!current())return;
-   active=result.workspace??row;loadedRevision=result.revision?.id??revision??active.revision;
-   el('name').value=active.name;dirty=false;conflicted=autoBlocked=false;retrySave=null;
-   autosave=false;changes++;
+   useReplacement(result);
    say('Workspace restored. Review the saved configuration before preparing new analytical results.');
    focus(el('title'));
   },{returnFocus:source,progress:true,replacing:true});
@@ -223,7 +232,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   });
  }
  function save(asCopy=false,automatic=false,copyName=null){
-  if(!local||operation||conflicted&&!asCopy||!canReplace())return;
+  if(!local||suspended||operation||conflicted&&!asCopy||!canReplace())return;
   const name=(copyName??el('name').value).trim();
   if(!validName(name)){problem('Enter a workspace name with up to 100 characters.');focus(el('name'));return;}
   const snapshot=changes,configuration=captureConfiguration(),previous=asCopy?null:active;
@@ -275,14 +284,32 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    committed();
    await applyConfiguration(result,current);
    if(!current())return;
-   active=null;loadedRevision=null;dirty=conflicted=autoBlocked=autosave=local=false;retrySave=null;changes++;
-   items=[];historyWorkspace=null;history=[];el('name').value='Untitled workspace';el('consent-check').checked=false;
+   useReplacement(result);
    say('New session-only workspace. Saved copies are still on this device.');focus(el('title'));
   },{replacing:true});
   if(dirty)ask({title:'Start a new workspace?',message:'Unsaved changes in the current workspace will be replaced. Previously saved local workspaces stay available.',button:'Start new workspace',run:discard});
   else discard();
  }
 
+ function resumeWorkspace(){
+  const resume=suspended;
+  if(!resume)return;
+  return run('Checking the workspace after authorization recovery…',async(opts,current)=>{
+   const {replacement,consent}=await request('recoveryState',{},opts);
+   if(!current())return;
+   const changedWorkspace=replacement&&replacement.generation!==replacementGeneration;
+   await applyConfiguration(changedWorkspace?replacement:{configuration:resume.configuration},current);
+   if(!current())return;
+   if(changedWorkspace)useReplacement(replacement);
+   else if(resume.pending){dirty=true;autosave=false;}
+   if(local&&!consent){active=null;loadedRevision=null;autosave=false;retrySave=null;}
+   local=consent;
+   if(local)await fetchList(opts,current);
+   if(!current())return;
+   suspended=null;
+   say('Workspace available again after authorization recovery.');
+  },{replacing:true});
+ }
  el('consent-check').addEventListener('change',update);
  el('enable').addEventListener('click',()=>{
   if(!el('consent-check').checked)return;
@@ -306,7 +333,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  el('save').addEventListener('click',()=>void save());
  el('save-as').addEventListener('click',()=>ask({title:'Save a separate workspace',message:'Create a local copy of this workspace and its analytical configuration.',button:'Save separate copy',name:el('name').value,
   run:name=>void save(true,false,name)}));
- el('retry').addEventListener('click',()=>{if(conflicted){void refresh();return;}autoBlocked=false;void save();});
+ el('retry').addEventListener('click',()=>{if(suspended){void resumeWorkspace();return;}if(conflicted){void refresh();return;}autoBlocked=false;void save();});
  el('cancel').addEventListener('click',()=>{
   if(!operation||operation.committed)return;
   autoBlocked=true;operation.controller.abort();say('Cancelling before commit…');
@@ -323,22 +350,31 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   if(!next||next.requiresName&&!validName(name)){focus(el('dialog-name'));return;}
   closePrompt();next.run(name);
  });
+ const hasUnsavedWorkspace=()=>dirty&&(ready||viewState==='suspended');
+ win.addEventListener('upskill:before-signout',event=>{
+  if(hasUnsavedWorkspace()&&!win.confirm('Sign out and discard unsaved PyPlot workspace changes?'))event.preventDefault();
+ });
  win.addEventListener('beforeunload',event=>{
-  if(!ready||!dirty)return;
+  if(!hasUnsavedWorkspace())return;
   event.preventDefault();event.returnValue='';
  });
 
  return Object.freeze({
   changed,
   show(state){
-   const allowed=state==='ready';
-   if(ready===allowed)return;
-   ready=allowed;root.hidden=!allowed;invalidate();
+   if(viewState===state)return;
+   const recovered=viewState==='suspended'&&state==='ready';
+   viewState=state;
+   if(state==='suspended'&&!suspended)suspended={configuration:captureConfiguration(),pending:!!operation};
+   ready=state==='ready';root.hidden=!ready;invalidate();
+   if(state==='suspended')return;
+   if(recovered){void resumeWorkspace();return;}
+   suspended=null;replacementGeneration=0;
    local=dirty=autosave=conflicted=autoBlocked=queryPending=false;
    active=null;loadedRevision=null;retrySave=null;items=[];changes++;
    el('name').value='Untitled workspace';
    el('consent-check').checked=false;el('search').value='';el('sort').value='updated';
-   problem('');say(allowed?'Session only. Enable browser-local saving or export a portable copy.':'');
+   problem('');say(ready?'Session only. Enable browser-local saving or export a portable copy.':'');
    update();listRows();historyRows();
   }
  });

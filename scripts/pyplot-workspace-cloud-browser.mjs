@@ -4,8 +4,12 @@ import {createServer} from 'node:http';
 import {dirname,resolve} from 'node:path';
 import {chromium,webkit} from 'playwright';
 import {benchmarkRevision} from './pyplot-benchmark-revision.mjs';
-import {cloudAccounts,cloudRpc,createIsolatedCloudDatabase} from './pyplot-fixtures/workspace-cloud-database.mjs';
+import {cloudAccounts,cloudRpc,createIsolatedCloudDatabase,createWorkspaceFixture} from './pyplot-fixtures/workspace-cloud-database.mjs';
 
+const archives=new Map(await Promise.all([['/fixture-first','Initial observations'],['/fixture-next','New observations']].map(async([path,name])=>{
+ const {blob}=await createWorkspaceFixture(name,40000);
+ return [path,Buffer.from(await blob.arrayBuffer())];
+})));
 const db=await createIsolatedCloudDatabase();
 const report={revision:benchmarkRevision(),engine:'PostgreSQL in PGlite',database:(await db.query('select version()')).rows[0].version,
  gateway:'Loopback synthetic identity bridge',engines:[]};
@@ -21,6 +25,9 @@ const server=createServer(async(req,res)=>{
  try{
   if(path==='/'&&req.method==='GET'){
    res.setHeader('content-type','text/html');res.end('<title>PyPlot cloud storage qualification</title>');return;
+  }
+  if(archives.has(path)&&req.method==='GET'){
+   res.setHeader('content-type','application/vnd.pyplot.workspace');res.end(archives.get(path));return;
   }
   if(routes.has(path)&&req.method==='GET'){
    res.setHeader('content-type','application/javascript');
@@ -68,8 +75,8 @@ try{
    assert.deepEqual(early,{clientGate:'CLOUD_PERSISTENCE_DISABLED',countBefore:0,databaseGate:'CLOUD_PERSISTENCE_DISABLED',countAfter:1});
    await db.exec('update pyplot_workspace_private.activation set enabled=true');
    const outcome=await page.evaluate(async()=>{
-    const {createWorkspaceCloudStorage,CLOUD_WORKSPACE_CHUNK_BYTES}=await import('/workspace-cloud-storage.mjs');
-    const {serializeWorkspace,deserializeWorkspace}=await import('/workspace-portable.mjs');
+    const {createWorkspaceCloudStorage}=await import('/workspace-cloud-storage.mjs');
+    const {deserializeWorkspace}=await import('/workspace-portable.mjs');
     let consent=false,interruption='',requests=0;
     const client=context=>({rpc(_name,body){
      requests++;
@@ -82,10 +89,11 @@ try{
     const storage=context=>createWorkspaceCloudStorage({client:client(context),isCurrent:()=>true,enabled:true,hasCloudConsent:()=>consent});
     const owner=storage('owner'),other=storage('other'),anonymous=storage('anonymous'),premium=storage('premium'),expired=storage('expired');
     const workspaceId=crypto.randomUUID(),a=crypto.randomUUID(),b=crypto.randomUUID(),c=crypto.randomUUID(),d=crypto.randomUUID();
-    const frame=new Uint8Array(CLOUD_WORKSPACE_CHUNK_BYTES+145);
-    for(let i=0;i<frame.length;i++)frame[i]=i%251;
-    const encode=async name=>serializeWorkspace({mode:'complete',datasetGraph:{frame},configuration:{name}});
-    const first=await encode('Synthetic batch records'),second=await encode('Synthetic second version');
+    const fetchArchive=async path=>{
+     const response=await fetch(path);if(!response.ok)throw Error('Workspace archive unavailable');
+     return {blob:await response.blob()};
+    };
+    const first=await fetchArchive('/fixture-first'),second=await fetchArchive('/fixture-next');
     const args=(transactionId,expectedRevision,snapshot)=>({workspaceId,name:'Cloud fixture',blob:snapshot.blob,expectedRevision,transactionId});
     const code=async action=>action().then(()=>null,error=>error.code);
     const before=requests;
@@ -95,7 +103,9 @@ try{
     const base=await owner.save(args(a,null,first));
     const received=await owner.read(workspaceId);
     const decoded=await deserializeWorkspace(received.blob);
-    const identical=decoded.fingerprint===first.fingerprint&&decoded.datasetGraph.frame.every((value,i)=>value===frame[i]);
+    const exact=new Uint8Array(await first.blob.arrayBuffer()),restored=new Uint8Array(await received.blob.arrayBuffer());
+    const identical=decoded.datasetGraph.datasets[0].versions[0].meta.rowCount===40000&&
+     exact.length===restored.length&&exact.every((value,i)=>value===restored[i]);
     const otherRead=await code(()=>other.read(workspaceId));
     const otherDelete=(await other.delete(workspaceId,base.revision));
     const otherListing=(await other.list()).length;

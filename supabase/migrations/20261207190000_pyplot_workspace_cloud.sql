@@ -123,6 +123,8 @@ declare
  manifest_bytes bytea;
  manifest_length bigint;
  document jsonb;
+ graph jsonb;
+ dataset jsonb;
  mode_value text;
  frame record;
  format_fields text[];
@@ -169,7 +171,25 @@ begin
  if jsonb_array_length(document->'frames')>120000 then return false; end if;
  if mode_value='configuration' then
   if document->'datasetGraph' is distinct from 'null'::jsonb or jsonb_array_length(document->'frames')<>0 then return false; end if;
- elsif jsonb_typeof(document->'datasetGraph') is distinct from 'object' then return false;
+ else
+  graph := document->'datasetGraph';
+  if jsonb_typeof(graph) is distinct from 'object'
+   or not(graph ?& array['datasets','storage','active'])
+   or (graph-array['datasets','storage','active'])<>'{}'::jsonb
+   or jsonb_typeof(graph->'datasets') is distinct from 'array'
+   or jsonb_typeof(graph->'storage') is distinct from 'object'
+   or not((graph->'storage') ?& array['columns','stores'])
+   or ((graph->'storage')-array['columns','stores'])<>'{}'::jsonb
+   or jsonb_typeof(graph->'storage'->'columns') is distinct from 'array'
+   or jsonb_typeof(graph->'storage'->'stores') is distinct from 'array'
+   or jsonb_typeof(graph->'active') not in ('object','null') then return false; end if;
+  for dataset in select value from jsonb_array_elements(graph->'datasets') loop
+   if jsonb_typeof(dataset) is distinct from 'object'
+    or jsonb_typeof(dataset->'id') is distinct from 'string'
+    or jsonb_typeof(dataset->'versions') is distinct from 'array'
+    or jsonb_typeof(dataset->'dependencies') is distinct from 'array' then return false; end if;
+   if jsonb_array_length(dataset->'versions')=0 then return false; end if;
+  end loop;
  end if;
 
  offset_bytes := header_size+manifest_length::integer;
@@ -225,6 +245,8 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
   name_value text;
   part_count integer;
   seen integer;
+  workspace_count integer;
+  tombstone_count integer;
   packet record;
   uuid_pattern constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
   chunk_size constant integer := 262144;
@@ -278,6 +300,10 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
    delete from pyplot_workspace_private.revisions q where q.owner_id=actor and q.committed_at is null and q.created_at<now()-interval '24 hours';
    delete from pyplot_workspace_private.deleted q where q.owner_id=actor and q.deleted_at<now()-interval '30 days';
   end if;
+  if operation in ('begin','commit') then
+   select count(*) into workspace_count from pyplot_workspace_private.workspaces w where w.owner_id=actor;
+   select count(*) into tombstone_count from pyplot_workspace_private.deleted d where d.owner_id=actor;
+  end if;
   case operation
   when 'cleanup' then return jsonb_build_object('status','cleaned');
   when 'list' then
@@ -326,7 +352,7 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
    if current_id is distinct from expected then return jsonb_build_object('status','conflict'); end if;
    if (select count(*) from pyplot_workspace_private.revisions q where q.owner_id=actor and q.committed_at is null)>=4
     or (select coalesce(sum(q.total_bytes),0) from pyplot_workspace_private.revisions q where q.owner_id=actor)+declared_bytes>max_total
-    or (current_id is null and (select count(*) from pyplot_workspace_private.workspaces w where w.owner_id=actor)>=32) then
+    or (current_id is null and (workspace_count>=32 or workspace_count+tombstone_count>=1024)) then
     return jsonb_build_object('status','limit');
    end if;
    insert into pyplot_workspace_private.revisions(owner_id,revision_id,workspace_id,parent_revision,name,format_version,total_bytes,digest)
@@ -358,7 +384,7 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
     or exists(select 1 from pyplot_workspace_private.deleted d where d.owner_id=actor and d.workspace_id=wid) then
     return jsonb_build_object('status','conflict');
    end if;
-   if current_id is null and (select count(*) from pyplot_workspace_private.workspaces w where w.owner_id=actor)>=32 then
+   if current_id is null and (workspace_count>=32 or workspace_count+tombstone_count>=1024) then
     return jsonb_build_object('status','limit');
    end if;
    part_count := (revision.total_bytes+chunk_size-1)/chunk_size;
@@ -394,7 +420,6 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
    select w.current_revision into current_id from pyplot_workspace_private.workspaces w where w.owner_id=actor and w.workspace_id=wid;
    if current_id is null then return jsonb_build_object('status','not-found'); end if;
    if current_id is distinct from expected then return jsonb_build_object('status','conflict'); end if;
-   if (select count(*) from pyplot_workspace_private.deleted d where d.owner_id=actor)>=1024 then return jsonb_build_object('status','limit'); end if;
    insert into pyplot_workspace_private.deleted(owner_id,workspace_id) values(actor,wid);
    delete from pyplot_workspace_private.workspaces w where w.owner_id=actor and w.workspace_id=wid;
    delete from pyplot_workspace_private.revisions q where q.owner_id=actor and q.workspace_id=wid;

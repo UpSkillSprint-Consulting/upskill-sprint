@@ -20,3 +20,7 @@ node --test tests/pyplot-workspace-reference.test.js tests/pyplot-workspace-pers
 ```
 
 The combined local run passed eight tests, including four independent reference cases and the separate corruption, migration, and multi-parent lineage checks. The financial case tests both completeness policies, for five complete provider restoration cycles across the four domains. The reference worker explicitly enables portable import in an isolated fixture. Browser persistence, hosted qualification and cloud activation use separate evidence. [Portable file format](PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md)
+
+## Additional synthetic families
+
+The implementation author extended the same independent SQLite oracle to marketing conversion rates, mining event spacing and exposure, engineering factor/response pairings with units and blocks, and seasonal environmental observations with detection limits. These four fixtures also validate the archive independently before preparing the restored data. All eight reference tests passed on Windows with Node 24.22.3. Independent specialist review of the four new tests is pending.

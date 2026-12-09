@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 
 async function openFixture(page,address){
  await page.goto(address);
@@ -8,7 +9,7 @@ async function openFixture(page,address){
   const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
   const {bindWorkspace}=await import('/pyplot/core/workspace-binding.mjs');
   const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');
-  let binding,onAuth,role='administrator',user={id:'workspace-persistence-browser-owner'};
+  let binding,onAuth,role='administrator',offline=false,user={id:'workspace-persistence-browser-owner'};
   const calls=[],outcomes=[];
   const views=createManagedDatasetViews({document,request:async(operation,args,options)=>{
    if(operation==='workspacePersistence')calls.push(args.action);
@@ -16,12 +17,14 @@ async function openFixture(page,address){
    if(operation==='workspacePersistence')outcomes.push({action:args.action,result});
    return result;
   }});
-  const session=new WorkspaceSession({verify:async()=>({data:role}),onState:state=>{
+  const session=new WorkspaceSession({verify:async()=>offline?{error:new Error('Synthetic network failure'),status:503}:{data:role},onState:state=>{
    document.getElementById('pyplot-member').hidden=state!=='ready';views.show(state);
   }});
   const auth={getUser:()=>user,onChange(fn){onAuth=fn;fn(user);}};
   binding=bindWorkspace({auth,session,document,window,intervalMs:600000});
-  window.workspaceFixture={api:views.api,calls,outcomes,revoke(){role='premium';window.dispatchEvent(new Event('focus'));},
+  window.workspaceFixture={api:views.api,calls,outcomes,
+   suspend(){offline=true;window.dispatchEvent(new Event('focus'));},
+   resume(){offline=false;window.dispatchEvent(new Event('focus'));},revoke(){role='premium';window.dispatchEvent(new Event('focus'));},
    switchAccount(){user={id:'workspace-persistence-browser-other'};onAuth(user);}};
  });
  await page.locator('#pp-workspace-persistence').waitFor();
@@ -35,7 +38,8 @@ export async function checkWorkspacePersistence(browser,address,errors){
  const has=(id,value)=>page.waitForFunction(({id,value})=>document.getElementById(id).textContent.includes(value),{id,value});
  const status=value=>has('wp-status',value);
  const consent=async()=>{
-  await wp('consent-check').check();
+  await wp('consent-check').press('Space');
+  assert.equal(await wp('consent-check').isChecked(),true);
   await wp('enable').press('Enter');
   await status('Browser-local saving enabled');
  };
@@ -62,6 +66,10 @@ export async function checkWorkspacePersistence(browser,address,errors){
    await api.manageDatasets({action:'select',pin:{id:first.id,version:1}});
    return {first,second,original};
   });
+  await has('vs-pin','Restored welding fixture');
+  await vs('dataset').selectOption(seed.first.id);
+  await page.waitForFunction(()=>document.getElementById('vs-version').options.length===2);
+  await vs('version').selectOption('1');
   await has('vs-pin','Restored welding fixture · v1');
   assert.deepEqual(await page.evaluate(()=>window.workspaceFixture.calls),[]);
   await vs('analysis').selectOption('histogram');
@@ -85,7 +93,8 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await wp('save').press('Enter');await status('Workspace saved locally');
   const saved=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
   assert.equal(saved.workspace.datasetCount,2);
-  await wp('autosave').check();
+  await wp('autosave').press('Space');
+  assert.equal(await wp('autosave').isChecked(),true);
   await wp('name').fill('Welding workspace revised');
   await status('Autosave committed locally');
   const active=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
@@ -123,6 +132,26 @@ export async function checkWorkspacePersistence(browser,address,errors){
   const gate=await page.evaluate(()=>window.workspaceFixture.api.workspacePersistence({action:'inspectPortable',blob:new Blob(['wrong'])})
    .then(()=>null,error=>error.code));
   assert.equal(gate,'IMPORTS_DISABLED');
+  const file=Array.from(await readFile(await exported.path()));
+  const portable=await page.evaluate(async({file,first})=>{
+   const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+   const client=new DatasetWorkerClient({workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs',{type:'module'})});
+   const options={workspaceOwner:'portable-browser-fixture'};
+   const call=(action,args)=>client.request('workspacePersistence',{action,...args},options);
+   try{
+    const bytes=Uint8Array.from(file),blob=new Blob([bytes]);
+    const result=await call('importPortable',{blob,confirmed:true});
+    const query={datasetId:first.id,version:1,offset:0,limit:2};
+    const pinned=await client.request('range',query);
+    bytes[bytes.length-1]^=1;
+    const corrupt=await call('importPortable',{blob:new Blob([bytes]),confirmed:true}).then(()=>null,e=>e.code);
+    return {count:result.datasets.length,activePin:result.activePin,rowIds:pinned.rowIds,
+     negativeZero:Object.is(pinned.columns[0].values[0],-0),provider:result.configuration.provider.rowSelection,corrupt,
+     preserved:(await client.request('range',query)).rowIds};
+   }finally{client.close();}
+  },{file,first:seed.first});
+  assert.deepEqual(portable,{count:2,activePin:{datasetId:seed.first.id,version:1},rowIds:seed.original.rowIds,negativeZero:true,
+   provider:{mode:'range',offset:1,count:1},corrupt:'CORRUPT_WORKSPACE',preserved:seed.original.rowIds});
   const secondPage=await context.newPage();
   try{
    await openFixture(secondPage,address);
@@ -132,6 +161,21 @@ export async function checkWorkspacePersistence(browser,address,errors){
     await api.workspacePersistence({action:'localRename',id,expectedRevision:revision,name:'Renamed in another tab',requestId:crypto.randomUUID()});
    },{id:active.workspace.id,revision:active.workspace.revision});
    await wp('name').fill('Unsaved name in original tab');
+   await page.evaluate(()=>window.workspaceFixture.suspend());
+   await page.locator('#pp-workspace-persistence').waitFor({state:'hidden'});
+   await page.evaluate(()=>window.workspaceFixture.resume());
+   await status('Workspace available again after authorization recovery');
+   await has('wp-dirty','Unsaved changes');
+   assert.equal(await wp('name').inputValue(),'Unsaved name in original tab');
+   await wp('new').press('Enter');
+   await has('wp-dialog-title','Start a new workspace?');
+   await wp('dialog-cancel').press('Enter');
+   const dialog=page.waitForEvent('dialog');
+   const signOut=page.evaluate(()=>window.dispatchEvent(new Event('upskill:before-signout',{cancelable:true})));
+   const confirmation=await dialog;
+   assert.match(confirmation.message(),/discard unsaved PyPlot workspace changes/);
+   await confirmation.dismiss();
+   assert.equal(await signOut,false);
    await wp('save').press('Enter');await status('Save conflict');
    assert.equal(await wp('name').inputValue(),'Unsaved name in original tab');
    await wp('save-as').press('Enter');
@@ -143,6 +187,11 @@ export async function checkWorkspacePersistence(browser,address,errors){
    await wp('dialog-confirm').press('Enter');await status('Local workspace deleted');
    assert.equal(await wp('rows').getByRole('row').filter({hasText:'Renamed in another tab'}).count(),1);
   }finally{await secondPage.close();}
+  await page.evaluate(id=>window.workspaceFixture.api.manageDatasets({action:'delete',pin:{id,version:2},confirmed:true}),seed.first.id);
+  await wp('name').fill('Workspace after removing a configured dataset');
+  await wp('save').press('Enter');await status('Workspace saved locally');
+  const afterDelete=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
+  assert.equal(afterDelete.workspace.datasetCount,1);
   await page.evaluate(()=>window.workspaceFixture.switchAccount());
   await has('wp-mode','Session only');
   await consent();
@@ -152,7 +201,7 @@ export async function checkWorkspacePersistence(browser,address,errors){
   const denied=await page.evaluate(()=>window.workspaceFixture.api.workspacePersistence({action:'localList'}).then(()=>null,error=>error.code));
   assert.equal(denied,'ACCESS_DENIED');
  }catch(error){
-  const details=await page.evaluate(()=>Object.fromEntries(['vs-status','vs-diagnostics','vs-pin','vs-roles','adp-status','adp-error','wp-status','wp-error'].map(id=>[id,document.getElementById(id)?.textContent?.trim().slice(0,900)])));
-  throw new Error(error.message+' '+JSON.stringify(details),{cause:error});
+  const details=await page.evaluate(()=>Object.fromEntries(['vs-status','vs-diagnostics','vs-pin','vs-roles','adp-status','adp-error','wp-status','wp-error'].map(id=>[id,document.getElementById(id)?.textContent?.trim().slice(0,900)]))).catch(()=>({}));
+  throw new Error(error.message+' '+JSON.stringify({url:page.url(),...details}),{cause:error});
  }finally{await context.close();}
 }

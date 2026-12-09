@@ -7,13 +7,15 @@ const workspaceId='01234567-0123-4123-8123-012345678901';
 const first='10000000-0123-4123-8123-012345678901',second='20000000-0123-4123-8123-012345678901';
 const rival='30000000-0123-4123-8123-012345678901',orphan='40000000-0123-4123-8123-012345678901';
 const hash=bytes=>createHash('sha256').update(bytes).digest();
-const createBytes=text=>{
- const frame=Buffer.from(text),manifest=Buffer.from(JSON.stringify({version:2,mode:'complete',datasetGraph:{},
-  configuration:{},dependencies:[],frames:[{kind:'u8',size:frame.length,sha256:hash(frame).toString('hex')}]}));
- const length=Buffer.alloc(4);length.writeUInt32BE(manifest.length);
- return Buffer.concat([Buffer.from('PYPLOTWS1\n'),length,hash(manifest),manifest,frame]);
-};
+const createBytes=async text=>Buffer.from(await (await (await database).createWorkspaceFixture(text)).blob.arrayBuffer());
 const digest=bytes=>hash(Buffer.concat([Buffer.alloc(32),hash(bytes)])).toString('hex');
+function withoutDatasetGraph(bytes){
+ const header=Buffer.from(bytes.subarray(0,46)),previousLength=header.readUInt32BE(10);
+ const previous=JSON.parse(bytes.subarray(46,46+previousLength));
+ const updated=Buffer.from(JSON.stringify({...previous,datasetGraph:{}}));
+ header.writeUInt32BE(updated.length,10);hash(updated).copy(header,14);
+ return Buffer.concat([header,updated,bytes.subarray(46+previousLength)]);
+}
 let db,accounts;
 before(async()=>{
  const {cloudAccounts,createIsolatedCloudDatabase}=await database;
@@ -46,7 +48,7 @@ test('migration is disabled by default and private payload tables are unavailabl
 
 test('staging, fail-closed digest checks, idempotent commit and owner-only PostgreSQL RLS',async()=>{
  await db.exec('update pyplot_workspace_private.activation set enabled=true');
- const bytes=createBytes('synthetic operational dashboard');
+ const bytes=await createBytes('synthetic operational dashboard');
  for(const account of [accounts.premium,accounts.registered,accounts.expired,accounts.banned,null])
   assert.deepEqual(await rpc(account,'list'),{status:'denied'});
  assert.deepEqual(await begin(accounts.owner,first,null,bytes,{consent:false}),{status:'consent-required'});
@@ -72,6 +74,11 @@ test('staging, fail-closed digest checks, idempotent commit and owner-only Postg
  assert.equal((await append(accounts.owner,orphan,corrupt)).status,'staged');
  assert.deepEqual(await commit(accounts.owner,orphan),{status:'corrupt'});
  assert.equal((await rpc(accounts.owner,'abort',{workspaceId,revision:orphan})).status,'aborted');
+ const invalidGraph=withoutDatasetGraph(bytes);
+ assert.equal((await begin(accounts.owner,orphan,first,invalidGraph)).status,'staged');
+ assert.equal((await append(accounts.owner,orphan,invalidGraph)).status,'staged');
+ assert.deepEqual(await commit(accounts.owner,orphan),{status:'corrupt'});
+ assert.equal((await rpc(accounts.owner,'abort',{workspaceId,revision:orphan})).status,'aborted');
 
  // Diagnostic grants exist only inside this test transaction. They exercise
  // independent PostgreSQL policy enforcement beneath the production RPC grants.
@@ -88,7 +95,7 @@ test('staging, fail-closed digest checks, idempotent commit and owner-only Postg
 });
 
 test('the previous committed revision survives an incomplete upload, conflict, expiry and withdrawal',async()=>{
- const bytes=createBytes('next synthetic version');
+ const bytes=await createBytes('next synthetic version');
  assert.equal((await begin(accounts.owner,second,first,bytes)).status,'staged');
  assert.equal((await begin(accounts.owner,rival,first,bytes)).status,'staged');
  assert.deepEqual(await commit(accounts.owner,rival),{status:'incomplete'});
@@ -161,4 +168,17 @@ test('cloud adapter transports exact multipart bytes through actual PostgreSQL a
  await assert.rejects(storage.list(),{code:'ACCESS_DENIED'});
  active=true;
  assert.equal(await storage.delete(id,committed.revision),'deleted');
+});
+
+test('cloud deletion remains available when the owner reaches the reserved tombstone capacity',async()=>{
+ const {createWorkspaceCloudStorage}=await adapter;
+ const id='01234567-0123-4123-8123-012345678903';
+ const client={async rpc(_name,args){return {data:await rpc(accounts.other,args.operation,args.input)};}};
+ const storage=createWorkspaceCloudStorage({client,isCurrent:()=>true,hasCloudConsent:()=>true,enabled:true});
+ const blob=new Blob([await createBytes('Deletion capacity')]);
+ const revision=await storage.save({workspaceId:id,name:'Deletion capacity',blob,expectedRevision:null});
+ await db.query('insert into pyplot_workspace_private.deleted(owner_id,workspace_id) select $1,md5(series::text)::uuid from generate_series(1,1023) series',[accounts.other]);
+ await assert.rejects(storage.save({workspaceId:crypto.randomUUID(),name:'At capacity',blob,expectedRevision:null}),{code:'WORKSPACE_STORAGE_LIMIT'});
+ assert.equal(await storage.delete(id,revision.revision),'deleted');
+ assert.equal((await storage.list()).length,0);
 });

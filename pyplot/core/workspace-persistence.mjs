@@ -12,7 +12,7 @@ const fields=(value,keys)=>checkFields(value,keys,'INVALID_WORKSPACE_REQUEST');
 const emptyConfiguration=()=>({explorer:null,selector:null,provider:null});
 const actions={
  localEnable:['consent'],localDisable:[],localWithdraw:[],localList:['search','sort'],localHistory:['id'],
- localEstimate:[],localSave:['id','name','expectedRevision','requestId','configuration'],
+ localEstimate:[],recoveryState:[],localSave:['id','name','expectedRevision','requestId','configuration'],
  localRename:['id','name','expectedRevision','requestId'],localDuplicate:['id','name','expectedRevision','requestId'],
  localRemove:['id','expectedRevision','confirmed'],localRestore:['id','revision','confirmed'],
  capture:['configuration','mode','datasetIds','confirmed'],inspectPortable:['blob'],importPortable:['blob','confirmed'],new:['confirmed']
@@ -72,7 +72,7 @@ const refs=configuration=>[...new Map([
 ].filter(Boolean).map(pin=>[JSON.stringify(pin),pin])).values()];
 const metadata=registry=>registry.list().map(({id,version,name,rowCount,columnCount,source})=>({id,version,name,rowCount,columnCount,source}));
 export function createWorkspacePersistence({registry,stage,replace,owner,portableImportsEnabled=false,storageFactory=createWorkspaceLocalStorage}){
- let local=null;
+ let local=null,lastReplacement=null,replacementGeneration=0;
  function adapter(){
   const ownerId=owner();
   if(typeof ownerId!=='string'||!ownerId||ownerId.length>128)
@@ -111,6 +111,10 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
   return {status:'restored',configuration,datasets:metadata(staged),activePin:staged.activeId?
    {datasetId:staged.activeId,version:staged.activeVersion}:null};
  }
+ function replaced(action,result){
+  lastReplacement={action,...result,generation:++replacementGeneration};
+  return lastReplacement;
+ }
  function confirm(args){
   if(args.confirmed!==true)fail('WORKSPACE_CONFIRMATION_REQUIRED','Confirm the requested workspace action');
  }
@@ -125,12 +129,14 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
    return storage[method](action==='localEnable'||action==='localList'||action==='localHistory'||action==='localEstimate'?args:{...args,signal});
   }
   switch(action){
+   case 'recoveryState':
+    return {replacement:lastReplacement,consent:(await adapter().estimate()).consent};
    case 'new':{
     confirm(args);
     const staged=stage();
     if(signal?.aborted)fail('ABORTED','Workspace action cancelled');
     close();
-    replace(staged);return report(staged,emptyConfiguration());
+    replace(staged);return replaced('new',report(staged,emptyConfiguration()));
    }
    case 'localDisable':
    case 'localWithdraw':
@@ -156,7 +162,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     const stored=await adapter().get({id:args.id,revision:args.revision,signal});
     const {staged,configuration,prepared}=await validateSnapshot(stored.payload,signal,onProgress);
     if(prepared.mode!=='complete')fail('INVALID_WORKSPACE_PAYLOAD','Local restoration requires a full workspace snapshot');
-    replace(staged);return {...report(staged,configuration),workspace:stored.workspace,revision:stored.revision};
+    replace(staged);return replaced('localRestore',{...report(staged,configuration),workspace:stored.workspace,revision:stored.revision});
    }
    case 'capture':
     confirm(args);return snapshot(args,signal,onProgress);

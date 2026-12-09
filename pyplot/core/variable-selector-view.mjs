@@ -25,7 +25,7 @@ function freeze(value){
 
 export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
  const root=document.getElementById('pp-variable-selector');
- if(!root)return Object.freeze({show(){},adopt(){},willSelect(){},restoreWorkspaceState(){},getConfirmed(){return null;}});
+ if(!root)return Object.freeze({show(){},adopt(){},invalidate(){},willSelect(){},restoreWorkspaceState(){},getConfirmed(){return null;}});
  const el=id=>document.getElementById('vs-'+id);
  const node=(tag,content)=>{const result=document.createElement(tag);if(content!==undefined)result.textContent=String(content);return result;};
  const button=(label,handler,disabled=false)=>{
@@ -416,7 +416,8 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
    if(historical&&latestVersion===data.version){latestVersion++;el('pin').textContent=data.name+' · v'+data.version+' · Historical version';}
    return;
   }
-  source=data;validated=null;clearPage();
+  source=data;draft=validated=lastReview=null;clearPage();
+  sourcePicker(workspace?.datasets??[],toPin(source));renderDraft();
   run('Loading dataset and variables…',async(opts,current)=>{
    await ensureSchemas(opts,current);
    if(!current())return;
@@ -648,6 +649,11 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
    return restore(specification,undefined,false,true);
   },
   getConfirmed:()=>confirmed,
+  invalidate(datasetId){
+   if(confirmed?.datasetPin?.datasetId!==datasetId)return;
+   confirmed=confirmedSource=confirmedSchema=null;
+   updateButtons();
+  },
   show(state){
    const allowed=state==='ready';
    if(allowed===ready)return;

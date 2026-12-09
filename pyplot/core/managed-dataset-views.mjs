@@ -23,8 +23,12 @@ export function createManagedDatasetViews({document,request}){
    throw new DataError('UNSAVED_EXPLORER_EDIT','Save or discard the current Data Explorer edit before creating a derived dataset.');
   const result=await navigation.request(operation,args,options);
   const deleted=operation==='delete'?args.id:operation==='manageDatasets'&&args.action==='delete'?args.pin.id:null;
-  if(deleted)analysis.invalidate(deleted);
-  if(refreshAfter.has(operation)||operation==='transform'&&args.action==='execute'||operation==='manageDatasets'&&args.action==='select')manager.refresh();
+  if(deleted){
+   selector.invalidate(deleted);
+   analysis.invalidate(deleted);
+   if(explorer.getWorkspaceState()?.datasetPin.datasetId===deleted)explorer.adopt(null);
+  }
+  if(refreshAfter.has(operation)||operation==='transform'&&args.action==='execute'||operation==='manageDatasets'&&['select','delete'].includes(args.action))manager.refresh();
   if(changedOperations.has(operation)||operation==='validationRevision'&&args.apply&&result?.dataset||
      operation==='transform'&&args.action==='execute'||operation==='manageDatasets'&&changedDatasetActions.has(args.action))changed();
   return result;
