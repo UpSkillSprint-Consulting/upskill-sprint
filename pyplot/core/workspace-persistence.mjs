@@ -1,0 +1,175 @@
+import {DataError} from './data-error.mjs';
+import {checkFields} from './validation-policy.mjs';
+import {compileAnalysisPlan} from './analysis-data-contract.mjs';
+import {compileObservationFilter} from './explorer-data.mjs';
+import {datasetReader} from './dataset.mjs';
+import {prepareSelectionStructure} from './variable-selection-service.mjs';
+import {createWorkspaceLocalStorage} from './workspace-local-storage.mjs';
+import {deserializeWorkspace,persistenceCheckpoint,serializeWorkspace} from './workspace-portable.mjs';
+
+const fail=(code,message)=>{throw new DataError(code,message);};
+const fields=(value,keys)=>checkFields(value,keys,'INVALID_WORKSPACE_REQUEST');
+const emptyConfiguration=()=>({explorer:null,selector:null,provider:null});
+const actions={
+ localEnable:['consent'],localDisable:[],localWithdraw:[],localList:['search','sort'],localHistory:['id'],
+ localEstimate:[],localSave:['id','name','expectedRevision','requestId','configuration'],
+ localRename:['id','name','expectedRevision','requestId'],localDuplicate:['id','name','expectedRevision','requestId'],
+ localRemove:['id','expectedRevision','confirmed'],localRestore:['id','revision','confirmed'],
+ capture:['configuration','mode','datasetIds','confirmed'],inspectPortable:['blob'],importPortable:['blob','confirmed'],new:['confirmed']
+};
+const localMethods={localEnable:'enable',localList:'list',localHistory:'history',localEstimate:'estimate',
+ localRename:'rename',localDuplicate:'duplicate',localRemove:'remove'};
+const whole=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
+const pinFor=(input,registry)=>{
+ fields(input,['datasetId','version']);
+ if(typeof input.datasetId!=='string'||!Number.isSafeInteger(input.version)||input.version<1)
+  fail('INVALID_WORKSPACE_REQUEST','Choose an exact saved dataset version');
+ return registry.get(input.datasetId,input.version);
+};
+function explorerConfiguration(input,registry){
+ fields(input,['datasetPin','query','offset','columnOffset','columnId']);
+ const dataset=pinFor(input.datasetPin,registry),query=input.query??{};
+ fields(query,['search','searchColumnId','filter','sort']);
+ const exists=id=>typeof id==='string'&&dataset.columns.some(column=>column.id===id);
+ if(query.search!==undefined&&(typeof query.search!=='string'||query.search.length>256)||
+    query.searchColumnId!==undefined&&!exists(query.searchColumnId)||
+    input.columnId!==undefined&&!exists(input.columnId)||
+    input.offset!==undefined&&!whole(input.offset,dataset.rowCount)||
+    input.columnOffset!==undefined&&!whole(input.columnOffset,dataset.columnCount))
+  fail('INVALID_WORKSPACE_CONFIGURATION','Saved Explorer settings do not match the selected dataset');
+ if(query.filter!==undefined)compileObservationFilter(query.filter,dataset,datasetReader(dataset));
+ if(query.sort!==undefined){
+  fields(query.sort,['columnId','direction']);
+  if(!exists(query.sort.columnId)||!['asc','desc'].includes(query.sort.direction))
+   fail('INVALID_WORKSPACE_CONFIGURATION','Saved Explorer sort does not match the dataset');
+ }
+ return structuredClone({...input,query});
+}
+function selectionConfiguration(input,registry){
+ const result=prepareSelectionStructure(registry,input);
+ if(result.errors.length)fail('INVALID_WORKSPACE_CONFIGURATION','Saved analytical selection is incompatible with the pinned dataset');
+ return result.specification;
+}
+function providerConfiguration(input,registry){
+ if(input.rowSelection?.mode==='mask')fail('INVALID_WORKSPACE_CONFIGURATION','Use stable row IDs or a source range to save a preparation');
+ const plan=compileAnalysisPlan(registry,input);
+ if(plan.errors.length)fail('INVALID_WORKSPACE_CONFIGURATION','Saved preparation is incompatible with the pinned dataset');
+ return structuredClone({providerSchemaVersion:input.providerSchemaVersion,selection:plan.specification,
+  rowSelection:input.rowSelection??{mode:'all'},output:{kind:plan.format,delivery:'bounded'},
+  options:plan.options});
+}
+function validateConfiguration(input,registry){
+ const config=input??{};
+ fields(config,['explorer','selector','provider']);
+ return {
+  explorer:config.explorer?explorerConfiguration(config.explorer,registry):null,
+  selector:config.selector?selectionConfiguration(config.selector,registry):null,
+  provider:config.provider?providerConfiguration(config.provider,registry):null
+ };
+}
+const refs=configuration=>[...new Map([
+ configuration.explorer?.datasetPin,configuration.selector?.datasetPin,configuration.provider?.selection.datasetPin
+].filter(Boolean).map(pin=>[JSON.stringify(pin),pin])).values()];
+const metadata=registry=>registry.list().map(({id,version,name,rowCount,columnCount,source})=>({id,version,name,rowCount,columnCount,source}));
+export function createWorkspacePersistence({registry,stage,replace,owner,portableImportsEnabled=false,storageFactory=createWorkspaceLocalStorage}){
+ let local=null;
+ function adapter(){
+  const ownerId=owner();
+  if(typeof ownerId!=='string'||!ownerId||ownerId.length>128)
+   fail('ACCESS_DENIED','Verified administrator identity is required for saved workspaces');
+  return local??=storageFactory({ownerId,isAuthorized:()=>owner()===ownerId,indexedDB:globalThis.indexedDB,storage:globalThis.navigator?.storage});
+ }
+ const close=()=>{local?.close();local=null;};
+ async function snapshot(args,signal,onProgress){
+  const live=registry(),mode=args.mode??'complete';
+  if(!['complete','configuration','selected'].includes(mode))
+   fail('INVALID_WORKSPACE_REQUEST','Choose an available workspace export mode');
+  const configuration=validateConfiguration(args.configuration,live),dependencies=refs(configuration);
+  let subset;
+  if(mode==='selected'){
+   if(!Array.isArray(args.datasetIds)||!args.datasetIds.length||args.datasetIds.length>live.limits.datasets||
+      new Set(args.datasetIds).size!==args.datasetIds.length||args.datasetIds.some(id=>typeof id!=='string'))
+    fail('INVALID_WORKSPACE_REQUEST','Choose unique datasets for the portable export');
+   subset=[...new Set([...args.datasetIds,...dependencies.map(pin=>pin.datasetId)])];
+  }else if(args.datasetIds!==undefined)fail('INVALID_WORKSPACE_REQUEST','Dataset IDs apply only to selected export');
+  const checkpoint=persistenceCheckpoint(signal);
+  const datasetGraph=mode==='configuration'?null:await live.captureWorkspaceGraph(subset,checkpoint);
+  const encoded=await serializeWorkspace({mode,datasetGraph,configuration,dependencies},{signal,onProgress});
+  return {...encoded,configuration,datasetCount:datasetGraph?.datasets.length??0};
+ }
+ async function validateSnapshot(blob,signal,onProgress){
+  const prepared=await deserializeWorkspace(blob,{signal,onProgress});
+  const checkpoint=persistenceCheckpoint(signal);
+  const staged=prepared.datasetGraph?stage():registry();
+  if(prepared.datasetGraph)await staged.restoreWorkspaceGraph(prepared.datasetGraph,{checkpoint});
+  for(const pin of prepared.dependencies)pinFor(pin,staged);
+  const configuration=validateConfiguration(prepared.configuration,staged);
+  await checkpoint();
+  return {staged,configuration,prepared};
+ }
+ function report(staged,configuration){
+  return {status:'restored',configuration,datasets:metadata(staged),activePin:staged.activeId?
+   {datasetId:staged.activeId,version:staged.activeVersion}:null};
+ }
+ function confirm(args){
+  if(args.confirmed!==true)fail('WORKSPACE_CONFIRMATION_REQUIRED','Confirm the requested workspace action');
+ }
+ return Object.freeze({close,async dispatch(input,signal,onProgress){
+  if(!input||typeof input.action!=='string'||!Object.hasOwn(actions,input.action))
+   fail('INVALID_WORKSPACE_REQUEST','Choose a supported workspace action');
+  fields(input,['action',...actions[input.action]]);
+  if(signal?.aborted)fail('ABORTED','Workspace action cancelled');
+  const {action,...args}=input;
+  if(Object.hasOwn(localMethods,action)){
+   const storage=adapter(),method=localMethods[action];
+   return storage[method](action==='localEnable'||action==='localList'||action==='localHistory'||action==='localEstimate'?args:{...args,signal});
+  }
+  switch(action){
+   case 'new':{
+    confirm(args);
+    const staged=stage();
+    if(signal?.aborted)fail('ABORTED','Workspace action cancelled');
+    close();
+    replace(staged);return report(staged,emptyConfiguration());
+   }
+   case 'localDisable':
+   case 'localWithdraw':
+    if(local)await local.withdrawConsent();
+    return {status:'disabled'};
+   case 'localSave':{
+    const storage=adapter();
+    if(!(await storage.estimate()).consent)
+     fail('LOCAL_WORKSPACE_CONSENT_REQUIRED','Explicit consent is required for local workspace storage');
+    const frozen=await snapshot({configuration:args.configuration},signal,(completed,total)=>
+     onProgress?.(Math.floor(250*completed/total),1000));
+    const saved=await storage.save({id:args.id,name:args.name,expectedRevision:args.expectedRevision,requestId:args.requestId,
+     datasetCount:frozen.datasetCount,payload:frozen.blob,signal,onProgress:({phase,completed,total})=>{
+      const start=phase==='validating'?250:phase==='writing'?500:999;
+      const span=phase==='validating'?250:phase==='writing'?499:0;
+      onProgress?.(start+Math.floor(span*completed/Math.max(1,total)),1000);
+     }});
+    onProgress?.(1000,1000);
+    return saved;
+   }
+   case 'localRestore':{
+    confirm(args);
+    const stored=await adapter().get({id:args.id,revision:args.revision,signal});
+    const {staged,configuration,prepared}=await validateSnapshot(stored.payload,signal,onProgress);
+    if(prepared.mode!=='complete')fail('INVALID_WORKSPACE_PAYLOAD','Local restoration requires a full workspace snapshot');
+    replace(staged);return {...report(staged,configuration),workspace:stored.workspace,revision:stored.revision};
+   }
+   case 'capture':
+    confirm(args);return snapshot(args,signal,onProgress);
+   case 'inspectPortable':
+   case 'importPortable':{
+    if(!portableImportsEnabled)fail('IMPORTS_DISABLED','Portable workspace import is disabled');
+    if(action==='importPortable')confirm(args);
+    const {staged,configuration,prepared}=await validateSnapshot(args.blob,signal,onProgress);
+    if(action==='inspectPortable')return {status:'validated',mode:prepared.mode,dependencies:prepared.dependencies,
+     datasetCount:prepared.datasetGraph?.datasets.length??0,fingerprint:prepared.fingerprint};
+    if(prepared.datasetGraph)replace(staged);
+    return report(staged,configuration);
+   }
+  }
+ }});
+}

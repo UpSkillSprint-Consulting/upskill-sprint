@@ -10,16 +10,83 @@
 <h2>Interactive statistical visualization</h2>
 <p>Upload once. Prepare once. Analyze and visualize many times.</p>
 <p>The shared data workspace is the first planned release. Plotting tools are not available yet.</p>
-<p>Workspace data is temporary and is discarded when access is revoked or the page closes.</p>
+<p>Workspace data stays in this session unless you explicitly save it in this browser or export a portable file.</p>
 <button id="pyplot-test-workspace" type="button" disabled>Check workspace connection</button>
 <p id="pyplot-workspace-status" role="status" aria-live="polite"></p>
 <nav class="pp-explorer-controls" aria-label="PyPlot workspace">
+  <a href="#pp-workspace-persistence">Workspaces</a>
   <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Import wizard</a>
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
   <a href="#pp-statistical-profile">Statistical profile</a>
   <a href="#pp-transformation">Transform data</a>
   <a href="#pp-variable-selector">Select variables</a><a href="#pp-analysis-data">Prepare analysis data</a>
 </nav>
+<section id="pp-workspace-persistence" class="pp-wizard pp-workspace" aria-labelledby="wp-title" tabindex="-1" hidden>
+  <header>
+    <h2 id="wp-title" tabindex="-1">Workspace</h2>
+    <p id="wp-mode" class="pp-note"></p>
+  </header>
+  <div class="pp-explorer-controls">
+    <label>Workspace name <input id="wp-name" type="text" maxlength="100" value="Untitled workspace"></label>
+    <button id="wp-new" type="button">New workspace</button>
+    <button id="wp-save" type="button">Save</button>
+    <button id="wp-save-as" type="button">Save As</button>
+    <button id="wp-session-only" type="button" hidden>Use session only</button>
+    <label id="wp-autosave-label" hidden><input id="wp-autosave" type="checkbox"> Autosave this workspace</label>
+  </div>
+  <p class="pp-workspace-state"><span id="wp-dirty"></span><span id="wp-revision"></span></p>
+  <p id="wp-status" role="status" aria-live="polite"></p>
+  <p id="wp-error" role="alert" hidden></p>
+  <progress id="wp-progress" aria-label="Workspace operation progress" hidden></progress>
+  <div class="pp-explorer-controls">
+    <button id="wp-cancel" type="button" hidden>Cancel workspace operation</button>
+    <button id="wp-retry" type="button" hidden>Retry or refresh saved workspaces</button>
+  </div>
+  <section id="wp-consent" aria-labelledby="wp-consent-title">
+    <h3 id="wp-consent-title">Save in this browser</h3>
+    <p id="wp-consent-note">Local copies can contain raw observations and settings. They can survive closing the browser, remain on this device, and may be evicted by the browser. Avoid saving on a shared device. Delete copies from Saved workspaces when they are no longer needed.</p>
+    <label><input id="wp-consent-check" type="checkbox" aria-describedby="wp-consent-note"> I agree to store local workspace copies in this browser</label>
+    <button id="wp-enable" type="button" disabled>Enable local saving</button>
+  </section>
+  <section id="wp-library" aria-labelledby="wp-library-title" hidden>
+    <h3 id="wp-library-title">Saved workspaces</h3>
+    <form id="wp-filter" class="pp-explorer-controls">
+      <label>Search by workspace name <input id="wp-search" type="search" maxlength="100"></label>
+      <label>Order saved workspaces <select id="wp-sort"><option value="updated">Recently updated</option><option value="name">Name</option><option value="size">Stored size</option></select></label>
+      <button type="submit">Apply search</button>
+      <button id="wp-refresh" type="button">Refresh saved workspaces</button>
+    </form>
+    <p id="wp-no-results" hidden>No saved workspaces match this view.</p>
+    <div id="wp-list" class="pp-table-scroll" role="region" aria-label="Saved workspaces table" tabindex="0" hidden>
+      <table>
+        <caption>Local workspace copies</caption>
+        <thead><tr><th scope="col">Name</th><th scope="col">Storage</th><th scope="col">Modified</th>
+          <th scope="col">Datasets</th><th scope="col">Size</th><th scope="col">Revision</th><th scope="col">Actions</th></tr></thead>
+        <tbody id="wp-rows"></tbody>
+      </table>
+    </div>
+    <details id="wp-history-panel" hidden><summary id="wp-history-title">Saved revisions</summary><ul id="wp-history"></ul></details>
+  </section>
+  <section aria-labelledby="wp-portable-title">
+    <h3 id="wp-portable-title">Portable copy</h3>
+    <div class="pp-explorer-controls">
+      <label>Export contents <select id="wp-export-mode"><option value="complete">Complete workspace</option>
+        <option value="configuration">Configuration only</option><option value="selected">Current dataset and dependencies</option></select></label>
+      <button id="wp-export" type="button">Export workspace</button>
+    </div>
+    <p class="pp-note">Portable imports and cloud saving are disabled in this preview.</p>
+  </section>
+  <dialog id="wp-dialog" aria-labelledby="wp-dialog-title" aria-describedby="wp-dialog-note">
+    <form id="wp-dialog-form">
+      <h3 id="wp-dialog-title"></h3><p id="wp-dialog-note"></p>
+      <label id="wp-dialog-name-label">Workspace name <input id="wp-dialog-name" type="text" maxlength="100"></label>
+      <div class="pp-explorer-controls">
+        <button id="wp-dialog-cancel" type="button">Cancel</button>
+        <button id="wp-dialog-confirm" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+</section>
 <section id="pp-dataset-manager" class="pp-wizard pp-manager" aria-labelledby="dm-title" tabindex="-1" hidden>
   <h2 id="dm-title">Dataset manager</h2>
   <p id="dm-status" role="status" aria-live="polite"></p>

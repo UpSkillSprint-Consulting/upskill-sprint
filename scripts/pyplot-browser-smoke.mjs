@@ -8,6 +8,8 @@ import {checkStatisticalProfile} from './pyplot-fixtures/profile-browser-check.m
 import {checkTransformations} from './pyplot-fixtures/transform-browser-check.mjs';
 import {checkVariableSelector} from './pyplot-fixtures/variable-selector-browser.mjs';
 import {checkAnalysisDataProvider} from './pyplot-fixtures/analysis-data-browser.mjs';
+import {checkWorkspaceLocalStorage} from './pyplot-fixtures/workspace-local-browser.mjs';
+import {checkWorkspacePersistence} from './pyplot-fixtures/workspace-persistence-browser.mjs';
 const root=process.cwd();
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
@@ -519,6 +521,9 @@ try{
    console.log(engine.name()+': universal variable selector journey passed '+JSON.stringify(selectorTiming));
    await checkAnalysisDataProvider(browser,'http://127.0.0.1:'+server.address().port,errors);
    console.log(engine.name()+': exact analysis data preparation and browser lifecycle passed');
+   await checkWorkspaceLocalStorage(browser,'http://127.0.0.1:'+server.address().port,errors);
+   await checkWorkspacePersistence(browser,'http://127.0.0.1:'+server.address().port,errors);
+   console.log(engine.name()+': exact local workspace storage and restore passed');
    console.log(engine.name()+': transformation preview, commit, replay, focus, cancellation and revocation passed');
    console.log(engine.name()+': statistical profile worker, scope, keyboard focus, charts, history, cancellation and revocation passed');
    assert.deepEqual(errors,[]);

@@ -9,8 +9,9 @@ const SOURCE_OPERATIONS=new Set(['discoverSource','validateSource','importSource
 // Cancel is a control message for the current request, not a registry command.
 // Registration commits synchronously; cancellation after commit cannot undo it.
 export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=false}={}){
- const dispatch=createWorkerService();
- let active=null,disposed=false,epoch=0,lastPreparation=null;
+ let active=null,disposed=false,epoch=0,lastPreparation=null,workspaceOwner=null;
+ const dispatch=createWorkerService({persistenceOwner:()=>disposed?null:workspaceOwner,
+  portableImportsEnabled:importsEnabled===true&&typeof ingestionWorkerFactory==='function'});
  // This private handle is returned only to the trusted worker bootstrap, never
  // exposed through the public message dispatcher. No production parser yet.
  const ingestion=typeof ingestionWorkerFactory==='function'?createIngestionLifecycle({authorize:()=>!disposed,workerFactory:ingestionWorkerFactory}):null;
@@ -41,6 +42,13 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&(SOURCE_OPERATIONS.has(message.operation)||isCooperativeExplorerOperation(message.operation))&&message.cancellable!==true){send(error(message.id,'INVALID_MESSAGE','Operation must be cancellable'),[]);return;}
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&!isWorkspaceOperation(message.operation)){send(error(message.id,'UNKNOWN_OPERATION','Unsupported workspace operation'),[]);return;}
   if(active||ingestion?.busy){send(error(message?.id,'WORKER_BUSY','Wait for the current operation'),[]);return;}
+  if(message?.protocol===1&&message.operation==='workspacePersistence'){
+   const owner=message.workspaceOwner;
+   if(typeof owner!=='string'||!owner||owner.length>256||workspaceOwner!==null&&owner!==workspaceOwner){
+    send(error(message.id,'ACCESS_DENIED','Saved workspace identity is unavailable'),[]);return;
+   }
+   workspaceOwner=owner;
+  }
   lastPreparation=null;
   if(message?.protocol===1&&Number.isSafeInteger(message.id)&&message.id>0&&message.cancellable===true&&(message.operation==='register'||message.operation==='revise'||SOURCE_OPERATIONS.has(message.operation)||isCooperativeExplorerOperation(message.operation))){
    const controller=new AbortController();
@@ -76,6 +84,6 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
    return prepareTask(options);
   },
   cancelInternal(){ingestion?.cancel();},
-  dispose(){if(disposed)return;disposed=true;++epoch;ingestion?.dispose();active?.controller.abort();}
+  dispose(){if(disposed)return;disposed=true;++epoch;ingestion?.dispose();active?.controller.abort();dispatch.closePersistence();}
  });
 }

@@ -7,10 +7,22 @@ import {createStatisticalProfiling} from './statistical-profiling.mjs';
 import {createTransformationService} from './transformation-service.mjs';
 import {createVariableSelection} from './variable-selection-service.mjs';
 import {createAnalysisDataProvider} from './analysis-data-provider.mjs';
+import {createWorkspacePersistence} from './workspace-persistence.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{})});
 export function createWorkerService(options={}) {
- const registry=new DatasetRegistry(options);
+ const {persistenceOwner=()=>null,portableImportsEnabled=false,localStorageFactory,...registryOptions}=options;
+ const stage=()=>new DatasetRegistry(registryOptions);
+ let registry=stage(),active=registryDispatch(registry);
+ const persistence=createWorkspacePersistence({registry:()=>registry,stage,
+  replace(next){registry=next;active=registryDispatch(next);},owner:persistenceOwner,portableImportsEnabled,
+  ...(localStorageFactory?{storageFactory:localStorageFactory}:{})});
+ const dispatch=(operation,args,signal,onProgress)=>operation==='workspacePersistence'?
+  persistence.dispatch(args,signal,onProgress):active(operation,args,signal,onProgress);
+ dispatch.closePersistence=persistence.close;
+ return dispatch;
+}
+function registryDispatch(registry){
  const access=createDataAccess(registry);
  const explorer=createExplorerData(registry);
  const validation=createValidationService(registry);

@@ -133,7 +133,7 @@ export class WorkspaceSession {
   if(this.#state!=='ready'||!this.#worker)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
   const worker=this.#worker,epoch=this.#epoch;
   let result,failure,failed=false;
-  try{result=await worker.request(operation,args,options);}
+  try{result=await worker.request(operation,args,operation==='workspacePersistence'?{...options,workspaceOwner:this.#identity}:options);}
   catch(e){
    failed=true;failure=e;
    if(this.#worker===worker&&worker.closed)this.#lost(worker);

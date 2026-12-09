@@ -1,0 +1,151 @@
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
+const adapter=import('../pyplot/core/workspace-cloud-storage.mjs');
+const database=import('../scripts/pyplot-fixtures/workspace-cloud-database.mjs');
+const workspaceId='01234567-0123-4123-8123-012345678901';
+const first='10000000-0123-4123-8123-012345678901',second='20000000-0123-4123-8123-012345678901';
+const rival='30000000-0123-4123-8123-012345678901',orphan='40000000-0123-4123-8123-012345678901';
+const hash=bytes=>createHash('sha256').update(bytes).digest();
+const createBytes=text=>{
+ const frame=Buffer.from(text),manifest=Buffer.from(JSON.stringify({version:2,mode:'complete',datasetGraph:{},
+  configuration:{},dependencies:[],frames:[{kind:'u8',size:frame.length,sha256:hash(frame).toString('hex')}]}));
+ const length=Buffer.alloc(4);length.writeUInt32BE(manifest.length);
+ return Buffer.concat([Buffer.from('PYPLOTWS1\n'),length,hash(manifest),manifest,frame]);
+};
+const digest=bytes=>hash(Buffer.concat([Buffer.alloc(32),hash(bytes)])).toString('hex');
+let db,accounts;
+before(async()=>{
+ const {cloudAccounts,createIsolatedCloudDatabase}=await database;
+ accounts=cloudAccounts;
+ db=await createIsolatedCloudDatabase();
+});
+after(async()=>{await db?.close();});
+async function asAccount(id,callback,role='authenticated'){
+ return (await database).asCloudAccount(db,id,callback,role);
+}
+async function rpc(id,operation,input={},role){
+ return (await database).cloudRpc(db,id,operation,input,role);
+}
+const begin=(id,revision,expectedRevision,bytes,more={})=>rpc(id,'begin',{workspaceId,revision,expectedRevision,name:'Local mold settings',
+ formatVersion:1,bytes:bytes.length,digest:digest(bytes),consent:true,...more});
+const append=(id,revision,bytes,more={})=>rpc(id,'append',{workspaceId,revision,part:0,body:bytes.toString('hex'),digest:hash(bytes).toString('hex'),...more});
+const commit=(id,revision)=>rpc(id,'commit',{workspaceId,revision});
+const describe=(id,revision)=>rpc(id,'describe',{workspaceId,...(revision?{revision}:{})});
+const read=(id,revision)=>rpc(id,'read',{workspaceId,revision,part:0});
+
+test('migration is disabled by default and private payload tables are unavailable to client roles',async()=>{
+ assert.deepEqual(await rpc(accounts.owner,'list'),{status:'disabled'});
+ await assert.rejects(rpc(null,'list',{},'anon'),{code:'42501'});
+ await asAccount(accounts.owner,async()=>{
+  await assert.rejects(db.exec('select * from pyplot_workspace_private.payloads'),{code:'42501'});
+  await assert.rejects(db.exec('update pyplot_workspace_private.activation set enabled=true'),{code:'42501'});
+  await assert.rejects(db.exec('select pyplot_workspace_private.cleanup_expired()'),{code:'42501'});
+ });
+});
+
+test('staging, fail-closed digest checks, idempotent commit and owner-only PostgreSQL RLS',async()=>{
+ await db.exec('update pyplot_workspace_private.activation set enabled=true');
+ const bytes=createBytes('synthetic operational dashboard');
+ for(const account of [accounts.premium,accounts.registered,accounts.expired,accounts.banned,null])
+  assert.deepEqual(await rpc(account,'list'),{status:'denied'});
+ assert.deepEqual(await begin(accounts.owner,first,null,bytes,{consent:false}),{status:'consent-required'});
+ assert.deepEqual(await begin(accounts.owner,first,null,bytes,{ownerId:accounts.other}),{status:'invalid'});
+ assert.equal((await begin(accounts.owner,first,null,bytes)).status,'staged');
+ assert.deepEqual(await describe(accounts.owner),{status:'not-found'});
+ assert.deepEqual(await read(accounts.owner,first),{status:'not-found'});
+ assert.deepEqual(await commit(accounts.owner,first),{status:'incomplete'});
+ assert.deepEqual(await append(accounts.owner,first,bytes,{digest:'0'.repeat(64)}),{status:'corrupt'});
+ assert.deepEqual(await append(accounts.other,first,bytes),{status:'not-found'});
+ assert.equal((await append(accounts.owner,first,bytes)).status,'staged');
+ assert.equal((await append(accounts.owner,first,bytes)).status,'staged');
+ assert.equal((await commit(accounts.owner,first)).status,'ready');
+ assert.equal((await commit(accounts.owner,first)).revision,first);
+ assert.equal((await begin(accounts.owner,first,null,bytes)).status,'ready');
+ assert.equal((await read(accounts.owner,first)).body,bytes.toString('hex'));
+ assert.deepEqual(await read(accounts.other,first),{status:'not-found'});
+ assert.deepEqual(await rpc(accounts.other,'list'),{status:'ready',workspaces:[]});
+ assert.deepEqual(await rpc(accounts.other,'delete',{workspaceId,expectedRevision:first}),{status:'not-found'});
+
+ const corrupt=bytes.slice();corrupt[corrupt.length-1]^=1;
+ assert.equal((await begin(accounts.owner,orphan,first,corrupt)).status,'staged');
+ assert.equal((await append(accounts.owner,orphan,corrupt)).status,'staged');
+ assert.deepEqual(await commit(accounts.owner,orphan),{status:'corrupt'});
+ assert.equal((await rpc(accounts.owner,'abort',{workspaceId,revision:orphan})).status,'aborted');
+
+ // Diagnostic grants exist only inside this test transaction. They exercise
+ // independent PostgreSQL policy enforcement beneath the production RPC grants.
+ await db.exec('begin; grant usage on schema pyplot_workspace_private to authenticated; '+
+  'grant select on pyplot_workspace_private.workspaces,pyplot_workspace_private.revisions,pyplot_workspace_private.payloads to authenticated;');
+ try{
+  for(const [id,expected] of [[accounts.owner,1],[accounts.other,0],[accounts.premium,0],[accounts.expired,0]]){
+   await asAccount(id,async()=>{
+    for(const table of ['workspaces','revisions','payloads'])
+     assert.equal((await db.query('select count(*)::int as count from pyplot_workspace_private.'+table)).rows[0].count,expected);
+   });
+  }
+ }finally{await db.exec('rollback');}
+});
+
+test('the previous committed revision survives an incomplete upload, conflict, expiry and withdrawal',async()=>{
+ const bytes=createBytes('next synthetic version');
+ assert.equal((await begin(accounts.owner,second,first,bytes)).status,'staged');
+ assert.equal((await begin(accounts.owner,rival,first,bytes)).status,'staged');
+ assert.deepEqual(await commit(accounts.owner,rival),{status:'incomplete'});
+ assert.equal((await describe(accounts.owner)).revision,first);
+ assert.equal((await append(accounts.owner,second,bytes)).status,'staged');
+ assert.equal((await append(accounts.owner,rival,bytes)).status,'staged');
+ assert.equal((await commit(accounts.owner,second)).status,'ready');
+ assert.deepEqual(await commit(accounts.owner,rival),{status:'conflict'});
+ assert.equal((await describe(accounts.owner)).revision,second);
+ assert.equal((await describe(accounts.owner,first)).revision,first);
+ assert.equal((await rpc(accounts.owner,'abort',{workspaceId,revision:rival})).status,'aborted');
+
+ assert.equal((await begin(accounts.owner,orphan,second,bytes)).status,'staged');
+ assert.equal((await append(accounts.owner,orphan,bytes)).status,'staged');
+ await db.query("update public.user_access_grants set granted_at=now()-interval '2 days',expires_at=now()-interval '1 day' where user_id=$1",[accounts.owner]);
+ assert.deepEqual(await commit(accounts.owner,orphan),{status:'denied'});
+ assert.deepEqual(await read(accounts.owner,second),{status:'denied'});
+ await db.query('update public.user_access_grants set expires_at=null where user_id=$1',[accounts.owner]);
+ await db.query("update pyplot_workspace_private.revisions set created_at=now()-interval '25 hours' where revision_id=$1",[orphan]);
+ assert.equal((await rpc(accounts.owner,'cleanup')).status,'cleaned');
+ assert.deepEqual(await commit(accounts.owner,orphan),{status:'not-found'});
+ assert.equal((await db.query('select count(*)::int as n from pyplot_workspace_private.payloads where revision_id=$1',[orphan])).rows[0].n,0);
+ assert.deepEqual(await rpc(accounts.owner,'delete',{workspaceId,expectedRevision:first}),{status:'conflict'});
+ assert.equal((await rpc(accounts.owner,'delete',{workspaceId,expectedRevision:second})).status,'deleted');
+ assert.deepEqual(await read(accounts.owner,first),{status:'not-found'});
+ assert.deepEqual(await begin(accounts.owner,first,null,bytes),{status:'conflict'});
+ assert.equal((await db.query('select count(*)::int as n from pyplot_workspace_private.payloads')).rows[0].n,0);
+});
+
+test('cloud adapter transports exact multipart bytes through actual PostgreSQL and stops on consent withdrawal',async()=>{
+ const {createWorkspaceCloudStorage,CLOUD_WORKSPACE_CHUNK_BYTES}=await adapter;
+ const id='01234567-0123-4123-8123-012345678902',content=createBytes(Buffer.alloc(CLOUD_WORKSPACE_CHUNK_BYTES+5,67));
+ let calls=0,consent=false,active=true;
+ const client={async rpc(_name,args){calls++;return {data:await rpc(accounts.owner,args.operation,args.input)};}};
+ const opts={client,isCurrent:()=>active,hasCloudConsent:()=>consent};
+ const disabled=createWorkspaceCloudStorage(opts);
+ await assert.rejects(disabled.list(),{code:'CLOUD_PERSISTENCE_DISABLED'});
+ assert.equal(calls,0);
+ const storage=createWorkspaceCloudStorage({...opts,enabled:true}),input={workspaceId:id,name:'Synthetic rows',blob:new Blob([content]),expectedRevision:null};
+ await assert.rejects(storage.save(input),{code:'CLOUD_CONSENT_REQUIRED'});
+ assert.equal(calls,0);
+ consent=true;
+ const committed=await storage.save(input);
+ assert.equal(committed.bytes,content.length);
+ assert.equal((await storage.list())[0].revision,committed.revision);
+ assert.deepEqual(Buffer.from(await (await storage.read(id)).blob.arrayBuffer()),content);
+ const progress=[];
+ const retry=await storage.save({...input,transactionId:committed.revision},{onProgress:(done,total)=>progress.push([done,total])});
+ assert.equal(retry.revision,committed.revision);
+ assert.deepEqual(progress,[]);
+ await assert.rejects(storage.save({...input,expectedRevision:committed.revision},{
+  onProgress:()=>{consent=false;}
+ }),{code:'CLOUD_CONSENT_REQUIRED'});
+ assert.equal((await storage.read(id)).revision,committed.revision);
+ assert.equal((await db.query("select count(*)::int as n from pyplot_workspace_private.revisions where committed_at is null")).rows[0].n,0);
+ active=false;
+ await assert.rejects(storage.list(),{code:'ACCESS_DENIED'});
+ active=true;
+ assert.equal(await storage.delete(id,committed.revision),'deleted');
+});
