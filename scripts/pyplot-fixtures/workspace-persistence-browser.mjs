@@ -36,7 +36,9 @@ export async function checkWorkspacePersistence(browser,address,errors){
  page.on('pageerror',error=>errors.push(error.message));
  const wp=id=>page.locator('#wp-'+id),vs=id=>page.locator('#vs-'+id);
  const has=(id,value)=>page.waitForFunction(({id,value})=>document.getElementById(id).textContent.includes(value),{id,value});
- const status=value=>has('wp-status',value);
+ const status=value=>page.waitForFunction(message=>
+  document.getElementById('wp-status').textContent.includes(message)&&
+  document.getElementById('pp-workspace-persistence').getAttribute('aria-busy')==='false',value);
  const consent=async()=>{
   await wp('consent-check').press('Space');
   assert.equal(await wp('consent-check').isChecked(),true);
@@ -67,8 +69,10 @@ export async function checkWorkspacePersistence(browser,address,errors){
    return {first,second,original};
   });
   await has('vs-pin','Restored welding fixture');
+  await vs('refresh-datasets').press('Enter');
+  await has('vs-status','Dataset list refreshed');
   await vs('dataset').selectOption(seed.first.id);
-  await page.waitForFunction(()=>document.getElementById('vs-version').options.length===2);
+  await page.waitForFunction(()=>[...document.getElementById('vs-version').options].some(option=>option.value==='2'));
   await vs('version').selectOption('1');
   await has('vs-pin','Restored welding fixture · v1');
   assert.deepEqual(await page.evaluate(()=>window.workspaceFixture.calls),[]);
