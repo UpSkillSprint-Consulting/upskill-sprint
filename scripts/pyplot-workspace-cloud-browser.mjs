@@ -35,7 +35,8 @@ const server=createServer(async(req,res)=>{
   queue=task.catch(()=>{});
   const data=await task;
   if(['append','read','commit'].includes(operation)&&req.headers['x-pyplot-drop-reply']===operation){
-   res.destroy();return;
+   res.writeHead(200,{'content-type':'application/json','content-length':128});
+   res.flushHeaders();res.write('{"data":',()=>res.destroy());return;
   }
   res.setHeader('content-type','application/json');res.end(JSON.stringify({data,error:null,status:200}));
  }catch(error){

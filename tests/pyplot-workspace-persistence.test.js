@@ -47,7 +47,7 @@ test('portable reconstruction is bit-exact for mixed scalars and registry revisi
  await assert.rejects(ws(source,'importPortable',{blob:captured.blob,confirmed:true}),{code:'IMPORTS_DISABLED'});
 });
 
-test('selected exports carry multi-parent transformation and replacement history',async()=>{
+test('selected exports carry multi-parent transformation lineage',async()=>{
  const {createWorkerService}=await worker,source=createWorkerService();
  const left=register(source,'Left',[{name:'Key',type:'number'},{name:'A',type:'number'}],[[1,7],[2,11]]);
  const right=register(source,'Right',[{name:'Key',type:'number'},{name:'B',type:'number'}],[[1,13],[2,17]]);
@@ -89,4 +89,34 @@ test('invalid files and interrupted restores preserve the active workspace',asyn
  await assert.rejects(ws(target,'new'),{code:'WORKSPACE_CONFIRMATION_REQUIRED'});
  const emptied=await ws(target,'new',{confirmed:true});
  assert.deepEqual(emptied.datasets,[]);
+});
+
+test('legacy version one migrates without writing the input and a future version is rejected',async()=>{
+ const {createWorkerService}=await worker,{deserializeWorkspace}=await portable;
+ const source=createWorkerService();
+ const before=register(source,'Revision fixture',[{name:'Unicode',type:'text'}],[['é'],['𝛑']]);
+ const captured=await ws(source,'capture',{confirmed:true});
+ const original=Buffer.from(await captured.blob.arrayBuffer());
+ const magicBytes=Buffer.byteLength('PYPLOTWS1\n'),headerBytes=magicBytes+4+32;
+ const jsonLength=original.readUInt32BE(magicBytes);
+ const current=JSON.parse(original.subarray(headerBytes,headerBytes+jsonLength));
+ const {mode,datasetGraph,configuration,frames}=current;
+ function withManifest(manifest){
+  const data=Buffer.from(JSON.stringify(manifest));
+  const header=Buffer.from(original.subarray(0,headerBytes));
+  header.writeUInt32BE(data.length,magicBytes);
+  const {createHash}=require('node:crypto');
+  createHash('sha256').update(data).digest().copy(header,magicBytes+4);
+  return new Blob([header,data,original.subarray(headerBytes+jsonLength)]);
+ }
+ const legacy=withManifest({version:1,kind:mode,datasetGraph,configuration,frames});
+ const unchanged=Buffer.from(await legacy.arrayBuffer());
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{confirmed:true,blob:legacy});
+ assert.deepEqual(restored.activePin,pin(before));
+ assert.deepEqual(target('range',{...pin(before),offset:0,limit:2}),source('range',{...pin(before),offset:0,limit:2}));
+ assert.deepEqual(Buffer.from(await legacy.arrayBuffer()),unchanged);
+ const migrated=await ws(target,'capture',{confirmed:true});
+ assert.equal(migrated.fingerprint,captured.fingerprint);
+ await assert.rejects(deserializeWorkspace(withManifest({...current,version:3})),{code:'UNSUPPORTED_WORKSPACE_VERSION'});
 });

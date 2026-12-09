@@ -36,7 +36,9 @@ async function pss(root){
 
 try{
  for(const engine of [chromium,webkit]){
-  const host=await engine.launchServer(),pid=host.process().pid,browser=await engine.connect(host.wsEndpoint());
+  const host=process.platform==='linux'?await engine.launchServer():null;
+  const pid=host?.process().pid;
+  const browser=host?await engine.connect(host.wsEndpoint()):await engine.launch();
   const cases=[];report.engines.push({name:engine.name(),version:browser.version(),cases});
   try{
    for(const [shape,[rows,columns,budgetMs]] of shapes.entries()){
@@ -100,7 +102,7 @@ try{
      console.log(engine.name(),rows,columns,JSON.stringify(result));
     }finally{clearInterval(sampler);await pending;await page.close();}
    }
-  }finally{await browser.close();await host.close();}
+  }finally{await browser.close();await host?.close();}
  }
 }finally{
  await mkdir(dirname(output),{recursive:true});await writeFile(output,JSON.stringify(report,null,2));

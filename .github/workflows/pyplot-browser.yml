@@ -18,6 +18,8 @@ on:
       - 'scripts/benchmark-pyplot-variable-selection.mjs'
       - 'scripts/benchmark-pyplot-analysis-data.mjs'
       - 'scripts/benchmark-pyplot-workspace-persistence.mjs'
+      - 'scripts/pyplot-workspace-cloud-browser.mjs'
+      - 'supabase/migrations/20261207190000_pyplot_workspace_cloud.sql'
       - 'scripts/benchmark-pyplot-ingestion.mjs'
       - 'scripts/benchmark-pyplot-archive.mjs'
       - 'scripts/benchmark-pyplot-browser-archive.mjs'
@@ -149,6 +151,27 @@ jobs:
           name: pyplot-profiling-benchmark
           path: artifacts/pyplot-benchmarks/profiling.json
           if-no-files-found: error
+
+  workspace-cloud-isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Verify cloud permissions and recovery against isolated PostgreSQL
+        run: node scripts/pyplot-workspace-cloud-browser.mjs
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pyplot-workspace-cloud-isolated
+          path: artifacts/pyplot-benchmarks/workspace-cloud.json
 
   workspace-persistence-benchmark:
     runs-on: ubuntu-24.04

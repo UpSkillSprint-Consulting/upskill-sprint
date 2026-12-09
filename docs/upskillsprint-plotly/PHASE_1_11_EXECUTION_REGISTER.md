@@ -1,6 +1,6 @@
 # Phase 1.11 execution register
 
-Base main is `668e5663e6b3d40069c45c2ec20983eea51ff272`, the verified merge of PR #448. The dedicated branch is `feature/pyplot-phase-1-11`. All 683 predecessor native PyPlot tests passed.
+Base main is `668e5663e6b3d40069c45c2ec20983eea51ff272`, the verified merge of PR #448. The dedicated branch is `feature/pyplot-phase-1-11`. The draft is [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449), opened at checkpoint `c010721f6fbe93f5c0924d60d8d0d8e4b88e57fa`. All 683 predecessor native PyPlot tests passed.
 
 The implementation checkpoint includes account-scoped IndexedDB and a staged workspace format, a persistence toolbar, explicit consent and save controls, and disabled-by-default cloud infrastructure. Actual worker, IndexedDB, portability and isolated PostgreSQL test outcomes are tracked separately. The hosted preview and current-main comparison must run against the frozen candidate.
 
@@ -8,7 +8,9 @@ The implementation checkpoint includes account-scoped IndexedDB and a staged wor
 | --- | --- | --- |
 | WP-01 through WP-04 | Architecture, workspace schema, serialization, local storage | Implemented. Native and browser qualification underway. |
 | WP-05 | Cloud infrastructure and authorization | Isolated PostgreSQL and adapter qualification underway. Production activation remains gated. |
-| WP-06 through WP-16 | Management, datasets, lineage, saved configurations, recovery, migration, portability and concurrency | Implemented. Integrated browser and independent qualification underway. |
+| WP-06 through WP-16 | Management, datasets, lineage, saved configurations, recovery, migration, portability and concurrency | Local and portable flows implemented. Isolated and hosted boundaries, migration scenarios, and complete evidence remain under review. |
 | WP-17 through WP-20 | Governance, performance, regression and specialist acceptance | Verification underway. |
 
-Next checkpoint is the draft PR, followed by final remediation, exact-head CI and evidence reconciliation. The owner retains production, migration and merge authorization.
+The local Windows run passed 698 native PyPlot tests. Chromium passed all five initial local numeric benchmark shapes. The independently exercised IndexedDB path passed both browser engines after chunk records switched to ArrayBuffer. The initial Netlify draft preview redirected anonymous Chromium and WebKit sessions to sign-in.
+
+The next checkpoint is the candidate with the cloud qualification job, migration tests, traceability, and browser remediation. Replay current-main and the final candidate together, confirm all five required workflow runs, and verify preview and artifact identity. Hosted Supabase gateway and JWT behavior require an isolated Supabase environment and test identities. The owner retains production, migration, and merge authorization.

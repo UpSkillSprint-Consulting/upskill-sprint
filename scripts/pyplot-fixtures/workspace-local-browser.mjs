@@ -95,7 +95,8 @@ export async function checkWorkspaceLocalStorage(browser,address,errors=[]){
    open.onerror=()=>reject(open.error);
    open.onsuccess=()=>{
     const db=open.result,tx=db.transaction('chunks','readwrite');
-    tx.objectStore('chunks').put({owner,workspaceId:id,revisionId:revision,index:0,data:new TextEncoder().encode('corrupt').buffer});
+    // The winning write is exactly five bytes. Keep its length while changing its digest.
+    tx.objectStore('chunks').put({owner,workspaceId:id,revisionId:revision,index:0,data:new Uint8Array(5).fill(255).buffer});
     tx.oncomplete=()=>{db.close();resolve(true);};
     tx.onerror=()=>{db.close();reject(tx.error);};
    };

@@ -1,0 +1,12 @@
+# Phase 1.11 implementation
+
+The Phase 1.11 branch adds session, local, and portable workspace flows to the PyPlot Dataset Manager. The cloud adapter and migration are isolated infrastructure with a server-side default-off switch.
+
+- [Architecture](PHASE_1_11_ARCHITECTURE.md)
+- [Workspace schema](PHASE_1_11_WORKSPACE_SCHEMA.md)
+- [Local storage](PHASE_1_11_LOCAL_PERSISTENCE.md)
+- [Cloud persistence](PHASE_1_11_CLOUD_PERSISTENCE.md)
+- [User guide](PHASE_1_11_USER_GUIDE.md)
+- [Execution register](PHASE_1_11_EXECUTION_REGISTER.md)
+
+The review candidate is [draft PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449). The execution register records the remaining engineering qualification.

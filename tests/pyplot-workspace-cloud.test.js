@@ -120,7 +120,14 @@ test('the previous committed revision survives an incomplete upload, conflict, e
 
 test('cloud adapter transports exact multipart bytes through actual PostgreSQL and stops on consent withdrawal',async()=>{
  const {createWorkspaceCloudStorage,CLOUD_WORKSPACE_CHUNK_BYTES}=await adapter;
- const id='01234567-0123-4123-8123-012345678902',content=createBytes(Buffer.alloc(CLOUD_WORKSPACE_CHUNK_BYTES+5,67));
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const source=createWorkerService(),target=createWorkerService({portableImportsEnabled:true});
+ const dataset=source('register',{input:{name:'Synthetic rows',source:{kind:'sample'},
+  columns:[{name:'Measurement',type:'number'},{name:'Component',type:'text'}],
+  rows:Array.from({length:40000},(_,i)=>[i===0?-0:i/4,'Part '+(i%13)])}});
+ const {blob}=await source('workspacePersistence',{action:'capture',confirmed:true});
+ const id='01234567-0123-4123-8123-012345678902',content=Buffer.from(await blob.arrayBuffer());
+ assert.ok(content.length>CLOUD_WORKSPACE_CHUNK_BYTES);
  let calls=0,consent=false,active=true;
  const client={async rpc(_name,args){calls++;return {data:await rpc(accounts.owner,args.operation,args.input)};}};
  const opts={client,isCurrent:()=>active,hasCloudConsent:()=>consent};
@@ -134,7 +141,13 @@ test('cloud adapter transports exact multipart bytes through actual PostgreSQL a
  const committed=await storage.save(input);
  assert.equal(committed.bytes,content.length);
  assert.equal((await storage.list())[0].revision,committed.revision);
- assert.deepEqual(Buffer.from(await (await storage.read(id)).blob.arrayBuffer()),content);
+ const download=await storage.read(id);
+ assert.deepEqual(Buffer.from(await download.blob.arrayBuffer()),content);
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob:download.blob});
+ assert.deepEqual(restored.activePin,{datasetId:dataset.id,version:1});
+ const range={datasetId:dataset.id,version:1,offset:0,limit:3};
+ assert.deepEqual(target('range',range),source('range',range));
+ assert.ok(Object.is(target('range',range).columns[0].values[0],-0));
  const progress=[];
  const retry=await storage.save({...input,transactionId:committed.revision},{onProgress:(done,total)=>progress.push([done,total])});
  assert.equal(retry.revision,committed.revision);
