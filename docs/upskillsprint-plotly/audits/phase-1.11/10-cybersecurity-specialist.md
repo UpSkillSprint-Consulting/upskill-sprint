@@ -11,4 +11,8 @@ Reviewer scope: cloud implementation-author defensive review and independent rea
 
 The public RPC derives the owner from the signed-identity context and rejects supplied ownership fields. Its private tables grant no direct client access. The PostgreSQL tests temporarily grant read access in an isolated transaction and then exercise the actual RLS predicates. The separate Administrator sees no rows belonging to the owner. Owner-only deletion and mutation remain explicit RPC checks. Production cloud access is disabled at both adapter and SQL boundaries. Chromium and WebKit exercised the fixture with synthetic identities over loopback. Hosted token expiry, real gateway controls, and the production access path remain unverified.
 
-The server verifies the manifest envelope and frame digests but leaves dataset graph semantics to the restoring worker. A digest-consistent invalid graph can therefore become the published cloud revision. The worker will fail closed on restore. See the [database findings](03-backend-and-database-engineer.md) for the cloud activation implications.
+The server verifies the manifest envelope, required dataset graph structure, and frame digests. Full referential integrity and restore semantics remain worker checks. The worker fails closed on restore. See the [database findings](03-backend-and-database-engineer.md) for the cloud publication limit.
+
+## Publication remediation
+
+Browser roles cannot read pending payload chunks or certify validation. The separately gated publisher fetches the caller from Supabase Auth, uses owner-scoped stage metadata, and reads bounded chunks through a service-only RPC. It checks Auth again before sending a stage-and-digest-bound certificate. The ordinary authenticated commit still checks the caller's role and expected revision. Isolated cases cover forged certification, digest-consistent invalid graphs, and an expired session after staging.

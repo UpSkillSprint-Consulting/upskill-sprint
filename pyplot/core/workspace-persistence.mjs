@@ -2,7 +2,7 @@ import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {compileAnalysisPlan} from './analysis-data-contract.mjs';
 import {compileObservationFilter} from './explorer-data.mjs';
-import {datasetReader} from './dataset.mjs';
+import {DatasetRegistry,datasetReader} from './dataset.mjs';
 import {prepareSelectionStructure} from './variable-selection-service.mjs';
 import {createWorkspaceLocalStorage} from './workspace-local-storage.mjs';
 import {deserializeWorkspace,persistenceCheckpoint,serializeWorkspace} from './workspace-portable.mjs';
@@ -71,6 +71,19 @@ const refs=configuration=>[...new Map([
  configuration.explorer?.datasetPin,configuration.selector?.datasetPin,configuration.provider?.selection.datasetPin
 ].filter(Boolean).map(pin=>[JSON.stringify(pin),pin])).values()];
 const metadata=registry=>registry.list().map(({id,version,name,rowCount,columnCount,source})=>({id,version,name,rowCount,columnCount,source}));
+export async function validateWorkspaceSnapshot(blob,{stage=()=>new DatasetRegistry(),registry,signal,onProgress,requiredMode}={}){
+ const prepared=await deserializeWorkspace(blob,{signal,onProgress});
+ if(requiredMode&&prepared.mode!==requiredMode)
+  fail('INVALID_WORKSPACE_PAYLOAD','Restore requires a full workspace snapshot');
+ const checkpoint=persistenceCheckpoint(signal);
+ const staged=prepared.datasetGraph?stage():registry();
+ if(prepared.datasetGraph)await staged.restoreWorkspaceGraph(prepared.datasetGraph,{checkpoint});
+ for(const pin of prepared.dependencies)pinFor(pin,staged);
+ const configuration=validateConfiguration(prepared.configuration,staged);
+ await checkpoint();
+ return {staged,configuration,prepared};
+}
+
 export function createWorkspacePersistence({registry,stage,replace,owner,portableImportsEnabled=false,storageFactory=createWorkspaceLocalStorage}){
  let local=null,lastReplacement=null,replacementGeneration=0;
  function adapter(){
@@ -96,16 +109,6 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
   const datasetGraph=mode==='configuration'?null:await live.captureWorkspaceGraph(subset,checkpoint);
   const encoded=await serializeWorkspace({mode,datasetGraph,configuration,dependencies},{signal,onProgress});
   return {...encoded,configuration,datasetCount:datasetGraph?.datasets.length??0};
- }
- async function validateSnapshot(blob,signal,onProgress){
-  const prepared=await deserializeWorkspace(blob,{signal,onProgress});
-  const checkpoint=persistenceCheckpoint(signal);
-  const staged=prepared.datasetGraph?stage():registry();
-  if(prepared.datasetGraph)await staged.restoreWorkspaceGraph(prepared.datasetGraph,{checkpoint});
-  for(const pin of prepared.dependencies)pinFor(pin,staged);
-  const configuration=validateConfiguration(prepared.configuration,staged);
-  await checkpoint();
-  return {staged,configuration,prepared};
  }
  function report(staged,configuration){
   return {status:'restored',configuration,datasets:metadata(staged),activePin:staged.activeId?
@@ -160,8 +163,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
    case 'localRestore':{
     confirm(args);
     const stored=await adapter().get({id:args.id,revision:args.revision,signal});
-    const {staged,configuration,prepared}=await validateSnapshot(stored.payload,signal,onProgress);
-    if(prepared.mode!=='complete')fail('INVALID_WORKSPACE_PAYLOAD','Local restoration requires a full workspace snapshot');
+    const {staged,configuration}=await validateWorkspaceSnapshot(stored.payload,{stage,registry,signal,onProgress,requiredMode:'complete'});
     replace(staged);return replaced('localRestore',{...report(staged,configuration),workspace:stored.workspace,revision:stored.revision});
    }
    case 'capture':
@@ -170,7 +172,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
    case 'importPortable':{
     if(!portableImportsEnabled)fail('IMPORTS_DISABLED','Portable workspace import is disabled');
     if(action==='importPortable')confirm(args);
-    const {staged,configuration,prepared}=await validateSnapshot(args.blob,signal,onProgress);
+    const {staged,configuration,prepared}=await validateWorkspaceSnapshot(args.blob,{stage,registry,signal,onProgress});
     if(action==='inspectPortable')return {status:'validated',mode:prepared.mode,dependencies:prepared.dependencies,
      datasetCount:prepared.datasetGraph?.datasets.length??0,fingerprint:prepared.fingerprint};
     if(prepared.datasetGraph)replace(staged);

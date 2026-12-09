@@ -19,6 +19,8 @@ on:
       - 'scripts/benchmark-pyplot-analysis-data.mjs'
       - 'scripts/benchmark-pyplot-workspace-persistence.mjs'
       - 'scripts/pyplot-workspace-cloud-browser.mjs'
+      - 'netlify/functions/pyplot-workspace-publish.mjs'
+      - 'netlify/functions/_shared/supabase-access.mjs'
       - 'supabase/migrations/20261207190000_pyplot_workspace_cloud.sql'
       - 'scripts/benchmark-pyplot-ingestion.mjs'
       - 'scripts/benchmark-pyplot-archive.mjs'

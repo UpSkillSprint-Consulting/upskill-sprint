@@ -2,7 +2,7 @@ import {DataError} from './data-error.mjs';
 
 export const CLOUD_WORKSPACE_CHUNK_BYTES=256*1024;
 export const CLOUD_WORKSPACE_BYTES=160*1024*1024;
-const RPC='pyplot_workspace_cloud',FORMAT=1,REQUEST_TIMEOUT=15000;
+const RPC='pyplot_workspace_cloud',FORMAT=1,REQUEST_TIMEOUT=15000,PUBLISH_TIMEOUT=85_000;
 const MAGIC='5059504c4f545753310a';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH=/^[0-9a-f]{64}$/;
@@ -33,6 +33,7 @@ const statuses={
  invalid:['INVALID_WORKSPACE_REQUEST','The cloud workspace request was rejected'],
  corrupt:['WORKSPACE_CORRUPT','Cloud workspace integrity verification failed'],
  incomplete:['WORKSPACE_SAVE_INCOMPLETE','The cloud workspace upload is incomplete'],
+ 'validation-required':['CLOUD_VALIDATOR_UNAVAILABLE','Cloud workspace restore validation has not completed'],
  limit:['WORKSPACE_STORAGE_LIMIT','Cloud workspace storage limit reached']
 };
 function expect(result,accepted){
@@ -63,12 +64,24 @@ function verifyTarget(info,requested){
  return info;
 }
 
+export function createWorkspaceCloudPublisher({getAccessToken,request=fetch}={}){
+ return async (input,{signal}={})=>{
+  const token=await getAccessToken?.();
+  if(typeof token!=='string'||!token)return {status:401,error:{code:'42501'}};
+  const response=await request('/.netlify/functions/pyplot-workspace-publish',{
+   method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+   body:JSON.stringify(input),signal,cache:'no-store',redirect:'error'
+  });
+  return response.ok?{data:await response.json()}:{status:response.status,error:{}};
+ };
+}
+
 /**
  * Provider-independent adapter for the caller's verified Supabase client.
  * Opt-in applies to each upload. Production uses the default disabled path.
  * isCurrent must only return true for the active verified account generation.
  */
-export function createWorkspaceCloudStorage({client,enabled=false,isCurrent=()=>false,hasCloudConsent=()=>false}={}){
+export function createWorkspaceCloudStorage({client,publish,enabled=false,isCurrent=()=>false,hasCloudConsent=()=>false}={}){
  function check(signal,upload=false){
   if(enabled!==true)fail('CLOUD_PERSISTENCE_DISABLED','Cloud workspaces are disabled');
   if(signal?.aborted)fail('ABORTED','The cloud workspace operation was cancelled');
@@ -78,11 +91,11 @@ export function createWorkspaceCloudStorage({client,enabled=false,isCurrent=()=>
  async function request(operation,input,signal,upload=false){
   check(signal,upload);
   const controller=new AbortController(),cancel=()=>controller.abort();
-  const timeout=setTimeout(cancel,REQUEST_TIMEOUT);
+  const timeout=setTimeout(cancel,operation==='commit'?PUBLISH_TIMEOUT:REQUEST_TIMEOUT);
   signal?.addEventListener('abort',cancel,{once:true});
   let response;
   try{
-   const pending=client.rpc(RPC,{operation,input});
+   const pending=operation==='commit'?publish(input,{signal:controller.signal}):client.rpc(RPC,{operation,input});
    response=await (typeof pending?.abortSignal==='function'?pending.abortSignal(controller.signal):pending);
   }catch{
    check(signal,upload);
@@ -129,6 +142,7 @@ export function createWorkspaceCloudStorage({client,enabled=false,isCurrent=()=>
  }
  async function save({workspaceId,name,blob,expectedRevision,transactionId=crypto.randomUUID()}={},{signal,onProgress}={}){
   check(signal,true);
+  if(typeof publish!=='function')fail('CLOUD_VALIDATOR_UNAVAILABLE','Cloud workspace restore validation is unavailable');
   const where=target(workspaceId,transactionId);
   if(!(blob instanceof Blob)||!goodSize(blob.size)||!boundedName(name)||
     (expectedRevision!==null&&!goodId(expectedRevision)))

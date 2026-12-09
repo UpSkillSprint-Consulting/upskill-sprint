@@ -9,10 +9,10 @@ const rival='30000000-0123-4123-8123-012345678901',orphan='40000000-0123-4123-81
 const hash=bytes=>createHash('sha256').update(bytes).digest();
 const createBytes=async text=>Buffer.from(await (await (await database).createWorkspaceFixture(text)).blob.arrayBuffer());
 const digest=bytes=>hash(Buffer.concat([Buffer.alloc(32),hash(bytes)])).toString('hex');
-function withoutDatasetGraph(bytes){
+function rewriteManifest(bytes,change){
  const header=Buffer.from(bytes.subarray(0,46)),previousLength=header.readUInt32BE(10);
  const previous=JSON.parse(bytes.subarray(46,46+previousLength));
- const updated=Buffer.from(JSON.stringify({...previous,datasetGraph:{}}));
+ const updated=Buffer.from(JSON.stringify(change(previous)));
  header.writeUInt32BE(updated.length,10);hash(updated).copy(header,14);
  return Buffer.concat([header,updated,bytes.subarray(46+previousLength)]);
 }
@@ -33,6 +33,8 @@ const begin=(id,revision,expectedRevision,bytes,more={})=>rpc(id,'begin',{worksp
  formatVersion:1,bytes:bytes.length,digest:digest(bytes),consent:true,...more});
 const append=(id,revision,bytes,more={})=>rpc(id,'append',{workspaceId,revision,part:0,body:bytes.toString('hex'),digest:hash(bytes).toString('hex'),...more});
 const commit=(id,revision)=>rpc(id,'commit',{workspaceId,revision});
+const publish=async (account,input,options)=>(await database).publishCloudFixture(db,account,input,options);
+const certifiedCommit=async revision=>(await publish('owner',{workspaceId,revision})).data;
 const describe=(id,revision)=>rpc(id,'describe',{workspaceId,...(revision?{revision}:{})});
 const read=(id,revision)=>rpc(id,'read',{workspaceId,revision,part:0});
 
@@ -61,7 +63,23 @@ test('staging, fail-closed digest checks, idempotent commit and owner-only Postg
  assert.deepEqual(await append(accounts.other,first,bytes),{status:'not-found'});
  assert.equal((await append(accounts.owner,first,bytes)).status,'staged');
  assert.equal((await append(accounts.owner,first,bytes)).status,'staged');
- assert.equal((await commit(accounts.owner,first)).status,'ready');
+ assert.deepEqual(await commit(accounts.owner,first),{status:'validation-required'});
+ assert.deepEqual(await rpc(accounts.other,'validate-read',{workspaceId,revision:first}),{status:'not-found'});
+ const stage=await rpc(accounts.owner,'validate-read',{workspaceId,revision:first});
+ const certification={actor:accounts.owner,workspace:workspaceId,revision:first,stage:stage.stageId,digest:stage.digest};
+ const {cloudAttest,cloudStage}=await database;
+ for(const role of ['anon','authenticated']){
+  await assert.rejects(cloudAttest(db,certification,role),{code:'42501'});
+  await assert.rejects(cloudStage(db,{...certification,part_offset:0},role),{code:'42501'});
+ }
+ assert.deepEqual(await rpc(accounts.owner,'validate-read',{workspaceId,revision:first,offset:0}),{status:'invalid'});
+ let authChecks=0;
+ const expired=await publish('owner',{workspaceId,revision:first},{beforeFetch({url}){
+  if(url.endsWith('/auth/v1/user')&&++authChecks===2)return Response.json({}, {status:401});
+ }});
+ assert.equal(expired.status,401);
+ assert.deepEqual(await commit(accounts.owner,first),{status:'validation-required'});
+ assert.equal((await certifiedCommit(first)).status,'ready');
  assert.equal((await commit(accounts.owner,first)).revision,first);
  assert.equal((await begin(accounts.owner,first,null,bytes)).status,'ready');
  assert.equal((await read(accounts.owner,first)).body,bytes.toString('hex'));
@@ -72,13 +90,21 @@ test('staging, fail-closed digest checks, idempotent commit and owner-only Postg
  const corrupt=bytes.slice();corrupt[corrupt.length-1]^=1;
  assert.equal((await begin(accounts.owner,orphan,first,corrupt)).status,'staged');
  assert.equal((await append(accounts.owner,orphan,corrupt)).status,'staged');
- assert.deepEqual(await commit(accounts.owner,orphan),{status:'corrupt'});
+ assert.deepEqual(await certifiedCommit(orphan),{status:'corrupt'});
  assert.equal((await rpc(accounts.owner,'abort',{workspaceId,revision:orphan})).status,'aborted');
- const invalidGraph=withoutDatasetGraph(bytes);
- assert.equal((await begin(accounts.owner,orphan,first,invalidGraph)).status,'staged');
- assert.equal((await append(accounts.owner,orphan,invalidGraph)).status,'staged');
- assert.deepEqual(await commit(accounts.owner,orphan),{status:'corrupt'});
- assert.equal((await rpc(accounts.owner,'abort',{workspaceId,revision:orphan})).status,'aborted');
+ const invalidArchives=[
+  rewriteManifest(bytes,m=>({...m,datasetGraph:{}})),
+  rewriteManifest(bytes,m=>({...m,datasetGraph:{...m.datasetGraph,active:{...m.datasetGraph.active,version:99}}})),
+  rewriteManifest(bytes,m=>({...m,mode:'selected'}))
+ ];
+ for(const invalid of invalidArchives){
+  assert.equal((await begin(accounts.owner,orphan,first,invalid)).status,'staged');
+  assert.equal((await append(accounts.owner,orphan,invalid)).status,'staged');
+  assert.deepEqual(await certifiedCommit(orphan),{status:'corrupt'});
+  assert.deepEqual(await commit(accounts.owner,orphan),{status:'validation-required'});
+  assert.equal((await describe(accounts.owner)).revision,first);
+  assert.equal((await rpc(accounts.owner,'abort',{workspaceId,revision:orphan})).status,'aborted');
+ }
 
  // Diagnostic grants exist only inside this test transaction. They exercise
  // independent PostgreSQL policy enforcement beneath the production RPC grants.
@@ -102,7 +128,7 @@ test('the previous committed revision survives an incomplete upload, conflict, e
  assert.equal((await describe(accounts.owner)).revision,first);
  assert.equal((await append(accounts.owner,second,bytes)).status,'staged');
  assert.equal((await append(accounts.owner,rival,bytes)).status,'staged');
- assert.equal((await commit(accounts.owner,second)).status,'ready');
+ assert.equal((await certifiedCommit(second)).status,'ready');
  assert.deepEqual(await commit(accounts.owner,rival),{status:'conflict'});
  assert.equal((await describe(accounts.owner)).revision,second);
  assert.equal((await describe(accounts.owner,first)).revision,first);
@@ -131,13 +157,13 @@ test('cloud adapter transports exact multipart bytes through actual PostgreSQL a
  const source=createWorkerService(),target=createWorkerService({portableImportsEnabled:true});
  const dataset=source('register',{input:{name:'Synthetic rows',source:{kind:'sample'},
   columns:[{name:'Measurement',type:'number'},{name:'Component',type:'text'}],
-  rows:Array.from({length:40000},(_,i)=>[i===0?-0:i/4,'Part '+(i%13)])}});
+  rows:Array.from({length:375000},(_,i)=>[i===0?-0:i/4,'Part '+(i%13)])}});
  const {blob}=await source('workspacePersistence',{action:'capture',confirmed:true});
  const id='01234567-0123-4123-8123-012345678902',content=Buffer.from(await blob.arrayBuffer());
- assert.ok(content.length>CLOUD_WORKSPACE_CHUNK_BYTES);
+ assert.ok(content.length>16*CLOUD_WORKSPACE_CHUNK_BYTES);
  let calls=0,consent=false,active=true;
  const client={async rpc(_name,args){calls++;return {data:await rpc(accounts.owner,args.operation,args.input)};}};
- const opts={client,isCurrent:()=>active,hasCloudConsent:()=>consent};
+ const opts={client,publish:input=>publish('owner',input),isCurrent:()=>active,hasCloudConsent:()=>consent};
  const disabled=createWorkspaceCloudStorage(opts);
  await assert.rejects(disabled.list(),{code:'CLOUD_PERSISTENCE_DISABLED'});
  assert.equal(calls,0);
@@ -145,6 +171,8 @@ test('cloud adapter transports exact multipart bytes through actual PostgreSQL a
  await assert.rejects(storage.save(input),{code:'CLOUD_CONSENT_REQUIRED'});
  assert.equal(calls,0);
  consent=true;
+ await assert.rejects(createWorkspaceCloudStorage({...opts,publish:undefined,enabled:true}).save(input),{code:'CLOUD_VALIDATOR_UNAVAILABLE'});
+ assert.equal(calls,0);
  const committed=await storage.save(input);
  assert.equal(committed.bytes,content.length);
  assert.equal((await storage.list())[0].revision,committed.revision);
@@ -174,11 +202,29 @@ test('cloud deletion remains available when the owner reaches the reserved tombs
  const {createWorkspaceCloudStorage}=await adapter;
  const id='01234567-0123-4123-8123-012345678903';
  const client={async rpc(_name,args){return {data:await rpc(accounts.other,args.operation,args.input)};}};
- const storage=createWorkspaceCloudStorage({client,isCurrent:()=>true,hasCloudConsent:()=>true,enabled:true});
+ const storage=createWorkspaceCloudStorage({client,publish:input=>publish('other',input),isCurrent:()=>true,hasCloudConsent:()=>true,enabled:true});
  const blob=new Blob([await createBytes('Deletion capacity')]);
  const revision=await storage.save({workspaceId:id,name:'Deletion capacity',blob,expectedRevision:null});
  await db.query('insert into pyplot_workspace_private.deleted(owner_id,workspace_id) select $1,md5(series::text)::uuid from generate_series(1,1023) series',[accounts.other]);
  await assert.rejects(storage.save({workspaceId:crypto.randomUUID(),name:'At capacity',blob,expectedRevision:null}),{code:'WORKSPACE_STORAGE_LIMIT'});
  assert.equal(await storage.delete(id,revision.revision),'deleted');
  assert.equal((await storage.list()).length,0);
+});
+
+test('an aborted stage cannot reuse a restore certificate after being recreated',async()=>{
+ const bytes=await createBytes('Workspace with a replaceable stage');
+ const target={workspaceId:'01234567-0123-4123-8123-012345678904'};
+ const start=()=>begin(accounts.owner,rival,null,bytes,target);
+ const stage=()=>rpc(accounts.owner,'validate-read',{...target,revision:rival});
+ assert.equal((await start()).status,'staged');
+ const original=await stage();
+ assert.equal((await rpc(accounts.owner,'abort',{...target,revision:rival})).status,'aborted');
+ assert.equal((await start()).status,'staged');
+ assert.notEqual((await stage()).stageId,original.stageId);
+ const {cloudAttest}=await database;
+ assert.deepEqual(await cloudAttest(db,{actor:accounts.owner,workspace:target.workspaceId,revision:rival,
+  stage:original.stageId,digest:original.digest}),{status:'conflict'});
+ assert.equal((await append(accounts.owner,rival,bytes,target)).status,'staged');
+ assert.deepEqual(await rpc(accounts.owner,'commit',{...target,revision:rival}),{status:'validation-required'});
+ assert.equal((await rpc(accounts.owner,'abort',{...target,revision:rival})).status,'aborted');
 });

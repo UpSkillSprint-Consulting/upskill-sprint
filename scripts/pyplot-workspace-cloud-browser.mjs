@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {dirname,resolve} from 'node:path';
 import {chromium,webkit} from 'playwright';
 import {benchmarkRevision} from './pyplot-benchmark-revision.mjs';
-import {cloudAccounts,cloudRpc,createIsolatedCloudDatabase,createWorkspaceFixture} from './pyplot-fixtures/workspace-cloud-database.mjs';
+import {cloudAccounts,cloudRpc,createIsolatedCloudDatabase,createWorkspaceFixture,isolatedCloudPublisher} from './pyplot-fixtures/workspace-cloud-database.mjs';
 
 const archives=new Map(await Promise.all([['/fixture-first','Initial observations'],['/fixture-next','New observations']].map(async([path,name])=>{
  const {blob}=await createWorkspaceFixture(name,40000);
@@ -20,6 +20,12 @@ const routes=new Map([
  ['/ingest/yield-to-event-loop.mjs','../pyplot/core/ingest/yield-to-event-loop.mjs']
 ]);
 let queue=Promise.resolve();
+const publishPath='/.netlify/functions/pyplot-workspace-publish';
+const publisher=isolatedCloudPublisher(db);
+function dropReply(res){
+ res.writeHead(200,{'content-type':'application/json','content-length':128});
+ res.flushHeaders();res.write('{"data":',()=>res.destroy());
+}
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://127.0.0.1').pathname;
  try{
@@ -33,17 +39,23 @@ const server=createServer(async(req,res)=>{
    res.setHeader('content-type','application/javascript');
    res.end(await readFile(new URL(routes.get(path),import.meta.url)));return;
   }
-  if(path!=='/rpc'||req.method!=='POST'){res.writeHead(404).end();return;}
+  if(![publishPath,'/rpc'].includes(path)||req.method!=='POST'){res.writeHead(404).end();return;}
   let body='';
   for await(const part of req){body+=part;if(body.length>550000){res.writeHead(413).end();return;}}
+  if(path===publishPath){
+   const task=queue.then(()=>publisher(new Request('http://localhost'+path,{method:'POST',headers:req.headers,body})));
+   queue=task.catch(()=>{});
+   const response=await task;
+   if(req.headers['x-pyplot-drop-reply']==='commit'){dropReply(res);return;}
+   res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());return;
+  }
   const {operation,input}=JSON.parse(body),fixture=req.headers['x-pyplot-fixture-user'];
   const actor=typeof fixture==='string'&&Object.hasOwn(cloudAccounts,fixture)?cloudAccounts[fixture]:null;
   const task=queue.then(()=>cloudRpc(db,actor,operation,input,actor?'authenticated':'anon'));
   queue=task.catch(()=>{});
   const data=await task;
   if(['append','read','commit'].includes(operation)&&req.headers['x-pyplot-drop-reply']===operation){
-   res.writeHead(200,{'content-type':'application/json','content-length':128});
-   res.flushHeaders();res.write('{"data":',()=>res.destroy());return;
+   dropReply(res);return;
   }
   res.setHeader('content-type','application/json');res.end(JSON.stringify({data,error:null,status:200}));
  }catch(error){
@@ -75,7 +87,7 @@ try{
    assert.deepEqual(early,{clientGate:'CLOUD_PERSISTENCE_DISABLED',countBefore:0,databaseGate:'CLOUD_PERSISTENCE_DISABLED',countAfter:1});
    await db.exec('update pyplot_workspace_private.activation set enabled=true');
    const outcome=await page.evaluate(async()=>{
-    const {createWorkspaceCloudStorage}=await import('/workspace-cloud-storage.mjs');
+    const {createWorkspaceCloudStorage,createWorkspaceCloudPublisher}=await import('/workspace-cloud-storage.mjs');
     const {deserializeWorkspace}=await import('/workspace-portable.mjs');
     let consent=false,interruption='',requests=0;
     const client=context=>({rpc(_name,body){
@@ -86,7 +98,12 @@ try{
       return (await fetch('/rpc',{method:'POST',headers,body:JSON.stringify(body),signal})).json();
      }};
     }});
-    const storage=context=>createWorkspaceCloudStorage({client:client(context),isCurrent:()=>true,enabled:true,hasCloudConsent:()=>consent});
+    const storage=context=>createWorkspaceCloudStorage({client:client(context),isCurrent:()=>true,enabled:true,hasCloudConsent:()=>consent,
+     publish:createWorkspaceCloudPublisher({getAccessToken:()=> 'local.'+context+'.token',request:(url,init)=>{
+      requests++;
+      if(interruption==='commit'){init.headers['x-pyplot-drop-reply']='commit';interruption='';}
+      return fetch(url,init);
+     }})});
     const owner=storage('owner'),other=storage('other'),anonymous=storage('anonymous'),premium=storage('premium'),expired=storage('expired');
     const workspaceId=crypto.randomUUID(),a=crypto.randomUUID(),b=crypto.randomUUID(),c=crypto.randomUUID(),d=crypto.randomUUID();
     const fetchArchive=async path=>{

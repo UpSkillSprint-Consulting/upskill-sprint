@@ -21,6 +21,9 @@
    digest bytea not null check (length(digest)=32),
    created_at timestamptz not null default now(),
    committed_at timestamptz,
+   stage_id uuid not null default gen_random_uuid(),
+   restore_validated boolean not null default false,
+   check (committed_at is null or restore_validated),
    primary key (owner_id, revision_id),
    unique (owner_id, workspace_id, revision_id)
  );
@@ -64,15 +67,24 @@
 
  -- The PostgreSQL gateway verifies the signed JWT. The server also checks the
  -- role grant and the account on each RPC, including during a multi-part upload.
- create function pyplot_workspace_private.authorized(owner uuid)
+ create function pyplot_workspace_private.entitled(owner uuid)
  returns boolean language sql stable security definer set search_path='' as $$
-   select owner is not null and owner=(select auth.uid())
+   select owner is not null
       and (select enabled from pyplot_workspace_private.activation where singleton)
-      and (select public.current_access_level())='administrator'
+      and exists(
+        select 1 from public.user_access_grants g where g.user_id=owner and g.access_key='administrator'
+          and (g.expires_at is null or g.expires_at>statement_timestamp())
+      )
       and exists (
        select 1 from auth.users where id=owner and email_confirmed_at is not null
          and (banned_until is null or banned_until<=statement_timestamp())
       );
+ $$;
+ revoke all on function pyplot_workspace_private.entitled(uuid) from public, anon, authenticated;
+
+ create function pyplot_workspace_private.authorized(owner uuid)
+ returns boolean language sql stable security definer set search_path='' as $$
+   select owner=(select auth.uid()) and pyplot_workspace_private.entitled(owner);
  $$;
  revoke all on function pyplot_workspace_private.authorized(uuid) from public, anon, authenticated;
  grant execute on function pyplot_workspace_private.authorized(uuid) to authenticated;
@@ -264,6 +276,7 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
    when 'read' then array['workspaceId','revision','part']
    when 'begin' then array['workspaceId','revision','expectedRevision','name','bytes','digest','formatVersion','consent']
    when 'append' then array['workspaceId','revision','part','body','digest']
+   when 'validate-read' then array['workspaceId','revision']
    when 'commit' then array['workspaceId','revision']
    when 'abort' then array['workspaceId','revision']
    when 'delete' then array['workspaceId','expectedRevision']
@@ -277,7 +290,7 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
    if coalesce(input->>'workspaceId','') !~ uuid_pattern then return jsonb_build_object('status','invalid'); end if;
    wid := (input->>'workspaceId')::uuid;
   end if;
-  if operation in ('begin','append','commit','abort','read') or (operation='describe' and input->>'revision' is not null) then
+  if operation in ('begin','append','commit','abort','read','validate-read') or (operation='describe' and input->>'revision' is not null) then
    if coalesce(input->>'revision','') !~ uuid_pattern then return jsonb_build_object('status','invalid'); end if;
    rid := (input->>'revision')::uuid;
   end if;
@@ -325,6 +338,14 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
     where q.owner_id=actor and q.workspace_id=wid and q.revision_id=rid and q.committed_at is not null and p.part=part_number;
    if not found then return jsonb_build_object('status','not-found'); end if;
    return jsonb_build_object('status','ready','part',part_number,'body',encode(chunk_body,'hex'),'digest',encode(chunk_digest,'hex'));
+  when 'validate-read' then
+   select * into revision from pyplot_workspace_private.revisions q
+    where q.owner_id=actor and q.workspace_id=wid and q.revision_id=rid;
+   if not found or (revision.committed_at is null and revision.created_at<now()-interval '24 hours') then
+    return jsonb_build_object('status','not-found');
+   end if;
+   if revision.committed_at is not null then return pyplot_workspace_private.metadata(revision)||jsonb_build_object('status','ready'); end if;
+   return jsonb_build_object('status','staged','stageId',revision.stage_id,'digest',encode(revision.digest,'hex'),'bytes',revision.total_bytes);
   when 'begin' then
    if input->'consent' is distinct from 'true'::jsonb then return jsonb_build_object('status','consent-required'); end if;
    name_value := btrim(input->>'name');
@@ -400,6 +421,7 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
     seen := seen+1;
    end loop;
    if seen<>part_count then return jsonb_build_object('status','incomplete'); end if;
+   if not revision.restore_validated then return jsonb_build_object('status','validation-required'); end if;
   if digest_state<>revision.digest or not pyplot_workspace_private.valid_payload(revision) then
    return jsonb_build_object('status','corrupt');
   end if;
@@ -429,5 +451,47 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
  $$;
  revoke all on function public.pyplot_workspace_cloud(text,jsonb) from public, anon, authenticated;
  grant execute on function public.pyplot_workspace_cloud(text,jsonb) to authenticated;
+
+ -- Only the trusted publisher can read staged bytes or certify publication.
+ create function public.pyplot_workspace_cloud_stage(actor uuid, workspace uuid, revision uuid, stage uuid, part_offset integer)
+ returns jsonb language plpgsql security definer set search_path='' as $$
+ declare total integer; parts jsonb;
+ begin
+  if not coalesce(pyplot_workspace_private.entitled(actor),false) then return jsonb_build_object('status','denied'); end if;
+  select q.total_bytes into total from pyplot_workspace_private.revisions q
+   where q.owner_id=$1 and q.workspace_id=$2 and q.revision_id=$3 and q.stage_id=$4
+    and q.committed_at is null and q.created_at>=now()-interval '24 hours';
+  if not found then return jsonb_build_object('status','not-found'); end if;
+  if part_offset is null or part_offset not between 0 and 639 or part_offset*262144>=total then
+   return jsonb_build_object('status','invalid');
+  end if;
+  select jsonb_agg(jsonb_build_object('part',p.part,'body',encode(p.body,'base64')) order by p.part) into parts
+   from pyplot_workspace_private.payloads p
+   join pyplot_workspace_private.revisions q on (q.owner_id,q.revision_id)=(p.owner_id,p.revision_id)
+   where q.owner_id=$1 and q.workspace_id=$2 and q.revision_id=$3 and q.stage_id=$4 and q.committed_at is null
+     and p.part>=part_offset and p.part<part_offset+16;
+  return jsonb_build_object('status','staged','parts',coalesce(parts,'[]'::jsonb));
+ end;
+ $$;
+ revoke all on function public.pyplot_workspace_cloud_stage(uuid,uuid,uuid,uuid,integer) from public, anon, authenticated;
+ grant execute on function public.pyplot_workspace_cloud_stage(uuid,uuid,uuid,uuid,integer) to service_role;
+
+ create function public.pyplot_workspace_cloud_attest(actor uuid, workspace uuid, revision uuid, stage uuid, digest text)
+ returns jsonb language plpgsql security definer set search_path='' as $$
+ begin
+  if not coalesce((select enabled from pyplot_workspace_private.activation where singleton),false) then
+   return jsonb_build_object('status','disabled');
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor::text,785511));
+  if not coalesce(pyplot_workspace_private.entitled(actor),false) then return jsonb_build_object('status','denied'); end if;
+  update pyplot_workspace_private.revisions q set restore_validated=true
+   where q.owner_id=$1 and q.workspace_id=$2 and q.revision_id=$3 and q.stage_id=$4
+    and encode(q.digest,'hex')=$5 and q.committed_at is null and q.created_at>=now()-interval '24 hours';
+  if not found then return jsonb_build_object('status','conflict'); end if;
+  return jsonb_build_object('status','validated');
+ end;
+ $$;
+ revoke all on function public.pyplot_workspace_cloud_attest(uuid,uuid,uuid,uuid,text) from public, anon, authenticated;
+ grant execute on function public.pyplot_workspace_cloud_attest(uuid,uuid,uuid,uuid,text) to service_role;
 
  commit;
