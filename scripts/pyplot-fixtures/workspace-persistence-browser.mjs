@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
-async function openFixture(page,address){
+async function openFixture(page,address,seed=false){
  await page.goto(address);
  await page.addStyleTag({url:'/style.css'});
  await page.addStyleTag({url:'/pyplot/wizard.css'});
- await page.evaluate(async()=>{
+ const data=await page.evaluate(async seed=>{
   const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
   const {bindWorkspace}=await import('/pyplot/core/workspace-binding.mjs');
+  const {createWorkspaceApi}=await import('/pyplot/core/workspace-api.mjs');
   const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');
   let binding,onAuth,role='administrator',offline=false,user={id:'workspace-persistence-browser-owner'};
   const calls=[],outcomes=[];
@@ -17,17 +18,38 @@ async function openFixture(page,address){
    if(operation==='workspacePersistence')outcomes.push({action:args.action,result});
    return result;
   }});
+  let initializing=seed,resolveReady,seeded;
+  const authorized=new Promise(resolve=>{resolveReady=resolve;});
+  const show=state=>{document.getElementById('pyplot-member').hidden=state!=='ready';views.show(state);};
   const session=new WorkspaceSession({verify:async()=>offline?{error:new Error('Synthetic network failure'),status:503}:{data:role},onState:state=>{
-   document.getElementById('pyplot-member').hidden=state!=='ready';views.show(state);
+   if(initializing&&state==='ready')resolveReady();
+   else show(state);
   }});
   const auth={getUser:()=>user,onChange(fn){onAuth=fn;fn(user);}};
   binding=bindWorkspace({auth,session,document,window,intervalMs:600000});
+  if(seed){
+   // Seed before the views start loading so each picker sees the final registry.
+   await authorized;
+   const api=createWorkspaceApi({request:binding.request});
+   const columns=[{name:'Temperature',type:'number'},{name:'Inspection note',type:'text'}];
+   const first=await api.register({name:'Restored welding fixture',source:{kind:'sample'},columns,rows:[[-0,'before'],[1,'weld']]},
+    {registrationKey:'browser_workspace_welding_fixture'});
+   const second=await api.register({name:'Secondary material fixture',source:{kind:'sample'},columns,rows:[[5,'second']]},
+    {registrationKey:'browser_workspace_secondary_fixture'});
+   const original=await api.range({datasetId:first.id,version:1,offset:0,limit:2,columnOffset:0,columnLimit:2});
+   await api.explorerEdit({datasetId:first.id,version:1,rowIndex:1,rowId:original.rowIds[1],columnId:first.columns[0].id,value:17});
+   await api.manageDatasets({action:'select',pin:{id:first.id,version:1}});
+   seeded={first,second,original};
+   initializing=false;show(session.state);
+  }
   window.workspaceFixture={api:views.api,calls,outcomes,
    suspend(){offline=true;window.dispatchEvent(new Event('focus'));},
    resume(){offline=false;window.dispatchEvent(new Event('focus'));},revoke(){role='premium';window.dispatchEvent(new Event('focus'));},
    switchAccount(){user={id:'workspace-persistence-browser-other'};onAuth(user);}};
- });
+  return seeded;
+ },seed);
  await page.locator('#pp-workspace-persistence').waitFor();
+ return data;
 }
 export async function checkWorkspacePersistence(browser,address,errors){
  const context=await browser.newContext({viewport:{width:390,height:860},acceptDownloads:true});
@@ -53,26 +75,11 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await has('vs-status','variable assigned');
  };
  try{
-  await openFixture(page,address);
+  const seed=await openFixture(page,address,true);
   assert.match(await wp('mode').textContent(),/Session only/);
-  assert.deepEqual(await page.evaluate(()=>window.workspaceFixture.calls),[]);
-  const seed=await page.evaluate(async()=>{
-   const api=window.workspaceFixture.api;
-   const columns=[{name:'Temperature',type:'number'},{name:'Inspection note',type:'text'}];
-   const first=await api.register({name:'Restored welding fixture',source:{kind:'sample'},columns,rows:[[-0,'before'],[1,'weld']]},
-    {registrationKey:'browser_workspace_welding_fixture'});
-   const second=await api.register({name:'Secondary material fixture',source:{kind:'sample'},columns,rows:[[5,'second']]},
-    {registrationKey:'browser_workspace_secondary_fixture'});
-   const original=await api.range({datasetId:first.id,version:1,offset:0,limit:2,columnOffset:0,columnLimit:2});
-   await api.explorerEdit({datasetId:first.id,version:1,rowIndex:1,rowId:original.rowIds[1],columnId:first.columns[0].id,value:17});
-   await api.manageDatasets({action:'select',pin:{id:first.id,version:1}});
-   return {first,second,original};
-  });
   await has('vs-pin','Restored welding fixture');
-  await vs('refresh-datasets').press('Enter');
-  await has('vs-status','Dataset list refreshed');
-  await vs('dataset').selectOption(seed.first.id);
   await page.waitForFunction(()=>[...document.getElementById('vs-version').options].some(option=>option.value==='2'));
+  await vs('dataset').selectOption(seed.first.id);
   await vs('version').selectOption('1');
   await has('vs-pin','Restored welding fixture · v1');
   assert.deepEqual(await page.evaluate(()=>window.workspaceFixture.calls),[]);
