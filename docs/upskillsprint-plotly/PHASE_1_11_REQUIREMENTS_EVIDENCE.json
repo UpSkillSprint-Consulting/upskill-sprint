@@ -4,10 +4,10 @@
   "normalizedDirectiveSha256": "481cc9455742d47dde7149e61a69051cad75d34a136b0cdc2a5215ae58154c34",
   "summary": {
     "total": 242,
-    "verified": 200,
+    "verified": 211,
     "failed": 0,
     "blockedExternal": 6,
-    "pendingVerification": 36,
+    "pendingVerification": 25,
     "authorizedDispositions": 0
   },
   "workPackages": [
@@ -28,9 +28,7 @@
         14,
         15
       ],
-      "outstandingIds": [
-        15
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-02",
@@ -48,9 +46,7 @@
         20,
         21
       ],
-      "outstandingIds": [
-        18
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-03",
@@ -122,10 +118,10 @@
     {
       "id": "WP-06",
       "total": 15,
-      "verified": 10,
+      "verified": 11,
       "failed": 0,
       "blockedExternal": 1,
-      "pendingVerification": 4,
+      "pendingVerification": 3,
       "authorizedDispositions": 0,
       "requirementIds": [
         49,
@@ -145,7 +141,6 @@
         136
       ],
       "outstandingIds": [
-        54,
         133,
         134,
         135,
@@ -173,10 +168,10 @@
     {
       "id": "WP-08",
       "total": 5,
-      "verified": 4,
+      "verified": 5,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 1,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         61,
@@ -185,9 +180,7 @@
         64,
         65
       ],
-      "outstandingIds": [
-        61
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-09",
@@ -208,10 +201,10 @@
     {
       "id": "WP-10",
       "total": 5,
-      "verified": 2,
+      "verified": 4,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 3,
+      "pendingVerification": 1,
       "authorizedDispositions": 0,
       "requirementIds": [
         70,
@@ -221,8 +214,6 @@
         74
       ],
       "outstandingIds": [
-        71,
-        73,
         74
       ]
     },
@@ -241,9 +232,7 @@
         78,
         79
       ],
-      "outstandingIds": [
-        79
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-12",
@@ -263,18 +252,15 @@
         86,
         87
       ],
-      "outstandingIds": [
-        85,
-        86
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-13",
       "total": 7,
-      "verified": 5,
+      "verified": 6,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 2,
+      "pendingVerification": 1,
       "authorizedDispositions": 0,
       "requirementIds": [
         88,
@@ -286,18 +272,16 @@
         94
       ],
       "outstandingIds": [
-        89,
-        92,
-        93
+        89
       ]
     },
     {
       "id": "WP-14",
       "total": 5,
-      "verified": 4,
+      "verified": 5,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 1,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         95,
@@ -306,9 +290,7 @@
         98,
         99
       ],
-      "outstandingIds": [
-        98
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-15",
@@ -335,10 +317,10 @@
     {
       "id": "WP-16",
       "total": 8,
-      "verified": 6,
+      "verified": 7,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 2,
+      "pendingVerification": 1,
       "authorizedDispositions": 0,
       "requirementIds": [
         108,
@@ -351,7 +333,6 @@
         115
       ],
       "outstandingIds": [
-        112,
         113
       ]
     },
@@ -378,10 +359,7 @@
         127
       ],
       "outstandingIds": [
-        116,
-        121,
-        124,
-        127
+        124
       ]
     },
     {
@@ -419,10 +397,10 @@
     {
       "id": "WP-19",
       "total": 46,
-      "verified": 41,
+      "verified": 43,
       "failed": 0,
       "blockedExternal": 1,
-      "pendingVerification": 4,
+      "pendingVerification": 2,
       "authorizedDispositions": 0,
       "requirementIds": [
         149,
@@ -473,17 +451,9 @@
         194
       ],
       "outstandingIds": [
-        153,
-        155,
-        157,
-        158,
         163,
-        164,
         165,
-        173,
-        183,
-        188,
-        194
+        188
       ]
     },
     {
@@ -517,35 +487,16 @@
         214
       ],
       "outstandingIds": [
-        195,
-        196,
-        197,
-        198,
-        199,
-        200,
-        201,
-        202,
-        203,
-        204,
-        205,
-        206,
-        207,
-        208,
-        209,
-        210,
-        211,
-        212,
-        213,
         214
       ]
     }
   ],
   "programLevel": {
     "total": 36,
-    "verified": 25,
+    "verified": 27,
     "failed": 0,
     "blockedExternal": 1,
-    "pendingVerification": 10,
+    "pendingVerification": 8,
     "authorizedDispositions": 0
   },
   "requirements": [
@@ -675,19 +626,20 @@
       "originalRequirement": "Record:\n\n- Exact current-main commit SHA.\n- Current dependency versions.\n- Existing resource ceilings.\n- Existing authorization behavior.\n- Current test inventory.\n- Current regression failure fingerprints.\n- Existing browser support.\n- Existing persistence behavior, if any.\n- Existing production feature-flag states.\n- Known predecessor limitations.\n- Existing unresolved findings relevant to persistence.\n\nDo not assume historical test counts remain current.",
       "workPackage": "Program-level",
       "implementationLocation": "PR #449 and Phase 1.11 release records",
-      "testEnvironment": "GitHub PR and workflow records",
+      "testEnvironment": "Git objects, immutable GitHub Actions and independent evidence mapping",
       "evidenceTypes": [
         "DOCUMENT_AND_METADATA_REVIEW"
       ],
-      "testCase": "Main comparison, source inventory and predecessor native results are available.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Record each original baseline item in one evidence index, including resource limits and predecessor findings.",
-      "independentReviewStatus": "No requirement-level independent acceptance recorded",
+      "testCase": "Recorded predecessor and main, tree identity, runtime paths, limits and artifact-verified comparison.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
+      "independentReviewStatus": "Independent technical baseline evidence mapping completed",
       "evidenceReference": [
+        "PHASE_1_11_BASELINE_RECONCILIATION.md",
         "PHASE_1_11_EXECUTION_REGISTER.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "668e5663e6b3d40069c45c2ec20983eea51ff272"
     },
     {
       "id": 8,
@@ -1265,9 +1217,9 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Both real browser engines verified unavailable storage, private-mode refusal injection, and loss of a synthetic IndexedDB origin. Existing fixture covers blocked, quota, version and transaction failures.",
+      "testCase": "Native ephemeral browser contexts in Chromium and WebKit preserve the saved payload within a context, isolate concurrent contexts, and discard the copy on context close. A normal browser profile restores the payload after restart. A Chromium profile with native site-data blocking verifies actionable storage-denial guidance. Existing fixtures exercise synthetic database deletion, blocked, quota, version and transaction failures.",
       "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Actual private-mode refusal and platform-managed eviction remain unobserved. Synthetic storage-loss replay passed.",
+      "remainingDependency": "Native ephemeral-context isolation, persistent-profile restart and restricted Chromium storage denial passed after remediation. Browser-managed eviction remains unobserved.",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_LOCAL_PERSISTENCE.md",
@@ -1528,22 +1480,22 @@
       "requirement": "Network failure handling",
       "originalRequirement": "Handle:\n\n- Offline state.\n- Interrupted upload.\n- Interrupted download.\n- Authentication expiry.\n- Permission revocation.\n- Server timeout.\n- Rate limiting.\n- Partial upload.\n- Duplicate request.\n- Revision conflict.\n\nRetain the previous valid revision.\n\nDo not silently fall back to another storage mode without authorization.",
       "workPackage": "WP-05",
-      "implementationLocation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs",
-      "testEnvironment": "PGlite/native and browser loopback plus separate isolated hosted Auth/REST replay",
+      "implementationLocation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs; scripts/pyplot-workspace-cloud-app.mjs",
+      "testEnvironment": "Chromium and WebKit through the ordinary PyPlot entry point, disposable local PostgreSQL and controlled identities",
       "evidenceTypes": [
         "AUTOMATED",
         "HOSTED_INTEGRATION"
       ],
-      "testCase": "Provider transport injection verified HTTP 429 and the 15-second timeout on a read with the previous head preserved. Earlier isolated cloud tests cover transfer interruption, expiry, revocation, retry and conflicts.",
+      "testCase": "Injected six HTTP failures across eight cloud mutation boundaries and tested application suspension and same-worker recovery on authorization timeouts and throttling. In both browsers an interrupted upload and a lost acknowledgement preserved committed revisions.",
       "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Verify rate limiting and timeout at the cloud mutation and application authorization boundaries.",
+      "remainingDependency": "Replay real hosted authorization expiry during active work and qualify live provider failure responses.",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_CLOUD_PERSISTENCE.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9",
-      "finding": "Cloud Blob-read remediation"
+      "evidenceCommit": null,
+      "finding": "Cloud workspace interface and recovery qualification"
     },
     {
       "id": 47,
@@ -1701,20 +1653,21 @@
       "requirement": "Storage mode transitions",
       "originalRequirement": "Implement explicit workflows for:\n\n- Session-only to local.\n- Session-only to cloud.\n- Local to cloud.\n- Cloud to local.\n- Returning to session-only operation.\n\nDistinguish copying from moving.\n\nNever delete the source copy automatically unless the user explicitly chooses that behavior.",
       "workPackage": "WP-06",
-      "implementationLocation": "pyplot/core/workspace-persistence-view.mjs; pyplot/core/managed-dataset-views.mjs; scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
-      "testEnvironment": "Chromium/WebKit workspace UI smoke with simulated application authentication",
+      "implementationLocation": "pyplot/core/workspace-persistence-view.mjs; pyplot/core/managed-dataset-views.mjs; scripts/pyplot-fixtures/workspace-persistence-browser.mjs; scripts/pyplot-workspace-cloud-app.mjs",
+      "testEnvironment": "Chromium and WebKit through the ordinary PyPlot entry point, disposable local PostgreSQL and controlled identities",
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Provider adapter is qualified separately. Production-disabled preview omits cloud controls.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements.",
+      "testCase": "Both browsers exercised session, browser-local and cloud modes, explicit copies in both directions, matching archive digests and retention of the source.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_CLOUD_PERSISTENCE.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": null,
+      "finding": "Cloud workspace interface and recovery qualification"
     },
     {
       "id": 55,
@@ -1859,17 +1812,18 @@
         "AUTOMATED",
         "INDEPENDENT_REFERENCE"
       ],
-      "testCase": "Existing tests qualify materialized derived values and selected recipe and lineage examples.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Attach field-level test evidence across all Phase 1.8 persisted recipe, mapping and policy variants.",
+      "testCase": "Independent R reference replay passed 102 native entries. All 81 committed recipes across 17 operations round-tripped with matching versioned recipes and parameters, source and output pins, ordered values, and column and row ancestry.",
+      "status": "VERIFIED",
+      "remainingDependency": "",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_REFERENCE_VALIDATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "d56092b980d899f6e3de5d273ba3849b868c51a7"
     },
     {
       "id": 62,
@@ -2077,17 +2031,18 @@
         "AUTOMATED",
         "INDEPENDENT_REFERENCE"
       ],
-      "testCase": "Single checked pin and sampled roles and policies restore through the regular Selector UI.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
+      "testCase": "Exact-head Selector replay preserved single and ordered multi-axis roles, all six X/Y pairings, and presentation. Chromium and WebKit reopened the ordinary Selector and edited presentation and regression weight type.",
+      "status": "VERIFIED",
+      "remainingDependency": "",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_REFERENCE_VALIDATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "d56092b980d899f6e3de5d273ba3849b868c51a7"
     },
     {
       "id": 72,
@@ -2123,17 +2078,18 @@
         "AUTOMATED",
         "INDEPENDENT_REFERENCE"
       ],
-      "testCase": "Single checked pin and sampled roles and policies restore through the regular Selector UI.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
+      "testCase": "Eight exact archive assertions preserved frequency, missingness, grouping, time ordering and tie handling, stage, fixed and identifier subgroups, and each of the four regression weight semantics.",
+      "status": "VERIFIED",
+      "remainingDependency": "",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_REFERENCE_VALIDATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "d56092b980d899f6e3de5d273ba3849b868c51a7"
     },
     {
       "id": 74,
@@ -2558,15 +2514,16 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Actual authentication and reload preserved the last committed copy. Dedicated browser tests cover Worker crash in flight and intentional cancellation.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Complete the remaining fault points and end-to-end browser relaunch after authentication renewal.",
+      "testCase": "Chromium and WebKit restored the committed copy across refresh, tab closure, browser-process restart and local app-server restart on persistent profiles. The earlier real-Auth replay separately verified application reauthentication and restore. Active-work expiry remains a separate case.",
+      "status": "VERIFIED",
+      "remainingDependency": "",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_TEST_STRATEGY.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "d56092b980d899f6e3de5d273ba3849b868c51a7"
     },
     {
       "id": 94,
@@ -2663,16 +2620,17 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Native legacy-specific test rejects missing fields and future versions, preserves the active workspace on cancellation, and retries and repeats legacy migration with byte-identical current output and unchanged input.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "The separate legacy duplicate identity, lineage, and resource-limit matrix remains incomplete.",
+      "testCase": "Nine synthetic legacy cases covered malformed and truncated archives, missing fields, duplicate identifiers, invalid lineage, a resource-budget rejection, future versions, interrupted migration, retry, and repeat. Retry and repeat migrated valid legacy input unchanged and produced byte-identical version 2 output.",
+      "status": "VERIFIED",
+      "remainingDependency": "",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_RECOVERY_AND_MIGRATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "d56092b980d899f6e3de5d273ba3849b868c51a7"
     },
     {
       "id": 99,
@@ -2953,42 +2911,44 @@
       "requirement": "Cloud synchronization",
       "originalRequirement": "If cloud persistence is supported, implement revision-based synchronization.\n\nDo not silently upload local changes merely because the account signs in on another device.",
       "workPackage": "WP-16",
-      "implementationLocation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs",
-      "testEnvironment": "PGlite/native and browser loopback plus separate isolated hosted Auth/REST replay",
+      "implementationLocation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs; scripts/pyplot-workspace-cloud-app.mjs",
+      "testEnvironment": "Chromium and WebKit through the ordinary PyPlot entry point, disposable local PostgreSQL and controlled identities",
       "evidenceTypes": [
         "AUTOMATED",
         "HOSTED_INTEGRATION"
       ],
-      "testCase": "Provider adapter is qualified separately. Production-disabled preview omits cloud controls.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements.",
+      "testCase": "Both browsers exercised a competing tab, stale expected head, explicit independent copy, exact retry after a lost acknowledgement and explicit recovery after closing the browser. Reconnection and account changes caused no automatic upload.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_CLOUD_PERSISTENCE.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": null,
+      "finding": "Cloud workspace interface and recovery qualification"
     },
     {
       "id": 113,
       "requirement": "Offline behavior",
       "originalRequirement": "Handle offline operation predictably.\n\nDistinguish:\n\n- Locally saved.\n- Cloud saved.\n- Pending synchronization.\n- Synchronization failed.\n- Conflict detected.\n\nDo not label locally queued data as successfully saved to the cloud.",
       "workPackage": "WP-16",
-      "implementationLocation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs",
-      "testEnvironment": "PGlite/native and browser loopback plus separate isolated hosted Auth/REST replay",
+      "implementationLocation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs; scripts/pyplot-workspace-cloud-app.mjs",
+      "testEnvironment": "Chromium and WebKit through the ordinary PyPlot entry point, disposable local PostgreSQL and controlled identities",
       "evidenceTypes": [
         "AUTOMATED",
         "HOSTED_INTEGRATION"
       ],
-      "testCase": "Provider adapter is qualified separately. Production-disabled preview omits cloud controls.",
+      "testCase": "Both browsers kept pending publication separate from committed cloud revisions, required explicit retry after reconnection and recovered the account-scoped checkpoint after restart.",
       "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements.",
+      "remainingDependency": "Complete real hosted active-work expiry, cancellation and reconnect coverage across the remaining named synchronization states.",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_CLOUD_PERSISTENCE.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": null,
+      "finding": "Cloud workspace interface and recovery qualification"
     },
     {
       "id": 114,
@@ -4074,17 +4034,18 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Targeted malformed, round-trip, data transformation and interruption tests exist.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures.",
+      "testCase": "Twenty-four deterministic round trips preserved pinned observation identity, order, role assignments and analytical results despite Explorer changes. Exact browser checks preserved payloads on rename and duplicate, and preserved committed state on failed save. Migration and cancellation covered the remaining invariants.",
+      "status": "VERIFIED",
+      "remainingDependency": "",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_TEST_STRATEGY.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "d56092b980d899f6e3de5d273ba3849b868c51a7"
     },
     {
       "id": 165,
@@ -4266,17 +4227,18 @@
         "AUTOMATED",
         "INDEPENDENT_REFERENCE"
       ],
-      "testCase": "Single checked pin and sampled roles and policies restore through the regular Selector UI.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
+      "testCase": "Chromium and WebKit reopened the full Selector, preserved ordered custom X/Y pairs, grouping and colour, and edited presentation and weight type. Weighted regression and multi-axis scatter use existing distinct schemas.",
+      "status": "VERIFIED",
+      "remainingDependency": "",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_TEST_STRATEGY.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "d56092b980d899f6e3de5d273ba3849b868c51a7"
     },
     {
       "id": 174,
@@ -5492,15 +5454,16 @@
       "evidenceTypes": [
         "DOCUMENT_AND_METADATA_REVIEW"
       ],
-      "testCase": "Draft scope/status is traceable through these records and the consolidated PR report.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Finish end-of-closure documentation and confirm it reflects the final candidate and open gates.",
+      "testCase": "The exact-head report records measured save and restore times, peak sampled browser process bytes, cancellation, cleanup and result for five workload shapes in Chromium and WebKit.",
+      "status": "VERIFIED",
+      "remainingDependency": "",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "d56092b980d899f6e3de5d273ba3849b868c51a7"
     },
     {
       "id": 232,

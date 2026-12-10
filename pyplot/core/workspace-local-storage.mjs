@@ -1,17 +1,25 @@
 import {DataError} from './data-error.mjs';
+import {checkFields} from './validation-policy.mjs';
+import {CLOUD_WORKSPACE_BYTES,CLOUD_WORKSPACE_MIN_BYTES} from './workspace-cloud-limits.mjs';
 
 export const LOCAL_WORKSPACE_LIMITS=Object.freeze({
  chunkBytes:1024*1024,revisionBytes:192*1024*1024,accountBytes:512*1024*1024,
  workspaceCount:20,revisionCount:5,retryCount:256,retryMs:24*60*60*1000
 });
-const DB_NAME='upskillsprint-pyplot-workspaces',DB_VERSION=1;
+const DB_NAME='upskillsprint-pyplot-workspaces',DB_VERSION=2;
+const PENDING='pendingCloudUpload',PENDING_CHUNKS='@pending-cloud-upload';
 const TABLES=['workspaces','revisions','chunks','receipts'];
 const MAX_CHUNKS=Math.ceil(LOCAL_WORKSPACE_LIMITS.revisionBytes/LOCAL_WORKSPACE_LIMITS.chunkBytes);
 const fail=(code,message)=>{throw new DataError(code,message);};
 const checkAbort=signal=>{if(signal?.aborted)fail('ABORTED','Local workspace operation cancelled');};
 const codePattern=/^[A-Za-z0-9_-]{16,128}$/;
+const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function token(value){
  if(typeof value!=='string'||!codePattern.test(value))fail('INVALID_WORKSPACE_REQUEST','Choose a valid workspace or revision identifier');
+ return value;
+}
+function cloudId(value){
+ if(typeof value!=='string'||!uuidPattern.test(value))fail('INVALID_WORKSPACE_REQUEST','Choose a valid cloud workspace or revision identifier');
  return value;
 }
 function title(value){
@@ -36,12 +44,12 @@ function request(value){
   value.onerror=()=>reject(value.error);
  });
 }
-function storageFailure(error){
+function storageFailure(error,{opening=false}={}){
  if(error instanceof DataError)return error;
  const name=error?.name;
  if(name==='QuotaExceededError')return new DataError('WORKSPACE_STORAGE_QUOTA','Browser storage is full. Export a copy or delete workspace revisions before saving.');
  if(name==='VersionError')return new DataError('WORKSPACE_STORAGE_VERSION','Close other PyPlot tabs or open the current PyPlot version before using local storage.');
- if(name==='AbortError')return new DataError('WORKSPACE_STORAGE_INTERRUPTED','The browser interrupted the transaction. The previous revision remains available.');
+ if(name==='AbortError'&&!opening)return new DataError('WORKSPACE_STORAGE_INTERRUPTED','The browser interrupted the transaction. The previous revision remains available.');
  return new DataError('WORKSPACE_STORAGE_UNAVAILABLE','Local browser storage is unavailable. Continue with a session workspace or export a copy.');
 }
 const digest=async buffer=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),
@@ -80,13 +88,13 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
   authorize();
   if(db)return Promise.resolve(db);
   if(opening)return opening;
-  if(!indexedDB?.open)fail('WORKSPACE_STORAGE_UNAVAILABLE','This browser cannot open local workspace storage');
+  if(!indexedDB?.open)throw storageFailure();
   opening=new Promise((resolve,reject)=>{
    let operation,settled=false;
    const rejected=error=>{
     if(settled)return;
     settled=true;
-    reject(storageFailure(error));
+    reject(storageFailure(error,{opening:true}));
    };
    try{operation=indexedDB.open(databaseName,DB_VERSION);}catch(error){rejected(error);return;}
    operation.onblocked=()=>rejected(new DataError('WORKSPACE_STORAGE_BLOCKED','Close other PyPlot tabs and retry local storage'));
@@ -96,6 +104,7 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
      return;
     }
     if(event.oldVersion===0)slots(operation.result);
+    if(event.oldVersion<2)operation.result.createObjectStore(PENDING,{keyPath:'owner'});
    };
    operation.onerror=()=>rejected(operation.error);
    operation.onsuccess=()=>{
@@ -167,10 +176,14 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
   checkAbort(signal);authorize(true);
   return {parts,hashes,byteLength:blob.size,payloadType:blob.type};
  }
- async function eraseRevision(store,workspaceId,revision){
+ async function eraseChunks(store,workspaceId,revision){
   const owner=ownerId;
   const keys=await request(store('chunks').index('revision').getAllKeys([owner,workspaceId,revision]));
   await Promise.all(keys.map(key=>request(store('chunks').delete(key))));
+ }
+ async function eraseRevision(store,workspaceId,revision){
+  await eraseChunks(store,workspaceId,revision);
+  const owner=ownerId;
   await request(store('revisions').delete([owner,workspaceId,revision]));
  }
  async function save({id,name,expectedRevision=null,requestId,payload,datasetCount=0,signal,onProgress}={}){
@@ -180,7 +193,7 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
   if(!Number.isSafeInteger(datasetCount)||datasetCount<0||datasetCount>32)
    fail('INVALID_WORKSPACE_REQUEST','Choose a valid dataset count');
   const data=await collect(payload,signal,onProgress);
-  return transaction('readwrite',TABLES,async(store,check)=>{
+  return transaction('readwrite',[...TABLES,PENDING],async(store,check)=>{
    const account=store('workspaces'),requests=store('receipts'),owner=ownerId,time=clock(),stamp=date(time);
    const before=await request(requests.get([owner,requestId]));
    if(before&&before.expires>time){
@@ -204,7 +217,8 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
     fail('CORRUPT_WORKSPACE','The local revision history exceeds its supported size');
    const retained=previous.slice(0,cap.revisionCount-1),expired=previous.slice(cap.revisionCount-1);
    const retainedBytes=retained.reduce((sum,entry)=>sum+entry.byteLength,0)+data.byteLength;
-   const total=all.reduce((sum,entry)=>sum+(entry.id===target?0:entry.retainedBytes),0)+retainedBytes;
+   const pending=await request(store(PENDING).get(owner));
+   const total=all.reduce((sum,entry)=>sum+(entry.id===target?0:entry.retainedBytes),0)+retainedBytes+(pending?.byteLength??0);
    if(total>cap.accountBytes)fail('WORKSPACE_STORAGE_QUOTA','The account local storage budget is full. Export or delete an existing workspace.');
    check();
    const item={owner,workspaceId:target,id,parentRevision:current?.revision??null,createdAt:stamp,
@@ -238,35 +252,40 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
    return result;
   },{signal,consent:true});
  }
+ async function loadChunks(store,workspaceId,revision,selected){
+  if(!Number.isSafeInteger(selected.byteLength)||selected.byteLength<1||selected.byteLength>cap.revisionBytes||
+     !Number.isSafeInteger(selected.chunkBytes)||selected.chunkBytes<1||selected.chunkBytes>LOCAL_WORKSPACE_LIMITS.chunkBytes||
+     !Array.isArray(selected.hashes)||selected.hashes.length>MAX_CHUNKS||
+     selected.hashes.length!==Math.ceil(selected.byteLength/selected.chunkBytes))
+   fail('CORRUPT_WORKSPACE','The stored workspace payload is incomplete');
+  return request(store('chunks').index('revision').getAll([ownerId,workspaceId,revision],selected.hashes.length+1));
+ }
+ async function verifiedBlob(selected,pieces,{signal,consent=false,onProgress}={}){
+  if(pieces.length!==selected.hashes.length)
+   fail('CORRUPT_WORKSPACE','The stored workspace payload is incomplete');
+  const parts=[];
+  for(const [index,piece] of pieces.entries()){
+   checkAbort(signal);authorize(consent);
+   if(piece.index!==index||!(piece.data instanceof ArrayBuffer)||
+      piece.data.byteLength!==Math.min(selected.chunkBytes,selected.byteLength-index*selected.chunkBytes)||
+      await digest(piece.data)!==selected.hashes[index])
+    fail('CORRUPT_WORKSPACE','The stored workspace payload failed integrity verification');
+   parts.push(piece.data);
+   progress(onProgress,'validating',Math.min((index+1)*selected.chunkBytes,selected.byteLength),selected.byteLength);
+  }
+  checkAbort(signal);authorize(consent);
+  return new Blob(parts,{type:selected.payloadType});
+ }
  async function get({id,revision,signal}={}){
   token(id);if(revision!==undefined)token(revision);
-  const loaded=await transaction('readonly',['workspaces','revisions','chunks'],async(store)=>{
+  const {workspace,selected,pieces}=await transaction('readonly',['workspaces','revisions','chunks'],async(store)=>{
    const workspace=await request(store('workspaces').get([ownerId,id]));
    if(!workspace)fail('UNKNOWN_WORKSPACE','Choose a workspace saved by this account');
    const selected=await request(store('revisions').get([ownerId,id,revision??workspace.revision]));
    if(!selected)fail('UNKNOWN_WORKSPACE_REVISION','Choose a retained local revision');
-   if(!Number.isSafeInteger(selected.byteLength)||selected.byteLength<1||selected.byteLength>cap.revisionBytes||
-      !Number.isSafeInteger(selected.chunkBytes)||selected.chunkBytes<1||selected.chunkBytes>LOCAL_WORKSPACE_LIMITS.chunkBytes||
-      !Array.isArray(selected.hashes)||selected.hashes.length>MAX_CHUNKS||
-      selected.hashes.length!==Math.ceil(selected.byteLength/selected.chunkBytes))
-    fail('CORRUPT_WORKSPACE','This local workspace revision is incomplete. Try an earlier retained revision.');
-   const pieces=await request(store('chunks').index('revision').getAll([ownerId,id,selected.id],selected.hashes.length+1));
-   return {workspace,selected,pieces};
+   return {workspace,selected,pieces:await loadChunks(store,id,selected.id,selected)};
   },{signal});
-  const {workspace,selected,pieces}=loaded;
-  if(pieces.length!==selected.hashes.length)
-   fail('CORRUPT_WORKSPACE','This local workspace revision is incomplete. Try an earlier retained revision.');
-  const parts=[];
-  for(const [index,piece] of pieces.entries()){
-   checkAbort(signal);authorize();
-   if(piece.index!==index||!(piece.data instanceof ArrayBuffer)||
-      piece.data.byteLength!==Math.min(selected.chunkBytes,selected.byteLength-index*selected.chunkBytes)||
-      await digest(piece.data)!==selected.hashes[index])
-    fail('CORRUPT_WORKSPACE','This local workspace revision failed integrity verification. Try an earlier retained revision.');
-   parts.push(piece.data);
-  }
-  checkAbort(signal);authorize();
-  return {workspace:publicWorkspace(workspace),revision:publicRevision(selected),payload:new Blob(parts,{type:selected.payloadType})};
+  return {workspace:publicWorkspace(workspace),revision:publicRevision(selected),payload:await verifiedBlob(selected,pieces,{signal})};
  }
  async function history({id,signal}={}){
   token(id);
@@ -275,6 +294,14 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
    return (await request(store('revisions').index('workspace').getAll([ownerId,id],LOCAL_WORKSPACE_LIMITS.revisionCount+1)))
     .sort((a,b)=>b.ordinal-a.ordinal).map(publicRevision);
   },{signal});
+ }
+ function pendingEntry(entry){
+  checkFields(entry,['blob','name','workspaceId','expectedRevision','transactionId'],'INVALID_WORKSPACE_REQUEST');
+  const {blob,name,workspaceId,expectedRevision,transactionId}=entry;
+  if(!(blob instanceof Blob)||blob.size<CLOUD_WORKSPACE_MIN_BYTES||blob.size>Math.min(cap.revisionBytes,CLOUD_WORKSPACE_BYTES))
+   fail('WORKSPACE_STORAGE_LIMIT','The pending cloud upload exceeds the supported workspace size');
+  return {blob,name:title(name),workspaceId:cloudId(workspaceId),
+   expectedRevision:expectedRevision===null?null:cloudId(expectedRevision),transactionId:cloudId(transactionId)};
  }
  return Object.freeze({
   async enable({consent}={}){
@@ -311,6 +338,69 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
    },{signal});
   },
   get,history,save,
+  async readPendingUpload({signal,onProgress}={}){
+   const loaded=await transaction('readonly',[PENDING,'chunks'],async(store,check)=>{
+    const current=await request(store(PENDING).get(ownerId));
+    check();
+    if(!current)return null;
+    const pieces=await loadChunks(store,PENDING_CHUNKS,current.entry.transactionId,current);
+    check();
+    return {current,pieces};
+   },{signal,consent:true});
+   if(!loaded)return null;
+   const {current,pieces}=loaded;
+   const blob=await verifiedBlob(current,pieces,{signal,consent:true,onProgress});
+   return pendingEntry({...current.entry,blob});
+  },
+  async writePendingUpload({entry,replaceTransactionId,signal,onProgress}={}){
+   authorize(true);checkAbort(signal);
+   const {blob,...incoming}=pendingEntry(entry);
+   if(replaceTransactionId!==undefined)cloudId(replaceTransactionId);
+   const {parts,hashes,byteLength,payloadType}=await collect(blob,signal,onProgress);
+   return transaction('readwrite',['workspaces',PENDING,'chunks'],async(store,check)=>{
+    const pending=store(PENDING),current=await request(pending.get(ownerId));
+    if(current?.entry.transactionId===incoming.transactionId){
+     check();
+     const saved=current.entry;
+     if(saved.workspaceId!==incoming.workspaceId||saved.expectedRevision!==incoming.expectedRevision||
+        saved.name!==incoming.name||current.byteLength!==byteLength||current.payloadType!==payloadType||!same(current.hashes,hashes))
+      fail('WORKSPACE_PENDING_CONFLICT','This pending upload has different workspace details');
+     return {status:'retained'};
+    }
+    if(current&&current.entry.transactionId!==replaceTransactionId)
+     fail('WORKSPACE_PENDING_CONFLICT','Recover or discard the existing pending cloud upload first');
+    const workspaces=await request(store('workspaces').index('owner').getAll(ownerId,LOCAL_WORKSPACE_LIMITS.workspaceCount+1));
+    if(workspaces.length>LOCAL_WORKSPACE_LIMITS.workspaceCount)
+     fail('CORRUPT_WORKSPACE','The local workspace index exceeds its supported size');
+    const total=workspaces.reduce((sum,workspace)=>sum+workspace.retainedBytes,byteLength);
+    if(total>cap.accountBytes)fail('WORKSPACE_STORAGE_QUOTA','The account local storage budget is full');
+    check();
+    if(current)await eraseChunks(store,PENDING_CHUNKS,current.entry.transactionId);
+    const chunks=store('chunks');
+    for(const [index,data] of parts.entries()){
+     check();
+     await request(chunks.add({owner:ownerId,workspaceId:PENDING_CHUNKS,revisionId:incoming.transactionId,index,data}));
+     progress(onProgress,'writing',Math.min((index+1)*cap.chunkBytes,byteLength),byteLength);
+    }
+    check();
+    await request(pending.put({owner:ownerId,entry:incoming,byteLength,chunkBytes:cap.chunkBytes,hashes,payloadType}));
+    check();
+    return {status:'saved'};
+   },{signal,consent:true});
+  },
+  async clearPendingUpload({transactionId,signal}={}){
+   authorize(true);checkAbort(signal);cloudId(transactionId);
+   return transaction('readwrite',[PENDING,'chunks'],async(store,check)=>{
+    const pending=store(PENDING),current=await request(pending.get(ownerId));
+    check();
+    if(current?.entry.transactionId!==transactionId)return {status:'unchanged'};
+    await eraseChunks(store,PENDING_CHUNKS,transactionId);
+    check();
+    await request(pending.delete(ownerId));
+    check();
+    return {status:'cleared'};
+   },{signal,consent:true});
+  },
   async rename({id,name,expectedRevision,requestId,signal,onProgress}={}){
    authorize(true);
    const {payload,revision}=await get({id,revision:token(expectedRevision),signal});

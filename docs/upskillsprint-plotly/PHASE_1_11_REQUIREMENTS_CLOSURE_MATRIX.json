@@ -63,6 +63,7 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "evidence": [
+        "PHASE_1_11_BASELINE_RECONCILIATION.md",
         "PHASE_1_11_EXECUTION_REGISTER.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
@@ -71,9 +72,9 @@
       "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Record each original baseline item in one evidence index, including resource limits and predecessor findings.",
-      "missingEvidence": "Record each original baseline item in one evidence index, including resource limits and predecessor findings.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Recorded predecessor and main, tree identity, runtime paths, limits and artifact-verified comparison.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
     },
     {
       "id": 15,
@@ -141,8 +142,8 @@
       "additionalAutomatedTests": true,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Actual private-mode refusal and platform-managed eviction remain unobserved. Synthetic storage-loss replay passed.",
-      "missingEvidence": "Actual private-mode refusal and platform-managed eviction remain unobserved. Synthetic storage-loss replay passed.",
+      "exactClosureAction": "Native ephemeral-context isolation, persistent-profile restart and restricted Chromium storage denial passed after remediation. Browser-managed eviction remains unobserved.",
+      "missingEvidence": "Native ephemeral-context isolation, persistent-profile restart and restricted Chromium storage denial passed after remediation. Browser-managed eviction remains unobserved.",
       "disposition": "PENDING_VERIFICATION"
     },
     {
@@ -165,8 +166,8 @@
       "additionalAutomatedTests": true,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Verify rate limiting and timeout at the cloud mutation and application authorization boundaries.",
-      "missingEvidence": "Verify rate limiting and timeout at the cloud mutation and application authorization boundaries.",
+      "exactClosureAction": "Replay real hosted authorization expiry during active work and qualify live provider failure responses.",
+      "missingEvidence": "Replay real hosted authorization expiry during active work and qualify live provider failure responses.",
       "disposition": "PENDING_VERIFICATION"
     },
     {
@@ -184,13 +185,13 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
       ],
       "category": "C",
-      "additionalImplementation": true,
+      "additionalImplementation": false,
       "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements.",
-      "missingEvidence": "Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Both browsers exercised session, browser-local and cloud modes, explicit copies in both directions, matching archive digests and retention of the source.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
     },
     {
       "id": 61,
@@ -204,6 +205,7 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_REFERENCE_VALIDATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
@@ -211,12 +213,12 @@
       ],
       "category": "B",
       "additionalImplementation": false,
-      "additionalAutomatedTests": true,
+      "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Attach field-level test evidence across all Phase 1.8 persisted recipe, mapping and policy variants.",
-      "missingEvidence": "Attach field-level test evidence across all Phase 1.8 persisted recipe, mapping and policy variants.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Independent R reference replay passed 102 native entries. All 81 committed recipes across 17 operations round-tripped with matching versioned recipes and parameters, source and output pins, ordered values, and column and row ancestry.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
     },
     {
       "id": 71,
@@ -230,6 +232,7 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_REFERENCE_VALIDATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
@@ -237,12 +240,12 @@
       ],
       "category": "B",
       "additionalImplementation": false,
-      "additionalAutomatedTests": true,
+      "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
-      "missingEvidence": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Exact-head Selector replay preserved single and ordered multi-axis roles, all six X/Y pairings, and presentation. Chromium and WebKit reopened the ordinary Selector and edited presentation and regression weight type.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
     },
     {
       "id": 73,
@@ -256,6 +259,7 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_REFERENCE_VALIDATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
@@ -263,12 +267,12 @@
       ],
       "category": "B",
       "additionalImplementation": false,
-      "additionalAutomatedTests": true,
+      "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
-      "missingEvidence": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Eight exact archive assertions preserved frequency, missingness, grouping, time ordering and tie handling, stage, fixed and identifier subgroups, and each of the four regression weight semantics.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
     },
     {
       "id": 74,
@@ -427,17 +431,18 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_TEST_STRATEGY.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
       ],
       "category": "B",
       "additionalImplementation": false,
-      "additionalAutomatedTests": true,
+      "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Complete the remaining fault points and end-to-end browser relaunch after authentication renewal.",
-      "missingEvidence": "Complete the remaining fault points and end-to-end browser relaunch after authentication renewal.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Chromium and WebKit restored the committed copy across refresh, tab closure, browser-process restart and local app-server restart on persistent profiles. The earlier real-Auth replay separately verified application reauthentication and restore. Active-work expiry remains a separate case.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
     },
     {
       "id": 98,
@@ -450,18 +455,19 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_RECOVERY_AND_MIGRATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "category": "B",
       "additionalImplementation": false,
-      "additionalAutomatedTests": true,
+      "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "The separate legacy duplicate identity, lineage, and resource-limit matrix remains incomplete.",
-      "missingEvidence": "The separate legacy duplicate identity, lineage, and resource-limit matrix remains incomplete.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Nine synthetic legacy cases covered malformed and truncated archives, missing fields, duplicate identifiers, invalid lineage, a resource-budget rejection, future versions, interrupted migration, retry, and repeat. Retry and repeat migrated valid legacy input unchanged and produced byte-identical version 2 output.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
     },
     {
       "id": 107,
@@ -501,13 +507,13 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
       ],
       "category": "C",
-      "additionalImplementation": true,
+      "additionalImplementation": false,
       "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements.",
-      "missingEvidence": "Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Both browsers exercised a competing tab, stale expected head, explicit independent copy, exact retry after a lost acknowledgement and explicit recovery after closing the browser. Reconnection and account changes caused no automatic upload.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
     },
     {
       "id": 113,
@@ -529,8 +535,8 @@
       "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements.",
-      "missingEvidence": "Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements.",
+      "exactClosureAction": "Complete real hosted active-work expiry, cancellation and reconnect coverage across the remaining named synchronization states.",
+      "missingEvidence": "Complete real hosted active-work expiry, cancellation and reconnect coverage across the remaining named synchronization states.",
       "disposition": "PENDING_VERIFICATION"
     },
     {
@@ -1016,6 +1022,7 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_TEST_STRATEGY.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
@@ -1023,12 +1030,12 @@
       ],
       "category": "B",
       "additionalImplementation": false,
-      "additionalAutomatedTests": true,
+      "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures.",
-      "missingEvidence": "Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Twenty-four deterministic round trips preserved pinned observation identity, order, role assignments and analytical results despite Explorer changes. Exact browser checks preserved payloads on rename and duplicate, and preserved committed state on failed save. Migration and cancellation covered the remaining invariants.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
     },
     {
       "id": 165,
@@ -1068,6 +1075,7 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_TEST_STRATEGY.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
@@ -1075,12 +1083,12 @@
       ],
       "category": "B",
       "additionalImplementation": false,
-      "additionalAutomatedTests": true,
+      "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
-      "missingEvidence": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Chromium and WebKit reopened the full Selector, preserved ordered custom X/Y pairs, grouping and colour, and edited presentation and weight type. Weighted regression and multi-axis scatter use existing distinct schemas.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
     },
     {
       "id": 183,
@@ -1898,6 +1906,7 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
       "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
         "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
@@ -1906,9 +1915,9 @@
       "additionalAutomatedTests": false,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Finish end-of-closure documentation and confirm it reflects the final candidate and open gates.",
-      "missingEvidence": "Finish end-of-closure documentation and confirm it reflects the final candidate and open gates.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "The exact-head report records measured save and restore times, peak sampled browser process bytes, cancellation, cleanup and result for five workload shapes in Chromium and WebKit.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
     },
     {
       "id": 232,

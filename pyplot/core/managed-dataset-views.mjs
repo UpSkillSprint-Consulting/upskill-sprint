@@ -13,7 +13,7 @@ const refreshAfter=new Set(['register','importSource','validationSummary','delet
 const changedOperations=new Set(['register','importSource','delete','revise','duplicate','activate','explorerEdit','explorerOverride']);
 const changedDatasetActions=new Set(['select','rename','duplicate','replace','delete']);
 
-export function createManagedDatasetViews({document,request}){
+export function createManagedDatasetViews({document,request,cloud}){
  const navigation=createWorkspaceNavigation(request);
  let applying=false;
  const changed=()=>{if(!applying)persistence.changed();};
@@ -47,7 +47,7 @@ export function createManagedDatasetViews({document,request}){
  const manager=createDatasetManagerView({document,api,explorer});
  const datasetViews=[profile,transform,selector,analysis,explorer,manager];
  const persistence=createWorkspacePersistenceView({
-  document,api,canReplace:explorer.canSwitch,
+  document,api,cloud,canReplace:explorer.canSwitch,
   setReplacing(replacing){
    for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
     'pp-explorer','pp-dataset-manager','pyplot-import-wizard']){

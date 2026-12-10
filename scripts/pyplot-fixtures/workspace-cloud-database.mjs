@@ -22,6 +22,7 @@ export async function createIsolatedCloudDatabase(){
    grant usage on schema auth to anon,authenticated;`);
   await db.exec(source('../../supabase/access-levels.sql'));
   await db.exec(source('../../supabase/migrations/20261207190000_pyplot_workspace_cloud.sql'));
+  await db.exec(source('../../supabase/migrations/20261210180000_pyplot_workspace_cloud_history.sql'));
   for(const id of Object.values(cloudAccounts))await db.query('insert into auth.users(id,email_confirmed_at) values($1,now())',[id]);
   const {owner,other,premium,expired,banned}=cloudAccounts;
   await db.query(`insert into public.user_access_grants(user_id,access_key) values($1,'administrator'),($2,'administrator'),
@@ -46,6 +47,11 @@ export async function asCloudAccount(db,id,callback,role='authenticated'){
 export async function cloudRpc(db,id,operation,input={},role){
  return asCloudAccount(db,id,async()=>(await db.query('select public.pyplot_workspace_cloud($1,$2::jsonb) as data',
   [operation,JSON.stringify(input)])).rows[0].data,role);
+}
+
+export async function cloudHistory(db,id,workspace,role){
+ return asCloudAccount(db,id,async()=>(await db.query('select public.pyplot_workspace_cloud_history($1) as data',
+  [workspace])).rows[0].data,role);
 }
 
 export async function createWorkspaceFixture(name,rows=1){

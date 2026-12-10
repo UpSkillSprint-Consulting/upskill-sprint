@@ -40,6 +40,7 @@ const read=(id,revision)=>rpc(id,'read',{workspaceId,revision,part:0});
 
 test('migration is disabled by default and private payload tables are unavailable to client roles',async()=>{
  assert.deepEqual(await rpc(accounts.owner,'list'),{status:'disabled'});
+ assert.deepEqual(await (await database).cloudHistory(db,accounts.owner,workspaceId),{status:'disabled'});
  await assert.rejects(rpc(null,'list',{},'anon'),{code:'42501'});
  await asAccount(accounts.owner,async()=>{
   await assert.rejects(db.exec('select * from pyplot_workspace_private.payloads'),{code:'42501'});
@@ -295,6 +296,166 @@ test('cloud chunk interruptions preserve the committed revision and retry exactl
   if(staged)await storage.discardStage(id,transactionId);
  }
  assert.equal(await storage.delete(id,head),'deleted');
+});
+
+test('history returns the three committed owner revisions and excludes unpublished stages',async()=>{
+ const {createWorkspaceCloudStorage}=await adapter;
+ const {cloudHistory,createWorkspaceFixture}=await database;
+ const {blob}=await createWorkspaceFixture('History fixture');
+ const id=crypto.randomUUID(),committed=[];
+ const storage=createWorkspaceCloudStorage({enabled:true,isCurrent:()=>true,hasCloudConsent:()=>true,
+  client:{async rpc(name,{operation,input,workspace}){
+   return {data:name==='pyplot_workspace_cloud_history'?await cloudHistory(db,accounts.owner,workspace):
+    await rpc(accounts.owner,operation,input)};
+  }},publish:input=>publish('owner',input)});
+ for(const name of ['Original','Renamed','Updated','Current']){
+  committed.unshift(await storage.save({workspaceId:id,blob,name,expectedRevision:committed[0]?.revision??null}));
+ }
+ const bytes=Buffer.from(await blob.arrayBuffer()),stage=crypto.randomUUID();
+ assert.equal((await begin(accounts.owner,stage,committed[0].revision,bytes,{workspaceId:id})).status,'staged');
+ assert.deepEqual(await storage.history(id),committed.slice(0,3));
+ assert.equal((await storage.read(id,{revision:committed[1].revision})).revision,committed[1].revision);
+ await assert.rejects(storage.describe(id,{revision:committed[3].revision}),{code:'WORKSPACE_NOT_FOUND'});
+ await assert.rejects(storage.describe(id,{revision:stage}),{code:'WORKSPACE_NOT_FOUND'});
+ assert.deepEqual(await cloudHistory(db,accounts.other,id),{status:'not-found'});
+ for(const account of ['premium','expired','banned','registered']){
+  assert.deepEqual(await cloudHistory(db,accounts[account],id),{status:'denied'});
+ }
+ await assert.rejects(cloudHistory(db,null,id,'anon'),{code:'42501'});
+ await storage.discardStage(id,stage);
+ assert.equal(await storage.delete(id,committed[0].revision),'deleted');
+ await assert.rejects(storage.history(id),{code:'WORKSPACE_NOT_FOUND'});
+});
+
+test('upstream publish throttling and lost publish replies preserve one committed result on explicit retry',async context=>{
+ const {createWorkspaceCloudPublisher,createWorkspaceCloudStorage}=await adapter;
+ const {createWorkspaceFixture,isolatedCloudPublisher}=await database;
+ const {blob}=await createWorkspaceFixture('Rate limit and confirmation fixture');
+ const id=crypto.randomUUID(),transactionId=crypto.randomUUID();
+ context.mock.timers.enable({apis:['Date'],now:new Date()});
+ let mode='throttle',publishCalls=0;
+ const handler=isolatedCloudPublisher(db,{beforeFetch({url,init}){
+  if(mode==='throttle'&&url.endsWith('/pyplot_workspace_cloud')&&JSON.parse(init.body).operation==='validate-read')
+   return new Response(null,{status:429,headers:{'Retry-After':'2'}});
+ }});
+ const request=async (_url,init)=>{
+  publishCalls++;
+  const response=await handler(new Request('http://localhost/pyplot-workspace-publish',init));
+  if(mode==='lost-ack')throw new TypeError('Synthetic lost certified publish reply');
+  return response;
+ };
+ const rateLimits=new Map();
+ const createStorage=()=>createWorkspaceCloudStorage({enabled:true,isCurrent:()=>true,hasCloudConsent:()=>true,rateLimits,
+  client:{async rpc(_name,{operation,input}){return {data:await rpc(accounts.owner,operation,input)};}},
+  publish:createWorkspaceCloudPublisher({getAccessToken:()=> 'local.owner.token',request})});
+ const storage=createStorage();
+ const input={workspaceId:id,transactionId,name:'Throttled publish fixture',blob,expectedRevision:null};
+ await assert.rejects(storage.save(input),{code:'CLOUD_RATE_LIMITED',retryAfterMs:2000,transactionId});
+ assert.equal(publishCalls,1);
+ await assert.rejects(storage.describe(id),{code:'WORKSPACE_NOT_FOUND'});
+ context.mock.timers.tick(1500);
+ await assert.rejects(createStorage().save(input),{code:'CLOUD_RATE_LIMITED',retryAfterMs:500,transactionId});
+ assert.equal(publishCalls,1);
+ context.mock.timers.tick(500);
+ mode='lost-ack';
+ await assert.rejects(storage.save(input),{code:'CLOUD_TRANSPORT_UNAVAILABLE',transactionId});
+ const head=await storage.describe(id);
+ assert.equal(head.revision,transactionId);
+ mode='normal';
+ assert.deepEqual(await storage.save(input),head);
+ assert.equal(publishCalls,2);
+ assert.equal((await db.query('select count(*)::int as n from pyplot_workspace_private.revisions where revision_id=$1',
+  [transactionId])).rows[0].n,1);
+ assert.equal(await storage.delete(id,head.revision),'deleted');
+});
+
+test('retryable HTTP failures at every remote mutation boundary leave the committed head intact',async()=>{
+ const {createWorkspaceCloudPublisher,createWorkspaceCloudStorage}=await adapter;
+ const {createWorkspaceFixture,isolatedCloudPublisher}=await database;
+ const {blob}=await createWorkspaceFixture('Mutation boundary fixture');
+ const id=crypto.randomUUID();
+ let fault,requests=0;
+ function gatewayFailure(phase){
+  if(!fault||fault.phase!==phase)return null;
+  requests++;
+  return {status:fault.status,error:{},retryAfter:'0'};
+ }
+ const handler=isolatedCloudPublisher(db,{beforeFetch({url,init}){
+  const name=url.split('/').at(-1);
+  const phase=name==='pyplot_workspace_cloud'?JSON.parse(init.body).operation:{
+   pyplot_workspace_cloud_stage:'validate-parts',pyplot_workspace_cloud_attest:'certify'
+  }[name];
+  const response=gatewayFailure(phase);
+  if(response)return new Response(null,{status:response.status,headers:{'Retry-After':'0'}});
+ }});
+ const storage=createWorkspaceCloudStorage({enabled:true,isCurrent:()=>true,hasCloudConsent:()=>true,
+  client:{async rpc(_name,{operation,input}){
+   return gatewayFailure(operation)??{data:await rpc(accounts.owner,operation,input)};
+  }},
+  publish:createWorkspaceCloudPublisher({getAccessToken:()=> 'local.owner.token',
+   request:(_url,init)=>handler(new Request('http://localhost/pyplot-workspace-publish',init))})});
+ const statuses=[408,429,500,502,503,504];
+ const phases=['begin','append','validate-read','validate-parts','certify','commit'];
+ let head=await storage.save({workspaceId:id,blob,name:'Previous committed head',expectedRevision:null});
+ async function withFault(phase,status,run){
+  fault={phase,status};
+  const count=requests;
+  const code=status===429?'CLOUD_RATE_LIMITED':'CLOUD_TRANSPORT_UNAVAILABLE';
+  try{await assert.rejects(run(),{code},phase+' '+status);}
+  finally{fault=null;}
+  assert.equal(requests,count+1,phase+' '+status+' request count');
+ }
+ for(const phase of phases){
+  for(const status of statuses){
+   const transactionId=crypto.randomUUID();
+   const input={workspaceId:id,blob,name:'Rename '+phase+' '+status,expectedRevision:head.revision,transactionId};
+   await withFault(phase,status,()=>storage.save(input));
+   assert.deepEqual(await storage.describe(id),head);
+   await assert.rejects(storage.describe(id,{revision:transactionId}),{code:'WORKSPACE_NOT_FOUND'});
+   const committed=await storage.save(input);
+   assert.equal(committed.revision,transactionId);
+   assert.equal(committed.parentRevision,head.revision);
+   assert.deepEqual(await storage.save(input),committed);
+   head=committed;
+  }
+ }
+ for(const status of statuses){
+  for(const phase of ['delete','cleanup']){
+   await withFault(phase,status,()=>phase==='delete'?storage.delete(id,head.revision):storage.cleanup());
+   assert.deepEqual(await storage.describe(id),head);
+  }
+ }
+ assert.equal(await storage.cleanup(),'cleaned');
+ assert.equal(await storage.delete(id,head.revision),'deleted');
+ assert.equal(await storage.delete(id,head.revision),'not-found');
+});
+
+test('gateway timeouts and cancellation finish even when the underlying request ignores abort',async context=>{
+ const {createWorkspaceCloudStorage}=await adapter;
+ context.mock.timers.enable({apis:['setTimeout']});
+ let respond,calls=0,accountCurrent=true;
+ const storage=createWorkspaceCloudStorage({enabled:true,isCurrent:()=>accountCurrent,
+  client:{rpc(){
+   calls++;
+   return new Promise(resolve=>{respond=resolve;});
+  }}});
+ const timedOut=assert.rejects(storage.list(),{code:'CLOUD_TRANSPORT_UNAVAILABLE'});
+ context.mock.timers.tick(15_000);
+ await timedOut;
+ respond({data:{status:'ready',workspaces:[]}});
+ const controller=new AbortController();
+ const cancelled=assert.rejects(storage.list({signal:controller.signal}),{code:'ABORTED'});
+ controller.abort();
+ await cancelled;
+ respond({data:{status:'ready',workspaces:[]}});
+ assert.equal(calls,2);
+ const retry=storage.list();
+ respond({data:{status:'ready',workspaces:[]}});
+ assert.deepEqual(await retry,[]);
+ const stale=assert.rejects(storage.list(),{code:'ACCESS_DENIED'});
+ accountCurrent=false;
+ respond({data:{status:'ready',workspaces:[]}});
+ await stale;
 });
 
 test('cloud deletion remains available when the owner reaches the reserved tombstone capacity',async()=>{

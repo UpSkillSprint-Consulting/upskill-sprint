@@ -4,9 +4,11 @@ The original directive contains 242 numbered requirements. The [machine-readable
 
 The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685) identifies the tested code and historical results. A verified row closes its stated requirement within the evidence scope. Formal package and release acceptance are separate.
 
+The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) is reconciled for requirements 61, 71, 73, 93, 98, 164, 173 and 231. The tests are pinned to the source they exercised.
+
 | Verified | Failed | Blocked external | Pending verification | Authorized disposition |
 | ---: | ---: | ---: | ---: | ---: |
-| 199 | 0 | [Evidence](audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md) | VERIFIED |
+| 211 | 0 | 6 | 25 | 0 |
 
 ## PART A — MISSION, AUTHORITY AND EXECUTION RULES
 
@@ -18,7 +20,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 4 | Prohibited actions | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | VERIFIED |
 | 5 | Source-of-truth hierarchy | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | VERIFIED |
 | 6 | Repository inspection | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | VERIFIED |
-| 7 | Baseline qualification | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | PENDING_VERIFICATION — Record each original baseline item in one evidence index, including resource limits and predecessor findings. |
+| 7 | Baseline qualification | [Evidence](PHASE_1_11_BASELINE_RECONCILIATION.md) | VERIFIED |
 | 8 | Phase boundary | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | VERIFIED |
 
 ## PART C — WP-01: PERSISTENCE ARCHITECTURE
@@ -65,7 +67,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 31 | Storage initialization | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 32 | Account isolation | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 33 | Local storage consent | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
-| 34 | Storage availability | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | PENDING_VERIFICATION — Actual private-mode refusal and platform-managed eviction remain unobserved. Synthetic storage-loss replay passed. |
+| 34 | Storage availability | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | PENDING_VERIFICATION — Native ephemeral-context isolation, persistent-profile restart and restricted Chromium storage denial passed after remediation. Browser-managed eviction remains unobserved. |
 | 35 | Atomic save protocol | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 36 | Local storage quotas | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 37 | Local persistence cleanup | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
@@ -82,7 +84,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 43 | Storage object authorization | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 44 | Separate cloud consent | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 45 | Cloud transaction protocol | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
-| 46 | Network failure handling | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Verify rate limiting and timeout at the cloud mutation and application authorization boundaries. |
+| 46 | Network failure handling | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Replay real hosted authorization expiry during active work and qualify live provider failure responses. |
 | 47 | Cloud feature flags | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 48 | Cloud qualification evidence | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 
@@ -95,7 +97,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 51 | Workspace search and sorting | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 | 52 | Duplicate workspace | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 | 53 | Workspace deletion | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
-| 54 | Storage mode transitions | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements. |
+| 54 | Storage mode transitions | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 
 ## PART I — WP-07: DATASET AND REVISION PERSISTENCE
 
@@ -112,7 +114,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 
 | ID | Requirement | Evidence | Disposition |
 | ---: | --- | --- | --- |
-| 61 | Transformation recipe persistence | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | PENDING_VERIFICATION — Attach field-level test evidence across all Phase 1.8 persisted recipe, mapping and policy variants. |
+| 61 | Transformation recipe persistence | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 62 | Derived dataset persistence | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | VERIFIED |
 | 63 | Multi-parent lineage | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | VERIFIED |
 | 64 | Materialized versus recipe-based restoration | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | VERIFIED |
@@ -132,9 +134,9 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | ID | Requirement | Evidence | Disposition |
 | ---: | --- | --- | --- |
 | 70 | Selector configuration | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | VERIFIED |
-| 71 | Multiple-variable selection | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | PENDING_VERIFICATION — Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI. |
+| 71 | Multiple-variable selection | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 72 | Stable identity restoration | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | VERIFIED |
-| 73 | Advanced configuration | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | PENDING_VERIFICATION — Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI. |
+| 73 | Advanced configuration | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 74 | Editability after restoration | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | PENDING_VERIFICATION — Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI. |
 
 ## PART M — WP-11: ANALYSIS DATA PROVIDER CONFIGURATION
@@ -169,7 +171,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 90 | Corrupted workspace detection | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 91 | Recovery interface | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 | 92 | Worker failure | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
-| 93 | Browser restart | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | PENDING_VERIFICATION — Complete the remaining fault points and end-to-end browser relaunch after authentication renewal. |
+| 93 | Browser restart | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 94 | Recovery diagnostics | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 
 ## PART P — WP-14: SCHEMA MIGRATION
@@ -179,7 +181,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 95 | Versioned migration framework | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | VERIFIED |
 | 96 | Migration compatibility | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | VERIFIED |
 | 97 | Non-destructive migration | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | VERIFIED |
-| 98 | Migration tests | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | PENDING_VERIFICATION — The separate legacy duplicate identity, lineage, and resource-limit matrix remains incomplete. |
+| 98 | Migration tests | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 99 | Migration security | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | VERIFIED |
 
 ## PART Q — WP-15: WORKSPACE PORTABILITY
@@ -203,8 +205,8 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 109 | Multiple browser tabs | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | VERIFIED |
 | 110 | Conflicting saves | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | VERIFIED |
 | 111 | Conflict resolution | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | VERIFIED |
-| 112 | Cloud synchronization | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements. |
-| 113 | Offline behavior | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Implement or obtain explicitly authorized scope disposition for the original product cloud UI and transition requirements. |
+| 112 | Cloud synchronization | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
+| 113 | Offline behavior | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Complete real hosted active-work expiry, cancellation and reconnect coverage across the remaining named synchronization states. |
 | 114 | Retry idempotency | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | VERIFIED |
 | 115 | Stale responses | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | VERIFIED |
 
@@ -275,7 +277,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 161 | Unit tests | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 162 | Integration tests | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 163 | Property-based and adversarial tests | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | PENDING_VERIFICATION — Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures. |
-| 164 | Metamorphic tests | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | PENDING_VERIFICATION — Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures. |
+| 164 | Metamorphic tests | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 165 | Failure injection | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | PENDING_VERIFICATION — Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures. |
 | 166 | Browser journey A — Session-only default | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 167 | Browser journey B — Local save | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
@@ -284,7 +286,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 170 | Browser journey E — Transformations | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 171 | Browser journey F — Multiple-parent lineage | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 172 | Browser journey G — Explorer state | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
-| 173 | Browser journey H — Variable Selector | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | PENDING_VERIFICATION — Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI. |
+| 173 | Browser journey H — Variable Selector | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 174 | Browser journey I — Analysis Data Provider | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 175 | Browser journey J — Autosave | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 176 | Browser journey K — Interrupted save | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
@@ -357,7 +359,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 228 | Current-main recheck | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 229 | Final acceptance report | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | PENDING_VERIFICATION — Finish end-of-closure documentation and confirm it reflects the final candidate and open gates. |
 | 230 | Final package matrix | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | VERIFIED |
-| 231 | Final performance matrix | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | PENDING_VERIFICATION — Finish end-of-closure documentation and confirm it reflects the final candidate and open gates. |
+| 231 | Final performance matrix | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 232 | Final security matrix | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | VERIFIED |
 | 233 | Final audit matrix | [Evidence](audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md) | PENDING_VERIFICATION — Remaining engineering and human findings must reach final dispositions. Coarse audit scope completion does not finalize acceptance. |
 | 234 | Final regression matrix | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | VERIFIED |

@@ -15,10 +15,13 @@ const actions={
  localEstimate:[],recoveryState:[],localSave:['id','name','expectedRevision','requestId','configuration'],
  localRename:['id','name','expectedRevision','requestId'],localDuplicate:['id','name','expectedRevision','requestId'],
  localRemove:['id','expectedRevision','confirmed'],localRestore:['id','revision','confirmed'],
- capture:['configuration','mode','datasetIds','confirmed'],inspectPortable:['blob'],importPortable:['blob','confirmed'],new:['confirmed']
+ capture:['configuration','mode','datasetIds','confirmed'],inspectPortable:['blob'],importPortable:['blob','confirmed'],new:['confirmed'],
+ localRead:['id','revision','confirmed'],localCopy:['name','requestId','blob','confirmed'],cloudRestore:['blob','restoreId','confirmed'],
+ cloudPendingRead:['confirmed'],cloudPendingWrite:['entry','replaceTransactionId','confirmed'],cloudPendingClear:['transactionId','confirmed']
 };
 const localMethods={localEnable:'enable',localList:'list',localHistory:'history',localEstimate:'estimate',
  localRename:'rename',localDuplicate:'duplicate',localRemove:'remove'};
+const pendingMethods={cloudPendingRead:'readPendingUpload',cloudPendingWrite:'writePendingUpload',cloudPendingClear:'clearPendingUpload'};
 const whole=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 const pinFor=(input,registry)=>{
  fields(input,['datasetId','version']);
@@ -92,12 +95,17 @@ export async function validateWorkspaceSnapshot(blob,{stage=()=>new DatasetRegis
  return {staged,configuration,prepared};
 }
 
-export function createWorkspacePersistence({registry,stage,replace,owner,portableImportsEnabled=false,storageFactory=createWorkspaceLocalStorage}){
+export function createWorkspacePersistence({registry,stage,replace,owner,portableImportsEnabled=false,
+ cloudPersistenceEnabled=false,storageFactory=createWorkspaceLocalStorage}){
  let local=null,lastReplacement=null,replacementGeneration=0;
- function adapter(){
+ function verifiedOwner(){
   const ownerId=owner();
   if(typeof ownerId!=='string'||!ownerId||ownerId.length>128)
    fail('ACCESS_DENIED','Verified administrator identity is required for saved workspaces');
+  return ownerId;
+ }
+ function adapter(){
+  const ownerId=verifiedOwner();
   return local??=storageFactory({ownerId,isAuthorized:()=>owner()===ownerId,indexedDB:globalThis.indexedDB,storage:globalThis.navigator?.storage});
  }
  const close=()=>{local?.close();local=null;};
@@ -130,6 +138,15 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
  function confirm(args){
   if(args.confirmed!==true)fail('WORKSPACE_CONFIRMATION_REQUIRED','Confirm the requested workspace action');
  }
+ function beginCloudTransition(args,signal){
+  if(cloudPersistenceEnabled!==true)fail('CLOUD_PERSISTENCE_DISABLED','Cloud workspace transitions are disabled');
+  confirm(args);
+  const ownerId=verifiedOwner();
+  return ()=>{
+   if(signal?.aborted)fail('ABORTED','Workspace action cancelled');
+   if(owner()!==ownerId)fail('ACCESS_DENIED','Workspace authorization changed during the operation');
+  };
+ }
  return Object.freeze({close,async dispatch(input,signal,onProgress){
   if(!input||typeof input.action!=='string'||!Object.hasOwn(actions,input.action))
    fail('INVALID_WORKSPACE_REQUEST','Choose a supported workspace action');
@@ -139,6 +156,18 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
   if(Object.hasOwn(localMethods,action)){
    const storage=adapter(),method=localMethods[action];
    return storage[method](action==='localEnable'||action==='localList'||action==='localHistory'||action==='localEstimate'?args:{...args,signal});
+  }
+  if(Object.hasOwn(pendingMethods,action)){
+   const assertCurrent=beginCloudTransition(args,signal);
+   const {confirmed,...request}=args;
+   const track=({phase,completed,total})=>{
+    const writing=phase==='writing';
+    const units=action==='cloudPendingWrite'?500:1000;
+    onProgress?.((writing?500:0)+Math.ceil(units*completed/total),1000);
+   };
+   const result=await adapter()[pendingMethods[action]]({...request,signal,onProgress:track});
+   if(action==='cloudPendingRead')assertCurrent();
+   return result;
   }
   switch(action){
    case 'recoveryState':
@@ -176,6 +205,30 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     const stored=await adapter().get({id:args.id,revision:args.revision,signal});
     const {staged,configuration}=await validateWorkspaceSnapshot(stored.payload,{stage,registry,signal,onProgress,requiredMode:'complete'});
     replace(staged);return replaced('localRestore',{...report(staged,configuration),workspace:stored.workspace,revision:stored.revision});
+   }
+   case 'localRead':{
+    const assertCurrent=beginCloudTransition(args,signal);
+    const {workspace,revision,payload}=await adapter().get({id:args.id,revision:args.revision,signal});
+    assertCurrent();
+    return {workspace,revision,blob:payload};
+   }
+   case 'localCopy':{
+    const assertCurrent=beginCloudTransition(args,signal);
+    const storage=adapter();
+    if(!(await storage.estimate()).consent)
+     fail('LOCAL_WORKSPACE_CONSENT_REQUIRED','Explicit consent is required for local workspace storage');
+    const {prepared}=await validateWorkspaceSnapshot(args.blob,{stage,registry,signal,onProgress,requiredMode:'complete'});
+    assertCurrent();
+    return storage.save({name:args.name,requestId:args.requestId,expectedRevision:null,
+     datasetCount:prepared.datasetGraph.datasets.length,payload:args.blob,signal});
+   }
+   case 'cloudRestore':{
+    const assertCurrent=beginCloudTransition(args,signal);
+    if(args.restoreId!==undefined&&(typeof args.restoreId!=='string'||!/^[a-f0-9-]{36}$/.test(args.restoreId)))
+     fail('INVALID_WORKSPACE_REQUEST','Cloud restore identifier is invalid');
+    const {staged,configuration}=await validateWorkspaceSnapshot(args.blob,{stage,registry,signal,onProgress,requiredMode:'complete'});
+    assertCurrent();
+    replace(staged);return replaced(action,{...report(staged,configuration),...(args.restoreId?{restoreId:args.restoreId}:{})});
    }
    case 'capture':
     confirm(args);return snapshot(args,signal,onProgress);

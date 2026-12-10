@@ -1,5 +1,6 @@
 import {DataError} from './data-error.mjs';
 import {workspaceSaveProgressPhase,WORKSPACE_SAVE_TOTAL} from './workspace-save-progress.mjs';
+import {createWorkspaceCloudView} from './workspace-cloud-view.mjs';
 
 const AUTO_DELAY=1800,AUTO_INTERVAL=5000;
 const conflictCodes=new Set(['WORKSPACE_CONFLICT','WORKSPACE_REVISION_CONFLICT','REVISION_CONFLICT','VERSION_CONFLICT']);
@@ -11,7 +12,7 @@ const size=value=>Number.isFinite(value)?new Intl.NumberFormat(undefined,{maximu
 const date=value=>Number.isFinite(new Date(value).getTime())?
  new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value)):'—';
 
-export function createWorkspacePersistenceView({document,api,captureConfiguration,applyConfiguration,canReplace,setReplacing}){
+export function createWorkspacePersistenceView({document,api,captureConfiguration,applyConfiguration,canReplace,setReplacing,cloud}){
  const root=document.getElementById('pp-workspace-persistence');
  if(!root)return Object.freeze({show(){},changed(){}});
  const win=document.defaultView,el=id=>document.getElementById('wp-'+id);
@@ -21,6 +22,22 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  let timer=null,conflicted=false,queryPending=false,autoBlocked=false,retrySave=null;
  let viewState=null,suspended=null,replacementGeneration=0;
  const request=(action,args={},options)=>api.workspacePersistence({action,...args},options);
+ const cloudView=createWorkspaceCloudView({document,cloud,run,ask,request,captureConfiguration,canReplace,
+  isReady:()=>ready&&!suspended,isBusy:()=>Boolean(operation)||Boolean(suspended),isLocal:()=>local,isDirty:()=>dirty,
+  getVersion:()=>changes,onControlsChanged:()=>{update();listRows();},
+  async onRestore(result,remote,current){
+   await applyConfiguration(result,current);
+   if(!current())return;
+   useReplacement(result);
+   el('name').value=remote.name;
+   focus(el('title'),false);
+  },
+  onSave(remote,version){
+   if(!local&&version===changes){dirty=false;el('name').value=remote.name;}
+  },
+  onDetach(){if(!active){dirty=true;changes++;}},
+  onLocalCopy:fetchList
+ });
 
  function say(message){el('status').textContent=message;}
  function problem(message){el('error').textContent=message;el('error').hidden=!message;}
@@ -29,9 +46,11 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  function update(){
   const busy=Boolean(operation),recovering=Boolean(suspended);
   root.setAttribute('aria-busy',String(busy));
-  el('mode').textContent=local?'Browser-local saving enabled':'Session only';
-  el('dirty').textContent=dirty?'Unsaved changes':active?'Saved locally':'No unsaved changes';
-  el('revision').textContent=active?'Saved revision '+shortId(loadedRevision??active.revision):'';
+  const cloudActive=cloudView.active;
+  el('mode').textContent=local?(cloudActive?'Browser-local saving enabled · Cloud revision linked':'Browser-local saving enabled'):
+   cloudActive?'Cloud workspace':'Session only';
+  el('dirty').textContent=dirty?'Unsaved changes':active?'Saved locally':cloudActive?'Saved to cloud':'No unsaved changes';
+  el('revision').textContent=active?'Saved revision '+shortId(loadedRevision??active.revision):cloudActive?'Cloud revision '+shortId(cloudActive.revision):'';
   el('consent').hidden=local;
   el('library').hidden=!local;
   el('enable').disabled=busy||recovering||!el('consent-check').checked;
@@ -45,6 +64,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   el('progress').hidden=!busy;
   el('retry').hidden=!recovering&&!conflicted&&!autoBlocked;
   el('retry').textContent=recovering?'Retry workspace recovery':'Retry or refresh saved workspaces';
+  cloudView.update();
  }
  function schedule(){
   clearTimer();
@@ -132,7 +152,8 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
     operation=null;
     if(replacing)setReplacing(false);
     update();listRows();historyRows();schedule();
-    if(document.activeElement===el('cancel')||focusWasInWorkspace&&document.activeElement===document.body){
+    const focused=document.activeElement;
+    if(focused===el('cancel')||focusWasInWorkspace&&(focused===document.body||focused?.closest('[hidden]')||focused?.disabled)){
      if(!focus(findFocus(root,returnFocusKey)??returnFocus,false))focus(el('title'),false);
     }
     if(queryPending&&local){queryPending=false;void refresh(false);}
@@ -155,6 +176,11 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
     run:()=>void mutate('localRemove',{id:row.id,expectedRevision:row.revision,confirmed:true},'Local workspace deleted.')},event.currentTarget))
   );
   ['open','history','rename','duplicate','delete'].forEach((id,index)=>{group.children[index].dataset.wpFocus=row.id+':'+id;});
+  if(cloudView.canCopyLocal()){
+   const copy=makeButton('Copy to cloud',event=>cloudView.copyLocal(row,event.currentTarget));
+   copy.dataset.wpFocus=row.id+':cloud-copy';
+   group.append(copy);
+  }
   actions.append(summary,group);return actions;
  }
  function listRows(){
@@ -213,6 +239,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   });
  }
  function useReplacement(result){
+  cloudView.clearSelection?.();
   replacementGeneration=result.generation;
   active=result.workspace??null;loadedRevision=result.revision?.id??active?.revision??null;
   el('name').value=active?.name??'Untitled workspace';
@@ -322,7 +349,11 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    const changedWorkspace=replacement&&replacement.generation!==replacementGeneration;
    await applyConfiguration(changedWorkspace?replacement:{configuration:resume.configuration},current);
    if(!current())return;
-   if(changedWorkspace)useReplacement(replacement);
+   if(changedWorkspace){
+    useReplacement(replacement);
+    const cloudRestored=cloudView.resumeRestore?.(replacement);
+    if(cloudRestored)el('name').value=cloudRestored.name;
+   }
    else if(resume.pending){dirty=true;autosave=false;}
    if(local&&!consent){active=null;loadedRevision=null;autosave=false;retrySave=null;}
    local=consent;
@@ -343,13 +374,17 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    if(current()){say('Browser-local saving enabled. Choose Save to store this workspace.');focus(el('title'),false);}
   },{returnFocus:el('enable')});
  });
- el('session-only').addEventListener('click',()=>ask({title:'Return to session-only operation?',message:'New changes will remain in memory. Saved local copies can still be opened when you explicitly enable local storage again.',button:'Use session only',
+ el('session-only').addEventListener('click',()=>ask({
+  title:cloud?'Stop browser-local saving?':'Return to session-only operation?',
+  message:cloud?'Saved browser copies and any upload checkpoint stay on this device. Cloud settings stay active until you stop cloud use.':
+   'New changes will remain in memory. Saved local copies can still be opened when you explicitly enable local storage again.',
+  button:cloud?'Stop browser-local saving':'Use session only',
   run:()=>void run('Stopping local writes…',async(opts,current)=>{
    await request('localDisable',{},opts);
    if(!current())return;
    local=autosave=conflicted=autoBlocked=false;active=null;loadedRevision=null;retrySave=null;
    items=[];historyWorkspace=null;history=[];el('consent-check').checked=false;
-   say('Session only. Saved local copies remain on this device.');
+   say(cloud?'Browser-local saving stopped. Saved browser copies remain on this device.':'Session only. Saved local copies remain on this device.');
    const focused=document.activeElement;
    if(focused===document.body||focused===el('session-only')||focused===el('cancel')||el('dialog').contains(focused))
     focus(el('title'),false);
@@ -381,7 +416,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   }
   closePrompt();next.run(name);
  });
- const hasUnsavedWorkspace=()=>dirty&&(ready||viewState==='suspended');
+ const hasUnsavedWorkspace=()=>(dirty||cloudView.hasPending)&&(ready||viewState==='suspended');
  win.addEventListener('upskill:before-signout',event=>{
   if(hasUnsavedWorkspace()&&!win.confirm('Sign out and discard unsaved PyPlot workspace changes?'))event.preventDefault();
  });
@@ -400,10 +435,12 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    ready=state==='ready';root.hidden=!ready;invalidate();
    if(state==='suspended')return;
    if(recovered){void resumeWorkspace();return;}
+   cloudView.reset();
    suspended=null;replacementGeneration=0;
    local=dirty=autosave=conflicted=autoBlocked=queryPending=false;
    active=null;loadedRevision=null;retrySave=null;items=[];changes++;
    el('name').value='Untitled workspace';
+   el('session-only').textContent=cloud?'Stop browser-local saving':'Use session only';
    el('consent-check').checked=false;el('search').value='';el('sort').value='updated';
    problem('');say(ready?'Session only. Enable browser-local saving or export a portable copy.':'');
    update();listRows();historyRows();

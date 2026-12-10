@@ -8,8 +8,17 @@ const uuid=value=>typeof value==='string'&&UUID.test(value);
 const DIGEST=/^[0-9a-f]{64}$/;
 const PAGE_PARTS=16;
 const STATUS=new Set(['ready','staged','validated','disabled','denied','not-found','conflict','incomplete','invalid','corrupt','limit','validation-required']);
-const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','Vary':'Authorization','X-Content-Type-Options':'nosniff'}});
+const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{
+ 'Cache-Control':'private, no-store','Vary':'Authorization','X-Content-Type-Options':'nosniff',...headers
+}});
 const status=value=>json({status:value});
+
+class ProviderRateLimit extends Error{
+ constructor(retryAfter){
+  super('Cloud workspace provider rate limit reached');
+  this.retryAfter=retryAfter;
+ }
+}
 
 function settings(){
  const env=name=>globalThis.Netlify?.env.get(name)??process.env[name];
@@ -69,7 +78,11 @@ export function createHandler({getSettings=settings,request=fetch}={}){
    const target=await identifiers(req);
    if(!target)return status('invalid');
    const signal=AbortSignal.any([req.signal,AbortSignal.timeout(80_000)]);
-   const fetchPrivate=(url,init)=>request(url,{...init,cache:'no-store',redirect:'error',signal});
+   const fetchPrivate=async (url,init)=>{
+    const response=await request(url,{...init,cache:'no-store',redirect:'error',signal});
+    if(response.status===429)throw new ProviderRateLimit(response.headers.get('retry-after'));
+    return response;
+   };
    const user=await lookupUser(token,config,fetchPrivate);
    if(user.state==='unauthorized')return json({status:'denied'},401);
    if(user.state!=='ok'||!uuid(user.user.id))return json({status:'unavailable'},503);
@@ -121,7 +134,11 @@ export function createHandler({getSettings=settings,request=fetch}={}){
    if(certified.status!=='validated')return status(certified.status);
    const committed=await owned('commit',target);
    return json(committed.status==='ready'?committed:{status:committed.status});
-  }catch{return json({status:'unavailable'},503);}
+  }catch(cause){
+   if(cause instanceof ProviderRateLimit)
+    return json({status:'unavailable'},429,cause.retryAfter?{'Retry-After':cause.retryAfter}:{});
+   return json({status:'unavailable'},503);
+  }
  };
 }
 

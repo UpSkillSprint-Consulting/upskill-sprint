@@ -10,7 +10,7 @@
 <h2>Interactive statistical visualization</h2>
 <p>Upload once. Prepare once. Analyze and visualize many times.</p>
 <p>The shared data workspace is the first planned release. Plotting tools are not available yet.</p>
-<p>Workspace data stays in this session unless you explicitly save it in this browser or export a portable file.</p>
+<p>Workspace data stays in this session unless you explicitly save it in this browser, export a portable file, or save it to cloud storage where available.</p>
 <button id="pyplot-test-workspace" type="button" disabled>Check workspace connection</button>
 <p id="pyplot-workspace-status" role="status" aria-live="polite"></p>
 <nav class="pp-explorer-controls" aria-label="PyPlot workspace">
@@ -69,6 +69,28 @@
     </div>
     <details id="wp-history-panel" hidden><summary id="wp-history-title">Saved revisions</summary><ul id="wp-history"></ul></details>
   </section>
+  <section id="wp-cloud" aria-labelledby="wp-cloud-title" hidden>
+    <h3 id="wp-cloud-title">Cloud workspaces</h3>
+    <p id="wp-cloud-note">Cloud copies may contain raw observations and settings. Allow uploads only for data you are authorized to store in this account.</p>
+    <label><input id="wp-cloud-consent" type="checkbox" aria-describedby="wp-cloud-note"> Allow workspace uploads to this account</label>
+    <label id="wp-cloud-retain-label" hidden><input id="wp-cloud-retain" type="checkbox"> Keep a pending upload in this browser for recovery</label>
+    <div class="pp-explorer-controls">
+      <button id="wp-cloud-refresh" type="button">Refresh cloud workspaces</button>
+      <button id="wp-cloud-save" type="button">Save to cloud</button>
+      <button id="wp-cloud-copy" type="button">Save a new cloud copy</button>
+      <button id="wp-cloud-retry" type="button" hidden>Retry the pending upload</button>
+      <button id="wp-cloud-recover" type="button" hidden>Recover a pending upload from this browser</button>
+      <button id="wp-cloud-discard" type="button" hidden>Discard the pending upload</button>
+      <button id="wp-cloud-stop" type="button">Stop using cloud workspaces</button>
+    </div>
+    <p id="wp-cloud-status" role="status" aria-live="polite"></p>
+    <ul id="wp-cloud-items" aria-label="Cloud workspace copies"></ul>
+    <section id="wp-cloud-history" aria-labelledby="wp-cloud-history-title" hidden>
+      <h4 id="wp-cloud-history-title" tabindex="-1">Cloud revision history</h4>
+      <ul id="wp-cloud-revisions"></ul>
+    </section>
+  </section>
+  <button id="wp-cloud-enable" type="button" hidden>Use cloud workspaces</button>
   <section aria-labelledby="wp-portable-title">
     <h3 id="wp-portable-title">Portable copy</h3>
     <div class="pp-explorer-controls">
@@ -76,7 +98,7 @@
         <option value="configuration">Configuration only</option><option value="selected">Current dataset and dependencies</option></select></label>
       <button id="wp-export" type="button">Export workspace</button>
     </div>
-    <p class="pp-note">Portable imports and cloud saving are disabled in this preview.</p>
+    <p id="wp-portable-note" class="pp-note">Portable imports and cloud saving are disabled in this preview.</p>
   </section>
   <dialog id="wp-dialog" aria-labelledby="wp-dialog-title" aria-describedby="wp-dialog-note">
     <form id="wp-dialog-form">

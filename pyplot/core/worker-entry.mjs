@@ -8,9 +8,9 @@ import {normalizeIngestionFailure} from './ingestion-protocol.mjs';
 const SOURCE_OPERATIONS=new Set(['discoverSource','validateSource','importSource']);
 // Cancel is a control message for the current request, not a registry command.
 // Registration commits synchronously; cancellation after commit cannot undo it.
-export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=false}={}){
+export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=false,cloudPersistenceEnabled=false}={}){
  let active=null,disposed=false,epoch=0,lastPreparation=null,workspaceOwner=null;
- const dispatch=createWorkerService({persistenceOwner:()=>disposed?null:workspaceOwner,
+ const dispatch=createWorkerService({persistenceOwner:()=>disposed?null:workspaceOwner,cloudPersistenceEnabled,
   portableImportsEnabled:importsEnabled===true&&typeof ingestionWorkerFactory==='function'});
  // This private handle is returned only to the trusted worker bootstrap, never
  // exposed through the public message dispatcher. No production parser yet.

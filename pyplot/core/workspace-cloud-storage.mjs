@@ -1,8 +1,10 @@
 import {DataError} from './data-error.mjs';
+import {CLOUD_WORKSPACE_BYTES,CLOUD_WORKSPACE_MIN_BYTES} from './workspace-cloud-limits.mjs';
 
 export const CLOUD_WORKSPACE_CHUNK_BYTES=256*1024;
-export const CLOUD_WORKSPACE_BYTES=160*1024*1024;
-const RPC='pyplot_workspace_cloud',FORMAT=1,REQUEST_TIMEOUT=15000,PUBLISH_TIMEOUT=85_000;
+export {CLOUD_WORKSPACE_BYTES};
+const RPC='pyplot_workspace_cloud',HISTORY_RPC='pyplot_workspace_cloud_history';
+const FORMAT=1,REQUEST_TIMEOUT=15000,PUBLISH_TIMEOUT=85_000,DEFAULT_RATE_DELAY=1000;
 const MAGIC='5059504c4f545753310a';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH=/^[0-9a-f]{64}$/;
@@ -23,7 +25,7 @@ async function chain(previous,digest){
 const goodId=value=>typeof value==='string'&&UUID.test(value);
 const validHash=value=>typeof value==='string'&&HASH.test(value);
 const boundedName=value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=120&&!/[\u0000-\u001f\u007f-\u009f]/.test(value);
-const goodSize=value=>Number.isInteger(value)&&value>=47&&value<=CLOUD_WORKSPACE_BYTES;
+const goodSize=value=>Number.isInteger(value)&&value>=CLOUD_WORKSPACE_MIN_BYTES&&value<=CLOUD_WORKSPACE_BYTES;
 const statuses={
  disabled:['CLOUD_PERSISTENCE_DISABLED','Cloud workspaces are disabled'],
  denied:['ACCESS_DENIED','Cloud workspace access is unavailable'],
@@ -64,6 +66,20 @@ function verifyTarget(info,requested){
  return info;
 }
 
+function retryDeadline(value,now){
+ if(typeof value==='string'&&value.trim()){
+  const milliseconds=/^\d+$/.test(value.trim())?Number(value)*1000:Date.parse(value)-now;
+  if(Number.isSafeInteger(milliseconds)&&Number.isSafeInteger(now+milliseconds))return now+Math.max(0,milliseconds);
+ }
+ return now+DEFAULT_RATE_DELAY;
+}
+
+function rateLimited(deadline,now){
+ const cause=error('CLOUD_RATE_LIMITED','Cloud workspace service rate limit reached. Wait before retrying.');
+ cause.retryAfterMs=Math.max(0,deadline-now);
+ throw cause;
+}
+
 export function createWorkspaceCloudPublisher({getAccessToken,request=fetch}={}){
  return async (input,{signal}={})=>{
   const token=await getAccessToken?.();
@@ -72,7 +88,7 @@ export function createWorkspaceCloudPublisher({getAccessToken,request=fetch}={})
    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
    body:JSON.stringify(input),signal,cache:'no-store',redirect:'error'
   });
-  return response.ok?{data:await response.json()}:{status:response.status,error:{}};
+  return response.ok?{data:await response.json()}:{status:response.status,error:{},retryAfter:response.headers.get('retry-after')};
  };
 }
 
@@ -81,7 +97,9 @@ export function createWorkspaceCloudPublisher({getAccessToken,request=fetch}={})
  * Opt-in applies to each upload. Production uses the default disabled path.
  * isCurrent must only return true for the active verified account generation.
  */
-export function createWorkspaceCloudStorage({client,publish,enabled=false,isCurrent=()=>false,hasCloudConsent=()=>false}={}){
+export function createWorkspaceCloudStorage({
+ client,publish,enabled=false,isCurrent=()=>false,hasCloudConsent=()=>false,rateLimits=new Map()
+}={}){
  function check(signal,upload=false){
   if(enabled!==true)fail('CLOUD_PERSISTENCE_DISABLED','Cloud workspaces are disabled');
   if(signal?.aborted)fail('ABORTED','The cloud workspace operation was cancelled');
@@ -103,27 +121,41 @@ export function createWorkspaceCloudStorage({client,publish,enabled=false,isCurr
  }
  async function request(operation,input,signal,upload=false){
   check(signal,upload);
+  const publishing=operation==='commit';
+  const transport=publishing?'publisher':'gateway';
+  const now=Date.now(),hold=rateLimits.get(transport)??0;
+  if(hold>now)rateLimited(hold,now);
   const controller=new AbortController(),cancel=()=>controller.abort();
-  const timeout=setTimeout(cancel,operation==='commit'?PUBLISH_TIMEOUT:REQUEST_TIMEOUT);
+  const timeout=setTimeout(cancel,publishing?PUBLISH_TIMEOUT:REQUEST_TIMEOUT);
   signal?.addEventListener('abort',cancel,{once:true});
-  let response;
+  let response,interrupt;
   try{
-   const pending=operation==='commit'?publish(input,{signal:controller.signal}):client.rpc(RPC,{operation,input});
-   response=await (typeof pending?.abortSignal==='function'?pending.abortSignal(controller.signal):pending);
+   response=await new Promise((resolve,reject)=>{
+    interrupt=()=>reject(controller.signal.reason);
+    controller.signal.addEventListener('abort',interrupt,{once:true});
+    const pending=publishing?publish(input,{signal:controller.signal}):operation==='history'?
+     client.rpc(HISTORY_RPC,{workspace:input.workspaceId}):client.rpc(RPC,{operation,input});
+    Promise.resolve(typeof pending?.abortSignal==='function'?pending.abortSignal(controller.signal):pending).then(resolve,reject);
+   });
   }catch{
    check(signal,upload);
-   fail('CLOUD_TRANSPORT_UNAVAILABLE','Cloud workspace request did not finish');
+   fail('CLOUD_TRANSPORT_UNAVAILABLE','Cloud workspace request did not finish. Refresh to check the result or retry.');
   }finally{
    clearTimeout(timeout);
    signal?.removeEventListener('abort',cancel);
+   controller.signal.removeEventListener('abort',interrupt);
   }
   check(signal,upload);
   if(response?.error){
    const {code}=response.error;
    if(['42501','PGRST301','PGRST302','PGRST303'].includes(code)||[401,403].includes(response.status))
     fail('ACCESS_DENIED','Cloud workspace access is unavailable');
-   if(response.status===429)fail('CLOUD_RATE_LIMITED','Cloud workspace service rate limit reached');
-   fail('CLOUD_TRANSPORT_UNAVAILABLE','Cloud workspace request did not finish');
+   if(response.status===429){
+    const received=Date.now(),deadline=retryDeadline(response.retryAfter,received);
+    rateLimits.set(transport,deadline);
+    rateLimited(deadline,received);
+   }
+   fail('CLOUD_TRANSPORT_UNAVAILABLE','Cloud workspace request did not finish. Refresh to check the result or retry.');
   }
   if(!response?.data||typeof response.data!=='object'||Array.isArray(response.data))
    fail('CLOUD_RESPONSE_INVALID','The cloud service returned an invalid response');
@@ -201,6 +233,16 @@ export function createWorkspaceCloudStorage({client,publish,enabled=false,isCurr
    const data=expect(await request('list',{},signal),['ready']);
    if(!Array.isArray(data.workspaces)||data.workspaces.length>32)fail('CLOUD_RESPONSE_INVALID','Invalid cloud workspace list');
    return data.workspaces.map(workspaceMetadata);
+  },
+  async history(workspaceId,{signal}={}){
+   const where=target(workspaceId);
+   const data=expect(await request('history',where,signal),['ready']);
+   if(!Array.isArray(data.revisions)||data.revisions.length<1||data.revisions.length>3)
+    fail('CLOUD_RESPONSE_INVALID','Invalid cloud workspace revision history');
+   const revisions=data.revisions.map(record=>verifyTarget(workspaceMetadata(record),where));
+   if(new Set(revisions.map(record=>record.revision)).size!==revisions.length)
+    fail('CLOUD_RESPONSE_INVALID','Cloud workspace revision history contains duplicates');
+   return revisions;
   },
   describe,read,save,
   async delete(workspaceId,expectedRevision,{signal}={}){

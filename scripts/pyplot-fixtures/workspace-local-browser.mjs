@@ -160,7 +160,7 @@ export async function checkWorkspaceLocalStorage(browser,address,errors=[]){
   assert.equal((await call(page,'list',{search:'review',sort:'name'})).map(entry=>entry.id).join(),id);
 
   const corruption=await page.evaluate(({databaseName,owner,id,revision})=>new Promise((resolve,reject)=>{
-   const open=indexedDB.open(databaseName,1);
+   const open=indexedDB.open(databaseName);
    open.onerror=()=>reject(open.error);
    open.onsuccess=()=>{
     const db=open.result,tx=db.transaction('chunks','readwrite');
@@ -212,6 +212,70 @@ export async function checkWorkspaceLocalStorage(browser,address,errors=[]){
   },dbName);
   assert.deepEqual(quota,{code:'WORKSPACE_STORAGE_QUOTA',stable:true});
 
+  const checkpoint=await page.evaluate(async databaseName=>{
+   const {createWorkspaceLocalStorage}=await import('/pyplot/core/workspace-local-storage.mjs');
+   const options={ownerId:'isolated-checkpoint',isAuthorized:()=>true,databaseName,limits:{accountBytes:150}};
+   const code=work=>work().then(()=>null,error=>error.code);
+   const save=(store,entry,replaceTransactionId)=>store.writePendingUpload({entry,replaceTransactionId});
+   const base={workspaceId:crypto.randomUUID(),transactionId:crypto.randomUUID(),expectedRevision:null,
+    name:'Interrupted workspace publish',blob:new Blob(['a'.repeat(80)])};
+   const replacement={...base,transactionId:crypto.randomUUID(),blob:new Blob(['b'.repeat(70)])};
+   const legacyId=crypto.randomUUID(),stamp=new Date().toISOString();
+   await new Promise((resolve,reject)=>{
+    const open=indexedDB.open(databaseName,1);
+    open.onerror=()=>reject(open.error);
+    open.onupgradeneeded=()=>{
+     const db=open.result,workspaces=db.createObjectStore('workspaces',{keyPath:['owner','id']});
+     workspaces.createIndex('owner','owner');
+     db.createObjectStore('revisions',{keyPath:['owner','workspaceId','id']}).createIndex('workspace',['owner','workspaceId']);
+     db.createObjectStore('chunks',{keyPath:['owner','workspaceId','revisionId','index']}).createIndex('revision',['owner','workspaceId','revisionId']);
+     const receipts=db.createObjectStore('receipts',{keyPath:['owner','requestId']});
+     receipts.createIndex('owner','owner');
+     receipts.createIndex('workspace',['owner','workspaceId']);
+     workspaces.put({owner:options.ownerId,id:legacyId,name:'Saved in storage version one',createdAt:stamp,updatedAt:stamp,
+      revision:crypto.randomUUID(),datasetCount:1,byteLength:10,revisionCount:1,retainedBytes:10});
+    };
+    open.onsuccess=()=>{open.result.close();resolve();};
+   });
+   const first=createWorkspaceLocalStorage(options),second=createWorkspaceLocalStorage(options);
+   const outsider=createWorkspaceLocalStorage({...options,ownerId:'isolated-checkpoint-other'});
+   try{
+    await first.enable({consent:true});
+    const legacy=(await first.list())[0]?.id===legacyId;
+    const invalidId=await code(()=>save(first,{...base,expectedRevision:'broken'}));
+    const extraField=await code(()=>save(first,{...base,token:'not allowed'}));
+    const smallBlob=await code(()=>save(first,{...base,blob:new Blob(['short'])}));
+    const initial=await save(first,base);
+    const blockedByBudget=await code(()=>first.save({name:'Separate workspace',requestId:crypto.randomUUID(),payload:'c'.repeat(80)}));
+    first.close();
+    const beforeConsent=await code(()=>second.readPendingUpload());
+    await second.enable({consent:true});
+    await outsider.enable({consent:true});
+    const recovered=await second.readPendingUpload(),otherAccount=await outsider.readPendingUpload();
+    const retained=await save(second,base);
+    const differentBytes=await code(()=>save(second,{...base,blob:new Blob(['d'.repeat(80)])}));
+    const conflict=await code(()=>save(second,replacement));
+    const replaced=await save(second,replacement,base.transactionId);
+    const staleClear=await second.clearPendingUpload({transactionId:base.transactionId});
+    const preserved=(await second.readPendingUpload())?.transactionId===replacement.transactionId;
+    const signal=new AbortController();signal.abort();
+    const cancelled=await code(()=>second.clearPendingUpload({transactionId:replacement.transactionId,signal:signal.signal}));
+    const cleared=await second.clearPendingUpload({transactionId:replacement.transactionId});
+    const empty=await second.readPendingUpload();
+    second.withdrawConsent();
+    const withdrawn=await code(()=>second.readPendingUpload());
+    return {legacy,invalidId,extraField,smallBlob,initial,blockedByBudget,beforeConsent,otherAccount,retained,differentBytes,conflict,replaced,
+     staleClear,preserved,cancelled,cleared,empty,withdrawn,recovered:recovered.transactionId===base.transactionId&&
+      recovered.workspaceId===base.workspaceId&&recovered.expectedRevision===null&&recovered.name===base.name&&
+      await recovered.blob.text()===await base.blob.text()};
+   }finally{first.close();second.close();outsider.close();}
+  },dbName+'-checkpoint');
+  assert.deepEqual(checkpoint,{legacy:true,invalidId:'INVALID_WORKSPACE_REQUEST',extraField:'INVALID_WORKSPACE_REQUEST',
+   smallBlob:'WORKSPACE_STORAGE_LIMIT',initial:{status:'saved'},blockedByBudget:'WORKSPACE_STORAGE_QUOTA',
+   beforeConsent:'LOCAL_WORKSPACE_CONSENT_REQUIRED',otherAccount:null,retained:{status:'retained'},
+   differentBytes:'WORKSPACE_PENDING_CONFLICT',conflict:'WORKSPACE_PENDING_CONFLICT',replaced:{status:'saved'},staleClear:{status:'unchanged'},preserved:true,
+   cancelled:'ABORTED',cleared:{status:'cleared'},empty:null,withdrawn:'LOCAL_WORKSPACE_CONSENT_REQUIRED',recovered:true});
+
   const browserFaults=await page.evaluate(async()=>{
    const {createWorkspaceLocalStorage}=await import('/pyplot/core/workspace-local-storage.mjs');
    const settings={ownerId:'isolated-browser-faults',isAuthorized:()=>true,databaseName:'workspace-faults-'+crypto.randomUUID(),limits:{chunkBytes:32}};
@@ -241,20 +305,29 @@ export async function checkWorkspaceLocalStorage(browser,address,errors=[]){
     const oneRevision=(await store.history({id})).length===1;
     const versionDb=settings.databaseName+'-future';
     await new Promise((resolve,reject)=>{
-     const opened=indexedDB.open(versionDb,2);
+     const opened=indexedDB.open(versionDb,3);
      opened.onsuccess=()=>{opened.result.close();resolve();};
      opened.onerror=()=>reject(opened.error);
     });
     const future=createWorkspaceLocalStorage({...settings,databaseName:versionDb});
     const refused=createWorkspaceLocalStorage({...settings,indexedDB:{open(){throw new DOMException('Synthetic access refusal','SecurityError');}}});
+    const blockedOpen=createWorkspaceLocalStorage({...settings,indexedDB:{open(){
+     const pending={error:new DOMException('Synthetic open failure','AbortError')};
+     queueMicrotask(()=>pending.onerror());
+     return pending;
+    }}});
     try{
+     const blocked=await blockedOpen.enable({consent:true}).catch(error=>error);
      return {injectedQuota,transactionAbort,previous,oneRevision,
-      future:await code(()=>future.enable({consent:true})),refused:await code(()=>refused.enable({consent:true}))};
-    }finally{future.close();refused.close();}
+      future:await code(()=>future.enable({consent:true})),refused:await code(()=>refused.enable({consent:true})),
+      blockedOpen:blocked.code,blockedOpenMessage:blocked.message};
+    }finally{future.close();refused.close();blockedOpen.close();}
    }finally{IDBObjectStore.prototype.add=add;store.close();}
   });
   assert.deepEqual(browserFaults,{injectedQuota:'WORKSPACE_STORAGE_QUOTA',transactionAbort:'WORKSPACE_STORAGE_INTERRUPTED',
-   previous:true,oneRevision:true,future:'WORKSPACE_STORAGE_VERSION',refused:'WORKSPACE_STORAGE_UNAVAILABLE'});
+   previous:true,oneRevision:true,future:'WORKSPACE_STORAGE_VERSION',refused:'WORKSPACE_STORAGE_UNAVAILABLE',
+   blockedOpen:'WORKSPACE_STORAGE_UNAVAILABLE',
+   blockedOpenMessage:'Local browser storage is unavailable. Continue with a session workspace or export a copy.'});
 
   await page.evaluate(()=>window.workspaceLocalFixture.deny());
   assert.deepEqual(await call(page,'list'),{error:'ACCESS_DENIED'});

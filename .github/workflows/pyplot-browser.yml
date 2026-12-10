@@ -19,9 +19,11 @@ on:
       - 'scripts/benchmark-pyplot-analysis-data.mjs'
       - 'scripts/benchmark-pyplot-workspace-persistence.mjs'
       - 'scripts/pyplot-workspace-cloud-browser.mjs'
+      - 'scripts/pyplot-workspace-cloud-app.mjs'
       - 'netlify/functions/pyplot-workspace-publish.mjs'
       - 'netlify/functions/_shared/supabase-access.mjs'
       - 'supabase/migrations/20261207190000_pyplot_workspace_cloud.sql'
+      - 'supabase/migrations/20261210180000_pyplot_workspace_cloud_history.sql'
       - 'scripts/benchmark-pyplot-ingestion.mjs'
       - 'scripts/benchmark-pyplot-archive.mjs'
       - 'scripts/benchmark-pyplot-browser-archive.mjs'
@@ -172,11 +174,18 @@ jobs:
         env:
           PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PYPLOT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Verify the PyPlot cloud workspace interface
+        run: node scripts/pyplot-workspace-cloud-app.mjs
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PYPLOT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pyplot-workspace-cloud-isolated
-          path: artifacts/pyplot-benchmarks/workspace-cloud.json
+          path: |
+            artifacts/pyplot-benchmarks/workspace-cloud.json
+            artifacts/pyplot-benchmarks/workspace-cloud-app.json
           if-no-files-found: error
 
   workspace-persistence-benchmark:

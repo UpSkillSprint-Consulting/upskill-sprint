@@ -11,11 +11,11 @@ import {createWorkspacePersistence} from './workspace-persistence.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{})});
 export function createWorkerService(options={}) {
- const {persistenceOwner=()=>null,portableImportsEnabled=false,localStorageFactory,...registryOptions}=options;
+ const {persistenceOwner=()=>null,portableImportsEnabled=false,cloudPersistenceEnabled=false,localStorageFactory,...registryOptions}=options;
  const stage=()=>new DatasetRegistry(registryOptions);
  let registry=stage(),active=registryDispatch(registry);
  const persistence=createWorkspacePersistence({registry:()=>registry,stage,
-  replace(next){registry=next;active=registryDispatch(next);},owner:persistenceOwner,portableImportsEnabled,
+  replace(next){registry=next;active=registryDispatch(next);},owner:persistenceOwner,portableImportsEnabled,cloudPersistenceEnabled,
   ...(localStorageFactory?{storageFactory:localStorageFactory}:{})});
  const dispatch=(operation,args,signal,onProgress)=>operation==='workspacePersistence'?
   persistence.dispatch(args,signal,onProgress):active(operation,args,signal,onProgress);
