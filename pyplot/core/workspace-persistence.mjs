@@ -9,7 +9,6 @@ import {deserializeWorkspace,persistenceCheckpoint,serializeWorkspace} from './w
 
 const fail=(code,message)=>{throw new DataError(code,message);};
 const fields=(value,keys)=>checkFields(value,keys,'INVALID_WORKSPACE_REQUEST');
-const emptyConfiguration=()=>({explorer:null,selector:null,provider:null});
 const actions={
  localEnable:['consent'],localDisable:[],localWithdraw:[],localList:['search','sort'],localHistory:['id'],
  localEstimate:[],recoveryState:[],localSave:['id','name','expectedRevision','requestId','configuration'],
@@ -58,18 +57,26 @@ function providerConfiguration(input,registry){
   rowSelection:input.rowSelection??{mode:'all'},output:{kind:plan.format,delivery:'bounded'},
   options:plan.options});
 }
+// These trusted registrations define the version 2 configuration family order.
+// Each family validates its own schema and declares its persisted dataset pin.
+const configurationFamilies={
+ explorer:{normalize:explorerConfiguration,pin:configuration=>configuration.datasetPin},
+ selector:{normalize:selectionConfiguration,pin:configuration=>configuration.datasetPin},
+ provider:{normalize:providerConfiguration,pin:configuration=>configuration.selection.datasetPin}
+};
+const configurationFamilyEntries=Object.entries(configurationFamilies);
+const configurationFamilyKeys=Object.keys(configurationFamilies);
 function validateConfiguration(input,registry){
  const config=input??{};
- fields(config,['explorer','selector','provider']);
- return {
-  explorer:config.explorer?explorerConfiguration(config.explorer,registry):null,
-  selector:config.selector?selectionConfiguration(config.selector,registry):null,
-  provider:config.provider?providerConfiguration(config.provider,registry):null
- };
+ fields(config,configurationFamilyKeys);
+ return Object.fromEntries(configurationFamilyEntries.map(([family,{normalize}])=>[
+  family,config[family]?normalize(config[family],registry):null
+ ]));
 }
-const refs=configuration=>[...new Map([
- configuration.explorer?.datasetPin,configuration.selector?.datasetPin,configuration.provider?.selection.datasetPin
-].filter(Boolean).map(pin=>[JSON.stringify(pin),pin])).values()];
+const refs=configuration=>[...new Map(configurationFamilyEntries
+ .filter(([family])=>configuration[family])
+ .map(([family,{pin}])=>pin(configuration[family]))
+ .map(pin=>[JSON.stringify(pin),pin])).values()];
 const metadata=registry=>registry.list().map(({id,version,name,rowCount,columnCount,source})=>({id,version,name,rowCount,columnCount,source}));
 export async function validateWorkspaceSnapshot(blob,{stage=()=>new DatasetRegistry(),registry,signal,onProgress,requiredMode}={}){
  const prepared=await deserializeWorkspace(blob,{signal,onProgress});
@@ -139,7 +146,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     const staged=stage();
     if(signal?.aborted)fail('ABORTED','Workspace action cancelled');
     close();
-    replace(staged);return replaced('new',report(staged,emptyConfiguration()));
+    replace(staged);return replaced('new',report(staged,validateConfiguration(null,staged)));
    }
    case 'localDisable':
    case 'localWithdraw':

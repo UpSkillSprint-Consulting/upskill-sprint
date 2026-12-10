@@ -8,34 +8,59 @@ export async function checkWorkspaceWorkerRecovery(browser,address){
   const recovered=await page.evaluate(async()=>{
    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
    const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
-   const verified={id:'workspace-browser-worker-recovery'},verify=async()=>({data:'administrator'});
-   let worker,notifyLost,timeout;
-   const lost=new Promise(resolve=>{notifyLost=resolve;});
-   const original=new WorkspaceSession({verify,onState:state=>{if(state==='worker-lost')notifyLost();},
-    workerFactory:options=>new DatasetWorkerClient({...options,workerFactory:()=>(
-     worker=new Worker('/test-fixtures/workspace-crash.worker.mjs',{type:'module'})
-    )})});
-   const restarted=new WorkspaceSession({verify});
-   const workspace=(session,action,input={})=>session.request('workspacePersistence',{action,...input});
-   const register=(name,value)=>original.request('register',{input:{name,source:{kind:'sample'},columns:[{name:'Reading',type:'number'}],rows:[[value]]}});
-   try{
-    await original.update(verified);
-    const committed=await register('Saved dataset',17);
-    await workspace(original,'localEnable',{consent:true});
-    const saved=await workspace(original,'localSave',{name:'Before worker loss',expectedRevision:null,requestId:crypto.randomUUID()});
-    await register('Unsaved dataset',23);
-    worker.postMessage('workspace-recovery-crash');
-    await Promise.race([lost,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Worker loss was not reported')),8000);})]);
-    await original.update(verified);
-    const blocked=await original.request('list').then(()=>null,error=>error.code);
-    await restarted.update(verified);
-    await workspace(restarted,'localEnable',{consent:true});
-    const restored=await workspace(restarted,'localRestore',{id:saved.workspace.id,confirmed:true});
-    const range=await restarted.request('range',{datasetId:committed.id,version:1,offset:0,limit:1});
-    return {state:original.state,blocked,count:restored.datasets.length,value:range.columns[0].values[0]};
-   }finally{clearTimeout(timeout);original.dispose();restarted.dispose();}
+   const verify=async()=>({data:'administrator'});
+   const workspace=(session,action,input={},options)=>session.request('workspacePersistence',{action,...input},options);
+   const result={};
+   for(const [scenario,action] of [['crashSave','localSave'],['crashRestore','localRestore'],['cancelSave','localSave'],['cancelRestore','localRestore']]){
+    const verified={id:'workspace-browser-worker-recovery-'+scenario};
+    let worker;
+    const original=new WorkspaceSession({verify,workerFactory:options=>new DatasetWorkerClient({
+     ...options,workerFactory:()=>worker=new Worker('/test-fixtures/workspace-crash.worker.mjs',{type:'module'})
+    })});
+    const restarted=new WorkspaceSession({verify});
+    const register=(name,rows)=>original.request('register',{input:{name,source:{kind:'sample'},columns:[{name:'Reading',type:'number'}],rows}});
+    try{
+     await original.update(verified);
+     const committed=await register('Saved dataset',Array.from({length:100000},(_,index)=>[17+index]));
+     await workspace(original,'localEnable',{consent:true});
+     const saved=await workspace(original,'localSave',{name:'Before interruption',expectedRevision:null,requestId:crypto.randomUUID()});
+     await register('Unsaved dataset',[[23]]);
+     const signal=new AbortController();
+     let timeout;
+     const reading=new Promise((resolve,reject)=>{
+      const onMessage=event=>{
+       if(event.data!=='workspace-recovery-held')return;
+       worker.removeEventListener('message',onMessage);
+       resolve();
+      };
+      worker.addEventListener('message',onMessage);
+      timeout=setTimeout(()=>reject(new Error('Workspace payload read did not start')),8000);
+     });
+     worker.postMessage('workspace-recovery-hold');
+     const input=action==='localSave'?{id:saved.workspace.id,name:'Interrupted revision',expectedRevision:saved.revision.id,requestId:crypto.randomUUID()}
+      :{id:saved.workspace.id,confirmed:true};
+     const operation=workspace(original,action,input,{signal:signal.signal}).then(()=>null,error=>error.code);
+     try{await reading;}finally{clearTimeout(timeout);}
+     const isCancel=scenario.startsWith('cancel');
+     if(isCancel){signal.abort();worker.postMessage('workspace-recovery-release');}
+     else worker.postMessage('workspace-recovery-crash');
+     const interrupted=await operation;
+     await original.update(verified);
+     const current=await original.request('list').then(value=>value.datasets.length,error=>error.code);
+     await restarted.update(verified);
+     await workspace(restarted,'localEnable',{consent:true});
+     const history=await workspace(restarted,'localHistory',{id:saved.workspace.id});
+     const restored=await workspace(restarted,'localRestore',{id:saved.workspace.id,confirmed:true});
+     const range=await restarted.request('range',{datasetId:committed.id,version:1,offset:0,limit:1});
+     result[scenario]={interrupted,state:original.state,current,headPreserved:history.length===1&&history[0].id===saved.revision.id,
+      count:restored.datasets.length,value:range.columns[0].values[0]};
+    }finally{original.dispose();restarted.dispose();}
+   }
+   return result;
   });
-  assert.deepEqual(recovered,{state:'worker-lost',blocked:'WORKER_LOST',count:1,value:17});
+  const crash={interrupted:'WORKER_LOST',state:'worker-lost',current:'WORKER_LOST',headPreserved:true,count:1,value:17};
+  const cancelled={interrupted:'ABORTED',state:'ready',current:2,headPreserved:true,count:1,value:17};
+  assert.deepEqual(recovered,{crashSave:crash,crashRestore:crash,cancelSave:cancelled,cancelRestore:cancelled});
  }finally{await context.close();}
 }
 

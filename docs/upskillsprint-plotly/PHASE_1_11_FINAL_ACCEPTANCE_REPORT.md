@@ -2,7 +2,9 @@
 
 **NOT READY — ENGINEERING BLOCKERS REMAIN**
 
-The candidate is open for review on [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449). GitHub requires one approving review. The existing hosted preview remains on its previous deployment. The PR acceptance comment records tested head and base revisions and direct CI evidence.
+The candidate is open for review on [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449). GitHub requires one approving review. The existing hosted preview remains on its previous deployment. The PR acceptance comments record tested head and base revisions and direct CI evidence.
+
+Separate technical contexts documented all 17 review scopes and independently reviewed the earlier WebKit exceedance. The recommended risk disposition requires an owner decision. Physical portability, human assistive technology, an active-work session expiry replay, and the outstanding automated cases in the [closure matrix](PHASE_1_11_REQUIREMENTS_CLOSURE_MATRIX.json) remain open. [Independent specialist recheck](audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md) · [Independent memory disposition](audits/phase-1.11/INDEPENDENT-MEMORY-DISPOSITION.md)
 
 | Matrix | Acceptance evidence required |
 | --- | --- |
@@ -25,8 +27,8 @@ The candidate is open for review on [PR #449](https://github.com/UpSkillSprint-C
 | WP-07 | Multiple datasets, historical revisions, stable row IDs and edited values. | Physical-device exchange. |
 | WP-08 | Selected export restores both parents and transformation lineage. | Independent disposition. |
 | WP-09 | Browser fixture restores Explorer filtering, sort and pinned version. | Human usage where required. |
-| WP-10 | Browser fixture restores exact selection and pin. | Remaining advanced-option matrix. |
-| WP-11 | Browser preparation and eight SQLite reference families. | Independent review of later reference families. |
+| WP-10 | Browser fixture restores exact selection and pin. A private registry preserves the existing archive bytes and documents future configuration families. | Remaining advanced-option matrix. |
+| WP-11 | Browser preparation, eight minimal consumers and eight SQLite reference families, including the four directed fixture expansions. | Independent review of the expanded fixtures where required. |
 | WP-12 | Explicit consent, optional autosave, competing tabs and dirty sign-out behavior. | Human keyboard and screen-reader journey. |
 | WP-13 | Actual worker crash and recovery, quota exhaustion, aborted transaction after a partial write and archive corruption tests. | Full numbered recovery disposition. |
 | WP-14 | Version 1 import, unchanged source archive and future-version rejection. | Physical-device migration. |
@@ -35,7 +37,7 @@ The candidate is open for review on [PR #449](https://github.com/UpSkillSprint-C
 | WP-17 | The isolated gateway verified owner isolation, real JWT expiry, revocation and service-only certification. Default activation remains disabled. | Independent findings and owner-reviewed activation risks. |
 | WP-18 | The established save and restore shapes passed in both engines at the application baseline. The original WebKit process-memory overrun and retry remain preserved. | Wider process-memory disposition and workload-specific capacity limits. |
 | WP-19 | Native, browser and SQLite coverage and an accepted current-main comparison at the prior code-and-CI baseline. | Exact final workflow identity and consolidation in the PR closure report. |
-| WP-20 | Seventeen specialist records and focused separate review contexts. | Outstanding independent role dispositions. |
+| WP-20 | Seventeen individually documented technical reviews from a non-author context. | Outstanding findings and formal acceptance. |
 
 Physical-device use for 107 and human assistive-technology testing for 133 and 188 require their own evidence from the candidate. Automated profiles and browser scans do not establish those results. Human GitHub approval, merge authorization, production migration, production feature activation, and deployment are separate gates.
 

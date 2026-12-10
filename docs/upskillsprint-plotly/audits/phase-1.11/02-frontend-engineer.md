@@ -1,6 +1,10 @@
 # Phase 1.11 audit 02 — Frontend engineering
 
-## Closure evidence for the application revision
+## Independent candidate recheck
+
+Independent AI audit context `final_audits` reviewed candidate `0e37d8ac044bd788853589cd952a092c35351af4` without authoring the implementation. Scoped frontend fixes accepted. Broader control inventory and session-expiry UI coverage remain under 135 and G05. [Provenance, inspected sources, test evidence and disposition](FINAL-SPECIALIST-REVIEW.md#02-frontend-engineer)
+
+## Historical closure evidence for the application revision
 
 Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
 

@@ -63,7 +63,7 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | 1.8 | Non-destructive transformation | Merged in PR #446 after exact-head qualification |
 | 1.9 | Universal variable selector | Merged in PR #447 after exact-head qualification |
 | 1.10 | Analysis Data Provider | Merged in PR #448. [Execution register](PHASE_1_10_EXECUTION_REGISTER.md) |
-| 1.11 | Workspace persistence | In qualification on [draft PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449). [Execution register](PHASE_1_11_EXECUTION_REGISTER.md) |
+| 1.11 | Workspace persistence | In qualification on open [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449). [Execution register](PHASE_1_11_EXECUTION_REGISTER.md) |
 | 1.12 | Security and performance integration | Planned; initial guards implemented |
 | 1.13 | Final Phase 1 integration and audits | Planned |
 

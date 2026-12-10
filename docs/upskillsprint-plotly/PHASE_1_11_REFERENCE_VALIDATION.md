@@ -11,6 +11,15 @@ SQLite independently calculates the expected values from literal synthetic sourc
 | Healthcare operations | Analytical weight, response and predictor, and an explicit stable row-ID scope | SQL confirms the eligible rows and aligned weight values, retained zero weight, missing and invalid weight exclusions, total weight, weighted sum and weighted mean. |
 | Manufacturing | Column ordering, fixed subgroup size, stage role and stage-constrained assignment | SQL window functions verify source and eligible subgroup sizes, stable ties, ordered row IDs, stage association and incomplete subgroups. |
 
+The directed WP-19 closure cases extend these four fixtures without changing product code.
+
+| Requirement | Directed fields and checks |
+| --- | --- |
+| 153 · Manufacturing quality | Two measurements, product category, lot, timestamps, product-specific lower and upper specifications, target and specification basis. The limits travel as explicit fixture columns. Out-of-spec and missing readings remain identifiable, an invalid width survives as its original text, and a calculate transformation yields a missing derived cross section for a missing or invalid input. SQLite verifies derived values and which observations fall outside specification. |
+| 155 · Financial risk and returns | Transaction timestamps, asset categories, returns, weights, monetary observations, missing observations and finite values of magnitude `1.6e308`. SQLite verifies the full restored data and the weighted mean on the declared scope. The extreme values remain outside that scope and are checked for exact archive round-trip. |
+| 157 · Healthcare operations | Synthetic departmental rows contain wait, service duration and arrival sequence. The restored sequence places eligible service durations in arrival order, preserves the original censored token and reports its exclusion. SQLite determines order and eligibility independently. |
+| 158 · Retail demand | Product categories, stores, dates, demand, inventory, promotion and price. The Phase 1.8 calculate transformation derives projected revenue. The test compares the restored source and derived datasets against SQLite and verifies grouped demand and missing-group handling. |
+
 Structural assertions use exact equality. The numerical check uses absolute tolerance `1e-12` plus relative tolerance `4e-15` for non-integer metrics. Exact counts and row identity receive no numerical tolerance. The repeat capture has the same manifest fingerprint for these controlled fixtures. The equivalence criterion is the same analytical result and stable references.
 
 Run from the repository root:
@@ -19,7 +28,7 @@ Run from the repository root:
 node --test tests/pyplot-workspace-reference.test.js tests/pyplot-workspace-persistence.test.js
 ```
 
-The combined local run passed eight tests, including four independent reference cases and the separate corruption, migration, and multi-parent lineage checks. The financial case tests both completeness policies, for five complete provider restoration cycles across the four domains. The reference worker explicitly enables portable import in an isolated fixture. Browser persistence, hosted qualification and cloud activation use separate evidence. [Portable file format](PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md)
+The combined local run passed 12 tests with zero failures, skips or cancellations on Windows, Node 24.22.3 and SQLite 3.54.1. It included eight synthetic reference cases, plus portable reconstruction, multi-parent lineage, interruption and migration checks. The four directed cases execute seven complete provider restoration cycles. The reference worker explicitly enables portable import in an isolated fixture. Browser persistence, hosted qualification and cloud activation have separate evidence. [Portable file format](PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md)
 
 ## Additional synthetic families
 

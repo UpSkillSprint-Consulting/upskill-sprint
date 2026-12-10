@@ -28,7 +28,29 @@ function request(data,analysisId,roles,extras={}){
 }
 
 function register(dispatch,name,columns,rows){
- return dispatch('register',{input:{name,source:{kind:'sample'},columns:columns.map(([name,type='number'])=>({name,type})),rows}});
+ return dispatch('register',{input:{name,source:{kind:'sample'},columns:columns.map(column=>{
+  if(!Array.isArray(column))return {type:'number',...column};
+  const [name,type='number']=column;
+  return {name,type};
+ }),rows}});
+}
+
+async function multiply(dispatch,dataset,left,right,outputName,requestKey){
+ const expression={type:'call',name:'multiply',args:[left,right].map(index=>({
+  type:'column',columnId:dataset.columns[index].id
+ }))};
+ const specification={schemaVersion:1,operation:'calculate',sourcePins:[pin(dataset)],output:{name:outputName},
+  parameters:{expression,outputName,type:'number'}};
+ const preview=await dispatch('transform',{action:'preview',specification});
+ const result=await dispatch('transform',{action:'execute',token:preview.token,requestKey,confirmed:true});
+ assert.equal(result.status,'committed');
+ return dispatch('metadata',result.outputPin);
+}
+
+function assertRestoredRows(dispatch,dataset,expected){
+ const result=dispatch('range',pin(dataset));
+ assert.deepEqual(result.columns.map(c=>c.column.id),dataset.columns.map(c=>c.id));
+ assert.deepEqual(result.rowIds.map((_,row)=>result.columns.map(c=>c.values[row])),expected);
 }
 
 async function readOutput(dispatch,summary,pairId,batch){
@@ -112,19 +134,25 @@ function positions(output,expected,rowIds){
  assert.deepEqual(output.rows.map(row=>row.rowId),expected.map(row=>rowIds[row-1]));
 }
 
-test('SQLite verifies restored finance correlations, pairwise and listwise scope, and immutable historical values',async t=>{
+test('SQLite verifies finance dates, assets, returns and weights, restored correlations, and immutable historical values (155)',async t=>{
  const {createWorkerService}=await worker,{pairStatistics}=await profile;
- const rows=[[1,2,4],[2,1,null],[3,5,3],[4,null,2],[5,6,10],[6,4,9],[30,31,95]];
- const sql=reference(t,['budget','revenue','cost'],rows),source=createWorkerService();
- const data=register(source,'Synthetic finance ledgers',[['Budget'],['Revenue'],['Actual cost']],rows);
+ const rows=[[1,2,4,1735689600000,'Bond',.02,1],[2,1,null,1735776000000,'Equity',-.04,2],
+  [3,5,3,1735862400000,'Equity',.08,3],[4,null,2,1735948800000,'Cash',null,1],
+  [5,6,10,1736035200000,'Bond',.01,null],[6,4,9,1736121600000,'Cash',0,0],
+  [30,31,95,1736208000000,'Equity',-1.6e308,1.6e308]];
+ const sql=reference(t,['budget','revenue','cost','trade_time','asset','investment_return','weight'],rows),source=createWorkerService();
+ const data=register(source,'Synthetic finance ledgers',[['Budget'],['Revenue'],['Actual cost'],['Transaction date','datetime'],
+  ['Asset category','text'],['Return'],['Weight']],rows);
  const {rowIds}=source('range',pin(data));
  const revision=await source('explorerEdit',{...pin(data),rowIndex:2,rowId:rowIds[2],columnId:data.columns[1].id,value:55});
  const ids=data.columns.map(column=>column.id), names=['budget','revenue','cost'];
+ const allRows=sql('SELECT budget,revenue,cost,trade_time,asset,investment_return,weight FROM observations ORDER BY row_no');
  for(const missingValues of ['pairwise-complete','listwise-complete']){
   const config=request(data,'correlation',{measurement:[0,1,2]},{policies:{missingValues},rowSelection:{mode:'range',offset:0,count:6}});
   const before=await prepare(source,config,2),{destination,after}=await restore(source,config,before);
   assert.deepEqual(destination('range',{datasetId:data.id,version:revision.version}).columns[1].values,[2,1,55,null,6,4,31]);
   assert.deepEqual(destination('range',pin(data)).columns[1].values,[2,1,5,null,6,4,31]);
+  assertRestoredRows(destination,data,allRows.map(row=>Object.values(row)));
   assert.equal(after.summary.diagnostics.selectedRows,6);
   assert.equal(after.summary.diagnostics.excludedByScope,1);
   assert.deepEqual(after.summary.pairs.map(({x,y})=>[x,y]),[[ids[0],ids[1]],[ids[0],ids[2]],[ids[1],ids[2]]]);
@@ -146,13 +174,28 @@ test('SQLite verifies restored finance correlations, pairwise and listwise scope
    near(coefficient.pearson.value,moment.cross/Math.sqrt(moment.xx*moment.yy));
   }
  }
+ const config=request(data,'regression',{response:[5],categoricalPredictor:[4],weight:[6]},{
+  rowSelection:{mode:'range',offset:0,count:6},selectionOptions:{weightType:'analytical'},
+  options:{aggregates:[{operation:'weighted-mean',columnId:ids[5]}]}
+ });
+ const before=await prepare(source,config,2),{after}=await restore(source,config,before);
+ const accepted=sql('SELECT row_no,investment_return,asset,weight FROM observations WHERE row_no<=6 AND investment_return IS NOT NULL AND weight IS NOT NULL ORDER BY row_no');
+ const [weighted]=sql('SELECT sum(weight*investment_return)/sum(weight) AS mean FROM observations WHERE row_no<=6 AND investment_return IS NOT NULL AND weight IS NOT NULL');
+ const output=after.outputs.get('main');
+ positions(output,accepted.map(row=>row.row_no),rowIds);
+ assert.deepEqual(values(output,[ids[5],ids[4],ids[6]]),accepted.map(row=>[row.investment_return,row.asset,row.weight]));
+ near(after.summary.outputs[0].aggregates[0].value,weighted.mean);
 });
 
-test('SQLite verifies grouped retail frequency metrics and distinguishes null from a category named Missing after restore',async t=>{
+test('SQLite verifies retail demand, product and store groups, inventory, promotions and derived revenue after restore (158)',async t=>{
  const {createWorkerService}=await worker,source=createWorkerService();
- const rows=[[10,'North',2],[20,'North',3],[30,null,1],[40,'Missing',4],[50,null,2],[null,'South',1]];
- const sql=reference(t,['quantity','store','frequency'],rows);
- const data=register(source,'Synthetic retail sales',[['Quantity'],['Region','text'],['Frequency','integer']],rows);
+ const rows=[[10,'North',2,'Tools',1735689600000,16,'None',12],[20,'North',3,'Tools',1735776000000,18,'Sale',10],
+  [30,null,1,'Paint',1735689600000,45,'None',7],[40,'Missing',4,'Paint',1735862400000,26,'Sale',5],
+  [50,null,2,'Tools',1735862400000,70,'Bundle',14],[null,'South',1,'Paint',1735776000000,0,'None',8]];
+ const sql=reference(t,['quantity','store','frequency','product','sold_at','inventory','promotion','unit_price'],rows);
+ const raw=register(source,'Synthetic retail sales',[['Demand'],['Store','text'],['Frequency','integer'],['Product category','text'],
+  ['Date','datetime'],['Inventory','integer'],['Promotion','text'],['Unit price']],rows);
+ const data=await multiply(source,raw,0,7,'Projected revenue','retail_projected_revenue');
  const [quantity,group,frequency]=data.columns.map(column=>column.id);
  const config=request(data,'histogram',{measurement:[0],group:[1],frequency:[2]},{
   options:{missingGroup:'preserve',groupOrder:'first',groupedAggregates:true,
@@ -160,7 +203,10 @@ test('SQLite verifies grouped retail frequency metrics and distinguishes null fr
     {operation:'min',columnId:quantity},{operation:'max',columnId:quantity},{operation:'frequency-total'},
     {operation:'weighted-sum',columnId:quantity,weightColumnId:frequency},{operation:'weighted-mean',columnId:quantity,weightColumnId:frequency}]}
  });
- const before=await prepare(source,config,1),{after}=await restore(source,config,before);
+ const before=await prepare(source,config,1),{destination,after}=await restore(source,config,before);
+ const expectedRows=sql('SELECT quantity,store,frequency,product,sold_at,inventory,promotion,unit_price,quantity*unit_price AS revenue FROM observations ORDER BY row_no');
+ assertRestoredRows(destination,data,expectedRows.map(row=>Object.values(row)));
+ assertRestoredRows(destination,raw,rows);
  const expected=sql('SELECT store,group_concat(row_no) AS members,count(*) AS n,sum(quantity) AS total,avg(quantity) AS mean, '+
   'min(quantity) AS lo,max(quantity) AS hi,sum(frequency) AS frequency,sum(quantity*frequency) AS weighted, '+
   'sum(quantity*frequency)/sum(frequency) AS weighted_mean FROM (SELECT * FROM observations WHERE quantity IS NOT NULL ORDER BY row_no) '+
@@ -168,7 +214,7 @@ test('SQLite verifies grouped retail frequency metrics and distinguishes null fr
  const output=after.outputs.get('main'),{groups,groupedAggregates}=after.summary.outputs[0];
  assert.equal(groups.length,expected.length);
  assert.equal(after.summary.diagnostics.outputs[0].excluded,1);
- assert.deepEqual(values(output,[quantity,group,frequency]),rows.slice(0,-1));
+ assert.deepEqual(values(output,[quantity,group,frequency]),expectedRows.slice(0,-1).map(row=>[row.quantity,row.store,row.frequency]));
  for(const [index,category] of expected.entries()){
   assert.deepEqual(groups[index].values,[category.store]);
   assert.deepEqual(output.rows.filter(row=>row.groupId===groups[index].id).map(row=>row.sourceRow),category.members.split(',').map(Number));
@@ -178,18 +224,22 @@ test('SQLite verifies grouped retail frequency metrics and distinguishes null fr
  }
 });
 
-test('SQLite verifies restored analytical weights without counting rows outside the stable row-ID scope',async t=>{
+test('SQLite verifies operational wait, service duration, censoring, arrival order and scoped weights (157)',async t=>{
  const {createWorkerService}=await worker,source=createWorkerService();
- const rows=[[10,11,1],[20,12,2],[30,13,3],[88,14,100],[20,10,0],[25,12,null],[30,14,-1]];
- const sql=reference(t,['wait','volume','weight'],rows);
- const data=register(source,'Synthetic outpatient workload',[['Wait time'],['Daily visits'],['Analytical weight']],rows);
+ const rows=[[10,11,1,21,'Intake',4],[20,12,2,'>40','Imaging',2],[30,13,3,32,'Imaging',1],
+  [88,14,100,26,'Intake',7],[20,10,0,13,'Intake',3],[25,12,null,null,'Lab',6],[30,14,-1,35,'Lab',5]];
+ const sql=reference(t,['wait','volume','weight','service','department','arrival'],rows);
+ const data=register(source,'Synthetic outpatient workload',[['Wait time'],['Daily visits'],['Analytical weight'],
+  ['Service duration'],['Department','text'],['Arrival sequence','integer']],rows);
  const {rowIds}=source('range',pin(data)),[wait,volume,weight]=data.columns.map(column=>column.id);
  const config=request(data,'regression',{response:[0],continuousPredictor:[1],weight:[2]},{
   rowSelection:{mode:'ids',ids:[rowIds[6],rowIds[2],rowIds[0],rowIds[4],rowIds[5]]},
   selectionOptions:{weightType:'analytical'},
   options:{aggregates:[{operation:'weight-total'},{operation:'weighted-sum',columnId:wait},{operation:'weighted-mean',columnId:wait}]}
  });
- const before=await prepare(source,config,2),{after}=await restore(source,config,before);
+ const before=await prepare(source,config,2),{destination,after}=await restore(source,config,before);
+ assertRestoredRows(destination,data,sql('SELECT wait,volume,weight,service,department,arrival FROM observations ORDER BY row_no')
+  .map(row=>Object.values(row)));
  const where='WHERE row_no IN (1,3,5,6,7) AND weight>=0';
  const expected=sql('SELECT row_no,wait,volume,weight FROM observations '+where+' ORDER BY row_no');
  const [totals]=sql('SELECT sum(weight) AS weight,sum(weight*wait) AS weighted,sum(weight*wait)/sum(weight) AS mean '+
@@ -202,19 +252,45 @@ test('SQLite verifies restored analytical weights without counting rows outside 
  assert.equal(result.weights.zeroCount,1);
  assert.equal(after.summary.diagnostics.excludedByScope,2);
  assert.equal(after.summary.diagnostics.outputs[0].excluded,2);
+ const order=request(data,'sequence',{measurement:[3],stage:[4],order:[5]},
+  {policies:{observationOrder:'column-order',censoredValues:'exclude-and-report'},selectionOptions:{orderDirection:'asc'}});
+ const beforeSequence=await prepare(source,order,2),{after:sequence}=await restore(source,order,beforeSequence);
+ const outcomes=sql("SELECT row_no,service,department,arrival FROM observations WHERE typeof(service) IN ('integer','real') ORDER BY arrival");
+ const sequenceOutput=sequence.outputs.get('main');
+ positions(sequenceOutput,outcomes.map(row=>row.row_no),rowIds);
+ assert.deepEqual(values(sequenceOutput,data.columns.slice(3).map(column=>column.id)),
+  outcomes.map(row=>[row.service,row.department,row.arrival]));
+ assert.equal(sequence.summary.diagnostics.outputs[0].reasons.CENSORED,1);
 });
 
-test('SQLite verifies ordered manufacturing subgroup and stage boundaries before and after persistence',async t=>{
+test('SQLite verifies manufacturing specifications, derived measurements and ordered subgroup boundaries after persistence (153)',async t=>{
  const {createWorkerService}=await worker,source=createWorkerService();
- const rows=[[3,40,'Day'],[7,70,'Night'],[1,10,'Day'],[null,20,'Day'],[5,50,'Night'],[null,60,'Night'],[4,40,'Day']];
- const sql=reference(t,['reading','clock','stage'],rows);
- const data=register(source,'Synthetic manufacturing shifts',[['Measurement'],['Order'],['Stage','text']],rows);
+ const epoch=1735689600000;
+ const specifications={Bearing:[2,6,4,'Bearing drawing'],Seal:[4,6,5,'Seal drawing'],Valve:[3,7,5,'Valve drawing']};
+ const rows=[[3,40,'Day',12,'Bearing','A'],[7,70,'Night',16,'Seal','D'],[1,10,'Day',14,'Bearing','A'],
+  [null,20,'Day',13,'Bearing','A'],[5,50,'Night',15,'Seal','D'],[null,60,'Night',17,'Seal','D'],
+  [4,40,'Day','sensor error','Valve','B']].map(([reading,seconds,stage,width,product,lot])=>
+  [reading,epoch+seconds*1000,stage,width,product,lot,...specifications[product]]);
+ const sql=reference(t,['reading','clock','stage','width','product','lot','lsl','usl','target','basis'],rows);
+ const raw=register(source,'Synthetic manufacturing shifts',[{name:'Measurement',unit:'mm'},
+  ['Timestamp','datetime'],['Stage','text'],{name:'Width',unit:'mm'},['Product category','text'],['Subgroup lot','text'],
+  ['Lower specification'],['Upper specification'],['Target'],['Specification basis','text']],rows);
+ const data=await multiply(source,raw,0,3,'Cross section','manufacturing_cross_section');
  const {rowIds}=source('range',pin(data));
  const config=request(data,'subgroup',{measurement:[0],order:[1],stage:[2]},{
   policies:{observationOrder:'column-order'},
   selectionOptions:{orderDirection:'asc',subgroupMode:'fixed',subgroupSize:2,subgroupOrder:'column-order'}
  });
- const before=await prepare(source,config,1),{after}=await restore(source,config,before);
+ const before=await prepare(source,config,1),{destination,after}=await restore(source,config,before);
+ const expectedRows=sql("SELECT reading,clock,stage,width,product,lot,lsl,usl,target,basis,CASE WHEN typeof(width) IN ('integer','real') THEN reading*width END AS area FROM observations ORDER BY row_no");
+ assertRestoredRows(destination,data,expectedRows.map(row=>Object.values(row)));
+ assertRestoredRows(destination,raw,rows);
+ const columns=destination('metadata',pin(raw)).columns;
+ assert.deepEqual([columns[0].unit,columns[3].unit],['mm','mm']);
+ const restored=destination('range',pin(data));
+ const [readings,lower,upper]=[0,6,7].map(index=>restored.columns[index].values);
+ const outside=readings.flatMap((reading,index)=>reading!==null&&(reading<lower[index]||reading>upper[index])?[index+1]:[]);
+ assert.deepEqual(outside,sql('SELECT row_no FROM observations WHERE reading<lsl OR reading>usl ORDER BY row_no').map(row=>row.row_no));
  const expected=sql('WITH ordered AS (SELECT *, (row_number() OVER (PARTITION BY stage ORDER BY clock,row_no)-1)/2 AS slot '+
   'FROM observations ORDER BY clock,row_no) SELECT stage,slot,count(*) AS source_count,count(reading) AS eligible_count, '+
   'group_concat(CASE WHEN reading IS NOT NULL THEN row_no END) AS eligible FROM ordered GROUP BY stage,slot ORDER BY min(clock),min(row_no)');
