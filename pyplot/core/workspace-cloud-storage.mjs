@@ -88,6 +88,19 @@ export function createWorkspaceCloudStorage({client,publish,enabled=false,isCurr
   if(isCurrent()!==true)fail('ACCESS_DENIED','Cloud workspace access is unavailable');
   if(upload&&hasCloudConsent()!==true)fail('CLOUD_CONSENT_REQUIRED','Explicit cloud consent is required');
  }
+ async function readUploadChunk(blob,start,signal){
+  check(signal,true);
+  let bytes;
+  try{
+   bytes=await blob.slice(start,start+CLOUD_WORKSPACE_CHUNK_BYTES).arrayBuffer();
+  }catch(cause){
+   check(signal,true);
+   if(cause?.name!=='NotReadableError')throw cause;
+   fail('CLOUD_TRANSPORT_UNAVAILABLE','The browser could not read a workspace part. Retry the save.');
+  }
+  check(signal,true);
+  return new Uint8Array(bytes);
+ }
  async function request(operation,input,signal,upload=false){
   check(signal,upload);
   const controller=new AbortController(),cancel=()=>controller.abort();
@@ -147,22 +160,24 @@ export function createWorkspaceCloudStorage({client,publish,enabled=false,isCurr
   if(!(blob instanceof Blob)||!goodSize(blob.size)||!boundedName(name)||
     (expectedRevision!==null&&!goodId(expectedRevision)))
    fail('INVALID_WORKSPACE_REQUEST','Supply a bounded workspace, name and expected revision');
-  let digest=new Uint8Array(32);
-  const leaves=[];
-  for(let start=0;start<blob.size;start+=CLOUD_WORKSPACE_CHUNK_BYTES){
-   const chunk=new Uint8Array(await blob.slice(start,start+CLOUD_WORKSPACE_CHUNK_BYTES).arrayBuffer());
-   if(!start&&hex(chunk.subarray(0,10))!==MAGIC)fail('INVALID_WORKSPACE_REQUEST','Workspace signature is unsupported');
-   const leaf=await sha(chunk);
-   leaves.push(hex(leaf));digest=await chain(digest,leaf);
-   check(signal,true);
-  }
+  let beginAttempted=false;
   try{
+   let digest=new Uint8Array(32);
+   const leaves=[];
+   for(let start=0;start<blob.size;start+=CLOUD_WORKSPACE_CHUNK_BYTES){
+    const chunk=await readUploadChunk(blob,start,signal);
+    if(!start&&hex(chunk.subarray(0,10))!==MAGIC)fail('INVALID_WORKSPACE_REQUEST','Workspace signature is unsupported');
+    const leaf=await sha(chunk);
+    leaves.push(hex(leaf));digest=await chain(digest,leaf);
+   }
+   check(signal,true);
+   beginAttempted=true;
    const started=expect(await request('begin',{...where,name:name.trim(),bytes:blob.size,formatVersion:FORMAT,
     expectedRevision,digest:hex(digest),consent:true},signal,true),['staged','ready']);
    if(started.status==='ready')return verifyTarget(workspaceMetadata(started),where);
    if(started.revision!==transactionId)fail('CLOUD_RESPONSE_INVALID','The staged cloud revision does not match');
    for(let start=0,part=0;start<blob.size;start+=CLOUD_WORKSPACE_CHUNK_BYTES,part++){
-    const chunk=new Uint8Array(await blob.slice(start,start+CLOUD_WORKSPACE_CHUNK_BYTES).arrayBuffer());
+    const chunk=await readUploadChunk(blob,start,signal);
     expect(await request('append',{...where,part,body:hex(chunk),digest:leaves[part]},signal,true),['staged']);
     onProgress?.(start+chunk.length,blob.size);
    }
@@ -172,9 +187,12 @@ export function createWorkspaceCloudStorage({client,publish,enabled=false,isCurr
    // Cancel or withdraw consent without making a second request with the
    // aborted signal. SQL aborts only unpublished stages. Network failures keep
    // an unpublished stage available for an explicit retry of the same ID.
-   if(['ABORTED','CLOUD_CONSENT_REQUIRED'].includes(cause.code)&&isCurrent()===true)
-    try{await request('abort',where);}catch{}
-   cause.transactionId=transactionId;
+   if(cause instanceof DataError){
+    if(beginAttempted&&['ABORTED','CLOUD_CONSENT_REQUIRED'].includes(cause.code))
+     try{await request('abort',where);}catch{}
+    if(!Object.hasOwn(cause,'transactionId')&&Object.isExtensible(cause))
+     Object.defineProperty(cause,'transactionId',{value:transactionId,enumerable:true,writable:true,configurable:true});
+   }
    throw cause;
   }
  }

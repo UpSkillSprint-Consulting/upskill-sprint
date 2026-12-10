@@ -61,8 +61,13 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   const button=node('button',label);button.type='button';button.disabled=disabled;button.addEventListener('click',handler);
   return button;
  }
- function focus(target){
-  if(target?.isConnected&&!target.disabled&&!target.closest('[hidden]'))target.focus({preventScroll:true});
+ function focus(target,preventScroll=true){
+  if(!target?.isConnected||target.disabled||target.closest('[hidden]'))return false;
+  target.focus({preventScroll});
+  return document.activeElement===target;
+ }
+ function findFocus(container,key){
+  return key?[...container.querySelectorAll('[data-wp-focus]')].find(control=>control.dataset.wpFocus===key):null;
  }
  function closePrompt(){
   if(el('dialog').open)el('dialog').close();
@@ -77,6 +82,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   el('dialog-note').textContent=message;
   el('dialog-name-label').hidden=name===undefined;
   el('dialog-name').required=name!==undefined;
+  el('dialog-name').setCustomValidity('');
   el('dialog-name').value=name??'';
   el('dialog-confirm').textContent=button;
   el('dialog').showModal();
@@ -91,6 +97,8 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  }
  async function run(message,job,{returnFocus=document.activeElement,progress=false,replacing=false}={}){
   if(!ready||operation)return;
+  const focusWasInWorkspace=root.contains(document.activeElement);
+  const returnFocusKey=returnFocus?.dataset.wpFocus;
   clearTimer();problem('');say(message);
   const activeOperation={controller:new AbortController(),committed:false},ticket=epoch;
   operation=activeOperation;
@@ -116,7 +124,9 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
     operation=null;
     if(replacing)setReplacing(false);
     update();listRows();historyRows();schedule();
-    if(document.activeElement===el('cancel'))focus(returnFocus);
+    if(document.activeElement===el('cancel')||focusWasInWorkspace&&document.activeElement===document.body){
+     if(!focus(findFocus(root,returnFocusKey)??returnFocus,false))focus(el('title'),false);
+    }
     if(queryPending&&local){queryPending=false;void refresh(false);}
    }
   }
@@ -152,19 +162,23 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    if(operation||suspended)for(const button of actions.querySelectorAll('button'))button.disabled=true;
    tbody.append(tr);
   }
-  if(focused)focus([...tbody.querySelectorAll('[data-wp-focus]')].find(button=>button.dataset.wpFocus===focused));
+  if(focused)focus(findFocus(tbody,focused));
  }
  function historyRows(){
-  const container=el('history');container.replaceChildren();
+  const container=el('history'),focused=document.activeElement?.dataset.wpFocus;
+  container.replaceChildren();
   el('history-panel').hidden=!local||!historyWorkspace;
   if(!historyWorkspace)return;
   el('history-title').textContent='Saved revisions for '+historyWorkspace.name;
   if(!history.length){container.append(node('li','No compatible revisions available.'));return;}
   for(const revision of history){
    const item=node('li'),label=shortId(revision.id)+' · '+date(revision.createdAt)+' · '+String(revision.datasetCount??0)+' datasets';
-   item.append(node('span',label+' '),makeButton('Open revision '+shortId(revision.id),event=>openPrompt(historyWorkspace,revision.id,event.currentTarget),Boolean(operation||suspended)));
+   const open=makeButton('Open revision '+shortId(revision.id),event=>openPrompt(historyWorkspace,revision.id,event.currentTarget),Boolean(operation||suspended));
+   open.dataset.wpFocus=historyWorkspace.id+':revision:'+revision.id;
+   item.append(node('span',label+' '),open);
    container.append(item);
   }
+  if(focused)focus(findFocus(container,focused));
  }
  async function fetchList(opts,current){
   const rows=await request('localList',{search:el('search').value.trim(),sort:el('sort').value},opts);
@@ -187,7 +201,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    if(!current())return;
    historyWorkspace=row;history=Array.isArray(result)?result:[];
    historyRows();el('history-panel').open=true;
-   say('Choose a saved revision to restore.');focus(el('history-panel').querySelector('summary'));
+   say('Choose a saved revision to restore.');focus(el('history-panel').querySelector('summary'),false);
   });
  }
  function useReplacement(result){
@@ -210,7 +224,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    if(!current())return;
    useReplacement(result);
    say('Workspace restored. Review the saved configuration before preparing new analytical results.');
-   focus(el('title'));
+   focus(el('title'),false);
   },{returnFocus:source,progress:true,replacing:true});
   if(!dirty){runOpen();return;}
   ask({title:'Open another saved workspace?',message:'Current unsaved changes will be replaced only after the saved revision is validated. You can cancel to save your current work first.',button:'Open saved workspace',run:runOpen},source);
@@ -253,7 +267,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    if(!dirty)el('name').value=active.name;
    say(dirty?'A revision was saved locally. Newer changes remain unsaved.':automatic?'Autosave committed locally.':'Workspace saved locally.');
    await fetchList({signal:undefined},current).catch(()=>{});
-  },{returnFocus:el(asCopy?'save-as':'save'),progress:true});
+  },{returnFocus:automatic?document.activeElement:el(asCopy?'save-as':'save'),progress:true});
  }
  function exportWorkspace(){
   const mode=el('export-mode').value;
@@ -285,7 +299,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    await applyConfiguration(result,current);
    if(!current())return;
    useReplacement(result);
-   say('New session-only workspace. Saved copies are still on this device.');focus(el('title'));
+   say('New session-only workspace. Saved copies are still on this device.');focus(el('title'),false);
   },{replacing:true});
   if(dirty)ask({title:'Start a new workspace?',message:'Unsaved changes in the current workspace will be replaced. Previously saved local workspaces stay available.',button:'Start new workspace',run:discard});
   else discard();
@@ -318,7 +332,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    if(!current())return;
    if(result?.status!=='enabled')throw new DataError('STORAGE_UNAVAILABLE','Browser-local saving is unavailable.');
    local=true;el('consent-check').checked=false;await fetchList(opts,current);
-   if(current()){say('Browser-local saving enabled. Choose Save to store this workspace.');focus(el('title'));}
+   if(current()){say('Browser-local saving enabled. Choose Save to store this workspace.');focus(el('title'),false);}
   },{returnFocus:el('enable')});
  });
  el('session-only').addEventListener('click',()=>ask({title:'Return to session-only operation?',message:'New changes will remain in memory. Saved local copies can still be opened when you explicitly enable local storage again.',button:'Use session only',
@@ -345,9 +359,15 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  el('export').addEventListener('click',exportWorkspace);
  el('dialog').addEventListener('cancel',event=>{event.preventDefault();closePrompt();});
  el('dialog-cancel').addEventListener('click',closePrompt);
+ el('dialog-name').addEventListener('input',()=>el('dialog-name').setCustomValidity(''));
  el('dialog-form').addEventListener('submit',event=>{
   event.preventDefault();const next=prompt,name=el('dialog-name').value.trim();
-  if(!next||next.requiresName&&!validName(name)){focus(el('dialog-name'));return;}
+  if(!next)return;
+  if(next.requiresName&&!validName(name)){
+   el('dialog-name').setCustomValidity('Enter a workspace name with up to 100 characters.');
+   el('dialog-name').reportValidity();
+   return;
+  }
   closePrompt();next.run(name);
  });
  const hasUnsavedWorkspace=()=>dirty&&(ready||viewState==='suspended');

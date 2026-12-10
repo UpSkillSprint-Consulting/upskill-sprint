@@ -87,13 +87,16 @@ try{
    assert.deepEqual(early,{clientGate:'CLOUD_PERSISTENCE_DISABLED',countBefore:0,databaseGate:'CLOUD_PERSISTENCE_DISABLED',countAfter:1});
    await db.exec('update pyplot_workspace_private.activation set enabled=true');
    const outcome=await page.evaluate(async()=>{
-    const {createWorkspaceCloudStorage,createWorkspaceCloudPublisher}=await import('/workspace-cloud-storage.mjs');
+    const {createWorkspaceCloudStorage,createWorkspaceCloudPublisher,CLOUD_WORKSPACE_CHUNK_BYTES}=await import('/workspace-cloud-storage.mjs');
     const {deserializeWorkspace}=await import('/workspace-portable.mjs');
     let consent=false,interruption='',requests=0;
     const client=context=>({rpc(_name,body){
      requests++;
      return {then(done,reject){return this.abortSignal().then(done,reject);},async abortSignal(signal){
       const headers={'content-type':'application/json','x-pyplot-fixture-user':context};
+      if(interruption==='before-append'&&body.operation==='append'){
+       interruption='';throw new TypeError('Synthetic disconnect before append');
+      }
       if(interruption===body.operation){headers['x-pyplot-drop-reply']=interruption;interruption='';}
       return (await fetch('/rpc',{method:'POST',headers,body:JSON.stringify(body),signal})).json();
      }};
@@ -113,10 +116,28 @@ try{
     const first=await fetchArchive('/fixture-first'),second=await fetchArchive('/fixture-next');
     const args=(transactionId,expectedRevision,snapshot)=>({workspaceId,name:'Cloud fixture',blob:snapshot.blob,expectedRevision,transactionId});
     const code=async action=>action().then(()=>null,error=>error.code);
+    const readFault=(snapshot,readNumber,interrupt)=>{
+     const blob=snapshot.blob.slice(),slice=blob.slice.bind(blob);
+     let reads=0;
+     blob.slice=(...bounds)=>{
+      const part=slice(...bounds);
+      if(++reads===readNumber){
+       const read=part.arrayBuffer.bind(part);
+       part.arrayBuffer=async()=>{interrupt();return read();};
+      }
+      return part;
+     };
+     return {blob};
+    };
+    const unreadable=()=>{throw new DOMException('Synthetic unavailable Blob slice','NotReadableError');};
     const before=requests;
     const noConsent=await code(()=>owner.save(args(a,null,first)));
     const consentNetworkCalls=requests-before;
     consent=true;
+    const beforeDigest=requests;
+    const digestFailure=await owner.save(args(a,null,readFault(first,1,unreadable)))
+     .then(()=>null,error=>error.code==='CLOUD_TRANSPORT_UNAVAILABLE'&&error.transactionId===a);
+    const digestNetworkCalls=requests-beforeDigest;
     const base=await owner.save(args(a,null,first));
     const received=await owner.read(workspaceId);
     const decoded=await deserializeWorkspace(received.blob);
@@ -128,6 +149,11 @@ try{
     const otherListing=(await other.list()).length;
     const anonymousDenial=await code(()=>anonymous.list()),premiumDenial=await code(()=>premium.list()),expiredDenial=await code(()=>expired.list());
 
+    interruption='before-append';
+    const beforeAppend=await code(()=>owner.save(args(b,base.revision,second)));
+    const parts=Math.ceil(second.blob.size/CLOUD_WORKSPACE_CHUNK_BYTES);
+    const multipartReadFailure=await owner.save(args(b,base.revision,readFault(second,parts+2,unreadable)))
+     .then(()=>null,error=>error.code==='CLOUD_TRANSPORT_UNAVAILABLE'&&error.transactionId===b);
     interruption='append';
     const uploadInterrupted=await code(()=>owner.save(args(b,base.revision,second)));
     const afterUpload=(await owner.describe(workspaceId)).revision===base.revision;
@@ -139,7 +165,7 @@ try{
     const downloadInterrupted=await code(()=>owner.read(workspaceId));
     const afterDownload=(await owner.describe(workspaceId)).revision===retry.revision;
     const cancelled=new AbortController();
-    const cancelCode=await code(()=>owner.save(args(c,b,first),{signal:cancelled.signal,onProgress:()=>cancelled.abort()}));
+    const cancelCode=await code(()=>owner.save(args(c,b,readFault(second,parts+2,()=>cancelled.abort())),{signal:cancelled.signal}));
     const afterCancel=(await owner.describe(workspaceId)).revision===retry.revision;
     const cancelStage=await code(()=>owner.describe(workspaceId,{revision:c}));
     interruption='commit';
@@ -150,12 +176,14 @@ try{
     const deletion=await owner.delete(workspaceId,recovered.revision);
     const gone=(await owner.list()).every(entry=>entry.workspaceId!==workspaceId);
     return {scope:'browser adapter and real database; test gateway injects account claims',bytes:received.bytes,identical,noConsent,consentNetworkCalls,
+     digestFailure,digestNetworkCalls,beforeAppend,multipartReadFailure,
      otherRead,otherDelete,otherListing,anonymousDenial,premiumDenial,expiredDenial,uploadInterrupted,afterUpload,stagedHidden,retrySame,
      conflict,downloadInterrupted,afterDownload,cancelCode,afterCancel,cancelStage,lostReceipt,recoveredCommit,prior,deletion,gone};
    });
    const {bytes,scope,...checks}=outcome;
    assert.ok(bytes>262144);
-   assert.deepEqual(checks,{identical:true,noConsent:'CLOUD_CONSENT_REQUIRED',consentNetworkCalls:0,otherRead:'WORKSPACE_NOT_FOUND',
+   assert.deepEqual(checks,{identical:true,noConsent:'CLOUD_CONSENT_REQUIRED',consentNetworkCalls:0,
+    digestFailure:true,digestNetworkCalls:0,beforeAppend:'CLOUD_TRANSPORT_UNAVAILABLE',multipartReadFailure:true,otherRead:'WORKSPACE_NOT_FOUND',
     otherDelete:'not-found',otherListing:0,anonymousDenial:'ACCESS_DENIED',premiumDenial:'ACCESS_DENIED',expiredDenial:'ACCESS_DENIED',
     uploadInterrupted:'CLOUD_TRANSPORT_UNAVAILABLE',afterUpload:true,stagedHidden:'WORKSPACE_NOT_FOUND',retrySame:true,
     conflict:'WORKSPACE_CONFLICT',downloadInterrupted:'CLOUD_TRANSPORT_UNAVAILABLE',afterDownload:true,cancelCode:'ABORTED',afterCancel:true,

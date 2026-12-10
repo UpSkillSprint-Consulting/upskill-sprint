@@ -9,4 +9,4 @@ The Phase 1.11 branch adds session, local, and portable workspace flows to the P
 - [User guide](PHASE_1_11_USER_GUIDE.md)
 - [Execution register](PHASE_1_11_EXECUTION_REGISTER.md)
 
-The review candidate is [draft PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449). The execution register records the remaining engineering qualification.
+The candidate is open for review on [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449). The execution register and acceptance report record verified and outstanding qualification.

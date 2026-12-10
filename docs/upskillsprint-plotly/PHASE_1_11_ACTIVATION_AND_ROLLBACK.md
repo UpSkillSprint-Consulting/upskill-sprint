@@ -6,6 +6,8 @@ For isolated hosted qualification, use a fresh Supabase project or branch that c
 
 Verify the direct public commit rejects uncertified stages, the publisher rejects digest-consistent invalid graphs, and the previous head stays readable. Exercise real JWT expiry and grant revocation between stage and commit, both owner accounts, the non-Administrator account, interrupted transfer and retry, deletion, and the supported upload envelope.
 
+Record the tested commit and ensure the isolated database definitions match that candidate. Exercise a disconnect between acknowledged upload parts and a lost reply. Retry the same transaction ID and verify that the previous head stays readable while the stage is incomplete. After testing, turn off the isolated flag, verify the absence of disposable accounts and payloads, and revoke temporary operator credentials.
+
 Before enabling cloud operations in production, obtain owner authorization for database changes and feature activation. Step through authorized, unauthorized, expired, and cross-account RPC sessions through the hosted gateway. Verify that local consent and browsing never upload data. Verify cloud consent, interrupted upload, quota, download verification, and deletion. Qualify the production integration path and confirm monitoring excludes analyst payloads.
 
 For rollback, disable the SQL activation row, turn off the publisher switch, and disable the corresponding client entry point. Check that the gateway rejects cloud operations and that local save and export remain available. Preserve committed revisions under the approved retention policy. Use the rollback decision to determine whether any migration reversal is authorized.

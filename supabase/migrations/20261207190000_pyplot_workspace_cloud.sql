@@ -67,20 +67,20 @@
 
  -- The PostgreSQL gateway verifies the signed JWT. The server also checks the
  -- role grant and the account on each RPC, including during a multi-part upload.
- create function pyplot_workspace_private.entitled(owner uuid)
+ create function pyplot_workspace_private.entitled(owner uuid, checked_at timestamptz default statement_timestamp())
  returns boolean language sql stable security definer set search_path='' as $$
    select owner is not null
       and (select enabled from pyplot_workspace_private.activation where singleton)
       and exists(
         select 1 from public.user_access_grants g where g.user_id=owner and g.access_key='administrator'
-          and (g.expires_at is null or g.expires_at>statement_timestamp())
+          and (g.expires_at is null or g.expires_at>checked_at)
       )
       and exists (
        select 1 from auth.users where id=owner and email_confirmed_at is not null
-         and (banned_until is null or banned_until<=statement_timestamp())
+         and (banned_until is null or banned_until<=checked_at)
       );
  $$;
- revoke all on function pyplot_workspace_private.entitled(uuid) from public, anon, authenticated;
+ revoke all on function pyplot_workspace_private.entitled(uuid,timestamptz) from public, anon, authenticated;
 
  create function pyplot_workspace_private.authorized(owner uuid)
  returns boolean language sql stable security definer set search_path='' as $$
@@ -309,7 +309,8 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
   end if;
   if operation in ('begin','append','commit','abort','delete','cleanup') then
    perform pg_advisory_xact_lock(hashtextextended(actor::text,785511));
-   if not coalesce(pyplot_workspace_private.authorized(actor),false) then return jsonb_build_object('status','denied'); end if;
+   -- A grant can expire while this authenticated actor waits for the lock.
+   if not coalesce(pyplot_workspace_private.entitled(actor,clock_timestamp()),false) then return jsonb_build_object('status','denied'); end if;
    delete from pyplot_workspace_private.revisions q where q.owner_id=actor and q.committed_at is null and q.created_at<now()-interval '24 hours';
    delete from pyplot_workspace_private.deleted q where q.owner_id=actor and q.deleted_at<now()-interval '30 days';
   end if;
@@ -425,6 +426,8 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
   if digest_state<>revision.digest or not pyplot_workspace_private.valid_payload(revision) then
    return jsonb_build_object('status','corrupt');
   end if;
+   -- Validation can also outlast the grant, especially for large archives.
+   if not coalesce(pyplot_workspace_private.entitled(actor,clock_timestamp()),false) then return jsonb_build_object('status','denied'); end if;
    update pyplot_workspace_private.revisions q set committed_at=statement_timestamp() where q.owner_id=actor and q.revision_id=rid returning * into revision;
    insert into pyplot_workspace_private.workspaces(owner_id,workspace_id,current_revision) values(actor,wid,rid)
     on conflict (owner_id,workspace_id) do update set current_revision=excluded.current_revision;
@@ -483,7 +486,7 @@ revoke all on function pyplot_workspace_private.valid_payload(pyplot_workspace_p
    return jsonb_build_object('status','disabled');
   end if;
   perform pg_advisory_xact_lock(hashtextextended(actor::text,785511));
-  if not coalesce(pyplot_workspace_private.entitled(actor),false) then return jsonb_build_object('status','denied'); end if;
+  if not coalesce(pyplot_workspace_private.entitled(actor,clock_timestamp()),false) then return jsonb_build_object('status','denied'); end if;
   update pyplot_workspace_private.revisions q set restore_validated=true
    where q.owner_id=$1 and q.workspace_id=$2 and q.revision_id=$3 and q.stage_id=$4
     and encode(q.digest,'hex')=$5 and q.committed_at is null and q.created_at>=now()-interval '24 hours';

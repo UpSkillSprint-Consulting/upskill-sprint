@@ -15,4 +15,10 @@ The local Windows run passed 698 native PyPlot tests. Chromium and WebKit passed
 
 The next checkpoint is the candidate with the cloud qualification job, migration tests, traceability, and browser remediation. Replay current-main and the final candidate together, confirm all five required workflow runs, and verify preview and artifact identity. Hosted Supabase gateway and JWT behavior require an isolated Supabase environment and test identities. The owner retains production, migration, and merge authorization.
 
-The PR follow-up closes the semantic publication gap in the isolated implementation. A default-off publisher reconstructs a complete staged archive before the SQL commit can make it visible. Hosted qualification still requires the isolated project, disposable users, and runtime-only service credential listed in the activation guide.
+The PR follow-up closes the semantic publication gap in the isolated implementation. A default-off publisher reconstructs a complete staged archive before the SQL commit can make it visible.
+
+## Remediation and acceptance
+
+[PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449) is open for review with the deploy-preview guard in its title. The preceding head `56e39d0687c9cd26226e0a5f37e1f06c7efc0a1d` passed [hosted gateway qualification](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7569895587), the [acceptance replay](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7570269171), and its six observed workflows. That evidence applies to the preceding head. Final candidate and base identities, acceptance status, and remaining owner actions belong in the [acceptance report](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) and PR discussion.
+
+The follow-up adds permanent fault injection and browser recovery coverage. Its cloud adapter normalizes a native Blob read failure during hashing or upload and retains the transaction ID. The local browser library keeps its table label in view on narrow screens and restores keyboard focus when an action replaces or disables its trigger. The operator kit qualifies portable files with synthetic data and reports the tested revision and machine. Physical-device and human assistive-technology results require their own records.

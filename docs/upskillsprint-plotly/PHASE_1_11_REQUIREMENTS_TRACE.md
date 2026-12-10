@@ -2,6 +2,8 @@
 
 Each row links to the current evidence. A linked implementation does not establish exact-head acceptance. Rows with known gaps identify the missing verification.
 
+[Machine-readable reconciliation](PHASE_1_11_REQUIREMENTS_EVIDENCE.json) preserves all 242 identifiers with package, implementation, execution scope, and disposition. Verified rows record the preceding immutable evidence revision. Final-candidate evidence is qualified separately on PR #449.
+
 ## PART A — MISSION, AUTHORITY AND EXECUTION RULES
 
 | ID | Requirement | Evidence | Review status |
@@ -69,16 +71,16 @@ Each row links to the current evidence. A linked implementation does not establi
 | ID | Requirement | Evidence | Review status |
 | ---: | --- | --- | --- |
 | 38 | Cloud architecture inspection | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Inspected policies and role grants. Hosted gateway unavailable. |
-| 39 | Cloud persistence scope | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Isolated implementation and tests exercised. Hosted gateway evidence remains pending. |
+| 39 | Cloud persistence scope | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Final hosted Auth and REST replay must exercise the remediated migration. |
 | 40 | Metadata and payload separation | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Evidence linked. Final candidate acceptance pending. |
 | 41 | Database migration preparation | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Evidence linked. Final candidate acceptance pending. |
 | 42 | Row-level security | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Evidence linked. Final candidate acceptance pending. |
 | 43 | Storage object authorization | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Private PostgreSQL chunks. No public object storage path. |
 | 44 | Separate cloud consent | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Evidence linked. Final candidate acceptance pending. |
 | 45 | Cloud transaction protocol | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Evidence linked. Final candidate acceptance pending. |
-| 46 | Network failure handling | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Transport and interrupted-operation fixtures pass in isolation. Hosted network and JWT behavior still pending. |
+| 46 | Network failure handling | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Native and browser retry regressions pass at tested candidates. Final hosted browser replay remains a distinct requirement. |
 | 47 | Cloud feature flags | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Evidence linked. Final candidate acceptance pending. |
-| 48 | Cloud qualification evidence | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Isolated real PostgreSQL RLS plus browser loopback pass. Hosted isolated Supabase gateway absent. |
+| 48 | Cloud qualification evidence | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Historical real-Gateway results are tied to the preceding head. Final isolated operator access and migration verification are needed. |
 
 ## PART H — WP-06: WORKSPACE MANAGEMENT
 
@@ -187,7 +189,7 @@ Each row links to the current evidence. A linked implementation does not establi
 | 104 | Identity collision handling | [Evidence](PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md) | Evidence linked. Final candidate acceptance pending. |
 | 105 | Export-import round trip | [Evidence](PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md) | Evidence linked. Final candidate acceptance pending. |
 | 106 | Cross-browser portability | [Evidence](PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md) | No archive exchanged directly between the two real browser contexts in the current evidence. |
-| 107 | Cross-device portability | [Evidence](PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md) | Cross-device validation pending. |
+| 107 | Cross-device portability | [Evidence](PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md) | Requires both transfer directions using two different physical devices. Use the repository operator kit. |
 
 ## PART R — WP-16: CONCURRENCY AND SYNCHRONIZATION
 
@@ -198,7 +200,7 @@ Each row links to the current evidence. A linked implementation does not establi
 | 110 | Conflicting saves | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | Evidence linked. Final candidate acceptance pending. |
 | 111 | Conflict resolution | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | Evidence linked. Final candidate acceptance pending. |
 | 112 | Cloud synchronization | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Isolated cloud publication and retry. Online production synchronization disabled. |
-| 113 | Offline behavior | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Local transaction behavior covered; hosted offline-to-online coverage pending. |
+| 113 | Offline behavior | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Browser offline and hosted functional evidence exists for the preceding head. Replay the final adapter and migration. |
 | 114 | Retry idempotency | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | Evidence linked. Final candidate acceptance pending. |
 | 115 | Stale responses | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | Evidence linked. Final candidate acceptance pending. |
 
@@ -209,7 +211,7 @@ Each row links to the current evidence. A linked implementation does not establi
 | 116 | Threat model | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | Evidence linked. Final candidate acceptance pending. |
 | 117 | Authorization boundaries | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | Evidence linked. Final candidate acceptance pending. |
 | 118 | Account switching | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | Evidence linked. Final candidate acceptance pending. |
-| 119 | Session expiration | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | Real database account entitlement expiry exercised. Hosted token lifecycle pending. |
+| 119 | Session expiration | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | Real Auth expiry passed on the preceding head. Final hosted JWT and expiry-lock replay remain separate. |
 | 120 | Data minimization | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | Evidence linked. Final candidate acceptance pending. |
 | 121 | Telemetry restrictions | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | Evidence linked. Final candidate acceptance pending. |
 | 122 | Retention policy | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | Evidence linked. Final candidate acceptance pending. |
@@ -228,7 +230,7 @@ Each row links to the current evidence. A linked implementation does not establi
 | 130 | Workspace manager | [Evidence](PHASE_1_11_USER_GUIDE.md) | Evidence linked. Final candidate acceptance pending. |
 | 131 | Save-status visibility | [Evidence](PHASE_1_11_USER_GUIDE.md) | Evidence linked. Final candidate acceptance pending. |
 | 132 | Consent experience | [Evidence](PHASE_1_11_USER_GUIDE.md) | Evidence linked. Final candidate acceptance pending. |
-| 133 | Accessibility | [Evidence](PHASE_1_11_USER_GUIDE.md) | Automated keyboard and DOM checks. Full accessibility evaluation remains open. |
+| 133 | Accessibility | [Evidence](PHASE_1_11_USER_GUIDE.md) | An actual screen-reader operator must execute the focused human accessibility script. |
 | 134 | Visual proportions | [Evidence](PHASE_1_11_USER_GUIDE.md) | Evidence linked. Final candidate acceptance pending. |
 | 135 | No dead controls | [Evidence](PHASE_1_11_USER_GUIDE.md) | Evidence linked. Final candidate acceptance pending. |
 | 136 | Restore-to-edit workflow | [Evidence](PHASE_1_11_USER_GUIDE.md) | Evidence linked. Final candidate acceptance pending. |
@@ -290,16 +292,16 @@ Each row links to the current evidence. A linked implementation does not establi
 | 182 | Browser journey Q — Quota exhaustion | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Evidence linked. Final candidate acceptance pending. |
 | 183 | Browser journey R — Cancellation | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Evidence linked. Final candidate acceptance pending. |
 | 184 | Browser journey S — Workspace deletion | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Evidence linked. Final candidate acceptance pending. |
-| 185 | Browser journey T — Cloud persistence | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Isolated PostgreSQL and browser transport passed. Isolated hosted Supabase scope remains open. |
-| 186 | Browser journey U — Cloud failure | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Both isolated browsers covered interrupted upload/download and retry. Hosted gateway and JWT behavior pending. |
+| 185 | Browser journey T — Cloud persistence | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Final exact-head hosted publication requires a scoped isolated credential and verified updated database functions. |
+| 186 | Browser journey U — Cloud failure | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | Final exact-head hosted interruption, offline, and retry replay requires scoped isolated access. |
 | 187 | Browser journey V — Production restrictions | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Evidence linked. Final candidate acceptance pending. |
-| 188 | Browser journey W — Accessibility and responsiveness | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Keyboard and narrow view fixture coverage. Full accessibility matrix pending. |
+| 188 | Browser journey W — Accessibility and responsiveness | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Requires human assistive-technology verification on the final revision. |
 | 189 | Existing import regression | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Evidence linked. Final candidate acceptance pending. |
 | 190 | Existing analytical regression | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Evidence linked. Final candidate acceptance pending. |
-| 191 | Required CI workflows | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Required workflow runs tracked. Exact final head remains pending. |
-| 192 | Full regression against current main | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Current-main final comparison pending. |
-| 193 | Synthetic merge qualification | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Final synthetic merge evidence pending. |
-| 194 | Exact-head qualification | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Final exact-head CI, artifacts, and hosted preview pending. |
+| 191 | Required CI workflows | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Confirm the final exact-head workflow rollup and required Node 22 check. |
+| 192 | Full regression against current main | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Recalculate current-main normalized fingerprints at the final revision. |
+| 193 | Synthetic merge qualification | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | Verify synthetic merge parents and tree at the final head. |
+| 194 | Exact-head qualification | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | The existing Netlify deployment represents the preceding revision. Do not issue a new deployment for this audit. |
 
 ## PART W — WP-20: ALL 17 SPECIALIST AUDITS
 
@@ -323,7 +325,7 @@ Each row links to the current evidence. A linked implementation does not establi
 | 210 | Persona 15 — Deployment Engineer | [Evidence](PHASE_1_11_TRACEABILITY_AND_FINDINGS.md) | Evidence linked. Final candidate acceptance pending. |
 | 211 | Persona 16 — Maintainability Reviewer | [Evidence](PHASE_1_11_TRACEABILITY_AND_FINDINGS.md) | Evidence linked. Final candidate acceptance pending. |
 | 212 | Persona 17 — End-User Workflow Reviewer | [Evidence](PHASE_1_11_TRACEABILITY_AND_FINDINGS.md) | Evidence linked. Final candidate acceptance pending. |
-| 213 | Independent reviewer requirement | [Evidence](PHASE_1_11_TRACEABILITY_AND_FINDINGS.md) | Independent reference reviews complete for scoped data/analysis work. Other priority scopes still in review. |
+| 213 | Independent reviewer requirement | [Evidence](PHASE_1_11_TRACEABILITY_AND_FINDINGS.md) | Earlier persona records and scoped separate-context reviews do not establish all independent final sign-offs. |
 | 214 | Audit remediation loop | [Evidence](PHASE_1_11_TRACEABILITY_AND_FINDINGS.md) | Findings under remediation or verification. See specialist records. |
 
 ## PART X — REQUIRED DOCUMENTATION
@@ -346,7 +348,7 @@ Each row links to the current evidence. A linked implementation does not establi
 | 223 | Single coordinated pull request | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | Evidence linked. Final candidate acceptance pending. |
 | 224 | Commit strategy | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | Evidence linked. Final candidate acceptance pending. |
 | 225 | PR description | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | Draft description available. Final exact-head acceptance report pending. |
-| 226 | Netlify preview | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | Checkpoint anonymous-access preview passed. Final exact-head preview pending. |
+| 226 | Netlify preview | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | Existing hosted preview evidence applies to the preceding revision. Final human checks can use the headed local fixture. |
 | 227 | Artifact evidence | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | Checkpoint outputs and local evidence available. Exact-head workflow artifact validation pending. |
 | 228 | Current-main recheck | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | Evidence linked. Final candidate acceptance pending. |
 | 229 | Final acceptance report | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | Evidence linked. Final candidate acceptance pending. |
@@ -362,7 +364,7 @@ Each row links to the current evidence. A linked implementation does not establi
 | ID | Requirement | Evidence | Review status |
 | ---: | --- | --- | --- |
 | 236 | Mandatory engineering exit criteria | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | Engineering blockers remain. |
-| 237 | External approval gates | [Evidence](PHASE_1_11_ACTIVATION_AND_ROLLBACK.md) | Evidence linked. Final candidate acceptance pending. |
+| 237 | External approval gates | [Evidence](PHASE_1_11_ACTIVATION_AND_ROLLBACK.md) | An eligible human approval and owner production decisions are separate gates. |
 | 238 | Final disposition | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | NOT READY — ENGINEERING BLOCKERS REMAIN. |
 | 239 | Genuine blockers | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | Evidence linked. Final candidate acceptance pending. |
 | 240 | Resume capability | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | Evidence linked. Final candidate acceptance pending. |

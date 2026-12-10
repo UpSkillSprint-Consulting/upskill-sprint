@@ -184,6 +184,11 @@
   max-inline-size: 100%;
   overflow-x: auto;
 }
+.pp-workspace #wp-list-caption {
+  margin-block: .5rem .25rem;
+  color: var(--pp-ink);
+  background: var(--pp-surface);
+}
 .pp-workspace th,
 .pp-workspace td {
   min-inline-size: 5rem;

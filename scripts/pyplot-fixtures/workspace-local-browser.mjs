@@ -1,5 +1,44 @@
 import assert from 'node:assert/strict';
 
+export async function checkWorkspaceWorkerRecovery(browser,address){
+ const context=await browser.newContext();
+ try{
+  const page=await context.newPage();
+  await page.goto(address);
+  const recovered=await page.evaluate(async()=>{
+   const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
+   const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+   const verified={id:'workspace-browser-worker-recovery'},verify=async()=>({data:'administrator'});
+   let worker,notifyLost,timeout;
+   const lost=new Promise(resolve=>{notifyLost=resolve;});
+   const original=new WorkspaceSession({verify,onState:state=>{if(state==='worker-lost')notifyLost();},
+    workerFactory:options=>new DatasetWorkerClient({...options,workerFactory:()=>(
+     worker=new Worker('/test-fixtures/workspace-crash.worker.mjs',{type:'module'})
+    )})});
+   const restarted=new WorkspaceSession({verify});
+   const workspace=(session,action,input={})=>session.request('workspacePersistence',{action,...input});
+   const register=(name,value)=>original.request('register',{input:{name,source:{kind:'sample'},columns:[{name:'Reading',type:'number'}],rows:[[value]]}});
+   try{
+    await original.update(verified);
+    const committed=await register('Saved dataset',17);
+    await workspace(original,'localEnable',{consent:true});
+    const saved=await workspace(original,'localSave',{name:'Before worker loss',expectedRevision:null,requestId:crypto.randomUUID()});
+    await register('Unsaved dataset',23);
+    worker.postMessage('workspace-recovery-crash');
+    await Promise.race([lost,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Worker loss was not reported')),8000);})]);
+    await original.update(verified);
+    const blocked=await original.request('list').then(()=>null,error=>error.code);
+    await restarted.update(verified);
+    await workspace(restarted,'localEnable',{consent:true});
+    const restored=await workspace(restarted,'localRestore',{id:saved.workspace.id,confirmed:true});
+    const range=await restarted.request('range',{datasetId:committed.id,version:1,offset:0,limit:1});
+    return {state:original.state,blocked,count:restored.datasets.length,value:range.columns[0].values[0]};
+   }finally{clearTimeout(timeout);original.dispose();restarted.dispose();}
+  });
+  assert.deepEqual(recovered,{state:'worker-lost',blocked:'WORKER_LOST',count:1,value:17});
+ }finally{await context.close();}
+}
+
 export async function checkWorkspaceLocalStorage(browser,address,errors=[]){
  const context=await browser.newContext();
  const page=await context.newPage(),peer=await context.newPage();
@@ -142,6 +181,50 @@ export async function checkWorkspaceLocalStorage(browser,address,errors=[]){
    }finally{storage.close();}
   },dbName);
   assert.deepEqual(quota,{code:'WORKSPACE_STORAGE_QUOTA',stable:true});
+
+  const browserFaults=await page.evaluate(async()=>{
+   const {createWorkspaceLocalStorage}=await import('/pyplot/core/workspace-local-storage.mjs');
+   const settings={ownerId:'isolated-browser-faults',isAuthorized:()=>true,databaseName:'workspace-faults-'+crypto.randomUUID(),limits:{chunkBytes:32}};
+   const store=createWorkspaceLocalStorage(settings);
+   const code=work=>work().then(()=>null,error=>error.code);
+   const add=IDBObjectStore.prototype.add;
+   try{
+    await store.enable({consent:true});
+    const prior=await store.save({name:'Committed fixture',requestId:crypto.randomUUID(),payload:'before'.repeat(25)});
+    const id=prior.workspace.id,expectedRevision=prior.revision.id;
+    const failure=async name=>{
+     let written=0;
+     const requestId=crypto.randomUUID(),payload='replacement'.repeat(10);
+     IDBObjectStore.prototype.add=function(...args){
+      if(this.name==='chunks'&&++written===2){
+       if(name==='quota')throw new DOMException('Synthetic quota failure','QuotaExceededError');
+       const pending=add.apply(this,args);this.transaction.abort();return pending;
+      }
+      return add.apply(this,args);
+     };
+     try{return await code(()=>store.save({id,expectedRevision,name:'Interrupted fixture',requestId,payload}));}
+     finally{IDBObjectStore.prototype.add=add;}
+    };
+    const injectedQuota=await failure('quota'),transactionAbort=await failure('abort');
+    const retained=await store.get({id});
+    const previous=(await retained.payload.text())==='before'.repeat(25)&&retained.revision.id===expectedRevision;
+    const oneRevision=(await store.history({id})).length===1;
+    const versionDb=settings.databaseName+'-future';
+    await new Promise((resolve,reject)=>{
+     const opened=indexedDB.open(versionDb,2);
+     opened.onsuccess=()=>{opened.result.close();resolve();};
+     opened.onerror=()=>reject(opened.error);
+    });
+    const future=createWorkspaceLocalStorage({...settings,databaseName:versionDb});
+    const refused=createWorkspaceLocalStorage({...settings,indexedDB:{open(){throw new DOMException('Synthetic access refusal','SecurityError');}}});
+    try{
+     return {injectedQuota,transactionAbort,previous,oneRevision,
+      future:await code(()=>future.enable({consent:true})),refused:await code(()=>refused.enable({consent:true}))};
+    }finally{future.close();refused.close();}
+   }finally{IDBObjectStore.prototype.add=add;store.close();}
+  });
+  assert.deepEqual(browserFaults,{injectedQuota:'WORKSPACE_STORAGE_QUOTA',transactionAbort:'WORKSPACE_STORAGE_INTERRUPTED',
+   previous:true,oneRevision:true,future:'WORKSPACE_STORAGE_VERSION',refused:'WORKSPACE_STORAGE_UNAVAILABLE'});
 
   await page.evaluate(()=>window.workspaceLocalFixture.deny());
   assert.deepEqual(await call(page,'list'),{error:'ACCESS_DENIED'});

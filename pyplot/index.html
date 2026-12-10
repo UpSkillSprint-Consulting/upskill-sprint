@@ -57,13 +57,15 @@
       <button id="wp-refresh" type="button">Refresh saved workspaces</button>
     </form>
     <p id="wp-no-results" hidden>No saved workspaces match this view.</p>
-    <div id="wp-list" class="pp-table-scroll" role="region" aria-label="Saved workspaces table" tabindex="0" hidden>
-      <table>
-        <caption>Local workspace copies</caption>
-        <thead><tr><th scope="col">Name</th><th scope="col">Storage</th><th scope="col">Modified</th>
-          <th scope="col">Datasets</th><th scope="col">Size</th><th scope="col">Revision</th><th scope="col">Actions</th></tr></thead>
-        <tbody id="wp-rows"></tbody>
-      </table>
+    <div id="wp-list" hidden>
+      <p id="wp-list-caption">Local workspace copies</p>
+      <div class="pp-table-scroll" role="region" aria-label="Saved workspaces table" tabindex="0">
+        <table aria-labelledby="wp-list-caption">
+          <thead><tr><th scope="col">Name</th><th scope="col">Storage</th><th scope="col">Modified</th>
+            <th scope="col">Datasets</th><th scope="col">Size</th><th scope="col">Revision</th><th scope="col">Actions</th></tr></thead>
+          <tbody id="wp-rows"></tbody>
+        </table>
+      </div>
     </div>
     <details id="wp-history-panel" hidden><summary id="wp-history-title">Saved revisions</summary><ul id="wp-history"></ul></details>
   </section>

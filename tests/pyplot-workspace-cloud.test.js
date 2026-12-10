@@ -198,6 +198,105 @@ test('cloud adapter transports exact multipart bytes through actual PostgreSQL a
  assert.equal(await storage.delete(id,committed.revision),'deleted');
 });
 
+function interruptBlobRead(blob,readNumber,interrupt){
+ let reads=0;
+ const faulted=blob.slice();
+ const slice=faulted.slice.bind(faulted);
+ faulted.slice=(...bounds)=>{
+  const part=slice(...bounds);
+  if(++reads===readNumber){
+   const read=part.arrayBuffer.bind(part);
+   part.arrayBuffer=async()=>{
+    await interrupt();
+    return read();
+   };
+  }
+  return part;
+ };
+ return faulted;
+}
+
+test('digest read failure has a usable retry ID and never starts or aborts an upload',async()=>{
+ const {createWorkspaceCloudStorage}=await adapter;
+ const blob=new Blob([await createBytes('Digest failure fixture')]);
+ const workspaceId=crypto.randomUUID();
+ let calls=0;
+ const storage=createWorkspaceCloudStorage({enabled:true,isCurrent:()=>true,hasCloudConsent:()=>true,
+  client:{rpc(){calls++;}},publish(){calls++;}});
+ const fileFailure=()=>{throw new DOMException('Synthetic browser read failure','NotReadableError');};
+ const input={workspaceId,name:'Digest fixture',expectedRevision:null};
+ await assert.rejects(storage.save({...input,blob:interruptBlobRead(blob,1,fileFailure)}),error=>{
+  assert.equal(error.code,'CLOUD_TRANSPORT_UNAVAILABLE');
+  assert.match(error.transactionId,/^[0-9a-f-]{36}$/);
+  assert.doesNotMatch(error.message,/Synthetic browser read failure/);
+  return true;
+ });
+ const abort=new AbortController();
+ const failWhileCancelling=()=>{abort.abort();fileFailure();};
+ await assert.rejects(storage.save({...input,blob:interruptBlobRead(blob,1,failWhileCancelling)},
+  {signal:abort.signal}),{code:'ABORTED'});
+ const unexpected=Object.freeze(new Error('Unexpected fixture exception'));
+ await assert.rejects(storage.save({...input,blob:interruptBlobRead(blob,1,()=>{throw unexpected;})}),
+  error=>error===unexpected);
+ assert.equal(calls,0);
+});
+
+test('cloud chunk interruptions preserve the committed revision and retry exactly once through PostgreSQL',async()=>{
+ const {createWorkspaceCloudStorage,CLOUD_WORKSPACE_CHUNK_BYTES}=await adapter;
+ const {createWorkspaceFixture}=await database;
+ const {blob}=await createWorkspaceFixture('Multipart recovery fixture',40000);
+ const firstBlob=(await createWorkspaceFixture('Committed recovery fixture')).blob;
+ const parts=Math.ceil(blob.size/CLOUD_WORKSPACE_CHUNK_BYTES);
+ assert.ok(parts>1);
+ const id=crypto.randomUUID();
+ let beforeAppend=false,afterAppend=false,active=true,consent=true;
+ const storage=createWorkspaceCloudStorage({enabled:true,isCurrent:()=>active,hasCloudConsent:()=>consent,
+  client:{async rpc(_name,{operation,input}){
+   if(operation==='append'&&beforeAppend){beforeAppend=false;throw new TypeError('Synthetic disconnection before append');}
+   const data=await rpc(accounts.owner,operation,input);
+   if(operation==='append'&&afterAppend){afterAppend=false;throw new TypeError('Synthetic lost append reply');}
+   return {data};
+  }},publish:input=>publish('owner',input)});
+ const input={workspaceId:id,name:'Interrupted multipart fixture'};
+ let head=(await storage.save({...input,blob:firstBlob,expectedRevision:null})).revision;
+ const fileFailure=()=>{throw new DOMException('Synthetic WebKit read failure','NotReadableError');};
+ for(const [name,disconnect,onProgress] of [
+  ['before append',()=>{beforeAppend=true;return blob;}],
+  ['append reply lost',()=>{afterAppend=true;return blob;}],
+  ['after client receives the first append reply',()=>blob,()=>{beforeAppend=true;}],
+  ['second upload chunk read',()=>interruptBlobRead(blob,parts+2,fileFailure)]
+ ]){
+  const transactionId=crypto.randomUUID();
+  const retry={...input,blob,transactionId,expectedRevision:head};
+  await assert.rejects(storage.save({...retry,blob:disconnect()},{onProgress}),{code:'CLOUD_TRANSPORT_UNAVAILABLE',transactionId},name);
+  assert.equal((await storage.read(id)).revision,head,name);
+  await assert.rejects(storage.describe(id,{revision:transactionId}),{code:'WORKSPACE_NOT_FOUND'},name);
+  const committed=await storage.save(retry);
+  assert.equal(committed.revision,transactionId,name);
+  assert.equal(committed.parentRevision,head,name);
+  assert.equal((await storage.save(retry)).revision,transactionId,name);
+  assert.equal((await db.query('select count(*)::int as n from pyplot_workspace_private.revisions where revision_id=$1',[transactionId])).rows[0].n,1);
+  head=committed.revision;
+ }
+ const abort=new AbortController();
+ for(const [code,interrupt,signal] of [
+  ['ABORTED',()=>abort.abort(),abort.signal],
+  ['CLOUD_CONSENT_REQUIRED',()=>{consent=false;}],
+  ['ACCESS_DENIED',()=>{active=false;}]
+ ]){
+  const transactionId=crypto.randomUUID();
+  const faulted=interruptBlobRead(blob,parts+2,interrupt);
+  await assert.rejects(storage.save({...input,blob:faulted,expectedRevision:head,transactionId},{signal}),{code,transactionId});
+  consent=true;active=true;
+  assert.equal((await storage.describe(id)).revision,head);
+  await assert.rejects(storage.describe(id,{revision:transactionId}),{code:'WORKSPACE_NOT_FOUND'});
+  const staged=(await db.query('select count(*)::int as n from pyplot_workspace_private.revisions where revision_id=$1',[transactionId])).rows[0].n;
+  assert.equal(staged,code==='ACCESS_DENIED'?1:0);
+  if(staged)await storage.discardStage(id,transactionId);
+ }
+ assert.equal(await storage.delete(id,head),'deleted');
+});
+
 test('cloud deletion remains available when the owner reaches the reserved tombstone capacity',async()=>{
  const {createWorkspaceCloudStorage}=await adapter;
  const id='01234567-0123-4123-8123-012345678903';

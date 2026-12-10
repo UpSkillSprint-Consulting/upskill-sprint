@@ -45,12 +45,14 @@ async function openFixture(page,address,seed=false){
   window.workspaceFixture={api:views.api,calls,outcomes,
    suspend(){offline=true;window.dispatchEvent(new Event('focus'));},
    resume(){offline=false;window.dispatchEvent(new Event('focus'));},revoke(){role='premium';window.dispatchEvent(new Event('focus'));},
-   switchAccount(){user={id:'workspace-persistence-browser-other'};onAuth(user);}};
+   switchAccount(){user={id:'workspace-persistence-browser-other'};onAuth(user);},
+   signOut(){if(window.dispatchEvent(new Event('upskill:before-signout',{cancelable:true}))){user=null;onAuth(null);}}};
   return seeded;
  },seed);
  await page.locator('#pp-workspace-persistence').waitFor();
  return data;
 }
+export {openFixture as openWorkspaceFixture};
 export async function checkWorkspacePersistence(browser,address,errors){
  const context=await browser.newContext({viewport:{width:390,height:860},acceptDownloads:true});
  const page=await context.newPage();
@@ -61,6 +63,37 @@ export async function checkWorkspacePersistence(browser,address,errors){
  const status=value=>page.waitForFunction(message=>
   document.getElementById('wp-status').textContent.includes(message)&&
   document.getElementById('pp-workspace-persistence').getAttribute('aria-busy')==='false',value);
+ const focused=id=>page.waitForFunction(target=>document.activeElement.id==='wp-'+target,id);
+ const checkSavedTable=async()=>{
+  const caption=wp('list-caption');
+  await caption.waitFor();
+  await wp('list').getByRole('table',{name:'Local workspace copies'}).waitFor();
+  for(const width of [1280,320]){
+   await page.setViewportSize({width,height:860});
+   for(const theme of ['light','dark']){
+    await page.evaluate(mode=>document.documentElement.dataset.theme=mode,theme);
+    await caption.scrollIntoViewIfNeeded();
+    const {visible,contrast}=await caption.evaluate(element=>{
+     const rect=element.getBoundingClientRect(),scroller=element.nextElementSibling;
+     scroller.scrollLeft=scroller.scrollWidth;
+     const after=element.getBoundingClientRect();
+     scroller.scrollLeft=0;
+     const {color,backgroundColor}=getComputedStyle(element);
+     const luminance=value=>value.match(/[\d.]+/g).slice(0,3).map(Number).map(channel=>{
+      const linear=channel/255;
+      return linear<=0.04045?linear/12.92:((linear+0.055)/1.055)**2.4;
+     }).reduce((sum,channel,index)=>sum+channel*[.2126,.7152,.0722][index],0);
+     const shade=[luminance(color),luminance(backgroundColor)].sort((a,b)=>b-a);
+     return {visible:rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight&&
+      after.left===rect.left&&after.right===rect.right,contrast:(shade[0]+.05)/(shade[1]+.05)};
+    });
+    assert.ok(visible,'Saved workspace caption must remain in view when its table scrolls');
+    assert.ok(contrast>=4.5,'Saved workspace caption must meet normal-text AA contrast');
+   }
+  }
+  await page.evaluate(()=>document.documentElement.removeAttribute('data-theme'));
+  await page.setViewportSize({width:390,height:860});
+ };
  const consent=async()=>{
   await wp('consent-check').press('Space');
   assert.equal(await wp('consent-check').isChecked(),true);
@@ -102,12 +135,25 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await wp('name').fill('Welding workspace');
   await consent();
   await wp('save').press('Enter');await status('Workspace saved locally');
+  await focused('save');
   const saved=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
   assert.equal(saved.workspace.datasetCount,2);
+  await checkSavedTable();
+  await wp('refresh').press('Enter');await status('Saved workspaces refreshed.');
+  await focused('refresh');
+  await wp('save-as').press('Enter');
+  await focused('dialog-name');
+  await wp('dialog-name').fill('  ');
+  await wp('dialog-confirm').press('Enter');
+  assert.equal(await wp('dialog-name').evaluate(input=>input.validationMessage),'Enter a workspace name with up to 100 characters.');
+  await focused('dialog-name');
+  await page.keyboard.press('Escape');
+  await focused('save-as');
   await wp('autosave').press('Space');
   assert.equal(await wp('autosave').isChecked(),true);
   await wp('name').fill('Welding workspace revised');
   await status('Autosave committed locally');
+  await focused('name');
   const active=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
   assert.equal(active.revision.parentRevision,saved.revision.id);
   await wp('new').press('Enter');await status('New session-only workspace');
@@ -117,7 +163,12 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await consent();
   const row=wp('rows').getByRole('row').filter({hasText:'Welding workspace revised'});
   await row.locator('summary').press('Enter');
+  await row.getByRole('button',{name:'History'}).press('Enter');
+  await status('Choose a saved revision to restore.');
+  await focused('history-title');
+  assert.equal(await wp('history').getByRole('button',{name:/Open revision/}).count(),2);
   await row.getByRole('button',{name:'Open'}).press('Enter');await status('Workspace restored');
+  await focused('title');
   const loaded=await page.evaluate(async({first,original})=>{
    const api=window.workspaceFixture.api,ds=await api.manageDatasets({action:'list'});
    const pinned=await api.range({datasetId:first.id,version:1,offset:0,limit:2,columnOffset:0,columnLimit:2});
@@ -138,8 +189,16 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await adp('prepare').press('Enter');await has('adp-status','Exact preparation complete');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth),true);
   await wp('export').press('Enter');
+  await focused('dialog-cancel');
+  await wp('name').evaluate(input=>input.focus());
+  await focused('dialog-cancel');
+  await page.keyboard.press('Escape');
+  await focused('export');
+  await wp('export').press('Enter');
   const download=page.waitForEvent('download');await wp('dialog-confirm').press('Enter');
   const exported=await download;assert.equal(exported.suggestedFilename(),'pyplot-workspace.ppw');
+  await status('Portable workspace export created.');
+  await focused('export');
   const gate=await page.evaluate(()=>window.workspaceFixture.api.workspacePersistence({action:'inspectPortable',blob:new Blob(['wrong'])})
    .then(()=>null,error=>error.code));
   assert.equal(gate,'IMPORTS_DISABLED');
@@ -196,6 +255,7 @@ export async function checkWorkspacePersistence(browser,address,errors){
    await copy.locator('summary').press('Enter');
    await copy.getByRole('button',{name:'Delete',exact:true}).press('Enter');
    await wp('dialog-confirm').press('Enter');await status('Local workspace deleted');
+   await focused('title');
    assert.equal(await wp('rows').getByRole('row').filter({hasText:'Renamed in another tab'}).count(),1);
   }finally{await secondPage.close();}
   await page.evaluate(id=>window.workspaceFixture.api.manageDatasets({action:'delete',pin:{id,version:2},confirmed:true}),seed.first.id);
@@ -203,6 +263,12 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await wp('save').press('Enter');await status('Workspace saved locally');
   const afterDelete=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
   assert.equal(afterDelete.workspace.datasetCount,1);
+  await wp('session-only').press('Enter');
+  await focused('dialog-cancel');
+  await wp('dialog-confirm').press('Enter');await status('Session only.');
+  await focused('title');
+  assert.equal(await wp('consent-check').isChecked(),false);
+  assert.equal(await wp('save').isDisabled(),true);
   await page.evaluate(()=>window.workspaceFixture.switchAccount());
   await has('wp-mode','Session only');
   await consent();

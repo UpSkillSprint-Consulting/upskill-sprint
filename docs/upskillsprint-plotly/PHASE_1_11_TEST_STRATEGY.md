@@ -4,4 +4,6 @@ Run the native suite with `node --test tests/pyplot-*.test.js`. Workspace tests 
 
 Run the Playwright smoke scenarios in Chromium and WebKit. These exercise the real data worker and IndexedDB, including ownership, quota, interruption, competing tabs, and persistence across reload. The separate cloud browser runner uses a loopback bridge and the isolated PostgreSQL database.
 
+The browser regressions exercise real IndexedDB transaction abort after a partial chunk write, storage refusal, unsupported database version, and dedicated Worker failure and recovery. The cloud browser runner exercises unreadable Blob slices during hashing and upload, cancellation during a part read, disconnect before append, a lost append reply, and exact same-ID retry. Use the isolated hosted gateway replay to verify real JWT and browser-network behavior.
+
 Run the persistence benchmark against both browsers. Capture every trial, save and restore timings, event-loop responsiveness, cancellation, cleanup, and Linux browser memory. Keep the exact candidate, artifact digests, and synthetic merge result together.
