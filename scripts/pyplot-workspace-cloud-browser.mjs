@@ -15,6 +15,7 @@ const report={revision:benchmarkRevision(),engine:'PostgreSQL in PGlite',databas
  gateway:'Loopback synthetic identity bridge',engines:[]};
 const routes=new Map([
  ['/workspace-cloud-storage.mjs','../pyplot/core/workspace-cloud-storage.mjs'],
+ ['/workspace-cloud-limits.mjs','../pyplot/core/workspace-cloud-limits.mjs'],
  ['/data-error.mjs','../pyplot/core/data-error.mjs'],
  ['/workspace-portable.mjs','../pyplot/core/workspace-portable.mjs'],
  ['/ingest/yield-to-event-loop.mjs','../pyplot/core/ingest/yield-to-event-loop.mjs']
