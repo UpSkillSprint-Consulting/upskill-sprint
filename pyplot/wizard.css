@@ -198,6 +198,17 @@
   min-inline-size: 9rem;
   overflow-wrap: anywhere;
 }
+.pp-workspace #wp-cloud-items li,
+.pp-workspace #wp-cloud-revisions li {
+  overflow-wrap: anywhere;
+}
+.pp-workspace #wp-cloud-items button,
+.pp-workspace #wp-cloud-revisions button {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
 .pp-workspace dialog {
   max-inline-size: min(31rem, calc(100vw - 2rem));
   padding: 1.25rem;

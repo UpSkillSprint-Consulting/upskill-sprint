@@ -261,9 +261,30 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
   el('presentation').disabled=presentations.length<2;
   renderPairing();
  }
+ function addMatrixControls(){
+  const group=node('div');group.className='pp-vs-settings';group.hidden=true;
+  const caption=node('label','Matrix triangle'),triangle=node('select');
+  triangle.id='vs-triangle';caption.htmlFor=triangle.id;
+  const diagonalLabel=node('label'),diagonal=node('input');
+  diagonal.id='vs-diagonal';diagonal.type='checkbox';
+  diagonalLabel.append(diagonal,document.createTextNode(' Include diagonal'));
+  group.append(caption,triangle,diagonalLabel);
+  el('presentation').parentElement.after(group);
+  triangle.addEventListener('change',()=>{draft.pairing.triangle=triangle.value;changed();renderPairing();});
+  diagonal.addEventListener('change',()=>{draft.pairing.diagonal=diagonal.checked;changed();renderPairing();});
+  return {group,diagonal};
+ }
+ const matrix=addMatrixControls();
  function renderPairing(){
   if(!draft)return;
   const p=draft.pairing;
+  const triangles=schema.options?.triangles??[];
+  matrix.group.hidden=p?.mode!=='symmetric'||!triangles.length;
+  if(!matrix.group.hidden){
+   setOptions('triangle',triangles,p.triangle??'upper');
+   matrix.diagonal.checked=p.diagonal??false;
+   matrix.diagonal.disabled=!schema.options.allowDiagonal;
+  }
   if(!p||p.mode==='none'){el('pair-preview').replaceChildren();summary();return;}
   const x=draft.roles.x??[],y=draft.roles.y??[],custom=p.mode==='custom';
   el('custom').hidden=!custom;

@@ -151,7 +151,11 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
     tx.onabort=()=>{
      if(signal?.aborted)reject(new DataError('ABORTED','Local workspace operation cancelled'));
      else{
-      try{authorize(consent);reject(storageFailure(failure??tx.error));}
+      try{
+       authorize(consent);
+       const error=failure?.name==='TransactionInactiveError'?tx.error:failure??tx.error;
+       reject(storageFailure(error??new DOMException('IndexedDB transaction aborted','AbortError')));
+      }
       catch(error){reject(storageFailure(error));}
      }
     };
