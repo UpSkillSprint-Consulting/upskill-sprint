@@ -1,5 +1,11 @@
 # Deployment engineering review
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+The integration coordinator verified the live PR head, main, equivalent synthetic tree, six workflows and previous preview deployment. The title retains the deploy-preview guard. The earlier preview is not used as exact candidate evidence. Eligible approval, merge and activation remain separate.
+
 Reviewer was an implementation author.
 
 The Phase 1.11 code is on draft PR #449. The branch was cut from the verified Phase 1.10 main merge. The Netlify preview has the persistence section within the gated markup. Anonymous Chromium and WebKit sessions redirected to sign-in during the checkpoint test.

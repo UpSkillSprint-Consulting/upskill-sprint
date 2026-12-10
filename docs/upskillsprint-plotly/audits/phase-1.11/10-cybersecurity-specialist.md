@@ -1,5 +1,11 @@
 # Phase 1.11 audit 10 — Cybersecurity Specialist
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+Separate review examined owner derivation from the trusted Auth context and the private RLS and publication boundaries. The isolated hosted replay verified actual expiry, direct-certification denial, digest-consistent invalid graph rejection, revocation and cross-owner denial. Provider operational and production-policy evidence remains outside that replay.
+
 Reviewer scope: cloud implementation-author defensive review and independent reading of the worker admission and portable restore boundaries. Baseline main `668e5663e6b3d40069c45c2ec20983eea51ff272`. Reviewed `workspace-cloud-storage.mjs`, `workspace-persistence.mjs`, `workspace-portable.mjs`, and the pending cloud migration.
 
 - Criteria. Administrator identity is checked at the trusted operation boundary. Ownership is derived from the authenticated caller, never from request fields or object paths. Public cloud enablement and cloud collection require independent controls.

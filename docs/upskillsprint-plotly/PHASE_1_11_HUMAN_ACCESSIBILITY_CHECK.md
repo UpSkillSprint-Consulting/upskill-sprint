@@ -2,6 +2,8 @@
 
 Use NVDA with Chromium on Windows, or record another supported screen reader and browser combination. Use the final PR #449 commit locally. The existing hosted preview may be from an earlier revision.
 
+The consolidated operator package includes setup and return instructions and a machine-readable template for all 19 journeys. Record observed words, focus and keyboard behaviour on the tested system. The committed automated scanner and earlier direct contrast measurements are supporting evidence. Requirements 133 and 188 remain open until a human result is recorded.
+
 ## Setup
 
 1. Open the repository at the candidate commit and use its existing Node and Playwright setup. For a fresh test checkout, run `npm ci`, `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium`.

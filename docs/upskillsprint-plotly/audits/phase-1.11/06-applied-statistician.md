@@ -1,5 +1,11 @@
 # Phase 1.11 audit 06 — Applied Statistician
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+A separate review executed existing provider persistence and SQLite tests and checked grouping, tie order, weighted reductions and numerical tolerances. The report records exact scoped evidence for the four additional analytical fixtures. This disposition covers the observed reference results only.
+
 Independent AI reviewer. I authored the reference tests for this review and was separate from the authors of the provider and persistence logic. The review covers the Phase 1.11 implementation checkpoint and the working-tree reference tests exercised together before final freeze.
 
 I inspected the provider aggregation and ordering contracts, the profiling consumer, and the synthetic numerical test adapter. Acceptance required analytical agreement with an external calculation across original and restored configurations. Identities, group and subgroup membership, eligibility, tie order and integer counts compare exactly. Numerical values use absolute tolerance 1e-12 plus relative tolerance 4e-15.

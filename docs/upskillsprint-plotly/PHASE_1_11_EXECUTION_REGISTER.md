@@ -1,6 +1,14 @@
 # Phase 1.11 execution register
 
-Base main is `668e5663e6b3d40069c45c2ec20983eea51ff272`, the verified merge of PR #448. The dedicated branch is `feature/pyplot-phase-1-11`. The draft is [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449), opened at checkpoint `c010721f6fbe93f5c0924d60d8d0d8e4b88e57fa`. All 683 predecessor native PyPlot tests passed.
+Base main at the recorded qualification was `668e5663e6b3d40069c45c2ec20983eea51ff272`, the verified merge of PR #448. The dedicated branch is `feature/pyplot-phase-1-11`. [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449) is open for review. Its draft first opened at checkpoint `c010721f6fbe93f5c0924d60d8d0d8e4b88e57fa`.
+
+## Current qualification
+
+The hosted cloud functional replay at application revision `37fe226c333c476723bbf1da9e947ced704903f9` used isolated Supabase Auth and REST. Actual JWT expiry, account isolation, grant revocation, malformed workspace rejection, private staging, same-transaction retry, and exact restored bytes passed. The isolated database was left disabled and empty, the original token lifetime was restored, and the temporary credential was revoked. The hosted test exercised the adapter and trusted publisher. The exact-head application account-menu journeys have their own scope. [Exact-head PR evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685)
+
+The [requirements evidence ledger](PHASE_1_11_REQUIREMENTS_EVIDENCE.json) records evidence and remaining dependencies by numbered requirement. The [acceptance report](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) tracks WP-01 through WP-20 and the distinct release gates. The PR closure comment records the actual candidate, current main, synthetic merge, CI outcomes, trial results and operator package.
+
+## Historical checkpoints
 
 The implementation checkpoint includes account-scoped IndexedDB and a staged workspace format, a persistence toolbar, explicit consent and save controls, and disabled-by-default cloud infrastructure. Actual worker, IndexedDB, portability and isolated PostgreSQL test outcomes are tracked separately. The hosted preview and current-main comparison must run against the frozen candidate.
 

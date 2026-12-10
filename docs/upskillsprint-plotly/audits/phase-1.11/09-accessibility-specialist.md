@@ -1,5 +1,11 @@
 # Phase 1.11 audit 09 — Accessibility
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+The remediation author ran the committed scanner across 24 Chromium/WebKit states. A separate source reviewer checked caption semantics, labeling references and keyboard focus targets. Direct contrast measurements support the scripted browser evidence. Real assistive-technology results are still required for 133 and 188.
+
 Reviewer provenance is implementation-author review. Reviewed programmatic labeling, keyboard interaction, announcements and focus in the Phase 1.11 workspace pane.
 
 - Scope. Inspect consent controls, textual and progress feedback, table and modal semantics, visible focus, local overflow, and account-change cleanup.

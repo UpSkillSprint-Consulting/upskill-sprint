@@ -1,5 +1,15 @@
 # Phase 1.11 remediation audit follow-up
 
+## Closure evidence
+
+The isolated hosted replay at application revision `37fe226c333c476723bbf1da9e947ced704903f9` covered real JWT expiry and authorization, same-transaction reconnect in Chromium and WebKit, and exact-byte restore. Cleanup verified a disabled, empty isolated database. The original token lifetime was restored and the temporary token was revoked. Existing pending statements below identify the evidence available at the earlier checkpoints. [Hosted and CI record](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685)
+
+A separate engineering context reviewed the cloud grant and certification code without authoring either. Nine PostgreSQL tests passed, including grant expiry inside a statement with the last committed revision preserved. The reviewer accepted the grant-expiry remediation within the tested and source-reviewed scope. [Independent grant review](INDEPENDENT-GRANT-CERTIFICATION-REVIEW.md)
+
+The separate memory reviewer recomputed the three verified original artifact ZIPs, observed one exceedance in six exact-source WebKit processes and no exceedances in three Chromium controls, and ran 18 focused lifecycle and comparator tests. The diagnostic historical reference also crossed the candidate limit once. The memory cause and residual-risk acceptance remain open. The PR closure report records the additional fresh-process campaign and its raw artifacts. [Independent memory review](INDEPENDENT-MEMORY-REVIEW.md)
+
+All 17 original records now distinguish historical status from the latest verified evidence. Separate AI reviews are scoped to their inspected code and executed tests. A scoped review, live human usage, owner risk disposition, and the eligible GitHub approving review are tracked separately.
+
 The existing 17 specialist records retain their original provenance. This follow-up records the additional review scope against the preceding PR head `56e39d0687c9cd26226e0a5f37e1f06c7efc0a1d` and the resulting working-tree remediation. The final verification revision and CI runs belong in the PR acceptance comment.
 
 | Finding and scope | Initial reviewer | Remediation and verification | Residual review |

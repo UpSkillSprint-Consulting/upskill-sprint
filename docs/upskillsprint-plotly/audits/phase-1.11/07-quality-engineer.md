@@ -1,5 +1,11 @@
 # Quality engineering review
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+Separate cloud context independently ran the native Worker, binding and storage set and inspected synthetic partial-write, quota and worker-crash evidence. The local regressions preserve the prior committed revision. Power loss and live signed-in menu workflows need their own evidence.
+
 Reviewer was an implementation author. Independent QA acceptance remains pending.
 
 The local native run passed 698 tests after restoring access to the existing dependency installation. Coverage includes rejection of corrupted frames, invalid graphs, unsupported schema versions, and cancelled restoration. Workspace tests compare signed zero, pin identity, retained revision values, and lineage after a round trip.

@@ -1,5 +1,11 @@
 # Phase 1.11 audit 02 — Frontend engineering
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+The accessibility reviewer inspected the existing managed-dataset view and the operator reviewer independently inspected the changed focus and caption source. The focus remediation author did not independently approve that change. Full browser smoke verified restoring workspace configuration and WebKit focus after local consent withdrawal. Human accessibility remains separate.
+
 Reviewer provenance is implementation-author review. Reviewed the Phase 1.11 candidate and its browser qualification fixture.
 
 - Scope. Inspect save and restore state transitions, consent, dirty tracking, autosave, browser navigation, and predecessor view integration.

@@ -339,6 +339,86 @@ jobs:
           name: pyplot-registry-benchmark-${{ matrix.engine }}
           path: artifacts/pyplot-benchmarks/registry-*
 
+  registry-memory-qualification:
+    if: github.event.pull_request.number == 449
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: webkit, shard: 1, trials: 5 }
+          - { engine: webkit, shard: 2, trials: 5 }
+          - { engine: chromium, shard: 1, trials: 3 }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Measure wide registry recovery in fresh browser processes
+        run: node scripts/benchmark-pyplot-registry.mjs
+        env:
+          PYPLOT_COMMIT: ${{ github.event.pull_request.head.sha }}
+          PYPLOT_ENGINES: ${{ matrix.engine }}
+          PYPLOT_TRIALS: ${{ matrix.trials }}
+          PYPLOT_REGISTRY_CASES: wide-5M
+          PYPLOT_OUT: artifacts/pyplot-benchmarks/wide-registry-memory.json
+      - name: Apply the existing wide-recovery limits
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const report = JSON.parse(readFileSync('artifacts/pyplot-benchmarks/wide-registry-memory.json'));
+          assert.equal(report.commit, process.env.EXPECTED_HEAD);
+          assert.equal(report.version, 7);
+          assert.equal(report.wideRecoveryWarmups, 1);
+          assert.equal(report.wideRecoveryProbes, 2);
+          assert.equal(report.engines.length, 1);
+          assert.equal(report.engines[0].engine, process.env.EXPECTED_ENGINE);
+          const trials = report.engines[0].cases['wide-5M'];
+          assert.equal(trials.length, Number(process.env.EXPECTED_TRIALS));
+          const mib = 1024 ** 2;
+          const measurements = trials.map(({baselineBytes, recoveryWarmup, recoveryProbes}, trial) => {
+            assert.ok(Number.isSafeInteger(baselineBytes) && baselineBytes > 0, 'Missing browser PSS baseline');
+            assert.equal(recoveryProbes.length, 2);
+            for (const cycle of [recoveryWarmup, ...recoveryProbes]) {
+              assert.equal(cycle.error, null);
+              assert.equal(cycle.invalid, 0);
+              assert.equal(cycle.registered.rows, 2500);
+              assert.equal(cycle.registered.columns, 2000);
+              assert.equal(cycle.usageAfterDelete.cells, 0);
+              assert.equal(cycle.usageAfterDelete.bytes, 0);
+              assert.ok(Number.isSafeInteger(cycle.afterDeleteBytes) && baselineBytes + cycle.afterDeleteBytes > 0,
+                'Missing post-delete PSS sample');
+            }
+            for (const probe of recoveryProbes) {
+              assert.ok(Number.isSafeInteger(probe.peakIncrementalBytes) && probe.peakIncrementalBytes >= 0,
+                'Missing recovery peak sample');
+            }
+            const [warmup, first, second] = [recoveryWarmup, ...recoveryProbes].map(cycle => cycle.afterDeleteBytes);
+            const growthMiB = (second - warmup) / mib;
+            const singleGrowthMiB = Math.max(first - warmup, second - first) / mib;
+            const peakMiB = Math.max(...recoveryProbes.map(cycle => cycle.peakIncrementalBytes)) / mib;
+            return {trial, growthMiB, singleGrowthMiB, peakMiB, passed: growthMiB < 96 && singleGrowthMiB < 96 && peakMiB < 500};
+          });
+          console.log(JSON.stringify(measurements, null, 2));
+          assert.ok(measurements.every(trial => trial.passed), 'One or more wide-recovery trials exceeded the original budget');
+          JS
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_TRIALS: ${{ matrix.trials }}
+          EXPECTED_ENGINE: ${{ matrix.engine }}
+      - name: Preserve all measured trials
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyplot-wide-memory-${{ matrix.engine }}-${{ matrix.shard }}
+          path: artifacts/pyplot-benchmarks/wide-registry-memory.json
+
   browser-benchmark:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

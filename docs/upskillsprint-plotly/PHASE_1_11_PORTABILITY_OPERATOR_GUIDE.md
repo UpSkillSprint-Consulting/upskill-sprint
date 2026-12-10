@@ -4,6 +4,8 @@ This qualification uses only synthetic observations. The offline verifier runs t
 
 ## Prepare the kit
 
+The consolidated Phase 1.11 operator package includes a Windows launcher, a checksum manifest and a return checklist for the four JSON reports. Use the package linked in the PR closure handoff and record its candidate SHA. Verify its manifest before opening the standalone verifier.
+
 An engineer with the clean candidate checkout and its installed development dependencies runs:
 
 ```sh

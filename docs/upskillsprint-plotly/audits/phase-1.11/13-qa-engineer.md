@@ -1,5 +1,11 @@
 # QA engineering review
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+Separate QA review inspected the real-worker browser smoke path and Window sign-out event fixture. Hosted Auth and REST security assertions now have real isolated evidence. The simulated cancellation event and the real signed-in application account-menu journeys are tracked as distinct evidence.
+
 Reviewer was an implementation author. Independent QA acceptance remains pending.
 
 The integrated browser fixture exercises save, autosave, New, reload, restored history and analyst settings, portable download, concurrent-tab conflict, separate copy, deletion, account switch, and revocation. The adapter fixture covers transaction errors and resource limits below the UI.

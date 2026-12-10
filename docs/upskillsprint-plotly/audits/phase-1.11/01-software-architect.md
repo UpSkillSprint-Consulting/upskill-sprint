@@ -1,5 +1,11 @@
 # Software architect review
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+The separate cloud reviewer inspected the worker/registry and adapter boundaries and did not author the transport remediation. Native binding and archive checks and the current-main tree equivalence support the reviewed architecture. Isolated hosted replay is now recorded. Formal independent architectural acceptance and the G05 application scope remain open.
+
 Reviewer was an implementation author. Independent architecture acceptance remains pending.
 
 The worker owns the registry snapshot and validation contract. IndexedDB, portable parsing, and cloud RPC are separate modules. Explorer and Provider consume restored pinned configuration through their existing public service contracts. Atomic worker replacement removes access to caches and prepared data tied to the outgoing registry.

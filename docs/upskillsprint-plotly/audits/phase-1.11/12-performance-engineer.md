@@ -1,5 +1,11 @@
 # Phase 1.11 audit 12 — Performance
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+Separate review analyzed the raw Linux process-memory and Windows workspace timing artifacts. Exact workspace budgets passed in both engines. The original WebKit registry sample exceeded 96 MiB despite zero logical registry payload after deletion. The same-head retry passed. Preserve both raw outcomes and hold closure pending the independent memory disposition.
+
 The local storage implementation author reviewed allocation and throughput boundaries in the Phase 1.11 worktree and independently inspected the integrated worker path. Browser timings and process measurements belong to the exact-head qualification artifacts.
 
 The reviewed files were `workspace-local-storage.mjs`, `workspace-portable.mjs`, `workspace-persistence.mjs` and `scripts/pyplot-fixtures/workspace-local-browser.mjs`. The review focused on revision ceilings, chunk transfer, lightweight listing, commit cancellation and coexistence with the registry's dataset limits.

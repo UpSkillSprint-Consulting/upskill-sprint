@@ -1,5 +1,11 @@
 # Phase 1.11 audit 03 — Backend and Database Engineer
 
+## Closure evidence for the application revision
+
+Application revision `37fe226c333c476723bbf1da9e947ced704903f9`. The original reviewer and earlier findings are preserved below. [PR evidence and reviewer scope](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685).
+
+The isolated hosted run rebuilt the private schema from the candidate migration and exercised real Auth, REST, owner isolation and certified publication. It verified cleanup after the run. The author of the timestamp change is excluded from independent approval of that change. The dedicated lock-deadline regression and independent reviewer disposition are listed in the follow-up.
+
 Reviewer type: cloud implementation-author review. Baseline main `668e5663e6b3d40069c45c2ec20983eea51ff272`. Reviewed the pending cloud migration and the adapter changes on the Phase 1.11 branch.
 
 - Scope and criteria. Compare-and-swap publication, same-owner exact revision reads, staged upload integrity, resource limits, idempotent retries, and deletion. Reviewed `20261207190000_pyplot_workspace_cloud.sql`, `workspace-cloud-storage.mjs`, and the existing `supabase/access-levels.sql`.
