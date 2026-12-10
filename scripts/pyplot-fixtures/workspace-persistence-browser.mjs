@@ -278,7 +278,10 @@ export async function checkWorkspacePersistence(browser,address,errors){
   const denied=await page.evaluate(()=>window.workspaceFixture.api.workspacePersistence({action:'localList'}).then(()=>null,error=>error.code));
   assert.equal(denied,'ACCESS_DENIED');
  }catch(error){
-  const details=await page.evaluate(()=>Object.fromEntries(['vs-status','vs-diagnostics','vs-pin','vs-roles','adp-status','adp-error','wp-status','wp-error'].map(id=>[id,document.getElementById(id)?.textContent?.trim().slice(0,900)]))).catch(()=>({}));
+  const details=await page.evaluate(()=>({
+   focus:document.activeElement?.id||document.activeElement?.tagName,
+   ...Object.fromEntries(['vs-status','vs-diagnostics','vs-pin','vs-roles','adp-status','adp-error','wp-status','wp-error'].map(id=>[id,document.getElementById(id)?.textContent?.trim().slice(0,900)]))
+  })).catch(()=>({}));
   throw new Error(error.message+' '+JSON.stringify({url:page.url(),...details}),{cause:error});
  }finally{await context.close();}
 }

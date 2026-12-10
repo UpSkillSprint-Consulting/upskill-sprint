@@ -342,6 +342,9 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    local=autosave=conflicted=autoBlocked=false;active=null;loadedRevision=null;retrySave=null;
    items=[];historyWorkspace=null;history=[];el('consent-check').checked=false;
    say('Session only. Saved local copies remain on this device.');
+   const focused=document.activeElement;
+   if(focused===document.body||focused===el('session-only')||focused===el('cancel')||el('dialog').contains(focused))
+    focus(el('title'),false);
   })}));
  el('new').addEventListener('click',newWorkspace);
  el('save').addEventListener('click',()=>void save());
