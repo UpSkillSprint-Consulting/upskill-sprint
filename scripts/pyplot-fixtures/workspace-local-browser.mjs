@@ -8,6 +8,7 @@ export async function checkWorkspaceWorkerRecovery(browser,address){
   const recovered=await page.evaluate(async()=>{
    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
    const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+   const {workspaceSaveProgressPhase,WORKSPACE_SAVE_TOTAL}=await import('/pyplot/core/workspace-save-progress.mjs');
    const verify=async()=>({data:'administrator'});
    const workspace=(session,action,input={},options)=>session.request('workspacePersistence',{action,...input},options);
    const result={};
@@ -23,7 +24,10 @@ export async function checkWorkspaceWorkerRecovery(browser,address){
      await original.update(verified);
      const committed=await register('Saved dataset',Array.from({length:100000},(_,index)=>[17+index]));
      await workspace(original,'localEnable',{consent:true});
-     const saved=await workspace(original,'localSave',{name:'Before interruption',expectedRevision:null,requestId:crypto.randomUUID()});
+     const progress=[];
+     const saved=await workspace(original,'localSave',{name:'Before interruption',expectedRevision:null,requestId:crypto.randomUUID()},
+      {onProgress:(completed,total)=>{if(total===WORKSPACE_SAVE_TOTAL)progress.push(completed);}});
+     const phases=[...new Set(progress.map(workspaceSaveProgressPhase))];
      await register('Unsaved dataset',[[23]]);
      const signal=new AbortController();
      let timeout;
@@ -53,13 +57,14 @@ export async function checkWorkspaceWorkerRecovery(browser,address){
      const restored=await workspace(restarted,'localRestore',{id:saved.workspace.id,confirmed:true});
      const range=await restarted.request('range',{datasetId:committed.id,version:1,offset:0,limit:1});
      result[scenario]={interrupted,state:original.state,current,headPreserved:history.length===1&&history[0].id===saved.revision.id,
-      count:restored.datasets.length,value:range.columns[0].values[0]};
+      count:restored.datasets.length,value:range.columns[0].values[0],phases,complete:progress.at(-1)===WORKSPACE_SAVE_TOTAL};
     }finally{original.dispose();restarted.dispose();}
    }
    return result;
   });
-  const crash={interrupted:'WORKER_LOST',state:'worker-lost',current:'WORKER_LOST',headPreserved:true,count:1,value:17};
-  const cancelled={interrupted:'ABORTED',state:'ready',current:2,headPreserved:true,count:1,value:17};
+  const completed={headPreserved:true,count:1,value:17,phases:['serializing','validating','writing','committing'],complete:true};
+  const crash={...completed,interrupted:'WORKER_LOST',state:'worker-lost',current:'WORKER_LOST'};
+  const cancelled={...completed,interrupted:'ABORTED',state:'ready',current:2};
   assert.deepEqual(recovered,{crashSave:crash,crashRestore:crash,cancelSave:cancelled,cancelRestore:cancelled});
  }finally{await context.close();}
 }

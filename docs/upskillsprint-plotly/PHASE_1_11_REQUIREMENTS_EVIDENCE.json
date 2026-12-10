@@ -4,10 +4,10 @@
   "normalizedDirectiveSha256": "481cc9455742d47dde7149e61a69051cad75d34a136b0cdc2a5215ae58154c34",
   "summary": {
     "total": 242,
-    "verified": 199,
+    "verified": 200,
     "failed": 0,
     "blockedExternal": 6,
-    "pendingVerification": 37,
+    "pendingVerification": 36,
     "authorizedDispositions": 0
   },
   "workPackages": [
@@ -248,10 +248,10 @@
     {
       "id": "WP-12",
       "total": 8,
-      "verified": 7,
+      "verified": 8,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 1,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         80,
@@ -1265,9 +1265,9 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Unavailable storage, denied opens, version conflicts, quota and unexpected abort were exercised.",
+      "testCase": "Both real browser engines verified unavailable storage, private-mode refusal injection, and loss of a synthetic IndexedDB origin. Existing fixture covers blocked, quota, version and transaction failures.",
       "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Record private-mode and browser eviction replay for each supported engine.",
+      "remainingDependency": "Actual private-mode refusal and platform-managed eviction remain unobserved. Synthetic storage-loss replay passed.",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_LOCAL_PERSISTENCE.md",
@@ -1534,9 +1534,9 @@
         "AUTOMATED",
         "HOSTED_INTEGRATION"
       ],
-      "testCase": "Existing isolated Auth, PostgreSQL and browser tests cover interrupted transfer, expiry, revocation, retry and previous-head retention.",
+      "testCase": "Provider transport injection verified HTTP 429 and the 15-second timeout on a read with the previous head preserved. Earlier isolated cloud tests cover transfer interruption, expiry, revocation, retry and conflicts.",
       "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Verify bounded server timeout and rate-limiting with case-specific assertions.",
+      "remainingDependency": "Verify rate limiting and timeout at the cloud mutation and application authorization boundaries.",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_CLOUD_PERSISTENCE.md",
@@ -2406,18 +2406,19 @@
       "implementationLocation": "pyplot/core/workspace-persistence-view.mjs; pyplot/core/managed-dataset-views.mjs; scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
       "testEnvironment": "Chromium/WebKit workspace UI smoke with simulated application authentication",
       "evidenceTypes": [
-        "AUTOMATED"
+        "AUTOMATED",
+        "BROWSER_TEST"
       ],
-      "testCase": "Worker and storage progress is present; write progress is tested.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Record every required phase and commit-boundary announcement in one wide-save browser timeline.",
+      "testCase": "Chromium and WebKit verified all six live-region stages and the matching post-commit progress boundary on the 100,000-row worker save.",
+      "status": "VERIFIED",
+      "remainingDependency": "",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_TEST_STRATEGY.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": null
     },
     {
       "id": 87,
@@ -2662,9 +2663,9 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Valid legacy, future-version and corrupt archive cases pass.",
+      "testCase": "Native legacy-specific test rejects missing fields and future versions, preserves the active workspace on cancellation, and retries and repeats legacy migration with byte-identical current output and unchanged input.",
       "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Run the full migration-specific malformed, retry, interruption and resource-limit matrix.",
+      "remainingDependency": "The separate legacy duplicate identity, lineage, and resource-limit matrix remains incomplete.",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_RECOVERY_AND_MIGRATION.md",

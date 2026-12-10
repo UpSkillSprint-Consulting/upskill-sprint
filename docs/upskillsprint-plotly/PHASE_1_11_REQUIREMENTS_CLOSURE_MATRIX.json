@@ -141,8 +141,8 @@
       "additionalAutomatedTests": true,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Record private-mode and browser eviction replay for each supported engine.",
-      "missingEvidence": "Record private-mode and browser eviction replay for each supported engine.",
+      "exactClosureAction": "Actual private-mode refusal and platform-managed eviction remain unobserved. Synthetic storage-loss replay passed.",
+      "missingEvidence": "Actual private-mode refusal and platform-managed eviction remain unobserved. Synthetic storage-loss replay passed.",
       "disposition": "PENDING_VERIFICATION"
     },
     {
@@ -165,8 +165,8 @@
       "additionalAutomatedTests": true,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Verify bounded server timeout and rate-limiting with case-specific assertions.",
-      "missingEvidence": "Verify bounded server timeout and rate-limiting with case-specific assertions.",
+      "exactClosureAction": "Verify rate limiting and timeout at the cloud mutation and application authorization boundaries.",
+      "missingEvidence": "Verify rate limiting and timeout at the cloud mutation and application authorization boundaries.",
       "disposition": "PENDING_VERIFICATION"
     },
     {
@@ -363,9 +363,9 @@
       "additionalAutomatedTests": true,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Record every required phase and commit-boundary announcement in one wide-save browser timeline.",
-      "missingEvidence": "Record every required phase and commit-boundary announcement in one wide-save browser timeline.",
-      "disposition": "PENDING_VERIFICATION"
+      "exactClosureAction": "Reconciled after both browser engines passed the phase sequence.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
     },
     {
       "id": 89,
@@ -459,8 +459,8 @@
       "additionalAutomatedTests": true,
       "independentTechnicalReview": false,
       "genuineHumanParticipation": false,
-      "exactClosureAction": "Run the full migration-specific malformed, retry, interruption and resource-limit matrix.",
-      "missingEvidence": "Run the full migration-specific malformed, retry, interruption and resource-limit matrix.",
+      "exactClosureAction": "The separate legacy duplicate identity, lineage, and resource-limit matrix remains incomplete.",
+      "missingEvidence": "The separate legacy duplicate identity, lineage, and resource-limit matrix remains incomplete.",
       "disposition": "PENDING_VERIFICATION"
     },
     {

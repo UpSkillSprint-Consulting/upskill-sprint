@@ -6,6 +6,7 @@ import {DatasetRegistry,datasetReader} from './dataset.mjs';
 import {prepareSelectionStructure} from './variable-selection-service.mjs';
 import {createWorkspaceLocalStorage} from './workspace-local-storage.mjs';
 import {deserializeWorkspace,persistenceCheckpoint,serializeWorkspace} from './workspace-portable.mjs';
+import {WORKSPACE_SAVE_PHASES as savePhase,WORKSPACE_SAVE_TOTAL} from './workspace-save-progress.mjs';
 
 const fail=(code,message)=>{throw new DataError(code,message);};
 const fields=(value,keys)=>checkFields(value,keys,'INVALID_WORKSPACE_REQUEST');
@@ -100,7 +101,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
   return local??=storageFactory({ownerId,isAuthorized:()=>owner()===ownerId,indexedDB:globalThis.indexedDB,storage:globalThis.navigator?.storage});
  }
  const close=()=>{local?.close();local=null;};
- async function snapshot(args,signal,onProgress){
+ async function snapshot(args,signal,onProgress,onSerialize){
   const live=registry(),mode=args.mode??'complete';
   if(!['complete','configuration','selected'].includes(mode))
    fail('INVALID_WORKSPACE_REQUEST','Choose an available workspace export mode');
@@ -114,6 +115,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
   }else if(args.datasetIds!==undefined)fail('INVALID_WORKSPACE_REQUEST','Dataset IDs apply only to selected export');
   const checkpoint=persistenceCheckpoint(signal);
   const datasetGraph=mode==='configuration'?null:await live.captureWorkspaceGraph(subset,checkpoint);
+  onSerialize?.();
   const encoded=await serializeWorkspace({mode,datasetGraph,configuration,dependencies},{signal,onProgress});
   return {...encoded,configuration,datasetCount:datasetGraph?.datasets.length??0};
  }
@@ -156,15 +158,17 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     const storage=adapter();
     if(!(await storage.estimate()).consent)
      fail('LOCAL_WORKSPACE_CONSENT_REQUIRED','Explicit consent is required for local workspace storage');
+    const emit=completed=>onProgress?.(completed,WORKSPACE_SAVE_TOTAL);
+    const scale=(start,end,completed,total)=>start+Math.floor((end-start-1)*completed/Math.max(1,total));
     const frozen=await snapshot({configuration:args.configuration},signal,(completed,total)=>
-     onProgress?.(Math.floor(250*completed/total),1000));
+     emit(scale(savePhase.serializing,savePhase.validating,completed,total)),()=>emit(savePhase.serializing));
     const saved=await storage.save({id:args.id,name:args.name,expectedRevision:args.expectedRevision,requestId:args.requestId,
      datasetCount:frozen.datasetCount,payload:frozen.blob,signal,onProgress:({phase,completed,total})=>{
-      const start=phase==='validating'?250:phase==='writing'?500:999;
-      const span=phase==='validating'?250:phase==='writing'?499:0;
-      onProgress?.(start+Math.floor(span*completed/Math.max(1,total)),1000);
+      if(phase==='validating')emit(scale(savePhase.validating,savePhase.writing,completed,total));
+      if(phase==='writing')emit(scale(savePhase.writing,savePhase.committing,completed,total));
+      if(phase==='committing')emit(savePhase.committing);
      }});
-    onProgress?.(1000,1000);
+    emit(WORKSPACE_SAVE_TOTAL);
     return saved;
    }
    case 'localRestore':{

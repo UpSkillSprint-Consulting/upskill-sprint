@@ -1,7 +1,9 @@
 import {DataError} from './data-error.mjs';
+import {workspaceSaveProgressPhase,WORKSPACE_SAVE_TOTAL} from './workspace-save-progress.mjs';
 
 const AUTO_DELAY=1800,AUTO_INTERVAL=5000;
 const conflictCodes=new Set(['WORKSPACE_CONFLICT','WORKSPACE_REVISION_CONFLICT','REVISION_CONFLICT','VERSION_CONFLICT']);
+const saveProgressMessages={serializing:'Serializing workspace…',validating:'Validating workspace…',writing:'Writing workspace…',committing:'Committing workspace revision…'};
 const cancelled=error=>error?.code==='ABORTED'||error?.name==='AbortError';
 const validName=value=>value.trim().length>0&&value.trim().length<=100;
 const shortId=value=>String(value??'').slice(0,8);
@@ -95,18 +97,24 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   historyWorkspace=null;history=[];
   closePrompt();
  }
- async function run(message,job,{returnFocus=document.activeElement,progress=false,replacing=false}={}){
+ async function run(message,job,{returnFocus=document.activeElement,progress=false,replacing=false,saveProgress=false}={}){
   if(!ready||operation)return;
   const focusWasInWorkspace=root.contains(document.activeElement);
   const returnFocusKey=returnFocus?.dataset.wpFocus;
   clearTimer();problem('');say(message);
   const activeOperation={controller:new AbortController(),committed:false},ticket=epoch;
+  let announcedPhase;
   operation=activeOperation;
   if(replacing)setReplacing(true);
   const current=()=>stillCurrent(ticket)&&operation===activeOperation;
   const options={signal:activeOperation.controller.signal,onProgress:(completed,total)=>{
    if(!current()||!progress||!Number.isFinite(completed)||!Number.isFinite(total)||total<=0)return;
    el('progress').max=total;el('progress').value=completed;
+   if(saveProgress&&total===WORKSPACE_SAVE_TOTAL){
+    const phase=workspaceSaveProgressPhase(completed);
+    if(announcedPhase!==phase){announcedPhase=phase;say(saveProgressMessages[phase]);}
+    return;
+   }
    say(message+' '+Math.min(100,Math.floor(100*completed/total))+'%');
   }};
   el('progress').removeAttribute('value');update();
@@ -253,7 +261,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   const saveKey=JSON.stringify([previous?.id??null,previous?.revision??null,name,configuration,snapshot]);
   const requestId=retrySave?.key===saveKey?retrySave.id:crypto.randomUUID();
   retrySave={key:saveKey,id:requestId};
-  return run(automatic?'Autosaving workspace…':'Preparing and saving workspace…',async(opts,current,committed)=>{
+  return run(automatic?'Preparing workspace for autosave…':'Preparing workspace…',async(opts,current,committed)=>{
    let result;
    try{
     result=await request('localSave',{...(previous?{id:previous.id}:{}),name,expectedRevision:previous?.revision??null,
@@ -267,7 +275,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    if(!dirty)el('name').value=active.name;
    say(dirty?'A revision was saved locally. Newer changes remain unsaved.':automatic?'Autosave committed locally.':'Workspace saved locally.');
    await fetchList({signal:undefined},current).catch(()=>{});
-  },{returnFocus:automatic?document.activeElement:el(asCopy?'save-as':'save'),progress:true});
+  },{returnFocus:automatic?document.activeElement:el(asCopy?'save-as':'save'),progress:true,saveProgress:true});
  }
  function exportWorkspace(){
   const mode=el('export-mode').value;

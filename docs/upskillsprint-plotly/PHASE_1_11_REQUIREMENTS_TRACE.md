@@ -65,7 +65,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 31 | Storage initialization | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 32 | Account isolation | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 33 | Local storage consent | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
-| 34 | Storage availability | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | PENDING_VERIFICATION — Record private-mode and browser eviction replay for each supported engine. |
+| 34 | Storage availability | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | PENDING_VERIFICATION — Actual private-mode refusal and platform-managed eviction remain unobserved. Synthetic storage-loss replay passed. |
 | 35 | Atomic save protocol | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 36 | Local storage quotas | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 37 | Local persistence cleanup | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
@@ -82,7 +82,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 43 | Storage object authorization | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 44 | Separate cloud consent | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 45 | Cloud transaction protocol | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
-| 46 | Network failure handling | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Verify bounded server timeout and rate-limiting with case-specific assertions. |
+| 46 | Network failure handling | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Verify rate limiting and timeout at the cloud mutation and application authorization boundaries. |
 | 47 | Cloud feature flags | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 48 | Cloud qualification evidence | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 
@@ -157,7 +157,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 83 | Optional autosave | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 | 84 | Concurrent modifications during save | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 | 85 | Unsaved-change protection | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
-| 86 | Save progress | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | PENDING_VERIFICATION — Record every required phase and commit-boundary announcement in one wide-save browser timeline. |
+| 86 | Save progress | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 87 | Save cancellation | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 
 ## PART O — WP-13: RECOVERY AND RESTORATION
@@ -179,7 +179,7 @@ The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 ev
 | 95 | Versioned migration framework | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | VERIFIED |
 | 96 | Migration compatibility | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | VERIFIED |
 | 97 | Non-destructive migration | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | VERIFIED |
-| 98 | Migration tests | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | PENDING_VERIFICATION — Run the full migration-specific malformed, retry, interruption and resource-limit matrix. |
+| 98 | Migration tests | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | PENDING_VERIFICATION — The separate legacy duplicate identity, lineage, and resource-limit matrix remains incomplete. |
 | 99 | Migration security | [Evidence](PHASE_1_11_RECOVERY_AND_MIGRATION.md) | VERIFIED |
 
 ## PART Q — WP-15: WORKSPACE PORTABILITY

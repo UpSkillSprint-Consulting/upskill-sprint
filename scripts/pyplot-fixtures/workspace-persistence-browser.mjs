@@ -134,7 +134,17 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await has('pe-status','of 1 matching');
   await wp('name').fill('Welding workspace');
   await consent();
+  await page.evaluate(()=>{
+   const status=document.getElementById('wp-status');
+   const announcements=[];
+   const observer=new MutationObserver(()=>announcements.push(status.textContent));
+   observer.observe(status,{childList:true,subtree:true,characterData:true});
+   window.workspaceFixture.saveAnnouncements=()=>{observer.disconnect();return announcements;};
+  });
   await wp('save').press('Enter');await status('Workspace saved locally');
+  const announcements=await page.evaluate(()=>window.workspaceFixture.saveAnnouncements());
+  assert.deepEqual(announcements.filter(value=>/Preparing workspace|Serializing workspace|Validating workspace|Writing workspace|Committing workspace revision|Workspace saved locally/.test(value)),
+   ['Preparing workspace…','Serializing workspace…','Validating workspace…','Writing workspace…','Committing workspace revision…','Workspace saved locally.']);
   await focused('save');
   const saved=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
   assert.equal(saved.workspace.datasetCount,2);
