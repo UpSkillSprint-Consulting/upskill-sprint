@@ -41,7 +41,10 @@ async function scan(page,state){
 
 async function configureLocalContext(browser,viewport){
  const context=await browser.newContext({viewport});
- await context.route('**/*',route=>route.request().url().startsWith(address+'/')?route.continue():route.abort());
+ await context.route('**/*',route=>{
+  const url=route.request().url();
+  return url.startsWith(address+'/')||url.startsWith('blob:'+address+'/')?route.continue():route.abort();
+ });
  return context;
 }
 
