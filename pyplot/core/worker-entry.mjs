@@ -8,12 +8,11 @@ import {normalizeIngestionFailure} from './ingestion-protocol.mjs';
 const SOURCE_OPERATIONS=new Set(['discoverSource','validateSource','importSource']);
 // Cancel is a control message for the current request, not a registry command.
 // Registration commits synchronously; cancellation after commit cannot undo it.
-export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=false,cloudPersistenceEnabled=false}={}){
+export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=false,sourcePolicy,portableImportsEnabled=false,cloudPersistenceEnabled=false}={}){
  let active=null,disposed=false,epoch=0,lastPreparation=null,workspaceOwner=null;
- const dispatch=createWorkerService({persistenceOwner:()=>disposed?null:workspaceOwner,cloudPersistenceEnabled,
-  portableImportsEnabled:importsEnabled===true&&typeof ingestionWorkerFactory==='function'});
+ const dispatch=createWorkerService({persistenceOwner:()=>disposed?null:workspaceOwner,cloudPersistenceEnabled,portableImportsEnabled});
  // This private handle is returned only to the trusted worker bootstrap, never
- // exposed through the public message dispatcher. No production parser yet.
+ // exposed through the public message dispatcher.
  const ingestion=typeof ingestionWorkerFactory==='function'?createIngestionLifecycle({authorize:()=>!disposed,workerFactory:ingestionWorkerFactory}):null;
  const error=(id,code,message)=>({protocol:1,id,ok:false,error:{code,message}});
  async function prepareTask(options){
@@ -27,7 +26,7 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
  }
  // Production bootstrap passes importsEnabled=false; the operations then fail
  // closed with IMPORTS_DISABLED before reading the source.
- const sources=createIngestionService({prepare:prepareTask,dispatch,isCurrent:()=>!disposed,importsEnabled:importsEnabled===true&&!!ingestion});
+ const sources=createIngestionService({prepare:prepareTask,dispatch,isCurrent:()=>!disposed,importsEnabled:importsEnabled===true&&!!ingestion,sourcePolicy});
  listen(message=>{
   if(disposed)return;
   if(message?.protocol===1&&message.kind==='cancel'){
