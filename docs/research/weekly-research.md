@@ -171,13 +171,13 @@ steel_pipe: "The steel dataset is rotating-bending fatigue strength from composi
 exam: [CSSBB, CQE]
 exam_topic: "Prediction intervals, regression model validation, stratification"
 lesson_idea: yes
-status: "Published to ticker (PR #PRNUM)"
+status: "Published to ticker (PR #450)"
 ```
 
 ### Combined ranking (Claude fills this in on Friday)
 | Rank | Headline | Contributor | Evidence | Readiness | Status |
 |---|---|---|---|---|---|
-| 1 | Check prediction intervals on your hardest parts too | Claude | Medium | Worth watching | Published to ticker (PR #PRNUM) |
+| 1 | Check prediction intervals on your hardest parts too | Claude | Medium | Worth watching | Published to ticker (PR #450) |
 
 ### Notes
 - GPT added no picks this week (no `research/week-2026-12-11` branch or PR existed on Friday morning).
