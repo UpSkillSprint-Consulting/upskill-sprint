@@ -153,7 +153,7 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
      else{
       try{
        authorize(consent);
-       const error=failure?.name==='TransactionInactiveError'?tx.error:failure??tx.error;
+       const error=failure?.name==='TransactionInactiveError'||failure?.name==='InvalidStateError'?tx.error:failure??tx.error;
        reject(storageFailure(error??new DOMException('IndexedDB transaction aborted','AbortError')));
       }
       catch(error){reject(storageFailure(error));}
@@ -284,7 +284,7 @@ export function createWorkspaceLocalStorage({ownerId,isAuthorized,indexedDB=glob
   token(id);if(revision!==undefined)token(revision);
   const {workspace,selected,pieces}=await transaction('readonly',['workspaces','revisions','chunks'],async(store)=>{
    const workspace=await request(store('workspaces').get([ownerId,id]));
-   if(!workspace)fail('UNKNOWN_WORKSPACE','Choose a workspace saved by this account');
+   if(!workspace)fail('UNKNOWN_WORKSPACE','This local copy is no longer available. Refresh saved workspaces or open a portable copy.');
    const selected=await request(store('revisions').get([ownerId,id,revision??workspace.revision]));
    if(!selected)fail('UNKNOWN_WORKSPACE_REVISION','Choose a retained local revision');
    return {workspace,selected,pieces:await loadChunks(store,id,selected.id,selected)};

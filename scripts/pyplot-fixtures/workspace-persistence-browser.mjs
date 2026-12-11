@@ -95,10 +95,14 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await page.setViewportSize({width:390,height:860});
  };
  const consent=async()=>{
+  assert.match(await wp('enable').getAttribute('aria-description'),/Agree to store copies/);
+  assert.match(await wp('save').getAttribute('aria-description'),/Enable browser-local saving/);
   await wp('consent-check').press('Space');
   assert.equal(await wp('consent-check').isChecked(),true);
+  assert.equal(await wp('enable').getAttribute('aria-description'),null);
   await wp('enable').press('Enter');
   await status('Browser-local saving enabled');
+  assert.equal(await wp('save').getAttribute('aria-description'),null);
  };
  const assignment=async(label)=>{
   await vs('search').fill(label);

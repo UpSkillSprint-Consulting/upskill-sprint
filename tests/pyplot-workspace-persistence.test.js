@@ -47,6 +47,28 @@ test('portable reconstruction is bit-exact for mixed scalars and registry revisi
  await assert.rejects(ws(source,'importPortable',{blob:captured.blob,confirmed:true}),{code:'IMPORTS_DISABLED'});
 });
 
+test('temporary archive allocation failure preserves the active workspace and permits a retry',async()=>{
+ const {createWorkerService}=await worker;
+ const source=createWorkerService(),target=createWorkerService({portableImportsEnabled:true});
+ const saved=register(source,'Saved fixture',[{name:'Value',type:'number'}],[[5],[7]]);
+ const prior=register(target,'Active fixture',[{name:'Value',type:'number'}],[[11]]);
+ const {blob}=await ws(source,'capture',{confirmed:true});
+ // Let the header and manifest load before simulating a binary frame allocation failure.
+ class AllocationLimitedBlob extends Blob{
+  reads=0;
+  slice(start,end){
+   if(++this.reads===3)throw new RangeError('Synthetic ArrayBuffer allocation limit');
+   return super.slice(start,end);
+  }
+ }
+ const limited=new AllocationLimitedBlob([blob]);
+ await assert.rejects(ws(target,'importPortable',{confirmed:true,blob:limited}),{code:'WORKSPACE_RESOURCE_LIMIT',message:/Temporary memory/});
+ assert.equal(limited.reads,3);
+ assert.equal(target('list').activeId,prior.id);
+ const restored=await ws(target,'importPortable',{confirmed:true,blob});
+ assert.deepEqual(restored.activePin,pin(saved));
+});
+
 test('selected exports carry multi-parent transformation lineage',async()=>{
  const {createWorkerService}=await worker,source=createWorkerService();
  const left=register(source,'Left',[{name:'Key',type:'number'},{name:'A',type:'number'}],[[1,7],[2,11]]);

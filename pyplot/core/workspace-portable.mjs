@@ -12,6 +12,13 @@ const LITTLE_ENDIAN=new Uint8Array(new Uint16Array([1]).buffer)[0]===1;
 const unsafe=new Set(['__proto__','prototype','constructor']);
 const fail=(code,message)=>{throw new DataError(code,message);};
 const invalid=()=>fail('INVALID_WORKSPACE_PAYLOAD','Workspace file failed validation');
+async function readRestoreBytes(blob,start,end){
+ try{return new Uint8Array(await blob.slice(start,end).arrayBuffer());}
+ catch(error){
+  if(error instanceof RangeError)fail('WORKSPACE_RESOURCE_LIMIT','Temporary memory is insufficient to open this workspace. Close other tabs or choose a smaller workspace and try again.');
+  throw error;
+ }
+}
 const equal=(a,b)=>a.length===b.length&&a.every((value,i)=>value===b[i]);
 const digest=async bytes=>new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
 const hex=bytes=>Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -126,11 +133,11 @@ export async function deserializeWorkspace(blob,{signal,onProgress}={}){
   fail('INVALID_WORKSPACE_FILE','Choose a bounded PyPlot workspace file');
  const checkpoint=persistenceCheckpoint(signal);
  await checkpoint(true);
- const header=new Uint8Array(await blob.slice(0,HEADER).arrayBuffer());
+ const header=await readRestoreBytes(blob,0,HEADER);
  if(!equal(header.subarray(0,MAGIC.length),encoder.encode(MAGIC)))invalid();
  const length=new DataView(header.buffer).getUint32(MAGIC.length);
  if(!length||length>MAX_MANIFEST||HEADER+length>blob.size)invalid();
- const manifest=new Uint8Array(await blob.slice(HEADER,HEADER+length).arrayBuffer());
+ const manifest=await readRestoreBytes(blob,HEADER,HEADER+length);
  const hash=await digest(manifest);
  if(!equal(hash,header.subarray(MAGIC.length+4)))fail('CORRUPT_WORKSPACE','Workspace manifest integrity check failed');
  let env;
@@ -141,7 +148,7 @@ export async function deserializeWorkspace(blob,{signal,onProgress}={}){
  onProgress?.(offset,blob.size);
  await checkpoint();
  for(const [i,frame] of env.frames.entries()){
-  const bytes=new Uint8Array(await blob.slice(offset,offset+frame.size).arrayBuffer());
+  const bytes=await readRestoreBytes(blob,offset,offset+frame.size);
   if(hex(await digest(bytes))!==frame.sha256)fail('CORRUPT_WORKSPACE','Workspace data integrity check failed');
   const Ctor=TYPES[frame.kind];
   if(!LITTLE_ENDIAN&&Ctor.BYTES_PER_ELEMENT>1)flip(bytes,Ctor.BYTES_PER_ELEMENT);

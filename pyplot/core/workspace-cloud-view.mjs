@@ -1,3 +1,5 @@
+import {setWorkspaceControlDisabled} from './workspace-control.mjs';
+
 const retryable=new Set(['ABORTED','CLOUD_TRANSPORT_UNAVAILABLE','CLOUD_RATE_LIMITED','WORKSPACE_SAVE_INCOMPLETE','CLOUD_VALIDATOR_UNAVAILABLE','AUTH_SUSPENDED']);
 
 export function createWorkspaceCloudView({document,cloud,run,ask,request,captureConfiguration,onRestore,onSave,onDetach,onLocalCopy,
@@ -20,31 +22,36 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
   return control;
  };
  function update(){
-  const busy=isBusy(),canContact=enabled&&!busy&&online(),canUpload=canContact&&hasConsent()&&!pending;
-  const canSavePendingCopy=Boolean(pending&&conflict&&canContact&&hasConsent());
+  const busy=isBusy();
+  const wait=busy?'Wait for the workspace operation to finish.':'';
+  const contact=wait||(!online()?'Reconnect before using cloud workspaces.':'');
+  const consentNeeded=!hasConsent()?'Allow workspace uploads to this account first.':'';
+  const pendingUpload=pending?'Retry or discard the pending upload first.':'';
+  const upload=contact||consentNeeded||pendingUpload;
   el('enable').hidden=!isReady()||enabled;
-  el('enable').disabled=busy||!online();
+  setWorkspaceControlDisabled(el('enable'),contact);
   if(note)note.textContent=online()?'Portable imports are disabled. Cloud workspaces require a separate connection and explicit upload consent.':
    'Offline. Reconnect before using cloud workspaces.';
   el().hidden=!enabled;
   el('consent').checked=consent;
-  el('consent').disabled=busy;
+  setWorkspaceControlDisabled(el('consent'),wait);
   if(!isLocal())retain=false;
   el('retain-label').hidden=!isLocal();
   el('retain').checked=retain;
-  el('retain').disabled=busy||!hasConsent()||Boolean(pending);
-  el('refresh').disabled=!canContact;
-  el('save').disabled=!canUpload;
-  el('copy').disabled=!canSavePendingCopy&&!canUpload;
+  setWorkspaceControlDisabled(el('retain'),wait||consentNeeded||pendingUpload);
+  setWorkspaceControlDisabled(el('refresh'),contact);
+  setWorkspaceControlDisabled(el('save'),upload);
+  setWorkspaceControlDisabled(el('copy'),contact||consentNeeded||(!conflict?pendingUpload:''));
   el('retry').hidden=!pending||conflict;
-  el('retry').disabled=!canContact||!hasConsent()||Date.now()<retryAt;
+  setWorkspaceControlDisabled(el('retry'),contact||consentNeeded||(Date.now()<retryAt?'Wait for the cloud service retry delay.':''));
   el('recover').hidden=!isLocal()||Boolean(pending);
-  el('recover').disabled=!canContact;
+  setWorkspaceControlDisabled(el('recover'),contact);
   el('discard').hidden=!pending;
-  el('discard').disabled=!canContact;
-  el('stop').disabled=busy||Boolean(pending);
+  setWorkspaceControlDisabled(el('discard'),contact);
+  setWorkspaceControlDisabled(el('stop'),wait||pendingUpload);
   for(const control of el().querySelectorAll('[data-cloud-action]')){
-   control.disabled=!canContact||('cloudUpload' in control.dataset&&!canUpload)||('cloudLocal' in control.dataset&&!isLocal());
+   setWorkspaceControlDisabled(control,contact||('cloudUpload' in control.dataset?upload:'')||
+    ('cloudLocal' in control.dataset&&!isLocal()?'Enable browser-local saving before copying.':''));
   }
  }
  function reset(){

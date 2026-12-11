@@ -1,6 +1,7 @@
 import {DataError} from './data-error.mjs';
 import {workspaceSaveProgressPhase,WORKSPACE_SAVE_TOTAL} from './workspace-save-progress.mjs';
 import {createWorkspaceCloudView} from './workspace-cloud-view.mjs';
+import {setWorkspaceControlDisabled} from './workspace-control.mjs';
 
 const AUTO_DELAY=1800,AUTO_INTERVAL=5000;
 const conflictCodes=new Set(['WORKSPACE_CONFLICT','WORKSPACE_REVISION_CONFLICT','REVISION_CONFLICT','VERSION_CONFLICT']);
@@ -45,6 +46,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  const stillCurrent=ticket=>ready&&ticket===epoch;
  function update(){
   const busy=Boolean(operation),recovering=Boolean(suspended);
+  const wait=busy?'Wait for the workspace operation to finish.':recovering?'Retry workspace recovery first.':'';
   root.setAttribute('aria-busy',String(busy));
   const cloudActive=cloudView.active;
   el('mode').textContent=local?(cloudActive?'Browser-local saving enabled · Cloud revision linked':'Browser-local saving enabled'):
@@ -53,17 +55,22 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   el('revision').textContent=active?'Saved revision '+shortId(loadedRevision??active.revision):cloudActive?'Cloud revision '+shortId(cloudActive.revision):'';
   el('consent').hidden=local;
   el('library').hidden=!local;
-  el('enable').disabled=busy||recovering||!el('consent-check').checked;
+  setWorkspaceControlDisabled(el('consent-check'),wait);
+  setWorkspaceControlDisabled(el('enable'),wait||(!el('consent-check').checked?'Agree to store copies in this browser first.':''));
   el('session-only').hidden=!local;
   el('autosave-label').hidden=!local||!active;
   el('autosave').checked=autosave;
-  for(const id of ['new','export','export-mode','name','refresh','save-as','session-only','autosave'])el(id).disabled=busy||recovering;
-  el('save').disabled=busy||recovering||!local||conflicted;
-  el('save-as').disabled=busy||recovering||!local;
+  for(const id of ['new','export','export-mode','name','refresh','session-only','autosave'])setWorkspaceControlDisabled(el(id),wait);
+  setWorkspaceControlDisabled(el('save'),wait||(!local?'Enable browser-local saving first.':conflicted?'Open the latest revision or use Save As to create a separate copy.':''));
+  setWorkspaceControlDisabled(el('save-as'),wait||(!local?'Enable browser-local saving first.':''));
   el('cancel').hidden=!busy||operation.committed;
   el('progress').hidden=!busy;
   el('retry').hidden=!recovering&&!conflicted&&!autoBlocked;
   el('retry').textContent=recovering?'Retry workspace recovery':'Retry or refresh saved workspaces';
+  setWorkspaceControlDisabled(el('retry'),busy?wait:'');
+  for(const id of ['search','sort'])setWorkspaceControlDisabled(el(id),recovering?'Retry workspace recovery first.':'');
+  for(const control of root.querySelectorAll('#wp-rows button, #wp-history button'))
+   setWorkspaceControlDisabled(control,wait);
   cloudView.update();
  }
  function schedule(){
@@ -143,6 +150,14 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   catch(error){
    if(!current())return;
    if(cancelled(error)){say('Operation cancelled.');return;}
+   if(local&&error?.code==='LOCAL_WORKSPACE_CONSENT_REQUIRED'){
+    dirty=dirty||Boolean(active);
+    local=autosave=conflicted=autoBlocked=false;
+    active=null;loadedRevision=null;retrySave=null;items=[];historyWorkspace=null;history=[];queryPending=false;
+    el('consent-check').checked=false;
+    problem('Browser-local saving is no longer enabled. Your current workspace remains open. Enable local saving again or export a portable copy.');
+    say('Session only.');return;
+   }
    conflicted=conflicted||conflictCodes.has(error?.code);
    if(conflicted)problem('Conflict detected. Open the latest revision or save a separate copy. Your current changes are still here.');
    else problem(error?.message??'The workspace operation failed.');
@@ -193,7 +208,8 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    const tr=node('tr'),name=node('th',row.name);name.scope='row';tr.append(name);
    for(const value of ['Browser-local',date(row.updatedAt),String(row.datasetCount??0),size(row.byteLength),shortId(row.revision)])tr.append(node('td',value));
    const actions=node('td');actions.append(configureActions(row,open.has(row.id)));tr.append(actions);
-   if(operation||suspended)for(const button of actions.querySelectorAll('button'))button.disabled=true;
+   if(operation||suspended)for(const button of actions.querySelectorAll('button'))
+    setWorkspaceControlDisabled(button,operation?'Wait for the workspace operation to finish.':'Retry workspace recovery first.');
    tbody.append(tr);
   }
   if(focused)focus(findFocus(tbody,focused));
@@ -207,7 +223,8 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   if(!history.length){container.append(node('li','No compatible revisions available.'));return;}
   for(const revision of history){
    const item=node('li'),label=shortId(revision.id)+' · '+date(revision.createdAt)+' · '+String(revision.datasetCount??0)+' datasets';
-   const open=makeButton('Open revision '+shortId(revision.id),event=>openPrompt(historyWorkspace,revision.id,event.currentTarget),Boolean(operation||suspended));
+   const open=makeButton('Open revision '+shortId(revision.id),event=>openPrompt(historyWorkspace,revision.id,event.currentTarget));
+   setWorkspaceControlDisabled(open,operation?'Wait for the workspace operation to finish.':suspended?'Retry workspace recovery first.':'');
    open.dataset.wpFocus=historyWorkspace.id+':revision:'+revision.id;
    item.append(node('span',label+' '),open);
    container.append(item);
