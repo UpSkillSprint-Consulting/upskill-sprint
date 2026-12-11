@@ -1,12 +1,16 @@
 import {DataError} from './dataset.mjs';
 import {isCooperativeExplorerOperation,isValidationRead} from './workspace-operations.mjs';
 import {DEFAULT_LIMITS} from './dataset.mjs';
+function workspaceWorker(cloudPersistenceEnabled){
+ if(cloudPersistenceEnabled===true)return new Worker(new URL('./dataset.worker.mjs?cloudWorkspaces=1',import.meta.url),{type:'module'});
+ return new Worker(new URL('./dataset.worker.mjs',import.meta.url),{type:'module'});
+}
 // One verified session, one outstanding command. Progress is a control event,
 // not a result, and never leaves the authorization boundary.
 export class DatasetWorkerClient {
  #worker; #pending=new Map(); #next=0; #closed=false; #onClose;
  #idle; #maximum; #cancelGrace;
- constructor({workerFactory=()=>new Worker(new URL('./dataset.worker.mjs',import.meta.url),{type:'module'}),timeoutMs=30000,maxTaskMs=300000,cancelGraceMs=5000,onClose=()=>{}}={}) {
+ constructor({cloudPersistenceEnabled=false,workerFactory=()=>workspaceWorker(cloudPersistenceEnabled),timeoutMs=30000,maxTaskMs=300000,cancelGraceMs=5000,onClose=()=>{}}={}) {
   if(![timeoutMs,maxTaskMs,cancelGraceMs].every(v=>Number.isSafeInteger(v)&&v>=1&&v<=2147483647)||maxTaskMs<timeoutMs)throw new DataError('INVALID_TIMEOUT','Invalid worker timeout budget');
   this.#idle=timeoutMs;this.#maximum=maxTaskMs;this.#cancelGrace=cancelGraceMs;
   this.timeoutMs=timeoutMs;
@@ -58,7 +62,7 @@ export class DatasetWorkerClient {
   try{this.#worker.postMessage({protocol:1,id:task.id,kind:'cancel'});}catch{/* Unknown outcome; wait for terminal reply or hard timeout. */}
   this.#arm(task);
  }
- request(operation,args={}, {signal,onProgress,onActivity}={}) {
+ request(operation,args={}, {signal,onProgress,onActivity,workspaceOwner}={}) {
   if(this.#closed)return Promise.reject(new DataError('WORKER_CLOSED','Workspace worker is closed'));
   if(signal?.aborted)return Promise.reject(new DataError('ABORTED','Operation cancelled before dispatch'));
   const sourceOperation=['discoverSource','validateSource','importSource'].includes(operation);
@@ -72,8 +76,9 @@ export class DatasetWorkerClient {
    const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,
     discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||operation==='statisticalProfile'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
      operation==='manageDatasets'&&['list','details','deletePreview','replacementPreview'].includes(args?.action)||
-     operation==='transform'&&args?.action!=='execute'||operation==='variableSelection'||operation==='analysisData',
-    progressLimit:operation==='transform'?257*DEFAULT_LIMITS.rows+1:['variableSelection','analysisData'].includes(operation)?DEFAULT_LIMITS.rows:
+     operation==='transform'&&args?.action!=='execute'||operation==='variableSelection'||operation==='analysisData'||
+     operation==='workspacePersistence'&&['capture','inspectPortable','localList','localHistory','localEstimate','localRead','cloudPendingRead'].includes(args.action),
+    progressLimit:operation==='workspacePersistence'?160*1024*1024:operation==='transform'?257*DEFAULT_LIMITS.rows+1:['variableSelection','analysisData'].includes(operation)?DEFAULT_LIMITS.rows:
      isValidationRead(operation)||['revise','explorerOverride','validationRevision','statisticalProfile'].includes(operation)?
       DEFAULT_LIMITS.cells+512*DEFAULT_LIMITS.columns:0,
     total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};
@@ -81,7 +86,8 @@ export class DatasetWorkerClient {
    task.cleanup=()=>signal?.removeEventListener('abort',cancel);
    this.#pending.set(id,task);this.#arm(task);
    signal?.addEventListener('abort',cancel,{once:true});
-   try{this.#worker.postMessage({protocol:1,id,operation,args,cancellable:cooperative});}
+   try{this.#worker.postMessage({protocol:1,id,operation,args,cancellable:cooperative,
+    ...(operation==='workspacePersistence'?{workspaceOwner}:{})});}
    catch{task.cleanup();clearTimeout(task.timer);this.#pending.delete(id);reject(new DataError('MESSAGE_FAILED','Unable to send worker request'));}
   });
  }

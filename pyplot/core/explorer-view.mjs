@@ -8,7 +8,7 @@ export {formatExplorerValue,parseExplorerEdit};
 const ROW_HEIGHT=32, STEP=EXPLORER_PAGE_ROWS-16;
 const asText=value=>Object.is(value,-0)?'-0':String(value);
 
-export function createExplorerView({document,api,managed=false,onChanged=()=>{},onDataset=()=>{}}){
+export function createExplorerView({document,api,managed=false,onChanged=()=>{},onDataset=()=>{},onConfigurationChanged=()=>{}}){
  const root=document.getElementById('pp-explorer');
  const ids=['dataset','refresh','sample','cancel','status','work','query','search','column','filter','sort','rows-prev','rows-next',
   'cols-prev','cols-next','scroll','table','caption','head','body','dataset-profile','column-profile','profile','override','type','cell','edit','edit-label','kind','value','discard','pin'];
@@ -16,7 +16,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const option=(name,value)=>{const n=node('option',name);n.value=value;return n;};
  const setOptions=(select,entries)=>select.replaceChildren(...entries.map(([value,name])=>option(name,value)));
- let ready=false,generation=0,active=null,wanted=null,datasets=[],current=null,view={},tile=null,columnOffset=0,selected=null,draft=null,readOnly=false;
+ let ready=false,generation=0,active=null,wanted=null,datasets=[],current=null,view={},tile=null,columnOffset=0,selected=null,draft=null,readOnly=false,restored=null;
  const cache=new Map();
  const currentKey=()=>({datasetId:current.id,version:current.version});
  const chooseColumn=()=>current?.columns.find(c=>c.id===el.column.value);
@@ -236,6 +236,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    columnOffset=Math.floor(current.columns.findIndex(c=>c.id===el.column.value)/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
    load(tile.offset);
   }else showEditor();
+  onConfigurationChanged();
  });
  el.query.addEventListener('submit',event=>{
   event.preventDefault();if(active||!current||!canLeave())return;
@@ -249,6 +250,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   el.caption.textContent='Loading matching rows…';
   el['rows-prev'].disabled=el['rows-next'].disabled=true;
   changeWindow(0);
+  onConfigurationChanged();
  });
  el.scroll.addEventListener('scroll',()=>{
   if(!tile?.total)return;
@@ -260,7 +262,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  for(const [button,direction] of [['cols-prev',-1],['cols-next',1]])
   el[button].addEventListener('click',()=>{
    if(!tile||active)return;
-   columnOffset+=direction*EXPLORER_PAGE_COLUMNS;el.scroll.scrollLeft=0;load(tile.offset);
+   columnOffset+=direction*EXPLORER_PAGE_COLUMNS;el.scroll.scrollLeft=0;load(tile.offset);onConfigurationChanged();
   });
  for(const [button,isColumn] of [['dataset-profile',false],['column-profile',true]])
   el[button].addEventListener('click',()=>run(async(signal,isCurrent)=>{
@@ -309,11 +311,22 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  setBusy(false);
  return Object.freeze({
   canSwitch:canLeave,
+  getWorkspaceState(){
+   return current?{datasetPin:currentKey(),query:structuredClone(view),columnId:chooseColumn()?.id,columnOffset}:null;
+  },
+  restoreWorkspaceState(state){restored=state;},
   adopt(dataset,{historical=false,focus=null}={}){
    if(!ready)return;
    if(current?.id!==dataset?.id||current?.version!==dataset?.version||historical!==readOnly){
     generation++;active?.abort();active=null;readOnly=historical;
-    choose(dataset);setBusy(false);
+    const saved=restored&&restored.datasetPin.datasetId===dataset?.id&&restored.datasetPin.version===dataset.version?restored:null;
+    choose(dataset,saved?.columnId);setBusy(false);
+    if(saved){
+     restored=null;
+     view=structuredClone(saved.query);
+     columnOffset=saved.columnOffset??0;
+     el.search.value=view.search??'';el.filter.value=view.filter?.state??'';el.sort.value=view.sort?.direction??'';
+    }
     if(current)load(0);
    }
    if(focus==='validation')document.getElementById('pv-panel').focus();
@@ -324,7 +337,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(allowed===ready)return;
   ready=allowed;root.hidden=!allowed;++generation;
   if(!allowed){
-   active?.abort();active=null;datasets=[];readOnly=false;choose(null);
+   active?.abort();active=null;datasets=[];readOnly=false;restored=null;choose(null);
    setOptions(el.dataset,[]);el.value.value='';status('');setBusy(false);
   }else status('Refresh datasets or open the sample dataset.');
  }});

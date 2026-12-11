@@ -1,5 +1,5 @@
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
-import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCell,trackedStoreBytes,storeFromColumnSelection} from './column-store.mjs';
+import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCell,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {normalizeValidationPolicy} from './validation-policy.mjs';
 import {DataError} from './data-error.mjs';
@@ -116,7 +116,7 @@ function snapshot({id,name,source,columns,version,createdAt,updatedAt,parentVers
   const {store,namespace}=inner;
   const rowId=i=>namespace+':'+i;
   const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows:inner.rows??createRowsView(store,rowId),version,createdAt,updatedAt,parentVersion,operation,rowCount:store.rowCount,columnCount:columns.length,...(validationPolicy?{validationPolicy}:{})});
-  internals.set(result,{store,namespace,rowId,rows:result.rows,storedTypes:inner.storedTypes??columns.map(c=>c.type)});snapshots.add(result); return result;
+  internals.set(result,{store,namespace,rowId,rows:result.rows,storedTypes:inner.storedTypes??columns.map(c=>c.type),edit:inner.edit});snapshots.add(result); return result;
 }
 /* Column-oriented read access for internal consumers (data access, analysis,
  * provenance). Never materialises rows. */
@@ -234,7 +234,7 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}
   // Cell storage and row identities are shared with the previous version.
   const validationPolicy=patch.validationPolicy===undefined?previous.validationPolicy:
     patch.validationPolicy===null?undefined:normalizeValidationPolicy(patch.validationPolicy);
-  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,validationPolicy,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},internals.get(previous));
+  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,validationPolicy,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},{...internals.get(previous),edit:undefined});
 }
 function usage(d) {
   const {store}=internals.get(d);
@@ -487,7 +487,7 @@ export class DatasetRegistry {
     if(current.stringUnits+next.stringUnits>this.#workspaceLimits.stringUnits)fail('WORKSPACE_LIMIT','Workspace text history limit reached');
     const metadata=snapshotMetadataUnits(parent)+next.entries;
     if(current.metadataUnits+metadata>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata history limit reached');
-    const edited=snapshot({...parent,version:version+1,parentVersion:version,updatedAt:timestamp(this.#options.clock??(()=>new Date())),operation:'derived'},{namespace:inner.namespace,store:next.store,storedTypes:inner.storedTypes});
+    const edited=snapshot({...parent,version:version+1,parentVersion:version,updatedAt:timestamp(this.#options.clock??(()=>new Date())),operation:'derived'},{namespace:inner.namespace,store:next.store,storedTypes:inner.storedTypes,edit:{row,column}});
     const u=this.#usage.get(id);
     u.stringUnits+=next.stringUnits;u.metadataUnits+=metadata;
     u.bytes+=64*next.entries+2*next.stringUnits+8*parent.columnCount;
@@ -520,6 +520,176 @@ export class DatasetRegistry {
     this.#datasets.delete(id); this.#usage.delete(id); this.#dependencies.delete(id); this.#lineage.delete(id);
     this.#replacements.delete(id);this.#trackedWorkspaceBytes=null;
     if(this.#active===id){this.#active=this.list()[0]?.id??null;this.#activePin=null;}
+  }
+
+  async captureWorkspaceGraph(datasetIds,checkpoint=()=>{}){
+    const chosen=new Set();
+    const include=id=>{
+      if(chosen.has(id))return;
+      const first=this.get(id,1),lineage=this.#lineage.get(id),replacement=this.#replacements.get(id);
+      chosen.add(id);
+      if(first.source.parentDatasetId)include(first.source.parentDatasetId);
+      for(const pin of lineage?.parents??[])include(pin.datasetId);
+      if(replacement)include(replacement.id);
+    };
+    for(const id of datasetIds??this.#datasets.keys())include(id);
+    const graph=workspaceColumnGraph(),datasets=[];
+    for(const [id,snapshots] of this.#datasets){
+      if(!chosen.has(id))continue;
+      const versions=[];
+      for(const item of snapshots){
+        const {rows,...meta}=item,inner=internals.get(item);
+        versions.push({meta,namespace:inner.namespace,storedTypes:inner.storedTypes,store:graph.addStore(inner.store),
+          ...(inner.edit?{edit:inner.edit}:{})});
+        await checkpoint();
+      }
+      const lineage=this.#lineage.get(id),replacement=this.#replacements.get(id);
+      datasets.push({id,versions,...(lineage?{lineage}:{}),...(replacement?{replacement}:{}),dependencies:[...this.dependencies(id)]});
+    }
+    const active=this.#active&&chosen.has(this.#active)?{datasetId:this.#active,version:this.activeVersion}:null;
+    return {datasets,storage:{columns:graph.columns,stores:graph.stores},active};
+  }
+  async restoreWorkspaceGraph(input,{checkpoint=()=>{}}={}){
+    if(this.#datasets.size)fail('INVALID_WORKSPACE_PAYLOAD','Restore requires an empty staging registry');
+    const invalid=()=>fail('INVALID_WORKSPACE_PAYLOAD','Invalid persisted dataset history or lineage');
+    const fields=(value,allowed)=>{
+      if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).some(key=>!allowed.includes(key)))invalid();
+    };
+    const size=(value,max)=>Number.isSafeInteger(value)&&value>=0&&value<=max;
+    const date=value=>typeof value==='string'&&value.length===24&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
+    const caps=this.#options.limits,workspace=this.#workspaceLimits;
+    fields(input,['datasets','storage','active']);
+    if(!Array.isArray(input.datasets)||input.datasets.length>workspace.datasets)invalid();
+    let logicalCells=0;
+    for(const item of input.datasets){
+      if(!Array.isArray(item?.versions)||!item.versions.length||item.versions.length>workspace.versions)invalid();
+      const first=item.versions[0]?.meta;
+      if(!size(first?.rowCount,caps.rows)||!size(first?.columnCount,caps.columns)||first.columnCount===0||
+         first.rowCount*first.columnCount>caps.cells)invalid();
+      logicalCells+=first.rowCount*first.columnCount;
+      if(logicalCells>workspace.cells)fail('WORKSPACE_LIMIT','Restored workspace exceeds cell budget');
+    }
+    const stores=await restoreWorkspaceColumns(input.storage,{limits:caps,checkpoint}),namespaces=new Set();
+    const sources=['kind','filename','sheet','table','range','encoding','delimiter','parentDatasetId','parentVersion'];
+    const normalized=d=>{
+      fields(d,['schemaVersion','id','name','source','columns','version','createdAt','updatedAt','parentVersion',
+       'operation','rowCount','columnCount','validationPolicy']);
+      fields(d.source,sources);
+      if(d.schemaVersion!==SCHEMA_VERSION||!date(d.createdAt)||!date(d.updatedAt)||!Array.isArray(d.columns))invalid();
+      for(const column of d.columns)fields(column,['id','name','type','roles','unit','temporal','levels','validationPolicy']);
+      return {...d,id:requireText(d.id,'Dataset ID'),name:requireText(d.name,'Dataset name'),source:sourceRecord(d.source),
+       columns:columnsRecord(d.columns,idDefault,true,caps.metadataUnits),
+       validationPolicy:d.validationPolicy===undefined?undefined:normalizeValidationPolicy(d.validationPolicy)};
+    };
+    for(const group of input.datasets){
+      fields(group,['id','versions','lineage','replacement','dependencies']);
+      if(this.#datasets.has(group.id)||!Array.isArray(group.dependencies)||group.dependencies.length>256||
+         new Set(group.dependencies).size!==group.dependencies.length)invalid();
+      let prior;
+      for(const [i,version] of group.versions.entries()){
+        fields(version,['meta','namespace','storedTypes','store','edit']);
+        const meta=normalized(version.meta),namespace=requireText(version.namespace,'Row namespace');
+        const store=stores[version.store];
+        if(meta.id!==group.id||meta.version!==i+1||meta.parentVersion!==(i||null)||
+           !size(version.store,stores.length-1)||meta.rowCount!==store.rowCount||meta.columnCount!==store.columns.length||
+           meta.columns.length!==store.columns.length||!Array.isArray(version.storedTypes)||
+           version.storedTypes.length!==meta.columns.length||version.storedTypes.some(t=>!TYPES.includes(t)))invalid();
+        if(prior&&(namespace!==prior.namespace||meta.createdAt!==prior.snapshot.createdAt||
+           JSON.stringify(meta.source)!==JSON.stringify(prior.snapshot.source)||meta.columns.some((c,j)=>c.id!==prior.snapshot.columns[j].id)||
+           version.storedTypes.some((t,j)=>t!==prior.storedTypes[j])))invalid();
+        if(!prior){
+          if(namespaces.has(namespace)||version.edit||meta.operation==='metadata')invalid();
+          namespaces.add(namespace);
+        }
+        const restored=snapshot(meta,{store,namespace,storedTypes:[...version.storedTypes],edit:version.edit});
+        if(!prior){
+          const relation=group.lineage&&this.#restoreWorkspaceLineage(restored,group.lineage,invalid,fields);
+          if(relation&&restored.source.kind!=='derived')invalid();
+          if(relation?.kind==='identity'&&restored.operation==='import'||relation?.kind==='transformation'&&restored.operation!=='derived')invalid();
+          this.#commit(restored,null,undefined,relation?.kind==='transformation'?relation:undefined);
+          if(relation?.kind==='identity')this.#lineage.set(group.id,relation);
+          if(group.replacement){
+            fields(group.replacement,['id','version']);
+            if(restored.operation!=='replacement'||group.id===group.replacement.id||!Number.isSafeInteger(group.replacement.version))invalid();
+            this.get(group.replacement.id,group.replacement.version);
+            this.#replacements.set(group.id,Object.freeze({...group.replacement}));
+          }else if(restored.operation==='replacement')invalid();
+        }else if(meta.operation==='metadata'&&store===prior.store&&!version.edit){
+          const units=snapshotMetadataUnits(restored);
+          if(units>caps.metadataUnits||this.usage.metadataUnits+units>workspace.metadataUnits)invalid();
+          this.#usage.get(meta.id).metadataUnits+=units;
+          this.#datasets.get(meta.id).push(restored);
+        }else if(meta.operation==='derived'&&version.edit){
+          fields(version.edit,['row','column']);
+          const {row,column}=version.edit,previous=prior.store.columns[column],next=store.columns[column];
+          if(!size(row,restored.rowCount-1)||!size(column,restored.columnCount-1)||!next?.overlay?.has(row)||
+             next.base!==(previous.base??previous)||JSON.stringify(restored.columns)!==JSON.stringify(prior.snapshot.columns)||
+             JSON.stringify(restored.validationPolicy)!==JSON.stringify(prior.snapshot.validationPolicy)||
+             store.columns.some((c,j)=>j!==column&&c!==prior.store.columns[j]))invalid();
+          const edits=next.overlay,old=previous.overlay??new Map();
+          if(edits.size!==old.size+(old.has(row)?0:1))invalid();
+          for(const [pos,v] of old)if(pos!==row&&(!edits.has(pos)||!Object.is(edits.get(pos),v)))invalid();
+          const value=edits.get(row),stringUnits=typeof value==='string'?value.length:0,units=snapshotMetadataUnits(restored)+edits.size;
+          if(this.usage.stringUnits+stringUnits>workspace.stringUnits||this.usage.metadataUnits+units>workspace.metadataUnits)invalid();
+          const u=this.#usage.get(meta.id);
+          u.stringUnits+=stringUnits;u.metadataUnits+=units;u.bytes+=64*edits.size+2*stringUnits+8*restored.columnCount;
+          this.#datasets.get(meta.id).push(restored);
+        }else invalid();
+        prior={snapshot:restored,store,namespace,storedTypes:version.storedTypes};await checkpoint();
+      }
+      for(const dependency of group.dependencies)this.addDependency(group.id,dependency);
+    }
+    if(input.active!==null){
+      fields(input.active,['datasetId','version']);
+      if(!Number.isSafeInteger(input.active.version))invalid();
+      this.setActive(input.active.datasetId,input.active.version);
+    }else{this.#active=null;this.#activePin=null;}
+    this.#trackedWorkspaceBytes=null;
+    return this;
+  }
+  #restoreWorkspaceLineage(dataset,lineage,invalid,fields){
+    if(lineage.kind==='identity'){
+      fields(lineage,['kind','parentDatasetId','parentVersion']);
+      const parent=this.get(lineage.parentDatasetId,lineage.parentVersion);
+      if(parent.id!==dataset.source.parentDatasetId||parent.version!==dataset.source.parentVersion||
+         parent.rowCount!==dataset.rowCount||parent.columnCount!==dataset.columnCount||
+         internals.get(parent).store!==internals.get(dataset).store)invalid();
+      return Object.freeze({...lineage});
+    }
+    fields(lineage,['kind','history','origins','parents','maps','bufferBytes','units']);
+    if(lineage.kind!=='transformation'||!Array.isArray(lineage.parents)||lineage.parents.length<1||lineage.parents.length>2||
+       !Array.isArray(lineage.maps)||lineage.maps.length!==lineage.parents.length||
+       !Array.isArray(lineage.origins)||lineage.origins.length!==dataset.columnCount)invalid();
+    const parents=lineage.parents.map(pin=>{
+      fields(pin,['datasetId','version']);if(!Number.isSafeInteger(pin.version))invalid();return this.get(pin.datasetId,pin.version);
+    });
+    if(parents[0].id!==dataset.source.parentDatasetId||parents[0].version!==dataset.source.parentVersion)invalid();
+    const history=lineage.history;
+    if(!history||history.recipeVersion!==1||history.algorithmVersion!==1||
+       !history.specification||history.specification.schemaVersion!==1||
+       !Array.isArray(history.specification.sourcePins)||history.specification.sourcePins.length!==parents.length||
+       history.specification.sourcePins.some((pin,i)=>pin.datasetId!==parents[i].id||pin.version!==parents[i].version))invalid();
+    for(const origins of lineage.origins){
+      if(!Array.isArray(origins)||origins.length>2000)invalid();
+      for(const origin of origins){
+        fields(origin,['sourceSlot','columnId']);
+        if(!Number.isSafeInteger(origin.sourceSlot)||!parents[origin.sourceSlot]?.columns.some(c=>c.id===origin.columnId))invalid();
+      }
+    }
+    let bufferBytes=0;
+    for(const [slot,map] of lineage.maps.entries()){
+      fields(map,['indices','offsets','sourceColumns']);
+      const {indices,offsets,sourceColumns}=map,parent=parents[slot];
+      if(!(indices instanceof Uint32Array)||indices.some(row=>row!==0xffffffff&&row>=parent.rowCount)||
+        (!offsets&&indices.length!==dataset.rowCount)||offsets&&(!(offsets instanceof Uint32Array)||offsets.length!==dataset.rowCount+1||
+          offsets[0]!==0||offsets.at(-1)!==indices.length||offsets.some((n,i)=>i&&n<offsets[i-1]))||
+        sourceColumns&&(!(sourceColumns instanceof Uint32Array)||sourceColumns.length!==indices.length||
+          sourceColumns.some(column=>column!==0xffffffff&&column>=parent.columnCount)))invalid();
+      bufferBytes+=indices.byteLength+(offsets?.byteLength??0)+(sourceColumns?.byteLength??0);
+    }
+    const units=bufferBytes/4+metadataUnits({history,origins:lineage.origins,parents:lineage.parents});
+    if(bufferBytes!==lineage.bufferBytes||units!==lineage.units)invalid();
+    return {...lineage,bufferBytes,units};
   }
   clear() { this.#epoch++; this.#datasets.clear(); this.#usage.clear(); this.#dependencies.clear(); this.#lineage.clear(); this.#replacements.clear();
     this.#active=null;this.#activePin=null;this.#trackedWorkspaceBytes=null; }

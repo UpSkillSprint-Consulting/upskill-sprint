@@ -25,16 +25,16 @@ function formatCell(cell){
  return typeof cell.value==='string'?short(cell.value):String(cell.value);
 }
 
-export function createAnalysisDataView({document,api,editSelection}){
+export function createAnalysisDataView({document,api,editSelection,onConfigurationChanged=()=>{}}){
  const root=document.getElementById('pp-analysis-data');
- if(!root)return Object.freeze({show(){},confirm(){},invalidate(){}});
+ if(!root)return Object.freeze({show(){},confirm(){},invalidate(){},getWorkspaceState(){return null;},restoreWorkspaceState(){}});
  const el=id=>document.getElementById('adp-'+id);
  const node=(tag,text)=>{
   const element=document.createElement(tag);
   if(text!==undefined)element.textContent=String(text);
   return element;
  };
- let ready=false,selection=null,context=null,signature=null,sourceAvailable=false;
+ let ready=false,selection=null,context=null,signature=null,sourceAvailable=false,persistedRequest=null;
  let active=null,plan=null,prepared=null,output=null,page=null,selectedPair='main',focusAfterRequest=null;
  let columnOffset=0,rowHistory=[];
 
@@ -180,14 +180,17 @@ export function createAnalysisDataView({document,api,editSelection}){
   el('plan-output').hidden=true;
  }
  function configuration(){
-  const rowSelection={mode:el('scope').value};
+  const saved=el('scope').value==='saved';
+  const rowSelection=saved?structuredClone(persistedRequest.rowSelection):{mode:el('scope').value};
   if(rowSelection.mode==='range'){
    const first=el('first').valueAsNumber,length=el('count').valueAsNumber;
    if(!whole(first)||first<1||!whole(length)||length<1)return null;
    rowSelection.offset=first-1;
    rowSelection.count=length;
   }
-  return {providerSchemaVersion:1,selection,rowSelection,output:{kind:'auto',delivery:'bounded'}};
+  return {providerSchemaVersion:1,selection,rowSelection,
+   output:persistedRequest?.output??{kind:'auto',delivery:'bounded'},
+   ...(persistedRequest?.options?{options:persistedRequest.options}:{})};
  }
  function requestName(id){
   if(id==='matrix')return 'Common measurement matrix';
@@ -214,7 +217,8 @@ export function createAnalysisDataView({document,api,editSelection}){
   const total=result.pairCount??result.pairs?.length??result.pairing?.pairCount;
   const sourceRows=context?.sourceRows;
   facts('plan-facts',[
-   ['Row scope',scope.mode==='all'?'All rows in this version':'Source rows '+count(scope.offset+1)+'–'+count(scope.offset+scope.count)],
+   ['Row scope',scope.mode==='all'?'All rows in this version':scope.mode==='range'?
+    'Source rows '+count(scope.offset+1)+'–'+count(scope.offset+scope.count):'Restored '+words(scope.mode)+' scope'],
    ['Source observations',whole(sourceRows)?count(sourceRows):undefined],
    ['Maximum selected observations',whole(result.maximumSelectedRows)?count(result.maximumSelectedRows):undefined],
    ['Analytical pairs',whole(total)?count(total):undefined],
@@ -370,6 +374,7 @@ export function createAnalysisDataView({document,api,editSelection}){
   el('range').hidden=el('scope').value!=='range';
   status('Review a preparation plan for this observation scope.');
   buttons();
+  onConfigurationChanged();
  }
 
  el('plan').addEventListener('click',()=>{
@@ -440,6 +445,20 @@ export function createAnalysisDataView({document,api,editSelection}){
  });
 
  return Object.freeze({
+  getWorkspaceState:()=>selection&&sourceAvailable?configuration():null,
+  restoreWorkspaceState(request){
+   if(!selection||!request||JSON.stringify(request.selection)!==JSON.stringify(selection))return;
+   persistedRequest=structuredClone(request);
+   const rowSelection=request.rowSelection;
+   el('scope').querySelector('option[value="saved"]')?.remove();
+   if(rowSelection?.mode==='range'){
+    el('scope').value='range';el('first').value=String(rowSelection.offset+1);el('count').value=String(rowSelection.count);
+   }else if(rowSelection?.mode&&rowSelection.mode!=='all'){
+    const saved=node('option','Restored '+words(rowSelection.mode)+' scope');
+    saved.value='saved';el('scope').append(saved);el('scope').value='saved';
+   }else el('scope').value='all';
+   changeScope();
+  },
   show(state){
    const allowed=state==='ready';
    if(allowed===ready)return;
@@ -447,11 +466,12 @@ export function createAnalysisDataView({document,api,editSelection}){
    root.hidden=!ready;
    if(ready){status('Confirm a variable selection to prepare analysis data.');return;}
    stop();clearOutput({dispose:false});clearPlan();clearError();
-   selection=context=signature=focusAfterRequest=null;
+   selection=context=signature=focusAfterRequest=persistedRequest=null;
    sourceAvailable=false;
    columnsByName.clear();
    el('work').hidden=true;
    facts('selection',[]);
+   el('scope').querySelector('option[value="saved"]')?.remove();
    el('scope').value='all';el('first').value='1';el('count').value='20';
    el('range').hidden=true;
    status('');
@@ -463,6 +483,9 @@ export function createAnalysisDataView({document,api,editSelection}){
    if(signature===key&&sourceAvailable)return;
    stop();clearOutput();clearPlan();clearError();
    selection=spec;
+   persistedRequest=null;
+   if(el('scope').value==='saved')el('scope').value='all';
+   el('scope').querySelector('option[value="saved"]')?.remove();
    context=details;
    signature=key;
    sourceAvailable=true;

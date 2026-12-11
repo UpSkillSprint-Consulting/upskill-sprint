@@ -84,11 +84,14 @@ test('transient RPC outage locks existing datasets and restores same worker afte
  const session=new WorkspaceSession({verify:async()=>result,workerFactory:()=>{created++;const svc=createWorkerService();return {closed:false,close(){this.closed=true;closed++},request:async(op,args)=>{calls++;return svc(op,args)}}}});
  try{
   await session.update(user('a'));const d=await session.request('register',{input:{name:'D',source:{kind:'manual'},columns:[{name:'X'}],rows:[[1]]}});
-  const epoch=session.epoch;result={status:0,error:{message:'Failed to fetch'}};await session.update(user('a'));
-  assert.equal(session.state,'suspended');assert.equal(session.epoch,epoch);const before=calls;
-  await assert.rejects(session.request('list'),e=>e.code==='AUTH_SUSPENDED');assert.equal(calls,before);assert.equal(closed,0);
-  result=admin;await session.update(user('a'));assert.equal(session.state,'ready');assert.equal(created,1);
-  assert.equal((await session.request('list')).datasets[0].id,d.id);
+  const epoch=session.epoch;
+  for(const status of [0,408,429,503]){
+   result={status,error:{message:'Temporary provider failure'}};await session.update(user('a'));
+   assert.equal(session.state,'suspended');assert.equal(session.epoch,epoch);const before=calls;
+   await assert.rejects(session.request('list'),e=>e.code==='AUTH_SUSPENDED');assert.equal(calls,before);assert.equal(closed,0);
+   result=admin;await session.update(user('a'));assert.equal(session.state,'ready');assert.equal(created,1);
+   assert.equal((await session.request('list')).datasets[0].id,d.id);
+  }
  }finally{session.dispose();}
 });
 test('suspension does not retain data after explicit role loss or account change',async()=>{

@@ -6,36 +6,74 @@ import {createProfileView} from './profile-view.mjs';
 import {createTransformView} from './transform-view.mjs';
 import {createVariableSelectorView} from './variable-selector-view.mjs';
 import {createAnalysisDataView} from './analysis-data-view.mjs';
+import {createWorkspacePersistenceView} from './workspace-persistence-view.mjs';
 import {DataError} from './data-error.mjs';
 
 const refreshAfter=new Set(['register','importSource','validationSummary','delete','revise','duplicate']);
+const changedOperations=new Set(['register','importSource','delete','revise','duplicate','activate','explorerEdit','explorerOverride']);
+const changedDatasetActions=new Set(['select','rename','duplicate','replace','delete']);
 
-export function createManagedDatasetViews({document,request}){
+export function createManagedDatasetViews({document,request,cloud}){
  const navigation=createWorkspaceNavigation(request);
+ let applying=false;
+ const changed=()=>{if(!applying)persistence.changed();};
  const api=createWorkspaceApi({request:async(operation,args,options)=>{
   if(operation==='manageDatasets'&&args.action==='select'){profile.willSelect(args.pin);transform.willSelect(args.pin);selector.willSelect(args.pin);}
   if(operation==='transform'&&args.action==='execute'&&!explorer.canSwitch())
    throw new DataError('UNSAVED_EXPLORER_EDIT','Save or discard the current Data Explorer edit before creating a derived dataset.');
   const result=await navigation.request(operation,args,options);
   const deleted=operation==='delete'?args.id:operation==='manageDatasets'&&args.action==='delete'?args.pin.id:null;
-  if(deleted)analysis.invalidate(deleted);
-  if(refreshAfter.has(operation)||operation==='transform'&&args.action==='execute'||operation==='manageDatasets'&&args.action==='select')manager.refresh();
+  if(deleted){
+   selector.invalidate(deleted);
+   analysis.invalidate(deleted);
+   if(explorer.getWorkspaceState()?.datasetPin.datasetId===deleted)explorer.adopt(null);
+  }
+  if(refreshAfter.has(operation)||operation==='transform'&&args.action==='execute'||operation==='manageDatasets'&&['select','delete'].includes(args.action))manager.refresh();
+  if(changedOperations.has(operation)||operation==='validationRevision'&&args.apply&&result?.dataset||
+     operation==='transform'&&args.action==='execute'||operation==='manageDatasets'&&changedDatasetActions.has(args.action))changed();
   return result;
  }});
  const profile=createProfileView({document,api});
  const transform=createTransformView({document,api});
- const selector=createVariableSelectorView({document,api,onConfirm:(specification,details)=>analysis.confirm(specification,details)});
- const analysis=createAnalysisDataView({document,api,editSelection:specification=>{
+ const selector=createVariableSelectorView({document,api,onConfirm:(specification,details)=>{
+  analysis.confirm(specification,details);changed();
+ }});
+ const analysis=createAnalysisDataView({document,api,onConfigurationChanged:changed,editSelection:specification=>{
   document.getElementById('pp-variable-selector')?.focus();
   return selector.edit(specification);
  }});
- const explorer=createExplorerView({document,api,managed:true,onChanged:()=>manager.refresh(),
+ const explorer=createExplorerView({document,api,managed:true,onChanged:()=>manager.refresh(),onConfigurationChanged:changed,
   onDataset:(dataset,options)=>{profile.adopt(dataset,options);transform.adopt(dataset,options);selector.adopt(dataset,options);}});
  const manager=createDatasetManagerView({document,api,explorer});
+ const datasetViews=[profile,transform,selector,analysis,explorer,manager];
+ const persistence=createWorkspacePersistenceView({
+  document,api,cloud,canReplace:explorer.canSwitch,
+  setReplacing(replacing){
+   for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
+    'pp-explorer','pp-dataset-manager','pyplot-import-wizard']){
+    const view=document.getElementById(id);
+    if(view)view.inert=replacing;
+   }
+  },
+  captureConfiguration:()=>({explorer:explorer.getWorkspaceState(),selector:selector.getConfirmed(),provider:analysis.getWorkspaceState()}),
+  async applyConfiguration(result,current){
+   applying=true;
+   try{
+    await navigation.invalidate();
+    if(!current())return;
+    for(const view of datasetViews)view.show('closed');
+    explorer.restoreWorkspaceState(result.configuration?.explorer??null);
+    for(const view of datasetViews)view.show('ready');
+    const configuration=result.configuration;
+    await selector.restoreWorkspaceState(configuration?.selector??configuration?.provider?.selection);
+    if(current())analysis.restoreWorkspaceState(configuration?.provider);
+   }finally{applying=false;}
+  }
+ });
  return Object.freeze({api,show(state){
   const drained=state==='ready'?undefined:navigation.invalidate();
-  profile.show(state);transform.show(state);selector.show(state);analysis.show(state);
-  explorer.show(state);manager.show(state);
+  persistence.show(state);
+  for(const view of datasetViews)view.show(state);
   return drained;
  }});
 }

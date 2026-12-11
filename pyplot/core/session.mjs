@@ -8,7 +8,7 @@ import {DatasetWorkerClient} from './worker-client.mjs';
 const VERIFY_TIMEOUT=Symbol('verification timeout');
 function transientVerificationFailure(result){
  const status=result?.status;
- return status===0||[500,502,503,504].includes(status);
+ return [0,408,429,500,502,503,504].includes(status);
 }
 function transientException(error){
  return error===VERIFY_TIMEOUT||error instanceof TypeError||
@@ -133,7 +133,7 @@ export class WorkspaceSession {
   if(this.#state!=='ready'||!this.#worker)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
   const worker=this.#worker,epoch=this.#epoch;
   let result,failure,failed=false;
-  try{result=await worker.request(operation,args,options);}
+  try{result=await worker.request(operation,args,operation==='workspacePersistence'?{...options,workspaceOwner:this.#identity}:options);}
   catch(e){
    failed=true;failure=e;
    if(this.#worker===worker&&worker.closed)this.#lost(worker);

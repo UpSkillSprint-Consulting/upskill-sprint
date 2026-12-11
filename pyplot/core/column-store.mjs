@@ -306,3 +306,103 @@ export function createRowsView(store,rowId){
  });
 }
 const clamp=(v,n)=>{v=Math.trunc(v)||0;return v<0?Math.max(0,n+v):Math.min(v,n);};
+
+// Workspace manifests reference each immutable column and store once.
+export function workspaceColumnGraph(){
+ const stores=[],columns=[],storeIds=new Map(),columnIds=new Map();
+ const addColumn=column=>{
+  if(columnIds.has(column))return columnIds.get(column);
+  const entry=column.overlay?{kind:'overlay',length:column.length,base:addColumn(column.base),edits:[...column.overlay]}:
+   {kind:column.kind,length:column.length,segments:column.segments,dictionary:column.dictionary};
+  const index=columns.push(entry)-1;
+  columnIds.set(column,index);return index;
+ };
+ return {stores,columns,addStore(store){
+  if(storeIds.has(store))return storeIds.get(store);
+  const index=stores.push({rowCount:store.rowCount,columns:store.columns.map(addColumn)})-1;
+  storeIds.set(store,index);return index;
+ }};
+}
+
+export async function restoreWorkspaceColumns(graph,{limits,checkpoint}){
+ const invalid=()=>fail('INVALID_WORKSPACE_PAYLOAD','Invalid persisted column storage');
+ const keys=(value,allowed)=>value&&Object.getPrototypeOf(value)===Object.prototype&&
+  Object.keys(value).every(key=>allowed.includes(key));
+ const count=(value,max)=>Number.isSafeInteger(value)&&value>=0&&value<=max;
+ const index=(value,size)=>count(value,size-1);
+ if(!keys(graph,['stores','columns'])||!Array.isArray(graph.columns)||!Array.isArray(graph.stores)||
+    graph.columns.length>200000||graph.stores.length>3200)invalid();
+ const columns=[];
+ let work=0;
+ for(const entry of graph.columns){
+  if(!entry||!count(entry.length,limits.rows))invalid();
+  const n=entry.length;
+  if(entry.kind==='overlay'){
+   if(!keys(entry,['kind','length','base','edits'])||!index(entry.base,columns.length)||!Array.isArray(entry.edits)||
+      entry.edits.length>n)invalid();
+   const base=columns[entry.base],overlay=new Map();
+   if(base.overlay||base.length!==n)invalid();
+   let units=base.stringUnits;
+   for(const edit of entry.edits){
+    if(!Array.isArray(edit)||edit.length!==2||!index(edit[0],n)||overlay.has(edit[0]))invalid();
+    const [row,value]=edit;checkCell(value);
+    const prior=columnValue(base,row);
+    units+=(typeof value==='string'?value.length:0)-(typeof prior==='string'?prior.length:0);
+    overlay.set(row,value);
+    if((++work&4095)===0)await checkpoint();
+   }
+   if(units>limits.stringUnits)invalid();
+   columns.push(Object.freeze({base,overlay,length:n,stringUnits:units}));
+   continue;
+  }
+  if(!keys(entry,['kind','length','segments','dictionary'])||!['number','flag','text','mixed'].includes(entry.kind)||
+     !Array.isArray(entry.segments)||entry.segments.length>Math.max(1,n))invalid();
+  const dictionary=entry.dictionary;
+  if((entry.kind==='text'||entry.kind==='mixed')?!Array.isArray(dictionary)||dictionary.length>n:dictionary!==null)invalid();
+  let dictionaryUnits=0;
+  for(const text of dictionary??[]){
+   if(typeof text!=='string')invalid();
+   dictionaryUnits+=text.length;
+   if(dictionaryUnits>limits.stringUnits)invalid();
+  }
+  let start=0,units=0;
+  const segments=[];
+  const typed=(a,type,size)=>a instanceof type&&a.length===size;
+  for(const group of entry.segments){
+   if(!keys(group,['start','length','values','tags','numbers','codes'])||group.start!==start||
+      !count(group.length,n-start)||(group.length===0&&n!==0))invalid();
+   const size=group.length,{values,tags,numbers,codes}=group;
+   if(entry.kind==='number'&&!typed(values,Float64Array,size)||entry.kind==='flag'&&!typed(values,Uint8Array,size)||
+      entry.kind==='text'&&!typed(codes,Uint32Array,size)||entry.kind==='mixed'&&(
+       !typed(tags,Uint8Array,size)||numbers!=null&&!typed(numbers,Float64Array,size)||codes!=null&&!typed(codes,Uint32Array,size)))invalid();
+   if(entry.kind==='mixed'&&Object.hasOwn(group,'values')||
+      ['number','flag'].includes(entry.kind)&&['tags','numbers','codes'].some(key=>Object.hasOwn(group,key))||
+      entry.kind==='text'&&['values','tags','numbers'].some(key=>Object.hasOwn(group,key)))invalid();
+   for(let row=0;row<size;row++){
+    if(entry.kind==='number'&&!Number.isNaN(values[row])&&!Number.isFinite(values[row])||
+       entry.kind==='flag'&&values[row]>2||entry.kind==='mixed'&&tags[row]>4)invalid();
+    if(entry.kind==='mixed'&&tags[row]===NUM&&!Number.isFinite(numbers?.[row]))invalid();
+    if(entry.kind==='text'||entry.kind==='mixed'&&tags[row]===TEXT){
+     const code=codes?.[row];
+     if(!count(code,dictionary.length)||entry.kind==='mixed'&&code===0)invalid();
+     if(code)units+=dictionary[code-1].length;
+    }
+    if(units>limits.stringUnits)invalid();
+    if((++work&4095)===0)await checkpoint();
+   }
+   segments.push({...group});start+=size;
+  }
+  if(start!==n)invalid();
+  columns.push(makeColumn(entry.kind,n,segments,dictionary,units));
+ }
+ const storeList=[];
+ for(const item of graph.stores){
+  if(!keys(item,['rowCount','columns'])||!count(item.rowCount,limits.rows)||!Array.isArray(item.columns)||
+     !item.columns.length||item.columns.length>limits.columns||item.columns.length*item.rowCount>limits.cells||
+     item.columns.some(c=>!index(c,columns.length)))invalid();
+  const store=makeStore(item.columns.map(i=>columns[i]),item.rowCount);
+  if(store.stringUnits>limits.stringUnits)invalid();
+  storeList.push(store);await checkpoint();
+ }
+ return storeList;
+}

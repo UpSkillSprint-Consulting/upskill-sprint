@@ -4,10 +4,28 @@ import {bindWorkspace} from './core/workspace-binding.mjs';
 import {createAccessView} from './core/access-view.mjs';
 import {createImportWizardView} from './core/import-wizard-view.mjs';
 import {createManagedDatasetViews} from './core/managed-dataset-views.mjs';
-let binding;
+import {DatasetWorkerClient} from './core/worker-client.mjs';
+import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
+import {createWorkspaceCloudPublisher,createWorkspaceCloudStorage} from './core/workspace-cloud-storage.mjs';
+let binding,session;
+let cloudEpoch,cloudRateLimits;
+const cloud=CLOUD_WORKSPACES_ENABLED?{
+ createStore(isCurrent,hasCloudConsent){
+  const auth=window.UpskillAuth,client=auth.getClient(),owner=auth.getUser()?.id;
+  const epoch=session?.epoch;
+  if(epoch!==cloudEpoch||!cloudRateLimits){cloudEpoch=epoch;cloudRateLimits=new Map();}
+  const allowed=()=>Boolean(owner)&&owner===auth.getUser()?.id&&epoch===session?.epoch&&session?.state==='ready'&&isCurrent();
+  const publish=createWorkspaceCloudPublisher({async getAccessToken(){
+   if(!allowed())return null;
+   const {data}=await client.auth.getSession();
+   return allowed()&&data?.session?.user?.id===owner?data.session.access_token:null;
+  }});
+  return createWorkspaceCloudStorage({client,publish,enabled:true,isCurrent:allowed,hasCloudConsent,rateLimits:cloudRateLimits});
+ }
+}:undefined;
 const accessView=createAccessView({document,request:operation=>binding.request(operation),redirect:url=>location.replace(url)});
 const wizardView=createImportWizardView({document});
-const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args)});
+const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud});
 const show=state=>{accessView.show(state);wizardView.show(state);datasets.show(state);};
 const started=Date.now();
 let stopped=false,initTimer;
@@ -19,7 +37,8 @@ function init(){
   show('unavailable');return;
  }
  if(!auth.isConfigured?.()){show('unavailable');return;}
- const session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show});
+ session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show,
+  ...(CLOUD_WORKSPACES_ENABLED?{workerFactory:options=>new DatasetWorkerClient({...options,cloudPersistenceEnabled:true})}:{})});
  binding=bindWorkspace({auth,session,document,window});
 }
 window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);wizardView.dispose();show('closed');},{once:true});

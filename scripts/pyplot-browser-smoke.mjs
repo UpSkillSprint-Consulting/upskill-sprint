@@ -8,12 +8,14 @@ import {checkStatisticalProfile} from './pyplot-fixtures/profile-browser-check.m
 import {checkTransformations} from './pyplot-fixtures/transform-browser-check.mjs';
 import {checkVariableSelector} from './pyplot-fixtures/variable-selector-browser.mjs';
 import {checkAnalysisDataProvider} from './pyplot-fixtures/analysis-data-browser.mjs';
+import {checkWorkspaceLocalStorage,checkWorkspaceWorkerRecovery} from './pyplot-fixtures/workspace-local-browser.mjs';
+import {checkWorkspacePersistence} from './pyplot-fixtures/workspace-persistence-browser.mjs';
 const root=process.cwd();
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){res.setHeader('Content-Type','text/html');const html=await readFile(resolve(root,'pyplot/index.html'),'utf8');res.end(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));return;}
  if(['/style.css','/site-nav.css','/pyplot/wizard.css'].includes(path)){try{res.setHeader('Content-Type','text/css');res.end(await readFile(resolve(root,'.'+path)));}catch{res.writeHead(404).end();}return;}
- if(['/test-fixtures/preparation-parent.mjs','/test-fixtures/preparation-child.mjs','/test-fixtures/ingestion-parent.mjs','/test-fixtures/ingestion-child.mjs'].includes(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'scripts/pyplot-fixtures',path.split('/').pop()),'utf8'));return;}
+ if(['/test-fixtures/preparation-parent.mjs','/test-fixtures/preparation-child.mjs','/test-fixtures/ingestion-parent.mjs','/test-fixtures/ingestion-child.mjs','/test-fixtures/live-import.worker.mjs','/test-fixtures/workspace-crash.worker.mjs'].includes(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'scripts/pyplot-fixtures',path.split('/').pop()),'utf8'));return;}
  if(!/^\/pyplot\/core\/(?:ingest\/)?[a-z0-9-]+(?:\.worker)?\.mjs$/.test(path)){console.error('Fixture rejected module path:',path);res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'.'+path)));}catch{console.error('Fixture module not found:',path);res.writeHead(404).end();}
 });
@@ -519,6 +521,10 @@ try{
    console.log(engine.name()+': universal variable selector journey passed '+JSON.stringify(selectorTiming));
    await checkAnalysisDataProvider(browser,'http://127.0.0.1:'+server.address().port,errors);
    console.log(engine.name()+': exact analysis data preparation and browser lifecycle passed');
+   await checkWorkspaceLocalStorage(browser,'http://127.0.0.1:'+server.address().port,errors);
+   await checkWorkspaceWorkerRecovery(browser,'http://127.0.0.1:'+server.address().port);
+   await checkWorkspacePersistence(browser,'http://127.0.0.1:'+server.address().port,errors);
+   console.log(engine.name()+': exact local workspace storage and restore passed');
    console.log(engine.name()+': transformation preview, commit, replay, focus, cancellation and revocation passed');
    console.log(engine.name()+': statistical profile worker, scope, keyboard focus, charts, history, cancellation and revocation passed');
    assert.deepEqual(errors,[]);

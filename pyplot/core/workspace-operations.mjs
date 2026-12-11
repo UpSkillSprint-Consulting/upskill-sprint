@@ -14,4 +14,6 @@ operations.add('variableSelection');
 cooperativeExplorer.add('variableSelection');
 operations.add('analysisData');
 cooperativeExplorer.add('analysisData');
+operations.add('workspacePersistence');
+cooperativeExplorer.add('workspacePersistence');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);

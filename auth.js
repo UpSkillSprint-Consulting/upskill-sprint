@@ -312,6 +312,7 @@
       signOut.id = 'account-menu-signout';
       signOut.textContent = 'Sign out';
       signOut.addEventListener('click', function () {
+        if (!window.dispatchEvent(new Event('upskill:before-signout', { cancelable: true }))) return;
         window.UpskillAuth.signOut().catch(function () { /* stay signed in on failure */ });
       });
       panel.appendChild(signOut);

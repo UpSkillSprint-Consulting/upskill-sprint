@@ -1,0 +1,2050 @@
+{
+  "startingReference": "0e37d8ac044bd788853589cd952a092c35351af4",
+  "categories": {
+    "A": "Evidence reconciliation",
+    "B": "Automated verification",
+    "C": "Implementation",
+    "D": "Independent technical review",
+    "E": "Physical-device or human qualification",
+    "F": "Formal authorization or external configuration"
+  },
+  "requirements": [
+    {
+      "id": 1,
+      "criterion": "Act as the principal software architect, senior full-stack engineer, data infrastructure engineer, database engineer, cybersecurity engineer, performance engineer, QA lead and technical implementation coordinator for UpSkillSprint PyPlot.\n\nImplement the entirety of **Phase 1.11 — Universal Workspace Persistence**, from initial repository inspection through final engineering qualification.\n\nRepository:\n\n`UpSkillSprint-Consulting/upskill-sprint`\n\nOfficial roadmap:\n\n`docs/upskillsprint-plotly/ROADMAP.md`\n\nPredecessor:\n\n- PR #448 — Phase 1.10: Analysis Data Provider.\n- Previously verified candidate head: `3a1885c6dd3e00a360e22926c4f5e2958c6a3099`.\n- PR #448 has been reported merged. Independently verify this before beginning.\n\nProposed implementation branch:\n\n`feature/pyplot-phase-1-11`\n\nProposed PR title:\n\n`PyPlot Phase 1.11 — Universal Workspace Persistence`",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish the open engineering and external gates in the PR report.",
+      "missingEvidence": "Finish the open engineering and external gates in the PR report.",
+      "disposition": "PENDING_VERIFICATION"
+    },
+    {
+      "id": 2,
+      "criterion": "Implement all requirements in this directive as a single coordinated development assignment.\n\nDo not stop after completing individual engineering packages to ask whether you should continue.\n\nDo not repeatedly ask the owner to approve routine implementation decisions.\n\nAutomatically proceed through:\n\n1. Repository inspection.\n2. Architecture discovery.\n3. Requirements reconciliation.\n4. Implementation planning.\n5. Contract design.\n6. Source-code implementation.\n7. Database migration preparation where applicable.\n8. User-interface implementation.\n9. Unit testing.\n10. Integration testing.\n11. Independent reference validation.\n12. Security testing.\n13. Performance qualification.\n14. Browser testing.\n15. All 17 specialist audits.\n16. Defect remediation.\n17. Independent remediation verification.\n18. Documentation reconciliation.\n19. Pull request preparation.\n20. Hosted CI qualification.\n21. Final merge-readiness assessment.\n\nContinue until all in-scope engineering requirements are satisfied or a genuine external blocker prevents further progress.\n\nIf a test fails, investigate and fix the underlying cause.\n\nIf an audit identifies a defect, remediate it and rerun the affected tests and audit.\n\nDo not substitute recommendations, implementation plans, placeholder files or future-work comments for required implementation.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish the open engineering and external gates in the PR report.",
+      "missingEvidence": "Finish the open engineering and external gates in the PR report.",
+      "disposition": "PENDING_VERIFICATION"
+    },
+    {
+      "id": 7,
+      "criterion": "Record:\n\n- Exact current-main commit SHA.\n- Current dependency versions.\n- Existing resource ceilings.\n- Existing authorization behavior.\n- Current test inventory.\n- Current regression failure fingerprints.\n- Existing browser support.\n- Existing persistence behavior, if any.\n- Existing production feature-flag states.\n- Known predecessor limitations.\n- Existing unresolved findings relevant to persistence.\n\nDo not assume historical test counts remain current.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_BASELINE_RECONCILIATION.md",
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Recorded predecessor and main, tree identity, runtime paths, limits and artifact-verified comparison.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 15,
+      "criterion": "Document:\n\n- Why each storage mechanism was selected.\n- Why alternative approaches were rejected.\n- Trust boundaries.\n- Transaction boundaries.\n- Data ownership boundaries.\n- Storage quotas.\n- Recovery semantics.\n- Concurrency model.\n- Migration model.\n- Known browser limitations.\n- Future extension points.",
+      "package": "WP-01",
+      "implementation": "pyplot/core/workspace-persistence.mjs; pyplot/core/workspace-api.mjs; pyplot/core/worker-service.mjs; pyplot/core/workspace-binding.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_ARCHITECTURE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786"
+      ],
+      "evidence": [
+        "PHASE_1_11_ARCHITECTURE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 18,
+      "criterion": "The schema must accommodate future:\n\n- Plot configurations.\n- Statistical analysis configurations.\n- SPC studies.\n- Capability studies.\n- Regression studies.\n- Theme configurations.\n- Reports.\n- Saved analytical workflows.\n\nImplement a documented extension mechanism.\n\nDo not implement the future production tools themselves.",
+      "package": "WP-02",
+      "implementation": "pyplot/core/workspace-portable.mjs; pyplot/core/workspace-persistence.mjs; pyplot/core/dataset.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_WORKSPACE_SCHEMA.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786"
+      ],
+      "evidence": [
+        "PHASE_1_11_WORKSPACE_SCHEMA.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 34,
+      "criterion": "Handle:\n\n- IndexedDB unavailable.\n- Browser private mode restrictions.\n- Storage access denied.\n- Database open failures.\n- Storage quota exceeded.\n- Browser eviction.\n- Database version conflicts.\n- Unexpected transaction termination.\n\nProvide actionable user-facing messages.",
+      "package": "WP-04",
+      "implementation": "pyplot/core/workspace-local-storage.mjs; pyplot/core/workspace-persistence.mjs; scripts/pyplot-fixtures/workspace-local-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_LOCAL_PERSISTENCE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786"
+      ],
+      "evidence": [
+        "PHASE_1_11_LOCAL_PERSISTENCE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Observe browser-managed eviction under automatic storage pressure. The forced browser-origin clear verified the same storage-loss recovery branch.",
+      "missingEvidence": "Observe browser-managed eviction under automatic storage pressure. The forced browser-origin clear verified the same storage-loss recovery branch.",
+      "disposition": "PENDING_VERIFICATION"
+    },
+    {
+      "id": 46,
+      "criterion": "Handle:\n\n- Offline state.\n- Interrupted upload.\n- Interrupted download.\n- Authentication expiry.\n- Permission revocation.\n- Server timeout.\n- Rate limiting.\n- Partial upload.\n- Duplicate request.\n- Revision conflict.\n\nRetain the previous valid revision.\n\nDo not silently fall back to another storage mode without authorization.",
+      "package": "WP-05",
+      "implementation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_CLOUD_PERSISTENCE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_CLOUD_PERSISTENCE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Replay real hosted authorization expiry during active work and qualify live provider failure responses.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 54,
+      "criterion": "Implement explicit workflows for:\n\n- Session-only to local.\n- Session-only to cloud.\n- Local to cloud.\n- Cloud to local.\n- Returning to session-only operation.\n\nDistinguish copying from moving.\n\nNever delete the source copy automatically unless the user explicitly chooses that behavior.",
+      "package": "WP-06",
+      "implementation": "pyplot/core/workspace-persistence-view.mjs; pyplot/core/managed-dataset-views.mjs; scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_CLOUD_PERSISTENCE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "C",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Both browsers exercised session, browser-local and cloud modes, explicit copies in both directions, matching archive digests and retention of the source.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 61,
+      "criterion": "Persist the versioned transformation specifications introduced in Phase 1.8.\n\nPreserve:\n\n- Operation identifiers.\n- Source dataset pins.\n- Parameters.\n- Output dataset pins.\n- Column mappings.\n- Row mappings.\n- Execution semantics.\n- Missingness policies.\n- Ordering rules.\n- Grouping rules.\n- Aggregation settings.",
+      "package": "WP-08",
+      "implementation": "pyplot/core/workspace-persistence.mjs; pyplot/core/dataset.mjs; pyplot/core/variable-selector-view.mjs; pyplot/core/analysis-data-view.mjs; tests/pyplot-workspace-reference.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Independent R reference replay passed 102 native entries. All 81 committed recipes across 17 operations round-tripped with matching versioned recipes and parameters, source and output pins, ordered values, and column and row ancestry.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 71,
+      "criterion": "Preserve:\n\n- Single-variable selection.\n- Multiple X variables.\n- Multiple Y variables.\n- Ordered role assignments.\n- One-to-one pairing.\n- One-to-many pairing.\n- Many-to-one pairing.\n- Many-to-many pairing.\n- Corresponding pairs.\n- Custom pairs.\n- Presentation intent.",
+      "package": "WP-10",
+      "implementation": "pyplot/core/workspace-persistence.mjs; pyplot/core/dataset.mjs; pyplot/core/variable-selector-view.mjs; pyplot/core/analysis-data-view.mjs; tests/pyplot-workspace-reference.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Exact-head Selector replay preserved single and ordered multi-axis roles, all six X/Y pairings, and presentation. Chromium and WebKit reopened the ordinary Selector and edited presentation and regression weight type.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 73,
+      "criterion": "Preserve applicable:\n\n- Missingness policies.\n- Weight semantics.\n- Frequency semantics.\n- Subgroup definitions.\n- Observation order.\n- Grouping.\n- Time ordering.\n- Stage assignments.\n- Role-specific validation policies.",
+      "package": "WP-10",
+      "implementation": "pyplot/core/workspace-persistence.mjs; pyplot/core/dataset.mjs; pyplot/core/variable-selector-view.mjs; pyplot/core/analysis-data-view.mjs; tests/pyplot-workspace-reference.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Eight exact archive assertions preserved frequency, missingness, grouping, time ordering and tie handling, stage, fixed and identifier subgroups, and each of the four regression weight semantics.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 74,
+      "criterion": "A restored configuration must reopen in the same full Variable Selector interface used during original configuration.\n\nThe user must retain the ability to modify all supported settings.\n\nDo not create a reduced-functionality edit wizard.",
+      "package": "WP-10",
+      "implementation": "pyplot/core/workspace-persistence.mjs; pyplot/core/dataset.mjs; pyplot/core/variable-selector-view.mjs; pyplot/core/analysis-data-view.mjs; tests/pyplot-workspace-reference.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7608792918"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 79,
+      "criterion": "Use existing minimal analytical consumers to demonstrate:\n\n- Scatter preparation.\n- Histogram preparation.\n- Boxplot preparation.\n- Correlation preparation.\n- Regression preparation.\n- Sequential data preparation.\n- Subgroup preparation.\n- Count and exposure preparation.\n\nDo not implement production chart tools in this phase.",
+      "package": "WP-11",
+      "implementation": "pyplot/core/workspace-persistence.mjs; pyplot/core/dataset.mjs; pyplot/core/variable-selector-view.mjs; pyplot/core/analysis-data-view.mjs; tests/pyplot-workspace-reference.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_WORKSPACE_SCHEMA.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 85,
+      "criterion": "Warn appropriately before:\n\n- Opening another workspace.\n- Closing an active workspace.\n- Replacing workspace state.\n- Signing out.\n- Navigating away where supported.\n\nDocument browser limitations around tab-close and page-unload events.\n\nDo not rely on an asynchronous save completing during browser shutdown.",
+      "package": "WP-12",
+      "implementation": "pyplot/core/workspace-persistence-view.mjs; pyplot/core/managed-dataset-views.mjs; scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 86,
+      "criterion": "Provide meaningful progress for large workspaces.\n\nDistinguish:\n\n- Preparing.\n- Serializing.\n- Writing.\n- Validating.\n- Committing.\n- Complete.\n\nProgress must not falsely imply completion.",
+      "package": "WP-12",
+      "implementation": "pyplot/core/workspace-persistence-view.mjs; pyplot/core/managed-dataset-views.mjs; scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Reconciled after both browser engines passed the phase sequence.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 89,
+      "criterion": "Test interruption during:\n\n- Manifest creation.\n- Serialization.\n- Chunk writing.\n- Integrity verification.\n- Commit preparation.\n- Commit.\n- Cleanup.\n- Cloud upload.\n- Cloud download.\n- Workspace restoration.",
+      "package": "WP-13",
+      "implementation": "tests/pyplot-workspace-*.test.js; scripts/pyplot-browser-smoke.mjs; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602015656"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Complete the remaining fault points and end-to-end browser relaunch after authentication renewal.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 92,
+      "criterion": "Test worker termination during save and restore.\n\nVerify cleanup and recovery.",
+      "package": "WP-13",
+      "implementation": "tests/pyplot-workspace-*.test.js; scripts/pyplot-browser-smoke.mjs; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 93,
+      "criterion": "Verify restoration after:\n\n- Browser refresh.\n- Tab closure.\n- Browser restart.\n- Application restart.\n- Authentication renewal.",
+      "package": "WP-13",
+      "implementation": "tests/pyplot-workspace-*.test.js; scripts/pyplot-browser-smoke.mjs; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Chromium and WebKit restored the committed copy across refresh, tab closure, browser-process restart and local app-server restart on persistent profiles. The earlier real-Auth replay separately verified application reauthentication and restore. Active-work expiry remains a separate case.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 98,
+      "criterion": "Test:\n\n- Valid previous-version fixture.\n- Malformed previous-version fixture.\n- Unsupported future version.\n- Missing required fields.\n- Duplicate identifiers.\n- Invalid lineage.\n- Interrupted migration.\n- Repeated migration.\n- Migration retry.\n- Resource-limit rejection.\n\nIf Phase 1.11 introduces the first persistence schema, create clearly labelled synthetic legacy fixtures to qualify the migration framework.\n\nDo not claim compatibility with nonexistent historical formats.",
+      "package": "WP-14",
+      "implementation": "pyplot/core/workspace-portable.mjs; pyplot/core/workspace-persistence.mjs; scripts/pyplot-fixtures/workspace-portability-qualification.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_RECOVERY_AND_MIGRATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
+        "PHASE_1_11_RECOVERY_AND_MIGRATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Nine synthetic legacy cases covered malformed and truncated archives, missing fields, duplicate identifiers, invalid lineage, a resource-budget rejection, future versions, interrupted migration, retry, and repeat. Retry and repeat migrated valid legacy input unchanged and produced byte-identical version 2 output.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 107,
+      "criterion": "Validate the portable format independently of a particular browser's internal database implementation.\n\nDo not require direct copying of IndexedDB files.",
+      "package": "WP-15",
+      "implementation": "scripts/build-pyplot-portability-kit.mjs; scripts/pyplot-fixtures/workspace-portability-qualification.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "E",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": true,
+      "exactClosureAction": "Return the two six-case reports and both cross-device returned-file reports from two different authorized physical devices.",
+      "missingEvidence": "Return the two six-case reports and both cross-device returned-file reports from two different authorized physical devices.",
+      "disposition": "BLOCKED_EXTERNAL"
+    },
+    {
+      "id": 112,
+      "criterion": "If cloud persistence is supported, implement revision-based synchronization.\n\nDo not silently upload local changes merely because the account signs in on another device.",
+      "package": "WP-16",
+      "implementation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_CLOUD_PERSISTENCE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_CLOUD_PERSISTENCE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "C",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Both browsers exercised a competing tab, stale expected head, explicit independent copy, exact retry after a lost acknowledgement and explicit recovery after closing the browser. Reconnection and account changes caused no automatic upload.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 113,
+      "criterion": "Handle offline operation predictably.\n\nDistinguish:\n\n- Locally saved.\n- Cloud saved.\n- Pending synchronization.\n- Synchronization failed.\n- Conflict detected.\n\nDo not label locally queued data as successfully saved to the cloud.",
+      "package": "WP-16",
+      "implementation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_CLOUD_PERSISTENCE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_CLOUD_PERSISTENCE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
+      ],
+      "category": "C",
+      "additionalImplementation": true,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Complete real hosted active-work expiry, cancellation and reconnect coverage across the remaining named synchronization states.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 116,
+      "criterion": "Create a persistence-specific threat model.\n\nCover:\n\n- Cross-account access.\n- Unauthorized cloud uploads.\n- Unauthorized local persistence.\n- Malicious workspace files.\n- Malicious manifests.\n- Prototype pollution.\n- Script injection.\n- Spreadsheet formula injection.\n- Path traversal.\n- Decompression bombs.\n- Storage exhaustion.\n- Replay attacks.\n- Revision conflicts.\n- Unauthorized deletion.\n- Stale authorization.\n- Account switching.\n- Compromised storage content.\n- Sensitive diagnostics.\n- Insecure migration.\n- Worker message manipulation.",
+      "package": "WP-17",
+      "implementation": "pyplot/core/workspace-persistence.mjs; pyplot/core/workspace-api.mjs; pyplot/core/worker-service.mjs; pyplot/core/workspace-binding.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_SECURITY_ASSESSMENT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786"
+      ],
+      "evidence": [
+        "PHASE_1_11_SECURITY_ASSESSMENT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 121,
+      "criterion": "Never include raw dataset values in:\n\n- Analytics events.\n- Error reporting.\n- Console logging in production.\n- Performance telemetry.\n- Network diagnostics.\n- Audit summaries.\n\nUse synthetic data for test evidence.",
+      "package": "WP-17",
+      "implementation": "pyplot/core/workspace-persistence.mjs; pyplot/core/workspace-api.mjs; pyplot/core/worker-service.mjs; pyplot/core/workspace-binding.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_SECURITY_ASSESSMENT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786"
+      ],
+      "evidence": [
+        "PHASE_1_11_SECURITY_ASSESSMENT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 124,
+      "criterion": "Assess the need for encryption at rest and in transit.\n\nUse the platform's established transport security.\n\nDocument actual local and cloud protection guarantees.\n\nDo not invent custom cryptography.\n\nDo not store encryption keys alongside encrypted payloads and claim meaningful independent protection without a valid threat model.\n\nIf application-level encryption requires owner-approved key management, document it as a separate decision.",
+      "package": "WP-17",
+      "implementation": "pyplot/core/workspace-cloud-storage.mjs; netlify/functions/pyplot-workspace-publish.mjs; supabase/migrations/20261207190000_pyplot_workspace_cloud.sql; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_SECURITY_ASSESSMENT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_SECURITY_ASSESSMENT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "F",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": true,
+      "exactClosureAction": "Verify provider-managed backup and at-rest settings under an approved deployment and activation review.",
+      "missingEvidence": "Verify provider-managed backup and at-rest settings under an approved deployment and activation review.",
+      "disposition": "BLOCKED_EXTERNAL"
+    },
+    {
+      "id": 127,
+      "criterion": "All critical and high-severity in-scope security findings must be remediated and independently rechecked before engineering acceptance.\n\nMedium-severity findings require documented disposition and remediation unless a justified, separately accepted residual risk remains.",
+      "package": "WP-17",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_SECURITY_ASSESSMENT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_SECURITY_ASSESSMENT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 133,
+      "criterion": "Test:\n\n- Keyboard navigation.\n- Visible focus.\n- Logical focus order.\n- Dialog focus management.\n- Escape behavior.\n- Accessible labels.\n- Error announcements.\n- Progress announcements.\n- Screen-reader semantics.\n- Contrast.\n- Reduced-motion support.\n- Responsive layouts.\n\nDo not claim live screen-reader qualification unless actually performed.",
+      "package": "WP-06",
+      "implementation": "pyplot/core/workspace-persistence-view.mjs; scripts/pyplot-fixtures/workspace-accessibility.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "E",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": true,
+      "exactClosureAction": "Human screen-reader operator must complete the checklist and return observed announcements and focus evidence.",
+      "missingEvidence": "Human screen-reader operator must complete the checklist and return observed announcements and focus evidence.",
+      "disposition": "BLOCKED_EXTERNAL"
+    },
+    {
+      "id": 134,
+      "criterion": "Audit every new interface for:\n\n- Excessive width.\n- Unnecessary horizontal scrolling.\n- Oversized dialogs.\n- Excessive empty space.\n- Inconsistent tab proportions.\n- Truncated controls.\n- Unreadable metadata.\n- Poor mobile or narrow-window behavior.\n\nUse appropriate content widths.",
+      "package": "WP-06",
+      "implementation": "pyplot/core/workspace-persistence-view.mjs; scripts/pyplot-fixtures/workspace-accessibility.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7608792918"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Record an exhaustive review of all requested interface proportions, including browser zoom.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 135,
+      "criterion": "Every visible action must:\n\n- Work.\n- Be correctly disabled with an explanation.\n- Or be omitted until supported.\n\nDo not include misleading placeholder buttons.",
+      "package": "WP-06",
+      "implementation": "pyplot/core/workspace-persistence-view.mjs; pyplot/core/managed-dataset-views.mjs; scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "PHASE_1_11_EXECUTION_REGISTER.md"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Complete an all-state control inventory, including actual signed-in and unavailable cloud-mode journeys.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 136,
+      "criterion": "Saved analytical configurations must reopen in their original full-featured configuration interfaces.\n\nThe user must be able to continue editing without losing access to advanced settings.",
+      "package": "WP-06",
+      "implementation": "pyplot/core/workspace-persistence-view.mjs; pyplot/core/managed-dataset-views.mjs; scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7608792918"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Exercise editability of all persisted advanced controls through the full ordinary selector/provider workflow.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 141,
+      "criterion": "Measure applicable:\n\n- Serialization time.\n- Deserialization time.\n- Save time.\n- Restore time.\n- Manifest loading time.\n- Workspace listing time.\n- Export time.\n- Import time.\n- Migration time.\n- Cancellation latency.\n- Main-thread responsiveness.\n- Logical memory usage.\n- Physical memory observations where measurable.\n- Temporary staging bytes.\n- Persistent bytes.\n- Compression ratio where applicable.\n- Worker reply size.\n- Cleanup time.",
+      "package": "WP-18",
+      "implementation": "scripts/benchmark-pyplot-workspace-persistence.mjs; scripts/benchmark-pyplot-registry.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602675684"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 143,
+      "criterion": "Establish measurable limits for:\n\n- Main-thread blocking.\n- Progress-update overhead.\n- Cancellation latency.\n- Worker message size.\n- Temporary memory amplification.\n\nPreserve or improve applicable predecessor guarantees.",
+      "package": "WP-18",
+      "implementation": "scripts/benchmark-pyplot-workspace-persistence.mjs; scripts/benchmark-pyplot-registry.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 144,
+      "criterion": "Record:\n\n- Hardware.\n- Operating system.\n- Browser version.\n- Worker implementation.\n- Storage backend.\n- Dataset composition.\n- Cache conditions.\n- Warm-up policy.\n- Number of repetitions.\n- Median.\n- Maximum.\n- Percentiles where the sample size supports them.\n- Measurement limitations.\n\nDo not report statistically misleading percentiles from insufficient repetitions.",
+      "package": "WP-18",
+      "implementation": "scripts/benchmark-pyplot-workspace-persistence.mjs; scripts/benchmark-pyplot-registry.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 145,
+      "criterion": "Distinguish:\n\n- Logical dataset bytes.\n- Serialized payload bytes.\n- Temporary buffers.\n- Retained registry state.\n- Persistent storage bytes.\n- Browser process memory.\n- Physical memory observations.\n\nDo not equate zero logical retained bytes with immediate physical memory recovery.",
+      "package": "WP-18",
+      "implementation": "scripts/benchmark-pyplot-workspace-persistence.mjs; scripts/benchmark-pyplot-registry.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 146,
+      "criterion": "Test:\n\n- Storage quota exhaustion.\n- Oversized manifest.\n- Excessive revision history.\n- Excessive chunk count.\n- Oversized decoded payload.\n- High compression expansion.\n- Too many datasets.\n- Too many retained versions.\n- Insufficient temporary memory budget.\n\nVerify predictable rejection and cleanup.",
+      "package": "WP-18",
+      "implementation": "tests/pyplot-workspace-*.test.js; scripts/pyplot-browser-smoke.mjs; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Expand the full exhaustion/cleanup matrix to every requested boundary.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 147,
+      "criterion": "Test repeated cycles to detect:\n\n- Memory leaks.\n- Worker-handle leaks.\n- Registry leaks.\n- Storage growth.\n- Orphaned chunks.\n- Duplicate revisions.\n- Stale listeners.\n- Unreleased browser connections.",
+      "package": "WP-18",
+      "implementation": "scripts/benchmark-pyplot-workspace-persistence.mjs; scripts/benchmark-pyplot-registry.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602015656"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 148,
+      "criterion": "If a benchmark fails:\n\n- Investigate the bottleneck.\n- Optimize the implementation.\n- Rerun affected tests.\n- Document the change.\n\nDo not weaken thresholds after seeing failures without a documented engineering justification and appropriate acceptance.",
+      "package": "WP-18",
+      "implementation": "scripts/benchmark-pyplot-workspace-persistence.mjs; scripts/benchmark-pyplot-registry.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/INDEPENDENT-MEMORY-DISPOSITION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "F",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": true,
+      "exactClosureAction": "Owner decision on residual WebKit process memory risk.",
+      "missingEvidence": "Owner decision on residual WebKit process memory risk.",
+      "disposition": "BLOCKED_EXTERNAL"
+    },
+    {
+      "id": 153,
+      "criterion": "Include:\n\n- Multiple measurements.\n- Product categories.\n- Subgroups.\n- Timestamps.\n- Specification metadata where relevant.\n- Missing and invalid values.\n- Derived measurements.",
+      "package": "WP-19",
+      "implementation": "tests/pyplot-workspace-reference.test.js; tests/pyplot-workspace-persistence.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 155,
+      "criterion": "Include:\n\n- Transaction dates.\n- Asset categories.\n- Returns.\n- Weights.\n- Monetary values.\n- Missing observations.\n- Extreme finite values.",
+      "package": "WP-19",
+      "implementation": "tests/pyplot-workspace-reference.test.js; tests/pyplot-workspace-persistence.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 157,
+      "criterion": "Use entirely synthetic operational data.\n\nInclude:\n\n- Department.\n- Waiting time.\n- Service duration.\n- Arrival sequence.\n- Censored values where appropriate.\n- No real patient information.",
+      "package": "WP-19",
+      "implementation": "tests/pyplot-workspace-reference.test.js; tests/pyplot-workspace-persistence.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 158,
+      "criterion": "Include:\n\n- Product categories.\n- Store.\n- Date.\n- Demand.\n- Inventory.\n- Promotions.\n- Derived revenue.",
+      "package": "WP-19",
+      "implementation": "tests/pyplot-workspace-reference.test.js; tests/pyplot-workspace-persistence.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_REFERENCE_VALIDATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 163,
+      "criterion": "Use appropriate generated or property-based cases.\n\nTest:\n\n- Random valid workspace structures.\n- Random malformed manifests.\n- Duplicate identifiers.\n- Invalid references.\n- Deep nesting.\n- Large strings.\n- Malicious object keys.\n- Invalid chunk sizes.\n- Random interruption points.\n- Repeated retries.\n- Conflicting revisions.\n- Unsupported schema versions.",
+      "package": "WP-19",
+      "implementation": "tests/pyplot-workspace-*.test.js; scripts/pyplot-browser-smoke.mjs; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602015656"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 164,
+      "criterion": "Verify properties such as:\n\n- Save and restore preserve analytical results.\n- Repeated serialization preserves semantic equivalence.\n- Workspace rename does not alter dataset values.\n- Workspace duplication does not alter source data.\n- Explorer-only changes do not alter analytical observation order.\n- Failed saves do not alter the last valid revision.\n- Cancelled restoration does not alter the active workspace.\n- Migration preserves supported semantics.\n- Configuration restoration preserves role assignments.",
+      "package": "WP-19",
+      "implementation": "tests/pyplot-workspace-*.test.js; scripts/pyplot-browser-smoke.mjs; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Twenty-four deterministic round trips preserved pinned observation identity, order, role assignments and analytical results despite Explorer changes. Exact browser checks preserved payloads on rename and duplicate, and preserved committed state on failed save. Migration and cancellation covered the remaining invariants.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 165,
+      "criterion": "Introduce controlled failures during:\n\n- Storage initialization.\n- Serialization.\n- Chunk writing.\n- Hash verification.\n- Commit.\n- Cleanup.\n- Restore.\n- Worker communication.\n- Authentication.\n- Network operations.\n- Migration.\n\nVerify safe recovery.",
+      "package": "WP-19",
+      "implementation": "tests/pyplot-workspace-*.test.js; scripts/pyplot-browser-smoke.mjs; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602015656"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 173,
+      "criterion": "Save multiple X and Y assignments, grouping, colour, weights and advanced settings.\n\nReopen the full selector and verify editability.",
+      "package": "WP-19",
+      "implementation": "pyplot/core/workspace-persistence.mjs; pyplot/core/dataset.mjs; pyplot/core/variable-selector-view.mjs; pyplot/core/analysis-data-view.mjs; tests/pyplot-workspace-reference.test.js",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Chromium and WebKit reopened the full Selector, preserved ordered custom X/Y pairs, grouping and colour, and edited presentation and weight type. Weighted regression and multi-axis scatter use existing distinct schemas.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 183,
+      "criterion": "Cancel a large save and a large restore.\n\nVerify correct commit-boundary semantics and cleanup.",
+      "package": "WP-19",
+      "implementation": "tests/pyplot-workspace-*.test.js; scripts/pyplot-browser-smoke.mjs; scripts/pyplot-workspace-cloud-browser.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "B",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": true,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 188,
+      "criterion": "Exercise all primary workspace workflows using keyboard navigation and supported viewport sizes.",
+      "package": "WP-19",
+      "implementation": "pyplot/core/workspace-persistence-view.mjs; scripts/pyplot-fixtures/workspace-accessibility.mjs",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "E",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": true,
+      "exactClosureAction": "Human screen-reader operator must complete the checklist and return observed announcements and focus evidence.",
+      "missingEvidence": "Human screen-reader operator must complete the checklist and return observed announcements and focus evidence.",
+      "disposition": "BLOCKED_EXTERNAL"
+    },
+    {
+      "id": 194,
+      "criterion": "Every required hosted check must correspond to the final candidate head or the correctly associated synthetic merge revision.\n\nIf code changes after qualification, rerun affected qualification.\n\nDo not use green checks from an older revision as final evidence.",
+      "package": "WP-19",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 195,
+      "criterion": "Perform all 17 specialist audits.\n\nEach audit must contain:\n\n- Scope.\n- Reviewer provenance.\n- Exact reviewed revision.\n- Files inspected.\n- Requirements inspected.\n- Tests inspected.\n- Findings.\n- Severity.\n- Evidence.\n- Required remediation.\n- Remediation commit.\n- Recheck evidence.\n- Final disposition.\n\nDo not produce 17 superficial checklists with identical conclusions.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 196,
+      "criterion": "Audit:\n\n- Architectural separation.\n- Storage abstraction.\n- Extensibility.\n- Dependency boundaries.\n- Worker integration.\n- Registry reuse.\n- Transaction design.\n- Future tool compatibility.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/01-software-architect.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 197,
+      "criterion": "Audit:\n\n- Component architecture.\n- State management.\n- Dirty-state handling.\n- Async behavior.\n- Save and restore controls.\n- Error handling.\n- Stale responses.\n- Lifecycle cleanup.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/02-frontend-engineer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 198,
+      "criterion": "Audit:\n\n- Storage schemas.\n- Database constraints.\n- Transactions.\n- Revision consistency.\n- RLS.\n- Object storage authorization.\n- Migration safety.\n- Cleanup.\n- Idempotency.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/03-backend-and-database-engineer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 199,
+      "criterion": "Audit:\n\n- Serialization.\n- Dataset identities.\n- Schema preservation.\n- Data lineage.\n- Chunking.\n- Integrity.\n- Missingness.\n- Data reconstruction.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/04-data-engineer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 200,
+      "criterion": "Audit:\n\n- Analytical reproducibility.\n- Configuration restoration.\n- Dataset pinning.\n- Feature roles.\n- Transformation reproducibility.\n- Multi-dataset workflows.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/05-data-scientist.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 201,
+      "criterion": "Audit:\n\n- Numerical precision.\n- Missingness semantics.\n- Observation alignment.\n- Weight semantics.\n- Frequency semantics.\n- Statistical equivalence.\n- Ordering.\n- Grouping.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/06-applied-statistician.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 202,
+      "criterion": "Audit:\n\n- Traceability.\n- Reproducibility.\n- Revision control.\n- Historical record integrity.\n- Defect prevention.\n- Acceptance criteria.\n- Failure-mode handling.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/07-quality-engineer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 203,
+      "criterion": "Audit:\n\n- Workspace management.\n- Information hierarchy.\n- Storage-mode clarity.\n- Consent experience.\n- Save feedback.\n- Conflict resolution.\n- Visual proportions.\n- Editability.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/08-ui-ux-designer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 204,
+      "criterion": "Audit:\n\n- Keyboard access.\n- Screen-reader semantics.\n- Focus management.\n- Dialogs.\n- Status announcements.\n- Error messages.\n- Contrast.\n- Responsive behavior.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/09-accessibility-specialist.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 205,
+      "criterion": "Audit:\n\n- Threat model.\n- Authorization.\n- RLS.\n- Malicious imports.\n- Injection.\n- Cross-account access.\n- Storage attacks.\n- Stale authorization.\n- Worker boundaries.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/10-cybersecurity-specialist.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 206,
+      "criterion": "Audit:\n\n- Explicit consent.\n- Local versus cloud persistence.\n- Data minimization.\n- Retention.\n- Deletion.\n- Telemetry.\n- Shared-device risks.\n- Consent withdrawal.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/11-privacy-and-governance-specialist.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 207,
+      "criterion": "Audit:\n\n- Benchmark methodology.\n- Large dataset performance.\n- Main-thread responsiveness.\n- Memory amplification.\n- Storage growth.\n- Cancellation.\n- Resource cleanup.\n- Quota behavior.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/12-performance-engineer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 208,
+      "criterion": "Audit:\n\n- Requirements coverage.\n- Test quality.\n- Negative cases.\n- Failure injection.\n- Browser journeys.\n- Regression.\n- Flaky tests.\n- Exact-head qualification.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/13-qa-engineer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 209,
+      "criterion": "Audit:\n\n- Ease of learning.\n- User guidance.\n- Storage explanations.\n- Error recovery.\n- Reproducible analytical workflows.\n- Suitability for students and professionals.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/14-educational-technology-specialist.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 210,
+      "criterion": "Audit:\n\n- Build behavior.\n- Feature flags.\n- Migration readiness.\n- Netlify preview.\n- Environment isolation.\n- Production restrictions.\n- Rollback preparation.\n- CI evidence.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/15-deployment-engineer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 211,
+      "criterion": "Audit:\n\n- Code organization.\n- Naming.\n- Documentation.\n- Complexity.\n- Dependency quality.\n- Test maintainability.\n- Schema evolution.\n- Extension mechanisms.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/16-maintainability-reviewer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 212,
+      "criterion": "Audit complete practical workflows from:\n\n- Creating a workspace.\n- Importing data.\n- Transforming data.\n- Configuring analysis.\n- Saving.\n- Closing.\n- Reopening.\n- Editing.\n- Recovering.\n- Exporting.\n- Deleting.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "audits/phase-1.11/17-end-user-workflow-reviewer.md",
+        "audits/phase-1.11/FOLLOW_UP.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 213,
+      "criterion": "Where the environment supports independent reviewer agents, use fresh reviewer contexts that did not implement the relevant code.\n\nAt minimum, prioritize independent review of:\n\n- Software architecture.\n- Backend and database.\n- Data integrity.\n- Applied statistics.\n- Cybersecurity.\n- Privacy and governance.\n- Performance.\n- QA.\n\nPrefer independent reviews for all 17 scopes.\n\nDo not label an implementation-author self-review as independent.\n\nDo not label AI review as human review.\n\nIf independent review infrastructure is unavailable, document the limitation and leave required independent acceptance unresolved.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 214,
+      "criterion": "For every material finding:\n\n1. Reproduce.\n2. Determine root cause.\n3. Implement remediation.\n4. Add regression coverage.\n5. Run affected tests.\n6. Request independent recheck where required.\n7. Record evidence.\n8. Close only when verified.\n\nRepeat until no unresolved in-scope merge blockers remain.",
+      "package": "WP-20",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_TRACEABILITY_AND_FINDINGS.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Remaining engineering and human findings must reach final dispositions. Coarse audit scope completion does not finalize acceptance.",
+      "missingEvidence": "Remaining engineering and human findings must reach final dispositions. Coarse audit scope completion does not finalize acceptance.",
+      "disposition": "PENDING_VERIFICATION"
+    },
+    {
+      "id": 216,
+      "criterion": "Create:\n\n- `PHASE_1_11_IMPLEMENTATION.md`\n- `PHASE_1_11_EXECUTION_REGISTER.md`\n- `PHASE_1_11_REQUIREMENTS_TRACE.md`\n- `PHASE_1_11_ARCHITECTURE.md`\n- `PHASE_1_11_WORKSPACE_SCHEMA.md`\n- `PHASE_1_11_SERIALIZATION_CONTRACT.md`\n- `PHASE_1_11_STORAGE_ADAPTER_CONTRACT.md`\n- `PHASE_1_11_LOCAL_PERSISTENCE.md`\n- `PHASE_1_11_CLOUD_PERSISTENCE.md`\n- `PHASE_1_11_CONSENT_AND_PRIVACY.md`\n- `PHASE_1_11_REVISION_AND_CONCURRENCY.md`\n- `PHASE_1_11_RECOVERY_AND_MIGRATION.md`\n- `PHASE_1_11_PORTABLE_WORKSPACE_FORMAT.md`\n- `PHASE_1_11_REFERENCE_VALIDATION.md`\n- `PHASE_1_11_TEST_STRATEGY.md`\n- `PHASE_1_11_SECURITY_ASSESSMENT.md`\n- `PHASE_1_11_PERFORMANCE_QUALIFICATION.md`\n- `PHASE_1_11_TRACEABILITY_AND_FINDINGS.md`\n- `PHASE_1_11_USER_GUIDE.md`\n- `PHASE_1_11_DEVELOPER_GUIDE.md`\n- `PHASE_1_11_ACTIVATION_AND_ROLLBACK.md`\n- `PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md`\n\nCreate specialist audit records under:\n\n`docs/upskillsprint-plotly/audits/phase-1.11/`\n\nConsolidate documents only where repository conventions justify it and all required evidence remains discoverable.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_IMPLEMENTATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 217,
+      "criterion": "Track WP-01 through WP-20.\n\nUse evidence-based statuses such as:\n\n- Not started.\n- In progress.\n- Implemented.\n- Local validation passed.\n- Hosted validation pending.\n- Verified.\n- Blocked.\n- Not applicable with justification.\n\nDo not leave stale or contradictory package statuses.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 219,
+      "criterion": "Explain:\n\n- Session-only workspaces.\n- Local persistence.\n- Cloud persistence availability.\n- Consent.\n- Save.\n- Autosave.\n- Restore.\n- Revision history.\n- Conflicts.\n- Recovery.\n- Export and import.\n- Deletion.\n- Storage limitations.\n- Security considerations.\n\nClearly identify features unavailable until production activation.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_USER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 220,
+      "criterion": "Explain how future tools can:\n\n- Register persistable configuration.\n- Serialize analysis state.\n- Restore analysis state.\n- Resolve dataset pins.\n- Validate schema compatibility.\n- Migrate configuration.\n- Reopen the original editing interface.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_DEVELOPER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_DEVELOPER_GUIDE.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 221,
+      "criterion": "Document the exact future steps required for:\n\n- Applying database migrations.\n- Creating required storage infrastructure.\n- Verifying RLS.\n- Enabling cloud persistence.\n- Confirming consent behavior.\n- Monitoring.\n- Rollback.\n\nDo not execute production activation.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_ACTIVATION_AND_ROLLBACK.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_ACTIVATION_AND_ROLLBACK.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 222,
+      "criterion": "Prevent the documentation problems observed in previous phases.\n\nBefore final qualification:\n\n- Remove duplicate checkpoint sections.\n- Reconcile package statuses.\n- Reconcile requirement statuses.\n- Reconcile audit findings.\n- Remove outdated completion claims.\n- Clearly distinguish local and hosted evidence.\n- Clearly distinguish implementation from activation.\n\nUse an immutable final PR qualification comment to attach exact-head hosted evidence where committing the final evidence would otherwise change the qualified SHA.\n\nCommitted documents must clearly explain this evidence mechanism.\n\nDo not leave misleading statements that contradict the final PR evidence.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_IMPLEMENTATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_IMPLEMENTATION.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "PHASE_1_11_EXECUTION_REGISTER.md"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish end-of-closure documentation and confirm it reflects the final candidate and open gates.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 225,
+      "criterion": "Include:\n\n- Phase objective.\n- Architecture summary.\n- All 20 package statuses.\n- Major implementation changes.\n- Storage design.\n- Consent design.\n- Security controls.\n- Migration preparation.\n- Test evidence.\n- Performance evidence.\n- Audit evidence.\n- Known limitations.\n- Owner approval requirements.\n- Production activation restrictions.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish end-of-closure documentation and confirm it reflects the final candidate and open gates.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 226,
+      "criterion": "Verify the appropriate preview deployment if supported by the repository.\n\nProvide the preview URL.\n\nVerify:\n\n- Preview loads.\n- Existing authentication behavior.\n- Workspace interface.\n- Existing import restrictions.\n- Disabled cloud persistence behavior.\n- No accidental public exposure.\n\nDo not deploy to production.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "F",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": true,
+      "exactClosureAction": "Exact-candidate Netlify preview and its full checks require an authorized isolated preview run.",
+      "missingEvidence": "Exact-candidate Netlify preview and its full checks require an authorized isolated preview run.",
+      "disposition": "BLOCKED_EXTERNAL"
+    },
+    {
+      "id": 227,
+      "criterion": "Preserve relevant hosted artifacts:\n\n- Test reports.\n- Regression comparison.\n- Browser results.\n- Performance benchmarks.\n- Independent reference validation.\n- Security test evidence.\n- Audit records.\n\nRecord artifact URLs and digests where available.\n\nIndependently recompute artifact digests where feasible.\n\nDo not claim digest verification if only the reported digest was read.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 228,
+      "criterion": "Immediately before final acceptance:\n\n- Fetch current main.\n- Verify PR base.\n- Verify mergeability.\n- Verify exact candidate head.\n- Verify required workflow conclusions.\n- Verify dependency status.\n\nIf main has changed materially, requalify against the new base.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_TEST_STRATEGY.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 229,
+      "criterion": "Produce a complete final report containing:\n\n1. PR number.\n2. PR URL.\n3. Branch.\n4. Exact candidate SHA.\n5. Current-main SHA.\n6. Synthetic merge SHA.\n7. Tree-equivalence evidence.\n8. Changed file count.\n9. Commit count.\n10. WP-01 through WP-20 status.\n11. Requirement count.\n12. Verified requirement count.\n13. Blocked requirement count.\n14. Local persistence status.\n15. Cloud persistence infrastructure status.\n16. Cloud isolated qualification status.\n17. Production activation status.\n18. Consent qualification.\n19. Serialization qualification.\n20. Dataset identity qualification.\n21. Lineage qualification.\n22. Selector restoration qualification.\n23. Provider restoration qualification.\n24. Recovery qualification.\n25. Migration qualification.\n26. Portable workspace qualification.\n27. Concurrency qualification.\n28. Security qualification.\n29. Privacy qualification.\n30. Independent reference results.\n31. Browser journey results.\n32. Benchmark results.\n33. Resource cleanup results.\n34. Native PyPlot test counts.\n35. Full baseline regression counts.\n36. Full candidate regression counts.\n37. New or changed failure fingerprints.\n38. All five workflow results.\n39. All 17 audit dispositions.\n40. Independent reviewer provenance.\n41. Remediated findings.\n42. Remaining limitations.\n43. Remaining external approvals.\n44. Production migration requirements.\n45. Feature-flag state.\n46. Preview URL.\n47. Artifact URLs.\n48. Rollback readiness.\n49. Final engineering disposition.\n50. Recommended next milestone.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish end-of-closure documentation and confirm it reflects the final candidate and open gates.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 230,
+      "criterion": "Provide:\n\n| Package | Implementation | Local tests | Hosted tests | Audit | Final status |\n|---|---|---|---|---|---|\n\nInclude every package WP-01 through WP-20.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 231,
+      "criterion": "Provide:\n\n| Dataset shape | Browser | Save time | Restore time | Peak tracked bytes | Cancellation | Cleanup | Result |\n|---|---|---:|---:|---:|---:|---|---|\n\nInclude actual measured values.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995",
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "The exact-head report records measured save and restore times, peak sampled browser process bytes, cancellation, cleanup and result for five workload shapes in Chromium and WebKit.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 232,
+      "criterion": "Provide:\n\n| Security requirement | Test | Trusted boundary | Evidence | Result |\n|---|---|---|---|---|\n\nInclude local and cloud isolation, consent, malicious workspace handling and production feature restrictions.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_SECURITY_ASSESSMENT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 233,
+      "criterion": "Provide:\n\n| Persona | Reviewer provenance | Findings | Remediated | Open blockers | Final disposition |\n|---|---|---:|---:|---:|---|\n\nDo not misrepresent self-review as independent review.",
+      "package": "Program-level",
+      "implementation": "docs/upskillsprint-plotly/audits/phase-1.11/",
+      "priorEvidence": [
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
+      ],
+      "category": "D",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": true,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Remaining engineering and human findings must reach final dispositions. Coarse audit scope completion does not finalize acceptance.",
+      "missingEvidence": null,
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 236,
+      "criterion": "Phase 1.11 is engineering-ready only when:\n\n- All 20 engineering packages are implemented and verified within the approved scope.\n- The workspace schema is documented and validated.\n- Serialization preserves supported data semantics.\n- Local persistence works with explicit consent.\n- Cloud persistence infrastructure is implemented and qualified to the agreed scope without production activation.\n- Workspace management works.\n- Multiple datasets and required historical revisions restore correctly.\n- Stable identities are preserved or explicitly remapped under a documented contract.\n- Transformation recipes and lineage restore correctly.\n- Explorer state restores correctly.\n- Variable Selector configurations restore correctly.\n- Analysis Data Provider configurations restore correctly.\n- Analytical equivalence is demonstrated.\n- Manual save works.\n- Authorized autosave works.\n- Dirty-state tracking is correct.\n- Interrupted saves recover safely.\n- Corrupted data is rejected safely.\n- Migration is validated.\n- Portable workspace handling is secure.\n- Concurrency conflicts are handled.\n- Account isolation is verified.\n- No unauthorized cloud upload occurs.\n- No unauthorized durable local persistence occurs.\n- Resource limits are enforced.\n- Performance budgets are satisfied.\n- All required browser journeys pass.\n- All 17 specialist audits are completed.\n- Required independent reviews are completed.\n- All material in-scope findings are remediated and rechecked.\n- All five required CI workflows are green for the exact candidate.\n- Current-main regression is accepted.\n- Documentation is reconciled.\n- No unresolved in-scope engineering merge blocker remains.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish the open engineering and external gates in the PR report.",
+      "missingEvidence": "Finish the open engineering and external gates in the PR report.",
+      "disposition": "PENDING_VERIFICATION"
+    },
+    {
+      "id": 240,
+      "criterion": "Maintain the execution register throughout implementation.\n\nIf execution is interrupted, a new Codex session must be able to resume using:\n\n- Current branch.\n- Current commit.\n- Completed packages.\n- Pending packages.\n- Test status.\n- Audit findings.\n- Remaining blockers.\n- Exact next action.",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Evidence reviewed and reconciled.",
+      "missingEvidence": "",
+      "disposition": "VERIFIED"
+    },
+    {
+      "id": 242,
+      "criterion": "Begin by inspecting the current repository and verifying the merged Phase 1.10 baseline.\n\nThen implement the complete Phase 1.11 assignment.\n\nDo not return merely an implementation plan.\n\nDo not stop after WP-01.\n\nDo not stop after creating the storage schema.\n\nDo not stop after implementing IndexedDB.\n\nDo not stop after opening the pull request.\n\nDo not stop after local tests pass.\n\nDo not stop after the first specialist audit.\n\nDo not stop while remediable engineering findings remain.\n\nComplete all 20 engineering packages, all 17 specialist audits, independent validation, remediation, hosted CI qualification, current-main regression and final acceptance documentation.\n\nContinue autonomously through every feasible engineering step.\n\nOnly request owner intervention when a genuine external authorization, unavailable infrastructure or material product decision prevents further safe progress.\n\nDo not merge, deploy, activate production storage, activate production imports or change production access policies.\n\n**BEGIN IMPLEMENTATION NOW.**",
+      "package": "Program-level",
+      "implementation": "PR #449 and Phase 1.11 release records",
+      "priorEvidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "evidence": [
+        "PHASE_1_11_EXECUTION_REGISTER.md",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+      ],
+      "category": "A",
+      "additionalImplementation": false,
+      "additionalAutomatedTests": false,
+      "independentTechnicalReview": false,
+      "genuineHumanParticipation": false,
+      "exactClosureAction": "Finish the open engineering and external gates in the PR report.",
+      "missingEvidence": "Finish the open engineering and external gates in the PR report.",
+      "disposition": "PENDING_VERIFICATION"
+    }
+  ]
+}
