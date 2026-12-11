@@ -7,6 +7,9 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const uuid=value=>typeof value==='string'&&UUID.test(value);
 const DIGEST=/^[0-9a-f]{64}$/;
 const PAGE_PARTS=16;
+const QUALIFICATION_PROJECT_REF='xueafdbavcbnkwcfwinp';
+const QUALIFICATION_PROJECT_ORIGIN='https://'+QUALIFICATION_PROJECT_REF+'.supabase.co';
+const QUALIFICATION_DRAFT_HOST=/^[0-9a-f]{24}--upskillsprint-stagging\.netlify\.app$/;
 const STATUS=new Set(['ready','staged','validated','disabled','denied','not-found','conflict','incomplete','invalid','corrupt','limit','validation-required']);
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{
  'Cache-Control':'private, no-store','Vary':'Authorization','X-Content-Type-Options':'nosniff',...headers
@@ -20,14 +23,22 @@ class ProviderRateLimit extends Error{
  }
 }
 
-function settings(){
+function settings(req){
  const env=name=>globalThis.Netlify?.env.get(name)??process.env[name];
  if(env('PYPLOT_CLOUD_PUBLISH_ENABLED')!=='true')return null;
  const url=new URL(env('SUPABASE_URL'));
  const key=env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY');
- const serviceKey=env('SUPABASE_SERVICE_ROLE_KEY');
- if(url.protocol!=='https:'||url.pathname!=='/'||url.username||url.password||url.search||url.hash||!key||!looksLikeJwt(serviceKey))
+ if(url.protocol!=='https:'||url.pathname!=='/'||url.username||url.password||url.search||url.hash||!key)
   throw Error('Cloud publisher configuration is unavailable');
+ const draftKey=env('PYPLOT_DRAFT_SUPABASE_SECRET_KEY');
+ if(draftKey){
+  const origin=new URL(req.url);
+  if(url.origin!==QUALIFICATION_PROJECT_ORIGIN||origin.protocol!=='https:'||origin.port||!QUALIFICATION_DRAFT_HOST.test(origin.hostname)||!/^sb_secret_[A-Za-z0-9_-]+$/.test(draftKey))
+   throw Error('Cloud publisher configuration is unavailable');
+  return {url:url.origin,key,serviceKey:draftKey,draftSecret:true};
+ }
+ const serviceKey=env('SUPABASE_SERVICE_ROLE_KEY');
+ if(!looksLikeJwt(serviceKey))throw Error('Cloud publisher configuration is unavailable');
  return {url:url.origin,key,serviceKey};
 }
 
@@ -71,7 +82,7 @@ export function createHandler({getSettings=settings,request=fetch}={}){
  return async req=>{
   if(req.method!=='POST')return json({status:'invalid'},405);
   try{
-   const config=getSettings();
+   const config=getSettings(req);
    if(!config)return status('disabled');
    const token=bearerToken(req);
    if(!looksLikeJwt(token))return json({status:'denied'},401);
@@ -89,7 +100,7 @@ export function createHandler({getSettings=settings,request=fetch}={}){
 
    async function rpc(name,body,credential,key){
     const response=await fetchPrivate(config.url+'/rest/v1/rpc/'+name,{
-     method:'POST',headers:{apikey:key,Authorization:'Bearer '+credential,'Content-Type':'application/json'},
+     method:'POST',headers:{apikey:key,...(credential?{Authorization:'Bearer '+credential}:{}),'Content-Type':'application/json'},
      body:JSON.stringify(body)
     });
     if(response.status===401||response.status===403)return {status:'denied'};
@@ -104,7 +115,7 @@ export function createHandler({getSettings=settings,request=fetch}={}){
    if(!uuid(stage.stageId)||!DIGEST.test(stage.digest)||!Number.isInteger(stage.bytes)||
       stage.bytes<47||stage.bytes>CLOUD_WORKSPACE_BYTES)return status('corrupt');
 
-   const service=(name,input)=>rpc(name,input,config.serviceKey,config.serviceKey);
+   const service=(name,input)=>rpc(name,input,config.draftSecret?null:config.serviceKey,config.serviceKey);
    const staged={actor:user.user.id,workspace:target.workspaceId,revision:target.revision,stage:stage.stageId};
    async function reconcile(failure){
     const existing=await owned('describe',target);
