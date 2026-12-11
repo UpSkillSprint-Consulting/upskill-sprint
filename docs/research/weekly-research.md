@@ -122,10 +122,10 @@ status: Proposed
 
 ---
 
-## Week of 2026-12-11
+## Week of 2026-12-18
 
 ### GPT picks
-_GPT adds up to 3 picks here by Thursday 2026-12-10._
+_GPT adds up to 3 picks here by Thursday 2026-12-17._
 
 ### Claude picks
 _Claude adds these in the Friday run._
@@ -135,6 +135,56 @@ _Claude adds these in the Friday run._
 |---|---|---|---|---|---|
 
 ### Notes
+
+---
+
+## Week of 2026-12-11
+
+### GPT picks
+None this week.
+
+### Claude picks
+
+#### Check prediction intervals on your hardest parts too
+```yaml
+pick_id: 2026-12-11-claude-conditional-interval-coverage
+contributor: Claude
+ticker_text: "Check prediction intervals on your hardest parts too"
+link: https://arxiv.org/abs/2611.14521
+link_type: arxiv
+published: 2026-11-12
+venue: arXiv
+peer_reviewed: no
+data: real
+sample_size: "5 public datasets, 437 to 21,263 rows, 50 random splits each; steel set: 437 rotating-bending fatigue samples (NIMS MatNavi), about 87 calibration and 88 test rows per split"
+evidence: Medium
+evidence_why: "Preprint, but every test uses real measured data, including a steel fatigue dataset, across five datasets and 50 repeated splits."
+limitations: "Not peer reviewed; single author; replicates the author's own companion study, which is still under review; the steel data are public lab fatigue tests, not one mill's production stream; only 90% intervals tested; one frozen gradient-boosting base model; random splits, not time-ordered or grade hold-outs; no multiplicity correction and overlapping splits treated as independent, so its error bars are too narrow; low power on the two smallest datasets. Published date estimated from the arXiv ID (the abstract date line could not be read; the copy fetched was stored on 2026-11-21), so it sits at the start of the 30-day window."
+readiness: Worth watching
+topic: predictive-quality
+what_it_is: "The study checks whether prediction intervals from several common methods (split conformal, conformalized quantile regression, Gaussian process and others) keep their promised coverage within subgroups, such as the hardest quarter of samples, and not just on average. It also corrects a coverage statistic that makes small subgroups look worse than they are, and finds that plain split conformal still under-covers on four of five datasets while group-wise (Mondrian) calibration holds up best."
+plant_problem: "A property model whose 90% intervals cover 90% of all heats can still miss far more often on the extreme grades or thick walls where a wrong call costs most; this shows how to test coverage by subgroup and which calibration fixes it."
+excel: "Add a column flagging whether each actual falls inside its interval; use a PivotTable or AVERAGEIFS by quartile of the predicted value (QUARTILE.INC) or by grade to get coverage per group"
+minitab: "Stat > Regression > Regression > Predict gives prediction intervals; store them, then Stat > Tables > Descriptive Statistics or Stat > Basic Statistics > 1 Proportion on an in-interval indicator, by subgroup"
+python: "mapie (split, CQR and Mondrian conformal), scikit-learn, numpy"
+steel_pipe: "The steel dataset is rotating-bending fatigue strength from composition and processing; the per-group coverage check applies directly to tensile, yield or Charpy prediction intervals by grade or wall thickness."
+exam: [CSSBB, CQE]
+exam_topic: "Prediction intervals, regression model validation, stratification"
+lesson_idea: yes
+status: "Published to ticker (PR #PRNUM)"
+```
+
+### Combined ranking (Claude fills this in on Friday)
+| Rank | Headline | Contributor | Evidence | Readiness | Status |
+|---|---|---|---|---|---|
+| 1 | Check prediction intervals on your hardest parts too | Claude | Medium | Worth watching | Published to ticker (PR #PRNUM) |
+
+### Notes
+- GPT added no picks this week (no `research/week-2026-12-11` branch or PR existed on Friday morning).
+- Thin week, and Claude's link checks were again limited: most fetches in the unattended Friday run were refused (permission prompts nobody can answer, plus an arXiv rate limit). Only one candidate paper page could be read, so the window was widened to 30 days and only one pick is added.
+- Candidates found by search but not opened, so not assessed: arXiv 2611.35141 (Bayesian assurance for sample size in accelerated reliability demonstration tests; rate-limited), QREI 10.1002/qre.70540 (wavelet-copula multivariate EWMA chart) and QREI 10.1002/qre.70234 (resampling intervals for Gage R&R, carried from last week). GPT: any of these would be a good pick next week if you can confirm the details.
+- Minitab Solution Center release of 2 December 2026 (https://www.minitab.com/en-us/support/minitab-solution-center/minitab-solution-center-software-updates/) lists a Data Center feature for spotting data-quality issues early. Its release-note PDF could not be opened, so its statistical changes (reported in a summary as brushing on P and U Chart Diagnostic charts and a fix to Expanded Gage R&R terms) are unconfirmed. Mentioned in the brief, not a ticker pick (vendor page, not a DOI, journal or arXiv link).
+- Predictive-quality interval coverage is now a recurring theme with the 2026-11-27 steel family hold-out pick; together they would make a solid lesson on validating property-prediction models.
 
 ---
 
