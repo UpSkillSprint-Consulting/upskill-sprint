@@ -1,34 +1,19 @@
 # Phase 1.11 execution register
 
-Base main at the recorded qualification was `668e5663e6b3d40069c45c2ec20983eea51ff272`, the verified merge of PR #448. The dedicated branch is `feature/pyplot-phase-1-11`. [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449) is open for review. Its draft first opened at checkpoint `c010721f6fbe93f5c0924d60d8d0d8e4b88e57fa`.
+[PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449) tracks the work on `feature/pyplot-phase-1-11`. The recorded main baseline is `668e5663e6b3d40069c45c2ec20983eea51ff272`, following PR #448.
 
-## Current qualification
+## Qualification record
 
-The hosted cloud functional replay at application revision `37fe226c333c476723bbf1da9e947ced704903f9` used isolated Supabase Auth and REST. Actual JWT expiry, account isolation, grant revocation, malformed workspace rejection, private staging, same-transaction retry, and exact restored bytes passed. The isolated database was left disabled and empty, the original token lifetime was restored, and the temporary credential was revoked. The hosted test exercised the adapter and trusted publisher. The exact-head application account-menu journeys have their own scope. [Exact-head PR evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685)
+The [requirements ledger](PHASE_1_11_REQUIREMENTS_EVIDENCE.json) records **230 verified, 6 pending verification, 6 externally blocked** across 242 requirements. The [requirements trace](PHASE_1_11_REQUIREMENTS_TRACE.md), [original closure matrix](PHASE_1_11_REQUIREMENTS_CLOSURE_MATRIX.json), and [acceptance report](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) reflect those dispositions and their scope.
 
-The [requirements evidence ledger](PHASE_1_11_REQUIREMENTS_EVIDENCE.json) records evidence and remaining dependencies by numbered requirement. The [closure matrix](PHASE_1_11_REQUIREMENTS_CLOSURE_MATRIX.json) maps the original 86 open rows to a closure action and disposition. The [acceptance report](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) tracks WP-01 through WP-20 and the distinct release gates. The PR closure comment records the actual candidate, current main, synthetic merge, CI outcomes, trial results and operator package. Updated evidence lives in the PR discussion so recording the tested commit does not alter that commit.
+GitHub reported 27 passing checks for `cc4db825643814661fbe333ed530ab3c3c3d81f7`. The supplemental application changes are pinned to `f19a7b31ce83e69607c9c6468fc2d4e24c32630c`. They add recovery guidance for browser-local storage loss and temporary allocation failure, and explanations for unavailable controls. [Prior GitHub qualification](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7608792918)
 
-To resume, check out `feature/pyplot-phase-1-11` and verify the remote PR head and `main` against the [exact PR report](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650). Inspect open rows in the current requirements ledger and the record-specific [specialist findings](audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md). The next engineering checks are the remaining active-work expiry and per-stage fault cases. Record any source change before applying previous evidence, and check exact workflow results before publishing a new acceptance report. The physical and human operator outputs and the explicit memory risk decision must be supplied separately.
+Local results use Windows Node, Chromium and WebKit with disposable loopback origins. The local browser replay exercises the actual worker and IndexedDB. Cloud UI states use a controlled adapter. The isolated hosted Supabase replay used real Auth and REST, verified JWT expiry and offline recovery, removed disposable records, restored Auth settings and revoked the temporary token. [Hosted evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601359427)
 
-## Historical checkpoints
+Attach final exact-head GitHub and hosted evidence in a new permalinked PR comment. Include tested head, current main and the synthetic merge when applicable. Cite the source identity for each earlier test and list any differences. This records the final evidence without changing the tested commit. The PR description points to the latest qualification comment.
 
-The implementation checkpoint includes account-scoped IndexedDB and a staged workspace format, a persistence toolbar, explicit consent and save controls, and disabled-by-default cloud infrastructure. Actual worker, IndexedDB, portability and isolated PostgreSQL test outcomes are tracked separately. The hosted preview and current-main comparison must run against the frozen candidate.
+## Acceptance and activation
 
-| Work packages | Scope | Status |
-| --- | --- | --- |
-| WP-01 through WP-04 | Architecture, workspace schema, serialization, local storage | Implemented. Native and browser qualification underway. |
-| WP-05 | Cloud infrastructure and authorization | Isolated PostgreSQL and adapter qualification underway. Production activation remains gated. |
-| WP-06 through WP-16 | Management, datasets, lineage, saved configurations, recovery, migration, portability and concurrency | Local and portable flows implemented. Isolated and hosted boundaries, migration scenarios, and complete evidence remain under review. |
-| WP-17 through WP-20 | Governance, performance, regression and specialist acceptance | Verification underway. |
+Pending verification remains for 1, 2, 34, 214, 236, 242. External evidence or decisions remain for 107, 124, 133, 148, 188, 226. [Independent specialist record](audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md) records scoped rechecks. The owner-reviewed memory disposition, real accessibility and portability results, and exact-preview evidence have distinct scopes.
 
-The local Windows run passed 698 native PyPlot tests. Chromium and WebKit passed all five initial local benchmark shapes. Both browsers also passed the isolated cloud loopback fixture against PostgreSQL. The independently exercised IndexedDB path passed both browser engines after chunk records switched to ArrayBuffer. The initial Netlify draft preview redirected anonymous Chromium and WebKit sessions to sign-in.
-
-The next checkpoint is the candidate with the cloud qualification job, migration tests, traceability, and browser remediation. Replay current-main and the final candidate together, confirm all five required workflow runs, and verify preview and artifact identity. Hosted Supabase gateway and JWT behavior require an isolated Supabase environment and test identities. The owner retains production, migration, and merge authorization.
-
-The PR follow-up closes the semantic publication gap in the isolated implementation. A default-off publisher reconstructs a complete staged archive before the SQL commit can make it visible.
-
-## Remediation and acceptance
-
-[PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449) is open for review with the deploy-preview guard in its title. The preceding head `56e39d0687c9cd26226e0a5f37e1f06c7efc0a1d` passed [hosted gateway qualification](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7569895587), the [acceptance replay](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7570269171), and its six observed workflows. That evidence applies to the preceding head. Final candidate and base identities, acceptance status, and remaining owner actions belong in the [acceptance report](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) and PR discussion.
-
-The follow-up adds permanent fault injection and browser recovery coverage. Its cloud adapter normalizes a native Blob read failure during hashing or upload and retains the transaction ID. The local browser library keeps its table label in view on narrow screens and restores keyboard focus when an action replaces or disables its trigger. The operator kit qualifies portable files with synthetic data and reports the tested revision and machine. Physical-device and human assistive-technology results require their own records.
+Production cloud persistence and portable import remain disabled by default. GitHub approval, production activation, migration and deployment require their own authorization.

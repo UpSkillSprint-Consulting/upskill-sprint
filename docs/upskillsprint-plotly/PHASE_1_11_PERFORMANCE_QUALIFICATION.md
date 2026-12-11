@@ -31,3 +31,26 @@ Windows Node v24.22.3 ran three save/restore cycles per shape with the real work
 | webkit 26.5 | 100,000 × 20 | 401.0 | 494.0 | 26.0 | 39.0 |
 | webkit 26.5 | 500,000 × 10 | 1312.0 | 997.0 | 105.0 | 133.0 |
 | webkit 26.5 | 2,500 × 2,000 | 1445.0 | 6372.0 | 147.0 | 10.0 |
+
+## Supplemental responsiveness and resource qualification
+
+Chromium 151.0.7922.34 and WebKit 26.5 on Windows used real workers and IndexedDB. Each engine completed 12 save and restore cycles per shape at 10,000 × 10 and 50,000 × 20. The first cycle used a new browser page. The existing event-gap and cancellation budgets remain in effect.
+
+| Measurement | Budget | Highest observation |
+| --- | ---: | ---: |
+| Main-thread event gap | 1,000 ms | 32 ms |
+| Cancellation response | 2,000 ms | 32 ms |
+| Progress callback updating DOM controls | 16 ms per callback | 1 ms |
+| UTF-8 progress message | 128 bytes | 76 bytes |
+| UTF-8 worker reply metadata | 96 KiB | 2,051 bytes |
+| Sampled temporary ArrayBuffer growth for a 50,000 × 20 archive | 3 times archive bytes | 16,015,380 bytes for an 8,007,685-byte archive |
+
+Browser timings and worker metadata were measured on `cc4db82`. Reply metadata excludes transferred payload bytes, which are subject to the archive ceiling. ArrayBuffer growth was sampled during reads, hashing and completion in five repetitions per component with Windows Node on `f19a7b3`. It measures observed allocation growth in that workload. The Linux browser process-memory disposition still applies independently. [Memory disposition](audits/phase-1.11/INDEPENDENT-MEMORY-DISPOSITION.md)
+
+| Resource boundary | Observed behavior |
+| --- | --- |
+| Local account byte budget, excess chunks and excess retained revisions | Both browsers rejected the operation and preserved the previous revision. |
+| Oversized manifest and decoded data, unsupported high-expansion compressed input, excess datasets and versions | The archive reader or staged registry rejected the input and retained the active registry. |
+| Temporary binary read allocation failure after manifest decode | The focused Node fixture preserved the active registry, returned an actionable resource error and then restored the same archive on retry. |
+
+The Chromium origin-quota override did not cause a native storage quota error. Application-level quota and injected transaction failures supply the deterministic rejection and cleanup evidence. [Storage and resource replay](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602015656)

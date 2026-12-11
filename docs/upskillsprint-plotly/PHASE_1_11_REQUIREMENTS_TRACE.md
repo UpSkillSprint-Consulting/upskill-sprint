@@ -4,11 +4,11 @@ The original directive contains 242 numbered requirements. The [machine-readable
 
 The evidence baseline is `37fe226c333c476723bbf1da9e947ced704903f9`. [PR #449 evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685) identifies the tested code and historical results. A verified row closes its stated requirement within the evidence scope. Formal package and release acceptance are separate.
 
-The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) is reconciled for requirements 61, 71, 73, 93, 98, 164, 173 and 231. The tests are pinned to the source they exercised.
+The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) is reconciled for requirements 61, 71, 73, 93, 98, 164, 173 and 231. The tests are pinned to the source they exercised. The reconciliation includes subsequent engineering results. [Prior PR qualification](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7608792918)
 
 | Verified | Failed | Blocked external | Pending verification | Authorized disposition |
 | ---: | ---: | ---: | ---: | ---: |
-| 211 | 0 | 6 | 25 | 0 |
+| 230 | 0 | 6 | 6 | 0 |
 
 ## PART A — MISSION, AUTHORITY AND EXECUTION RULES
 
@@ -67,7 +67,7 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | 31 | Storage initialization | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 32 | Account isolation | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 33 | Local storage consent | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
-| 34 | Storage availability | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | PENDING_VERIFICATION — Native ephemeral-context isolation, persistent-profile restart and restricted Chromium storage denial passed after remediation. Browser-managed eviction remains unobserved. |
+| 34 | Storage availability | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | PENDING_VERIFICATION — Observe browser-managed eviction under automatic storage pressure. The forced browser-origin clear verified the same storage-loss recovery branch. |
 | 35 | Atomic save protocol | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 36 | Local storage quotas | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
 | 37 | Local persistence cleanup | [Evidence](PHASE_1_11_LOCAL_PERSISTENCE.md) | VERIFIED |
@@ -84,7 +84,7 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | 43 | Storage object authorization | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 44 | Separate cloud consent | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 45 | Cloud transaction protocol | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
-| 46 | Network failure handling | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Replay real hosted authorization expiry during active work and qualify live provider failure responses. |
+| 46 | Network failure handling | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 47 | Cloud feature flags | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 48 | Cloud qualification evidence | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 
@@ -137,7 +137,7 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | 71 | Multiple-variable selection | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 72 | Stable identity restoration | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | VERIFIED |
 | 73 | Advanced configuration | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
-| 74 | Editability after restoration | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | PENDING_VERIFICATION — Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI. |
+| 74 | Editability after restoration | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | VERIFIED |
 
 ## PART M — WP-11: ANALYSIS DATA PROVIDER CONFIGURATION
 
@@ -167,7 +167,7 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | ID | Requirement | Evidence | Disposition |
 | ---: | --- | --- | --- |
 | 88 | Interrupted-save recovery | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
-| 89 | Recovery scenarios | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | PENDING_VERIFICATION — Complete the remaining fault points and end-to-end browser relaunch after authentication renewal. |
+| 89 | Recovery scenarios | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 90 | Corrupted workspace detection | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 91 | Recovery interface | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 | 92 | Worker failure | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
@@ -206,7 +206,7 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | 110 | Conflicting saves | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | VERIFIED |
 | 111 | Conflict resolution | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | VERIFIED |
 | 112 | Cloud synchronization | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
-| 113 | Offline behavior | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | PENDING_VERIFICATION — Complete real hosted active-work expiry, cancellation and reconnect coverage across the remaining named synchronization states. |
+| 113 | Offline behavior | [Evidence](PHASE_1_11_CLOUD_PERSISTENCE.md) | VERIFIED |
 | 114 | Retry idempotency | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | VERIFIED |
 | 115 | Stale responses | [Evidence](PHASE_1_11_REVISION_AND_CONCURRENCY.md) | VERIFIED |
 
@@ -237,9 +237,9 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | 131 | Save-status visibility | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 | 132 | Consent experience | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 | 133 | Accessibility | [Evidence](PHASE_1_11_USER_GUIDE.md) | BLOCKED_EXTERNAL — Human screen-reader operator must complete the checklist and return observed announcements and focus evidence. |
-| 134 | Visual proportions | [Evidence](PHASE_1_11_USER_GUIDE.md) | PENDING_VERIFICATION — Record an exhaustive review of all requested interface proportions, including browser zoom. |
-| 135 | No dead controls | [Evidence](PHASE_1_11_USER_GUIDE.md) | PENDING_VERIFICATION — Complete an all-state control inventory, including actual signed-in and unavailable cloud-mode journeys. |
-| 136 | Restore-to-edit workflow | [Evidence](PHASE_1_11_USER_GUIDE.md) | PENDING_VERIFICATION — Exercise editability of all persisted advanced controls through the full ordinary selector/provider workflow. |
+| 134 | Visual proportions | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
+| 135 | No dead controls | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
+| 136 | Restore-to-edit workflow | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 
 ## PART U — WP-18: PERFORMANCE AND RESOURCE QUALIFICATION
 
@@ -249,13 +249,13 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | 138 | Additional benchmark scenarios | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
 | 139 | Real worker execution | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
 | 140 | Browser engines | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
-| 141 | Performance measurements | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | PENDING_VERIFICATION — Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately. |
+| 141 | Performance measurements | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
 | 142 | Proposed initial performance budgets | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
-| 143 | Responsiveness budgets | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | PENDING_VERIFICATION — Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately. |
-| 144 | Benchmark methodology | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | PENDING_VERIFICATION — Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately. |
-| 145 | Memory accounting | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | PENDING_VERIFICATION — Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately. |
-| 146 | Resource exhaustion | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | PENDING_VERIFICATION — Expand the full exhaustion/cleanup matrix to every requested boundary. |
-| 147 | Repeated save and restore | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | PENDING_VERIFICATION — Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately. |
+| 143 | Responsiveness budgets | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
+| 144 | Benchmark methodology | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
+| 145 | Memory accounting | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
+| 146 | Resource exhaustion | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
+| 147 | Repeated save and restore | [Evidence](PHASE_1_11_PERFORMANCE_QUALIFICATION.md) | VERIFIED |
 | 148 | Performance remediation | [Evidence](audits/phase-1.11/INDEPENDENT-MEMORY-DISPOSITION.md) | BLOCKED_EXTERNAL — Owner decision on residual WebKit process memory risk. |
 
 ## PART V — WP-19: INDEPENDENT VALIDATION, TESTING AND INTEGRATION
@@ -276,9 +276,9 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | 160 | Environmental fixture | [Evidence](PHASE_1_11_REFERENCE_VALIDATION.md) | VERIFIED |
 | 161 | Unit tests | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 162 | Integration tests | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
-| 163 | Property-based and adversarial tests | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | PENDING_VERIFICATION — Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures. |
+| 163 | Property-based and adversarial tests | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 164 | Metamorphic tests | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
-| 165 | Failure injection | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | PENDING_VERIFICATION — Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures. |
+| 165 | Failure injection | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 166 | Browser journey A — Session-only default | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 167 | Browser journey B — Local save | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 168 | Browser journey C — Multiple datasets | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
@@ -345,7 +345,7 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | 219 | User guide | [Evidence](PHASE_1_11_USER_GUIDE.md) | VERIFIED |
 | 220 | Developer guide | [Evidence](PHASE_1_11_DEVELOPER_GUIDE.md) | VERIFIED |
 | 221 | Activation and rollback guide | [Evidence](PHASE_1_11_ACTIVATION_AND_ROLLBACK.md) | VERIFIED |
-| 222 | Documentation reconciliation | [Evidence](PHASE_1_11_IMPLEMENTATION.md) | PENDING_VERIFICATION — Finish end-of-closure documentation and confirm it reflects the final candidate and open gates. |
+| 222 | Documentation reconciliation | [Evidence](PHASE_1_11_IMPLEMENTATION.md) | VERIFIED |
 
 ## PART Y — PULL REQUEST AND FINAL QUALIFICATION
 
@@ -353,15 +353,15 @@ The [exact-head follow-up](https://github.com/UpSkillSprint-Consulting/upskill-s
 | ---: | --- | --- | --- |
 | 223 | Single coordinated pull request | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | VERIFIED |
 | 224 | Commit strategy | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | VERIFIED |
-| 225 | PR description | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | PENDING_VERIFICATION — Finish end-of-closure documentation and confirm it reflects the final candidate and open gates. |
+| 225 | PR description | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | VERIFIED |
 | 226 | Netlify preview | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | BLOCKED_EXTERNAL — Exact-candidate Netlify preview and its full checks require an authorized isolated preview run. |
 | 227 | Artifact evidence | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
 | 228 | Current-main recheck | [Evidence](PHASE_1_11_TEST_STRATEGY.md) | VERIFIED |
-| 229 | Final acceptance report | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | PENDING_VERIFICATION — Finish end-of-closure documentation and confirm it reflects the final candidate and open gates. |
+| 229 | Final acceptance report | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | VERIFIED |
 | 230 | Final package matrix | [Evidence](PHASE_1_11_EXECUTION_REGISTER.md) | VERIFIED |
 | 231 | Final performance matrix | [Exact-head evidence](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7592640995) | VERIFIED |
 | 232 | Final security matrix | [Evidence](PHASE_1_11_SECURITY_ASSESSMENT.md) | VERIFIED |
-| 233 | Final audit matrix | [Evidence](audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md) | PENDING_VERIFICATION — Remaining engineering and human findings must reach final dispositions. Coarse audit scope completion does not finalize acceptance. |
+| 233 | Final audit matrix | [Evidence](audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md) | VERIFIED |
 | 234 | Final regression matrix | [Evidence](PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md) | VERIFIED |
 | 235 | Final approval separation | [Evidence](PHASE_1_11_ACTIVATION_AND_ROLLBACK.md) | VERIFIED |
 

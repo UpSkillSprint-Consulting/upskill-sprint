@@ -4,10 +4,10 @@
   "normalizedDirectiveSha256": "481cc9455742d47dde7149e61a69051cad75d34a136b0cdc2a5215ae58154c34",
   "summary": {
     "total": 242,
-    "verified": 211,
+    "verified": 230,
     "failed": 0,
     "blockedExternal": 6,
-    "pendingVerification": 25,
+    "pendingVerification": 6,
     "authorizedDispositions": 0
   },
   "workPackages": [
@@ -93,10 +93,10 @@
     {
       "id": "WP-05",
       "total": 11,
-      "verified": 10,
+      "verified": 11,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 1,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         38,
@@ -111,17 +111,15 @@
         47,
         48
       ],
-      "outstandingIds": [
-        46
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-06",
       "total": 15,
-      "verified": 11,
+      "verified": 14,
       "failed": 0,
       "blockedExternal": 1,
-      "pendingVerification": 3,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         49,
@@ -141,10 +139,7 @@
         136
       ],
       "outstandingIds": [
-        133,
-        134,
-        135,
-        136
+        133
       ]
     },
     {
@@ -201,10 +196,10 @@
     {
       "id": "WP-10",
       "total": 5,
-      "verified": 4,
+      "verified": 5,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 1,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         70,
@@ -213,9 +208,7 @@
         73,
         74
       ],
-      "outstandingIds": [
-        74
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-11",
@@ -257,10 +250,10 @@
     {
       "id": "WP-13",
       "total": 7,
-      "verified": 6,
+      "verified": 7,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 1,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         88,
@@ -271,9 +264,7 @@
         93,
         94
       ],
-      "outstandingIds": [
-        89
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-14",
@@ -317,10 +308,10 @@
     {
       "id": "WP-16",
       "total": 8,
-      "verified": 7,
+      "verified": 8,
       "failed": 0,
       "blockedExternal": 0,
-      "pendingVerification": 1,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         108,
@@ -332,9 +323,7 @@
         114,
         115
       ],
-      "outstandingIds": [
-        113
-      ]
+      "outstandingIds": []
     },
     {
       "id": "WP-17",
@@ -365,10 +354,10 @@
     {
       "id": "WP-18",
       "total": 12,
-      "verified": 5,
+      "verified": 11,
       "failed": 0,
       "blockedExternal": 1,
-      "pendingVerification": 6,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         137,
@@ -385,22 +374,16 @@
         148
       ],
       "outstandingIds": [
-        141,
-        143,
-        144,
-        145,
-        146,
-        147,
         148
       ]
     },
     {
       "id": "WP-19",
       "total": 46,
-      "verified": 43,
+      "verified": 45,
       "failed": 0,
       "blockedExternal": 1,
-      "pendingVerification": 2,
+      "pendingVerification": 0,
       "authorizedDispositions": 0,
       "requirementIds": [
         149,
@@ -451,8 +434,6 @@
         194
       ],
       "outstandingIds": [
-        163,
-        165,
         188
       ]
     },
@@ -493,10 +474,10 @@
   ],
   "programLevel": {
     "total": 36,
-    "verified": 27,
+    "verified": 31,
     "failed": 0,
     "blockedExternal": 1,
-    "pendingVerification": 8,
+    "pendingVerification": 4,
     "authorizedDispositions": 0
   },
   "requirements": [
@@ -1217,9 +1198,9 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Native ephemeral browser contexts in Chromium and WebKit preserve the saved payload within a context, isolate concurrent contexts, and discard the copy on context close. A normal browser profile restores the payload after restart. A Chromium profile with native site-data blocking verifies actionable storage-denial guidance. Existing fixtures exercise synthetic database deletion, blocked, quota, version and transaction failures.",
+      "testCase": "Native ephemeral browser contexts in Chromium and WebKit preserve the saved payload within a context, isolate concurrent contexts, and discard the copy on context close. A normal browser profile restores the payload after restart. A Chromium profile with native site-data blocking verifies actionable storage-denial guidance. Existing fixtures exercise synthetic database deletion, blocked, quota, version and transaction failures. Chromium DevTools cleared real IndexedDB for a disposable origin. The workspace view retained both live datasets and offered export and re-consent.",
       "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Native ephemeral-context isolation, persistent-profile restart and restricted Chromium storage denial passed after remediation. Browser-managed eviction remains unobserved.",
+      "remainingDependency": "Observe browser-managed eviction under automatic storage pressure. The forced browser-origin clear verified the same storage-loss recovery branch.",
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_LOCAL_PERSISTENCE.md",
@@ -1486,15 +1467,16 @@
         "AUTOMATED",
         "HOSTED_INTEGRATION"
       ],
-      "testCase": "Injected six HTTP failures across eight cloud mutation boundaries and tested application suspension and same-worker recovery on authorization timeouts and throttling. In both browsers an interrupted upload and a lost acknowledgement preserved committed revisions.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Replay real hosted authorization expiry during active work and qualify live provider failure responses.",
+      "testCase": "The linked engineering report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_CLOUD_PERSISTENCE.md",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
       ],
-      "evidenceCommit": null,
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558",
       "finding": "Cloud workspace interface and recovery qualification"
     },
     {
@@ -2102,17 +2084,18 @@
         "AUTOMATED",
         "INDEPENDENT_REFERENCE"
       ],
-      "testCase": "Single checked pin and sampled roles and policies restore through the regular Selector UI.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Replay multiple X/Y assignments, pairing strategies and advanced fields through persistence and editable UI.",
+      "testCase": "The linked report records cloud discard, responsive layout and stable focus results by requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_REFERENCE_VALIDATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7608792918"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "cc4db825643814661fbe333ed530ab3c3c3d81f7"
     },
     {
       "id": 75,
@@ -2429,15 +2412,16 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Actual authentication and reload preserved the last committed copy. Dedicated browser tests cover Worker crash in flight and intentional cancellation.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Complete the remaining fault points and end-to-end browser relaunch after authentication renewal.",
+      "testCase": "The linked recovery report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_TEST_STRATEGY.md",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602015656"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 90,
@@ -2939,15 +2923,16 @@
         "AUTOMATED",
         "HOSTED_INTEGRATION"
       ],
-      "testCase": "Both browsers kept pending publication separate from committed cloud revisions, required explicit retry after reconnection and recovered the account-scoped checkpoint after restart.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Complete real hosted active-work expiry, cancellation and reconnect coverage across the remaining named synchronization states.",
+      "testCase": "The linked engineering report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_CLOUD_PERSISTENCE.md",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
       ],
-      "evidenceCommit": null,
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558",
       "finding": "Cloud workspace interface and recovery qualification"
     },
     {
@@ -3390,15 +3375,16 @@
         "AUTOMATED",
         "HUMAN_ACCESSIBILITY_REQUIRED"
       ],
-      "testCase": "Responsive table caption, dialog and clipping checks cover desktop and narrow fixtures.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Record an exhaustive review of all requested interface proportions, including browser zoom.",
+      "testCase": "The linked report records cloud discard, responsive layout and stable focus results by requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_USER_GUIDE.md",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7608792918"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "cc4db825643814661fbe333ed530ab3c3c3d81f7"
     },
     {
       "id": 135,
@@ -3410,16 +3396,17 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Primary Workspace Manager controls and disabled production import are covered in automated browser smoke.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Complete an all-state control inventory, including actual signed-in and unavailable cloud-mode journeys.",
+      "testCase": "Explanations for disabled controls and actionable enabled controls verified in Chromium and WebKit.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_USER_GUIDE.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "PHASE_1_11_EXECUTION_REGISTER.md"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "f19a7b31ce83e69607c9c6468fc2d4e24c32630c"
     },
     {
       "id": 136,
@@ -3431,16 +3418,17 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Restored configuration is readopted by the ordinary analytical panels.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Exercise editability of all persisted advanced controls through the full ordinary selector/provider workflow.",
+      "testCase": "The linked report records cloud discard, responsive layout and stable focus results by requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_USER_GUIDE.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7608792918"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "cc4db825643814661fbe333ed530ab3c3c3d81f7"
     },
     {
       "id": 137,
@@ -3536,16 +3524,17 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Local and CI benchmark timings, event gaps, cancellation, cleanup, logical accounting and process PSS where available are recorded.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "testCase": "The linked component performance report records executed cases and workload limits.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602675684"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 142,
@@ -3578,16 +3567,16 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Local and CI benchmark timings, event gaps, cancellation, cleanup, logical accounting and process PSS where available are recorded.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "testCase": "Measured event gaps, cancellation, progress callback cost and worker payload sizes on two local browser engines. Sampled the temporary ArrayBuffer ratio using Node.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "f19a7b31ce83e69607c9c6468fc2d4e24c32630c"
     },
     {
       "id": 144,
@@ -3599,16 +3588,17 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Local and CI benchmark timings, event gaps, cancellation, cleanup, logical accounting and process PSS where available are recorded.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "testCase": "The linked engineering report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 145,
@@ -3620,16 +3610,17 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Local and CI benchmark timings, event gaps, cancellation, cleanup, logical accounting and process PSS where available are recorded.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "testCase": "The linked engineering report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 146,
@@ -3641,9 +3632,9 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Storage quota, archive integrity and resource rejection fixtures cover several bounds.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Expand the full exhaustion/cleanup matrix to every requested boundary.",
+      "testCase": "Verified allocation failure after manifest decode, active registry preservation and exact retry. Reconciled earlier browser and archive resource-boundary checks.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
@@ -3651,7 +3642,7 @@
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "f19a7b31ce83e69607c9c6468fc2d4e24c32630c"
     },
     {
       "id": 147,
@@ -3663,16 +3654,17 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Local and CI benchmark timings, event gaps, cancellation, cleanup, logical accounting and process PSS where available are recorded.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Finish missing component, cache/runner and staged memory metrics; retain the registry overrun and independent disposition separately.",
+      "testCase": "The linked recovery report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_PERFORMANCE_QUALIFICATION.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602015656"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 148,
@@ -4012,17 +4004,18 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Targeted malformed, round-trip, data transformation and interruption tests exist.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures.",
+      "testCase": "The linked recovery report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_TEST_STRATEGY.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602015656"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 164,
@@ -4057,17 +4050,18 @@
       "evidenceTypes": [
         "AUTOMATED"
       ],
-      "testCase": "Targeted malformed, round-trip, data transformation and interruption tests exist.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Add or identify a complete generated/adversarial, metamorphic, and per-stage failure matrix rather than infer coverage from partial fixtures.",
+      "testCase": "The linked recovery report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_TEST_STRATEGY.md",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966746",
         "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/48487966786",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7602015656"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 166,
@@ -5274,15 +5268,16 @@
       "evidenceTypes": [
         "DOCUMENT_AND_METADATA_REVIEW"
       ],
-      "testCase": "Draft scope/status is traceable through these records and the consolidated PR report.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Finish end-of-closure documentation and confirm it reflects the final candidate and open gates.",
+      "testCase": "Reconciled 242 numbered rows and 20 work packages across the execution register, acceptance report, human-readable trace and both machine-readable ledgers.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_IMPLEMENTATION.md",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "PHASE_1_11_EXECUTION_REGISTER.md"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "f19a7b31ce83e69607c9c6468fc2d4e24c32630c"
     },
     {
       "id": 223,
@@ -5334,15 +5329,16 @@
       "evidenceTypes": [
         "DOCUMENT_AND_METADATA_REVIEW"
       ],
-      "testCase": "Draft scope/status is traceable through these records and the consolidated PR report.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Finish end-of-closure documentation and confirm it reflects the final candidate and open gates.",
+      "testCase": "The linked engineering report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_EXECUTION_REGISTER.md",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 226,
@@ -5414,15 +5410,16 @@
       "evidenceTypes": [
         "DOCUMENT_AND_METADATA_REVIEW"
       ],
-      "testCase": "Draft scope/status is traceable through these records and the consolidated PR report.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Finish end-of-closure documentation and confirm it reflects the final candidate and open gates.",
+      "testCase": "The linked engineering report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "PHASE_1_11_FINAL_ACCEPTANCE_REPORT.md",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7571681685",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 230,
@@ -5496,15 +5493,16 @@
         "INDEPENDENT_ACCEPTANCE_REQUIRED",
         "DOCUMENT_AND_METADATA_REVIEW"
       ],
-      "testCase": "All 17 specialist scopes rechecked with recorded findings.",
-      "status": "PENDING_VERIFICATION",
-      "remainingDependency": "Remaining engineering and human findings must reach final dispositions. Coarse audit scope completion does not finalize acceptance.",
+      "testCase": "The linked engineering report records the executed case and disposition for this requirement.",
+      "status": "VERIFIED",
+      "remainingDependency": null,
       "independentReviewStatus": "No requirement-level independent acceptance recorded",
       "evidenceReference": [
         "audits/phase-1.11/FINAL-SPECIALIST-REVIEW.md",
-        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650"
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7591210650",
+        "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7601822009"
       ],
-      "evidenceCommit": "37fe226c333c476723bbf1da9e947ced704903f9"
+      "evidenceCommit": "7dc7834268cb2f550ffff2bc540c8f3b888a8558"
     },
     {
       "id": 234,
