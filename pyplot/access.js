@@ -6,8 +6,9 @@ import {createImportWizardView} from './core/import-wizard-view.mjs';
 import {createManagedDatasetViews} from './core/managed-dataset-views.mjs';
 import {DatasetWorkerClient} from './core/worker-client.mjs';
 import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
+import {CSV_PREVIEW_PROJECT,isCsvPreview} from './core/csv-preview-config.mjs';
 import {createWorkspaceCloudPublisher,createWorkspaceCloudStorage} from './core/workspace-cloud-storage.mjs';
-let binding,session;
+let binding,session,wizardView;
 let cloudEpoch,cloudRateLimits;
 const cloud=CLOUD_WORKSPACES_ENABLED?{
  createStore(isCurrent,hasCloudConsent){
@@ -24,9 +25,8 @@ const cloud=CLOUD_WORKSPACES_ENABLED?{
  }
 }:undefined;
 const accessView=createAccessView({document,request:operation=>binding.request(operation),redirect:url=>location.replace(url)});
-const wizardView=createImportWizardView({document});
 const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud});
-const show=state=>{accessView.show(state);wizardView.show(state);datasets.show(state);};
+const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){
@@ -37,10 +37,12 @@ function init(){
   show('unavailable');return;
  }
  if(!auth.isConfigured?.()){show('unavailable');return;}
+ const liveCsv=isCsvPreview(location)&&window.UPSKILLSPRINT_SUPABASE_CONFIG?.url===CSV_PREVIEW_PROJECT;
+ wizardView=createImportWizardView({document,live:liveCsv?{api:datasets.api,sources:['csv']}:null});
  session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show,
   ...(CLOUD_WORKSPACES_ENABLED?{workerFactory:options=>new DatasetWorkerClient({...options,cloudPersistenceEnabled:true})}:{})});
  binding=bindWorkspace({auth,session,document,window});
 }
-window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);wizardView.dispose();show('closed');},{once:true});
+window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);wizardView?.dispose();show('closed');},{once:true});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 init();

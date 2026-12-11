@@ -80,7 +80,7 @@ export function createImportWizardView({document,root=document.getElementById('p
   }
   if(s.step==='source'){
    const fs=el('fieldset'),legend=el('legend','Choose a data source'),grid=el('div',undefined,{class:'pp-source-grid'});
-   for(const id of IMPORT_SOURCES){const label=el('label',undefined,{class:'pp-source-card'}),radio=el('input',undefined,{type:'radio',name:'pp-source',value:id}),copy=el('span');radio.checked=s.source===id;copy.append(el('strong',sources[id][0]),el('small',sources[id][1]));label.append(radio,copy);grid.append(label);radio.addEventListener('change',()=>{if(panel.contains(radio))action(()=>wizard.source(id));});}
+   for(const id of live?.sources??IMPORT_SOURCES){const label=el('label',undefined,{class:'pp-source-card'}),radio=el('input',undefined,{type:'radio',name:'pp-source',value:id}),copy=el('span');radio.checked=s.source===id;copy.append(el('strong',sources[id][0]),el('small',sources[id][1]));label.append(radio,copy);grid.append(label);radio.addEventListener('change',()=>{if(panel.contains(radio))action(()=>wizard.source(id));});}
    fs.append(legend,grid);panel.append(fs);
   }else if(s.step==='location'&&livePanels&&s.source!=='sample'){
    livePanels.renderLocation(s,panel,rerender);

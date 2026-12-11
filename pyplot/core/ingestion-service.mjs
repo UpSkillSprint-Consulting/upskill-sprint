@@ -29,10 +29,12 @@ function adapterOptions(v,source,location){
 }
 // Text sources (clipboard, manual) are created by the UI as Blobs; file sources
 // carry a content fingerprint established by discovery in this worker.
-function sourceOf(args,{requireFingerprint}){
+function sourceOf(args,{requireFingerprint,sourcePolicy}){
  if(!args||typeof args!=='object'||!(args.blob instanceof Blob))fail('INVALID_INGESTION_REQUEST','A source Blob is required');
- if(args.blob.size<1||args.blob.size>INGESTION_CEILINGS.maxSourceBytes)fail('DATASET_LIMIT','Source exceeds the 50 MiB limit or is empty');
+ const maxBytes=sourcePolicy?.maxSourceBytes??INGESTION_CEILINGS.maxSourceBytes;
+ if(args.blob.size<1||args.blob.size>maxBytes)fail('DATASET_LIMIT',`Source exceeds the ${maxBytes/1048576} MiB limit or is empty`);
  const kind=args.source?.kind;
+ if(sourcePolicy&&kind!==sourcePolicy.kind)fail('UNSUPPORTED_SOURCE','Only CSV files are enabled in this preview');
  if(!Object.hasOwn(FORMATS,kind))fail('INVALID_INGESTION_REQUEST','Unsupported source kind');
  const format=args.format;
  if(!FORMATS[kind].includes(format))fail('INVALID_INGESTION_REQUEST','Unsupported source format');
@@ -54,7 +56,7 @@ function filenameOf(v){
  const name=v.split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,255);
  return name||undefined;
 }
-export function createIngestionService({prepare,dispatch,isCurrent,importsEnabled=false}){
+export function createIngestionService({prepare,dispatch,isCurrent,importsEnabled=false,sourcePolicy}){
  if(typeof prepare!=='function'||typeof dispatch!=='function'||typeof isCurrent!=='function')fail('INVALID_INGESTION_PROTOCOL','Invalid ingestion service');
  const enabled=()=>{if(importsEnabled!==true)fail('IMPORTS_DISABLED','File imports are not enabled for this workspace');};
  // Progress model (V-11): source operations report on a fixed scale of
@@ -69,7 +71,7 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
  });
  async function discoverSource(args,signal,progress,activity){
   enabled();
-  const s=sourceOf(args,{requireFingerprint:false}),size=s.blob.size;
+  const s=sourceOf(args,{requireFingerprint:false,sourcePolicy}),size=s.blob.size;
   // An explicit Excel location (e.g. a typed range) gets a bounded preview of
   // that location only; the transport verifies the caller's fingerprint.
   let location=null,source=null;
@@ -120,13 +122,13 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
  }
  async function validateSource(args,signal,progress,activity){
   enabled();
-  const s=sourceOf(args,{requireFingerprint:true}),spec=importSpec(args,s);
+  const s=sourceOf(args,{requireFingerprint:true,sourcePolicy}),spec=importSpec(args,s);
   const expected=expectedOf(s,args)??{size:s.blob.size,sha256:null};
   return prepare({blob:s.blob,expected,width:1,signal,request:{...spec.request,mode:'validate'},...phases(s.blob.size,progress,activity)});
  }
  async function importSource(args,signal,progress,activity){
   enabled();
-  const s=sourceOf(args,{requireFingerprint:true}),spec=importSpec(args,s);
+  const s=sourceOf(args,{requireFingerprint:true,sourcePolicy}),spec=importSpec(args,s);
   const key=args.registrationKey;
   if(typeof key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(key))fail('INVALID_REGISTRATION_KEY','A stable registration key is required');
   // Retries re-parse and go through the registration ledger, which returns the
