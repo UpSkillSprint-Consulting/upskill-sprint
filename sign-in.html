@@ -49,12 +49,12 @@
     <h1 id="sign-in-heading" style="font-size:28px;margin:0 0 12px;text-align:center;">Sign in</h1>
     <p style="font-size:15.5px;color:var(--muted);margin:0 0 28px;text-align:center;">Pick up on any device with your progress synced to your account.</p>
 
-    <form id="sign-in-form" class="card" data-auth-form>
-      <label class="field">Email<input type="email" id="sign-in-email" name="email" required autocomplete="email" autocapitalize="none" spellcheck="false"></label>
-      <label class="field">Password<input type="password" id="sign-in-password" name="password" required autocomplete="current-password" data-auth-password></label>
+    <form id="sign-in-form" class="card" method="post" data-auth-form>
+      <label class="field">Email<input type="email" id="sign-in-email" required autocomplete="email" autocapitalize="none" spellcheck="false"></label>
+      <label class="field">Password<input type="password" id="sign-in-password" required autocomplete="current-password" data-auth-password></label>
       <a class="auth-forgot" href="/reset-password.html">Forgot password?</a>
-      <button type="submit" class="btn btn-teal" id="sign-in-submit" style="width:100%;">Sign in</button>
-      <p id="sign-in-status" role="status" aria-live="polite"></p>
+      <button type="submit" class="btn btn-teal" id="sign-in-submit" style="width:100%;" disabled>Sign in</button>
+      <p id="sign-in-status" role="status" aria-live="polite">Sign-in requires JavaScript to load.</p>
     </form>
 
     <p class="auth-alt">New here? <a href="/signup.html">Create a free account</a></p>
@@ -83,35 +83,40 @@
         }
         return '/';
       }
-      function whenAuthReady(callback) {
-        if (window.UpskillAuth) callback();
-        else document.addEventListener('upskill-auth-ready', callback, { once: true });
+      var ready = false;
+      function enableSignIn() {
+        if (ready || !window.UpskillAuth || !window.UpskillAuthForms) return;
+        ready = true;
+        submit.disabled = false;
+        setStatus('', false);
       }
 
-      whenAuthReady(function () {
-        form.addEventListener('submit', function (event) {
-          event.preventDefault();
-          var captchaToken;
-          try { captchaToken = window.UpskillAuthForms.getCaptchaToken(form); }
-          catch (error) {
-            setStatus(error.message, false);
-            return;
-          }
-          submit.disabled = true;
-          setStatus('Signing you in\u2026', false);
-          window.UpskillAuth.signIn(email.value.trim(), password.value, captchaToken).then(function () {
-            setStatus('Signed in \u2014 taking you back.', true);
-            window.setTimeout(function () { window.location.href = safeNext(); }, 650);
-          }).catch(function (error) {
-            submit.disabled = false;
-            window.UpskillAuthForms.resetCaptcha(form);
-            setStatus(window.UpskillAuthForms.friendlyError(
-              error,
-              'Sign in failed. Check your details and try again.'
-            ), false);
-          });
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (!ready || submit.disabled) return;
+        var captchaToken;
+        try { captchaToken = window.UpskillAuthForms.getCaptchaToken(form); }
+        catch (error) {
+          setStatus(error.message, false);
+          return;
+        }
+        submit.disabled = true;
+        setStatus('Signing you in\u2026', false);
+        window.UpskillAuth.signIn(email.value.trim(), password.value, captchaToken).then(function () {
+          setStatus('Signed in \u2014 taking you back.', true);
+          window.setTimeout(function () { window.location.href = safeNext(); }, 650);
+        }).catch(function (error) {
+          submit.disabled = false;
+          window.UpskillAuthForms.resetCaptcha(form);
+          setStatus(window.UpskillAuthForms.friendlyError(
+            error,
+            'Sign in failed. Check your details and try again.'
+          ), false);
         });
       });
+      document.addEventListener('upskill-auth-ready', enableSignIn, { once: true });
+      document.addEventListener('upskill-auth-forms-ready', enableSignIn, { once: true });
+      enableSignIn();
     }());
   </script>
 </section>
