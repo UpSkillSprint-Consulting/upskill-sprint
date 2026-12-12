@@ -288,10 +288,12 @@ export class DatasetRegistry {
     this.#preflight(input);
     return this.#commit(createDataset(input,this.#options),parent,operation);
   }
-  async registerCooperatively(input,{signal,onProgress}={}){
+  async registerCooperatively(input,{signal,onProgress,beforeCommit}={}){
     this.#preflight(input);
     const epoch=this.#epoch;
     const d=await prepareDatasetCooperatively(input,this.#options,signal,onProgress);
+    checkAbort(signal);
+    if(beforeCommit)await beforeCommit();
     checkAbort(signal);
     if(this.#epoch!==epoch)fail('STALE_SESSION','Workspace changed during registration');
     this.#preflight(input);

@@ -56,7 +56,7 @@ function filenameOf(v){
  const name=v.split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,255);
  return name||undefined;
 }
-export function createIngestionService({prepare,dispatch,isCurrent,importsEnabled=false,sourcePolicy}){
+export function createIngestionService({prepare,dispatch,isCurrent,importsEnabled=false,sourcePolicy,beforeImportCommit}){
  if(typeof prepare!=='function'||typeof dispatch!=='function'||typeof isCurrent!=='function')fail('INVALID_INGESTION_PROTOCOL','Invalid ingestion service');
  const enabled=()=>{if(importsEnabled!==true)fail('IMPORTS_DISABLED','File imports are not enabled for this workspace');};
  // Progress model (V-11): source operations report on a fixed scale of
@@ -159,7 +159,8 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   const input={name:spec.plan.name,source,columns:spec.plan.columns.map(c=>({...c})),columnar,
    ...(spec.request.import.parser.decimalSeparator===','?{validationPolicy:{numericLocale:'eu'}}:{})};
   if(!isCurrent()||signal?.aborted)fail('ABORTED','Import cancelled before registration');
-  const dataset=await dispatch('register',{input,registrationKey:key},signal,(done,n)=>progress?.(2*total+Math.floor(total*(n+done)/(2*n))));
+  const dataset=await dispatch('register',{input,registrationKey:key},signal,
+   (done,n)=>progress?.(2*total+Math.floor(total*(n+done)/(2*n))),beforeImportCommit);
   progress?.(3*total);
   try{bindConfigurationColumnIds(spec.plan,dataset.columns);}
   catch(e){dispatch('rollbackRegistration',{registrationKey:key,id:dataset.id});throw e;}
