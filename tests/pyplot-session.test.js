@@ -71,6 +71,24 @@ test('role loss during operation rejects result and destroys worker',async()=>{
  const pending=session.request('register');result={data:'registered'};await session.update(user('a'));reply(42);
  await assert.rejects(pending,e=>e.code==='STALE_SESSION');assert.equal(workers[0].closed,true);session.dispose();
 });
+test('import commit checks the current server role even without a new Auth event',async()=>{
+ const {WorkspaceSession}=await modulePromise;
+ const owner=user('a');
+ let role=admin,verified=0;
+ const {session,workers}=fixture(WorkspaceSession,async identity=>{assert.equal(identity,owner);verified++;return role;});
+ await session.update(owner);
+ workers[0].request=async(operation,args,{authorizeImportCommit})=>{
+  assert.equal(operation,'importSource');
+  role={data:'registered'};
+  assert.equal(await authorizeImportCommit(),false);
+  return 'staged data';
+ };
+ await assert.rejects(session.request('importSource'),{code:'STALE_SESSION'});
+ assert.equal(verified,2);
+ assert.equal(session.state,'denied');
+ assert.equal(workers[0].closed,true);
+ session.dispose();
+});
 test('worker loss is explicit and routine reauthorization cannot silently recreate workspace',async()=>{
  const {WorkspaceSession}=await modulePromise;const {session,workers}=fixture(WorkspaceSession,async()=>admin);
  await session.update(user('a'));workers[0].close();

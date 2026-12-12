@@ -17,8 +17,8 @@ export function createWorkerService(options={}) {
  const persistence=createWorkspacePersistence({registry:()=>registry,stage,
   replace(next){registry=next;active=registryDispatch(next);},owner:persistenceOwner,portableImportsEnabled,cloudPersistenceEnabled,
   ...(localStorageFactory?{storageFactory:localStorageFactory}:{})});
- const dispatch=(operation,args,signal,onProgress)=>operation==='workspacePersistence'?
-  persistence.dispatch(args,signal,onProgress):active(operation,args,signal,onProgress);
+ const dispatch=(operation,args,signal,onProgress,beforeCommit)=>operation==='workspacePersistence'?
+  persistence.dispatch(args,signal,onProgress):active(operation,args,signal,onProgress,beforeCommit);
  dispatch.closePersistence=persistence.close;
  return dispatch;
 }
@@ -45,10 +45,11 @@ function registryDispatch(registry){
   try{return {status:'committed',dataset:summary(registry.get(id,1))};}
   catch(e){if(e.code==='UNKNOWN_DATASET')return {status:'deleted'};throw e;}
  }
- function register(args,signal,onProgress){
+ function register(args,signal,onProgress,beforeCommit){
   const key=args.registrationKey;
   if(signal?.aborted)throw new DataError('ABORTED','Registration cancelled before commit');
-  if(key===undefined)return signal?registry.registerCooperatively(args.input,{signal,onProgress}).then(summary):summary(registry.register(args.input));
+  const cooperative=signal||beforeCommit;
+  if(key===undefined)return cooperative?registry.registerCooperatively(args.input,{signal,onProgress,beforeCommit}).then(summary):summary(registry.register(args.input));
   checkedKey(key);
   const previous=registrations.get(key);
   if(previous){
@@ -57,13 +58,14 @@ function registryDispatch(registry){
    // Compare against immutable version 1, not the latest edited metadata.
    // Validate normalized metadata and compare cells without cloning a dataset.
    if(!matchesRegistration(original,args.input))throw new DataError('REGISTRATION_CONFLICT','Registration key already used for different data');
+   if(beforeCommit)return beforeCommit().then(()=>summary(original));
    return summary(original);
   }
   if(registrations.size>=maxRegistrationKeys)throw new DataError('REGISTRATION_LIMIT','Registration retry ledger is full; start a new session');
   const commit=d=>{registrations.set(key,d.id);return summary(d);};
-  return signal?registry.registerCooperatively(args.input,{signal,onProgress}).then(commit):commit(registry.register(args.input));
+  return cooperative?registry.registerCooperatively(args.input,{signal,onProgress,beforeCommit}).then(commit):commit(registry.register(args.input));
  }
- return function dispatch(operation,args={},signal,onProgress) {
+ return function dispatch(operation,args={},signal,onProgress,beforeCommit) {
   switch(operation) {
    case 'explorerPage': return explorer.page(args,signal);
    case 'explorerProfile': return explorer.profile(args,signal);
@@ -88,7 +90,7 @@ function registryDispatch(registry){
    case 'transform': return transformations.dispatch(args,signal,onProgress);
    case 'variableSelection': return variableSelection.dispatch(args,signal,onProgress);
    case 'analysisData': return analysisData.dispatch(args,signal,onProgress);
-   case 'register': return register(args,signal,onProgress);
+   case 'register': return register(args,signal,onProgress,beforeCommit);
    case 'registrationStatus': return registrationStatus(args);
    case 'manageDatasets': {
     if(signal?.aborted)throw new DataError('ABORTED','Dataset management cancelled before dispatch');
