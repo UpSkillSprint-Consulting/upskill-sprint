@@ -148,6 +148,57 @@ test('sign-in.html returns visitors to a validated same-origin next', () => {
   assert.match(src, /location\.href\s*=\s*safeNext\(\)/, 'uses the validated target');
 });
 
+test('sign-in protects credentials before Auth and form helpers are ready', async () => {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM(read('sign-in.html'), {
+    url: 'https://upskillsprint.com/sign-in.html?next=%2Fpyplot%2F',
+    runScripts: 'outside-only'
+  });
+  const { window } = dom;
+  try {
+    const { document } = window;
+    const form = document.getElementById('sign-in-form');
+    const submit = document.getElementById('sign-in-submit');
+    const attempt = () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    document.getElementById('sign-in-email').value = 'test@example.invalid';
+    document.getElementById('sign-in-password').value = 'test-placeholder';
+    assert.equal(form.method, 'post');
+    assert.equal(submit.disabled, true);
+    assert.deepEqual([...new window.FormData(form)], []);
+
+    window.eval(document.getElementById('sign-in-script').textContent);
+    assert.equal(attempt(), false);
+    const calls = [];
+    window.UpskillAuth = {
+      signIn(...args) {
+        calls.push(args);
+        return Promise.reject(new Error('Test authentication failure'));
+      }
+    };
+    document.dispatchEvent(new window.Event('upskill-auth-ready'));
+    assert.equal(submit.disabled, true);
+    assert.equal(attempt(), false);
+    assert.deepEqual(calls, []);
+
+    window.UpskillAuthForms = {
+      getCaptchaToken: () => 'test-captcha',
+      resetCaptcha() {},
+      friendlyError: () => 'Try signing in again.'
+    };
+    document.dispatchEvent(new window.Event('upskill-auth-forms-ready'));
+    assert.equal(submit.disabled, false);
+    assert.equal(attempt(), false);
+    assert.equal(submit.disabled, true);
+    assert.equal(attempt(), false);
+    assert.deepEqual(calls, [['test@example.invalid', 'test-placeholder', 'test-captcha']]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(submit.disabled, false);
+    assert.equal(document.getElementById('sign-in-status').textContent, 'Try signing in again.');
+  } finally {
+    window.close();
+  }
+});
+
 test('style.css covers gated content until auth-ready', () => {
   assert.match(read('style.css'), /body\[data-require-auth\]:not\(\.auth-ready\)/,
     'gate cover rule is present');
