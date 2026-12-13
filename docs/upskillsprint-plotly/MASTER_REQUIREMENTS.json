@@ -10,6 +10,7 @@
     "inventory": "docs/upskillsprint-plotly/PHASE_2A_01_BASELINE.md",
     "designFoundation": "docs/upskillsprint-plotly/PHASE_2A_02_DESIGN_FOUNDATION.md",
     "commandRouting": "docs/upskillsprint-plotly/PHASE_2A_03_COMMAND_ROUTING.md",
+    "operationManagement": "docs/upskillsprint-plotly/PHASE_2A_13_OPERATION_MANAGEMENT.md",
     "priorRequirements": "docs/upskillsprint-plotly/PHASE_1_11_REQUIREMENTS_EVIDENCE.json",
     "priorActivation": "docs/upskillsprint-plotly/PHASE_1_11_ACTIVATION_AND_ROLLBACK.md"
   },

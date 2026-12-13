@@ -17,3 +17,6 @@ cooperativeExplorer.add('analysisData');
 operations.add('workspacePersistence');
 cooperativeExplorer.add('workspacePersistence');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);
+export const isSourceOperation=operation=>operation==='discoverSource'||operation==='validateSource'||operation==='importSource';
+export const isCancellableWorkspaceOperation=operation=>
+ operation==='register'||operation==='revise'||isSourceOperation(operation)||isCooperativeExplorerOperation(operation);

@@ -1,5 +1,5 @@
 import {DataError} from './dataset.mjs';
-import {isCooperativeExplorerOperation,isValidationRead} from './workspace-operations.mjs';
+import {isCancellableWorkspaceOperation,isSourceOperation,isValidationRead} from './workspace-operations.mjs';
 import {DEFAULT_LIMITS} from './dataset.mjs';
 function workspaceWorker(cloudPersistenceEnabled){
  if(cloudPersistenceEnabled===true)return new Worker(new URL('./dataset.worker.mjs?cloudWorkspaces=1',import.meta.url),{type:'module'});
@@ -76,8 +76,8 @@ export class DatasetWorkerClient {
  request(operation,args={}, {signal,onProgress,onActivity,workspaceOwner,authorizeImportCommit}={}) {
   if(this.#closed)return Promise.reject(new DataError('WORKER_CLOSED','Workspace worker is closed'));
   if(signal?.aborted)return Promise.reject(new DataError('ABORTED','Operation cancelled before dispatch'));
-  const sourceOperation=['discoverSource','validateSource','importSource'].includes(operation);
-  const cooperative=operation==='register'||operation==='revise'||sourceOperation||isCooperativeExplorerOperation(operation);
+  const sourceOperation=isSourceOperation(operation);
+  const cooperative=isCancellableWorkspaceOperation(operation);
   if(signal&&!cooperative)return Promise.reject(new DataError('INVALID_OPERATION','This operation does not support cancellation'));
   if(this.#pending.size)return Promise.reject(new DataError('WORKER_BUSY','Wait for the current operation'));
   return new Promise((resolve,reject)=>{

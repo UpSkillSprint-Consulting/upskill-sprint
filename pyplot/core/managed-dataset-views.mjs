@@ -1,7 +1,7 @@
 import {createWorkspaceApi} from './workspace-api.mjs';
 import {createExplorerView} from './explorer-view.mjs';
 import {createDatasetManagerView} from './dataset-manager-view.mjs';
-import {createWorkspaceNavigation} from './workspace-navigation.mjs';
+import {createWorkspaceOperationManager} from './workspace-operation-manager.mjs';
 import {createProfileView} from './profile-view.mjs';
 import {createTransformView} from './transform-view.mjs';
 import {createVariableSelectorView} from './variable-selector-view.mjs';
@@ -13,15 +13,15 @@ const refreshAfter=new Set(['register','importSource','validationSummary','delet
 const changedOperations=new Set(['register','importSource','delete','revise','duplicate','activate','explorerEdit','explorerOverride']);
 const changedDatasetActions=new Set(['select','rename','duplicate','replace','delete']);
 
-export function createManagedDatasetViews({document,request,cloud}){
- const navigation=createWorkspaceNavigation(request);
+export function createManagedDatasetViews({document,request,cloud,onOperationChange}){
+ const operations=createWorkspaceOperationManager(request,{onChange:onOperationChange});
  let applying=false;
  const changed=()=>{if(!applying)persistence.changed();};
  const api=createWorkspaceApi({request:async(operation,args,options)=>{
   if(operation==='manageDatasets'&&args.action==='select'){profile.willSelect(args.pin);transform.willSelect(args.pin);selector.willSelect(args.pin);}
   if(operation==='transform'&&args.action==='execute'&&!explorer.canSwitch())
    throw new DataError('UNSAVED_EXPLORER_EDIT','Save or discard the current Data Explorer edit before creating a derived dataset.');
-  const result=await navigation.request(operation,args,options);
+  const result=await operations.request(operation,args,options);
   const deleted=operation==='delete'?args.id:operation==='manageDatasets'&&args.action==='delete'?args.pin.id:null;
   if(deleted){
    selector.invalidate(deleted);
@@ -59,7 +59,7 @@ export function createManagedDatasetViews({document,request,cloud}){
   async applyConfiguration(result,current){
    applying=true;
    try{
-    await navigation.invalidate();
+    await operations.invalidate();
     if(!current())return;
     for(const view of datasetViews)view.show('closed');
     explorer.restoreWorkspaceState(result.configuration?.explorer??null);
@@ -70,8 +70,8 @@ export function createManagedDatasetViews({document,request,cloud}){
    }finally{applying=false;}
   }
  });
- return Object.freeze({api,show(state){
-  const drained=state==='ready'?undefined:navigation.invalidate();
+ return Object.freeze({api,operations,show(state){
+  const drained=state==='ready'?undefined:operations.invalidate();
   persistence.show(state);
   for(const view of datasetViews)view.show(state);
   return drained;
