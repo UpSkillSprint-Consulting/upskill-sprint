@@ -13,7 +13,7 @@ const date=value=>new Date(value).toLocaleString();
 const pinOf=dataset=>({id:dataset.id,version:dataset.version});
 const same=(a,b)=>a?.id===b?.id&&a?.version===b?.version;
 
-export function createDatasetManagerView({document,api,explorer}){
+export function createDatasetManagerView({document,api,explorer,onWorkspaceChange=()=>{},onReveal=()=>{}}){
  const root=document.getElementById('pp-dataset-manager');
  const ids=['status','search','sort','refresh','cancel','usage','empty','sample','list','caption','rows','details','detail-title','pin',
   'open','validation','latest','actions','rename','duplicate','replace','delete','description','schema-caption','schema','schema-prev','schema-next',
@@ -175,7 +175,7 @@ export function createDatasetManagerView({document,api,explorer}){
  }
  async function view(pin,signal,isCurrent,focus,nextWorkspace=workspace,paging={columns,history}){
   if(!pin){
-   if(isCurrent()){workspace=nextWorkspace;listRows();detail=null;adopted=null;el.details.hidden=true;explorer.adopt(null);}
+   if(isCurrent()){workspace=nextWorkspace;onWorkspaceChange(workspace);listRows();detail=null;adopted=null;el.details.hidden=true;explorer.adopt(null);}
    return isCurrent();
   }
   const value=await request('details',{pin,columns:{offset:paging.columns},history:{offset:paging.history}},signal);
@@ -189,8 +189,9 @@ export function createDatasetManagerView({document,api,explorer}){
    say('Workspace selection changed. Save or discard the current Data Explorer edit to refresh.');
    return false;
   }
-  workspace=nextWorkspace;columns=paging.columns;history=paging.history;
+  workspace=nextWorkspace;onWorkspaceChange(workspace);columns=paging.columns;history=paging.history;
   listRows();detail=value;detailRows();
+  if(focus)onReveal(document.getElementById(focus==='validation'?'pv-panel':'pp-explorer'));
   if(isDifferent){
    adopted={...pin,historical};explorer.adopt(dataset,{historical,focus});
   }else if(focus)document.getElementById(focus==='validation'?'pv-panel':'pp-explorer').focus();
@@ -355,12 +356,13 @@ export function createDatasetManagerView({document,api,explorer}){
  });
  return Object.freeze({
   refresh,
+  select,
   show(state){
    const allowed=state==='ready';
    if(ready===allowed)return;
    ready=allowed;root.hidden=!allowed;generation++;
    if(allowed){refresh();return;}
-   active?.abort();active=null;workspace=detail=adopted=desired=null;
+   active?.abort();active=null;workspace=detail=adopted=desired=null;onWorkspaceChange(null);
    refreshQueued=false;columns=history=0;closeDialog();
    for(const id of ['rows','description','schema','history','lineage'])el[id].replaceChildren();
    for(const id of ['usage','pin','detail-title','caption','schema-caption','history-caption','dialog-title','status'])el[id].textContent='';

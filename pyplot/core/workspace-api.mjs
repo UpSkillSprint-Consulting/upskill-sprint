@@ -31,7 +31,7 @@ export function createWorkspaceApi(binding){
   validationInspect:(args,options)=>call('validationInspect',args,options),
   validationRevision:(args,options)=>call('validationRevision',args,options),
   provenance:args=>call('provenance',args),
-  revise:(id,version,patch)=>call('revise',{id,version,patch}),
+  revise:(id,version,patch,options)=>call('revise',{id,version,patch},options),
   delete:(id,version)=>call('delete',{id,version}),
   duplicate:(id,name)=>call('duplicate',{id,name}),
   activate:id=>call('activate',{id}),

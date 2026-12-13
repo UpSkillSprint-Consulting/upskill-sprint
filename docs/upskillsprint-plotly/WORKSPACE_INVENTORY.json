@@ -187,6 +187,11 @@
   },
   "sources": {
     "commands": "pyplot/core/application-commands.mjs",
+    "applicationShell": "pyplot/core/application-shell.mjs",
+    "applicationDialog": "pyplot/core/application-dialog.mjs",
+    "shellBrowserQualification": "scripts/pyplot-shell-browser.mjs",
+    "worksheetSelection": "pyplot/core/worksheet-selection.mjs",
+    "analysisConfiguration": "pyplot/core/analysis-configuration.mjs",
     "operationManager": "pyplot/core/workspace-operation-manager.mjs",
     "binding": "pyplot/core/workspace-binding.mjs",
     "session": "pyplot/core/session.mjs",

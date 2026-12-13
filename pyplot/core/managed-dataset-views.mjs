@@ -13,7 +13,7 @@ const refreshAfter=new Set(['register','importSource','validationSummary','delet
 const changedOperations=new Set(['register','importSource','delete','revise','duplicate','activate','explorerEdit','explorerOverride']);
 const changedDatasetActions=new Set(['select','rename','duplicate','replace','delete']);
 
-export function createManagedDatasetViews({document,request,cloud,onOperationChange}){
+export function createManagedDatasetViews({document,request,cloud,onOperationChange,onWorkspaceChange,onWorkspaceName,onSaveState,onReveal=()=>{},onAnalysisChange=()=>{},onAnalysisDismiss=()=>{}}){
  const operations=createWorkspaceOperationManager(request,{onChange:onOperationChange});
  let applying=false;
  const changed=()=>{if(!applying)persistence.changed();};
@@ -25,6 +25,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   const deleted=operation==='delete'?args.id:operation==='manageDatasets'&&args.action==='delete'?args.pin.id:null;
   if(deleted){
    selector.invalidate(deleted);
+   onAnalysisChange(selector.getConfirmed());
    analysis.invalidate(deleted);
    if(explorer.getWorkspaceState()?.datasetPin.datasetId===deleted)explorer.adopt(null);
   }
@@ -35,19 +36,20 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  }});
  const profile=createProfileView({document,api});
  const transform=createTransformView({document,api});
- const selector=createVariableSelectorView({document,api,onConfirm:(specification,details)=>{
-  analysis.confirm(specification,details);changed();
+ const selector=createVariableSelectorView({document,api,onCancel:()=>onAnalysisDismiss(),onConfirm:(specification,details)=>{
+  analysis.confirm(specification,details);onAnalysisChange(specification);changed();onAnalysisDismiss();
  }});
  const analysis=createAnalysisDataView({document,api,onConfigurationChanged:changed,editSelection:specification=>{
-  document.getElementById('pp-variable-selector')?.focus();
+  const target=document.getElementById('pp-variable-selector');
+  if(target){onReveal(target);target.focus();}
   return selector.edit(specification);
  }});
  const explorer=createExplorerView({document,api,managed:true,onChanged:()=>manager.refresh(),onConfigurationChanged:changed,
   onDataset:(dataset,options)=>{profile.adopt(dataset,options);transform.adopt(dataset,options);selector.adopt(dataset,options);}});
- const manager=createDatasetManagerView({document,api,explorer});
+ const manager=createDatasetManagerView({document,api,explorer,onWorkspaceChange,onReveal});
  const datasetViews=[profile,transform,selector,analysis,explorer,manager];
  const persistence=createWorkspacePersistenceView({
-  document,api,cloud,canReplace:explorer.canSwitch,
+  document,api,cloud,onNameChange:onWorkspaceName,onSaveState,canReplace:explorer.canSwitch,
   setReplacing(replacing){
    for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
     'pp-explorer','pp-dataset-manager','pyplot-import-wizard']){
@@ -57,11 +59,13 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   },
   captureConfiguration:()=>({explorer:explorer.getWorkspaceState(),selector:selector.getConfirmed(),provider:analysis.getWorkspaceState()}),
   async applyConfiguration(result,current){
+   onAnalysisDismiss(false);
    applying=true;
    try{
     await operations.invalidate();
     if(!current())return;
     for(const view of datasetViews)view.show('closed');
+    onAnalysisChange(null);
     explorer.restoreWorkspaceState(result.configuration?.explorer??null);
     for(const view of datasetViews)view.show('ready');
     const configuration=result.configuration;
@@ -70,7 +74,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    }finally{applying=false;}
   }
  });
- return Object.freeze({api,operations,show(state){
+ return Object.freeze({api,operations,cancelAnalysis:selector.cancel,selectDataset(id,version){manager.select({id,version},'explorer');},show(state){
   const drained=state==='ready'?undefined:operations.invalidate();
   persistence.show(state);
   for(const view of datasetViews)view.show(state);

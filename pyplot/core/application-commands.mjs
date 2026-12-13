@@ -1,4 +1,7 @@
 const commands = [
+  { id: 'file.new', category: 'File', label: 'New workspace', icon: 'new', control: 'wp-new' },
+  { id: 'file.save', category: 'File', label: 'Save workspace', icon: 'save', control: 'wp-save' },
+  { id: 'help.connection', category: 'Help', label: 'Check workspace connection', control: 'pyplot-test-workspace' },
   { id: 'file.workspaces', category: 'File', label: 'Workspaces', icon: 'open', target: 'pp-workspace-persistence', key: 'w' },
   { id: 'data.datasets', category: 'Data', label: 'Datasets', target: 'pp-dataset-manager', key: 'd' },
   { id: 'file.import', category: 'File', label: 'Import wizard', icon: 'import', target: 'pyplot-import-wizard', key: 'i' },
@@ -6,9 +9,16 @@ const commands = [
   { id: 'data.validate', category: 'Data', label: 'Data validation', target: 'pv-panel', key: 'v' },
   { id: 'stat.profile', category: 'Stat', label: 'Statistical profile', icon: 'stat', target: 'pp-statistical-profile', key: 'p' },
   { id: 'data.transform', category: 'Data', label: 'Transform data', target: 'pp-transformation', key: 't' },
+  { id: 'stat.configure', category: 'Stat', label: 'Configure analysis', control: 'pp-open-analysis' },
   { id: 'data.select-variables', category: 'Data', label: 'Select variables', target: 'pp-variable-selector', key: 'r' },
   { id: 'data.prepare-analysis', category: 'Data', label: 'Prepare analysis data', target: 'pp-analysis-data', key: 'a' },
-  { id: 'view.theme-gallery', category: 'View', label: 'Theme gallery', target: 'pp-theme-gallery', key: 'g' },
+  { id: 'view.theme-gallery', category: 'Tools', label: 'Theme gallery', target: 'pp-theme-gallery', key: 'g' },
+  { id: 'stat.doe', category: 'Stat', label: 'DOE', icon: 'doe', reason: 'Design of experiments is planned for Phase 9.' },
+  { id: 'stat.control', category: 'Stat', label: 'Control', icon: 'control', reason: 'Control charts are planned for Phase 7.' },
+  { id: 'stat.capability', category: 'Stat', label: 'Capability', icon: 'capability', reason: 'Capability tools are planned for Phase 8.' },
+  { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', reason: 'Regression tools are planned for Phase 9.' },
+  { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', reason: 'Worksheet edit history is available in Dataset manager.' },
+  { id: 'edit.redo', category: 'Edit', label: 'Redo', icon: 'redo', reason: 'Worksheet edit history is available in Dataset manager.' },
   { id: 'graph.create', category: 'Graph', label: 'Create graph', icon: 'graph', reason: 'The plot designer is planned for Phase 3.' },
   { id: 'assistant.open', category: 'Assistant', label: 'Assistant', reason: 'The Assistant requires separate authorization and qualification.' },
 ];
@@ -18,7 +28,7 @@ const byId = new Map(APPLICATION_COMMANDS.map(command => [command.id, command]))
 const byAnchor = new Map(APPLICATION_COMMANDS.filter(command => command.target).map(command => ['#' + command.target, command]));
 const byKey = new Map(APPLICATION_COMMANDS.filter(command => command.key).map(command => [command.key, command]));
 
-export function bindApplicationCommands({ document, getState, authorize }) {
+export function bindApplicationCommands({ document, getState, authorize, reveal = () => {}, canReveal = () => false }) {
   const workspace = document.getElementById('pyplot-member');
   const navigation = workspace.querySelector('nav[aria-label="PyPlot workspace"]');
   const status = document.getElementById('pp-command-status');
@@ -26,14 +36,21 @@ export function bindApplicationCommands({ document, getState, authorize }) {
   let revision = 0;
   let disposed = false;
 
+  function findTarget(command) {
+    return workspace.querySelector('#' + (command.control ?? command.target));
+  }
   function capability(id) {
     const command = byId.get(id);
     let reason = command?.reason;
     if (!command) reason = 'Unknown workspace command.';
     else if (disposed || getState() !== 'ready') reason = 'Verified administrator access is required.';
     else if (!reason) {
-      const target = workspace.querySelector('#' + command.target);
-      if (!target || target.closest('[hidden]')) reason = 'This workspace view is unavailable.';
+      const target = findTarget(command);
+      if (!target || target.closest('[inert]') ||
+          (target.closest('[hidden]') && !canReveal(target))) reason = 'This workspace view is unavailable.';
+      else if (command.control && (target.disabled || target.getAttribute('aria-disabled') === 'true')) {
+        reason = target.getAttribute('aria-description') || 'This workspace action is unavailable.';
+      }
     }
     return { enabled: !reason, reason: reason ?? null };
   }
@@ -58,7 +75,14 @@ export function bindApplicationCommands({ document, getState, authorize }) {
     if (ticket !== revision || !isCurrent() || !capability(id).enabled) {
       return { enabled: false, reason: 'The workspace command was superseded.' };
     }
-    const target = document.getElementById(byId.get(id).target);
+    const command = byId.get(id);
+    const target = findTarget(command);
+    reveal(target);
+    if (command.control) {
+      target.focus({ preventScroll: true });
+      target.click();
+      return availability;
+    }
     const hash = '#' + target.id;
     if (browser.location.hash !== hash) browser.history.pushState(null, '', hash);
     if (target.localName === 'details') target.open = true;
@@ -78,6 +102,11 @@ export function bindApplicationCommands({ document, getState, authorize }) {
   }
   // Use this document's AbortSignal, including when another window renders the workspace.
   const events = new browser.AbortController();
+  function routeFragment() {
+    const command = byAnchor.get(browser.location.hash);
+    if (command && capability(command.id).enabled) void execute(command.id);
+  }
+  browser.addEventListener('popstate', routeFragment, {signal: events.signal});
   workspace.addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const command = linkCommand(event.target.closest?.('a[href]'));
@@ -98,6 +127,7 @@ export function bindApplicationCommands({ document, getState, authorize }) {
   return Object.freeze({
     capability,
     execute,
+    routeFragment,
     clear() {
       revision++;
       status.textContent = '';

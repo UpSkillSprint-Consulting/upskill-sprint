@@ -2,6 +2,7 @@ import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
 import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
 import {createValidationView} from './validation-view.mjs';
+import {worksheetRange,worksheetClipboardText} from './worksheet-selection.mjs';
 import {registerWorkspaceSample} from './workspace-navigation.mjs';
 export {formatExplorerValue,parseExplorerEdit};
 
@@ -17,6 +18,12 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  const option=(name,value)=>{const n=node('option',name);n.value=value;return n;};
  const setOptions=(select,entries)=>select.replaceChildren(...entries.map(([value,name])=>option(name,value)));
  let ready=false,generation=0,active=null,wanted=null,datasets=[],current=null,view={},tile=null,columnOffset=0,selected=null,draft=null,readOnly=false,restored=null;
+ let range=null,anchor=null;
+ const copy=document.getElementById('pe-copy');
+ const rangeStatus=document.getElementById('pe-selection');
+ const worksheet=managed&&copy&&rangeStatus;
+ const rename=document.getElementById('pe-rename-column');
+ const columnName=document.getElementById('pe-column-name');
  const cache=new Map();
  const currentKey=()=>({datasetId:current.id,version:current.version});
  const chooseColumn=()=>current?.columns.find(c=>c.id===el.column.value);
@@ -28,6 +35,11 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  };
  setOptions(el.type,TYPES.map(type=>[type,type]));
  if(managed)for(const control of [el.dataset.closest('label'),el.refresh,el.sample])control.hidden=true;
+ if(worksheet){
+  el.table.setAttribute('role','grid');
+  el.table.setAttribute('aria-multiselectable','true');
+  document.getElementById('pe-selection-controls').hidden=false;
+ }
  const validation=createValidationView({document,api,setStatus:status,
   context:()=>({dataset:current,key:current?currentKey():null,column:chooseColumn(),readOnly}),
   run:job=>current&&canLeave()?run(job):undefined,
@@ -62,6 +74,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   for(const form of [el.edit,el.override])form.querySelector('button[type="submit"]').disabled=busy||readOnly;
   el['dataset-profile'].disabled=el['column-profile'].disabled=el.cell.disabled=el.discard.disabled=busy;
   el.scroll.setAttribute('aria-busy',String(busy));
+  if(worksheet&&rename)for(const field of rename.elements)field.disabled=busy||readOnly;
   validation.setBusy(busy);
  }
  function run(job,{cancellable=true,onError}={}){
@@ -101,7 +114,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   });
  }
  function choose(dataset,columnId){
-  current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;cache.clear();
+  clearRange();current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;cache.clear();
   onDataset(current,{historical:readOnly});
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
   el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
@@ -110,24 +123,87 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   el.work.hidden=!current;el.edit.hidden=el.cell.hidden=true;el.value.value='';el.scroll.scrollTop=0;
   el.pin.textContent=current?current.name+' · v'+current.version+(readOnly?' · Historical version (read-only)':''):'';
   el.override.hidden=readOnly;
+  if(worksheet)el.table.setAttribute('aria-readonly',String(readOnly));
+  if(rename)rename.hidden=!worksheet||!current||readOnly;
   if(!current){setOptions(el.column,[]);validation.reset(null);return;}
   el.dataset.value=current.id;
   setOptions(el.column,current.columns.map(c=>[c.id,c.name]));
   if(columnId&&current.columns.some(c=>c.id===columnId))el.column.value=columnId;
   el.type.value=chooseColumn()?.type??'unknown';
+  if(worksheet&&columnName)columnName.value=chooseColumn()?.name??'';
   validation.reset(chooseColumn());
  }
  function spacer(height,width){
   const tr=node('tr'),td=node('td');tr.className='pe-spacer';tr.setAttribute('aria-hidden','true');td.colSpan=width;
   td.style.height=height+'px';tr.append(td);return tr;
  }
+ function clearRange(){
+  range=anchor=null;
+  if(worksheet){copy.disabled=true;rangeStatus.textContent='';}
+ }
+ function selectRange(point,extend,mode){
+  if(!extend||!anchor)anchor=point;
+  range=worksheetRange(tile,anchor,point,mode);
+  if(!range)return;
+  for(const cell of el.body.querySelectorAll('[data-pe-column]')){
+   const row=Number(cell.dataset.pePosition),column=Number(cell.dataset.peColumn);
+   cell.setAttribute('aria-selected',String(inRange(row,column)));
+  }
+  copy.disabled=false;
+  rangeStatus.textContent=(range.bottom-range.top+1)+' × '+(range.right-range.left+1)+' cells selected in this page';
+ }
+ function inRange(row,column){
+  return Boolean(range&&row>=range.top&&row<=range.bottom&&column>=range.left&&column<=range.right);
+ }
+ function selectCell(point,extend){
+  if(!tile||!ready||active)return false;
+  selectRange(point,extend);
+  if(extend||readOnly||!canLeave())return false;
+  const row=tile.rows[point.row],column=tile.columns[point.column];
+  selected=row;
+  if(el.column.value===column.id)showEditor();
+  else{
+   el.column.value=column.id;
+   el.column.dispatchEvent(new document.defaultView.Event('change'));
+  }
+  for(const pick of el.body.querySelectorAll('[data-pe-row]'))pick.setAttribute('aria-pressed',String(Number(pick.dataset.peRow)===row.index));
+  return true;
+ }
+ function clipboardText(){
+  const text=worksheetClipboardText(tile,range,(value,column)=>formatExplorerValue(value,column.storedType??column.type));
+  if(text===null)status('Copy a selection with complete values. Open long cells individually.');
+  return text;
+ }
+ if(worksheet){
+  el.table.addEventListener('copy',event=>{
+   if(!ready||!range||!event.clipboardData)return;
+   event.preventDefault();
+   const text=clipboardText();
+   if(text!==null){event.clipboardData.setData('text/plain',text);status('Worksheet selection copied.');}
+  });
+  copy.addEventListener('click',async()=>{
+   if(!ready||!range)return;
+   const text=clipboardText();
+   if(text===null)return;
+   const ticket=generation;
+   try{
+    await document.defaultView.navigator.clipboard.writeText(text);
+    if(ready&&ticket===generation)status('Worksheet selection copied.');
+   }catch{
+    if(ready&&ticket===generation)status('Clipboard access is unavailable. Select cells and use the browser Copy command.');
+   }
+  });
+ }
  function showTile(page){
+  if(tile!==page)clearRange();
   tile=page;
   const activeRowIndex=Number(document.activeElement?.dataset?.peRow);
   const header=node('tr'),rowHeader=node('th','Source row');rowHeader.scope='col';header.append(rowHeader);
   el.table.setAttribute('aria-rowcount',String(page.total+1));el.table.setAttribute('aria-colcount',String(current.columnCount+1));
   for(const [i,col] of page.columns.entries()){
-   const th=node('th',col.name);th.scope='col';th.title=col.name;th.setAttribute('aria-colindex',String(page.columnOffset+i+2));header.append(th);
+   const th=node('th',col.name);
+   if(worksheet){const index=node('span','C'+(page.columnOffset+i+1));index.className='pp-worksheet-column-index';th.prepend(index);}
+   th.scope='col';th.title=col.name;th.setAttribute('aria-colindex',String(page.columnOffset+i+2));header.append(th);
   }
   el.head.replaceChildren(header);
   const width=page.columns.length+1;
@@ -144,6 +220,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     for(const b of el.body.querySelectorAll('button'))b.tabIndex=b===pick?0:-1;
    });
    pick.addEventListener('keydown',event=>{
+    if(worksheet&&event.key==='ArrowRight'){
+     event.preventDefault();tr.querySelector('[data-pe-column]')?.focus();return;
+    }
     if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
     const target=page.rows[position+(event.key==='ArrowDown'?1:-1)];
     if(target){event.preventDefault();el.body.querySelector('[data-pe-row="'+target.index+'"]').focus();}
@@ -158,6 +237,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     const c=row.values[i],col=page.columns[i];
     const text=formatExplorerValue(c.value,col.storedType??col.type)+(c.truncated?'…':'');
     const td=node('td',text);td.title=text;td.setAttribute('aria-colindex',String(page.columnOffset+i+2));
+    if(worksheet)bindWorksheetCell(td,page,position,i);
     if(c.value===null||c.value==='')td.className='pe-empty-value';
     tr.append(td);
    }
@@ -175,6 +255,46 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   const visible=selected&&page.rows.find(r=>r.id===selected.id);
   if(visible){selected=visible;showEditor();}
   status(page.rows.length?'Showing rows '+(page.offset+1)+' to '+(page.offset+page.rows.length)+' of '+page.total+' matching.':'No rows match. Change the search or filter.');
+ }
+ function bindWorksheetCell(cell,page,row,column){
+  const point={row,column};
+  cell.tabIndex=-1;
+  cell.dataset.peColumn=String(column);
+  cell.dataset.pePosition=String(row);
+  cell.setAttribute('aria-selected',String(inRange(row,column)));
+  cell.addEventListener('click',event=>{
+   cell.focus();
+   selectCell(point,event.shiftKey);
+  });
+  cell.addEventListener('keydown',event=>{
+   const primary=event.ctrlKey||event.metaKey;
+   if(primary&&event.key.toLowerCase()==='a'){
+    event.preventDefault();selectRange(point,false,'page');return;
+   }
+   if(event.key===' '&&(primary||event.shiftKey)){
+    event.preventDefault();selectRange(point,false,primary?'column':'row');return;
+   }
+   if(event.key==='Enter'||event.key===' '){
+    event.preventDefault();
+    if(selectCell(point,false)){
+     if(!el.edit.hidden)el.value.focus();
+     else if(!el.cell.hidden)el.cell.focus();
+    }
+    return;
+   }
+   const move={ArrowRight:[0,1],ArrowLeft:[0,-1],ArrowUp:[-1,0],ArrowDown:[1,0]};
+   if(!Object.hasOwn(move,event.key))return;
+   const [vertical,horizontal]=move[event.key];
+   const next={row:row+vertical,column:column+horizontal};
+   if(next.column===-1&&!event.shiftKey){
+    event.preventDefault();cell.parentElement.querySelector('[data-pe-row]').focus();return;
+   }
+   if(!page.rows[next.row]||!page.columns[next.column])return;
+   event.preventDefault();
+   if(event.shiftKey&&!anchor)anchor=point;
+   selectRange(next,event.shiftKey);
+   el.body.querySelector('[data-pe-position="'+next.row+'"][data-pe-column="'+next.column+'"]').focus();
+  });
  }
  function load(offset){
   if(!current||!ready)return;
@@ -231,6 +351,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(!canLeave()){el.column.value=draft.columnId;return;}
   draft=null;el.edit.hidden=el.cell.hidden=true;el.value.value='';
   el.type.value=chooseColumn()?.type??'unknown';el.profile.textContent='';
+  if(worksheet&&columnName)columnName.value=chooseColumn()?.name??'';
   validation.columnChanged(chooseColumn());
   if(tile&&!tile.columns.some(c=>c.id===el.column.value)&&!active){
    columnOffset=Math.floor(current.columns.findIndex(c=>c.id===el.column.value)/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
@@ -238,12 +359,23 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   }else showEditor();
   onConfigurationChanged();
  });
+ if(worksheet&&rename)rename.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(readOnly||!canLeave())return;
+  const column=chooseColumn(),name=columnName.value.trim();
+  if(!column||!name||name===column.name)return;
+  run(async(signal,isCurrent)=>{
+   const next=await api.revise(current.id,current.version,{columns:[{id:column.id,name}]},{signal});
+   if(!isCurrent())return;
+   choose(next,column.id);wanted=0;onChanged();
+  });
+ });
  el.query.addEventListener('submit',event=>{
   event.preventDefault();if(active||!current||!canLeave())return;
   const columnId=el.column.value,search=el.search.value;
   view={search,...(el.filter.value?{filter:{columnId,state:el.filter.value}}:{}),
    ...(el.sort.value?{sort:{columnId,direction:el.sort.value}}:{})};
-  cache.clear();selected=null;draft=null;wanted=null;tile=null;
+  clearRange();cache.clear();selected=null;draft=null;wanted=null;tile=null;
   el.edit.hidden=el.cell.hidden=true;el.value.value='';
   el.profile.textContent='';el.body.replaceChildren();el.head.replaceChildren();
   el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
@@ -295,7 +427,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const value=!dirty()?draft.original:parseExplorerEdit(el.kind.value,el.value.value,column.type);
    const next=await api.explorerEdit({...currentKey(),columnId:column.id,rowIndex:row.index,rowId:row.id,value},{signal});
    if(isCurrent()){
-    choose(next);
+    choose(next,column.id);
     if(managed){wanted=0;onChanged();return;}
     try{await list(signal,isCurrent,next.id);}
     catch{if(isCurrent()){wanted=0;status('Cell revision saved. Refresh datasets to reconcile the list.');}}
