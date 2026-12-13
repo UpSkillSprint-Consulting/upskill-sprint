@@ -1,5 +1,6 @@
 import { createPlotlyThemeTemplate } from './plotly-theme-adapter.mjs';
 import { DEFAULT_THEME_ID, getPalette, getTheme, listPalettes, listThemes } from './theme-catalog.mjs';
+import { createSavedThemeStore } from './saved-themes.mjs';
 
 const plotlyUrl = new URL('../../vendor/plotly-basic-3.3.1.min.js', import.meta.url);
 let rendererRequest;
@@ -38,7 +39,10 @@ function sampleTraces() {
   ];
 }
 
-export function createThemeGallery(root, { loadRenderer = () => loadPlotly(root.ownerDocument) } = {}) {
+export function createThemeGallery(root, {
+  loadRenderer = () => loadPlotly(root.ownerDocument),
+  savedThemes = createSavedThemeStore(() => root.ownerDocument.defaultView.indexedDB.open('pyplot-saved-themes', 1)),
+} = {}) {
   const document = root.ownerDocument;
   const presets = root.querySelector('#pp-theme-presets');
   const plot = root.querySelector('#pp-theme-preview-plot');
@@ -48,11 +52,18 @@ export function createThemeGallery(root, { loadRenderer = () => loadPlotly(root.
   const fields = Array.from(form.querySelectorAll('input, select'));
   const fieldError = root.querySelector('#pp-theme-override-error');
   const palette = form.elements.namedItem('paletteId');
+  const customForm = root.querySelector('#pp-custom-themes');
+  const customFields = customForm.querySelector('fieldset');
+  const customName = customForm.elements.namedItem('themeName');
+  const savedSelect = customForm.elements.namedItem('savedTheme');
+  const customStatus = root.querySelector('#pp-custom-theme-status');
+  const applyTheme = root.querySelector('#pp-load-custom-theme');
   const overrides = {};
   let ready = false;
   let selected = DEFAULT_THEME_ID;
   let revision = 0;
   let active;
+  let customSession;
 
   for (const entry of listPalettes('categorical')) {
     const option = document.createElement('option');
@@ -82,6 +93,83 @@ export function createThemeGallery(root, { loadRenderer = () => loadPlotly(root.
     fieldError.textContent = '';
     if (changed) revision++;
   }
+
+  function listOptions(themes, selectedKey = '') {
+    savedSelect.options.length = 1;
+    for (const theme of themes) {
+      const option = document.createElement('option');
+      option.value = theme.key;
+      option.textContent = theme.name;
+      savedSelect.append(option);
+    }
+    savedSelect.value = selectedKey;
+    applyTheme.disabled = !savedSelect.value;
+  }
+
+  async function loadSavedThemes() {
+    const current = customSession;
+    if (!current || current.busy) return;
+    current.busy = customFields.disabled = true;
+    try {
+      current.themes = await savedThemes.list(current.owner);
+      if (current === customSession) {
+        listOptions(current.themes, savedSelect.value);
+        customStatus.textContent = '';
+      }
+    } catch {
+      if (current === customSession) customStatus.textContent = 'Saved themes could not be read in this browser.';
+    } finally {
+      current.busy = false;
+      if (current === customSession) customFields.disabled = false;
+    }
+  }
+
+  customForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const current = customSession;
+    if (!current || current.busy || !root.open) return;
+    if (!fieldError.hidden) {
+      customStatus.textContent = 'Fix the highlighted chart formatting before saving.';
+      return;
+    }
+    if (!customName.value.trim()) {
+      customStatus.textContent = 'Enter a theme name.';
+      return;
+    }
+    const name = customName.value;
+    current.busy = customFields.disabled = true;
+    try {
+      const theme = await savedThemes.save(current.owner, name, selected, { ...overrides }, () => current === customSession);
+      if (current !== customSession) return;
+      current.themes.push(theme);
+      listOptions(current.themes, theme.key);
+      customName.value = '';
+      customStatus.textContent = 'Saved ' + theme.name + ' in this browser.';
+    } catch (error) {
+      if (current === customSession) customStatus.textContent = error?.name === 'ConstraintError'
+        ? 'A custom theme already uses that name. Choose another name.'
+        : 'The theme could not be saved in this browser.';
+    } finally {
+      current.busy = false;
+      if (current === customSession) customFields.disabled = false;
+    }
+  });
+
+  savedSelect.addEventListener('change', () => { applyTheme.disabled = !savedSelect.value; });
+  applyTheme.addEventListener('click', () => {
+    if (!customSession || customSession.busy || !root.open) return;
+    const theme = customSession.themes.find(item => item.key === savedSelect.value);
+    if (!theme) return;
+    selected = theme.presetId;
+    presets.querySelector('input[value="' + selected + '"]').checked = true;
+    resetOverrides();
+    Object.assign(overrides, theme.overrides);
+    for (const field of fields) field.value = overrides[field.name] ?? '';
+    updatePlaceholders();
+    revision++;
+    updatePreview();
+    customStatus.textContent = 'Applied ' + theme.name + '.';
+  });
 
   for (const theme of listThemes()) {
     const label = document.createElement('label');
@@ -201,14 +289,17 @@ export function createThemeGallery(root, { loadRenderer = () => loadPlotly(root.
     updatePreview();
   });
   updatePlaceholders();
-  root.addEventListener('toggle', updatePreview);
+  root.addEventListener('toggle', () => {
+    updatePreview();
+    if (root.open) void loadSavedThemes();
+  });
   retry.addEventListener('click', updatePreview);
 
   return {
-    show(state) {
+    show(state, owner) {
       const authorized = state === 'ready';
       root.hidden = !authorized;
-      if (ready && !authorized) {
+      if (ready && (!authorized || (customSession && customSession.owner !== owner))) {
         root.open = false;
         selected = DEFAULT_THEME_ID;
         presets.querySelector('input[value="' + DEFAULT_THEME_ID + '"]').checked = true;
@@ -216,6 +307,15 @@ export function createThemeGallery(root, { loadRenderer = () => loadPlotly(root.
         updatePlaceholders();
       }
       ready = authorized;
+      if (!authorized || !owner || customSession?.owner !== owner) {
+        customSession = authorized && owner ? { owner, themes: [] } : undefined;
+        customForm.hidden = !customSession;
+        customFields.disabled = false;
+        customName.value = '';
+        customStatus.textContent = '';
+        listOptions([]);
+        if (root.open) void loadSavedThemes();
+      }
       updatePreview();
     },
   };

@@ -45,6 +45,21 @@
           <button type="reset">Reset to preset</button>
         </fieldset>
       </form>
+      <form id="pp-custom-themes" class="pp-theme-overrides" hidden>
+        <fieldset>
+          <legend>Custom themes</legend>
+          <p class="pp-note">Save this chart’s preset and formatting in this browser for your account.</p>
+          <div class="pp-theme-override-fields">
+            <label>Theme name <input name="themeName" type="text" maxlength="64" required></label>
+            <label>Saved theme <select name="savedTheme"><option value="">Choose a saved theme</option></select></label>
+          </div>
+          <div class="pp-explorer-controls">
+            <button type="submit">Save as custom theme</button>
+            <button id="pp-load-custom-theme" type="button" disabled>Apply saved theme</button>
+          </div>
+          <p id="pp-custom-theme-status" class="pp-note" role="status"></p>
+        </fieldset>
+      </form>
     </section>
     <fieldset>
       <legend>Built-in presets</legend>
