@@ -22,6 +22,11 @@
   <a href="#pp-theme-gallery">Theme gallery</a>
 </nav>
 <p id="pp-command-status" role="status"></p>
+<div id="pp-operation-panel" hidden>
+  <p id="pp-operation-status" role="status" tabindex="-1"></p>
+  <progress id="pp-operation-progress" aria-label="Current workspace operation progress" hidden></progress>
+  <button id="pp-operation-cancel" type="button" hidden>Cancel current workspace operation</button>
+</div>
 <details id="pp-theme-gallery" class="pp-wizard pp-theme-gallery" hidden>
   <summary>Theme gallery</summary>
   <div class="pp-theme-gallery-grid">

@@ -355,9 +355,9 @@
       "requires": [
         "2A.03"
       ],
-      "status": "proposed",
+        "status": "implemented",
       "evidence": [
-        "architecture"
+          "operationManagement"
       ]
     },
     {

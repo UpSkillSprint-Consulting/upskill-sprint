@@ -187,6 +187,7 @@
   },
   "sources": {
     "commands": "pyplot/core/application-commands.mjs",
+    "operationManager": "pyplot/core/workspace-operation-manager.mjs",
     "binding": "pyplot/core/workspace-binding.mjs",
     "session": "pyplot/core/session.mjs",
     "transport": "pyplot/core/workspace-operations.mjs",

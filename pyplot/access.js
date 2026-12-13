@@ -7,6 +7,7 @@ import {createManagedDatasetViews} from './core/managed-dataset-views.mjs';
 import {createThemeGallery} from './core/theme-gallery.mjs';
 import {createApplicationIcon} from './core/application-icons.mjs';
 import {bindApplicationCommands} from './core/application-commands.mjs';
+import {createWorkspaceOperationView} from './core/workspace-operation-view.mjs';
 import {DatasetWorkerClient} from './core/worker-client.mjs';
 import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
 import {CSV_PREVIEW_PROJECT,isCsvPreview} from './core/csv-preview-config.mjs';
@@ -27,8 +28,9 @@ const cloud=CLOUD_WORKSPACES_ENABLED?{
   return createWorkspaceCloudStorage({client,publish,enabled:true,isCurrent:allowed,hasCloudConsent,rateLimits:cloudRateLimits});
  }
 }:undefined;
-const accessView=createAccessView({document,request:operation=>binding.request(operation),redirect:url=>location.replace(url)});
-const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud});
+const accessView=createAccessView({document,request:()=>datasets.api.list(),redirect:url=>location.replace(url)});
+const operationView=createWorkspaceOperationView({document,cancelActive:id=>datasets.operations.cancelActive(id)});
+const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud,onOperationChange:operationView});
 const gallery=createThemeGallery(document.getElementById('pp-theme-gallery'));
 for (const button of document.querySelectorAll('.pp-app [data-pp-icon]')) {
  button.prepend(createApplicationIcon(document,button.dataset.ppIcon));
