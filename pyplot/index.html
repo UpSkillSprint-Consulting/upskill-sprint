@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PyPlot | UpSkill Sprint</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-nav.css"><link rel="stylesheet" href="/pyplot/wizard.css"><link rel="stylesheet" href="/pyplot/application.css"><script src="/theme.js"></script><script src="/site-nav.js" defer></script><script src="/site-sections.js" defer></script><script type="module" src="/pyplot/access.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PyPlot | UpSkill Sprint</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-nav.css"><link rel="stylesheet" href="/pyplot/wizard.css"><link rel="stylesheet" href="/pyplot/application.css"><link rel="stylesheet" href="/pyplot/shell.css"><script src="/theme.js"></script><script src="/site-nav.js" defer></script><script src="/site-sections.js" defer></script><script type="module" src="/pyplot/access.js"></script></head>
 <body>
-<main class="pp-app" style="max-width:850px;margin:64px auto;padding:24px">
+<main class="pp-app pp-shell-app">
 <p><a href="/">UpSkill Sprint</a> / PyPlot</p>
 <h1>UpSkillSprint PyPlot</h1>
 <p>Private development preview · Administrator access only</p>
@@ -270,6 +270,25 @@
       <button id="pe-rows-next" type="button">Next rows</button>
       <button id="pe-cols-prev" type="button">Previous columns</button>
       <button id="pe-cols-next" type="button">Next columns</button>
+    </div>
+    <form id="pe-rename-column" class="pp-explorer-controls" hidden>
+      <label>Selected column name <input id="pe-column-name" type="text" maxlength="4096" required></label>
+      <button type="submit">Rename column</button>
+    </form>
+    <div id="pe-selection-controls" class="pp-explorer-controls" hidden>
+      <button id="pe-copy" type="button" disabled>Copy selected cells</button>
+      <button id="pe-cut" type="button" disabled>Cut selected cells</button>
+      <button id="pe-undo" type="button" disabled>Undo worksheet edit</button>
+      <button id="pe-redo" type="button" disabled>Redo worksheet edit</button>
+      <span id="pe-selection" role="status"></span>
+      <details id="pe-paste" hidden>
+        <summary>Paste cells</summary>
+        <form>
+          <label>Tab-separated values <textarea rows="3" maxlength="262144" required></textarea></label>
+          <label>Paste as <select><option value="typed">Column types, with blanks as missing</option><option value="text">Literal text, including blanks</option></select></label>
+          <button type="submit">Apply paste</button>
+        </form>
+      </details>
     </div>
     <div id="pe-scroll" class="pp-table-scroll" tabindex="0" role="region" aria-label="Dataset rows and columns">
       <table id="pe-table"><caption id="pe-caption"></caption><thead id="pe-head"></thead><tbody id="pe-body"></tbody></table>

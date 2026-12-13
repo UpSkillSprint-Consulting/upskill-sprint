@@ -70,7 +70,15 @@ function registryDispatch(registry){
    case 'explorerPage': return explorer.page(args,signal);
    case 'explorerProfile': return explorer.profile(args,signal);
    case 'explorerCell': return explorer.cell(args);
-   case 'explorerEdit': return explorer.edit(args,signal).then(dataset=>{validation.invalidate();invalidateProfile(dataset.id);return summary(dataset);});
+   case 'explorerEdit':
+   case 'explorerEditBatch':
+   case 'explorerReplayEdit': {
+    const method=operation==='explorerEdit'?'edit':operation==='explorerEditBatch'?'editBatch':'replayEdit';
+    return explorer[method](args,signal).then(dataset=>{
+     validation.invalidate();invalidateProfile(dataset.id);
+     return {...summary(dataset),editHistory:explorer.editHistory(dataset.id,dataset.version)};
+    });
+   }
    case 'explorerOverride': {
     const {datasetId,version,columnId,type}=args;
     if(Object.keys(args).some(key=>!['datasetId','version','columnId','type'].includes(key)))throw new DataError('INVALID_VALIDATION_REQUEST','Unexpected request fields');
@@ -95,7 +103,7 @@ function registryDispatch(registry){
    case 'manageDatasets': {
     if(signal?.aborted)throw new DataError('ABORTED','Dataset management cancelled before dispatch');
     const result=management.dispatch(args);
-    if(args.action==='delete'){validation.invalidate();explorer.invalidate();invalidateProfile(args.pin.id);analysisData.invalidate(args.pin.id);}
+    if(args.action==='delete'){validation.invalidate();explorer.invalidate();explorer.forget(args.pin.id);invalidateProfile(args.pin.id);analysisData.invalidate(args.pin.id);}
     if(args.action==='rename'||args.action==='replace')invalidateProfile(args.pin.id);
     return result;
    }
@@ -111,7 +119,7 @@ function registryDispatch(registry){
      throw new DataError('INVALID_MESSAGE','Validation-aware revision must support cancellation');
     const updated=registry.revise(args.id,args.version,args.patch);validation.invalidate();invalidateProfile(args.id);return summary(updated);
    }
-   case 'delete': registry.delete(args.id,{expectedVersion:args.version});validation.invalidate();explorer.invalidate();invalidateProfile(args.id);analysisData.invalidate(args.id);management.forget(args.id);return null;
+   case 'delete': registry.delete(args.id,{expectedVersion:args.version});validation.invalidate();explorer.invalidate();invalidateProfile(args.id);analysisData.invalidate(args.id);management.forget(args.id);explorer.forget(args.id);return null;
    case 'duplicate': return summary(registry.duplicate(args.id,args.name));
    case 'activate': registry.setActive(args.id);return null;
    case 'metadata': return access.metadata(args);

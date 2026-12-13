@@ -1,3 +1,5 @@
+import {createAnalysisConfiguration} from './analysis-configuration.mjs';
+
 const PAGE_SIZE=24;
 const typeGroups=Object.freeze({
  numeric:['number','integer'],text:['text'],boolean:['boolean'],
@@ -23,7 +25,7 @@ function freeze(value){
  return value;
 }
 
-export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
+export function createVariableSelectorView({document,api,onConfirm=()=>{},onCancel=()=>{}}){
  const root=document.getElementById('pp-variable-selector');
  if(!root)return Object.freeze({show(){},adopt(){},invalidate(){},willSelect(){},restoreWorkspaceState(){},getConfirmed(){return null;}});
  const el=id=>document.getElementById('vs-'+id);
@@ -38,7 +40,8 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
   if(choices.some(entry=>(Array.isArray(entry)?entry[0]:entry)===selected))target.value=selected;
  };
  let ready=false,editorInitial=null,followWorkspace=true,source=null,workspace=null,latestVersion=0,schema=null,schemas=[];
- let columnIndex=new Map(),draft=null,confirmed=null,confirmedSource=null,confirmedSchema=null,validated=null,lastReview=null,visible=[],total=0,offset=0,selected=new Set();
+ const configuration=createAnalysisConfiguration();
+ let columnIndex=new Map(),draft=null,confirmedSource=null,confirmedSchema=null,validated=null,lastReview=null,visible=[],total=0,offset=0,selected=new Set();
  let roleId=null,cursor=0,epoch=0,active=null,debounce=null;
  const name=id=>columnIndex.get(id)?.name??id;
  const short=(id)=>id.slice(0,8);
@@ -54,7 +57,7 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
  function updateButtons(){
   el('validate').disabled=!draft||!!active;
   el('confirm').disabled=!validated||!!active;
-  el('export').disabled=!confirmed||!!active;
+  el('export').disabled=!configuration.get()||!!active;
   el('restore').disabled=!!active;
   el('remap').disabled=!!active||!source;
   el('add').disabled=!!active||!selected.size||!draft;
@@ -496,7 +499,7 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
  }
  function validResult(result){return result.errors?.length===0&&result.status!=='invalid'&&result.status!=='unavailable';}
  function publishConfirmed(specification){
-  confirmed=freeze(clone(specification));confirmedSource=source;confirmedSchema=schema;
+  const confirmed=configuration.commit(specification,schema);confirmedSource=source;confirmedSchema=schema;
   const columns=new Map(Object.values(confirmed.roles).flat().map(id=>[id,columnIndex.get(id)]));
   onConfirm(confirmed,{datasetName:source.name,sourceRows:source.rowCount,schemaLabel:schema.label,columns});
  }
@@ -518,14 +521,14 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
  }
  function cancel(){
   stop();validated=lastReview=null;
-  if(confirmed){
-   setDraft(confirmed,confirmedSource,confirmedSchema);refreshPage();
+  if(configuration.get()){
+   setDraft(configuration.draft(),confirmedSource,confirmedSchema);refreshPage();
   }else if(editorInitial){
    setDraft(editorInitial.specification,editorInitial.source,editorInitial.schema);refreshPage();
   }else{
    draft=newDraft();clearPage();renderDraft();refreshPage();
   }
-  el('diagnostics').replaceChildren();say('Unconfirmed edits discarded.');el('analysis').focus();
+  el('diagnostics').replaceChildren();say('Unconfirmed edits discarded.');el('analysis').focus();onCancel();
  }
  function restore(raw,mappings,acknowledgeChanges=false,confirmedState=false){
   const remap=mappings!==undefined;
@@ -647,7 +650,7 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
   renderDraft();refreshPage();el('search').focus();
  });
  el('export').addEventListener('click',()=>run('Serializing confirmed selection…',async(opts,current)=>{
-  const result=await request('serialize',{specification:confirmed},opts);
+  const result=await request('serialize',{specification:configuration.get()},opts);
   if(!current())return;
   if(!result.serialized){issuesFor(result);say(result.errors?.[0]?.message??'Review the reported configuration dependencies.');return;}
   el('serialized').value=result.serialized;el('serialized').focus();el('serialized').select();say('Confirmed configuration is ready to copy.');
@@ -669,10 +672,11 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
    followWorkspace=false;
    return restore(specification,undefined,false,true);
   },
-  getConfirmed:()=>confirmed,
+  getConfirmed:configuration.get,
+  cancel,
   invalidate(datasetId){
-   if(confirmed?.datasetPin?.datasetId!==datasetId)return;
-   confirmed=confirmedSource=confirmedSchema=null;
+   if(configuration.get()?.datasetPin?.datasetId!==datasetId)return;
+   configuration.clear();confirmedSource=confirmedSchema=null;
    updateButtons();
   },
   show(state){
@@ -688,7 +692,7 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{}}){
     });
     return;
    }
-   stop();schema=source=draft=workspace=confirmed=confirmedSource=confirmedSchema=validated=lastReview=editorInitial=null;
+   stop();configuration.clear();schema=source=draft=workspace=confirmedSource=confirmedSchema=validated=lastReview=editorInitial=null;
    columnIndex.clear();
    roleId=null;schemas=[];followWorkspace=true;clearPage();
    for(const id of ['dataset','version','analysis','variables','roles','extra-roles','custom-pairs','custom-x','custom-y','pair-preview','variable-detail','diagnostics','role-options'])

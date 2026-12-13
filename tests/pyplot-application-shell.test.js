@@ -1,0 +1,137 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { JSDOM } = require('jsdom');
+
+const markup = readFileSync(join(__dirname, '../pyplot/index.html'), 'utf8');
+const modules = Promise.all([
+  import('../pyplot/core/application-shell.mjs'),
+  import('../pyplot/core/application-commands.mjs'),
+  import('../pyplot/core/worksheet-selection.mjs'),
+  import('../pyplot/core/analysis-configuration.mjs'),
+]);
+
+test('shell routes authorized tools, retains worksheet identity and clears account state', async t => {
+  const [{ createApplicationShell }, { bindApplicationCommands }] = await modules;
+  const { window } = new JSDOM(markup, { url: 'https://pyplot.invalid/pyplot/' });
+  t.after(() => window.close());
+  const { document } = window;
+  window.HTMLElement.prototype.scrollIntoView = () => {};
+  const shell = createApplicationShell(document);
+  const element = id => document.getElementById(id);
+  const calls = [];
+  let state = 'ready';
+  let authorized = true;
+  const commands = bindApplicationCommands({document,
+    getState: () => state, authorize: async () => () => authorized,
+    reveal: shell.reveal, canReveal: shell.canReveal,
+  });
+  t.after(() => commands.dispose());
+  shell.attach(commands, (id, version) => calls.push({id, version}), () => {});
+  element('pyplot-member').hidden = false;
+  for (const id of ['pp-dataset-manager', 'pp-explorer', 'pe-work']) element(id).hidden = false;
+  shell.show('ready');
+  await new Promise(resolve => setImmediate(resolve));
+
+  const manager = element('pp-dataset-manager');
+  assert.equal(manager.parentElement.hidden, true);
+  authorized = false;
+  assert.equal((await commands.execute('data.datasets')).enabled, false);
+  assert.equal(manager.parentElement.hidden, true);
+  authorized = true;
+  assert.equal((await commands.execute('data.datasets')).enabled, true);
+  assert.equal(document.activeElement, manager);
+
+  const datasets = [
+    {id:'218261e2-example', name:'Readings', version:3},
+    {id:'b598f412-example', name:'Readings', version:2},
+  ];
+  shell.setDatasets({datasets, active:{id:datasets[0].id, version:2}});
+  const tab = element('pp-worksheet-tab-' + datasets[0].id);
+  assert.equal(tab.textContent, 'Readings · 218261e2');
+  tab.click();
+  element('pp-worksheet-tab-' + datasets[1].id).click();
+  assert.deepEqual(calls, [{id:datasets[0].id, version:2}, {id:datasets[1].id, version:2}]);
+
+  datasets[0] = {...datasets[0], name:'Renamed'};
+  shell.setDatasets({datasets, active:{id:datasets[0].id, version:3}});
+  assert.equal(element(tab.id), tab);
+  assert.equal(tab.textContent, 'Renamed');
+  assert.equal(tab.getAttribute('aria-selected'), 'true');
+  const collapse = document.querySelector('[aria-controls=pp-worksheet-pane]:is(button)');
+  collapse.click();
+  assert.equal(element('pp-worksheet-pane').hidden, true);
+  assert.equal((await commands.execute('data.validate')).enabled, true);
+  assert.equal(element('pp-worksheet-pane').hidden, false);
+  state = 'denied';
+  shell.show(state);
+  assert.equal(document.querySelector('[role=tab]'), null);
+  assert.equal((await commands.execute('data.datasets')).enabled, false);
+});
+
+test('worksheet selection copies bounded values, preserves text fields and neutralizes formulas', async () => {
+  const [, , { worksheetRange, worksheetClipboardText }] = await modules;
+  const tile = { columns: ['x', 'y'], rows: [
+    {values:[{value:' =1+2'}, {value:'line 1\t"line 2"'}]},
+    {values:[{value:-3}, {value:null}]},
+  ]};
+  const range = worksheetRange(tile, {row:1,column:1}, {row:0,column:0});
+  assert.deepEqual(range, {top:0,bottom:1,left:0,right:1});
+  assert.equal(worksheetClipboardText(tile, range, String), "' =1+2\t\"line 1\t\"\"line 2\"\"\"\n-3\t");
+  assert.deepEqual(worksheetRange(tile, {row:1,column:1}, {row:1,column:1}, 'column'),
+    {top:0,bottom:1,left:1,right:1});
+  tile.rows[0].values[0].truncated = true;
+  assert.equal(worksheetClipboardText(tile, range, String), null);
+});
+
+test('worksheet paste respects the pinned destination, scalar type, and rectangular bounds', async () => {
+  const {worksheetPasteCells}=await import('../pyplot/core/worksheet-paste.mjs');
+  const tile={columns:[{id:'label',type:'text'},{id:'value',type:'number'}],
+    rows:[{index:9,id:'row-nine'},{index:2,id:'row-two'}]};
+  const start={top:0,left:0};
+  const cells=worksheetPasteCells('"literal\ttext"\t-0\r\n0002\t7\r\n',tile,start,'typed');
+  assert.deepEqual(cells.map(cell=>[cell.rowIndex,cell.rowId,cell.columnId,cell.value]),
+    [[9,'row-nine','label','literal\ttext'],[9,'row-nine','value',-0],[2,'row-two','label','0002'],[2,'row-two','value',7]]);
+  assert.equal(worksheetPasteCells('001',tile,{top:0,left:1},'text')[0].value,'001');
+  assert.throws(()=>worksheetPasteCells('a\t1\nb',tile,start,'typed'),/rectangular/);
+  assert.throws(()=>worksheetPasteCells('"unfinished',tile,start,'typed'),/quoted/);
+});
+
+test('independent analysis tools reuse a versioned selection contract without changing built-ins', async()=>{
+  const {createVariableSchemaRegistry, getSchema} = await import('../pyplot/core/variable-schemas.mjs');
+  const [, , , {createAnalysisConfiguration}] = await modules;
+  const extension = {id:'quality-histogram',label:'Quality histogram',description:'Review quality measurements.',
+    selectionContract:{id:'histogram',version:1}};
+  const registry = createVariableSchemaRegistry([extension]);
+  const schema = registry.get(extension.id);
+  assert.deepEqual(schema.roles,getSchema('histogram').roles);
+  assert.equal(getSchema(extension.id),null);
+  assert.equal(Object.isFrozen(schema.roles[0]),true);
+  const input = {schemaVersion:1,analysisId:extension.id,analysisSchemaVersion:1,
+    datasetPin:{datasetId:'source',version:2},roles:{measurement:['diameter']}};
+  assert.equal(createAnalysisConfiguration().commit(input,schema).analysisId,extension.id);
+  assert.throws(()=>createVariableSchemaRegistry([{...extension,id:'histogram'}]),{code:'INVALID_ANALYSIS_TOOL'});
+  assert.throws(()=>createVariableSchemaRegistry([{...extension,selectionContract:{id:'histogram',version:2}}]),{code:'INVALID_ANALYSIS_TOOL'});
+});
+
+test('analysis drafts preserve the last accepted configuration across invalid changes and discard', async () => {
+  const [, , , { createAnalysisConfiguration }] = await modules;
+  const schema = {id:'profile', version:1, roles:[{id:'response'}], pairingModes:['none'],
+    missingPolicies:['preserve-missing'], invalidPolicies:['exclude-and-report'],
+    censoredPolicies:['exclude-and-report'], observationOrderPolicies:['source-order']};
+  const config = createAnalysisConfiguration();
+  const selection = {schemaVersion:1, analysisId:'profile', analysisSchemaVersion:1,
+    datasetPin:{datasetId:'source',version:3}, roles:{response:['column-a']}};
+  const snapshot = config.commit(selection, schema);
+  selection.roles.response[0] = 'caller-mutation';
+  const draft = config.draft();
+  draft.roles.response[0] = 'draft-mutation';
+  assert.equal(snapshot.roles.response[0], 'column-a');
+  assert.equal(Object.isFrozen(snapshot.roles.response), true);
+  assert.throws(() => config.commit({...draft, schemaVersion:2}, schema), {code:'UNSUPPORTED_SELECTION_VERSION'});
+  assert.throws(() => config.commit({...draft, analysisId:'different'}, schema), {code:'UNSUPPORTED_SELECTION_VERSION'});
+  assert.equal(config.get(), snapshot);
+  config.clear();
+  assert.equal(config.draft(), null);
+});

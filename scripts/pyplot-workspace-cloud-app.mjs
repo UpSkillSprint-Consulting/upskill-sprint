@@ -88,7 +88,10 @@ try{
    const idle=()=>page.locator('#pp-workspace-persistence[aria-busy="false"]').waitFor();
    const open=async(actor='owner')=>{
     await page.goto(base+'/pyplot/?actor='+actor);
-    if(actor!=='premium')await page.locator('#pp-workspace-persistence').waitFor();
+    if(actor!=='premium'){
+     await page.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
+     await page.locator('#pp-workspace-persistence').waitFor();
+    }
    };
    const cloud=async()=>{await workspace('cloud-enable').click();await status('cloud-status','Cloud workspaces available');await idle();};
    const uploadConsent=()=>workspace('cloud-consent').check();
@@ -112,7 +115,10 @@ try{
    await enqueue(()=>db.exec('update pyplot_workspace_private.activation set enabled=true'));
    await cloud();
    assert.equal(await workspace('cloud-save').isDisabled(),true);
+   await page.locator('.pp-shell-menubar summary').filter({hasText:/^Data$/}).click();
+   await page.locator('.pp-shell-menubar').getByRole('link',{name:'Datasets',exact:true}).click();
    await page.locator('#dm-sample').click();await page.locator('#dm-list').waitFor();
+   await page.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
    await uploadConsent();
    await workspace('name').fill('Synthetic cloud workspace');
    failAppend=true;await workspace('cloud-save').click();await status('cloud-status','Cloud publication is unconfirmed');await idle();
@@ -161,7 +167,7 @@ try{
    await status('cloud-status','Cloud revision saved');await idle();
    await openCloud('Renamed cloud workspace');
    assert.equal(await workspace('name').inputValue(),'Renamed cloud workspace');
-   await page.locator('#dm-list').waitFor();
+   await page.getByRole('tab',{name:'Sample process measurements',exact:true}).waitFor();
    await cloudRow('Renamed cloud workspace').getByRole('button',{name:'Duplicate Renamed cloud workspace in cloud',exact:true}).click();
    const duplicate='Renamed cloud workspace copy';
    await workspace('dialog-name').fill(duplicate);await workspace('dialog-name').press('Enter');
@@ -172,6 +178,7 @@ try{
 
    const concurrent=await context.newPage();
    await concurrent.goto(base+'/pyplot/?actor=owner');
+   await concurrent.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
    await concurrent.locator('#wp-cloud-enable').click();await concurrent.locator('#wp-cloud-consent').check();
    await concurrent.getByRole('button',{name:'Rename Renamed cloud workspace in cloud',exact:true}).click();
    await concurrent.locator('#wp-dialog-name').fill('Concurrent cloud head');

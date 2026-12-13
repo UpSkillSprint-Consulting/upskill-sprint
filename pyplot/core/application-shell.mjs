@@ -1,0 +1,409 @@
+import {createApplicationDialog} from './application-dialog.mjs';
+import {APPLICATION_COMMANDS} from './application-commands.mjs';
+import {createApplicationIcon} from './application-icons.mjs';
+
+const menuNames = ['File', 'Edit', 'Data', 'Calc', 'Stat', 'Graph', 'View', 'Tools', 'Assistant', 'Help'];
+const toolbar = [
+  ['file.new', 'New', 'new'], ['file.workspaces', 'Open', 'open'],
+  ['file.save', 'Save', 'save'], ['file.import', 'Import', 'import'],
+  ['graph.create', 'Graph', 'graph'], ['stat.profile', 'Stat', 'stat'],
+  ['stat.doe'], ['stat.control'], ['stat.capability'], ['stat.regression'],
+  ['stat.configure', 'Analysis'],
+];
+const tools = [
+  'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
+  'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
+  'pp-analysis-data', 'pp-theme-gallery',
+];
+
+export function createApplicationShell(document) {
+  const byId = id => document.getElementById(id);
+  const member = byId('pyplot-member');
+  const workspaceNav = member.querySelector('nav[aria-label="PyPlot workspace"]');
+  const commandsById = new Map(APPLICATION_COMMANDS.map(command => [command.id, command]));
+  const menuOverrides = {'data.transform': 'Calc', 'data.prepare-analysis': 'Stat', 'data.select-variables': 'Stat'};
+  let commands, selectedView, currentDataset = null, ready = false, analysisConfirmed = false;
+  const entries = new Map();
+  const buttons = [];
+  function node(tag, label, className) {
+    const element = document.createElement(tag);
+    if (label) element.textContent = label;
+    if (className) element.className = className;
+    return element;
+  }
+  function button(label, activate) {
+    const element = node('button', label);
+    element.type = 'button';
+    element.addEventListener('click', activate);
+    return element;
+  }
+  function commandButton(id, label, icon) {
+    const command = commandsById.get(id);
+    const trigger = button(label ?? command.label, () => {
+      const menu = trigger.closest('details.pp-shell-menu');
+      if (menu) {
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
+      if (id === 'stat.configure') analysisTrigger = menu?.querySelector('summary') ?? trigger;
+      void commands.execute(id);
+    });
+    if (icon ?? command.icon) trigger.prepend(createApplicationIcon(document, icon ?? command.icon));
+    buttons.push({id, trigger});
+    return trigger;
+  }
+  function updateCapabilities() {
+    if (!commands || !ready) return;
+    for (const {id, trigger} of buttons) {
+      const {enabled, reason} = commands.capability(id);
+      if (trigger.disabled === enabled) trigger.disabled = !enabled;
+      if (enabled) {
+        trigger.removeAttribute('title');
+        trigger.removeAttribute('aria-description');
+      } else {
+        trigger.title = reason;
+        trigger.setAttribute('aria-description', reason);
+      }
+    }
+  }
+
+  const chrome = node('header', null, 'pp-shell-chrome');
+  const root = member.closest('main');
+  const originalIntro = member.querySelectorAll(':scope > h2, :scope > p:not([id])');
+  for (const part of originalIntro) part.hidden = true;
+  const title = node('h1', 'PyPlot');
+  const project = node('span');
+  const titleBar = node('div', null, 'pp-shell-titlebar');
+  titleBar.append(title, project);
+  const navToggle = button('Project navigator', () => toggle(navigator, navToggle));
+  const worksheetToggle = button('Worksheet', () => toggle(worksheet, worksheetToggle));
+  titleBar.append(navToggle, worksheetToggle);
+
+  workspaceNav.className = 'pp-shell-menubar';
+  const originalLinks = [...workspaceNav.querySelectorAll('a')];
+  for (const name of menuNames) {
+    const category = APPLICATION_COMMANDS.filter(command => (menuOverrides[command.id] ?? command.category) === name);
+    if (!category.length) continue;
+    const menu = node('details', null, 'pp-shell-menu');
+    const summary = node('summary', name);
+    const group = node('div', null, 'pp-shell-menu-items');
+    for (const command of category) {
+      const link = originalLinks.find(item => item.hash === '#' + command.target);
+      if (link) {
+        if (command.id === 'view.explorer') link.textContent = 'Worksheet';
+        group.append(link);
+      } else group.append(commandButton(command.id));
+    }
+    menu.append(summary, group);
+    workspaceNav.append(menu);
+    menu.addEventListener('toggle', () => {
+      if (!menu.open) return;
+      for (const other of workspaceNav.querySelectorAll('details[open]')) {
+        if (other !== menu) other.open = false;
+      }
+    });
+    menu.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !menu.open) return;
+      event.preventDefault();
+      menu.open = false;
+      summary.focus();
+    });
+  }
+  workspaceNav.addEventListener('click', event => {
+    const menu = event.target.closest('a')?.closest('details');
+    if (menu && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (workspaceNav.contains(event.target)) return;
+    for (const menu of workspaceNav.querySelectorAll('details[open]')) menu.open = false;
+  });
+  const toolbarElement = node('div', null, 'pp-shell-toolbar');
+  toolbarElement.setAttribute('role', 'group');
+  toolbarElement.setAttribute('aria-label', 'Workspace and analysis commands');
+  toolbarElement.append(...toolbar.map(args => commandButton(...args)));
+  chrome.append(titleBar, workspaceNav, toolbarElement);
+
+  const split = node('div', null, 'pp-shell-split');
+  const navigator = node('aside', null, 'pp-shell-navigator');
+  navigator.id = 'pp-project-navigator';
+  navigator.setAttribute('aria-label', 'Project navigator');
+  const worksheetHeading = node('summary', 'Worksheets (0)');
+  const emptyWorksheets = node('p', 'No worksheets');
+  const worksheetList = node('ul');
+  const analyses = node('p', 'No confirmed configuration');
+  const analysisShortcut = commandButton('stat.configure', 'Analysis configuration');
+  analysisShortcut.hidden = true;
+  const analysisHeading = node('summary', 'Analyses (0)');
+  function group(heading, content, open = false) {
+    const disclosure = node('details');
+    disclosure.open = open;
+    disclosure.append(heading, ...content);
+    return disclosure;
+  }
+  navigator.append(node('h2', 'Project'), commandButton('file.workspaces', 'Workspace settings'),
+    group(worksheetHeading, [emptyWorksheets, worksheetList], true),
+    group(analysisHeading, [analyses, analysisShortcut], true),
+    group(node('summary', 'Graphs (0)'), [node('p', 'No project graphs')]),
+    group(node('summary', 'Reports (0)'), [node('p', 'No project reports')]));
+  const work = node('div', null, 'pp-shell-work');
+  const top = node('section', null, 'pp-shell-results');
+  top.setAttribute('aria-label', 'Results and tools');
+  const resultHeader = node('div', null, 'pp-shell-pane-heading');
+  const closeTool = button('Close tool', () => {
+    selectView(null);
+    (welcome.querySelector('button:not(:disabled)') ?? worksheetToggle).focus();
+  });
+  resultHeader.append(node('h2', 'Results'), closeTool);
+  const welcome = node('div', null, 'pp-shell-welcome');
+  const welcomeTitle = node('h3', 'PyPlot');
+  welcomeTitle.prepend(createApplicationIcon(document, 'graph'));
+  const newProject = commandButton('file.new', 'New project');
+  newProject.classList.add('pp-shell-new-project');
+  welcome.append(welcomeTitle, node('p', 'Data to Insight'),
+    commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'),
+    commandButton('graph.create'), commandButton('stat.configure', 'Statistical analysis'),
+    newProject);
+  top.append(resultHeader, welcome);
+
+  const selector = byId('pp-variable-selector');
+  for (const id of tools) {
+    const host = node('div', null, 'pp-shell-tool');
+    host.hidden = true;
+    host.append(byId(id));
+    top.append(host);
+  }
+
+  const configure = button('Open analysis dialog', () => analysisDialog.show(analysisTrigger || configure));
+  configure.id = 'pp-open-analysis';
+  selector.prepend(configure);
+  let analysisTrigger, cancelAnalysis = () => {};
+  const analysisDialog = createApplicationDialog({
+    document, panel: selector, labelId: 'vs-title',
+    onCancel: () => cancelAnalysis(),
+    onReturn: () => configure.focus(),
+  });
+
+  const worksheet = node('section', null, 'pp-shell-worksheet');
+  worksheet.id = 'pp-worksheet-pane';
+  worksheet.setAttribute('aria-labelledby', 'pp-worksheet-label');
+  const worksheetLabel = node('h2', 'Worksheet', 'pp-shell-pane-heading');
+  worksheetLabel.id = 'pp-worksheet-label';
+  const tabs = node('div', null, 'pp-shell-tabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Worksheets');
+  const explorer = byId('pp-explorer');
+  const gridScroll = byId('pe-scroll');
+  const worksheetData = byId('pe-work');
+  worksheetData.prepend(gridScroll);
+  explorer.prepend(worksheetData);
+  gridScroll.after(byId('pe-cell'), byId('pe-edit'));
+  explorer.setAttribute('role', 'tabpanel');
+  const worksheetHeader = node('div', null, 'pp-shell-pane-heading');
+  const addWorksheet = commandButton('file.import', 'Add worksheet');
+  worksheetLabel.className = '';
+  worksheetHeader.append(worksheetLabel, byId('pe-pin'), addWorksheet);
+  worksheet.append(worksheetHeader, tabs, explorer);
+
+  function createSplitter({label, controls, min, max, value, axis, container, property}) {
+    const separator = node('div', null, 'pp-shell-divider');
+    separator.tabIndex = 0;
+    separator.setAttribute('role', 'separator');
+    separator.setAttribute('aria-label', label);
+    separator.setAttribute('aria-orientation', axis === 'x' ? 'vertical' : 'horizontal');
+    separator.setAttribute('aria-controls', controls);
+    separator.setAttribute('aria-valuemin', min);
+    separator.setAttribute('aria-valuemax', max);
+    const update = next => {
+      value = Math.max(min, Math.min(max, Math.round(next)));
+      container.style.setProperty(property, value + '%');
+      separator.setAttribute('aria-valuenow', value);
+    };
+    update(value);
+    const arrows = axis === 'x' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    separator.addEventListener('keydown', event => {
+      const index = arrows.indexOf(event.key);
+      if (index === -1 && event.key !== 'Home' && event.key !== 'End') return;
+      event.preventDefault();
+      update(event.key === 'Home' ? min : event.key === 'End' ? max : value + (index === 0 ? -2 : 2));
+    });
+    function drag(event) {
+      const bounds = container.getBoundingClientRect();
+      const fraction = axis === 'x' ? (event.clientX - bounds.left) / bounds.width :
+        (event.clientY - bounds.top) / bounds.height;
+      update(fraction * 100);
+    }
+    separator.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      separator.setPointerCapture(event.pointerId);
+      drag(event);
+    });
+    separator.addEventListener('pointermove', event => {
+      if (separator.hasPointerCapture(event.pointerId)) drag(event);
+    });
+    return separator;
+  }
+  const navDivider = createSplitter({label: 'Project navigator width', controls: navigator.id,
+    axis: 'x', min: 14, max: 38, value: 17, container: split, property: '--pp-navigator-width'});
+  const worksheetDivider = createSplitter({label: 'Results pane height', controls: worksheet.id,
+    axis: 'y', min: 30, max: 74, value: 62, container: work, property: '--pp-results-height'});
+  work.append(top, worksheetDivider, worksheet);
+  split.append(navigator, navDivider, work);
+
+  const status = node('footer', null, 'pp-shell-status');
+  const statusText = node('span', 'Ready');
+  const dimensions = node('span');
+  const connection = node('details');
+  connection.append(node('summary', 'Connection'), byId('pyplot-test-workspace'), byId('pyplot-workspace-status'));
+  status.append(statusText, byId('pp-command-status'), byId('pp-operation-panel'), dimensions, connection);
+  member.append(chrome, split, status);
+
+  for (const [pane, toggleButton] of [[navigator, navToggle], [worksheet, worksheetToggle]]) {
+    toggleButton.setAttribute('aria-controls', pane.id);
+    toggleButton.setAttribute('aria-expanded', 'true');
+  }
+  function toggle(pane, trigger, expand = pane.hidden) {
+    pane.hidden = !expand;
+    trigger.setAttribute('aria-expanded', String(expand));
+    (pane === navigator ? split : work).classList.toggle('pp-pane-collapsed', !expand);
+    (pane === navigator ? navDivider : worksheetDivider).hidden = !expand;
+  }
+  function selectView(host) {
+    if (selectedView) selectedView.hidden = true;
+    selectedView = host;
+    if (host) {
+      host.hidden = false;
+      top.scrollTop = 0;
+    }
+    welcome.hidden = Boolean(host);
+    closeTool.hidden = !host;
+  }
+  selectView(null);
+
+  function reveal(target) {
+    if (analysisDialog.isOpen() && !selector.contains(target)) analysisDialog.dismiss({cancel: true, restoreFocus: false});
+    if (worksheet.contains(target)) {
+      toggle(worksheet, worksheetToggle, true);
+      return;
+    }
+    const host = target.closest('.pp-shell-tool');
+    if (host) selectView(host);
+    const connectionPanel = target.closest('.pp-shell-status details');
+    if (connectionPanel) connectionPanel.open = true;
+  }
+  function pickDataset(id) {
+    if (!ready || !entries.has(id)) return;
+    const entry = entries.get(id);
+    chooseDataset(id, currentDataset?.id === id ? currentDataset.version : entry.version);
+  }
+  let chooseDataset = () => {};
+  function setDatasets(workspace) {
+    const datasets = workspace?.datasets ?? [];
+    currentDataset = workspace?.active ?? null;
+    const names = new Map();
+    for (const dataset of datasets) names.set(dataset.name, (names.get(dataset.name) ?? 0) + 1);
+    for (const dataset of datasets) {
+      let entry = entries.get(dataset.id);
+      if (!entry) {
+        const row = node('li');
+        const item = button(dataset.name, () => pickDataset(dataset.id));
+        const tab = button(dataset.name, () => pickDataset(dataset.id));
+        tab.id = 'pp-worksheet-tab-' + dataset.id;
+        tab.dataset.id = dataset.id;
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-controls', explorer.id);
+        row.append(item);
+        worksheetList.append(row);
+        tabs.append(tab);
+        entry = {row, item, tab};
+        entries.set(dataset.id, entry);
+      }
+      entry.version = dataset.version;
+      const label = dataset.name + (names.get(dataset.name) > 1 ? ' · ' + dataset.id.slice(0, 8) : '');
+      entry.item.textContent = entry.tab.textContent = label;
+      const active = currentDataset?.id === dataset.id;
+      entry.tab.setAttribute('aria-selected', String(active));
+      entry.tab.tabIndex = active ? 0 : -1;
+      if (active) {
+        entry.item.setAttribute('aria-current', 'true');
+        explorer.setAttribute('aria-labelledby', entry.tab.id);
+        entry.tab.title = 'Version ' + currentDataset.version;
+      } else {
+        entry.item.removeAttribute('aria-current');
+        entry.tab.removeAttribute('title');
+      }
+    }
+    const ids = new Set(datasets.map(dataset => dataset.id));
+    for (const [id, entry] of entries) {
+      if (ids.has(id)) continue;
+      const restoreFocus = entry.row.contains(document.activeElement) || entry.tab === document.activeElement;
+      entry.row.remove();
+      entry.tab.remove();
+      entries.delete(id);
+      if (restoreFocus) (entries.get(currentDataset?.id)?.tab ?? navToggle).focus();
+    }
+    if (!entries.has(currentDataset?.id)) explorer.setAttribute('aria-labelledby', 'pp-explorer-title');
+    emptyWorksheets.hidden = Boolean(datasets.length);
+    worksheetHeading.textContent = 'Worksheets (' + datasets.length + ')';
+    tabs.hidden = !datasets.length;
+    const active = datasets.find(dataset => dataset.id === currentDataset?.id);
+    dimensions.textContent = active && Number.isInteger(active.rowCount) ?
+      active.rowCount.toLocaleString() + ' rows × ' + active.columnCount.toLocaleString() + ' columns' : '';
+    updateCapabilities();
+  }
+  tabs.addEventListener('keydown', event => {
+    const items = [...tabs.children];
+    const from = items.indexOf(event.target);
+    if (from < 0) return;
+    const offsets = {ArrowLeft: (from + items.length - 1) % items.length, ArrowRight: (from + 1) % items.length, Home: 0, End: items.length - 1};
+    if (!Object.hasOwn(offsets, event.key)) return;
+    event.preventDefault();
+    items[offsets[event.key]].focus();
+  });
+
+  const workspaceName = byId('wp-name');
+  function setName(name) { project.textContent = name.trim() || 'Untitled workspace'; }
+  function setAnalysis(specification) {
+    if (Boolean(specification) === analysisConfirmed) return;
+    analysisConfirmed = Boolean(specification);
+    analysisHeading.textContent = 'Analyses (' + (analysisConfirmed ? '1' : '0') + ')';
+    analyses.hidden = analysisConfirmed;
+    analysisShortcut.hidden = !analysisConfirmed;
+  }
+  setName(workspaceName.value);
+  const observer = new document.defaultView.MutationObserver(updateCapabilities);
+  observer.observe(member, {subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'disabled', 'aria-disabled']});
+  return Object.freeze({
+    attach(registry, selectDataset, cancelConfiguration) {
+      commands = registry;
+      chooseDataset = selectDataset;
+      cancelAnalysis = cancelConfiguration;
+    },
+    closeAnalysis(restoreFocus = true) { analysisDialog.dismiss({restoreFocus}); },
+    reveal,
+    canReveal(target) {
+      for (let element = target; element && element !== member; element = element.parentElement) {
+        if (element.hidden && element !== worksheet && !element.classList.contains('pp-shell-tool')) return false;
+      }
+      return true;
+    },
+    setDatasets,
+    setName,
+    setSaveState(label) { statusText.textContent = label || 'Ready'; },
+    setAnalysis,
+    show(state) {
+      ready = state === 'ready';
+      root.classList.toggle('pp-shell-ready', ready);
+      if (!ready) {
+        analysisDialog.dismiss({restoreFocus: false});
+        setDatasets(null);
+        setAnalysis(null);
+        selectView(null);
+        for (const menu of workspaceNav.querySelectorAll('details[open]')) menu.open = false;
+      }
+      updateCapabilities();
+    },
+  });
+}

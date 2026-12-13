@@ -6,6 +6,7 @@ import {createImportWizardView} from './core/import-wizard-view.mjs';
 import {createManagedDatasetViews} from './core/managed-dataset-views.mjs';
 import {createThemeGallery} from './core/theme-gallery.mjs';
 import {createApplicationIcon} from './core/application-icons.mjs';
+import {createApplicationShell} from './core/application-shell.mjs';
 import {bindApplicationCommands} from './core/application-commands.mjs';
 import {createWorkspaceOperationView} from './core/workspace-operation-view.mjs';
 import {DatasetWorkerClient} from './core/worker-client.mjs';
@@ -28,15 +29,18 @@ const cloud=CLOUD_WORKSPACES_ENABLED?{
   return createWorkspaceCloudStorage({client,publish,enabled:true,isCurrent:allowed,hasCloudConsent,rateLimits:cloudRateLimits});
  }
 }:undefined;
+const shell=createApplicationShell(document);
 const accessView=createAccessView({document,request:()=>datasets.api.list(),redirect:url=>location.replace(url)});
 const operationView=createWorkspaceOperationView({document,cancelActive:id=>datasets.operations.cancelActive(id)});
-const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud,onOperationChange:operationView});
+const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud,onOperationChange:operationView,
+ onWorkspaceChange:shell.setDatasets,onWorkspaceName:shell.setName,onSaveState:shell.setSaveState,onReveal:shell.reveal,onAnalysisChange:shell.setAnalysis,onAnalysisDismiss:shell.closeAnalysis});
 const gallery=createThemeGallery(document.getElementById('pp-theme-gallery'));
 for (const button of document.querySelectorAll('.pp-app [data-pp-icon]')) {
  button.prepend(createApplicationIcon(document,button.dataset.ppIcon));
 }
-const commands=bindApplicationCommands({document,getState:()=>session?.state,authorize:()=>binding.authorize()});
-const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);if(state!=='ready')commands.clear();};
+const commands=bindApplicationCommands({document,getState:()=>session?.state,authorize:()=>binding.authorize(),reveal:shell.reveal,canReveal:shell.canReveal});
+shell.attach(commands,datasets.selectDataset,datasets.cancelAnalysis);
+const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);shell.show(state);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){

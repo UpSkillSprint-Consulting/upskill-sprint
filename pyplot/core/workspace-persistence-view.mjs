@@ -13,7 +13,7 @@ const size=value=>Number.isFinite(value)?new Intl.NumberFormat(undefined,{maximu
 const date=value=>Number.isFinite(new Date(value).getTime())?
  new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value)):'—';
 
-export function createWorkspacePersistenceView({document,api,captureConfiguration,applyConfiguration,canReplace,setReplacing,cloud}){
+export function createWorkspacePersistenceView({document,api,captureConfiguration,applyConfiguration,canReplace,setReplacing,cloud,onNameChange=()=>{},onSaveState=()=>{}}){
  const root=document.getElementById('pp-workspace-persistence');
  if(!root)return Object.freeze({show(){},changed(){}});
  const win=document.defaultView,el=id=>document.getElementById('wp-'+id);
@@ -45,6 +45,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  function clearTimer(){if(timer!==null){win.clearTimeout(timer);timer=null;}}
  const stillCurrent=ticket=>ready&&ticket===epoch;
  function update(){
+  onNameChange(el('name').value);
   const busy=Boolean(operation),recovering=Boolean(suspended);
   const wait=busy?'Wait for the workspace operation to finish.':recovering?'Retry workspace recovery first.':'';
   root.setAttribute('aria-busy',String(busy));
@@ -52,6 +53,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   el('mode').textContent=local?(cloudActive?'Browser-local saving enabled · Cloud revision linked':'Browser-local saving enabled'):
    cloudActive?'Cloud workspace':'Session only';
   el('dirty').textContent=dirty?'Unsaved changes':active?'Saved locally':cloudActive?'Saved to cloud':'No unsaved changes';
+  onSaveState(dirty||active||cloudActive?el('dirty').textContent:'');
   el('revision').textContent=active?'Saved revision '+shortId(loadedRevision??active.revision):cloudActive?'Cloud revision '+shortId(cloudActive.revision):'';
   el('consent').hidden=local;
   el('library').hidden=!local;
