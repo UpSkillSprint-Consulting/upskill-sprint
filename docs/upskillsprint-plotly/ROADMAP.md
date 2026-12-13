@@ -84,8 +84,8 @@ This is a cross-phase UI workstream, not evidence of implementation or closure o
 | Phase | Component | Scope | Status |
 |---|---|---|---|
 | 1 | Universal Data Engine | Upload, preparation, validation, dataset management | Substantial implementation merged; limited private CSV qualification; full acceptance and activation gates remain |
-| 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | In progress — #455–#458 merged; #459 open at audit checkpoint |
-| 2A | Universal Application Shell | Approved desktop-style workspace, migration and qualification | Planned — mandatory before Phase 3 |
+| 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | In progress — #455–#459 merged; remaining UI and qualification in 2A |
+| 2A | Universal Application Shell | Approved desktop-style workspace, migration and qualification | In progress — [2A.01 baseline and registers](PHASE_2A_01_BASELINE.md); mandatory before Phase 3 |
 | 2B | Statistical Computing Foundation | Validated numerical contracts and renderer qualification | Planned — mandatory before Phase 3 |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
@@ -168,7 +168,7 @@ The administrator workspace gallery lets users browse all 24 presets and renders
 
 ## Phase 2A — Universal Application Shell (mandatory continuity milestone)
 
-Owner-directed roadmap revision, 2026-12-12. Preserve all ten original phases and both approved UI states. Phase 2A is a delivery gate before Phase 2B and Phase 3, not a replacement for Phase 1 acceptance or Phase 2. Finish and qualify the current named-theme candidate #459 at a stable checkpoint; complete remaining renderer-independent theme services without adding standalone layouts. Integrate remaining theme UI, favorites, import/export and print/accessibility qualification into 2A; both Phase 2 and 2A must satisfy their exit gates before Phase 2B and Phase 3. No new production statistical tools are required to prove the shell: use existing supported consumers and explicitly labeled synthetic fixtures. Do not expose unsupported commands as functional.
+Owner-directed roadmap revision, 2026-12-12. Preserve all ten original phases and both approved UI states. Phase 2A is a delivery gate before Phase 2B and Phase 3, not a replacement for Phase 1 acceptance or Phase 2. PR #459 established the named-theme service checkpoint. Complete remaining renderer-independent theme services within the shared shell sequence. Integrate remaining theme UI, favorites, import/export and print/accessibility qualification into 2A; both Phase 2 and 2A must satisfy their exit gates before Phase 2B and Phase 3. No new production statistical tools are required to prove the shell: use existing supported consumers and explicitly labeled synthetic fixtures. Do not expose unsupported commands as functional.
 
 ### Continuity audit register
 
@@ -231,7 +231,7 @@ Exit checklist: approved empty and populated layouts; six distinct semantic SVGs
 
 ### Current development checkpoint (2026-12-12)
 
-Merged #439–#448 include import wizard, parser foundation/adapters, explorer, validation, dataset management, profiling, transformation, selector and provider. #449 persistence and #451 publisher follow-up merged; #452 qualified limited administrator CSV on private staging and #454 added fresh authorization before registry commit. These do not close all Phase 1 parser/security/performance/independent acceptance or production activation gates. #455–#458 merged catalog, adapter, gallery and overrides; #459 open at `503c9aae103938505f3744f1f76f8d98ea5917d8`, reporting 749 passing PyPlot tests and 16 focused tests, not independently rerun in this roadmap audit. #460 is documentation only. Recheck live status and exact-head evidence before each implementation package.
+Merged #439–#448 include import wizard, parser foundation/adapters, explorer, validation, dataset management, profiling, transformation, selector and provider. #449 persistence and #451 publisher follow-up merged; #452 qualified limited administrator CSV on private staging and #454 added fresh authorization before registry commit. These do not close all Phase 1 parser/security/performance/independent acceptance or production activation gates. PRs #455–#459 merged the catalog, adapter, gallery, overrides and named themes. PR #459 passed 22 applicable checks on `503c9aa` and merged at `904f048`. PR #460 updated the roadmap. [2A.01 baseline](PHASE_2A_01_BASELINE.md) records fresh local evidence and predecessor gates. Recheck live status and exact-head evidence before each implementation package.
 
 ## Second-pass architecture audit — binding continuity requirements
 

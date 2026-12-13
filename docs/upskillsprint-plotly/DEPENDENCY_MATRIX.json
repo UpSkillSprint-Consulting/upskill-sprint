@@ -1,0 +1,531 @@
+{
+  "schemaVersion": 1,
+  "baseline": "3ebb93c301c62efbc8585160ec9e125c59538179",
+  "nodes": [
+    {
+      "id": "checkpoint-459",
+      "acceptance": "Named-theme service checkpoint with exact PR head CI",
+      "requires": [],
+      "status": "verified",
+      "pr": 459,
+      "head": "503c9aae103938505f3744f1f76f8d98ea5917d8",
+      "evidence": [
+        "checkpoint"
+      ]
+    },
+    {
+      "id": "phase-1",
+      "acceptance": "Phase 1 exit as defined by the roadmap",
+      "requires": [],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-2",
+      "acceptance": "Phase 2 exit as defined by the roadmap",
+      "requires": [
+        "phase-1",
+        "2A.11",
+        "2A.14"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-3",
+      "acceptance": "Phase 3 exit as defined by the roadmap",
+      "requires": [
+        "phase-2B"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-4",
+      "acceptance": "Phase 4 exit as defined by the roadmap",
+      "requires": [
+        "phase-3"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-5",
+      "acceptance": "Phase 5 exit as defined by the roadmap",
+      "requires": [
+        "phase-3",
+        "phase-4"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-6",
+      "acceptance": "Phase 6 exit as defined by the roadmap",
+      "requires": [
+        "phase-2B",
+        "phase-5"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-7",
+      "acceptance": "Phase 7 exit as defined by the roadmap",
+      "requires": [
+        "phase-6"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-8",
+      "acceptance": "Phase 8 exit as defined by the roadmap",
+      "requires": [
+        "phase-6",
+        "phase-7"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-9",
+      "acceptance": "Phase 9 exit as defined by the roadmap",
+      "requires": [
+        "phase-6",
+        "phase-7",
+        "phase-8"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-10",
+      "acceptance": "Phase 10 exit as defined by the roadmap",
+      "requires": [
+        "phase-3",
+        "phase-4",
+        "phase-5",
+        "phase-6",
+        "phase-7",
+        "phase-8",
+        "phase-9"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-11",
+      "acceptance": "Phase 11 exit as defined by the roadmap",
+      "requires": [
+        "phase-1",
+        "phase-2",
+        "phase-2A",
+        "phase-2B",
+        "phase-3",
+        "phase-4",
+        "phase-5",
+        "phase-6",
+        "phase-7",
+        "phase-8",
+        "phase-9",
+        "phase-10"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-2A",
+      "acceptance": "Phase 2A exit as defined by the roadmap",
+      "requires": [
+        "checkpoint-459",
+        "2A.01",
+        "2A.02",
+        "2A.03",
+        "2A.04",
+        "2A.05",
+        "2A.06",
+        "2A.07",
+        "2A.08",
+        "2A.09",
+        "2A.10",
+        "2A.11",
+        "2A.12",
+        "2A.13",
+        "2A.14",
+        "2A.15",
+        "2A.16",
+        "2A.17"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "phase-2B",
+      "acceptance": "Phase 2B exit as defined by the roadmap",
+      "requires": [
+        "phase-2A",
+        "phase-2",
+        "2B.01",
+        "2B.02",
+        "2B.03",
+        "2B.04",
+        "2B.05",
+        "2B.06",
+        "2B.07",
+        "2B.08"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.01",
+      "acceptance": "Inventory routes, modules, commands, feature parity, baseline screenshots, CI and unresolved predecessor gates",
+      "requires": [
+        "checkpoint-459"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "inventory"
+      ]
+    },
+    {
+      "id": "2A.02",
+      "acceptance": "Application design tokens and semantic SVG registry",
+      "requires": [
+        "2A.01"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.03",
+      "acceptance": "Command/capability registry, authorization and keyboard routing",
+      "requires": [
+        "2A.02"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.04",
+      "acceptance": "Shell, compact menus, toolbar, resizable panes and status bar",
+      "requires": [
+        "2A.03",
+        "2A.13"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.05",
+      "acceptance": "Project navigator and stable identity mapping",
+      "requires": [
+        "2A.04"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.06",
+      "acceptance": "Worksheet integration, virtual grid, tabs and safe editing",
+      "requires": [
+        "2A.04"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.07",
+      "acceptance": "Import, validation, profiling and transformation migration",
+      "requires": [
+        "2A.06"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.08",
+      "acceptance": "Results manager, tab lifecycle and renderer cleanup",
+      "requires": [
+        "2A.05",
+        "2A.07",
+        "2A.09",
+        "2A.13"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.09",
+      "acceptance": "Shared dialog and analysis configuration interfaces",
+      "requires": [
+        "2A.03",
+        "2A.13"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.10",
+      "acceptance": "Contextual Graph Options inspector and full-edit synchronization",
+      "requires": [
+        "2A.08",
+        "2A.09"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.11",
+      "acceptance": "Theme integration and remaining Phase 2 UI acceptance",
+      "requires": [
+        "2A.10"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.12",
+      "acceptance": "Project persistence, view preferences, migration and restore",
+      "requires": [
+        "2A.05",
+        "2A.06",
+        "2A.07",
+        "2A.08",
+        "2A.09",
+        "2A.10",
+        "2A.11",
+        "2A.13"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.13",
+      "acceptance": "Shared operation management and cancellation",
+      "requires": [
+        "2A.03"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.14",
+      "acceptance": "Responsive and accessibility qualification",
+      "requires": [
+        "2A.04",
+        "2A.05",
+        "2A.06",
+        "2A.07",
+        "2A.08",
+        "2A.09",
+        "2A.10",
+        "2A.11",
+        "2A.12",
+        "2A.13"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.15",
+      "acceptance": "Feature parity, security, performance and current-main regression",
+      "requires": [
+        "2A.01",
+        "2A.02",
+        "2A.03",
+        "2A.04",
+        "2A.05",
+        "2A.06",
+        "2A.07",
+        "2A.08",
+        "2A.09",
+        "2A.10",
+        "2A.11",
+        "2A.12",
+        "2A.13",
+        "2A.14"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.16",
+      "acceptance": "All 17 specialist audits, remediation and re-audit",
+      "requires": [
+        "2A.15"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2A.17",
+      "acceptance": "Owner visual acceptance of both approved states",
+      "requires": [
+        "2A.16"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2B.01",
+      "acceptance": "Inventory existing numerical routines and reference fixtures; define reuse boundaries and tool inventory",
+      "requires": [
+        "phase-2A",
+        "phase-2"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2B.02",
+      "acceptance": "Versioned computation request/result schemas, typed data and numerical conventions",
+      "requires": [
+        "2B.01"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2B.03",
+      "acceptance": "Worker execution adapter, cancellation, deterministic seeds, resource and error contracts",
+      "requires": [
+        "2B.02"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2B.04",
+      "acceptance": "Minimal validated primitives needed by first graph consumers: summaries, quantiles, bins, paired alignment and distributions as required",
+      "requires": [
+        "2B.02",
+        "2B.03"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2B.05",
+      "acceptance": "Independent reference harness, method-specific tolerances, edge/property/metamorphic tests",
+      "requires": [
+        "2B.02",
+        "2B.03",
+        "2B.04"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2B.06",
+      "acceptance": "Renderer capability matrix and qualified lazy-loading strategy",
+      "requires": [
+        "2B.01"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2B.07",
+      "acceptance": "End-to-end reference consumer, provenance, restore/edit and result schema compatibility",
+      "requires": [
+        "2B.03",
+        "2B.04",
+        "2B.05",
+        "2B.06"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "2B.08",
+      "acceptance": "Exact-head regression, performance, specialist audit and remediation",
+      "requires": [
+        "2B.01",
+        "2B.02",
+        "2B.03",
+        "2B.04",
+        "2B.05",
+        "2B.06",
+        "2B.07"
+      ],
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,848 @@
+{
+  "schemaVersion": 1,
+  "baseline": "3ebb93c301c62efbc8585160ec9e125c59538179",
+  "evidence": {
+    "checkpoint": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/459/checks",
+    "architecture": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/460",
+    "ownerGates": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449#issuecomment-7622798836",
+    "csvPilot": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/454#issuecomment-7661832419",
+    "visual": "docs/upskillsprint-plotly/baselines/2a01/manifest.json",
+    "inventory": "docs/upskillsprint-plotly/PHASE_2A_01_BASELINE.md",
+    "priorRequirements": "docs/upskillsprint-plotly/PHASE_1_11_REQUIREMENTS_EVIDENCE.json",
+    "priorActivation": "docs/upskillsprint-plotly/PHASE_1_11_ACTIVATION_AND_ROLLBACK.md"
+  },
+  "requirements": [
+    {
+      "id": "A01",
+      "priority": "high",
+      "acceptance": "Reconcile milestone status against merged PRs and separate acceptance/activation evidence.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A02",
+      "priority": "critical",
+      "acceptance": "Make 2A a mandatory dependency of Phase 3; maintain execution ledger.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A03",
+      "priority": "high",
+      "acceptance": "Stop adding independent layouts; integrate theme UI through shared shell.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A04",
+      "priority": "high",
+      "acceptance": "Replace anchor navigation with shared command routing while preserving access to existing functions.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A05",
+      "priority": "high",
+      "acceptance": "Qualify virtualized worksheet scrolling/editing; preserve stable row/column IDs, typed values and historical read-only versions.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A06",
+      "priority": "critical",
+      "acceptance": "One canonical versioned analysis configuration shared by inspector and full wizard; transactional apply/cancel and validation.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A07",
+      "priority": "high",
+      "acceptance": "Separate application design tokens from chart themes; explicit chart overrides take precedence.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A08",
+      "priority": "high",
+      "acceptance": "Stable result IDs and tab lifecycle; closing a view never deletes an analysis.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A09",
+      "priority": "high",
+      "acceptance": "Versioned layout/view preferences separate from analysis data; legacy restore and migration tests.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A10",
+      "priority": "high",
+      "acceptance": "Renderer mount/resize/suspend/purge lifecycle; bound inactive chart resources.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A11",
+      "priority": "medium",
+      "acceptance": "Attach both original approved raster references when available; owner screenshot comparison required.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A12",
+      "priority": "critical",
+      "acceptance": "Preserve authorization at command, service, worker and commit boundaries; fail closed and purge on revocation.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A13",
+      "priority": "high",
+      "acceptance": "Capability-aware registry with explicit disabled reasons and no dead controls.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A14",
+      "priority": "high",
+      "acceptance": "Responsive pane collapse, toolbar overflow, accessible splitters and keyboard focus.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A15",
+      "priority": "high",
+      "acceptance": "Establish validated computation interfaces before consumers; Phase 6 consolidates rather than duplicates earlier routines.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A16",
+      "priority": "high",
+      "acceptance": "Map every existing browser fixture and workflow to migrated commands; preserve assertions and regression fingerprints.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A17",
+      "priority": "high",
+      "acceptance": "Shared task ownership, progress, cancellation, stale-response rejection and recovery.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "A18",
+      "priority": "high",
+      "acceptance": "Dirty-state and undo/redo transaction semantics, unsaved-project prompts and conflict handling.",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B01",
+      "priority": "critical",
+      "acceptance": "Explicit entry/exit gates and acyclic dependency graph for every phase; validate before work starts",
+      "delivery": "All phases",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B02",
+      "priority": "critical",
+      "acceptance": "Shared validated numerical contracts before dependent plots; no duplicated renderer-side statistical methods",
+      "delivery": "2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B03",
+      "priority": "critical",
+      "acceptance": "Inventory actual vendored Plotly trace support, bundle versions, lazy loading, fallback and export compatibility; test each enabled trace",
+      "delivery": "2B/3",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B04",
+      "priority": "high",
+      "acceptance": "Typed cell/range editing, row/column insert/delete/reorder, worksheet create/duplicate/rename/delete; atomic validation and stable IDs",
+      "delivery": "2A.06",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B05",
+      "priority": "high",
+      "acceptance": "Range/row/column selection, keyboard navigation, copy/cut/paste and paste-special; transactional undo, clipboard security and accessibility",
+      "delivery": "2A.06",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B06",
+      "priority": "high",
+      "acceptance": "Reuse safe calculated-column expression engine; dependency DAG, cycle detection, typed errors, no arbitrary code or macro execution",
+      "delivery": "2A.07/2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B07",
+      "priority": "critical",
+      "acceptance": "Specify numeric precision, locale, dates/time zones, categorical order, missing/invalid distinctions, units and display versus stored values",
+      "delivery": "2A.06/2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B08",
+      "priority": "critical",
+      "acceptance": "Explicit frozen/manual/live refresh policies, stale badges, revision tracking, cancellation and atomic result publication",
+      "delivery": "2A.08/2A.12",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B09",
+      "priority": "critical",
+      "acceptance": "Record algorithm and schema versions, input revision, parameters, exclusions, seed and runtime provenance",
+      "delivery": "2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B10",
+      "priority": "high",
+      "acceptance": "Versioned output document schema for tables, charts, diagnostics, warnings, methodology and provenance",
+      "delivery": "2A.08",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B11",
+      "priority": "high",
+      "acceptance": "Shared chart formatting schema with tool-specific extensions, full wizard parity and statistical/decorative line separation",
+      "delivery": "3",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B12",
+      "priority": "medium",
+      "acceptance": "Linked brushing/selection via stable row IDs; explicit filter application, no silent statistical recomputation",
+      "delivery": "3–5",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B13",
+      "priority": "high",
+      "acceptance": "PNG/SVG and qualified print/report export, dimensions, fonts, metadata and unsupported-format handling",
+      "delivery": "3/10",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B14",
+      "priority": "critical",
+      "acceptance": "Crash recovery, committed checkpoints, dirty state, recovery prompts and failure injection",
+      "delivery": "2A.12",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B15",
+      "priority": "critical",
+      "acceptance": "Versioned project/config/result migrations, legacy fixtures, unsupported-version rejection and rollback compatibility",
+      "delivery": "2A.12/all",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B16",
+      "priority": "critical",
+      "acceptance": "Concurrent edits, optimistic revision checks, offline recovery, no silent overwrite, preserve existing cloud gates",
+      "delivery": "2A.12",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B17",
+      "priority": "high",
+      "acceptance": "Calibrated latency, memory and resource budgets with repeatable hardware/browser/workload evidence",
+      "delivery": "2A.15/all",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B18",
+      "priority": "critical",
+      "acceptance": "Separate display reduction from full statistical input; disclose sampling and preserve row mapping",
+      "delivery": "3–9",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B19",
+      "priority": "critical",
+      "acceptance": "Dependency pinning, integrity, vulnerability/license inventory, CSP and untrusted content tests",
+      "delivery": "All",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B20",
+      "priority": "high",
+      "acceptance": "Consent, retention/deletion, account isolation and redacted diagnostics; verify cleanup",
+      "delivery": "All",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B21",
+      "priority": "high",
+      "acceptance": "Browser/OS/version matrix for Chrome, Edge, Firefox and Safari; distinguish engine fixtures from real browser/device qualification",
+      "delivery": "2A.14/11",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B22",
+      "priority": "high",
+      "acceptance": "Accessible chart alternatives, semantic tables, keyboard/focus, zoom and human assistive technology evidence",
+      "delivery": "2A.14/all",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B23",
+      "priority": "critical",
+      "acceptance": "Independent statistical reference fixtures, edge cases, property tests and visual regression",
+      "delivery": "2B/all",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B24",
+      "priority": "critical",
+      "acceptance": "Default-off feature flags, isolated staging, migration compatibility, rollback rehearsal and separate activation",
+      "delivery": "11/all",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B25",
+      "priority": "high",
+      "acceptance": "Privacy-preserving error codes, timing and resource diagnostics; never log raw observations, credentials or confidential labels",
+      "delivery": "All",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B26",
+      "priority": "high",
+      "acceptance": "Contextual help, worked examples, assumptions and interpretation; validate against method conventions",
+      "delivery": "3–10",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B27",
+      "priority": "critical",
+      "acceptance": "Versioned tool registration and compatibility contract, extension tests, no direct DOM/storage coupling",
+      "delivery": "2A.09/2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B28",
+      "priority": "critical",
+      "acceptance": "Machine-readable requirements, dependency and evidence register with exact-head provenance and separate external gates",
+      "delivery": "2A.01/all",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B29",
+      "priority": "high",
+      "acceptance": "Attach original approved mockups when available; measurable screenshot comparisons and owner signoff",
+      "delivery": "2A.17",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "B30",
+      "priority": "high",
+      "acceptance": "Master tool capability inventory with phase, dependencies, schema, reference fixtures and actual status",
+      "delivery": "2A.01/2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C01",
+      "priority": "critical",
+      "acceptance": "Reusable end-to-end reference slices, with integration evidence at each milestone",
+      "delivery": "2A–7",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C02",
+      "priority": "critical",
+      "acceptance": "Separate shell interface contracts from validated numerical implementations; no circular phase dependency",
+      "delivery": "2A/2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C03",
+      "priority": "critical",
+      "acceptance": "Classify predecessor gates by dependency impact, evidence and authorized disposition",
+      "delivery": "All",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C04",
+      "priority": "high",
+      "acceptance": "Explicit acyclic package dependencies and early task management",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C05",
+      "priority": "critical",
+      "acceptance": "Incremental feature-parity migration with reversible routing and compatible persistence",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C06",
+      "priority": "critical",
+      "acceptance": "Dataset/column/revision/derived-data/analysis dependency graph with cycle rejection",
+      "delivery": "1/2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C07",
+      "priority": "critical",
+      "acceptance": "Deterministic invalidation and remapping rules, preserve historical results",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C08",
+      "priority": "high",
+      "acceptance": "Separate presentation, view, data, computation and persistence operations",
+      "delivery": "2A/3",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C09",
+      "priority": "high",
+      "acceptance": "Explicit multi-dataset alignment, joins, units and missingness policy",
+      "delivery": "2A/3",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C10",
+      "priority": "critical",
+      "acceptance": "Central versioned statistical defaults and conventions",
+      "delivery": "2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C11",
+      "priority": "high",
+      "acceptance": "Method compatibility, migration and retirement policy",
+      "delivery": "2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C12",
+      "priority": "critical",
+      "acceptance": "Reconcile input, included and excluded observations and reasons",
+      "delivery": "2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C13",
+      "priority": "critical",
+      "acceptance": "SPC Phase I/II baseline and monitoring lifecycle",
+      "delivery": "7",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C14",
+      "priority": "high",
+      "acceptance": "Distinguish exploratory and confirmatory analyses and multiplicity",
+      "delivery": "6–9",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C15",
+      "priority": "high",
+      "acceptance": "Typed result warnings and failure severity, retained in exports",
+      "delivery": "2B",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C16",
+      "priority": "high",
+      "acceptance": "Schema-driven reusable dialog component inventory",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C17",
+      "priority": "high",
+      "acceptance": "Stable menu taxonomy, command IDs, capability and shortcut routing",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C18",
+      "priority": "critical",
+      "acceptance": "Assistant privacy, consent and validated command boundaries",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C19",
+      "priority": "high",
+      "acceptance": "Renderer-specific export capability matrix and fidelity tests",
+      "delivery": "3–10",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C20",
+      "priority": "high",
+      "acceptance": "Offline/network failure capability matrix and recovery tests",
+      "delivery": "2A",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C21",
+      "priority": "high",
+      "acceptance": "Dependency upgrade, compatibility and maintenance policy",
+      "delivery": "All",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C22",
+      "priority": "critical",
+      "acceptance": "Universal per-tool definition of done with evidence",
+      "delivery": "All",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C23",
+      "priority": "high",
+      "acceptance": "Controlled requirement changes and impact review",
+      "delivery": "All",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C24",
+      "priority": "critical",
+      "acceptance": "Release-blocking defect severity and baseline regression policy",
+      "delivery": "All",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "C25",
+      "priority": "high",
+      "acceptance": "Standardized coding-agent handover and exact-head evidence",
+      "delivery": "All",
+      "status": "proposed",
+      "evidence": [
+        "architecture"
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "id": "P1-PARSERS",
+      "status": "externally-blocked",
+      "impact": "consumer-blocking",
+      "acceptance": "Open production parser/security qualification and limits block enabling additional source formats. Use only synthetic fixtures and the qualified isolated 5 MiB CSV pilot.",
+      "accountableOwner": "PyPlot engineering and release owner",
+      "evidence": [
+        "csvPilot"
+      ]
+    },
+    {
+      "id": "P1-CAPACITY",
+      "status": "externally-blocked",
+      "impact": "consumer-blocking",
+      "acceptance": "Broader workload, memory and device budgets require evidence before expanding import or worksheet capacity. Retain existing bounds.",
+      "accountableOwner": "PyPlot engineering and release owner",
+      "evidence": [
+        "csvPilot"
+      ]
+    },
+    {
+      "id": "P1-AUDIT",
+      "status": "externally-blocked",
+      "impact": "external-qualification",
+      "acceptance": "Phase 1 integrated independent acceptance remains open. Follow the existing execution and specialist registers for unresolved findings.",
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "evidence": [
+        "priorRequirements"
+      ]
+    },
+    {
+      "id": "P1-107",
+      "status": "externally-blocked",
+      "impact": "external-qualification",
+      "acceptance": "Two physical devices each produce a six-archive report plus evidence of archive transfer in both directions. Owner deferred for the recorded PR #449 head.",
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "evidence": [
+        "ownerGates"
+      ]
+    },
+    {
+      "id": "P1-133",
+      "status": "externally-blocked",
+      "impact": "external-qualification",
+      "acceptance": "Record the human keyboard and screen-reader journey at the proposed revision. Owner deferred for the recorded PR #449 head.",
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "evidence": [
+        "ownerGates"
+      ]
+    },
+    {
+      "id": "P1-188",
+      "status": "externally-blocked",
+      "impact": "external-qualification",
+      "acceptance": "Record the human accessibility journey, announcements and focus transitions at the proposed revision. Owner deferred for the recorded PR #449 head.",
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "evidence": [
+        "ownerGates"
+      ]
+    },
+    {
+      "id": "P1-226",
+      "status": "externally-blocked",
+      "impact": "external-qualification",
+      "acceptance": "Verify the exact candidate app, real sign-in, workspace behavior, import restrictions, default-off cloud and private access. Owner deferred for the recorded PR #449 head.",
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "evidence": [
+        "ownerGates"
+      ]
+    },
+    {
+      "id": "P1-CLOUD",
+      "status": "externally-blocked",
+      "impact": "activation-only",
+      "acceptance": "Qualify the exact cloud build in isolation and verify migrations, publisher, access policies, monitoring and rollback. Separate owner authorization required.",
+      "accountableOwner": "PyPlot engineering and release owner",
+      "evidence": [
+        "priorActivation"
+      ]
+    },
+    {
+      "id": "P1-PORTABLE",
+      "status": "externally-blocked",
+      "impact": "activation-only",
+      "acceptance": "Portable workspace imports require their separate opt-in and release evidence.",
+      "accountableOwner": "PyPlot engineering and release owner",
+      "evidence": [
+        "priorActivation"
+      ]
+    },
+    {
+      "id": "2A-VISUAL",
+      "status": "externally-blocked",
+      "impact": "external-qualification",
+      "acceptance": "Obtain both original approved raster references and owner signoff on both implemented UI states. Current screenshots are migration baselines.",
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "evidence": [
+        "architecture"
+      ]
+    }
+  ]
+}

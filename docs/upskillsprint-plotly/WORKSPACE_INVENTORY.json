@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 1,
+  "baseline": "3ebb93c301c62efbc8585160ec9e125c59538179",
+  "routes": [
+    {
+      "path": "/pyplot/",
+      "source": "pyplot/index.html",
+      "access": "administrator"
+    },
+    {
+      "path": "/sign-in.html?next=%2Fpyplot%2F",
+      "source": "sign-in.html",
+      "access": "public sign-in"
+    },
+    {
+      "path": "/.netlify/functions/pyplot-workspace-publish",
+      "source": "netlify/functions/pyplot-workspace-publish.mjs",
+      "access": "disabled by default, verified role and publisher checks"
+    }
+  ],
+  "commands": {
+    "workspace": {
+      "anchor": "pp-workspace-persistence",
+      "operations": [
+        "workspacePersistence"
+      ],
+      "package": "2A.12",
+      "fixtures": [
+        "scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
+        "scripts/pyplot-fixtures/workspace-local-browser.mjs"
+      ],
+      "modules": [
+        "pyplot/core/workspace-persistence-view.mjs",
+        "pyplot/core/workspace-persistence.mjs",
+        "pyplot/core/workspace-local-storage.mjs",
+        "pyplot/core/workspace-portable.mjs",
+        "pyplot/core/workspace-cloud-storage.mjs",
+        "pyplot/core/workspace-cloud-config.mjs"
+      ]
+    },
+    "datasets": {
+      "anchor": "pp-dataset-manager",
+      "operations": [
+        "manageDatasets"
+      ],
+      "package": "2A.05",
+      "fixtures": [
+        "scripts/pyplot-fixtures/manager-browser-check.mjs"
+      ],
+      "modules": [
+        "pyplot/core/managed-dataset-views.mjs",
+        "pyplot/core/dataset-manager-view.mjs",
+        "pyplot/core/dataset-management.mjs",
+        "pyplot/core/dataset.mjs"
+      ]
+    },
+    "import": {
+      "anchor": "pyplot-import-wizard",
+      "operations": [
+        "discoverSource",
+        "validateSource",
+        "importSource"
+      ],
+      "package": "2A.07",
+      "fixtures": [
+        "scripts/pyplot-fixtures/live-import.worker.mjs",
+        "scripts/pyplot-fixtures/preparation-parent.mjs",
+        "scripts/pyplot-fixtures/preparation-child.mjs",
+        "scripts/pyplot-fixtures/ingestion-parent.mjs",
+        "scripts/pyplot-fixtures/ingestion-child.mjs"
+      ],
+      "modules": [
+        "pyplot/core/import-wizard-view.mjs",
+        "pyplot/core/import-wizard-live.mjs",
+        "pyplot/core/import-wizard.mjs",
+        "pyplot/core/csv-preview-config.mjs"
+      ]
+    },
+    "explorer": {
+      "anchor": "pp-explorer",
+      "operations": [
+        "explorerPage",
+        "explorerCell",
+        "explorerEdit",
+        "explorerOverride",
+        "explorerProfile"
+      ],
+      "package": "2A.06",
+      "fixtures": [
+        "scripts/pyplot-fixtures/explorer-benchmark.worker.mjs"
+      ],
+      "modules": [
+        "pyplot/core/explorer-view.mjs",
+        "pyplot/core/explorer-data.mjs",
+        "pyplot/core/explorer-values.mjs"
+      ]
+    },
+    "validation": {
+      "anchor": "pv-panel",
+      "operations": [
+        "validationSummary",
+        "validationInspect",
+        "validationRevision"
+      ],
+      "package": "2A.07",
+      "fixtures": [
+        "scripts/pyplot-fixtures/validation-benchmark.worker.mjs"
+      ],
+      "modules": [
+        "pyplot/core/validation-view.mjs",
+        "pyplot/core/validation-service.mjs",
+        "pyplot/core/validation-policy.mjs"
+      ]
+    },
+    "profile": {
+      "anchor": "pp-statistical-profile",
+      "operations": [
+        "statisticalProfile"
+      ],
+      "package": "2A.07",
+      "fixtures": [
+        "scripts/pyplot-fixtures/profile-browser-check.mjs"
+      ],
+      "modules": [
+        "pyplot/core/profile-view.mjs",
+        "pyplot/core/statistical-profiling.mjs"
+      ]
+    },
+    "transform": {
+      "anchor": "pp-transformation",
+      "operations": [
+        "transform"
+      ],
+      "package": "2A.07",
+      "fixtures": [
+        "scripts/pyplot-fixtures/transform-browser-check.mjs",
+        "scripts/pyplot-fixtures/transformation-benchmark.worker.mjs"
+      ],
+      "modules": [
+        "pyplot/core/transform-view.mjs",
+        "pyplot/core/transformation-service.mjs",
+        "pyplot/core/transform-expression.mjs"
+      ]
+    },
+    "roles": {
+      "anchor": "pp-variable-selector",
+      "operations": [
+        "variableSelection"
+      ],
+      "package": "2A.09",
+      "fixtures": [
+        "scripts/pyplot-fixtures/variable-selector-browser.mjs"
+      ],
+      "modules": [
+        "pyplot/core/variable-selector-view.mjs",
+        "pyplot/core/variable-selection-service.mjs",
+        "pyplot/core/variable-selection-contract.mjs"
+      ]
+    },
+    "provider": {
+      "anchor": "pp-analysis-data",
+      "operations": [
+        "analysisData"
+      ],
+      "package": "2A.09",
+      "fixtures": [
+        "scripts/pyplot-fixtures/analysis-data-browser.mjs"
+      ],
+      "modules": [
+        "pyplot/core/analysis-data-view.mjs",
+        "pyplot/core/analysis-data-provider.mjs",
+        "pyplot/core/analysis-data-contract.mjs"
+      ]
+    },
+    "themes": {
+      "anchor": "pp-theme-gallery",
+      "operations": [],
+      "package": "2A.11",
+      "fixtures": [],
+      "modules": [
+        "pyplot/core/theme-gallery.mjs",
+        "pyplot/core/theme-catalog.mjs",
+        "pyplot/core/plotly-theme-adapter.mjs",
+        "pyplot/core/saved-themes.mjs"
+      ]
+    }
+  },
+  "sources": {
+    "binding": "pyplot/core/workspace-binding.mjs",
+    "session": "pyplot/core/session.mjs",
+    "transport": "pyplot/core/workspace-operations.mjs",
+    "worker": "pyplot/core/worker-service.mjs"
+  },
+  "workflowFiles": [
+    ".github/workflows/pyplot-core.yml",
+    ".github/workflows/pyplot-browser.yml",
+    ".github/workflows/pyplot-regression-baseline.yml"
+  ],
+  "scripts": [
+    "scripts/benchmark-pyplot-analysis-data.mjs",
+    "scripts/benchmark-pyplot-archive.mjs",
+    "scripts/benchmark-pyplot-browser-archive.mjs",
+    "scripts/benchmark-pyplot-browser.mjs",
+    "scripts/benchmark-pyplot-core.mjs",
+    "scripts/benchmark-pyplot-explorer.mjs",
+    "scripts/benchmark-pyplot-import.mjs",
+    "scripts/benchmark-pyplot-ingestion.mjs",
+    "scripts/benchmark-pyplot-management.mjs",
+    "scripts/benchmark-pyplot-profiling.mjs",
+    "scripts/benchmark-pyplot-registry.mjs",
+    "scripts/benchmark-pyplot-transformations.mjs",
+    "scripts/benchmark-pyplot-validation.mjs",
+    "scripts/benchmark-pyplot-variable-selection.mjs",
+    "scripts/benchmark-pyplot-workspace-persistence.mjs",
+    "scripts/build-sitemap.mjs",
+    "scripts/compare-pyplot-registry.mjs",
+    "scripts/exam-practice-browser.py",
+    "scripts/pyplot-benchmark-revision.mjs",
+    "scripts/pyplot-browser-import-e2e.mjs",
+    "scripts/pyplot-browser-smoke.mjs",
+    "scripts/pyplot-fixtures/benchmark-data.mjs",
+    "scripts/pyplot-regression-compare.mjs",
+    "scripts/pyplot-test-event-reporter.mjs",
+    "scripts/pyplot-workspace-cloud-app.mjs",
+    "scripts/pyplot-workspace-cloud-browser.mjs"
+  ],
+  "fixtures": [
+    "scripts/pyplot-fixtures/analysis-data-browser.mjs",
+    "scripts/pyplot-fixtures/benchmark-data.mjs",
+    "scripts/pyplot-fixtures/benchmark-transfer.mjs",
+    "scripts/pyplot-fixtures/explorer-benchmark.worker.mjs",
+    "scripts/pyplot-fixtures/ingestion-child.mjs",
+    "scripts/pyplot-fixtures/ingestion-parent.mjs",
+    "scripts/pyplot-fixtures/live-import.worker.mjs",
+    "scripts/pyplot-fixtures/manager-browser-check.mjs",
+    "scripts/pyplot-fixtures/preparation-child.mjs",
+    "scripts/pyplot-fixtures/preparation-parent.mjs",
+    "scripts/pyplot-fixtures/profile-browser-check.mjs",
+    "scripts/pyplot-fixtures/transform-browser-check.mjs",
+    "scripts/pyplot-fixtures/transformation-benchmark.worker.mjs",
+    "scripts/pyplot-fixtures/validation-benchmark.worker.mjs",
+    "scripts/pyplot-fixtures/variable-selector-browser.mjs",
+    "scripts/pyplot-fixtures/workspace-accessibility.mjs",
+    "scripts/pyplot-fixtures/workspace-cloud-database.mjs",
+    "scripts/pyplot-fixtures/workspace-crash.worker.mjs",
+    "scripts/pyplot-fixtures/workspace-local-browser.mjs",
+    "scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
+    "scripts/pyplot-fixtures/workspace-portability-operator.mjs",
+    "scripts/pyplot-fixtures/workspace-portability-qualification.mjs"
+  ],
+  "localBaseline": {
+    "testCommand": "npm run test:pyplot",
+    "snapshot": "docs/upskillsprint-plotly/baselines/2a01/manifest.json"
+  }
+}
