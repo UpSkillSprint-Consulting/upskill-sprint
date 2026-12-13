@@ -231,9 +231,10 @@
       "priority": "high",
       "acceptance": "Typed cell/range editing, row/column insert/delete/reorder, worksheet create/duplicate/rename/delete; atomic validation and stable IDs",
       "delivery": "2A.06",
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "exitAudit"
       ]
     },
     {
@@ -842,10 +843,12 @@
       "id": "2A-VISUAL",
       "status": "externally-blocked",
       "impact": "external-qualification",
-      "acceptance": "Obtain both original approved raster references and owner signoff on both implemented UI states. Current screenshots are migration baselines.",
+      "acceptance": "Obtain owner signoff on both implemented UI states by reviewing the written design and current engineering screenshots. The owner approved this evidence basis on 2026-12-13.",
+      "ownerDisposition": "Approved using the written design and current screenshots as the basis for visual signoff.",
       "accountableOwner": "PyPlot qualification lead and owner",
       "evidence": [
-        "architecture"
+        "architecture",
+        "exitAudit"
       ]
     }
   ]

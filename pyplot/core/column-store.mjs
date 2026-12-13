@@ -149,6 +149,11 @@ export function storeFromColumnSelection(store,indices){
  return makeStore(indices.map(index=>store.columns[index]),store.rowCount);
 }
 
+export function storeWithColumnOrder(store, order){
+ const blank=order.includes(-1)?createColumnBuilder(store.rowCount).finish():null;
+ return makeStore(order.map(index=>index===-1?blank:store.columns[index]),store.rowCount);
+}
+
 // A sparse immutable edit never copies the base column or chains lookups.
 // The registry caps versions and accounts for each retained map and value.
 export function storeWithCells(store,edits){

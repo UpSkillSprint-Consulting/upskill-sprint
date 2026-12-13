@@ -88,15 +88,16 @@ export function createDatasetManagement(registry){
    ({...shortPin(dataset),via,relation,parentVersion}));
   const history=snapshots.slice().reverse().slice(versionStart,versionStart+versionLimit).map(item=>{
    const prior=snapshots[item.version-2];
+   const priorPolicies=new Map(prior?.columns.map(column=>[column.id,column.validationPolicy]));
    return {version:item.version,parentVersion:item.parentVersion,operation:item.operation,
     date:item.updatedAt,name:compact(item.name),current:item.version===latest.version,
     nameChanged:!!prior&&item.name!==prior.name,
-    schemaChanged:!!prior&&item.columns.some((column,index)=>{
+    schemaChanged:!!prior&&(item.columnCount!==prior.columnCount||item.columns.some((column,index)=>{
      const old=prior.columns[index];
-     return old!==column&&!equalSchema(column,old);
-    }),
+     return old!==column&&(old.id!==column.id||!equalSchema(column,old));
+    })),
     policyChanged:!!prior&&(!equalPolicy(item.validationPolicy,prior.validationPolicy)||
-     item.columns.some((column,index)=>!equalPolicy(column.validationPolicy,prior.columns[index].validationPolicy)))};
+     item.columns.some(column=>!equalPolicy(column.validationPolicy,priorPolicies.get(column.id))))};
   });
   return {dataset:{...title(dataset),name:dataset.name,latestVersion:latest.version,schemaVersion:dataset.schemaVersion,
     validationPolicyVersion:VALIDATION_VERSION,source:{...dataset.source},

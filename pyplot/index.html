@@ -291,6 +291,18 @@
       <button id="pe-undo" type="button" disabled>Undo worksheet edit</button>
       <button id="pe-redo" type="button" disabled>Redo worksheet edit</button>
       <span id="pe-selection" role="status"></span>
+      <details id="pe-structure" hidden>
+        <summary>Edit rows or columns</summary>
+        <form class="pp-explorer-controls">
+          <label>Worksheet axis <select name="axis"><option value="row">Rows</option><option value="column">Columns</option></select></label>
+          <label>Worksheet action <select name="action"><option value="insert">Insert blank</option><option value="delete">Delete</option><option value="move">Move</option></select></label>
+          <label>Source position <input name="position" type="number" min="1" step="1" required aria-describedby="pe-structure-hint"></label>
+          <label hidden>Final position <input name="destination" type="number" min="1" step="1" disabled></label>
+          <label hidden>New column name <input name="columnName" type="text" maxlength="4096" disabled></label>
+          <button type="submit">Apply worksheet edit</button>
+          <p id="pe-structure-hint"></p>
+        </form>
+      </details>
       <details id="pe-paste" hidden>
         <summary>Paste cells</summary>
         <form>

@@ -7,7 +7,7 @@ import {compileObservationFilter} from './explorer-data.mjs';
 import {DatasetRegistry,datasetReader} from './dataset.mjs';
 import {prepareSelectionStructure} from './variable-selection-service.mjs';
 import {createWorkspaceLocalStorage} from './workspace-local-storage.mjs';
-import {deserializeWorkspace,persistenceCheckpoint,serializeWorkspace} from './workspace-portable.mjs';
+import {deserializeWorkspace,includesWorksheetStructure,persistenceCheckpoint,serializeWorkspace} from './workspace-portable.mjs';
 import {WORKSPACE_SAVE_PHASES as savePhase,WORKSPACE_SAVE_TOTAL} from './workspace-save-progress.mjs';
 
 const fail=(code,message)=>{throw new DataError(code,message);};
@@ -17,7 +17,7 @@ const actions={
  localEstimate:[],recoveryState:[],localSave:['id','name','expectedRevision','requestId','configuration'],
  localRename:['id','name','expectedRevision','requestId'],localDuplicate:['id','name','expectedRevision','requestId'],
  localRemove:['id','expectedRevision','confirmed'],localRestore:['id','revision','confirmed'],
- capture:['configuration','mode','datasetIds','confirmed'],inspectPortable:['blob'],importPortable:['blob','confirmed'],new:['confirmed'],
+ capture:['configuration','mode','datasetIds','confirmed','compatible'],inspectPortable:['blob'],importPortable:['blob','confirmed'],new:['confirmed'],
  localRead:['id','revision','confirmed'],localCopy:['name','requestId','blob','confirmed'],cloudRestore:['blob','restoreId','confirmed'],
  cloudPendingRead:['confirmed'],cloudPendingWrite:['entry','replaceTransactionId','confirmed'],cloudPendingClear:['transactionId','confirmed']
 };
@@ -128,6 +128,8 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
   }else if(args.datasetIds!==undefined)fail('INVALID_WORKSPACE_REQUEST','Dataset IDs apply only to selected export');
   const checkpoint=persistenceCheckpoint(signal);
   const datasetGraph=mode==='configuration'?null:await live.captureWorkspaceGraph(subset,checkpoint);
+  if(args.compatible===true&&includesWorksheetStructure(datasetGraph))
+   fail('UNSUPPORTED_WORKSPACE_VERSION','Use the current workspace export to keep row and column edits and their history.');
   onSerialize?.();
   const encoded=await serializeWorkspace({mode,datasetGraph,configuration,dependencies},{signal,onProgress});
   return {...encoded,configuration,datasetCount:datasetGraph?.datasets.length??0};

@@ -338,7 +338,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
      if(!selected)throw new DataError('NO_ACTIVE_DATASET','Choose a dataset in Data Explorer before exporting a selected dataset.');
      datasetIds=[selected];
     }
-    const result=await request('capture',{confirmed:true,configuration,mode,...(datasetIds?{datasetIds}:{})},opts);
+    const result=await request('capture',{confirmed:true,configuration,mode,...(compatible?{compatible:true}:{}),...(datasetIds?{datasetIds}:{})},opts);
     if(!current())return;
     if(!(result?.blob instanceof Blob))throw new DataError('EXPORT_FAILED','No portable workspace file was returned.');
     const link=node('a'),url=win.URL.createObjectURL(result.blob);

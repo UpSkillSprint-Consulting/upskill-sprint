@@ -24,6 +24,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  const rangeStatus=document.getElementById('pe-selection');
  const cut=document.getElementById('pe-cut'),paste=document.getElementById('pe-paste');
  const undo=document.getElementById('pe-undo'),redo=document.getElementById('pe-redo');
+ const structure=document.getElementById('pe-structure');
  const editHistory=new Map();
  const worksheet=managed&&copy&&rangeStatus;
  const rename=document.getElementById('pe-rename-column');
@@ -130,6 +131,12 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   el.override.hidden=readOnly;
   if(worksheet)el.table.setAttribute('aria-readonly',String(readOnly));
   if(rename)rename.hidden=!worksheet||!current||readOnly;
+  if(structure){
+   structure.hidden=!worksheet||!current||readOnly;
+   structure.open=false;
+   structure.querySelector('form').reset();
+   updateStructureControls();
+  }
   if(!current){setOptions(el.column,[]);validation.reset(null);return;}
   el.dataset.value=current.id;
   setOptions(el.column,current.columns.map(c=>[c.id,c.name]));
@@ -187,12 +194,63 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   paste.querySelector('button').disabled=!writable||!range;
   undo.disabled=!writable||history?.version!==current?.version||!history?.undo;
   redo.disabled=!writable||history?.version!==current?.version||!history?.redo;
+  updateStructureControls();
+ }
+ function updateStructureControls(){
+  if(!worksheet||!structure)return;
+  const form=structure.querySelector('form'),{axis,action,position,destination,columnName}=form.elements;
+  const row=axis.value==='row',insert=action.value==='insert',move=action.value==='move';
+  const count=(row?current?.rowCount:current?.columnCount)??0;
+  const max=count+Number(insert),available=!!current&&max>0&&(!move||count>1)&&
+   (row||action.value!=='delete'||count>1);
+  const disabled=!ready||readOnly||!!active||!current;
+  axis.disabled=action.disabled=disabled;
+  position.max=String(max);
+  destination.max=String(count);
+  destination.closest('label').hidden=!move;
+  destination.disabled=disabled||!move;
+  destination.required=move;
+  const named=insert&&!row;
+  columnName.closest('label').hidden=!named;
+  columnName.disabled=disabled||!named;
+  columnName.required=named;
+  position.disabled=form.querySelector('button').disabled=disabled||!available;
+  form.querySelector('p').textContent=available?
+   (insert?'Insert before position 1–'+max+'. The last position appends.':'Positions 1–'+max+' use source order before sorting or filtering.'):
+   (row?'No rows are available for this action.':'Keep at least one column. Moving needs two or more.');
  }
  function edited(next,columnId){
   if(next.editHistory)editHistory.set(next.id,{version:next.version,...next.editHistory});
   choose(next,columnId);
   wanted=0;
   onChanged();
+ }
+ if(worksheet&&structure){
+  const form=structure.querySelector('form'),{axis,action,position,destination,columnName}=form.elements;
+  for(const control of [axis,action])control.addEventListener('change',()=>{position.value='';destination.value='';updateStructureControls();});
+  form.addEventListener('submit',event=>{
+   event.preventDefault();
+   if(form.querySelector('button').disabled||!form.reportValidity()||!canLeave())return;
+   const key=currentKey(),index=position.valueAsNumber-1,priorColumn=chooseColumn()?.id;
+   const change={axis:axis.value,action:action.value,index};
+   if(action.value==='move')change.to=destination.valueAsNumber-1;
+   if(action.value==='insert'&&axis.value==='column')change.name=columnName.value.trim();
+   run(async(signal,isCurrent)=>{
+    if(change.action!=='insert'){
+     if(change.axis==='column')change.identity=current.columns[index]?.id;
+     else{
+      const page=await api.explorerPage({...key,offset:index,limit:1,columnLimit:1},{signal});
+      if(!isCurrent()||signal.aborted)return;
+      change.identity=page.rows[0]?.id;
+     }
+    }
+    const next=await api.explorerEditStructure({...key,...change},{signal});
+    if(isCurrent()){
+     edited(next,priorColumn);
+     el.scroll.focus({preventScroll:true});
+    }
+   });
+  });
  }
  if(worksheet&&paste){
   const form=paste.querySelector('form'),text=paste.querySelector('textarea');

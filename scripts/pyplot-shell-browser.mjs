@@ -297,6 +297,46 @@ try {
       const portable=await deserializeWorkspace(new Blob([await readFile(await compatibilityDownload.path())]));
       assert.deepEqual(Object.keys(portable.configuration),['explorer','selector','provider']);
       assert.ok(portable.configuration.selector);
+      const grid=ui.locator('#pe-table[role="grid"][aria-rowcount]');
+      const structure=ui.locator('#pe-structure');
+      const gridSize=async(axis)=>Number(await grid.getAttribute('aria-'+axis+'count'));
+      const waitForSize=async(axis,size)=>page.waitForFunction(
+        ({axis,size})=>document.getElementById('pe-table').getAttribute('aria-'+axis+'count')===String(size),{axis,size});
+      const editStructure=async ({axis,action,position,destination,columnName})=>{
+        await structure.locator('summary').press('Enter');
+        await structure.getByLabel('Worksheet axis').selectOption(axis);
+        await structure.getByLabel('Worksheet action').selectOption(action);
+        await structure.getByLabel('Source position').fill(String(position));
+        if(destination!==undefined)await structure.getByLabel('Final position').fill(String(destination));
+        if(columnName)await structure.getByLabel('New column name').fill(columnName);
+        await structure.getByRole('button',{name:'Apply worksheet edit'}).press('Enter');
+      };
+      const rowsBefore=await gridSize('row'),columnsBefore=await gridSize('col');
+      await editStructure({axis:'row',action:'insert',position:2});
+      await waitForSize('row',rowsBefore+1);
+      await editStructure({axis:'row',action:'move',position:2,destination:1});
+      const firstCellMissing=()=>page.waitForFunction(
+        ()=>document.querySelector('#pe-body [data-pe-position="0"][data-pe-column="0"]')?.textContent==='Missing');
+      await firstCellMissing();
+      await editStructure({axis:'column',action:'insert',position:2,columnName:'Structure notes'});
+      await waitForSize('col',columnsBefore+1);
+      await editStructure({axis:'column',action:'delete',position:2});
+      await waitForSize('col',columnsBefore);
+      await ui.getByRole('button',{name:'Undo worksheet edit',exact:true}).press('Enter');
+      await waitForSize('col',columnsBefore+1);
+      await ui.getByRole('button',{name:'Redo worksheet edit',exact:true}).press('Enter');
+      await waitForSize('col',columnsBefore);
+      await save.click();
+      await page.waitForFunction(()=>document.querySelector('#wp-dirty').textContent==='Saved locally');
+      await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'New',exact:true}).click();
+      await page.getByText('Analyses (0)',{exact:true}).waitFor();
+      await page.locator('#wp-consent-check').check();
+      await page.locator('#wp-enable').click();
+      await page.getByText('Actions for Qualification project',{exact:true}).click();
+      await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+      await waitForSize('row',rowsBefore+1);
+      await firstCellMissing();
+      await results.locator('.pp-result-plot .main-svg').first().waitFor();
       await analysis.click();
       await dialog.waitFor();
       await page.evaluate(() => window.switchAccount());
@@ -305,7 +345,7 @@ try {
       assert.equal(await worksheets.getByRole('tab').count(),0);
       assert.equal(await results.locator('.pp-result-plot').count(),0);
       assert.deepEqual(errors, []);
-      console.log(name, browser.version(), 'shell, worksheet, result tabs, Plotly disposal, inspector, theme restore, 320px reflow and account invalidation passed');
+      console.log(name, browser.version(), 'shell, worksheet structure and restore, result tabs, Plotly disposal, inspector, theme restore, 320px reflow and account invalidation passed');
     } finally {
       await browser.close();
     }

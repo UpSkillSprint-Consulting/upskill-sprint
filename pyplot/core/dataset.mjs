@@ -1,8 +1,9 @@
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
-import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCells,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
+import {storeFromRows,storeFromRowsCooperatively,storeFromComputedRows,isColumnStore,columnBytes,columnValue,createRowsView,storeWithCells,storeWithColumnOrder,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {normalizeValidationPolicy} from './validation-policy.mjs';
 import {DataError} from './data-error.mjs';
+import {worksheetAxisEdit} from './worksheet-structure.mjs';
 export {DataError};
 /* PyPlot dataset core v1: pure, dependency-free, browser/Node-compatible.
  * No DOM, network, persistence, or rendering dependencies. */
@@ -39,7 +40,8 @@ function checkedLimits(limits={}) {
 }
 const snapshots = new WeakSet();
 // Snapshot internals (ADR-131-1): immutable column store shared across
-// versions, and the row-identity namespace. Row IDs are `${namespace}:${index}`.
+// versions, and row identities. The initial namespace/index IDs remain stable
+// when an edited version has a different source order.
 const internals = new WeakMap();
 function newId(factory) { return requireText(factory(), 'Generated ID'); }
 function sourceRecord(source) {
@@ -115,9 +117,10 @@ function timestamp(clock) {
 function snapshot({id,name,source,columns,version,createdAt,updatedAt,parentVersion,operation,validationPolicy},inner) {
   if(!OPERATIONS.includes(operation))fail('INVALID_OPERATION','Unsupported dataset operation');
   const {store,namespace}=inner;
-  const rowId=i=>namespace+':'+i;
+  const rowId=inner.rowId??(i=>namespace+':'+i);
   const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows:inner.rows??createRowsView(store,rowId),version,createdAt,updatedAt,parentVersion,operation,rowCount:store.rowCount,columnCount:columns.length,...(validationPolicy?{validationPolicy}:{})});
-  internals.set(result,{store,namespace,rowId,rows:result.rows,storedTypes:inner.storedTypes??columns.map(c=>c.type),edit:inner.edit});snapshots.add(result); return result;
+  internals.set(result,{store,namespace,rowId,rowOrigin:inner.rowOrigin??(i=>i),rows:result.rows,
+    storedTypes:inner.storedTypes??columns.map(c=>c.type),edit:inner.edit,structure:inner.structure});snapshots.add(result); return result;
 }
 /* Column-oriented read access for internal consumers (data access, analysis,
  * provenance). Never materialises rows. */
@@ -235,7 +238,7 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}
   // Cell storage and row identities are shared with the previous version.
   const validationPolicy=patch.validationPolicy===undefined?previous.validationPolicy:
     patch.validationPolicy===null?undefined:normalizeValidationPolicy(patch.validationPolicy);
-  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,validationPolicy,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},{...internals.get(previous),edit:undefined});
+  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,validationPolicy,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},{...internals.get(previous),edit:undefined,structure:undefined});
 }
 function usage(d) {
   const {store}=internals.get(d);
@@ -420,17 +423,22 @@ export class DatasetRegistry {
   }
   selectionColumnOrigins(id,version,sourcePin){
     const target=this.get(id,version),relation=this.#lineage.get(id);
+    const original=this.get(id,1),available=new Set(target.columns.map(column=>column.id));
     const matches=pin=>pin.datasetId===sourcePin.datasetId&&pin.version===sourcePin.version;
     if(relation?.kind==='identity'&&matches({datasetId:relation.parentDatasetId,version:relation.parentVersion})){
       const source=this.get(sourcePin.datasetId,sourcePin.version);
-      return new Map(source.columns.map((column,index)=>[column.id,target.columns[index].id]));
+      return new Map(source.columns.flatMap((column,index)=>{
+        const id=original.columns[index].id;
+        return available.has(id)?[[column.id,id]]:[];
+      }));
     }
     const result=new Map();
     if(relation?.kind==='transformation'&&['columns','filter','removeMissing','sort','uniqueRows'].includes(relation.history.specification.operation))
     for(const [index,origins] of relation.origins.entries()){
       if(origins.length!==1||!matches(relation.parents[origins[0].sourceSlot]))continue;
       const from=origins[0].columnId;
-      result.set(from,result.has(from)?null:target.columns[index].id);
+      const id=original.columns[index].id;
+      if(available.has(id))result.set(from,result.has(from)?null:id);
     }
     return result;
   }
@@ -440,20 +448,23 @@ export class DatasetRegistry {
        !Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(columnOffset)||columnOffset<0)
       fail('INVALID_PAGE','Choose a bounded provenance page');
     if(item?.kind!=='transformation')return null;
+    const original=this.get(id,1),origin=internals.get(d).rowOrigin(row);
+    const columnOrigins=new Map(original.columns.map((column,index)=>[column.id,item.origins[index]]));
     const sources=item.parents.map((pin,slot)=>{
       const parent=this.get(pin.datasetId,pin.version),reader=datasetReader(parent),map=item.maps[slot];
-      const start=map.offsets?.[row]??row,end=map.offsets?.[row+1]??Math.min(row+1,map.indices.length);
+      if(!d.rowCount||origin<0)return {...pin,name:parent.name,total:0,members:[]};
+      const start=map.offsets?.[origin]??origin,end=map.offsets?.[origin+1]??Math.min(origin+1,map.indices.length);
       const members=[];
       for(let index=Math.min(end,start+offset);index<Math.min(end,start+offset+limit);index++){
         const source=map.indices[index],sourceColumn=map.sourceColumns?.[index];
         if(source!==0xffffffff)members.push({rowIndex:source,rowId:reader.rowId(source),
          ...(sourceColumn===undefined||sourceColumn===0xffffffff?{}:{columnId:parent.columns[sourceColumn].id})});
       }
-      return {...pin,name:parent.name,total:!map.offsets&&map.indices[row]===0xffffffff?0:end-start,members};
+      return {...pin,name:parent.name,total:!map.offsets&&map.indices[origin]===0xffffffff?0:end-start,members};
     });
     return {datasetId:id,version,rowIndex:d.rowCount?row:null,rowId:d.rowCount?datasetReader(d).rowId(row):null,sources,
-      columns:d.columns.slice(columnOffset,columnOffset+limit).map((column,index)=>
-       ({columnId:column.id,origins:structuredClone(item.origins[columnOffset+index])})),columnCount:d.columnCount};
+      columns:d.columns.slice(columnOffset,columnOffset+limit).map(column=>
+       ({columnId:column.id,origins:structuredClone(columnOrigins.get(column.id)??[])})),columnCount:d.columnCount};
   }
   dependents(id,{transitive=false}={}){
     this.get(id);
@@ -504,7 +515,8 @@ export class DatasetRegistry {
     if(current.metadataUnits+metadata>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata history limit reached');
     const coordinates=changes.map(({row,column})=>({row,column}));
     const edit=coordinates.length===1?coordinates[0]:{cells:coordinates};
-    const edited=snapshot({...parent,version:version+1,parentVersion:version,updatedAt:timestamp(this.#options.clock??(()=>new Date())),operation:'derived'},{namespace:inner.namespace,store:next.store,storedTypes:inner.storedTypes,edit});
+    const edited=snapshot({...parent,version:version+1,parentVersion:version,updatedAt:timestamp(this.#options.clock??(()=>new Date())),operation:'derived'},
+      {...inner,rows:undefined,store:next.store,edit,structure:undefined});
     const u=this.#usage.get(id);
     u.stringUnits+=next.stringUnits;u.metadataUnits+=metadata;
     u.bytes+=64*next.entries+2*next.stringUnits+8*parent.columnCount;
@@ -512,15 +524,102 @@ export class DatasetRegistry {
     this.#trackedWorkspaceBytes=null;
     return edited;
   }
+  #structurePlan(parent, change){
+    const inner=internals.get(parent);
+    const {axis,action,index,to,column}=change;
+    if(!['row','column'].includes(axis))fail('INVALID_WORKSHEET_EDIT','Choose rows or columns.');
+    const mapping=worksheetAxisEdit(axis==='row'?parent.rowCount:parent.columnCount,{action,index,to});
+    const rowCount=axis==='row'?mapping.size:parent.rowCount;
+    const columnCount=axis==='column'?mapping.size:parent.columnCount;
+    if(!columnCount)fail('INVALID_WORKSHEET_EDIT','Keep at least one worksheet column.');
+    const {limits}=this.#options;
+    if(rowCount>limits.rows||columnCount>limits.columns||rowCount*columnCount>limits.cells)
+      fail('DATASET_LIMIT','Worksheet edit exceeds the dataset size limit.');
+    if(axis==='row'){
+      const {namespace,rowId,rowOrigin}=inner;
+      return {inner:{...inner,
+        rowId:position=>{const previous=mapping.previous(position);return previous===-1?namespace+':v'+(parent.version+1):rowId(previous);},
+        rowOrigin:position=>{const previous=mapping.previous(position);return previous===-1?-1:rowOrigin(previous);}
+      },columns:parent.columns,rowCount,previousRow:mapping.previous,cells:rowCount*columnCount};
+    }
+    const order=Array.from({length:columnCount},(_,position)=>mapping.previous(position));
+    if(action==='insert'&&this.history(parent.id).some(version=>version.columns.some(c=>c.id===column.id)))
+      fail('DUPLICATE_ID','The new column needs an unused column ID.');
+    const columns=Object.freeze(order.map(position=>position===-1?column:parent.columns[position]));
+    return {inner:{...inner,storedTypes:order.map(position=>position===-1?'unknown':inner.storedTypes[position])},columns,rowCount,order,
+      cells:action==='insert'?rowCount:0};
+  }
+  #chargeStructure(next,cells,stringUnits,bytes){
+    const units=snapshotMetadataUnits(next)+metadataUnits(internals.get(next).structure);
+    const current=this.usage,limits=this.#workspaceLimits;
+    if(units>this.#options.limits.metadataUnits)fail('DATASET_LIMIT','Worksheet metadata exceeds the dataset limit.');
+    if(current.cells+cells>limits.cells||current.stringUnits+stringUnits>limits.stringUnits||current.metadataUnits+units>limits.metadataUnits)
+      fail('WORKSPACE_LIMIT','Worksheet edit exceeds the workspace history budget.');
+    const usage=this.#usage.get(next.id);
+    usage.cells+=cells;usage.stringUnits+=stringUnits;usage.metadataUnits+=units;usage.bytes+=bytes;
+    this.#datasets.get(next.id).push(next);
+    this.#trackedWorkspaceBytes=null;
+    return next;
+  }
+  async reviseStructure(id,version,request,{signal,beforeCommit}={}){
+    const parent=this.get(id);
+    if(parent.version!==version)fail('VERSION_CONFLICT','Dataset changed; reload before editing');
+    if(version>=this.#workspaceLimits.versions)fail('WORKSPACE_LIMIT','Dataset version limit reached');
+    checkAbort(signal);
+    const epoch=this.#epoch,previous=internals.get(parent);
+    let plan,store,structure,stringUnits=0,bytes=0;
+    if(Object.hasOwn(request,'restore')){
+      const source=this.get(id,request.restore);
+      if(source.version>=version)fail('INVALID_WORKSHEET_EDIT','Choose an earlier worksheet revision.');
+      plan={inner:internals.get(source),columns:source.columns,cells:0};
+      store=plan.inner.store;
+      structure={restore:source.version};
+    }else{
+      const {axis,action,index,to,identity,name}=request;
+      const item=axis==='row'?previous.rowId(index):parent.columns[index]?.id;
+      if(action!=='insert'&&item!==identity)fail('VERSION_CONFLICT','The worksheet row or column changed.');
+      structure={axis,action,index,...(to===undefined?{}:{to})};
+      if(axis==='column'&&action==='insert'){
+        const column=columnRecord({name},this.#options.idFactory??idDefault);
+        structure.column=column;
+      }
+      plan=this.#structurePlan(parent,structure);
+      if(this.usage.cells+plan.cells>this.#workspaceLimits.cells)
+        fail('WORKSPACE_LIMIT','Worksheet edit exceeds the workspace cell history budget.');
+      if(plan.order){
+        store=storeWithColumnOrder(previous.store,plan.order);
+        if(action==='insert')bytes=columnBytes(store.columns[index]);
+      }else{
+        const maxStringUnits=Math.min(this.#options.limits.stringUnits,this.#workspaceLimits.stringUnits-this.usage.stringUnits);
+        store=await storeFromComputedRows(plan.rowCount,plan.columns.length,row=>{
+          const from=plan.previousRow(row);
+          return previous.store.columns.map(column=>from===-1?null:columnValue(column,from));
+        },{maxStringUnits,checkpoint:async()=>{await yieldToEventLoop();checkAbort(signal);}});
+        stringUnits=store.stringUnits;bytes=store.bytes;
+      }
+    }
+    if(beforeCommit)await beforeCommit();
+    checkAbort(signal);
+    if(epoch!==this.#epoch||this.get(id)!==parent)fail('VERSION_CONFLICT','Dataset changed before the edit could commit');
+    const next=snapshot({...parent,columns:plan.columns,version:version+1,parentVersion:version,operation:'derived',
+      updatedAt:timestamp(this.#options.clock??(()=>new Date()))},
+    {...plan.inner,store,rows:undefined,edit:undefined,structure});
+    return this.#chargeStructure(next,plan.cells,stringUnits,bytes);
+  }
   provenance(id,version,offset=0,limit=100){
     const d=this.get(id,version);
     if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>1000)fail('INVALID_PAGE','Invalid provenance page');
     const relation=this.#lineage.get(id);
     if(!relation||relation.kind==='transformation')return {datasetId:id,version:d.version,kind:relation?.kind??(d.source.kind==='derived'?'unmapped':'source'),offset,total:d.rowCount};
     const parent=this.get(relation.parentDatasetId,relation.parentVersion);
+    const original=this.get(id,1),inner=internals.get(d);
+    const parentColumns=new Map(original.columns.map((column,index)=>[column.id,parent.columns[index].id]));
     return {datasetId:id,version:d.version,...relation,offset,total:d.rowCount,
-      rows:Array.from({length:Math.max(0,Math.min(limit,d.rowCount-offset))},(_,i)=>({rowId:internals.get(d).rowId(offset+i),parentRowId:internals.get(parent).rowId(offset+i),parentRowIndex:offset+i})),
-      columns:d.columns.map((c,i)=>({columnId:c.id,parentColumnId:parent.columns[i].id}))};
+      rows:Array.from({length:Math.max(0,Math.min(limit,d.rowCount-offset))},(_,i)=>{
+        const index=offset+i,origin=inner.rowOrigin(index);
+        return {rowId:inner.rowId(index),parentRowId:origin<0?null:internals.get(parent).rowId(origin),parentRowIndex:origin<0?null:origin};
+      }),
+      columns:d.columns.map(c=>({columnId:c.id,parentColumnId:parentColumns.get(c.id)??null}))};
   }
   addDependency(id,analysisId) {
     this.get(id); requireText(analysisId,'Analysis ID');
@@ -557,7 +656,7 @@ export class DatasetRegistry {
       for(const item of snapshots){
         const {rows,...meta}=item,inner=internals.get(item);
         versions.push({meta,namespace:inner.namespace,storedTypes:inner.storedTypes,store:graph.addStore(inner.store),
-          ...(inner.edit?{edit:inner.edit}:{})});
+          ...(inner.edit?{edit:inner.edit}:{}),...(inner.structure?{structure:inner.structure}:{})});
         await checkpoint();
       }
       const lineage=this.#lineage.get(id),replacement=this.#replacements.get(id);
@@ -565,6 +664,53 @@ export class DatasetRegistry {
     }
     const active=this.#active&&chosen.has(this.#active)?{datasetId:this.#active,version:this.activeVersion}:null;
     return {datasets,storage:{columns:graph.columns,stores:graph.stores},active};
+  }
+  async #restoreStructure(meta,version,store,parent,{invalid,fields,checkpoint}){
+    let change=version.structure;
+    const previous=internals.get(parent);
+    if(meta.operation!=='derived'||version.edit!==undefined||meta.name!==parent.name||
+       JSON.stringify(meta.validationPolicy)!==JSON.stringify(parent.validationPolicy))invalid();
+    fields(change,['axis','action','index','to','column','restore']);
+    let plan,strings=0,bytes=0;
+    if(Object.hasOwn(change,'restore')){
+      fields(change,['restore']);
+      if(!Number.isSafeInteger(change.restore)||change.restore<1||change.restore>=parent.version)invalid();
+      const source=this.get(meta.id,change.restore),inner=internals.get(source);
+      if(store!==inner.store)invalid();
+      plan={inner,columns:source.columns,rowCount:source.rowCount,cells:0};
+    }else{
+      if(change.axis==='column'&&change.action==='insert'){
+        fields(change.column,['id','name','type','roles']);
+        if(change.column.type!=='unknown'||!Array.isArray(change.column.roles)||change.column.roles.length)invalid();
+        change={...change,column:columnRecord(change.column,idDefault,true)};
+      }else if(Object.hasOwn(change,'column'))invalid();
+      plan=this.#structurePlan(parent,change);
+    }
+    if(meta.rowCount!==plan.rowCount||JSON.stringify(meta.columns)!==JSON.stringify(plan.columns)||
+       JSON.stringify(version.storedTypes)!==JSON.stringify(plan.inner.storedTypes))invalid();
+    if(plan.order){
+      for(const [index,from] of plan.order.entries()){
+        const column=store.columns[index];
+        if(from!==-1){if(column!==previous.store.columns[from])invalid();continue;}
+        for(let row=0;row<store.rowCount;row++){
+          if(columnValue(column,row)!==null)invalid();
+          if((row&8191)===8191)await checkpoint();
+        }
+        bytes=columnBytes(column);
+      }
+    }else if(plan.previousRow){
+      let work=0;
+      for(let row=0;row<store.rowCount;row++){
+        const from=plan.previousRow(row);
+        for(const [index,column] of store.columns.entries()){
+          if(!Object.is(columnValue(column,row),from===-1?null:columnValue(previous.store.columns[index],from)))invalid();
+          if((++work&8191)===0)await checkpoint();
+        }
+      }
+      strings=store.stringUnits;bytes=store.bytes;
+    }
+    const next=snapshot(meta,{...plan.inner,store,rows:undefined,edit:undefined,structure:change});
+    return this.#chargeStructure(next,plan.cells,strings,bytes);
   }
   async restoreWorkspaceGraph(input,{checkpoint=()=>{}}={}){
     if(this.#datasets.size)fail('INVALID_WORKSPACE_PAYLOAD','Restore requires an empty staging registry');
@@ -604,7 +750,7 @@ export class DatasetRegistry {
          new Set(group.dependencies).size!==group.dependencies.length)invalid();
       let prior;
       for(const [i,version] of group.versions.entries()){
-        fields(version,['meta','namespace','storedTypes','store','edit']);
+        fields(version,['meta','namespace','storedTypes','store','edit','structure']);
         const meta=normalized(version.meta),namespace=requireText(version.namespace,'Row namespace');
         const store=stores[version.store];
         if(meta.id!==group.id||meta.version!==i+1||meta.parentVersion!==(i||null)||
@@ -612,13 +758,25 @@ export class DatasetRegistry {
            meta.columns.length!==store.columns.length||!Array.isArray(version.storedTypes)||
            version.storedTypes.length!==meta.columns.length||version.storedTypes.some(t=>!TYPES.includes(t)))invalid();
         if(prior&&(namespace!==prior.namespace||meta.createdAt!==prior.snapshot.createdAt||
-           JSON.stringify(meta.source)!==JSON.stringify(prior.snapshot.source)||meta.columns.some((c,j)=>c.id!==prior.snapshot.columns[j].id)||
-           version.storedTypes.some((t,j)=>t!==prior.storedTypes[j])))invalid();
+           JSON.stringify(meta.source)!==JSON.stringify(prior.snapshot.source)))invalid();
+        if(Object.hasOwn(version,'structure')){
+          if(!prior)invalid();
+          let restored;
+          try{restored=await this.#restoreStructure(meta,version,store,prior.snapshot,{invalid,fields,checkpoint});}
+          catch(error){if(error?.code==='ABORTED'||error?.code==='WORKSPACE_LIMIT')throw error;invalid();}
+          prior={snapshot:restored,store,namespace,storedTypes:version.storedTypes};
+          await checkpoint();
+          continue;
+        }
+        if(prior&&(meta.rowCount!==prior.snapshot.rowCount||meta.columnCount!==prior.snapshot.columnCount||
+           meta.columns.some((c,j)=>c.id!==prior.snapshot.columns[j].id)||version.storedTypes.some((t,j)=>t!==prior.storedTypes[j])))invalid();
         if(!prior){
           if(namespaces.has(namespace)||version.edit||meta.operation==='metadata')invalid();
           namespaces.add(namespace);
         }
-        const restored=snapshot(meta,{store,namespace,storedTypes:[...version.storedTypes],edit:version.edit});
+        const lineage=prior?internals.get(prior.snapshot):{};
+        const restored=snapshot(meta,{store,namespace,storedTypes:[...version.storedTypes],edit:version.edit,
+          rowId:lineage.rowId,rowOrigin:lineage.rowOrigin});
         if(!prior){
           const relation=group.lineage&&this.#restoreWorkspaceLineage(restored,group.lineage,invalid,fields);
           if(relation&&restored.source.kind!=='derived')invalid();

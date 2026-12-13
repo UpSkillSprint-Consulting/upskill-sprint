@@ -140,5 +140,5 @@ test('legacy version one migrates without writing the input and a future version
  assert.deepEqual(Buffer.from(await legacy.arrayBuffer()),unchanged);
  const migrated=await ws(target,'capture',{confirmed:true});
  assert.equal(migrated.fingerprint,captured.fingerprint);
- await assert.rejects(deserializeWorkspace(withManifest({...current,version:3})),{code:'UNSUPPORTED_WORKSPACE_VERSION'});
+ await assert.rejects(deserializeWorkspace(withManifest({...current,version:4})),{code:'UNSUPPORTED_WORKSPACE_VERSION'});
 });
