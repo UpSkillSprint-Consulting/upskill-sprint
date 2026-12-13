@@ -209,16 +209,28 @@ export function createExplorerData(registry){
     fail('INVALID_CELL','Choose up to '+MAX_CELL_EDITS+' cells to edit');
    return apply(reader,request.cells,signal);
   },
-  async replayEdit(request,signal){
+  async editStructure(request,signal,beforeCommit){
+   const {metadata:m}=open(request,['axis','action','index','to','identity','name']);
+   const {axis,action,index,to,identity,name}=request;
+   const state=editState(m.id,m.version);
+   const next=await registry.reviseStructure(m.id,m.version,{axis,action,index,to,identity,name},{signal,beforeCommit});
+   history.set(m.id,{version:next.version,undo:[...state.undo,{before:m.version,after:next.version}],redo:[]});
+   return next;
+  },
+  async replayEdit(request,signal,beforeCommit){
    const reader=open(request,['direction']);
    const {id,version}=reader.metadata,{direction}=request;
    if(direction!=='undo'&&direction!=='redo')fail('INVALID_EXPLORER_REQUEST','Choose undo or redo');
    const state=editState(id,version),record=state[direction].at(-1);
    if(!record)fail('VERSION_CONFLICT','No worksheet edit is available for this version');
-   const source=store.open(id,direction==='undo'?record.before:record.after);
-   const edits=record.coordinates.map(({row,column})=>({row,column,value:source.value(row,column)}));
-   // Replaying a known revision may restore an originally invalid observation.
-   const next=await registry.reviseCells(id,version,edits,{signal});
+   const target=direction==='undo'?record.before:record.after;
+   let next;
+   if(record.coordinates){
+    const source=store.open(id,target);
+    const edits=record.coordinates.map(({row,column})=>({row,column,value:source.value(row,column)}));
+    // Replaying a known revision may restore an originally invalid observation.
+    next=await registry.reviseCells(id,version,edits,{signal});
+   }else next=await registry.reviseStructure(id,version,{restore:target},{signal,beforeCommit});
    const undo=direction==='undo'?state.undo.slice(0,-1):[...state.undo,record];
    const redo=direction==='redo'?state.redo.slice(0,-1):[...state.redo,record];
    history.set(id,{version:next.version,undo,redo});

@@ -27,7 +27,7 @@ export function validateOverrides(overrides) {
 
 function readTheme(record) {
   const { name, presetId, overrides } = record;
-  if (typeof name !== 'string' || !name || name.length > 64 || !getTheme(presetId) ||
+  if (typeof name !== 'string' || !name || name.length > 64 || /[\u0000-\u001f\u007f]/u.test(name) || !getTheme(presetId) ||
     !overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return null;
   return { name, presetId, overrides: validateOverrides(overrides) };
 }
@@ -59,6 +59,18 @@ export function createSavedThemeStore(openDatabase = () => globalThis.indexedDB.
       return records.flatMap(record => {
         const theme = readTheme(record);
         return theme ? [{ ...theme, key: record.key }] : [];
+      });
+    },
+    async favorites(owner) {
+      const records = await run('readonly', store => store.index('owner').getAll(owner));
+      return records.flatMap(record => getTheme(record.favorite) ? [record.favorite] : []);
+    },
+    async setFavorite(owner,presetId,favorite,isCurrent) {
+      if(!getTheme(presetId))throw new TypeError('Choose a built-in theme.');
+      const key='\u0000favorite:'+presetId;
+      await run('readwrite',store=>{
+        if(!isCurrent())throw new Error('Theme session ended.');
+        return favorite ? store.put({owner,key,favorite:presetId}) : store.delete([owner,key]);
       });
     },
     async save(owner, name, presetId, overrides, isCurrent) {

@@ -1,5 +1,6 @@
 import {DataError} from './dataset.mjs';
 import {DatasetWorkerClient} from './worker-client.mjs';
+import {requiresWorkspaceCommitCheck} from './workspace-operations.mjs';
 
 // Verification generations cancel superseded RPC waits. Workspace epochs change
 // only when the actual workspace is revoked, lost or replaced.
@@ -134,17 +135,18 @@ export class WorkspaceSession {
   if(this.#state!=='ready'||!this.#worker)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
   const worker=this.#worker,epoch=this.#epoch;
   const owner=this.#identity;
-  const sameImportSession=()=>!this.#closed&&this.#worker===worker&&this.#epoch===epoch&&
+  const sameSession=()=>!this.#closed&&this.#worker===worker&&this.#epoch===epoch&&
    this.#observedUser?.id===owner&&!worker.closed&&!options.signal?.aborted;
-  const authorizeImportCommit=async()=>{
-   if(!sameImportSession())return false;
+  const authorizeCommit=async()=>{
+   if(!sameSession())return false;
    // A check begun before the worker asked to commit is insufficient.
    await this.update(this.#observedUser);
-   while(this.#checking&&sameImportSession())await this.#checking;
-   return sameImportSession()&&this.#state==='ready';
+   while(this.#checking&&sameSession())await this.#checking;
+   return sameSession()&&this.#state==='ready';
   };
   const workerOptions=operation==='workspacePersistence'?{...options,workspaceOwner:owner}:
-   operation==='importSource'?{...options,authorizeImportCommit}:options;
+   operation==='importSource'?{...options,authorizeImportCommit:authorizeCommit}:
+   requiresWorkspaceCommitCheck(operation)?{...options,authorizeWorksheetCommit:authorizeCommit}:options;
   let result,failure,failed=false;
   try{result=await worker.request(operation,args,workerOptions);}
   catch(e){

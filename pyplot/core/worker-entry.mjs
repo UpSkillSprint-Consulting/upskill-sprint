@@ -2,7 +2,7 @@ import {createWorkerService,handleMessage} from './worker-service.mjs';
 import {DataError} from './dataset.mjs';
 import {constrainIngestion} from './ingestion-policy.mjs';
 import {createIngestionLifecycle} from './ingestion-lifecycle.mjs';
-import {isWorkspaceOperation,isCooperativeExplorerOperation} from './workspace-operations.mjs';
+import {isWorkspaceOperation,isCooperativeExplorerOperation,requiresWorkspaceCommitCheck} from './workspace-operations.mjs';
 import {createIngestionService} from './ingestion-service.mjs';
 import {normalizeIngestionFailure} from './ingestion-protocol.mjs';
 const SOURCE_OPERATIONS=new Set(['discoverSource','validateSource','importSource']);
@@ -24,32 +24,32 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
   if(disposed||epoch!==generation)throw new DataError('ABORTED','Workspace generation changed');
   return result;
  }
- function settleImport(task,allowed){
-  const decide=task?.decideImport;
+ function settleCommit(task,allowed){
+  const decide=task?.decideCommit;
   if(!decide)return;
-  task.decideImport=null;decide(allowed);
+  task.decideCommit=null;decide(allowed);
  }
- async function beforeImportCommit(){
+ async function authorizeCommit(){
   const task=active;
-  if(!task||disposed||task.controller.signal.aborted)throw new DataError('ABORTED','Import cancelled before registration');
+  if(!task||disposed||task.controller.signal.aborted)throw new DataError('ABORTED','Operation cancelled before commit');
   // The private workspace worker waits for a fresh role check on the main thread.
   const allowed=await new Promise(resolve=>{
-   task.decideImport=resolve;
-   send({protocol:1,id:task.id,kind:'import-commit-check'},[]);
+   task.decideCommit=resolve;
+   send({protocol:1,id:task.id,kind:'workspace-commit-check'},[]);
   });
-  if(disposed||active!==task||task.controller.signal.aborted)throw new DataError('ABORTED','Import cancelled before registration');
-  if(allowed!==true)throw new DataError('ACCESS_DENIED','Administrator authorization required to register the import');
+  if(disposed||active!==task||task.controller.signal.aborted)throw new DataError('ABORTED','Operation cancelled before commit');
+  if(allowed!==true)throw new DataError('ACCESS_DENIED','Administrator authorization required to commit the workspace change');
  }
  const sources=createIngestionService({prepare:prepareTask,dispatch,isCurrent:()=>!disposed,
-  importsEnabled:importsEnabled===true&&!!ingestion,sourcePolicy,beforeImportCommit});
+  importsEnabled:importsEnabled===true&&!!ingestion,sourcePolicy,beforeImportCommit:authorizeCommit});
  listen(message=>{
   if(disposed)return;
-  if(message?.protocol===1&&message.kind==='import-commit-decision'){
-   if(active?.id===message.id)settleImport(active,message.allowed===true);
+  if(message?.protocol===1&&message.kind==='workspace-commit-decision'){
+   if(active?.id===message.id)settleCommit(active,message.allowed===true);
    return;
   }
   if(message?.protocol===1&&message.kind==='cancel'){
-   if(active?.id===message.id){active.controller?.abort();settleImport(active,false);}
+   if(active?.id===message.id){active.controller?.abort();settleCommit(active,false);}
    if(lastPreparation?.id===message.id){
     const {handle}=lastPreparation;
     lastPreparation=null;
@@ -78,7 +78,8 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
    const activity=phase=>{const now=performance.now();if(disposed||active!==task||now-lastActivity<250||!['process','register'].includes(phase))return;lastActivity=now;send({protocol:1,id:task.id,kind:'activity',phase},[]);};
    const run=SOURCE_OPERATIONS.has(message.operation)
     ?()=>sources[message.operation](message.args,controller.signal,n=>progress(Math.min(sourceTotal,Math.max(1,n)),sourceTotal),activity)
-    :()=>dispatch(message.operation,message.args,controller.signal,progress);
+    :()=>dispatch(message.operation,message.args,controller.signal,progress,
+      requiresWorkspaceCommitCheck(message.operation)?authorizeCommit:undefined);
    Promise.resolve().then(run).then(
     value=>{
      if(disposed)return;
@@ -102,6 +103,6 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
    return prepareTask(options);
   },
   cancelInternal(){ingestion?.cancel();},
-  dispose(){if(disposed)return;disposed=true;++epoch;ingestion?.dispose();active?.controller.abort();settleImport(active,false);dispatch.closePersistence();}
+  dispose(){if(disposed)return;disposed=true;++epoch;ingestion?.dispose();active?.controller.abort();settleCommit(active,false);dispatch.closePersistence();}
  });
 }

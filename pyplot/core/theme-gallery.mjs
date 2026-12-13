@@ -1,5 +1,6 @@
 import { createPlotlyThemeTemplate } from './plotly-theme-adapter.mjs';
 import { DEFAULT_THEME_ID, getPalette, getTheme, listPalettes, listThemes } from './theme-catalog.mjs';
+import { decodeTheme,encodeTheme,MAX_THEME_FILE_BYTES } from './theme-exchange.mjs';
 import { createSavedThemeStore } from './saved-themes.mjs';
 
 const plotlyUrl = new URL('../../vendor/plotly-basic-3.3.1.min.js', import.meta.url);
@@ -58,6 +59,13 @@ export function createThemeGallery(root, {
   const savedSelect = customForm.elements.namedItem('savedTheme');
   const customStatus = root.querySelector('#pp-custom-theme-status');
   const applyTheme = root.querySelector('#pp-load-custom-theme');
+  const favorite=root.querySelector('#pp-theme-favorite'),favoritesOnly=root.querySelector('#pp-theme-show-favorites');
+  const noFavorites=root.querySelector('#pp-theme-no-favorites');
+  const exportTheme=root.querySelector('#pp-theme-export'),importTheme=root.querySelector('#pp-theme-import');
+  const print=root.querySelector('#pp-theme-print'),printData=root.querySelector('#pp-theme-print-data');
+  const browser=document.defaultView;
+  const clearPrint=()=>document.body.classList.remove('pp-print-theme');
+  if(print)browser.addEventListener('afterprint',clearPrint);
   const overrides = {};
   let ready = false;
   let selected = DEFAULT_THEME_ID;
@@ -72,6 +80,18 @@ export function createThemeGallery(root, {
     palette.append(option);
   }
 
+  function updateFavorites() {
+    if(!favorite)return;
+    const selectedFavorites=customSession?.favorites;
+    favorite.disabled=!selectedFavorites||customSession.busy;
+    favorite.setAttribute('aria-pressed',String(selectedFavorites?.has(selected)??false));
+    favoritesOnly.disabled=!selectedFavorites;
+    noFavorites.hidden=!favoritesOnly.checked||Boolean(selectedFavorites?.size);
+    for(const radio of presets.querySelectorAll('input[type="radio"]')){
+      radio.parentElement.hidden=favoritesOnly.checked&&!selectedFavorites?.has(radio.value);
+    }
+  }
+
   function updatePlaceholders() {
     const theme = getTheme(selected);
     form.elements.namedItem('plotColor').placeholder = theme.colors.plot;
@@ -79,6 +99,7 @@ export function createThemeGallery(root, {
     form.elements.namedItem('fontSize').placeholder = theme.typography.size;
     form.elements.namedItem('lineWidth').placeholder = theme.marks.lineWidth;
     form.elements.namedItem('markerSize').placeholder = theme.marks.markerSize;
+    updateFavorites();
   }
 
   function resetOverrides() {
@@ -111,7 +132,12 @@ export function createThemeGallery(root, {
     if (!current || current.busy) return;
     current.busy = customFields.disabled = true;
     try {
-      current.themes = await savedThemes.list(current.owner);
+      const [themes,favorites]=await Promise.all([
+        savedThemes.list(current.owner),
+        savedThemes.favorites?.(current.owner)??[],
+      ]);
+      current.themes=themes;
+      current.favorites=new Set(favorites);
       if (current === customSession) {
         listOptions(current.themes, savedSelect.value);
         customStatus.textContent = '';
@@ -120,7 +146,7 @@ export function createThemeGallery(root, {
       if (current === customSession) customStatus.textContent = 'Saved themes could not be read in this browser.';
     } finally {
       current.busy = false;
-      if (current === customSession) customFields.disabled = false;
+      if (current === customSession) {customFields.disabled=false;updateFavorites();}
     }
   }
 
@@ -151,7 +177,54 @@ export function createThemeGallery(root, {
         : 'The theme could not be saved in this browser.';
     } finally {
       current.busy = false;
-      if (current === customSession) customFields.disabled = false;
+      if (current === customSession) {customFields.disabled=false;updateFavorites();}
+    }
+  });
+
+  favorite?.addEventListener('click',async()=>{
+    const current=customSession,preset=selected;
+    if(!current?.favorites||current.busy||!root.open||!savedThemes.setFavorite)return;
+    const add=!current.favorites.has(preset);
+    current.busy=customFields.disabled=true;
+    try{
+      await savedThemes.setFavorite(current.owner,preset,add,()=>current===customSession);
+      if(current!==customSession)return;
+      if(add)current.favorites.add(preset);else current.favorites.delete(preset);
+      customStatus.textContent=add?'Preset added to favorites.':'Preset removed from favorites.';
+    }catch{
+      if(current===customSession)customStatus.textContent='Favorites could not be updated in this browser.';
+    }finally{
+      current.busy=false;
+      if(current===customSession){customFields.disabled=false;updateFavorites();}
+    }
+  });
+  favoritesOnly?.addEventListener('change',updateFavorites);
+  exportTheme?.addEventListener('click',()=>{
+    if(!customSession||customSession.busy||!root.open||!fieldError.hidden)return;
+    const json=encodeTheme({name:getTheme(selected).name,presetId:selected,overrides});
+    const url=browser.URL.createObjectURL(new browser.Blob([json],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='pyplot-theme.json';
+    document.body.append(link);link.click();link.remove();
+    browser.setTimeout(()=>browser.URL.revokeObjectURL(url),1000);
+    customStatus.textContent='Theme formatting exported.';
+  });
+  importTheme?.addEventListener('change',async()=>{
+    const current=customSession,file=importTheme.files?.[0],ticket=revision;
+    importTheme.value='';
+    if(!current||current.busy||!root.open||!file)return;
+    if(file.size>MAX_THEME_FILE_BYTES){customStatus.textContent='Theme files are limited to 8 KiB.';return;}
+    current.busy=customFields.disabled=true;
+    try{
+      const theme=decodeTheme(await file.text());
+      if(current!==customSession||!root.open||ticket!==revision)return;
+      applyFormatting(theme);
+      customName.value=theme.name;
+      customStatus.textContent='Imported formatting applied. Use Save as custom theme to keep it.';
+    }catch{
+      if(current===customSession)customStatus.textContent='Theme file rejected. Choose a supported PyPlot theme JSON file.';
+    }finally{
+      current.busy=false;
+      if(current===customSession){customFields.disabled=false;updateFavorites();}
     }
   });
 
@@ -160,6 +233,11 @@ export function createThemeGallery(root, {
     if (!customSession || customSession.busy || !root.open) return;
     const theme = customSession.themes.find(item => item.key === savedSelect.value);
     if (!theme) return;
+    applyFormatting(theme);
+    customStatus.textContent = 'Applied ' + theme.name + '.';
+  });
+  function applyFormatting(theme){
+    if(favoritesOnly)favoritesOnly.checked=false;
     selected = theme.presetId;
     presets.querySelector('input[value="' + selected + '"]').checked = true;
     resetOverrides();
@@ -168,8 +246,7 @@ export function createThemeGallery(root, {
     updatePlaceholders();
     revision++;
     updatePreview();
-    customStatus.textContent = 'Applied ' + theme.name + '.';
-  });
+  }
 
   for (const theme of listThemes()) {
     const label = document.createElement('label');
@@ -194,6 +271,8 @@ export function createThemeGallery(root, {
   }
 
   function clearPreview() {
+    if(print)print.disabled=true;
+    clearPrint();
     const previous = active;
     active = undefined;
     if (previous) {
@@ -208,6 +287,7 @@ export function createThemeGallery(root, {
     view.rendering = true;
     retry.hidden = true;
     status.textContent = 'Loading chart preview…';
+    if(print)print.disabled=true;
     try {
       view.renderer ??= await loadRenderer();
       while (view === active && view.rendered !== revision) {
@@ -223,7 +303,10 @@ export function createThemeGallery(root, {
         }, { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: false });
         view.rendered = requestedRevision;
       }
-      if (view === active) status.textContent = getTheme(selected).name + ' preview ready.';
+      if (view === active) {
+        status.textContent=getTheme(selected).name+' preview ready.';
+        if(print)print.disabled=false;
+      }
     } catch {
       if (view === active) {
         view.rendered = undefined;
@@ -294,6 +377,27 @@ export function createThemeGallery(root, {
     if (root.open) void loadSavedThemes();
   });
   retry.addEventListener('click', updatePreview);
+  print?.addEventListener('click',()=>{
+    if(!ready||!root.open||!active||print.disabled)return;
+    document.body.classList.add('pp-print-theme');
+    try{browser.print();}catch{clearPrint();status.textContent='The browser could not open its print dialog.';}
+  });
+  if(printData){
+    const chartData=sampleTraces();
+    const title=document.createElement('h2');title.textContent='PyPlot theme preview';
+    const table=document.createElement('table');
+    const caption=table.createCaption();caption.textContent='Synthetic monthly output';
+    const header=table.createTHead().insertRow();
+    for(const label of ['Month',...chartData.map(trace=>trace.name)]){
+      const th=document.createElement('th');th.scope='col';th.textContent=label;header.append(th);
+    }
+    const body=table.createTBody();
+    chartData[0].x.forEach((month,index)=>{
+      const row=body.insertRow();
+      for(const value of [month,...chartData.map(trace=>trace.y[index])])row.insertCell().textContent=value;
+    });
+    printData.append(title,table);printData.hidden=false;
+  }
 
   return {
     show(state, owner) {
@@ -312,7 +416,10 @@ export function createThemeGallery(root, {
         customForm.hidden = !customSession;
         customFields.disabled = false;
         customName.value = '';
+        if(favoritesOnly)favoritesOnly.checked=false;
+        if(importTheme)importTheme.value='';
         customStatus.textContent = '';
+        updateFavorites();
         listOptions([]);
         if (root.open) void loadSavedThemes();
       }

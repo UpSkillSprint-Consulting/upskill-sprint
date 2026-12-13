@@ -17,6 +17,10 @@ cooperativeExplorer.add('analysisData');
 operations.add('workspacePersistence');
 cooperativeExplorer.add('workspacePersistence');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);
+operations.add('explorerEditStructure');
+cooperativeExplorer.add('explorerEditStructure');
+export const requiresWorkspaceCommitCheck=operation=>
+ operation==='importSource'||operation==='explorerEditStructure'||operation==='explorerReplayEdit';
 export const isSourceOperation=operation=>operation==='discoverSource'||operation==='validateSource'||operation==='importSource';
 export const isCancellableWorkspaceOperation=operation=>
  operation==='register'||operation==='revise'||isSourceOperation(operation)||isCooperativeExplorerOperation(operation);

@@ -35,6 +35,8 @@
       <p class="pp-note">Sample data · Monthly output across two lines</p>
       <p id="pp-theme-preview-status" class="pp-note" role="status"></p>
       <div id="pp-theme-preview-plot"></div>
+      <button id="pp-theme-print" type="button" disabled>Print sample chart</button>
+      <div id="pp-theme-print-data" hidden></div>
       <button id="pp-theme-preview-retry" type="button" hidden>Retry chart preview</button>
       <form id="pp-theme-overrides" class="pp-theme-overrides">
         <fieldset>
@@ -64,12 +66,19 @@
             <button type="submit">Save as custom theme</button>
             <button id="pp-load-custom-theme" type="button" disabled>Apply saved theme</button>
           </div>
+          <div class="pp-explorer-controls">
+            <button type="button" id="pp-theme-favorite" aria-pressed="false">Favorite this preset</button>
+            <label><input id="pp-theme-show-favorites" type="checkbox"> Show favorites only</label>
+            <button type="button" id="pp-theme-export">Export formatting</button>
+            <label>Import theme formatting <input id="pp-theme-import" type="file" accept=".json,application/json"></label>
+          </div>
           <p id="pp-custom-theme-status" class="pp-note" role="status"></p>
         </fieldset>
       </form>
     </section>
     <fieldset>
       <legend>Built-in presets</legend>
+      <p id="pp-theme-no-favorites" hidden>No favorite presets yet.</p>
       <div id="pp-theme-presets" class="pp-theme-presets"></div>
     </fieldset>
   </div>
@@ -149,6 +158,7 @@
     <div class="pp-explorer-controls">
       <label>Export contents <select id="wp-export-mode"><option value="complete">Complete workspace</option>
         <option value="configuration">Configuration only</option><option value="selected">Current dataset and dependencies</option></select></label>
+      <label><input id="wp-export-compatible" type="checkbox"> Compatible copy for older PyPlot builds</label>
       <button id="wp-export" type="button">Export workspace</button>
     </div>
     <p id="wp-portable-note" class="pp-note">Portable imports and cloud saving are disabled in this preview.</p>
@@ -281,6 +291,18 @@
       <button id="pe-undo" type="button" disabled>Undo worksheet edit</button>
       <button id="pe-redo" type="button" disabled>Redo worksheet edit</button>
       <span id="pe-selection" role="status"></span>
+      <details id="pe-structure" hidden>
+        <summary>Edit rows or columns</summary>
+        <form class="pp-explorer-controls">
+          <label>Worksheet axis <select name="axis"><option value="row">Rows</option><option value="column">Columns</option></select></label>
+          <label>Worksheet action <select name="action"><option value="insert">Insert blank</option><option value="delete">Delete</option><option value="move">Move</option></select></label>
+          <label>Source position <input name="position" type="number" min="1" step="1" required aria-describedby="pe-structure-hint"></label>
+          <label hidden>Final position <input name="destination" type="number" min="1" step="1" disabled></label>
+          <label hidden>New column name <input name="columnName" type="text" maxlength="4096" disabled></label>
+          <button type="submit">Apply worksheet edit</button>
+          <p id="pe-structure-hint"></p>
+        </form>
+      </details>
       <details id="pe-paste" hidden>
         <summary>Paste cells</summary>
         <form>

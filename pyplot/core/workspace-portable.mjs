@@ -4,7 +4,7 @@ import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 export const WORKSPACE_MEDIA_TYPE='application/vnd.pyplot.workspace';
 export const WORKSPACE_MAX_BYTES=160*1024*1024;
 const MAGIC='PYPLOTWS1\n',MAX_MANIFEST=24*1024*1024,MAX_FRAME=4*1024*1024,MAX_FRAMES=120000;
-const HEADER=MAGIC.length+4+32,SCHEMA=2;
+const HEADER=MAGIC.length+4+32,LEGACY_SCHEMA=2,SCHEMA=3;
 const SIZE=new Map([[Uint8Array,'u8'],[Uint32Array,'u32'],[Float64Array,'f64']]);
 const TYPES={u8:Uint8Array,u32:Uint32Array,f64:Float64Array};
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
@@ -50,7 +50,7 @@ function validateEnvelope(parsed){
  if(parsed.version>SCHEMA||parsed.version<1)fail('UNSUPPORTED_WORKSPACE_VERSION','This workspace version cannot be opened by this release');
  if(parsed.version===1){
   if(!exact(parsed,['version','kind','datasetGraph','configuration','frames']))invalid();
-  parsed={version:SCHEMA,mode:parsed.kind,datasetGraph:parsed.datasetGraph,configuration:parsed.configuration,frames:parsed.frames,
+  parsed={version:LEGACY_SCHEMA,mode:parsed.kind,datasetGraph:parsed.datasetGraph,configuration:parsed.configuration,frames:parsed.frames,
    dependencies:[]};
  }
  if(!exact(parsed,['version','mode','datasetGraph','configuration','frames','dependencies'])||
@@ -61,8 +61,13 @@ function validateEnvelope(parsed){
   if(!exact(pin,['datasetId','version'])||!textId(pin.datasetId)||!Number.isSafeInteger(pin.version)||pin.version<1)invalid();
  }
  if(parsed.mode==='configuration'?parsed.datasetGraph!==null||parsed.frames.length:!record(parsed.datasetGraph))invalid();
+ if(parsed.version<SCHEMA&&includesWorksheetStructure(parsed.datasetGraph))invalid();
  for(const frame of parsed.frames)checkDescriptor(frame);
  return parsed;
+}
+export function includesWorksheetStructure(datasetGraph){
+ return Array.isArray(datasetGraph?.datasets)&&datasetGraph.datasets.some(dataset=>
+  Array.isArray(dataset?.versions)&&dataset.versions.some(version=>record(version)&&Object.hasOwn(version,'structure')));
 }
 function inspectTree(root){
  const stack=[[root,0]];let nodes=0;
@@ -116,7 +121,8 @@ export async function serializeWorkspace({mode,datasetGraph,configuration,depend
   parts.push(bytes);
   if((index&15)===0){onProgress?.(index+1,views.length+1);await checkpoint();}
  }
- const manifest=encoder.encode('{"version":'+SCHEMA+',"mode":'+JSON.stringify(mode)+',"frames":'+JSON.stringify(frames)+','+graphText.slice(1));
+ const version=includesWorksheetStructure(datasetGraph)?SCHEMA:LEGACY_SCHEMA;
+ const manifest=encoder.encode('{"version":'+version+',"mode":'+JSON.stringify(mode)+',"frames":'+JSON.stringify(frames)+','+graphText.slice(1));
  if(manifest.length>MAX_MANIFEST||HEADER+manifest.length+parts.reduce((n,x)=>n+x.byteLength,0)>WORKSPACE_MAX_BYTES)
   fail('WORKSPACE_RESOURCE_LIMIT','Workspace snapshot exceeds its size limit');
  const hash=await digest(manifest),header=new Uint8Array(HEADER);
@@ -159,6 +165,6 @@ export async function deserializeWorkspace(blob,{signal,onProgress}={}){
   }
  }
  await checkpoint();
- return {version:SCHEMA,mode:env.mode,datasetGraph:decodeFrames(env.datasetGraph,frames),
+ return {version:env.version,mode:env.mode,datasetGraph:decodeFrames(env.datasetGraph,frames),
   configuration:decodeFrames(env.configuration,[]),dependencies:env.dependencies,fingerprint:hex(hash)};
 }

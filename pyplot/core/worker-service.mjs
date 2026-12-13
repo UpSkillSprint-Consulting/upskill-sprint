@@ -72,9 +72,12 @@ function registryDispatch(registry){
    case 'explorerCell': return explorer.cell(args);
    case 'explorerEdit':
    case 'explorerEditBatch':
+   case 'explorerEditStructure':
    case 'explorerReplayEdit': {
-    const method=operation==='explorerEdit'?'edit':operation==='explorerEditBatch'?'editBatch':'replayEdit';
-    return explorer[method](args,signal).then(dataset=>{
+    const method={
+     explorerEdit:'edit',explorerEditBatch:'editBatch',explorerEditStructure:'editStructure',explorerReplayEdit:'replayEdit'
+    }[operation];
+    return explorer[method](args,signal,beforeCommit).then(dataset=>{
      validation.invalidate();invalidateProfile(dataset.id);
      return {...summary(dataset),editHistory:explorer.editHistory(dataset.id,dataset.version)};
     });
