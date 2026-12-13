@@ -4,6 +4,7 @@ import {bindWorkspace} from './core/workspace-binding.mjs';
 import {createAccessView} from './core/access-view.mjs';
 import {createImportWizardView} from './core/import-wizard-view.mjs';
 import {createManagedDatasetViews} from './core/managed-dataset-views.mjs';
+import {createThemeGallery} from './core/theme-gallery.mjs';
 import {DatasetWorkerClient} from './core/worker-client.mjs';
 import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
 import {CSV_PREVIEW_PROJECT,isCsvPreview} from './core/csv-preview-config.mjs';
@@ -26,7 +27,8 @@ const cloud=CLOUD_WORKSPACES_ENABLED?{
 }:undefined;
 const accessView=createAccessView({document,request:operation=>binding.request(operation),redirect:url=>location.replace(url)});
 const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud});
-const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);};
+const gallery=createThemeGallery(document.getElementById('pp-theme-gallery'));
+const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state);};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){
