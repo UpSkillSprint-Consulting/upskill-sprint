@@ -28,7 +28,7 @@ const cloud=CLOUD_WORKSPACES_ENABLED?{
 const accessView=createAccessView({document,request:operation=>binding.request(operation),redirect:url=>location.replace(url)});
 const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud});
 const gallery=createThemeGallery(document.getElementById('pp-theme-gallery'));
-const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state);};
+const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){

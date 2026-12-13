@@ -22,6 +22,7 @@ export class WorkspaceSession {
   this.#verify=verify;this.#factory=workerFactory;this.#notify=onState;this.#timeout=timeoutMs;this.#grace=suspensionMs;
  }
  get state(){return this.#state;}
+ get ownerId(){return this.#state==='ready'?this.#identity:null;}
  get epoch(){return this.#epoch;}
  #publish(state){if(this.#state===state)return;this.#state=state;this.#notify(state);}
  #cancelVerification(){const cancel=this.#cancelCheck;this.#cancelCheck=null;cancel?.();}

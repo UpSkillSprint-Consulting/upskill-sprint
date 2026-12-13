@@ -14,7 +14,7 @@ async function toggle(root, open) {
   await settle();
 }
 
-async function setup(t, load) {
+async function setup(t, load, savedThemes) {
   const { createThemeGallery } = await import('../pyplot/core/theme-gallery.mjs');
   const dom = new JSDOM(index);
   t.after(() => dom.window.close());
@@ -27,6 +27,7 @@ async function setup(t, load) {
   };
   let loads = 0;
   const gallery = createThemeGallery(root, {
+    savedThemes,
     loadRenderer: () => {
       loads++;
       return load ? load(renderer) : renderer;
@@ -168,4 +169,63 @@ test('invalid values leave the last valid preview and access loss clears all edi
   assert.equal(invalid.value, '');
   assert.equal(invalid.hasAttribute('aria-invalid'), false);
   assert.equal(view.root.querySelector('#pp-theme-override-error').hidden, true);
+});
+
+test('named custom themes restore their base preset and saved formatting for the same administrator', async t => {
+  const byAccount = new Map();
+  const store = {
+    async list(owner) { return [...(byAccount.get(owner) ?? [])]; },
+    async save(owner, name, presetId, overrides, isCurrent) {
+      assert.equal(isCurrent(), true);
+      const theme = { key: name.toLowerCase(), name, presetId, overrides };
+      byAccount.set(owner, [...(byAccount.get(owner) ?? []), theme]);
+      return theme;
+    },
+  };
+  const view = await setup(t, undefined, store);
+  view.gallery.show('ready', 'one');
+  await toggle(view.root, true);
+  view.radios.find(input => input.value === 'dark-analytics').click();
+  enter(view.root, 'lineWidth', '6');
+  enter(view.root, 'themeName', 'Night shift');
+  const form = view.root.querySelector('#pp-custom-themes');
+  form.querySelector('[type=submit]').click();
+  await settle();
+  assert.deepEqual(byAccount.get('one'), [{
+    key: 'night shift', name: 'Night shift', presetId: 'dark-analytics', overrides: { lineWidth: 6 },
+  }]);
+  view.gallery.show('denied');
+  await settle();
+  assert.equal(form.hidden, true);
+  assert.equal(form.elements.savedTheme.options.length, 1);
+
+  const reopened = await setup(t, undefined, store);
+  reopened.gallery.show('ready', 'two');
+  await toggle(reopened.root, true);
+  const saved = reopened.root.querySelector('[name=savedTheme]');
+  assert.equal(saved.options.length, 1);
+  reopened.gallery.show('ready', 'one');
+  await settle();
+  await toggle(reopened.root, true);
+  saved.value = 'night shift';
+  saved.dispatchEvent(new reopened.root.ownerDocument.defaultView.Event('change'));
+  reopened.root.querySelector('#pp-load-custom-theme').click();
+  await settle();
+  assert.equal(reopened.radios.find(input => input.checked).value, 'dark-analytics');
+  assert.equal(reopened.root.querySelector('[name=lineWidth]').value, '6');
+  assert.equal(reopened.plots.at(-1).layout.template.data.scatter[0].line.width, 6);
+});
+
+test('a late read after access loss cannot reveal a previous account’s themes', async t => {
+  let release;
+  const view = await setup(t, undefined, {
+    list: () => new Promise(resolve => { release = resolve; }),
+  });
+  view.gallery.show('ready', 'one');
+  await toggle(view.root, true);
+  view.gallery.show('signed-out');
+  release([{ key: 'private', name: 'Private name' }]);
+  await settle();
+  assert.equal(view.root.querySelector('#pp-custom-themes').hidden, true);
+  assert.equal(view.root.querySelector('[name=savedTheme]').options.length, 1);
 });
