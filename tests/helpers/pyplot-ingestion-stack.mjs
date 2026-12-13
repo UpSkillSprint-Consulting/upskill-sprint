@@ -14,7 +14,7 @@ export async function makeChild(){
  globalThis.self=prev;
  return {childSelf,parent};
 }
-export async function makeStack({children=6,timeoutMs=30000,maxTaskMs=300000,onUiProgress}={}){
+export async function makeStack({children=6,timeoutMs=30000,maxTaskMs=300000,onUiProgress,authorizeImportCommit=()=>true}={}){
  const pool=[];for(let i=0;i<children;i++)pool.push(await makeChild());
  const {attachWorker}=await import(CORE+'worker-entry.mjs');
  const {DatasetWorkerClient}=await import(CORE+'worker-client.mjs');
@@ -24,6 +24,6 @@ export async function makeStack({children=6,timeoutMs=30000,maxTaskMs=300000,onU
   ingestionWorkerFactory:()=>{const c=pool.shift();if(!c)throw Error('child pool empty');globalThis.self=c.childSelf;return c.parent;},importsEnabled:true});
  fake.postMessage=m=>setTimeout(()=>listener(m),0);fake.terminate=()=>{};
  const client=new DatasetWorkerClient({workerFactory:()=>fake,timeoutMs,maxTaskMs});
- const api=createWorkspaceApi({request:(op,args,opts)=>client.request(op,args,opts)});
+ const api=createWorkspaceApi({request:(op,args,opts)=>client.request(op,args,{...opts,authorizeImportCommit})});
  return {api,client,pool};
 }

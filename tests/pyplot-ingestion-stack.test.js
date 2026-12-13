@@ -43,6 +43,51 @@ test('real stack: CSV import registers exact values and progress reaches the tot
  const page=await client.request('range',{datasetId:r.dataset.id,version:1,offset:0,limit:3});
  assert.deepEqual(page.columns.map(c=>c.values),[['001','002','003'],[500.5,null,-1000],[true,false,true]]);
 });
+test('real stack: the final role decision gates the registry and retry ledger',async()=>{
+ const {promise:requested,resolve:requestCheck}=Promise.withResolvers();
+ const {promise:decision,resolve:decide}=Promise.withResolvers();
+ let checks=0;
+ const {api,client}=await makeStack({authorizeImportCommit:()=>{
+  checks++;
+  if(checks===1){requestCheck();return decision;}
+  return true;
+ }});
+ const {blob,preview,source}=await prepare(api,'x\n1\n2\n');
+ const configuration={version:1,name:'Revoked import',hasHeaders:true,
+  columns:[{id:'c0',name:preview.headers[0],type:'number',roles:[]}]};
+ const registrationKey=key();
+ const args={blob,source,format:'csv',options:{},configuration,preview,registrationKey};
+ const pending=api.importSource(args);
+ const rejected=assert.rejects(pending,{code:'ACCESS_DENIED'});
+ await requested;
+ decide(false);
+ await rejected;
+ const empty=await client.request('list');
+ assert.equal(empty.datasets.length,0);
+ assert.equal(empty.usage.cells,0);
+ assert.deepEqual(await client.request('registrationStatus',{registrationKey}),{status:'not-found'});
+ const retry=await api.importSource(args);
+ assert.equal(retry.dataset.rowCount,2);
+ assert.equal((await api.importSource(args)).dataset.id,retry.dataset.id);
+ assert.equal(checks,3);
+});
+test('real stack: cancellation while the final role check waits discards a late approval',async()=>{
+ const {promise:requested,resolve:requestCheck}=Promise.withResolvers();
+ const {promise:decision,resolve:decide}=Promise.withResolvers();
+ const {api,client}=await makeStack({authorizeImportCommit:()=>{requestCheck();return decision;}});
+ const {blob,preview,source}=await prepare(api,'x\n1\n');
+ const configuration={version:1,name:'Cancelled import',hasHeaders:true,
+  columns:[{id:'c0',name:preview.headers[0],type:'number',roles:[]}]};
+ const controller=new AbortController(),registrationKey=key();
+ const pending=api.importSource({blob,source,format:'csv',options:{},configuration,preview,registrationKey},{signal:controller.signal});
+ const rejected=assert.rejects(pending,{code:'ABORTED'});
+ await requested;
+ controller.abort();
+ decide(true);
+ await rejected;
+ assert.equal((await client.request('list')).datasets.length,0);
+ assert.deepEqual(await client.request('registrationStatus',{registrationKey}),{status:'not-found'});
+});
 test('real stack: invalid value blocks the import and nothing is registered',async()=>{
  const {api,client}=await makeStack();
  const {blob,preview,source}=await prepare(api,'x\n1\nabc\n');

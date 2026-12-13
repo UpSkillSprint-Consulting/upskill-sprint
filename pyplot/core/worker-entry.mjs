@@ -24,13 +24,32 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
   if(disposed||epoch!==generation)throw new DataError('ABORTED','Workspace generation changed');
   return result;
  }
- // Production bootstrap passes importsEnabled=false; the operations then fail
- // closed with IMPORTS_DISABLED before reading the source.
- const sources=createIngestionService({prepare:prepareTask,dispatch,isCurrent:()=>!disposed,importsEnabled:importsEnabled===true&&!!ingestion,sourcePolicy});
+ function settleImport(task,allowed){
+  const decide=task?.decideImport;
+  if(!decide)return;
+  task.decideImport=null;decide(allowed);
+ }
+ async function beforeImportCommit(){
+  const task=active;
+  if(!task||disposed||task.controller.signal.aborted)throw new DataError('ABORTED','Import cancelled before registration');
+  // The private workspace worker waits for a fresh role check on the main thread.
+  const allowed=await new Promise(resolve=>{
+   task.decideImport=resolve;
+   send({protocol:1,id:task.id,kind:'import-commit-check'},[]);
+  });
+  if(disposed||active!==task||task.controller.signal.aborted)throw new DataError('ABORTED','Import cancelled before registration');
+  if(allowed!==true)throw new DataError('ACCESS_DENIED','Administrator authorization required to register the import');
+ }
+ const sources=createIngestionService({prepare:prepareTask,dispatch,isCurrent:()=>!disposed,
+  importsEnabled:importsEnabled===true&&!!ingestion,sourcePolicy,beforeImportCommit});
  listen(message=>{
   if(disposed)return;
+  if(message?.protocol===1&&message.kind==='import-commit-decision'){
+   if(active?.id===message.id)settleImport(active,message.allowed===true);
+   return;
+  }
   if(message?.protocol===1&&message.kind==='cancel'){
-   if(active?.id===message.id)active.controller?.abort();
+   if(active?.id===message.id){active.controller?.abort();settleImport(active,false);}
    if(lastPreparation?.id===message.id){
     const {handle}=lastPreparation;
     lastPreparation=null;
@@ -83,6 +102,6 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
    return prepareTask(options);
   },
   cancelInternal(){ingestion?.cancel();},
-  dispose(){if(disposed)return;disposed=true;++epoch;ingestion?.dispose();active?.controller.abort();dispatch.closePersistence();}
+  dispose(){if(disposed)return;disposed=true;++epoch;ingestion?.dispose();active?.controller.abort();settleImport(active,false);dispatch.closePersistence();}
  });
 }

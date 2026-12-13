@@ -19,6 +19,17 @@ export class DatasetWorkerClient {
    const m=event.data;
    if(m?.protocol!==1||!Number.isSafeInteger(m.id))return;
    const task=this.#pending.get(m.id);if(!task)return;
+   if(m.kind==='import-commit-check'){
+    if(!task.import||task.commitCheckStarted||task.cancelling)return;
+    task.commitCheckStarted=true;
+    const reply=allowed=>{
+     if(this.#pending.get(task.id)!==task||task.cancelling)return;
+     try{this.#worker.postMessage({protocol:1,id:task.id,kind:'import-commit-decision',allowed:allowed===true});}
+     catch{this.close('WORKER_FAILURE');}
+    };
+    Promise.resolve().then(()=>task.authorizeImportCommit?.()).then(reply,()=>reply(false));
+    return;
+   }
    if(m.kind==='progress'){
     if(!task.cooperative||task.cancelling||!Number.isSafeInteger(m.completed)||!Number.isSafeInteger(m.total)||
        m.total<1||m.completed<=task.completed||m.completed>m.total)return;
@@ -62,7 +73,7 @@ export class DatasetWorkerClient {
   try{this.#worker.postMessage({protocol:1,id:task.id,kind:'cancel'});}catch{/* Unknown outcome; wait for terminal reply or hard timeout. */}
   this.#arm(task);
  }
- request(operation,args={}, {signal,onProgress,onActivity,workspaceOwner}={}) {
+ request(operation,args={}, {signal,onProgress,onActivity,workspaceOwner,authorizeImportCommit}={}) {
   if(this.#closed)return Promise.reject(new DataError('WORKER_CLOSED','Workspace worker is closed'));
   if(signal?.aborted)return Promise.reject(new DataError('ABORTED','Operation cancelled before dispatch'));
   const sourceOperation=['discoverSource','validateSource','importSource'].includes(operation);
@@ -74,6 +85,7 @@ export class DatasetWorkerClient {
    // Source tasks report hashing, source bytes, then registration, on a fixed 3x size scale.
    if(onProgress!==undefined&&typeof onProgress!=='function'||onActivity!==undefined&&typeof onActivity!=='function'){reject(new DataError('INVALID_OPERATION','Invalid progress callback'));return;}
    const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,
+    import:operation==='importSource',authorizeImportCommit,commitCheckStarted:false,
     discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||operation==='statisticalProfile'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
      operation==='manageDatasets'&&['list','details','deletePreview','replacementPreview'].includes(args?.action)||
      operation==='transform'&&args?.action!=='execute'||operation==='variableSelection'||operation==='analysisData'||

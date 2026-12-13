@@ -15,7 +15,7 @@ function transientException(error){
   (error instanceof Error&&/^(network(?: error)?|failed to fetch|load failed)$/i.test(error.message));
 }
 export class WorkspaceSession {
- #worker=null; #identity=null; #observedIdentity=null; #verification=0; #epoch=0; #closed=false;
+ #worker=null; #identity=null; #observedUser=null; #verification=0; #epoch=0; #closed=false;
  #cancelCheck=null; #checking=null; #verify; #factory; #notify; #timeout; #state='idle'; #grace; #deadline=null; #expiryTimer=null;
  constructor({verify,workerFactory=options=>new DatasetWorkerClient(options),onState=()=>{},timeoutMs=8000,suspensionMs=120000}={}) {
   if(typeof verify!=='function'||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||!Number.isSafeInteger(suspensionMs)||suspensionMs<1||suspensionMs>120000)throw new DataError('INVALID_SESSION','Invalid session configuration');
@@ -73,10 +73,10 @@ export class WorkspaceSession {
   const revision=++this.#verification;
   this.#cancelVerification();
   if(!user||typeof user.id!=='string'||!user.id){
-   this.#observedIdentity=null;this.#checking=null;this.#revoke();this.#publish('signed-out');return Promise.resolve();
+   this.#observedUser=null;this.#checking=null;this.#revoke();this.#publish('signed-out');return Promise.resolve();
   }
-  const sameObserved=this.#observedIdentity===user.id;
-  this.#observedIdentity=user.id;
+  const sameObserved=this.#observedUser?.id===user.id;
+  this.#observedUser=user;
   if(this.#identity!==user.id){
    if(!sameObserved||this.#state!=='denied'){
     this.#revoke();this.#publish('checking');
@@ -132,8 +132,20 @@ export class WorkspaceSession {
   if(this.#checking)throw new DataError('REVALIDATING','Administrator authorization is being checked');
   if(this.#state!=='ready'||!this.#worker)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
   const worker=this.#worker,epoch=this.#epoch;
+  const owner=this.#identity;
+  const sameImportSession=()=>!this.#closed&&this.#worker===worker&&this.#epoch===epoch&&
+   this.#observedUser?.id===owner&&!worker.closed&&!options.signal?.aborted;
+  const authorizeImportCommit=async()=>{
+   if(!sameImportSession())return false;
+   // A check begun before the worker asked to commit is insufficient.
+   await this.update(this.#observedUser);
+   while(this.#checking&&sameImportSession())await this.#checking;
+   return sameImportSession()&&this.#state==='ready';
+  };
+  const workerOptions=operation==='workspacePersistence'?{...options,workspaceOwner:owner}:
+   operation==='importSource'?{...options,authorizeImportCommit}:options;
   let result,failure,failed=false;
-  try{result=await worker.request(operation,args,operation==='workspacePersistence'?{...options,workspaceOwner:this.#identity}:options);}
+  try{result=await worker.request(operation,args,workerOptions);}
   catch(e){
    failed=true;failure=e;
    if(this.#worker===worker&&worker.closed)this.#lost(worker);
