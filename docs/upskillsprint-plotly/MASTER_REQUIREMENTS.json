@@ -8,6 +8,7 @@
     "csvPilot": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/454#issuecomment-7661832419",
     "visual": "docs/upskillsprint-plotly/baselines/2a01/manifest.json",
     "inventory": "docs/upskillsprint-plotly/PHASE_2A_01_BASELINE.md",
+    "designFoundation": "docs/upskillsprint-plotly/PHASE_2A_02_DESIGN_FOUNDATION.md",
     "priorRequirements": "docs/upskillsprint-plotly/PHASE_1_11_REQUIREMENTS_EVIDENCE.json",
     "priorActivation": "docs/upskillsprint-plotly/PHASE_1_11_ACTIVATION_AND_ROLLBACK.md"
   },

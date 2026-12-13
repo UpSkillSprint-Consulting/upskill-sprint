@@ -10,11 +10,12 @@ import {checkVariableSelector} from './pyplot-fixtures/variable-selector-browser
 import {checkAnalysisDataProvider} from './pyplot-fixtures/analysis-data-browser.mjs';
 import {checkWorkspaceLocalStorage,checkWorkspaceWorkerRecovery} from './pyplot-fixtures/workspace-local-browser.mjs';
 import {checkWorkspacePersistence} from './pyplot-fixtures/workspace-persistence-browser.mjs';
+import {checkApplicationIcons} from './pyplot-fixtures/application-icons-browser.mjs';
 const root=process.cwd();
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){res.setHeader('Content-Type','text/html');const html=await readFile(resolve(root,'pyplot/index.html'),'utf8');res.end(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));return;}
- if(['/style.css','/site-nav.css','/pyplot/wizard.css'].includes(path)){try{res.setHeader('Content-Type','text/css');res.end(await readFile(resolve(root,'.'+path)));}catch{res.writeHead(404).end();}return;}
+ if(['/style.css','/site-nav.css','/pyplot/wizard.css','/pyplot/application.css'].includes(path)){try{res.setHeader('Content-Type','text/css');res.end(await readFile(resolve(root,'.'+path)));}catch{res.writeHead(404).end();}return;}
  if(['/test-fixtures/preparation-parent.mjs','/test-fixtures/preparation-child.mjs','/test-fixtures/ingestion-parent.mjs','/test-fixtures/ingestion-child.mjs','/test-fixtures/live-import.worker.mjs','/test-fixtures/workspace-crash.worker.mjs'].includes(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'scripts/pyplot-fixtures',path.split('/').pop()),'utf8'));return;}
  if(!/^\/pyplot\/core\/(?:ingest\/)?[a-z0-9-]+(?:\.worker)?\.mjs$/.test(path)){console.error('Fixture rejected module path:',path);res.writeHead(404).end();return;}
  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'.'+path)));}catch{console.error('Fixture module not found:',path);res.writeHead(404).end();}
@@ -24,6 +25,8 @@ try{
  for(const engine of [chromium,webkit]){
   const browser=await engine.launch({headless:true});
   try{
+   await checkApplicationIcons(browser,'http://127.0.0.1:'+server.address().port);
+   console.log(engine.name()+': semantic application icon raster, theme and keyboard checks passed');
    const page=await browser.newPage();const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:'+server.address().port);

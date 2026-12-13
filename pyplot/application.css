@@ -1,0 +1,75 @@
+/* Application chrome only. Chart colors and typography belong to the chart theme catalog. */
+.pp-app {
+  --pp-app-canvas: #f3f5f7;
+  --pp-app-surface: #ffffff;
+  --pp-app-subtle: #edf1f5;
+  --pp-app-border: #788699;
+  --pp-app-text: #172a42;
+  --pp-app-muted: #475569;
+  --pp-app-accent: #2459bb;
+  --pp-app-on-accent: #ffffff;
+  --pp-app-focus: #2459bb;
+  --pp-app-limit: #a4484e;
+  --pp-app-font: system-ui, sans-serif;
+  --pp-app-text-size: 0.875rem;
+  --pp-app-line-height: 1.4;
+  --pp-app-space-1: 0.25rem;
+  --pp-app-space-2: 0.5rem;
+  --pp-app-space-3: 0.75rem;
+  --pp-app-space-4: 1rem;
+  --pp-app-control-radius: 0.375rem;
+  --pp-app-control-size: 2rem;
+  --pp-app-icon-size: 1.125rem;
+  --pp-app-focus-width: 3px;
+}
+
+:where([data-theme="dark"], .dark) .pp-app {
+  --pp-app-canvas: #111b2a;
+  --pp-app-surface: #172438;
+  --pp-app-subtle: #213149;
+  --pp-app-border: #8293ad;
+  --pp-app-text: #f1f5f9;
+  --pp-app-muted: #cbd5e1;
+  --pp-app-accent: #a9c7ff;
+  --pp-app-on-accent: #172a42;
+  --pp-app-focus: #a9c7ff;
+  --pp-app-limit: #f0a3a7;
+}
+
+.pp-app .pp-app-icon {
+  width: var(--pp-app-icon-size);
+  height: var(--pp-app-icon-size);
+  vertical-align: middle;
+  flex: none;
+}
+
+.pp-app .pp-app-icon [data-part="limit"] {
+  stroke: var(--pp-app-limit, currentColor);
+}
+
+.pp-app [data-pp-icon] > .pp-app-icon {
+  margin-inline-end: var(--pp-app-space-2);
+}
+
+.pp-app .pp-wizard :focus-visible {
+  outline: var(--pp-app-focus-width) solid var(--pp-app-focus);
+}
+
+@media (forced-colors: active) {
+  .pp-app {
+    --pp-app-canvas: Canvas;
+    --pp-app-surface: Canvas;
+    --pp-app-subtle: Canvas;
+    --pp-app-border: ButtonText;
+    --pp-app-text: CanvasText;
+    --pp-app-muted: CanvasText;
+    --pp-app-accent: LinkText;
+    --pp-app-on-accent: HighlightText;
+    --pp-app-focus: Highlight;
+    --pp-app-limit: currentColor;
+  }
+
+  .pp-app .pp-app-icon [data-part="limit"] {
+    stroke: currentColor;
+  }
+}
