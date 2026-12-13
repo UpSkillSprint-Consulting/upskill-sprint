@@ -11,6 +11,31 @@ Build a reusable browser-based graphical and statistical analytics platform insi
 
 PyPlot is administrator-only until the owner explicitly approves public release. Verify the administrator role through server-managed authorization, deny access on errors, and enforce the same policy on all protected workspace routes, data services and APIs. A visible navigation link does not grant access. Never automatically relax this policy when a development milestone completes.
 
+## Owner-directed UI architecture — Minitab-inspired workspace (2026-12-12)
+
+The owner approved a clean Minitab-inspired desktop-style workspace as the target UI, replacing the crowded dashboard concept. This is a browser application with original UpSkillSprint branding, not a pixel-for-pixel clone. This direction governs all future phases and supersedes conflicting presentation choices only; existing functional, security, statistical, performance and activation requirements remain binding.
+
+### Workspace contract
+- Compact application menu: File, Edit, Data, Calc, Stat, Graph, View, Tools, Assistant, Help. Use nested categories and command registry; expose only implemented commands or explicitly explain unavailable commands. Avoid permanent tool cards and full-width wizard steps.
+- Compact icon toolbar for new/open/save/import, undo/redo and common analysis commands; accessible labels and keyboard shortcuts with browser-safe fallbacks.
+- Left collapsible, resizable Navigator for project, worksheets, analyses and output history; selecting a result opens it in the central canvas.
+- Central spacious results canvas; empty state uses restrained branding and open/new/import shortcuts. No permanent configuration inspector or KPI dashboard.
+- Bottom resizable/collapsible virtualized worksheet pane with row/column headers, named columns, multiple dataset tabs, add worksheet and horizontal/vertical scrolling. Preserve stable dataset identifiers and existing data provider contracts.
+- Analysis commands open focused dialogs or existing wizards on demand. Support full variable roles, multi-X/Y pairing, advanced options and validation without permanently occupying canvas. Cancel must preserve prior state.
+- Results include interactive charts, statistical tables and diagnostics; double-click or context menu Edit Analysis reopens the complete original configuration with all editable settings, not a reduced editor. Preserve source bindings and saved analysis identity.
+- File menu handles project lifecycle, local/cloud storage and portable archives subject to existing opt-in and activation gates. Status bar communicates selection, row/column counts, progress, errors and save state without clutter.
+- Use light neutral surfaces, restrained blue accents, compact readable typography, consistent spacing and original icons. Support keyboard navigation, visible focus, screen readers, zoom/reflow and smaller screens via collapsible panes and accessible dialogs. Do not imitate native OS window controls in the browser.
+- Extensible menu/command registry for future control charts, capability, regression, DOE, ANOVA, multivariate and other tools; no placeholder commands presented as functional.
+
+### Implementation sequence and acceptance
+1. Before further UI expansion, inventory existing routes, components, commands, workflows and saved-state contracts; capture baseline screenshots and regression evidence. Design shell and command registry without rewriting statistical/data engines.
+2. Integrate shell, resizable panes, navigator and worksheet tabs using existing dataset and workspace APIs; migrate existing import, preparation and analysis controls into menus/dialogs with feature parity.
+3. Integrate universal plot designer and future statistical tools through shared command, dialog and result interfaces. Persist layout preferences separately from analysis data; ensure legacy workspace restore and full editability.
+4. Verify empty, populated, multi-worksheet, import, analysis dialog, chart result, edit/reopen, save/restore, error and disabled states. Test keyboard/focus, zoom, responsive layout, Chromium/WebKit, large datasets, cancellation and no dead controls. Capture before/after screenshots and obtain owner visual acceptance. Run exact-head CI and full current-main regression; remediate regressions.
+5. Submit a reviewable PR and isolated preview where authorized. No merge, deployment, import/cloud activation or access-policy change is authorized by this design amendment.
+
+This is a cross-phase UI workstream, not evidence of implementation or closure of existing gates. Proposed pane proportions and menu grouping may be refined through owner review; the uncluttered desktop-style interaction model is mandatory.
+
 ## Roadmap
 
 | Phase | Component | Scope | Status |
