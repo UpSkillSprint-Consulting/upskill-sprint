@@ -15,20 +15,23 @@ function axisDefaults(colors) {
   };
 }
 
-export function createPlotlyThemeTemplate(themeId = DEFAULT_THEME_ID) {
+export function createPlotlyThemeTemplate(themeId = DEFAULT_THEME_ID, overrides = {}) {
   const theme = getTheme(themeId);
   if (!theme) throw new RangeError('Unknown PyPlot theme ID');
 
   const { colors, typography, marks, paletteIds } = theme;
-  const categorical = getPalette(paletteIds.categorical).colors;
+  const replacementPalette = getPalette(overrides.paletteId);
+  const categorical = replacementPalette?.kind === 'categorical'
+    ? replacementPalette.colors
+    : getPalette(paletteIds.categorical).colors;
   const sequential = getPalette(paletteIds.sequential).colors;
   const diverging = getPalette(paletteIds.diverging).colors;
 
   return {
     layout: {
       paper_bgcolor: colors.paper,
-      plot_bgcolor: colors.plot,
-      font: { family: typography.family, size: typography.size, color: colors.text },
+      plot_bgcolor: overrides.plotColor ?? colors.plot,
+      font: { family: typography.family, size: overrides.fontSize ?? typography.size, color: overrides.textColor ?? colors.text },
       title: { font: { size: typography.titleSize } },
       xaxis: axisDefaults(colors),
       yaxis: axisDefaults(colors),
@@ -41,7 +44,11 @@ export function createPlotlyThemeTemplate(themeId = DEFAULT_THEME_ID) {
       },
     },
     data: {
-      scatter: [{ type: 'scatter', line: { width: marks.lineWidth }, marker: { size: marks.markerSize } }],
+      scatter: [{
+        type: 'scatter',
+        line: { width: overrides.lineWidth ?? marks.lineWidth },
+        marker: { size: overrides.markerSize ?? marks.markerSize },
+      }],
     },
   };
 }

@@ -1,5 +1,5 @@
 import { createPlotlyThemeTemplate } from './plotly-theme-adapter.mjs';
-import { DEFAULT_THEME_ID, getPalette, getTheme, listThemes } from './theme-catalog.mjs';
+import { DEFAULT_THEME_ID, getPalette, getTheme, listPalettes, listThemes } from './theme-catalog.mjs';
 
 const plotlyUrl = new URL('../../vendor/plotly-basic-3.3.1.min.js', import.meta.url);
 let rendererRequest;
@@ -44,9 +44,44 @@ export function createThemeGallery(root, { loadRenderer = () => loadPlotly(root.
   const plot = root.querySelector('#pp-theme-preview-plot');
   const status = root.querySelector('#pp-theme-preview-status');
   const retry = root.querySelector('#pp-theme-preview-retry');
+  const form = root.querySelector('#pp-theme-overrides');
+  const fields = Array.from(form.querySelectorAll('input, select'));
+  const fieldError = root.querySelector('#pp-theme-override-error');
+  const palette = form.elements.namedItem('paletteId');
+  const overrides = {};
   let ready = false;
   let selected = DEFAULT_THEME_ID;
+  let revision = 0;
   let active;
+
+  for (const entry of listPalettes('categorical')) {
+    const option = document.createElement('option');
+    option.value = entry.id;
+    option.textContent = entry.name;
+    palette.append(option);
+  }
+
+  function updatePlaceholders() {
+    const theme = getTheme(selected);
+    form.elements.namedItem('plotColor').placeholder = theme.colors.plot;
+    form.elements.namedItem('textColor').placeholder = theme.colors.text;
+    form.elements.namedItem('fontSize').placeholder = theme.typography.size;
+    form.elements.namedItem('lineWidth').placeholder = theme.marks.lineWidth;
+    form.elements.namedItem('markerSize').placeholder = theme.marks.markerSize;
+  }
+
+  function resetOverrides() {
+    const changed = Object.keys(overrides).length > 0;
+    for (const field of fields) {
+      field.value = '';
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+      delete overrides[field.name];
+    }
+    fieldError.hidden = true;
+    fieldError.textContent = '';
+    if (changed) revision++;
+  }
 
   for (const theme of listThemes()) {
     const label = document.createElement('label');
@@ -87,20 +122,20 @@ export function createThemeGallery(root, { loadRenderer = () => loadPlotly(root.
     status.textContent = 'Loading chart preview…';
     try {
       view.renderer ??= await loadRenderer();
-      while (view === active && view.rendered !== selected) {
-        const id = selected;
-        const theme = getTheme(id);
+      while (view === active && view.rendered !== revision) {
+        const requestedRevision = revision;
+        const theme = getTheme(selected);
         await view.renderer.react(view.host, sampleTraces(), {
-          template: createPlotlyThemeTemplate(id),
+          template: createPlotlyThemeTemplate(theme.id, overrides),
           title: { text: theme.name, x: 0.08 },
           height: 260,
           margin: { l: 44, r: 16, t: 52, b: 54 },
           legend: { orientation: 'h', x: 0, y: -0.19 },
           dragmode: false,
         }, { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: false });
-        view.rendered = id;
+        view.rendered = requestedRevision;
       }
-      if (view === active) status.textContent = getTheme(view.rendered).name + ' preview ready.';
+      if (view === active) status.textContent = getTheme(selected).name + ' preview ready.';
     } catch {
       if (view === active) {
         view.rendered = undefined;
@@ -124,14 +159,48 @@ export function createThemeGallery(root, { loadRenderer = () => loadPlotly(root.
       plot.append(host);
       active = { host };
     }
-    if (!active.rendering && active.rendered !== selected) void render(active);
+    if (!active.rendering && active.rendered !== revision) void render(active);
   }
 
   presets.addEventListener('change', event => {
     if (!ready || !root.open || !event.target.checked || !getTheme(event.target.value)) return;
     selected = event.target.value;
+    updatePlaceholders();
+    revision++;
     updatePreview();
   });
+  form.addEventListener('submit', event => event.preventDefault());
+  form.addEventListener('input', event => {
+    const field = event.target;
+    if (!ready || !root.open || !fields.includes(field)) return;
+    const valid = field.validity.valid;
+    if (valid) {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    } else {
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', fieldError.id);
+    }
+    const hasInvalidField = fields.some(input => input.hasAttribute('aria-invalid'));
+    fieldError.hidden = !hasInvalidField;
+    fieldError.textContent = hasInvalidField
+      ? 'Use #RRGGBB for colors and numbers within the labeled ranges. The chart keeps each last valid value.'
+      : '';
+    if (!valid) return;
+    const value = field.value === '' ? undefined : field.type === 'number' ? field.valueAsNumber : field.value;
+    if (overrides[field.name] === value) return;
+    if (value === undefined) delete overrides[field.name];
+    else overrides[field.name] = value;
+    revision++;
+    updatePreview();
+  });
+  form.addEventListener('reset', event => {
+    event.preventDefault();
+    if (!ready || !root.open) return;
+    resetOverrides();
+    updatePreview();
+  });
+  updatePlaceholders();
   root.addEventListener('toggle', updatePreview);
   retry.addEventListener('click', updatePreview);
 
@@ -143,6 +212,8 @@ export function createThemeGallery(root, { loadRenderer = () => loadPlotly(root.
         root.open = false;
         selected = DEFAULT_THEME_ID;
         presets.querySelector('input[value="' + DEFAULT_THEME_ID + '"]').checked = true;
+        resetOverrides();
+        updatePlaceholders();
       }
       ready = authorized;
       updatePreview();
