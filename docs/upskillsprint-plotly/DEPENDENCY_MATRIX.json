@@ -221,9 +221,9 @@
       "requires": [
         "2A.01"
       ],
-      "status": "proposed",
+        "status": "implemented",
       "evidence": [
-        "architecture"
+          "designFoundation"
       ]
     },
     {

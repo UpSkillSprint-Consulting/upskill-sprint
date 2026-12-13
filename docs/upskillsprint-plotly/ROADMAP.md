@@ -85,7 +85,7 @@ This is a cross-phase UI workstream, not evidence of implementation or closure o
 |---|---|---|---|
 | 1 | Universal Data Engine | Upload, preparation, validation, dataset management | Substantial implementation merged; limited private CSV qualification; full acceptance and activation gates remain |
 | 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | In progress — #455–#459 merged; remaining UI and qualification in 2A |
-| 2A | Universal Application Shell | Approved desktop-style workspace, migration and qualification | In progress — [2A.01 baseline and registers](PHASE_2A_01_BASELINE.md); mandatory before Phase 3 |
+| 2A | Universal Application Shell | Approved desktop-style workspace, migration and qualification | In progress — [2A.01 baseline](PHASE_2A_01_BASELINE.md) and [2A.02 design foundation](PHASE_2A_02_DESIGN_FOUNDATION.md); mandatory before Phase 3 |
 | 2B | Statistical Computing Foundation | Validated numerical contracts and renderer qualification | Planned — mandatory before Phase 3 |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |

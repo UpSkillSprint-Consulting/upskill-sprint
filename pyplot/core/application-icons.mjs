@@ -1,0 +1,63 @@
+// Path commands use the shared 24×24 coordinate system.
+// The limit and centerline styles remain distinct in monochrome.
+const paths = new Map([
+  ['graph', [
+    ['axes', 'M3 3v18h18'],
+    ['bars', 'M6 18v-4h3v4z M11 18v-8h3v8z M16 18V6h3v12z'],
+  ]],
+  ['stat', [['sigma', 'M19 5H6l6 7-6 7h13']]],
+  ['doe', [
+    ['cube', 'M4 8l6-5h10v10l-6 7H4zm0 0h10l6-5 M14 8v12 M4 20l6-7h10 M10 3v10'],
+    ['vertices', 'M4 8h.1 M10 3h.1 M20 3h.1 M20 13h.1 M14 8h.1 M14 20h.1 M4 20h.1 M10 13h.1'],
+  ]],
+  ['control', [
+    ['limit', 'M2 4h20'], ['limit', 'M2 20h20'],
+    ['centerline', 'M2 12h20'],
+    ['observations', 'M3 16l4-6 5 4 4-7 5 3'],
+    ['points', 'M3 16h.1 M7 10h.1 M12 14h.1 M16 7h.1 M21 10h.1'],
+  ]],
+  ['capability', [
+    ['axis', 'M2 19h20'],
+    ['curve', 'M3 17c4 0 4-11 9-11s5 11 9 11'],
+    ['limit', 'M5 5v14'], ['limit', 'M19 5v14'],
+  ]],
+  ['regression', [
+    ['axes', 'M3 3v18h18'],
+    ['fit', 'M6 18 20 5'],
+    ['points', 'M7 15h.1 M10 17h.1 M11 10h.1 M15 12h.1 M17 6h.1 M20 8h.1'],
+  ]],
+  ['new', [['document', 'M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9zm0 0v6h6'], ['plus', 'M8 15h8m-4-4v8']]],
+  ['open', [['folder', 'M3 17V6h6l3 3h8v3M3 19l3-7h15l-2 7z']]],
+  ['save', [['disk', 'M4 3h13l4 4v14H3V4z M8 3v6h8V3 M7 21v-8h10v8']]],
+  ['import', [['spreadsheet', 'M12 4h7v16H5v-5 M12 10h7 M12 15h7 M12 15v5'], ['arrow', 'M2 9h9M8 6l3 3-3 3']]],
+  ['print', [['printer', 'M7 7V3h10v4 M7 17H4V8h16v9h-3 M7 14h10v7H7z M7 11h1']]],
+  ['undo', [['arrow', 'M8 5l-5 5 5 5 M3 10h11a5 5 0 1 1 0 10h-3']]],
+  ['redo', [['arrow', 'M16 5l5 5-5 5 M21 10H10a5 5 0 1 0 0 10h3']]],
+  ['help', [['circle', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z'], ['question', 'M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3m0 3h.1']]],
+]);
+
+export const APPLICATION_ICON_IDS = Object.freeze([...paths.keys()]);
+
+// Icons supplement the caller's visible control label.
+export function createApplicationIcon(document, id) {
+  const drawing = paths.get(id);
+  if (!drawing) throw new RangeError('Unknown PyPlot application icon');
+  const namespace = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(namespace, 'svg');
+  for (const [name, value] of Object.entries({
+    class: 'pp-app-icon', viewBox: '0 0 24 24', width: '18', height: '18', fill: 'none',
+    stroke: 'currentColor', 'stroke-width': '1.75', 'stroke-linecap': 'round',
+    'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false',
+    'data-icon': id,
+  })) icon.setAttribute(name, value);
+  for (const [part, commands] of drawing) {
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute('data-part', part);
+    path.setAttribute('d', commands);
+    if (part === 'centerline') path.setAttribute('stroke-dasharray', '1 2.5');
+    if (part === 'limit') path.setAttribute('stroke-dasharray', '3 2');
+    if (part === 'vertices' || part === 'points') path.setAttribute('stroke-width', '2.75');
+    icon.append(path);
+  }
+  return icon;
+}
