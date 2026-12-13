@@ -15,6 +15,22 @@ PyPlot is administrator-only until the owner explicitly approves public release.
 
 The owner approved a clean Minitab-inspired desktop-style workspace as the target UI, replacing the crowded dashboard concept. This is a browser application with original UpSkillSprint branding, not a pixel-for-pixel clone. This direction governs all future phases and supersedes conflicting presentation choices only; existing functional, security, statistical, performance and activation requirements remain binding.
 
+### Approved visual reference — preferred full desktop-style mockup
+
+The owner's second explicit selection is the light-gray UpSkillSprint PyPlot mockup with labeled toolbar buttons and four centered welcome actions, not the simplified schematic. Treat the following layout specification as the controlling visual acceptance baseline:
+
+- At desktop widths, use a thin branded title strip, then a single compact text menu row (File, Edit, Data, Calc, Stat, Graph, View, Tools, Assistant, Help), then one labeled icon toolbar. No large website navigation or dashboard header inside the workbench.
+- Toolbar left-to-right: New, Open, Save, Import (dropdown), Print, Undo, Redo; then grouped dropdowns Graph, Stat, DOE, Control, Capability, Regression; Help at the right. Retain the reference's icon-above-label treatment for file commands and icon-plus-label treatment for analysis groups. Unimplemented commands must be disabled with explanations or omitted until supported.
+- Navigator spans the full working height at left, approximately 17% of desktop width (about 190 px at 1120 px), with a slim header and close/collapse control. Remaining width is the results/worksheet region.
+- Results canvas occupies approximately the upper 60–65% of the right working region; worksheet occupies the lower 35–40%. Both are resizable; proportions are starting targets, not fixed pixel constraints.
+- Empty results canvas: centered original blue PyPlot mark and dark navy product name, subtitle “Data to Insight”, then one horizontal row of four modest light buttons: Open Project, Import Data (dropdown), Create Graph, Statistical Analysis. Center a New Project text link beneath. Remove this welcome content when results are displayed.
+- Worksheet: compact white grid, subtle gray borders, gray column and row headers, C1–Cn identifiers and editable variable-name row; sequential row numbering, horizontal/vertical scroll, bottom worksheet navigation arrows, active Worksheet 1 tab with blue underline and adjacent plus button. Virtualize large data and retain all existing data contracts.
+- Thin bottom status bar: Ready/progress/save state on left, row and column counts on right. Light gray canvas, white worksheet, navy text, restrained blue accents, subtle separators; no heavy shadows, permanent inspectors, KPI cards or oversized controls.
+- Browser adaptation: omit fake operating-system minimize/maximize/close controls; use actual browser behavior. Keep accessibility and responsive adaptations without changing the desktop visual hierarchy.
+- Visual acceptance: capture empty and populated desktop screenshots at 1120×640 and 1600×900 (or equivalent viewport), compare against this selected composition, verify labeled toolbar, four welcome actions, navigator, worksheet proportions and status bar. Also capture analysis dialog and results/edit states. Owner visual signoff required; do not substitute the earlier simplified wireframe.
+
+The exact user-supplied raster is not embedded in this repository amendment; the detailed specification above records its visible layout. Attach the original approved image to the implementation PR when binary asset transfer is available. No claim of pixel-level matching is made until screenshots are reviewed.
+
 ### Workspace contract
 - Compact application menu: File, Edit, Data, Calc, Stat, Graph, View, Tools, Assistant, Help. Use nested categories and command registry; expose only implemented commands or explicitly explain unavailable commands. Avoid permanent tool cards and full-width wizard steps.
 - Compact icon toolbar for new/open/save/import, undo/redo and common analysis commands; accessible labels and keyboard shortcuts with browser-safe fallbacks.
