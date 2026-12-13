@@ -6,6 +6,7 @@ import {createImportWizardView} from './core/import-wizard-view.mjs';
 import {createManagedDatasetViews} from './core/managed-dataset-views.mjs';
 import {createThemeGallery} from './core/theme-gallery.mjs';
 import {createApplicationIcon} from './core/application-icons.mjs';
+import {bindApplicationCommands} from './core/application-commands.mjs';
 import {DatasetWorkerClient} from './core/worker-client.mjs';
 import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
 import {CSV_PREVIEW_PROJECT,isCsvPreview} from './core/csv-preview-config.mjs';
@@ -32,7 +33,8 @@ const gallery=createThemeGallery(document.getElementById('pp-theme-gallery'));
 for (const button of document.querySelectorAll('.pp-app [data-pp-icon]')) {
  button.prepend(createApplicationIcon(document,button.dataset.ppIcon));
 }
-const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);};
+const commands=bindApplicationCommands({document,getState:()=>session?.state,authorize:()=>binding.authorize()});
+const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);if(state!=='ready')commands.clear();};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){
@@ -49,6 +51,6 @@ function init(){
   ...(CLOUD_WORKSPACES_ENABLED?{workerFactory:options=>new DatasetWorkerClient({...options,cloudPersistenceEnabled:true})}:{})});
  binding=bindWorkspace({auth,session,document,window});
 }
-window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);wizardView?.dispose();show('closed');},{once:true});
+window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);commands.dispose();wizardView?.dispose();show('closed');},{once:true});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 init();
