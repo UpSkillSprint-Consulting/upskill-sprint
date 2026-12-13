@@ -36,6 +36,11 @@
 .pp-theme-swatches{grid-column:2;display:flex;gap:3px}
 .pp-theme-swatches span{width:12px;height:8px;border-radius:2px;border:1px solid #0003}
 .pp-theme-plot{width:100%;min-width:0;border:1px solid var(--pp-border);border-radius:8px;overflow:hidden}
+.pp-theme-overrides{margin-top:12px}
+.pp-theme-override-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 12px}
+.pp-theme-override-fields label{display:grid;align-content:start;gap:4px;min-width:0;font-size:.875rem}
+.pp-theme-override-fields input[type=number]{width:100%;min-width:0;padding:9px;border:1px solid var(--pp-border);border-radius:6px;background:var(--pp-surface);color:var(--pp-ink);font:inherit}
+.pp-theme-override-fields [aria-invalid=true]{border-width:2px;border-style:dashed}
 @media(max-width:650px){
   .pp-theme-gallery-grid{grid-template-columns:minmax(0,1fr);gap:12px}
   .pp-theme-presets{max-height:244px}

@@ -104,3 +104,68 @@ test('gallery retries a failed renderer load and uses the latest selection', asy
   assert.equal(view.root.hidden, true);
   assert.deepEqual(view.purged, [view.plots[0].host]);
 });
+
+function enter(root, name, value) {
+  const field = root.querySelector('[name="' + name + '"]');
+  field.value = value;
+  field.dispatchEvent(new root.ownerDocument.defaultView.Event('input', { bubbles: true }));
+  return field;
+}
+
+test('chart overrides apply across preset changes and reset only the selected chart', async t => {
+  const { getPalette, getTheme, DEFAULT_THEME_ID } = await import('../pyplot/core/theme-catalog.mjs');
+  const view = await setup(t);
+  view.gallery.show('ready');
+  await toggle(view.root, true);
+  enter(view.root, 'plotColor', '#CCDDEE');
+  enter(view.root, 'textColor', '#112233');
+  enter(view.root, 'fontSize', '22');
+  enter(view.root, 'lineWidth', '5.5');
+  enter(view.root, 'markerSize', '12');
+  enter(view.root, 'paletteId', 'neon');
+  await settle();
+  const first = view.plots[0].layout.template;
+  const latest = () => view.plots.at(-1).layout.template;
+  assert.equal(first.layout.plot_bgcolor, getTheme(DEFAULT_THEME_ID).colors.plot);
+  assert.equal(latest().layout.plot_bgcolor, '#CCDDEE');
+  assert.equal(latest().layout.font.color, '#112233');
+  assert.equal(latest().layout.font.size, 22);
+  assert.equal(latest().data.scatter[0].line.width, 5.5);
+  assert.equal(latest().data.scatter[0].marker.size, 12);
+  assert.deepEqual(latest().layout.colorway, getPalette('neon').colors);
+  const anotherPreset = view.radios.find(input => input.value === 'dark-analytics');
+  anotherPreset.click();
+  await settle();
+  assert.equal(latest().layout.plot_bgcolor, '#CCDDEE');
+  assert.equal(latest().layout.paper_bgcolor, getTheme('dark-analytics').colors.paper);
+  enter(view.root, 'plotColor', '');
+  await settle();
+  assert.equal(latest().layout.plot_bgcolor, getTheme('dark-analytics').colors.plot);
+  assert.equal(latest().layout.font.size, 22);
+  view.root.querySelector('[type=reset]').click();
+  await settle();
+  const { createPlotlyThemeTemplate } = await import('../pyplot/core/plotly-theme-adapter.mjs');
+  assert.deepEqual(latest(), createPlotlyThemeTemplate('dark-analytics'));
+  assert.equal(anotherPreset.checked, true);
+  assert.equal(new Set(view.plots.map(plot => plot.host)).size, 1);
+});
+
+test('invalid values leave the last valid preview and access loss clears all edits', async t => {
+  const view = await setup(t);
+  view.gallery.show('ready');
+  await toggle(view.root, true);
+  enter(view.root, 'fontSize', '18');
+  await settle();
+  const rendered = view.plots.length;
+  const invalid = enter(view.root, 'fontSize', '100');
+  enter(view.root, 'textColor', '<b>');
+  await settle();
+  assert.equal(invalid.getAttribute('aria-invalid'), 'true');
+  assert.equal(view.root.querySelector('#pp-theme-override-error').hidden, false);
+  assert.equal(view.plots.length, rendered);
+  assert.equal(view.plots.at(-1).layout.template.layout.font.size, 18);
+  view.gallery.show('denied');
+  assert.equal(invalid.value, '');
+  assert.equal(invalid.hasAttribute('aria-invalid'), false);
+  assert.equal(view.root.querySelector('#pp-theme-override-error').hidden, true);
+});

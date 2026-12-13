@@ -93,7 +93,7 @@ Pass `createPlotlyThemeTemplate(themeId)` from the [adapter](../../pyplot/core/p
 
 ### Theme gallery
 
-The administrator workspace gallery lets users browse all 24 presets and renders the selected theme over the same synthetic line chart. It loads the locally vendored Plotly.js 3.3.1 basic bundle when the gallery opens and uses a single chart instance. Custom themes, favorites, overrides, theme import/export, and rendered-chart accessibility and print qualification remain planned.
+The administrator workspace gallery lets users browse all 24 presets and renders the selected theme over the same synthetic line chart. It loads the locally vendored Plotly.js 3.3.1 basic bundle when the gallery opens and uses a single chart instance. Chart formatting can override the plot background, text color and size, line and marker sizes, and categorical palette. Valid edits update the live chart and carry across preset selection for that chart. Reset to preset clears the overrides for the current selection. The gallery keeps overrides in memory during the authorized workspace session. Custom themes, favorites, theme import/export, and rendered-chart accessibility and print qualification remain planned.
 
 ## Phases 3–4 — Universal and Marginal Plot Designers
 

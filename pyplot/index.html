@@ -29,6 +29,22 @@
       <p id="pp-theme-preview-status" class="pp-note" role="status"></p>
       <div id="pp-theme-preview-plot"></div>
       <button id="pp-theme-preview-retry" type="button" hidden>Retry chart preview</button>
+      <form id="pp-theme-overrides" class="pp-theme-overrides">
+        <fieldset>
+          <legend>Chart formatting</legend>
+          <p class="pp-note">Blank fields use the selected preset. Use #RRGGBB for colors. Overrides follow this chart when you switch presets.</p>
+          <div class="pp-theme-override-fields">
+            <label>Plot background <input name="plotColor" type="text" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false"></label>
+            <label>Text color <input name="textColor" type="text" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false"></label>
+            <label>Font size (8–32 px) <input name="fontSize" type="number" min="8" max="32" step="1"></label>
+            <label>Line width (0.5–8 px) <input name="lineWidth" type="number" min="0.5" max="8" step="0.5"></label>
+            <label>Marker size (2–20 px) <input name="markerSize" type="number" min="2" max="20" step="1"></label>
+            <label>Series palette <select name="paletteId"><option value="">Use preset palette</option></select></label>
+          </div>
+          <p id="pp-theme-override-error" class="pp-note" role="status" hidden></p>
+          <button type="reset">Reset to preset</button>
+        </fieldset>
+      </form>
     </section>
     <fieldset>
       <legend>Built-in presets</legend>
