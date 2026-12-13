@@ -200,15 +200,15 @@ Owner-directed roadmap revision, 2026-12-12. Preserve all ten original phases an
 | 2A.01 | Inventory routes, modules, commands, feature parity, baseline screenshots, CI and unresolved predecessor gates | Existing code |
 | 2A.02 | Application design tokens and semantic SVG registry | 01 |
 | 2A.03 | Command/capability registry, authorization and keyboard routing | 02 |
-| 2A.04 | Shell, compact menus, toolbar, resizable panes and status bar | 03 |
+| 2A.04 | Shell, compact menus, toolbar, resizable panes and status bar | 03,13 |
 | 2A.05 | Project navigator and stable identity mapping | 04 |
 | 2A.06 | Worksheet integration, virtual grid, tabs and safe editing | 04 |
 | 2A.07 | Import, validation, profiling and transformation migration | 06 |
-| 2A.08 | Results manager, tab lifecycle and renderer cleanup | 05 |
-| 2A.09 | Shared dialog and analysis configuration interfaces | 03 |
+| 2A.08 | Results manager, tab lifecycle and renderer cleanup | 05,07,09,13 |
+| 2A.09 | Shared dialog and analysis configuration interfaces | 03,13 |
 | 2A.10 | Contextual Graph Options inspector and full-edit synchronization | 08,09 |
 | 2A.11 | Theme integration and remaining Phase 2 UI acceptance | 10 |
-| 2A.12 | Project persistence, view preferences, migration and restore | 05–11 |
+| 2A.12 | Project persistence, view preferences, migration and restore | 05–11,13 |
 | 2A.13 | Shared operation management and cancellation | 03; integrate before asynchronous consumers |
 | 2A.14 | Responsive and accessibility qualification | 04–13 |
 | 2A.15 | Feature parity, security, performance and current-main regression | 01–14 |
@@ -246,7 +246,7 @@ Owner approved incorporation of findings B01–B30. These are planning requireme
 | B05 | High | Range/row/column selection, keyboard navigation, copy/cut/paste and paste-special; transactional undo, clipboard security and accessibility | 2A.06 |
 | B06 | High | Reuse safe calculated-column expression engine; dependency DAG, cycle detection, typed errors, no arbitrary code or macro execution | 2A.07/2B |
 | B07 | Critical | Specify numeric precision, locale, dates/time zones, categorical order, missing/invalid distinctions, units and display versus stored values | 2A.06/2B |
-| B08 | Critical | Explicit frozen/manual/live refresh policies, stale badges, revision tracking, cancellation and atomic result publication | 2A.08/12 |
+| B08 | Critical | Explicit frozen/manual/live refresh policies, stale badges, revision tracking, cancellation and atomic result publication | 2A.08/2A.12 |
 | B09 | Critical | Record algorithm and schema versions, input revision, parameters, exclusions, seed and runtime provenance | 2B |
 | B10 | High | Versioned output document schema for tables, charts, diagnostics, warnings, methodology and provenance | 2A.08 |
 | B11 | High | Shared chart formatting schema with tool-specific extensions, full wizard parity and statistical/decorative line separation | 3 |
@@ -333,6 +333,76 @@ Maintain continuous qualification throughout earlier phases. Final packages: (11
 
 During 2A.01 inventory existing equivalent documents before creating new ones. Establish canonical machine-readable MASTER_REQUIREMENTS.json, STATISTICAL_TOOL_REGISTRY.json and DEPENDENCY_MATRIX.json (or existing equivalents), with stable IDs, phase/package, dependency IDs, acceptance criteria, status, PR/head, test artifacts, audit findings, owner dispositions and external/activation gates. Link existing execution registers rather than duplicating evidence. Validate schema, uniqueness, dependency acyclicity, traceability and closure rules in CI. Maintain architecture, UI design system, statistical conventions, performance budgets, security/privacy, compatibility, release gates, execution register, decision log, reference-ui assets and audits as linked documents. Use exact-head evidence; distinguish proposed, implemented, verified, externally blocked and activated. AI persona review is not independent human signoff.
 
+## Third-pass audit — controlled architecture baseline
+
+Owner directed incorporation of C01–C25. Preserve all A01–A18 and B01–B30 requirements, thirteen milestones and approved UI references. This section governs execution where earlier wording is ambiguous; no acceptance or activation gate is waived.
+
+| ID | Priority | Binding requirement | Delivery |
+|---|---|---|---|
+| C01 | Critical | Reusable end-to-end reference slices, with integration evidence at each milestone | 2A–7 |
+| C02 | Critical | Separate shell interface contracts from validated numerical implementations; no circular phase dependency | 2A/2B |
+| C03 | Critical | Classify predecessor gates by dependency impact, evidence and authorized disposition | All |
+| C04 | High | Explicit acyclic package dependencies and early task management | 2A |
+| C05 | Critical | Incremental feature-parity migration with reversible routing and compatible persistence | 2A |
+| C06 | Critical | Dataset/column/revision/derived-data/analysis dependency graph with cycle rejection | 1/2A |
+| C07 | Critical | Deterministic invalidation and remapping rules, preserve historical results | 2A |
+| C08 | High | Separate presentation, view, data, computation and persistence operations | 2A/3 |
+| C09 | High | Explicit multi-dataset alignment, joins, units and missingness policy | 2A/3 |
+| C10 | Critical | Central versioned statistical defaults and conventions | 2B |
+| C11 | High | Method compatibility, migration and retirement policy | 2B |
+| C12 | Critical | Reconcile input, included and excluded observations and reasons | 2B |
+| C13 | Critical | SPC Phase I/II baseline and monitoring lifecycle | 7 |
+| C14 | High | Distinguish exploratory and confirmatory analyses and multiplicity | 6–9 |
+| C15 | High | Typed result warnings and failure severity, retained in exports | 2B |
+| C16 | High | Schema-driven reusable dialog component inventory | 2A |
+| C17 | High | Stable menu taxonomy, command IDs, capability and shortcut routing | 2A |
+| C18 | Critical | Assistant privacy, consent and validated command boundaries | 2A |
+| C19 | High | Renderer-specific export capability matrix and fidelity tests | 3–10 |
+| C20 | High | Offline/network failure capability matrix and recovery tests | 2A |
+| C21 | High | Dependency upgrade, compatibility and maintenance policy | All |
+| C22 | Critical | Universal per-tool definition of done with evidence | All |
+| C23 | High | Controlled requirement changes and impact review | All |
+| C24 | Critical | Release-blocking defect severity and baseline regression policy | All |
+| C25 | High | Standardized coding-agent handover and exact-head evidence | All |
+
+### Execution dependencies and reference slices
+
+Phase 2 service checkpoint precedes 2A; Phase 2 UI and 2A qualify jointly; both exit before 2B. Phase 2A implements interfaces, lifecycle and existing qualified consumers, not new statistical algorithms. Use the existing synthetic theme-gallery chart to demonstrate shell, dialog, results, edit and restore paths with explicitly labeled synthetic fixtures. Phase 2B connects validated descriptive statistics to the same interfaces; Phase 3 proves scatterplot creation, formatting, edit, save/reopen and export; Phase 4 proves marginal scatterplot coordination; Phase 7 proves I-MR baseline and monitoring. Each slice is reusable production architecture, not disposable parallel code; unavailable operations remain disabled. No synthetic fixture substitutes for real qualification.
+
+2A delivery groups: A baseline (01); B foundation (02,03,13); C workspace (04,05,06); D integration (07,09,08); E editing/storage (10,11,12); F qualification (14–17). Establish accessibility/security from the start. Inventory actual dependencies before implementation; validate the package DAG in CI. Phase 1 unresolved gates must be recorded individually as blocking the proposed consumer, external qualification, or activation-only, with rationale, evidence, accountable owner and explicit approval for any permitted deferral. Unknown impact blocks dependent work. Never bypass a security, correctness or data-integrity gate. Merge, engineering acceptance, external acceptance and activation are distinct.
+
+Migrate incrementally using existing service adapters, feature-parity inventory and reversible routing; preserve legacy workspace compatibility and rollback fixtures. Do not maintain competing authoritative data stores. Test every migrated command against baseline workflows, including errors, permissions and cancellation.
+
+### Data and analysis lifecycle
+
+Track stable dataset, column, row, revision, derived recipe and analysis identities in a dependency DAG. Rename preserves bindings; deletion warns and invalidates affected configurations; type change revalidates; edits mark stale or refresh by policy; replacement requires explicit remapping; historical restore preserves provenance. Reject cycles and ambiguous mappings. Propagate derived changes in dependency order and publish atomically; retain prior valid results on failure. Multi-dataset methods must explicitly declare supported alignment/join keys, cardinality, unmatched rows, units, ordering and missing policy; never silently pair by row position. Unsupported combinations remain unavailable.
+
+Classify changes as presentation (colors/fonts), view (zoom/pan), data, statistical configuration (roles, bins, estimators), or persistence. Only changes affecting numerical inputs/configuration trigger recomputation; style-only changes preserve numerical result identity. Control-limit re-estimation requires explicit confirmation. Inspector and full wizard share transactional configuration, validation, cancel and undo.
+
+### Statistical governance
+
+Maintain a versioned conventions registry: confidence/significance levels, variance and sigma estimators, quantile interpolation, whiskers, bins, KDE kernel/bandwidth, missingness, correlation pairing, intercept/estimation, one/two-sided and exact/approximate tests, SPC rules, capability distribution, multiplicity and seeds. Store resolved defaults with each analysis; changes require versioning and reference tests. Retain old methods where safe or preserve historical outputs read-only with explicit migration/recompute consent; never silently reinterpret results. Reconcile counts of input, included and excluded observations, including overlapping reason categories and method-specific units/weights. Report assumptions and distinguish exploratory from confirmatory inference; disclose multiple testing and selection effects.
+
+Typed warnings: information, statistical caution, invalid input, numerical failure and application error. Persist codes, severity, context and actionable explanations with results and relevant exports; never fabricate numerical outputs or suppress invalidity. Phase 7 must implement retrospective Phase I and prospective Phase II, baseline selection, frozen/re-estimated limits, rational subgrouping, sequence, applicable Nelson/Western Electric rules, variable subgroup sizes/opportunities, stage limits, justified exclusions, original/revised limits and rare-event exposure/interval definitions. Live refresh never silently re-estimates frozen limits.
+
+### UI, Assistant and export contracts
+
+Dialog inventory: typed variable roles, multi-X/Y pairing, numeric inputs, grouping, weights, filters, missing policies, confidence levels, method options, validation, output preferences and contextual help. Register stable command IDs, menu/category/icon, capability predicate, authorization, keyboard shortcut and disabled reason; avoid browser shortcut conflicts. Keep approved compact UI and full edit wizard.
+
+Assistant menu is reserved until separately authorized and qualified. It may explain concepts, recommend methods with assumptions and explain actual computed results; proposed settings require review. Execution uses validated authorized commands; dataset mutation requires explicit confirmation. No raw data transmission to AI services without separate informed consent and security qualification; no invented results or silent warning overrides. No alternative statistical engine.
+
+Export matrix: Phase 2A clipboard for qualified existing workflows; Phase 3 PNG, SVG, JPEG, clipboard, print, configuration JSON and applicable CSV; Phase 6 statistical table CSV; Phase 10 XLSX, PDF, HTML, expanded JSON/portable archives and report printing. Existing archive contracts remain binding. Qualify per renderer, including rasterized WebGL content in SVG, fonts, dimensions, metadata, privacy and formula-injection protections; unsupported formats disabled. Offline matrix distinguishes local authorized operations, cloud-dependent actions, expired authorization and reconnect/conflict recovery. Never bypass authorization offline or silently overwrite remote data.
+
+### Universal tool acceptance and maintenance
+
+Each tool requires evidence for: registered command/icon; reusable dialog; complete roles; validation/assumptions; validated algorithm; independent reference fixtures; numerical conventions; output; formatting/editing; full wizard reopen; persistence/reproducibility; revision/refresh; warnings/exclusions; applicable export/print; help/worked example; accessibility; performance/cancellation; security/privacy; regression; independent audit/remediation. Mark genuinely inapplicable criteria with rationale and approval, not silent omission. Pin dependencies, track licenses/vulnerabilities, qualify upgrades against compatibility and reference fixtures, and rehearse rollback.
+
+Defect policy: P0 security/data-integrity failure and P1 major functional/statistical failure block merge and release; P2 significant usability/performance defects require fix or explicit authorized disposition only if no binding gate is violated; P3 minor defects documented/prioritized; P4 enhancements backlog. Severity follows impact, not appearance. Compare exact candidate against current main; track pre-existing failures separately and prove no worsening. Never disposition a newly introduced correctness/security regression as a baseline failure.
+
+### Controlled baseline and handover
+
+Freeze architecture scope after owner review of this amendment; no additional phases proposed. Changes require requirement ID, rationale, alternatives, dependency/security/statistical/migration impacts, acceptance criteria, owner approval and decision-log update. The baseline does not freeze implementation details or prevent defect remediation. During 2A.01 create or reconcile canonical machine-readable registers and validate IDs, references, DAG and closure rules. Each PR handover records authorized scope, starting main SHA, files/modules, requirement IDs, decisions, methods/conventions, exact-head tests/reference evidence, audits/remediation, remaining engineering/external blockers, migration/rollback, next safe dependency and prohibited actions. Do not infer completion from merged status or AI reviews.
+
 ## Phases 3–4 — Universal and Marginal Plot Designers
 
 Build shared data selection, themes, formatting, axes, reference lines, layout, preview, output, edit and configuration persistence interfaces. Retain beginner presets and advanced independent plot controls. Original six presets: marginal histogram, boxplot, KDE, hexbin, regression and grouped marginal.
@@ -368,6 +438,7 @@ Enforce statistical compatibility; theoretical combinations are not a promise of
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-12 | Incorporate C01–C25 and establish controlled architecture baseline pending owner review | PR #460; third-pass audit revision |
 | 2026-12-12 | Incorporate B01–B30, Phase 2B and Phase 11 | PR #460; owner-directed second-pass audit revision |
 | 2026-12-12 | Establish mandatory Phase 2A continuity milestone and audit register | PR #460; owner-directed roadmap revision |
 | 2026-12-04 | Establish ten-phase roadmap; prioritize independent shared data engine | Product planning discussion |
