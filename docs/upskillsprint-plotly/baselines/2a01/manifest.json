@@ -1,0 +1,89 @@
+{
+  "revision": "3ebb93c301c62efbc8585160ec9e125c59538179",
+  "engine": "Chromium 151.0.7922.34",
+  "platform": "win32",
+  "fixture": "Exact workspace assets, synthetic administrator, built-in sample dataset, no external network",
+  "captures": [
+    {
+      "state": "empty-workspace",
+      "file": "empty-workspace-1120.png",
+      "viewport": {
+        "width": 1120,
+        "height": 640
+      },
+      "sha256": "8b09fc6d1b4a8d7aab5741137448dcbf3dad70a2dbc1289a636937ebc251d58c"
+    },
+    {
+      "state": "populated-explorer",
+      "file": "populated-explorer-1120.png",
+      "viewport": {
+        "width": 1120,
+        "height": 640
+      },
+      "sha256": "35c26a4e3bbbb0601e00d66143fffe891239048cfc2ce3f19f4cf2aa07818c86"
+    },
+    {
+      "state": "theme-preview",
+      "file": "theme-preview-1120.png",
+      "viewport": {
+        "width": 1120,
+        "height": 640
+      },
+      "sha256": "b14a040fb9352e9852bd608858d9133d161b50f207fe1c959c033876e3816186"
+    },
+    {
+      "state": "empty-workspace",
+      "file": "empty-workspace-1600.png",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "sha256": "401ecc864615866636a138e0dccfb1715e00e258c6c8a091be10fdff8791637f"
+    },
+    {
+      "state": "populated-explorer",
+      "file": "populated-explorer-1600.png",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "sha256": "06caadfe94eb3c9041b34800395592a31b9cdebbf3304df24c0343e78be10801"
+    },
+    {
+      "state": "theme-preview",
+      "file": "theme-preview-1600.png",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "sha256": "48c72684a5d4a34fc258e26ddaab8438d3956493364ebcecd734c739432983ef"
+    },
+    {
+      "state": "empty-workspace",
+      "file": "empty-workspace-390.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "sha256": "5853a09b3f178a89053a7a5eee3e137fea55d2305f82480bbe527995b75c156e"
+    },
+    {
+      "state": "populated-explorer",
+      "file": "populated-explorer-390.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "sha256": "4afe7c2e278b6623062adb9ed512742e52bddf91d61e2c1c16269eb04f610ef0"
+    },
+    {
+      "state": "theme-preview",
+      "file": "theme-preview-390.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "sha256": "2407477a9444b85d0b45a197724b553de670e54dc21190adbd45d175b41e463f"
+    }
+  ]
+}

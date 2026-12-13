@@ -1,0 +1,1512 @@
+{
+  "schemaVersion": 1,
+  "baseline": "3ebb93c301c62efbc8585160ec9e125c59538179",
+  "tools": [
+    {
+      "id": "statistical-profile",
+      "phase": "1",
+      "entry": "statisticalProfile",
+      "fixture": "tests/pyplot-statistical-profiling.test.js",
+      "roles": "Pinned dataset and columns",
+      "schema": "docs/upskillsprint-plotly/PHASE_1_7_EXECUTION_REGISTER.md",
+      "status": "implemented",
+      "requires": [],
+      "renderer": "Existing workspace view",
+      "evidence": [
+        "inventory"
+      ]
+    },
+    {
+      "id": "analysis-data-provider",
+      "phase": "1",
+      "entry": "analysisData",
+      "fixture": "scripts/pyplot-fixtures/analysis-data-browser.mjs",
+      "roles": "Pinned dataset and approved role mappings",
+      "schema": "docs/upskillsprint-plotly/PHASE_1_10_EXECUTION_REGISTER.md",
+      "status": "implemented",
+      "requires": [],
+      "renderer": "Existing workspace view",
+      "evidence": [
+        "inventory"
+      ]
+    },
+    {
+      "id": "theme-preview",
+      "phase": "2",
+      "entry": "local gallery",
+      "fixture": "tests/pyplot-theme-gallery.test.js",
+      "roles": "Synthetic line data and preset or saved theme",
+      "schema": "docs/upskillsprint-plotly/ROADMAP.md",
+      "status": "implemented",
+      "requires": [],
+      "renderer": "Plotly.js basic 3.3.1, SVG line/marker preview",
+      "evidence": [
+        "checkpoint",
+        "visual"
+      ]
+    },
+    {
+      "id": "numerical-foundation-summary",
+      "phase": "2B",
+      "family": "numerical-foundation",
+      "method": "summary",
+      "roles": "Versioned numerical contracts and independent reference fixtures",
+      "status": "proposed",
+      "requires": [
+        "phase-2A",
+        "phase-2"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "numerical-foundation-quantiles",
+      "phase": "2B",
+      "family": "numerical-foundation",
+      "method": "quantiles",
+      "roles": "Versioned numerical contracts and independent reference fixtures",
+      "status": "proposed",
+      "requires": [
+        "phase-2A",
+        "phase-2"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "numerical-foundation-bins",
+      "phase": "2B",
+      "family": "numerical-foundation",
+      "method": "bins",
+      "roles": "Versioned numerical contracts and independent reference fixtures",
+      "status": "proposed",
+      "requires": [
+        "phase-2A",
+        "phase-2"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "numerical-foundation-alignment",
+      "phase": "2B",
+      "family": "numerical-foundation",
+      "method": "alignment",
+      "roles": "Versioned numerical contracts and independent reference fixtures",
+      "status": "proposed",
+      "requires": [
+        "phase-2A",
+        "phase-2"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "numerical-foundation-distributions",
+      "phase": "2B",
+      "family": "numerical-foundation",
+      "method": "distributions",
+      "roles": "Versioned numerical contracts and independent reference fixtures",
+      "status": "proposed",
+      "requires": [
+        "phase-2A",
+        "phase-2"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "scatter-designer-scatterplot",
+      "phase": "3",
+      "family": "scatter-designer",
+      "method": "scatterplot",
+      "roles": "X and Y roles with edit and export",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "marginal-plots-marginals",
+      "phase": "4",
+      "family": "marginal-plots",
+      "method": "marginals",
+      "roles": "Paired X and Y with marginal selections",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "marginal-plots-fits",
+      "phase": "4",
+      "family": "marginal-plots",
+      "method": "fits",
+      "roles": "Paired X and Y with marginal selections",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-scatter",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "scatter",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-histogram",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "histogram",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-box",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "box",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-violin",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "violin",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-dot",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "dot",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-ecdf",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "ECDF",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-pareto",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "Pareto",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-bar",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "bar",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-heatmap",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "heatmap",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "basic-graphics-probability",
+      "phase": "5",
+      "family": "basic-graphics",
+      "method": "probability",
+      "roles": "Numeric or categorical roles by chart type",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-descriptive",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "descriptive",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-frequencies",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "frequencies",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-cross-tabs",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "cross-tabs",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-covariance",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "covariance",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-correlation",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "correlation",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-z",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "Z",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-t",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "t",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-proportion",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "proportion",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-variance",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "variance",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-chi-square",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "chi-square",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-nonparametric",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "nonparametric",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-anova",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "ANOVA",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-glm",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "GLM",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-multiple-comparisons",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "multiple-comparisons",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-power",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "power",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-sample-size",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "sample-size",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "descriptive-and-inference-distributions",
+      "phase": "6",
+      "family": "descriptive-and-inference",
+      "method": "distributions",
+      "roles": "Role and method-specific validated inputs",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-i-mr",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "I-MR",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-x-bar-r",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "X-bar-R",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-x-bar-s",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "X-bar-S",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-p",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "P",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-np",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "NP",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-c",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "C",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-u",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "U",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-g",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "G",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-t",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "T",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-ewma",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "EWMA",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "control-charts-cusum",
+      "phase": "7",
+      "family": "control-charts",
+      "method": "CUSUM",
+      "roles": "Ordered measurements, subgroups, or counts and exposure",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-normal",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "normal",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-non-normal",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "non-normal",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-attribute",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "attribute",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-between-within",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "between-within",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-crossed-gage-rr",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "crossed-Gage-RR",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-nested-gage-rr",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "nested-Gage-RR",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-attribute-agreement",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "attribute-agreement",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-bias",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "bias",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-linearity",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "linearity",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "capability-and-msa-stability",
+      "phase": "8",
+      "family": "capability-and-msa",
+      "method": "stability",
+      "roles": "Measurements and specifications or study factors",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-linear",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "linear",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-multiple",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "multiple",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-polynomial",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "polynomial",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-weighted",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "weighted",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-logistic",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "logistic",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-robust",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "robust",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-nonlinear",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "nonlinear",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-factorial",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "factorial",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-fractional",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "fractional",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-screening",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "screening",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-response-surface",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "response-surface",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-mixture",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "mixture",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-pca",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "PCA",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-factor",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "factor",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-clustering",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "clustering",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-discriminant",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "discriminant",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-multivariate-monitoring",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "multivariate-monitoring",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-weibull",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "Weibull",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-survival",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "survival",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-censoring",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "censoring",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-time-series",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "time-series",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-forecasting",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "forecasting",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "advanced-analysis-predictive-validation",
+      "phase": "9",
+      "family": "advanced-analysis",
+      "method": "predictive-validation",
+      "roles": "Method-specific responses, predictors, study design or time roles",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "reporting-reporting",
+      "phase": "10",
+      "family": "reporting",
+      "method": "reporting",
+      "roles": "Versioned analysis and result references",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "reporting-reproducible-projects",
+      "phase": "10",
+      "family": "reporting",
+      "method": "reproducible-projects",
+      "roles": "Versioned analysis and result references",
+      "status": "proposed",
+      "requires": [
+        "phase-2B"
+      ],
+      "schema": null,
+      "configurationVersion": null,
+      "fixture": null,
+      "renderer": null,
+      "evidence": [
+        "architecture"
+      ]
+    }
+  ]
+}
