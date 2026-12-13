@@ -86,14 +86,16 @@ This is a cross-phase UI workstream, not evidence of implementation or closure o
 | 1 | Universal Data Engine | Upload, preparation, validation, dataset management | Substantial implementation merged; limited private CSV qualification; full acceptance and activation gates remain |
 | 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | In progress — #455–#458 merged; #459 open at audit checkpoint |
 | 2A | Universal Application Shell | Approved desktop-style workspace, migration and qualification | Planned — mandatory before Phase 3 |
+| 2B | Statistical Computing Foundation | Validated numerical contracts and renderer qualification | Planned — mandatory before Phase 3 |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
 | 5 | Basic Graphical Analysis | Histograms, boxplots, scatterplots, density plots | Planned |
 | 6 | Statistical Computing Engine | Python, Pyodide, validated statistical algorithms | Planned |
 | 7 | Statistical Process Control | Control charts and process monitoring | Planned |
-| 8 | Process Capability | Normal and non-normal capability | Planned |
+| 8 | Process Capability and Measurement Systems | Capability and MSA | Planned |
 | 9 | Advanced Analytics | Regression, DOE, PCA and machine learning | Planned |
 | 10 | Saved Analyses and Reporting | Dashboards, reusable analyses, report generation | Planned |
+| 11 | Final Product Qualification | Integrated acceptance and operational readiness | Planned |
 
 ## Phase 1 — Data foundation and outstanding acceptance
 
@@ -166,7 +168,7 @@ The administrator workspace gallery lets users browse all 24 presets and renders
 
 ## Phase 2A — Universal Application Shell (mandatory continuity milestone)
 
-Owner-directed roadmap revision, 2026-12-12. Preserve all ten original phases and both approved UI states. Phase 2A is a delivery gate before Phase 3, not a replacement for Phase 1 acceptance or Phase 2. Finish and qualify the current named-theme candidate #459 at a stable checkpoint; complete remaining renderer-independent theme services without adding standalone layouts. Integrate remaining theme UI, favorites, import/export and print/accessibility qualification into 2A; both Phase 2 and 2A must satisfy their exit gates before Phase 3. No new production statistical tools are required to prove the shell: use existing supported consumers and explicitly labeled synthetic fixtures. Do not expose unsupported commands as functional.
+Owner-directed roadmap revision, 2026-12-12. Preserve all ten original phases and both approved UI states. Phase 2A is a delivery gate before Phase 2B and Phase 3, not a replacement for Phase 1 acceptance or Phase 2. Finish and qualify the current named-theme candidate #459 at a stable checkpoint; complete remaining renderer-independent theme services without adding standalone layouts. Integrate remaining theme UI, favorites, import/export and print/accessibility qualification into 2A; both Phase 2 and 2A must satisfy their exit gates before Phase 2B and Phase 3. No new production statistical tools are required to prove the shell: use existing supported consumers and explicitly labeled synthetic fixtures. Do not expose unsupported commands as functional.
 
 ### Continuity audit register
 
@@ -231,6 +233,106 @@ Exit checklist: approved empty and populated layouts; six distinct semantic SVGs
 
 Merged #439–#448 include import wizard, parser foundation/adapters, explorer, validation, dataset management, profiling, transformation, selector and provider. #449 persistence and #451 publisher follow-up merged; #452 qualified limited administrator CSV on private staging and #454 added fresh authorization before registry commit. These do not close all Phase 1 parser/security/performance/independent acceptance or production activation gates. #455–#458 merged catalog, adapter, gallery and overrides; #459 open at `503c9aae103938505f3744f1f76f8d98ea5917d8`, reporting 749 passing PyPlot tests and 16 focused tests, not independently rerun in this roadmap audit. #460 is documentation only. Recheck live status and exact-head evidence before each implementation package.
 
+## Second-pass architecture audit — binding continuity requirements
+
+Owner approved incorporation of findings B01–B30. These are planning requirements, not implementation evidence. Retain A01–A18, all 17 Phase 2A packages, both approved UI states and all predecessor acceptance/activation gates. Expanded tool families are roadmap scope, not permission to implement out of sequence.
+
+| ID | Priority | Requirement and acceptance evidence | Delivery owner |
+|---|---|---|---|
+| B01 | Critical | Explicit entry/exit gates and acyclic dependency graph for every phase; validate before work starts | All phases |
+| B02 | Critical | Shared validated numerical contracts before dependent plots; no duplicated renderer-side statistical methods | 2B |
+| B03 | Critical | Inventory actual vendored Plotly trace support, bundle versions, lazy loading, fallback and export compatibility; test each enabled trace | 2B/3 |
+| B04 | High | Typed cell/range editing, row/column insert/delete/reorder, worksheet create/duplicate/rename/delete; atomic validation and stable IDs | 2A.06 |
+| B05 | High | Range/row/column selection, keyboard navigation, copy/cut/paste and paste-special; transactional undo, clipboard security and accessibility | 2A.06 |
+| B06 | High | Reuse safe calculated-column expression engine; dependency DAG, cycle detection, typed errors, no arbitrary code or macro execution | 2A.07/2B |
+| B07 | Critical | Specify numeric precision, locale, dates/time zones, categorical order, missing/invalid distinctions, units and display versus stored values | 2A.06/2B |
+| B08 | Critical | Explicit frozen/manual/live refresh policies, stale badges, revision tracking, cancellation and atomic result publication | 2A.08/12 |
+| B09 | Critical | Record algorithm and schema versions, input revision, parameters, exclusions, seed and runtime provenance | 2B |
+| B10 | High | Versioned output document schema for tables, charts, diagnostics, warnings, methodology and provenance | 2A.08 |
+| B11 | High | Shared chart formatting schema with tool-specific extensions, full wizard parity and statistical/decorative line separation | 3 |
+| B12 | Medium | Linked brushing/selection via stable row IDs; explicit filter application, no silent statistical recomputation | 3–5 |
+| B13 | High | PNG/SVG and qualified print/report export, dimensions, fonts, metadata and unsupported-format handling | 3/10 |
+| B14 | Critical | Crash recovery, committed checkpoints, dirty state, recovery prompts and failure injection | 2A.12 |
+| B15 | Critical | Versioned project/config/result migrations, legacy fixtures, unsupported-version rejection and rollback compatibility | 2A.12/all |
+| B16 | Critical | Concurrent edits, optimistic revision checks, offline recovery, no silent overwrite, preserve existing cloud gates | 2A.12 |
+| B17 | High | Calibrated latency, memory and resource budgets with repeatable hardware/browser/workload evidence | 2A.15/all |
+| B18 | Critical | Separate display reduction from full statistical input; disclose sampling and preserve row mapping | 3–9 |
+| B19 | Critical | Dependency pinning, integrity, vulnerability/license inventory, CSP and untrusted content tests | All |
+| B20 | High | Consent, retention/deletion, account isolation and redacted diagnostics; verify cleanup | All |
+| B21 | High | Browser/OS/version matrix for Chrome, Edge, Firefox and Safari; distinguish engine fixtures from real browser/device qualification | 2A.14/11 |
+| B22 | High | Accessible chart alternatives, semantic tables, keyboard/focus, zoom and human assistive technology evidence | 2A.14/all |
+| B23 | Critical | Independent statistical reference fixtures, edge cases, property tests and visual regression | 2B/all |
+| B24 | Critical | Default-off feature flags, isolated staging, migration compatibility, rollback rehearsal and separate activation | 11/all |
+| B25 | High | Privacy-preserving error codes, timing and resource diagnostics; never log raw observations, credentials or confidential labels | All |
+| B26 | High | Contextual help, worked examples, assumptions and interpretation; validate against method conventions | 3–10 |
+| B27 | Critical | Versioned tool registration and compatibility contract, extension tests, no direct DOM/storage coupling | 2A.09/2B |
+| B28 | Critical | Machine-readable requirements, dependency and evidence register with exact-head provenance and separate external gates | 2A.01/all |
+| B29 | High | Attach original approved mockups when available; measurable screenshot comparisons and owner signoff | 2A.17 |
+| B30 | High | Master tool capability inventory with phase, dependencies, schema, reference fixtures and actual status | 2A.01/2B |
+
+### Phase 2A refinements (no renumbering)
+
+Worksheet: support single/multiple cell edits, ranges, row/column/all selection, copy/cut/paste/paste-special, insert/append/delete/reorder, rename/type changes, safe calculations, numeric/date/unit formatting, sort/filter/search/replace, worksheet lifecycle, keyboard navigation and virtualized rows/columns. Preserve historical versions read-only; edits create controlled revisions, validate atomically and retain lineage. Display formatting never changes stored precision. Distinguish view sorting/filtering from persistent transformations.
+
+Result manager: implement versioned result documents containing typed summary/table/chart/diagnostic/warning/methodology/provenance blocks with stable IDs and accessible alternatives. Establish frozen snapshot, manual refresh (default) and opt-in live refresh policies. Source edits mark dependent results stale; live refresh runs only on valid committed revisions, coalesces changes, cancels obsolete work and publishes atomically. Preserve previous result on failure and retain execution provenance within existing consent and resource limits. Never silently change historical reports. Control-chart refresh must preserve baseline/frozen-limit semantics unless explicitly re-estimated.
+
+Chart inspector: retain the approved uncluttered design; common formatting groups are contextual/collapsible and advanced controls remain in the full wizard. Phase 2A establishes contracts and supported existing consumers; Phase 3 delivers general chart formatting. No fake controls or premature statistical tools.
+
+### Phase 2B — Statistical Computing Foundation (mandatory before Phase 3)
+
+Entry: Phase 2A engineering and Phase 2 theme gates accepted; unresolved predecessor gates must be explicitly assessed for dependency impact and must not be waived. Owner visual acceptance remains required for Phase 2A exit. Work on isolated contracts may be planned in parallel but implementation requires phase authorization.
+
+| Package | Deliverable | Dependency |
+|---|---|---|
+| 2B.01 | Inventory existing numerical routines and reference fixtures; define reuse boundaries and tool inventory | 2A |
+| 2B.02 | Versioned computation request/result schemas, typed data and numerical conventions | 01 |
+| 2B.03 | Worker execution adapter, cancellation, deterministic seeds, resource and error contracts | 02 |
+| 2B.04 | Minimal validated primitives needed by first graph consumers: summaries, quantiles, bins, paired alignment and distributions as required | 02,03 |
+| 2B.05 | Independent reference harness, method-specific tolerances, edge/property/metamorphic tests | 02–04 |
+| 2B.06 | Renderer capability matrix and qualified lazy-loading strategy | 01 |
+| 2B.07 | End-to-end reference consumer, provenance, restore/edit and result schema compatibility | 03–06 |
+| 2B.08 | Exact-head regression, performance, specialist audit and remediation | 01–07 |
+
+Each method declares ID/version, typed roles, assumptions, missing policy, estimator conventions, numerical tolerance, reference data, failure outcomes and stochastic seed where applicable. Distinguish sample/population variance, within/overall capability, subgroup/time ordering and distribution conventions. Test constant, insufficient, extreme, ill-conditioned and missing data. No arbitrary Python execution or required user Python installation. Optional Pyodide requires separate compatibility/security/resource qualification. Phase 6 expands these same contracts; each earlier tool must implement and validate its own required algorithms before exposure, including KDE, regression variants, probability ellipses and distribution fits.
+
+Renderer matrix must test actual bundle support for scatter, scattergl, histogram, box, violin, heatmap, contour, histogram2d, surface, scatter3d, coordinated subplots and SPC shapes/annotations. Unsupported traces remain unavailable until qualified. Avoid full bundle startup loading without measurement. Statistical calculations always use the declared full input; display sampling/aggregation is separate and disclosed.
+
+### Phase dependencies and acceptance
+
+| Phase | Entry dependency | Exit evidence |
+|---|---|---|
+| 1 | Approved architecture | Data contracts, parser/security, persistence and integration qualification; activation separate |
+| 2 | Qualified relevant data interfaces | Catalog, adapters, custom themes, favorites, import/export, print/accessibility; UI integration completed with 2A |
+| 2A | Stable Phase 2 service checkpoint and dependency review | Existing 17 packages, feature parity, owner visual acceptance |
+| 2B | 2A and 2 accepted | Eight packages, validated reference consumer and renderer matrix |
+| 3 | 2B | Shared designer, formatting, full edit/restore, exports and validated methods |
+| 4 | 3 | Compatible central/marginal combinations, alignment and independent method validation |
+| 5 | 3,4 | Basic graphics inventory and validated outputs |
+| 6 | 2B,5 | Expanded descriptive/inferential computation and reference qualification |
+| 7 | 6 | SPC methods, sequence/subgroup/limit semantics and reference validation |
+| 8 | 6,7 | Capability and measurement systems, estimator/assumption validation |
+| 9 | 6–8 | Advanced methods, diagnostics and independent reference qualification |
+| 10 | 3–9 | Reporting, saved analyses, reproducibility and export qualification |
+| 11 | 1–10 including 2A/2B | Integrated release qualification and separate explicit activation decision |
+
+Phase 2/2A joint exit avoids a circular dependency: 2A entry requires stable theme services, not completed theme UI. All phases require exact-head CI, current-main regression, security, accessibility, performance and specialist review appropriate to scope. Maintain a dependency impact register for outstanding earlier gates; do not treat merged status as acceptance. No dependent feature may bypass a relevant unresolved gate.
+
+### Expanded statistical tool inventory
+
+Maintain stable tool IDs and phase assignments, dependencies, input roles, configuration versions, reference fixtures, renderer capabilities and implementation status. Initial scope: Phase 4 marginal plots and fits; Phase 5 scatter, histogram, box, violin, dot, ECDF, Pareto, bar, heatmap and probability plots; Phase 6 descriptive summaries, frequencies, cross-tabs, covariance/correlation, Z/t/proportion/variance/chi-square/nonparametric tests, ANOVA/GLM/multiple comparisons, power/sample size and probability distributions; Phase 7 I-MR, X-bar R/S, P/NP/C/U/G/T, EWMA/CUSUM and qualified additional monitoring; Phase 8 normal/non-normal/attribute/between-within capability, crossed/nested Gage R&R, attribute agreement, bias, linearity and stability; Phase 9 linear/multiple/polynomial/weighted/logistic/robust/nonlinear regression, factorial/fractional/screening/response-surface/mixture DOE, PCA/factor/clustering/discriminant/multivariate monitoring, Weibull/survival/censoring, time series/forecasting and predictive validation; Phase 10 reporting and reproducible projects. Inventory is not a claim of implementation or authorization to skip phases.
+
+### Performance, compatibility and operational qualification
+
+Initial proposed calibration targets (not measured guarantees): warm interaction-ready <2s; menu and selection p95 <100ms; scrolling near 60 FPS on qualified workload; cached tab switch p95 <300ms; 10k-point chart <1s and 100k <3s; cancellation acknowledgement <250ms; no unbounded repeated-open/close growth. Before acceptance define reference hardware, browser versions, cold/warm conditions, dataset widths/types, repetition counts, percentile method, memory measurement and cleanup thresholds. Preserve stricter existing accepted budgets. Changes require documented evidence and approval, never retrospective threshold relaxation. Test 10k/50k/100k/500k and existing larger qualified shapes; distinguish UI latency, worker computation and renderer time.
+
+### Phase 11 — Final Product Qualification
+
+Maintain continuous qualification throughout earlier phases. Final packages: (11.01) reconcile all requirement and tool registers, (11.02) integrated browser/device/accessibility and statistical reference regression, (11.03) security/privacy/supply-chain and recovery qualification, (11.04) authorized isolated exact-candidate preview and private administrator staging, (11.05) rollback rehearsal, compatible schema migration and privacy-safe monitoring, (11.06) independent specialist remediation and owner visual/functional acceptance, (11.07) release decision and operational handoff. Production activation is a separate explicit owner decision, never implied by engineering completion. Preserve administrator-only access and default-off import/cloud flags until separately authorized. No automatic deployment or merge.
+
+### Master evidence and documentation governance
+
+During 2A.01 inventory existing equivalent documents before creating new ones. Establish canonical machine-readable MASTER_REQUIREMENTS.json, STATISTICAL_TOOL_REGISTRY.json and DEPENDENCY_MATRIX.json (or existing equivalents), with stable IDs, phase/package, dependency IDs, acceptance criteria, status, PR/head, test artifacts, audit findings, owner dispositions and external/activation gates. Link existing execution registers rather than duplicating evidence. Validate schema, uniqueness, dependency acyclicity, traceability and closure rules in CI. Maintain architecture, UI design system, statistical conventions, performance budgets, security/privacy, compatibility, release gates, execution register, decision log, reference-ui assets and audits as linked documents. Use exact-head evidence; distinguish proposed, implemented, verified, externally blocked and activated. AI persona review is not independent human signoff.
+
 ## Phases 3–4 — Universal and Marginal Plot Designers
 
 Build shared data selection, themes, formatting, axes, reference lines, layout, preview, output, edit and configuration persistence interfaces. Retain beginner presets and advanced independent plot controls. Original six presets: marginal histogram, boxplot, KDE, hexbin, regression and grouped marginal.
@@ -241,7 +343,7 @@ Independent top and right marginal options (13 each): histogram, boxplot, violin
 
 Enforce statistical compatibility; theoretical combinations are not a promise of support. Align shared axes and paired observations. Plot settings must be recoverable through the original creation wizard. Preserve appropriate figure proportions, readability and accessibility.
 
-## Phases 5–10 — Expansion
+## Phases 5–10 — Expansion (subject to the expanded inventory above)
 
 - Basic graphics: histograms, boxplots, scatterplots, density, violin, dot, probability, ECDF, bar and Pareto charts.
 - Statistical engine: reusable validated calculations, explicit conventions, browser workers and optional Pyodide; no user Python installation. Validate dependencies and runtime performance. Earlier phases may need minimal validated statistical routines; phase 6 consolidates and expands them.
@@ -266,6 +368,7 @@ Enforce statistical compatibility; theoretical combinations are not a promise of
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-12 | Incorporate B01–B30, Phase 2B and Phase 11 | PR #460; owner-directed second-pass audit revision |
 | 2026-12-12 | Establish mandatory Phase 2A continuity milestone and audit register | PR #460; owner-directed roadmap revision |
 | 2026-12-04 | Establish ten-phase roadmap; prioritize independent shared data engine | Product planning discussion |
 | 2026-12-04 | Phase 1.1 automated validation passed; retain draft pending live browser acceptance | PR #437, CI run 47460241144, integrated validation record |
