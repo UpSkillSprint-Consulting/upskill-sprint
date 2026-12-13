@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { chromium, firefox, webkit } from 'playwright';
+import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
 
 const repo = new URL('../', import.meta.url);
 const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript' };
@@ -129,11 +130,44 @@ try {
       await page.locator('#pv-validate').click();
       await page.getByText('Exact validation ready.',{exact:true}).waitFor();
       await route('Tools','Theme gallery','#pp-theme-gallery');
-      await page.locator('#pp-theme-overrides input[name=plotColor]').fill('#f0f1f2');
+      const favorite=page.getByRole('button',{name:'Favorite this preset',exact:true});
+      await favorite.click();
+      await page.waitForFunction(()=>document.getElementById('pp-theme-favorite').getAttribute('aria-pressed')==='true');
+      await page.getByLabel('Show favorites only').check();
+      assert.equal(await page.locator('#pp-theme-presets label:visible').count(),1);
+      await page.getByLabel('Show favorites only').uncheck();
+      await page.locator('#pp-theme-import').setInputFiles({
+        name:'fixture-theme.json',mimeType:'application/json',
+        buffer:Buffer.from(JSON.stringify({format:'pyplot-theme',schemaVersion:1,name:'Qualification theme',
+          presetId:'qat-professional',overrides:{plotColor:'#f0f1f2'}})),
+      });
+      await page.getByText('Imported formatting applied. Use Save as custom theme to keep it.',{exact:true}).waitFor();
+      assert.equal(await page.locator('#pp-theme-overrides input[name=plotColor]').inputValue(),'#f0f1f2');
+      const [themeDownload]=await Promise.all([
+        page.waitForEvent('download'), page.getByRole('button',{name:'Export formatting',exact:true}).click(),
+      ]);
+      const exported=JSON.parse(await readFile(await themeDownload.path(),'utf8'));
+      assert.deepEqual(Object.keys(exported),['format','schemaVersion','name','presetId','overrides']);
+      assert.deepEqual(exported.overrides,{plotColor:'#f0f1f2'});
+      const print=page.getByRole('button',{name:'Print sample chart',exact:true});
+      await page.evaluate(()=>{window.print=()=>{window.themePrintInvoked=true;};});
+      await print.click();
+      assert.equal(await page.evaluate(()=>window.themePrintInvoked),true);
+      await page.emulateMedia({media:'print'});
+      assert.equal(await page.locator('#pp-theme-print-data').isVisible(),true);
+      assert.equal(await page.locator('#pp-explorer').isVisible(),false);
+      if(engine===chromium){
+        const pdf=await page.pdf();
+        assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+        assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)??[]).length,1);
+      }
+      await page.emulateMedia({media:'screen'});
+      await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
       await page.locator('#pp-custom-themes input[name=themeName]').fill('Qualification theme');
       await page.getByRole('button',{name:'Save as custom theme',exact:true}).click();
       await page.locator('#pp-custom-themes select[name=savedTheme] option').filter({hasText:'Qualification theme'}).waitFor({state:'attached'});
       await route('Stat','Statistical profile','#pp-statistical-profile');
+      await page.locator('#pp-theme-preview-plot .pp-theme-plot').waitFor({state:'detached'});
       await page.locator('#sp-overview').click();
       await page.locator('#sp-results').getByRole('table').first().waitFor();
       const results = page.locator('.pp-result-workspace');
@@ -157,6 +191,10 @@ try {
       await results.getByLabel('Plot color',{exact:true}).fill('#f0f1f2');
       await results.getByRole('button',{name:'Apply graph options'}).click();
       await page.waitForFunction(()=>document.querySelector('.pp-result-plot')?._fullLayout?.plot_bgcolor==='#f0f1f2');
+      const originalPlot=await results.locator('.pp-result-plot').elementHandle();
+      await results.getByRole('combobox',{name:'Source refresh'}).selectOption('frozen');
+      assert.equal(await originalPlot.evaluate(plot=>plot.isConnected),true);
+      await results.getByRole('combobox',{name:'Source refresh'}).selectOption('manual');
       if(process.env.PP_SHELL_SCREENSHOTS&&name==='Chromium'){
         for(const [width,height] of [[1120,640],[1600,900]]){
           await page.setViewportSize({width,height});
@@ -246,7 +284,19 @@ try {
         });
         assert.deepEqual(violations,[]);
       }
-      await page.setViewportSize({width:390,height:840});
+      await page.setViewportSize({width:1120,height:640});
+      await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
+      await page.getByLabel('Compatible copy for older PyPlot builds').check();
+      await page.getByRole('button',{name:'Export workspace',exact:true}).click();
+      const [compatibilityDownload]=await Promise.all([
+        page.waitForEvent('download',{timeout:12000}).catch(async error=>{
+          throw new Error('Compatible export failed. '+await page.locator('#wp-status').textContent()+' '+
+            await page.locator('#wp-error').textContent(),{cause:error});
+        }),page.getByRole('button',{name:'Export file',exact:true}).press('Enter'),
+      ]);
+      const portable=await deserializeWorkspace(new Blob([await readFile(await compatibilityDownload.path())]));
+      assert.deepEqual(Object.keys(portable.configuration),['explorer','selector','provider']);
+      assert.ok(portable.configuration.selector);
       await analysis.click();
       await dialog.waitFor();
       await page.evaluate(() => window.switchAccount());

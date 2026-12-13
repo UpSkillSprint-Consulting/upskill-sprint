@@ -62,7 +62,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   el('session-only').hidden=!local;
   el('autosave-label').hidden=!local||!active;
   el('autosave').checked=autosave;
-  for(const id of ['new','export','export-mode','name','refresh','session-only','autosave'])setWorkspaceControlDisabled(el(id),wait);
+  for(const id of ['new','export','export-mode','export-compatible','name','refresh','session-only','autosave'])setWorkspaceControlDisabled(el(id),wait);
   setWorkspaceControlDisabled(el('save'),wait||(!local?'Enable browser-local saving first.':conflicted?'Open the latest revision or use Save As to create a separate copy.':''));
   setWorkspaceControlDisabled(el('save-as'),wait||(!local?'Enable browser-local saving first.':''));
   el('cancel').hidden=!busy||operation.committed;
@@ -324,22 +324,25 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   },{returnFocus:automatic?document.activeElement:el(asCopy?'save-as':'save'),progress:true,saveProgress:true});
  }
  function exportWorkspace(){
-  const mode=el('export-mode').value;
-  ask({title:'Export a portable workspace?',message:mode==='configuration'?
+  const mode=el('export-mode').value,compatible=el('export-compatible').checked;
+  const privacyMessage=mode==='configuration'?
    'This file will contain configuration and dataset references. Keep it private if it identifies your datasets.':
-   'This unencrypted file can contain raw observations. Keep it private and share it only with people authorized to see the data.',
+   'This unencrypted file can contain raw observations. Keep it private and share it only with people authorized to see the data.';
+  ask({title:'Export a portable workspace?',message:privacyMessage+(compatible?' This compatible copy excludes result documents and layout preferences.':''),
    button:'Export file',run:()=>void run('Checking portable workspace…',async(opts,current)=>{
     let datasetIds;
+    const configuration={...captureConfiguration()};
+    if(compatible)delete configuration.results;
     if(mode==='selected'){
-     const selected=captureConfiguration().explorer?.datasetPin?.datasetId;
+     const selected=configuration.explorer?.datasetPin?.datasetId;
      if(!selected)throw new DataError('NO_ACTIVE_DATASET','Choose a dataset in Data Explorer before exporting a selected dataset.');
      datasetIds=[selected];
     }
-    const result=await request('capture',{confirmed:true,configuration:captureConfiguration(),mode,...(datasetIds?{datasetIds}:{})},opts);
+    const result=await request('capture',{confirmed:true,configuration,mode,...(datasetIds?{datasetIds}:{})},opts);
     if(!current())return;
     if(!(result?.blob instanceof Blob))throw new DataError('EXPORT_FAILED','No portable workspace file was returned.');
     const link=node('a'),url=win.URL.createObjectURL(result.blob);
-    link.href=url;link.download='pyplot-workspace.ppw';document.body.append(link);link.click();link.remove();
+    link.href=url;link.download=compatible?'pyplot-workspace-compatible.ppw':'pyplot-workspace.ppw';document.body.append(link);link.click();link.remove();
     win.setTimeout(()=>win.URL.revokeObjectURL(url),1000);
     say('Portable workspace export created.');
    },{returnFocus:el('export'),progress:true})});
@@ -459,6 +462,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    local=dirty=autosave=conflicted=autoBlocked=queryPending=false;
    active=null;loadedRevision=null;retrySave=null;items=[];changes++;
    el('name').value='Untitled workspace';
+   el('export-compatible').checked=false;
    el('session-only').textContent=cloud?'Stop browser-local saving':'Use session only';
    el('consent-check').checked=false;el('search').value='';el('sort').value='updated';
    problem('');say(ready?'Session only. Enable browser-local saving or export a portable copy.':'');

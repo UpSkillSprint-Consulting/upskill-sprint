@@ -282,6 +282,10 @@ export function createApplicationShell(document) {
   }
   function selectView(host) {
     const previouslyShowing=selectedView===resultHost;
+    if(selectedView&&selectedView!==host){
+      const gallery=selectedView.querySelector('#pp-theme-gallery');
+      if(gallery)gallery.open=false;
+    }
     if (selectedView) selectedView.hidden = true;
     selectedView = host;
     if (host) {

@@ -7,6 +7,7 @@ import {listThemes,listPalettes} from './theme-catalog.mjs';
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
+  let displayedTable=null,displayedData=null,displayedGraph=null,chartUnavailable=false;
   const el=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
   const button=(text,click)=>{const item=el('button',text);item.type='button';item.addEventListener('click',click);return item;};
   const tablist=el('div');
@@ -159,14 +160,22 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     return version!==undefined&&version>result.request.version;
   }
   function renderChart(){
-    chart.show(resultSeries(cached.get(active)),documents.get(active).graph,()=>{
+    const data=cached.get(active),graph=documents.get(active).graph;
+    if(data===displayedData&&graph===displayedGraph)return;
+    displayedData=data;displayedGraph=graph;chartUnavailable=false;
+    chart.show(resultSeries(data),graph,()=>{
+      chartUnavailable=true;
       status.textContent='Chart could not render. The result tables are available below.';
     });
   }
   function renderBody(){
-    chart.clear();body.replaceChildren();
     panel.hidden=!active||!visible;
-    if(panel.hidden)return;
+    if(panel.hidden){
+      chart.clear();body.replaceChildren();
+      displayedTable=displayedData=displayedGraph=null;
+      chartUnavailable=false;
+      return;
+    }
     const result=documents.get(active),data=cached.get(active);
     heading.textContent=result.title;
     provenance.textContent='Exact statistical profile · Source version '+result.request.version;
@@ -180,11 +189,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     refresh.disabled=!sourcePresent||!stale(result)||pending.has(active)||result.policy==='frozen';
     retry.hidden=Boolean(data)||!sourcePresent||pending.has(active);
     status.textContent=pending.has(active)?'Preparing result…':!sourcePresent?'Source dataset is unavailable.':
-      stale(result)?'A newer dataset version is available.':data?'':'Open or retry to load the pinned result.';
-    if(data){
-      renderProfile(data,body);
-      renderChart();
+      stale(result)?'A newer dataset version is available.':chartUnavailable?'Chart could not render. The result tables are available below.':
+      data?'':'Open or retry to load the pinned result.';
+    if(displayedTable!==data){
+      displayedTable=data;
+      body.replaceChildren();
+      if(data)renderProfile(data,body);
     }
+    renderChart();
   }
   function render(){
     const focus=document.activeElement?.dataset?.result;
