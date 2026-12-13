@@ -31,6 +31,21 @@ The owner's second explicit selection is the light-gray UpSkillSprint PyPlot moc
 
 The exact user-supplied raster is not embedded in this repository amendment; the detailed specification above records its visible layout. Attach the original approved image to the implementation PR when binary asset transfer is available. No claim of pixel-level matching is made until screenshots are reviewed.
 
+### Mandatory semantic SVG icon system
+
+Use original, reusable vector icons with distinct statistical meaning; never reuse a generic line-chart glyph across the analysis categories.
+
+| Toolbar category | Required SVG motif |
+|---|---|
+| Graph | Three ascending bars on chart axes |
+| Stat | Capital sigma (Σ) |
+| DOE | Factorial design cube with vertex markers |
+| Control | Connected observations with upper/lower control limits and centerline |
+| Capability | Bell-shaped distribution with lower/upper specification limits |
+| Regression | Scatter observations with a fitted diagonal regression line |
+
+Use a shared 24×24 SVG viewBox, consistent approximately 1.5–2 unit strokes, restrained blue/navy accents and muted red limit lines where meaningful. Use scalable inline SVG or a shared SVG symbol registry; no raster icons or emoji. Maintain accessible text labels, currentColor/theme support, high-contrast visibility and distinct shapes independent of color. File commands likewise use semantic document, folder, disk, spreadsheet/import, printer and directional undo/redo icons. Add visual regression checks for the six distinct category glyphs and ensure dropdowns remain keyboard accessible. The toolbar in the approved full mockup is the visual reference, not the simplified repeated-line-icon schematic.
+
 ### Workspace contract
 - Compact application menu: File, Edit, Data, Calc, Stat, Graph, View, Tools, Assistant, Help. Use nested categories and command registry; expose only implemented commands or explicitly explain unavailable commands. Avoid permanent tool cards and full-width wizard steps.
 - Compact icon toolbar for new/open/save/import, undo/redo and common analysis commands; accessible labels and keyboard shortcuts with browser-safe fallbacks.
