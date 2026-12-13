@@ -85,7 +85,13 @@ Proposed 15 palettes: QAT Standard, Tableau Inspired, Seaborn Deep, Colour-Blind
 
 The [catalog](../../pyplot/core/theme-catalog.mjs) is the shared entry point for all 24 built-in themes and 15 palettes. Use `listThemes()` for display order, `getTheme(id)` for lookup, and `DEFAULT_THEME_ID` for QAT Professional. Use `listPalettes(kind)` to select categorical, sequential or diverging palettes and `getPalette(id)` to resolve a palette. Lookups return `null` for an unknown ID. Returned records and lists are immutable.
 
-Each theme provides colors for the paper, plot, labels, axes and grid, along with typography, mark sizes and a default palette ID for each use case. Font and mark sizes are in CSS pixels. The [catalog checks](../../tests/pyplot-theme-catalog.test.js) cover palette references, immutable defaults and contrast of label and axis colors on the built-in surfaces. Renderer adapters, previews, custom themes and accessibility and print qualification of rendered charts remain planned.
+Each theme provides colors for the paper, plot, labels, axes and grid, along with typography, mark sizes and a default palette ID for each use case. Font and mark sizes are in CSS pixels. The [catalog checks](../../tests/pyplot-theme-catalog.test.js) cover palette references, immutable defaults and contrast of label and axis colors on the built-in surfaces.
+
+### Plotly.js adapter
+
+Pass `createPlotlyThemeTemplate(themeId)` from the [adapter](../../pyplot/core/plotly-theme-adapter.mjs) as `layout.template` in a Plotly.js figure. It maps chart surfaces, fonts, Cartesian axes, scatter sizes and default color scales. Figure-level layout and trace settings take precedence. Omitting the theme ID uses QAT Professional. An unknown ID raises `RangeError`. The [adapter checks](../../tests/pyplot-plotly-theme-adapter.test.js) cover all built-in themes and confirm that each template can be modified independently.
+
+The theme gallery, custom themes and rendered-chart accessibility and print qualification remain planned.
 
 ## Phases 3–4 — Universal and Marginal Plot Designers
 
