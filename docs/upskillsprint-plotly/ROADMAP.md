@@ -31,6 +31,18 @@ The owner's second explicit selection is the light-gray UpSkillSprint PyPlot moc
 
 The exact user-supplied raster is not embedded in this repository amendment; the detailed specification above records its visible layout. Attach the original approved image to the implementation PR when binary asset transfer is available. No claim of pixel-level matching is made until screenshots are reviewed.
 
+### Owner-approved populated analysis workspace (2026-12-12)
+
+The owner also approved the populated scatterplot mockup as the target active-analysis state. Retain the approved empty workspace for startup; use this populated layout after running an analysis.
+
+- Navigator tree: project root, expandable Worksheets, Analyses, Graphs and Reports groups, counts and semantic icons; selection opens the associated worksheet or result. Avoid duplicate underlying objects when a graph is referenced in multiple groups.
+- Results document tabs above the canvas: named analysis tabs with category icons, active blue underline and close controls. Closing a view does not delete the saved analysis. Support switching between scatterplot, regression, capability and other results without losing data or configuration.
+- Central interactive chart: clear title, axes with units, legend, distinct series markers and fitted lines where configured; compact chart toolbar for selection, pan, zoom in/out, fit/fullscreen and overflow actions. Use existing renderer and statistical contracts; the mockup data are illustrative, not validated results.
+- Right Graph Options inspector: owner-approved contextual panel for active graph editing, with graph type, X and multiple Y roles, collapsible Trendline, Axes, Symbols, Labels & Title, Legend and Appearance groups. This is an explicit refinement of the earlier no-permanent-inspector rule: the inspector is optional, collapsible/resizable, hidden on startup and non-graph views, and can be opened for the active chart. Preserve full Edit Analysis wizard access, advanced roles, pairing, validation, undo/cancel and saved configuration identity. Do not replace the full wizard with quick options.
+- Bottom worksheet remains visible under the results canvas, with two-line column headers (C1–Cn and variable names/units), compact rows, worksheet tabs and add control. When the inspector is open it may span the results and worksheet height on the right as in the approved mockup; collapsing it returns that width to the canvas and grid.
+- Keep the approved compact menu and labeled toolbar, six distinct semantic SVG category icons (including actual control/specification limits where specified), neutral surfaces and status bar. No simulated operating-system controls.
+- Acceptance: capture empty workspace, populated multi-worksheet/multi-analysis workspace, inspector open and closed, tab switching, full edit wizard and save/restore screenshots; verify feature parity, keyboard access, resize/reflow, exact-head CI and current-main regression. Obtain owner visual acceptance before activation. The populated reference is a design target, not proof of implemented functionality; attach the original raster when binary transfer is available.
+
 ### Mandatory semantic SVG icon system
 
 Use original, reusable vector icons with distinct statistical meaning; never reuse a generic line-chart glyph across the analysis categories.
@@ -50,9 +62,9 @@ Use a shared 24×24 SVG viewBox, consistent approximately 1.5–2 unit strokes, 
 - Compact application menu: File, Edit, Data, Calc, Stat, Graph, View, Tools, Assistant, Help. Use nested categories and command registry; expose only implemented commands or explicitly explain unavailable commands. Avoid permanent tool cards and full-width wizard steps.
 - Compact icon toolbar for new/open/save/import, undo/redo and common analysis commands; accessible labels and keyboard shortcuts with browser-safe fallbacks.
 - Left collapsible, resizable Navigator for project, worksheets, analyses and output history; selecting a result opens it in the central canvas.
-- Central spacious results canvas; empty state uses restrained branding and open/new/import shortcuts. No permanent configuration inspector or KPI dashboard.
+- Central spacious results canvas; empty state uses restrained branding and open/new/import shortcuts. No permanent configuration inspector or KPI dashboard; the optional contextual Graph Options inspector is permitted as specified in the approved populated workspace.
 - Bottom resizable/collapsible virtualized worksheet pane with row/column headers, named columns, multiple dataset tabs, add worksheet and horizontal/vertical scrolling. Preserve stable dataset identifiers and existing data provider contracts.
-- Analysis commands open focused dialogs or existing wizards on demand. Support full variable roles, multi-X/Y pairing, advanced options and validation without permanently occupying canvas. Cancel must preserve prior state.
+- Analysis commands open focused dialogs or existing wizards on demand. Support full variable roles, multi-X/Y pairing, advanced options and validation without permanently occupying canvas; contextual quick editing may use the collapsible inspector. Cancel must preserve prior state.
 - Results include interactive charts, statistical tables and diagnostics; double-click or context menu Edit Analysis reopens the complete original configuration with all editable settings, not a reduced editor. Preserve source bindings and saved analysis identity.
 - File menu handles project lifecycle, local/cloud storage and portable archives subject to existing opt-in and activation gates. Status bar communicates selection, row/column counts, progress, errors and save state without clutter.
 - Use light neutral surfaces, restrained blue accents, compact readable typography, consistent spacing and original icons. Support keyboard navigation, visible focus, screen readers, zoom/reflow and smaller screens via collapsible panes and accessible dialogs. Do not imitate native OS window controls in the browser.
