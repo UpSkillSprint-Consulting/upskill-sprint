@@ -9,7 +9,6 @@
 <section id="pyplot-member" hidden>
 <h2>Interactive statistical visualization</h2>
 <p>Upload once. Prepare once. Analyze and visualize many times.</p>
-<p>The shared data workspace is the first planned release. Plotting tools are not available yet.</p>
 <p>Workspace data stays in this session unless you explicitly save it in this browser, export a portable file, or save it to cloud storage where available.</p>
 <button id="pyplot-test-workspace" type="button" disabled>Check workspace connection</button>
 <p id="pyplot-workspace-status" role="status" aria-live="polite"></p>
@@ -21,6 +20,22 @@
   <a href="#pp-transformation">Transform data</a>
   <a href="#pp-variable-selector">Select variables</a><a href="#pp-analysis-data">Prepare analysis data</a>
 </nav>
+<details id="pp-theme-gallery" class="pp-wizard pp-theme-gallery" hidden>
+  <summary>Theme gallery</summary>
+  <div class="pp-theme-gallery-grid">
+    <section class="pp-theme-preview" aria-labelledby="pp-theme-preview-title">
+      <h2 id="pp-theme-preview-title">Chart preview</h2>
+      <p class="pp-note">Sample data · Monthly output across two lines</p>
+      <p id="pp-theme-preview-status" class="pp-note" role="status"></p>
+      <div id="pp-theme-preview-plot"></div>
+      <button id="pp-theme-preview-retry" type="button" hidden>Retry chart preview</button>
+    </section>
+    <fieldset>
+      <legend>Built-in presets</legend>
+      <div id="pp-theme-presets" class="pp-theme-presets"></div>
+    </fieldset>
+  </div>
+</details>
 <section id="pp-workspace-persistence" class="pp-wizard pp-workspace" aria-labelledby="wp-title" tabindex="-1" hidden>
   <header>
     <h2 id="wp-title" tabindex="-1">Workspace</h2>

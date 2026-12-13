@@ -1,0 +1,106 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { JSDOM } = require('jsdom');
+
+const index = readFileSync(join(__dirname, '../pyplot/index.html'), 'utf8');
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+async function toggle(root, open) {
+  const toggled = new Promise(resolve => root.addEventListener('toggle', resolve, { once: true }));
+  root.open = open;
+  await toggled;
+  await settle();
+}
+
+async function setup(t, load) {
+  const { createThemeGallery } = await import('../pyplot/core/theme-gallery.mjs');
+  const dom = new JSDOM(index);
+  t.after(() => dom.window.close());
+  const root = dom.window.document.getElementById('pp-theme-gallery');
+  const plots = [];
+  const purged = [];
+  const renderer = {
+    react(host, traces, layout) { plots.push({ host, traces, layout }); },
+    purge(host) { purged.push(host); },
+  };
+  let loads = 0;
+  const gallery = createThemeGallery(root, {
+    loadRenderer: () => {
+      loads++;
+      return load ? load(renderer) : renderer;
+    },
+  });
+  const radios = Array.from(root.querySelectorAll('input[type=radio]'));
+  const status = root.querySelector('[role=status]');
+  return { gallery, root, radios, status, plots, purged, loads: () => loads };
+}
+
+test('gallery lazily renders all 24 catalog presets with a single chart and sample input', async t => {
+  const { listThemes, DEFAULT_THEME_ID } = await import('../pyplot/core/theme-catalog.mjs');
+  const view = await setup(t);
+  assert.equal(view.root.hidden, true);
+  assert.deepEqual(view.radios.map(input => input.value), listThemes().map(theme => theme.id));
+  assert.equal(view.radios.find(input => input.checked).value, DEFAULT_THEME_ID);
+  view.gallery.show('ready');
+  assert.equal(view.root.hidden, false);
+  assert.equal(view.loads(), 0);
+  await toggle(view.root, true);
+  for (const [index, theme] of listThemes().entries()) {
+    view.radios[index].click();
+    await settle();
+    assert.equal(view.plots.at(-1).layout.title.text, theme.name);
+    assert.equal(view.plots.at(-1).layout.template.layout.plot_bgcolor, theme.colors.plot);
+    assert.equal(view.status.textContent, theme.name + ' preview ready.');
+  }
+  assert.equal(view.plots.length, 24);
+  assert.equal(new Set(view.plots.map(plot => plot.host)).size, 1);
+  assert.deepEqual(view.plots.at(-1).traces, view.plots[0].traces);
+  await toggle(view.root, false);
+  assert.deepEqual(view.purged, [view.plots[0].host]);
+  assert.equal(view.root.querySelectorAll('.pp-theme-plot').length, 0);
+});
+
+test('role loss stops a pending preview and resets the selected theme', async t => {
+  const { DEFAULT_THEME_ID } = await import('../pyplot/core/theme-catalog.mjs');
+  let finishLoad;
+  const view = await setup(t, renderer => new Promise(resolve => { finishLoad = () => resolve(renderer); }));
+  view.gallery.show('ready');
+  await toggle(view.root, true);
+  view.radios[3].click();
+  view.gallery.show('denied');
+  finishLoad();
+  await settle();
+  assert.equal(view.root.hidden, true);
+  assert.equal(view.root.open, false);
+  assert.equal(view.radios.find(input => input.checked).value, DEFAULT_THEME_ID);
+  assert.equal(view.plots.length, 0);
+  assert.equal(view.root.querySelectorAll('.pp-theme-plot').length, 0);
+  assert.equal(view.status.textContent, '');
+});
+
+test('gallery retries a failed renderer load and uses the latest selection', async t => {
+  let attempt = 0;
+  let finishLoad;
+  const view = await setup(t, renderer => {
+    if (++attempt === 1) return Promise.reject(new Error('offline'));
+    return new Promise(resolve => { finishLoad = () => resolve(renderer); });
+  });
+  view.gallery.show('ready');
+  await toggle(view.root, true);
+  const retry = view.root.querySelector('#pp-theme-preview-retry');
+  assert.equal(retry.hidden, false);
+  retry.click();
+  view.radios[4].click();
+  view.radios[5].click();
+  finishLoad();
+  await settle();
+  assert.equal(view.loads(), 2);
+  assert.equal(view.plots.length, 1);
+  assert.equal(view.plots[0].layout.title.text, 'Minimal Monochrome');
+  assert.equal(retry.hidden, true);
+  view.gallery.show('suspended');
+  assert.equal(view.root.hidden, true);
+  assert.deepEqual(view.purged, [view.plots[0].host]);
+});

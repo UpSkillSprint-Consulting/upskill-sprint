@@ -91,7 +91,9 @@ Each theme provides colors for the paper, plot, labels, axes and grid, along wit
 
 Pass `createPlotlyThemeTemplate(themeId)` from the [adapter](../../pyplot/core/plotly-theme-adapter.mjs) as `layout.template` in a Plotly.js figure. It maps chart surfaces, fonts, Cartesian axes, scatter sizes and default color scales. Figure-level layout and trace settings take precedence. Omitting the theme ID uses QAT Professional. An unknown ID raises `RangeError`. The [adapter checks](../../tests/pyplot-plotly-theme-adapter.test.js) cover all built-in themes and confirm that each template can be modified independently.
 
-The theme gallery, custom themes and rendered-chart accessibility and print qualification remain planned.
+### Theme gallery
+
+The administrator workspace gallery lets users browse all 24 presets and renders the selected theme over the same synthetic line chart. It loads the locally vendored Plotly.js 3.3.1 basic bundle when the gallery opens and uses a single chart instance. Custom themes, favorites, overrides, theme import/export, and rendered-chart accessibility and print qualification remain planned.
 
 ## Phases 3–4 — Universal and Marginal Plot Designers
 
