@@ -1,4 +1,6 @@
 import {DataError} from './data-error.mjs';
+import {normalizeResultWorkspace} from './result-workspace-contract.mjs';
+import {validateStatisticalProfileRequest} from './statistical-profiling.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {compileAnalysisPlan} from './analysis-data-contract.mjs';
 import {compileObservationFilter} from './explorer-data.mjs';
@@ -69,17 +71,20 @@ const configurationFamilies={
  provider:{normalize:providerConfiguration,pin:configuration=>configuration.selection.datasetPin}
 };
 const configurationFamilyEntries=Object.entries(configurationFamilies);
-const configurationFamilyKeys=Object.keys(configurationFamilies);
+const configurationFamilyKeys=[...Object.keys(configurationFamilies),'results'];
 function validateConfiguration(input,registry){
  const config=input??{};
  fields(config,configurationFamilyKeys);
- return Object.fromEntries(configurationFamilyEntries.map(([family,{normalize}])=>[
+ const validated=Object.fromEntries(configurationFamilyEntries.map(([family,{normalize}])=>[
   family,config[family]?normalize(config[family],registry):null
  ]));
+ if(config.results!=null)validated.results=normalizeResultWorkspace(config.results,request=>validateStatisticalProfileRequest(request,registry));
+ return validated;
 }
 const refs=configuration=>[...new Map(configurationFamilyEntries
  .filter(([family])=>configuration[family])
  .map(([family,{pin}])=>pin(configuration[family]))
+ .concat((configuration.results?.documents??[]).map(({request})=>({datasetId:request.datasetId,version:request.version})))
  .map(pin=>[JSON.stringify(pin),pin])).values()];
 const metadata=registry=>registry.list().map(({id,version,name,rowCount,columnCount,source})=>({id,version,name,rowCount,columnCount,source}));
 export async function validateWorkspaceSnapshot(blob,{stage=()=>new DatasetRegistry(),registry,signal,onProgress,requiredMode}={}){

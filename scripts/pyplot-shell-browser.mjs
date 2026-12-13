@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { chromium, webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 const repo = new URL('../', import.meta.url);
 const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript' };
@@ -9,7 +9,7 @@ const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (process.env.PP_DEBUG) console.log('GET',path);
   if ((!/^\/pyplot\/(?:[a-z0-9-]+\/)*[a-z0-9.-]*$/i.test(path) &&
-       !['/style.css','/site-nav.css','/theme.js','/site-nav.js','/site-sections.js'].includes(path)) || path.includes('..')) {
+       !['/style.css','/site-nav.css','/theme.js','/site-nav.js','/site-sections.js','/vendor/plotly-basic-3.3.1.min.js'].includes(path)) || path.includes('..')) {
     response.writeHead(404).end();
     return;
   }
@@ -26,8 +26,16 @@ const server = createServer(async (request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 try {
   const origin = 'http://127.0.0.1:' + server.address().port;
-  for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+  const browsers=[{engine:chromium,name:'Chromium'},{engine:webkit,name:'WebKit'}];
+  if(process.env.PYPLOT_FULL_BROWSER_MATRIX==='1'){
+    browsers.push({engine:chromium,channel:'chrome',name:'Chrome'},
+      {engine:chromium,channel:'msedge',name:'Edge'},{engine:firefox,name:'Firefox'});
+  }
+  const filter=process.env.PYPLOT_BROWSER_FILTER?.split(',');
+  const selectedBrowsers=filter?browsers.filter(({name})=>filter.includes(name)):browsers;
+  assert.ok(selectedBrowsers.length,'Select an available browser from the test matrix.');
+  for (const {engine,channel,name} of selectedBrowsers) {
+    const browser = await engine.launch(channel?{channel}:{});
     try {
       const page = await browser.newPage({viewport:{width:1440,height:920}});
       const errors = [];
@@ -55,7 +63,7 @@ try {
         if(process.env.PP_DEBUG) console.log(await page.evaluate(() => ({ready:document.readyState, access:document.querySelector('#pyplot-access-status')?.textContent, shell:!!document.querySelector('.pp-shell-chrome'), scripts:[...document.scripts].map(script=>script.src), auth:!!window.UpskillAuth})));
         throw error;
       });
-      if(process.env.PP_SHELL_SCREENSHOTS && engine === chromium) {
+      if(process.env.PP_SHELL_SCREENSHOTS && name === 'Chromium') {
         for(const [width,height] of [[1120,640],[1600,900]]) {
           await page.setViewportSize({width,height});
           await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/empty-'+width+'.png'});
@@ -82,7 +90,7 @@ try {
       const firstId = await worksheets.getByRole('tab').getAttribute('id');
       const rows = page.locator('#pe-body [data-pe-row]');
       await rows.first().waitFor();
-      if(process.env.PP_SHELL_SCREENSHOTS && engine === chromium) {
+      if(process.env.PP_SHELL_SCREENSHOTS && name === 'Chromium') {
         await ui.getByRole('button',{name:'Close tool',exact:true}).click();
         for(const [width,height] of [[1120,640],[1600,900]]) {
           await page.setViewportSize({width,height});
@@ -120,9 +128,62 @@ try {
       await route('Data','Data validation','#pv-panel');
       await page.locator('#pv-validate').click();
       await page.getByText('Exact validation ready.',{exact:true}).waitFor();
+      await route('Tools','Theme gallery','#pp-theme-gallery');
+      await page.locator('#pp-theme-overrides input[name=plotColor]').fill('#f0f1f2');
+      await page.locator('#pp-custom-themes input[name=themeName]').fill('Qualification theme');
+      await page.getByRole('button',{name:'Save as custom theme',exact:true}).click();
+      await page.locator('#pp-custom-themes select[name=savedTheme] option').filter({hasText:'Qualification theme'}).waitFor({state:'attached'});
       await route('Stat','Statistical profile','#pp-statistical-profile');
       await page.locator('#sp-overview').click();
       await page.locator('#sp-results').getByRole('table').first().waitFor();
+      const results = page.locator('.pp-result-workspace');
+      const reportList = page.locator('.pp-result-navigator');
+      const overview = reportList.getByRole('button',{name:/Dataset overview/});
+      await overview.waitFor();
+      await page.locator('#sp-first').selectOption({label:'Renamed measurement · number'});
+      await page.locator('#sp-run').click();
+      await page.getByRole('button',{name:'Open result document'}).click();
+      const chartTab = results.getByRole('tab',{name:/Renamed measurement/});
+      await chartTab.waitFor();
+      await results.locator('.pp-result-plot .main-svg').first().waitFor();
+      await results.getByRole('button',{name:'Graph Options',exact:true}).click();
+      const inspectorWidth=results.getByRole('slider',{name:'Inspector width'});
+      await inspectorWidth.press('End');
+      assert.equal(await inspectorWidth.inputValue(),'380');
+      await results.getByLabel('Chart title',{exact:true}).fill('Qualified measurement result');
+      await results.getByLabel('Saved custom theme',{exact:true}).selectOption({label:'Qualification theme'});
+      assert.equal(await results.getByLabel('Plot color',{exact:true}).inputValue(),'#f0f1f2');
+      await results.getByLabel('Theme preset',{exact:true}).selectOption('ocean-analytics');
+      await results.getByLabel('Plot color',{exact:true}).fill('#f0f1f2');
+      await results.getByRole('button',{name:'Apply graph options'}).click();
+      await page.waitForFunction(()=>document.querySelector('.pp-result-plot')?._fullLayout?.plot_bgcolor==='#f0f1f2');
+      if(process.env.PP_SHELL_SCREENSHOTS&&name==='Chromium'){
+        for(const [width,height] of [[1120,640],[1600,900]]){
+          await page.setViewportSize({width,height});
+          await page.locator('.pp-shell-results').evaluate(node=>{node.scrollTop=0;});
+          await page.evaluate(()=>window.scrollTo(0,0));
+          await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/results-inspector-'+width+'.png'});
+        }
+      }
+      await results.getByRole('button',{name:'Edit analysis',exact:true}).click();
+      const graphDialog = results.getByRole('dialog',{name:'Graph Options'});
+      await graphDialog.waitFor();
+      assert.equal(await graphDialog.getByLabel('Chart title',{exact:true}).inputValue(),'Qualified measurement result');
+      await graphDialog.getByLabel('Chart title',{exact:true}).fill('Discard me');
+      await page.keyboard.press('Escape');
+      await graphDialog.waitFor({state:'hidden'});
+      assert.equal(await results.getByLabel('Chart title',{exact:true}).inputValue(),'Qualified measurement result');
+      await overview.click();
+      await results.getByRole('tabpanel').getByRole('table',{name:'Dataset overview'}).waitFor();
+      assert.equal(await results.locator('.pp-result-plot').count(),0);
+      await results.getByRole('tab',{name:/Dataset overview/}).press('ArrowLeft');
+      assert.equal(await chartTab.evaluate(element=>element===document.activeElement),true);
+      await chartTab.press('Enter');
+      await chartTab.press('Delete');
+      assert.equal(await chartTab.count(),0);
+      assert.equal(await results.locator('.pp-result-plot').count(),0);
+      await reportList.getByRole('button',{name:/Renamed measurement/}).click();
+      await results.locator('.pp-result-plot .main-svg').first().waitFor();
       await route('Calc','Transform data','#pp-transformation');
       const analysis = ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Analysis',exact:true});
       await analysis.click();
@@ -138,7 +199,7 @@ try {
       await dialog.locator('#vs-variables').getByRole('option',{name:/Renamed measurement/}).waitFor();
       await dialog.locator('#vs-variables').getByRole('option',{name:/Renamed measurement/}).click();
       await dialog.locator('#vs-add').click();
-      if(process.env.PP_SHELL_SCREENSHOTS && engine === chromium) await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/analysis-dialog.png'});
+      if(process.env.PP_SHELL_SCREENSHOTS && name === 'Chromium') await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/analysis-dialog.png'});
       await dialog.locator('#vs-validate').click();
       await dialog.getByText('Selection reviewed. You can confirm this configuration.',{exact:true}).waitFor();
       await dialog.locator('#vs-confirm').click();
@@ -161,17 +222,40 @@ try {
       await page.getByText('Actions for Qualification project',{exact:true}).click();
       await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
       await page.getByText('Analyses (1)',{exact:true}).waitFor();
-      await page.getByText('Workspace restored. Review the saved configuration before preparing new analytical results.',{exact:true}).waitFor();
+      await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+      await results.locator('.pp-result-plot .main-svg').first().waitFor();
+      await page.waitForFunction(()=>document.querySelector('.pp-result-plot')?._fullLayout?.plot_bgcolor==='#f0f1f2');
       await page.setViewportSize({width:390,height:840});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390);
+      await page.setViewportSize({width:320,height:700});
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
+      await results.getByRole('button',{name:'Graph Options',exact:true}).click();
+      assert.equal(await inspectorWidth.inputValue(),'380');
+      await page.waitForFunction(()=>{
+        const plot=document.querySelector('.pp-result-plot');
+        return plot?.clientWidth>0&&Math.abs(plot._fullLayout?.width-plot.clientWidth)<=1;
+      });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
+      if(process.env.PP_SHELL_SCREENSHOTS&&name==='Chromium')
+        await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/results-restored-320.png'});
+      if(process.env.PYPLOT_AXE_SCRIPT){
+        await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
+        const violations=await page.evaluate(async()=>{
+          const audit=await window.axe.run('#pp-result-document',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
+          return audit.violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+        });
+        assert.deepEqual(violations,[]);
+      }
+      await page.setViewportSize({width:390,height:840});
       await analysis.click();
       await dialog.waitFor();
       await page.evaluate(() => window.switchAccount());
       await ui.waitFor({state:'hidden'});
       assert.equal(await dialog.count(),0);
       assert.equal(await worksheets.getByRole('tab').count(),0);
+      assert.equal(await results.locator('.pp-result-plot').count(),0);
       assert.deepEqual(errors, []);
-      console.log(engine.name(), browser.version(), 'shell, worksheet, tools, dialog, local save, mobile and account invalidation passed');
+      console.log(name, browser.version(), 'shell, worksheet, result tabs, Plotly disposal, inspector, theme restore, 320px reflow and account invalidation passed');
     } finally {
       await browser.close();
     }

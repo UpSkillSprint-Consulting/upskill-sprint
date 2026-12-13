@@ -22,6 +22,7 @@ export function createApplicationShell(document) {
   const workspaceNav = member.querySelector('nav[aria-label="PyPlot workspace"]');
   const commandsById = new Map(APPLICATION_COMMANDS.map(command => [command.id, command]));
   const menuOverrides = {'data.transform': 'Calc', 'data.prepare-analysis': 'Stat', 'data.select-variables': 'Stat'};
+  let onLayoutChange=()=>{},onResultVisibility=()=>{},restoringLayout=false;
   let commands, selectedView, currentDataset = null, ready = false, analysisConfirmed = false;
   const entries = new Map();
   const buttons = [];
@@ -143,11 +144,13 @@ export function createApplicationShell(document) {
     disclosure.append(heading, ...content);
     return disclosure;
   }
+  const resultNavigator=node('div',null,'pp-result-navigator');
+  const graphNavigator=node('div',null,'pp-result-navigator');
   navigator.append(node('h2', 'Project'), commandButton('file.workspaces', 'Workspace settings'),
     group(worksheetHeading, [emptyWorksheets, worksheetList], true),
     group(analysisHeading, [analyses, analysisShortcut], true),
-    group(node('summary', 'Graphs (0)'), [node('p', 'No project graphs')]),
-    group(node('summary', 'Reports (0)'), [node('p', 'No project reports')]));
+    group(node('summary', 'Graphs'), [graphNavigator]),
+    group(node('summary', 'Reports'), [resultNavigator], true));
   const work = node('div', null, 'pp-shell-work');
   const top = node('section', null, 'pp-shell-results');
   top.setAttribute('aria-label', 'Results and tools');
@@ -166,7 +169,9 @@ export function createApplicationShell(document) {
     commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'),
     commandButton('graph.create'), commandButton('stat.configure', 'Statistical analysis'),
     newProject);
-  top.append(resultHeader, welcome);
+  const resultHost=node('div',null,'pp-shell-tool pp-result-workspace');
+  resultHost.hidden=true;
+  top.append(resultHeader, welcome,resultHost);
 
   const selector = byId('pp-variable-selector');
   for (const id of tools) {
@@ -217,9 +222,11 @@ export function createApplicationShell(document) {
     separator.setAttribute('aria-valuemin', min);
     separator.setAttribute('aria-valuemax', max);
     const update = next => {
+      const previous=value;
       value = Math.max(min, Math.min(max, Math.round(next)));
       container.style.setProperty(property, value + '%');
       separator.setAttribute('aria-valuenow', value);
+      if(previous!==value&&!restoringLayout)onLayoutChange();
     };
     update(value);
     const arrows = axis === 'x' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
@@ -243,6 +250,7 @@ export function createApplicationShell(document) {
     separator.addEventListener('pointermove', event => {
       if (separator.hasPointerCapture(event.pointerId)) drag(event);
     });
+    separator.setSize=update;
     return separator;
   }
   const navDivider = createSplitter({label: 'Project navigator width', controls: navigator.id,
@@ -265,12 +273,15 @@ export function createApplicationShell(document) {
     toggleButton.setAttribute('aria-expanded', 'true');
   }
   function toggle(pane, trigger, expand = pane.hidden) {
+    const didChange=pane.hidden===expand;
     pane.hidden = !expand;
     trigger.setAttribute('aria-expanded', String(expand));
     (pane === navigator ? split : work).classList.toggle('pp-pane-collapsed', !expand);
     (pane === navigator ? navDivider : worksheetDivider).hidden = !expand;
+    if(didChange&&!restoringLayout)onLayoutChange();
   }
   function selectView(host) {
+    const previouslyShowing=selectedView===resultHost;
     if (selectedView) selectedView.hidden = true;
     selectedView = host;
     if (host) {
@@ -279,6 +290,7 @@ export function createApplicationShell(document) {
     }
     welcome.hidden = Boolean(host);
     closeTool.hidden = !host;
+    if(previouslyShowing||host===resultHost)onResultVisibility(host===resultHost);
   }
   selectView(null);
 
@@ -376,6 +388,20 @@ export function createApplicationShell(document) {
   const observer = new document.defaultView.MutationObserver(updateCapabilities);
   observer.observe(member, {subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'disabled', 'aria-disabled']});
   return Object.freeze({
+    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,reveal(show=true){
+      if(show)selectView(resultHost);
+      else if(selectedView===resultHost)selectView(null);
+    },
+    connect({visible,changed}){onResultVisibility=visible;onLayoutChange=changed;},
+    focusFallback(){(welcome.querySelector('button:not(:disabled)')??navToggle).focus();},
+    captureLayout(){return {navigator:Number(navDivider.getAttribute('aria-valuenow')),
+      results:Number(worksheetDivider.getAttribute('aria-valuenow')),navigatorCollapsed:navigator.hidden,worksheetCollapsed:worksheet.hidden};},
+    restoreLayout(layout){
+      restoringLayout=true;
+      navDivider.setSize(layout?.navigator??17);worksheetDivider.setSize(layout?.results??62);
+      toggle(navigator,navToggle,!layout?.navigatorCollapsed);toggle(worksheet,worksheetToggle,!layout?.worksheetCollapsed);
+      restoringLayout=false;
+    }},
     attach(registry, selectDataset, cancelConfiguration) {
       commands = registry;
       chooseDataset = selectDataset;

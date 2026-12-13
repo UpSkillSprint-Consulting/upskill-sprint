@@ -60,14 +60,20 @@ const METRIC_GROUPS=[
  ['Distribution',['min','max','populationSkewness','sampleSkewness','populationExcessKurtosis','sampleExcessKurtosis']]
 ];
 
-export function createProfileView({document,api}){
+export function createProfileView({document,api,onResult,onOpenResult}){
  const root=document.getElementById('pp-statistical-profile');
  const find=name=>document.getElementById('sp-'+name);
  const context=find('context'),state=find('state'),progress=find('progress'),controls=find('controls'),form=find('form');
  const kind=find('kind'),search=find('search'),first=find('first'),second=find('second'),choices=find('choices');
  const settings=find('settings'),detail=find('detail'),percentiles=find('percentiles'),bins=find('bins'),ratio=find('ratio');
  const run=find('run'),cancel=find('cancel'),overview=find('overview'),results=find('results');
- let dataset=null,ready=false,pending=null,query={first:'',second:''};
+ let dataset=null,ready=false,pending=null,query={first:'',second:''},editId=null,resultId=null;
+ const openResult=onOpenResult?document.createElement('button'):null;
+ if(openResult){
+  openResult.type='button';openResult.hidden=true;openResult.textContent='Open result document';
+  state.after(openResult);
+  openResult.addEventListener('click',()=>{if(resultId&&ready)onOpenResult(resultId);});
+ }
  const node=(tag,text)=>{
   const item=document.createElement(tag);
   if(text!==undefined)item.textContent=text;
@@ -218,7 +224,7 @@ export function createProfileView({document,api}){
   showHistogram(profile,panel);showBox(profile,panel);
   return panel;
  }
- function renderOverview(summary){
+ function renderOverview(summary,results){
   if(!summary)return;
   if(summary.counts)results.append(composition(summary.counts,summary.cells));
   const rows=[['Rows',summary.rows],['Columns',summary.columnCount],['Cells',summary.cells],
@@ -230,7 +236,7 @@ export function createProfileView({document,api}){
   ]));
   if(summary.types)results.append(table('Declared types',['Data type','Columns'],Object.entries(summary.types).map(([type,count])=>[type,formatted(count)])));
  }
- function renderPair(pair){
+ function renderPair(pair,results){
   const names=pair.columns.map(column=>column.name+(column.unit?' ('+column.unit+')':'')).join(' and ');
   results.append(node('h3',names),node('p','Complete eligible pairs · '+formatted(pair.eligible)+' · '+formatted(pair.excluded)+' excluded'));
   if(pair.exclusions)results.append(table('Pair exclusions',['First applicable reason','Pairs'],Object.entries(pair.exclusions).map(
@@ -241,10 +247,10 @@ export function createProfileView({document,api}){
    node('p','Pairs use two eligible measurements from the same source row. Rows with either measurement missing or excluded are left out. '+
     'Covariance describes how the measurements vary together and uses the product of their units. Correlation is unitless.'));
  }
- function render(data){
+ function render(data,results=find('results')){
   results.replaceChildren();
-  if(data.kind==='overview')renderOverview(data.overview);
-  if(data.pair)renderPair(data.pair);
+  if(data.kind==='overview')renderOverview(data.overview,results);
+  if(data.pair)renderPair(data.pair,results);
   if(data.duplicates){
    const value=data.duplicates;
    results.append(node('h3','Duplicate selected keys'),node('p',formatted(value.eligible)+' eligible rows · '+formatted(value.excluded)+' excluded'));
@@ -335,6 +341,8 @@ export function createProfileView({document,api}){
    percentiles:percentiles.disabled?[]:percentiles.value==='quartiles'?[0.25,0.5,0.75]:STANDARD_PERCENTILES,
    bins:!bins.disabled&&bins.value?Number(bins.value):null});
   const task={controller:new AbortController(),trigger};
+  const editing=editId;
+  if(openResult)openResult.hidden=true;
   const moveFocus=document.activeElement===trigger;
   pending=task;results.replaceChildren();progress.removeAttribute('value');progress.removeAttribute('max');
   state.textContent='Computing exact profile…';updateControls();
@@ -351,6 +359,9 @@ export function createProfileView({document,api}){
     state.textContent='The dataset version changed. Run the profile again.';return;
    }
    render(data);
+   resultId=onResult?.(params,data,dataset.name+' · '+(type==='overview'?'Dataset overview':type==='pair'?'Relationship profile':data.columns.map(column=>column.name).join(', ')||'Profile'),editing);
+   if(openResult)openResult.hidden=!resultId;
+   editId=null;
    const limited=data.columns.some(column=>column.profile?.limited)||data.duplicates?.limited;
    state.textContent=(data.cached?'Cached exact profile loaded.':'Exact profile complete.')+
     (dataset.rowCount===0?' The dataset has no observations.':'')+
@@ -383,6 +394,8 @@ export function createProfileView({document,api}){
   if(next)context.textContent=next.name+' · v'+next.version+(historical?' · Historical version':'')+' · '+
    formatted(next.rowCount)+' rows × '+formatted(next.columnCount)+' columns';
   if(samePin(dataset,next))return;
+  editId=resultId=null;
+  if(openResult)openResult.hidden=true;
   const priorId=dataset?.id;
   stop();results.replaceChildren();
   dataset=next;
@@ -399,6 +412,18 @@ export function createProfileView({document,api}){
   selectOptions();
  }
  return Object.freeze({
+  renderResult:render,
+  editResult(source,request,id){
+   adopt(source);
+   kind.value=request.kind==='pair'?'pair':'column';
+   query={first:request.columnIds[0]??'',second:request.columnIds[1]??''};
+   detail.value=request.detail??'distribution';
+   percentiles.value=request.percentiles?.length===3?'quartiles':'standard';
+   bins.value=request.bins??'';ratio.checked=request.ratioScale??false;
+   search.value='';selectOptions();configure();editId=id;
+   state.textContent=request.kind==='overview'?'Use Check dataset quality to update this result.':'Run profile to update this result.';
+   (request.kind==='overview'?overview:first).focus();
+  },
   adopt,willSelect(pin){if(!samePin(dataset,pin))stop('Profile cancelled while changing datasets.');},
   show(viewState){
    ready=viewState==='ready';root.hidden=!ready;

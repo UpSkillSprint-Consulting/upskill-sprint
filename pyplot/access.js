@@ -33,7 +33,8 @@ const shell=createApplicationShell(document);
 const accessView=createAccessView({document,request:()=>datasets.api.list(),redirect:url=>location.replace(url)});
 const operationView=createWorkspaceOperationView({document,cancelActive:id=>datasets.operations.cancelActive(id)});
 const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud,onOperationChange:operationView,
- onWorkspaceChange:shell.setDatasets,onWorkspaceName:shell.setName,onSaveState:shell.setSaveState,onReveal:shell.reveal,onAnalysisChange:shell.setAnalysis,onAnalysisDismiss:shell.closeAnalysis});
+ onWorkspaceChange:shell.setDatasets,onWorkspaceName:shell.setName,onSaveState:shell.setSaveState,onReveal:shell.reveal,onAnalysisChange:shell.setAnalysis,onAnalysisDismiss:shell.closeAnalysis,
+ resultSurface:shell.resultSurface,getOwner:()=>session?.ownerId});
 const gallery=createThemeGallery(document.getElementById('pp-theme-gallery'));
 for (const button of document.querySelectorAll('.pp-app [data-pp-icon]')) {
  button.prepend(createApplicationIcon(document,button.dataset.ppIcon));
