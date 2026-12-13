@@ -232,9 +232,9 @@
       "requires": [
         "2A.02"
       ],
-      "status": "proposed",
+        "status": "implemented",
       "evidence": [
-        "architecture"
+          "commandRouting"
       ]
     },
     {
