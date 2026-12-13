@@ -1,0 +1,340 @@
+import {createApplicationDialog} from './application-dialog.mjs';
+import {createResultChartView,resultSeries} from './result-chart-view.mjs';
+import {defaultGraphOptions,MAX_RESULTS,normalizeGraphOptions,RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {createSavedThemeStore} from './saved-themes.mjs';
+import {listThemes,listPalettes} from './theme-catalog.mjs';
+
+export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner}){
+  const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
+  let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
+  const el=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
+  const button=(text,click)=>{const item=el('button',text);item.type='button';item.addEventListener('click',click);return item;};
+  const tablist=el('div');
+  tablist.className='pp-shell-tabs';
+  tablist.setAttribute('role','tablist');tablist.setAttribute('aria-label','Result documents');
+  const panel=el('section');panel.id='pp-result-document';panel.tabIndex=-1;panel.setAttribute('role','tabpanel');
+  const heading=el('h3'),provenance=el('p'),status=el('p');status.setAttribute('role','status');
+  const controls=el('div');controls.className='pp-result-actions';
+  const refresh=button('Refresh from current data',()=>active&&refreshResult(active,true));
+  const retry=button('Retry loading result',()=>active&&refreshResult(active,false));
+  const close=button('Close result tab',()=>closeTab(active));
+  const remove=button('Remove saved result',()=>{
+    if(!active||!document.defaultView.confirm('Remove this saved result from the current project?'))return;
+    const key=active;documents.delete(key);cached.delete(key);closeTab(key);
+  });
+  const policy=el('select');
+  for(const [id,label] of [['manual','Manual refresh'],['frozen','Frozen snapshot'],['live','Live refresh']]){
+    const option=el('option',label);option.value=id;policy.append(option);
+  }
+  const policyLabel=el('label','Source refresh ');policyLabel.append(policy);
+  policy.addEventListener('change',()=>{
+    const result=documents.get(active);
+    if(!result)return;
+    cancel(result.id);result.policy=policy.value;changed();render();queueLive();
+  });
+  const inspect=button('Graph Options',()=>{
+    inspector.hidden=!inspector.hidden;
+    inspect.setAttribute('aria-expanded',String(!inspector.hidden));
+    if(!inspector.hidden){loadForm(documents.get(active));fields.title.focus();}
+  });
+  const edit=button('Edit analysis',()=>{
+    const result=documents.get(active);
+    if(!result)return;
+    loadForm(result);
+    if(resultSeries(cached.get(active)).length){inspector.hidden=false;dialog.show(edit);}
+    else void editProfile(result.request,result.id);
+  });
+  inspect.setAttribute('aria-controls','pp-result-inspector');
+  controls.append(policyLabel,refresh,retry,close,remove,inspect,edit);
+  const layout=el('div');layout.className='pp-result-layout';
+  const main=el('div'),chartHost=el('div'),body=el('div');
+  body.className='pp-statistical-profile';
+  const chart=createResultChartView({document,host:chartHost});
+  main.append(chartHost,body);
+  const inspector=el('aside');inspector.id='pp-result-inspector';inspector.hidden=true;
+  inspector.setAttribute('aria-label','Graph Options');
+  const resizeLabel=el('label','Inspector width '),resize=el('input');
+  resize.type='range';resize.min='200';resize.max='380';resize.value='272';
+  resizeLabel.append(resize);inspector.append(resizeLabel);
+  resize.addEventListener('input',()=>layout.style.setProperty('--pp-result-inspector-width',resize.value+'px'));
+  resize.addEventListener('change',changed);
+  const editor=el('section');editor.tabIndex=-1;
+  const editorTitle=el('h3','Graph Options');editorTitle.id='pp-result-graph-title';
+  const form=el('form'),fields={};
+  function field(label,key,type,options){
+    const wrap=el('label'),caption=el('span',label),input=el(options?'select':'input');
+    caption.id='pp-result-option-'+key;input.setAttribute('aria-labelledby',caption.id);
+    if(options)for(const [value,label] of options){const option=el('option',label);option.value=value;input.append(option);}
+    else input.type=type;
+    if(type==='text')input.maxLength=120;
+    wrap.append(caption,input);form.append(wrap);fields[key]=input;return input;
+  }
+  field('Chart title','title','text');
+  field('Horizontal axis title','horizontalLabel','text');
+  field('Vertical axis title','verticalLabel','text');
+  field('Show grid lines','grid','checkbox');
+  field('Show legend','legend','checkbox');
+  field('Theme preset','presetId','',listThemes().map(theme=>[theme.id,theme.name]));
+  const saved=field('Saved custom theme','saved','',[['','Choose a saved theme']]);
+  field('Series palette','paletteId','',[['','Use preset'],...listPalettes('categorical').map(palette=>[palette.id,palette.name])]);
+  for(const [label,name,min,max] of [['Font size','fontSize',8,32],['Bar border width','lineWidth',0.5,8]]){
+    const input=field(label,name,'number');input.min=min;input.max=max;input.step=name==='lineWidth'?'0.5':'1';input.placeholder='Use preset';
+  }
+  for(const [label,name] of [['Plot color','plotColor'],['Text color','textColor']]){
+    const input=field(label,name,'text');input.pattern='#[a-fA-F0-9]{6}';input.placeholder='Use preset';input.maxLength=7;
+  }
+  const apply=el('button','Apply graph options');apply.type='submit';
+  const editSetup=button('Edit profile variables and settings',()=>{
+    const result=documents.get(active);
+    if(result){dialog.dismiss({cancel:true,restoreFocus:false});void editProfile(result.request,result.id);}
+  });
+  const reset=button('Reset theme to preset',()=>{
+    loadedGraph={...loadedGraph,overrides:{}};
+    for(const key of ['paletteId','fontSize','lineWidth','plotColor','textColor'])fields[key].value='';
+    saved.value='';
+  });
+  const editStatus=el('p');editStatus.setAttribute('role','status');
+  form.append(apply,reset,editSetup,editStatus);
+  editor.append(editorTitle,form);inspector.append(editor);
+  layout.append(main,inspector);
+  panel.append(heading,provenance,status,controls,layout);
+  root.append(tablist,panel);
+  const dialog=createApplicationDialog({document,panel:editor,labelId:editorTitle.id,onCancel:()=>{
+    if(active)loadForm(documents.get(active),false);
+  },onReturn:()=>edit.focus()});
+  const themeStore=createSavedThemeStore(()=>document.defaultView.indexedDB.open('pyplot-saved-themes',1));
+  let customThemes=new Map(),loadedGraph;
+  async function loadThemes(){
+    const ticket=++themeTicket,owner=getOwner();
+    customThemes=new Map();saved.replaceChildren(new document.defaultView.Option('Choose a saved theme',''));
+    if(!owner)return;
+    try{
+      const listed=await themeStore.list(owner);
+      if(!ready||ticket!==themeTicket||owner!==getOwner())return;
+      for(const theme of listed){
+        customThemes.set(theme.key,theme);
+        saved.append(new document.defaultView.Option(theme.name,theme.key));
+      }
+    }catch{if(ready&&ticket===themeTicket)editStatus.textContent='Saved themes are unavailable in this browser.';}
+  }
+  function themeFields(presetId,overrides){
+    fields.presetId.value=presetId;
+    for(const key of ['paletteId','fontSize','lineWidth','plotColor','textColor'])fields[key].value=overrides[key]??'';
+  }
+  saved.addEventListener('change',()=>{
+    const theme=customThemes.get(saved.value);
+    if(theme){loadedGraph={...loadedGraph,overrides:theme.overrides};themeFields(theme.presetId,theme.overrides);}
+  });
+  fields.presetId.addEventListener('change',()=>{
+    loadedGraph={...loadedGraph,overrides:{}};reset.click();
+  });
+  function loadForm(result,readThemes=true){
+    loadedGraph=result.graph;
+    for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
+    fields.grid.checked=loadedGraph.grid;fields.legend.checked=loadedGraph.legend;
+    themeFields(loadedGraph.presetId,loadedGraph.overrides);editStatus.textContent='';
+    if(readThemes)void loadThemes();
+  }
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    const result=documents.get(active);
+    if(!ready||!result||!loadedGraph)return;
+    const overrides={};
+    if(loadedGraph.overrides.markerSize!==undefined)overrides.markerSize=loadedGraph.overrides.markerSize;
+    for(const key of ['paletteId','fontSize','lineWidth','plotColor','textColor']){
+      const value=fields[key].value;if(value)overrides[key]=fields[key].type==='number'?Number(value):value;
+    }
+    try{
+      result.graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
+        verticalLabel:fields.verticalLabel.value,grid:fields.grid.checked,legend:fields.legend.checked,
+        presetId:fields.presetId.value,overrides});
+      changed();dialog.dismiss();renderChart();
+      editStatus.textContent='Graph options applied.';
+    }catch{editStatus.textContent='Enter plain labels and valid theme settings.';}
+  });
+
+  function cancel(key){pending.get(key)?.abort();pending.delete(key);}
+  function stale(result){
+    const version=latest.get(result.request.datasetId);
+    return version!==undefined&&version>result.request.version;
+  }
+  function renderChart(){
+    chart.show(resultSeries(cached.get(active)),documents.get(active).graph,()=>{
+      status.textContent='Chart could not render. The result tables are available below.';
+    });
+  }
+  function renderBody(){
+    chart.clear();body.replaceChildren();
+    panel.hidden=!active||!visible;
+    if(panel.hidden)return;
+    const result=documents.get(active),data=cached.get(active);
+    heading.textContent=result.title;
+    provenance.textContent='Exact statistical profile · Source version '+result.request.version;
+    panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
+    const series=resultSeries(data);
+    inspect.hidden=!series.length;
+    if(inspect.hidden)inspector.hidden=true;
+    inspect.setAttribute('aria-expanded',String(!inspector.hidden));
+    policy.value=result.policy;
+    const sourcePresent=latest.has(result.request.datasetId);
+    refresh.disabled=!sourcePresent||!stale(result)||pending.has(active)||result.policy==='frozen';
+    retry.hidden=Boolean(data)||!sourcePresent||pending.has(active);
+    status.textContent=pending.has(active)?'Preparing result…':!sourcePresent?'Source dataset is unavailable.':
+      stale(result)?'A newer dataset version is available.':data?'':'Open or retry to load the pinned result.';
+    if(data){
+      renderProfile(data,body);
+      renderChart();
+    }
+  }
+  function render(){
+    const focus=document.activeElement?.dataset?.result;
+    const fromTabs=tablist.contains(document.activeElement),fromGraphs=graphNavigator?.contains(document.activeElement);
+    tablist.replaceChildren();navigator.replaceChildren();graphNavigator?.replaceChildren();
+    for(const result of documents.values()){
+      const nav=button(result.title,()=>select(result.id));nav.dataset.result=result.id;
+      if(active===result.id)nav.setAttribute('aria-current','true');
+      navigator.append(nav);
+      if(graphNavigator&&resultSeries(cached.get(result.id)).length){
+        const graph=button(result.title,()=>select(result.id));graph.dataset.result=result.id;
+        if(active===result.id)graph.setAttribute('aria-current','true');
+        graphNavigator.append(graph);
+      }
+    }
+    const tabLabels=open.map(key=>documents.get(key).title.split(' · ').at(-1));
+    for(const [index,key] of open.entries()){
+      const result=documents.get(key),name=tabLabels[index];
+      const label=tabLabels.filter(item=>item===name).length>1?name+' · '+(index+1):name;
+      const tab=button(label,()=>select(key));
+      tab.title=result.title;
+      tab.setAttribute('aria-label',label===name?result.title:result.title+' · '+(index+1));
+      tab.id='pp-result-tab-'+key;tab.dataset.result=key;tab.setAttribute('role','tab');
+      tab.setAttribute('aria-selected',String(active===key));tab.setAttribute('aria-controls',panel.id);
+      tab.tabIndex=active===key?0:-1;
+      tablist.append(tab);
+    }
+    tablist.hidden=!open.length;
+    renderBody();
+    if(focus){
+      const container=fromTabs?tablist:fromGraphs?graphNavigator:navigator;
+      [...container.querySelectorAll('button')].find(item=>item.dataset.result===focus)?.focus({preventScroll:true});
+    }
+  }
+  tablist.addEventListener('keydown',event=>{
+    const tabs=[...tablist.children],index=tabs.indexOf(event.target);
+    const key=event.key;
+    if(index<0||!['ArrowLeft','ArrowRight','Home','End','Delete'].includes(key))return;
+    event.preventDefault();
+    if(key==='Delete'){closeTab(event.target.dataset.result);return;}
+    const next=key==='Home'?0:key==='End'?tabs.length-1:(index+(key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;
+    tabs[next].focus();
+  });
+  function select(key,focus=true){
+    if(!ready||!documents.has(key))return;
+    dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;
+    if(!open.includes(key))open.push(key);
+    active=key;reveal();render();changed();
+    if(focus)document.getElementById('pp-result-tab-'+key)?.focus();
+    if(!cached.has(key))void refreshResult(key,false);
+    queueLive();
+  }
+  function closeTab(key){
+    const index=open.indexOf(key);
+    if(index<0)return;
+    cancel(key);open.splice(index,1);
+    if(active===key){
+      active=open[Math.min(index,open.length-1)]??null;
+      inspector.hidden=true;
+    }
+    if(!active)reveal(false);
+    render();changed();
+    if(active&&!cached.has(active))void refreshResult(active,false);
+    const next=active?document.getElementById('pp-result-tab-'+active):navigator.querySelector('button');
+    if(next&&!next.closest('[hidden]'))next.focus();else focusFallback();
+  }
+  async function refreshResult(key,useLatest){
+    const result=documents.get(key),version=useLatest?latest.get(result?.request.datasetId):result?.request.version;
+    if(!ready||!result||!version||!latest.has(result.request.datasetId)||pending.has(key))return;
+    const request={...result.request,version};
+    const controller=new AbortController();pending.set(key,controller);
+    if(active===key)renderBody();
+    try{
+      const data=await api.statisticalProfile(request,{signal:controller.signal});
+      if(pending.get(key)!==controller||data.datasetId!==request.datasetId||data.version!==version)return;
+      if(useLatest&&latest.get(request.datasetId)!==version)return;
+      result.request=request;cached.set(key,data);
+      if(useLatest)changed();
+    }catch(error){
+      if(active===key&&pending.get(key)===controller){
+        pending.delete(key);renderBody();status.textContent='Result could not refresh. '+(error.message??'Try again.');
+      }
+    }finally{
+      if(pending.get(key)===controller){
+        pending.delete(key);render();
+        if(useLatest&&latest.get(request.datasetId)!==version)queueLive();
+      }
+    }
+  }
+  function queueLive(){
+    document.defaultView.clearTimeout(timer);
+    if(!ready)return;
+    timer=document.defaultView.setTimeout(()=>{
+      for(const key of open){
+        const result=documents.get(key);
+        if(result?.policy==='live'&&stale(result))void refreshResult(key,true);
+      }
+    },150);
+  }
+  function resetWorkspace(){
+    for(const key of pending.keys())cancel(key);
+    documents.clear();cached.clear();latest.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
+    resize.value='272';layout.style.removeProperty('--pp-result-inspector-width');
+    customThemes.clear();saved.replaceChildren(new document.defaultView.Option('Choose a saved theme',''));
+    form.reset();heading.textContent='';provenance.textContent='';status.textContent='';editStatus.textContent='';
+    document.defaultView.clearTimeout(timer);
+    dialog.dismiss({restoreFocus:false});render();
+  }
+  return {
+    show(allowed){ready=allowed;if(!allowed)resetWorkspace();},
+    visible(show){visible=show;if(!show){dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;}renderBody();},
+    datasets(workspace){
+      latest.clear();
+      for(const item of workspace?.datasets??[])latest.set(item.id,item.version);
+      for(const [key,result] of documents){
+        if(!latest.has(result.request.datasetId)){
+          if(!workspace)continue;
+          cancel(key);cached.delete(key);documents.delete(key);open=open.filter(id=>id!==key);if(active===key)active=null;
+          changed();
+        }
+      }
+      if(active&&!cached.has(active)&&latest.has(documents.get(active).request.datasetId))void refreshResult(active,false);
+      render();queueLive();
+    },
+    record(request,data,title,key){
+      if(!ready)return null;
+      const existing=documents.get(key);
+      if(!existing&&documents.size>=MAX_RESULTS)return null;
+      const id=existing?.id??document.defaultView.crypto.randomUUID();
+      cancel(id);
+      documents.set(id,{id,title:title.slice(0,120),kind:'profile',request:structuredClone(request),
+        policy:existing?.policy??'manual',graph:existing?.graph??defaultGraphOptions()});
+      cached.set(id,data);changed();render();return id;
+    },
+    select,
+    references(datasetId){return [...documents.values()].some(item=>item.request.datasetId===datasetId);},
+    capture(layout){
+      return structuredClone({schemaVersion:RESULT_WORKSPACE_VERSION,layout:{...layout,inspector:Number(resize.value)},documents:[...documents.values()],open,active});
+    },
+    restore(saved){
+      resetWorkspace();
+      for(const result of saved?.documents??[])documents.set(result.id,structuredClone(result));
+      open=[...(saved?.open??[])];
+      active=saved?.active??null;
+      if(saved?.layout?.inspector){
+        resize.value=String(saved.layout.inspector);layout.style.setProperty('--pp-result-inspector-width',resize.value+'px');
+      }
+      if(active)reveal();else reveal(false);
+      render();
+      if(active)document.getElementById('pp-result-tab-'+active)?.focus({preventScroll:true});
+    }
+  };
+}

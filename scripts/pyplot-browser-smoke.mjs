@@ -535,3 +535,5 @@ try{
   }finally{await browser.close();}
  }
 }finally{await new Promise(r=>server.close(r));}
+
+await import('./pyplot-shell-browser.mjs');

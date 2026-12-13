@@ -1,6 +1,6 @@
 import { getPalette, getTheme } from './theme-catalog.mjs';
 
-function validateOverrides(overrides) {
+export function validateOverrides(overrides) {
   const result = {};
   for (const [field, value] of Object.entries(overrides)) {
     switch (field) {

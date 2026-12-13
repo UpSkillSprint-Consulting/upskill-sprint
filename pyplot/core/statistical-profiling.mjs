@@ -55,6 +55,8 @@ function normalize(args,registry){
  return {dataset,kind,indices,options:{percentiles:[...new Set(percentiles)].sort((a,b)=>a-b),bins,detail,ratioScale},start,end};
 }
 
+export function validateStatisticalProfileRequest(request,registry){normalize(request,registry);}
+
 function task(total,signal,onProgress){
  let done=0,lastReport=-Infinity,lastYield=-Infinity;
  function report(force=false){

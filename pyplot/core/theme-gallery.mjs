@@ -5,7 +5,7 @@ import { createSavedThemeStore } from './saved-themes.mjs';
 const plotlyUrl = new URL('../../vendor/plotly-basic-3.3.1.min.js', import.meta.url);
 let rendererRequest;
 
-function loadPlotly(document) {
+export function loadPlotly(document) {
   if (!rendererRequest) {
     rendererRequest = new Promise((resolve, reject) => {
       const script = document.createElement('script');

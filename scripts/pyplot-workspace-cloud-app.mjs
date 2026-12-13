@@ -94,7 +94,12 @@ try{
     }
    };
    const cloud=async()=>{await workspace('cloud-enable').click();await status('cloud-status','Cloud workspaces available');await idle();};
-   const uploadConsent=()=>workspace('cloud-consent').check();
+   const uploadConsent=async()=>{
+    const control=workspace('cloud-consent');
+    await control.waitFor();await idle();
+    if(!await control.isChecked())await control.press('Space');
+    assert.equal(await control.isChecked(),true);
+   };
    const enableLocal=async()=>{
     await workspace('consent-check').check();await workspace('enable').click();
     await status('status','Browser-local saving enabled');await idle();
