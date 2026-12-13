@@ -1,6 +1,8 @@
 import {TYPES} from './dataset.mjs';
 import {PAIR_PRESENTATIONS} from './variable-pairing.mjs';
 
+import {createAnalysisToolRegistry} from './analysis-tool-registry.mjs';
+
 export const VARIABLE_SCHEMA_VERSION=1;
 export const VERSION=VARIABLE_SCHEMA_VERSION;
 export const MAX_ROLE_COLUMNS=32;
@@ -101,7 +103,7 @@ function schema(id,label,description,roles,overrides={}){
   requiredRoles:roles.filter(role=>role.required).map(role=>role.id),
   optionalRoles:roles.filter(role=>!role.required).map(role=>role.id)})];
 }
-const config=new Map([
+const builtIns=[
  schema('scatter','Scatter','Assign axes, grouping, and graphical variables for a scatter selection.',[
   withRole('x',1),withRole('y',1),group,withRole('colour'),withRole('size',0,1,{companion:true}),
   withRole('symbol'),facet,withRole('facetRow',0,1,{companion:true}),withRole('facetColumn',0,1,{companion:true}),
@@ -152,10 +154,13 @@ const config=new Map([
   withRole('measurement',1,1),withRole('factor',1,8,{companion:true}),withRole('block',0,4,{companion:true}),
   withRole('covariate',0,12),withRole('identifier')
  ],{conflicts:[['measurement','factor'],['measurement','covariate']]})
-]);
-const summaries=deepFreeze([...config.values()].map(({id,version,label,description})=>({id,version,label,description})));
-export const listSchemas=()=>summaries;
-export const getSchema=id=>config.get(id)??null;
+];
+export function createVariableSchemaRegistry(extensions){
+ return createAnalysisToolRegistry(builtIns,extensions);
+}
+const schemaRegistry=createVariableSchemaRegistry();
+export const listSchemas=schemaRegistry.list;
+export const getSchema=schemaRegistry.get;
 
 export function measurementLevel(column){
  if(!column)return 'unknown';

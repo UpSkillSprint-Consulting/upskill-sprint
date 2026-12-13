@@ -1,5 +1,5 @@
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
-import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCell,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
+import {storeFromRows,storeFromRowsCooperatively,isColumnStore,columnValue,createRowsView,storeWithCells,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {normalizeValidationPolicy} from './validation-policy.mjs';
 import {DataError} from './data-error.mjs';
@@ -7,6 +7,7 @@ export {DataError};
 /* PyPlot dataset core v1: pure, dependency-free, browser/Node-compatible.
  * No DOM, network, persistence, or rendering dependencies. */
 export const SCHEMA_VERSION = 1;
+export const MAX_CELL_EDITS = 512;
 export const TYPES = Object.freeze(['unknown','number','integer','text','boolean','date','time','datetime','duration','mixed']);
 export const ROLES = Object.freeze(['continuous','discrete','nominal','ordinal','identifier','time','group','weight','frequency','response','predictor','subgroup','label']);
 export const OPERATIONS = Object.freeze(['import','duplicate','derived','metadata','replacement']);
@@ -472,24 +473,38 @@ export class DatasetRegistry {
     }
     return result;
   }
-  async reviseCell(id,version,row,column,value,{signal}={}){
+  reviseCell(id,version,row,column,value,options){
+    return this.reviseCells(id,version,[{row,column,value}],options);
+  }
+  async reviseCells(id,version,edits,{signal}={}){
     const parent=this.get(id);
     if(parent.version!==version)fail('VERSION_CONFLICT','Dataset changed; reload before editing');
-    if(!Number.isSafeInteger(row)||row<0||row>=parent.rowCount||!Number.isSafeInteger(column)||column<0||column>=parent.columnCount)
-      fail('INVALID_CELL','Cell is outside the dataset');
-    cell(value);
+    if(!Array.isArray(edits)||edits.length<1||edits.length>MAX_CELL_EDITS)
+      fail('INVALID_CELL','Choose one to '+MAX_CELL_EDITS+' cells to edit');
+    const keys=new Set();
+    const changes=Array.from(edits,entry=>{
+      const {row,column,value}=entry??{};
+      if(!Number.isSafeInteger(row)||row<0||row>=parent.rowCount||!Number.isSafeInteger(column)||column<0||column>=parent.columnCount)
+        fail('INVALID_CELL','Cell is outside the dataset');
+      const key=row*parent.columnCount+column;
+      if(keys.has(key))fail('INVALID_CELL','A cell can only be edited once per revision');
+      keys.add(key);cell(value);
+      return {row,column,value};
+    });
     checkAbort(signal);
     if(parent.version>=this.#workspaceLimits.versions)fail('WORKSPACE_LIMIT','Dataset version limit reached');
     const epoch=this.#epoch,inner=internals.get(parent);
     await yieldToEventLoop();
     if(epoch!==this.#epoch||this.get(id)!==parent)fail('VERSION_CONFLICT','Dataset changed before the edit could commit');
     checkAbort(signal);
-    const next=storeWithCell(inner.store,row,column,value),current=this.usage;
+    const next=storeWithCells(inner.store,changes),current=this.usage;
     if(next.store.stringUnits>this.#options.limits.stringUnits)fail('DATASET_LIMIT','Dataset text exceeds configured string budget');
     if(current.stringUnits+next.stringUnits>this.#workspaceLimits.stringUnits)fail('WORKSPACE_LIMIT','Workspace text history limit reached');
     const metadata=snapshotMetadataUnits(parent)+next.entries;
     if(current.metadataUnits+metadata>this.#workspaceLimits.metadataUnits)fail('WORKSPACE_LIMIT','Workspace metadata history limit reached');
-    const edited=snapshot({...parent,version:version+1,parentVersion:version,updatedAt:timestamp(this.#options.clock??(()=>new Date())),operation:'derived'},{namespace:inner.namespace,store:next.store,storedTypes:inner.storedTypes,edit:{row,column}});
+    const coordinates=changes.map(({row,column})=>({row,column}));
+    const edit=coordinates.length===1?coordinates[0]:{cells:coordinates};
+    const edited=snapshot({...parent,version:version+1,parentVersion:version,updatedAt:timestamp(this.#options.clock??(()=>new Date())),operation:'derived'},{namespace:inner.namespace,store:next.store,storedTypes:inner.storedTypes,edit});
     const u=this.#usage.get(id);
     u.stringUnits+=next.stringUnits;u.metadataUnits+=metadata;
     u.bytes+=64*next.entries+2*next.stringUnits+8*parent.columnCount;
@@ -622,19 +637,43 @@ export class DatasetRegistry {
           this.#usage.get(meta.id).metadataUnits+=units;
           this.#datasets.get(meta.id).push(restored);
         }else if(meta.operation==='derived'&&version.edit){
-          fields(version.edit,['row','column']);
-          const {row,column}=version.edit,previous=prior.store.columns[column],next=store.columns[column];
-          if(!size(row,restored.rowCount-1)||!size(column,restored.columnCount-1)||!next?.overlay?.has(row)||
-             next.base!==(previous.base??previous)||JSON.stringify(restored.columns)!==JSON.stringify(prior.snapshot.columns)||
-             JSON.stringify(restored.validationPolicy)!==JSON.stringify(prior.snapshot.validationPolicy)||
-             store.columns.some((c,j)=>j!==column&&c!==prior.store.columns[j]))invalid();
-          const edits=next.overlay,old=previous.overlay??new Map();
-          if(edits.size!==old.size+(old.has(row)?0:1))invalid();
-          for(const [pos,v] of old)if(pos!==row&&(!edits.has(pos)||!Object.is(edits.get(pos),v)))invalid();
-          const value=edits.get(row),stringUnits=typeof value==='string'?value.length:0,units=snapshotMetadataUnits(restored)+edits.size;
+          if(JSON.stringify(restored.columns)!==JSON.stringify(prior.snapshot.columns)||
+             JSON.stringify(restored.validationPolicy)!==JSON.stringify(prior.snapshot.validationPolicy))invalid();
+          const batch=Object.hasOwn(version.edit,'cells');
+          fields(version.edit,batch?['cells']:['row','column']);
+          const edits=batch?version.edit.cells:[version.edit];
+          if(!Array.isArray(edits)||edits.length<(batch?2:1)||edits.length>MAX_CELL_EDITS)invalid();
+          const byColumn=new Map();
+          for(const coordinate of edits){
+            fields(coordinate,['row','column']);
+            const {row,column}=coordinate;
+            if(!size(row,restored.rowCount-1)||!size(column,restored.columnCount-1))invalid();
+            if(!byColumn.has(column))byColumn.set(column,new Set());
+            const rows=byColumn.get(column);
+            if(rows.has(row))invalid();
+            rows.add(row);
+          }
+          let entries=0,stringUnits=0;
+          for(const [column,next] of store.columns.entries()){
+            const previous=prior.store.columns[column],rows=byColumn.get(column);
+            if(!rows){if(next!==previous)invalid();continue;}
+            if(!next.overlay||next.base!==(previous.base??previous))invalid();
+            let newEntries=0;
+            for(const row of rows){
+              if(!next.overlay.has(row))invalid();
+              if(!previous.overlay?.has(row))newEntries++;
+              const value=next.overlay.get(row);
+              if(typeof value==='string')stringUnits+=value.length;
+            }
+            if(next.overlay.size!==(previous.overlay?.size??0)+newEntries)invalid();
+            for(const [row,value] of previous.overlay??[])
+              if(!rows.has(row)&&(!next.overlay.has(row)||!Object.is(next.overlay.get(row),value)))invalid();
+            entries+=next.overlay.size;
+          }
+          const units=snapshotMetadataUnits(restored)+entries;
           if(this.usage.stringUnits+stringUnits>workspace.stringUnits||this.usage.metadataUnits+units>workspace.metadataUnits)invalid();
           const u=this.#usage.get(meta.id);
-          u.stringUnits+=stringUnits;u.metadataUnits+=units;u.bytes+=64*edits.size+2*stringUnits+8*restored.columnCount;
+          u.stringUnits+=stringUnits;u.metadataUnits+=units;u.bytes+=64*entries+2*stringUnits+8*restored.columnCount;
           this.#datasets.get(meta.id).push(restored);
         }else invalid();
         prior={snapshot:restored,store,namespace,storedTypes:version.storedTypes};await checkpoint();

@@ -10,7 +10,7 @@ import {createWorkspacePersistenceView} from './workspace-persistence-view.mjs';
 import {DataError} from './data-error.mjs';
 
 const refreshAfter=new Set(['register','importSource','validationSummary','delete','revise','duplicate']);
-const changedOperations=new Set(['register','importSource','delete','revise','duplicate','activate','explorerEdit','explorerOverride']);
+const changedOperations=new Set(['register','importSource','delete','revise','duplicate','activate','explorerEdit','explorerEditBatch','explorerReplayEdit','explorerOverride']);
 const changedDatasetActions=new Set(['select','rename','duplicate','replace','delete']);
 
 export function createManagedDatasetViews({document,request,cloud,onOperationChange,onWorkspaceChange,onWorkspaceName,onSaveState,onReveal=()=>{},onAnalysisChange=()=>{},onAnalysisDismiss=()=>{}}){

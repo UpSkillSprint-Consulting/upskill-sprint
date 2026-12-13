@@ -2,6 +2,7 @@ import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
 import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
 import {createValidationView} from './validation-view.mjs';
+import {worksheetPasteCells,worksheetClearCells} from './worksheet-paste.mjs';
 import {worksheetRange,worksheetClipboardText} from './worksheet-selection.mjs';
 import {registerWorkspaceSample} from './workspace-navigation.mjs';
 export {formatExplorerValue,parseExplorerEdit};
@@ -21,6 +22,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  let range=null,anchor=null;
  const copy=document.getElementById('pe-copy');
  const rangeStatus=document.getElementById('pe-selection');
+ const cut=document.getElementById('pe-cut'),paste=document.getElementById('pe-paste');
+ const undo=document.getElementById('pe-undo'),redo=document.getElementById('pe-redo');
+ const editHistory=new Map();
  const worksheet=managed&&copy&&rangeStatus;
  const rename=document.getElementById('pe-rename-column');
  const columnName=document.getElementById('pe-column-name');
@@ -75,6 +79,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   el['dataset-profile'].disabled=el['column-profile'].disabled=el.cell.disabled=el.discard.disabled=busy;
   el.scroll.setAttribute('aria-busy',String(busy));
   if(worksheet&&rename)for(const field of rename.elements)field.disabled=busy||readOnly;
+  updateWorksheetControls();
   validation.setBusy(busy);
  }
  function run(job,{cancellable=true,onError}={}){
@@ -139,7 +144,10 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  }
  function clearRange(){
   range=anchor=null;
-  if(worksheet){copy.disabled=true;rangeStatus.textContent='';}
+  if(worksheet){
+   if(paste){paste.open=false;paste.querySelector('form').reset();}
+   rangeStatus.textContent='';updateWorksheetControls();
+  }
  }
  function selectRange(point,extend,mode){
   if(!extend||!anchor)anchor=point;
@@ -149,7 +157,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const row=Number(cell.dataset.pePosition),column=Number(cell.dataset.peColumn);
    cell.setAttribute('aria-selected',String(inRange(row,column)));
   }
-  copy.disabled=false;
+  updateWorksheetControls();
   rangeStatus.textContent=(range.bottom-range.top+1)+' × '+(range.right-range.left+1)+' cells selected in this page';
  }
  function inRange(row,column){
@@ -168,6 +176,54 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   }
   for(const pick of el.body.querySelectorAll('[data-pe-row]'))pick.setAttribute('aria-pressed',String(Number(pick.dataset.peRow)===row.index));
   return true;
+ }
+ function updateWorksheetControls(){
+  if(!worksheet)return;
+  copy.disabled=!range||!!active;
+  if(!paste)return;
+  const writable=ready&&!!current&&!readOnly&&!active,history=editHistory.get(current?.id);
+  cut.disabled=!writable||!range;
+  paste.hidden=readOnly||!range;
+  paste.querySelector('button').disabled=!writable||!range;
+  undo.disabled=!writable||history?.version!==current?.version||!history?.undo;
+  redo.disabled=!writable||history?.version!==current?.version||!history?.redo;
+ }
+ function edited(next,columnId){
+  if(next.editHistory)editHistory.set(next.id,{version:next.version,...next.editHistory});
+  choose(next,columnId);
+  wanted=0;
+  onChanged();
+ }
+ if(worksheet&&paste){
+  const form=paste.querySelector('form'),text=paste.querySelector('textarea');
+  form.addEventListener('submit',event=>{
+   event.preventDefault();
+   if(readOnly||!ready||!tile||!range||!canLeave())return;
+   run(async(signal,isCurrent)=>{
+    const cells=worksheetPasteCells(text.value,tile,range,paste.querySelector('select').value);
+    const next=await api.explorerEditBatch({...currentKey(),cells},{signal});
+    if(isCurrent())edited(next,chooseColumn()?.id);
+   });
+  });
+  cut.addEventListener('click',()=>{
+   if(readOnly||!ready||!range||!tile||!canLeave()||active)return;
+   run(async(signal,isCurrent)=>{
+    const cells=worksheetClearCells(tile,range),text=clipboardText();
+    if(text===null)return;
+    try{await document.defaultView.navigator.clipboard.writeText(text);}
+    catch{status('Clipboard access is unavailable. The cells were kept.');return;}
+    if(!isCurrent()||signal.aborted)return;
+    const next=await api.explorerEditBatch({...currentKey(),cells},{signal});
+    if(isCurrent())edited(next,chooseColumn()?.id);
+   });
+  });
+  for(const [button,direction] of [[undo,'undo'],[redo,'redo']])button.addEventListener('click',()=>{
+   if(button.disabled||!canLeave())return;
+   run(async(signal,isCurrent)=>{
+    const next=await api.explorerReplayEdit({...currentKey(),direction},{signal});
+    if(isCurrent())edited(next,chooseColumn()?.id);
+   });
+  });
  }
  function clipboardText(){
   const text=worksheetClipboardText(tile,range,(value,column)=>formatExplorerValue(value,column.storedType??column.type));
@@ -427,8 +483,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const value=!dirty()?draft.original:parseExplorerEdit(el.kind.value,el.value.value,column.type);
    const next=await api.explorerEdit({...currentKey(),columnId:column.id,rowIndex:row.index,rowId:row.id,value},{signal});
    if(isCurrent()){
+    if(managed){edited(next,column.id);return;}
     choose(next,column.id);
-    if(managed){wanted=0;onChanged();return;}
     try{await list(signal,isCurrent,next.id);}
     catch{if(isCurrent()){wanted=0;status('Cell revision saved. Refresh datasets to reconcile the list.');}}
    }
@@ -469,7 +525,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(allowed===ready)return;
   ready=allowed;root.hidden=!allowed;++generation;
   if(!allowed){
-   active?.abort();active=null;datasets=[];readOnly=false;restored=null;choose(null);
+   active?.abort();active=null;editHistory.clear();datasets=[];readOnly=false;restored=null;choose(null);
    setOptions(el.dataset,[]);el.value.value='';status('');setBusy(false);
   }else status('Refresh datasets or open the sample dataset.');
  }});

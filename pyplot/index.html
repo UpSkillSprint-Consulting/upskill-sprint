@@ -276,7 +276,19 @@
       <button type="submit">Rename column</button>
     </form>
     <div id="pe-selection-controls" class="pp-explorer-controls" hidden>
-      <button id="pe-copy" type="button" disabled>Copy selected cells</button><span id="pe-selection" role="status"></span>
+      <button id="pe-copy" type="button" disabled>Copy selected cells</button>
+      <button id="pe-cut" type="button" disabled>Cut selected cells</button>
+      <button id="pe-undo" type="button" disabled>Undo worksheet edit</button>
+      <button id="pe-redo" type="button" disabled>Redo worksheet edit</button>
+      <span id="pe-selection" role="status"></span>
+      <details id="pe-paste" hidden>
+        <summary>Paste cells</summary>
+        <form>
+          <label>Tab-separated values <textarea rows="3" maxlength="262144" required></textarea></label>
+          <label>Paste as <select><option value="typed">Column types, with blanks as missing</option><option value="text">Literal text, including blanks</option></select></label>
+          <button type="submit">Apply paste</button>
+        </form>
+      </details>
     </div>
     <div id="pe-scroll" class="pp-table-scroll" tabindex="0" role="region" aria-label="Dataset rows and columns">
       <table id="pe-table"><caption id="pe-caption"></caption><thead id="pe-head"></thead><tbody id="pe-body"></tbody></table>

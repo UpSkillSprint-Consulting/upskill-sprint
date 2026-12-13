@@ -106,6 +106,17 @@ try {
       await page.getByRole('button',{name:'Rename column',exact:true}).click();
       await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v3'));
       await page.locator('#pe-head').getByText('Renamed measurement').waitFor();
+      await page.locator('#pe-body [data-pe-position="0"][data-pe-column="1"]').click();
+      await page.locator('#pe-paste summary').click();
+      await page.locator('#pe-paste textarea').fill('12\n13');
+      await page.locator('#pe-paste').getByRole('button',{name:'Apply paste'}).click();
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v4'));
+      await menu('Edit').click();
+      await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Undo',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v5'));
+      await menu('Edit').click();
+      await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Redo',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v6'));
       await route('Data','Data validation','#pv-panel');
       await page.locator('#pv-validate').click();
       await page.getByText('Exact validation ready.',{exact:true}).waitFor();

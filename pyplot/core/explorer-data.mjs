@@ -1,4 +1,4 @@
-import {DataError,TYPES} from './dataset.mjs';
+import {DataError,TYPES,MAX_CELL_EDITS} from './dataset.mjs';
 import {rowStore} from './data-access.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {formatExplorerValue} from './explorer-values.mjs';
@@ -70,8 +70,34 @@ async function sortRows(rows,count,read,column,direction,checkpoint){
 }
 
 export function createExplorerData(registry){
- const store=rowStore(registry);
+ const store=rowStore(registry),history=new Map();
  let cached;
+ function change(reader,request,validators){
+  fields(request,['rowIndex','rowId','columnId','value']);
+  const {metadata:m,rowId}=reader;
+  const row=integer(request.rowIndex,0,m.rowCount-1),column=columnIndex(m,request.columnId),{value}=request;
+  if(request.rowId!==rowId(row))fail('VERSION_CONFLICT','The source row changed');
+  if(typeof value==='string'&&value.length>32767)fail('DATASET_LIMIT','Edited cell text exceeds 32,767 characters');
+  if(!validators.has(column)){
+   const meta=m.columns[column];
+   validators.set(column,createObservationValidator(meta,meta.validationPolicy??m.validationPolicy,reader.storedType(column)));
+  }
+  if(value!==''&&validators.get(column)(value).state==='invalid')fail('INVALID_CELL','Value does not match the declared column type');
+  return {row,column,value};
+ }
+ function editState(id,version){
+  const state=history.get(id);
+  return state?.version===version?state:{version,undo:[],redo:[]};
+ }
+ async function apply(reader,requests,signal){
+  abort(signal);
+  const validators=new Map(),edits=Array.from(requests,request=>change(reader,request,validators));
+  const {id,version}=reader.metadata,state=editState(id,version);
+  const coordinates=edits.map(({row,column})=>({row,column}));
+  const next=await registry.reviseCells(id,version,edits,{signal});
+  history.set(id,{version:next.version,undo:[...state.undo,{before:version,after:next.version,coordinates}],redo:[]});
+  return next;
+ }
  const open=(request,keys)=>{
   fields(request,['datasetId','version',...keys]);
   integer(request.version,1,Number.MAX_SAFE_INTEGER);
@@ -79,6 +105,8 @@ export function createExplorerData(registry){
  };
  return Object.freeze({
   invalidate(){cached=null;},
+  forget(id){history.delete(id);},
+  editHistory(id,version){const state=editState(id,version);return {undo:!!state.undo.length,redo:!!state.redo.length};},
   async page(request,signal){
    abort(signal);
    const reader=open(request,['query','offset','limit','columnOffset','columnLimit']),m=reader.metadata;
@@ -171,14 +199,30 @@ export function createExplorerData(registry){
    return {columnId:request.columnId,counts,min,max};
   },
   async edit(request,signal){
-   const reader=open(request,['rowIndex','rowId','columnId','value']),{metadata:m,rowId}=reader;
-   const row=integer(request.rowIndex,0,m.rowCount-1),c=columnIndex(m,request.columnId);
-   if(request.rowId!==rowId(row))fail('VERSION_CONFLICT','The source row changed');
-   if(typeof request.value==='string'&&request.value.length>32767)fail('DATASET_LIMIT','Edited cell text exceeds 32,767 characters');
-   const column=m.columns[c];
-   const validate=createObservationValidator(column,column.validationPolicy??m.validationPolicy,reader.storedType(c));
-   if(request.value!==''&&validate(request.value).state==='invalid')fail('INVALID_CELL','Value does not match the declared column type');
-   return registry.reviseCell(m.id,m.version,row,c,request.value,{signal});
+   const reader=open(request,['rowIndex','rowId','columnId','value']);
+   const {rowIndex,rowId,columnId,value}=request;
+   return apply(reader,[{rowIndex,rowId,columnId,value}],signal);
+  },
+  async editBatch(request,signal){
+   const reader=open(request,['cells']);
+   if(!Array.isArray(request.cells)||!request.cells.length||request.cells.length>MAX_CELL_EDITS)
+    fail('INVALID_CELL','Choose up to '+MAX_CELL_EDITS+' cells to edit');
+   return apply(reader,request.cells,signal);
+  },
+  async replayEdit(request,signal){
+   const reader=open(request,['direction']);
+   const {id,version}=reader.metadata,{direction}=request;
+   if(direction!=='undo'&&direction!=='redo')fail('INVALID_EXPLORER_REQUEST','Choose undo or redo');
+   const state=editState(id,version),record=state[direction].at(-1);
+   if(!record)fail('VERSION_CONFLICT','No worksheet edit is available for this version');
+   const source=store.open(id,direction==='undo'?record.before:record.after);
+   const edits=record.coordinates.map(({row,column})=>({row,column,value:source.value(row,column)}));
+   // Replaying a known revision may restore an originally invalid observation.
+   const next=await registry.reviseCells(id,version,edits,{signal});
+   const undo=direction==='undo'?state.undo.slice(0,-1):[...state.undo,record];
+   const redo=direction==='redo'?state.redo.slice(0,-1):[...state.redo,record];
+   history.set(id,{version:next.version,undo,redo});
+   return next;
   },
   override(request){
    const {metadata:m}=open(request,['columnId','type']);

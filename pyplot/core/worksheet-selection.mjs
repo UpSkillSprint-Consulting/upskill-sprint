@@ -20,7 +20,7 @@ export function worksheetClipboardText(tile, range, format) {
       const cell = tile.rows[row].values[column];
       // Never silently export a shortened cell or spreadsheet formula.
       if (cell.truncated) return null;
-      let text = cell.value === null ? '' : format(cell.value, tile.columns[column]);
+      let text = cell.value === null ? '' : typeof cell.value === 'string' ? cell.value : format(cell.value, tile.columns[column]);
       if (typeof cell.value === 'string' && /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/u.test(text)) text = "'" + text;
       fields.push(/[\t\r\n"]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text);
     }

@@ -85,6 +85,36 @@ test('worksheet selection copies bounded values, preserves text fields and neutr
   assert.equal(worksheetClipboardText(tile, range, String), null);
 });
 
+test('worksheet paste respects the pinned destination, scalar type, and rectangular bounds', async () => {
+  const {worksheetPasteCells}=await import('../pyplot/core/worksheet-paste.mjs');
+  const tile={columns:[{id:'label',type:'text'},{id:'value',type:'number'}],
+    rows:[{index:9,id:'row-nine'},{index:2,id:'row-two'}]};
+  const start={top:0,left:0};
+  const cells=worksheetPasteCells('"literal\ttext"\t-0\r\n0002\t7\r\n',tile,start,'typed');
+  assert.deepEqual(cells.map(cell=>[cell.rowIndex,cell.rowId,cell.columnId,cell.value]),
+    [[9,'row-nine','label','literal\ttext'],[9,'row-nine','value',-0],[2,'row-two','label','0002'],[2,'row-two','value',7]]);
+  assert.equal(worksheetPasteCells('001',tile,{top:0,left:1},'text')[0].value,'001');
+  assert.throws(()=>worksheetPasteCells('a\t1\nb',tile,start,'typed'),/rectangular/);
+  assert.throws(()=>worksheetPasteCells('"unfinished',tile,start,'typed'),/quoted/);
+});
+
+test('independent analysis tools reuse a versioned selection contract without changing built-ins', async()=>{
+  const {createVariableSchemaRegistry, getSchema} = await import('../pyplot/core/variable-schemas.mjs');
+  const [, , , {createAnalysisConfiguration}] = await modules;
+  const extension = {id:'quality-histogram',label:'Quality histogram',description:'Review quality measurements.',
+    selectionContract:{id:'histogram',version:1}};
+  const registry = createVariableSchemaRegistry([extension]);
+  const schema = registry.get(extension.id);
+  assert.deepEqual(schema.roles,getSchema('histogram').roles);
+  assert.equal(getSchema(extension.id),null);
+  assert.equal(Object.isFrozen(schema.roles[0]),true);
+  const input = {schemaVersion:1,analysisId:extension.id,analysisSchemaVersion:1,
+    datasetPin:{datasetId:'source',version:2},roles:{measurement:['diameter']}};
+  assert.equal(createAnalysisConfiguration().commit(input,schema).analysisId,extension.id);
+  assert.throws(()=>createVariableSchemaRegistry([{...extension,id:'histogram'}]),{code:'INVALID_ANALYSIS_TOOL'});
+  assert.throws(()=>createVariableSchemaRegistry([{...extension,selectionContract:{id:'histogram',version:2}}]),{code:'INVALID_ANALYSIS_TOOL'});
+});
+
 test('analysis drafts preserve the last accepted configuration across invalid changes and discard', async () => {
   const [, , , { createAnalysisConfiguration }] = await modules;
   const schema = {id:'profile', version:1, roles:[{id:'response'}], pairingModes:['none'],

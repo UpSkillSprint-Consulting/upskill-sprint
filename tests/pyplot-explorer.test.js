@@ -61,6 +61,37 @@ test('cell edits retain originals and row identity, reject stale selection and c
  assert.equal(registry.usage.datasets,1);assert.equal(registry.usage.cells,4);
 });
 
+test('batch edits, undo and redo publish whole revisions and preserve stable identities',async()=>{
+ const {registry,dataset,explorer,pin}=await fixture([['x',2],['y',4]]);
+ const [text,number]=dataset.columns.map(column=>column.id);
+ const [first,second]=dataset.rows.map(row=>row.id);
+ const cells=[{rowIndex:0,rowId:first,columnId:text,value:'revised'},{rowIndex:1,rowId:second,columnId:number,value:9}];
+ await assert.rejects(explorer.editBatch({...pin,cells:[cells[0],{...cells[1],value:'invalid'}]}),code('INVALID_CELL'));
+ await assert.rejects(explorer.editBatch({...pin,cells:[cells[0],cells[0]]}),code('INVALID_CELL'));
+ const abort=new AbortController(),pending=explorer.editBatch({...pin,cells},abort.signal);
+ abort.abort();
+ await assert.rejects(pending,code('ABORTED'));
+ assert.equal(registry.get(dataset.id),dataset);
+ const next=await explorer.editBatch({...pin,cells});
+ assert.equal(next.version,2);
+ assert.deepEqual(next.rows.map(row=>row.values),[['revised',2],['y',9]]);
+ await assert.rejects(explorer.replayEdit({...pin,direction:'undo'}),code('VERSION_CONFLICT'));
+ const reverted=await explorer.replayEdit({...pin,version:2,direction:'undo'});
+ assert.deepEqual(reverted.rows.map(row=>row.values),[['x',2],['y',4]]);
+ const replayed=await explorer.replayEdit({...pin,version:3,direction:'redo'});
+ assert.equal(replayed.version,4);
+ assert.deepEqual(replayed.rows.map(row=>row.values),next.rows.map(row=>row.values));
+ assert.deepEqual(replayed.rows.map(row=>row.id),[first,second]);
+ const [{DatasetRegistry}]=await modules;
+ const graph=await registry.captureWorkspaceGraph();
+ const restore=new DatasetRegistry();
+ await restore.restoreWorkspaceGraph(graph);
+ assert.deepEqual(restore.get(dataset.id).rows.map(row=>row.values),replayed.rows.map(row=>row.values));
+ const tampered=structuredClone(graph);
+ tampered.datasets[0].versions[1].edit.cells.pop();
+ await assert.rejects(new DatasetRegistry().restoreWorkspaceGraph(tampered));
+});
+
 test('long text sends a short preview and only a bounded explicit editor read',async()=>{
  const exact='α'.repeat(300),over='ß'.repeat(32768),{dataset,explorer,pin}=await fixture([[exact,1],[over,2]]);
  const tile=await explorer.page(pin);

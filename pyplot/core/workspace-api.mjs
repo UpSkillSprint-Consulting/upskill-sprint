@@ -26,6 +26,8 @@ export function createWorkspaceApi(binding){
   explorerProfile:(args,{signal}={})=>call('explorerProfile',args,{signal}),
   explorerCell:args=>call('explorerCell',args),
   explorerEdit:(args,{signal}={})=>call('explorerEdit',args,{signal}),
+  explorerEditBatch:(args,options)=>call('explorerEditBatch',args,options),
+  explorerReplayEdit:(args,options)=>call('explorerReplayEdit',args,options),
   explorerOverride:(args,options)=>call('explorerOverride',args,options),
   validationSummary:(args,options)=>call('validationSummary',args,options),
   validationInspect:(args,options)=>call('validationInspect',args,options),

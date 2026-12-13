@@ -1,11 +1,11 @@
 // Explicit allowlist for the authorized workspace transport. Internal legacy
 // service helpers remain available only for compatibility tests.
-const operations=new Set(['list','register','registrationStatus','metadata','range','projectNumeric','provenance','revise','delete','duplicate','activate','discoverSource','validateSource','importSource','explorerPage','explorerProfile','explorerCell','explorerEdit','explorerOverride']);
+const operations=new Set(['list','register','registrationStatus','metadata','range','projectNumeric','provenance','revise','delete','duplicate','activate','discoverSource','validateSource','importSource','explorerPage','explorerProfile','explorerCell','explorerEdit','explorerEditBatch','explorerReplayEdit','explorerOverride']);
 const validationReads=new Set(['validationSummary','validationInspect']);
 export const isValidationRead=operation=>validationReads.has(operation);
 for(const operation of [...validationReads,'validationRevision'])operations.add(operation);
 export const isWorkspaceOperation=operation=>typeof operation==='string'&&operations.has(operation);
-const cooperativeExplorer=new Set(['explorerPage','explorerProfile','explorerEdit','explorerOverride','validationRevision','manageDatasets','statisticalProfile',...validationReads]);
+const cooperativeExplorer=new Set(['explorerPage','explorerProfile','explorerEdit','explorerEditBatch','explorerReplayEdit','explorerOverride','validationRevision','manageDatasets','statisticalProfile',...validationReads]);
 cooperativeExplorer.add('transform');
 operations.add('manageDatasets');
 operations.add('statisticalProfile');

@@ -17,8 +17,8 @@ const commands = [
   { id: 'stat.control', category: 'Stat', label: 'Control', icon: 'control', reason: 'Control charts are planned for Phase 7.' },
   { id: 'stat.capability', category: 'Stat', label: 'Capability', icon: 'capability', reason: 'Capability tools are planned for Phase 8.' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', reason: 'Regression tools are planned for Phase 9.' },
-  { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', reason: 'Worksheet edit history is available in Dataset manager.' },
-  { id: 'edit.redo', category: 'Edit', label: 'Redo', icon: 'redo', reason: 'Worksheet edit history is available in Dataset manager.' },
+  { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', control: 'pe-undo' },
+  { id: 'edit.redo', category: 'Edit', label: 'Redo', icon: 'redo', control: 'pe-redo' },
   { id: 'graph.create', category: 'Graph', label: 'Create graph', icon: 'graph', reason: 'The plot designer is planned for Phase 3.' },
   { id: 'assistant.open', category: 'Assistant', label: 'Assistant', reason: 'The Assistant requires separate authorization and qualification.' },
 ];
