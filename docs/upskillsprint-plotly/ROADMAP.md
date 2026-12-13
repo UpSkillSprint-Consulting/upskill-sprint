@@ -16,7 +16,7 @@ PyPlot is administrator-only until the owner explicitly approves public release.
 | Phase | Component | Scope | Status |
 |---|---|---|---|
 | 1 | Universal Data Engine | Upload, preparation, validation, dataset management | In progress — Phase 1.1 merged under owner-approved Option B; Phase 1.2 independently audited; conditional closeout |
-| 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | Planned |
+| 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | In progress — built-in theme and palette catalog implemented |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
 | 5 | Basic Graphical Analysis | Histograms, boxplots, scatterplots, density plots | Planned |
@@ -80,6 +80,12 @@ Centralize theme definitions and palettes; use adapters for rendering engines. T
 Proposed 24 themes: QAT Professional, Minitab Classic, Seaborn Statistical, Scientific Publication, Dark Analytics, Minimal Monochrome, Tableau Inspired, Excel Modern, Engineering Blueprint, High Contrast, Colour-Blind Accessible, Nature Inspired, IEEE Technical, Economist Inspired, Financial Terminal, Corporate Executive, Pastel Statistical, Industrial Safety, Earth and Mineral, Modern Editorial, Ocean Analytics, Matplotlib Classic, ggplot Inspired, Neon Data Science. These are custom inspired presets, not official publisher/software themes.
 
 Proposed 15 palettes: QAT Standard, Tableau Inspired, Seaborn Deep, Colour-Blind Friendly, Pastel, Dark and Bold, Earth Tones, Ocean, Viridis, Plasma, Inferno, Cividis, Cool to Warm, Grayscale, Neon. Separate categorical, sequential and diverging use cases.
+
+### Built-in catalog
+
+The [catalog](../../pyplot/core/theme-catalog.mjs) is the shared entry point for all 24 built-in themes and 15 palettes. Use `listThemes()` for display order, `getTheme(id)` for lookup, and `DEFAULT_THEME_ID` for QAT Professional. Use `listPalettes(kind)` to select categorical, sequential or diverging palettes and `getPalette(id)` to resolve a palette. Lookups return `null` for an unknown ID. Returned records and lists are immutable.
+
+Each theme provides colors for the paper, plot, labels, axes and grid, along with typography, mark sizes and a default palette ID for each use case. Font and mark sizes are in CSS pixels. The [catalog checks](../../tests/pyplot-theme-catalog.test.js) cover palette references, immutable defaults and contrast of label and axis colors on the built-in surfaces. Renderer adapters, previews, custom themes and accessibility and print qualification of rendered charts remain planned.
 
 ## Phases 3–4 — Universal and Marginal Plot Designers
 
