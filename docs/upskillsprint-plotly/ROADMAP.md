@@ -1,6 +1,6 @@
 # UpSkillSprint Plotly — Development Roadmap
 
-Status: Phase 1 in progress; implementation status must be verified against the repository.
+Status: Phase 1 substantially implemented with outstanding acceptance gates; Phase 2 in progress; Phase 2A planned. Verify live status against repository.
 Established: 2026-12-04.
 
 ## Mission
@@ -83,8 +83,9 @@ This is a cross-phase UI workstream, not evidence of implementation or closure o
 
 | Phase | Component | Scope | Status |
 |---|---|---|---|
-| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | In progress — Phase 1.1 merged under owner-approved Option B; Phase 1.2 independently audited; conditional closeout |
-| 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | In progress — built-in theme and palette catalog implemented |
+| 1 | Universal Data Engine | Upload, preparation, validation, dataset management | Substantial implementation merged; limited private CSV qualification; full acceptance and activation gates remain |
+| 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | In progress — #455–#458 merged; #459 open at audit checkpoint |
+| 2A | Universal Application Shell | Approved desktop-style workspace, migration and qualification | Planned — mandatory before Phase 3 |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
 | 5 | Basic Graphical Analysis | Histograms, boxplots, scatterplots, density plots | Planned |
@@ -94,7 +95,7 @@ This is a cross-phase UI workstream, not evidence of implementation or closure o
 | 9 | Advanced Analytics | Regression, DOE, PCA and machine learning | Planned |
 | 10 | Saved Analyses and Reporting | Dashboards, reusable analyses, report generation | Planned |
 
-## Phase 1 — Current implementation priority
+## Phase 1 — Data foundation and outstanding acceptance
 
 Build the data foundation before production plotting tools. Keep ingestion, storage, transformation and analysis data access independent of rendering libraries. Inspect existing repository architecture, dependencies, routes, design system, authentication, Supabase and Netlify configuration before selecting implementations.
 
@@ -123,7 +124,7 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | 1.1b | Universal data contract hardening | Merged under Option B; live registered/premium/special denial deferred before imports |
 | 1.2.0 | Workspace resilience and import safety gates | N-03/N-04 resolved live for administrator; cooperative cancellation and binding tests passed; live non-admin gate open |
 | 1.2 | Universal Data Import Wizard | Synthetic shell implemented and independently audited; conditional merge, integrated CI pending |
-| 1.3 | Source parsers and file safety | Conditional entry; complete architecture hardening Package B before parser code; imports disabled until Package C acceptance |
+| 1.3 | Source parsers and file safety | #440/#441 merged; full parser acceptance and activation gates remain open |
 | 1.4 | Interactive Data Explorer | Merged in PR #442 |
 | 1.5 | Type inference and validation | Merged in PR #443 |
 | 1.6 | Multi-dataset management UI | Merged in PR #444 |
@@ -131,9 +132,9 @@ Phase 1 exit gate: complete, tested shared data workspace and analysis-ready dat
 | 1.8 | Non-destructive transformation | Merged in PR #446 after exact-head qualification |
 | 1.9 | Universal variable selector | Merged in PR #447 after exact-head qualification |
 | 1.10 | Analysis Data Provider | Merged in PR #448. [Execution register](PHASE_1_10_EXECUTION_REGISTER.md) |
-| 1.11 | Workspace persistence | In qualification on open [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449). [Execution register](PHASE_1_11_EXECUTION_REGISTER.md) |
-| 1.12 | Security and performance integration | Planned; initial guards implemented |
-| 1.13 | Final Phase 1 integration and audits | Planned |
+| 1.11 | Workspace persistence | Merged; separate qualification and activation gates remain, [PR #449](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/449). [Execution register](PHASE_1_11_EXECUTION_REGISTER.md) |
+| 1.12 | Security and performance integration | Partial integration merged #452/#454; remaining gates tracked separately |
+| 1.13 | Final Phase 1 integration and audits | Partial private-staging qualification #452/#454; full acceptance not established |
 
 Phase 1.1 evidence: [PR #437](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/437), [native CI](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/47460241144), [validation record](PHASE_1_1_VALIDATION.md). Do not interpret a successful preview build as live authorization or browser acceptance. Phase 1.1 merged with owner authorization; public release remains unauthorized.
 
@@ -162,6 +163,73 @@ Pass `createPlotlyThemeTemplate(themeId)` from the [adapter](../../pyplot/core/p
 ### Theme gallery
 
 The administrator workspace gallery lets users browse all 24 presets and renders the selected theme over the same synthetic line chart. It loads the locally vendored Plotly.js 3.3.1 basic bundle when the gallery opens and uses a single chart instance. Chart formatting can override the plot background, text color and size, line and marker sizes, and categorical palette. Valid edits update the live chart and carry across preset selection for that chart. Reset to preset clears the overrides for the current selection. The gallery keeps overrides in memory during the authorized workspace session. Custom themes, favorites, theme import/export, and rendered-chart accessibility and print qualification remain planned.
+
+## Phase 2A — Universal Application Shell (mandatory continuity milestone)
+
+Owner-directed roadmap revision, 2026-12-12. Preserve all ten original phases and both approved UI states. Phase 2A is a delivery gate before Phase 3, not a replacement for Phase 1 acceptance or Phase 2. Finish and qualify the current named-theme candidate #459 at a stable checkpoint; complete remaining renderer-independent theme services without adding standalone layouts. Integrate remaining theme UI, favorites, import/export and print/accessibility qualification into 2A; both Phase 2 and 2A must satisfy their exit gates before Phase 3. No new production statistical tools are required to prove the shell: use existing supported consumers and explicitly labeled synthetic fixtures. Do not expose unsupported commands as functional.
+
+### Continuity audit register
+
+| ID | Priority | Required remediation and evidence |
+|---|---|---|
+| A01 | High | Reconcile milestone status against merged PRs and separate acceptance/activation evidence. |
+| A02 | Critical | Make 2A a mandatory dependency of Phase 3; maintain execution ledger. |
+| A03 | High | Stop adding independent layouts; integrate theme UI through shared shell. |
+| A04 | High | Replace anchor navigation with shared command routing while preserving access to existing functions. |
+| A05 | High | Qualify virtualized worksheet scrolling/editing; preserve stable row/column IDs, typed values and historical read-only versions. |
+| A06 | Critical | One canonical versioned analysis configuration shared by inspector and full wizard; transactional apply/cancel and validation. |
+| A07 | High | Separate application design tokens from chart themes; explicit chart overrides take precedence. |
+| A08 | High | Stable result IDs and tab lifecycle; closing a view never deletes an analysis. |
+| A09 | High | Versioned layout/view preferences separate from analysis data; legacy restore and migration tests. |
+| A10 | High | Renderer mount/resize/suspend/purge lifecycle; bound inactive chart resources. |
+| A11 | Medium | Attach both original approved raster references when available; owner screenshot comparison required. |
+| A12 | Critical | Preserve authorization at command, service, worker and commit boundaries; fail closed and purge on revocation. |
+| A13 | High | Capability-aware registry with explicit disabled reasons and no dead controls. |
+| A14 | High | Responsive pane collapse, toolbar overflow, accessible splitters and keyboard focus. |
+| A15 | High | Establish validated computation interfaces before consumers; Phase 6 consolidates rather than duplicates earlier routines. |
+| A16 | High | Map every existing browser fixture and workflow to migrated commands; preserve assertions and regression fingerprints. |
+| A17 | High | Shared task ownership, progress, cancellation, stale-response rejection and recovery. |
+| A18 | High | Dirty-state and undo/redo transaction semantics, unsaved-project prompts and conflict handling. |
+
+### Implementation packages and dependencies
+
+| Package | Deliverable | Dependencies |
+|---|---|---|
+| 2A.01 | Inventory routes, modules, commands, feature parity, baseline screenshots, CI and unresolved predecessor gates | Existing code |
+| 2A.02 | Application design tokens and semantic SVG registry | 01 |
+| 2A.03 | Command/capability registry, authorization and keyboard routing | 02 |
+| 2A.04 | Shell, compact menus, toolbar, resizable panes and status bar | 03 |
+| 2A.05 | Project navigator and stable identity mapping | 04 |
+| 2A.06 | Worksheet integration, virtual grid, tabs and safe editing | 04 |
+| 2A.07 | Import, validation, profiling and transformation migration | 06 |
+| 2A.08 | Results manager, tab lifecycle and renderer cleanup | 05 |
+| 2A.09 | Shared dialog and analysis configuration interfaces | 03 |
+| 2A.10 | Contextual Graph Options inspector and full-edit synchronization | 08,09 |
+| 2A.11 | Theme integration and remaining Phase 2 UI acceptance | 10 |
+| 2A.12 | Project persistence, view preferences, migration and restore | 05–11 |
+| 2A.13 | Shared operation management and cancellation | 03; integrate before asynchronous consumers |
+| 2A.14 | Responsive and accessibility qualification | 04–13 |
+| 2A.15 | Feature parity, security, performance and current-main regression | 01–14 |
+| 2A.16 | All 17 specialist audits, remediation and re-audit | 15 |
+| 2A.17 | Owner visual acceptance of both approved states | 16 |
+
+### Architecture and state contracts
+
+Keep the existing data registry, worker transport, analysis data provider, transformations, authorization and persistence services authoritative. Migrate presentation incrementally using adapters, not a parallel data engine or wholesale framework rewrite. The shell owns presentation; the application controller owns commands, task lifecycle and transactions; project/result managers own identities; analysis definitions own schema, validation, computation and renderer adapters. Security applies across all layers.
+
+A tool registration declares stable ID, category, semantic icon, capability predicate, configuration schema/version, variable roles, validation, computation adapter, result renderer, edit/restore adapter and disposal behavior. Lifecycle: select → configure → validate against pinned data → execute → display → save → reopen full configuration. No tool reads worksheet DOM or storage directly. Statistical conventions, tolerances and independent reference evidence remain mandatory.
+
+Keep dataset, analysis, result, view, layout, chart theme, operation and save state distinct. Worksheets reference dataset versions, not copies. Results record analysis revision and source version; source changes must not silently change saved results. Inspector and wizard edit the same canonical configuration through draft/validate/commit transactions; cancel preserves prior state. Persist layout preferences separately, with account scoping and safe defaults. Do not introduce new raw-data persistence without existing consent. Undo/redo must respect transaction boundaries and not silently undo remote publication. On project switch, sign-out or revocation, cancel tasks and dispose stale renderers; reject late responses.
+
+### Delivery and acceptance
+
+Use reviewable incremental PRs with dependency order and exact-head evidence. Establish a baseline on current main before implementation; preserve existing tests, document intentional fixture migration, and compare full regression fingerprints against current main. No merge, deployment, production migration, access-policy change or import/cloud activation is implied. Track engineering, external qualification, owner approval and activation separately.
+
+Exit checklist: approved empty and populated layouts; six distinct semantic SVGs; all existing workflows reachable; worksheet virtualization/editing; navigator and result tabs; inspector/full-wizard synchronization; theme integration; save/restore and legacy migration; authorization and consent; Chromium/WebKit; measured resource cleanup and performance against documented baseline; keyboard, zoom/reflow and assistive technology; full regression; all 17 specialist findings remediated; owner visual acceptance. Capture 1120×640 and 1600×900 plus narrow viewport, inspector open/closed, multi-analysis, errors, disabled states and restore. Human acceptance cannot be substituted by AI persona reviews. Unavailable original images, external testing or owner decisions remain explicit gates.
+
+### Current development checkpoint (2026-12-12)
+
+Merged #439–#448 include import wizard, parser foundation/adapters, explorer, validation, dataset management, profiling, transformation, selector and provider. #449 persistence and #451 publisher follow-up merged; #452 qualified limited administrator CSV on private staging and #454 added fresh authorization before registry commit. These do not close all Phase 1 parser/security/performance/independent acceptance or production activation gates. #455–#458 merged catalog, adapter, gallery and overrides; #459 open at `503c9aae103938505f3744f1f76f8d98ea5917d8`, reporting 749 passing PyPlot tests and 16 focused tests, not independently rerun in this roadmap audit. #460 is documentation only. Recheck live status and exact-head evidence before each implementation package.
 
 ## Phases 3–4 — Universal and Marginal Plot Designers
 
@@ -198,6 +266,7 @@ Enforce statistical compatibility; theoretical combinations are not a promise of
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-12 | Establish mandatory Phase 2A continuity milestone and audit register | PR #460; owner-directed roadmap revision |
 | 2026-12-04 | Establish ten-phase roadmap; prioritize independent shared data engine | Product planning discussion |
 | 2026-12-04 | Phase 1.1 automated validation passed; retain draft pending live browser acceptance | PR #437, CI run 47460241144, integrated validation record |
 
