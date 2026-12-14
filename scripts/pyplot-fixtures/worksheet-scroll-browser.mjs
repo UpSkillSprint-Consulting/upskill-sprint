@@ -49,6 +49,9 @@ export async function benchmarkWorksheetScroll(browser, origin) {
       assert.ok(observation.offset >= 6400);
       await page.waitForFunction(() => [...document.querySelectorAll('#pe-body [data-pe-row]')]
         .some(row => Number(row.dataset.peRow) >= 160));
+      const headerAlignment = await page.locator('#pe-scroll').evaluate(element =>
+        Math.abs(element.querySelector('thead').getBoundingClientRect().top - element.getBoundingClientRect().top));
+      assert.ok(headerAlignment <= 2, 'The worksheet header should remain pinned after scrolling');
       const fps = intervals => 1000 * intervals.length / intervals.reduce((sum, value) => sum + value, 0);
       const frames = observation.moving.toSorted((a, b) => a - b);
       results.push({
