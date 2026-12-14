@@ -400,7 +400,7 @@
     {
       "id": "B21",
       "priority": "high",
-      "acceptance": "Browser/OS/version matrix for Chrome, Edge, Firefox and Safari; distinguish engine fixtures from real browser/device qualification",
+      "acceptance": "Browser/OS/version matrix for Chrome, Edge and Safari. Record browser and device qualification separately from engine fixtures.",
       "delivery": "2A.14/11",
       "status": "proposed",
       "evidence": [
