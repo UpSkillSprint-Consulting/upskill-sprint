@@ -259,7 +259,7 @@ Owner approved incorporation of findings B01–B30. These are planning requireme
 | B18 | Critical | Separate display reduction from full statistical input; disclose sampling and preserve row mapping | 3–9 |
 | B19 | Critical | Dependency pinning, integrity, vulnerability/license inventory, CSP and untrusted content tests | All |
 | B20 | High | Consent, retention/deletion, account isolation and redacted diagnostics; verify cleanup | All |
-| B21 | High | Browser/OS/version matrix for Chrome, Edge, Firefox and Safari; distinguish engine fixtures from real browser/device qualification | 2A.14/11 |
+| B21 | High | Browser/OS/version matrix for Chrome, Edge and Safari. Record browser and device qualification separately from engine fixtures. | 2A.14/11 |
 | B22 | High | Accessible chart alternatives, semantic tables, keyboard/focus, zoom and human assistive technology evidence | 2A.14/all |
 | B23 | Critical | Independent statistical reference fixtures, edge cases, property tests and visual regression | 2B/all |
 | B24 | Critical | Default-off feature flags, isolated staging, migration compatibility, rollback rehearsal and separate activation | 11/all |
@@ -438,6 +438,7 @@ Enforce statistical compatibility; theoretical combinations are not a promise of
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-14 | Remove Firefox from required PyPlot browser qualification. Apply the revised matrix to Phase 2A closeout, Phase 2B entry and Phase 11. | Owner-directed scope change following PR #468 |
 | 2026-12-12 | Incorporate C01–C25 and establish controlled architecture baseline pending owner review | PR #460; third-pass audit revision |
 | 2026-12-12 | Incorporate B01–B30, Phase 2B and Phase 11 | PR #460; owner-directed second-pass audit revision |
 | 2026-12-12 | Establish mandatory Phase 2A continuity milestone and audit register | PR #460; owner-directed roadmap revision |

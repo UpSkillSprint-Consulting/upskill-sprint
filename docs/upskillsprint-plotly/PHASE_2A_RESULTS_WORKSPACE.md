@@ -15,7 +15,7 @@ A newly saved result uses manual refresh. Frozen results retain their pinned ver
 ## Qualification
 
 - Run `node --test tests/pyplot-result-workspace.test.js` for archival reconstruction, contract rejection, manual and live refresh behavior, and renderer disposal.
-- Run `node scripts/pyplot-shell-browser.mjs` with the repository Playwright runtime for Chromium and WebKit. With Chrome, Edge and Playwright Firefox installed, set `PYPLOT_FULL_BROWSER_MATRIX=1` to add all three. Point `PYPLOT_AXE_SCRIPT` to a local axe-core script to add the result accessibility audit.
+- Run `node scripts/pyplot-shell-browser.mjs` with the repository Playwright runtime for Chromium and WebKit. With Chrome and Edge installed, set `PYPLOT_FULL_BROWSER_MATRIX=1` and `PYPLOT_BROWSER_FILTER=Chromium,WebKit,Chrome,Edge` to include those installed browsers. Qualify real Safari separately under [B21](ROADMAP.md#second-pass-architecture-audit--binding-continuity-requirements). Point `PYPLOT_AXE_SCRIPT` to a local axe-core script to add the result accessibility audit.
 - Run `node scripts/pyplot-workspace-cloud-app.mjs` for the isolated cloud regression journey. The fixture uses PGlite and loopback transport.
 
 Chromium captures show the [1120 × 640 results pane](baselines/2a-results/results-inspector-1120.png), the [1600 × 900 results pane with Graph Options](baselines/2a-results/results-inspector-1600.png), and a [restored result at 320 px](baselines/2a-results/results-restored-320.png).
