@@ -1,5 +1,5 @@
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
-import {loadPlotly} from './theme-gallery.mjs';
+import {loadPlotly} from './plotly-renderer.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function resultSeries(data){
