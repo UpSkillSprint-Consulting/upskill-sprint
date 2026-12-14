@@ -3,34 +3,8 @@ import { DEFAULT_THEME_ID, getPalette, getTheme, listPalettes, listThemes } from
 import { decodeTheme,encodeTheme,MAX_THEME_FILE_BYTES } from './theme-exchange.mjs';
 import { createSavedThemeStore } from './saved-themes.mjs';
 
-const plotlyUrl = new URL('../../vendor/plotly-basic-3.3.1.min.js', import.meta.url);
-let rendererRequest;
-
-export function loadPlotly(document) {
-  if (!rendererRequest) {
-    rendererRequest = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = plotlyUrl.href;
-      script.onload = () => {
-        const plotly = document.defaultView.Plotly;
-        if (plotly?.react && plotly?.purge) resolve(plotly);
-        else {
-          script.remove();
-          reject(new Error('Plotly is unavailable'));
-        }
-      };
-      script.onerror = () => {
-        script.remove();
-        reject(new Error('Plotly could not be loaded'));
-      };
-      document.head.append(script);
-    }).catch(error => {
-      rendererRequest = undefined;
-      throw error;
-    });
-  }
-  return rendererRequest;
-}
+import { loadPlotly } from './plotly-renderer.mjs';
+export { loadPlotly } from './plotly-renderer.mjs';
 
 function sampleTraces() {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];

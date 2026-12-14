@@ -321,7 +321,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   }
   el.head.replaceChildren(header);
   const width=page.columns.length+1;
-  el.body.replaceChildren(spacer(page.offset*ROW_HEIGHT,width));
+  const rows=document.createDocumentFragment();
+  rows.append(spacer(page.offset*ROW_HEIGHT,width));
+  let focusRow;
   const preferred=page.rows.find(r=>r.index===activeRowIndex)??page.rows.find(r=>r.id===selected?.id)??page.rows[0];
   for(const [position,row] of page.rows.entries()){
    const tr=node('tr'),th=node('th'),pick=node('button',String(row.index+1));
@@ -355,10 +357,12 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     if(c.value===null||c.value==='')td.className='pe-empty-value';
     tr.append(td);
    }
-   el.body.append(tr);
-   if(activeRowIndex===row.index)pick.focus({preventScroll:true});
+   rows.append(tr);
+   if(activeRowIndex===row.index)focusRow=pick;
   }
-  el.body.append(spacer(Math.max(0,page.total-page.offset-page.rows.length)*ROW_HEIGHT,width));
+  rows.append(spacer(Math.max(0,page.total-page.offset-page.rows.length)*ROW_HEIGHT,width));
+  el.body.replaceChildren(rows);
+  focusRow?.focus({preventScroll:true});
   el.caption.textContent=page.rows.length
    ?'Rows '+(page.offset+1)+'–'+(page.offset+page.rows.length)+' of '+page.total+' · columns '+(columnOffset+1)+'–'+(columnOffset+page.columns.length)+' of '+current.columnCount
    :'No rows match this view.';

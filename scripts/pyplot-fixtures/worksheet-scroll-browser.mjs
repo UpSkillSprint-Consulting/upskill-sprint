@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+
+export async function benchmarkWorksheetScroll(browser, origin) {
+  const results = [];
+  for (const rows of [10_000, 50_000, 100_000, 500_000]) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
+    try {
+      await page.route('**/*', route => new URL(route.request().url()).origin === origin
+        ? route.continue() : route.abort());
+      await page.route('**/pyplot/core/workspace-navigation.mjs', async route => {
+        const response = await route.fetch();
+        const source = await response.text();
+        const sample = "[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]";
+        assert.ok(source.includes(sample), 'The baseline sample fixture changed');
+        const data = `Array.from({length:${rows}}, (_, i) => [i % 2 ? 'Day' : 'Night', 9 + (i % 777) / 100, i % 3 > 0])`;
+        await route.fulfill({ response, body: source.replace(sample, data) });
+      });
+      await page.addInitScript(() => {
+        const user = { id: 'synthetic-scroll-administrator' };
+        window.UpskillAuth = {
+          getUser: () => user, isConfigured: () => true, onChange: listener => listener(user),
+          getClient: () => ({ rpc: async () => ({ data: 'administrator' }) }),
+        };
+      });
+      await page.goto(origin + '/pyplot/', { waitUntil: 'commit' });
+      await page.locator('.pp-shell-menubar summary').filter({ hasText: /^Data$/ }).click();
+      await page.getByRole('link', { name: 'Datasets', exact: true }).click();
+      await page.locator('#dm-sample').click();
+      await page.locator('#pe-body [data-pe-row="0"]').waitFor();
+      assert.equal(await page.locator('#pe-table').getAttribute('aria-rowcount'), String(rows + 1));
+
+      const observation = await page.locator('#pe-scroll').evaluate(async element => {
+        const sampleFrames = async (count, scroll) => {
+          const intervals = [];
+          let previous;
+          for (let frame = 0; frame < count; frame++) {
+            const timestamp = await new Promise(resolve => requestAnimationFrame(resolve));
+            if (previous !== undefined) intervals.push(timestamp - previous);
+            previous = timestamp;
+            if (scroll) element.scrollTop += 32;
+          }
+          return intervals;
+        };
+        const idle = await sampleFrames(60, false);
+        await sampleFrames(30, true);
+        const moving = await sampleFrames(180, true);
+        return { idle, moving, offset: element.scrollTop };
+      });
+      assert.ok(observation.offset >= 6400);
+      await page.waitForFunction(() => [...document.querySelectorAll('#pe-body [data-pe-row]')]
+        .some(row => Number(row.dataset.peRow) >= 160));
+      const fps = intervals => 1000 * intervals.length / intervals.reduce((sum, value) => sum + value, 0);
+      const frames = observation.moving.toSorted((a, b) => a - b);
+      results.push({
+        rows, columns: 3, idleFps: fps(observation.idle), scrollFps: fps(observation.moving),
+        p95FrameMs: frames[Math.ceil(frames.length * 0.95) - 1], maxFrameMs: frames.at(-1),
+      });
+    } finally {
+      await page.close();
+    }
+  }
+  return results;
+}

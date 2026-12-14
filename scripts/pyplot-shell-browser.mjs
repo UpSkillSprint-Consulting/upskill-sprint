@@ -3,6 +3,8 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { chromium, firefox, webkit } from 'playwright';
 import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
+import {checkDenseScatter} from './pyplot-fixtures/dense-scatter-browser.mjs';
+import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-browser.mjs';
 
 const repo = new URL('../', import.meta.url);
 const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript' };
@@ -10,7 +12,7 @@ const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (process.env.PP_DEBUG) console.log('GET',path);
   if ((!/^\/pyplot\/(?:[a-z0-9-]+\/)*[a-z0-9.-]*$/i.test(path) &&
-       !['/style.css','/site-nav.css','/theme.js','/site-nav.js','/site-sections.js','/vendor/plotly-basic-3.3.1.min.js'].includes(path)) || path.includes('..')) {
+       !['/style.css','/site-nav.css','/theme.js','/site-nav.js','/site-sections.js','/vendor/plotly-basic-3.3.1.min.js', '/vendor/plotly-gl2d-3.3.1.min.js'].includes(path)) || path.includes('..')) {
     response.writeHead(404).end();
     return;
   }
@@ -344,8 +346,12 @@ try {
       assert.equal(await dialog.count(),0);
       assert.equal(await worksheets.getByRole('tab').count(),0);
       assert.equal(await results.locator('.pp-result-plot').count(),0);
+      const dense=await checkDenseScatter(page,{benchmark:process.env.PYPLOT_DENSE_CHART_BENCHMARK==='1'});
+      console.log(name, 'dense scatter', JSON.stringify(dense));
       assert.deepEqual(errors, []);
       console.log(name, browser.version(), 'shell, worksheet structure and restore, result tabs, Plotly disposal, inspector, theme restore, 320px reflow and account invalidation passed');
+      if(process.env.PYPLOT_SCROLL_BENCHMARK==='1')
+        console.log(name, 'worksheet scroll', JSON.stringify(await benchmarkWorksheetScroll(browser,origin)));
     } finally {
       await browser.close();
     }
