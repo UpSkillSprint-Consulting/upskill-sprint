@@ -7,6 +7,7 @@ export const STATISTICAL_REQUEST_VERSION = 1;
 export const STATISTICAL_RESULT_VERSION = 1;
 
 const eligibility = 'valid-stored-finite-numbers';
+const quartiles = Object.freeze([.25, .5, .75]);
 const summaryMetrics = Object.freeze([
   'min', 'max', 'sum', 'mean', 'populationVariance', 'sampleVariance',
   'populationStdDev', 'sampleStdDev',
@@ -34,6 +35,25 @@ export const STATISTICAL_METHODS = Object.freeze({
     constantPolicy: 'one-bin',
     referenceTolerance,
   }),
+  quantiles: Object.freeze({
+    version: 1,
+    measurement: 'numeric-column',
+    interpolation: 'hyndman-fan-type-7',
+    defaultProbabilities: quartiles,
+    maxProbabilities: 24,
+    referenceTolerance,
+  }),
+  'paired-alignment': Object.freeze({
+    version: 1,
+    measurement: 'two-distinct-numeric-columns',
+    order: 'source-row',
+    comparison: 'exact',
+  }),
+  'empirical-distribution': Object.freeze({
+    version: 1,
+    measurement: 'numeric-column',
+    interpretation: 'exact-at-reported-thresholds',
+  }),
 });
 
 function invalidRequest(message) {
@@ -48,6 +68,28 @@ function whole(value, minimum) {
   return Number.isSafeInteger(value) && value >= minimum;
 }
 
+function normalizeOptions(method, options = {}) {
+  const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] : [];
+  checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
+  if (method === 'histogram') {
+    const bins = options.bins === undefined ? null : options.bins;
+    if (bins !== null && (!whole(bins, 1) || bins > STATISTICAL_METHODS.histogram.maxFixedBins)) {
+      invalidRequest('Choose between 1 and 80 histogram bins or use automatic bins.');
+    }
+    return { bins };
+  }
+  if (method === 'quantiles') {
+    const probabilities = options.probabilities === undefined ? quartiles : options.probabilities;
+    if (!Array.isArray(probabilities) || probabilities.length < 1 ||
+        probabilities.length > STATISTICAL_METHODS.quantiles.maxProbabilities ||
+        Array.from(probabilities).some(value => !Number.isFinite(value) || value < 0 || value > 1)) {
+      invalidRequest('Choose 1 to 24 finite quantile probabilities between zero and one.');
+    }
+    return { probabilities: [...new Set(probabilities)].sort((left, right) => left - right) };
+  }
+  return {};
+}
+
 export function normalizeStatisticalRequest(input) {
   checkFields(input, ['schemaVersion', 'method', 'methodVersion', 'source', 'selection', 'eligibility', 'options'],
     'INVALID_STATISTICAL_REQUEST');
@@ -59,8 +101,11 @@ export function normalizeStatisticalRequest(input) {
       methodVersion !== STATISTICAL_METHODS[method].version) {
     invalidRequest('Choose a supported statistical method and version.');
   }
-  checkFields(source, ['datasetId', 'version', 'datasetSchemaVersion', 'columnId'], 'INVALID_STATISTICAL_REQUEST');
-  if (!validId(source.datasetId) || !validId(source.columnId) ||
+  const paired = method === 'paired-alignment';
+  const measurementFields = paired ? ['xColumnId', 'yColumnId'] : ['columnId'];
+  checkFields(source, ['datasetId', 'version', 'datasetSchemaVersion', ...measurementFields], 'INVALID_STATISTICAL_REQUEST');
+  if (!validId(source.datasetId) || !measurementFields.every(key => validId(source[key])) ||
+      (paired && source.xColumnId === source.yColumnId) ||
       !whole(source.version, 1) || !whole(source.datasetSchemaVersion, 1)) {
     invalidRequest('Choose an exact dataset revision, schema version and measurement column.');
   }
@@ -78,13 +123,6 @@ export function normalizeStatisticalRequest(input) {
     selection = { start, end };
   }
 
-  const options = input.options === undefined ? {} : input.options;
-  checkFields(options, method === 'histogram' ? ['bins'] : [], 'INVALID_STATISTICAL_REQUEST');
-  const bins = options.bins === undefined ? null : options.bins;
-  if (bins !== null && (!whole(bins, 1) || bins > STATISTICAL_METHODS.histogram.maxFixedBins)) {
-    invalidRequest('Choose between 1 and 80 histogram bins or use automatic bins.');
-  }
-
   return {
     schemaVersion: STATISTICAL_REQUEST_VERSION,
     method,
@@ -93,12 +131,28 @@ export function normalizeStatisticalRequest(input) {
       datasetId: source.datasetId,
       version: source.version,
       datasetSchemaVersion: source.datasetSchemaVersion,
-      columnId: source.columnId,
+      ...(paired ? { xColumnId: source.xColumnId, yColumnId: source.yColumnId } : { columnId: source.columnId }),
     },
     selection,
     eligibility,
-    options: method === 'histogram' ? { bins } : {},
+    options: normalizeOptions(method, input.options),
   };
+}
+
+function univariateResult(method, options, column) {
+  const { profile, eligible } = column;
+  switch (method) {
+    case 'summary':
+      return { metrics: Object.fromEntries(summaryMetrics.map(key => [key, profile.metrics[key]])) };
+    case 'quantiles':
+      return { quantiles: eligible ? profile.quantiles :
+        options.probabilities.map(p => ({ p, value: null, reason: 'NO_ELIGIBLE_OBSERVATIONS' })) };
+    case 'empirical-distribution':
+      return { empirical: { steps: profile.empirical, exactAtReportedThresholds: true,
+        ...(eligible ? {} : { reason: 'NO_ELIGIBLE_OBSERVATIONS' }) } };
+    case 'histogram':
+      return { histogram: profile.histogram ?? { method: null, bins: [], reason: 'NO_ELIGIBLE_OBSERVATIONS' } };
+  }
 }
 
 // The worker adapts the existing profiling implementation without retaining
@@ -108,6 +162,7 @@ export function createStatisticalComputation(registry) {
     if (signal?.aborted) throw new DataError('ABORTED', 'Statistical computation cancelled.');
     const request = normalizeStatisticalRequest(input);
     const { source, method, selection, options } = request;
+    const paired = method === 'paired-alignment';
     const { rowCount } = registry.get(source.datasetId, source.version);
     if (selection && selection.end > rowCount) {
       throw new DataError('INVALID_PROFILE_REQUEST', 'Selection must be a valid source-row interval');
@@ -122,37 +177,50 @@ export function createStatisticalComputation(registry) {
       schemaVersion: source.datasetSchemaVersion,
       validationVersion: VALIDATION_VERSION,
       kind: 'column',
-      columnIds: [source.columnId],
+      columnIds: paired ? [source.xColumnId, source.yColumnId] : [source.columnId],
       detail: method === 'summary' ? 'summary' : 'distribution',
-      percentiles: [],
+      percentiles: options.probabilities ?? [],
       bins: options.bins,
       selection: selection ?? undefined,
     };
-    const profile = await createStatisticalProfiling(registry).run(profileRequest, { signal, onProgress })
+    const profiling = createStatisticalProfiling(registry);
+    const run = paired ? profiling.align : profiling.run;
+    const profile = await run(profileRequest, { signal, onProgress })
       .catch(error => {
+        if (paired && error?.code === 'INVALID_PROFILE_TYPE') {
+          throw new DataError('INVALID_STATISTICAL_MEASUREMENT', 'Choose two stored numeric measurement columns.');
+        }
         if (error instanceof RangeError) {
           throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'The computation exceeded available workspace memory.');
         }
         throw error;
       });
+    const provenance = {
+      profileVersion: profile.algorithmVersion,
+      validationVersion: profile.validationVersion,
+      seed: null,
+      selection: profile.selection,
+    };
+    if (paired) {
+      const { total, eligible, exclusions, alignment, columns } = profile.pair;
+      return {
+        schemaVersion: STATISTICAL_RESULT_VERSION,
+        request,
+        provenance: { ...provenance, units: { x: columns[0].unit ?? null, y: columns[1].unit ?? null } },
+        observations: { total, included: eligible, excluded: exclusions },
+        warnings: eligible ? [] : ['NO_ELIGIBLE_OBSERVATIONS'],
+        result: { alignment },
+      };
+    }
     const [column] = profile.columns;
     if (column.format !== 'numeric') {
       throw new DataError('INVALID_STATISTICAL_MEASUREMENT', 'Choose a stored numeric measurement column.');
     }
 
-    const result = method === 'summary'
-      ? { metrics: Object.fromEntries(summaryMetrics.map(key => [key, column.profile.metrics[key]])) }
-      : { histogram: column.profile.histogram ?? { method: null, bins: [], reason: 'NO_ELIGIBLE_OBSERVATIONS' } };
     return structuredClone({
       schemaVersion: STATISTICAL_RESULT_VERSION,
       request,
-      provenance: {
-        profileVersion: profile.algorithmVersion,
-        validationVersion: profile.validationVersion,
-        seed: null,
-        selection: profile.selection,
-        unit: column.unit ?? null,
-      },
+      provenance: { ...provenance, unit: column.unit ?? null },
       observations: {
         total: column.total,
         included: column.eligible,
@@ -165,7 +233,7 @@ export function createStatisticalComputation(registry) {
         },
       },
       warnings: column.warnings,
-      result,
+      result: univariateResult(method, options, column),
     });
   };
 }

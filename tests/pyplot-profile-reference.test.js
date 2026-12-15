@@ -134,6 +134,25 @@ test('versioned summary and histogram results preserve the independent R referen
     for (const key of STATISTICAL_METHODS.summary.metrics) {
       compareMetric(check, summary.result.metrics[key], fixture.expected.metrics[key], key, fixture.id);
     }
+    const positions = fixture.options?.percentiles ?? [.01,.05,.10,.25,.50,.75,.90,.95,.99];
+    const quantiles = await compute(computationRequest(dataset, 'quantiles', {probabilities: positions}));
+    assert.deepEqual(quantiles.result.quantiles.map(({p}) => p), positions);
+    if (values.length) {
+      quantiles.result.quantiles.forEach(({value}, index) =>
+        check.compare(value, fixture.expected.quantiles[index], fixture.id + ' versioned quantile ' + index));
+    } else {
+      assert.ok(quantiles.result.quantiles.every(({value,reason}) => value === null && reason === 'NO_ELIGIBLE_OBSERVATIONS'));
+    }
+    const distribution = await compute(computationRequest(dataset, 'empirical-distribution'));
+    const {steps,exactAtReportedThresholds} = distribution.result.empirical;
+    assert.equal(exactAtReportedThresholds,true);
+    assert.ok(steps.length<=21);
+    if (values.length) check.exact(steps.at(-1).count, values.length, fixture.id + ' terminal ECDF count');
+    for (const {value,count,proportion} of steps) {
+      const expectedCount=values.reduce((total, observation) => total + Number(observation <= value),0);
+      check.exact(count,expectedCount,fixture.id + ' ECDF count at threshold');
+      check.exact(proportion,expectedCount/values.length,fixture.id + ' ECDF fraction at threshold');
+    }
     const histogram = await compute(computationRequest(dataset, 'histogram', {bins: fixture.options?.bins}));
     const {bins, reason} = histogram.result.histogram;
     check.exact(bins.length, fixture.expected.histogram.length, fixture.id + ' histogram bins');
@@ -157,11 +176,15 @@ test('statistical contracts normalize explicit defaults and reject unsupported v
   assert.equal(normalized.selection, null);
   assert.equal(normalized.eligibility, 'valid-stored-finite-numbers');
   assert.deepEqual(normalizeStatisticalRequest(normalized), normalized);
+  const quartileRequest = {...request,method:'quantiles',options:{probabilities:[.75,.25,.25,.5]}};
+  assert.deepEqual(normalizeStatisticalRequest(quartileRequest).options.probabilities,[.25,.5,.75]);
   for (const change of [
     {schemaVersion: 2}, {method: 'constructor'}, {methodVersion: 2}, {options: {bins: 81}},
     {options: {bins: 1.5}}, {options: {other: true}}, {eligibility: 'coerce-text'},
     {selection: {start: 2, end: 1}}, {source: {...request.source, version: 0}},
     {source: {...request.source, columnId: ''}}, {method: 'summary', options: {bins: 4}},
+    {method: 'quantiles',options:{probabilities:[]}}, {method:'quantiles',options:{probabilities:[NaN]}},
+    {method:'paired-alignment',source:{datasetId:'d',version:1,datasetSchemaVersion:1,xColumnId:'x',yColumnId:'x'}},
   ]) {
     assert.throws(() => normalizeStatisticalRequest({...request, ...change}), {code: 'INVALID_STATISTICAL_REQUEST'});
   }
@@ -201,11 +224,26 @@ test('statistical results conserve exclusion counts, use historical pins, and is
 
 test('independent R covariance and rank references use complete rows and tied average ranks', async t => {
   const {pairStatistics} = await paired();
+  const [{createStatisticalComputation}, {DatasetRegistry}] = await Promise.all([computation, datasets]);
+  const registry = new DatasetRegistry();
+  const compute = createStatisticalComputation(registry);
   const check = diagnostics();
   for (const fixture of references.pairs) {
     const rows = fixture.rows.filter(row => row.every(value => value !== null));
     check.exact(rows.length, fixture.expected.n, fixture.id + ' eligible pair count');
     check.exact(fixture.rows.length - rows.length, fixture.expected.excluded, fixture.id + ' excluded pair count');
+    const dataset=registry.register({name:fixture.id,source:{kind:'sample'},
+      columns:[{name:'X',type:'number'},{name:'Y',type:'number'}],rows:fixture.rows});
+    const request=computationRequest(dataset,'paired-alignment');
+    const {columnId,...pin}=request.source;
+    request.source={...pin,xColumnId:columnId,yColumnId:dataset.columns[1].id};
+    const aligned=await compute(request);
+    const {sourceIndices,x,y}=aligned.result.alignment;
+    assert.deepEqual([...sourceIndices],fixture.rows.flatMap((row,index)=>row.every(value=>value!==null)?[index]:[]));
+    assert.deepEqual([...x],rows.map(row=>row[0]));
+    assert.deepEqual([...y],rows.map(row=>row[1]));
+    check.exact(aligned.observations.included,fixture.expected.n,fixture.id + ' versioned pair count');
+    check.exact(aligned.observations.excluded.missing,fixture.expected.excluded,fixture.id + ' versioned exclusion count');
     const actual = await pairStatistics(
       Float64Array.from(rows, row => row[0]), Float64Array.from(rows, row => row[1]), async () => {});
     for (const name of ['populationCovariance', 'sampleCovariance', 'pearson', 'spearman']) {
@@ -213,6 +251,34 @@ test('independent R covariance and rank references use complete rows and tied av
     }
   }
   t.diagnostic(JSON.stringify({reference: 'R ' + references.version, datasets: references.pairs.length, ...check.report()}));
+});
+
+test('paired alignment keeps source order and reconciles mixed exclusions on a historical revision', async () => {
+  const [{createStatisticalComputation}, {DatasetRegistry}] = await Promise.all([computation, datasets]);
+  const registry = new DatasetRegistry();
+  const dataset = registry.register({
+    name: 'Paired exclusion fixture', source: {kind: 'sample'},
+    columns: [{name:'X',type:'number',unit:'mm'},{name:'Y',type:'number',unit:'g'}],
+    rows: [[0,0],[null,20],[2,'<0.5'],['3',30],['bad',null],[4,40],[5,'1,234'],[7,'bad'],[6,60]],
+  });
+  registry.revise(dataset.id,dataset.version,{name:'Current revision'});
+  const compute=createStatisticalComputation(registry);
+  const request=computationRequest(dataset,'paired-alignment');
+  const {columnId,...pin}=request.source;
+  request.source={...pin,xColumnId:columnId,yColumnId:dataset.columns[1].id};
+  request.selection={start:1,end:9};
+  const result=await compute(request);
+  assert.deepEqual(result.request.source,request.source);
+  assert.deepEqual(result.provenance.units,{x:'mm',y:'g'});
+  assert.deepEqual(result.observations,{
+    total:8,included:2,excluded:{missing:2,invalid:1,censored:1,unresolved:1,compatibleText:1},
+  });
+  assert.deepEqual(result.result.alignment,{
+    sourceIndices:Uint32Array.of(5,8),x:Float64Array.of(4,6),y:Float64Array.of(40,60),
+  });
+  const empty=await compute({...request,selection:{start:1,end:5}});
+  assert.equal(empty.result.alignment.sourceIndices.length,0);
+  assert.deepEqual(empty.warnings,['NO_ELIGIBLE_OBSERVATIONS']);
 });
 
 test('hand-derived exact binary64 cases distinguish scaled finite statistics and out-of-range metrics', async () => {

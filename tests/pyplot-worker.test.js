@@ -59,7 +59,7 @@ test('statistical computations use the authorized worker transport and recover a
  const entry=pathToFileURL(join(__dirname,'../pyplot/core/worker-entry.mjs')).href;
  const bootstrap=`import {parentPort} from 'node:worker_threads';
   import {attachWorker} from ${JSON.stringify(entry)};
-  attachWorker({listen:fn=>parentPort.on('message',fn),send:reply=>parentPort.postMessage(reply)});`;
+  attachWorker({listen:fn=>parentPort.on('message',fn),send:(reply,transfer)=>parentPort.postMessage(reply,transfer)});`;
  const workerFactory=()=>{
   const thread=new Worker(new URL('data:text/javascript,'+encodeURIComponent(bootstrap)));
   return {
@@ -79,8 +79,8 @@ test('statistical computations use the authorized worker transport and recover a
  await assert.rejects(api.statisticalComputation({}),{code:'ACCESS_DENIED'});
  await session.update({id:'statistical-test'});
  const dataset=await api.register({
-  name:'Worker fixture',source:{kind:'sample'},columns:[{name:'Value',type:'number'}],
-  rows:Array.from({length:40_000},(_,i)=>[i]),
+  name:'Worker fixture',source:{kind:'sample'},columns:[{name:'Value',type:'number'},{name:'Double',type:'number'}],
+  rows:Array.from({length:40_000},(_,i)=>[i,2*i]),
  },{registrationKey:'statistical-worker-fixture'});
  const request=statisticalRequest(dataset,'histogram');
  const progress=[];
@@ -96,6 +96,14 @@ test('statistical computations use the authorized worker transport and recover a
  assert.deepEqual(first.result.histogram.bins,[{lower:2,upper:4.5,count:3},{lower:4.5,upper:7,count:3}]);
  assert.equal(first.provenance.seed,null);
  assert.deepEqual(await api.statisticalComputation(small),first);
+ const {columnId,...pin}=request.source;
+ const paired={...request,method:'paired-alignment',selection:{start:20_000,end:40_000},
+  source:{...pin,xColumnId:columnId,yColumnId:dataset.columns[1].id}};
+ const alignment=(await api.statisticalComputation(paired)).result.alignment;
+ assert.equal(alignment.sourceIndices.length,20_000);
+ assert.deepEqual(alignment.sourceIndices.slice(0,2),Uint32Array.of(20_000,20_001));
+ assert.deepEqual(alignment.x.slice(-2),Float64Array.of(39_998,39_999));
+ assert.deepEqual(alignment.y.slice(-2),Float64Array.of(79_996,79_998));
  await assert.rejects(api.statisticalComputation({...small,seed:12}),{code:'INVALID_STATISTICAL_REQUEST'});
  await assert.rejects(api.statisticalComputation({...small,source:{...small.source,datasetId:'missing'}}),
   {code:'UNKNOWN_DATASET'});

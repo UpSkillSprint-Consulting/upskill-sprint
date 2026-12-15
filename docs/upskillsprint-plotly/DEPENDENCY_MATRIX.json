@@ -482,9 +482,9 @@
         "2B.02",
         "2B.03"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "statisticalComputationContract"
       ]
     },
     {
