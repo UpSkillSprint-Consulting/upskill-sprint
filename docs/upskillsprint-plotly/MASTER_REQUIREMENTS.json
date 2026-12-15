@@ -12,6 +12,8 @@
     "commandRouting": "docs/upskillsprint-plotly/PHASE_2A_03_COMMAND_ROUTING.md",
     "operationManagement": "docs/upskillsprint-plotly/PHASE_2A_13_OPERATION_MANAGEMENT.md",
     "exitAudit": "docs/upskillsprint-plotly/PHASE_2A_EXIT_AUDIT.md",
+    "numericalInventory": "docs/upskillsprint-plotly/PHASE_2B_01_NUMERICAL_INVENTORY.md",
+    "workspaceCheckpoint472": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/472#issuecomment-7752700173",
     "priorRequirements": "docs/upskillsprint-plotly/PHASE_1_11_REQUIREMENTS_EVIDENCE.json",
     "priorActivation": "docs/upskillsprint-plotly/PHASE_1_11_ACTIVATION_AND_ROLLBACK.md"
   },

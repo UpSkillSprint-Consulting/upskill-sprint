@@ -86,7 +86,7 @@ This is a cross-phase UI workstream, not evidence of implementation or closure o
 | 1 | Universal Data Engine | Upload, preparation, validation, dataset management | Substantial implementation merged; limited private CSV qualification; full acceptance and activation gates remain |
 | 2 | Universal Theme Engine | 24 themes, 15 palettes, custom themes | In progress — #455–#459 merged; remaining UI and qualification in 2A |
 | 2A | Universal Application Shell | Approved desktop-style workspace, migration and qualification | In progress — [2A.01 baseline](PHASE_2A_01_BASELINE.md), [2A.02 design foundation](PHASE_2A_02_DESIGN_FOUNDATION.md), [2A.03 command routing](PHASE_2A_03_COMMAND_ROUTING.md) and [2A.13 operation management](PHASE_2A_13_OPERATION_MANAGEMENT.md); mandatory before Phase 3 |
-| 2B | Statistical Computing Foundation | Validated numerical contracts and renderer qualification | Planned — mandatory before Phase 3 |
+| 2B | Statistical Computing Foundation | Validated numerical contracts and renderer qualification | 2B.01 authorized from the PR #472 merge. Phase 2B remains mandatory before Phase 3. |
 | 3 | Universal Plot Designer | Shared chart configuration and formatting | Planned |
 | 4 | Advanced Marginal Plot Designer | Independent central and marginal plot selection | Planned |
 | 5 | Basic Graphical Analysis | Histograms, boxplots, scatterplots, density plots | Planned |
@@ -168,7 +168,7 @@ The administrator workspace gallery lets users browse all 24 presets and renders
 
 ## Phase 2A — Universal Application Shell (mandatory continuity milestone)
 
-Owner-directed roadmap revision, 2026-12-12. Preserve all ten original phases and both approved UI states. Phase 2A is a delivery gate before Phase 2B and Phase 3, not a replacement for Phase 1 acceptance or Phase 2. PR #459 established the named-theme service checkpoint. Complete remaining renderer-independent theme services within the shared shell sequence. Integrate remaining theme UI, favorites, import/export and print/accessibility qualification into 2A; both Phase 2 and 2A must satisfy their exit gates before Phase 2B and Phase 3. No new production statistical tools are required to prove the shell: use existing supported consumers and explicitly labeled synthetic fixtures. Do not expose unsupported commands as functional.
+Owner-directed roadmap revision, 2026-12-12. Preserve all ten original phases and both approved UI states. Phase 2A remains a delivery gate for Phase 2B acceptance and Phase 3. Phase 1 and Phase 2 retain their own acceptance criteria. PR #459 established the named-theme service checkpoint. Complete remaining renderer-independent theme services within the shared shell sequence. Integrate remaining theme UI, favorites, import/export and print/accessibility qualification into 2A. Use existing supported consumers and explicitly labeled synthetic fixtures to qualify the shell. Expose commands when their implementations are supported.
 
 ### Continuity audit register
 
@@ -280,11 +280,11 @@ Chart inspector: retain the approved uncluttered design; common formatting group
 
 ### Phase 2B — Statistical Computing Foundation (mandatory before Phase 3)
 
-Entry: Phase 2A engineering and Phase 2 theme gates accepted; unresolved predecessor gates must be explicitly assessed for dependency impact and must not be waived. Owner visual acceptance remains required for Phase 2A exit. Work on isolated contracts may be planned in parallel but implementation requires phase authorization.
+The owner authorized 2B.01 from merged PR #472. The inventory can proceed with focused validation and existing evidence. Broader browser, device and reference-host performance qualification can run at milestones, with outstanding release checks carried forward to production activation. Phase 2A and Phase 2 theme acceptance remain prerequisites for Phase 2B acceptance. Assess open predecessor requirements against each proposed consumer before dependent implementation. See the [2B.01 inventory and qualification record](PHASE_2B_01_NUMERICAL_INVENTORY.md).
 
 | Package | Deliverable | Dependency |
 |---|---|---|
-| 2B.01 | Inventory existing numerical routines and reference fixtures; define reuse boundaries and tool inventory | 2A |
+| 2B.01 | Inventory existing numerical routines and reference fixtures; define reuse boundaries and tool inventory | Merged PR #472 |
 | 2B.02 | Versioned computation request/result schemas, typed data and numerical conventions | 01 |
 | 2B.03 | Worker execution adapter, cancellation, deterministic seeds, resource and error contracts | 02 |
 | 2B.04 | Minimal validated primitives needed by first graph consumers: summaries, quantiles, bins, paired alignment and distributions as required | 02,03 |
@@ -367,7 +367,7 @@ Owner directed incorporation of C01–C25. Preserve all A01–A18 and B01–B30 
 
 ### Execution dependencies and reference slices
 
-Phase 2 service checkpoint precedes 2A; Phase 2 UI and 2A qualify jointly; both exit before 2B. Phase 2A implements interfaces, lifecycle and existing qualified consumers, not new statistical algorithms. Use the existing synthetic theme-gallery chart to demonstrate shell, dialog, results, edit and restore paths with explicitly labeled synthetic fixtures. Phase 2B connects validated descriptive statistics to the same interfaces; Phase 3 proves scatterplot creation, formatting, edit, save/reopen and export; Phase 4 proves marginal scatterplot coordination; Phase 7 proves I-MR baseline and monitoring. Each slice is reusable production architecture, not disposable parallel code; unavailable operations remain disabled. No synthetic fixture substitutes for real qualification.
+The Phase 2 service checkpoint precedes 2A. Phase 2 UI and 2A qualify jointly and gate Phase 2B acceptance. The owner authorized the 2B.01 inventory to begin from merged PR #472. Phase 2A implements interfaces, lifecycle and existing qualified consumers. Use the existing synthetic theme-gallery chart to demonstrate shell, dialog, results, edit and restore paths with explicitly labeled synthetic fixtures. Phase 2B connects validated descriptive statistics to the same interfaces. Phase 3 proves scatterplot creation, formatting, edit, save/reopen and export. Phase 4 proves marginal scatterplot coordination. Phase 7 proves I-MR baseline and monitoring. Enable operations when their implementations and qualification are complete.
 
 2A delivery groups: A baseline (01); B foundation (02,03,13); C workspace (04,05,06); D integration (07,09,08); E editing/storage (10,11,12); F qualification (14–17). Establish accessibility/security from the start. Inventory actual dependencies before implementation; validate the package DAG in CI. Phase 1 unresolved gates must be recorded individually as blocking the proposed consumer, external qualification, or activation-only, with rationale, evidence, accountable owner and explicit approval for any permitted deferral. Unknown impact blocks dependent work. Never bypass a security, correctness or data-integrity gate. Merge, engineering acceptance, external acceptance and activation are distinct.
 
