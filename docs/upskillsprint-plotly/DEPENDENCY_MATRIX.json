@@ -14,6 +14,19 @@
       ]
     },
     {
+      "id": "checkpoint-472",
+      "acceptance": "Merged workspace baseline for the owner-authorized numerical inventory",
+      "requires": [
+        "checkpoint-459"
+      ],
+      "status": "verified",
+      "pr": 472,
+      "head": "16ad2c733a9774767b4545ca07d666b3cf0e5138",
+      "evidence": [
+        "workspaceCheckpoint472"
+      ]
+    },
+    {
       "id": "phase-1",
       "acceptance": "Phase 1 exit as defined by the roadmap",
       "requires": [],
@@ -433,12 +446,11 @@
       "id": "2B.01",
       "acceptance": "Inventory existing numerical routines and reference fixtures; define reuse boundaries and tool inventory",
       "requires": [
-        "phase-2A",
-        "phase-2"
+        "checkpoint-472"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "numericalInventory"
       ]
     },
     {
