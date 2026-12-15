@@ -94,6 +94,15 @@ try {
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Import',exact:true}).click();
       await page.locator('#pyplot-import-wizard').waitFor();
       await route('Data','Datasets','#pp-dataset-manager');
+      const closeAll = ui.getByRole('button',{name:'Close all windows',exact:true});
+      const openToolWindows = ui.locator('.pp-tool-window:not([hidden])');
+      assert.equal(await openToolWindows.count(),2);
+      await closeAll.press('Enter');
+      await closeAll.waitFor({state:'hidden'});
+      assert.equal(await openToolWindows.count(),0);
+      const worksheetToggle = ui.getByRole('button',{name:'Worksheet',exact:true});
+      assert.equal(await worksheetToggle.evaluate(button=>document.activeElement===button),true);
+      await route('Data','Datasets','#pp-dataset-manager');
       await page.locator('#dm-sample').click();
       await worksheets.getByRole('tab').waitFor();
       const firstId = await worksheets.getByRole('tab').getAttribute('id');

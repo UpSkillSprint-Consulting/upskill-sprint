@@ -106,8 +106,12 @@ test('cascade and close all act on open windows; output shows in the docked plot
   assert.equal(a.hidden, false, 'showing output does not close tool windows');
   shell.resultSurface.reveal(false);
   assert.equal(output.hidden, true);
-  [...controls.querySelectorAll('button')].find(b => b.textContent === 'Close all windows').click();
+  const closeAll = [...controls.querySelectorAll('button')].find(b => b.textContent === 'Close all windows');
+  closeAll.focus();
+  closeAll.click();
   assert.equal(a.hidden, true); assert.equal(b.hidden, true); assert.equal(controls.hidden, true);
+  const worksheetToggle = document.querySelector('button[aria-controls="pp-worksheet-pane"]');
+  assert.equal(document.activeElement, worksheetToggle);
   await commands.execute('stat.profile');
   shell.show('denied');
   assert.equal(b.hidden, true, 'leaving the ready state closes every window');

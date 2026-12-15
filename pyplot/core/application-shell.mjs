@@ -165,7 +165,10 @@ export function createApplicationShell(document) {
   // Tool windows float over the workspace (owner request 2026-12-14).
   const windowControls = node('div', null, 'pp-tool-window-controls');
   const cascadeWindows = button('Cascade windows', () => toolWindows.cascade());
-  const closeWindows = button('Close all windows', () => toolWindows.closeAll());
+  const closeWindows = button('Close all windows', () => {
+    worksheetToggle.focus();
+    toolWindows.closeAll();
+  });
   windowControls.append(cascadeWindows, closeWindows);
   windowControls.hidden = true;
   resultHeader.append(node('h2', 'Results'), closeTool);
