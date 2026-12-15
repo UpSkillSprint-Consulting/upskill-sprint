@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, firefox, webkit } from 'playwright';
 import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
 import {checkDenseScatter} from './pyplot-fixtures/dense-scatter-browser.mjs';
+import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities-browser.mjs';
 import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-browser.mjs';
 
 const repo = new URL('../', import.meta.url);
@@ -40,6 +41,9 @@ try {
   for (const {engine,channel,name} of selectedBrowsers) {
     const browser = await engine.launch(channel?{channel}:{});
     try {
+      const renderer=await checkRendererCapabilities(browser,origin);
+      console.log(name, 'renderer capability and lazy loading', JSON.stringify(renderer));
+      if(process.env.PYPLOT_RENDERER_ONLY==='1')continue;
       const page = await browser.newPage({viewport:{width:1440,height:920}});
       const errors = [];
       page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
