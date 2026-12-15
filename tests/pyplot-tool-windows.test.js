@@ -1,0 +1,114 @@
+// Tool windows (owner request 2026-12-14): every menu tool opens as a
+// floating, movable, resizable, closable window. The plot area (output only)
+// and the worksheet stay docked in the background.
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { JSDOM } = require('jsdom');
+const markup = readFileSync(join(__dirname, '../pyplot/index.html'), 'utf8');
+const modules = Promise.all([import('../pyplot/core/application-shell.mjs'), import('../pyplot/core/application-commands.mjs'), import('../pyplot/core/tool-windows.mjs')]);
+
+async function setup(t) {
+  const [{ createApplicationShell }, { bindApplicationCommands }] = await modules;
+  const { window } = new JSDOM(markup, { url: 'https://pyplot.invalid/pyplot/', pretendToBeVisual: true });
+  t.after(() => window.close());
+  const { document } = window;
+  window.HTMLElement.prototype.scrollIntoView = () => {};
+  // jsdom has no layout: give the window layer a size.
+  window.HTMLElement.prototype.getBoundingClientRect = function () {
+    return this.classList?.contains('pp-tool-window-layer') ? { left: 0, top: 0, width: 1200, height: 700, right: 1200, bottom: 700 } : { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+  };
+  const shell = createApplicationShell(document);
+  const commands = bindApplicationCommands({ document, getState: () => 'ready', authorize: async () => () => true, reveal: shell.reveal, canReveal: shell.canReveal });
+  t.after(() => commands.dispose());
+  shell.attach(commands, () => {}, () => {});
+  document.getElementById('pyplot-member').hidden = false;
+  for (const id of ['pp-dataset-manager', 'pp-explorer', 'pe-work', 'pp-statistical-profile', 'pp-theme-gallery']) { const e = document.getElementById(id); if (e) e.hidden = false; }
+  shell.show('ready');
+  await new Promise(r => setImmediate(r));
+  return { window, document, shell, commands, win: id => document.getElementById(id).closest('.pp-tool-window') };
+}
+
+test('plot area and worksheet stay docked; tools open as windows in front of them', async t => {
+  const { document, commands, win } = await setup(t);
+  const work = document.querySelector('.pp-shell-work');
+  const docked = [...work.children];
+  assert.ok(docked[0].classList.contains('pp-shell-results'), 'plot area is docked first');
+  assert.equal(docked.at(-1).id, 'pp-worksheet-pane');
+  assert.equal(document.querySelector('.pp-shell-results').closest('.pp-tool-window'), null, 'plot area is not a window');
+  assert.equal(document.querySelector('.pp-result-workspace').closest('.pp-tool-window'), null, 'output stays in the plot area');
+  for (const tool of document.querySelectorAll('.pp-shell-results > .pp-shell-tool:not(.pp-result-workspace)')) assert.fail('a tool is still in the plot area: ' + tool.textContent.slice(0, 40));
+  const layer = document.querySelector('.pp-tool-window-layer');
+  for (const w of layer.children) assert.equal(w.hidden, true, 'no window is open at start');
+  await commands.execute('data.datasets');
+  const manager = win('pp-dataset-manager');
+  assert.equal(manager.hidden, false);
+  assert.equal(manager.getAttribute('role'), 'dialog');
+  assert.equal(manager.getAttribute('aria-modal'), 'false');
+  assert.equal(document.getElementById(manager.getAttribute('aria-labelledby')).textContent, 'Dataset manager');
+  assert.match(manager.style.width, /px$/);
+  await commands.execute('stat.profile');
+  const profile = win('pp-statistical-profile');
+  assert.equal(profile.hidden, false);
+  assert.equal(manager.hidden, false, 'several windows stay open');
+  assert.ok(Number(profile.style.zIndex) > Number(manager.style.zIndex), 'the newest window is in front');
+  assert.notEqual(profile.style.left, manager.style.left, 'new windows cascade');
+  manager.dispatchEvent(new document.defaultView.PointerEvent('pointerdown', { bubbles: true }));
+  assert.ok(Number(manager.style.zIndex) > Number(profile.style.zIndex), 'clicking a window brings it to the front');
+  assert.ok(manager.classList.contains('pp-tool-window-active'));
+});
+
+test('windows move, resize, maximize and close from the keyboard and controls', async t => {
+  const { window, document, commands, win } = await setup(t);
+  await commands.execute('stat.profile');
+  const w = win('pp-statistical-profile'), bar = w.querySelector('.pp-tool-window-titlebar');
+  const key = (k, shiftKey = false) => bar.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }));
+  const x = parseInt(w.style.left), width = parseInt(w.style.width);
+  key('ArrowRight'); key('ArrowRight');
+  assert.equal(parseInt(w.style.left), x + 32);
+  key('ArrowRight', true);
+  assert.equal(parseInt(w.style.width), width + 16);
+  for (let i = 0; i < 200; i++) key('ArrowLeft');
+  assert.ok(parseInt(w.style.left) + parseInt(w.style.width) >= 64, 'part of the window stays reachable');
+  for (let i = 0; i < 100; i++) key('ArrowUp', true);
+  assert.ok(parseInt(w.style.width) >= 320 && parseInt(w.style.height) >= 200, 'minimum size kept');
+  const max = w.querySelector('.pp-tool-window-actions button[aria-pressed]');
+  assert.equal(max.getAttribute('aria-label'), 'Maximize Statistical profile window');
+  max.click();
+  assert.ok(w.classList.contains('pp-tool-window-maximized'));
+  assert.equal(max.getAttribute('aria-pressed'), 'true');
+  key('Enter');
+  assert.ok(!w.classList.contains('pp-tool-window-maximized'));
+  bar.focus();
+  key('Escape');
+  assert.equal(w.hidden, true);
+  await commands.execute('stat.profile');
+  assert.equal(w.hidden, false, 'a closed window opens again');
+  w.querySelector('button[aria-label="Close Statistical profile window"]').click();
+  assert.equal(w.hidden, true);
+});
+
+test('cascade and close all act on open windows; output shows in the docked plot area', async t => {
+  const { document, shell, commands, win } = await setup(t);
+  const controls = document.querySelector('.pp-tool-window-controls');
+  assert.equal(controls.hidden, true);
+  await commands.execute('data.datasets');
+  await commands.execute('stat.profile');
+  assert.equal(controls.hidden, false);
+  [...controls.querySelectorAll('button')].find(b => b.textContent === 'Cascade windows').click();
+  const a = win('pp-dataset-manager'), b = win('pp-statistical-profile');
+  assert.equal(parseInt(b.style.left) - parseInt(a.style.left), 28);
+  shell.resultSurface.reveal(true);
+  const output = document.querySelector('.pp-result-workspace');
+  assert.equal(output.hidden, false);
+  assert.equal(output.closest('.pp-tool-window'), null);
+  assert.equal(a.hidden, false, 'showing output does not close tool windows');
+  shell.resultSurface.reveal(false);
+  assert.equal(output.hidden, true);
+  [...controls.querySelectorAll('button')].find(b => b.textContent === 'Close all windows').click();
+  assert.equal(a.hidden, true); assert.equal(b.hidden, true); assert.equal(controls.hidden, true);
+  await commands.execute('stat.profile');
+  shell.show('denied');
+  assert.equal(b.hidden, true, 'leaving the ready state closes every window');
+});
