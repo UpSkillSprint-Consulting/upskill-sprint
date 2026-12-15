@@ -112,3 +112,26 @@ test('cascade and close all act on open windows; output shows in the docked plot
   shell.show('denied');
   assert.equal(b.hidden, true, 'leaving the ready state closes every window');
 });
+
+test('a window opened before layout keeps its preferred size once the workspace has one', async () => {
+  const [, , { createToolWindowManager }] = await modules;
+  const { window } = new JSDOM('<div id="layer"></div><div id="tool"><h2>Workspaces</h2></div>', { pretendToBeVisual: true });
+  const { document } = window;
+  const layer = document.getElementById('layer');
+  let size = { width: 0, height: 0 };
+  layer.getBoundingClientRect = () => ({ left: 0, top: 0, right: size.width, bottom: size.height, ...size });
+  const manager = createToolWindowManager({ document, layer, onFocusFallback: () => {}, onChange: () => {} });
+  const host = document.getElementById('tool');
+  manager.register(host);
+  manager.open(host);
+  assert.equal(host.style.height, '200px', 'no layout yet: minimum size');
+  manager.close(host);
+  size = { width: 1200, height: 700 };
+  manager.open(host);
+  assert.equal(host.style.height, '560px', 'preferred size once the workspace is laid out');
+  const bar = host.querySelector('.pp-tool-window-titlebar');
+  bar.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true }));
+  manager.close(host); manager.open(host);
+  assert.equal(host.style.height, '544px', 'a size the user chose is kept');
+  window.close();
+});

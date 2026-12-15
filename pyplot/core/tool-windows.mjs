@@ -81,6 +81,15 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     // A new window opens fully inside the workspace, so every control in it can be reached.
     return {x: Math.max(0, Math.min(16 + step, width - w)), y: Math.max(0, Math.min(16 + step, height - h)), w, h};
   }
+  // Until the user moves or resizes a window, it keeps its preferred size as the workspace
+  // gets its real size (a window opened during first layout must not stay at the minimum).
+  function fitPreferred(win) {
+    if (win.userSized || win.maximized || !win.geometry) return;
+    const {width, height} = bounds();
+    if (!width || !height) return;
+    const w = Math.min(win.size?.w ?? 760, width - 32), h = Math.min(win.size?.h ?? 560, height - 32);
+    win.geometry = {x: Math.max(0, Math.min(win.geometry.x, width - w)), y: Math.max(0, Math.min(win.geometry.y, height - h)), w, h};
+  }
   function titleOf(host, fallback) {
     const heading = host.querySelector('h2, h3, summary');
     return (heading?.textContent ?? '').trim() || fallback;
@@ -142,7 +151,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
       const start = {px: event.clientX, py: event.clientY, ...win.geometry};
       bar.setPointerCapture(event.pointerId);
       host.classList.add('pp-tool-window-moving');
-      const move = e => { win.geometry = {...win.geometry, x: start.x + e.clientX - start.px, y: start.y + e.clientY - start.py}; apply(win); };
+      const move = e => { win.userSized = true; win.geometry = {...win.geometry, x: start.x + e.clientX - start.px, y: start.y + e.clientY - start.py}; apply(win); };
       const end = () => {
         bar.removeEventListener('pointermove', move);
         host.classList.remove('pp-tool-window-moving');
@@ -160,6 +169,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
       const edge = handle.dataset.edge, start = {px: event.clientX, py: event.clientY, ...win.geometry};
       handle.setPointerCapture(event.pointerId);
       const move = e => {
+        win.userSized = true;
         win.geometry = {...win.geometry,
           w: edge.includes('e') ? start.w + e.clientX - start.px : start.w,
           h: edge.includes('s') ? start.h + e.clientY - start.py : start.h};
@@ -176,6 +186,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
       if (d && !win.maximized) {
         event.preventDefault();
         const g = win.geometry;
+        win.userSized = true;
         win.geometry = event.shiftKey ? {...g, w: g.w + d[0] * STEP, h: g.h + d[1] * STEP} : {...g, x: g.x + d[0] * STEP, y: g.y + d[1] * STEP};
         apply(win);
         onChange();
@@ -202,6 +213,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     if (trigger) win.trigger = trigger;
     if (wasHidden) {
       win.geometry ??= defaultGeometry(win.size);
+      fitPreferred(win);
       host.hidden = false;
       apply(win);
       win.body.scrollTop = 0;
@@ -246,7 +258,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
   const openWindows = () => [...windows.values()].filter(w => !w.host.hidden).map(w => w.host);
   // Keep windows reachable when the workspace shrinks.
   const view = document.defaultView;
-  if (view?.ResizeObserver) new view.ResizeObserver(() => { for (const win of windows.values()) if (!win.host.hidden) apply(win); }).observe(layer);
+  if (view?.ResizeObserver) new view.ResizeObserver(() => { for (const win of windows.values()) if (!win.host.hidden) { fitPreferred(win); apply(win); } }).observe(layer);
 
   return Object.freeze({register, open, close, closeAll, cascade, openWindows, isOpen: host => windows.has(host) && !host.hidden});
 }

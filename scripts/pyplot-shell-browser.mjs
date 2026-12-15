@@ -57,6 +57,12 @@ try {
       await page.goto(origin + '/pyplot/', {waitUntil:'commit'});
       const ui = page.locator('#pyplot-member');
       const menu = category => ui.locator('.pp-shell-menubar').locator('summary').filter({hasText:new RegExp('^'+category+'$')});
+      const closeWindows = async () => {
+        // Close the front-most window until none are open (each close button stays reachable).
+        for(let open=page.locator('.pp-tool-window:not([hidden])');await open.count();)
+          await open.nth(await open.evaluateAll(ws=>ws.reduce((top,w,i)=>+w.style.zIndex>+ws[top].style.zIndex?i:top,0)))
+            .locator('.pp-tool-window-actions button[aria-label^="Close"]').click();
+      };
       const route = async (category, name, target) => {
         await menu(category).click();
         await ui.getByRole('link',{name,exact:true}).click();
@@ -181,8 +187,8 @@ try {
       await page.locator('#sp-first').selectOption({label:'Renamed measurement · number'});
       await page.locator('#sp-run').click();
       await page.getByRole('button',{name:'Open result document'}).click();
-      // The profile window floats over the plot area; close it to work with the output.
-      await page.getByRole('button',{name:'Close Statistical profile window',exact:true}).click();
+      // Tool windows float over the plot area; close them to work with the output.
+      await closeWindows();
       const chartTab = results.getByRole('tab',{name:/Renamed measurement/});
       await chartTab.waitFor();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
@@ -274,9 +280,7 @@ try {
       await page.setViewportSize({width:320,height:700});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
       // On a phone a tool window fills the screen; close the windows to reach the output.
-      for(let open=page.locator('.pp-tool-window:not([hidden])');await open.count();)
-        await open.nth(await open.evaluateAll(ws=>ws.reduce((top,w,i)=>+w.style.zIndex>+ws[top].style.zIndex?i:top,0)))
-          .locator('.pp-tool-window-actions button[aria-label^="Close"]').click();
+      await closeWindows();
       assert.equal(await page.locator('.pp-tool-window:not([hidden])').count(),0);
       await results.getByRole('button',{name:'Graph Options',exact:true}).click();
       assert.equal(await inspectorWidth.inputValue(),'380');
