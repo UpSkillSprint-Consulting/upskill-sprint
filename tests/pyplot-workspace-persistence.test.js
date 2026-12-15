@@ -69,6 +69,28 @@ test('temporary archive allocation failure preserves the active workspace and pe
  assert.deepEqual(restored.activePin,pin(saved));
 });
 
+test('selected workspace exports retain each saved analysis and its exact dataset dependency',async()=>{
+ const {createWorkerService}=await worker,source=createWorkerService();
+ const left=register(source,'Left',[{name:'Value',type:'number'}],[[1],[2]]);
+ const right=register(source,'Right',[{name:'Value',type:'number'}],[[3],[4]]);
+ const analyses=[left,right].map((data,index)=>({
+  id:'00000000-0000-4000-8000-00000000000'+index,
+  label:'Histogram · '+data.name,
+  specification:{schemaVersion:1,analysisSchemaVersion:1,analysisId:'histogram',
+   datasetPin:pin(data),roles:{measurement:[by(data,0)]}}
+ }));
+ const args={confirmed:true,mode:'selected',datasetIds:[left.id],configuration:{analyses}};
+ const captured=await ws(source,'capture',args);
+ assert.equal(captured.datasetCount,2);
+ const decoded=await (await portable).deserializeWorkspace(captured.blob);
+ assert.deepEqual(decoded.dependencies,[pin(left),pin(right)]);
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{confirmed:true,blob:captured.blob});
+ assert.deepEqual(restored.configuration.analyses,captured.configuration.analyses);
+ await assert.rejects(ws(source,'capture',{...args,configuration:{analyses:[analyses[0],analyses[0]]}}),
+  {code:'INVALID_WORKSPACE_CONFIGURATION'});
+});
+
 test('selected exports carry multi-parent transformation lineage',async()=>{
  const {createWorkerService}=await worker,source=createWorkerService();
  const left=register(source,'Left',[{name:'Key',type:'number'},{name:'A',type:'number'}],[[1,7],[2,11]]);

@@ -5,6 +5,7 @@ import {createWorkspaceOperationManager} from './workspace-operation-manager.mjs
 import {createProfileView} from './profile-view.mjs';
 import {createTransformView} from './transform-view.mjs';
 import {createVariableSelectorView} from './variable-selector-view.mjs';
+import {MAX_SAVED_ANALYSES} from './analysis-configuration.mjs';
 import {createAnalysisDataView} from './analysis-data-view.mjs';
 import {createWorkspacePersistenceView} from './workspace-persistence-view.mjs';
 import {createResultWorkspaceView} from './result-workspace-view.mjs';
@@ -17,6 +18,8 @@ const changedDatasetActions=new Set(['select','rename','duplicate','replace','de
 export function createManagedDatasetViews({document,request,cloud,onOperationChange,onWorkspaceChange,onWorkspaceName,onSaveState,onReveal=()=>{},onAnalysisChange=()=>{},onAnalysisDismiss=()=>{},resultSurface,getOwner=()=>null}){
  const operations=createWorkspaceOperationManager(request,{onChange:onOperationChange});
  let applying=false;
+ let analyses=[],editingAnalysis=null;
+ const updateAnalyses=next=>{analyses=next;onAnalysisChange(analyses);};
  const changed=()=>{if(!applying)persistence.changed();};
  const api=createWorkspaceApi({request:async(operation,args,options)=>{
   if(operation==='manageDatasets'&&args.action==='select'){profile.willSelect(args.pin);transform.willSelect(args.pin);selector.willSelect(args.pin);}
@@ -29,7 +32,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   const deleted=deletionId;
   if(deleted){
    selector.invalidate(deleted);
-   onAnalysisChange(selector.getConfirmed());
+   updateAnalyses(analyses.filter(({specification})=>specification.datasetPin.datasetId!==deleted));
    analysis.invalidate(deleted);
    if(explorer.getWorkspaceState()?.datasetPin.datasetId===deleted)explorer.adopt(null);
   }
@@ -53,12 +56,19 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   resultSurface.connect({visible:resultView.visible,changed});
  }
  const transform=createTransformView({document,api});
- const selector=createVariableSelectorView({document,api,onCancel:()=>onAnalysisDismiss(),onConfirm:(specification,details)=>{
-  analysis.confirm(specification,details);onAnalysisChange(specification);changed();onAnalysisDismiss();
+ const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
+  onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{
+  analysis.confirm(specification,details);
+  if(!applying||!analyses.length){
+   const entry={id:editingAnalysis??crypto.randomUUID(),label:(details.schemaLabel+' · '+details.datasetName).slice(0,256),specification};
+   updateAnalyses(editingAnalysis?analyses.map(current=>current.id===entry.id?entry:current):[...analyses,entry]);
+  }
+  editingAnalysis=null;changed();onAnalysisDismiss();
  }});
  const analysis=createAnalysisDataView({document,api,onConfigurationChanged:changed,editSelection:specification=>{
   const target=document.getElementById('pp-variable-selector');
   if(target){onReveal(target);target.focus();}
+  editingAnalysis=analyses.find(entry=>JSON.stringify(entry.specification)===JSON.stringify(specification))?.id??null;
   return selector.edit(specification);
  }});
  const explorer=createExplorerView({document,api,managed:true,onChanged:()=>manager.refresh(),onConfigurationChanged:changed,
@@ -75,7 +85,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    }
    if(resultSurface)resultSurface.root.inert=replacing;
   },
-  captureConfiguration:()=>({explorer:explorer.getWorkspaceState(),selector:selector.getConfirmed(),provider:analysis.getWorkspaceState(),
+  captureConfiguration:()=>({explorer:explorer.getWorkspaceState(),selector:selector.getConfirmed()??analyses.at(-1)?.specification??null,provider:analysis.getWorkspaceState(),
+   ...(analyses.length?{analyses}:{}),
    ...(resultView?{results:resultView.capture(resultSurface.captureLayout())}:{})}),
   async applyConfiguration(result,current){
    onAnalysisDismiss(false);
@@ -84,12 +95,13 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
     await operations.invalidate();
     if(!current())return;
     for(const view of datasetViews)view.show('closed');
-    onAnalysisChange(null);
+    editingAnalysis=null;
+    updateAnalyses(result.configuration?.analyses??[]);
     resultView?.restore(null);
     explorer.restoreWorkspaceState(result.configuration?.explorer??null);
     for(const view of datasetViews)view.show('ready');
     const configuration=result.configuration;
-    await selector.restoreWorkspaceState(configuration?.selector??configuration?.provider?.selection);
+    await selector.restoreWorkspaceState(configuration?.selector??configuration?.provider?.selection??analyses.at(-1)?.specification);
     if(current()){
      analysis.restoreWorkspaceState(configuration?.provider);
      resultSurface?.restoreLayout(configuration?.results?.layout);
@@ -99,8 +111,15 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    }finally{applying=false;}
   }
  });
- return Object.freeze({api,operations,cancelAnalysis:selector.cancel,selectDataset(id,version){manager.select({id,version},'explorer');},show(state){
+ return Object.freeze({api,operations,cancelAnalysis:selector.cancel,
+  newAnalysis(){editingAnalysis=null;return selector.newSelection();},
+  editAnalysis(id){
+   const entry=analyses.find(item=>item.id===id);
+   if(entry){editingAnalysis=id;return selector.edit(entry.specification);}
+  },
+  selectDataset(id,version){manager.select({id,version},'explorer');},show(state){
   const drained=state==='ready'?undefined:operations.invalidate();
+  if(state!=='ready'){editingAnalysis=null;updateAnalyses([]);}
   persistence.show(state);
   resultView?.show(state==='ready');
   if(state!=='ready')resultSurface?.restoreLayout();

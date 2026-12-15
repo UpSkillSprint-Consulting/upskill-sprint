@@ -306,7 +306,8 @@
   background: var(--pp-app-surface);
   border: 1px solid var(--pp-app-border);
   border-radius: var(--pp-app-control-radius);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 32%), 0 2px 6px rgb(0 0 0 / 20%);
+  /* Keep the overlay on its own layer without a blurred shadow over the scrolling worksheet. */
+  transform: translateZ(0);
 }
 .pp-tool-window-active { border-color: var(--pp-app-accent); }
 .pp-tool-window-maximized { inset: 0; width: auto; height: auto; border-radius: 0; }

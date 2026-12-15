@@ -24,7 +24,7 @@ export function createApplicationShell(document) {
   const commandsById = new Map(APPLICATION_COMMANDS.map(command => [command.id, command]));
   const menuOverrides = {'data.transform': 'Calc', 'data.prepare-analysis': 'Stat', 'data.select-variables': 'Stat'};
   let onLayoutChange=()=>{},onResultVisibility=()=>{},restoringLayout=false;
-  let commands, selectedView, currentDataset = null, ready = false, analysisConfirmed = false;
+  let commands, selectedView, currentDataset = null, ready = false;
   const entries = new Map();
   const buttons = [];
   function node(tag, label, className) {
@@ -136,8 +136,8 @@ export function createApplicationShell(document) {
   const emptyWorksheets = node('p', 'No worksheets');
   const worksheetList = node('ul');
   const analyses = node('p', 'No confirmed configuration');
-  const analysisShortcut = commandButton('stat.configure', 'Analysis configuration');
-  analysisShortcut.hidden = true;
+  const analysisList = node('ul');
+  const analysisEntries = new Map();
   const analysisHeading = node('summary', 'Analyses (0)');
   function group(heading, content, open = false) {
     const disclosure = node('details');
@@ -149,7 +149,7 @@ export function createApplicationShell(document) {
   const graphNavigator=node('div',null,'pp-result-navigator');
   navigator.append(node('h2', 'Project'), commandButton('file.workspaces', 'Workspace settings'),
     group(worksheetHeading, [emptyWorksheets, worksheetList], true),
-    group(analysisHeading, [analyses, analysisShortcut], true),
+    group(analysisHeading, [analyses, analysisList], true),
     group(node('summary', 'Graphs'), [graphNavigator]),
     group(node('summary', 'Reports'), [resultNavigator], true));
   const work = node('div', null, 'pp-shell-work');
@@ -199,10 +199,14 @@ export function createApplicationShell(document) {
     toolWindows.register(host);
   }
 
-  const configure = button('Open analysis dialog', () => analysisDialog.show(analysisTrigger || configure));
+  const configure = button('Open analysis dialog', () => {
+    if (analysisDialog.isOpen()) return;
+    startAnalysis();
+    analysisDialog.show(analysisTrigger || configure);
+  });
   configure.id = 'pp-open-analysis';
   selector.prepend(configure);
-  let analysisTrigger, cancelAnalysis = () => {};
+  let analysisTrigger, cancelAnalysis = () => {}, startAnalysis = () => {}, editAnalysis = () => {};
   const analysisDialog = createApplicationDialog({
     document, panel: selector, labelId: 'vs-title',
     onCancel: () => cancelAnalysis(),
@@ -403,12 +407,34 @@ export function createApplicationShell(document) {
 
   const workspaceName = byId('wp-name');
   function setName(name) { project.textContent = name.trim() || 'Untitled workspace'; }
-  function setAnalysis(specification) {
-    if (Boolean(specification) === analysisConfirmed) return;
-    analysisConfirmed = Boolean(specification);
-    analysisHeading.textContent = 'Analyses (' + (analysisConfirmed ? '1' : '0') + ')';
-    analyses.hidden = analysisConfirmed;
-    analysisShortcut.hidden = !analysisConfirmed;
+  function setAnalysis(configurations = []) {
+    const remaining = new Set();
+    for (const [index, configuration] of configurations.entries()) {
+      const {id,label} = configuration;
+      remaining.add(id);
+      let row = analysisEntries.get(id);
+      if (!row) {
+        row = node('li');
+        const trigger = button('', () => {
+          if (!ready || analysisDialog.isOpen()) return;
+          analysisDialog.show(trigger);
+          editAnalysis(id);
+        });
+        trigger.dataset.analysisId = id;
+        row.append(trigger);
+        analysisList.append(row);
+        analysisEntries.set(id,row);
+      }
+      row.firstElementChild.textContent = (index+1) + '. ' + label;
+    }
+    for (const [id,row] of analysisEntries) {
+      if (remaining.has(id)) continue;
+      if (row.contains(document.activeElement)) analysisHeading.focus();
+      row.remove();
+      analysisEntries.delete(id);
+    }
+    analysisHeading.textContent = 'Analyses (' + configurations.length + ')';
+    analyses.hidden = configurations.length > 0;
   }
   setName(workspaceName.value);
   const observer = new document.defaultView.MutationObserver(updateCapabilities);
@@ -428,10 +454,12 @@ export function createApplicationShell(document) {
       toggle(navigator,navToggle,!layout?.navigatorCollapsed);toggle(worksheet,worksheetToggle,!layout?.worksheetCollapsed);
       restoringLayout=false;
     }},
-    attach(registry, selectDataset, cancelConfiguration) {
+    attach(registry, selectDataset, cancelConfiguration, newConfiguration = () => {}, openConfiguration = () => {}) {
       commands = registry;
       chooseDataset = selectDataset;
       cancelAnalysis = cancelConfiguration;
+      startAnalysis = newConfiguration;
+      editAnalysis = openConfiguration;
     },
     closeAnalysis(restoreFocus = true) { analysisDialog.dismiss({restoreFocus}); },
     windows: toolWindows,
@@ -453,7 +481,7 @@ export function createApplicationShell(document) {
         analysisDialog.dismiss({restoreFocus: false});
         toolWindows.closeAll({restoreFocus: false});
         setDatasets(null);
-        setAnalysis(null);
+        setAnalysis();
         selectView(null);
         for (const menu of workspaceNav.querySelectorAll('details[open]')) menu.open = false;
       }

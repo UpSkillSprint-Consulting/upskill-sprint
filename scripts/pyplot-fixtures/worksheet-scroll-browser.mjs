@@ -28,6 +28,7 @@ export async function benchmarkWorksheetScroll(browser, origin) {
       await page.locator('#dm-sample').click();
       await page.locator('#pe-body [data-pe-row="0"]').waitFor();
       assert.equal(await page.locator('#pe-table').getAttribute('aria-rowcount'), String(rows + 1));
+      const headerRow = await page.locator('#pe-head tr').elementHandle();
 
       const observation = await page.locator('#pe-scroll').evaluate(async element => {
         const sampleFrames = async (count, scroll) => {
@@ -52,6 +53,8 @@ export async function benchmarkWorksheetScroll(browser, origin) {
       const headerAlignment = await page.locator('#pe-scroll').evaluate(element =>
         Math.abs(element.querySelector('thead').getBoundingClientRect().top - element.getBoundingClientRect().top));
       assert.ok(headerAlignment <= 2, 'The worksheet header should remain pinned after scrolling');
+      assert.equal(await headerRow.evaluate(row=>row===document.querySelector('#pe-head tr')),true,
+        'Virtual row changes should reuse the mounted sticky header');
       const fps = intervals => 1000 * intervals.length / intervals.reduce((sum, value) => sum + value, 0);
       const frames = observation.moving.toSorted((a, b) => a - b);
       results.push({
