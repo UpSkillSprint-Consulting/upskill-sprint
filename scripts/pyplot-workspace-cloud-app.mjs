@@ -37,7 +37,7 @@ const server=createServer(async(req,res)=>{
    if(path===configPath)return res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'})
     .end(`export const CLOUD_WORKSPACES_ENABLED=${allowCloud};`);
    const file=path==='/pyplot/'?'pyplot/index.html':path.slice(1);
-   if(!/^(?:style\.css|site-nav\.(?:css|js)|theme\.js|pyplot\/(?:core\/(?:ingest\/)?[a-z0-9-]+(?:\.worker)?\.mjs|index\.html|access\.js|wizard\.css))$/.test(file))return res.writeHead(404).end();
+   if(!/^(?:style\.css|site-nav\.(?:css|js)|theme\.js|pyplot\/(?:core\/(?:ingest\/)?[a-z0-9-]+(?:\.worker)?\.mjs|index\.html|access\.js|(?:wizard|shell|application)\.css))$/.test(file))return res.writeHead(404).end();
    const data=await readFile(new URL('../'+file,import.meta.url));
    const kind=file.endsWith('.css')?'text/css':file.endsWith('.html')?'text/html':'text/javascript';
    return res.writeHead(200,{'Content-Type':kind,'Cache-Control':'no-store'}).end(data);
@@ -153,6 +153,8 @@ try{
    await cloudRow(second.name).getByRole('button',{name:'Copy '+second.name+' to this browser',exact:true}).click();
    await workspace('dialog-confirm').click();await status('cloud-status','Browser-local copy saved');await idle();
    const local=workspace('rows').getByRole('row').filter({hasText:second.name});
+   // Tools open as floating windows (2026-12-14): bring the Workspaces window to the front.
+   await page.locator('.pp-tool-window:has(#pp-workspace-persistence) .pp-tool-window-titlebar').focus();
    await local.locator('summary').click();await local.getByRole('button',{name:'Copy to cloud',exact:true}).click();
    await status('cloud-status','Cloud revision saved');await idle();
    const copied=(await enqueue(()=>cloudRpc(db,cloudAccounts.owner,'list'))).workspaces;

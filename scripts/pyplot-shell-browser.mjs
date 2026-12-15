@@ -57,6 +57,12 @@ try {
       await page.goto(origin + '/pyplot/', {waitUntil:'commit'});
       const ui = page.locator('#pyplot-member');
       const menu = category => ui.locator('.pp-shell-menubar').locator('summary').filter({hasText:new RegExp('^'+category+'$')});
+      const closeWindows = async () => {
+        // Close the front-most window until none are open (each close button stays reachable).
+        for(let open=page.locator('.pp-tool-window:not([hidden])');await open.count();)
+          await open.nth(await open.evaluateAll(ws=>ws.reduce((top,w,i)=>+w.style.zIndex>+ws[top].style.zIndex?i:top,0)))
+            .locator('.pp-tool-window-actions button[aria-label^="Close"]').click();
+      };
       const route = async (category, name, target) => {
         await menu(category).click();
         await ui.getByRole('link',{name,exact:true}).click();
@@ -94,7 +100,7 @@ try {
       const rows = page.locator('#pe-body [data-pe-row]');
       await rows.first().waitFor();
       if(process.env.PP_SHELL_SCREENSHOTS && name === 'Chromium') {
-        await ui.getByRole('button',{name:'Close tool',exact:true}).click();
+        await ui.getByRole('button',{name:'Close all windows',exact:true}).click();
         for(const [width,height] of [[1120,640],[1600,900]]) {
           await page.setViewportSize({width,height});
           await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/worksheet-'+width+'.png'});
@@ -168,8 +174,10 @@ try {
       await page.locator('#pp-custom-themes input[name=themeName]').fill('Qualification theme');
       await page.getByRole('button',{name:'Save as custom theme',exact:true}).click();
       await page.locator('#pp-custom-themes select[name=savedTheme] option').filter({hasText:'Qualification theme'}).waitFor({state:'attached'});
-      await route('Stat','Statistical profile','#pp-statistical-profile');
+      // Tools float in their own windows: the gallery stays open until its window is closed.
+      await page.locator('.pp-tool-window:has(#pp-theme-gallery) .pp-tool-window-actions button[aria-label^="Close"]').click();
       await page.locator('#pp-theme-preview-plot .pp-theme-plot').waitFor({state:'detached'});
+      await route('Stat','Statistical profile','#pp-statistical-profile');
       await page.locator('#sp-overview').click();
       await page.locator('#sp-results').getByRole('table').first().waitFor();
       const results = page.locator('.pp-result-workspace');
@@ -179,6 +187,8 @@ try {
       await page.locator('#sp-first').selectOption({label:'Renamed measurement · number'});
       await page.locator('#sp-run').click();
       await page.getByRole('button',{name:'Open result document'}).click();
+      // Tool windows float over the plot area; close them to work with the output.
+      await closeWindows();
       const chartTab = results.getByRole('tab',{name:/Renamed measurement/});
       await chartTab.waitFor();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
@@ -269,6 +279,9 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390);
       await page.setViewportSize({width:320,height:700});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
+      // On a phone a tool window fills the screen; close the windows to reach the output.
+      await closeWindows();
+      assert.equal(await page.locator('.pp-tool-window:not([hidden])').count(),0);
       await results.getByRole('button',{name:'Graph Options',exact:true}).click();
       assert.equal(await inspectorWidth.inputValue(),'380');
       await page.waitForFunction(()=>{

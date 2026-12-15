@@ -291,6 +291,76 @@
   #pp-result-inspector { width: auto; border-inline-start: 0; border-block-start: 1px solid var(--pp-app-border); padding-inline-start: 0; }
 }
 
+/* Tool windows: floating, movable, resizable panels over the workspace. */
+.pp-shell-split { position: relative; }
+.pp-tool-window-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+.pp-tool-window-controls { display: flex; gap: var(--pp-app-space-2); margin-inline-start: auto; margin-inline-end: var(--pp-app-space-2); }
+.pp-tool-window {
+  position: absolute;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 320px;
+  min-height: 200px;
+  pointer-events: auto;
+  color: var(--pp-app-text);
+  background: var(--pp-app-surface);
+  border: 1px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 32%), 0 2px 6px rgb(0 0 0 / 20%);
+}
+.pp-tool-window-active { border-color: var(--pp-app-accent); }
+.pp-tool-window-maximized { inset: 0; width: auto; height: auto; border-radius: 0; }
+.pp-tool-window-titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--pp-app-space-2);
+  min-height: 2.25rem;
+  padding-inline: var(--pp-app-space-3) var(--pp-app-space-1);
+  background: var(--pp-app-subtle);
+  border-block-end: 1px solid var(--pp-app-border);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+.pp-tool-window-maximized .pp-tool-window-titlebar { cursor: default; }
+.pp-tool-window-active .pp-tool-window-titlebar { box-shadow: inset 0 3px 0 var(--pp-app-accent); }
+.pp-tool-window-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pp-tool-window-actions { display: flex; gap: var(--pp-app-space-1); }
+.pp-tool-window-actions button {
+  display: grid;
+  place-items: center;
+  inline-size: var(--pp-app-control-size);
+  block-size: var(--pp-app-control-size);
+  padding: 0;
+  color: var(--pp-app-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--pp-app-control-radius);
+  cursor: pointer;
+}
+.pp-tool-window-actions button:hover { background: var(--pp-app-surface); border-color: var(--pp-app-border); }
+.pp-tool-window-icon { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pp-tool-window-body { min-height: 0; overflow: auto; padding: var(--pp-app-space-3); }
+.pp-tool-window-body > .pp-wizard { margin: 0; border: 0; border-radius: 0; padding: 0; }
+/* The title bar names the window; keep the tool's own first heading for
+   screen-reader heading navigation without showing it twice. */
+.pp-tool-window-body > section > h2:first-child {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.pp-tool-window-moving { opacity: .94; }
+.pp-tool-window-moving .pp-tool-window-body { pointer-events: none; }
+.pp-tool-window-resize { position: absolute; touch-action: none; }
+.pp-tool-window-resize-e { inset-block: 0; inset-inline-end: -4px; inline-size: 8px; cursor: ew-resize; }
+.pp-tool-window-resize-s { inset-inline: 0; inset-block-end: -4px; block-size: 8px; cursor: ns-resize; }
+.pp-tool-window-resize-se { inset-inline-end: -6px; inset-block-end: -6px; inline-size: 16px; block-size: 16px; cursor: nwse-resize; }
+.pp-tool-window-maximized .pp-tool-window-resize { display: none; }
+@media (forced-colors: active) {
+  .pp-tool-window { border-color: CanvasText; }
+  .pp-tool-window-active { border-color: Highlight; }
+}
+
 @media (max-width: 750px) {
   .pp-shell-split, .pp-shell-work { display: block; height: auto; }
   .pp-shell-navigator { max-height: 240px; border-block-end: 1px solid var(--pp-app-border); }
@@ -299,4 +369,9 @@
   .pp-shell-menubar { position: relative; }
   .pp-shell-menu-items { inset-inline-start: var(--pp-app-space-4); }
   .pp-shell-results, .pp-shell-worksheet { border-block-end: 1px solid var(--pp-app-border); }
+  /* Small screens: a window fills the viewport and cannot be dragged. */
+  .pp-tool-window-layer { position: fixed; z-index: 50; }
+  .pp-tool-window { inset: var(--pp-app-space-2) !important; width: auto !important; height: auto !important; }
+  .pp-tool-window-titlebar { cursor: default; }
+  .pp-tool-window-resize, .pp-tool-window-actions button[aria-pressed] { display: none; }
 }

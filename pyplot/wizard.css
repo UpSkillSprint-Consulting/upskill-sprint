@@ -42,12 +42,12 @@
 @media print{
  body.pp-print-theme *{visibility:hidden!important}
  body.pp-print-theme :is(#pp-theme-preview-plot,#pp-theme-preview-plot *,#pp-theme-print-data,#pp-theme-print-data *){visibility:visible!important}
- body.pp-print-theme :is(.pp-shell-split,.pp-shell-work,.pp-shell-results,.pp-theme-gallery-grid){height:auto!important;display:block!important;overflow:visible!important}
+ body.pp-print-theme :is(.pp-shell-split,.pp-tool-window-layer,.pp-tool-window,.pp-tool-window-body,.pp-theme-gallery-grid){position:static!important;height:auto!important;width:auto!important;display:block!important;overflow:visible!important;box-shadow:none!important;border:0!important}
  body.pp-print-theme > :not(.pp-app),
  body.pp-print-theme #pyplot-member > :not(.pp-shell-split),
- body.pp-print-theme .pp-shell-split > :not(.pp-shell-work),
- body.pp-print-theme .pp-shell-work > :not(.pp-shell-results),
- body.pp-print-theme .pp-shell-results > :not(.pp-shell-tool:has(#pp-theme-gallery)),
+ body.pp-print-theme .pp-shell-split > :not(.pp-tool-window-layer),
+ body.pp-print-theme .pp-tool-window-layer > :not(.pp-shell-tool:has(#pp-theme-gallery)),
+ body.pp-print-theme .pp-tool-window > :not(.pp-tool-window-body),
  body.pp-print-theme #pp-theme-gallery > summary,
  body.pp-print-theme .pp-theme-gallery-grid > :not(.pp-theme-preview),
  body.pp-print-theme .pp-theme-preview > :not(#pp-theme-preview-plot,#pp-theme-print-data){display:none!important}

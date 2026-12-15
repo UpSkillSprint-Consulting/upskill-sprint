@@ -1,6 +1,7 @@
 import {createApplicationDialog} from './application-dialog.mjs';
 import {APPLICATION_COMMANDS} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
+import {createToolWindowManager} from './tool-windows.mjs';
 
 const menuNames = ['File', 'Edit', 'Data', 'Calc', 'Stat', 'Graph', 'View', 'Tools', 'Assistant', 'Help'];
 const toolbar = [
@@ -152,13 +153,21 @@ export function createApplicationShell(document) {
     group(node('summary', 'Graphs'), [graphNavigator]),
     group(node('summary', 'Reports'), [resultNavigator], true));
   const work = node('div', null, 'pp-shell-work');
+  // The plot area stays docked above the worksheet and shows output only;
+  // menu tools open as floating windows over both (owner request 2026-12-14).
   const top = node('section', null, 'pp-shell-results');
-  top.setAttribute('aria-label', 'Results and tools');
+  top.setAttribute('aria-label', 'Results');
   const resultHeader = node('div', null, 'pp-shell-pane-heading');
-  const closeTool = button('Close tool', () => {
+  const closeTool = button('Close result', () => {
     selectView(null);
     (welcome.querySelector('button:not(:disabled)') ?? worksheetToggle).focus();
   });
+  // Tool windows float over the workspace (owner request 2026-12-14).
+  const windowControls = node('div', null, 'pp-tool-window-controls');
+  const cascadeWindows = button('Cascade windows', () => toolWindows.cascade());
+  const closeWindows = button('Close all windows', () => toolWindows.closeAll());
+  windowControls.append(cascadeWindows, closeWindows);
+  windowControls.hidden = true;
   resultHeader.append(node('h2', 'Results'), closeTool);
   const welcome = node('div', null, 'pp-shell-welcome');
   const welcomeTitle = node('h3', 'PyPlot');
@@ -174,11 +183,17 @@ export function createApplicationShell(document) {
   top.append(resultHeader, welcome,resultHost);
 
   const selector = byId('pp-variable-selector');
+  const windowLayer = node('div', null, 'pp-tool-window-layer');
+  const toolWindows = createToolWindowManager({
+    document, layer: windowLayer,
+    onFocusFallback: () => (welcome.querySelector('button:not(:disabled)') ?? navToggle).focus(),
+    onChange: () => { windowControls.hidden = !toolWindows?.openWindows().length; },
+  });
   for (const id of tools) {
     const host = node('div', null, 'pp-shell-tool');
     host.hidden = true;
     host.append(byId(id));
-    top.append(host);
+    toolWindows.register(host);
   }
 
   const configure = button('Open analysis dialog', () => analysisDialog.show(analysisTrigger || configure));
@@ -190,6 +205,8 @@ export function createApplicationShell(document) {
     onCancel: () => cancelAnalysis(),
     onReturn: () => configure.focus(),
   });
+  // The modal analysis dialog must not live inside a (possibly hidden) tool window.
+  const analysisDialogElement = selector.nextElementSibling;
 
   const worksheet = node('section', null, 'pp-shell-worksheet');
   worksheet.id = 'pp-worksheet-pane';
@@ -209,7 +226,7 @@ export function createApplicationShell(document) {
   const worksheetHeader = node('div', null, 'pp-shell-pane-heading');
   const addWorksheet = commandButton('file.import', 'Add worksheet');
   worksheetLabel.className = '';
-  worksheetHeader.append(worksheetLabel, byId('pe-pin'), addWorksheet);
+  worksheetHeader.append(worksheetLabel, byId('pe-pin'), windowControls, addWorksheet);
   worksheet.append(worksheetHeader, tabs, explorer);
 
   function createSplitter({label, controls, min, max, value, axis, container, property}) {
@@ -258,7 +275,7 @@ export function createApplicationShell(document) {
   const worksheetDivider = createSplitter({label: 'Results pane height', controls: worksheet.id,
     axis: 'y', min: 30, max: 74, value: 62, container: work, property: '--pp-results-height'});
   work.append(top, worksheetDivider, worksheet);
-  split.append(navigator, navDivider, work);
+  split.append(navigator, navDivider, work, windowLayer);
 
   const status = node('footer', null, 'pp-shell-status');
   const statusText = node('span', 'Ready');
@@ -266,7 +283,7 @@ export function createApplicationShell(document) {
   const connection = node('details');
   connection.append(node('summary', 'Connection'), byId('pyplot-test-workspace'), byId('pyplot-workspace-status'));
   status.append(statusText, byId('pp-command-status'), byId('pp-operation-panel'), dimensions, connection);
-  member.append(chrome, split, status);
+  member.append(chrome, split, status, analysisDialogElement);
 
   for (const [pane, toggleButton] of [[navigator, navToggle], [worksheet, worksheetToggle]]) {
     toggleButton.setAttribute('aria-controls', pane.id);
@@ -305,7 +322,9 @@ export function createApplicationShell(document) {
       return;
     }
     const host = target.closest('.pp-shell-tool');
-    if (host) selectView(host);
+    if (host === resultHost) selectView(host);
+    // Configure analysis opens the modal dialog; it does not also open the panel's window.
+    else if (host && target !== configure) toolWindows.open(host, {trigger: document.activeElement});
     const connectionPanel = target.closest('.pp-shell-status details');
     if (connectionPanel) connectionPanel.open = true;
   }
@@ -412,6 +431,7 @@ export function createApplicationShell(document) {
       cancelAnalysis = cancelConfiguration;
     },
     closeAnalysis(restoreFocus = true) { analysisDialog.dismiss({restoreFocus}); },
+    windows: toolWindows,
     reveal,
     canReveal(target) {
       for (let element = target; element && element !== member; element = element.parentElement) {
@@ -428,6 +448,7 @@ export function createApplicationShell(document) {
       root.classList.toggle('pp-shell-ready', ready);
       if (!ready) {
         analysisDialog.dismiss({restoreFocus: false});
+        toolWindows.closeAll({restoreFocus: false});
         setDatasets(null);
         setAnalysis(null);
         selectView(null);

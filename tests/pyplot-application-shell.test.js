@@ -35,10 +35,10 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   await new Promise(resolve => setImmediate(resolve));
 
   const manager = element('pp-dataset-manager');
-  assert.equal(manager.parentElement.hidden, true);
+  assert.equal(manager.closest('.pp-shell-tool').hidden, true);
   authorized = false;
   assert.equal((await commands.execute('data.datasets')).enabled, false);
-  assert.equal(manager.parentElement.hidden, true);
+  assert.equal(manager.closest('.pp-shell-tool').hidden, true);
   authorized = true;
   assert.equal((await commands.execute('data.datasets')).enabled, true);
   assert.equal(document.activeElement, manager);
