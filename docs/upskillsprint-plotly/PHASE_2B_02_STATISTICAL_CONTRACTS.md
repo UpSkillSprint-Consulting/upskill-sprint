@@ -30,7 +30,7 @@ The existing profile service reports cancellation, unsupported pins and resource
 
 ## Focused validation
 
-The [independent R reference tests](../../tests/pyplot-profile-reference.test.js) exercise the new service with the existing [Phase 1.7 fixtures](../../tests/fixtures/pyplot-reference/phase17-r.json). Counts and bin membership compare exactly. Finite numeric estimates use the existing absolute bound of eight times `Number.MIN_VALUE` and relative bound of `2e-12`. The contract tests also cover historical pins, invalid payloads, exclusion reconciliation, cancellation and isolation between returned results.
+The [2B.05 reference harness](PHASE_2B_05_REFERENCE_HARNESS.md) exercises the worker operation with the existing [Phase 1.7 fixtures](../../tests/fixtures/pyplot-reference/phase17-r.json). It records which fields compare exactly and which use numerical tolerances. The surrounding contract tests also cover historical pins, invalid payloads, exclusion reconciliation, cancellation and isolation between returned results.
 
 ## Worker execution in 2B.03
 

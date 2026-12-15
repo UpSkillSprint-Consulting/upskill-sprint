@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const references = require('./fixtures/pyplot-reference/phase17-r.json');
+const referenceTools = import('./helpers/pyplot-statistical-reference.mjs');
 
 const numeric = () => import('../pyplot/core/profile-numeric.mjs');
 const paired = () => import('../pyplot/core/profile-paired.mjs');
@@ -12,16 +13,6 @@ const dimensionlessMetrics = new Set([
 const referenceTolerance = {relative: 2e-12, dimensionlessAbsolute: 2e-13, physicalAbsolute: 8 * Number.MIN_VALUE};
 const computation = import('../pyplot/core/statistical-computation.mjs');
 const datasets = import('../pyplot/core/dataset.mjs');
-
-function fixtureData(fixture) {
-  if (!fixture.generator) return Float64Array.from(fixture.values);
-  const {count, seed, modulo} = fixture.generator;
-  let state = seed;
-  return Float64Array.from({length: count}, () => {
-    state = (state * 48271) % 2147483647;
-    return state % modulo;
-  });
-}
 
 function diagnostics() {
   let comparisons = 0;
@@ -65,7 +56,7 @@ function compareMetric(check, result, expected, key, dataset) {
 }
 
 test('independent base R references cover univariate metrics, Type 7 quantiles, bins and whiskers', async t => {
-  const {numericProfile} = await numeric();
+  const [{numericProfile}, {fixtureData}] = await Promise.all([numeric(), referenceTools]);
   const check = diagnostics();
   for (const fixture of references.numeric) {
     const values = fixtureData(fixture);
@@ -113,60 +104,6 @@ function computationRequest(dataset, method, options) {
     options,
   };
 }
-
-test('versioned summary and histogram results preserve the independent R reference outcomes', async t => {
-  const [{createStatisticalComputation, STATISTICAL_METHODS}, {DatasetRegistry}] =
-    await Promise.all([computation, datasets]);
-  const registry = new DatasetRegistry();
-  const compute = createStatisticalComputation(registry);
-  const check = diagnostics();
-  for (const fixture of references.numeric) {
-    const values = fixtureData(fixture);
-    const dataset = registry.register({
-      name: fixture.id, source: {kind: 'sample'}, columns: [{name: 'Measurement', type: 'number'}],
-      rows: Array.from(values, value => [value]),
-    });
-    const summary = await compute(computationRequest(dataset, 'summary'));
-    assert.equal(summary.schemaVersion, 1);
-    assert.equal(summary.observations.included, values.length);
-    assert.equal(summary.request.source.version, dataset.version);
-    assert.deepEqual(summary.provenance.selection, {start: 0, end: values.length});
-    for (const key of STATISTICAL_METHODS.summary.metrics) {
-      compareMetric(check, summary.result.metrics[key], fixture.expected.metrics[key], key, fixture.id);
-    }
-    const positions = fixture.options?.percentiles ?? [.01,.05,.10,.25,.50,.75,.90,.95,.99];
-    const quantiles = await compute(computationRequest(dataset, 'quantiles', {probabilities: positions}));
-    assert.deepEqual(quantiles.result.quantiles.map(({p}) => p), positions);
-    if (values.length) {
-      quantiles.result.quantiles.forEach(({value}, index) =>
-        check.compare(value, fixture.expected.quantiles[index], fixture.id + ' versioned quantile ' + index));
-    } else {
-      assert.ok(quantiles.result.quantiles.every(({value,reason}) => value === null && reason === 'NO_ELIGIBLE_OBSERVATIONS'));
-    }
-    const distribution = await compute(computationRequest(dataset, 'empirical-distribution'));
-    const {steps,exactAtReportedThresholds} = distribution.result.empirical;
-    assert.equal(exactAtReportedThresholds,true);
-    assert.ok(steps.length<=21);
-    if (values.length) check.exact(steps.at(-1).count, values.length, fixture.id + ' terminal ECDF count');
-    for (const {value,count,proportion} of steps) {
-      const expectedCount=values.reduce((total, observation) => total + Number(observation <= value),0);
-      check.exact(count,expectedCount,fixture.id + ' ECDF count at threshold');
-      check.exact(proportion,expectedCount/values.length,fixture.id + ' ECDF fraction at threshold');
-    }
-    const histogram = await compute(computationRequest(dataset, 'histogram', {bins: fixture.options?.bins}));
-    const {bins, reason} = histogram.result.histogram;
-    check.exact(bins.length, fixture.expected.histogram.length, fixture.id + ' histogram bins');
-    check.exact(bins.reduce((total, bin) => total + bin.count, 0), values.length, fixture.id + ' bin conservation');
-    if (!values.length) assert.equal(reason, 'NO_ELIGIBLE_OBSERVATIONS');
-    bins.forEach((bin, index) => {
-      const expected = fixture.expected.histogram[index];
-      check.exact(bin.count, expected.count, fixture.id + ' histogram count ' + index);
-      check.compare(bin.lower, expected.lower, fixture.id + ' histogram lower ' + index);
-      check.compare(bin.upper, expected.upper, fixture.id + ' histogram upper ' + index);
-    });
-  }
-  t.diagnostic(JSON.stringify({reference: 'R ' + references.version, ...check.report()}));
-});
 
 test('statistical contracts normalize explicit defaults and reject unsupported versions and options', async () => {
   const {normalizeStatisticalRequest} = await computation;
@@ -224,26 +161,11 @@ test('statistical results conserve exclusion counts, use historical pins, and is
 
 test('independent R covariance and rank references use complete rows and tied average ranks', async t => {
   const {pairStatistics} = await paired();
-  const [{createStatisticalComputation}, {DatasetRegistry}] = await Promise.all([computation, datasets]);
-  const registry = new DatasetRegistry();
-  const compute = createStatisticalComputation(registry);
   const check = diagnostics();
   for (const fixture of references.pairs) {
     const rows = fixture.rows.filter(row => row.every(value => value !== null));
     check.exact(rows.length, fixture.expected.n, fixture.id + ' eligible pair count');
     check.exact(fixture.rows.length - rows.length, fixture.expected.excluded, fixture.id + ' excluded pair count');
-    const dataset=registry.register({name:fixture.id,source:{kind:'sample'},
-      columns:[{name:'X',type:'number'},{name:'Y',type:'number'}],rows:fixture.rows});
-    const request=computationRequest(dataset,'paired-alignment');
-    const {columnId,...pin}=request.source;
-    request.source={...pin,xColumnId:columnId,yColumnId:dataset.columns[1].id};
-    const aligned=await compute(request);
-    const {sourceIndices,x,y}=aligned.result.alignment;
-    assert.deepEqual([...sourceIndices],fixture.rows.flatMap((row,index)=>row.every(value=>value!==null)?[index]:[]));
-    assert.deepEqual([...x],rows.map(row=>row[0]));
-    assert.deepEqual([...y],rows.map(row=>row[1]));
-    check.exact(aligned.observations.included,fixture.expected.n,fixture.id + ' versioned pair count');
-    check.exact(aligned.observations.excluded.missing,fixture.expected.excluded,fixture.id + ' versioned exclusion count');
     const actual = await pairStatistics(
       Float64Array.from(rows, row => row[0]), Float64Array.from(rows, row => row[1]), async () => {});
     for (const name of ['populationCovariance', 'sampleCovariance', 'pearson', 'spearman']) {
@@ -335,6 +257,7 @@ test('hand-derived exact binary64 cases distinguish scaled finite statistics and
 });
 
 test('seeded transformations preserve variance, quantile order, and eligible histogram totals', async () => {
+  const {fixtureData} = await referenceTools;
   const {numericProfile} = await numeric();
   const check = diagnostics();
   const values = fixtureData({generator: {count: 501, seed: 4625, modulo: 1009}});

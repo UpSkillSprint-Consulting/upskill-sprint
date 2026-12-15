@@ -58,10 +58,11 @@
       ],
       "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
       "configurationVersion": 1,
-      "fixture": "tests/pyplot-profile-reference.test.js",
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
       "renderer": "Renderer-independent data",
       "evidence": [
-        "statisticalComputationContract"
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
       ]
     },
     {
@@ -77,10 +78,11 @@
       ],
       "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
       "configurationVersion": 1,
-      "fixture": "tests/pyplot-profile-reference.test.js",
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
       "renderer": "Renderer-independent data",
       "evidence": [
-        "statisticalComputationContract"
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
       ]
     },
     {
@@ -96,10 +98,11 @@
       ],
       "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
       "configurationVersion": 1,
-      "fixture": "tests/pyplot-profile-reference.test.js",
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
       "renderer": "Renderer-independent data",
       "evidence": [
-        "statisticalComputationContract"
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
       ]
     },
     {
@@ -115,10 +118,11 @@
       ],
       "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
       "configurationVersion": 1,
-      "fixture": "tests/pyplot-profile-reference.test.js",
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
       "renderer": "Renderer-independent data",
       "evidence": [
-        "statisticalComputationContract"
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
       ]
     },
     {
@@ -134,10 +138,11 @@
       ],
       "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
       "configurationVersion": 1,
-      "fixture": "tests/pyplot-profile-reference.test.js",
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
       "renderer": "Renderer-independent data",
       "evidence": [
-        "statisticalComputationContract"
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
       ]
     },
     {

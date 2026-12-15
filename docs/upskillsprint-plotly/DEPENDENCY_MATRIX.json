@@ -495,9 +495,9 @@
         "2B.03",
         "2B.04"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "statisticalReferenceHarness"
       ]
     },
     {
