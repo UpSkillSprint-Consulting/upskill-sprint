@@ -1,5 +1,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const {join}=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {Worker}=require('node:worker_threads');
 const modules=Promise.all([import('../pyplot/core/worker-service.mjs'),import('../pyplot/core/worker-client.mjs')]);
 const raw={name:'Example',source:{kind:'manual'},columns:[{name:'X',type:'number'},{name:'Y',type:'number'}],rows:[[1,2],[null,3],[4,5]]};
 test('worker registry stays internal and preview is bounded',async()=>{
@@ -40,3 +43,96 @@ test('worker errors and timeout fail closed',async()=>{
 });
 
 test('worker entry independently rejects legacy commands',async()=>{const {attachWorker}=await import('../pyplot/core/worker-entry.mjs');let receive;const replies=[];attachWorker({listen:fn=>receive=fn,send:m=>replies.push(m)});for(const operation of ['preview','analysis','constructor'])receive({protocol:1,id:1,operation,args:{}});assert.ok(replies.every(m=>m.ok===false&&m.error.code==='UNKNOWN_OPERATION'));assert.equal(replies.length,3);receive({protocol:1,id:2,operation:'list'});assert.equal(replies[3].ok,true);});
+
+function statisticalRequest(dataset, method = 'summary') {
+ const {id:datasetId,version,schemaVersion:datasetSchemaVersion,columns}=dataset;
+ return {schemaVersion:1,method,methodVersion:1,source:{datasetId,version,datasetSchemaVersion,columnId:columns[0].id}};
+}
+
+test('statistical computations use the authorized worker transport and recover after cancellation',async t=>{
+ const [, {DatasetWorkerClient}]=await modules;
+ const [{WorkspaceSession},{createWorkspaceOperationManager},{createWorkspaceApi}]=await Promise.all([
+  import('../pyplot/core/session.mjs'),
+  import('../pyplot/core/workspace-operation-manager.mjs'),
+  import('../pyplot/core/workspace-api.mjs'),
+ ]);
+ const entry=pathToFileURL(join(__dirname,'../pyplot/core/worker-entry.mjs')).href;
+ const bootstrap=`import {parentPort} from 'node:worker_threads';
+  import {attachWorker} from ${JSON.stringify(entry)};
+  attachWorker({listen:fn=>parentPort.on('message',fn),send:reply=>parentPort.postMessage(reply)});`;
+ const workerFactory=()=>{
+  const thread=new Worker(new URL('data:text/javascript,'+encodeURIComponent(bootstrap)));
+  return {
+   addEventListener(name,listener){
+    thread.on(name,name==='message'?data=>listener({data}):listener);
+   },
+   postMessage:message=>thread.postMessage(message),
+   terminate:()=>thread.terminate(),
+  };
+ };
+ const session=new WorkspaceSession({
+  verify:async()=>({data:'administrator'}),
+  workerFactory:()=>new DatasetWorkerClient({workerFactory}),
+ });
+ t.after(()=>session.dispose());
+ const api=createWorkspaceApi(createWorkspaceOperationManager((...args)=>session.request(...args)));
+ await assert.rejects(api.statisticalComputation({}),{code:'ACCESS_DENIED'});
+ await session.update({id:'statistical-test'});
+ const dataset=await api.register({
+  name:'Worker fixture',source:{kind:'sample'},columns:[{name:'Value',type:'number'}],
+  rows:Array.from({length:40_000},(_,i)=>[i]),
+ },{registrationKey:'statistical-worker-fixture'});
+ const request=statisticalRequest(dataset,'histogram');
+ const progress=[];
+ const controller=new AbortController();
+ await assert.rejects(api.statisticalComputation(request,{
+  signal:controller.signal,
+  onProgress(completed,total){progress.push({completed,total});controller.abort();},
+ }),{code:'ABORTED'});
+ assert.equal(progress.length,1);
+ assert.equal(progress[0].total,40_000);
+ const small={...request,selection:{start:2,end:8},options:{bins:2}};
+ const first=await api.statisticalComputation(small);
+ assert.deepEqual(first.result.histogram.bins,[{lower:2,upper:4.5,count:3},{lower:4.5,upper:7,count:3}]);
+ assert.equal(first.provenance.seed,null);
+ assert.deepEqual(await api.statisticalComputation(small),first);
+ await assert.rejects(api.statisticalComputation({...small,seed:12}),{code:'INVALID_STATISTICAL_REQUEST'});
+ await assert.rejects(api.statisticalComputation({...small,source:{...small.source,datasetId:'missing'}}),
+  {code:'UNKNOWN_DATASET'});
+ await session.update(null);
+ await assert.rejects(api.statisticalComputation(small),{code:'ACCESS_DENIED'});
+});
+
+test('statistical read commands require cancellation support and discard a late reply',async()=>{
+ const [, {DatasetWorkerClient}]=await modules;
+ const {attachWorker}=await import('../pyplot/core/worker-entry.mjs');
+ const replies=[];
+ let receive;
+ const server=attachWorker({listen:listener=>receive=listener,send:reply=>replies.push(reply)});
+ receive({protocol:1,id:1,operation:'statisticalComputation',args:{}});
+ assert.equal(replies[0].error.code,'INVALID_MESSAGE');
+ server.dispose();
+
+ const transport=fakeWorker();
+ const client=new DatasetWorkerClient({workerFactory:()=>transport});
+ try{
+  const controller=new AbortController();
+  const pending=client.request('statisticalComputation',{}, {signal:controller.signal});
+  const {id}=transport.last;
+  controller.abort();
+  assert.deepEqual(transport.last,{protocol:1,id,kind:'cancel'});
+  transport.emit('message',{data:{protocol:1,id,ok:true,value:{late:true}}});
+  await assert.rejects(pending,{code:'ABORTED'});
+ }finally{client.close();}
+});
+
+test('statistical execution rejects an over-budget selection before starting profiling',async()=>{
+ const [{createStatisticalComputation},{DEFAULT_LIMITS}]=await Promise.all([
+  import('../pyplot/core/statistical-computation.mjs'),import('../pyplot/core/dataset.mjs'),
+ ]);
+ let lookups=0;
+ const compute=createStatisticalComputation({get(){lookups++;return {rowCount:DEFAULT_LIMITS.rows+1};}});
+ const request=statisticalRequest({id:'large',version:1,schemaVersion:1,columns:[{id:'measurement'}]});
+ await assert.rejects(compute(request),{code:'STATISTICAL_RESOURCE_LIMIT'});
+ assert.equal(lookups,1);
+});

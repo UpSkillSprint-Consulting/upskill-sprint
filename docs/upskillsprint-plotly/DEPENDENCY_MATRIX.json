@@ -470,9 +470,9 @@
       "requires": [
         "2B.02"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "statisticalComputationContract"
       ]
     },
     {

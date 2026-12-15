@@ -9,6 +9,8 @@ const cooperativeExplorer=new Set(['explorerPage','explorerProfile','explorerEdi
 cooperativeExplorer.add('transform');
 operations.add('manageDatasets');
 operations.add('statisticalProfile');
+operations.add('statisticalComputation');
+cooperativeExplorer.add('statisticalComputation');
 operations.add('transform');
 operations.add('variableSelection');
 cooperativeExplorer.add('variableSelection');

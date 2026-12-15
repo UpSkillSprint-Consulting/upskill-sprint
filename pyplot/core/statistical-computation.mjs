@@ -1,4 +1,5 @@
 import { DataError } from './data-error.mjs';
+import { DEFAULT_LIMITS } from './dataset.mjs';
 import { createStatisticalProfiling } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
 
@@ -100,13 +101,22 @@ export function normalizeStatisticalRequest(input) {
   };
 }
 
-// This service adapts the existing profiling implementation. The worker routes
-// and saved-workspace formats remain versioned separately.
+// The worker adapts the existing profiling implementation without retaining
+// another cache of statistical results.
 export function createStatisticalComputation(registry) {
   return async function compute(input, { signal, onProgress } = {}) {
+    if (signal?.aborted) throw new DataError('ABORTED', 'Statistical computation cancelled.');
     const request = normalizeStatisticalRequest(input);
     const { source, method, selection, options } = request;
-    const profile = await createStatisticalProfiling(registry).run({
+    const { rowCount } = registry.get(source.datasetId, source.version);
+    if (selection && selection.end > rowCount) {
+      throw new DataError('INVALID_PROFILE_REQUEST', 'Selection must be a valid source-row interval');
+    }
+    const selectedRows = selection ? selection.end - selection.start : rowCount;
+    if (selectedRows > DEFAULT_LIMITS.rows) {
+      throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'Reduce the number of selected source rows.');
+    }
+    const profileRequest = {
       datasetId: source.datasetId,
       version: source.version,
       schemaVersion: source.datasetSchemaVersion,
@@ -117,7 +127,14 @@ export function createStatisticalComputation(registry) {
       percentiles: [],
       bins: options.bins,
       selection: selection ?? undefined,
-    }, { signal, onProgress });
+    };
+    const profile = await createStatisticalProfiling(registry).run(profileRequest, { signal, onProgress })
+      .catch(error => {
+        if (error instanceof RangeError) {
+          throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'The computation exceeded available workspace memory.');
+        }
+        throw error;
+      });
     const [column] = profile.columns;
     if (column.format !== 'numeric') {
       throw new DataError('INVALID_STATISTICAL_MEASUREMENT', 'Choose a stored numeric measurement column.');
@@ -132,6 +149,7 @@ export function createStatisticalComputation(registry) {
       provenance: {
         profileVersion: profile.algorithmVersion,
         validationVersion: profile.validationVersion,
+        seed: null,
         selection: profile.selection,
         unit: column.unit ?? null,
       },

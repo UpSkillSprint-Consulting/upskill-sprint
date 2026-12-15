@@ -4,6 +4,7 @@ import {createExplorerData} from './explorer-data.mjs';
 import {createValidationService} from './validation-service.mjs';
 import {createDatasetManagement} from './dataset-management.mjs';
 import {createStatisticalProfiling} from './statistical-profiling.mjs';
+import {createStatisticalComputation} from './statistical-computation.mjs';
 import {createTransformationService} from './transformation-service.mjs';
 import {createVariableSelection} from './variable-selection-service.mjs';
 import {createAnalysisDataProvider} from './analysis-data-provider.mjs';
@@ -28,6 +29,7 @@ function registryDispatch(registry){
  const validation=createValidationService(registry);
  const management=createDatasetManagement(registry);
  const profiles=createStatisticalProfiling(registry);
+ const compute=createStatisticalComputation(registry);
  const transformations=createTransformationService(registry);
  const variableSelection=createVariableSelection(registry);
  const analysisData=createAnalysisDataProvider(registry);
@@ -98,6 +100,7 @@ function registryDispatch(registry){
     invalidateProfile(result.dataset.id);return revised(result);
    });
    case 'statisticalProfile': return profiles.run(args,{signal,onProgress});
+   case 'statisticalComputation': return compute(args,{signal,onProgress});
    case 'transform': return transformations.dispatch(args,signal,onProgress);
    case 'variableSelection': return variableSelection.dispatch(args,signal,onProgress);
    case 'analysisData': return analysisData.dispatch(args,signal,onProgress);
