@@ -10,6 +10,8 @@ const dimensionlessMetrics = new Set([
   'sampleExcessKurtosis', 'coefficientOfVariation', 'pearson', 'spearman'
 ]);
 const referenceTolerance = {relative: 2e-12, dimensionlessAbsolute: 2e-13, physicalAbsolute: 8 * Number.MIN_VALUE};
+const computation = import('../pyplot/core/statistical-computation.mjs');
+const datasets = import('../pyplot/core/dataset.mjs');
 
 function fixtureData(fixture) {
   if (!fixture.generator) return Float64Array.from(fixture.values);
@@ -95,6 +97,106 @@ test('independent base R references cover univariate metrics, Type 7 quantiles, 
     });
   }
   t.diagnostic(JSON.stringify({reference: 'R ' + references.version, datasets: references.numeric.length, ...check.report()}));
+});
+
+function computationRequest(dataset, method, options) {
+  return {
+    schemaVersion: 1,
+    method,
+    methodVersion: 1,
+    source: {
+      datasetId: dataset.id,
+      version: dataset.version,
+      datasetSchemaVersion: dataset.schemaVersion,
+      columnId: dataset.columns[0].id,
+    },
+    options,
+  };
+}
+
+test('versioned summary and histogram results preserve the independent R reference outcomes', async t => {
+  const [{createStatisticalComputation, STATISTICAL_METHODS}, {DatasetRegistry}] =
+    await Promise.all([computation, datasets]);
+  const registry = new DatasetRegistry();
+  const compute = createStatisticalComputation(registry);
+  const check = diagnostics();
+  for (const fixture of references.numeric) {
+    const values = fixtureData(fixture);
+    const dataset = registry.register({
+      name: fixture.id, source: {kind: 'sample'}, columns: [{name: 'Measurement', type: 'number'}],
+      rows: Array.from(values, value => [value]),
+    });
+    const summary = await compute(computationRequest(dataset, 'summary'));
+    assert.equal(summary.schemaVersion, 1);
+    assert.equal(summary.observations.included, values.length);
+    assert.equal(summary.request.source.version, dataset.version);
+    assert.deepEqual(summary.provenance.selection, {start: 0, end: values.length});
+    for (const key of STATISTICAL_METHODS.summary.metrics) {
+      compareMetric(check, summary.result.metrics[key], fixture.expected.metrics[key], key, fixture.id);
+    }
+    const histogram = await compute(computationRequest(dataset, 'histogram', {bins: fixture.options?.bins}));
+    const {bins, reason} = histogram.result.histogram;
+    check.exact(bins.length, fixture.expected.histogram.length, fixture.id + ' histogram bins');
+    check.exact(bins.reduce((total, bin) => total + bin.count, 0), values.length, fixture.id + ' bin conservation');
+    if (!values.length) assert.equal(reason, 'NO_ELIGIBLE_OBSERVATIONS');
+    bins.forEach((bin, index) => {
+      const expected = fixture.expected.histogram[index];
+      check.exact(bin.count, expected.count, fixture.id + ' histogram count ' + index);
+      check.compare(bin.lower, expected.lower, fixture.id + ' histogram lower ' + index);
+      check.compare(bin.upper, expected.upper, fixture.id + ' histogram upper ' + index);
+    });
+  }
+  t.diagnostic(JSON.stringify({reference: 'R ' + references.version, ...check.report()}));
+});
+
+test('statistical contracts normalize explicit defaults and reject unsupported versions and options', async () => {
+  const {normalizeStatisticalRequest} = await computation;
+  const request = computationRequest({id: 'dataset', version: 3, schemaVersion: 1, columns: [{id: 'number'}]}, 'histogram');
+  const normalized = normalizeStatisticalRequest(request);
+  assert.deepEqual(normalized.options, {bins: null});
+  assert.equal(normalized.selection, null);
+  assert.equal(normalized.eligibility, 'valid-stored-finite-numbers');
+  assert.deepEqual(normalizeStatisticalRequest(normalized), normalized);
+  for (const change of [
+    {schemaVersion: 2}, {method: 'constructor'}, {methodVersion: 2}, {options: {bins: 81}},
+    {options: {bins: 1.5}}, {options: {other: true}}, {eligibility: 'coerce-text'},
+    {selection: {start: 2, end: 1}}, {source: {...request.source, version: 0}},
+    {source: {...request.source, columnId: ''}}, {method: 'summary', options: {bins: 4}},
+  ]) {
+    assert.throws(() => normalizeStatisticalRequest({...request, ...change}), {code: 'INVALID_STATISTICAL_REQUEST'});
+  }
+});
+
+test('statistical results conserve exclusion counts, use historical pins, and isolate results', async () => {
+  const [{createStatisticalComputation}, {DatasetRegistry}] = await Promise.all([computation, datasets]);
+  const registry = new DatasetRegistry();
+  const dataset = registry.register({
+    name: 'Eligibility', source: {kind: 'sample'},
+    columns: [{name: 'Measurement', type: 'number', unit: 'mm', validationPolicy: {
+      missingTokens: ['NA'], nonDetectTokens: ['ND'], detectionLimit: 0.02,
+    }}],
+    rows: [[1], [3], ['2'], ['<0.01'], ['ND'], ['NA'], [null], ['bad'], ['1,234'], [0]],
+  });
+  registry.revise(dataset.id, dataset.version, {name: 'Later revision'});
+  const compute = createStatisticalComputation(registry);
+  const request = {...computationRequest(dataset, 'summary'), selection: {start: 0, end: 9}};
+  const result = await compute(request);
+  assert.deepEqual(result.observations, {
+    total: 9, included: 2, excluded: {missing: 2, invalid: 1, censored: 2, unresolved: 1, compatibleText: 1},
+  });
+  assert.equal(result.result.metrics.mean.value, 2);
+  assert.equal(result.request.source.version, dataset.version);
+  assert.equal(result.provenance.unit, 'mm');
+  result.result.metrics.mean.value = 100;
+  assert.equal((await compute(request)).result.metrics.mean.value, 2);
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(compute(request, {signal: controller.signal}), {code: 'ABORTED'});
+  await assert.rejects(compute({...request, selection: {start: 0, end: 11}}), {code: 'INVALID_PROFILE_REQUEST'});
+  const label = registry.register({
+    name: 'Labels', source: {kind: 'sample'}, columns: [{name: 'Label', type: 'text'}], rows: [['x']],
+  });
+  await assert.rejects(compute(computationRequest(label, 'summary')), {code: 'INVALID_STATISTICAL_MEASUREMENT'});
 });
 
 test('independent R covariance and rank references use complete rows and tied average ranks', async t => {
