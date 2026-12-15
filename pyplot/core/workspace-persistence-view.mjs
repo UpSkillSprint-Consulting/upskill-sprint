@@ -328,11 +328,14 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   const privacyMessage=mode==='configuration'?
    'This file will contain configuration and dataset references. Keep it private if it identifies your datasets.':
    'This unencrypted file can contain raw observations. Keep it private and share it only with people authorized to see the data.';
-  ask({title:'Export a portable workspace?',message:privacyMessage+(compatible?' This compatible copy excludes result documents and layout preferences.':''),
+  ask({title:'Export a portable workspace?',message:privacyMessage+(compatible?' This compatible copy keeps the latest analysis configuration and excludes other saved analyses, result documents, and layout preferences.':''),
    button:'Export file',run:()=>void run('Checking portable workspace…',async(opts,current)=>{
     let datasetIds;
     const configuration={...captureConfiguration()};
-    if(compatible)delete configuration.results;
+    if(compatible){
+     delete configuration.results;
+     delete configuration.analyses;
+    }
     if(mode==='selected'){
      const selected=configuration.explorer?.datasetPin?.datasetId;
      if(!selected)throw new DataError('NO_ACTIVE_DATASET','Choose a dataset in Data Explorer before exporting a selected dataset.');

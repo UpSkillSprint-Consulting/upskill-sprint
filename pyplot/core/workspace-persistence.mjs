@@ -6,6 +6,7 @@ import {compileAnalysisPlan} from './analysis-data-contract.mjs';
 import {compileObservationFilter} from './explorer-data.mjs';
 import {DatasetRegistry,datasetReader} from './dataset.mjs';
 import {prepareSelectionStructure} from './variable-selection-service.mjs';
+import {MAX_SAVED_ANALYSES} from './analysis-configuration.mjs';
 import {createWorkspaceLocalStorage} from './workspace-local-storage.mjs';
 import {deserializeWorkspace,includesWorksheetStructure,persistenceCheckpoint,serializeWorkspace} from './workspace-portable.mjs';
 import {WORKSPACE_SAVE_PHASES as savePhase,WORKSPACE_SAVE_TOTAL} from './workspace-save-progress.mjs';
@@ -71,7 +72,20 @@ const configurationFamilies={
  provider:{normalize:providerConfiguration,pin:configuration=>configuration.selection.datasetPin}
 };
 const configurationFamilyEntries=Object.entries(configurationFamilies);
-const configurationFamilyKeys=[...Object.keys(configurationFamilies),'results'];
+const configurationFamilyKeys=[...Object.keys(configurationFamilies),'results','analyses'];
+function savedAnalyses(entries,registry){
+ if(!Array.isArray(entries)||entries.length>MAX_SAVED_ANALYSES)
+  fail('INVALID_WORKSPACE_CONFIGURATION','A workspace can keep up to '+MAX_SAVED_ANALYSES+' analysis configurations');
+ const ids=new Set();
+ return entries.map(entry=>{
+  fields(entry,['id','label','specification']);
+  if(typeof entry.id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(entry.id)||ids.has(entry.id)||
+     typeof entry.label!=='string'||!entry.label.trim()||entry.label.length>256||!entry.specification)
+   fail('INVALID_WORKSPACE_CONFIGURATION','Saved analyses need unique identities and labels');
+  ids.add(entry.id);
+  return {id:entry.id,label:entry.label,specification:selectionConfiguration(entry.specification,registry)};
+ });
+}
 function validateConfiguration(input,registry){
  const config=input??{};
  fields(config,configurationFamilyKeys);
@@ -79,11 +93,13 @@ function validateConfiguration(input,registry){
   family,config[family]?normalize(config[family],registry):null
  ]));
  if(config.results!=null)validated.results=normalizeResultWorkspace(config.results,request=>validateStatisticalProfileRequest(request,registry));
+ if(config.analyses!=null)validated.analyses=savedAnalyses(config.analyses,registry);
  return validated;
 }
 const refs=configuration=>[...new Map(configurationFamilyEntries
  .filter(([family])=>configuration[family])
  .map(([family,{pin}])=>pin(configuration[family]))
+ .concat((configuration.analyses??[]).map(({specification})=>specification.datasetPin))
  .concat((configuration.results?.documents??[]).map(({request})=>({datasetId:request.datasetId,version:request.version})))
  .map(pin=>[JSON.stringify(pin),pin])).values()];
 const metadata=registry=>registry.list().map(({id,version,name,rowCount,columnCount,source})=>({id,version,name,rowCount,columnCount,source}));

@@ -1,5 +1,7 @@
 import {fail,normalizeSelection} from './variable-selection-contract.mjs';
 
+export const MAX_SAVED_ANALYSES = 128;
+
 function freeze(value) {
   if (value && typeof value === 'object') {
     for (const child of Object.values(value)) freeze(child);

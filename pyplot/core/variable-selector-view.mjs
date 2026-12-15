@@ -1,4 +1,4 @@
-import {createAnalysisConfiguration} from './analysis-configuration.mjs';
+import {createAnalysisConfiguration,MAX_SAVED_ANALYSES} from './analysis-configuration.mjs';
 
 const PAGE_SIZE=24;
 const typeGroups=Object.freeze({
@@ -25,9 +25,9 @@ function freeze(value){
  return value;
 }
 
-export function createVariableSelectorView({document,api,onConfirm=()=>{},onCancel=()=>{}}){
+export function createVariableSelectorView({document,api,onConfirm=()=>{},onCancel=()=>{},canConfirm=()=>true}){
  const root=document.getElementById('pp-variable-selector');
- if(!root)return Object.freeze({show(){},adopt(){},invalidate(){},willSelect(){},restoreWorkspaceState(){},getConfirmed(){return null;}});
+ if(!root)return Object.freeze({show(){},adopt(){},invalidate(){},willSelect(){},newSelection(){},restoreWorkspaceState(){},getConfirmed(){return null;}});
  const el=id=>document.getElementById('vs-'+id);
  const node=(tag,content)=>{const result=document.createElement(tag);if(content!==undefined)result.textContent=String(content);return result;};
  const button=(label,handler,disabled=false)=>{
@@ -55,6 +55,7 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{},onCanc
   el('editor').removeAttribute('aria-busy');
  }
  function updateButtons(){
+  for(const id of ['dataset','version','analysis','role'])el(id).disabled=!!active;
   el('validate').disabled=!draft||!!active;
   el('confirm').disabled=!validated||!!active;
   el('export').disabled=!configuration.get()||!!active;
@@ -505,6 +506,10 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{},onCanc
  }
  function review(confirm){
   if(!draft)return;
+  if(confirm&&!canConfirm()){
+   say('This workspace already has '+MAX_SAVED_ANALYSES+' analysis configurations. Open an existing analysis to edit it.');
+   return;
+  }
   const snapshot=clone(draft),signature=selectionSignature();
   run(confirm?'Confirming selection…':'Validating selection…',async(opts,current)=>{
    const result=await request(confirm?'confirm':'validate',{specification:snapshot},opts);
@@ -667,6 +672,25 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{},onCanc
   adopt,
   willSelect(pin){if(followWorkspace&&!samePin(toPin(pin),toPin(source)))stop();},
   edit:restore,
+  newSelection(){
+   editorInitial=null;
+   followWorkspace=true;
+   setDraft(null,null,schema);
+   return run('Loading workspace selection…',async(opts,current)=>{
+    await ensureSchemas(opts,current);
+    if(!current())return;
+    await loadWorkspace(opts,current);
+    if(!current())return;
+    const pin=toPin(workspace?.active);
+    const data=pin?await api.metadata(pin,opts):null;
+    if(!current())return;
+    const analysis=await chosenSchema(opts);
+    if(!current())return;
+    setDraft(null,data,analysis);
+    await browserPage(opts,current);
+    if(current())say(data?'Choose variables for the new analysis.':'Choose a dataset.');
+   });
+  },
   restoreWorkspaceState(specification){
    if(!specification)return;
    followWorkspace=false;
