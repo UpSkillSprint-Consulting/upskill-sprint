@@ -1,0 +1,50 @@
+import {computeScatter,fillScatterColumns,measurementColumns,scatterRequest} from './scatterplot.mjs';
+
+export function createScatterplotView({document,api,onResult}){
+ const root=document.getElementById('pp-scatterplot'),form=root.querySelector('form');
+ const x=form.elements.x,y=form.elements.y,run=form.querySelector('[type=submit]');
+ const cancel=form.querySelector('[type=button]'),status=root.querySelector('[role=status]');
+ let ready=false,dataset,task;
+
+ function controls(){
+  x.disabled=y.disabled=Boolean(task)||!dataset;
+  run.disabled=!ready||Boolean(task)||!x.value||!y.value||x.value===y.value;
+  cancel.hidden=!task;
+ }
+ function stop(){
+  task?.abort();task=null;controls();
+ }
+ function adopt(next){
+  if(dataset?.id===next?.id&&dataset?.version===next?.version)return;
+  stop();dataset=next;
+  const columns=next?measurementColumns(next):[];
+  fillScatterColumns(document,x,columns,x.value);fillScatterColumns(document,y,columns,y.value);
+  status.textContent=!next?'Choose a worksheet with two numeric measurements.':columns.length<2?
+   'This worksheet needs two numeric measurements.':next.name+' · Source version '+next.version;
+  controls();
+ }
+ form.addEventListener('change',()=>{
+  if(x.value&&x.value===y.value)status.textContent='Choose different X and Y measurements.';
+  else if(dataset)status.textContent=dataset.name+' · Source version '+dataset.version;
+  controls();
+ });
+ cancel.addEventListener('click',()=>{stop();status.textContent='Scatterplot cancelled.';run.focus();});
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(run.disabled)return;
+  const controller=new AbortController();task=controller;controls();
+  status.textContent='Aligning paired observations…';
+  try{
+   const request=scatterRequest(dataset,x.value,y.value);
+   const data=await computeScatter(api,request,{signal:controller.signal});
+   if(task!==controller||!ready)return;
+   status.textContent=onResult(request,data)?'Scatterplot opened in Results.':'Remove a saved result before creating another scatterplot.';
+  }catch(error){if(task===controller)status.textContent=error.message;}
+  finally{if(task===controller){task=null;controls();}}
+ });
+ return {adopt,willSelect(pin){if(dataset?.id!==pin.id||dataset?.version!==pin.version)stop();},show(state){
+  ready=state==='ready';root.hidden=!ready;
+  if(!ready){stop();adopt(null);x.value=y.value='';}
+  controls();
+ }};
+}

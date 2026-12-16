@@ -19,7 +19,7 @@ const commands = [
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', reason: 'Regression tools are planned for Phase 9.' },
   { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', control: 'pe-undo' },
   { id: 'edit.redo', category: 'Edit', label: 'Redo', icon: 'redo', control: 'pe-redo' },
-  { id: 'graph.create', category: 'Graph', label: 'Create graph', icon: 'graph', reason: 'The plot designer is planned for Phase 3.' },
+  { id: 'graph.create', category: 'Graph', label: 'Create graph', icon: 'graph', target: 'pp-scatterplot', key: 's' },
   { id: 'assistant.open', category: 'Assistant', label: 'Assistant', reason: 'The Assistant requires separate authorization and qualification.' },
 ];
 

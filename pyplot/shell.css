@@ -283,6 +283,14 @@
 #pp-result-inspector { width: min(var(--pp-result-inspector-width, 272px), 32vw); border-inline-start: 1px solid var(--pp-app-border); padding-inline-start: .75rem; }
 #pp-result-inspector form, .pp-result-workspace dialog form { display: grid; gap: .4rem; }
 #pp-result-inspector label, .pp-result-workspace dialog label { display: block; }
+#pp-scatter-print { display: none; }
+@media print {
+  body.pp-scatter-printing { min-height: 0; background: #fff !important; }
+  body.pp-scatter-printing > :not(#pp-scatter-print) { display: none !important; }
+  #pp-scatter-print { display: block; color: #000; background: #fff; }
+  #pp-scatter-print h1 { margin: 0 0 .2in; font: 700 18pt/1.2 system-ui, sans-serif; }
+  #pp-scatter-print img { max-width: 100%; height: auto; }
+}
 #pp-result-inspector :is(input:not([type=checkbox]), select),
 .pp-result-workspace dialog :is(input:not([type=checkbox]), select) { display: block; max-width: 100%; }
 .pp-result-workspace .pp-table-scroll { min-width: 0; }

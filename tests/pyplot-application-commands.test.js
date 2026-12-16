@@ -71,7 +71,7 @@ test('commands have stable IDs, unique scoped shortcuts and explicit unavailable
   assert.equal(new Set(links.map(link => link.getAttribute('aria-keyshortcuts'))).size, links.length);
   assert.equal(links.length, APPLICATION_COMMANDS.filter(command => command.target).length);
   assert.deepEqual(commands.capability('data.datasets'), { enabled: true, reason: null });
-  assert.deepEqual(commands.capability('graph.create'), { enabled: false, reason: 'The plot designer is planned for Phase 3.' });
+  assert.deepEqual(commands.capability('graph.create'), { enabled: true, reason: null });
   assert.deepEqual(commands.capability('__proto__'), { enabled: false, reason: 'Unknown workspace command.' });
   view.destination.hidden = true;
   assert.match(commands.capability('data.datasets').reason, /unavailable/);

@@ -14,7 +14,7 @@ const toolbar = [
 const tools = [
   'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
   'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
-  'pp-analysis-data', 'pp-theme-gallery',
+  'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot',
 ];
 
 export function createApplicationShell(document) {

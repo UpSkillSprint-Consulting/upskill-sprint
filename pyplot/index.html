@@ -17,6 +17,7 @@
   <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Import wizard</a>
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
   <a href="#pp-statistical-profile">Statistical profile</a>
+  <a href="#pp-scatterplot">Create graph</a>
   <a href="#pp-transformation">Transform data</a>
   <a href="#pp-variable-selector">Select variables</a><a href="#pp-analysis-data">Prepare analysis data</a>
   <a href="#pp-theme-gallery">Theme gallery</a>
@@ -494,6 +495,16 @@
     </div>
     <button id="tr-reconcile" type="button" hidden>Check pending outcome</button>
   </div>
+</section>
+<section id="pp-scatterplot" class="pp-wizard" aria-labelledby="pp-scatterplot-title" tabindex="-1" hidden>
+  <h2 id="pp-scatterplot-title">Create scatterplot</h2>
+  <p role="status">Choose a worksheet with two numeric measurements.</p>
+  <form>
+    <label>X measurement <select name="x"></select></label>
+    <label>Y measurement <select name="y"></select></label>
+    <button type="submit">Create scatterplot</button>
+    <button type="button" hidden>Cancel</button>
+  </form>
 </section>
 <section id="pp-variable-selector" class="pp-wizard pp-vs" aria-labelledby="vs-title" tabindex="-1" hidden>
   <h2 id="vs-title">Select variables</h2>

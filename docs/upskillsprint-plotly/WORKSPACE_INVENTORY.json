@@ -126,6 +126,17 @@
         "pyplot/core/statistical-profiling.mjs"
       ]
     },
+    "scatterplot": {
+      "anchor": "pp-scatterplot",
+      "operations": ["metadata", "statisticalComputation"],
+      "package": "phase-3",
+      "fixtures": ["scripts/pyplot-fixtures/scatterplot-browser.mjs"],
+      "modules": [
+        "pyplot/core/scatterplot-view.mjs",
+        "pyplot/core/scatterplot.mjs",
+        "pyplot/core/result-chart-view.mjs"
+      ]
+    },
     "transform": {
       "anchor": "pp-transformation",
       "operations": [
@@ -252,6 +263,7 @@
     "scripts/pyplot-fixtures/profile-browser-check.mjs",
     "scripts/pyplot-fixtures/reference-histogram-browser.mjs",
     "scripts/pyplot-fixtures/renderer-capabilities-browser.mjs",
+    "scripts/pyplot-fixtures/scatterplot-browser.mjs",
     "scripts/pyplot-fixtures/transform-browser-check.mjs",
     "scripts/pyplot-fixtures/transformation-benchmark.worker.mjs",
     "scripts/pyplot-fixtures/validation-benchmark.worker.mjs",

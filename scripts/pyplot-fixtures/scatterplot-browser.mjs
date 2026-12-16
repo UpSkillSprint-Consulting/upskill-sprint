@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+export async function checkScatterplot(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:920}});
+ page.setDefaultTimeout(15_000);
+ try{
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',async route=>{
+   const response=await route.fetch();
+   const source=await response.text();
+   const columns="{name:'Passed',type:'boolean'}";
+   const rows="[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]";
+   assert.ok(source.includes(columns)&&source.includes(rows));
+   await route.fulfill({response,body:source.replace(columns,columns+",{name:'Pressure',type:'number'},{name:'Temperature',type:'number'}")
+    .replace(rows,"[['Day',1,true,2,7],['Night',2,true,4,4],['Day',3,false,6,5],['Night',null,null,8,6]]")});
+  });
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-scatter-admin'};
+   let role='administrator';
+   window.revokeScatter=()=>{role='registered';};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:role})})};
+   window.print=()=>{
+    const image=document.querySelector('#pp-scatter-print img');
+    window.scatterPrint={ready:image?.complete&&image.naturalWidth>0,mime:image?.src.slice(0,14)};
+    window.dispatchEvent(new Event('afterprint'));
+   };
+   if(window.ClipboardItem&&navigator.clipboard){
+    Object.defineProperty(navigator.clipboard,'write',{configurable:true,value:async ([item])=>{
+     const blob=await item.getType('image/png');
+     window.scatterClipboard=Array.from(new Uint8Array(await blob.slice(0,4).arrayBuffer()));
+    }});
+   }
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member');
+  const menu=async(category,command)=>{
+   await ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+category+'$')}).click();
+   await ui.getByRole('link',{name:command,exact:true}).click();
+  };
+  const closeWindows=async()=>{
+   const close=ui.getByRole('button',{name:'Close all windows',exact:true});
+   if(await close.isVisible())await close.press('Enter');
+  };
+  await menu('Data','Datasets');
+  await page.locator('#dm-sample').click();
+  await ui.getByRole('tab',{name:'Sample process measurements',exact:true}).waitFor();
+  await closeWindows();
+  await menu('Graph','Create graph');
+  const setup=ui.locator('#pp-scatterplot');
+  await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
+  await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
+  await setup.getByRole('button',{name:'Create scatterplot',exact:true}).click();
+  const result=ui.locator('#pp-result-document'),tab=ui.getByRole('tab',{name:/Scatterplot.*Pressure/});
+  await tab.waitFor().catch(async error=>{throw Error(await setup.getByRole('status').textContent(),{cause:error});});
+  const id=await tab.getAttribute('id');
+  await closeWindows();
+  await result.getByText('3 eligible pairs of 4 source rows.').waitFor();
+  assert.equal(await result.getByRole('row',{name:'Missing 1',exact:true}).count(),1);
+  const checkChart=async(y,size)=>page.waitForFunction(({y,size})=>{
+   const graph=document.querySelector('#pp-result-document .pp-result-plot');
+   const trace=graph?._fullData?.[0];
+   return trace?.type==='scatter'&&trace.marker.size===size&&Array.from(trace.x).join()=='1,2,3'&&Array.from(trace.y).join()===y;
+  },{y,size});
+  await result.locator('.pp-result-plot .main-svg').first().waitFor();
+  const original=await result.getByRole('table',{name:'Eligible pairs'}).innerText();
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const inspector=result.getByRole('complementary',{name:'Graph Options'});
+  await inspector.getByText('Axes and reference line',{exact:true}).click();
+  await inspector.getByLabel('Y measurement').selectOption({label:'Temperature'});
+  await inspector.getByLabel('Marker size').fill('15');
+  const open=inspector.getByRole('button',{name:'Open full graph editor'});
+  await open.press('Enter');
+  const editor=result.getByRole('dialog',{name:'Graph Options'});
+  assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
+  await page.keyboard.press('Escape');
+  assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
+  await inspector.getByLabel('Y measurement').selectOption({label:'Temperature'});
+  await inspector.getByLabel('Marker size').fill('15');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await checkChart('7,4,5',15);
+  const editedTab=ui.getByRole('tab',{name:/Scatterplot.*Temperature/});
+  assert.equal(await editedTab.getAttribute('id'),id);
+  const toolbar=ui.locator('.pp-shell-toolbar');
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await page.locator('#wp-name').fill('Scatterplot workspace');
+  const enableLocal=async()=>{
+   await page.locator('#wp-consent-check').check();
+   await page.locator('#wp-enable').click();
+  };
+  await enableLocal();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await editedTab.waitFor({state:'hidden'});
+  await enableLocal();
+  await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
+  await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await closeWindows();
+  await checkChart('7,4,5',15);
+  assert.equal(await editedTab.getAttribute('id'),id);
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
+  await page.keyboard.press('Escape');
+  const chooseFormat=result.getByRole('combobox',{name:'Export format'});
+  async function exportFile(format,suffix){
+   await chooseFormat.selectOption(format);
+   const [download]=await Promise.all([
+    page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click(),
+   ]);
+   assert.equal(download.suggestedFilename(),'scatterplot.'+suffix);
+   return readFile(await download.path());
+  }
+  assert.equal((await exportFile('png','png')).subarray(0,4).toString('hex'),'89504e47');
+  assert.equal((await exportFile('jpeg','jpeg')).subarray(0,2).toString('hex'),'ffd8');
+  assert.match((await exportFile('svg','svg')).toString(),/<svg\b/);
+  const config=JSON.parse(await exportFile('json','json'));
+  assert.equal(config.kind,'scatterplot');
+  assert.equal(config.request.method,'paired-alignment');
+  assert.equal(config.request.source.version,1);
+  assert.equal(config.graph.overrides.markerSize,15);
+  assert.deepEqual(Object.keys(config),['schemaVersion','kind','request','graph']);
+  assert.equal((await exportFile('csv','csv')).toString(),'source_row,x,y\r\n1,1,7\r\n2,2,4\r\n3,3,5\r\n');
+  await result.getByRole('button',{name:'Print chart'}).click();
+  await page.waitForFunction(()=>window.scatterPrint?.ready&&window.scatterPrint.mime==='data:image/png');
+  assert.equal(await page.locator('#pp-scatter-print').count(),0);
+  const copy=result.getByRole('button',{name:'Copy chart'});
+  if(await copy.isVisible()){
+   await copy.click();
+   await page.waitForFunction(()=>window.scatterClipboard?.join()==='137,80,78,71');
+  }
+  if(process.env.PYPLOT_AXE_SCRIPT){
+   await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
+   const violations=await result.evaluate(async element=>{
+    const {violations}=await window.axe.run(element,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
+    return violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+   });
+   assert.deepEqual(violations,[]);
+  }
+  await chooseFormat.selectOption('json');
+  const forbiddenDownloads=[];
+  page.on('download',download=>forbiddenDownloads.push(download.suggestedFilename()));
+  await page.evaluate(()=>window.revokeScatter());
+  await result.getByRole('button',{name:'Download',exact:true}).click();
+  await ui.waitFor({state:'hidden'});
+  assert.deepEqual(forbiddenDownloads,[]);
+  assert.equal(await result.locator('.pp-result-plot').count(),0);
+ }finally{await page.close();}
+}
