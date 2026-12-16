@@ -1,6 +1,7 @@
 import {createApplicationDialog} from './application-dialog.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
-import {defaultGraphOptions,MAX_RESULTS,normalizeGraphOptions,resultSource,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
+import {FORMATTED_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
@@ -59,24 +60,33 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const resizeLabel=el('label','Inspector width '),resize=el('input');
   resize.type='range';resize.min='200';resize.max='380';resize.value='272';
   resizeLabel.append(resize);inspector.append(resizeLabel);
+  const fullEditor=button('Open full graph editor',()=>dialog.show(fullEditor));
+  inspector.append(fullEditor);
   resize.addEventListener('input',()=>layout.style.setProperty('--pp-result-inspector-width',resize.value+'px'));
   resize.addEventListener('change',changed);
   const editor=el('section');editor.tabIndex=-1;
   const editorTitle=el('h3','Graph Options');editorTitle.id='pp-result-graph-title';
   const form=el('form'),fields={};
-  function field(label,key,type,options){
+  function field(label,key,type,options,container=form){
     const wrap=el('label'),caption=el('span',label),input=el(options?'select':'input');
     caption.id='pp-result-option-'+key;input.setAttribute('aria-labelledby',caption.id);
     if(options)for(const [value,label] of options){const option=el('option',label);option.value=value;input.append(option);}
     else input.type=type;
     if(type==='text')input.maxLength=120;
-    wrap.append(caption,input);form.append(wrap);fields[key]=input;return input;
+    wrap.append(caption,input);container.append(wrap);fields[key]=input;return input;
   }
   field('Chart title','title','text');
   field('Horizontal axis title','horizontalLabel','text');
   field('Vertical axis title','verticalLabel','text');
-  field('Show grid lines','grid','checkbox');
   field('Show legend','legend','checkbox');
+  const axes=el('details');axes.append(el('summary','Axes and reference line'));form.append(axes);
+  field('Horizontal axis grid lines','horizontalGrid','checkbox',null,axes);
+  field('Vertical axis grid lines','verticalGrid','checkbox',null,axes);
+  field('Horizontal tick labels','horizontalTickAngle','',[['','Automatic'],['0','Horizontal'],['45','45°'],['90','Vertical']],axes);
+  const referenceValue=field('Reference count','referenceValue','number',null,axes);
+  referenceValue.min='0';referenceValue.max=String(MAX_REFERENCE_COUNT);referenceValue.step='any';
+  const referenceLabel=field('Reference line label','referenceLabel','text',null,axes);
+  referenceLabel.maxLength=80;
   field('Theme preset','presetId','',listThemes().map(theme=>[theme.id,theme.name]));
   const saved=field('Saved custom theme','saved','',[['','Choose a saved theme']]);
   field('Series palette','paletteId','',[['','Use preset'],...listPalettes('categorical').map(palette=>[palette.id,palette.name])]);
@@ -135,7 +145,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     loadedGraph=result.graph;
     editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
-    fields.grid.checked=loadedGraph.grid;fields.legend.checked=loadedGraph.legend;
+    fields.legend.checked=loadedGraph.legend;
+    const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
+    fields.horizontalGrid.checked=formatting.horizontalGrid;
+    fields.verticalGrid.checked=formatting.verticalGrid;
+    fields.horizontalTickAngle.value=formatting.horizontalTickAngle??'';
+    referenceValue.value=formatting.referenceLine?.value??'';
+    referenceLabel.value=formatting.referenceLine?.label??'';
     themeFields(loadedGraph.presetId,loadedGraph.overrides);editStatus.textContent='';
     if(readThemes)void loadThemes();
   }
@@ -149,12 +165,19 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const value=fields[key].value;if(value)overrides[key]=fields[key].type==='number'?Number(value):value;
     }
     try{
+      const grid=fields.horizontalGrid.checked;
+      const formatting={...defaultPlotFormatting(grid),verticalGrid:fields.verticalGrid.checked,
+        horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
+        referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value}};
+      if(referenceValue.validity.badInput||(!formatting.referenceLine&&referenceLabel.value.trim())){
+        editStatus.textContent='Enter a reference count for the line label.';return;
+      }
       result.graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
-        verticalLabel:fields.verticalLabel.value,grid:fields.grid.checked,legend:fields.legend.checked,
-        presetId:fields.presetId.value,overrides});
+        verticalLabel:fields.verticalLabel.value,grid,legend:fields.legend.checked,
+        presetId:fields.presetId.value,overrides,formatting});
       changed();dialog.dismiss();renderChart();
       editStatus.textContent='Graph options applied.';
-    }catch{editStatus.textContent='Enter plain labels and valid theme settings.';}
+    }catch{editStatus.textContent='Enter plain labels and valid chart settings.';}
   });
 
   function cancel(key){pending.get(key)?.abort();pending.delete(key);}
@@ -352,7 +375,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     references(datasetId){return [...documents.values()].some(item=>resultSource(item).datasetId===datasetId);},
     capture(layout){
       const saved=[...documents.values()];
-      const schemaVersion=saved.some(item=>item.kind===REFERENCE_HISTOGRAM)?SNAPSHOT_RESULT_WORKSPACE_VERSION:RESULT_WORKSPACE_VERSION;
+      let schemaVersion=RESULT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.graph.formatting))schemaVersion=FORMATTED_RESULT_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM))schemaVersion=SNAPSHOT_RESULT_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value)},documents:saved,open,active});
     },
     restore(saved){

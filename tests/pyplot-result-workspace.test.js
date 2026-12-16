@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=3;},
+  changed=>{changed.schemaVersion=4;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -77,6 +77,29 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
   configuration:damaged,dependencies:decoded.dependencies});
  await assert.rejects(ws(target,'importPortable',{blob}),{code:'INVALID_RESULT_CONFIGURATION'});
  assert.equal(target('list').datasets[0].version,2);
+});
+
+test('version 3 round trips formatted results and validates chart-only fields without altering the analysis',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const source=createWorkerService();
+ const dataset=source('register',{input:{name:'Measurement',source:{kind:'sample'},columns:[{name:'Diameter',type:'number'}],rows:[[1],[2],[3]]}});
+ const request={datasetId:dataset.id,version:1,kind:'column',columnIds:[dataset.columns[0].id],bins:2};
+ const before=await source('statisticalProfile',request);
+ const formatting={...defaultPlotFormatting(true),verticalGrid:false,horizontalTickAngle:45,referenceLine:{value:2,label:'Review threshold'}};
+ const document={id:'result-1',title:'Diameter',kind:'profile',request,policy:'manual',graph:{...graph,formatting}};
+ const results={schemaVersion:3,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(worker,action,args)=>worker('workspacePersistence',{action,confirmed:true,...args});
+ const saved=await ws(source,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob:saved.blob});
+ assert.deepEqual(restored.configuration.results,results);
+ assert.deepEqual((await target('statisticalProfile',request)).columns,before.columns);
+ await assert.rejects(ws(source,'capture',{configuration:{results:{...results,schemaVersion:2}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ for(const bad of [{horizontalTickAngle:13},{referenceLine:{value:-1,label:'Limit'}},{referenceLine:{value:1,label:'<b>Limit</b>'}},{schemaVersion:2}]){
+  const invalid={...document,graph:{...graph,formatting:{...formatting,...bad}}};
+  await assert.rejects(ws(source,'capture',{configuration:{results:{...results,documents:[invalid]}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ }
 });
 
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{

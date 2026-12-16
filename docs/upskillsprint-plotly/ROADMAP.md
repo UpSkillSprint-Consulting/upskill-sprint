@@ -405,6 +405,8 @@ Freeze architecture scope after owner review of this amendment; no additional ph
 
 ## Phases 3–4 — Universal and Marginal Plot Designers
 
+The [first Phase 3 formatting increment](PHASE_3_DESIGNER_FORMATTING.md) applies shared axis settings and a decorative reference line to existing profile and histogram charts. The full scatter workflow and applicable exports remain part of Phase 3.
+
 Build shared data selection, themes, formatting, axes, reference lines, layout, preview, output, edit and configuration persistence interfaces. Retain beginner presets and advanced independent plot controls. Original six presets: marginal histogram, boxplot, KDE, hexbin, regression and grouped marginal.
 
 Advanced central options (14): scatter, grouped scatter, bubble, hexbin, 2D histogram, KDE contour, filled density contour, linear regression, polynomial regression, LOESS, robust regression, quantile regression, probability ellipse and residual scatter.
