@@ -1,0 +1,47 @@
+import {DataError} from './data-error.mjs';
+import {DEFAULT_LIMITS} from './dataset.mjs';
+import {validateOverrides} from './saved-themes.mjs';
+import {DEFAULT_THEME_ID,getTheme} from './theme-catalog.mjs';
+import {checkFields} from './validation-policy.mjs';
+
+const GRAPH_FORMATTING_VERSION=1;
+export const MAX_REFERENCE_COUNT=DEFAULT_LIMITS.rows;
+const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
+const label=(value,limit)=>typeof value==='string'&&value.length<=limit&&!/[<>]/.test(value);
+
+export const defaultGraphOptions=()=>({title:'',horizontalLabel:'',verticalLabel:'',grid:true,legend:false,
+  presetId:DEFAULT_THEME_ID,overrides:{}});
+export const defaultPlotFormatting=grid=>({schemaVersion:GRAPH_FORMATTING_VERSION,
+  horizontalGrid:grid,verticalGrid:grid,horizontalTickAngle:null,referenceLine:null});
+
+function invalid(){
+  throw new DataError('INVALID_RESULT_CONFIGURATION','Enter plain labels and valid chart settings.');
+}
+
+export function normalizeGraphOptions(input){
+  fields(input,['title','horizontalLabel','verticalLabel','grid','legend','presetId','overrides','formatting']);
+  const {title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides,formatting}=input;
+  if(![title,horizontalLabel,verticalLabel].every(value=>label(value,120))||
+     typeof grid!=='boolean'||typeof legend!=='boolean'||!getTheme(presetId))invalid();
+  fields(overrides,['plotColor','textColor','fontSize','lineWidth','markerSize','paletteId']);
+  const validated=validateOverrides(overrides);
+  if(Object.keys(overrides).length!==Object.keys(validated).length)invalid();
+  const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
+  if(!Object.hasOwn(input,'formatting'))return graph;
+
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine']);
+  const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
+  if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
+     ![null,0,45,90].includes(horizontalTickAngle))invalid();
+  let line=null;
+  if(referenceLine!==null){
+    fields(referenceLine,['value','label']);
+    if(!Number.isFinite(referenceLine.value)||referenceLine.value<0||referenceLine.value>MAX_REFERENCE_COUNT||
+       !label(referenceLine.label,80))invalid();
+    line={value:referenceLine.value,label:referenceLine.label.trim()};
+  }
+  if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line){
+    graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line};
+  }
+  return graph;
+}

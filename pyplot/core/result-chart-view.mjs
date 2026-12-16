@@ -1,5 +1,6 @@
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
+import {defaultPlotFormatting} from './plot-formatting.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function resultSeries(data){
@@ -29,10 +30,19 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       plot.setAttribute('aria-hidden','true');
       plot.inert=true;
       host.append(plot);
+      const {horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=
+        options.formatting??defaultPlotFormatting(options.grid);
+      const lineLabel=referenceLine?.label||'Reference line';
+      const guide=referenceLine?document.createElement('p'):null;
+      if(guide){
+        guide.className='pp-note';
+        guide.textContent=lineLabel+' at count '+referenceLine.value+'. Visual guide.';
+        host.append(guide);
+      }
       let active=true,renderer,observer,finished=false;
       dispose=()=>{
         if(!active)return;
-        active=false;observer?.disconnect();plot.remove();
+        active=false;observer?.disconnect();plot.remove();guide?.remove();
         if(finished)renderer?.purge(plot);
       };
       void Promise.resolve().then(loadRenderer).then(async loaded=>{
@@ -44,12 +54,20 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           y:points.map(point=>point.count),marker:{color:template.layout.colorway[index%template.layout.colorway.length],
             line:{width:options.overrides.lineWidth??0}},
         }));
+        const guideLayout=referenceLine?{
+          shapes:[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:referenceLine.value,y1:referenceLine.value,
+            line:{color:template.layout.font.color,dash:'dash',width:2}}],
+          annotations:[{xref:'paper',x:0.01,xanchor:'left',yref:'y',y:referenceLine.value,yanchor:'bottom',
+            text:escape(lineLabel),showarrow:false}],
+        }:{};
         let width=plot.clientWidth,height=plot.clientHeight;
         await renderer.react(plot,traces,{template,width,height,barmode:'group',
           title:{text:escape(options.title)},showlegend:options.legend,
           margin:{l:56,r:22,b:62,t:options.title?48:16},
-          xaxis:{title:{text:escape(options.horizontalLabel)},showgrid:options.grid,automargin:true,type:'category',fixedrange:true},
-          yaxis:{title:{text:escape(options.verticalLabel||'Count')},showgrid:options.grid,automargin:true,fixedrange:true}},
+          xaxis:{title:{text:escape(options.horizontalLabel)},showgrid:horizontalGrid,automargin:true,type:'category',fixedrange:true,
+            ...(horizontalTickAngle===null?{}:{tickangle:horizontalTickAngle})},
+          yaxis:{title:{text:escape(options.verticalLabel||'Count')},showgrid:verticalGrid,automargin:true,fixedrange:true},
+          ...guideLayout},
           {staticPlot:true,displayModeBar:false});
         finished=true;
         if(!active){renderer.purge(plot);return;}
@@ -64,7 +82,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           observer.observe(plot);
         }
       }).catch(()=>{
-        renderer?.purge(plot);finished=false;plot.remove();
+        renderer?.purge(plot);finished=false;plot.remove();guide?.remove();
         if(active)onError();
       });
     },

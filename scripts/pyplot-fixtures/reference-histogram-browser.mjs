@@ -60,6 +60,31 @@ export async function checkReferenceHistogram(browser,origin) {
     await runHistogram();
     await closeTools();
     await waitForResult(2);
+    const resultId=await tab.getAttribute('id');
+    const original=await intervals.locator('tbody').innerText();
+    const inspector=ui.getByRole('complementary',{name:'Graph Options'});
+    const graphOptions=panel.getByRole('button',{name:'Graph Options',exact:true});
+    const checkFormatting=()=>page.waitForFunction(()=>{
+      const layout=document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout;
+      return layout?.xaxis.tickangle===45&&layout.xaxis.showgrid&&layout.yaxis.showgrid===false&&
+        layout.shapes?.[0]?.y0===2&&layout.annotations?.[0]?.text==='Review threshold';
+    });
+    await graphOptions.click();
+    await inspector.getByText('Axes and reference line',{exact:true}).click();
+    await inspector.getByLabel('Vertical axis grid lines').uncheck();
+    await inspector.getByLabel('Horizontal tick labels').selectOption('45');
+    const showEditor=inspector.getByRole('button',{name:'Open full graph editor'});
+    await showEditor.press('Enter');
+    const editor=ui.getByRole('dialog',{name:'Graph Options'});
+    assert.equal(await editor.getByLabel('Horizontal tick labels').inputValue(),'45');
+    await editor.getByLabel('Reference count',{exact:true}).fill('2');
+    await editor.getByLabel('Reference line label').fill('Review threshold');
+    await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+    await editor.waitFor({state:'hidden'});
+    assert.equal(await showEditor.evaluate(element=>element===document.activeElement),true);
+    await checkFormatting();
+    await panel.getByText('Review threshold at count 2. Visual guide.',{exact:true}).waitFor();
+    assert.equal(await intervals.locator('tbody').innerText(),original);
     if(process.env.PYPLOT_AXE_SCRIPT){
       await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
       const violations=await panel.evaluate(async element=>{
@@ -68,8 +93,6 @@ export async function checkReferenceHistogram(browser,origin) {
       });
       assert.deepEqual(violations,[]);
     }
-    const resultId=await tab.getAttribute('id');
-    const original=await intervals.locator('tbody').innerText();
 
     const name='Reference histogram workspace';
     const enableLocal=async ()=>{
@@ -103,6 +126,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await waitForResult(2);
     assert.equal(await tab.getAttribute('id'),resultId);
     assert.equal(await intervals.locator('tbody').innerText(),original);
+    await checkFormatting();
 
     await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
     await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
@@ -112,6 +136,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await closeTools();
     await waitForResult(3);
     assert.equal(await tab.getAttribute('id'),resultId);
+    await checkFormatting();
     await save();
   } finally {
     await page.close();
