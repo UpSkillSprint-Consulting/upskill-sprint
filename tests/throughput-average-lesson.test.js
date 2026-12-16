@@ -25,6 +25,8 @@ const near = (a, b, msg) => assert(Math.abs(a - b) < 1e-6, `${msg || ''} ${a} vs
 const arithmetic = r => sum(r) / r.length;
 const harmonic = r => r.length / sum(r.map(v => 1 / v));
 const geometric = v => v.reduce((x, y) => x * y, 1) ** (1 / v.length);
+// Typeset equations are LaTeX in the source: \frac{units}{hours} = rate.
+const fracTex = (units, hours, rate, sign = '=') => `\\frac{${units}\\ \\text{units}}{${hours}\\ \\text{hours}} ${sign} ${rate}\\ \\text{units per hour}`;
 const throughput = (rates, hours) => sum(rates.map((r, i) => r * hours[i])) / sum(hours);
 
 function live(hash = '') {
@@ -136,17 +138,16 @@ test('poster, charts and worked numbers all agree with units over hours', () => 
   const shown = [...poster.querySelectorAll('.tpa-duo li')].map(li => {
     const hours = nums(li.dataset.hours), avg = throughput(rates, hours);
     assert.equal(parseFloat(li.querySelector('.tpa-big').textContent), avg);
-    assert.equal(li.querySelector('.tpa-duo-sum').textContent, `${avg * sum(hours)} units ÷ ${sum(hours)} hours`);
+    assert.equal(li.querySelector('.tpa-duo-sum').textContent, `\\(\\dfrac{${avg * sum(hours)}\\ \\text{units}}{${sum(hours)}\\ \\text{hours}} = ${avg}\\)`);
     return avg;
   });
   assert.deepEqual(shown, [arithmetic(rates), throughput(rates, [3, 2]), harmonic(rates)].map(v => Math.round(v * 1e9) / 1e9));
   assert.deepEqual([...poster.querySelectorAll('.tpa-duo-mean')].map(n => n.textContent), ['Arithmetic mean', 'Weighted arithmetic mean', 'Harmonic mean']);
   assert.deepEqual([...doc.querySelectorAll('#tpa-means .tpa-mean h3')].map(n => n.textContent), ['Arithmetic mean', 'Weighted arithmetic mean', 'Harmonic mean']);
   // Each row of the summary table ends with the average the totals give.
-  const when = [...doc.querySelectorAll('#tpa-when-table tbody tr')].map(tr => [tr.cells[0].textContent, Number((tr.cells[2].textContent.match(/: (\d+)$/) || [])[1])]);
-  assert.deepEqual(when, [['Arithmetic', 40], ['Weighted arithmetic', 36], ['Harmonic', 30], ['Geometric', NaN]]);
+  const when = [...doc.querySelectorAll('#tpa-when-table tbody tr')].map(tr => [tr.cells[0].textContent, Number(tr.cells[2].textContent.match(/= ([\d.]+)\\\)$/)[1])]);
+  assert.deepEqual(when, [['Arithmetic', 40], ['Weighted arithmetic', 36], ['Harmonic', 30], ['Geometric', 1.2]]);
 
-  assert.match(doc.querySelector('#tpa-when-table tbody tr:last-child').textContent, /Multipliers of 1\.6 and 0\.9: 1\.2/);
 
   // Growth: the geometric mean lands on the actual end point, the arithmetic mean overshoots.
   const growth = doc.querySelector('svg[data-geometric]').dataset;
@@ -155,7 +156,7 @@ test('poster, charts and worked numbers all agree with units over hours', () => 
   near(factors[0], 1.6); near(factors[1], 0.9); near(geometric(factors), 1.2); near(arithmetic(factors), 1.25);
   nums(growth.geometric).forEach((v, i) => near(v, 50 * geometric(factors) ** i));
   nums(growth.arithmetic).forEach((v, i) => near(v, 50 * arithmetic(factors) ** i));
-  assert.match(doc.getElementById('tpa-growth').textContent, /overshoots to 78\.1/);
+  assert.match(doc.getElementById('tpa-growth').textContent, /50 \\times 1\.25\^\{2\} &\\approx 78\.1/);
 
   const runs = doc.querySelectorAll('svg[data-average]');
   assert.equal(runs.length, 3);
@@ -164,6 +165,7 @@ test('poster, charts and worked numbers all agree with units over hours', () => 
     assert.deepEqual(nums(svg.dataset.units), rates.map((r, i) => r * hours[i]));
     near(Number(svg.dataset.average), avg);
     assert.equal(svg.querySelector('.tpa-avg-l').textContent, `${avg}/h`);
+    assert(svg.closest('figure').querySelector('figcaption .tpa-math').textContent.includes(fracTex(sum(nums(svg.dataset.units)), sum(hours), avg)));
     // Geometry to scale: block area is proportional to units, and the area under the average line matches.
     const blocks = [...svg.querySelectorAll('rect')].map(r => Number(r.getAttribute('width')) * Number(r.getAttribute('height')));
     assert(Math.abs(blocks[0] / blocks[1] - nums(svg.dataset.units)[0] / nums(svg.dataset.units)[1]) < 1e-3);
@@ -203,8 +205,8 @@ test('Excel sheet, formulas and Minitab results match the worked run', () => {
   assert.match(impl, /Change C3 to 2 and D3 to 120\. The totals and SUMPRODUCT both move to 36/);
   assert.equal(throughput(rate, [3, 2]), 36);
   assert.equal(((60 * 20 + 120 * 60) / 180).toFixed(1), '46.7');
-  assert(impl.includes('about 46.7'));
-  assert(impl.includes('that is 30, 34.6 and 40'));
+  assert(impl.includes('\\approx 46.7'));
+  assert(impl.includes('\\(30 < 34.6 < 40\\)'));
   assert.equal(geometric([20, 60]).toFixed(1), '34.6');
 });
 
@@ -221,14 +223,14 @@ test('run-plan lab: every plan and slider extreme equals independent arithmetic'
     }
   };
   const matches = () => ['arithmetic', 'weighted', 'harmonic'].filter(m => p.d.getElementById(`tpa-m-${m}`).classList.contains('is-match'));
-  assert.equal(p.text('tpa-eq'), '80 units ÷ 2 hours = 40 units per hour');
+  assert(p.text('tpa-eq').includes(fracTex(80, 2, 40)));
   assert.deepEqual(matches(), ['arithmetic', 'weighted']);
   press('units');
-  assert.equal(p.text('tpa-eq'), '120 units ÷ 4 hours = 30 units per hour');
+  assert(p.text('tpa-eq').includes(fracTex(120, 4, 30)));
   assert.deepEqual(matches(), ['weighted', 'harmonic']);
   assert.match(p.text('tpa-verdict'), /Station A is slower/);
   press('mix');
-  assert.equal(p.text('tpa-eq'), '180 units ÷ 5 hours = 36 units per hour');
+  assert(p.text('tpa-eq').includes(fracTex(180, 5, 36)));
   assert.deepEqual(matches(), ['weighted']);
   assert.match(p.text('tpa-verdict'), /Weight each rate by its hours/);
 
@@ -258,7 +260,7 @@ test('run-plan lab: every plan and slider extreme equals independent arithmetic'
   near(Number(svg.dataset.rate), geometric([5, 20]));
   assert.match(p.text('tpa-m-geometric'), /^Geometric mean 10✗ Not for rates$/);
   p.d.getElementById('tpa-lab-reset').click();
-  assert.equal(p.text('tpa-eq'), '80 units ÷ 2 hours = 40 units per hour');
+  assert(p.text('tpa-eq').includes(fracTex(80, 2, 40)));
   assert.equal(p.d.querySelector('[data-plan="time"]').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(p.errors, []);
 });
@@ -278,7 +280,7 @@ test('show-your-work: the mean stays locked until units and hours are right', ()
     if (i === 1) { enter(units, 99); assert(means.every(b => b.disabled)); assert.match(get('tpa-p-feedback').textContent, /The hours are off/); }
     enter(units, sum(hours));
     assert(means.every(b => !b.disabled));
-    assert(get('tpa-p-feedback').textContent.includes(`${units} pipes ÷ ${sum(hours)} hours = ${throughput([10, 30], hours)} pipes per hour`));
+    assert(get('tpa-p-feedback').textContent.includes(`${units}\\ \\text{pipes}}{${sum(hours)}\\ \\text{hours}} = ${throughput([10, 30], hours)}\\ \\text{pipes per hour}`));
     // Weighting by hours is never marked wrong; the lesson points to the shortcut instead.
     if (i === 0) { pick('weighted'); assert.match(get('tpa-p-feedback').textContent, /That works too/); assert(get('tpa-p-next').hidden); }
     if (i === 2) { pick('arithmetic'); assert.match(get('tpa-p-feedback').textContent, /Not the arithmetic mean/); assert(get('tpa-p-next').hidden); }
@@ -308,6 +310,25 @@ test('Statistics Implementation is a closed dropdown with four parts that opens 
   assert.equal(live('#tpa-minitab').d.getElementById('tpa-impl-details').open, true);
   const css = doc.getElementById('tpa-style').textContent;
   assert(css.includes('@keyframes lesson-tpa-nudge') && /prefers-reduced-motion:reduce\)\{[\s\S]*animation:none/.test(css));
+});
+
+test('every equation is LaTeX, typeset off-screen when it changes (guide 22)', async () => {
+  const main = doc.querySelector('main').cloneNode(true);
+  main.querySelectorAll('code').forEach(n => n.remove());
+  assert(!/[÷×≈√]/.test(main.innerHTML), 'no plain-text math symbols in the lesson');
+  assert(!/[÷×≈√]|\\u00d7|\\u00f7/.test(doc.getElementById('tpa-script').textContent), 'no plain-text math symbols in the script');
+  for (const q of doc.querySelectorAll('.quiz-question')) assert(!/\d\s*[+=]\s*\d/.test(q.dataset.explanation.replace(/\\\([\s\S]*?\\\)/g, '')), q.dataset.explanation);
+  // With the renderer present, the readout swaps in finished output and never shows raw TeX.
+  const p = live();
+  const seen = [];
+  p.window.UpskillMath = { typeset: els => { els.forEach(el => { if (el.className === 'tpa-buffer') { seen.push(el.textContent); el.innerHTML = `<mjx-container>${seen.length}</mjx-container>`; } }); return Promise.resolve(); } };
+  p.d.querySelector('[data-plan="units"]').click();
+  p.d.querySelector('[data-plan="mix"]').click();
+  assert(!p.text('tpa-eq').includes('120'), 'old equation stays until the new one is ready');
+  await new Promise(r => setTimeout(r, 120));
+  assert.deepEqual(seen, [`\\[ ${fracTex(180, 5, 36)} \\]`], 'only the latest equation is typeset');
+  assert(p.d.querySelector('#tpa-eq mjx-container'));
+  assert.equal(p.d.querySelectorAll('.tpa-buffer').length, 0);
 });
 
 test('visual-first text budget: short paragraphs, about 50 words a minute', () => {

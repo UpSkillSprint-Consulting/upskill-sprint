@@ -10454,7 +10454,7 @@
           "breadcrumb": [
             "Which Average Belongs in a Throughput Report?"
           ],
-          "text": "Which average belongs in a throughput report? The one that equals total units divided by total hours. The same two stations can honestly average 40, 36 or 30 units per hour. It depends on how you ran them. Same stations, three averages Station A makes 20 units an hour. Station B makes 60. Same hours 40 per hour 80 units ÷ 2 hours Arithmetic mean Uneven hours 36 per hour 180 units ÷ 5 hours Weighted arithmetic mean Same units 30 per hour 120 units ÷ 4 hours Harmonic mean Write units over hours first. Pick the mean second. Averaging growth instead? That is the geometric mean’s job.",
+          "text": "Which average belongs in a throughput report? The one that equals total units divided by total hours. The same two stations can honestly average 40, 36 or 30 units per hour. It depends on how you ran them. Same stations, three averages Station A makes 20 units an hour. Station B makes 60. Same hours 40 per hour \\(\\dfrac{80\\ \\text{units}}{2\\ \\text{hours}} = 40\\) Arithmetic mean Uneven hours 36 per hour \\(\\dfrac{180\\ \\text{units}}{5\\ \\text{hours}} = 36\\) Weighted arithmetic mean Same units 30 per hour \\(\\dfrac{120\\ \\text{units}}{4\\ \\text{hours}} = 30\\) Harmonic mean Write units over hours first. Pick the mean second. Averaging growth instead? That is the geometric mean’s job.",
           "excerpt": "Which average belongs in a throughput report? The one that equals total units divided by total hours. The same two stations can honestly average 40, 36 or 30 units per hour. It depends on how you ran them. Same stations, three averages Station A makes 20…",
           "kinds": [
             "section",
@@ -10484,8 +10484,8 @@
             "Throughput is units over hours",
             "Run 1: one hour each"
           ],
-          "text": "80 units ÷ 2 hours = 40 per hour. Each rate gets one hour, so 40 sits halfway.",
-          "excerpt": "80 units ÷ 2 hours = 40 per hour. Each rate gets one hour, so 40 sits halfway.",
+          "text": "\\[ \\frac{80\\ \\text{units}}{2\\ \\text{hours}} = 40\\ \\text{units per hour} \\] Each rate gets one hour, so 40 sits halfway.",
+          "excerpt": "\\[ \\frac{80\\ \\text{units}}{2\\ \\text{hours}} = 40\\ \\text{units per hour} \\] Each rate gets one hour, so 40 sits halfway.",
           "kinds": [
             "section",
             "formula"
@@ -10499,8 +10499,8 @@
             "Throughput is units over hours",
             "Run 2: 60 units each"
           ],
-          "text": "120 units ÷ 4 hours = 30 per hour. The slow station fills three of the four hours. The station rates never changed. The run plan changed how many hours each rate got.",
-          "excerpt": "120 units ÷ 4 hours = 30 per hour. The slow station fills three of the four hours. The station rates never changed. The run plan changed how many hours each rate got.",
+          "text": "\\[ \\frac{120\\ \\text{units}}{4\\ \\text{hours}} = 30\\ \\text{units per hour} \\] The slow station fills three of the four hours. The station rates never changed. The run plan changed how many hours each rate got.",
+          "excerpt": "\\[ \\frac{120\\ \\text{units}}{4\\ \\text{hours}} = 30\\ \\text{units per hour} \\] The slow station fills three of the four hours. The station rates never changed. The run plan changed how many hours each rate got.",
           "kinds": [
             "section",
             "formula"
@@ -10513,10 +10513,11 @@
             "Which Average Belongs in a Throughput Report?",
             "Why equal units give 30, not 40"
           ],
-          "text": "Flip each rate into minutes per unit. Station A needs 3 minutes for a unit. Station B needs 1. That is 2 minutes per unit, or 30 units per hour. One unit from each station, over and over, is the equal-units plan.",
-          "excerpt": "Flip each rate into minutes per unit. Station A needs 3 minutes for a unit. Station B needs 1. That is 2 minutes per unit, or 30 units per hour. One unit from each station, over and over, is the equal-units plan.",
+          "text": "Flip each rate into minutes per unit. Station A needs 3 minutes for a unit. Station B needs 1. \\[ \\begin{aligned} \\frac{4\\ \\text{min}}{2\\ \\text{units}} &= 2\\ \\text{min per unit} \\\\[4pt] \\frac{60\\ \\text{min per hour}}{2\\ \\text{min per unit}} &= 30\\ \\text{units per hour} \\end{aligned} \\] One unit from each station, over and over, is the equal-units plan.",
+          "excerpt": "Flip each rate into minutes per unit. Station A needs 3 minutes for a unit. Station B needs 1. \\[ \\begin{aligned} \\frac{4\\ \\text{min}}{2\\ \\text{units}} &= 2\\ \\text{min per unit} \\\\[4pt] \\frac{60\\ \\text{min per hour}}{2\\ \\text{min per unit}} &= 30\\ \\text{units…",
           "kinds": [
-            "section"
+            "section",
+            "formula"
           ]
         },
         {
@@ -10540,8 +10541,8 @@
             "When hours are uneven, weight the rates",
             "Run 3: 3 hours, then 2"
           ],
-          "text": "180 units ÷ 5 hours = 36 per hour. Neither 40 nor 30 fits this run. Real shifts are rarely even. Here Station A runs for 3 hours and Station B for 2. The weighted arithmetic mean counts each rate once for every hour it ran: 20 three times, 60 twice. \\[ \\bar{r}_w = \\frac{\\sum h_i r_i}{\\sum h_i} \\] \\(r_i\\) is a station’s rate and \\(h_i\\) is the hours it ran. The hours are the weights.",
-          "excerpt": "180 units ÷ 5 hours = 36 per hour. Neither 40 nor 30 fits this run. Real shifts are rarely even. Here Station A runs for 3 hours and Station B for 2. The weighted arithmetic mean counts each rate once for every hour it ran: 20 three times, 60 twice. \\[…",
+          "text": "\\[ \\frac{180\\ \\text{units}}{5\\ \\text{hours}} = 36\\ \\text{units per hour} \\] Neither 40 nor 30 fits this run. Real shifts are rarely even. Here Station A runs for 3 hours and Station B for 2. The weighted arithmetic mean counts each rate once for every hour it ran: 20 three times, 60 twice. \\[ \\bar{r}_w = \\frac{\\sum h_i r_i}{\\sum h_i} \\] \\(r_i\\) is a station’s rate and \\(h_i\\) is the hours it ran. The hours are the weights.",
+          "excerpt": "\\[ \\frac{180\\ \\text{units}}{5\\ \\text{hours}} = 36\\ \\text{units per hour} \\] Neither 40 nor 30 fits this run. Real shifts are rarely even. Here Station A runs for 3 hours and Station B for 2. The weighted arithmetic mean counts each rate once for every hour it…",
           "kinds": [
             "section",
             "formula"
@@ -10613,7 +10614,7 @@
             "Use the geometric mean for growth, not for rates",
             "Two months of change"
           ],
-          "text": "Steady 20% growth ends at 72, like the real line. Dashed is the geometric mean. Dotted is the arithmetic mean. Reports also show change over time. Say throughput goes from 50 to 80, then slips to 72. That is up 60%, then down 10%. Growth multiplies, so average the multipliers, 1.6 and 0.9. Multiply them, then take the square root because there are two. \\[ \\sqrt{1.6 \\times 0.9} = 1.2 \\] That is 20% a month, and it lands on 72. The arithmetic mean says 25% and overshoots to 78.1.",
+          "text": "Steady 20% growth ends at 72, like the real line. Dashed is the geometric mean. Dotted is the arithmetic mean. Reports also show change over time. Say throughput goes from 50 to 80, then slips to 72. That is up 60%, then down 10%. Growth multiplies, so average the multipliers, \\(1.6\\) and \\(0.9\\). Multiply them, then take the square root because there are two. \\[ \\sqrt{1.6 \\times 0.9} = 1.2 \\] That is 20% a month, and it lands on 72. The arithmetic mean says 25% and overshoots: \\[ \\begin{aligned} 50 \\times 1.2^{2} &= 72 \\\\ 50 \\times 1.25^{2} &\\approx 78.1 \\end{aligned} \\]",
           "excerpt": "Steady 20% growth ends at 72, like the real line. Dashed is the geometric mean. Dotted is the arithmetic mean. Reports also show change over time. Say throughput goes from 50 to 80, then slips to 72. That is up 60%, then down 10%. Growth multiplies, so…",
           "kinds": [
             "section",
@@ -10627,7 +10628,7 @@
             "Which Average Belongs in a Throughput Report?",
             "Change the run plan and watch the average move"
           ],
-          "text": "Make a prediction first. If you switch from same hours to same units, will the average rise, fall or stay put? How do the two stations run? Station A rate 20 units/h Station B rate 60 units/h Hours at each station 1 h Units from each station 60 units Hours at Station A 3 h Hours at Station B 2 h Station Rate Hours Units A 20 1 20 B 60 1 60 Total – 2 80 80 units ÷ 2 hours = 40 units per hour Arithmetic mean 40 ✓ Matches the totals Weighted by hours 40 ✓ Matches the totals Harmonic mean 30 ✗ Does not match Geometric mean 34.64 ✗ Not for rates Same hours at each station. Each rate counts equally, so the arithmetic mean is right.",
+          "text": "Make a prediction first. If you switch from same hours to same units, will the average rise, fall or stay put? How do the two stations run? Station A rate 20 units/h Station B rate 60 units/h Hours at each station 1 h Units from each station 60 units Hours at Station A 3 h Hours at Station B 2 h Station Rate Hours Units A 20 1 20 B 60 1 60 Total – 2 80 \\[ \\frac{80\\ \\text{units}}{2\\ \\text{hours}} = 40\\ \\text{units per hour} \\] Arithmetic mean 40 ✓ Matches the totals Weighted by hours 40 ✓ Matches the totals Harmonic mean 30 ✗ Does not match Geometric mean 34.64 ✗ Not for rates Same hours at each station. Each rate counts equally, so the arithmetic mean is right.",
           "excerpt": "Make a prediction first. If you switch from same hours to same units, will the average rise, fall or stay put? How do the two stations run? Station A rate 20 units/h Station B rate 60 units/h Hours at each station 1 h Units from each station 60 units Hours at…",
           "kinds": [
             "section",
@@ -10668,11 +10669,12 @@
             "How to choose the average for your report",
             "When should you use each mean?"
           ],
-          "text": "Mean When to use it Example Arithmetic Every rate ran for the same time 20 and 60 for an hour each: 40 Weighted arithmetic Rates ran for different times 20 for 3 hours, 60 for 2: 36 Harmonic Every rate made the same units 60 units at 20, then 60 at 60: 30 Geometric Changes that multiply , such as growth Multipliers of 1.6 and 0.9: 1.2",
-          "excerpt": "Mean When to use it Example Arithmetic Every rate ran for the same time 20 and 60 for an hour each: 40 Weighted arithmetic Rates ran for different times 20 for 3 hours, 60 for 2: 36 Harmonic Every rate made the same units 60 units at 20, then 60 at 60: 30…",
+          "text": "Mean When to use it Example Arithmetic Every rate ran for the same time 20 and 60 for an hour each \\(\\dfrac{20 + 60}{2} = 40\\) Weighted arithmetic Rates ran for different times 20 for 3 hours, 60 for 2 \\(\\dfrac{3(20) + 2(60)}{5} = 36\\) Harmonic Every rate made the same units 60 units at 20, then 60 at 60 \\(\\dfrac{2}{1/20 + 1/60} = 30\\) Geometric Changes that multiply , such as growth Up 60%, then down 10% \\(\\sqrt{1.6 \\times 0.9} = 1.2\\)",
+          "excerpt": "Mean When to use it Example Arithmetic Every rate ran for the same time 20 and 60 for an hour each \\(\\dfrac{20 + 60}{2} = 40\\) Weighted arithmetic Rates ran for different times 20 for 3 hours, 60 for 2 \\(\\dfrac{3(20) + 2(60)}{5} = 36\\) Harmonic Every rate…",
           "kinds": [
             "section",
-            "example"
+            "example",
+            "formula"
           ]
         },
         {
@@ -10697,10 +10699,11 @@
             "How to choose the average for your report",
             "Side by side"
           ],
-          "text": "80 per hour Both run during the same hour on separate work. Add the rates.",
-          "excerpt": "80 per hour Both run during the same hour on separate work. Add the rates.",
+          "text": "80 per hour Both run during the same hour on separate work. Add the rates: \\(20 + 60 = 80\\).",
+          "excerpt": "80 per hour Both run during the same hour on separate work. Add the rates: \\(20 + 60 = 80\\).",
           "kinds": [
-            "section"
+            "section",
+            "formula"
           ]
         },
         {
@@ -10711,10 +10714,11 @@
             "How to choose the average for your report",
             "One feeds the other"
           ],
-          "text": "20 per hour at most Every unit passes through both. The slower station sets the pace.",
-          "excerpt": "20 per hour at most Every unit passes through both. The slower station sets the pace.",
+          "text": "20 per hour at most Every unit passes through both. The slower station sets the pace: \\(\\min(20, 60) = 20\\).",
+          "excerpt": "20 per hour at most Every unit passes through both. The slower station sets the pace: \\(\\min(20, 60) = 20\\).",
           "kinds": [
-            "section"
+            "section",
+            "formula"
           ]
         },
         {
@@ -10765,8 +10769,8 @@
             "Statistics Implementation",
             "Excel use cases"
           ],
-          "text": "Type the equal-units run into a blank sheet, with headers in row 1: A: Station B: Rate C: Hours D: Units A 20 3 60 B 60 1 60 Formula Result Verdict =SUM(D2:D3)/ SUM(C2:C3) 30 ✓ The definition =HARMEAN( B2:B3) 30 ✓ Units are equal =SUMPRODUCT( B2:B3,C2:C3)/ SUM(C2:C3) 30 ✓ Weighted, works for any hours =AVERAGE( B2:B3) 40 ✗ Hours are not equal Now make the hours uneven. Change C3 to 2 and D3 to 120. The totals and SUMPRODUCT both move to 36. AVERAGE still says 40 and HARMEAN still says 30. For growth, type the multipliers 1.6 and 0.9 in F2 and F3. =GEOMEAN(F2:F3)-1 gives 0.2, or 20% a month.",
-          "excerpt": "Type the equal-units run into a blank sheet, with headers in row 1: A: Station B: Rate C: Hours D: Units A 20 3 60 B 60 1 60 Formula Result Verdict =SUM(D2:D3)/ SUM(C2:C3) 30 ✓ The definition =HARMEAN( B2:B3) 30 ✓ Units are equal =SUMPRODUCT( B2:B3,C2:C3)/…",
+          "text": "Type the equal-units run into a blank sheet, with headers in row 1: A: Station B: Rate C: Hours D: Units A 20 3 60 B 60 1 60 Formula Result Verdict =SUM(D2:D3)/ SUM(C2:C3) 30 ✓ The definition =HARMEAN( B2:B3) 30 ✓ Units are equal =SUMPRODUCT( B2:B3, C2:C3)/ SUM(C2:C3) 30 ✓ Weighted, works for any hours =AVERAGE( B2:B3) 40 ✗ Hours are not equal Now make the hours uneven. Change C3 to 2 and D3 to 120. The totals and SUMPRODUCT both move to 36. AVERAGE still says 40 and HARMEAN still says 30. For growth, type the multipliers 1.6 and 0.9 in F2 and F3. =GEOMEAN(F2:F3)-1 gives 0.2, or 20% a month.",
+          "excerpt": "Type the equal-units run into a blank sheet, with headers in row 1: A: Station B: Rate C: Hours D: Units A 20 3 60 B 60 1 60 Formula Result Verdict =SUM(D2:D3)/ SUM(C2:C3) 30 ✓ The definition =HARMEAN( B2:B3) 30 ✓ Units are equal =SUMPRODUCT( B2:B3, C2:C3)/…",
           "kinds": [
             "section",
             "formula"
@@ -10794,11 +10798,12 @@
             "Statistics Implementation",
             "Exam tips"
           ],
-          "text": "On ASQ CSSBB or CQE practice problems, underline what is equal. “Each ran two hours” points to the arithmetic mean. “Each made 60” points to the harmonic mean. Different hours point to the weighted mean. Weight rates by hours, not by units. In the uneven run, weighting by units gives about 46.7 instead of 36. For positive values that differ, the order is always harmonic, geometric, arithmetic. For 20 and 60 that is 30, 34.6 and 40. Use it to catch slips. Growth, yield across steps and anything else that multiplies points to the geometric mean. Watch the units. Minutes per unit flips the rule: with equal units, cycle times take the arithmetic mean. On the job, name the denominator. Station-hours and clock hours differ as soon as two stations run together.",
+          "text": "On ASQ CSSBB or CQE practice problems, underline what is equal. “Each ran two hours” points to the arithmetic mean. “Each made 60” points to the harmonic mean. Different hours point to the weighted mean. Weight rates by hours, not by units. In the uneven run, weighting by units gives \\(\\frac{60(20) + 120(60)}{180} \\approx 46.7\\) instead of 36. For positive values that differ, the order is always harmonic, geometric, arithmetic. For 20 and 60 that is \\(30 < 34.6 < 40\\). Use it to catch slips. Growth, yield across steps and anything else that multiplies points to the geometric mean. Watch the units. Minutes per unit flips the rule: with equal units, cycle times take the arithmetic mean. On the job, name the denominator. Station-hours and clock hours differ as soon as two stations run together.",
           "excerpt": "On ASQ CSSBB or CQE practice problems, underline what is equal. “Each ran two hours” points to the arithmetic mean. “Each made 60” points to the harmonic mean. Different hours point to the weighted mean. Weight rates by hours, not by units. In the uneven run,…",
           "kinds": [
             "section",
-            "example"
+            "example",
+            "formula"
           ]
         },
         {

@@ -153,7 +153,7 @@
 #lesson-content .tpa-duo-name{font-size:17px;font-weight:700;line-height:1.3;color:#ffffff}
 #lesson-content .tpa-big{font-family:'Source Serif 4',Georgia,serif;font-size:clamp(60px,10vw,92px);font-weight:700;line-height:1;color:#ffffff;letter-spacing:-.02em}
 #lesson-content .tpa-big small{font-family:'Work Sans',Arial,sans-serif;font-size:17px;font-weight:600;letter-spacing:0;color:#ffffff;margin-left:8px}
-#lesson-content .tpa-duo-sum{font-size:16px;font-weight:600;line-height:1.4;color:#ffffff}
+#lesson-content .tpa-duo-sum{font-size:17px;font-weight:600;line-height:1.4;margin:4px 0;color:#ffffff}
 #lesson-content .tpa-poster-note{font-size:16px;line-height:1.45;margin:4px 0 0;color:var(--lesson-tpa-poster-text-2)}
 #lesson-content .tpa-duo-mean{font-size:15px;font-weight:600;line-height:1.35;color:#ffffff;margin-top:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.45)}
 #lesson-content .tpa-poster-foot{font-size:18px;font-weight:700;line-height:1.35;margin:14px 0 0;color:var(--lesson-tpa-poster-text)}
@@ -162,6 +162,9 @@
 #lesson-content .tpa-fraction{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 20px;background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:1px solid var(--lesson-tpa-border);border-radius:14px;padding:18px 20px;margin:0 0 14px;box-shadow:var(--lesson-tpa-shadow)}
 #lesson-content .tpa-fraction p{margin:0}
 #lesson-content .tpa-math{color:var(--lesson-tpa-text)}
+#lesson-content .tpa-figure figcaption .tpa-math{font-size:16px}
+#lesson-content .tpa-ex{display:block;margin-top:6px}
+#lesson-content .tpa-buffer{position:absolute;left:0;top:0;width:100%;height:0;overflow:hidden;visibility:hidden}
 
 /* charts */
 #lesson-content .tpa-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:4px 0 16px}
@@ -215,9 +218,11 @@
 #lesson-content .tpa-slider output{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 #lesson-content .tpa-slider input{display:block;width:100%;min-height:44px;margin:0;accent-color:var(--lesson-tpa-b)}
 #lesson-content .tpa-slider.is-a input{accent-color:var(--lesson-tpa-a)}
+#lesson-content .tpa-answer mjx-container[display="true"]{margin:0 !important}
 #lesson-content .tpa-answer{background:var(--lesson-tpa-avg-bg);color:var(--lesson-tpa-text);border-radius:12px;padding:14px 16px;margin:10px 0 0}
 #lesson-content .tpa-answer p{margin:0}
-#lesson-content .tpa-eq{font-size:19px;font-weight:700;line-height:1.4;font-variant-numeric:tabular-nums}
+#lesson-content .tpa-answer{position:relative}
+#lesson-content .tpa-eq{display:grid;align-items:center;font-size:19px;line-height:1.4;min-height:64px}
 #lesson-content .tpa-match{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 0;padding:0;list-style:none}
 #lesson-content .tpa-match li{border:2px solid var(--lesson-tpa-border);border-radius:12px;padding:12px 14px;line-height:1.35;font-size:15px;color:var(--lesson-tpa-text);background:var(--lesson-tpa-surface)}
 #lesson-content .tpa-match li.is-match{border-color:var(--lesson-tpa-good);background:var(--lesson-tpa-good-bg)}
@@ -248,13 +253,13 @@
 #lesson-content .tpa-flow{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:10px}
 #lesson-content .tpa-flow li{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);align-items:center;gap:10px;background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:1px solid var(--lesson-tpa-border);border-radius:14px;padding:14px 16px;line-height:1.45}
 #lesson-content .tpa-flow-q{font-weight:700}
-#lesson-content .tpa-flow svg{display:block;width:26px;height:16px;stroke:var(--lesson-tpa-b);fill:none;stroke-width:2.5}
+#lesson-content .tpa-flow li > svg{display:block;width:26px;height:16px;stroke:var(--lesson-tpa-b);fill:none;stroke-width:2.5}
 #lesson-content .tpa-flow-a strong{display:block}
 
 /* three cases where neither mean works */
 #lesson-content .tpa-cases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;list-style:none;margin:0;padding:0}
 #lesson-content .tpa-cases li{display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.07);border:1px solid var(--lesson-tpa-poster-line);border-radius:12px;padding:14px;color:var(--lesson-tpa-poster-text);font-size:15.5px;line-height:1.5}
-#lesson-content .tpa-cases svg{display:block;width:100%;max-width:190px;height:auto}
+#lesson-content .tpa-cases li > svg{display:block;width:100%;max-width:190px;height:auto}
 #lesson-content .tpa-cases h3{margin:0;font-size:18px;color:var(--lesson-tpa-poster-text)}
 #lesson-content .tpa-cases p{margin:0;font-size:15.5px;line-height:1.5;color:var(--lesson-tpa-poster-text-2)}
 #lesson-content .tpa-cases .tpa-case-num{font-family:'Source Serif 4',Georgia,serif;font-size:38px;font-weight:700;line-height:1.1;color:var(--lesson-tpa-poster-text)}
@@ -307,11 +312,19 @@
   #lesson-content .tpa-match li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px}
   #lesson-content .tpa-match b{grid-column:2;grid-row:1 / span 2}
   #lesson-content .tpa-flow li{grid-template-columns:minmax(0,1fr)}
-  #lesson-content .tpa-flow svg{transform:rotate(90deg);margin:2px 0 2px 4px}
+  #lesson-content .tpa-flow li > svg{transform:rotate(90deg);margin:2px 0 2px 4px}
   #lesson-content .tpa-impl-summary{grid-template-columns:minmax(0,1fr)}
   #lesson-content .tpa-impl-hint{grid-column:1;grid-row:auto;justify-self:start;margin-top:10px}
   #lesson-content .tpa-svg text{font-size:13px}
+  #lesson-content .tpa-answer{padding:12px 8px}
+  #lesson-content .tpa-feedback{font-size:15px;padding:12px 10px}
+  #lesson-content .tpa-eq{font-size:15.5px}
+  #lesson-content .tpa-ex{font-size:14px}
+  #lesson-content #tpa-formulas code{font-size:12.5px;padding:1px 3px}
   #lesson-content .tpa-svg .tpa-avg-l{font-size:13.5px}
+}
+@media (max-width:360px){
+  #lesson-content .tpa-eq, #lesson-content .tpa-figure figcaption .tpa-math{font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){
   #lesson-content .tpa-impl .tpa-impl-hint, #lesson-content .tpa-impl:not([open]) .tpa-impl-hint{animation:none;transition:none}
@@ -366,9 +379,9 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
     <div class="tpa-poster" id="tpa-poster" data-rates="20,60">
       <p class="tpa-poster-title">Same stations, three averages <span>Station A makes 20 units an hour. Station B makes 60.</span></p>
       <ul class="tpa-duo">
-        <li class="is-time" data-hours="1,1"><span class="tpa-duo-name">Same hours</span><span class="tpa-big">40<small>per hour</small></span><span class="tpa-duo-sum">80 units ÷ 2 hours</span><span class="tpa-duo-mean">Arithmetic mean</span></li>
-        <li class="is-mix" data-hours="3,2"><span class="tpa-duo-name">Uneven hours</span><span class="tpa-big">36<small>per hour</small></span><span class="tpa-duo-sum">180 units ÷ 5 hours</span><span class="tpa-duo-mean">Weighted arithmetic mean</span></li>
-        <li class="is-units" data-hours="3,1"><span class="tpa-duo-name">Same units</span><span class="tpa-big">30<small>per hour</small></span><span class="tpa-duo-sum">120 units ÷ 4 hours</span><span class="tpa-duo-mean">Harmonic mean</span></li>
+        <li class="is-time" data-hours="1,1"><span class="tpa-duo-name">Same hours</span><span class="tpa-big">40<small>per hour</small></span><span class="tpa-duo-sum">\(\dfrac{80\ \text{units}}{2\ \text{hours}} = 40\)</span><span class="tpa-duo-mean">Arithmetic mean</span></li>
+        <li class="is-mix" data-hours="3,2"><span class="tpa-duo-name">Uneven hours</span><span class="tpa-big">36<small>per hour</small></span><span class="tpa-duo-sum">\(\dfrac{180\ \text{units}}{5\ \text{hours}} = 36\)</span><span class="tpa-duo-mean">Weighted arithmetic mean</span></li>
+        <li class="is-units" data-hours="3,1"><span class="tpa-duo-name">Same units</span><span class="tpa-big">30<small>per hour</small></span><span class="tpa-duo-sum">\(\dfrac{120\ \text{units}}{4\ \text{hours}} = 30\)</span><span class="tpa-duo-mean">Harmonic mean</span></li>
       </ul>
       <p class="tpa-poster-foot">Write units over hours first. Pick the mean second.</p>
       <p class="tpa-poster-note">Averaging growth instead? That is the geometric mean’s job.</p>
@@ -417,7 +430,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
           <line class="tpa-avg-halo" x1="40" x2="176" y1="122" y2="122"/><line class="tpa-avg" x1="40" x2="176" y1="122" y2="122"/><text class="tpa-avg-l" x="182" y="126">40/h</text>
           <text class="tpa-tick" x="176" y="239" text-anchor="middle">Hours run</text>
         </svg>
-        <figcaption><strong>80 units ÷ 2 hours = 40 per hour.</strong> Each rate gets one hour, so 40 sits halfway.</figcaption>
+        <figcaption><div class="tpa-math">\[ \frac{80\ \text{units}}{2\ \text{hours}} = 40\ \text{units per hour} \]</div>Each rate gets one hour, so 40 sits halfway.</figcaption>
       </figure>
     <figure class="tpa-figure">
         <h3>Run 2: 60 units each</h3>
@@ -440,7 +453,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
           <line class="tpa-avg-halo" x1="40" x2="312" y1="142" y2="142"/><line class="tpa-avg" x1="40" x2="312" y1="142" y2="142"/><text class="tpa-avg-l" x="318" y="146">30/h</text>
           <text class="tpa-tick" x="176" y="239" text-anchor="middle">Hours run</text>
         </svg>
-        <figcaption><strong>120 units ÷ 4 hours = 30 per hour.</strong> The slow station fills three of the four hours.</figcaption>
+        <figcaption><div class="tpa-math">\[ \frac{120\ \text{units}}{4\ \text{hours}} = 30\ \text{units per hour} \]</div>The slow station fills three of the four hours.</figcaption>
       </figure>
   </div>
   <p>The station rates never changed. The run plan changed how many hours each rate got.</p>
@@ -459,7 +472,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
       <path class="tpa-bracket" d="M21 72v8h318v-8M180 80v8"/>
       <text class="tpa-avg-l" x="180" y="106" text-anchor="middle">2 units in 4 minutes</text>
     </svg>
-    <figcaption><strong>That is 2 minutes per unit, or 30 units per hour.</strong> One unit from each station, over and over, is the equal-units plan.</figcaption>
+    <figcaption><div class="tpa-math">\[ \begin{aligned} \frac{4\ \text{min}}{2\ \text{units}} &= 2\ \text{min per unit} \\[4pt] \frac{60\ \text{min per hour}}{2\ \text{min per unit}} &= 30\ \text{units per hour} \end{aligned} \]</div>One unit from each station, over and over, is the equal-units plan.</figcaption>
   </figure>
 </section>
 
@@ -488,7 +501,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
           <line class="tpa-avg-halo" x1="40" x2="312" y1="130" y2="130"/><line class="tpa-avg" x1="40" x2="312" y1="130" y2="130"/><text class="tpa-avg-l" x="318" y="134">36/h</text>
           <text class="tpa-tick" x="176" y="239" text-anchor="middle">Hours run</text>
         </svg>
-        <figcaption><strong>180 units ÷ 5 hours = 36 per hour.</strong> Neither 40 nor 30 fits this run.</figcaption>
+        <figcaption><div class="tpa-math">\[ \frac{180\ \text{units}}{5\ \text{hours}} = 36\ \text{units per hour} \]</div>Neither 40 nor 30 fits this run.</figcaption>
       </figure>
     <div>
       <p>Real shifts are rarely even. Here Station A runs for 3 hours and Station B for 2.</p>
@@ -527,9 +540,10 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
       </figure>
     <div>
       <p>Reports also show change over time. Say throughput goes from 50 to 80, then slips to 72. That is up 60%, then down 10%.</p>
-      <p>Growth multiplies, so average the multipliers, 1.6 and 0.9. Multiply them, then take the square root because there are two.</p>
+      <p>Growth multiplies, so average the multipliers, \(1.6\) and \(0.9\). Multiply them, then take the square root because there are two.</p>
       <div class="tpa-math">\[ \sqrt{1.6 \times 0.9} = 1.2 \]</div>
-      <p>That is 20% a month, and it lands on 72. The arithmetic mean says 25% and overshoots to 78.1.</p>
+      <p>That is 20% a month, and it lands on 72. The arithmetic mean says 25% and overshoots:</p>
+      <div class="tpa-math">\[ \begin{aligned} 50 \times 1.2^{2} &= 72 \\ 50 \times 1.25^{2} &\approx 78.1 \end{aligned} \]</div>
     </div>
   </div>
 </section>
@@ -582,7 +596,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
         </tbody>
       </table>
     </div>
-    <div class="tpa-answer"><p class="tpa-eq" id="tpa-eq">80 units ÷ 2 hours = 40 units per hour</p></div>
+    <div class="tpa-answer"><div class="tpa-eq" id="tpa-eq">\[ \frac{80\ \text{units}}{2\ \text{hours}} = 40\ \text{units per hour} \]</div></div>
     <ul class="tpa-match">
       <li id="tpa-m-arithmetic">Arithmetic mean <b>40</b><span class="tpa-flag">✓ Matches the totals</span></li>
       <li id="tpa-m-weighted">Weighted by hours <b>40</b><span class="tpa-flag">✓ Matches the totals</span></li>
@@ -636,18 +650,18 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
     <table class="tpa-table" id="tpa-when-table">
       <thead><tr><th scope="col">Mean</th><th scope="col">When to use it</th><th scope="col">Example</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Arithmetic</th><td>Every rate ran for the <strong>same time</strong></td><td>20 and 60 for an hour each: 40</td></tr>
-        <tr><th scope="row">Weighted arithmetic</th><td>Rates ran for <strong>different times</strong></td><td>20 for 3 hours, 60 for 2: 36</td></tr>
-        <tr><th scope="row">Harmonic</th><td>Every rate made the <strong>same units</strong></td><td>60 units at 20, then 60 at 60: 30</td></tr>
-        <tr><th scope="row">Geometric</th><td>Changes that <strong>multiply</strong>, such as growth</td><td>Multipliers of 1.6 and 0.9: 1.2</td></tr>
+        <tr><th scope="row">Arithmetic</th><td>Every rate ran for the <strong>same time</strong></td><td>20 and 60 for an hour each<span class="tpa-ex">\(\dfrac{20 + 60}{2} = 40\)</span></td></tr>
+        <tr><th scope="row">Weighted arithmetic</th><td>Rates ran for <strong>different times</strong></td><td>20 for 3 hours, 60 for 2<span class="tpa-ex">\(\dfrac{3(20) + 2(60)}{5} = 36\)</span></td></tr>
+        <tr><th scope="row">Harmonic</th><td>Every rate made the <strong>same units</strong></td><td>60 units at 20, then 60 at 60<span class="tpa-ex">\(\dfrac{2}{1/20 + 1/60} = 30\)</span></td></tr>
+        <tr><th scope="row">Geometric</th><td>Changes that <strong>multiply</strong>, such as growth</td><td>Up 60%, then down 10%<span class="tpa-ex">\(\sqrt{1.6 \times 0.9} = 1.2\)</span></td></tr>
       </tbody>
     </table>
   </div>
   <div class="tpa-poster" id="tpa-cases">
     <h3 class="tpa-poster-title">Two setups where no mean works <span>Still 20 and 60 units per hour</span></h3>
     <ul class="tpa-cases">
-      <li><svg viewBox="0 0 190 56" aria-hidden="true"><rect class="tpa-case-a" x="2" y="8" width="140" height="16" rx="3"/><rect class="tpa-case-b" x="2" y="32" width="140" height="16" rx="3"/><path class="tpa-case-l" d="M152 16h14v24h-14M166 28h16"/></svg><h3>Side by side</h3><span class="tpa-case-num">80 <small>per hour</small></span><p>Both run during the same hour on separate work. Add the rates.</p></li>
-      <li><svg viewBox="0 0 190 56" aria-hidden="true"><path class="tpa-case-l" d="M2 28h26M78 28h30M158 28h28M98 21l10 7-10 7M176 21l10 7-10 7"/><rect class="tpa-case-a" x="28" y="18" width="50" height="20" rx="3"/><rect class="tpa-case-b" x="108" y="4" width="50" height="48" rx="3"/></svg><h3>One feeds the other</h3><span class="tpa-case-num">20 <small>per hour at most</small></span><p>Every unit passes through both. The slower station sets the pace.</p></li>
+      <li><svg viewBox="0 0 190 56" aria-hidden="true"><rect class="tpa-case-a" x="2" y="8" width="140" height="16" rx="3"/><rect class="tpa-case-b" x="2" y="32" width="140" height="16" rx="3"/><path class="tpa-case-l" d="M152 16h14v24h-14M166 28h16"/></svg><h3>Side by side</h3><span class="tpa-case-num">80 <small>per hour</small></span><p>Both run during the same hour on separate work. Add the rates: \(20 + 60 = 80\).</p></li>
+      <li><svg viewBox="0 0 190 56" aria-hidden="true"><path class="tpa-case-l" d="M2 28h26M78 28h30M158 28h28M98 21l10 7-10 7M176 21l10 7-10 7"/><rect class="tpa-case-a" x="28" y="18" width="50" height="20" rx="3"/><rect class="tpa-case-b" x="108" y="4" width="50" height="48" rx="3"/></svg><h3>One feeds the other</h3><span class="tpa-case-num">20 <small>per hour at most</small></span><p>Every unit passes through both. The slower station sets the pace: \(\min(20, 60) = 20\).</p></li>
     </ul>
   </div>
 </section>
@@ -697,7 +711,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
           <tbody>
             <tr><td><code>=SUM(D2:D3)/<wbr>SUM(C2:C3)</code></td><td>30</td><td>✓ The definition</td></tr>
             <tr><td><code>=HARMEAN(<wbr>B2:B3)</code></td><td>30</td><td>✓ Units are equal</td></tr>
-            <tr><td><code>=SUMPRODUCT(<wbr>B2:B3,C2:C3)/<wbr>SUM(C2:C3)</code></td><td>30</td><td>✓ Weighted, works for any hours</td></tr>
+            <tr><td><code>=SUMPRODUCT(<wbr>B2:B3,<wbr>C2:C3)/<wbr>SUM(C2:C3)</code></td><td>30</td><td>✓ Weighted, works for any hours</td></tr>
             <tr><td><code>=AVERAGE(<wbr>B2:B3)</code></td><td>40</td><td>✗ Hours are not equal</td></tr>
           </tbody>
         </table>
@@ -716,8 +730,8 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
       <h3 id="tpa-exam">Exam tips</h3>
       <ul class="tpa-list">
         <li>On ASQ CSSBB or CQE practice problems, underline what is equal. “Each ran two hours” points to the arithmetic mean. “Each made 60” points to the harmonic mean. Different hours point to the weighted mean.</li>
-        <li>Weight rates by hours, not by units. In the uneven run, weighting by units gives about 46.7 instead of 36.</li>
-        <li>For positive values that differ, the order is always harmonic, geometric, arithmetic. For 20 and 60 that is 30, 34.6 and 40. Use it to catch slips.</li>
+        <li>Weight rates by hours, not by units. In the uneven run, weighting by units gives \(\frac{60(20) + 120(60)}{180} \approx 46.7\) instead of 36.</li>
+        <li>For positive values that differ, the order is always harmonic, geometric, arithmetic. For 20 and 60 that is \(30 &lt; 34.6 &lt; 40\). Use it to catch slips.</li>
         <li>Growth, yield across steps and anything else that multiplies points to the geometric mean.</li>
         <li>Watch the units. Minutes per unit flips the rule: with equal units, cycle times take the arithmetic mean.</li>
         <li>On the job, name the denominator. Station-hours and clock hours differ as soon as two stations run together.</li>
@@ -732,14 +746,14 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
   <div class="quiz">
     <div class="quiz-head"><h3>Comprehension quiz</h3><p>Pick the strongest answer, then submit. Explanations appear after you submit.</p></div>
     <form id="quiz-form">
-      <fieldset class="quiz-question" data-answer="b" data-explanation="80 units in 2 hours is 40 per hour. Equal hours, so the arithmetic mean fits.">
+      <fieldset class="quiz-question" data-answer="b" data-explanation="\(\frac{80}{2} = 40\) units per hour. Equal hours, so the arithmetic mean fits.">
         <legend>1. Station A makes 20 units an hour and Station B makes 60. Each runs for one hour, one after the other. What is the average throughput?</legend>
         <label class="quiz-option"><input type="radio" name="q1" value="a"> 30 units per hour</label>
         <label class="quiz-option"><input type="radio" name="q1" value="b"> 40 units per hour</label>
         <label class="quiz-option"><input type="radio" name="q1" value="c"> 80 units per hour</label>
         <div class="quiz-feedback"></div>
       </fieldset>
-      <fieldset class="quiz-question" data-answer="a" data-explanation="Station A takes 3 hours and Station B takes 1. That is 120 units in 4 hours, or 30 per hour.">
+      <fieldset class="quiz-question" data-answer="a" data-explanation="Station A takes 3 hours and Station B takes 1. That gives \(\frac{120}{4} = 30\) units per hour.">
         <legend>2. Same stations, but each one makes 60 units. What is the average throughput?</legend>
         <label class="quiz-option"><input type="radio" name="q2" value="a"> 30 units per hour</label>
         <label class="quiz-option"><input type="radio" name="q2" value="b"> 40 units per hour</label>
@@ -753,7 +767,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
         <label class="quiz-option"><input type="radio" name="q3" value="c"> Total units and total hours</label>
         <div class="quiz-feedback"></div>
       </fieldset>
-      <fieldset class="quiz-question" data-answer="a" data-explanation="60 + 120 = 180 units in 5 hours, or 36 per hour. That is the weighted arithmetic mean, with hours as the weights.">
+      <fieldset class="quiz-question" data-answer="a" data-explanation="\(\frac{3(20) + 2(60)}{3 + 2} = \frac{180}{5} = 36\). That is the weighted arithmetic mean, with hours as the weights.">
         <legend>4. Station A runs for 3 hours at 20 units an hour. Station B then runs for 2 hours at 60. What is the average throughput?</legend>
         <label class="quiz-option"><input type="radio" name="q4" value="a"> 36 units per hour</label>
         <label class="quiz-option"><input type="radio" name="q4" value="b"> 40 units per hour</label>
@@ -767,7 +781,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
         <label class="quiz-option"><input type="radio" name="q5" value="c"> The geometric mean</label>
         <div class="quiz-feedback"></div>
       </fieldset>
-      <fieldset class="quiz-question" data-answer="a" data-explanation="Multiply 1.6 by 0.9 to get 1.44, then take the square root: 1.2, or 20% a month. Growth multiplies, so use the geometric mean.">
+      <fieldset class="quiz-question" data-answer="a" data-explanation="\(\sqrt{1.6 \times 0.9} = \sqrt{1.44} = 1.2\), or 20% a month. Growth multiplies, so use the geometric mean.">
         <legend>6. Throughput rises 60% one month and falls 10% the next. What steady monthly growth gives the same result?</legend>
         <label class="quiz-option"><input type="radio" name="q6" value="a"> 20%</label>
         <label class="quiz-option"><input type="radio" name="q6" value="b"> 25%</label>
@@ -875,11 +889,39 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
   function exact(n) { return same(n, Math.round(n * 100) / 100); }
   function count(n, word) { return fmt(n) + ' ' + word + (fmt(n) === '1' ? '' : 's'); }
 
+  /* ---------- math that changes: typeset off-screen, then swap in, so raw TeX never flashes ---------- */
+  var latest = {};
+  function showMath(el, tex) {
+    var turn = latest[el.id] = (latest[el.id] || 0) + 1;
+    if (!window.UpskillMath) { el.textContent = tex; return; }
+    setTimeout(function () {
+      if (latest[el.id] !== turn) return;
+      var buffer = document.createElement('div');
+      buffer.className = 'tpa-buffer';
+      buffer.textContent = tex;
+      el.parentNode.appendChild(buffer);
+      window.UpskillMath.typeset([buffer]).then(function () {
+        if (latest[el.id] === turn) {
+          if (window.MathJax && window.MathJax.typesetClear) window.MathJax.typesetClear([el]);
+          el.replaceChildren.apply(el, [].slice.call(buffer.childNodes));
+        }
+        buffer.remove();
+      }, function () {
+        if (latest[el.id] === turn) el.textContent = tex;
+        buffer.remove();
+      });
+    }, 40);
+  }
+  function fraction(top, topWord, bottom, sign, value, unit) {
+    return '\\frac{' + top + '\\ \\text{' + topWord + '}}{' + bottom + '\\ \\text{' + (bottom === '1' ? 'hour' : 'hours') + '}} ' + sign + ' ' + value + '\\ \\text{' + unit + '}';
+  }
+
   /* ---------- the run-plan lab ---------- */
   (function lab() {
     var NS = 'http://www.w3.org/2000/svg';
     var LEFT = 40, RIGHT = 312, TOP = 42, BOTTOM = 202, YMAX = 100;
     var plan = 'time';
+    var shownTex = '\\[ ' + fraction('80', 'units', '2', '=', '40', 'units per hour') + ' \\]'; // already in the page
     var DEFAULTS = { rateA: 20, rateB: 60, time: 1, units: 60, mixA: 3, mixB: 2 };
     var SPANS = [4, 8, 12, 16, 24, 48];
     var rateA = $('tpa-rate-a'), rateB = $('tpa-rate-b');
@@ -952,7 +994,8 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
       var cells = { 'tpa-c-ra': fmt(a), 'tpa-c-rb': fmt(b), 'tpa-c-ha': fmt(r.hoursA), 'tpa-c-hb': fmt(r.hoursB), 'tpa-c-ua': fmt(r.unitsA), 'tpa-c-ub': fmt(r.unitsB), 'tpa-c-h': fmt(r.hours), 'tpa-c-u': fmt(r.units) };
       Object.keys(cells).forEach(function (id) { $(id).textContent = cells[id]; });
       var rounded = !exact(r.hours) || !exact(r.rate);
-      $('tpa-eq').textContent = fmt(r.units) + ' units ÷ ' + fmt(r.hours) + ' hours ' + (rounded ? '≈ ' : '= ') + fmt(r.rate) + ' units per hour';
+      var tex = '\\[ ' + fraction(fmt(r.units), 'units', fmt(r.hours), rounded ? '\\approx' : '=', fmt(r.rate), 'units per hour') + ' \\]';
+      if (tex !== shownTex) { shownTex = tex; showMath($('tpa-eq'), tex); }
       [['arithmetic', r.arithmetic], ['weighted', r.weighted], ['harmonic', r.harmonic], ['geometric', r.geometric]].forEach(function (m) {
         var ok = same(r.rate, m[1]), card = $('tpa-m-' + m[0]);
         // Uneven hours can land on the geometric mean by luck; never present that as the right choice.
@@ -986,7 +1029,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
         why: 'Equal pipes, so the slow bench takes 6 of the 8 hours. The harmonic mean of 10 and 30 is also 15.' },
       { plan: 'mix', q1: 2, q2: 6, answer: 'weighted',
         story: 'Same two benches, at 10 and 30 pipes an hour. Bench 1 runs for 2 hours and Bench 2 runs for 6 hours.',
-        why: 'Hours and pipes both differ. The arithmetic mean says 20 and the harmonic mean says 15, so weight by hours: (2 \u00d7 10 + 6 \u00d7 30) \u00f7 8 = 25.' }
+        why: 'Hours and pipes both differ. The arithmetic mean says 20 and the harmonic mean says 15, so weight by hours: \\(\\frac{2(10) + 6(30)}{8} = 25\\).' }
     ];
     var NAMES = { arithmetic: 'the arithmetic mean', harmonic: 'the harmonic mean', weighted: 'the weighted mean, with hours as the weights' };
     var at = 0, firstTry = 0, missed = false, solved = false;
@@ -994,7 +1037,7 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
     var meanBtns = [].slice.call(lesson.querySelectorAll('[data-mean]'));
     var next = $('tpa-p-next');
 
-    function say(kind, text) { fb.className = 'tpa-feedback' + (kind ? ' is-' + kind : ''); fb.textContent = text; }
+    function say(kind, text) { fb.className = 'tpa-feedback' + (kind ? ' is-' + kind : ''); showMath(fb, text); }
     function score() { $('tpa-p-score').textContent = firstTry + ' of ' + CASES.length + ' right on the first try'; }
     function lockMeans(on) { meanBtns.forEach(function (b) { b.disabled = on; b.setAttribute('aria-pressed', 'false'); }); }
     function show() {
@@ -1012,12 +1055,12 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
       var okU = same(Number(units.value), r.units), okH = same(Number(hours.value), r.hours);
       if (okU && okH) {
         meanBtns.forEach(function (b) { b.disabled = false; });
-        say('good', '✓ ' + fmt(r.units) + ' pipes ÷ ' + fmt(r.hours) + ' hours = ' + fmt(r.rate) + ' pipes per hour. Now pick the mean that fits this run.');
+        say('good', '✓ ' + '\\(\\displaystyle ' + fraction(fmt(r.units), 'pipes', fmt(r.hours), '=', fmt(r.rate), 'pipes per hour') + '\\). Now pick the mean that fits this run.');
         return;
       }
       missed = true; lockMeans(true);
       say('bad', '✗ ' + (!okU && !okH ? 'Both totals are off.' : okU ? 'The pipes are right. The hours are off.' : 'The hours are right. The pipes are off.') +
-        (okH ? ' Pipes = rate × hours, for each bench.' : c.plan === 'units' ? ' Hours = pipes ÷ rate, for each bench.' : ' Add the hours from both benches.'));
+        (okH ? ' For each bench, \\(\\text{pipes} = \\text{rate} \\times \\text{hours}\\).' : c.plan === 'units' ? ' For each bench, \\(\\text{hours} = \\frac{\\text{pipes}}{\\text{rate}}\\).' : ' Add the hours from both benches.'));
     });
     meanBtns.forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -1037,6 +1080,11 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
     $('tpa-p-reset').addEventListener('click', function () { at = 0; firstTry = 0; show(); });
     show();
   })();
+
+  /* ---------- quiz explanations hold math: typeset them once the grader has written them ---------- */
+  document.addEventListener('upskill-quiz-result', function () {
+    if (window.UpskillMath) window.UpskillMath.typeset([$('quiz-form')]);
+  });
 
   /* ---------- Statistics Implementation: open the panel when it is linked to ---------- */
   (function implPanel() {
