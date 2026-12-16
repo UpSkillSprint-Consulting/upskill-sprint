@@ -158,6 +158,48 @@
 #lesson-content .tpa-duo-mean{font-size:15px;font-weight:600;line-height:1.35;color:#ffffff;margin-top:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.45)}
 #lesson-content .tpa-poster-foot{font-size:18px;font-weight:700;line-height:1.35;margin:14px 0 0;color:var(--lesson-tpa-poster-text)}
 
+/* the moving production line: cards above pick the run, the scene is a pure function of time */
+#lesson-content .tpa-duo li{transition:box-shadow .2s}
+#lesson-content .tpa-duo li.is-live{box-shadow:0 0 0 3px var(--lesson-tpa-poster-bg),0 0 0 6px #ffffff}
+#lesson-content .tpa-card-run{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;margin-top:10px;padding:8px 14px;border:2px solid #ffffff;border-radius:999px;background:rgba(0,0,0,.25);color:#ffffff;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+#lesson-content .tpa-card-run svg{width:12px;height:14px;fill:currentColor}
+#lesson-content .tpa-card-run:hover, #lesson-content .tpa-card-run[aria-pressed="true"]{background:#ffffff;color:#0b2330}
+#lesson-content .tpa-live{background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:1px solid var(--lesson-tpa-border);border-radius:18px;padding:18px;margin:16px 0 0;box-shadow:var(--lesson-tpa-shadow);scroll-margin-top:84px}
+#lesson-content .tpa-live h2{font-size:24px;margin:0 0 10px}
+#lesson-content svg.tpa-scene{display:block;width:100%;height:auto;max-width:680px;margin:0 auto}
+#lesson-content .tpa-scene text{font-family:'Work Sans',Arial,sans-serif;font-size:11.5px;fill:var(--lesson-tpa-text)}
+#lesson-content .tpa-scene .tpa-strong{font-weight:700}
+#lesson-content .tpa-sc-floor{stroke:var(--lesson-tpa-control);stroke-width:2}
+#lesson-content .tpa-sc-legs{stroke:var(--lesson-tpa-control);stroke-width:5}
+#lesson-content .tpa-sc-belt{fill:var(--lesson-tpa-text-2)}
+#lesson-content .tpa-sc-tread{stroke:var(--lesson-tpa-surface);stroke-width:3;stroke-dasharray:6 12;fill:none}
+#lesson-content .tpa-sc-body{stroke-width:2.5}
+#lesson-content .is-a .tpa-sc-body{fill:var(--lesson-tpa-a-bg);stroke:var(--lesson-tpa-a)}
+#lesson-content .is-b .tpa-sc-body{fill:var(--lesson-tpa-b-bg);stroke:var(--lesson-tpa-b)}
+#lesson-content .is-a .tpa-sc-ram, #lesson-content .tpa-box-a{fill:var(--lesson-tpa-a)}
+#lesson-content .is-b .tpa-sc-ram, #lesson-content .tpa-box-b{fill:var(--lesson-tpa-b)}
+#lesson-content .tpa-box-t{stroke:var(--lesson-tpa-on-accent);stroke-width:2}
+#lesson-content .tpa-sc-lamp{fill:var(--lesson-tpa-surface);stroke:var(--lesson-tpa-control);stroke-width:2}
+#lesson-content .tpa-sc-st.is-on .tpa-sc-lamp{fill:var(--lesson-tpa-good);stroke:var(--lesson-tpa-good)}
+#lesson-content .tpa-sc-st:not(.is-on) .tpa-sc-body{stroke-dasharray:6 4}
+#lesson-content .tpa-sc-dock{fill:var(--lesson-tpa-surface-2);stroke:var(--lesson-tpa-control);stroke-width:2.5}
+#lesson-content .tpa-sc-slat{stroke:var(--lesson-tpa-control);stroke-width:1.5}
+#lesson-content .tpa-live-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:14px 0 12px}
+#lesson-content .tpa-live-ctl p{margin:0 0 0 4px}
+#lesson-content #tpa-live-play{min-width:104px}
+#lesson-content .tpa-live-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px;align-items:center}
+#lesson-content .tpa-svg .tpa-tr-halo{fill:none;stroke:var(--lesson-tpa-surface);stroke-width:7}
+#lesson-content .tpa-svg .tpa-tr-line{fill:none;stroke:var(--lesson-tpa-avg);stroke-width:3.5}
+#lesson-content .tpa-svg .tpa-tr-dot{fill:var(--lesson-tpa-avg);stroke:var(--lesson-tpa-surface);stroke-width:2}
+#lesson-content .tpa-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:680px;margin:14px auto 0}
+#lesson-content .tpa-stats > div{display:flex;flex-direction:column;justify-content:space-between;border-radius:10px;padding:10px;background:var(--lesson-tpa-surface-2);color:var(--lesson-tpa-text)}
+#lesson-content .tpa-stats > div.is-avg{background:var(--lesson-tpa-avg-bg)}
+#lesson-content .tpa-stats dt{font-size:14px;line-height:1.3;color:var(--lesson-tpa-text-2)}
+#lesson-content .tpa-stats dd{margin:2px 0 0;font-family:'Source Serif 4',Georgia,serif;font-size:30px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--lesson-tpa-text)}
+#lesson-content .tpa-live-msg{margin:0;min-height:3.3em}
+#lesson-content .tpa-live-eq{min-height:56px;font-size:17px;color:var(--lesson-tpa-text)}
+#lesson-content .tpa-live-eq mjx-container[display="true"]{margin:0 !important}
+
 /* the fraction: units on top, hours underneath */
 #lesson-content .tpa-fraction{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 20px;background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:1px solid var(--lesson-tpa-border);border-radius:14px;padding:18px 20px;margin:0 0 14px;box-shadow:var(--lesson-tpa-shadow)}
 #lesson-content .tpa-fraction p{margin:0}
@@ -304,7 +346,7 @@
 
 @media (max-width:760px){
   #lesson-content .tpa-match{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #lesson-content .tpa-lab-grid, #lesson-content .tpa-cases, #lesson-content .tpa-pair, #lesson-content .tpa-split, #lesson-content .tpa-means{grid-template-columns:minmax(0,1fr)}
+  #lesson-content .tpa-lab-grid, #lesson-content .tpa-cases, #lesson-content .tpa-live-grid, #lesson-content .tpa-pair, #lesson-content .tpa-split, #lesson-content .tpa-means{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:640px){
   #lesson-content .tpa-duo, #lesson-content .tpa-match, #lesson-content .tpa-reports, #lesson-content .tpa-fraction{grid-template-columns:minmax(0,1fr)}
@@ -316,6 +358,10 @@
   #lesson-content .tpa-impl-summary{grid-template-columns:minmax(0,1fr)}
   #lesson-content .tpa-impl-hint{grid-column:1;grid-row:auto;justify-self:start;margin-top:10px}
   #lesson-content .tpa-svg text{font-size:13px}
+  #lesson-content .tpa-scene text{font-size:17px}
+  #lesson-content .tpa-live{padding:14px}
+  #lesson-content .tpa-live-eq{font-size:15.5px}
+  #lesson-content .tpa-stats dd{font-size:26px}
   #lesson-content .tpa-answer{padding:12px 8px}
   #lesson-content .tpa-feedback{font-size:15px;padding:12px 10px}
   #lesson-content .tpa-eq{font-size:15.5px}
@@ -380,15 +426,72 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
     <div class="tpa-poster" id="tpa-poster" data-rates="20,60">
       <p class="tpa-poster-title">Same stations, three averages <span>Station A makes 20 units an hour. Station B makes 60.</span></p>
       <ul class="tpa-duo">
-        <li class="is-time" data-hours="1,1"><span class="tpa-duo-name">Same hours</span><span class="tpa-big">40<small>per hour</small></span><span class="tpa-duo-sum">\(\dfrac{80\ \text{units}}{2\ \text{hours}} = 40\)</span><span class="tpa-duo-mean">Arithmetic mean</span></li>
-        <li class="is-mix" data-hours="3,2"><span class="tpa-duo-name">Uneven hours</span><span class="tpa-big">36<small>per hour</small></span><span class="tpa-duo-sum">\(\dfrac{180\ \text{units}}{5\ \text{hours}} = 36\)</span><span class="tpa-duo-mean">Weighted arithmetic mean</span></li>
-        <li class="is-units" data-hours="3,1"><span class="tpa-duo-name">Same units</span><span class="tpa-big">30<small>per hour</small></span><span class="tpa-duo-sum">\(\dfrac{120\ \text{units}}{4\ \text{hours}} = 30\)</span><span class="tpa-duo-mean">Harmonic mean</span></li>
+        <li class="is-time" data-hours="1,1"><span class="tpa-duo-name">Same hours</span><span class="tpa-big">40<small>per hour</small></span><span class="tpa-duo-sum">\(\dfrac{80\ \text{units}}{2\ \text{hours}} = 40\)</span><span class="tpa-duo-mean">Arithmetic mean</span><button type="button" class="tpa-card-run" data-live="time" aria-pressed="true" aria-label="Watch this run: same hours"><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M1 1l10 6-10 6z"/></svg>Watch this run</button></li>
+        <li class="is-mix" data-hours="3,2"><span class="tpa-duo-name">Uneven hours</span><span class="tpa-big">36<small>per hour</small></span><span class="tpa-duo-sum">\(\dfrac{180\ \text{units}}{5\ \text{hours}} = 36\)</span><span class="tpa-duo-mean">Weighted arithmetic mean</span><button type="button" class="tpa-card-run" data-live="mix" aria-pressed="false" aria-label="Watch this run: uneven hours"><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M1 1l10 6-10 6z"/></svg>Watch this run</button></li>
+        <li class="is-units" data-hours="3,1"><span class="tpa-duo-name">Same units</span><span class="tpa-big">30<small>per hour</small></span><span class="tpa-duo-sum">\(\dfrac{120\ \text{units}}{4\ \text{hours}} = 30\)</span><span class="tpa-duo-mean">Harmonic mean</span><button type="button" class="tpa-card-run" data-live="units" aria-pressed="false" aria-label="Watch this run: same units"><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M1 1l10 6-10 6z"/></svg>Watch this run</button></li>
       </ul>
       <p class="tpa-poster-foot">Write units over hours first. Pick the mean second.</p>
       <p class="tpa-poster-note">Averaging growth instead? That is the geometric mean’s job.</p>
     </div>
+    <div class="tpa-live" id="tpa-live">
+      <h2 id="tpa-live-h">Watch the line run: <span id="tpa-live-name">same hours</span></h2>
+      <svg class="tpa-scene" id="tpa-scene" viewBox="0 0 480 182" role="img" aria-labelledby="tpa-scene-t tpa-scene-d">
+        <title id="tpa-scene-t">Production line with two stations</title>
+        <desc id="tpa-scene-d">Station A runs first and drops a box of five units onto the belt every 15 minutes. Station B then drops one every 5 minutes. The belt carries the boxes to the dock.</desc>
+        <path class="tpa-sc-floor" d="M0 178h480"/>
+        <g class="tpa-sc-legs"><path d="M40 160v18M150 160v18M260 160v18M370 160v18"/></g>
+        <g id="tpa-sc-boxes"></g>
+        <rect class="tpa-sc-belt" x="16" y="148" width="386" height="14" rx="7"/>
+        <path class="tpa-sc-tread" id="tpa-sc-tread" d="M24 155h370"/>
+        <g class="tpa-sc-st is-a" id="tpa-sc-a"><rect class="tpa-sc-ram" x="78" y="96" width="24" height="18"/><rect class="tpa-sc-body" x="36" y="26" width="108" height="74" rx="8"/><circle class="tpa-sc-lamp" cx="90" cy="18" r="6"/><text class="tpa-strong" x="90" y="58" text-anchor="middle">Station A</text><text class="tpa-sc-state" x="90" y="84" text-anchor="middle">Ready</text></g>
+        <g class="tpa-sc-st is-b" id="tpa-sc-b"><rect class="tpa-sc-ram" x="238" y="96" width="24" height="18"/><rect class="tpa-sc-body" x="196" y="26" width="108" height="74" rx="8"/><circle class="tpa-sc-lamp" cx="250" cy="18" r="6"/><text class="tpa-strong" x="250" y="58" text-anchor="middle">Station B</text><text class="tpa-sc-state" x="250" y="84" text-anchor="middle">Ready</text></g>
+        <path class="tpa-sc-dock" d="M400 104h72v70h-72z"/><path class="tpa-sc-slat" d="M400 122h72M400 140h72M400 158h72"/>
+        <text class="tpa-strong" x="436" y="94" text-anchor="middle">Dock</text>
+      </svg>
+      <dl class="tpa-stats">
+        <div><dt>Hours run</dt><dd id="tpa-live-h-v">0</dd></div>
+        <div><dt>Units made</dt><dd id="tpa-live-u-v">0</dd></div>
+        <div class="is-avg"><dt>Average so far</dt><dd id="tpa-live-r-v">–</dd></div>
+      </dl>
+      <div class="tpa-live-ctl">
+        <button type="button" class="tpa-btn is-main" id="tpa-live-play">Play</button>
+        <button type="button" class="tpa-btn" id="tpa-live-again">Restart</button>
+        <button type="button" class="tpa-btn" id="tpa-live-fast" aria-pressed="false">Double speed</button>
+        <p class="tpa-small">One box is 5 units. One hour takes 5 seconds.</p>
+      </div>
+      <div class="tpa-slider"><label for="tpa-live-time"><span>Drag through the run</span><output id="tpa-live-time-out" for="tpa-live-time">0 of 2 hours</output></label><input type="range" id="tpa-live-time" min="0" max="2" step="0.05" value="0"></div>
+      <div class="tpa-live-grid">
+        <svg class="tpa-svg" id="tpa-trace" viewBox="0 0 360 206" role="img" aria-labelledby="tpa-trace-t tpa-trace-d">
+          <title id="tpa-trace-t">The average so far, hour by hour</title>
+          <desc id="tpa-trace-d">The average stays at 20 while Station A runs, then climbs while Station B runs. It finishes at 40 units per hour.</desc>
+          <text class="tpa-tick" x="4" y="14">Units per hour</text>
+          <line class="tpa-ax" x1="40" x2="310" y1="164" y2="164"/><text class="tpa-tick" x="34" y="168" text-anchor="end">0</text>
+          <line class="tpa-grid" x1="40" x2="310" y1="119.33" y2="119.33"/><text class="tpa-tick" x="34" y="123.33" text-anchor="end">20</text>
+          <line class="tpa-grid" x1="40" x2="310" y1="74.67" y2="74.67"/><text class="tpa-tick" x="34" y="78.67" text-anchor="end">40</text>
+          <line class="tpa-grid" x1="40" x2="310" y1="30" y2="30"/><text class="tpa-tick" x="34" y="34" text-anchor="end">60</text>
+          <text class="tpa-tick" x="40" y="182" text-anchor="middle">0</text>
+          <text class="tpa-tick" x="94" y="182" text-anchor="middle">1</text>
+          <text class="tpa-tick" x="148" y="182" text-anchor="middle">2</text>
+          <text class="tpa-tick" x="202" y="182" text-anchor="middle">3</text>
+          <text class="tpa-tick" x="256" y="182" text-anchor="middle">4</text>
+          <text class="tpa-tick" x="310" y="182" text-anchor="middle">5</text>
+          <text class="tpa-tick" x="175" y="201" text-anchor="middle">Hours run</text>
+          <rect class="tpa-block-a" id="tpa-tr-a" x="40" y="119.33" width="0" height="44.67"/>
+          <rect class="tpa-block-b" id="tpa-tr-b" x="40" y="30" width="0" height="134"/>
+          <polyline class="tpa-tr-halo" id="tpa-tr-halo" points=""/>
+          <polyline class="tpa-tr-line" id="tpa-tr-line" points=""/>
+          <circle class="tpa-tr-dot" id="tpa-tr-dot" r="5" cx="40" cy="119.33"/>
+          <text class="tpa-avg-l" id="tpa-tr-l" x="50" y="110"></text>
+        </svg>
+        <div>
+          <p class="tpa-live-msg" id="tpa-live-msg" role="status" aria-live="polite">Press Play. Station A runs first.</p>
+          <div class="tpa-live-eq" id="tpa-live-eq"></div>
+        </div>
+      </div>
+    </div>
     <nav aria-label="In this lesson">
       <ul class="tpa-toc">
+        <li><a href="#tpa-live">Watch the line</a></li>
         <li><a href="#tpa-runs">See the runs</a></li>
         <li><a href="#tpa-means">Three means for rates</a></li>
         <li><a href="#tpa-growth">A mean for growth</a></li>
@@ -1017,6 +1120,144 @@ html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd
       render();
     });
     render();
+  })();
+
+  /* ---------- the moving production line: everything on screen is a function of elapsed seconds ---------- */
+  (function line() {
+    var NS = 'http://www.w3.org/2000/svg';
+    var RATE_A = 20, RATE_B = 60, BOX = 5, SEC = 5; // units per hour, units per box, seconds per hour
+    var DROP = 0.15, SPEED = 90, DOCK = 404, X_A = 90, X_B = 250;
+    var TAIL = DROP + (DOCK - X_B) / SPEED; // the last Station B box still has to reach the dock
+    var RUNS = {
+      time: { a: 1, b: 1, name: 'same hours', mean: 'That is the arithmetic mean of 20 and 60.' },
+      mix: { a: 3, b: 2, name: 'uneven hours', mean: 'That is the weighted arithmetic mean, with hours as the weights.' },
+      units: { a: 3, b: 1, name: 'same units', mean: 'That is the harmonic mean of 20 and 60.' }
+    };
+    var key = 'time', sec = 0, playing = false, fast = false, last = null, phase = '';
+    var play = $('tpa-live-play'), time = $('tpa-live-time'), boxes = $('tpa-sc-boxes'), msg = $('tpa-live-msg'), eq = $('tpa-live-eq');
+    var picks = [].slice.call(lesson.querySelectorAll('[data-live]'));
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var one = function (n) { return (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, ''); };
+
+    function total() { return RUNS[key].a + RUNS[key].b; }
+    function unitsAt(h) { var r = RUNS[key]; return RATE_A * Math.min(h, r.a) + RATE_B * Math.max(0, h - r.a); }
+
+    function station(id, on, label, beat) {
+      var g = $(id);
+      g.setAttribute('class', 'tpa-sc-st ' + (id === 'tpa-sc-a' ? 'is-a' : 'is-b') + (on ? ' is-on' : ''));
+      g.querySelector('.tpa-sc-state').textContent = label;
+      g.querySelector('.tpa-sc-ram').setAttribute('y', on ? (96 + 8 * Math.pow(beat, 4)).toFixed(1) : 96);
+    }
+
+    function drawBoxes() {
+      var r = RUNS[key], list = [], k;
+      for (k = 1; k <= r.a * RATE_A / BOX; k++) list.push(['a', k * BOX / RATE_A * SEC, X_A]);
+      for (k = 1; k <= r.b * RATE_B / BOX; k++) list.push(['b', (r.a + k * BOX / RATE_B) * SEC, X_B]);
+      var live = list.filter(function (b) { var age = sec - b[1]; return age >= -1e-9 && b[2] + Math.max(0, age - DROP) * SPEED < DOCK; });
+      while (boxes.childNodes.length > live.length) boxes.removeChild(boxes.lastChild);
+      live.forEach(function (b, i) {
+        var g = boxes.childNodes[i], age = sec - b[1];
+        if (!g) {
+          g = document.createElementNS(NS, 'g');
+          g.appendChild(document.createElementNS(NS, 'rect')); g.appendChild(document.createElementNS(NS, 'path'));
+          g.firstChild.setAttribute('x', -8); g.firstChild.setAttribute('y', -16);
+          g.firstChild.setAttribute('width', 16); g.firstChild.setAttribute('height', 16); g.firstChild.setAttribute('rx', 2);
+          g.lastChild.setAttribute('class', 'tpa-box-t');
+          boxes.appendChild(g);
+        }
+        g.firstChild.setAttribute('class', 'tpa-box-' + b[0]);
+        g.lastChild.setAttribute('d', b[0] === 'a' ? 'M-8 -8h16' : 'M0 -16v16');
+        var fall = Math.min(1, age / DROP);
+        g.setAttribute('transform', 'translate(' + (b[2] + Math.max(0, age - DROP) * SPEED).toFixed(1) + ' ' + (130 + 18 * fall * fall).toFixed(1) + ')');
+      });
+      boxes.setAttribute('data-made', list.filter(function (b) { return b[1] <= sec + 1e-9; }).length);
+    }
+
+    function drawTrace(h) {
+      var r = RUNS[key], x = function (v) { return 40 + v * 54; }, y = function (v) { return 164 - v / 60 * 134; };
+      $('tpa-tr-a').setAttribute('width', (x(Math.min(h, r.a)) - 40).toFixed(1));
+      $('tpa-tr-b').setAttribute('x', x(r.a)); $('tpa-tr-b').setAttribute('width', (Math.max(0, h - r.a) * 54).toFixed(1));
+      var pts = [[x(0), y(RATE_A)]], rate = h ? unitsAt(h) / h : RATE_A;
+      if (h <= r.a) pts.push([x(h), y(RATE_A)]);
+      else for (var i = 0; i <= 24; i++) { var t = r.a + (h - r.a) * i / 24; pts.push([x(t), y(unitsAt(t) / t)]); }
+      var str = pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ');
+      $('tpa-tr-line').setAttribute('points', str); $('tpa-tr-halo').setAttribute('points', str);
+      $('tpa-tr-dot').setAttribute('cx', x(h).toFixed(1)); $('tpa-tr-dot').setAttribute('cy', y(rate).toFixed(1));
+      $('tpa-tr-l').setAttribute('x', (x(h) + 9).toFixed(1)); $('tpa-tr-l').setAttribute('y', (y(rate) - 9).toFixed(1));
+      $('tpa-tr-l').textContent = h ? one(rate) + '/h' : '';
+    }
+
+    function announce(next) {
+      if (next === phase) return;
+      phase = next;
+      var r = RUNS[key], done = next === 'done';
+      msg.textContent = next === 'ready' ? 'Press Play. Station A runs first.'
+        : next === 'a' ? 'Station A is running. Every hour adds 20 units, so the average sits at 20.'
+        : next === 'b' ? 'Station B has taken over. Every hour now adds 60 units, so the average climbs.'
+        : 'Done. ' + r.mean;
+      showMath(eq, done ? '\\[ ' + fraction(fmt(unitsAt(total())), 'units', fmt(total()), '=', fmt(unitsAt(total()) / total()), 'units per hour') + ' \\]' : '');
+    }
+
+    function draw() {
+      var r = RUNS[key], all = total(), h = Math.min(sec / SEC, all), u = unitsAt(h);
+      var now = h <= 0 ? 'ready' : h >= all ? 'done' : h < r.a ? 'a' : 'b';
+      var part = function (rate, t) { var n = t * rate / BOX; return n - Math.floor(n); };
+      station('tpa-sc-a', now === 'a', now === 'ready' ? 'Ready' : now === 'a' ? '20 per hour' : 'Stopped', part(RATE_A, h));
+      station('tpa-sc-b', now === 'b', now === 'b' ? '60 per hour' : now === 'done' ? 'Stopped' : 'Waiting', part(RATE_B, h - r.a));
+      $('tpa-sc-tread').setAttribute('stroke-dashoffset', (-(sec * SPEED) % 18).toFixed(1));
+      drawBoxes(); drawTrace(h);
+      $('tpa-live-h-v').textContent = one(h); $('tpa-live-u-v').textContent = String(Math.round(u));
+      $('tpa-live-r-v').textContent = h ? one(u / h) : '\u2013';
+      time.value = h; $('tpa-live-time-out').textContent = one(h) + ' of ' + all + ' hours';
+      play.textContent = playing ? 'Pause' : sec >= all * SEC + TAIL ? 'Play again' : 'Play';
+      announce(now);
+    }
+
+    function tick(stamp) {
+      if (!playing) return;
+      if (last !== null) sec += Math.min(0.1, (stamp - last) / 1000) * (fast ? 2 : 1);
+      last = stamp;
+      var end = total() * SEC + TAIL;
+      if (sec >= end) { sec = end; playing = false; }
+      draw();
+      if (playing) window.requestAnimationFrame(tick);
+    }
+    function setPlaying(on) {
+      if (on && sec >= total() * SEC + TAIL - 1e-9) sec = 0;
+      var start = on && !playing;
+      playing = on; last = null; draw();
+      if (start) window.requestAnimationFrame(tick);
+    }
+    function choose(next) {
+      key = next; sec = 0; phase = '';
+      time.max = total();
+      $('tpa-live-name').textContent = RUNS[key].name;
+      $('tpa-trace-d').textContent = 'The average stays at 20 while Station A runs, then climbs while Station B runs. It finishes at ' + fmt(unitsAt(total()) / total()) + ' units per hour.';
+      picks.forEach(function (b) { var on = b.getAttribute('data-live') === key; b.setAttribute('aria-pressed', String(on)); b.parentNode.classList.toggle('is-live', on); });
+      draw();
+    }
+
+    picks.forEach(function (b) {
+      b.addEventListener('click', function () {
+        choose(b.getAttribute('data-live')); setPlaying(true);
+        var panel = $('tpa-live');
+        if (panel.scrollIntoView) panel.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+      });
+    });
+    play.addEventListener('click', function () { seen = true; setPlaying(!playing); });
+    $('tpa-live-again').addEventListener('click', function () { sec = 0; phase = ''; setPlaying(true); });
+    $('tpa-live-fast').addEventListener('click', function () { fast = !fast; this.setAttribute('aria-pressed', String(fast)); });
+    time.addEventListener('input', function () { seen = true; playing = false; sec = Number(time.value) * SEC; draw(); });
+
+    // Starts by itself the first time it is in view, unless the visitor prefers reduced motion. It stops at the end of the run.
+    var seen = false;
+    choose('time');
+    if (!calm && 'IntersectionObserver' in window) {
+      var watch = new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) { watch.disconnect(); if (!seen && !playing && sec === 0) setPlaying(true); }
+      }, { threshold: 0.6 });
+      watch.observe($('tpa-scene'));
+    }
   })();
 
   /* ---------- show your work: units and hours first, then the mean ---------- */

@@ -35,6 +35,7 @@ function live(hash = '') {
   virtualConsole.on('jsdomError', e => errors.push(e.message));
   const dom = new JSDOM(html, { runScripts: 'dangerously', virtualConsole, url: `https://upskillsprint.com${URL_PATH}${hash}` });
   const d = dom.window.document;
+  dom.window.requestAnimationFrame = () => 0; // jsdom has no animation clock; tests that play the line supply one
   return {
     window: dom.window, d, errors,
     set(id, value) { const el = d.getElementById(id); el.value = value; el.dispatchEvent(new dom.window.Event('input', { bubbles: true })); },
@@ -185,7 +186,7 @@ test('poster, charts and worked numbers all agree with units over hours', () => 
     assert(svg.querySelector('title').textContent && svg.querySelector('desc').textContent);
     for (const id of svg.getAttribute('aria-labelledby').split(' ')) assert(svg.querySelector(`#${id}`));
   }
-  assert.equal(doc.querySelectorAll('main svg[role="img"]').length, 6);
+  assert.equal(doc.querySelectorAll('main svg[role="img"]').length, 8);
 });
 
 test('Excel sheet, formulas and Minitab results match the worked run', () => {
@@ -263,6 +264,66 @@ test('run-plan lab: every plan and slider extreme equals independent arithmetic'
   assert(p.text('tpa-eq').includes(fracTex(80, 2, 40)));
   assert.equal(p.d.querySelector('[data-plan="time"]').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(p.errors, []);
+});
+
+test('production line: boxes, clock and average match the three cards at every moment', () => {
+  const p = live();
+  const runs = { time: [1, 1, 40, 'arithmetic'], mix: [3, 2, 36, 'weighted arithmetic'], units: [3, 1, 30, 'harmonic'] };
+  for (const [plan, [a, b, rate, mean]] of Object.entries(runs)) {
+    const card = p.d.querySelector(`[data-live="${plan}"]`);
+    card.click();
+    assert.equal(card.getAttribute('aria-pressed'), 'true');
+    assert(card.parentNode.classList.contains('is-live'));
+    assert.equal(p.d.querySelectorAll('.tpa-duo li.is-live').length, 1);
+    assert.equal(Number(p.d.getElementById('tpa-live-time').max), a + b);
+    for (let h = 0; h <= a + b + 1e-9; h += 0.25) {
+      p.set('tpa-live-time', h);
+      const units = 20 * Math.min(h, a) + 60 * Math.max(0, h - a);
+      assert.equal(Number(p.d.getElementById('tpa-sc-boxes').dataset.made), Math.floor(units / 5 + 1e-9), `${plan} at ${h} h`);
+      assert.equal(Number(p.text('tpa-live-u-v')), units);
+      if (h) assert(Math.abs(Number(p.text('tpa-live-r-v')) - units / h) <= 0.05 + 1e-9);
+      for (const g of p.d.querySelectorAll('#tpa-sc-boxes g')) {
+        const [x, y] = g.getAttribute('transform').match(/[\d.]+/g).map(Number);
+        assert(x >= 90 && x <= 404 && y >= 130 && y <= 148, `box at ${x},${y}`);
+      }
+      const xs = [...p.d.querySelectorAll('#tpa-sc-boxes g')].filter(g => g.firstChild.getAttribute('class') === 'tpa-box-b').map(g => Number(g.getAttribute('transform').match(/[\d.]+/)[0])).sort((m, n) => m - n);
+      for (let i = 1; i < xs.length; i++) assert(xs[i] - xs[i - 1] > 16, 'boxes never overlap');
+      const on = [...p.d.querySelectorAll('.tpa-sc-st.is-on')].map(n => n.id);
+      assert.deepEqual(on, h === 0 || h === a + b ? [] : h < a ? ['tpa-sc-a'] : ['tpa-sc-b']);
+    }
+    assert.equal(p.text('tpa-live-r-v'), String(rate));
+    assert.match(p.text('tpa-live-msg'), new RegExp(`Done\\. That is the ${mean} mean`));
+    assert(p.text('tpa-live-eq').includes(fracTex(rate * (a + b), a + b, rate)));
+  }
+  assert.deepEqual(p.errors, []);
+});
+
+test('production line: Play, Pause, Restart and Double speed, and it waits for reduced motion', () => {
+  const p = live();
+  const frames = [];
+  p.window.requestAnimationFrame = cb => { frames.push(cb); return frames.length; };
+  const click = id => p.d.getElementById(id).click();
+  let clock = 0;
+  const run = seconds => { for (let i = 0; i < seconds * 20 && frames.length; i++) { clock += 50; frames.splice(0).forEach(cb => cb(clock)); } };
+  const hours = () => Number(p.text('tpa-live-h-v'));
+  assert.equal(p.text('tpa-live-play'), 'Play');
+  click('tpa-live-play');
+  assert.equal(p.text('tpa-live-play'), 'Pause');
+  run(5);
+  assert(Math.abs(hours() - 1) <= 0.1, `one hour takes five seconds: ${hours()}`);
+  click('tpa-live-play');
+  const held = hours(); run(5);
+  assert.equal(hours(), held, 'Pause holds the clock');
+  click('tpa-live-again'); click('tpa-live-fast');
+  run(3);
+  assert(Math.abs(hours() - 1.2) <= 0.1, `double speed: ${hours()}`);
+  run(30);
+  assert.equal(p.text('tpa-live-play'), 'Play again', 'stops by itself at the end of the run');
+  assert.equal(p.d.querySelectorAll('#tpa-sc-boxes g').length, 0, 'every box reached the dock');
+  assert.equal(frames.length, 0);
+  // Auto-start happens only in view, and never with reduced motion.
+  const script = doc.getElementById('tpa-script').textContent;
+  assert(script.includes('prefers-reduced-motion: reduce') && script.includes("!calm && 'IntersectionObserver' in window"));
 });
 
 test('show-your-work: the mean stays locked until units and hours are right', () => {
