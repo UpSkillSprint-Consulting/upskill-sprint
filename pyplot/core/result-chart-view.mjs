@@ -5,6 +5,7 @@ import {sampleScatter,scatterLabel,SCATTER_POINT_LIMIT,SCATTER_SVG_LIMIT} from '
 import {addMarginalHistograms} from './marginal-histograms.mjs';
 import {describeScatterGuide,scatterGuideLayout} from './scatter-guides.mjs';
 import {defaultScatterStyle,scatterSampleIndex} from './scatter-design.mjs';
+import {trendlineName} from './scatter-smooth-fit.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function resultSeries(data){
@@ -150,7 +151,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             scatterTraces(scatter,template,style,SCATTER_POINT_LIMIT):svgTraces;
           renderer=await renderScatter(plot,traces,layout,config,{
             extraTraces:[...(scatter.fits??[]).flatMap((fit,index)=>fit.ok?[{
-              type:'scatter',mode:'lines',name:escape(fit.label+' linear fit'),x:fit.x,y:fit.y,hoverinfo:'skip',
+              type:'scatter',mode:fit.x.length===1?'markers':'lines',name:escape(fit.label+' '+trendlineName(fit.method)),
+              x:fit.x,y:fit.y,hoverinfo:'skip',
+              marker:{color:template.layout.colorway[index%template.layout.colorway.length],symbol:'diamond',size:8},
               line:{color:template.layout.colorway[index%template.layout.colorway.length],dash:'dot',width:2},
             }]:[]),...addMarginalHistograms(layout,scatter.marginals,template.layout.colorway)],
             svgTrace:svgTraces,

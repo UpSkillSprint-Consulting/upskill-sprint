@@ -306,6 +306,88 @@ test('cumulative marginals handle empty ranges, tied values and normal overlays 
  assert.equal((await compute([9],'box',{quartiles:'exclusive'})).box.q1,9);
 });
 
+test('LOWESS matches independent weighted least squares on irregularly spaced nonlinear pairs',async()=>{
+ const {fitScatterSmooth}=await import('../pyplot/core/scatter-smooth-fit.mjs');
+ const pairs=[[9,6],[0,1],[3,5],[1,4],[12,17],[6,8],[2,0],[4,6]];
+ const alignment={x:Float64Array.from(pairs,pair=>pair[0]),y:Float64Array.from(pairs,pair=>pair[1])};
+ const span=.75;
+ const [fit]=await fitScatterSmooth(alignment,null,{method:'lowess',scope:'all',span},()=>{});
+ assert.deepEqual(fit.x,[0,1,2,3,4,6,9,12]);
+ for(const [i,target] of fit.x.entries()){
+  // Solve the local normal equations independently at each X from all weights.
+  const bandwidth=pairs.map(([x])=>Math.abs(x-target)).sort((a,b)=>a-b)[Math.floor(pairs.length*span)-1];
+  const totals=[0,0,0,0,0];
+  for(const [x,y] of pairs){
+   const dx=x-target,weight=Math.max(0,1-(Math.abs(dx)/bandwidth)**3)**3;
+   for(const [index,term] of [1,dx,dx*dx,y,dx*y].entries())totals[index]+=weight*term;
+  }
+  const [weight,x,xx,y,xy]=totals;
+  const expected=(xx*y-x*xy)/(weight*xx-x*x);
+  assert.ok(Math.abs(fit.y[i]-expected)<1e-12,`LOWESS at ${target}: ${fit.y[i]} vs ${expected}`);
+ }
+ assert.deepEqual(Array.from(alignment.x),pairs.map(pair=>pair[0]));
+ const tied={x:new Float64Array([0,0,0,0,2,3]),y:new Float64Array([2,4,6,8,10,12])};
+ const [ties]=await fitScatterSmooth(tied,null,{method:'lowess',scope:'all',span:.5},()=>{});
+ assert.deepEqual(ties.x,[0,2,3]);
+ assert.equal(ties.y[0],5);
+ const [constant]=await fitScatterSmooth({...tied,x:new Float64Array(6)},null,{method:'lowess',scope:'all',span:.5},()=>{});
+ assert.equal(constant.ok,false);
+});
+
+test('moving averages restore by category, preserve source ties and cover complete windows',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Smoothing pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'}],
+  rows:[[3,8,'A'],[1,2,'A'],[1,4,'A'],[0,3,'B'],[null,22,'A'],[2,4,'A']]}});
+ const base=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const options={categoryColumnId:dataset.columns[2].id,smoothFit:{method:'moving-average',scope:'category',window:2}};
+ const document={id:'moving-1',title:'Moving average',kind:'scatterplot',policy:'manual',graph,request:{...base,options}};
+ const lowess={...document,id:'lowess-1',title:'LOWESS',request:{...base,options:{smoothFit:{method:'lowess',scope:'all',span:1}}}};
+ const results={schemaVersion:7,documents:[document,lowess],open:[document.id,lowess.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ const {blob}=await ws(worker,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ assert.deepEqual(restored.configuration.results,results);
+ const {result}=await target('statisticalComputation',restored.configuration.results.documents[0].request);
+ assert.deepEqual(result.alignment,(await worker('statisticalComputation',base)).result.alignment);
+ assert.deepEqual(result.fits[0],{label:'A',method:'moving-average',ok:true,n:4,window:2,x:[1,2,3],y:[3,4,6],sampled:false});
+ assert.equal(result.fits[1].ok,false);
+ assert.equal((await target('statisticalComputation',lowess.request)).result.fits[0].ok,true);
+ await assert.rejects(ws(worker,'capture',{configuration:{results:{...results,schemaVersion:6}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ for(const invalid of [
+  {smoothFit:{method:'lowess',scope:'all',span:0}},
+  {smoothFit:{method:'moving-average',scope:'all',window:2.5}},
+  {smoothFit:{method:'moving-average',scope:'category',window:2}},
+  {...options,linearFit:'all'},
+ ])await assert.rejects(worker('statisticalComputation',{...base,options:invalid}),{code:'INVALID_STATISTICAL_REQUEST'});
+});
+
+test('large trendlines bound plotted evaluations and yield to cancellation checkpoints',async()=>{
+ const {fitScatterSmooth}=await import('../pyplot/core/scatter-smooth-fit.mjs');
+ const n=1024,x=Float64Array.from({length:n},(_,i)=>i),y=x.map(i=>2*i+3);
+ const settings={method:'moving-average',scope:'all',window:20};
+ const [fit]=await fitScatterSmooth({x,y},null,settings,()=>{});
+ assert.equal(fit.sampled,true);
+ assert.equal(fit.x.length,257);
+ assert.deepEqual([fit.x[0],fit.y[0],fit.x.at(-1),fit.y.at(-1)],[19,22,1023,2030]);
+ const extreme={x:new Float64Array([0,1,2,3]),y:new Float64Array([Number.MAX_VALUE,Number.MAX_VALUE,1e-300,1e-300])};
+ const [local]=await fitScatterSmooth(extreme,null,{...settings,window:2},()=>{});
+ assert.equal(local.y[0],Number.MAX_VALUE);
+ assert.equal(local.y.at(-1),1e-300);
+ const [smooth]=await fitScatterSmooth({x,y},null,{method:'lowess',scope:'all',span:1},()=>{});
+ assert.equal(smooth.sampled,true);
+ assert.equal(smooth.x.length,257);
+ assert.equal(smooth.x.at(-1),n-1);
+ assert.ok(smooth.y.every((value,index)=>Math.abs(value-(2*smooth.x[index]+3))<1e-11));
+ const cancelled=new Error('cancelled');
+ await assert.rejects(fitScatterSmooth({x,y},null,{method:'lowess',scope:'all',span:1},stage=>{
+  if(stage==='scan')throw cancelled;
+ }),error=>error===cancelled);
+});
+
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{
  const [{createWorkerService},{createResultWorkspaceView}]=await Promise.all([
   import('../pyplot/core/worker-service.mjs'),import('../pyplot/core/result-workspace-view.mjs'),

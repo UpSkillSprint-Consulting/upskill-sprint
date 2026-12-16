@@ -2,12 +2,14 @@ import {DataError} from './data-error.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {isScatterCategory,isScatterMeasurement,scatterSampleIndex} from './scatter-design.mjs';
 import {marginalMeasure} from './scatter-marginal-options.mjs';
+import {trendlineName} from './scatter-smooth-fit.mjs';
 export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 
 export const SCATTERPLOT='scatterplot';
 export const SCATTER_POINT_LIMIT=100_000;
 export const usesScatterDesign=request=>Boolean(request.options.categoryColumnId||request.options.marginalTypes||
- request.options.marginalBins||request.options.marginalDetails||request.options.linearFit||request.options.errors||request.options.hover);
+ request.options.marginalBins||request.options.marginalDetails||request.options.linearFit||request.options.smoothFit||
+ request.options.errors||request.options.hover);
 
 export function measurementColumns(dataset){
  return dataset.columns.filter(isScatterMeasurement);
@@ -89,12 +91,20 @@ export function renderScatterDetails(document,data,host){
   data.result.categories.labels.forEach((label,index)=>append(list,'li',label+': '+counts[index]+' eligible pairs'));
  }
  if(data.result.fits?.length){
-  const list=append(host,'ul','');list.setAttribute('aria-label','Linear fits');
+  const list=append(host,'ul','');list.setAttribute('aria-label',data.result.fits[0].method?'Smoothed trendlines':'Linear fits');
   const number=value=>Number(value.toPrecision(6)).toString();
   for(const fit of data.result.fits){
-   const equation=fit.ok?'y = '+number(fit.slope)+' × x '+(fit.intercept<0?'− ':'+ ')+number(Math.abs(fit.intercept))+
-     '. R² '+(fit.rSquared===null?'undefined':number(fit.rSquared))+'.':fit.reason;
-   append(list,'li',fit.label+': '+equation+' '+fit.n+' pairs.');
+   let description=fit.reason;
+   if(fit.ok){
+    if(fit.method){
+     const setting=fit.method==='lowess'?' with a '+number(fit.span*100)+'% span':' with a '+fit.window+'-pair window';
+     description=trendlineName(fit.method)+setting+'. '+fit.x.length+' curve points shown'+(fit.sampled?' at sampled X positions.':'.');
+    }else{
+     description='y = '+number(fit.slope)+' × x '+(fit.intercept<0?'− ':'+ ')+number(Math.abs(fit.intercept))+
+      '. R² '+(fit.rSquared===null?'undefined':number(fit.rSquared))+'.';
+    }
+   }
+   append(list,'li',fit.label+': '+description+' '+fit.n+' pairs.');
   }
  }
  for(const [axis,errors] of Object.entries(data.result.errors??{})){

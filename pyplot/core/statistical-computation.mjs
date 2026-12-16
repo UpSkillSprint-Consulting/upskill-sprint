@@ -6,6 +6,7 @@ import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
 import {groupScatterRows,MARGINAL_TYPES,projectScatterErrors,projectScatterHover} from './scatter-design.mjs';
 import { computeScatterMarginal } from './scatter-marginal-statistics.mjs';
 import { fitScatterLines } from './scatter-linear-fit.mjs';
+import {fitScatterSmooth,normalizeSmoothFit} from './scatter-smooth-fit.mjs';
 import {MAX_MARGINAL_BINS,normalizeMarginalDetails} from './scatter-marginal-options.mjs';
 
 export const STATISTICAL_REQUEST_VERSION = 1;
@@ -75,7 +76,7 @@ function whole(value, minimum) {
 
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
-    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','errors','hover'] : [];
+    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit','errors','hover'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
@@ -105,6 +106,8 @@ function normalizeOptions(method, options = {}) {
     if(Object.hasOwn(options,'linearFit')&&(!['all','category'].includes(linearFit)||linearFit==='category'&&!categoryColumnId)){
       invalidRequest('Choose an overall linear fit or select a grouping column for fits by category.');
     }
+    const smoothFit=Object.hasOwn(options,'smoothFit')?normalizeSmoothFit(options.smoothFit,categoryColumnId):null;
+    if(linearFit&&smoothFit)invalidRequest('Choose one trendline method.');
     const types={},bins={};
     for(const side of ['top','right']){
       if(Object.hasOwn(marginalTypes,side)){
@@ -124,7 +127,7 @@ function normalizeOptions(method, options = {}) {
     return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
       ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{}),
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
-      ...(linearFit?{linearFit}:{}),
+      ...(linearFit?{linearFit}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
       ...(hover?{hover:{columnId:hover.columnId,digits:hover.digits}}:{})};
   }
@@ -262,7 +265,7 @@ export function createStatisticalComputation(registry) {
     if (paired) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
       const result = { alignment };
-      if (options.marginals||options.categoryColumnId||options.linearFit||options.errors||options.hover) {
+      if (options.marginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover) {
         let lastYield = performance.now();
         const checkpoint = async stage => {
           if (stage === 'sort' || performance.now() - lastYield >= 8) {
@@ -273,6 +276,8 @@ export function createStatisticalComputation(registry) {
         };
         if(options.categoryColumnId)result.categories=await groupScatterRows(dataset,options.categoryColumnId,alignment.sourceIndices,checkpoint);
         if(options.linearFit)result.fits=await fitScatterLines(alignment,options.linearFit==='category'?result.categories:null,checkpoint);
+        if(options.smoothFit)result.fits=await fitScatterSmooth(alignment,
+          options.smoothFit.scope==='category'?result.categories:null,options.smoothFit,checkpoint);
         if(options.errors)result.errors=await projectScatterErrors(dataset,options.errors,alignment.sourceIndices,checkpoint);
         if(options.hover)result.hover={digits:options.hover.digits,...(options.hover.columnId?
           await projectScatterHover(dataset,options.hover.columnId,alignment.sourceIndices,checkpoint):{})};

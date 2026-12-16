@@ -11,6 +11,7 @@ import {createScatterGuidesView} from './scatter-guides-view.mjs';
 import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
 import {defaultScatterStyle,SCATTER_SYMBOLS} from './scatter-design.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
+import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
 
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
@@ -131,12 +132,25 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   field('Line style','dash','',GUIDE_DASHES.map(value=>[value,value]),marks);
   field('Connect across excluded rows','connectGaps','checkbox',null,marks);
   field('Fill line to zero','fillToZero','checkbox',null,marks);
-  const fit=field('Linear trendline','linearFit','',[['','None'],['all','Across all pairs'],['category','Per category']],marks);
+  const fitPanel=el('details');
+  fitPanel.append(el('summary','Trendlines'));form.append(fitPanel);
+  const fit=field('Trendline method','fitMethod','',
+    [['','None'],['linear','Linear regression'],['lowess','LOWESS'],['moving-average','Moving average']],fitPanel);
+  const fitScope=field('Trendline scope','fitScope','',[['all','Across all pairs'],['category','Per category']],fitPanel);
+  const fitSpan=field('LOWESS span (%)','fitSpan','number',null,fitPanel);
+  Object.assign(fitSpan,{min:MIN_LOWESS_SPAN*100,max:100,step:'any',required:true});
+  const fitWindow=field('Moving-average window (pairs)','fitWindow','number',null,fitPanel);
+  Object.assign(fitWindow,{min:2,max:MAX_AVERAGE_WINDOW,step:1,required:true});
   function updateFit(){
-    fit.options[2].disabled=!category.value;
-    if(!category.value&&fit.value==='category')fit.value='';
+    fitScope.options[1].disabled=!category.value;
+    if(!category.value&&fitScope.value==='category')fitScope.value='all';
+    const active=!fitPanel.hidden;
+    fitScope.parentElement.hidden=fitScope.disabled=!active||!fit.value;
+    fitSpan.parentElement.hidden=fitSpan.disabled=!active||fit.value!=='lowess';
+    fitWindow.parentElement.hidden=fitWindow.disabled=!active||fit.value!=='moving-average';
   }
   category.addEventListener('change',updateFit);
+  fit.addEventListener('change',updateFit);
   const hoverPanel=el('details');hoverPanel.append(el('summary','Point hover'));form.append(hoverPanel);
   const showHover=field('Show point hover','showHover','checkbox',null,hoverPanel);
   const hoverColumn=field('Extra worksheet field','hoverColumn','',[],hoverPanel);
@@ -220,7 +234,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     loadedGraph=result.graph;
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
-      category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=hoverPanel.hidden=!scatter;
+      category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=hoverPanel.hidden=fitPanel.hidden=!scatter;
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
     marginals.load(scatter,scatter?result.request.options:undefined);
@@ -235,7 +249,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       hoverColumn.value=options.hover?.columnId??'';
       category.replaceChildren(new Option('None',''),...(data?.categoryColumns??[]).map(column=>new Option(column.name,column.id)));
       category.value=options.categoryColumnId??'';
-      fit.value=options.linearFit??'';
+      const smooth=options.smoothFit;
+      fit.value=smooth?.method??(options.linearFit?'linear':'');
+      fitScope.value=smooth?.scope??options.linearFit??'all';
+      fitSpan.value=(smooth?.span??DEFAULT_LOWESS_SPAN)*100;
+      fitWindow.value=smooth?.window??DEFAULT_AVERAGE_WINDOW;
       for(const [axis,{plus,minus}] of Object.entries(errorFields)){
         const columns=data?.columns??[];
         plus.replaceChildren(new Option('None',''),...columns.map(column=>new Option(column.name,column.id)));
@@ -299,9 +317,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         }
         const errors={};
         for(const [axis,{plus,minus}] of Object.entries(errorFields))if(plus.value)errors[axis]={plus:plus.value,minus:minus.value||null};
+        const trendline=fit.value==='linear'?{linearFit:fitScope.value}:fit.value?{smoothFit:{
+          method:fit.value,scope:fitScope.value,...(fit.value==='lowess'?{span:fitSpan.valueAsNumber/100}:{window:fitWindow.valueAsNumber}),
+        }}:{};
         const request=normalizeScatterRequest({...result.request,options:{...marginals.capture(),errors,...(category.value?{categoryColumnId:category.value}:{}),
           ...(showHover.checked?{hover:{columnId:hoverColumn.value||null,digits:hoverDigits.value===''?null:hoverDigits.valueAsNumber}}:{}),
-          ...(fit.value?{linearFit:fit.value}:{})},source:{...result.request.source,
+          ...trendline},source:{...result.request.source,
           xColumnId:xMeasurement.value,yColumnId:yMeasurement.value}});
         if(JSON.stringify(request)!==JSON.stringify(result.request)){
           const controller=new AbortController(),original=result.request;

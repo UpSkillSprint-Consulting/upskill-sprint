@@ -136,7 +136,9 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Marker shape').selectOption('diamond');
   await inspector.getByLabel('Marker opacity').fill('0.6');
   await inspector.getByLabel('Line color').fill('#335588');
-  await inspector.getByLabel('Linear trendline').selectOption('category');
+  await inspector.locator('summary').filter({hasText:/^Trendlines$/}).click();
+  await inspector.getByLabel('Trendline method').selectOption('linear');
+  await inspector.getByLabel('Trendline scope').selectOption('category');
   await inspector.getByLabel('Equal X and Y scaling').check();
   await inspector.getByLabel('Top marginal (X)').selectOption('box');
   await inspector.getByLabel('Top box quartile method').selectOption('exclusive');
@@ -157,17 +159,22 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Extra worksheet field').selectOption({label:'Passed'});
   await inspector.getByLabel('X and Y decimal places').fill('2');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
-  const checkDesign=async()=>{
+  const checkDesign=async(method='linear')=>{
    await result.getByRole('list',{name:'Scatterplot categories'}).getByText('Day: 2 eligible pairs').waitFor();
    await result.getByText(/Top box plot \(X\): median 2/).waitFor();
    await result.getByText('Top box quartile method: exclusive median of halves.').waitFor();
    await result.getByText('Right histogram range: 3 pairs inside, 0 outside.').waitFor();
    await result.getByRole('table',{name:'Right histogram with normal fit (Y)'}).getByRole('columnheader',{name:'Cumulative proportion'}).waitFor();
    await result.getByText(/Normal fit on Y: mean/).waitFor();
-   await result.getByRole('list',{name:'Linear fits'}).getByText(/Night: At least two distinct X values/).waitFor();
+   if(method==='linear'){
+    await result.getByRole('list',{name:'Linear fits'}).getByText(/Night: At least two distinct X values/).waitFor();
+   }else{
+    await result.getByRole('list',{name:'Smoothed trendlines'}).getByText(/Day: moving average with a 2-pair window/).waitFor();
+    await result.getByRole('list',{name:'Smoothed trendlines'}).getByText(/Night: This series has fewer pairs/).waitFor();
+   }
    await result.getByText(/Y error bars: 3 pairs with asymmetric errors/).waitFor();
    await result.getByRole('table',{name:'Eligible pairs'}).getByRole('columnheader',{name:'Passed'}).waitFor();
-   await page.waitForFunction(()=>{
+   await page.waitForFunction(method=>{
     const graph=document.querySelector('#pp-result-document .pp-result-plot');
     const traces=graph?._fullData;
     const histogram=traces?.find(trace=>trace.name==='Right histogram');
@@ -176,15 +183,29 @@ export async function checkScatterplot(browser,origin){
      traces[0].marker.opacity===.6&&traces[0].line.color==='#335588'&&
      !traces[0].error_y.symmetric&&traces[0].error_y.array.join()==='2,6'&&traces[0].error_y.arrayminus.join()==='7,5'&&
      traces[0].hovertemplate.includes('%{x:.2f}')&&traces[0].text[0]==='Passed: true'&&
-     traces[2].name==='Day linear fit'&&traces[3].name==='Top box plot'&&traces[5].name==='Top box observations'&&
+     (method==='linear'?traces[2].name==='Day linear fit':
+      traces[2].name==='Day moving average'&&traces[2].mode==='markers'&&traces[2].x[0]===3&&traces[2].y[0]===6)&&
+     traces[3].name==='Top box plot'&&traces[5].name==='Top box observations'&&
      traces[6].name==='Top box mean'&&traces[8].name==='Right normal fit'&&histogram?.x.at(-1)===1&&
      graph.layout.yaxis.scaleanchor==='x'&&graph._fullLayout.showlegend;
-   });
+   },method);
   };
   await checkDesign();
   // Plotly's transparent drag layer receives pointer events above the marks.
   await result.locator('.pp-result-plot .scatterlayer .point').first().hover({force:true});
   await result.locator('.pp-result-plot .hovertext').getByText(/Passed: true/).waitFor();
+  await inspector.getByLabel('Trendline method').selectOption('lowess');
+  await inspector.getByLabel('Trendline scope').selectOption('all');
+  await inspector.getByLabel('LOWESS span (%)').fill('100');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await result.getByRole('list',{name:'Smoothed trendlines'}).getByText(/All pairs: LOWESS with a 100% span/).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullData?.some(
+   trace=>trace.name==='All pairs LOWESS'&&trace.x.join()==='1,2,3'));
+  await inspector.getByLabel('Trendline method').selectOption('moving-average');
+  await inspector.getByLabel('Trendline scope').selectOption('category');
+  await inspector.getByLabel('Moving-average window (pairs)').fill('2');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await checkDesign('moving-average');
   const editedTab=ui.getByRole('tab',{name:/Scatterplot.*Temperature/});
   assert.equal(await editedTab.getAttribute('id'),id);
   const toolbar=ui.locator('.pp-shell-toolbar');
@@ -204,7 +225,7 @@ export async function checkScatterplot(browser,origin){
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await closeWindows();
-  await checkDesign();
+  await checkDesign('moving-average');
   await checkGuides();
   assert.equal(await editedTab.getAttribute('id'),id);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
@@ -237,7 +258,7 @@ export async function checkScatterplot(browser,origin){
    top:{quartiles:'exclusive',showOutliers:true,showPoints:true,showMean:true},
    right:{scale:'density',cumulative:true,range:{start:4,end:7,width:2}},
   });
-  assert.equal(config.request.options.linearFit,'category');
+  assert.deepEqual(config.request.options.smoothFit,{method:'moving-average',scope:'category',window:2});
   assert.ok(config.request.options.errors.y.minus);
   assert.equal(config.request.options.hover.digits,2);
   assert.deepEqual(config.graph.formatting.guides,[
