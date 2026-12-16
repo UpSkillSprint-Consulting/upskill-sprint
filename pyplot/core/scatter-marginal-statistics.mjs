@@ -1,6 +1,6 @@
 import {numericHistogram,numericProfile,percentile} from './profile-numeric.mjs';
 
-export async function computeScatterMarginal(values,type,checkpoint){
+export async function computeScatterMarginal(values,type,checkpoint,bins=null){
  if(!values.length)return {method:null,bins:[],reason:'NO_ELIGIBLE_OBSERVATIONS',...(type==='histogram'?{}:{type})};
  if(type==='box'){
   await checkpoint('sort');
@@ -21,7 +21,7 @@ export async function computeScatterMarginal(values,type,checkpoint){
   }
   return {type,box:{q1,median,q3,lowerWhisker,upperWhisker,below,above}};
  }
- const {histogram}=await numericHistogram(values,null,checkpoint);
+ const {histogram}=await numericHistogram(values,bins,checkpoint);
  if(type==='histogram')return histogram;
  const {metrics}=await numericProfile(values,{detail:'summary'},checkpoint);
  const mean=metrics.mean.value,deviation=metrics.sampleStdDev.value;

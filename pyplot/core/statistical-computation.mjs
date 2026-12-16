@@ -3,8 +3,9 @@ import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
 import { createStatisticalProfiling } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
-import { groupScatterRows, MARGINAL_TYPES } from './scatter-design.mjs';
+import {groupScatterRows,MARGINAL_TYPES,projectScatterErrors,projectScatterHover} from './scatter-design.mjs';
 import { computeScatterMarginal } from './scatter-marginal-statistics.mjs';
+import { fitScatterLines } from './scatter-linear-fit.mjs';
 
 export const STATISTICAL_REQUEST_VERSION = 1;
 export const STATISTICAL_RESULT_VERSION = 1;
@@ -73,25 +74,55 @@ function whole(value, minimum) {
 
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
-    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes'] : [];
+    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','linearFit','errors','hover'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
-    const { marginals={top:false,right:false},categoryColumnId,marginalTypes={} } = options;
+    const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},linearFit,errors={},hover } = options;
     checkFields(marginals, ['top', 'right'], 'INVALID_STATISTICAL_REQUEST');
     if (typeof marginals.top !== 'boolean' || typeof marginals.right !== 'boolean') {
       invalidRequest('Specify whether each marginal histogram is enabled.');
     }
     if(Object.hasOwn(options,'categoryColumnId')&&!validId(categoryColumnId))invalidRequest('Choose a category column.');
+    if(Object.hasOwn(options,'hover')){
+      checkFields(hover,['columnId','digits'],'INVALID_STATISTICAL_REQUEST');
+      if(hover.columnId!==null&&!validId(hover.columnId)||hover.digits!==null&&(!whole(hover.digits,0)||hover.digits>8)){
+        invalidRequest('Choose a hover column and up to eight decimal places.');
+      }
+    }
     checkFields(marginalTypes,['top','right'],'INVALID_STATISTICAL_REQUEST');
-    const types={};
+    checkFields(marginalBins,['top','right'],'INVALID_STATISTICAL_REQUEST');
+    checkFields(errors,['x','y'],'INVALID_STATISTICAL_REQUEST');
+    const uncertainty={};
+    for(const axis of ['x','y']){
+      if(!Object.hasOwn(errors,axis))continue;
+      const values=errors[axis];
+      checkFields(values,['plus','minus'],'INVALID_STATISTICAL_REQUEST');
+      if(!validId(values.plus)||values.minus!==null&&!validId(values.minus))invalidRequest('Choose valid worksheet columns for error bars.');
+      uncertainty[axis]={plus:values.plus,minus:values.minus};
+    }
+    if(Object.hasOwn(options,'linearFit')&&(!['all','category'].includes(linearFit)||linearFit==='category'&&!categoryColumnId)){
+      invalidRequest('Choose an overall linear fit or select a grouping column for fits by category.');
+    }
+    const types={},bins={};
     for(const side of ['top','right']){
-      if(!Object.hasOwn(marginalTypes,side))continue;
-      const type=marginalTypes[side];
-      if(!marginals[side]||!MARGINAL_TYPES.includes(type))invalidRequest('Choose a supported marginal plot type.');
-      if(type!=='histogram')types[side]=type;
+      if(Object.hasOwn(marginalTypes,side)){
+        const type=marginalTypes[side];
+        if(!marginals[side]||!MARGINAL_TYPES.includes(type))invalidRequest('Choose a supported marginal plot type.');
+        if(type!=='histogram')types[side]=type;
+      }
+      if(Object.hasOwn(marginalBins,side)){
+        const count=marginalBins[side];
+        if(!marginals[side]||types[side]==='box'||!whole(count,1)||count>STATISTICAL_METHODS.histogram.maxFixedBins){
+          invalidRequest('Choose between 1 and 80 bins for an enabled marginal histogram.');
+        }
+        bins[side]=count;
+      }
     }
     return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
-      ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{})};
+      ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{}),
+      ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(linearFit?{linearFit}:{}),
+      ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
+      ...(hover?{hover:{columnId:hover.columnId,digits:hover.digits}}:{})};
   }
   if (method === 'histogram') {
     const bins = options.bins === undefined ? null : options.bins;
@@ -227,7 +258,7 @@ export function createStatisticalComputation(registry) {
     if (paired) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
       const result = { alignment };
-      if (options.marginals||options.categoryColumnId) {
+      if (options.marginals||options.categoryColumnId||options.linearFit||options.errors||options.hover) {
         let lastYield = performance.now();
         const checkpoint = async stage => {
           if (stage === 'sort' || performance.now() - lastYield >= 8) {
@@ -237,11 +268,15 @@ export function createStatisticalComputation(registry) {
           if (signal?.aborted) throw new DataError('ABORTED', 'Statistical computation cancelled.');
         };
         if(options.categoryColumnId)result.categories=await groupScatterRows(dataset,options.categoryColumnId,alignment.sourceIndices,checkpoint);
+        if(options.linearFit)result.fits=await fitScatterLines(alignment,options.linearFit==='category'?result.categories:null,checkpoint);
+        if(options.errors)result.errors=await projectScatterErrors(dataset,options.errors,alignment.sourceIndices,checkpoint);
+        if(options.hover)result.hover={digits:options.hover.digits,...(options.hover.columnId?
+          await projectScatterHover(dataset,options.hover.columnId,alignment.sourceIndices,checkpoint):{})};
         if(options.marginals){
           result.marginals={};
           for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {
             if (options.marginals[side])result.marginals[side]=await computeScatterMarginal(
-              alignment[axis].slice(),options.marginalTypes?.[side]??'histogram',checkpoint);
+              alignment[axis].slice(),options.marginalTypes?.[side]??'histogram',checkpoint,options.marginalBins?.[side]??null);
           }
         }
       }

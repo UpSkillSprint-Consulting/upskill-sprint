@@ -1,14 +1,15 @@
 import {DataError} from './data-error.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
-import {isScatterCategory} from './scatter-design.mjs';
+import {isScatterCategory,isScatterMeasurement,scatterSampleIndex} from './scatter-design.mjs';
+export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 
 export const SCATTERPLOT='scatterplot';
 export const SCATTER_POINT_LIMIT=100_000;
-export const SCATTER_SVG_LIMIT=10_000;
+export const usesScatterDesign=request=>Boolean(request.options.categoryColumnId||request.options.marginalTypes||
+ request.options.marginalBins||request.options.linearFit||request.options.errors||request.options.hover);
 
 export function measurementColumns(dataset){
- return dataset.columns.filter(column=>['number','integer'].includes(column.type)&&
-  !column.roles.some(role=>['identifier','nominal','ordinal'].includes(role)));
+ return dataset.columns.filter(isScatterMeasurement);
 }
 
 export function normalizeScatterRequest(input){
@@ -25,9 +26,11 @@ export function scatterRequest(dataset,xColumnId,yColumnId){
 export function validateScatterSource(request,dataset){
  const {datasetId,version,datasetSchemaVersion,xColumnId,yColumnId}=request.source;
  const columns=measurementColumns(dataset);
+ const errorIds=Object.values(request.options.errors??{}).flatMap(({plus,minus})=>minus===null?[plus]:[plus,minus]);
  if(dataset.id!==datasetId||dataset.version!==version||dataset.schemaVersion!==datasetSchemaVersion||
     (request.selection&&request.selection.end>dataset.rowCount)||
-    ![xColumnId,yColumnId].every(id=>columns.some(column=>column.id===id))||
+    ![xColumnId,yColumnId,...errorIds].every(id=>columns.some(column=>column.id===id))||
+    request.options.hover?.columnId&&!dataset.columns.some(column=>column.id===request.options.hover.columnId)||
     request.options.categoryColumnId&&!dataset.columns.some(column=>column.id===request.options.categoryColumnId&&isScatterCategory(column))){
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot measurements are unavailable on this source revision.');
  }
@@ -42,7 +45,7 @@ export async function computeScatter(api,request,options){
  if(JSON.stringify(result.request)!==JSON.stringify(request))
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot returned a different measurement request.');
  const {xColumnId,yColumnId}=request.source;
- return {...result,columns,categoryColumns:dataset.columns.filter(isScatterCategory),
+ return {...result,columns,worksheetColumns:dataset.columns,categoryColumns:dataset.columns.filter(isScatterCategory),
   xColumn:columns.find(column=>column.id===xColumnId),yColumn:columns.find(column=>column.id===yColumnId)};
 }
 
@@ -52,7 +55,7 @@ export function sampleScatter(x,y,limit){
  if(x.length<=limit)return {x,y};
  const xs=new Float64Array(limit),ys=new Float64Array(limit);
  for(let index=0;index<limit;index++){
-  const source=Math.floor(index*(x.length-1)/(limit-1));
+  const source=scatterSampleIndex(index,limit,x.length);
   xs[index]=x[source];ys[index]=y[source];
  }
  return {x:xs,y:ys};
@@ -83,6 +86,19 @@ export function renderScatterDetails(document,data,host){
   for(const group of data.result.categories.membership)counts[group]++;
   const list=append(host,'ul','');list.setAttribute('aria-label','Scatterplot categories');
   data.result.categories.labels.forEach((label,index)=>append(list,'li',label+': '+counts[index]+' eligible pairs'));
+ }
+ if(data.result.fits?.length){
+  const list=append(host,'ul','');list.setAttribute('aria-label','Linear fits');
+  const number=value=>Number(value.toPrecision(6)).toString();
+  for(const fit of data.result.fits){
+   const equation=fit.ok?'y = '+number(fit.slope)+' × x '+(fit.intercept<0?'− ':'+ ')+number(Math.abs(fit.intercept))+
+     '. R² '+(fit.rSquared===null?'undefined':number(fit.rSquared))+'.':fit.reason;
+   append(list,'li',fit.label+': '+equation+' '+fit.n+' pairs.');
+  }
+ }
+ for(const [axis,errors] of Object.entries(data.result.errors??{})){
+  append(host,'p',axis.toUpperCase()+' error bars: '+(included-errors.missing)+' pairs with '+
+   (errors.symmetric?'symmetric':'asymmetric')+' errors. '+errors.missing+' missing or negative errors omitted.');
  }
  for(const [side,axis] of [['top','X'],['right','Y']]){
   const histogram=data.result.marginals?.[side];
@@ -115,11 +131,13 @@ export function renderScatterDetails(document,data,host){
  const pairs=append(host,'table','');
  append(pairs,'caption',included>25?'First 25 eligible pairs':'Eligible pairs');
  const headings=append(append(pairs,'thead',''),'tr','');
- for(const label of ['Source row',scatterLabel(data.xColumn),scatterLabel(data.yColumn)])
+ const hover=data.result.hover;
+ for(const label of ['Source row',scatterLabel(data.xColumn),scatterLabel(data.yColumn),...(hover?.name?[hover.name]:[])])
   append(headings,'th',label).scope='col';
  const rows=append(pairs,'tbody','');
  for(let i=0;i<Math.min(25,included);i++){
   const row=append(rows,'tr','');
   for(const value of [sourceIndices[i]+1,x[i],y[i]])append(row,'td',String(value));
+  if(hover?.name)append(row,'td',hover.tableValues[i]);
  }
 }

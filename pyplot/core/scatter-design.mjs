@@ -6,21 +6,68 @@ import {GUIDE_DASHES} from './scatter-guides.mjs';
 export const SCATTER_MODES=['markers','lines','lines+markers'];
 export const SCATTER_SYMBOLS=['circle','square','diamond','cross','x','triangle-up','triangle-down'];
 export const MARGINAL_TYPES=['histogram','box','normal'];
-export const defaultScatterStyle=()=>({mode:'markers',symbol:'circle',markerColor:null,opacity:1,lineColor:null,lineWidth:null,dash:'solid'});
+export const SCATTER_SVG_LIMIT=10_000;
+export const scatterSampleIndex=(index,count,length)=>count===length?index:Math.floor(index*(length-1)/(count-1));
+export const defaultScatterStyle=()=>({mode:'markers',symbol:'circle',markerColor:null,opacity:1,lineColor:null,lineWidth:null,
+ dash:'solid',connectGaps:false,fillToZero:false,equalScale:false});
 export const isScatterCategory=column=>['text','boolean'].includes(column.type)||
   column.roles.some(role=>['nominal','ordinal','group','subgroup'].includes(role));
+export const isScatterMeasurement=column=>['number','integer'].includes(column.type)&&
+  !column.roles.some(role=>['identifier','nominal','ordinal'].includes(role));
+
+export async function projectScatterErrors(dataset,configuration,indices,checkpoint){
+ const reader=datasetReader(dataset),result={};
+ for(const axis of ['x','y']){
+  const selected=configuration[axis];
+  if(!selected)continue;
+  const lookup=id=>dataset.columns.findIndex(column=>column.id===id&&isScatterMeasurement(column));
+  const positive=lookup(selected.plus),negative=selected.minus===null?positive:lookup(selected.minus);
+  if(positive<0||negative<0)throw new DataError('INVALID_STATISTICAL_MEASUREMENT','Choose numeric error columns from this worksheet.');
+  const plus=new Float64Array(indices.length),minus=positive===negative?plus:new Float64Array(indices.length);
+  let missing=0;
+  for(let index=0;index<indices.length;index++){
+   const row=indices[index],above=reader.value(row,positive),below=positive===negative?above:reader.value(row,negative);
+   if(typeof above==='number'&&above>=0&&typeof below==='number'&&below>=0){
+    plus[index]=above;minus[index]=below;
+   }else{
+    plus[index]=NaN;minus[index]=NaN;missing++;
+   }
+   if(index%2048===2047)await checkpoint('scan');
+  }
+  result[axis]={plus,minus,symmetric:positive===negative,missing};
+ }
+ return result;
+}
+
+export async function projectScatterHover(dataset,columnId,indices,checkpoint){
+ const column=dataset.columns.findIndex(column=>column.id===columnId);
+ if(column<0)throw new DataError('INVALID_STATISTICAL_MEASUREMENT','Choose a hover column from this worksheet.');
+ const reader=datasetReader(dataset),count=Math.min(indices.length,SCATTER_SVG_LIMIT),values=[];
+ for(let index=0;index<count;index++){
+  const row=indices[scatterSampleIndex(index,count,indices.length)],value=reader.value(row,column);
+  values.push(value===null?'(Missing)':String(value).slice(0,120));
+  if(index%2048===2047)await checkpoint('scan');
+ }
+ const tableValues=[];
+ for(let index=0;index<Math.min(25,indices.length);index++){
+  const value=reader.value(indices[index],column);
+  tableValues.push(value===null?'(Missing)':String(value).slice(0,120));
+ }
+ return {name:dataset.columns[column].name.slice(0,120),values,tableValues};
+}
 
 export function normalizeScatterStyle(style){
  const defaults=defaultScatterStyle();
  checkFields(style,Object.keys(defaults),'INVALID_RESULT_CONFIGURATION');
- const {mode,symbol,markerColor,opacity,lineColor,lineWidth,dash}=style;
+ const full={...defaults,...style};
+ const {mode,symbol,markerColor,opacity,lineColor,lineWidth,dash,connectGaps,fillToZero,equalScale}=full;
  const color=value=>value===null||typeof value==='string'&&/^#[a-f\d]{6}$/i.test(value);
  if(!SCATTER_MODES.includes(mode)||!SCATTER_SYMBOLS.includes(symbol)||!Number.isFinite(opacity)||opacity<.05||opacity>1||
     !color(markerColor)||!color(lineColor)||lineWidth!==null&&(!Number.isFinite(lineWidth)||lineWidth<.5||lineWidth>12)||
-    !GUIDE_DASHES.includes(dash)){
+    !GUIDE_DASHES.includes(dash)||![connectGaps,fillToZero,equalScale].every(value=>typeof value==='boolean')){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter valid scatterplot line and marker settings.');
  }
- return Object.keys(defaults).some(key=>style[key]!==defaults[key])?{...style}:null;
+ return Object.keys(defaults).some(key=>full[key]!==defaults[key])?full:null;
 }
 
 export async function groupScatterRows(dataset,columnId,indices,checkpoint){

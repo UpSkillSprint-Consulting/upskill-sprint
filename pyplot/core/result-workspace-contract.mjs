@@ -2,7 +2,7 @@ import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeGraphOptions} from './plot-formatting.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
-import {SCATTERPLOT,normalizeScatterRequest} from './scatterplot.mjs';
+import {SCATTERPLOT,normalizeScatterRequest,usesScatterDesign} from './scatterplot.mjs';
 
 export const RESULT_WORKSPACE_VERSION=1;
 export const SNAPSHOT_RESULT_WORKSPACE_VERSION=2;
@@ -48,7 +48,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       const request=normalizeScatterRequest(document.request);
       if(request.options.marginals&&input.schemaVersion<MARGINAL_RESULT_WORKSPACE_VERSION)invalid();
       if(input.schemaVersion<SCATTER_DESIGN_WORKSPACE_VERSION&&(Object.hasOwn(document.graph.formatting??{},'scatterStyle')||
-        request.options.categoryColumnId||request.options.marginalTypes))invalid();
+        usesScatterDesign(request)))invalid();
       validateScatter(request);
       return {...document,request,graph};
     }

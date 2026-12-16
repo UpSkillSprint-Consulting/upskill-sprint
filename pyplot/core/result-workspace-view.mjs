@@ -5,7 +5,7 @@ import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,MARGIN
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
-import {computeScatter,fillScatterColumns,normalizeScatterRequest,renderScatterDetails,SCATTERPLOT} from './scatterplot.mjs';
+import {computeScatter,fillScatterColumns,normalizeScatterRequest,renderScatterDetails,SCATTERPLOT,usesScatterDesign} from './scatterplot.mjs';
 import {createScatterPrint,downloadScatterFile,scatterCsv} from './scatterplot-export.mjs';
 import {createScatterGuidesView} from './scatter-guides-view.mjs';
 import {defaultScatterStyle,SCATTER_SYMBOLS} from './scatter-design.mjs';
@@ -108,6 +108,20 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const marginalOptions=[['','None'],['histogram','Histogram'],['box','Box plot'],['normal','Histogram with normal fit']];
   const topMarginal=field('Top marginal (X)','topMarginal','',marginalOptions,marginals);
   const rightMarginal=field('Right marginal (Y)','rightMarginal','',marginalOptions,marginals);
+  const marginalBins={};
+  for(const [side,select,label] of [['top',topMarginal,'Top histogram bins'],['right',rightMarginal,'Right histogram bins']]){
+    const input=field(label,side+'Bins','number',null,marginals);
+    Object.assign(input,{min:1,max:80,step:1,placeholder:'Automatic'});
+    marginalBins[side]=input;
+    select.addEventListener('change',updateMarginalBins);
+  }
+  function updateMarginalBins(){
+    for(const [side,select] of [['top',topMarginal],['right',rightMarginal]]){
+      const input=marginalBins[side];
+      input.parentElement.hidden=input.disabled=select.value===''||select.value==='box';
+    }
+  }
+  const equal=field('Equal X and Y scaling','equalScale','checkbox',null,axes);
   field('Horizontal axis grid lines','horizontalGrid','checkbox',null,axes);
   field('Vertical axis grid lines','verticalGrid','checkbox',null,axes);
   field('Horizontal tick labels','horizontalTickAngle','',[['','Automatic'],['0','Horizontal'],['45','45°'],['90','Vertical']],axes);
@@ -129,6 +143,30 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   field('Draw','mode','',[['markers','Markers'],['lines','Lines'],['lines+markers','Lines and markers']],marks);
   field('Marker shape','symbol','',SCATTER_SYMBOLS.map(value=>[value,value.replaceAll('-',' ')]),marks);
   field('Line style','dash','',GUIDE_DASHES.map(value=>[value,value]),marks);
+  field('Connect across excluded rows','connectGaps','checkbox',null,marks);
+  field('Fill line to zero','fillToZero','checkbox',null,marks);
+  const fit=field('Linear trendline','linearFit','',[['','None'],['all','Across all pairs'],['category','Per category']],marks);
+  function updateFit(){
+    fit.options[2].disabled=!category.value;
+    if(!category.value&&fit.value==='category')fit.value='';
+  }
+  category.addEventListener('change',updateFit);
+  const hoverPanel=el('details');hoverPanel.append(el('summary','Point hover'));form.append(hoverPanel);
+  const showHover=field('Show point hover','showHover','checkbox',null,hoverPanel);
+  const hoverColumn=field('Extra worksheet field','hoverColumn','',[],hoverPanel);
+  const hoverDigits=field('X and Y decimal places','hoverDigits','number',null,hoverPanel);
+  Object.assign(hoverDigits,{min:0,max:8,step:1,placeholder:'Automatic'});
+  function updateHover(){hoverColumn.disabled=hoverDigits.disabled=!showHover.checked;}
+  showHover.addEventListener('change',updateHover);
+  const uncertainty=el('details');uncertainty.append(el('summary','Error bars'));form.append(uncertainty);
+  const errorFields={};
+  for(const axis of ['x','y']){
+    const name=axis.toUpperCase();
+    const plus=field(name+' positive error','error'+name+'Plus','',[],uncertainty);
+    const minus=field(name+' negative error','error'+name+'Minus','',[],uncertainty);
+    errorFields[axis]={plus,minus};
+    plus.addEventListener('change',()=>{minus.disabled=!plus.value;});
+  }
   for(const [label,name,min,max,step] of [['Marker opacity','opacity',.05,1,.05],['Line width','scatterLineWidth',.5,12,.5]]){
     const input=field(label,name,'number',null,marks);Object.assign(input,{min,max,step});
     input.placeholder=name==='opacity'?'1':'Use theme';
@@ -196,7 +234,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     loadedGraph=result.graph;
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
-      category.parentElement.hidden=marks.hidden=!scatter;
+      category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=hoverPanel.hidden=!scatter;
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
     marginals.hidden=!scatter;
@@ -207,17 +245,33 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       topMarginal.value=options.marginals?.top?options.marginalTypes?.top??'histogram':'';
       rightMarginal.value=options.marginals?.right?options.marginalTypes?.right??'histogram':'';
       const Option=document.defaultView.Option;
+      showHover.checked=Boolean(options.hover);
+      hoverDigits.value=options.hover?.digits??'';
+      hoverColumn.replaceChildren(new Option('None',''),...(data?.worksheetColumns??[]).map(column=>new Option(column.name,column.id)));
+      hoverColumn.value=options.hover?.columnId??'';
       category.replaceChildren(new Option('None',''),...(data?.categoryColumns??[]).map(column=>new Option(column.name,column.id)));
       category.value=options.categoryColumnId??'';
+      fit.value=options.linearFit??'';
+      for(const [axis,{plus,minus}] of Object.entries(errorFields)){
+        const columns=data?.columns??[];
+        plus.replaceChildren(new Option('None',''),...columns.map(column=>new Option(column.name,column.id)));
+        minus.replaceChildren(new Option('Same as positive error',''),...columns.map(column=>new Option(column.name,column.id)));
+        plus.value=options.errors?.[axis]?.plus??'';
+        minus.value=options.errors?.[axis]?.minus??'';
+        minus.disabled=!plus.value;
+      }
+      for(const side of ['top','right'])marginalBins[side].value=options.marginalBins?.[side]??'';
       fillScatterColumns(document,xMeasurement,data?.columns??[],result.request.source.xColumnId);
       fillScatterColumns(document,yMeasurement,data?.columns??[],result.request.source.yColumnId);
     }
+    updateFit();updateMarginalBins();updateHover();
     editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     fields.legend.checked=loadedGraph.legend;
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
     const style=formatting.scatterStyle??defaultScatterStyle();
     for(const key of ['mode','symbol','dash','opacity','markerColor','lineColor'])fields[key].value=style[key]??'';
+    for(const key of ['connectGaps','fillToZero','equalScale'])fields[key].checked=style[key];
     fields.scatterLineWidth.value=style.lineWidth??'';
     fields.horizontalGrid.checked=formatting.horizontalGrid;
     fields.verticalGrid.checked=formatting.verticalGrid;
@@ -248,6 +302,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         ...(scatter?{guides:scatterGuides.capture(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
           dash:fields.dash.value,opacity:fields.opacity.value===''?1:fields.opacity.valueAsNumber,
           markerColor:fields.markerColor.value||null,lineColor:fields.lineColor.value||null,
+          connectGaps:fields.connectGaps.checked,fillToZero:fields.fillToZero.checked,equalScale:equal.checked,
           lineWidth:fields.scatterLineWidth.value===''?null:fields.scatterLineWidth.valueAsNumber}}:{})};
       if(referenceValue.validity.badInput||(!formatting.referenceLine&&referenceLabel.value.trim())){
         editStatus.textContent='Enter a reference value for the line label.';return;
@@ -259,23 +314,27 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;
         }
-        const marginalTypes={};
+        const marginalTypes={},bins={},errors={};
         if(topMarginal.value)marginalTypes.top=topMarginal.value;
         if(rightMarginal.value)marginalTypes.right=rightMarginal.value;
+        for(const [side,input] of Object.entries(marginalBins))if(!input.disabled&&input.value!=='')bins[side]=input.valueAsNumber;
+        for(const [axis,{plus,minus}] of Object.entries(errorFields))if(plus.value)errors[axis]={plus:plus.value,minus:minus.value||null};
         const request=normalizeScatterRequest({...result.request,options:{marginals:{top:Boolean(topMarginal.value),right:Boolean(rightMarginal.value)},
-          marginalTypes,...(category.value?{categoryColumnId:category.value}:{})},source:{...result.request.source,
+          marginalTypes,marginalBins:bins,errors,...(category.value?{categoryColumnId:category.value}:{}),
+          ...(showHover.checked?{hover:{columnId:hoverColumn.value||null,digits:hoverDigits.value===''?null:hoverDigits.valueAsNumber}}:{}),
+          ...(fit.value?{linearFit:fit.value}:{})},source:{...result.request.source,
           xColumnId:xMeasurement.value,yColumnId:yMeasurement.value}});
         if(JSON.stringify(request)!==JSON.stringify(result.request)){
-        const controller=new AbortController(),original=result.request;
-        cancel(result.id);graphEdit=controller;form.inert=true;cancelEdit.hidden=false;
-        cancelEdit.focus();
-        editStatus.textContent='Aligning paired observations…';
-        try{
-          const data=await computeScatter(api,request,{signal:controller.signal});
-          if(graphEdit!==controller||!ready||active!==result.id||result.request!==original)return;
-          result.request=request;result.title=scatterTitle(data);cached.set(result.id,data);
-        }catch(error){if(graphEdit===controller)editStatus.textContent=error.message;return;}
-        finally{if(graphEdit===controller)cancelGraphEdit();}
+          const controller=new AbortController(),original=result.request;
+          cancel(result.id);graphEdit=controller;form.inert=true;cancelEdit.hidden=false;
+          cancelEdit.focus();
+          editStatus.textContent='Aligning paired observations…';
+          try{
+            const data=await computeScatter(api,request,{signal:controller.signal});
+            if(graphEdit!==controller||!ready||active!==result.id||result.request!==original)return;
+            result.request=request;result.title=scatterTitle(data);cached.set(result.id,data);
+          }catch(error){if(graphEdit===controller)editStatus.textContent=error.message;return;}
+          finally{if(graphEdit===controller)cancelGraphEdit();}
         }
       }
       result.graph=graph;
@@ -555,8 +614,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===SCATTERPLOT&&(item.graph.formatting?.scatterStyle||item.request.options.categoryColumnId||
-        item.request.options.marginalTypes)))schemaVersion=SCATTER_DESIGN_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===SCATTERPLOT&&(item.graph.formatting?.scatterStyle||
+        usesScatterDesign(item.request))))schemaVersion=SCATTER_DESIGN_WORKSPACE_VERSION;
       else if(saved.some(item=>item.graph.formatting?.guides?.length))schemaVersion=GUIDE_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.marginals))schemaVersion=MARGINAL_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT))schemaVersion=SCATTER_RESULT_WORKSPACE_VERSION;

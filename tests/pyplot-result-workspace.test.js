@@ -213,7 +213,8 @@ test('version 7 restores categories, style and independently chosen marginals wi
   rows:[[1,2,'A'],[null,3,'Excluded'],[2,4,'B'],[3,6,'A'],[4,8,null]]}});
  const bare=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
  const request={...bare,options:{marginals:{top:true,right:true},categoryColumnId:dataset.columns[2].id,
-  marginalTypes:{top:'box',right:'normal'}}};
+  marginalTypes:{top:'box',right:'normal'},marginalBins:{right:2},linearFit:'all',
+  errors:{y:{plus:dataset.columns[0].id,minus:dataset.columns[1].id}}}};
  const style={...defaultScatterStyle(),mode:'lines+markers',symbol:'diamond',lineWidth:3,dash:'dash'};
  const document={id:'scatter-1',title:'Grouped pairs',kind:'scatterplot',request,policy:'manual',
   graph:{...graph,formatting:{...defaultPlotFormatting(true),scatterStyle:style}}};
@@ -234,12 +235,15 @@ test('version 7 restores categories, style and independently chosen marginals wi
  const {mean,deviation,curve}=observed.marginals.right.fit;
  assert.equal(mean,5);
  assert.ok(Math.abs(deviation-Math.sqrt(20/3))<1e-12);
- assert.ok(Math.abs(curve[40][1]-8/(deviation*Math.sqrt(2*Math.PI)))<1e-12);
+ assert.ok(Math.abs(curve[40][1]-12/(deviation*Math.sqrt(2*Math.PI)))<1e-12);
+ assert.deepEqual(observed.fits[0],{label:'All pairs',n:4,ok:true,slope:2,intercept:0,rSquared:1,x:[1,4],y:[2,8]});
+ assert.deepEqual(observed.errors.y,{plus:new Float64Array([1,2,3,4]),minus:new Float64Array([2,4,6,8]),symmetric:false,missing:0});
  await assert.rejects(worker('statisticalComputation',{...request,options:{...request.options,
   categoryColumnId:dataset.columns[0].id}}),{code:'INVALID_STATISTICAL_MEASUREMENT'});
  const constant=await worker('statisticalComputation',{...request,selection:{start:0,end:1}});
  assert.equal(constant.result.marginals.right.fit,null);
  assert.equal(constant.result.marginals.top.box.median,1);
+ assert.equal(constant.result.fits[0].ok,false);
 });
 
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{

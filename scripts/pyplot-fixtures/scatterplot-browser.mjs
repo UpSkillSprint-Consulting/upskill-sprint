@@ -136,23 +136,42 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Marker shape').selectOption('diamond');
   await inspector.getByLabel('Marker opacity').fill('0.6');
   await inspector.getByLabel('Line color').fill('#335588');
+  await inspector.getByLabel('Linear trendline').selectOption('category');
+  await inspector.getByLabel('Equal X and Y scaling').check();
   await inspector.getByLabel('Top marginal (X)').selectOption('box');
   await inspector.getByLabel('Right marginal (Y)').selectOption('normal');
+  await inspector.getByLabel('Right histogram bins').fill('2');
+  await inspector.locator('summary').filter({hasText:/^Error bars$/}).click();
+  await inspector.getByLabel('Y positive error').selectOption({label:'Pressure'});
+  await inspector.getByLabel('Y negative error').selectOption({label:'Temperature'});
+  await inspector.locator('summary').filter({hasText:/^Point hover$/}).click();
+  await inspector.getByLabel('Show point hover').check();
+  await inspector.getByLabel('Extra worksheet field').selectOption({label:'Passed'});
+  await inspector.getByLabel('X and Y decimal places').fill('2');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
   const checkDesign=async()=>{
    await result.getByRole('list',{name:'Scatterplot categories'}).getByText('Day: 2 eligible pairs').waitFor();
    await result.getByText(/Top box plot \(X\): median 2/).waitFor();
    await result.getByText(/Normal fit on Y: mean/).waitFor();
+   await result.getByRole('list',{name:'Linear fits'}).getByText(/Night: At least two distinct X values/).waitFor();
+   await result.getByText(/Y error bars: 3 pairs with asymmetric errors/).waitFor();
+   await result.getByRole('table',{name:'Eligible pairs'}).getByRole('columnheader',{name:'Passed'}).waitFor();
    await page.waitForFunction(()=>{
     const graph=document.querySelector('#pp-result-document .pp-result-plot');
     const traces=graph?._fullData;
-    return traces?.length===6&&traces[0].name==='Day'&&traces[1].name==='Night'&&
+    return traces?.length===7&&traces[0].name==='Day'&&traces[1].name==='Night'&&
      Array.from(traces[0].x).join()==='1,3'&&traces[0].marker.size===15&&traces[0].marker.symbol==='diamond'&&
      traces[0].marker.opacity===.6&&traces[0].line.color==='#335588'&&
-     traces[2].name==='Top box plot'&&traces[5].name==='Right normal fit'&&graph._fullLayout.showlegend;
+     !traces[0].error_y.symmetric&&traces[0].error_y.array.join()==='2,6'&&traces[0].error_y.arrayminus.join()==='7,5'&&
+     traces[0].hovertemplate.includes('%{x:.2f}')&&traces[0].text[0]==='Passed: true'&&
+     traces[2].name==='Day linear fit'&&traces[3].name==='Top box plot'&&traces[6].name==='Right normal fit'&&
+     graph.layout.yaxis.scaleanchor==='x'&&graph._fullLayout.showlegend;
    });
   };
   await checkDesign();
+  // Plotly's transparent drag layer receives pointer events above the marks.
+  await result.locator('.pp-result-plot .scatterlayer .point').first().hover({force:true});
+  await result.locator('.pp-result-plot .hovertext').getByText(/Passed: true/).waitFor();
   const editedTab=ui.getByRole('tab',{name:/Scatterplot.*Temperature/});
   assert.equal(await editedTab.getAttribute('id'),id);
   const toolbar=ui.locator('.pp-shell-toolbar');
@@ -201,6 +220,10 @@ export async function checkScatterplot(browser,origin){
   assert.equal(config.graph.formatting.scatterStyle.mode,'lines+markers');
   assert.equal(typeof config.request.options.categoryColumnId,'string');
   assert.deepEqual(config.request.options.marginalTypes,{top:'box',right:'normal'});
+  assert.deepEqual(config.request.options.marginalBins,{right:2});
+  assert.equal(config.request.options.linearFit,'category');
+  assert.ok(config.request.options.errors.y.minus);
+  assert.equal(config.request.options.hover.digits,2);
   assert.deepEqual(config.graph.formatting.guides,[
    {kind:'line',axis:'y',label:'Review threshold',color:'#922222',value:5,width:3,dash:'dot'},
    {kind:'line',axis:'x',label:'Target X',color:null,value:2,width:2,dash:'dash'},

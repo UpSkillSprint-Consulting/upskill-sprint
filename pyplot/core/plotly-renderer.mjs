@@ -71,12 +71,14 @@ function supportsWebGL(document) {
 export async function renderScatter(plot, trace, layout, config, {svgTrace=trace,onRendered,extraTraces=[]}={}) {
   const document = plot.ownerDocument;
   const traces=Array.isArray(trace)?trace:[trace],svgTraces=Array.isArray(svgTrace)?svgTrace:[svgTrace];
-  const total=points=>points.reduce((count,series)=>count+series.x.length,0);
-  if (traces.every(series=>series.mode==='markers') && total(traces) >= denseMarkerThreshold && supportsWebGL(document)) {
+  const total=points=>points.reduce((count,series)=>count+(series.pointCount??series.x.length),0);
+  const typed=(series,type)=>{const {pointCount,...trace}=series;return {...trace,type};};
+  if (traces.every(series=>series.mode==='markers'&&!series.error_x&&!series.error_y&&!series.hovertemplate) &&
+      total(traces) >= denseMarkerThreshold && supportsWebGL(document)) {
     let renderer;
     try {
       renderer = await loadPlotly(document, { webgl: true });
-      await renderer.react(plot, [...traces.map(series=>({...series,type:'scattergl'})), ...extraTraces], layout, config);
+      await renderer.react(plot, [...traces.map(series=>typed(series,'scattergl')), ...extraTraces], layout, config);
       onRendered?.(total(traces));
       return renderer;
     } catch {
@@ -85,7 +87,7 @@ export async function renderScatter(plot, trace, layout, config, {svgTrace=trace
   }
   const renderer = await loadPlotly(document);
   try {
-    await renderer.react(plot, [...svgTraces.map(series=>({...series,type:'scatter'})), ...extraTraces], layout, config);
+    await renderer.react(plot, [...svgTraces.map(series=>typed(series,'scatter')), ...extraTraces], layout, config);
     onRendered?.(total(svgTraces));
     return renderer;
   } catch (error) {
