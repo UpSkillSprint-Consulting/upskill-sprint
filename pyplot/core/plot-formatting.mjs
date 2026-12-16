@@ -18,7 +18,7 @@ function invalid(){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter plain labels and valid chart settings.');
 }
 
-export function normalizeGraphOptions(input){
+export function normalizeGraphOptions(input,{countAxis=true}={}){
   fields(input,['title','horizontalLabel','verticalLabel','grid','legend','presetId','overrides','formatting']);
   const {title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides,formatting}=input;
   if(![title,horizontalLabel,verticalLabel].every(value=>label(value,120))||
@@ -36,7 +36,7 @@ export function normalizeGraphOptions(input){
   let line=null;
   if(referenceLine!==null){
     fields(referenceLine,['value','label']);
-    if(!Number.isFinite(referenceLine.value)||referenceLine.value<0||referenceLine.value>MAX_REFERENCE_COUNT||
+    if(!Number.isFinite(referenceLine.value)||(countAxis&&(referenceLine.value<0||referenceLine.value>MAX_REFERENCE_COUNT))||
        !label(referenceLine.label,80))invalid();
     line={value:referenceLine.value,label:referenceLine.label.trim()};
   }

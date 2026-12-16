@@ -405,7 +405,7 @@ Freeze architecture scope after owner review of this amendment; no additional ph
 
 ## Phases 3–4 — Universal and Marginal Plot Designers
 
-The [first Phase 3 formatting increment](PHASE_3_DESIGNER_FORMATTING.md) applies shared axis settings and a decorative reference line to existing profile and histogram charts. The full scatter workflow and applicable exports remain part of Phase 3.
+The [first Phase 3 formatting increment](PHASE_3_DESIGNER_FORMATTING.md) applies shared axis settings and a decorative reference line to existing profile and histogram charts. The [scatterplot increment](PHASE_3_SCATTERPLOT.md) adds paired measurements, shared editing, pinned workspace restore, and chart and data exports.
 
 Build shared data selection, themes, formatting, axes, reference lines, layout, preview, output, edit and configuration persistence interfaces. Retain beginner presets and advanced independent plot controls. Original six presets: marginal histogram, boxplot, KDE, hexbin, regression and grouped marginal.
 

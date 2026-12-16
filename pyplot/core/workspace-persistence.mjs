@@ -1,6 +1,7 @@
 import {DataError} from './data-error.mjs';
 import {normalizeResultWorkspace,resultSource} from './result-workspace-contract.mjs';
 import {validateHistogramSource} from './reference-histogram.mjs';
+import {validateScatterSource} from './scatterplot.mjs';
 import {validateStatisticalProfileRequest} from './statistical-profiling.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {compileAnalysisPlan} from './analysis-data-contract.mjs';
@@ -94,7 +95,8 @@ function validateConfiguration(input,registry){
   family,config[family]?normalize(config[family],registry):null
  ]));
  if(config.results!=null)validated.results=normalizeResultWorkspace(config.results,
-  request=>validateStatisticalProfileRequest(request,registry),(request,snapshot)=>validateHistogramSource(request,snapshot,registry));
+  request=>validateStatisticalProfileRequest(request,registry),(request,snapshot)=>validateHistogramSource(request,snapshot,registry),
+  request=>validateScatterSource(request,registry.get(request.source.datasetId,request.source.version)));
  if(config.analyses!=null)validated.analyses=savedAnalyses(config.analyses,registry);
  return validated;
 }

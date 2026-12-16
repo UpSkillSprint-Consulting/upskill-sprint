@@ -2,10 +2,12 @@ import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeGraphOptions} from './plot-formatting.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
+import {SCATTERPLOT,normalizeScatterRequest} from './scatterplot.mjs';
 
 export const RESULT_WORKSPACE_VERSION=1;
 export const SNAPSHOT_RESULT_WORKSPACE_VERSION=2;
 export const FORMATTED_RESULT_WORKSPACE_VERSION=3;
+export const SCATTER_RESULT_WORKSPACE_VERSION=4;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -13,28 +15,34 @@ const id=value=>typeof value==='string'&&/^[a-z0-9-]{1,64}$/i.test(value);
 const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
 
 export function resultSource(result) {
-  return result.kind===REFERENCE_HISTOGRAM?result.request.source:result.request;
+  return result.kind==='profile'?result.request:result.request.source;
 }
 
-export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{}) {
+export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
-  if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION].includes(input.schemaVersion)||
+  if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
   const documents=Array.from(input.documents,document=>{
     const histogram=input.schemaVersion>=SNAPSHOT_RESULT_WORKSPACE_VERSION&&document?.kind===REFERENCE_HISTOGRAM;
+    const scatter=input.schemaVersion===SCATTER_RESULT_WORKSPACE_VERSION&&document?.kind===SCATTERPLOT;
     fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[])]);
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
-       document.title.length>120||(!histogram&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
+       document.title.length>120||(!histogram&&!scatter&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
-    const graph=normalizeGraphOptions(document.graph);
+    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter});
     if(input.schemaVersion<FORMATTED_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph,'formatting'))invalid();
     if(histogram){
       const request=normalizeHistogramRequest(document.request);
       const snapshot=normalizeHistogramSnapshot(document.snapshot,request);
       validateHistogram(request,snapshot);
       return {...document,request,snapshot,graph};
+    }
+    if(scatter){
+      const request=normalizeScatterRequest(document.request);
+      validateScatter(request);
+      return {...document,request,graph};
     }
     validateRequest(document.request);
     return {...structuredClone(document),graph};

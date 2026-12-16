@@ -11,19 +11,21 @@ import {createWorkspacePersistenceView} from './workspace-persistence-view.mjs';
 import {createResultWorkspaceView} from './result-workspace-view.mjs';
 import {DataError} from './data-error.mjs';
 import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
+import {SCATTERPLOT} from './scatterplot.mjs';
+import {createScatterplotView} from './scatterplot-view.mjs';
 
 const refreshAfter=new Set(['register','importSource','validationSummary','delete','revise','duplicate']);
 const changedOperations=new Set(['register','importSource','delete','revise','duplicate','activate','explorerEdit','explorerEditBatch','explorerEditStructure','explorerReplayEdit','explorerOverride']);
 const changedDatasetActions=new Set(['select','rename','duplicate','replace','delete']);
 
-export function createManagedDatasetViews({document,request,cloud,onOperationChange,onWorkspaceChange,onWorkspaceName,onSaveState,onReveal=()=>{},onAnalysisChange=()=>{},onAnalysisDismiss=()=>{},resultSurface,getOwner=()=>null}){
+export function createManagedDatasetViews({document,request,cloud,onOperationChange,onWorkspaceChange,onWorkspaceName,onSaveState,onReveal=()=>{},onAnalysisChange=()=>{},onAnalysisDismiss=()=>{},resultSurface,getOwner=()=>null,authorize}){
  const operations=createWorkspaceOperationManager(request,{onChange:onOperationChange});
  let applying=false;
  let analyses=[],editingAnalysis=null;
  const updateAnalyses=next=>{analyses=next;onAnalysisChange(analyses);};
  const changed=()=>{if(!applying)persistence.changed();};
  const api=createWorkspaceApi({request:async(operation,args,options)=>{
-  if(operation==='manageDatasets'&&args.action==='select'){profile.willSelect(args.pin);transform.willSelect(args.pin);selector.willSelect(args.pin);}
+  if(operation==='manageDatasets'&&args.action==='select'){profile.willSelect(args.pin);transform.willSelect(args.pin);selector.willSelect(args.pin);scatterplot.willSelect(args.pin);}
   if(operation==='transform'&&args.action==='execute'&&!explorer.canSwitch())
    throw new DataError('UNSAVED_EXPLORER_EDIT','Save or discard the current Data Explorer edit before creating a derived dataset.');
   const deletionId=operation==='delete'?args.id:operation==='manageDatasets'&&args.action==='delete'?args.pin.id:null;
@@ -46,7 +48,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  const profile=createProfileView({document,api,
   ...(resultSurface?{onResult:(...args)=>resultView.record(...args),onOpenResult:id=>resultView.select(id)}:{})});
  if(resultSurface){
-  resultView=createResultWorkspaceView({document,api,...resultSurface,changed,getOwner,renderProfile:profile.renderResult,
+  resultView=createResultWorkspaceView({document,api,...resultSurface,changed,getOwner,authorize,renderProfile:profile.renderResult,
    async editProfile(request,id,kind){
     try{
      const {datasetId,version}=kind===REFERENCE_HISTOGRAM?request.source:request;
@@ -60,6 +62,11 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    }});
   resultSurface.connect({visible:resultView.visible,changed});
  }
+ const scatterplot=createScatterplotView({document,api,onResult(request,data){
+  const id=resultView?.record(request,data,'Scatterplot · '+data.yColumn.name+' vs '+data.xColumn.name,null,SCATTERPLOT);
+  if(id)resultView.select(id);
+  return id;
+ }});
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
   onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{
@@ -77,14 +84,14 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   return selector.edit(specification);
  }});
  const explorer=createExplorerView({document,api,managed:true,onChanged:()=>manager.refresh(),onConfigurationChanged:changed,
-  onDataset:(dataset,options)=>{profile.adopt(dataset,options);transform.adopt(dataset,options);selector.adopt(dataset,options);}});
+  onDataset:(dataset,options)=>{profile.adopt(dataset,options);transform.adopt(dataset,options);selector.adopt(dataset,options);scatterplot.adopt(dataset);}});
  const manager=createDatasetManagerView({document,api,explorer,onReveal,onWorkspaceChange(workspace){onWorkspaceChange?.(workspace);resultView?.datasets(workspace);}});
- const datasetViews=[profile,transform,selector,analysis,explorer,manager];
+ const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot];
  const persistence=createWorkspacePersistenceView({
   document,api,cloud,onNameChange:onWorkspaceName,onSaveState,canReplace:explorer.canSwitch,
   setReplacing(replacing){
    for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
-    'pp-explorer','pp-dataset-manager','pyplot-import-wizard']){
+    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot']){
     const view=document.getElementById(id);
     if(view)view.inert=replacing;
    }

@@ -1,9 +1,12 @@
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
-import {loadPlotly} from './plotly-renderer.mjs';
+import {loadPlotly,renderScatter} from './plotly-renderer.mjs';
 import {defaultPlotFormatting} from './plot-formatting.mjs';
+import {sampleScatter,scatterLabel,SCATTER_POINT_LIMIT,SCATTER_SVG_LIMIT} from './scatterplot.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function resultSeries(data){
+  const alignment=data?.result?.alignment;
+  if(alignment)return alignment.x.length?[{alignment,xLabel:scatterLabel(data.xColumn),yLabel:scatterLabel(data.yColumn)}]:[];
   const histogram=data?.result?.histogram;
   if(histogram)return histogram.bins.length?[{name:'Histogram',points:histogram.bins.map(bin=>({
     label:String(bin.lower)+' to '+String(bin.upper),count:bin.count,
@@ -20,9 +23,17 @@ export function resultSeries(data){
 
 export function createResultChartView({document,host,loadRenderer=()=>loadPlotly(document)}){
   let dispose=()=>{};
+  let imageSource;
   return Object.freeze({
     clear(){dispose();},
-    show(series,options,onError){
+    async image(format){
+      const source=imageSource;
+      if(!source)throw new Error('Wait for the plot to finish rendering.');
+      const url=await source(format);
+      if(imageSource!==source)throw new Error('The plotted result changed.');
+      return url;
+    },
+    show(series,options,onError,onReady){
       dispose();
       if(!series.length)return;
       const plot=document.createElement('div');
@@ -30,26 +41,28 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       plot.setAttribute('aria-hidden','true');
       plot.inert=true;
       host.append(plot);
+      const scatter=series[0].alignment?series[0]:null;
+      const displayNote=scatter?document.createElement('p'):null;
+      if(displayNote){displayNote.className='pp-note';host.append(displayNote);}
       const {horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=
         options.formatting??defaultPlotFormatting(options.grid);
       const lineLabel=referenceLine?.label||'Reference line';
       const guide=referenceLine?document.createElement('p'):null;
       if(guide){
         guide.className='pp-note';
-        guide.textContent=lineLabel+' at count '+referenceLine.value+'. Visual guide.';
+        guide.textContent=lineLabel+(scatter?' at Y ':' at count ')+referenceLine.value+'. Visual guide.';
         host.append(guide);
       }
       let active=true,renderer,observer,finished=false;
       dispose=()=>{
         if(!active)return;
-        active=false;observer?.disconnect();plot.remove();guide?.remove();
+        active=false;imageSource=null;observer?.disconnect();plot.remove();guide?.remove();displayNote?.remove();
         if(finished)renderer?.purge(plot);
       };
-      void Promise.resolve().then(loadRenderer).then(async loaded=>{
+      void Promise.resolve().then(async()=>{
         if(!active)return;
-        renderer=loaded;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const traces=series.map(({name,points},index)=>({
+        const traces=scatter?[]:series.map(({name,points},index)=>({
           type:'bar',name:escape(name),x:points.map(point=>escape(point.label)),
           y:points.map(point=>point.count),marker:{color:template.layout.colorway[index%template.layout.colorway.length],
             line:{width:options.overrides.lineWidth??0}},
@@ -61,16 +74,34 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             text:escape(lineLabel),showarrow:false}],
         }:{};
         let width=plot.clientWidth,height=plot.clientHeight;
-        await renderer.react(plot,traces,{template,width,height,barmode:'group',
+        const layout={template,width,height,barmode:'group',
           title:{text:escape(options.title)},showlegend:options.legend,
           margin:{l:56,r:22,b:62,t:options.title?48:16},
-          xaxis:{title:{text:escape(options.horizontalLabel)},showgrid:horizontalGrid,automargin:true,type:'category',fixedrange:true,
+          xaxis:{title:{text:escape(options.horizontalLabel||scatter?.xLabel||'')},showgrid:horizontalGrid,automargin:true,type:scatter?'linear':'category',fixedrange:true,
             ...(horizontalTickAngle===null?{}:{tickangle:horizontalTickAngle})},
-          yaxis:{title:{text:escape(options.verticalLabel||'Count')},showgrid:verticalGrid,automargin:true,fixedrange:true},
-          ...guideLayout},
-          {staticPlot:true,displayModeBar:false});
+          yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||'Count')},showgrid:verticalGrid,automargin:true,fixedrange:true},
+          ...guideLayout};
+        const config={staticPlot:true,displayModeBar:false};
+        if(scatter){
+          const {x,y}=scatter.alignment;
+          const trace={mode:'markers',name:escape(scatter.yLabel),marker:{color:template.layout.colorway[0],
+            size:template.data.scatter[0].marker.size},...sampleScatter(x,y,SCATTER_POINT_LIMIT)};
+          renderer=await renderScatter(plot,trace,layout,config,{
+            svgTrace:{...trace,...sampleScatter(x,y,SCATTER_SVG_LIMIT)},
+            onRendered:count=>{if(count<x.length)displayNote.textContent='Showing '+count.toLocaleString()+' of '+
+              x.length.toLocaleString()+' eligible pairs as an evenly spaced display sample.';},
+          });
+        }else{
+          renderer=await loadRenderer();
+          if(!active)return;
+          await renderer.react(plot,traces,layout,config);
+        }
         finished=true;
         if(!active){renderer.purge(plot);return;}
+        if(renderer.toImage){
+          imageSource=format=>renderer.toImage(plot,{format,width:Math.max(640,width),height:Math.max(400,height)});
+          onReady?.();
+        }
         const ResizeObserver=document.defaultView.ResizeObserver;
         if(ResizeObserver&&renderer.relayout){
           observer=new ResizeObserver(()=>{
@@ -82,7 +113,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           observer.observe(plot);
         }
       }).catch(()=>{
-        renderer?.purge(plot);finished=false;plot.remove();guide?.remove();
+        renderer?.purge(plot);finished=false;plot.remove();guide?.remove();displayNote?.remove();
         if(active)onError();
       });
     },

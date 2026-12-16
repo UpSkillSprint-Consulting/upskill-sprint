@@ -6,6 +6,7 @@ import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
 import {checkDenseScatter} from './pyplot-fixtures/dense-scatter-browser.mjs';
 import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities-browser.mjs';
 import {checkReferenceHistogram} from './pyplot-fixtures/reference-histogram-browser.mjs';
+import {checkScatterplot} from './pyplot-fixtures/scatterplot-browser.mjs';
 import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-browser.mjs';
 
 const repo = new URL('../', import.meta.url);
@@ -42,6 +43,11 @@ try {
   for (const {engine,channel,name} of selectedBrowsers) {
     const browser = await engine.launch(channel?{channel}:{});
     try {
+      if(process.env.PYPLOT_REFERENCE_ONLY!=='1'&&process.env.PYPLOT_RENDERER_ONLY!=='1'){
+        await checkScatterplot(browser,origin);
+        console.log(name,'scatterplot create, edit, save, restore, exports, authorization and accessibility passed');
+        if(process.env.PYPLOT_SCATTER_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_RENDERER_ONLY!=='1'){
         await checkReferenceHistogram(browser,origin);
         console.log(name, 'reference histogram provenance, save, restore, edit and compatibility passed');

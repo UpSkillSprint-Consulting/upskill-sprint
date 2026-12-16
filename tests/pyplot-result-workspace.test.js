@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=4;},
+  changed=>{changed.schemaVersion=5;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -99,6 +99,42 @@ test('version 3 round trips formatted results and validates chart-only fields wi
  for(const bad of [{horizontalTickAngle:13},{referenceLine:{value:-1,label:'Limit'}},{referenceLine:{value:1,label:'<b>Limit</b>'}},{schemaVersion:2}]){
   const invalid={...document,graph:{...graph,formatting:{...formatting,...bad}}};
   await assert.rejects(ws(source,'capture',{configuration:{results:{...results,documents:[invalid]}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ }
+});
+
+test('version 4 restores a scatterplot from its pinned revision and supports bounded display without changing CSV pairs',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {deserializeWorkspace}=await import('../pyplot/core/workspace-portable.mjs');
+ const {computeScatter,scatterRequest,sampleScatter}=await import('../pyplot/core/scatterplot.mjs');
+ const {scatterCsv}=await import('../pyplot/core/scatterplot-export.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Pair data',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'}],rows:[[-0,2],[null,3],[4,5]]}});
+ worker('revise',{id:dataset.id,version:1,patch:{name:'A later revision'}});
+ const request=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const document={id:'scatter-1',title:'Scatterplot',kind:'scatterplot',request,policy:'manual',graph};
+ const results={schemaVersion:4,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ const archive=await ws(worker,'capture',{mode:'selected',datasetIds:[dataset.id],configuration:{results}});
+ const content=await deserializeWorkspace(archive.blob);
+ assert.deepEqual(content.dependencies,[{datasetId:dataset.id,version:1}]);
+ assert.deepEqual(content.configuration.results,results);
+ assert.equal(Object.hasOwn(content.configuration.results.documents[0],'snapshot'),false);
+ const restored=createWorkerService({portableImportsEnabled:true});
+ const fromArchive=await ws(restored,'importPortable',{blob:archive.blob});
+ const result=await computeScatter({metadata:args=>restored('metadata',args),
+  statisticalComputation:args=>restored('statisticalComputation',args)},fromArchive.configuration.results.documents[0].request);
+ assert.deepEqual(Array.from(result.result.alignment.sourceIndices),[0,2]);
+ assert.equal((await scatterCsv(result,()=>true)).join(''),'source_row,x,y\r\n1,-0,2\r\n3,4,5\r\n');
+ await assert.rejects(scatterCsv(result,()=>false),/active result changed/);
+ await assert.rejects(ws(worker,'capture',{configuration:{results:{...results,schemaVersion:3}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const x=Float64Array.from({length:500000},(_,i)=>i),y=Float64Array.from(x,value=>-value);
+ for(const limit of [100000,10000]){
+  const sampled=sampleScatter(x,y,limit);
+  assert.equal(sampled.x.length,limit);
+  assert.equal(sampled.x[0],0);
+  assert.equal(sampled.x.at(-1),499999);
+  assert.ok(sampled.x.every((value,index)=>sampled.y[index]===-value&&(index===0||value>sampled.x[index-1])));
  }
 });
 
