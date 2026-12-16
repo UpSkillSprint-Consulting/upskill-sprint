@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const references = require('./fixtures/pyplot-reference/phase17-r.json');
+const referenceTools = import('./helpers/pyplot-statistical-reference.mjs');
 
 const numeric = () => import('../pyplot/core/profile-numeric.mjs');
 const paired = () => import('../pyplot/core/profile-paired.mjs');
@@ -10,16 +11,8 @@ const dimensionlessMetrics = new Set([
   'sampleExcessKurtosis', 'coefficientOfVariation', 'pearson', 'spearman'
 ]);
 const referenceTolerance = {relative: 2e-12, dimensionlessAbsolute: 2e-13, physicalAbsolute: 8 * Number.MIN_VALUE};
-
-function fixtureData(fixture) {
-  if (!fixture.generator) return Float64Array.from(fixture.values);
-  const {count, seed, modulo} = fixture.generator;
-  let state = seed;
-  return Float64Array.from({length: count}, () => {
-    state = (state * 48271) % 2147483647;
-    return state % modulo;
-  });
-}
+const computation = import('../pyplot/core/statistical-computation.mjs');
+const datasets = import('../pyplot/core/dataset.mjs');
 
 function diagnostics() {
   let comparisons = 0;
@@ -63,7 +56,7 @@ function compareMetric(check, result, expected, key, dataset) {
 }
 
 test('independent base R references cover univariate metrics, Type 7 quantiles, bins and whiskers', async t => {
-  const {numericProfile} = await numeric();
+  const [{numericProfile}, {fixtureData}] = await Promise.all([numeric(), referenceTools]);
   const check = diagnostics();
   for (const fixture of references.numeric) {
     const values = fixtureData(fixture);
@@ -97,6 +90,75 @@ test('independent base R references cover univariate metrics, Type 7 quantiles, 
   t.diagnostic(JSON.stringify({reference: 'R ' + references.version, datasets: references.numeric.length, ...check.report()}));
 });
 
+function computationRequest(dataset, method, options) {
+  return {
+    schemaVersion: 1,
+    method,
+    methodVersion: 1,
+    source: {
+      datasetId: dataset.id,
+      version: dataset.version,
+      datasetSchemaVersion: dataset.schemaVersion,
+      columnId: dataset.columns[0].id,
+    },
+    options,
+  };
+}
+
+test('statistical contracts normalize explicit defaults and reject unsupported versions and options', async () => {
+  const {normalizeStatisticalRequest} = await computation;
+  const request = computationRequest({id: 'dataset', version: 3, schemaVersion: 1, columns: [{id: 'number'}]}, 'histogram');
+  const normalized = normalizeStatisticalRequest(request);
+  assert.deepEqual(normalized.options, {bins: null});
+  assert.equal(normalized.selection, null);
+  assert.equal(normalized.eligibility, 'valid-stored-finite-numbers');
+  assert.deepEqual(normalizeStatisticalRequest(normalized), normalized);
+  const quartileRequest = {...request,method:'quantiles',options:{probabilities:[.75,.25,.25,.5]}};
+  assert.deepEqual(normalizeStatisticalRequest(quartileRequest).options.probabilities,[.25,.5,.75]);
+  for (const change of [
+    {schemaVersion: 2}, {method: 'constructor'}, {methodVersion: 2}, {options: {bins: 81}},
+    {options: {bins: 1.5}}, {options: {other: true}}, {eligibility: 'coerce-text'},
+    {selection: {start: 2, end: 1}}, {source: {...request.source, version: 0}},
+    {source: {...request.source, columnId: ''}}, {method: 'summary', options: {bins: 4}},
+    {method: 'quantiles',options:{probabilities:[]}}, {method:'quantiles',options:{probabilities:[NaN]}},
+    {method:'paired-alignment',source:{datasetId:'d',version:1,datasetSchemaVersion:1,xColumnId:'x',yColumnId:'x'}},
+  ]) {
+    assert.throws(() => normalizeStatisticalRequest({...request, ...change}), {code: 'INVALID_STATISTICAL_REQUEST'});
+  }
+});
+
+test('statistical results conserve exclusion counts, use historical pins, and isolate results', async () => {
+  const [{createStatisticalComputation}, {DatasetRegistry}] = await Promise.all([computation, datasets]);
+  const registry = new DatasetRegistry();
+  const dataset = registry.register({
+    name: 'Eligibility', source: {kind: 'sample'},
+    columns: [{name: 'Measurement', type: 'number', unit: 'mm', validationPolicy: {
+      missingTokens: ['NA'], nonDetectTokens: ['ND'], detectionLimit: 0.02,
+    }}],
+    rows: [[1], [3], ['2'], ['<0.01'], ['ND'], ['NA'], [null], ['bad'], ['1,234'], [0]],
+  });
+  registry.revise(dataset.id, dataset.version, {name: 'Later revision'});
+  const compute = createStatisticalComputation(registry);
+  const request = {...computationRequest(dataset, 'summary'), selection: {start: 0, end: 9}};
+  const result = await compute(request);
+  assert.deepEqual(result.observations, {
+    total: 9, included: 2, excluded: {missing: 2, invalid: 1, censored: 2, unresolved: 1, compatibleText: 1},
+  });
+  assert.equal(result.result.metrics.mean.value, 2);
+  assert.equal(result.request.source.version, dataset.version);
+  assert.equal(result.provenance.unit, 'mm');
+  result.result.metrics.mean.value = 100;
+  assert.equal((await compute(request)).result.metrics.mean.value, 2);
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(compute(request, {signal: controller.signal}), {code: 'ABORTED'});
+  await assert.rejects(compute({...request, selection: {start: 0, end: 11}}), {code: 'INVALID_PROFILE_REQUEST'});
+  const label = registry.register({
+    name: 'Labels', source: {kind: 'sample'}, columns: [{name: 'Label', type: 'text'}], rows: [['x']],
+  });
+  await assert.rejects(compute(computationRequest(label, 'summary')), {code: 'INVALID_STATISTICAL_MEASUREMENT'});
+});
+
 test('independent R covariance and rank references use complete rows and tied average ranks', async t => {
   const {pairStatistics} = await paired();
   const check = diagnostics();
@@ -111,6 +173,34 @@ test('independent R covariance and rank references use complete rows and tied av
     }
   }
   t.diagnostic(JSON.stringify({reference: 'R ' + references.version, datasets: references.pairs.length, ...check.report()}));
+});
+
+test('paired alignment keeps source order and reconciles mixed exclusions on a historical revision', async () => {
+  const [{createStatisticalComputation}, {DatasetRegistry}] = await Promise.all([computation, datasets]);
+  const registry = new DatasetRegistry();
+  const dataset = registry.register({
+    name: 'Paired exclusion fixture', source: {kind: 'sample'},
+    columns: [{name:'X',type:'number',unit:'mm'},{name:'Y',type:'number',unit:'g'}],
+    rows: [[0,0],[null,20],[2,'<0.5'],['3',30],['bad',null],[4,40],[5,'1,234'],[7,'bad'],[6,60]],
+  });
+  registry.revise(dataset.id,dataset.version,{name:'Current revision'});
+  const compute=createStatisticalComputation(registry);
+  const request=computationRequest(dataset,'paired-alignment');
+  const {columnId,...pin}=request.source;
+  request.source={...pin,xColumnId:columnId,yColumnId:dataset.columns[1].id};
+  request.selection={start:1,end:9};
+  const result=await compute(request);
+  assert.deepEqual(result.request.source,request.source);
+  assert.deepEqual(result.provenance.units,{x:'mm',y:'g'});
+  assert.deepEqual(result.observations,{
+    total:8,included:2,excluded:{missing:2,invalid:1,censored:1,unresolved:1,compatibleText:1},
+  });
+  assert.deepEqual(result.result.alignment,{
+    sourceIndices:Uint32Array.of(5,8),x:Float64Array.of(4,6),y:Float64Array.of(40,60),
+  });
+  const empty=await compute({...request,selection:{start:1,end:5}});
+  assert.equal(empty.result.alignment.sourceIndices.length,0);
+  assert.deepEqual(empty.warnings,['NO_ELIGIBLE_OBSERVATIONS']);
 });
 
 test('hand-derived exact binary64 cases distinguish scaled finite statistics and out-of-range metrics', async () => {
@@ -167,6 +257,7 @@ test('hand-derived exact binary64 cases distinguish scaled finite statistics and
 });
 
 test('seeded transformations preserve variance, quantile order, and eligible histogram totals', async () => {
+  const {fixtureData} = await referenceTools;
   const {numericProfile} = await numeric();
   const check = diagnostics();
   const values = fixtureData({generator: {count: 501, seed: 4625, modulo: 1009}});

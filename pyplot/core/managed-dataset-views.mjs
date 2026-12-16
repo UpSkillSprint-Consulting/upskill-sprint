@@ -10,6 +10,7 @@ import {createAnalysisDataView} from './analysis-data-view.mjs';
 import {createWorkspacePersistenceView} from './workspace-persistence-view.mjs';
 import {createResultWorkspaceView} from './result-workspace-view.mjs';
 import {DataError} from './data-error.mjs';
+import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
 
 const refreshAfter=new Set(['register','importSource','validationSummary','delete','revise','duplicate']);
 const changedOperations=new Set(['register','importSource','delete','revise','duplicate','activate','explorerEdit','explorerEditBatch','explorerEditStructure','explorerReplayEdit','explorerOverride']);
@@ -46,12 +47,16 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   ...(resultSurface?{onResult:(...args)=>resultView.record(...args),onOpenResult:id=>resultView.select(id)}:{})});
  if(resultSurface){
   resultView=createResultWorkspaceView({document,api,...resultSurface,changed,getOwner,renderProfile:profile.renderResult,
-   async editProfile(request,id){
+   async editProfile(request,id,kind){
     try{
-     const source=await api.metadata({datasetId:request.datasetId,version:request.version});
+     const {datasetId,version}=kind===REFERENCE_HISTOGRAM?request.source:request;
+     const source=await api.metadata({datasetId,version});
+     if(!resultView.canEdit(id,request))return;
      onReveal(document.getElementById('pp-statistical-profile'));
-     profile.editResult(source,request,id);
-    }catch(error){document.getElementById('pp-command-status').textContent=error.message??'Profile setup is unavailable.';}
+     profile.editResult(source,request,id,kind);
+    }catch(error){
+     if(resultView.canEdit(id,request))document.getElementById('pp-command-status').textContent=error.message??'Analysis setup is unavailable.';
+    }
    }});
   resultSurface.connect({visible:resultView.visible,changed});
  }

@@ -1,11 +1,26 @@
-const bundles = {
-  basic: new URL('../../vendor/plotly-basic-3.3.1.min.js', import.meta.url),
-  webgl: new URL('../../vendor/plotly-gl2d-3.3.1.min.js', import.meta.url),
-};
+const version = '3.3.1';
+export const PLOTLY_CAPABILITIES = Object.freeze({
+  basic: Object.freeze({
+    asset: new URL('../../vendor/plotly-basic-3.3.1.min.js', import.meta.url).href,
+    version,
+    bundledTraces: Object.freeze(['bar', 'pie', 'scatter']),
+    qualifiedTraces: Object.freeze(['bar', 'scatter']),
+    imageFormats: Object.freeze({ png: 'raster', svg: 'vector' }),
+  }),
+  webgl: Object.freeze({
+    asset: new URL('../../vendor/plotly-gl2d-3.3.1.min.js', import.meta.url).href,
+    version,
+    bundledTraces: Object.freeze(['parcoords', 'scatter', 'scattergl', 'splom']),
+    qualifiedTraces: Object.freeze(['scattergl']),
+    imageFormats: Object.freeze({ png: 'raster', svg: 'embedded-raster' }),
+  }),
+});
+const denseMarkerThreshold = 10_000;
 const requests = new WeakMap();
 
 export function loadPlotly(document, { webgl = false } = {}) {
   const variant = webgl ? 'webgl' : 'basic';
+  const bundle = PLOTLY_CAPABILITIES[variant];
   let cache = requests.get(document);
   if (!cache) {
     cache = new Map();
@@ -18,10 +33,10 @@ export function loadPlotly(document, { webgl = false } = {}) {
         script.remove();
         reject(new Error('Plotly could not be loaded'));
       };
-      script.src = bundles[variant].href;
+      script.src = bundle.asset;
       script.onload = () => {
         const renderer = document.defaultView.Plotly;
-        if (renderer?.react && renderer?.purge) resolve(renderer);
+        if (renderer?.version === bundle.version && renderer.react && renderer.purge) resolve(renderer);
         else fail();
       };
       script.onerror = fail;
@@ -38,9 +53,15 @@ export function loadPlotly(document, { webgl = false } = {}) {
 const webglSupport = new WeakMap();
 function supportsWebGL(document) {
   if (!webglSupport.has(document)) {
-    const context = document.createElement('canvas').getContext('webgl');
+    let context;
+    try {
+      context = document.createElement('canvas').getContext('webgl');
+      context?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // A denied or broken capability probe should still allow SVG rendering.
+      context = null;
+    }
     webglSupport.set(document, Boolean(context));
-    context?.getExtension('WEBGL_lose_context')?.loseContext();
   }
   return webglSupport.get(document);
 }
@@ -49,7 +70,7 @@ function supportsWebGL(document) {
 // back to SVG when WebGL is unavailable. The caller owns the plot lifetime.
 export async function renderScatter(plot, trace, layout, config) {
   const document = plot.ownerDocument;
-  if (trace.mode === 'markers' && trace.x.length >= 10_000 && supportsWebGL(document)) {
+  if (trace.mode === 'markers' && trace.x.length >= denseMarkerThreshold && supportsWebGL(document)) {
     let renderer;
     try {
       renderer = await loadPlotly(document, { webgl: true });

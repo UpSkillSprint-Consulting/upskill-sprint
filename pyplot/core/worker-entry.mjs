@@ -85,7 +85,9 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
      if(disposed)return;
      if(message.operation==='analysisData'&&message.args?.action==='prepare'&&value.handle)
       lastPreparation={id:task.id,handle:value.handle};
-     send({protocol:1,id:task.id,ok:true,value},[]);
+     const alignment=message.operation==='statisticalComputation'?value.result.alignment:null;
+     const transfer=alignment?[alignment.sourceIndices.buffer,alignment.x.buffer,alignment.y.buffer]:[];
+     send({protocol:1,id:task.id,ok:true,value},transfer);
     },
     e=>{if(!disposed){const f=normalizeIngestionFailure(e,{allowedCodes:null,fallbackCode:'WORKER_FAILURE',fallbackMessage:'Worker operation failed'});send(error(task.id,f.code,f.message),[]);}}
    ).finally(()=>{if(active===task)active=null;});

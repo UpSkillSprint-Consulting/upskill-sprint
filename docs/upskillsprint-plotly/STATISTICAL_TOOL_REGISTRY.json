@@ -50,18 +50,19 @@
       "phase": "2B",
       "family": "numerical-foundation",
       "method": "summary",
-      "roles": "Versioned numerical contracts and independent reference fixtures",
-      "status": "proposed",
+      "roles": "One pinned numeric measurement",
+      "status": "implemented",
+      "entry": "statisticalComputation",
       "requires": [
-        "phase-2A",
-        "phase-2"
+        "2B.04"
       ],
-      "schema": null,
-      "configurationVersion": null,
-      "fixture": null,
-      "renderer": null,
+      "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
+      "configurationVersion": 1,
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
+      "renderer": "Renderer-independent data",
       "evidence": [
-        "architecture"
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
       ]
     },
     {
@@ -69,56 +70,79 @@
       "phase": "2B",
       "family": "numerical-foundation",
       "method": "quantiles",
-      "roles": "Versioned numerical contracts and independent reference fixtures",
-      "status": "proposed",
+      "roles": "One pinned numeric measurement and Type 7 probabilities",
+      "status": "implemented",
+      "entry": "statisticalComputation",
       "requires": [
-        "phase-2A",
-        "phase-2"
+        "2B.04"
       ],
-      "schema": null,
-      "configurationVersion": null,
-      "fixture": null,
-      "renderer": null,
+      "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
+      "configurationVersion": 1,
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
+      "renderer": "Renderer-independent data",
       "evidence": [
-        "architecture"
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
       ]
     },
     {
       "id": "numerical-foundation-bins",
       "phase": "2B",
       "family": "numerical-foundation",
-      "method": "bins",
-      "roles": "Versioned numerical contracts and independent reference fixtures",
-      "status": "proposed",
+      "method": "histogram",
+      "roles": "One pinned numeric measurement and a bin policy",
+      "status": "implemented",
+      "entry": "statisticalComputation",
       "requires": [
-        "phase-2A",
-        "phase-2"
+        "2B.04"
       ],
-      "schema": null,
-      "configurationVersion": null,
-      "fixture": null,
-      "renderer": null,
+      "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
+      "configurationVersion": 1,
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
+      "renderer": "Renderer-independent data",
       "evidence": [
-        "architecture"
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
       ]
     },
     {
       "id": "numerical-foundation-alignment",
       "phase": "2B",
       "family": "numerical-foundation",
-      "method": "alignment",
-      "roles": "Versioned numerical contracts and independent reference fixtures",
-      "status": "proposed",
+      "method": "paired-alignment",
+      "roles": "Two distinct pinned numeric measurements in source row order",
+      "status": "implemented",
+      "entry": "statisticalComputation",
       "requires": [
-        "phase-2A",
-        "phase-2"
+        "2B.04"
       ],
-      "schema": null,
-      "configurationVersion": null,
-      "fixture": null,
-      "renderer": null,
+      "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
+      "configurationVersion": 1,
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
+      "renderer": "Renderer-independent data",
       "evidence": [
-        "architecture"
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
+      ]
+    },
+    {
+      "id": "numerical-foundation-empirical-distribution",
+      "phase": "2B",
+      "family": "numerical-foundation",
+      "method": "empirical-distribution",
+      "roles": "One pinned numeric measurement and bounded empirical thresholds",
+      "status": "implemented",
+      "entry": "statisticalComputation",
+      "requires": [
+        "2B.04"
+      ],
+      "schema": "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md",
+      "configurationVersion": 1,
+      "fixture": "tests/pyplot-statistical-reference-harness.test.js",
+      "renderer": "Renderer-independent data",
+      "evidence": [
+        "statisticalComputationContract",
+        "statisticalReferenceHarness"
       ]
     },
     {
@@ -126,7 +150,7 @@
       "phase": "2B",
       "family": "numerical-foundation",
       "method": "distributions",
-      "roles": "Versioned numerical contracts and independent reference fixtures",
+      "roles": "Parametric distributions requiring method-specific validation",
       "status": "proposed",
       "requires": [
         "phase-2A",

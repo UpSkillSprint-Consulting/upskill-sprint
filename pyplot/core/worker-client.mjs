@@ -87,11 +87,11 @@ export class DatasetWorkerClient {
    const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,
     commitCheck:requiresWorkspaceCommitCheck(operation),
     authorizeCommit:operation==='importSource'?authorizeImportCommit:authorizeWorksheetCommit,commitCheckStarted:false,
-    discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||operation==='statisticalProfile'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
+    discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||operation==='statisticalProfile'||operation==='statisticalComputation'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
      operation==='manageDatasets'&&['list','details','deletePreview','replacementPreview'].includes(args?.action)||
      operation==='transform'&&args?.action!=='execute'||operation==='variableSelection'||operation==='analysisData'||
      operation==='workspacePersistence'&&['capture','inspectPortable','localList','localHistory','localEstimate','localRead','cloudPendingRead'].includes(args.action),
-    progressLimit:operation==='workspacePersistence'?160*1024*1024:operation==='transform'?257*DEFAULT_LIMITS.rows+1:['variableSelection','analysisData'].includes(operation)?DEFAULT_LIMITS.rows:
+    progressLimit:operation==='workspacePersistence'?160*1024*1024:operation==='transform'?257*DEFAULT_LIMITS.rows+1:['variableSelection','analysisData','statisticalComputation'].includes(operation)?DEFAULT_LIMITS.rows:
      isValidationRead(operation)||['revise','explorerOverride','validationRevision','statisticalProfile'].includes(operation)?
       DEFAULT_LIMITS.cells+512*DEFAULT_LIMITS.columns:0,
     total:sourceOperation?3*(args?.blob?.size??0):cooperative?args?.input?.rows?.length:undefined,completed:0,started:now,lastProgress:now,cancelling:false,timer:null};

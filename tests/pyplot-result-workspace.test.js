@@ -31,6 +31,99 @@ test('an archive round trip preserves pinned result tabs, themes, and layout wit
  await assert.rejects(ws(source,'capture',{configuration:{results:{...results,documents:invalid}}}),{code:'INVALID_PROFILE_REQUEST'});
 });
 
+test('version 2 saves a reference histogram beside a version 1 profile and checks every source pin',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {deserializeWorkspace,serializeWorkspace}=await import('../pyplot/core/workspace-portable.mjs');
+ const source=createWorkerService();
+ const historic=source('register',{input:{name:'Measurement',source:{kind:'sample'},columns:[{name:'Diameter',type:'number',unit:'mm'}],rows:[[1],[2],[3],[null]]}});
+ source('revise',{id:historic.id,version:1,patch:{name:'New revision'}});
+ const request={schemaVersion:1,method:'histogram',methodVersion:1,source:{datasetId:historic.id,version:1,
+  datasetSchemaVersion:historic.schemaVersion,columnId:historic.columns[0].id},options:{bins:2}};
+ const snapshot=await source('statisticalComputation',request);
+ const histogram={id:'hist-1',title:'Diameter histogram',kind:'reference-histogram',request:snapshot.request,
+  policy:'manual',graph,snapshot};
+ const legacy={id:'profile-1',title:'Dataset overview',kind:'profile',request:{datasetId:historic.id,version:2,
+  kind:'overview',columnIds:[]},policy:'manual',graph};
+ const results={schemaVersion:2,documents:[legacy,histogram],open:[legacy.id,histogram.id],active:histogram.id,layout};
+ const ws=(worker,action,args)=>worker('workspacePersistence',{action,confirmed:true,...args});
+ const saved=await ws(source,'capture',{mode:'selected',datasetIds:[historic.id],configuration:{results}});
+ const decoded=await deserializeWorkspace(saved.blob);
+ assert.deepEqual(decoded.dependencies,[{datasetId:historic.id,version:2},{datasetId:historic.id,version:1}]);
+ assert.deepEqual(decoded.configuration.results,results);
+ const target=createWorkerService({portableImportsEnabled:true});
+ const replay=await ws(target,'importPortable',{blob:saved.blob});
+ assert.deepEqual(replay.configuration.results,results);
+ assert.equal(snapshot.observations.excluded.missing,1);
+ assert.deepEqual(snapshot.result.histogram.bins,[{lower:1,upper:2,count:1},{lower:2,upper:3,count:2}]);
+ assert.equal(snapshot.provenance.unit,'mm');
+ assert.equal(snapshot.request.options.bins,2);
+ assert.deepEqual(await target('statisticalComputation',snapshot.request),snapshot);
+ assert.equal((await target('statisticalProfile',legacy.request)).version,2);
+
+ for(const corrupt of [
+  changed=>{changed.schemaVersion=1;},
+  changed=>{changed.schemaVersion=3;},
+  changed=>{changed.documents[1].snapshot.schemaVersion=2;},
+  changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
+  changed=>{changed.documents[1].snapshot.observations.included=2;},
+  changed=>{changed.documents[1].snapshot.result.histogram.bins[1].lower=1;},
+ ]){
+  const changed=structuredClone(results);corrupt(changed);
+  await assert.rejects(ws(source,'capture',{configuration:{results:changed}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ }
+ const damaged=structuredClone(decoded.configuration);
+ damaged.results.documents[1].snapshot.result.histogram.bins[1].count=0;
+ const {blob}=await serializeWorkspace({mode:decoded.mode,datasetGraph:decoded.datasetGraph,
+  configuration:damaged,dependencies:decoded.dependencies});
+ await assert.rejects(ws(target,'importPortable',{blob}),{code:'INVALID_RESULT_CONFIGURATION'});
+ assert.equal(target('list').datasets[0].version,2);
+});
+
+test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{
+ const [{createWorkerService},{createResultWorkspaceView}]=await Promise.all([
+  import('../pyplot/core/worker-service.mjs'),import('../pyplot/core/result-workspace-view.mjs'),
+ ]);
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Measurement',source:{kind:'sample'},columns:[{name:'Diameter',type:'number'}],rows:[[1],[2],[3]]}});
+ const request={schemaVersion:1,method:'histogram',methodVersion:1,source:{datasetId:dataset.id,version:1,
+  datasetSchemaVersion:dataset.schemaVersion,columnId:dataset.columns[0].id},options:{bins:2}};
+ const snapshot=await worker('statisticalComputation',request);
+ const {window}=new JSDOM('<main></main><aside></aside>',{url:'https://pyplot.invalid/'});t.after(()=>window.close());
+ const {document}=window,root=document.querySelector('main'),navigator=document.querySelector('aside');
+ let calls=0,edit;
+ let view;
+ view=createResultWorkspaceView({document,root,navigator,reveal(){view.visible(true);},changed(){},
+  editProfile(...args){edit=args;},getOwner:()=>null,renderProfile(data,panel){panel.textContent=data.result.histogram.bins.length+' bins';},
+  api:{async statisticalComputation(){calls++;throw Error('Synthetic refresh failure');}}});
+ view.show(true);
+ view.restore({schemaVersion:2,documents:[{id:'hist-1',title:'Reference',kind:'reference-histogram',request:snapshot.request,
+  policy:'manual',graph,snapshot}],open:['hist-1'],active:'hist-1',layout});
+ view.datasets({datasets:[{id:dataset.id,version:2}]});
+ await tick();
+ assert.equal(calls,0);
+ assert.match(root.textContent,/Reference histogram · Method version 1 · Source version 1/);
+ assert.match(root.textContent,/2 bins/);
+ const click=label=>[...root.querySelectorAll('button')].find(button=>button.textContent===label).click();
+ click('Edit analysis');
+ assert.deepEqual(edit,[snapshot.request,'hist-1','reference-histogram']);
+ assert.equal(view.canEdit(edit[1],edit[0]),true);
+ click('Refresh from current data');
+ await tick();
+ assert.equal(calls,1);
+ assert.match(root.textContent,/Synthetic refresh failure/);
+ assert.match(root.textContent,/2 bins/);
+ assert.throws(()=>view.record(snapshot.request,{...snapshot,schemaVersion:3},'Invalid','hist-1','reference-histogram'),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+ const edited=await worker('statisticalComputation',{...request,options:{bins:3}});
+ assert.equal(view.record(edited.request,edited,'Edited','hist-1','reference-histogram'),'hist-1');
+ const saved=view.capture(layout);
+ assert.equal(saved.documents.length,1);
+ assert.deepEqual(saved.documents[0].snapshot,edited);
+ assert.deepEqual(saved.documents[0].graph,graph);
+ assert.equal(view.canEdit(edit[1],edit[0]),false);
+ assert.match(root.textContent,/3 bins/);
+});
+
 test('manual refresh preserves the previous output on failure and live refresh coalesces newer versions',async t=>{
  const {createResultWorkspaceView}=await import('../pyplot/core/result-workspace-view.mjs');
  const {window}=new JSDOM('<main></main><aside></aside>',{url:'https://pyplot.invalid/'});

@@ -1,0 +1,9 @@
+# Phase 2B.07 reference histogram
+
+Open **Stat → Statistical profile**, choose **Reference histogram**, select a numeric measurement, and enter a bin count or leave it blank for the default. Run the histogram and open the result document to see the Plotly chart, interval table, observation counts, and provenance. **Edit analysis** reopens the form with the saved dataset revision, measurement, and bin setting. An accepted edit updates the same result tab and keeps its chart settings. The previous result stays available if the edit or a refresh fails.
+
+The worker result carries the histogram method and version, algorithm and validation versions, the exact dataset revision and column, and the observed and excluded counts. The result workspace stores the validated request and snapshot together. Restore checks the source revision and column, count totals, and bin boundaries. It reopens the saved table and chart directly from the snapshot. Manual refresh recomputes the pinned request. Live refresh can advance it to a newer compatible dataset revision.
+
+Result workspace schema 1 continues to read and write profile-only result documents. Schema 2 adds reference histogram snapshots and can contain both result types. Older builds can read the workspace’s **Compatible copy for older PyPlot builds** export, which omits the Results area. The archive envelope version stays the same. Selected exports include every dataset revision pinned by included result documents.
+
+[Result workspace tests](../../tests/pyplot-result-workspace.test.js) exercise archive round trips, mixed result types, invalid snapshots, and failed edits. The [browser fixture](../../scripts/pyplot-fixtures/reference-histogram-browser.mjs) covers the user workflow from opening a sample to saving, reopening, and editing its result, including the older-build export. Run that fixture with `PYPLOT_REFERENCE_ONLY=1` and `node scripts/pyplot-shell-browser.mjs`.

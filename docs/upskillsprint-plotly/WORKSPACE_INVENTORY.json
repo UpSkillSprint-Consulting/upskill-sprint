@@ -231,6 +231,7 @@
     "scripts/pyplot-browser-smoke.mjs",
     "scripts/pyplot-fixtures/benchmark-data.mjs",
     "scripts/pyplot-regression-compare.mjs",
+    "scripts/pyplot-shell-browser.mjs",
     "scripts/pyplot-test-event-reporter.mjs",
     "scripts/pyplot-workspace-cloud-app.mjs",
     "scripts/pyplot-workspace-cloud-browser.mjs"
@@ -249,6 +250,8 @@
     "scripts/pyplot-fixtures/preparation-child.mjs",
     "scripts/pyplot-fixtures/preparation-parent.mjs",
     "scripts/pyplot-fixtures/profile-browser-check.mjs",
+    "scripts/pyplot-fixtures/reference-histogram-browser.mjs",
+    "scripts/pyplot-fixtures/renderer-capabilities-browser.mjs",
     "scripts/pyplot-fixtures/transform-browser-check.mjs",
     "scripts/pyplot-fixtures/transformation-benchmark.worker.mjs",
     "scripts/pyplot-fixtures/validation-benchmark.worker.mjs",

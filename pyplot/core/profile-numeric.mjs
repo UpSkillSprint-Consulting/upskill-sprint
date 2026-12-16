@@ -68,6 +68,19 @@ function percentile(sorted, probability) {
     blend(sorted[lower], sorted[lower + 1], index - lower);
 }
 
+export async function numericHistogram(values, bins, checkpoint) {
+  if (!values.length) return {histogram: null, nearConstant: false};
+  await checkpoint('sort');
+  values.sort();
+  await checkpoint('sort');
+  const min = values[0], max = values[values.length - 1];
+  const scale = exponentScale(Math.max(Math.abs(min), Math.abs(max)));
+  return {
+    histogram: await histogramOf(values, bins, checkpoint),
+    nearConstant: min !== max && max / scale - min / scale <= 32 * Number.EPSILON,
+  };
+}
+
 async function histogramOf(sorted, requested, checkpoint) {
   const min = sorted[0], max = sorted[sorted.length - 1];
   if (min === max) return {method: 'constant', bins: [{lower: min, upper: max, count: sorted.length}]};
