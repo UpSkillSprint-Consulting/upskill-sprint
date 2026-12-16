@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- UPSKILLSPRINT_LESSON_META
+{
+  "title": "Which Average Belongs in a Throughput Report?",
+  "slug": "which-average-belongs-in-a-throughput-report",
+  "category": "Statistics",
+  "category_slug": "statistics",
+  "level": "Beginner",
+  "lesson_type": "General",
+  "estimated_minutes": 20,
+  "interactive": true,
+  "card_title": "Which Average Belongs in a Throughput Report?",
+  "card_description": "Two stations, three run plans, three different averages. Write units over hours first, then pick the arithmetic, weighted or harmonic mean.",
+  "search_keywords": ["average throughput","throughput report","harmonic mean","arithmetic mean","weighted mean","geometric mean","units per hour","average rate","production rate","cycle time","harmean","excel","minitab"],
+  "suggested_github_path": "lessons/statistics/which-average-belongs-in-a-throughput-report.html",
+  "access_level": "public"
+}
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which Average Belongs in a Throughput Report? | UpSkill Sprint</title>
+<meta name="description" content="Learn which average belongs in a throughput report. Put units over hours, then choose the arithmetic, weighted, harmonic or geometric mean.">
+<!-- One plain-text sentence, 40–160 characters: what the learner will be able to do. -->
+<meta name="upskill:email-teaser" content="Turn two station rates into one average you can defend, and know when 20 and 60 make 30 instead of 40.">
+<link rel="canonical" href="https://upskillsprint.com/lessons/statistics/which-average-belongs-in-a-throughput-report">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Which Average Belongs in a Throughput Report? | UpSkill Sprint">
+<meta property="og:description" content="Learn which average belongs in a throughput report. Put units over hours, then choose the arithmetic, weighted, harmonic or geometric mean.">
+<meta property="og:image" content="https://upskillsprint.com/assets/logo-og.png">
+<meta property="og:url" content="https://upskillsprint.com/lessons/statistics/which-average-belongs-in-a-throughput-report">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/lessons-theme.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/site-nav.css">
+<script src="/site-nav.js" defer></script>
+<script src="/site-sections.js"></script>
+<script defer src="/assets/js/math.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://upskillsprint.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Lessons",
+          "item": "https://upskillsprint.com/lessons"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Which Average Belongs in a Throughput Report?",
+          "item": "https://upskillsprint.com/lessons/statistics/which-average-belongs-in-a-throughput-report"
+        }
+      ]
+    },
+    {
+      "@type": "LearningResource",
+      "name": "Which Average Belongs in a Throughput Report?",
+      "description": "Learn which average belongs in a throughput report. Put units over hours, then choose the arithmetic, weighted, harmonic or geometric mean.",
+      "url": "https://upskillsprint.com/lessons/statistics/which-average-belongs-in-a-throughput-report",
+      "learningResourceType": "Lesson",
+      "educationalLevel": "Beginner",
+      "provider": {
+        "@type": "Organization",
+        "name": "UpSkill Sprint Consulting",
+        "url": "https://upskillsprint.com/"
+      }
+    }
+  ]
+}
+</script>
+<style id="tpa-style">
+/* Which Average Belongs in a Throughput Report? Every lesson-owned token is prefixed --lesson-tpa-
+   and every selector is scoped to #lesson-content, so site chrome is untouched. */
+#lesson-content{
+  color-scheme: light dark;
+  --lesson-tpa-page:#f6f8fb;
+  --lesson-tpa-surface:#ffffff;
+  --lesson-tpa-surface-2:#eef3f8;
+  --lesson-tpa-text:#1c2430;
+  --lesson-tpa-text-2:#3d4a5c;
+  --lesson-tpa-border:#cbd5e1;
+  --lesson-tpa-control:#5f7189;
+  --lesson-tpa-a:#8a5300;
+  --lesson-tpa-a-bg:#fff0cc;
+  --lesson-tpa-b:#0f6b78;
+  --lesson-tpa-b-bg:#d9eff2;
+  --lesson-tpa-avg:#17405a;
+  --lesson-tpa-avg-bg:#e2ebf1;
+  --lesson-tpa-on-accent:#ffffff;
+  --lesson-tpa-good:#1e7a46;
+  --lesson-tpa-good-bg:#e8f5ed;
+  --lesson-tpa-bad:#b42318;
+  --lesson-tpa-bad-bg:#fdecea;
+  --lesson-tpa-focus:#0b63c5;
+  --lesson-tpa-poster-bg:#0b2330;
+  --lesson-tpa-poster-text:#ffffff;
+  --lesson-tpa-poster-text-2:#c9d4e3;
+  --lesson-tpa-poster-line:rgba(255,255,255,.2);
+  --lesson-tpa-shadow:0 1px 2px rgba(15,23,42,.06),0 6px 18px rgba(15,23,42,.06);
+  color:var(--lesson-tpa-text);
+  background:var(--lesson-tpa-page);
+  font-family:'Work Sans',Arial,sans-serif;
+  padding-bottom:24px;
+}
+#lesson-content *, #lesson-content *::before, #lesson-content *::after{box-sizing:border-box}
+#lesson-content .tpa-wrap{max-width:900px;margin:0 auto;padding:0 20px}
+#lesson-content .tpa-section{max-width:900px;margin:0 auto;padding:40px 20px 4px;scroll-margin-top:84px}
+#lesson-content .tpa-hero{background:linear-gradient(135deg,var(--lesson-tpa-b-bg),var(--lesson-tpa-surface-2));border-bottom:1px solid var(--lesson-tpa-border);padding:40px 0 30px;color:var(--lesson-tpa-text)}
+#lesson-content .tpa-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;padding:0;list-style:none}
+#lesson-content .tpa-chips li{font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--lesson-tpa-surface);color:var(--lesson-tpa-b);border:1px solid var(--lesson-tpa-border)}
+#lesson-content h1{font-size:clamp(30px,5vw,42px);line-height:1.12;margin:0 0 14px;color:var(--lesson-tpa-text);text-wrap:balance}
+#lesson-content h2{font-size:clamp(24px,3.4vw,30px);line-height:1.2;margin:0 0 12px;color:var(--lesson-tpa-text);text-wrap:balance}
+#lesson-content h3{font-size:19px;line-height:1.3;margin:0 0 8px;color:var(--lesson-tpa-text)}
+#lesson-content p, #lesson-content li{font-size:16.5px;line-height:1.65;color:var(--lesson-tpa-text)}
+#lesson-content p{margin:0 0 14px}
+#lesson-content .tpa-lede{font-size:18px;color:var(--lesson-tpa-text-2);margin:0 0 18px}
+#lesson-content .tpa-step{display:block;font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--lesson-tpa-b);margin:0 0 6px}
+#lesson-content .tpa-small{font-size:15px;line-height:1.55;color:var(--lesson-tpa-text-2)}
+#lesson-content a{color:var(--lesson-tpa-b)}
+#lesson-content a:focus-visible, #lesson-content button:focus-visible, #lesson-content input:focus-visible, #lesson-content summary:focus-visible, #lesson-content [tabindex="0"]:focus-visible{outline:3px solid var(--lesson-tpa-focus);outline-offset:2px}
+#lesson-content code{font-size:.92em;background:var(--lesson-tpa-surface-2);color:var(--lesson-tpa-text);border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
+#lesson-content .tpa-toc{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 0;padding:0;list-style:none}
+#lesson-content .tpa-toc a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--lesson-tpa-border);background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);text-decoration:none;font-size:14.5px;font-weight:600}
+#lesson-content .tpa-toc a:hover{border-color:var(--lesson-tpa-b);color:var(--lesson-tpa-b)}
+
+/* hero poster: the same two stations, two run plans, two honest averages */
+#lesson-content .tpa-poster{background:var(--lesson-tpa-poster-bg);color:var(--lesson-tpa-poster-text);border:1px solid var(--lesson-tpa-poster-line);border-radius:18px;padding:18px;margin:22px 0 0}
+#lesson-content .tpa-poster-title{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-family:'Work Sans',Arial,sans-serif;font-size:15px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;line-height:1.3;color:var(--lesson-tpa-poster-text);margin:0 0 14px}
+#lesson-content .tpa-poster-title span{font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--lesson-tpa-poster-text-2)}
+#lesson-content .tpa-duo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
+#lesson-content .tpa-duo li{display:flex;flex-direction:column;gap:4px;border-radius:14px;padding:18px;color:#ffffff;min-width:0}
+#lesson-content .tpa-duo li.is-time{background:#2d5b8a}
+#lesson-content .tpa-duo li.is-mix{background:#8a5300}
+#lesson-content .tpa-duo li.is-units{background:#0f6b78}
+#lesson-content .tpa-duo-name{font-size:17px;font-weight:700;line-height:1.3;color:#ffffff}
+#lesson-content .tpa-big{font-family:'Source Serif 4',Georgia,serif;font-size:clamp(60px,10vw,92px);font-weight:700;line-height:1;color:#ffffff;letter-spacing:-.02em}
+#lesson-content .tpa-big small{font-family:'Work Sans',Arial,sans-serif;font-size:17px;font-weight:600;letter-spacing:0;color:#ffffff;margin-left:8px}
+#lesson-content .tpa-duo-sum{font-size:16px;font-weight:600;line-height:1.4;color:#ffffff}
+#lesson-content .tpa-poster-note{font-size:16px;line-height:1.45;margin:4px 0 0;color:var(--lesson-tpa-poster-text-2)}
+#lesson-content .tpa-duo-mean{font-size:15px;font-weight:600;line-height:1.35;color:#ffffff;margin-top:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.45)}
+#lesson-content .tpa-poster-foot{font-size:18px;font-weight:700;line-height:1.35;margin:14px 0 0;color:var(--lesson-tpa-poster-text)}
+
+/* the fraction: units on top, hours underneath */
+#lesson-content .tpa-fraction{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 20px;background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:1px solid var(--lesson-tpa-border);border-radius:14px;padding:18px 20px;margin:0 0 14px;box-shadow:var(--lesson-tpa-shadow)}
+#lesson-content .tpa-fraction p{margin:0}
+#lesson-content .tpa-math{color:var(--lesson-tpa-text)}
+
+/* charts */
+#lesson-content .tpa-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:4px 0 16px}
+#lesson-content .tpa-figure{margin:0;background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:1px solid var(--lesson-tpa-border);border-radius:14px;padding:16px 14px;box-shadow:var(--lesson-tpa-shadow);min-width:0}
+#lesson-content .tpa-figure h3{margin:0 0 6px}
+#lesson-content .tpa-figure.is-single{margin:0 0 16px}
+#lesson-content .tpa-figure figcaption{font-size:15px;line-height:1.5;color:var(--lesson-tpa-text-2);margin:8px 0 0}
+#lesson-content .tpa-figure figcaption strong{color:var(--lesson-tpa-text)}
+#lesson-content svg.tpa-svg{display:block;width:100%;height:auto;max-width:430px;margin:0 auto}
+#lesson-content .tpa-svg text{font-family:'Work Sans',Arial,sans-serif;font-size:12px;fill:var(--lesson-tpa-text)}
+#lesson-content .tpa-svg .tpa-tick{fill:var(--lesson-tpa-text-2)}
+#lesson-content .tpa-svg .tpa-strong{font-weight:700}
+#lesson-content .tpa-svg .tpa-ax{stroke:var(--lesson-tpa-text-2);stroke-width:1.25}
+#lesson-content .tpa-svg .tpa-grid{stroke:var(--lesson-tpa-border);stroke-width:1}
+#lesson-content .tpa-svg .tpa-block-a{fill:var(--lesson-tpa-a-bg);stroke:var(--lesson-tpa-a);stroke-width:2}
+#lesson-content .tpa-svg .tpa-block-b{fill:var(--lesson-tpa-b-bg);stroke:var(--lesson-tpa-b);stroke-width:2}
+#lesson-content .tpa-svg .tpa-avg-halo{stroke:var(--lesson-tpa-surface);stroke-width:6}
+#lesson-content .tpa-svg .tpa-avg{stroke:var(--lesson-tpa-avg);stroke-width:3;stroke-dasharray:8 4}
+#lesson-content .tpa-svg .tpa-avg-l{fill:var(--lesson-tpa-avg);font-weight:700;font-size:13px}
+#lesson-content .tpa-svg .tpa-g-act{fill:none;stroke:var(--lesson-tpa-text);stroke-width:2}
+#lesson-content .tpa-svg .tpa-g-dot{fill:var(--lesson-tpa-text)}
+#lesson-content .tpa-svg .tpa-g-geo{fill:none;stroke:var(--lesson-tpa-b);stroke-width:3;stroke-dasharray:8 4}
+#lesson-content .tpa-svg .tpa-g-ari{fill:none;stroke:var(--lesson-tpa-a);stroke-width:3;stroke-dasharray:2 4}
+#lesson-content .tpa-svg .tpa-g-geo-l{fill:var(--lesson-tpa-b);font-weight:700}
+#lesson-content .tpa-svg .tpa-g-ari-l{fill:var(--lesson-tpa-a);font-weight:700}
+#lesson-content .tpa-svg .tpa-bracket{fill:none;stroke:var(--lesson-tpa-avg);stroke-width:2}
+
+/* the two means, side by side */
+#lesson-content .tpa-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px;align-items:center;margin:4px 0 16px}
+#lesson-content .tpa-means{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 14px}
+#lesson-content .tpa-mean{background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:1px solid var(--lesson-tpa-border);border-radius:14px;padding:16px;min-width:0}
+#lesson-content .tpa-mean p{margin:0}
+#lesson-content .tpa-mean p + p{margin-top:6px}
+
+/* the run-plan lab and the show-your-work practice */
+#lesson-content .tpa-lab{background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:2px solid var(--lesson-tpa-b);border-radius:16px;padding:18px;margin:4px 0 16px;box-shadow:var(--lesson-tpa-shadow)}
+#lesson-content .tpa-lab-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px 22px;align-items:start}
+#lesson-content .tpa-lab-grid > *{min-width:0}
+#lesson-content .tpa-plan{border:0;margin:0 0 16px;padding:0;min-width:0}
+#lesson-content .tpa-plan legend{font-weight:700;font-size:16px;padding:0;margin:0 0 8px;color:var(--lesson-tpa-text)}
+#lesson-content .tpa-btns{display:flex;flex-wrap:wrap;gap:8px}
+#lesson-content .tpa-btn{min-height:44px;padding:9px 16px;border-radius:999px;border:2px solid var(--lesson-tpa-control);background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+#lesson-content .tpa-btn:hover:not(:disabled){border-color:var(--lesson-tpa-b);color:var(--lesson-tpa-b)}
+#lesson-content .tpa-btn[aria-pressed="true"], #lesson-content .tpa-btn.is-main{background:var(--lesson-tpa-b);border-color:var(--lesson-tpa-b);color:var(--lesson-tpa-on-accent)}
+#lesson-content .tpa-btn[aria-pressed="true"]::before{content:"\2713\00a0"}
+#lesson-content .tpa-btn.is-main:hover:not(:disabled){color:var(--lesson-tpa-on-accent);filter:brightness(1.08)}
+#lesson-content .tpa-btn:disabled{cursor:not-allowed;border-style:dashed;color:var(--lesson-tpa-text-2)}
+#lesson-content .tpa-slider{margin:0 0 8px}
+#lesson-content .tpa-slider[hidden]{display:none}
+#lesson-content .tpa-slider label{display:flex;justify-content:space-between;gap:12px;font-size:15.5px;font-weight:600;color:var(--lesson-tpa-text)}
+#lesson-content .tpa-slider output{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#lesson-content .tpa-slider input{display:block;width:100%;min-height:44px;margin:0;accent-color:var(--lesson-tpa-b)}
+#lesson-content .tpa-slider.is-a input{accent-color:var(--lesson-tpa-a)}
+#lesson-content .tpa-answer{background:var(--lesson-tpa-avg-bg);color:var(--lesson-tpa-text);border-radius:12px;padding:14px 16px;margin:10px 0 0}
+#lesson-content .tpa-answer p{margin:0}
+#lesson-content .tpa-eq{font-size:19px;font-weight:700;line-height:1.4;font-variant-numeric:tabular-nums}
+#lesson-content .tpa-match{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 0;padding:0;list-style:none}
+#lesson-content .tpa-match li{border:2px solid var(--lesson-tpa-border);border-radius:12px;padding:12px 14px;line-height:1.35;font-size:15px;color:var(--lesson-tpa-text);background:var(--lesson-tpa-surface)}
+#lesson-content .tpa-match li.is-match{border-color:var(--lesson-tpa-good);background:var(--lesson-tpa-good-bg)}
+#lesson-content .tpa-match b{display:block;font-family:'Source Serif 4',Georgia,serif;font-size:32px;line-height:1.15;font-variant-numeric:tabular-nums}
+#lesson-content .tpa-match .tpa-flag{font-weight:700}
+#lesson-content .tpa-match li.is-match .tpa-flag{color:var(--lesson-tpa-good)}
+#lesson-content .tpa-verdict{margin:14px 0 0;min-height:3.3em}
+#lesson-content .table-scroll{overflow-x:auto;margin:14px 0;border:1px solid var(--lesson-tpa-border);border-radius:12px;background:var(--lesson-tpa-surface)}
+#lesson-content .tpa-table{width:100%;border-collapse:collapse;font-size:15px;color:var(--lesson-tpa-text);background:var(--lesson-tpa-surface)}
+#lesson-content .tpa-table th, #lesson-content .tpa-table td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--lesson-tpa-border);color:var(--lesson-tpa-text);font-variant-numeric:tabular-nums}
+#lesson-content .tpa-table thead th{background:var(--lesson-tpa-surface-2);font-size:14px}
+#lesson-content .tpa-table tr:last-child th, #lesson-content .tpa-table tr:last-child td{border-bottom:0}
+#lesson-content .tpa-table tr.is-total th, #lesson-content .tpa-table tr.is-total td{font-weight:700;background:var(--lesson-tpa-surface-2)}
+#lesson-content .tpa-table.is-fn{min-width:740px}
+#lesson-content .tpa-table.is-fn th code{white-space:nowrap}
+
+#lesson-content .tpa-prac-story{font-size:18px;font-weight:600;line-height:1.5}
+#lesson-content .tpa-inputs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:0 0 12px}
+#lesson-content .tpa-inputs label{display:block;font-size:15px;font-weight:600;color:var(--lesson-tpa-text)}
+#lesson-content .tpa-inputs input{display:block;width:130px;min-height:44px;margin-top:4px;padding:8px 12px;border:2px solid var(--lesson-tpa-control);border-radius:10px;background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);font:inherit;font-size:17px}
+#lesson-content .tpa-feedback{border-radius:10px;padding:12px 14px;margin:12px 0;background:var(--lesson-tpa-surface-2);color:var(--lesson-tpa-text);border-left:5px solid var(--lesson-tpa-control)}
+#lesson-content .tpa-feedback.is-good{background:var(--lesson-tpa-good-bg);border-left-color:var(--lesson-tpa-good)}
+#lesson-content .tpa-feedback.is-bad{background:var(--lesson-tpa-bad-bg);border-left-color:var(--lesson-tpa-bad)}
+#lesson-content .tpa-prac-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;border-top:1px solid var(--lesson-tpa-border);padding-top:14px;margin-top:14px}
+#lesson-content .tpa-prac-foot p{margin:0;font-weight:600}
+
+/* decision flow */
+#lesson-content .tpa-flow{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:10px}
+#lesson-content .tpa-flow li{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);align-items:center;gap:10px;background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:1px solid var(--lesson-tpa-border);border-radius:14px;padding:14px 16px;line-height:1.45}
+#lesson-content .tpa-flow-q{font-weight:700}
+#lesson-content .tpa-flow svg{display:block;width:26px;height:16px;stroke:var(--lesson-tpa-b);fill:none;stroke-width:2.5}
+#lesson-content .tpa-flow-a strong{display:block}
+
+/* three cases where neither mean works */
+#lesson-content .tpa-cases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;list-style:none;margin:0;padding:0}
+#lesson-content .tpa-cases li{display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.07);border:1px solid var(--lesson-tpa-poster-line);border-radius:12px;padding:14px;color:var(--lesson-tpa-poster-text);font-size:15.5px;line-height:1.5}
+#lesson-content .tpa-cases svg{display:block;width:100%;max-width:190px;height:auto}
+#lesson-content .tpa-cases h3{margin:0;font-size:18px;color:var(--lesson-tpa-poster-text)}
+#lesson-content .tpa-cases p{margin:0;font-size:15.5px;line-height:1.5;color:var(--lesson-tpa-poster-text-2)}
+#lesson-content .tpa-cases .tpa-case-num{font-family:'Source Serif 4',Georgia,serif;font-size:38px;font-weight:700;line-height:1.1;color:var(--lesson-tpa-poster-text)}
+#lesson-content .tpa-cases .tpa-case-num small{font-family:'Work Sans',Arial,sans-serif;font-size:15px;font-weight:600}
+#lesson-content .tpa-case-a{fill:#f2b84b}
+#lesson-content .tpa-case-b{fill:#5fd0dc}
+#lesson-content .tpa-case-l{fill:none;stroke:#ffffff;stroke-width:2.5}
+
+/* report lines: vague versus complete */
+#lesson-content .tpa-reports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0 0 16px}
+#lesson-content .tpa-report{border:2px solid var(--lesson-tpa-border);border-radius:14px;padding:16px;background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);min-width:0}
+#lesson-content .tpa-report.is-bad{border-color:var(--lesson-tpa-bad)}
+#lesson-content .tpa-report.is-good{border-color:var(--lesson-tpa-good)}
+#lesson-content .tpa-report p{margin:0}
+#lesson-content .tpa-report .tpa-tag{font-size:14.5px;font-weight:700;margin:0 0 8px}
+#lesson-content .tpa-report.is-bad .tpa-tag{color:var(--lesson-tpa-bad)}
+#lesson-content .tpa-report.is-good .tpa-tag{color:var(--lesson-tpa-good)}
+#lesson-content .tpa-report .tpa-line{font-size:19px;font-weight:700;line-height:1.35}
+#lesson-content .tpa-report .tpa-line + p{margin-top:6px}
+
+/* Statistics Implementation dropdown (guide 11.1) */
+#lesson-content .tpa-impl{background:var(--lesson-tpa-surface);color:var(--lesson-tpa-text);border:2px solid var(--lesson-tpa-avg);border-radius:14px;box-shadow:var(--lesson-tpa-shadow)}
+#lesson-content .tpa-impl-summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 16px;padding:18px 20px;border-radius:12px}
+#lesson-content .tpa-impl-summary::-webkit-details-marker{display:none}
+#lesson-content .tpa-impl-summary .tpa-step, #lesson-content .tpa-impl-summary h2, #lesson-content .tpa-impl-tease{grid-column:1;margin:0}
+#lesson-content .tpa-impl-tease{font-size:15.5px;line-height:1.5;color:var(--lesson-tpa-text-2)}
+#lesson-content .tpa-impl-hint{grid-column:2;grid-row:1 / span 3;display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:8px 16px;border-radius:999px;background:var(--lesson-tpa-avg);color:var(--lesson-tpa-on-accent);font-weight:700;font-size:15px;transition:transform .18s ease}
+#lesson-content .tpa-impl-hint::after{content:"";width:9px;height:9px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(45deg) translateY(-2px)}
+#lesson-content .tpa-impl[open] .tpa-impl-hint::after{transform:rotate(225deg) translate(-2px,0)}
+#lesson-content .tpa-impl .tpa-impl-hide, #lesson-content .tpa-impl[open] .tpa-impl-show{display:none}
+#lesson-content .tpa-impl[open] .tpa-impl-hide{display:inline}
+#lesson-content .tpa-impl-summary:hover .tpa-impl-hint{transform:translateY(-2px)}
+#lesson-content .tpa-impl:not([open]) .tpa-impl-hint{animation:lesson-tpa-nudge 4.5s ease-in-out 1.5s infinite}
+#lesson-content .tpa-impl-body{padding:0 20px 20px}
+#lesson-content .tpa-impl-body h3{margin:22px 0 8px}
+#lesson-content .tpa-list{margin:0 0 14px;padding-left:22px}
+#lesson-content .tpa-list li{margin:0 0 8px}
+@keyframes lesson-tpa-nudge{0%,86%,100%{transform:rotate(0)}89%{transform:rotate(-2.5deg)}93%{transform:rotate(2.5deg)}97%{transform:rotate(-1.5deg)}}
+#lesson-content .related-lessons{max-width:900px;margin-left:auto;margin-right:auto;padding-left:20px;padding-right:20px}
+#lesson-content #quiz .quiz-actions button{min-height:44px}
+#lesson-content #quiz .quiz-option{min-height:44px}
+
+@media (max-width:760px){
+  #lesson-content .tpa-match{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #lesson-content .tpa-lab-grid, #lesson-content .tpa-cases, #lesson-content .tpa-pair, #lesson-content .tpa-split, #lesson-content .tpa-means{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  #lesson-content .tpa-duo, #lesson-content .tpa-match, #lesson-content .tpa-reports, #lesson-content .tpa-fraction{grid-template-columns:minmax(0,1fr)}
+  #lesson-content .tpa-duo li{padding:14px}
+  #lesson-content .tpa-match li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px}
+  #lesson-content .tpa-match b{grid-column:2;grid-row:1 / span 2}
+  #lesson-content .tpa-flow li{grid-template-columns:minmax(0,1fr)}
+  #lesson-content .tpa-flow svg{transform:rotate(90deg);margin:2px 0 2px 4px}
+  #lesson-content .tpa-impl-summary{grid-template-columns:minmax(0,1fr)}
+  #lesson-content .tpa-impl-hint{grid-column:1;grid-row:auto;justify-self:start;margin-top:10px}
+  #lesson-content .tpa-svg text{font-size:13px}
+  #lesson-content .tpa-svg .tpa-avg-l{font-size:13.5px}
+}
+@media (prefers-reduced-motion:reduce){
+  #lesson-content .tpa-impl .tpa-impl-hint, #lesson-content .tpa-impl:not([open]) .tpa-impl-hint{animation:none;transition:none}
+}
+</style>
+<style id="uss-quiz-style">
+.quiz-section{margin:34px auto 8px;max-width:900px;padding:0 20px}
+.quiz-section .lesson-kicker{text-transform:uppercase;letter-spacing:.08em;font-size:12.5px;color:#0f6b78;font-weight:700;margin:0 0 4px}
+.quiz{border:1px solid #d7e0e8;border-radius:14px;padding:18px;background:#fff}
+.quiz-question{margin:16px 0;padding:14px;border:1px solid #d7e0e8;border-radius:10px}
+.quiz-question legend{font-weight:600;padding:0 4px}
+.quiz-option{display:block;width:100%;margin:8px 0;padding:9px 11px;border:1px solid #d7e0e8;border-radius:8px;cursor:pointer;font-size:15px}
+.quiz-option input{margin-right:9px}
+.quiz-question.is-correct{border-color:#2d6a4f;background:#f5fbf7}
+.quiz-question.is-incorrect{border-color:#a32d2d;background:#fdf6f6}
+.quiz-feedback{display:none;margin-top:10px;padding:10px;border-radius:8px;font-size:14.5px}
+.quiz-feedback.show{display:block}
+.quiz-feedback.good{background:#eef8f2;border-left:4px solid #2d6a4f}
+.quiz-feedback.bad{background:#fff1f1;border-left:4px solid #a32d2d}
+.quiz-feedback.warn{background:#fff8e6;border-left:4px solid #c79224}
+.quiz-actions{margin-top:16px}
+.quiz-actions button{background:#0f6b78;color:#fff;border:0;border-radius:10px;padding:11px 18px;font-size:15px;font-weight:600;cursor:pointer}
+.quiz-result{display:none;margin-top:16px;padding:12px 14px;border-radius:10px;background:#eef5fb;border-left:4px solid #1f4e78;font-size:15px}
+.quiz-result.show{display:block}
+html[data-theme="dark"] .quiz{background:#131f2c;border-color:#243546}
+html[data-theme="dark"] .quiz-question{background:#15212e;border-color:#243546}
+html[data-theme="dark"] .quiz-option{background:#111c28;border-color:#2b3b4c;color:#e7eef4}
+html[data-theme="dark"] .quiz-question.is-correct{background:#13291f;border-color:#3fa27a}
+html[data-theme="dark"] .quiz-question.is-incorrect{background:#2c1717;border-color:#e06a6a}
+html[data-theme="dark"] .quiz-feedback.good{background:#13291f}
+html[data-theme="dark"] .quiz-feedback.bad{background:#2c1717}
+html[data-theme="dark"] .quiz-feedback.warn{background:#2a2413}
+html[data-theme="dark"] .quiz-result{background:#12202e;border-left-color:#5b9bd5;color:#e7eef4}
+</style>
+</head>
+<body data-lesson-page="true" data-category="statistics" data-level="beginner" data-interactive="true" data-lesson-type="general">
+<input type="checkbox" id="mnav-check" class="mnav-check" aria-hidden="true">
+<header class="site lesson-sitebar">
+  <a class="brand" href="/"><img class="logo-wordmark" src="/assets/logo-wordmark.png" data-logo-light="/assets/logo-wordmark.png" data-logo-dark="/assets/logo-wordmark-on-dark.png" alt="UpSkill Sprint Consulting"></a>
+  <nav data-nav-root="desktop" class="desktop-nav" aria-label="Main"><div class="nav-item" data-nav-item="start"><a class="nav-tab-link" data-nav-tab="start" href="/start-here">Start Here</a><button type="button" class="nav-chevron" aria-expanded="false" aria-controls="nav-d-start" aria-label="Show Start Here menu"><svg class="nav-chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="nav-panel" id="nav-d-start" hidden><div class="nav-panel-head"><span>Learning paths</span></div><div class="nav-rows"><a class="nav-row" href="/start-here#quality-improvement-basics"><span class="nav-name">Quality Improvement Basics</span></a><a class="nav-row" href="/start-here#data-analysis-basics"><span class="nav-name">Data Analysis Basics</span></a><a class="nav-row" href="/start-here#lean-six-sigma-tools"><span class="nav-name">Lean Six Sigma Tools</span></a><a class="nav-row" href="/start-here#excel-and-power-bi-skills"><span class="nav-name">Excel and Power BI Skills</span></a><a class="nav-row" href="/start-here#statistics-for-decision-making"><span class="nav-name">Statistics for Decision-Making</span></a></div><div class="nav-foot"><a class="nav-foot-primary" href="/start-here">See all learning paths →</a></div></div></div><div class="nav-item" data-nav-item="lessons"><a class="nav-tab-link" data-nav-tab="lessons" href="/lessons" aria-current="page">Lessons</a><button type="button" class="nav-chevron" aria-expanded="false" aria-controls="nav-d-lessons" aria-label="Show Lessons menu"><svg class="nav-chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="nav-panel" id="nav-d-lessons" hidden><div class="nav-panel-head"><span>Lesson library</span><span data-nav-total hidden></span></div><div class="nav-rows"><a class="nav-row" href="/lessons#data-analytics"><span class="nav-name">Data Analytics</span><span class="nav-count" data-nav-count="data-analytics" hidden></span><span class="nav-soon" data-nav-soon hidden>Soon</span></a><a class="nav-row" href="/lessons#quality-engineering"><span class="nav-name">Quality Engineering</span><span class="nav-count" data-nav-count="quality-engineering" hidden></span><span class="nav-soon" data-nav-soon hidden>Soon</span></a><a class="nav-row" href="/lessons#lean-six-sigma"><span class="nav-name">Lean Six Sigma</span><span class="nav-count" data-nav-count="lean-six-sigma" hidden></span><span class="nav-soon" data-nav-soon hidden>Soon</span></a><a class="nav-row" href="/lessons#statistics"><span class="nav-name">Statistics</span><span class="nav-count" data-nav-count="statistics" hidden></span><span class="nav-soon" data-nav-soon hidden>Soon</span></a><a class="nav-row" href="/lessons#power-bi-excel-sql"><span class="nav-name">Power BI, Excel &amp; SQL</span><span class="nav-count" data-nav-count="power-bi-excel-sql" hidden></span><span class="nav-soon" data-nav-soon hidden>Soon</span></a><a class="nav-row" href="/lessons#project-management"><span class="nav-name">Project Management</span><span class="nav-count" data-nav-count="project-management" hidden></span><span class="nav-soon" data-nav-soon hidden>Soon</span></a><a class="nav-row" href="/lessons#business-decision-making"><span class="nav-name">Business Decision-Making</span><span class="nav-count" data-nav-count="business-decision-making" hidden></span><span class="nav-soon" data-nav-soon hidden>Soon</span></a><a class="nav-row" href="/lessons#ai-for-work"><span class="nav-name">AI for Work</span><span class="nav-count" data-nav-count="ai-for-work" hidden></span><span class="nav-soon" data-nav-soon hidden>Soon</span></a></div><div class="nav-foot"><a class="nav-foot-primary" href="/lessons" data-nav-total-link>View all lessons →</a><a class="nav-foot-secondary" href="/request-topic">Request a topic</a></div></div></div><div class="nav-item nav-item-wide" data-nav-item="exam"><a class="nav-tab-link" data-nav-tab="exam" href="/exam-practice">Certification Exam Practice</a><button type="button" class="nav-chevron" aria-expanded="false" aria-controls="nav-d-exam" aria-label="Show Certification Exam Practice menu"><svg class="nav-chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="nav-panel" id="nav-d-exam" hidden><div class="nav-panel-head"><span>Certifications</span></div><div class="nav-rows"><a class="nav-row nav-exam" href="/exam-practice#exam-cssbb"><span class="nav-acronym">CSSBB</span><span class="nav-name">Six Sigma Black Belt</span></a><a class="nav-row nav-exam" href="/exam-practice#exam-cqe"><span class="nav-acronym">CQE</span><span class="nav-name">Quality Engineer</span></a><a class="nav-row nav-exam" href="/exam-practice#exam-mbb"><span class="nav-acronym">CMBB</span><span class="nav-name">Six Sigma Master Black Belt</span></a><a class="nav-row nav-exam" href="/exam-practice#exam-cssgb"><span class="nav-acronym">CSSGB</span><span class="nav-name">Six Sigma Green Belt</span></a><a class="nav-row nav-exam" href="/exam-practice#exam-cmq"><span class="nav-acronym">CMQ/OE</span><span class="nav-name">Manager of Quality / Org. Excellence</span></a><a class="nav-row nav-exam" href="/exam-practice#exam-cre"><span class="nav-acronym">CRE</span><span class="nav-name">Reliability Engineer</span></a><a class="nav-row nav-exam" href="/exam-practice#exam-pmp"><span class="nav-acronym">PMP</span><span class="nav-name">Project Management Professional</span></a><a class="nav-row nav-exam" href="/exam-practice#exam-nppe"><span class="nav-acronym">NPPE</span><span class="nav-name">National Professional Practice Exam</span></a><a class="nav-row nav-exam" href="/exam-practice#exam-cqa"><span class="nav-acronym">CQA</span><span class="nav-name">Quality Auditor</span></a></div><div class="nav-foot"><a class="nav-foot-primary" href="/exam-practice">All exams →</a><a class="nav-foot-secondary" href="/exam-practice#my-exams">My exams</a></div></div></div><div class="nav-item" data-nav-item="tools"><a class="nav-tab-link" data-nav-tab="tools" href="/engineering-tools">Engineering Tools</a><button type="button" class="nav-chevron" aria-expanded="false" aria-controls="nav-d-tools" aria-label="Show Engineering Tools menu"><svg class="nav-chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="nav-panel" id="nav-d-tools" hidden><div class="nav-panel-head"><span>Tools</span></div><div class="nav-rows"><a class="nav-row" href="/tools/engineering-statistics-calculator"><span class="nav-name">Engineering &amp; Statistics Calculator</span></a><a class="nav-row" href="/tools/unit-converter"><span class="nav-name">Unit Converter</span></a><a class="nav-row" href="/engineering-tools/grade-specification-lookup/"><span class="nav-name">Material Specification Lookup</span></a><a class="nav-row" href="/tools/material-specification-compliance-checker"><span class="nav-name">Material Specification Compliance Checker</span></a><a class="nav-row" href="/tools/steel-phase-explorer"><span class="nav-name">Steel Phase &amp; Transformation Explorer</span></a></div><div class="nav-foot"><a class="nav-foot-primary" href="/engineering-tools">All tools →</a><a class="nav-foot-secondary" href="/engineering-tools#suggest-a-tool">Suggest a tool</a></div></div></div><div class="nav-item nav-item-wide" data-nav-item="services"><a class="nav-tab-link" data-nav-tab="services" href="/services">Services</a><button type="button" class="nav-chevron" aria-expanded="false" aria-controls="nav-d-services" aria-label="Show Services menu"><svg class="nav-chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="nav-panel" id="nav-d-services" hidden><div class="nav-panel-head"><span>Services</span></div><div class="nav-rows"><a class="nav-row nav-rich" href="/services#corporate-training"><span class="nav-name">Corporate Training</span><span class="nav-desc">Team workshops on Lean Six Sigma and quality tools</span></a><a class="nav-row nav-rich" href="/services#one-on-one-coaching"><span class="nav-name">One-on-One Coaching</span><span class="nav-desc">Excel, Power BI, Minitab, statistics</span></a><a class="nav-row nav-rich" href="/services#consulting-support"><span class="nav-name">Consulting Support</span><span class="nav-desc">Root cause analysis, KPIs, quality investigations</span></a><a class="nav-row nav-rich" href="/services#custom-lessons"><span class="nav-name">Custom Lessons</span><span class="nav-desc">Training built around your team's needs</span></a><a class="nav-row nav-rich" href="/services#data-dashboard-support"><span class="nav-name">Data &amp; Dashboard Support</span><span class="nav-desc">Excel, Power BI and SQL help</span></a></div><div class="nav-foot nav-foot-solo"><a class="nav-book" href="/contact">Book a consultation</a></div></div></div><div class="nav-item" data-nav-item="about"><a class="nav-tab-link" data-nav-tab="about" href="/about">About</a><button type="button" class="nav-chevron" aria-expanded="false" aria-controls="nav-d-about" aria-label="Show About menu"><svg class="nav-chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="nav-panel" id="nav-d-about" hidden><div class="nav-panel-head"><span>About</span></div><div class="nav-rows"><a class="nav-row nav-rich" href="/about"><span class="nav-name">About UpSkill Sprint</span><span class="nav-desc">Who builds the lessons and why</span></a><a class="nav-row nav-rich" href="/faq"><span class="nav-name">FAQ</span><span class="nav-desc">Free lessons, accounts, exams</span></a><a class="nav-row nav-rich" href="/request-topic"><span class="nav-name">Request a Topic</span><span class="nav-desc">Tell us the lesson you need</span></a><a class="nav-row nav-rich" href="/contact"><span class="nav-name">Contact</span><span class="nav-desc">Questions and partnerships</span></a></div><div class="nav-foot"><a class="nav-foot-primary" href="mailto:hello@upskillsprint.com">hello@upskillsprint.com</a></div></div></div></nav>
+  <div class="header-actions">
+    <label for="mnav-check" class="mobile-menu-btn" aria-label="Open menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></label>
+    <div class="theme-control" aria-label="Colour theme"><svg class="theme-icon theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg><button type="button" class="theme-toggle" data-theme-toggle="true" role="switch" aria-checked="false" aria-label="Switch to dark mode" title="Switch to dark mode"><span class="sr-only">Toggle dark and light mode</span></button><svg class="theme-icon theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></div>
+  </div>
+</header>
+<main id="lesson-content">
+<section class="tpa-hero" data-full-bleed aria-labelledby="tpa-title">
+  <div class="tpa-wrap">
+    <ul class="tpa-chips"><li>Beginner</li><li>20 min</li><li>Interactive</li><li>Excel + Minitab</li></ul>
+    <h1 id="tpa-title">Which Average Belongs in a Throughput Report?</h1>
+    <p class="tpa-lede">Which average belongs in a throughput report? The one that equals total units divided by total hours. The same two stations can honestly average 40, 36 or 30 units per hour. It depends on how you ran them.</p>
+    <div class="tpa-poster" id="tpa-poster" data-rates="20,60">
+      <p class="tpa-poster-title">Same stations, three averages <span>Station A makes 20 units an hour. Station B makes 60.</span></p>
+      <ul class="tpa-duo">
+        <li class="is-time" data-hours="1,1"><span class="tpa-duo-name">Same hours</span><span class="tpa-big">40<small>per hour</small></span><span class="tpa-duo-sum">80 units ÷ 2 hours</span><span class="tpa-duo-mean">Arithmetic mean</span></li>
+        <li class="is-mix" data-hours="3,2"><span class="tpa-duo-name">Uneven hours</span><span class="tpa-big">36<small>per hour</small></span><span class="tpa-duo-sum">180 units ÷ 5 hours</span><span class="tpa-duo-mean">Weighted arithmetic mean</span></li>
+        <li class="is-units" data-hours="3,1"><span class="tpa-duo-name">Same units</span><span class="tpa-big">30<small>per hour</small></span><span class="tpa-duo-sum">120 units ÷ 4 hours</span><span class="tpa-duo-mean">Harmonic mean</span></li>
+      </ul>
+      <p class="tpa-poster-foot">Write units over hours first. Pick the mean second.</p>
+      <p class="tpa-poster-note">Averaging growth instead? That is the geometric mean’s job.</p>
+    </div>
+    <nav aria-label="In this lesson">
+      <ul class="tpa-toc">
+        <li><a href="#tpa-runs">See the runs</a></li>
+        <li><a href="#tpa-means">Three means for rates</a></li>
+        <li><a href="#tpa-growth">A mean for growth</a></li>
+        <li><a href="#tpa-lab">Try it</a></li>
+        <li><a href="#tpa-practice">Show your work</a></li>
+        <li><a href="#tpa-choose">Choose a mean</a></li>
+        <li><a href="#tpa-implementation">Excel and Minitab</a></li>
+        <li><a href="#quiz">Quiz</a></li>
+      </ul>
+    </nav>
+  </div>
+</section>
+
+<section class="tpa-section" id="tpa-runs" aria-labelledby="tpa-runs-h">
+  <h2 id="tpa-runs-h">Throughput is units over hours</h2>
+  <div class="tpa-fraction">
+    <div class="tpa-math">\[ \bar{r} = \frac{U}{H} \]</div>
+    <p>\(\bar{r}\) is average throughput, \(U\) is the total units made and \(H\) is the total hours run. Every average in a throughput report has to agree with this.</p>
+  </div>
+  <p>Now run two packaging stations one after the other. This is a made-up training example, not a capacity estimate. In each chart, a block’s width is hours, its height is the rate, and its area is the units made.</p>
+  <div class="tpa-pair">
+    <figure class="tpa-figure">
+        <h3>Run 1: one hour each</h3>
+        <svg class="tpa-svg" viewBox="0 0 360 244" role="img" aria-labelledby="tpa-run-time-t tpa-run-time-d" data-hours="1,1" data-rates="20,60" data-units="20,60" data-average="40">
+          <title id="tpa-run-time-t">Run 1: one hour at each station averages 40 units per hour</title>
+          <desc id="tpa-run-time-d">Station A runs for 1 hour at 20 units per hour and makes 20 units. Station B runs for 1 hour at 60 and makes 60. The dashed average line sits at 40, halfway between the two rates.</desc>
+          <text class="tpa-tick" x="4" y="14">Units per hour</text>
+          <line class="tpa-ax" x1="40" x2="312" y1="202" y2="202"/><text class="tpa-tick" x="34" y="206" text-anchor="end">0</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="162" y2="162"/><text class="tpa-tick" x="34" y="166" text-anchor="end">20</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="122" y2="122"/><text class="tpa-tick" x="34" y="126" text-anchor="end">40</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="82" y2="82"/><text class="tpa-tick" x="34" y="86" text-anchor="end">60</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="42" y2="42"/><text class="tpa-tick" x="34" y="46" text-anchor="end">80</text>
+          <line class="tpa-ax" x1="40" x2="40" y1="202" y2="207"/><text class="tpa-tick" x="40" y="221" text-anchor="middle">0</text>
+          <line class="tpa-ax" x1="108" x2="108" y1="202" y2="207"/><text class="tpa-tick" x="108" y="221" text-anchor="middle">1</text>
+          <line class="tpa-ax" x1="176" x2="176" y1="202" y2="207"/><text class="tpa-tick" x="176" y="221" text-anchor="middle">2</text>
+          <line class="tpa-ax" x1="244" x2="244" y1="202" y2="207"/><text class="tpa-tick" x="244" y="221" text-anchor="middle">3</text>
+          <line class="tpa-ax" x1="312" x2="312" y1="202" y2="207"/><text class="tpa-tick" x="312" y="221" text-anchor="middle">4</text>
+          <rect class="tpa-block-a" x="40" y="162" width="68" height="40"/><text class="tpa-strong" x="74" y="155" text-anchor="middle">Station A</text><text x="74" y="194" text-anchor="middle">20 units</text>
+          <rect class="tpa-block-b" x="108" y="82" width="68" height="120"/><text class="tpa-strong" x="142" y="75" text-anchor="middle">Station B</text><text x="142" y="194" text-anchor="middle">60 units</text>
+          <line class="tpa-avg-halo" x1="40" x2="176" y1="122" y2="122"/><line class="tpa-avg" x1="40" x2="176" y1="122" y2="122"/><text class="tpa-avg-l" x="182" y="126">40/h</text>
+          <text class="tpa-tick" x="176" y="239" text-anchor="middle">Hours run</text>
+        </svg>
+        <figcaption><strong>80 units ÷ 2 hours = 40 per hour.</strong> Each rate gets one hour, so 40 sits halfway.</figcaption>
+      </figure>
+    <figure class="tpa-figure">
+        <h3>Run 2: 60 units each</h3>
+        <svg class="tpa-svg" viewBox="0 0 360 244" role="img" aria-labelledby="tpa-run-units-t tpa-run-units-d" data-hours="3,1" data-rates="20,60" data-units="60,60" data-average="30">
+          <title id="tpa-run-units-t">Run 2: 60 units from each station averages 30 units per hour</title>
+          <desc id="tpa-run-units-d">Station A needs 3 hours at 20 units per hour to make 60 units. Station B needs 1 hour at 60. The dashed average line sits at 30, closer to the slow station.</desc>
+          <text class="tpa-tick" x="4" y="14">Units per hour</text>
+          <line class="tpa-ax" x1="40" x2="312" y1="202" y2="202"/><text class="tpa-tick" x="34" y="206" text-anchor="end">0</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="162" y2="162"/><text class="tpa-tick" x="34" y="166" text-anchor="end">20</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="122" y2="122"/><text class="tpa-tick" x="34" y="126" text-anchor="end">40</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="82" y2="82"/><text class="tpa-tick" x="34" y="86" text-anchor="end">60</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="42" y2="42"/><text class="tpa-tick" x="34" y="46" text-anchor="end">80</text>
+          <line class="tpa-ax" x1="40" x2="40" y1="202" y2="207"/><text class="tpa-tick" x="40" y="221" text-anchor="middle">0</text>
+          <line class="tpa-ax" x1="108" x2="108" y1="202" y2="207"/><text class="tpa-tick" x="108" y="221" text-anchor="middle">1</text>
+          <line class="tpa-ax" x1="176" x2="176" y1="202" y2="207"/><text class="tpa-tick" x="176" y="221" text-anchor="middle">2</text>
+          <line class="tpa-ax" x1="244" x2="244" y1="202" y2="207"/><text class="tpa-tick" x="244" y="221" text-anchor="middle">3</text>
+          <line class="tpa-ax" x1="312" x2="312" y1="202" y2="207"/><text class="tpa-tick" x="312" y="221" text-anchor="middle">4</text>
+          <rect class="tpa-block-a" x="40" y="162" width="204" height="40"/><text class="tpa-strong" x="142" y="155" text-anchor="middle">Station A</text><text x="142" y="194" text-anchor="middle">60 units</text>
+          <rect class="tpa-block-b" x="244" y="82" width="68" height="120"/><text class="tpa-strong" x="278" y="75" text-anchor="middle">Station B</text><text x="278" y="194" text-anchor="middle">60 units</text>
+          <line class="tpa-avg-halo" x1="40" x2="312" y1="142" y2="142"/><line class="tpa-avg" x1="40" x2="312" y1="142" y2="142"/><text class="tpa-avg-l" x="318" y="146">30/h</text>
+          <text class="tpa-tick" x="176" y="239" text-anchor="middle">Hours run</text>
+        </svg>
+        <figcaption><strong>120 units ÷ 4 hours = 30 per hour.</strong> The slow station fills three of the four hours.</figcaption>
+      </figure>
+  </div>
+  <p>The station rates never changed. The run plan changed how many hours each rate got.</p>
+</section>
+
+<section class="tpa-section" id="tpa-why" aria-labelledby="tpa-why-h">
+  <h2 id="tpa-why-h">Why equal units give 30, not 40</h2>
+  <p>Flip each rate into minutes per unit. Station A needs 3 minutes for a unit. Station B needs 1.</p>
+  <figure class="tpa-figure is-single">
+    <svg class="tpa-svg" viewBox="0 0 360 122" role="img" aria-labelledby="tpa-min-t tpa-min-d" data-minutes="3,1">
+      <title id="tpa-min-t">One unit from each station takes 4 minutes</title>
+      <desc id="tpa-min-d">A bar 4 minutes long. Station A uses 3 minutes for its unit and Station B uses 1 minute. Two units in 4 minutes is 2 minutes per unit on average.</desc>
+      <rect class="tpa-block-a" x="20" y="24" width="240" height="40"/><rect class="tpa-block-b" x="260" y="24" width="80" height="40"/>
+      <text class="tpa-strong" x="140" y="16" text-anchor="middle">Station A</text><text class="tpa-strong" x="300" y="16" text-anchor="middle">Station B</text>
+      <text x="140" y="48" text-anchor="middle">3 minutes</text><text x="300" y="48" text-anchor="middle">1 minute</text>
+      <path class="tpa-bracket" d="M21 72v8h318v-8M180 80v8"/>
+      <text class="tpa-avg-l" x="180" y="106" text-anchor="middle">2 units in 4 minutes</text>
+    </svg>
+    <figcaption><strong>That is 2 minutes per unit, or 30 units per hour.</strong> One unit from each station, over and over, is the equal-units plan.</figcaption>
+  </figure>
+</section>
+
+<section class="tpa-section" id="tpa-means" aria-labelledby="tpa-means-h">
+  <h2 id="tpa-means-h">When hours are uneven, weight the rates</h2>
+  <div class="tpa-split">
+    <figure class="tpa-figure">
+        <h3>Run 3: 3 hours, then 2</h3>
+        <svg class="tpa-svg" viewBox="0 0 360 244" role="img" aria-labelledby="tpa-run-mix-t tpa-run-mix-d" data-hours="3,2" data-rates="20,60" data-units="60,120" data-average="36">
+          <title id="tpa-run-mix-t">Run 3: uneven hours average 36 units per hour</title>
+          <desc id="tpa-run-mix-d">Station A runs for 3 hours at 20 units per hour and makes 60 units. Station B runs for 2 hours at 60 and makes 120. The dashed average line sits at 36, between the other two runs.</desc>
+          <text class="tpa-tick" x="4" y="14">Units per hour</text>
+          <line class="tpa-ax" x1="40" x2="312" y1="202" y2="202"/><text class="tpa-tick" x="34" y="206" text-anchor="end">0</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="162" y2="162"/><text class="tpa-tick" x="34" y="166" text-anchor="end">20</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="122" y2="122"/><text class="tpa-tick" x="34" y="126" text-anchor="end">40</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="82" y2="82"/><text class="tpa-tick" x="34" y="86" text-anchor="end">60</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="42" y2="42"/><text class="tpa-tick" x="34" y="46" text-anchor="end">80</text>
+          <line class="tpa-ax" x1="40" x2="40" y1="202" y2="207"/><text class="tpa-tick" x="40" y="221" text-anchor="middle">0</text>
+          <line class="tpa-ax" x1="94.4" x2="94.4" y1="202" y2="207"/><text class="tpa-tick" x="94.4" y="221" text-anchor="middle">1</text>
+          <line class="tpa-ax" x1="148.8" x2="148.8" y1="202" y2="207"/><text class="tpa-tick" x="148.8" y="221" text-anchor="middle">2</text>
+          <line class="tpa-ax" x1="203.2" x2="203.2" y1="202" y2="207"/><text class="tpa-tick" x="203.2" y="221" text-anchor="middle">3</text>
+          <line class="tpa-ax" x1="257.6" x2="257.6" y1="202" y2="207"/><text class="tpa-tick" x="257.6" y="221" text-anchor="middle">4</text>
+          <line class="tpa-ax" x1="312" x2="312" y1="202" y2="207"/><text class="tpa-tick" x="312" y="221" text-anchor="middle">5</text>
+          <rect class="tpa-block-a" x="40" y="162" width="163.2" height="40"/><text class="tpa-strong" x="121.6" y="155" text-anchor="middle">Station A</text><text x="121.6" y="194" text-anchor="middle">60 units</text>
+          <rect class="tpa-block-b" x="203.2" y="82" width="108.8" height="120"/><text class="tpa-strong" x="257.6" y="75" text-anchor="middle">Station B</text><text x="257.6" y="194" text-anchor="middle">120 units</text>
+          <line class="tpa-avg-halo" x1="40" x2="312" y1="130" y2="130"/><line class="tpa-avg" x1="40" x2="312" y1="130" y2="130"/><text class="tpa-avg-l" x="318" y="134">36/h</text>
+          <text class="tpa-tick" x="176" y="239" text-anchor="middle">Hours run</text>
+        </svg>
+        <figcaption><strong>180 units ÷ 5 hours = 36 per hour.</strong> Neither 40 nor 30 fits this run.</figcaption>
+      </figure>
+    <div>
+      <p>Real shifts are rarely even. Here Station A runs for 3 hours and Station B for 2.</p>
+      <p>The <strong>weighted arithmetic mean</strong> counts each rate once for every hour it ran: 20 three times, 60 twice.</p>
+      <div class="tpa-math">\[ \bar{r}_w = \frac{\sum h_i r_i}{\sum h_i} \]</div>
+      <p class="tpa-small">\(r_i\) is a station’s rate and \(h_i\) is the hours it ran. The hours are the weights.</p>
+    </div>
+  </div>
+  <div class="tpa-means">
+    <div class="tpa-mean"><h3>Arithmetic mean</h3><p>Add the rates. Divide by how many there are.</p><div class="tpa-math">\[ \frac{20 + 60}{2} = 40 \]</div><p><strong>Use it for equal hours.</strong></p></div>
+    <div class="tpa-mean"><h3>Weighted arithmetic mean</h3><p>Multiply each rate by its hours. Divide by total hours.</p><div class="tpa-math">\[ \frac{3(20) + 2(60)}{3 + 2} = 36 \]</div><p><strong>Use it for uneven hours.</strong></p></div>
+    <div class="tpa-mean"><h3>Harmonic mean</h3><p>Average the time per unit. Flip it back to a rate.</p><div class="tpa-math">\[ \frac{2}{\frac{1}{20} + \frac{1}{60}} = 30 \]</div><p><strong>Use it for equal units.</strong></p></div>
+  </div>
+  <p>Weighting by hours always matches the totals. The other two are shortcuts for special run plans.</p>
+</section>
+
+<section class="tpa-section" id="tpa-growth" aria-labelledby="tpa-growth-h">
+  <h2 id="tpa-growth-h">Use the geometric mean for growth, not for rates</h2>
+  <div class="tpa-split">
+    <figure class="tpa-figure">
+        <h3>Two months of change</h3>
+        <svg class="tpa-svg" viewBox="0 0 360 244" role="img" aria-labelledby="tpa-gr-t tpa-gr-d" data-actual="50,80,72" data-geometric="50,60,72" data-arithmetic="50,62.5,78.125">
+          <title id="tpa-gr-t">Steady growth of 20% a month ends where the real output did</title>
+          <desc id="tpa-gr-d">Actual throughput goes from 50 to 80 to 72 units per hour. Growing 20% a month, the geometric mean, goes 50, 60, 72 and ends in the same place. Growing 25% a month, the arithmetic mean, ends too high at 78.1.</desc>
+          <text class="tpa-tick" x="4" y="14">Units per hour (axis starts at 40)</text>
+          <line class="tpa-ax" x1="40" x2="280" y1="202" y2="202"/><text class="tpa-tick" x="34" y="206" text-anchor="end">40</text><line class="tpa-grid" x1="40" x2="280" y1="170" y2="170"/><text class="tpa-tick" x="34" y="174" text-anchor="end">50</text><line class="tpa-grid" x1="40" x2="280" y1="138" y2="138"/><text class="tpa-tick" x="34" y="142" text-anchor="end">60</text><line class="tpa-grid" x1="40" x2="280" y1="106" y2="106"/><text class="tpa-tick" x="34" y="110" text-anchor="end">70</text><line class="tpa-grid" x1="40" x2="280" y1="74" y2="74"/><text class="tpa-tick" x="34" y="78" text-anchor="end">80</text><line class="tpa-grid" x1="40" x2="280" y1="42" y2="42"/><text class="tpa-tick" x="34" y="46" text-anchor="end">90</text><text class="tpa-tick" x="40" y="221" text-anchor="middle">Start</text><text class="tpa-tick" x="160" y="221" text-anchor="middle">Month 1</text><text class="tpa-tick" x="280" y="221" text-anchor="middle">Month 2</text>
+          <polyline class="tpa-g-act" points="40,170 160,74 280,99.6"/>
+          <polyline class="tpa-g-ari" points="40,170 160,130 280,80"/>
+          <polyline class="tpa-g-geo" points="40,170 160,138 280,99.6"/>
+          <circle class="tpa-g-dot" cx="40" cy="170" r="4.5"/><circle class="tpa-g-dot" cx="160" cy="74" r="4.5"/><circle class="tpa-g-dot" cx="280" cy="99.6" r="4.5"/>
+          <text class="tpa-strong" x="160" y="65" text-anchor="middle">Actual 80</text>
+          <text class="tpa-g-ari-l" x="288" y="82">25%: 78.1</text>
+          <text class="tpa-g-geo-l" x="288" y="107.6">20%: 72</text>
+        </svg>
+        <figcaption><strong>Steady 20% growth ends at 72, like the real line.</strong> Dashed is the geometric mean. Dotted is the arithmetic mean.</figcaption>
+      </figure>
+    <div>
+      <p>Reports also show change over time. Say throughput goes from 50 to 80, then slips to 72. That is up 60%, then down 10%.</p>
+      <p>Growth multiplies, so average the multipliers, 1.6 and 0.9. Multiply them, then take the square root because there are two.</p>
+      <div class="tpa-math">\[ \sqrt{1.6 \times 0.9} = 1.2 \]</div>
+      <p>That is 20% a month, and it lands on 72. The arithmetic mean says 25% and overshoots to 78.1.</p>
+    </div>
+  </div>
+</section>
+
+<section class="tpa-section" id="tpa-lab" aria-labelledby="tpa-lab-h">
+  <h2 id="tpa-lab-h">Change the run plan and watch the average move</h2>
+  <p>Make a prediction first. If you switch from same hours to same units, will the average rise, fall or stay put?</p>
+  <div class="tpa-lab">
+    <fieldset class="tpa-plan">
+      <legend>How do the two stations run?</legend>
+      <div class="tpa-btns">
+        <button type="button" class="tpa-btn" data-plan="time" aria-pressed="true">Same hours</button>
+        <button type="button" class="tpa-btn" data-plan="mix" aria-pressed="false">Uneven hours</button>
+        <button type="button" class="tpa-btn" data-plan="units" aria-pressed="false">Same units</button>
+      </div>
+    </fieldset>
+    <div class="tpa-lab-grid">
+      <div>
+        <div class="tpa-slider is-a"><label for="tpa-rate-a"><span>Station A rate</span><output id="tpa-rate-a-out" for="tpa-rate-a">20 units/h</output></label><input type="range" id="tpa-rate-a" min="5" max="100" step="5" value="20"></div>
+        <div class="tpa-slider"><label for="tpa-rate-b"><span>Station B rate</span><output id="tpa-rate-b-out" for="tpa-rate-b">60 units/h</output></label><input type="range" id="tpa-rate-b" min="5" max="100" step="5" value="60"></div>
+        <div class="tpa-slider" data-for-plan="time"><label for="tpa-time"><span>Hours at each station</span><output id="tpa-time-out" for="tpa-time">1 h</output></label><input type="range" id="tpa-time" min="0.5" max="8" step="0.5" value="1"></div>
+        <div class="tpa-slider" data-for-plan="units" hidden><label for="tpa-units"><span>Units from each station</span><output id="tpa-units-out" for="tpa-units">60 units</output></label><input type="range" id="tpa-units" min="20" max="120" step="10" value="60"></div>
+        <div class="tpa-slider is-a" data-for-plan="mix" hidden><label for="tpa-mix-a"><span>Hours at Station A</span><output id="tpa-mix-a-out" for="tpa-mix-a">3 h</output></label><input type="range" id="tpa-mix-a" min="0.5" max="8" step="0.5" value="3"></div>
+        <div class="tpa-slider" data-for-plan="mix" hidden><label for="tpa-mix-b"><span>Hours at Station B</span><output id="tpa-mix-b-out" for="tpa-mix-b">2 h</output></label><input type="range" id="tpa-mix-b" min="0.5" max="8" step="0.5" value="2"></div>
+        <button type="button" class="tpa-btn" id="tpa-lab-reset">Reset to 20 and 60</button>
+      </div>
+      <div>
+        <svg class="tpa-svg" id="tpa-lab-chart" viewBox="0 0 360 244" role="img" aria-labelledby="tpa-lab-title tpa-lab-desc">
+          <title id="tpa-lab-title">Your run, drawn to scale</title>
+          <desc id="tpa-lab-desc">Station A runs 1 hour at 20 units per hour. Station B runs 1 hour at 60 units per hour. The dashed average line sits at 40 units per hour.</desc>
+          <text class="tpa-tick" x="4" y="14">Units per hour</text>
+          <line class="tpa-ax" x1="40" x2="312" y1="202" y2="202"/><text class="tpa-tick" x="34" y="206" text-anchor="end">0</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="170" y2="170"/><text class="tpa-tick" x="34" y="174" text-anchor="end">20</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="138" y2="138"/><text class="tpa-tick" x="34" y="142" text-anchor="end">40</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="106" y2="106"/><text class="tpa-tick" x="34" y="110" text-anchor="end">60</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="74" y2="74"/><text class="tpa-tick" x="34" y="78" text-anchor="end">80</text>
+          <line class="tpa-grid" x1="40" x2="312" y1="42" y2="42"/><text class="tpa-tick" x="34" y="46" text-anchor="end">100</text>
+          <text class="tpa-tick" x="176" y="239" text-anchor="middle">Hours run</text>
+          <g id="tpa-lab-layer"></g>
+        </svg>
+      </div>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Hours and units for each station in your run">
+      <table class="tpa-table">
+        <thead><tr><th scope="col">Station</th><th scope="col">Rate</th><th scope="col">Hours</th><th scope="col">Units</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A</th><td id="tpa-c-ra">20</td><td id="tpa-c-ha">1</td><td id="tpa-c-ua">20</td></tr>
+          <tr><th scope="row">B</th><td id="tpa-c-rb">60</td><td id="tpa-c-hb">1</td><td id="tpa-c-ub">60</td></tr>
+          <tr class="is-total"><th scope="row">Total</th><td>–</td><td id="tpa-c-h">2</td><td id="tpa-c-u">80</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tpa-answer"><p class="tpa-eq" id="tpa-eq">80 units ÷ 2 hours = 40 units per hour</p></div>
+    <ul class="tpa-match">
+      <li id="tpa-m-arithmetic">Arithmetic mean <b>40</b><span class="tpa-flag">✓ Matches the totals</span></li>
+      <li id="tpa-m-weighted">Weighted by hours <b>40</b><span class="tpa-flag">✓ Matches the totals</span></li>
+      <li id="tpa-m-harmonic">Harmonic mean <b>30</b><span class="tpa-flag">✗ Does not match</span></li>
+      <li id="tpa-m-geometric">Geometric mean <b>34.64</b><span class="tpa-flag">✗ Not for rates</span></li>
+    </ul>
+    <p class="tpa-verdict" id="tpa-verdict" role="status" aria-live="polite">Same hours at each station. Each rate counts equally, so the arithmetic mean is right.</p>
+  </div>
+</section>
+
+<section class="tpa-section" id="tpa-practice" aria-labelledby="tpa-practice-h">
+  <h2 id="tpa-practice-h">Show your work before you pick a mean</h2>
+  <p>Two pipe inspection benches, three made-up runs. Write the numerator and denominator first. The mean buttons stay locked until both are right.</p>
+  <div class="tpa-lab" id="tpa-prac">
+    <p class="tpa-step" id="tpa-p-num">Run 1 of 3</p>
+    <p class="tpa-prac-story" id="tpa-p-story">Bench 1 checks 10 pipes an hour. Bench 2 checks 30. Each bench runs for 4 hours, one after the other.</p>
+    <div class="tpa-inputs">
+      <label for="tpa-p-units">Total pipes<input type="number" id="tpa-p-units" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+      <label for="tpa-p-hours">Total hours<input type="number" id="tpa-p-hours" inputmode="decimal" min="0" step="any" autocomplete="off"></label>
+      <button type="button" class="tpa-btn is-main" id="tpa-p-check">Check totals</button>
+    </div>
+    <fieldset class="tpa-plan">
+      <legend>Which mean of 10 and 30 fits this run?</legend>
+      <div class="tpa-btns">
+        <button type="button" class="tpa-btn" data-mean="arithmetic" aria-pressed="false" disabled>Arithmetic</button>
+        <button type="button" class="tpa-btn" data-mean="harmonic" aria-pressed="false" disabled>Harmonic</button>
+        <button type="button" class="tpa-btn" data-mean="weighted" aria-pressed="false" disabled>Weighted by hours</button>
+      </div>
+    </fieldset>
+    <p class="tpa-feedback" id="tpa-p-feedback" role="status" aria-live="polite">Fill in the total pipes and total hours first. Then the mean buttons unlock.</p>
+    <div class="tpa-prac-foot">
+      <p id="tpa-p-score">0 of 3 right on the first try</p>
+      <button type="button" class="tpa-btn is-main" id="tpa-p-next" hidden>Next run</button>
+      <button type="button" class="tpa-btn" id="tpa-p-reset">Start over</button>
+    </div>
+  </div>
+</section>
+
+<section class="tpa-section" id="tpa-choose" aria-labelledby="tpa-choose-h">
+  <h2 id="tpa-choose-h">How to choose the average for your report</h2>
+  <ol class="tpa-flow">
+    <li><span class="tpa-flow-q">Do you have total units and total hours?</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 8h22M16 2l7 6-7 6"/></svg><span class="tpa-flow-a"><strong>Divide them</strong>You are done. No mean needed.</span></li>
+    <li><span class="tpa-flow-q">Only rates, and each station ran the same hours?</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 8h22M16 2l7 6-7 6"/></svg><span class="tpa-flow-a"><strong>Arithmetic mean</strong>20 and 60 give 40.</span></li>
+    <li><span class="tpa-flow-q">Rates and hours, and the hours differ?</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 8h22M16 2l7 6-7 6"/></svg><span class="tpa-flow-a"><strong>Weighted arithmetic mean</strong>20 for 3 hours and 60 for 2 give 36.</span></li>
+    <li><span class="tpa-flow-q">Only rates, and each station made the same units?</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 8h22M16 2l7 6-7 6"/></svg><span class="tpa-flow-a"><strong>Harmonic mean</strong>20 and 60 give 30.</span></li>
+    <li><span class="tpa-flow-q">Averaging growth from month to month?</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 8h22M16 2l7 6-7 6"/></svg><span class="tpa-flow-a"><strong>Geometric mean</strong>Up 60%, then down 10%, averages 20% a month.</span></li>
+    <li><span class="tpa-flow-q">Only rates, and no idea how it ran?</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 8h22M16 2l7 6-7 6"/></svg><span class="tpa-flow-a"><strong>Stop and ask</strong>Rates alone cannot tell you.</span></li>
+  </ol>
+  <h3 id="tpa-when">When should you use each mean?</h3>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="When to use each mean">
+    <table class="tpa-table" id="tpa-when-table">
+      <thead><tr><th scope="col">Mean</th><th scope="col">When to use it</th><th scope="col">Example</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Arithmetic</th><td>Every rate ran for the <strong>same time</strong></td><td>20 and 60 for an hour each: 40</td></tr>
+        <tr><th scope="row">Weighted arithmetic</th><td>Rates ran for <strong>different times</strong></td><td>20 for 3 hours, 60 for 2: 36</td></tr>
+        <tr><th scope="row">Harmonic</th><td>Every rate made the <strong>same units</strong></td><td>60 units at 20, then 60 at 60: 30</td></tr>
+        <tr><th scope="row">Geometric</th><td>Changes that <strong>multiply</strong>, such as growth</td><td>Multipliers of 1.6 and 0.9: 1.2</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="tpa-poster" id="tpa-cases">
+    <h3 class="tpa-poster-title">Two setups where no mean works <span>Still 20 and 60 units per hour</span></h3>
+    <ul class="tpa-cases">
+      <li><svg viewBox="0 0 190 56" aria-hidden="true"><rect class="tpa-case-a" x="2" y="8" width="140" height="16" rx="3"/><rect class="tpa-case-b" x="2" y="32" width="140" height="16" rx="3"/><path class="tpa-case-l" d="M152 16h14v24h-14M166 28h16"/></svg><h3>Side by side</h3><span class="tpa-case-num">80 <small>per hour</small></span><p>Both run during the same hour on separate work. Add the rates.</p></li>
+      <li><svg viewBox="0 0 190 56" aria-hidden="true"><path class="tpa-case-l" d="M2 28h26M78 28h30M158 28h28M98 21l10 7-10 7M176 21l10 7-10 7"/><rect class="tpa-case-a" x="28" y="18" width="50" height="20" rx="3"/><rect class="tpa-case-b" x="108" y="4" width="50" height="48" rx="3"/></svg><h3>One feeds the other</h3><span class="tpa-case-num">20 <small>per hour at most</small></span><p>Every unit passes through both. The slower station sets the pace.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="tpa-section" id="tpa-report" aria-labelledby="tpa-report-h">
+  <h2 id="tpa-report-h">Write the report line so nobody has to guess</h2>
+  <div class="tpa-reports">
+    <div class="tpa-report is-bad"><p class="tpa-tag">✗ Leaves out the run plan</p><p class="tpa-line">Average throughput: 40 units per hour</p><p>Averaged from the two rates. Wrong if the stations made equal units.</p></div>
+    <div class="tpa-report is-good"><p class="tpa-tag">✓ Shows its work</p><p class="tpa-line">Average throughput: 30 units per hour</p><p>120 units in 4 station-hours. 60 units from each station, run one after the other.</p></div>
+  </div>
+  <p>Pull the totals from the production log when you can. Averaging averages is how a good number goes wrong.</p>
+</section>
+
+<section class="tpa-section" id="tpa-implementation" aria-labelledby="tpa-implementation-h">
+  <details class="tpa-impl" id="tpa-impl-details">
+    <summary class="tpa-impl-summary">
+      <span class="tpa-step">Do it in software</span>
+      <h2 id="tpa-implementation-h">Statistics Implementation</h2>
+      <span class="tpa-impl-tease"><span class="tpa-impl-show">Excel will happily average anything you hand it. Come and teach it some manners.</span><span class="tpa-impl-hide">You are in. Five formulas, five menu paths and the exam traps are below.</span></span>
+      <span class="tpa-impl-hint"><span class="tpa-impl-show">Show me the formulas</span><span class="tpa-impl-hide">Hide the formulas</span></span>
+    </summary>
+    <div class="tpa-impl-body">
+      <h3 id="tpa-excel-fn">Excel functions</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Excel functions for averaging throughput">
+        <table class="tpa-table is-fn">
+          <thead><tr><th scope="col">Function</th><th scope="col">Syntax</th><th scope="col">Purpose</th><th scope="col">When to use it</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>SUM</code></th><td><code>SUM(number1, [number2], …)</code></td><td>Adds values</td><td>You have units and hours. Divide one sum by the other.</td></tr>
+            <tr><th scope="row"><code>AVERAGE</code></th><td><code>AVERAGE(number1, [number2], …)</code></td><td>Arithmetic mean</td><td>Rates only, equal hours</td></tr>
+            <tr><th scope="row"><code>HARMEAN</code></th><td><code>HARMEAN(number1, [number2], …)</code></td><td>Harmonic mean</td><td>Rates only, equal units. A zero or negative rate returns <code>#NUM!</code>.</td></tr>
+            <tr><th scope="row"><code>GEOMEAN</code></th><td><code>GEOMEAN(number1, [number2], …)</code></td><td>Geometric mean</td><td>Growth multipliers such as 1.6 and 0.9. Subtract 1 for the percentage. A zero or negative value returns <code>#NUM!</code>.</td></tr>
+            <tr><th scope="row"><code>SUMPRODUCT</code></th><td><code>SUMPRODUCT(array1, [array2], …)</code></td><td>Multiplies pairs, then adds them</td><td>Weighted arithmetic mean: rates and uneven hours. Divide by total hours.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3 id="tpa-excel-use">Excel use cases</h3>
+      <p>Type the equal-units run into a blank sheet, with headers in row 1:</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Worksheet for the equal-units run">
+        <table class="tpa-table" id="tpa-sheet">
+          <thead><tr><th scope="col">A: Station</th><th scope="col">B: Rate</th><th scope="col">C: Hours</th><th scope="col">D: Units</th></tr></thead>
+          <tbody><tr><th scope="row">A</th><td>20</td><td>3</td><td>60</td></tr><tr><th scope="row">B</th><td>60</td><td>1</td><td>60</td></tr></tbody>
+        </table>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Excel formulas and results for the equal-units run">
+        <table class="tpa-table" id="tpa-formulas">
+          <thead><tr><th scope="col">Formula</th><th scope="col">Result</th><th scope="col">Verdict</th></tr></thead>
+          <tbody>
+            <tr><td><code>=SUM(D2:D3)/<wbr>SUM(C2:C3)</code></td><td>30</td><td>✓ The definition</td></tr>
+            <tr><td><code>=HARMEAN(<wbr>B2:B3)</code></td><td>30</td><td>✓ Units are equal</td></tr>
+            <tr><td><code>=SUMPRODUCT(<wbr>B2:B3,C2:C3)/<wbr>SUM(C2:C3)</code></td><td>30</td><td>✓ Weighted, works for any hours</td></tr>
+            <tr><td><code>=AVERAGE(<wbr>B2:B3)</code></td><td>40</td><td>✗ Hours are not equal</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Now make the hours uneven. Change C3 to 2 and D3 to 120. The totals and <code>SUMPRODUCT</code> both move to 36. <code>AVERAGE</code> still says 40 and <code>HARMEAN</code> still says 30.</p>
+      <p>For growth, type the multipliers 1.6 and 0.9 in F2 and F3. <code>=GEOMEAN(F2:F3)-1</code> gives 0.2, or 20% a month.</p>
+      <h3 id="tpa-minitab">Minitab navigation</h3>
+      <p>Enter the same numbers with rates in C2, hours in C3 and units in C4.</p>
+      <ul class="tpa-list">
+        <li><strong>Totals (use this one):</strong> <code>Calc → Calculator</code>. Store the result in <code>K1</code> and enter <code>SUM(C4)/SUM(C3)</code>. Result: 30.</li>
+        <li><strong>Arithmetic mean:</strong> <code>Stat → Basic Statistics → Display Descriptive Statistics</code>, with C2 as the variable. The Mean column shows 40.</li>
+        <li><strong>Weighted arithmetic mean:</strong> in <code>Calc → Calculator</code>, enter <code>SUM(C2*C3)/SUM(C3)</code>. Result: 30 here, and 36 with the uneven hours.</li>
+        <li><strong>Harmonic mean:</strong> Minitab’s calculator has no harmonic mean function, so build it yourself. In <code>Calc → Calculator</code>, enter <code>N(C2)/SUM(1/C2)</code>. Result: 30.</li>
+        <li><strong>Geometric mean:</strong> enter the multipliers 1.6 and 0.9 in C6. In <code>Calc → Calculator</code>, enter <code>GMEAN(C6)</code>. Result: 1.2, or 20% growth a month.</li>
+      </ul>
+      <h3 id="tpa-exam">Exam tips</h3>
+      <ul class="tpa-list">
+        <li>On ASQ CSSBB or CQE practice problems, underline what is equal. “Each ran two hours” points to the arithmetic mean. “Each made 60” points to the harmonic mean. Different hours point to the weighted mean.</li>
+        <li>Weight rates by hours, not by units. In the uneven run, weighting by units gives about 46.7 instead of 36.</li>
+        <li>For positive values that differ, the order is always harmonic, geometric, arithmetic. For 20 and 60 that is 30, 34.6 and 40. Use it to catch slips.</li>
+        <li>Growth, yield across steps and anything else that multiplies points to the geometric mean.</li>
+        <li>Watch the units. Minutes per unit flips the rule: with equal units, cycle times take the arithmetic mean.</li>
+        <li>On the job, name the denominator. Station-hours and clock hours differ as soon as two stations run together.</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section class="quiz-section" id="quiz" aria-labelledby="quiz-heading">
+  <p class="lesson-kicker">Knowledge check</p>
+  <h2 id="quiz-heading">Check your understanding</h2>
+  <div class="quiz">
+    <div class="quiz-head"><h3>Comprehension quiz</h3><p>Pick the strongest answer, then submit. Explanations appear after you submit.</p></div>
+    <form id="quiz-form">
+      <fieldset class="quiz-question" data-answer="b" data-explanation="80 units in 2 hours is 40 per hour. Equal hours, so the arithmetic mean fits.">
+        <legend>1. Station A makes 20 units an hour and Station B makes 60. Each runs for one hour, one after the other. What is the average throughput?</legend>
+        <label class="quiz-option"><input type="radio" name="q1" value="a"> 30 units per hour</label>
+        <label class="quiz-option"><input type="radio" name="q1" value="b"> 40 units per hour</label>
+        <label class="quiz-option"><input type="radio" name="q1" value="c"> 80 units per hour</label>
+        <div class="quiz-feedback"></div>
+      </fieldset>
+      <fieldset class="quiz-question" data-answer="a" data-explanation="Station A takes 3 hours and Station B takes 1. That is 120 units in 4 hours, or 30 per hour.">
+        <legend>2. Same stations, but each one makes 60 units. What is the average throughput?</legend>
+        <label class="quiz-option"><input type="radio" name="q2" value="a"> 30 units per hour</label>
+        <label class="quiz-option"><input type="radio" name="q2" value="b"> 40 units per hour</label>
+        <label class="quiz-option"><input type="radio" name="q2" value="c"> 60 units per hour</label>
+        <div class="quiz-feedback"></div>
+      </fieldset>
+      <fieldset class="quiz-question" data-answer="c" data-explanation="Units over hours is the definition of throughput. Once you have it, you can see which mean agrees with it.">
+        <legend>3. What should you write down before you pick a mean?</legend>
+        <label class="quiz-option"><input type="radio" name="q3" value="a"> The fastest station’s rate</label>
+        <label class="quiz-option"><input type="radio" name="q3" value="b"> The number of stations</label>
+        <label class="quiz-option"><input type="radio" name="q3" value="c"> Total units and total hours</label>
+        <div class="quiz-feedback"></div>
+      </fieldset>
+      <fieldset class="quiz-question" data-answer="a" data-explanation="60 + 120 = 180 units in 5 hours, or 36 per hour. That is the weighted arithmetic mean, with hours as the weights.">
+        <legend>4. Station A runs for 3 hours at 20 units an hour. Station B then runs for 2 hours at 60. What is the average throughput?</legend>
+        <label class="quiz-option"><input type="radio" name="q4" value="a"> 36 units per hour</label>
+        <label class="quiz-option"><input type="radio" name="q4" value="b"> 40 units per hour</label>
+        <label class="quiz-option"><input type="radio" name="q4" value="c"> 30 units per hour</label>
+        <div class="quiz-feedback"></div>
+      </fieldset>
+      <fieldset class="quiz-question" data-answer="b" data-explanation="Rate times hours gives units, so weighting by hours rebuilds units over hours. The others fit only special cases.">
+        <legend>5. Which mean matches total units over total hours for any mix of hours?</legend>
+        <label class="quiz-option"><input type="radio" name="q5" value="a"> The harmonic mean</label>
+        <label class="quiz-option"><input type="radio" name="q5" value="b"> The arithmetic mean weighted by hours</label>
+        <label class="quiz-option"><input type="radio" name="q5" value="c"> The geometric mean</label>
+        <div class="quiz-feedback"></div>
+      </fieldset>
+      <fieldset class="quiz-question" data-answer="a" data-explanation="Multiply 1.6 by 0.9 to get 1.44, then take the square root: 1.2, or 20% a month. Growth multiplies, so use the geometric mean.">
+        <legend>6. Throughput rises 60% one month and falls 10% the next. What steady monthly growth gives the same result?</legend>
+        <label class="quiz-option"><input type="radio" name="q6" value="a"> 20%</label>
+        <label class="quiz-option"><input type="radio" name="q6" value="b"> 25%</label>
+        <label class="quiz-option"><input type="radio" name="q6" value="c"> 50%</label>
+        <div class="quiz-feedback"></div>
+      </fieldset>
+      <fieldset class="quiz-question" data-answer="c" data-explanation="Rates alone cannot tell you the weights. Being a rate does not make the harmonic mean right.">
+        <legend>7. A report lists two station rates and says nothing about hours or units. What is the best next step?</legend>
+        <label class="quiz-option"><input type="radio" name="q7" value="a"> Use the arithmetic mean, because it is the usual one</label>
+        <label class="quiz-option"><input type="radio" name="q7" value="b"> Use the harmonic mean, because these are rates</label>
+        <label class="quiz-option"><input type="radio" name="q7" value="c"> Ask how long each station ran or how many units it made</label>
+        <div class="quiz-feedback"></div>
+      </fieldset>
+      <fieldset class="quiz-question" data-answer="b" data-explanation="The stations are linked, so the slower one sets the pace. No average of the rates applies.">
+        <legend>8. Every unit goes through Station A at 20 an hour, then Station B at 60 an hour. What is the most this line can sustain?</legend>
+        <label class="quiz-option"><input type="radio" name="q8" value="a"> 40 units per hour</label>
+        <label class="quiz-option"><input type="radio" name="q8" value="b"> 20 units per hour</label>
+        <label class="quiz-option"><input type="radio" name="q8" value="c"> 30 units per hour</label>
+        <div class="quiz-feedback"></div>
+      </fieldset>
+      <div class="quiz-actions"><button type="button" id="quiz-submit">Submit answers</button></div>
+      <div class="quiz-result" id="quiz-result" role="status" aria-live="polite"></div>
+    </form>
+  </div>
+</section>
+
+<section class="tpa-section" id="tpa-references" aria-labelledby="tpa-references-h">
+  <h2 id="tpa-references-h">References</h2>
+  <ul class="tpa-list">
+    <li><a href="https://support.microsoft.com/en-us/excel/functions/harmean-function" rel="noopener">Microsoft Support: HARMEAN function</a></li>
+    <li><a href="https://support.minitab.com/en-us/minitab/help-and-how-to/calculations-data-generation-and-matrices/calculator/calculator-functions/statistics-calculator-functions/n-missing-n-nonmissing-and-n-total-functions/" rel="noopener">Minitab Support: N missing, N nonmissing and N total calculator functions</a></li>
+    <li><a href="https://support.microsoft.com/en-us/excel/geomean-function" rel="noopener">Microsoft Support: GEOMEAN function</a></li>
+    <li><a href="https://support.minitab.com/en-us/minitab/help-and-how-to/calculations-data-generation-and-matrices/calculator/calculator-functions/statistics-calculator-functions/geometric-mean-function/" rel="noopener">Minitab Support: Geometric mean calculator function</a></li>
+  </ul>
+</section>
+
+<section class="related-lessons" style="margin-top:2.5rem;padding-top:1.5rem;border-top:1px solid var(--line);">
+  <h2>Related lessons</h2>
+  <ul>
+    <li><a href="/lessons/statistics/mean-median-mode-and-spread">Introduction to Mean, Median, Mode, and Spread</a> — start here if the arithmetic mean is new to you.</li>
+    <li><a href="/lessons/data-analytics/statistical-transformations">Excel + Minitab Statistical Transformations</a> — its means lab goes deeper on when each mean is the right one.</li>
+    <li><a href="/lessons/lean-six-sigma/littles-law-interactive-flow-lab">Little’s Law</a> — put your throughput to work with WIP and flow time.</li>
+    <li><a href="/lessons/lean-six-sigma/dmaic-formula-encyclopedia">DMAIC Formula Encyclopedia</a> — card M01 lists all four mean formulas.</li>
+    <li><a href="/lessons/power-bi-excel-sql/excel-statistical-functions-map">Excel Statistical Functions: The Complete Map</a> — find the right Excel function by goal.</li>
+  </ul>
+</section>
+</main>
+<section aria-label="Return to lesson category" style="max-width:900px;margin:26px auto;padding:0 20px;text-align:left">
+  <a href="/lessons#statistics" style="color:#1f4e78;font-weight:600;text-decoration:none">&larr; Back to Statistics lessons</a>
+</section>
+<footer class="site"><div class="wrap"><div class="footer-grid"><div><div class="brand" style="margin-bottom:14px"><img class="logo-wordmark" src="/assets/logo-wordmark-on-dark.png" alt="UpSkill Sprint Consulting"></div><p style="font-size:13.5px;line-height:1.6;color:#cbd5e1;max-width:260px;margin:0">Practical learning for quality, data, process improvement, and business problem-solving.</p></div><div><h2 class="footer-heading">Quick Links</h2><a href="/">Home</a><a href="/start-here">Start Here</a><a href="/lessons">Lessons</a><a href="/engineering-tools">Engineering Tools</a><a href="/services">Services</a><a href="/request-topic">Request a Topic</a><a href="/about">About</a><a href="/faq">FAQ</a><a href="/contact">Contact</a></div><div><h2 class="footer-heading">Topics</h2><a href="/lessons#data-analytics">Data Analytics</a><a href="/lessons#quality-engineering">Quality Engineering</a><a href="/lessons#lean-six-sigma">Lean Six Sigma</a><a href="/lessons#statistics">Statistics</a><a href="/lessons#power-bi-excel-sql">Power BI, Excel &amp; SQL</a><a href="/lessons#project-management">Project Management</a><a href="/lessons#business-decision-making">Business Decision-Making</a><a href="/lessons#ai-for-work">AI for Work</a></div><div><h2 class="footer-heading">Contact</h2><a href="mailto:hello@upskillsprint.com">hello@upskillsprint.com</a><p style="font-size:13.5px;color:#cbd5e1;margin:0">Saskatchewan, Canada</p></div></div></div><div class="footer-bottom"><span>&copy; 2026 UpSkill Sprint Consulting</span><div><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Use</a></div></div></footer>
+<script>
+(function () {
+  'use strict';
+  var form = document.getElementById('quiz-form');
+  if (!form) return;
+  var btn = document.getElementById('quiz-submit');
+  var result = document.getElementById('quiz-result');
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    var questions = Array.prototype.slice.call(form.querySelectorAll('.quiz-question'));
+    var total = questions.length, score = 0, unanswered = 0;
+    questions.forEach(function (q) {
+      var chosen = q.querySelector('input[type="radio"]:checked');
+      var fb = q.querySelector('.quiz-feedback');
+      q.classList.remove('is-correct', 'is-incorrect');
+      if (!chosen) { unanswered++; if (fb) { fb.className = 'quiz-feedback show warn'; fb.textContent = 'Select an answer to see feedback.'; } return; }
+      var correct = chosen.value === q.getAttribute('data-answer');
+      if (correct) score++;
+      q.classList.add(correct ? 'is-correct' : 'is-incorrect');
+      if (fb) { fb.className = 'quiz-feedback show ' + (correct ? 'good' : 'bad'); fb.innerHTML = (correct ? '<strong>Correct.</strong> ' : '<strong>Not quite.</strong> ') + (q.getAttribute('data-explanation') || ''); }
+    });
+    if (result) { result.className = 'quiz-result show'; result.innerHTML = '<strong>Score: ' + score + ' / ' + total + '</strong>' + (unanswered ? ' \u2014 ' + unanswered + ' unanswered' : ''); }
+    document.dispatchEvent(new CustomEvent('upskill-quiz-result', { detail: { score: score, total: total } }));
+  });
+})();
+</script>
+<script id="tpa-script">
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var lesson = $('lesson-content');
+  if (!lesson || !$('tpa-lab')) return;
+
+  /* ---------- shared arithmetic: throughput is always total units over total hours ---------- */
+  function run(rateA, rateB, plan, q1, q2) {
+    var hoursA, hoursB;
+    if (plan === 'time') { hoursA = q1; hoursB = q1; }
+    else if (plan === 'units') { hoursA = q1 / rateA; hoursB = q1 / rateB; }
+    else { hoursA = q1; hoursB = q2; }
+    var unitsA = plan === 'units' ? q1 : rateA * hoursA;
+    var unitsB = plan === 'units' ? q1 : rateB * hoursB;
+    return {
+      hoursA: hoursA, hoursB: hoursB, unitsA: unitsA, unitsB: unitsB,
+      hours: hoursA + hoursB, units: unitsA + unitsB,
+      rate: (unitsA + unitsB) / (hoursA + hoursB),
+      arithmetic: (rateA + rateB) / 2,
+      weighted: (rateA * hoursA + rateB * hoursB) / (hoursA + hoursB),
+      harmonic: 2 / (1 / rateA + 1 / rateB),
+      geometric: Math.sqrt(rateA * rateB)
+    };
+  }
+  function same(a, b) { return Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a)); }
+  function fmt(n) { return String(Math.round(n * 100) / 100); }
+  function exact(n) { return same(n, Math.round(n * 100) / 100); }
+  function count(n, word) { return fmt(n) + ' ' + word + (fmt(n) === '1' ? '' : 's'); }
+
+  /* ---------- the run-plan lab ---------- */
+  (function lab() {
+    var NS = 'http://www.w3.org/2000/svg';
+    var LEFT = 40, RIGHT = 312, TOP = 42, BOTTOM = 202, YMAX = 100;
+    var plan = 'time';
+    var DEFAULTS = { rateA: 20, rateB: 60, time: 1, units: 60, mixA: 3, mixB: 2 };
+    var SPANS = [4, 8, 12, 16, 24, 48];
+    var rateA = $('tpa-rate-a'), rateB = $('tpa-rate-b');
+    var inputs = { time: $('tpa-time'), units: $('tpa-units'), mixA: $('tpa-mix-a'), mixB: $('tpa-mix-b') };
+    var planBtns = [].slice.call(lesson.querySelectorAll('[data-plan]'));
+    var svg = $('tpa-lab-chart'), layer = $('tpa-lab-layer');
+
+    function add(name, attrs, text) {
+      var el = document.createElementNS(NS, name);
+      Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+      if (text !== undefined) el.textContent = text;
+      layer.appendChild(el);
+      return el;
+    }
+    function px(n) { return n.toFixed(2); }
+
+    function draw(r, a, b) {
+      var span = SPANS.filter(function (s) { return s >= r.hours - 1e-9; })[0];
+      var x = function (h) { return LEFT + h / span * (RIGHT - LEFT); };
+      var y = function (v) { return BOTTOM - v / YMAX * (BOTTOM - TOP); };
+      while (layer.firstChild) layer.removeChild(layer.firstChild);
+      for (var t = 0; t <= 4; t++) {
+        var h = span * t / 4;
+        add('line', { 'class': 'tpa-ax', x1: px(x(h)), x2: px(x(h)), y1: BOTTOM, y2: BOTTOM + 5 });
+        add('text', { 'class': 'tpa-tick', x: px(x(h)), y: BOTTOM + 19, 'text-anchor': 'middle' }, fmt(h));
+      }
+      [['a', 'A', 0, r.hoursA, a, r.unitsA], ['b', 'B', r.hoursA, r.hoursB, b, r.unitsB]].forEach(function (s) {
+        var left = x(s[2]), width = x(s[2] + s[3]) - left, top = y(s[4]), height = BOTTOM - top;
+        var label = count(s[5], 'unit'), avgY = y(r.rate);
+        // Keep the dashed average line from running through a label: lift the label above it.
+        var nameY = avgY > top - 22 && avgY < top - 1 ? avgY - 8 : top - 7;
+        var unitsY = avgY > BOTTOM - 24 ? avgY - 8 : BOTTOM - 8;
+        add('rect', { 'class': 'tpa-block-' + s[0], x: px(left), y: px(top), width: px(width), height: px(height) });
+        add('text', { 'class': 'tpa-strong', x: px(left + width / 2), y: px(nameY), 'text-anchor': 'middle' }, width >= 62 ? 'Station ' + s[1] : s[1]);
+        if (width >= label.length * 7.4 + 6 && height >= 22 && unitsY - 12 >= top) add('text', { 'class': 'tpa-u', x: px(left + width / 2), y: px(unitsY), 'text-anchor': 'middle' }, label);
+      });
+      var ends = { x1: px(x(0)), x2: px(x(r.hours)), y1: px(y(r.rate)), y2: px(y(r.rate)) };
+      add('line', Object.assign({ 'class': 'tpa-avg-halo' }, ends));
+      add('line', Object.assign({ 'class': 'tpa-avg' }, ends));
+      add('text', { 'class': 'tpa-avg-l', x: px(x(r.hours) + 6), y: px(y(r.rate) + 4) }, (Math.round(r.rate * 10) / 10) + '/h');
+      svg.setAttribute('data-hours', [r.hoursA, r.hoursB].join(','));
+      svg.setAttribute('data-units', [r.unitsA, r.unitsB].join(','));
+      svg.setAttribute('data-rate', r.rate);
+      $('tpa-lab-desc').textContent = 'Station A runs ' + count(r.hoursA, 'hour') + ' at ' + a + ' units per hour. Station B runs ' +
+        count(r.hoursB, 'hour') + ' at ' + b + ' units per hour. The dashed average line sits at ' + fmt(r.rate) + ' units per hour.';
+    }
+
+    function verdict(r, a, b) {
+      if (a === b) return 'Both stations run at the same rate, so every mean agrees.';
+      if (same(r.rate, r.arithmetic)) return 'Same hours at each station. Each rate counts equally, so the plain arithmetic mean is enough.';
+      if (same(r.rate, r.harmonic)) {
+        var slow = a < b ? 'A' : 'B';
+        return 'Same units from each station. Station ' + slow + ' is slower, so it fills more of the hours and pulls the average down. With rates alone, the harmonic mean gets you there.';
+      }
+      return 'Hours differ and units differ, so neither shortcut fits. Weight each rate by its hours and you match the totals.';
+    }
+
+    function render() {
+      var a = Number(rateA.value), b = Number(rateB.value);
+      var r = run(a, b, plan, Number((plan === 'mix' ? inputs.mixA : inputs[plan]).value), Number(inputs.mixB.value));
+      $('tpa-rate-a-out').textContent = a + ' units/h';
+      $('tpa-rate-b-out').textContent = b + ' units/h';
+      $('tpa-time-out').textContent = inputs.time.value + ' h';
+      $('tpa-units-out').textContent = inputs.units.value + ' units';
+      $('tpa-mix-a-out').textContent = inputs.mixA.value + ' h';
+      $('tpa-mix-b-out').textContent = inputs.mixB.value + ' h';
+      planBtns.forEach(function (btn) { btn.setAttribute('aria-pressed', String(btn.getAttribute('data-plan') === plan)); });
+      [].forEach.call(lesson.querySelectorAll('[data-for-plan]'), function (el) { el.hidden = el.getAttribute('data-for-plan') !== plan; });
+      draw(r, a, b);
+      var cells = { 'tpa-c-ra': fmt(a), 'tpa-c-rb': fmt(b), 'tpa-c-ha': fmt(r.hoursA), 'tpa-c-hb': fmt(r.hoursB), 'tpa-c-ua': fmt(r.unitsA), 'tpa-c-ub': fmt(r.unitsB), 'tpa-c-h': fmt(r.hours), 'tpa-c-u': fmt(r.units) };
+      Object.keys(cells).forEach(function (id) { $(id).textContent = cells[id]; });
+      var rounded = !exact(r.hours) || !exact(r.rate);
+      $('tpa-eq').textContent = fmt(r.units) + ' units ÷ ' + fmt(r.hours) + ' hours ' + (rounded ? '≈ ' : '= ') + fmt(r.rate) + ' units per hour';
+      [['arithmetic', r.arithmetic], ['weighted', r.weighted], ['harmonic', r.harmonic], ['geometric', r.geometric]].forEach(function (m) {
+        var ok = same(r.rate, m[1]), card = $('tpa-m-' + m[0]);
+        // Uneven hours can land on the geometric mean by luck; never present that as the right choice.
+        if (m[0] === 'geometric' && a !== b) ok = false;
+        card.className = ok ? 'is-match' : '';
+        card.querySelector('b').textContent = fmt(m[1]);
+        card.querySelector('.tpa-flag').textContent = ok ? '✓ Matches the totals' : m[0] === 'geometric' ? '✗ Not for rates' : '✗ Does not match';
+      });
+      $('tpa-verdict').textContent = verdict(r, a, b);
+    }
+
+    planBtns.forEach(function (btn) { btn.addEventListener('click', function () { plan = btn.getAttribute('data-plan'); render(); }); });
+    [rateA, rateB, inputs.time, inputs.units, inputs.mixA, inputs.mixB].forEach(function (el) { el.addEventListener('input', render); });
+    $('tpa-lab-reset').addEventListener('click', function () {
+      plan = 'time';
+      rateA.value = DEFAULTS.rateA; rateB.value = DEFAULTS.rateB;
+      Object.keys(inputs).forEach(function (k) { inputs[k].value = DEFAULTS[k]; });
+      render();
+    });
+    render();
+  })();
+
+  /* ---------- show your work: units and hours first, then the mean ---------- */
+  (function practice() {
+    var CASES = [
+      { plan: 'time', q1: 4, q2: 0, answer: 'arithmetic',
+        story: 'Bench 1 checks 10 pipes an hour. Bench 2 checks 30. Each bench runs for 4 hours, one after the other.',
+        why: 'Equal hours, so each rate counts once. The arithmetic mean of 10 and 30 is also 20.' },
+      { plan: 'units', q1: 60, q2: 0, answer: 'harmonic',
+        story: 'Same two benches, at 10 and 30 pipes an hour. This time each bench checks 60 pipes.',
+        why: 'Equal pipes, so the slow bench takes 6 of the 8 hours. The harmonic mean of 10 and 30 is also 15.' },
+      { plan: 'mix', q1: 2, q2: 6, answer: 'weighted',
+        story: 'Same two benches, at 10 and 30 pipes an hour. Bench 1 runs for 2 hours and Bench 2 runs for 6 hours.',
+        why: 'Hours and pipes both differ. The arithmetic mean says 20 and the harmonic mean says 15, so weight by hours: (2 \u00d7 10 + 6 \u00d7 30) \u00f7 8 = 25.' }
+    ];
+    var NAMES = { arithmetic: 'the arithmetic mean', harmonic: 'the harmonic mean', weighted: 'the weighted mean, with hours as the weights' };
+    var at = 0, firstTry = 0, missed = false, solved = false;
+    var units = $('tpa-p-units'), hours = $('tpa-p-hours'), fb = $('tpa-p-feedback');
+    var meanBtns = [].slice.call(lesson.querySelectorAll('[data-mean]'));
+    var next = $('tpa-p-next');
+
+    function say(kind, text) { fb.className = 'tpa-feedback' + (kind ? ' is-' + kind : ''); fb.textContent = text; }
+    function score() { $('tpa-p-score').textContent = firstTry + ' of ' + CASES.length + ' right on the first try'; }
+    function lockMeans(on) { meanBtns.forEach(function (b) { b.disabled = on; b.setAttribute('aria-pressed', 'false'); }); }
+    function show() {
+      missed = false; solved = false;
+      $('tpa-p-num').textContent = 'Run ' + (at + 1) + ' of ' + CASES.length;
+      $('tpa-p-story').textContent = CASES[at].story;
+      units.value = ''; hours.value = '';
+      lockMeans(true); next.hidden = true; score();
+      say('', 'Fill in the total pipes and total hours first. Then the mean buttons unlock.');
+    }
+    $('tpa-p-check').addEventListener('click', function () {
+      if (solved) return;
+      if (units.value.trim() === '' || hours.value.trim() === '') { say('bad', 'Fill in both boxes: total pipes and total hours.'); return; }
+      var c = CASES[at], r = run(10, 30, c.plan, c.q1, c.q2);
+      var okU = same(Number(units.value), r.units), okH = same(Number(hours.value), r.hours);
+      if (okU && okH) {
+        meanBtns.forEach(function (b) { b.disabled = false; });
+        say('good', '✓ ' + fmt(r.units) + ' pipes ÷ ' + fmt(r.hours) + ' hours = ' + fmt(r.rate) + ' pipes per hour. Now pick the mean that fits this run.');
+        return;
+      }
+      missed = true; lockMeans(true);
+      say('bad', '✗ ' + (!okU && !okH ? 'Both totals are off.' : okU ? 'The pipes are right. The hours are off.' : 'The hours are right. The pipes are off.') +
+        (okH ? ' Pipes = rate × hours, for each bench.' : c.plan === 'units' ? ' Hours = pipes ÷ rate, for each bench.' : ' Add the hours from both benches.'));
+    });
+    meanBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (solved) return;
+        var c = CASES[at], pick = btn.getAttribute('data-mean');
+        meanBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+        if (pick === 'weighted' && c.answer !== 'weighted') { say('', 'That works too, because weighting by hours always matches the totals. This run has a shortcut that needs only the two rates. Which one?'); return; }
+        if (pick !== c.answer) { missed = true; say('bad', '✗ Not ' + NAMES[pick] + '. Ask what stayed equal: the hours, the pipes or neither?'); return; }
+        solved = true;
+        if (!missed) firstTry++;
+        score();
+        say('good', '✓ Right: ' + NAMES[pick] + '. ' + c.why);
+        next.hidden = at === CASES.length - 1;
+      });
+    });
+    next.addEventListener('click', function () { at++; show(); units.focus(); });
+    $('tpa-p-reset').addEventListener('click', function () { at = 0; firstTry = 0; show(); });
+    show();
+  })();
+
+  /* ---------- Statistics Implementation: open the panel when it is linked to ---------- */
+  (function implPanel() {
+    var panel = $('tpa-impl-details'), section = $('tpa-implementation');
+    function openIfTargeted() {
+      var target = document.getElementById((location.hash || '').slice(1));
+      if (target && (target === section || panel.contains(target))) panel.open = true;
+    }
+    openIfTargeted();
+    window.addEventListener('hashchange', openIfTargeted);
+    [].forEach.call(document.querySelectorAll('a[href="#tpa-implementation"]'), function (a) {
+      a.addEventListener('click', function () { panel.open = true; });
+    });
+  })();
+})();
+</script>
+<style id="which-average-belongs-in-a-throughput-report-dark-overrides">
+html[data-theme="dark"] #lesson-content{
+  --lesson-tpa-page:#0d1726;
+  --lesson-tpa-surface:#132134;
+  --lesson-tpa-surface-2:#1a2b42;
+  --lesson-tpa-text:#eef3f9;
+  --lesson-tpa-text-2:#c3cfdd;
+  --lesson-tpa-border:#34465e;
+  --lesson-tpa-control:#8597ae;
+  --lesson-tpa-a:#f2b84b;
+  --lesson-tpa-a-bg:#3a2d10;
+  --lesson-tpa-b:#5fd0dc;
+  --lesson-tpa-b-bg:#123844;
+  --lesson-tpa-avg:#9fc4de;
+  --lesson-tpa-avg-bg:#16314a;
+  --lesson-tpa-on-accent:#08141f;
+  --lesson-tpa-good:#7ddba3;
+  --lesson-tpa-good-bg:#13291f;
+  --lesson-tpa-bad:#ff9b91;
+  --lesson-tpa-bad-bg:#3a1b1b;
+  --lesson-tpa-focus:#7dd3fc;
+  --lesson-tpa-poster-bg:#07141c;
+  --lesson-tpa-poster-text:#ffffff;
+  --lesson-tpa-poster-text-2:#c9d4e3;
+  --lesson-tpa-poster-line:rgba(255,255,255,.24);
+  --lesson-tpa-shadow:none;
+}
+</style>
+</body>
+</html>

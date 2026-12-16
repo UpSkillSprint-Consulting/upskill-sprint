@@ -99,6 +99,18 @@
       description: 'Find the center and the spread of any dataset, explained step by step: mean, median, mode, range, IQR, standard deviation and CV.'
     },
     {
+      marker: 'data-which-average-throughput-report',
+      sectionId: 'statistics',
+      path: '/lessons/statistics/which-average-belongs-in-a-throughput-report',
+      topic: 'statistics',
+      level: 'beginner',
+      interactive: 'true',
+      search: 'which average throughput report harmonic mean arithmetic mean weighted mean geometric mean units per hour average rate production rate cycle time harmean sumproduct excel minitab statistics beginner interactive',
+      meta: '<span>Beginner</span><span>Interactive</span><span>20 min</span><span>Excel + Minitab</span>',
+      title: 'Which Average Belongs in a Throughput Report?',
+      description: 'Two stations, three run plans, three different averages. Write units over hours first, then pick the arithmetic, weighted or harmonic mean.'
+    },
+    {
       marker: 'data-the-lean-a-field-guide-to-bias',
       sectionId: 'statistics',
       path: '/lessons/statistics/the-lean-a-field-guide-to-bias',

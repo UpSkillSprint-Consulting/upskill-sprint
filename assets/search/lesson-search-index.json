@@ -1,9 +1,9 @@
 {
   "version": 1,
   "anchorAlgorithm": "lesson-section-v1",
-  "lessonCount": 64,
-  "contentLessonCount": 63,
-  "sectionCount": 3317,
+  "lessonCount": 65,
+  "contentLessonCount": 64,
+  "sectionCount": 3344,
   "lessons": [
     {
       "id": "root-cause-analysis-5-whys-fishbone",
@@ -10416,6 +10416,416 @@
           "excerpt": "Variance, Covariance, Correlation & CV — go deeper on spread and how two variables move together. Dealing with Outliers — what to do once the box-plot fence flags a value. The Normal Distribution: Meet the Bell Curve — the symmetric shape where mean, median…",
           "kinds": [
             "section"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "statistics--which-average-belongs-in-a-throughput-report",
+      "path": "/lessons/statistics/which-average-belongs-in-a-throughput-report",
+      "title": "Which Average Belongs in a Throughput Report?",
+      "description": "Two stations, three run plans, three different averages. Write units over hours first, then pick the arithmetic, weighted or harmonic mean.",
+      "topic": "statistics",
+      "level": "beginner",
+      "minutes": 20,
+      "interactive": true,
+      "keywords": [
+        "average throughput",
+        "throughput report",
+        "harmonic mean",
+        "arithmetic mean",
+        "weighted mean",
+        "geometric mean",
+        "units per hour",
+        "average rate",
+        "production rate",
+        "cycle time",
+        "harmean",
+        "excel",
+        "minitab",
+        "which average throughput report harmonic mean arithmetic mean weighted mean geometric mean units per hour average rate production rate cycle time harmean sumproduct excel minitab statistics beginner interactive"
+      ],
+      "placeholder": false,
+      "contentAvailable": true,
+      "sections": [
+        {
+          "id": "tpa-title",
+          "heading": "Which Average Belongs in a Throughput Report?",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?"
+          ],
+          "text": "Which average belongs in a throughput report? The one that equals total units divided by total hours. The same two stations can honestly average 40, 36 or 30 units per hour. It depends on how you ran them. Same stations, three averages Station A makes 20 units an hour. Station B makes 60. Same hours 40 per hour 80 units ÷ 2 hours Arithmetic mean Uneven hours 36 per hour 180 units ÷ 5 hours Weighted arithmetic mean Same units 30 per hour 120 units ÷ 4 hours Harmonic mean Write units over hours first. Pick the mean second. Averaging growth instead? That is the geometric mean’s job.",
+          "excerpt": "Which average belongs in a throughput report? The one that equals total units divided by total hours. The same two stations can honestly average 40, 36 or 30 units per hour. It depends on how you ran them. Same stations, three averages Station A makes 20…",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "tpa-runs-h",
+          "heading": "Throughput is units over hours",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Throughput is units over hours"
+          ],
+          "text": "\\[ \\bar{r} = \\frac{U}{H} \\] \\(\\bar{r}\\) is average throughput, \\(U\\) is the total units made and \\(H\\) is the total hours run. Every average in a throughput report has to agree with this. Now run two packaging stations one after the other. This is a made-up training example, not a capacity estimate. In each chart, a block’s width is hours, its height is the rate, and its area is the units made.",
+          "excerpt": "\\[ \\bar{r} = \\frac{U}{H} \\] \\(\\bar{r}\\) is average throughput, \\(U\\) is the total units made and \\(H\\) is the total hours run. Every average in a throughput report has to agree with this. Now run two packaging stations one after the other. This is a made-up…",
+          "kinds": [
+            "section",
+            "example",
+            "formula"
+          ]
+        },
+        {
+          "id": "lesson-section-run-1-one-hour-each",
+          "heading": "Run 1: one hour each",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Throughput is units over hours",
+            "Run 1: one hour each"
+          ],
+          "text": "80 units ÷ 2 hours = 40 per hour. Each rate gets one hour, so 40 sits halfway.",
+          "excerpt": "80 units ÷ 2 hours = 40 per hour. Each rate gets one hour, so 40 sits halfway.",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "lesson-section-run-2-60-units-each",
+          "heading": "Run 2: 60 units each",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Throughput is units over hours",
+            "Run 2: 60 units each"
+          ],
+          "text": "120 units ÷ 4 hours = 30 per hour. The slow station fills three of the four hours. The station rates never changed. The run plan changed how many hours each rate got.",
+          "excerpt": "120 units ÷ 4 hours = 30 per hour. The slow station fills three of the four hours. The station rates never changed. The run plan changed how many hours each rate got.",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "tpa-why-h",
+          "heading": "Why equal units give 30, not 40",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Why equal units give 30, not 40"
+          ],
+          "text": "Flip each rate into minutes per unit. Station A needs 3 minutes for a unit. Station B needs 1. That is 2 minutes per unit, or 30 units per hour. One unit from each station, over and over, is the equal-units plan.",
+          "excerpt": "Flip each rate into minutes per unit. Station A needs 3 minutes for a unit. Station B needs 1. That is 2 minutes per unit, or 30 units per hour. One unit from each station, over and over, is the equal-units plan.",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "tpa-means-h",
+          "heading": "When hours are uneven, weight the rates",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "When hours are uneven, weight the rates"
+          ],
+          "text": "",
+          "excerpt": "When hours are uneven, weight the rates",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "lesson-section-run-3-3-hours-then-2",
+          "heading": "Run 3: 3 hours, then 2",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "When hours are uneven, weight the rates",
+            "Run 3: 3 hours, then 2"
+          ],
+          "text": "180 units ÷ 5 hours = 36 per hour. Neither 40 nor 30 fits this run. Real shifts are rarely even. Here Station A runs for 3 hours and Station B for 2. The weighted arithmetic mean counts each rate once for every hour it ran: 20 three times, 60 twice. \\[ \\bar{r}_w = \\frac{\\sum h_i r_i}{\\sum h_i} \\] \\(r_i\\) is a station’s rate and \\(h_i\\) is the hours it ran. The hours are the weights.",
+          "excerpt": "180 units ÷ 5 hours = 36 per hour. Neither 40 nor 30 fits this run. Real shifts are rarely even. Here Station A runs for 3 hours and Station B for 2. The weighted arithmetic mean counts each rate once for every hour it ran: 20 three times, 60 twice. \\[…",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "lesson-section-arithmetic-mean",
+          "heading": "Arithmetic mean",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "When hours are uneven, weight the rates",
+            "Arithmetic mean"
+          ],
+          "text": "Add the rates. Divide by how many there are. \\[ \\frac{20 + 60}{2} = 40 \\] Use it for equal hours.",
+          "excerpt": "Add the rates. Divide by how many there are. \\[ \\frac{20 + 60}{2} = 40 \\] Use it for equal hours.",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "lesson-section-weighted-arithmetic-mean",
+          "heading": "Weighted arithmetic mean",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "When hours are uneven, weight the rates",
+            "Weighted arithmetic mean"
+          ],
+          "text": "Multiply each rate by its hours. Divide by total hours. \\[ \\frac{3(20) + 2(60)}{3 + 2} = 36 \\] Use it for uneven hours.",
+          "excerpt": "Multiply each rate by its hours. Divide by total hours. \\[ \\frac{3(20) + 2(60)}{3 + 2} = 36 \\] Use it for uneven hours.",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "lesson-section-harmonic-mean",
+          "heading": "Harmonic mean",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "When hours are uneven, weight the rates",
+            "Harmonic mean"
+          ],
+          "text": "Average the time per unit. Flip it back to a rate. \\[ \\frac{2}{\\frac{1}{20} + \\frac{1}{60}} = 30 \\] Use it for equal units. Weighting by hours always matches the totals. The other two are shortcuts for special run plans.",
+          "excerpt": "Average the time per unit. Flip it back to a rate. \\[ \\frac{2}{\\frac{1}{20} + \\frac{1}{60}} = 30 \\] Use it for equal units. Weighting by hours always matches the totals. The other two are shortcuts for special run plans.",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "tpa-growth-h",
+          "heading": "Use the geometric mean for growth, not for rates",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Use the geometric mean for growth, not for rates"
+          ],
+          "text": "",
+          "excerpt": "Use the geometric mean for growth, not for rates",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "lesson-section-two-months-of-change",
+          "heading": "Two months of change",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Use the geometric mean for growth, not for rates",
+            "Two months of change"
+          ],
+          "text": "Steady 20% growth ends at 72, like the real line. Dashed is the geometric mean. Dotted is the arithmetic mean. Reports also show change over time. Say throughput goes from 50 to 80, then slips to 72. That is up 60%, then down 10%. Growth multiplies, so average the multipliers, 1.6 and 0.9. Multiply them, then take the square root because there are two. \\[ \\sqrt{1.6 \\times 0.9} = 1.2 \\] That is 20% a month, and it lands on 72. The arithmetic mean says 25% and overshoots to 78.1.",
+          "excerpt": "Steady 20% growth ends at 72, like the real line. Dashed is the geometric mean. Dotted is the arithmetic mean. Reports also show change over time. Say throughput goes from 50 to 80, then slips to 72. That is up 60%, then down 10%. Growth multiplies, so…",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "tpa-lab-h",
+          "heading": "Change the run plan and watch the average move",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Change the run plan and watch the average move"
+          ],
+          "text": "Make a prediction first. If you switch from same hours to same units, will the average rise, fall or stay put? How do the two stations run? Station A rate 20 units/h Station B rate 60 units/h Hours at each station 1 h Units from each station 60 units Hours at Station A 3 h Hours at Station B 2 h Station Rate Hours Units A 20 1 20 B 60 1 60 Total – 2 80 80 units ÷ 2 hours = 40 units per hour Arithmetic mean 40 ✓ Matches the totals Weighted by hours 40 ✓ Matches the totals Harmonic mean 30 ✗ Does not match Geometric mean 34.64 ✗ Not for rates Same hours at each station. Each rate counts equally, so the arithmetic mean is right.",
+          "excerpt": "Make a prediction first. If you switch from same hours to same units, will the average rise, fall or stay put? How do the two stations run? Station A rate 20 units/h Station B rate 60 units/h Hours at each station 1 h Units from each station 60 units Hours at…",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "tpa-practice-h",
+          "heading": "Show your work before you pick a mean",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Show your work before you pick a mean"
+          ],
+          "text": "Two pipe inspection benches, three made-up runs. Write the numerator and denominator first. The mean buttons stay locked until both are right. Run 1 of 3 Bench 1 checks 10 pipes an hour. Bench 2 checks 30. Each bench runs for 4 hours, one after the other. Total pipes Total hours Which mean of 10 and 30 fits this run? Fill in the total pipes and total hours first. Then the mean buttons unlock. 0 of 3 right on the first try",
+          "excerpt": "Two pipe inspection benches, three made-up runs. Write the numerator and denominator first. The mean buttons stay locked until both are right. Run 1 of 3 Bench 1 checks 10 pipes an hour. Bench 2 checks 30. Each bench runs for 4 hours, one after the other.…",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "tpa-choose-h",
+          "heading": "How to choose the average for your report",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "How to choose the average for your report"
+          ],
+          "text": "Do you have total units and total hours? Divide them You are done. No mean needed. Only rates, and each station ran the same hours? Arithmetic mean 20 and 60 give 40. Rates and hours, and the hours differ? Weighted arithmetic mean 20 for 3 hours and 60 for 2 give 36. Only rates, and each station made the same units? Harmonic mean 20 and 60 give 30. Averaging growth from month to month? Geometric mean Up 60%, then down 10%, averages 20% a month. Only rates, and no idea how it ran? Stop and ask Rates alone cannot tell you.",
+          "excerpt": "Do you have total units and total hours? Divide them You are done. No mean needed. Only rates, and each station ran the same hours? Arithmetic mean 20 and 60 give 40. Rates and hours, and the hours differ? Weighted arithmetic mean 20 for 3 hours and 60 for 2…",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "tpa-when",
+          "heading": "When should you use each mean?",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "How to choose the average for your report",
+            "When should you use each mean?"
+          ],
+          "text": "Mean When to use it Example Arithmetic Every rate ran for the same time 20 and 60 for an hour each: 40 Weighted arithmetic Rates ran for different times 20 for 3 hours, 60 for 2: 36 Harmonic Every rate made the same units 60 units at 20, then 60 at 60: 30 Geometric Changes that multiply , such as growth Multipliers of 1.6 and 0.9: 1.2",
+          "excerpt": "Mean When to use it Example Arithmetic Every rate ran for the same time 20 and 60 for an hour each: 40 Weighted arithmetic Rates ran for different times 20 for 3 hours, 60 for 2: 36 Harmonic Every rate made the same units 60 units at 20, then 60 at 60: 30…",
+          "kinds": [
+            "section",
+            "example"
+          ]
+        },
+        {
+          "id": "lesson-section-two-setups-where-no-mean-works-still-20-and-60-units-per-hour",
+          "heading": "Two setups where no mean works Still 20 and 60 units per hour",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "How to choose the average for your report",
+            "Two setups where no mean works Still 20 and 60 units per hour"
+          ],
+          "text": "",
+          "excerpt": "Two setups where no mean works Still 20 and 60 units per hour",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "lesson-section-side-by-side",
+          "heading": "Side by side",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "How to choose the average for your report",
+            "Side by side"
+          ],
+          "text": "80 per hour Both run during the same hour on separate work. Add the rates.",
+          "excerpt": "80 per hour Both run during the same hour on separate work. Add the rates.",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "lesson-section-one-feeds-the-other",
+          "heading": "One feeds the other",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "How to choose the average for your report",
+            "One feeds the other"
+          ],
+          "text": "20 per hour at most Every unit passes through both. The slower station sets the pace.",
+          "excerpt": "20 per hour at most Every unit passes through both. The slower station sets the pace.",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "tpa-report-h",
+          "heading": "Write the report line so nobody has to guess",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Write the report line so nobody has to guess"
+          ],
+          "text": "✗ Leaves out the run plan Average throughput: 40 units per hour Averaged from the two rates. Wrong if the stations made equal units. ✓ Shows its work Average throughput: 30 units per hour 120 units in 4 station-hours. 60 units from each station, run one after the other. Pull the totals from the production log when you can. Averaging averages is how a good number goes wrong. Do it in software",
+          "excerpt": "✗ Leaves out the run plan Average throughput: 40 units per hour Averaged from the two rates. Wrong if the stations made equal units. ✓ Shows its work Average throughput: 30 units per hour 120 units in 4 station-hours. 60 units from each station, run one after…",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "tpa-implementation-h",
+          "heading": "Statistics Implementation",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Statistics Implementation"
+          ],
+          "text": "Excel will happily average anything you hand it. Come and teach it some manners. You are in. Five formulas, five menu paths and the exam traps are below. Show me the formulas Hide the formulas",
+          "excerpt": "Excel will happily average anything you hand it. Come and teach it some manners. You are in. Five formulas, five menu paths and the exam traps are below. Show me the formulas Hide the formulas",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "tpa-excel-fn",
+          "heading": "Excel functions",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Statistics Implementation",
+            "Excel functions"
+          ],
+          "text": "Function Syntax Purpose When to use it SUM SUM(number1, [number2], …) Adds values You have units and hours. Divide one sum by the other. AVERAGE AVERAGE(number1, [number2], …) Arithmetic mean Rates only, equal hours HARMEAN HARMEAN(number1, [number2], …) Harmonic mean Rates only, equal units. A zero or negative rate returns #NUM! . GEOMEAN GEOMEAN(number1, [number2], …) Geometric mean Growth multipliers such as 1.6 and 0.9. Subtract 1 for the percentage. A zero or negative value returns #NUM! . SUMPRODUCT SUMPRODUCT(array1, [array2], …) Multiplies pairs, then adds them Weighted arithmetic mean: rates and uneven hours. Divide by total hours.",
+          "excerpt": "Function Syntax Purpose When to use it SUM SUM(number1, [number2], …) Adds values You have units and hours. Divide one sum by the other. AVERAGE AVERAGE(number1, [number2], …) Arithmetic mean Rates only, equal hours HARMEAN HARMEAN(number1, [number2], …)…",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "tpa-excel-use",
+          "heading": "Excel use cases",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Statistics Implementation",
+            "Excel use cases"
+          ],
+          "text": "Type the equal-units run into a blank sheet, with headers in row 1: A: Station B: Rate C: Hours D: Units A 20 3 60 B 60 1 60 Formula Result Verdict =SUM(D2:D3)/ SUM(C2:C3) 30 ✓ The definition =HARMEAN( B2:B3) 30 ✓ Units are equal =SUMPRODUCT( B2:B3,C2:C3)/ SUM(C2:C3) 30 ✓ Weighted, works for any hours =AVERAGE( B2:B3) 40 ✗ Hours are not equal Now make the hours uneven. Change C3 to 2 and D3 to 120. The totals and SUMPRODUCT both move to 36. AVERAGE still says 40 and HARMEAN still says 30. For growth, type the multipliers 1.6 and 0.9 in F2 and F3. =GEOMEAN(F2:F3)-1 gives 0.2, or 20% a month.",
+          "excerpt": "Type the equal-units run into a blank sheet, with headers in row 1: A: Station B: Rate C: Hours D: Units A 20 3 60 B 60 1 60 Formula Result Verdict =SUM(D2:D3)/ SUM(C2:C3) 30 ✓ The definition =HARMEAN( B2:B3) 30 ✓ Units are equal =SUMPRODUCT( B2:B3,C2:C3)/…",
+          "kinds": [
+            "section",
+            "formula"
+          ]
+        },
+        {
+          "id": "tpa-minitab",
+          "heading": "Minitab navigation",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Statistics Implementation",
+            "Minitab navigation"
+          ],
+          "text": "Enter the same numbers with rates in C2, hours in C3 and units in C4. Totals (use this one): Calc → Calculator . Store the result in K1 and enter SUM(C4)/SUM(C3) . Result: 30. Arithmetic mean: Stat → Basic Statistics → Display Descriptive Statistics , with C2 as the variable. The Mean column shows 40. Weighted arithmetic mean: in Calc → Calculator , enter SUM(C2*C3)/SUM(C3) . Result: 30 here, and 36 with the uneven hours. Harmonic mean: Minitab’s calculator has no harmonic mean function, so build it yourself. In Calc → Calculator , enter N(C2)/SUM(1/C2) . Result: 30. Geometric mean: enter the multipliers 1.6 and 0.9 in C6. In Calc → Calculator , enter GMEAN(C6) . Result: 1.2, or 20% growth a month.",
+          "excerpt": "Enter the same numbers with rates in C2, hours in C3 and units in C4. Totals (use this one): Calc → Calculator . Store the result in K1 and enter SUM(C4)/SUM(C3) . Result: 30. Arithmetic mean: Stat → Basic Statistics → Display Descriptive Statistics , with C2…",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "tpa-exam",
+          "heading": "Exam tips",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Statistics Implementation",
+            "Exam tips"
+          ],
+          "text": "On ASQ CSSBB or CQE practice problems, underline what is equal. “Each ran two hours” points to the arithmetic mean. “Each made 60” points to the harmonic mean. Different hours point to the weighted mean. Weight rates by hours, not by units. In the uneven run, weighting by units gives about 46.7 instead of 36. For positive values that differ, the order is always harmonic, geometric, arithmetic. For 20 and 60 that is 30, 34.6 and 40. Use it to catch slips. Growth, yield across steps and anything else that multiplies points to the geometric mean. Watch the units. Minutes per unit flips the rule: with equal units, cycle times take the arithmetic mean. On the job, name the denominator. Station-hours and clock hours differ as soon as two stations run together.",
+          "excerpt": "On ASQ CSSBB or CQE practice problems, underline what is equal. “Each ran two hours” points to the arithmetic mean. “Each made 60” points to the harmonic mean. Different hours point to the weighted mean. Weight rates by hours, not by units. In the uneven run,…",
+          "kinds": [
+            "section",
+            "example"
+          ]
+        },
+        {
+          "id": "tpa-references-h",
+          "heading": "References",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "References"
+          ],
+          "text": "Microsoft Support: HARMEAN function Minitab Support: N missing, N nonmissing and N total calculator functions Microsoft Support: GEOMEAN function Minitab Support: Geometric mean calculator function",
+          "excerpt": "Microsoft Support: HARMEAN function Minitab Support: N missing, N nonmissing and N total calculator functions Microsoft Support: GEOMEAN function Minitab Support: Geometric mean calculator function",
+          "kinds": [
+            "section"
+          ]
+        },
+        {
+          "id": "lesson-section-related-lessons",
+          "heading": "Related lessons",
+          "breadcrumb": [
+            "Which Average Belongs in a Throughput Report?",
+            "Related lessons"
+          ],
+          "text": "Introduction to Mean, Median, Mode, and Spread — start here if the arithmetic mean is new to you. Excel + Minitab Statistical Transformations — its means lab goes deeper on when each mean is the right one. Little’s Law — put your throughput to work with WIP and flow time. DMAIC Formula Encyclopedia — card M01 lists all four mean formulas. Excel Statistical Functions: The Complete Map — find the right Excel function by goal.",
+          "excerpt": "Introduction to Mean, Median, Mode, and Spread — start here if the arithmetic mean is new to you. Excel + Minitab Statistical Transformations — its means lab goes deeper on when each mean is the right one. Little’s Law — put your throughput to work with WIP…",
+          "kinds": [
+            "section",
+            "formula"
           ]
         }
       ]
