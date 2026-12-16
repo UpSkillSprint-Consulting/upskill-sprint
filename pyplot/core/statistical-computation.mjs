@@ -185,7 +185,7 @@ export function createStatisticalComputation(registry) {
     };
     const profiling = createStatisticalProfiling(registry);
     const run = paired ? profiling.align : profiling.run;
-    const profile = await run(profileRequest, { signal, onProgress })
+    const profile = await run(profileRequest, { signal, onProgress, histogramOnly: method === 'histogram' })
       .catch(error => {
         if (paired && error?.code === 'INVALID_PROFILE_TYPE') {
           throw new DataError('INVALID_STATISTICAL_MEASUREMENT', 'Choose two stored numeric measurement columns.');

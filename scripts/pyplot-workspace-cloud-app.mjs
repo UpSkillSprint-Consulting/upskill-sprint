@@ -184,9 +184,15 @@ try{
    assert.equal(await cloudRow(duplicate).count(),0);
 
    const concurrent=await context.newPage();
+   await concurrent.bringToFront();
    await concurrent.goto(base+'/pyplot/?actor=owner');
-   await concurrent.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
-   await concurrent.locator('#wp-cloud-enable').click();await concurrent.locator('#wp-cloud-consent').check();
+   await concurrent.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).press('Enter');
+   const concurrentWorkspace=concurrent.locator('#pp-workspace-persistence');
+   await concurrentWorkspace.waitFor();
+   const concurrentEnable=concurrentWorkspace.locator('#wp-cloud-enable');
+   await concurrentEnable.waitFor();
+   await concurrentEnable.press('Enter');
+   await concurrentWorkspace.locator('#wp-cloud-consent').check();
    await concurrent.getByRole('button',{name:'Rename Renamed cloud workspace in cloud',exact:true}).click();
    await concurrent.locator('#wp-dialog-name').fill('Concurrent cloud head');
    await concurrent.locator('#wp-dialog-name').press('Enter');

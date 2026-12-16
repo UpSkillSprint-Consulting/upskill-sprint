@@ -35,6 +35,27 @@ async function referenceWorker() {
 
 const singleColumn = values => Array.from(values, value => [value]);
 
+test('histogram-only computation preserves full-profile bins and warnings for a pinned range', async () => {
+  const {createWorkerService} = await worker;
+  const dispatch = createWorkerService();
+  for (const values of [[9, -0, 0, null, -1, 1, 9], [9, 1, 1 + Number.EPSILON, 9], [9, null, null, 9]]) {
+    const dataset = dispatch('register', {input: {name:'Measurements', source:{kind:'sample'},
+      columns:[{name:'Value', type:'number'}], rows:singleColumn(values)}});
+    const columnId = dataset.columns[0].id;
+    const selection = {start:1, end:values.length-1};
+    const histogram = await dispatch('statisticalComputation', {schemaVersion:1, method:'histogram', methodVersion:1,
+      source:{datasetId:dataset.id, version:1, datasetSchemaVersion:dataset.schemaVersion, columnId},
+      selection, options:{bins:8}});
+    const full = await dispatch('statisticalProfile', {datasetId:dataset.id, version:1, columnIds:[columnId], selection, bins:8});
+    const column = full.columns[0];
+    assert.deepEqual(histogram.result.histogram, column.profile.histogram ?? {method:null, bins:[], reason:'NO_ELIGIBLE_OBSERVATIONS'});
+    assert.deepEqual(histogram.warnings, column.warnings);
+    assert.equal(histogram.observations.included, column.eligible);
+    assert.equal(histogram.observations.excluded.missing, column.counts.missing);
+    assert.equal(column.profile.metrics.count.value, column.eligible);
+  }
+});
+
 test('reference policies reject numerical drift in exact fields and enforce near-zero tolerances', async () => {
   const {createReferenceHarness} = await referenceTools;
   const harness = createReferenceHarness();

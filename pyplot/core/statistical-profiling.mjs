@@ -3,7 +3,7 @@ import {datasetReader} from './dataset.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {checkFields,normalizeValidationPolicy,VALIDATION_VERSION} from './validation-policy.mjs';
 import {createObservationValidator} from './validation-values.mjs';
-import {numericProfile} from './profile-numeric.mjs';
+import {numericHistogram,numericProfile} from './profile-numeric.mjs';
 import {createFrequencyCounter,temporalProfile,tupleKey} from './profile-discrete.mjs';
 import {pairStatistics} from './profile-paired.mjs';
 
@@ -103,9 +103,11 @@ function warnings(counts,total,eligible,{constant,nearConstant,column,profile,co
  return list;
 }
 
-async function summarizeColumn(context,reader,index,work,overview){
+async function summarizeColumn(context,reader,index,work,overview,histogramOnly=false){
  const {dataset,start,end,options}=context;
  const {column,validate,format,policy}=columnAt(dataset,reader,index);
+ if(histogramOnly&&format!=='numeric')
+  fail('INVALID_STATISTICAL_MEASUREMENT','Choose a stored numeric measurement column.');
  const counts=empty(),total=end-start;
  const frequencies=!overview&&format==='categorical'?createFrequencyCounter():null;
  const values=!overview&&['numeric','temporal'].includes(format)?new Float64Array(total):null;
@@ -131,7 +133,8 @@ async function summarizeColumn(context,reader,index,work,overview){
  const isConstant=eligible>0&&constant;
  let profile=null;
  if(!overview){
-  if(format==='numeric')profile=await numericProfile(values.subarray(0,eligible),options,work.check);
+  if(histogramOnly)profile=await numericHistogram(values.subarray(0,eligible),options.bins,work.check);
+  else if(format==='numeric')profile=await numericProfile(values.subarray(0,eligible),options,work.check);
   else if(format==='temporal')profile=await temporalProfile(values.subarray(0,eligible),column.type,work.check);
   else if(format==='categorical')profile=await frequencies.finish(eligible,total,work.check,{details:options.detail==='distribution'});
   else{
@@ -225,11 +228,11 @@ export function createStatisticalProfiling(registry){
   invalidate(id){
    for(const [key,item] of cache)if(id===undefined||item.result.datasetId===id)erase(key);
   },
-  async run(args,{signal,onProgress}={}){
+  async run(args,{signal,onProgress,histogramOnly=false}={}){
    abort(signal);
    const context=normalize(args,registry);
    const {dataset,kind,indices,start,end,options}=context;
-   const key=JSON.stringify([PROFILE_VERSION,VALIDATION_VERSION,dataset.id,dataset.version,dataset.schemaVersion,kind,indices,start,end,options]);
+   const key=JSON.stringify([PROFILE_VERSION,VALIDATION_VERSION,dataset.id,dataset.version,dataset.schemaVersion,kind,indices,start,end,options,histogramOnly]);
    const cached=cache.get(key);
    if(cached){cache.delete(key);cache.set(key,cached);return {...cached.result,cached:true};}
    const started=performance.now(),reader=datasetReader(dataset);
@@ -243,7 +246,7 @@ export function createStatisticalProfiling(registry){
    if(kind==='pair'||kind==='duplicates')result[kind]=await jointProfile(context,reader,work);
    else{
     const columns=[];
-    for(const index of indices)columns.push(await summarizeColumn(context,reader,index,work,kind==='overview'));
+    for(const index of indices)columns.push(await summarizeColumn(context,reader,index,work,kind==='overview',histogramOnly));
     if(kind==='overview')result.overview=overviewOf(columns,end-start);
     else result.columns=columns;
    }

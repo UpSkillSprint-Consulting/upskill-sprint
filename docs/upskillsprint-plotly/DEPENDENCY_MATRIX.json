@@ -537,9 +537,9 @@
         "2B.06",
         "2B.07"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "specialistFoundationAudit"
       ]
     }
   ]

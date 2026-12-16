@@ -27,7 +27,7 @@ export async function checkReferenceHistogram(browser,origin) {
     };
     const toolbar=ui.locator('.pp-shell-toolbar');
     const tab=ui.getByRole('tab',{name:/Diameter.*histogram/});
-    const panel=ui.getByRole('tabpanel');
+    const panel=ui.getByRole('tabpanel',{name:/Diameter.*histogram/});
     const intervals=panel.getByRole('table',{name:'Histogram intervals'});
     async function runHistogram() {
       await ui.getByRole('button',{name:'Run histogram',exact:true}).click();
@@ -60,6 +60,14 @@ export async function checkReferenceHistogram(browser,origin) {
     await runHistogram();
     await closeTools();
     await waitForResult(2);
+    if(process.env.PYPLOT_AXE_SCRIPT){
+      await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
+      const violations=await panel.evaluate(async element=>{
+        const {violations}=await window.axe.run(element,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
+        return violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+      });
+      assert.deepEqual(violations,[]);
+    }
     const resultId=await tab.getAttribute('id');
     const original=await intervals.locator('tbody').innerText();
 
