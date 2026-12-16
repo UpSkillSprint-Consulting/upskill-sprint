@@ -246,6 +246,64 @@ test('version 7 restores categories, style and independently chosen marginals wi
  assert.equal(constant.result.fits[0].ok,false);
 });
 
+test('marginal ranges use closed final edges and preserve scatter pairs after native restore',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Ranged pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'}],rows:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,100]]}});
+ const bare=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const top={range:{start:1,end:4,width:2},scale:'density'};
+ const right={quartiles:'exclusive',showOutliers:true,showPoints:true,showMean:true};
+ const options={marginals:{top:true,right:true},marginalTypes:{right:'box'},marginalDetails:{top,right}};
+ const document={id:'ranged-1',title:'Ranged pairs',kind:'scatterplot',policy:'manual',graph,request:{...bare,options}};
+ const results={schemaVersion:7,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ await assert.rejects(ws(worker,'capture',{configuration:{results:{...results,schemaVersion:6}}}),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+ const {blob}=await ws(worker,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ const saved=restored.configuration.results.documents[0].request;
+ assert.deepEqual(saved.options,options);
+ const observed=(await target('statisticalComputation',saved)).result;
+ assert.deepEqual(observed.alignment,(await worker('statisticalComputation',bare)).result.alignment);
+ assert.deepEqual(observed.marginals.top,{method:'fixed-width',mode:'density',scope:{included:4,excluded:2},bins:[
+  {lower:1,upper:3,count:2,height:.25},{lower:3,upper:4,count:2,height:.5},
+ ]});
+ assert.deepEqual(observed.marginals.right.box,{q1:2,median:3.5,q3:5,lowerWhisker:1,upperWhisker:5,
+  below:0,above:1,quartiles:'exclusive',points:[1,2,3,4,5,100],outliers:[100],mean:115/6});
+ for(const invalid of [{range:{start:4,end:1}},{range:{start:0,end:1,width:.01}},{range:{start:0,end:1,width:0}},{scale:'unknown'}]){
+  await assert.rejects(worker('statisticalComputation',{...saved,options:{...options,marginalDetails:{top:invalid}}}),
+   {code:'INVALID_STATISTICAL_REQUEST'});
+ }
+ await assert.rejects(worker('statisticalComputation',{...saved,options:{...options,marginalBins:{top:2}}}),
+  {code:'INVALID_STATISTICAL_REQUEST'});
+});
+
+test('cumulative marginals handle empty ranges, tied values and normal overlays on the selected scale',async()=>{
+ const {computeScatterMarginal}=await import('../pyplot/core/scatter-marginal-statistics.mjs');
+ const compute=(values,type,details,bins=null)=>computeScatterMarginal(new Float64Array(values),type,()=>{},bins,details);
+ const range={start:0,end:5,width:2};
+ const cumulative=await compute([-1,0,1,2,4,5,6],'normal',{range,scale:'density',cumulative:true});
+ assert.deepEqual(cumulative.bins.map(bin=>[bin.lower,bin.upper,bin.count,bin.height]),[[0,2,2,.4],[2,4,1,.6],[4,5,2,1]]);
+ assert.deepEqual(cumulative.fit.curve[0],[0,0]);
+ assert.deepEqual(cumulative.fit.curve.at(-1),[5,1]);
+ assert.ok(cumulative.fit.curve.every((point,index,curve)=>index===0||point[1]>=curve[index-1][1]));
+ const count=await compute([1,3,5],'histogram',{range:{start:0,end:6},cumulative:true},2);
+ assert.deepEqual(count.bins.map(bin=>bin.height),[1,3]);
+ const empty=await compute([-1,6],'normal',{range,scale:'density'});
+ assert.deepEqual(empty.scope,{included:0,excluded:2});
+ assert.equal(empty.reason,'NO_OBSERVATIONS_IN_RANGE');
+ assert.equal(empty.fit,null);
+ assert.deepEqual((await compute([2,2,2],'histogram',{scale:'density'})).bins,[{lower:2,upper:2,count:3,height:null}]);
+ assert.equal((await compute([2,2,2],'histogram',{scale:'density',cumulative:true})).bins[0].height,1);
+ const sample=[1,2,3,4,100];
+ assert.equal((await compute(sample,'box',{quartiles:'inclusive'})).box.q3,4);
+ assert.equal((await compute(sample,'box',{quartiles:'exclusive'})).box.q3,52);
+ assert.equal((await compute([9],'box',{quartiles:'exclusive'})).box.q1,9);
+});
+
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{
  const [{createWorkerService},{createResultWorkspaceView}]=await Promise.all([
   import('../pyplot/core/worker-service.mjs'),import('../pyplot/core/result-workspace-view.mjs'),

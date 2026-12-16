@@ -139,8 +139,16 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Linear trendline').selectOption('category');
   await inspector.getByLabel('Equal X and Y scaling').check();
   await inspector.getByLabel('Top marginal (X)').selectOption('box');
+  await inspector.getByLabel('Top box quartile method').selectOption('exclusive');
+  await inspector.getByLabel('Top show observations').check();
+  await inspector.getByLabel('Top show mean').check();
+  await inspector.getByLabel('Top show outliers').check();
   await inspector.getByLabel('Right marginal (Y)').selectOption('normal');
-  await inspector.getByLabel('Right histogram bins').fill('2');
+  await inspector.getByLabel('Right bin start').fill('4');
+  await inspector.getByLabel('Right bin end').fill('7');
+  await inspector.getByLabel('Right bin width').fill('2');
+  await inspector.getByLabel('Right histogram scale').selectOption('density');
+  await inspector.getByLabel('Right cumulative histogram').check();
   await inspector.locator('summary').filter({hasText:/^Error bars$/}).click();
   await inspector.getByLabel('Y positive error').selectOption({label:'Pressure'});
   await inspector.getByLabel('Y negative error').selectOption({label:'Temperature'});
@@ -152,6 +160,9 @@ export async function checkScatterplot(browser,origin){
   const checkDesign=async()=>{
    await result.getByRole('list',{name:'Scatterplot categories'}).getByText('Day: 2 eligible pairs').waitFor();
    await result.getByText(/Top box plot \(X\): median 2/).waitFor();
+   await result.getByText('Top box quartile method: exclusive median of halves.').waitFor();
+   await result.getByText('Right histogram range: 3 pairs inside, 0 outside.').waitFor();
+   await result.getByRole('table',{name:'Right histogram with normal fit (Y)'}).getByRole('columnheader',{name:'Cumulative proportion'}).waitFor();
    await result.getByText(/Normal fit on Y: mean/).waitFor();
    await result.getByRole('list',{name:'Linear fits'}).getByText(/Night: At least two distinct X values/).waitFor();
    await result.getByText(/Y error bars: 3 pairs with asymmetric errors/).waitFor();
@@ -159,12 +170,14 @@ export async function checkScatterplot(browser,origin){
    await page.waitForFunction(()=>{
     const graph=document.querySelector('#pp-result-document .pp-result-plot');
     const traces=graph?._fullData;
-    return traces?.length===7&&traces[0].name==='Day'&&traces[1].name==='Night'&&
+    const histogram=traces?.find(trace=>trace.name==='Right histogram');
+    return traces?.length===9&&traces[0].name==='Day'&&traces[1].name==='Night'&&
      Array.from(traces[0].x).join()==='1,3'&&traces[0].marker.size===15&&traces[0].marker.symbol==='diamond'&&
      traces[0].marker.opacity===.6&&traces[0].line.color==='#335588'&&
      !traces[0].error_y.symmetric&&traces[0].error_y.array.join()==='2,6'&&traces[0].error_y.arrayminus.join()==='7,5'&&
      traces[0].hovertemplate.includes('%{x:.2f}')&&traces[0].text[0]==='Passed: true'&&
-     traces[2].name==='Day linear fit'&&traces[3].name==='Top box plot'&&traces[6].name==='Right normal fit'&&
+     traces[2].name==='Day linear fit'&&traces[3].name==='Top box plot'&&traces[5].name==='Top box observations'&&
+     traces[6].name==='Top box mean'&&traces[8].name==='Right normal fit'&&histogram?.x.at(-1)===1&&
      graph.layout.yaxis.scaleanchor==='x'&&graph._fullLayout.showlegend;
    });
   };
@@ -220,7 +233,10 @@ export async function checkScatterplot(browser,origin){
   assert.equal(config.graph.formatting.scatterStyle.mode,'lines+markers');
   assert.equal(typeof config.request.options.categoryColumnId,'string');
   assert.deepEqual(config.request.options.marginalTypes,{top:'box',right:'normal'});
-  assert.deepEqual(config.request.options.marginalBins,{right:2});
+  assert.deepEqual(config.request.options.marginalDetails,{
+   top:{quartiles:'exclusive',showOutliers:true,showPoints:true,showMean:true},
+   right:{scale:'density',cumulative:true,range:{start:4,end:7,width:2}},
+  });
   assert.equal(config.request.options.linearFit,'category');
   assert.ok(config.request.options.errors.y.minus);
   assert.equal(config.request.options.hover.digits,2);

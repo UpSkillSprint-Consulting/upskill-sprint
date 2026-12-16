@@ -8,6 +8,7 @@ import {listThemes,listPalettes} from './theme-catalog.mjs';
 import {computeScatter,fillScatterColumns,normalizeScatterRequest,renderScatterDetails,SCATTERPLOT,usesScatterDesign} from './scatterplot.mjs';
 import {createScatterPrint,downloadScatterFile,scatterCsv} from './scatterplot-export.mjs';
 import {createScatterGuidesView} from './scatter-guides-view.mjs';
+import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
 import {defaultScatterStyle,SCATTER_SYMBOLS} from './scatter-design.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 
@@ -104,23 +105,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const xMeasurement=field('X measurement','scatterX','',[],axes);
   const yMeasurement=field('Y measurement','scatterY','',[],axes);
   const category=field('Group by category','category','',[],axes);
-  const marginals=el('details');marginals.append(el('summary','Marginal plots'));form.append(marginals);
-  const marginalOptions=[['','None'],['histogram','Histogram'],['box','Box plot'],['normal','Histogram with normal fit']];
-  const topMarginal=field('Top marginal (X)','topMarginal','',marginalOptions,marginals);
-  const rightMarginal=field('Right marginal (Y)','rightMarginal','',marginalOptions,marginals);
-  const marginalBins={};
-  for(const [side,select,label] of [['top',topMarginal,'Top histogram bins'],['right',rightMarginal,'Right histogram bins']]){
-    const input=field(label,side+'Bins','number',null,marginals);
-    Object.assign(input,{min:1,max:80,step:1,placeholder:'Automatic'});
-    marginalBins[side]=input;
-    select.addEventListener('change',updateMarginalBins);
-  }
-  function updateMarginalBins(){
-    for(const [side,select] of [['top',topMarginal],['right',rightMarginal]]){
-      const input=marginalBins[side];
-      input.parentElement.hidden=input.disabled=select.value===''||select.value==='box';
-    }
-  }
+  const marginals=createScatterMarginalsView(document,field);
+  form.append(marginals.panel);
   const equal=field('Equal X and Y scaling','equalScale','checkbox',null,axes);
   field('Horizontal axis grid lines','horizontalGrid','checkbox',null,axes);
   field('Vertical axis grid lines','verticalGrid','checkbox',null,axes);
@@ -237,13 +223,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=hoverPanel.hidden=!scatter;
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
-    marginals.hidden=!scatter;
+    marginals.load(scatter,scatter?result.request.options:undefined);
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter;
     referenceValue.disabled=referenceLabel.disabled=scatter;
     if(scatter){
       const options=result.request.options;
-      topMarginal.value=options.marginals?.top?options.marginalTypes?.top??'histogram':'';
-      rightMarginal.value=options.marginals?.right?options.marginalTypes?.right??'histogram':'';
       const Option=document.defaultView.Option;
       showHover.checked=Boolean(options.hover);
       hoverDigits.value=options.hover?.digits??'';
@@ -260,11 +244,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         minus.value=options.errors?.[axis]?.minus??'';
         minus.disabled=!plus.value;
       }
-      for(const side of ['top','right'])marginalBins[side].value=options.marginalBins?.[side]??'';
       fillScatterColumns(document,xMeasurement,data?.columns??[],result.request.source.xColumnId);
       fillScatterColumns(document,yMeasurement,data?.columns??[],result.request.source.yColumnId);
     }
-    updateFit();updateMarginalBins();updateHover();
+    updateFit();updateHover();
     editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     fields.legend.checked=loadedGraph.legend;
@@ -314,13 +297,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;
         }
-        const marginalTypes={},bins={},errors={};
-        if(topMarginal.value)marginalTypes.top=topMarginal.value;
-        if(rightMarginal.value)marginalTypes.right=rightMarginal.value;
-        for(const [side,input] of Object.entries(marginalBins))if(!input.disabled&&input.value!=='')bins[side]=input.valueAsNumber;
+        const errors={};
         for(const [axis,{plus,minus}] of Object.entries(errorFields))if(plus.value)errors[axis]={plus:plus.value,minus:minus.value||null};
-        const request=normalizeScatterRequest({...result.request,options:{marginals:{top:Boolean(topMarginal.value),right:Boolean(rightMarginal.value)},
-          marginalTypes,marginalBins:bins,errors,...(category.value?{categoryColumnId:category.value}:{}),
+        const request=normalizeScatterRequest({...result.request,options:{...marginals.capture(),errors,...(category.value?{categoryColumnId:category.value}:{}),
           ...(showHover.checked?{hover:{columnId:hoverColumn.value||null,digits:hoverDigits.value===''?null:hoverDigits.valueAsNumber}}:{}),
           ...(fit.value?{linearFit:fit.value}:{})},source:{...result.request.source,
           xColumnId:xMeasurement.value,yColumnId:yMeasurement.value}});

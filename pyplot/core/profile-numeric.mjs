@@ -91,6 +91,11 @@ async function histogramOf(sorted, requested, checkpoint) {
     // Adjacent binary64 values may have fewer than the requested real edges.
     if (edge > edges.at(-1)) edges.push(edge);
   }
+  const bins = await histogramCounts(sorted,edges,checkpoint);
+  return {method: requested === null ? 'sturges' : 'fixed-count', bins};
+}
+
+export async function histogramCounts(sorted,edges,checkpoint){
   const bins = edges.slice(1).map((upper, index) => ({lower: edges[index], upper, count: 0}));
   let bin = 0;
   for (let index = 0; index < sorted.length; index++) {
@@ -98,7 +103,7 @@ async function histogramOf(sorted, requested, checkpoint) {
     bins[bin].count++;
     if (index % SLICE === SLICE - 1) await checkpoint('distribution');
   }
-  return {method: requested === null ? 'sturges' : 'fixed-count', bins};
+  return bins;
 }
 
 async function distribution(sorted, requested, positions, checkpoint) {

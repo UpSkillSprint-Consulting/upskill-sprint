@@ -6,6 +6,7 @@ import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
 import {groupScatterRows,MARGINAL_TYPES,projectScatterErrors,projectScatterHover} from './scatter-design.mjs';
 import { computeScatterMarginal } from './scatter-marginal-statistics.mjs';
 import { fitScatterLines } from './scatter-linear-fit.mjs';
+import {MAX_MARGINAL_BINS,normalizeMarginalDetails} from './scatter-marginal-options.mjs';
 
 export const STATISTICAL_REQUEST_VERSION = 1;
 export const STATISTICAL_RESULT_VERSION = 1;
@@ -74,10 +75,11 @@ function whole(value, minimum) {
 
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
-    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','linearFit','errors','hover'] : [];
+    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','errors','hover'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
-    const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},linearFit,errors={},hover } = options;
+    const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
+      linearFit,errors={},hover } = options;
     checkFields(marginals, ['top', 'right'], 'INVALID_STATISTICAL_REQUEST');
     if (typeof marginals.top !== 'boolean' || typeof marginals.right !== 'boolean') {
       invalidRequest('Specify whether each marginal histogram is enabled.');
@@ -112,15 +114,17 @@ function normalizeOptions(method, options = {}) {
       }
       if(Object.hasOwn(marginalBins,side)){
         const count=marginalBins[side];
-        if(!marginals[side]||types[side]==='box'||!whole(count,1)||count>STATISTICAL_METHODS.histogram.maxFixedBins){
+        if(!marginals[side]||types[side]==='box'||!whole(count,1)||count>MAX_MARGINAL_BINS){
           invalidRequest('Choose between 1 and 80 bins for an enabled marginal histogram.');
         }
         bins[side]=count;
       }
     }
+    const details=normalizeMarginalDetails(marginalDetails,marginals,types,bins);
     return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
       ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{}),
-      ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(linearFit?{linearFit}:{}),
+      ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
+      ...(linearFit?{linearFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
       ...(hover?{hover:{columnId:hover.columnId,digits:hover.digits}}:{})};
   }
@@ -276,7 +280,8 @@ export function createStatisticalComputation(registry) {
           result.marginals={};
           for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {
             if (options.marginals[side])result.marginals[side]=await computeScatterMarginal(
-              alignment[axis].slice(),options.marginalTypes?.[side]??'histogram',checkpoint,options.marginalBins?.[side]??null);
+              alignment[axis].slice(),options.marginalTypes?.[side]??'histogram',checkpoint,
+              options.marginalBins?.[side]??null,options.marginalDetails?.[side]);
           }
         }
       }

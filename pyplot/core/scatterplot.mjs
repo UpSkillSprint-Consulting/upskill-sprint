@@ -1,12 +1,13 @@
 import {DataError} from './data-error.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {isScatterCategory,isScatterMeasurement,scatterSampleIndex} from './scatter-design.mjs';
+import {marginalMeasure} from './scatter-marginal-options.mjs';
 export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 
 export const SCATTERPLOT='scatterplot';
 export const SCATTER_POINT_LIMIT=100_000;
 export const usesScatterDesign=request=>Boolean(request.options.categoryColumnId||request.options.marginalTypes||
- request.options.marginalBins||request.options.linearFit||request.options.errors||request.options.hover);
+ request.options.marginalBins||request.options.marginalDetails||request.options.linearFit||request.options.errors||request.options.hover);
 
 export function measurementColumns(dataset){
  return dataset.columns.filter(isScatterMeasurement);
@@ -105,13 +106,23 @@ export function renderScatterDetails(document,data,host){
   if(!histogram)continue;
   const position=side==='top'?'Top':'Right';
   if(histogram.box){
-   const {q1,median,q3,lowerWhisker,upperWhisker,below,above}=histogram.box;
+   const {q1,median,q3,lowerWhisker,upperWhisker,below,above,quartiles,outliers,points,mean}=histogram.box;
    append(host,'p',position+' box plot ('+axis+'): median '+median+', quartiles '+q1+' and '+q3+
     ', whiskers '+lowerWhisker+' and '+upperWhisker+', '+(below+above)+' outliers.');
+   if(quartiles)append(host,'p',position+' box quartile method: '+quartiles+' median of halves.');
+   if(outliers)append(host,'p',position+' box outlier marks: '+outliers.length+' of '+(below+above)+'.');
+   if(points)append(host,'p',position+' box observation marks: '+points.length+' of '+included+'.');
+   if(mean!==undefined)append(host,'p',position+' box mean: '+(mean??'unavailable')+'.');
    continue;
   }
   const label=position+(histogram.type==='box'?' box plot':histogram.type==='normal'?' histogram with normal fit':' histogram')+' ('+axis+')';
-  if(!histogram.bins.length){append(host,'p',label+': no eligible pairs.');continue;}
+  if(histogram.scope)append(host,'p',position+' histogram range: '+histogram.scope.included+' pairs inside, '+
+    histogram.scope.excluded+' outside.');
+  if(!histogram.bins.length){
+   append(host,'p',label+(histogram.scope?': no eligible pairs in this range.':': no eligible pairs.'));continue;
+  }
+  if(histogram.unavailable)append(host,'p',position+' density is unavailable for '+histogram.unavailable+
+   ' bins with zero width or an unrepresentable density.');
   if(histogram.type==='normal'){
    const fit=histogram.fit;
    append(host,'p',fit?'Normal fit on '+axis+': mean '+fit.mean+', sample standard deviation '+fit.deviation+'.':
@@ -120,11 +131,14 @@ export function renderScatterDetails(document,data,host){
   const table=append(host,'table','');
   append(table,'caption',label);
   const heading=append(append(table,'thead',''),'tr','');
-  for(const name of ['Lower bound','Upper bound','Count'])append(heading,'th',name).scope='col';
+  const columns=['Lower bound','Upper bound','Count'];
+  if(histogram.mode)columns.push(marginalMeasure(histogram.mode));
+  for(const name of columns)append(heading,'th',name).scope='col';
   const rows=append(table,'tbody','');
-  for(const {lower,upper,count} of histogram.bins){
+  for(const {lower,upper,count,height} of histogram.bins){
    const row=append(rows,'tr','');
    for(const value of [lower,upper,count])append(row,'td',String(value));
+   if(histogram.mode)append(row,'td',height===null?'Unavailable':String(height));
   }
  }
  if(!included)return;
