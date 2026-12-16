@@ -1,7 +1,7 @@
 import {createApplicationDialog} from './application-dialog.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
-import {FORMATTED_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {FORMATTED_RESULT_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
@@ -100,6 +100,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const axes=el('details');axes.append(el('summary','Axes and reference line'));form.append(axes);
   const xMeasurement=field('X measurement','scatterX','',[],axes);
   const yMeasurement=field('Y measurement','scatterY','',[],axes);
+  const marginals=el('details');marginals.append(el('summary','Marginal histograms'));form.append(marginals);
+  const topMarginal=field('Top histogram (X)','topMarginal','checkbox',null,marginals);
+  const rightMarginal=field('Right histogram (Y)','rightMarginal','checkbox',null,marginals);
   field('Horizontal axis grid lines','horizontalGrid','checkbox',null,axes);
   field('Vertical axis grid lines','verticalGrid','checkbox',null,axes);
   field('Horizontal tick labels','horizontalTickAngle','',[['','Automatic'],['0','Horizontal'],['45','45°'],['90','Vertical']],axes);
@@ -177,9 +180,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=!scatter;
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
+    marginals.hidden=!scatter;
     referenceValueTitle.textContent=scatter?'Reference Y value':'Reference count';
     referenceValue.min=scatter?'':'0';referenceValue.max=scatter?'':String(MAX_REFERENCE_COUNT);
     if(scatter){
+      topMarginal.checked=result.request.options.marginals?.top??false;
+      rightMarginal.checked=result.request.options.marginals?.right??false;
       fillScatterColumns(document,xMeasurement,data?.columns??[],result.request.source.xColumnId);
       fillScatterColumns(document,yMeasurement,data?.columns??[],result.request.source.yColumnId);
     }
@@ -218,11 +224,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
         verticalLabel:fields.verticalLabel.value,grid,legend:fields.legend.checked,
         presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter});
-      if(scatter&&(xMeasurement.value!==result.request.source.xColumnId||yMeasurement.value!==result.request.source.yColumnId)){
+      if(scatter&&(xMeasurement.value!==result.request.source.xColumnId||yMeasurement.value!==result.request.source.yColumnId||
+        topMarginal.checked!==(result.request.options.marginals?.top??false)||
+        rightMarginal.checked!==(result.request.options.marginals?.right??false))){
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;
         }
-        const request=normalizeScatterRequest({...result.request,source:{...result.request.source,
+        const request=normalizeScatterRequest({...result.request,options:{marginals:{top:topMarginal.checked,right:rightMarginal.checked}},source:{...result.request.source,
           xColumnId:xMeasurement.value,yColumnId:yMeasurement.value}});
         const controller=new AbortController(),original=result.request;
         cancel(result.id);graphEdit=controller;form.inert=true;cancelEdit.hidden=false;
@@ -512,7 +520,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===SCATTERPLOT))schemaVersion=SCATTER_RESULT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.marginals))schemaVersion=MARGINAL_RESULT_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===SCATTERPLOT))schemaVersion=SCATTER_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.graph.formatting))schemaVersion=FORMATTED_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM))schemaVersion=SNAPSHOT_RESULT_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value)},documents:saved,open,active});

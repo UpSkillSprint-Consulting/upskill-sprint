@@ -78,8 +78,22 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
   await inspector.getByLabel('Y measurement').selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size').fill('15');
+  await inspector.getByText('Marginal histograms',{exact:true}).click();
+  await inspector.getByLabel('Top histogram (X)',{exact:true}).check();
+  await inspector.getByLabel('Right histogram (Y)',{exact:true}).check();
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
   await checkChart('7,4,5',15);
+  const checkMarginals=async()=>{
+   await result.getByRole('table',{name:'Top histogram (X)',exact:true}).waitFor();
+   await result.getByRole('table',{name:'Right histogram (Y)',exact:true}).waitFor();
+   await page.waitForFunction(()=>{
+    const graph=document.querySelector('#pp-result-document .pp-result-plot');
+    const data=graph?._fullData;
+    return data?.length===3&&data[1].xaxis==='x'&&data[1].yaxis==='y2'&&
+     data[2].xaxis==='x2'&&data[2].yaxis==='y'&&graph._fullLayout.xaxis.domain[1]<1&&graph._fullLayout.yaxis.domain[1]<1;
+   });
+  };
+  await checkMarginals();
   const editedTab=ui.getByRole('tab',{name:/Scatterplot.*Temperature/});
   assert.equal(await editedTab.getAttribute('id'),id);
   const toolbar=ui.locator('.pp-shell-toolbar');
@@ -100,6 +114,7 @@ export async function checkScatterplot(browser,origin){
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await closeWindows();
   await checkChart('7,4,5',15);
+  await checkMarginals();
   assert.equal(await editedTab.getAttribute('id'),id);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
@@ -121,6 +136,7 @@ export async function checkScatterplot(browser,origin){
   assert.equal(config.request.method,'paired-alignment');
   assert.equal(config.request.source.version,1);
   assert.equal(config.graph.overrides.markerSize,15);
+  assert.deepEqual(config.request.options.marginals,{top:true,right:true});
   assert.deepEqual(Object.keys(config),['schemaVersion','kind','request','graph']);
   assert.equal((await exportFile('csv','csv')).toString(),'source_row,x,y\r\n1,1,7\r\n2,2,4\r\n3,3,5\r\n');
   await result.getByRole('button',{name:'Print chart'}).click();

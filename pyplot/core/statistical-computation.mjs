@@ -1,5 +1,7 @@
 import { DataError } from './data-error.mjs';
 import { DEFAULT_LIMITS } from './dataset.mjs';
+import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
+import { numericHistogram } from './profile-numeric.mjs';
 import { createStatisticalProfiling } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
 
@@ -69,8 +71,17 @@ function whole(value, minimum) {
 }
 
 function normalizeOptions(method, options = {}) {
-  const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] : [];
+  const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
+    method === 'paired-alignment' ? ['marginals'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
+  if (method === 'paired-alignment' && Object.hasOwn(options, 'marginals')) {
+    const { marginals } = options;
+    checkFields(marginals, ['top', 'right'], 'INVALID_STATISTICAL_REQUEST');
+    if (typeof marginals.top !== 'boolean' || typeof marginals.right !== 'boolean') {
+      invalidRequest('Specify whether each marginal histogram is enabled.');
+    }
+    return marginals.top || marginals.right ? { marginals: { top: marginals.top, right: marginals.right } } : {};
+  }
   if (method === 'histogram') {
     const bins = options.bins === undefined ? null : options.bins;
     if (bins !== null && (!whole(bins, 1) || bins > STATISTICAL_METHODS.histogram.maxFixedBins)) {
@@ -203,13 +214,31 @@ export function createStatisticalComputation(registry) {
     };
     if (paired) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
+      const result = { alignment };
+      if (options.marginals) {
+        result.marginals = {};
+        let lastYield = performance.now();
+        const checkpoint = async stage => {
+          if (stage === 'sort' || performance.now() - lastYield >= 8) {
+            await yieldToEventLoop();
+            lastYield = performance.now();
+          }
+          if (signal?.aborted) throw new DataError('ABORTED', 'Statistical computation cancelled.');
+        };
+        for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {
+          if (options.marginals[side]) {
+            const { histogram } = await numericHistogram(alignment[axis].slice(), null, checkpoint);
+            result.marginals[side] = histogram ?? { method: null, bins: [], reason: 'NO_ELIGIBLE_OBSERVATIONS' };
+          }
+        }
+      }
       return {
         schemaVersion: STATISTICAL_RESULT_VERSION,
         request,
         provenance: { ...provenance, units: { x: columns[0].unit ?? null, y: columns[1].unit ?? null } },
         observations: { total, included: eligible, excluded: exclusions },
         warnings: eligible ? [] : ['NO_ELIGIBLE_OBSERVATIONS'],
-        result: { alignment },
+        result,
       };
     }
     const [column] = profile.columns;

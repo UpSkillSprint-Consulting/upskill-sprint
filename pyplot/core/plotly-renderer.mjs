@@ -68,13 +68,13 @@ function supportsWebGL(document) {
 
 // Dense marker charts need a raster renderer. Keep the exact pairs and fall
 // back to SVG when WebGL is unavailable. The caller owns the plot lifetime.
-export async function renderScatter(plot, trace, layout, config, {svgTrace=trace,onRendered}={}) {
+export async function renderScatter(plot, trace, layout, config, {svgTrace=trace,onRendered,extraTraces=[]}={}) {
   const document = plot.ownerDocument;
   if (trace.mode === 'markers' && trace.x.length >= denseMarkerThreshold && supportsWebGL(document)) {
     let renderer;
     try {
       renderer = await loadPlotly(document, { webgl: true });
-      await renderer.react(plot, [{ ...trace, type: 'scattergl' }], layout, config);
+      await renderer.react(plot, [{ ...trace, type: 'scattergl' }, ...extraTraces], layout, config);
       onRendered?.(trace.x.length);
       return renderer;
     } catch {
@@ -83,7 +83,7 @@ export async function renderScatter(plot, trace, layout, config, {svgTrace=trace
   }
   const renderer = await loadPlotly(document);
   try {
-    await renderer.react(plot, [{ ...svgTrace, type: 'scatter' }], layout, config);
+    await renderer.react(plot, [{ ...svgTrace, type: 'scatter' }, ...extraTraces], layout, config);
     onRendered?.(svgTrace.x.length);
     return renderer;
   } catch (error) {

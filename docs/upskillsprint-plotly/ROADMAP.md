@@ -413,6 +413,8 @@ Advanced central options (14): scatter, grouped scatter, bubble, hexbin, 2D hist
 
 Independent top and right marginal options (13 each): histogram, boxplot, violin, KDE, rug, strip, beeswarm, ECDF, histogram + KDE, histogram + normal fit, histogram + custom distribution fit, raincloud and none.
 
+The [first Phase 4 increment](PHASE_4_MARGINAL_HISTOGRAMS.md) adds independent top and right histograms sharing the axes and paired rows of the scatterplot.
+
 Enforce statistical compatibility; theoretical combinations are not a promise of support. Align shared axes and paired observations. Plot settings must be recoverable through the original creation wizard. Preserve appropriate figure proportions, readability and accessibility.
 
 ## Phases 5–10 — Expansion (subject to the expanded inventory above)

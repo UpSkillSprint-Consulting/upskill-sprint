@@ -67,7 +67,8 @@
       ],
       "status": "proposed",
       "evidence": [
-        "architecture"
+        "architecture",
+        "marginalHistograms"
       ]
     },
     {
