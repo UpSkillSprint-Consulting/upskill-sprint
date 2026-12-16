@@ -3,6 +3,10 @@ import {loadPlotly} from './plotly-renderer.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function resultSeries(data){
+  const histogram=data?.result?.histogram;
+  if(histogram)return histogram.bins.length?[{name:'Histogram',points:histogram.bins.map(bin=>({
+    label:String(bin.lower)+' to '+String(bin.upper),count:bin.count,
+  }))}]:[];
   const series=[];
   for(const column of data?.columns??[]){
     const profile=column.profile, histogram=profile?.histogram?.bins;

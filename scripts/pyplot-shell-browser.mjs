@@ -5,6 +5,7 @@ import { chromium, firefox, webkit } from 'playwright';
 import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
 import {checkDenseScatter} from './pyplot-fixtures/dense-scatter-browser.mjs';
 import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities-browser.mjs';
+import {checkReferenceHistogram} from './pyplot-fixtures/reference-histogram-browser.mjs';
 import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-browser.mjs';
 
 const repo = new URL('../', import.meta.url);
@@ -41,6 +42,11 @@ try {
   for (const {engine,channel,name} of selectedBrowsers) {
     const browser = await engine.launch(channel?{channel}:{});
     try {
+      if(process.env.PYPLOT_RENDERER_ONLY!=='1'){
+        await checkReferenceHistogram(browser,origin);
+        console.log(name, 'reference histogram provenance, save, restore, edit and compatibility passed');
+        if(process.env.PYPLOT_REFERENCE_ONLY==='1')continue;
+      }
       const renderer=await checkRendererCapabilities(browser,origin);
       console.log(name, 'renderer capability and lazy loading', JSON.stringify(renderer));
       if(process.env.PYPLOT_RENDERER_ONLY==='1')continue;

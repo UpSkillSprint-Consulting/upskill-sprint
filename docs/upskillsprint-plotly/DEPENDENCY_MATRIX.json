@@ -520,9 +520,9 @@
         "2B.05",
         "2B.06"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "referenceConsumer"
       ]
     },
     {

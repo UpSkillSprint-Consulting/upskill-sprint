@@ -1,6 +1,7 @@
 import {createApplicationDialog} from './application-dialog.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
-import {defaultGraphOptions,MAX_RESULTS,normalizeGraphOptions,RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {defaultGraphOptions,MAX_RESULTS,normalizeGraphOptions,resultSource,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
 
@@ -41,6 +42,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
     if(!result)return;
+    if(result.kind===REFERENCE_HISTOGRAM){void editProfile(result.request,result.id,result.kind);return;}
     loadForm(result);
     if(resultSeries(cached.get(active)).length){inspector.hidden=false;dialog.show(edit);}
     else void editProfile(result.request,result.id);
@@ -87,7 +89,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const apply=el('button','Apply graph options');apply.type='submit';
   const editSetup=button('Edit profile variables and settings',()=>{
     const result=documents.get(active);
-    if(result){dialog.dismiss({cancel:true,restoreFocus:false});void editProfile(result.request,result.id);}
+    if(result){dialog.dismiss({cancel:true,restoreFocus:false});void editProfile(result.request,result.id,result.kind);}
   });
   const reset=button('Reset theme to preset',()=>{
     loadedGraph={...loadedGraph,overrides:{}};
@@ -131,6 +133,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   });
   function loadForm(result,readThemes=true){
     loadedGraph=result.graph;
+    editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     fields.grid.checked=loadedGraph.grid;fields.legend.checked=loadedGraph.legend;
     themeFields(loadedGraph.presetId,loadedGraph.overrides);editStatus.textContent='';
@@ -156,8 +159,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
 
   function cancel(key){pending.get(key)?.abort();pending.delete(key);}
   function stale(result){
-    const version=latest.get(result.request.datasetId);
-    return version!==undefined&&version>result.request.version;
+    const source=resultSource(result),version=latest.get(source.datasetId);
+    return version!==undefined&&version>source.version;
   }
   function renderChart(){
     const data=cached.get(active),graph=documents.get(active).graph;
@@ -177,15 +180,18 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       return;
     }
     const result=documents.get(active),data=cached.get(active);
+    const source=resultSource(result);
     heading.textContent=result.title;
-    provenance.textContent='Exact statistical profile · Source version '+result.request.version;
+    provenance.textContent=result.kind===REFERENCE_HISTOGRAM
+      ?'Reference histogram · Method version '+result.request.methodVersion+' · Source version '+source.version
+      :'Exact statistical profile · Source version '+source.version;
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
     const series=resultSeries(data);
     inspect.hidden=!series.length;
     if(inspect.hidden)inspector.hidden=true;
     inspect.setAttribute('aria-expanded',String(!inspector.hidden));
     policy.value=result.policy;
-    const sourcePresent=latest.has(result.request.datasetId);
+    const sourcePresent=latest.has(source.datasetId);
     refresh.disabled=!sourcePresent||!stale(result)||pending.has(active)||result.policy==='frozen';
     retry.hidden=Boolean(data)||!sourcePresent||pending.has(active);
     status.textContent=pending.has(active)?'Preparing result…':!sourcePresent?'Source dataset is unavailable.':
@@ -264,16 +270,22 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(next&&!next.closest('[hidden]'))next.focus();else focusFallback();
   }
   async function refreshResult(key,useLatest){
-    const result=documents.get(key),version=useLatest?latest.get(result?.request.datasetId):result?.request.version;
-    if(!ready||!result||!version||!latest.has(result.request.datasetId)||pending.has(key))return;
-    const request={...result.request,version};
+    const result=documents.get(key);
+    if(!ready||!result||pending.has(key))return;
+    const source=resultSource(result),version=useLatest?latest.get(source.datasetId):source.version;
+    if(!version||!latest.has(source.datasetId))return;
+    const histogram=result.kind===REFERENCE_HISTOGRAM;
+    const request=histogram?{...result.request,source:{...source,version}}:{...result.request,version};
     const controller=new AbortController();pending.set(key,controller);
     if(active===key)renderBody();
     try{
-      const data=await api.statisticalProfile(request,{signal:controller.signal});
-      if(pending.get(key)!==controller||data.datasetId!==request.datasetId||data.version!==version)return;
-      if(useLatest&&latest.get(request.datasetId)!==version)return;
-      result.request=request;cached.set(key,data);
+      const options={signal:controller.signal};
+      const data=histogram?await api.statisticalComputation(request,options):await api.statisticalProfile(request,options);
+      if(pending.get(key)!==controller)return;
+      if(useLatest&&latest.get(source.datasetId)!==version)return;
+      if(histogram)result.snapshot=normalizeHistogramSnapshot(data,request);
+      else if(data.datasetId!==source.datasetId||data.version!==version)return;
+      result.request=request;cached.set(key,histogram?result.snapshot:data);
       if(useLatest)changed();
     }catch(error){
       if(active===key&&pending.get(key)===controller){
@@ -282,7 +294,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }finally{
       if(pending.get(key)===controller){
         pending.delete(key);render();
-        if(useLatest&&latest.get(request.datasetId)!==version)queueLive();
+        if(useLatest&&latest.get(source.datasetId)!==version)queueLive();
       }
     }
   }
@@ -312,33 +324,44 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       latest.clear();
       for(const item of workspace?.datasets??[])latest.set(item.id,item.version);
       for(const [key,result] of documents){
-        if(!latest.has(result.request.datasetId)){
+        if(!latest.has(resultSource(result).datasetId)){
           if(!workspace)continue;
           cancel(key);cached.delete(key);documents.delete(key);open=open.filter(id=>id!==key);if(active===key)active=null;
           changed();
         }
       }
-      if(active&&!cached.has(active)&&latest.has(documents.get(active).request.datasetId))void refreshResult(active,false);
+      if(active&&!cached.has(active)&&latest.has(resultSource(documents.get(active)).datasetId))void refreshResult(active,false);
       render();queueLive();
     },
-    record(request,data,title,key){
+    record(request,data,title,key,kind='profile'){
       if(!ready)return null;
       const existing=documents.get(key);
+      if(key&&(!existing||existing.kind!==kind))return null;
       if(!existing&&documents.size>=MAX_RESULTS)return null;
+      const histogram=kind===REFERENCE_HISTOGRAM;
+      const normalized=histogram?normalizeHistogramRequest(request):structuredClone(request);
+      const snapshot=histogram?normalizeHistogramSnapshot(data,normalized):null;
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
-      documents.set(id,{id,title:title.slice(0,120),kind:'profile',request:structuredClone(request),
+      documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
         policy:existing?.policy??'manual',graph:existing?.graph??defaultGraphOptions()});
-      cached.set(id,data);changed();render();return id;
+      cached.set(id,snapshot??data);changed();render();return id;
     },
     select,
-    references(datasetId){return [...documents.values()].some(item=>item.request.datasetId===datasetId);},
+    canEdit(id,request){return ready&&documents.get(id)?.request===request;},
+    references(datasetId){return [...documents.values()].some(item=>resultSource(item).datasetId===datasetId);},
     capture(layout){
-      return structuredClone({schemaVersion:RESULT_WORKSPACE_VERSION,layout:{...layout,inspector:Number(resize.value)},documents:[...documents.values()],open,active});
+      const saved=[...documents.values()];
+      const schemaVersion=saved.some(item=>item.kind===REFERENCE_HISTOGRAM)?SNAPSHOT_RESULT_WORKSPACE_VERSION:RESULT_WORKSPACE_VERSION;
+      return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value)},documents:saved,open,active});
     },
     restore(saved){
       resetWorkspace();
-      for(const result of saved?.documents??[])documents.set(result.id,structuredClone(result));
+      for(const result of saved?.documents??[]){
+        const restored=structuredClone(result);
+        documents.set(restored.id,restored);
+        if(restored.kind===REFERENCE_HISTOGRAM)cached.set(restored.id,restored.snapshot);
+      }
       open=[...(saved?.open??[])];
       active=saved?.active??null;
       if(saved?.layout?.inspector){
