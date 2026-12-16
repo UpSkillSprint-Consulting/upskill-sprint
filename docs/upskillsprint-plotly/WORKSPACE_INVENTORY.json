@@ -231,6 +231,7 @@
     "scripts/pyplot-browser-smoke.mjs",
     "scripts/pyplot-fixtures/benchmark-data.mjs",
     "scripts/pyplot-regression-compare.mjs",
+    "scripts/pyplot-shell-browser.mjs",
     "scripts/pyplot-test-event-reporter.mjs",
     "scripts/pyplot-workspace-cloud-app.mjs",
     "scripts/pyplot-workspace-cloud-browser.mjs"
