@@ -11,7 +11,12 @@ const invalid=message=>{throw new DataError(code,message);};
 export function marginalEdges(start,end,width,count){
  const edges=[start];
  if(width!==undefined){
+  const span=end-start;
+  const ratio=Number.isFinite(span)?span/width:end/width-start/width;
+  const rounded=Math.round(ratio);
+  const exactCount=Number.isFinite(ratio)&&rounded>0&&Math.abs(ratio-rounded)<=4*Number.EPSILON*ratio?rounded:Infinity;
   for(let index=1;index<=MAX_MARGINAL_BINS;index++){
+   if(index===exactCount)break;
    const offset=index*width;
    // Add on a shared scale if offset overflows before cancellation by start.
    const next=Number.isFinite(offset)?start+offset:(start/index+width)*index;

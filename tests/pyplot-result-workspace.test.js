@@ -292,6 +292,8 @@ test('cumulative marginals handle empty ranges, tied values and normal overlays 
  assert.ok(cumulative.fit.curve.every((point,index,curve)=>index===0||point[1]>=curve[index-1][1]));
  const count=await compute([1,3,5],'histogram',{range:{start:0,end:6},cumulative:true},2);
  assert.deepEqual(count.bins.map(bin=>bin.height),[1,3]);
+ const decimal=await compute([0,.3,.6,.9],'histogram',{range:{start:0,end:.9,width:.3}});
+ assert.deepEqual(decimal.bins.map(bin=>[bin.lower,bin.upper,bin.count]),[[0,.3,1],[.3,.6,1],[.6,.9,2]]);
  const empty=await compute([-1,6],'normal',{range,scale:'density'});
  assert.deepEqual(empty.scope,{included:0,excluded:2});
  assert.equal(empty.reason,'NO_OBSERVATIONS_IN_RANGE');
