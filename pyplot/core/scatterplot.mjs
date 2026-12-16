@@ -1,5 +1,6 @@
 import {DataError} from './data-error.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
+import {isScatterCategory} from './scatter-design.mjs';
 
 export const SCATTERPLOT='scatterplot';
 export const SCATTER_POINT_LIMIT=100_000;
@@ -26,7 +27,8 @@ export function validateScatterSource(request,dataset){
  const columns=measurementColumns(dataset);
  if(dataset.id!==datasetId||dataset.version!==version||dataset.schemaVersion!==datasetSchemaVersion||
     (request.selection&&request.selection.end>dataset.rowCount)||
-    ![xColumnId,yColumnId].every(id=>columns.some(column=>column.id===id))){
+    ![xColumnId,yColumnId].every(id=>columns.some(column=>column.id===id))||
+    request.options.categoryColumnId&&!dataset.columns.some(column=>column.id===request.options.categoryColumnId&&isScatterCategory(column))){
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot measurements are unavailable on this source revision.');
  }
  return columns;
@@ -40,7 +42,8 @@ export async function computeScatter(api,request,options){
  if(JSON.stringify(result.request)!==JSON.stringify(request))
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot returned a different measurement request.');
  const {xColumnId,yColumnId}=request.source;
- return {...result,columns,xColumn:columns.find(column=>column.id===xColumnId),yColumn:columns.find(column=>column.id===yColumnId)};
+ return {...result,columns,categoryColumns:dataset.columns.filter(isScatterCategory),
+  xColumn:columns.find(column=>column.id===xColumnId),yColumn:columns.find(column=>column.id===yColumnId)};
 }
 
 export const scatterLabel=column=>column.name+(column.unit?' ('+column.unit+')':'');
@@ -75,10 +78,29 @@ export function renderScatterDetails(document,data,host){
   append(row,'th',label).scope='row';
   append(row,'td',String(excluded[key]));
  }
- for(const [side,label] of [['top','Top histogram (X)'],['right','Right histogram (Y)']]){
+ if(data.result.categories?.labels.length){
+  const counts=new Uint32Array(data.result.categories.labels.length);
+  for(const group of data.result.categories.membership)counts[group]++;
+  const list=append(host,'ul','');list.setAttribute('aria-label','Scatterplot categories');
+  data.result.categories.labels.forEach((label,index)=>append(list,'li',label+': '+counts[index]+' eligible pairs'));
+ }
+ for(const [side,axis] of [['top','X'],['right','Y']]){
   const histogram=data.result.marginals?.[side];
   if(!histogram)continue;
+  const position=side==='top'?'Top':'Right';
+  if(histogram.box){
+   const {q1,median,q3,lowerWhisker,upperWhisker,below,above}=histogram.box;
+   append(host,'p',position+' box plot ('+axis+'): median '+median+', quartiles '+q1+' and '+q3+
+    ', whiskers '+lowerWhisker+' and '+upperWhisker+', '+(below+above)+' outliers.');
+   continue;
+  }
+  const label=position+(histogram.type==='box'?' box plot':histogram.type==='normal'?' histogram with normal fit':' histogram')+' ('+axis+')';
   if(!histogram.bins.length){append(host,'p',label+': no eligible pairs.');continue;}
+  if(histogram.type==='normal'){
+   const fit=histogram.fit;
+   append(host,'p',fit?'Normal fit on '+axis+': mean '+fit.mean+', sample standard deviation '+fit.deviation+'.':
+    'Normal fit unavailable on '+axis+'. A finite, nonzero sample standard deviation and bin width are required.');
+  }
   const table=append(host,'table','');
   append(table,'caption',label);
   const heading=append(append(table,'thead',''),'tr','');

@@ -4,11 +4,12 @@ import {defaultPlotFormatting} from './plot-formatting.mjs';
 import {sampleScatter,scatterLabel,SCATTER_POINT_LIMIT,SCATTER_SVG_LIMIT} from './scatterplot.mjs';
 import {addMarginalHistograms} from './marginal-histograms.mjs';
 import {describeScatterGuide,scatterGuideLayout} from './scatter-guides.mjs';
+import {defaultScatterStyle} from './scatter-design.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function resultSeries(data){
   const alignment=data?.result?.alignment;
-  if(alignment)return alignment.x.length?[{alignment,marginals:data.result.marginals,
+  if(alignment)return alignment.x.length?[{alignment,marginals:data.result.marginals,categories:data.result.categories,
     xLabel:scatterLabel(data.xColumn),yLabel:scatterLabel(data.yColumn)}]:[];
   const histogram=data?.result?.histogram;
   if(histogram)return histogram.bins.length?[{name:'Histogram',points:histogram.bins.map(bin=>({
@@ -22,6 +23,24 @@ export function resultSeries(data){
     if(points?.length)series.push({name:column.name,points});
   }
   return series;
+}
+
+function scatterTraces(scatter,template,style,limit){
+  const {alignment:{x,y},categories}=scatter;
+  const colors=template.layout.colorway,defaults=template.data.scatter[0];
+  const trace=(name,index)=>({mode:style.mode,name:escape(name),marker:{
+    color:style.markerColor??colors[index%colors.length],opacity:style.opacity,
+    size:defaults.marker.size,symbol:style.symbol,
+  },line:{color:style.lineColor??colors[index%colors.length],width:style.lineWidth??defaults.line.width,dash:style.dash}});
+  if(!categories)return [{...trace(scatter.yLabel,0),...sampleScatter(x,y,limit)}];
+  const groups=categories.labels.map((name,index)=>({...trace(name,index),x:[],y:[]}));
+  const count=Math.min(limit,x.length);
+  for(let index=0;index<count;index++){
+    const source=count===x.length?index:Math.floor(index*(x.length-1)/(count-1));
+    const group=groups[categories.membership[source]];
+    group.x.push(x[source]);group.y.push(y[source]);
+  }
+  return groups.filter(group=>group.x.length);
 }
 
 export function createResultChartView({document,host,loadRenderer=()=>loadPlotly(document)}){
@@ -92,12 +111,14 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           ...guideLayout};
         const config={staticPlot:true,displayModeBar:false};
         if(scatter){
-          const {x,y}=scatter.alignment;
-          const trace={mode:'markers',name:escape(scatter.yLabel),marker:{color:template.layout.colorway[0],
-            size:template.data.scatter[0].marker.size},...sampleScatter(x,y,SCATTER_POINT_LIMIT)};
-          renderer=await renderScatter(plot,trace,layout,config,{
+          const {x}=scatter.alignment;
+          const style=options.formatting?.scatterStyle??defaultScatterStyle();
+          const svgTraces=scatterTraces(scatter,template,style,SCATTER_SVG_LIMIT);
+          const traces=style.mode==='markers'&&x.length>SCATTER_SVG_LIMIT?
+            scatterTraces(scatter,template,style,SCATTER_POINT_LIMIT):svgTraces;
+          renderer=await renderScatter(plot,traces,layout,config,{
             extraTraces:addMarginalHistograms(layout,scatter.marginals,template.layout.colorway),
-            svgTrace:{...trace,...sampleScatter(x,y,SCATTER_SVG_LIMIT)},
+            svgTrace:svgTraces,
             onRendered:count=>{if(count<x.length)displayNote.textContent='Showing '+count.toLocaleString()+' of '+
               x.length.toLocaleString()+' eligible pairs as an evenly spaced display sample.';},
           });

@@ -61,7 +61,7 @@ function blend(a, b, fraction) {
   return a < 0 && b > 0 ? a * (1 - fraction) + b * fraction : a + (b - a) * fraction;
 }
 
-function percentile(sorted, probability) {
+export function percentile(sorted, probability) {
   const index = (sorted.length - 1) * probability;
   const lower = Math.floor(index);
   return lower === sorted.length - 1 ? sorted[lower] :

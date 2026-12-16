@@ -2,26 +2,42 @@
 // Filled SVG polygons work with both the Basic and the GL2D scatter renderer.
 export function addMarginalHistograms(layout,marginals,colors){
  const traces=[];
- const top=marginals?.top?.bins.length>0,right=marginals?.right?.bins.length>0;
+ const hasPlot=marginal=>Boolean(marginal?.box||marginal?.bins?.length);
+ const top=hasPlot(marginals?.top),right=hasPlot(marginals?.right);
  if(!top&&!right)return traces;
  layout.xaxis.domain=[0,right ? .76 : 1];
  layout.yaxis.domain=[0,top ? .74 : 1];
  const countAxis={type:'linear',rangemode:'tozero',fixedrange:true,nticks:3,automargin:true,
   showgrid:false,zeroline:false,title:{text:'Count',font:{size:10}}};
- if(top)layout.yaxis2={...countAxis,domain:[.80,1],anchor:'x'};
- if(right)layout.xaxis2={...countAxis,domain:[.82,1],anchor:'y'};
+ const perpendicular=(side,options)=>({...countAxis,...options,...(marginals[side].box?
+  {range:[0,1],showticklabels:false,title:{text:''}}:{})});
+ if(top)layout.yaxis2=perpendicular('top',{domain:[.80,1],anchor:'x'});
+ if(right)layout.xaxis2=perpendicular('right',{domain:[.82,1],anchor:'y'});
  for(const [side,enabled,color] of [['top',top,colors[1]??colors[0]],['right',right,colors[2]??colors[0]]]){
   if(!enabled)continue;
+  const marginal=marginals[side],horizontal=side==='top';
+  const name=horizontal?'Top':'Right';
+  const trace=(values,counts,settings)=>({
+   type:'scatter',mode:'lines',showlegend:false,hoverinfo:'skip',
+   x:horizontal?values:counts,y:horizontal?counts:values,
+   xaxis:horizontal?'x':'x2',yaxis:horizontal?'y2':'y',...settings,
+  });
+  if(marginal.box){
+   const {q1,median,q3,lowerWhisker,upperWhisker}=marginal.box;
+   const line={color,width:1.5};
+   traces.push(trace([q1,q1,q3,q3,q1],[.25,.75,.75,.25,.25],{name:name+' box plot',line,fill:'toself',opacity:.65}));
+   traces.push(trace([lowerWhisker,q1,null,q3,upperWhisker,null,median,median,null,lowerWhisker,lowerWhisker,null,upperWhisker,upperWhisker],
+    [.5,.5,null,.5,.5,null,.25,.75,null,.35,.65,null,.35,.65],{name:name+' box whiskers and median',line}));
+   continue;
+  }
   const values=[],counts=[];
-  for(const {lower,upper,count} of marginals[side].bins){
+  for(const {lower,upper,count} of marginal.bins){
    values.push(lower,lower,upper,upper,lower,null);
    counts.push(0,count,count,0,0,null);
   }
-  const horizontal=side==='top';
-  traces.push({type:'scatter',mode:'lines',fill:'toself',line:{color,width:1.5},opacity:.75,
-   name:horizontal?'Top histogram':'Right histogram',showlegend:false,hoverinfo:'skip',
-   x:horizontal?values:counts,y:horizontal?counts:values,
-   xaxis:horizontal?'x':'x2',yaxis:horizontal?'y2':'y'});
+  traces.push(trace(values,counts,{fill:'toself',line:{color,width:1.5},opacity:.75,name:name+' histogram'}));
+  if(marginal.fit)traces.push(trace(marginal.fit.curve.map(point=>point[0]),marginal.fit.curve.map(point=>point[1]),
+   {name:name+' normal fit',line:{color:layout.template.layout.font.color,width:2}}));
  }
  return traces;
 }

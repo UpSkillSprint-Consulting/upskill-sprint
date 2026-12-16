@@ -78,9 +78,9 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
   await inspector.getByLabel('Y measurement').selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size').fill('15');
-  await inspector.getByText('Marginal histograms',{exact:true}).click();
-  await inspector.getByLabel('Top histogram (X)',{exact:true}).check();
-  await inspector.getByLabel('Right histogram (Y)',{exact:true}).check();
+  await inspector.getByText('Marginal plots',{exact:true}).click();
+  await inspector.getByLabel('Top marginal (X)',{exact:true}).selectOption('histogram');
+  await inspector.getByLabel('Right marginal (Y)',{exact:true}).selectOption('histogram');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
   await checkChart('7,4,5',15);
   const checkMarginals=async()=>{
@@ -127,6 +127,32 @@ export async function checkScatterplot(browser,origin){
   };
   await checkGuides();
   await checkMarginals();
+  await inspector.getByLabel('Group by category').selectOption({label:'Shift'});
+  await inspector.getByLabel('Show legend').check();
+  await inspector.getByLabel('Theme preset').selectOption('ocean-analytics');
+  await inspector.getByLabel('Marker size').fill('15');
+  await inspector.locator('summary').filter({hasText:/^Lines and markers$/}).click();
+  await inspector.getByLabel('Draw',{exact:true}).selectOption('lines+markers');
+  await inspector.getByLabel('Marker shape').selectOption('diamond');
+  await inspector.getByLabel('Marker opacity').fill('0.6');
+  await inspector.getByLabel('Line color').fill('#335588');
+  await inspector.getByLabel('Top marginal (X)').selectOption('box');
+  await inspector.getByLabel('Right marginal (Y)').selectOption('normal');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const checkDesign=async()=>{
+   await result.getByRole('list',{name:'Scatterplot categories'}).getByText('Day: 2 eligible pairs').waitFor();
+   await result.getByText(/Top box plot \(X\): median 2/).waitFor();
+   await result.getByText(/Normal fit on Y: mean/).waitFor();
+   await page.waitForFunction(()=>{
+    const graph=document.querySelector('#pp-result-document .pp-result-plot');
+    const traces=graph?._fullData;
+    return traces?.length===6&&traces[0].name==='Day'&&traces[1].name==='Night'&&
+     Array.from(traces[0].x).join()==='1,3'&&traces[0].marker.size===15&&traces[0].marker.symbol==='diamond'&&
+     traces[0].marker.opacity===.6&&traces[0].line.color==='#335588'&&
+     traces[2].name==='Top box plot'&&traces[5].name==='Right normal fit'&&graph._fullLayout.showlegend;
+   });
+  };
+  await checkDesign();
   const editedTab=ui.getByRole('tab',{name:/Scatterplot.*Temperature/});
   assert.equal(await editedTab.getAttribute('id'),id);
   const toolbar=ui.locator('.pp-shell-toolbar');
@@ -146,8 +172,7 @@ export async function checkScatterplot(browser,origin){
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await closeWindows();
-  await checkChart('7,4,5',15);
-  await checkMarginals();
+  await checkDesign();
   await checkGuides();
   assert.equal(await editedTab.getAttribute('id'),id);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
@@ -172,6 +197,10 @@ export async function checkScatterplot(browser,origin){
   assert.equal(config.request.method,'paired-alignment');
   assert.equal(config.request.source.version,1);
   assert.equal(config.graph.overrides.markerSize,15);
+  assert.equal(config.graph.presetId,'ocean-analytics');
+  assert.equal(config.graph.formatting.scatterStyle.mode,'lines+markers');
+  assert.equal(typeof config.request.options.categoryColumnId,'string');
+  assert.deepEqual(config.request.options.marginalTypes,{top:'box',right:'normal'});
   assert.deepEqual(config.graph.formatting.guides,[
    {kind:'line',axis:'y',label:'Review threshold',color:'#922222',value:5,width:3,dash:'dot'},
    {kind:'line',axis:'x',label:'Target X',color:null,value:2,width:2,dash:'dash'},

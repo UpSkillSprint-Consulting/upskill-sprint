@@ -1,9 +1,10 @@
 import { DataError } from './data-error.mjs';
 import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
-import { numericHistogram } from './profile-numeric.mjs';
 import { createStatisticalProfiling } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
+import { groupScatterRows, MARGINAL_TYPES } from './scatter-design.mjs';
+import { computeScatterMarginal } from './scatter-marginal-statistics.mjs';
 
 export const STATISTICAL_REQUEST_VERSION = 1;
 export const STATISTICAL_RESULT_VERSION = 1;
@@ -72,15 +73,25 @@ function whole(value, minimum) {
 
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
-    method === 'paired-alignment' ? ['marginals'] : [];
+    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
-  if (method === 'paired-alignment' && Object.hasOwn(options, 'marginals')) {
-    const { marginals } = options;
+  if (method === 'paired-alignment') {
+    const { marginals={top:false,right:false},categoryColumnId,marginalTypes={} } = options;
     checkFields(marginals, ['top', 'right'], 'INVALID_STATISTICAL_REQUEST');
     if (typeof marginals.top !== 'boolean' || typeof marginals.right !== 'boolean') {
       invalidRequest('Specify whether each marginal histogram is enabled.');
     }
-    return marginals.top || marginals.right ? { marginals: { top: marginals.top, right: marginals.right } } : {};
+    if(Object.hasOwn(options,'categoryColumnId')&&!validId(categoryColumnId))invalidRequest('Choose a category column.');
+    checkFields(marginalTypes,['top','right'],'INVALID_STATISTICAL_REQUEST');
+    const types={};
+    for(const side of ['top','right']){
+      if(!Object.hasOwn(marginalTypes,side))continue;
+      const type=marginalTypes[side];
+      if(!marginals[side]||!MARGINAL_TYPES.includes(type))invalidRequest('Choose a supported marginal plot type.');
+      if(type!=='histogram')types[side]=type;
+    }
+    return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
+      ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{})};
   }
   if (method === 'histogram') {
     const bins = options.bins === undefined ? null : options.bins;
@@ -174,7 +185,8 @@ export function createStatisticalComputation(registry) {
     const request = normalizeStatisticalRequest(input);
     const { source, method, selection, options } = request;
     const paired = method === 'paired-alignment';
-    const { rowCount } = registry.get(source.datasetId, source.version);
+    const dataset = registry.get(source.datasetId, source.version);
+    const { rowCount } = dataset;
     if (selection && selection.end > rowCount) {
       throw new DataError('INVALID_PROFILE_REQUEST', 'Selection must be a valid source-row interval');
     }
@@ -215,8 +227,7 @@ export function createStatisticalComputation(registry) {
     if (paired) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
       const result = { alignment };
-      if (options.marginals) {
-        result.marginals = {};
+      if (options.marginals||options.categoryColumnId) {
         let lastYield = performance.now();
         const checkpoint = async stage => {
           if (stage === 'sort' || performance.now() - lastYield >= 8) {
@@ -225,10 +236,12 @@ export function createStatisticalComputation(registry) {
           }
           if (signal?.aborted) throw new DataError('ABORTED', 'Statistical computation cancelled.');
         };
-        for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {
-          if (options.marginals[side]) {
-            const { histogram } = await numericHistogram(alignment[axis].slice(), null, checkpoint);
-            result.marginals[side] = histogram ?? { method: null, bins: [], reason: 'NO_ELIGIBLE_OBSERVATIONS' };
+        if(options.categoryColumnId)result.categories=await groupScatterRows(dataset,options.categoryColumnId,alignment.sourceIndices,checkpoint);
+        if(options.marginals){
+          result.marginals={};
+          for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {
+            if (options.marginals[side])result.marginals[side]=await computeScatterMarginal(
+              alignment[axis].slice(),options.marginalTypes?.[side]??'histogram',checkpoint);
           }
         }
       }

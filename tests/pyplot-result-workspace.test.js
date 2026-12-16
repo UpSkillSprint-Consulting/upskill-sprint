@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=7;},
+  changed=>{changed.schemaVersion=8;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -200,6 +200,46 @@ test('version 6 preserves scatter guides and rejects unsupported or invalid guid
  const legacy=await capture(4,{...formatting,referenceLine});
  const legacyRestored=await ws(createWorkerService({portableImportsEnabled:true}),'importPortable',{blob:legacy.blob});
  assert.deepEqual(legacyRestored.configuration.results.documents[0].graph.formatting.referenceLine,referenceLine);
+});
+
+test('version 7 restores categories, style and independently chosen marginals without changing eligible pairs',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {defaultScatterStyle}=await import('../pyplot/core/scatter-design.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Grouped pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'}],
+  rows:[[1,2,'A'],[null,3,'Excluded'],[2,4,'B'],[3,6,'A'],[4,8,null]]}});
+ const bare=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const request={...bare,options:{marginals:{top:true,right:true},categoryColumnId:dataset.columns[2].id,
+  marginalTypes:{top:'box',right:'normal'}}};
+ const style={...defaultScatterStyle(),mode:'lines+markers',symbol:'diamond',lineWidth:3,dash:'dash'};
+ const document={id:'scatter-1',title:'Grouped pairs',kind:'scatterplot',request,policy:'manual',
+  graph:{...graph,formatting:{...defaultPlotFormatting(true),scatterStyle:style}}};
+ const results={schemaVersion:7,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ await assert.rejects(ws(worker,'capture',{configuration:{results:{...results,schemaVersion:6}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const {blob}=await ws(worker,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ const saved=restored.configuration.results.documents[0];
+ assert.deepEqual(saved.graph.formatting.scatterStyle,style);
+ const observed=(await target('statisticalComputation',saved.request)).result;
+ const ungrouped=(await worker('statisticalComputation',bare)).result;
+ assert.deepEqual(observed.alignment,ungrouped.alignment);
+ assert.deepEqual(observed.categories.labels,['A','B','(Missing category)']);
+ assert.deepEqual(Array.from(observed.categories.membership),[0,1,0,2]);
+ assert.deepEqual(observed.marginals.top.box,{q1:1.75,median:2.5,q3:3.25,lowerWhisker:1,upperWhisker:4,below:0,above:0});
+ const {mean,deviation,curve}=observed.marginals.right.fit;
+ assert.equal(mean,5);
+ assert.ok(Math.abs(deviation-Math.sqrt(20/3))<1e-12);
+ assert.ok(Math.abs(curve[40][1]-8/(deviation*Math.sqrt(2*Math.PI)))<1e-12);
+ await assert.rejects(worker('statisticalComputation',{...request,options:{...request.options,
+  categoryColumnId:dataset.columns[0].id}}),{code:'INVALID_STATISTICAL_MEASUREMENT'});
+ const constant=await worker('statisticalComputation',{...request,selection:{start:0,end:1}});
+ assert.equal(constant.result.marginals.right.fit,null);
+ assert.equal(constant.result.marginals.top.box.median,1);
 });
 
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{
