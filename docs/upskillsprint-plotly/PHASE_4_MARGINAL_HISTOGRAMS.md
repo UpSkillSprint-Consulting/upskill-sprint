@@ -1,0 +1,9 @@
+# Phase 4 coordinated marginal histograms
+
+This increment starts from main `db864d5641fad89826f988f5f08ac2673fd3a911`. [PR #476](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/476) passed all five workflows, including the full regression comparison. The Phase 3 closeout replay used Chrome, Edge, and Playwright WebKit for create, edit, restore, export, role denial, and a scoped axe scan. Chromium print-to-PDF was reviewed during Phase 3. Physical Safari, hardware print, and human assistive-technology evidence remain open for release qualification. This increment uses the existing authorized scatterplot, workspace bounds, and output paths.
+
+Open a scatterplot and choose **Graph Options → Marginal histograms**. Enable **Top histogram (X)**, **Right histogram (Y)**, or both, then apply. These settings are also available in the full graph editor. The top histogram shares the scatterplot’s X axis, and the right histogram shares its Y axis. Each histogram counts all eligible paired rows, including rows omitted from a display sample. The worker uses the existing Sturges binning convention, with left-closed bins and an inclusive final upper boundary. Constant inputs have one bin.
+
+The result presents an accessible interval table for each enabled histogram. Image exports include the configured marginal plots. Paired CSV still contains the eligible source rows. Workspace result schema 5 stores the marginal settings with the pinned request and recomputes them on reopen. Schema 4 scatterplots still reopen. Disabling both histograms keeps a plain scatterplot eligible for schema 4. The compatible export retains the existing older-build behavior.
+
+Scope covers single paired scatterplots with optional histograms. Grouping, density and fitted curves, other central plots, and other marginal types remain Phase 4 work.

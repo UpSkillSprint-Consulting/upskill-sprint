@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=5;},
+  changed=>{changed.schemaVersion=6;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -136,6 +136,38 @@ test('version 4 restores a scatterplot from its pinned revision and supports bou
   assert.equal(sampled.x.at(-1),499999);
   assert.ok(sampled.x.every((value,index)=>sampled.y[index]===-value&&(index===0||value>sampled.x[index-1])));
  }
+});
+
+test('version 5 restores paired marginals with exact counts and preserves scatter row order',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'}],rows:[[8,2],[null,999],[0,0],[4,10],[700,null]]}});
+ const request={...scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id),options:{marginals:{top:true,right:true}}};
+ const computed=await worker('statisticalComputation',request);
+ assert.deepEqual(Array.from(computed.result.alignment.x),[8,0,4]);
+ assert.deepEqual(Array.from(computed.result.alignment.y),[2,0,10]);
+ assert.deepEqual(Array.from(computed.result.alignment.sourceIndices),[0,2,3]);
+ assert.deepEqual(computed.result.marginals.top.bins.map(bin=>bin.count),[1,1,1]);
+ assert.deepEqual(computed.result.marginals.right.bins.map(bin=>bin.count),[2,0,1]);
+ assert.equal(computed.result.marginals.top.bins.at(-1).upper,8);
+ assert.equal(computed.result.marginals.right.bins.at(-1).upper,10);
+ const rightOnly=await worker('statisticalComputation',{...request,options:{marginals:{top:false,right:true}}});
+ assert.deepEqual(Object.keys(rightOnly.result.marginals),['right']);
+ const empty=await worker('statisticalComputation',{...request,selection:{start:1,end:2}});
+ assert.deepEqual(empty.result.marginals.top.bins,[]);
+ const single=await worker('statisticalComputation',{...request,selection:{start:0,end:1}});
+ assert.deepEqual(single.result.marginals.top.bins,[{lower:8,upper:8,count:1}]);
+ const document={id:'paired-1',title:'Pairs',kind:'scatterplot',request,policy:'manual',graph};
+ const results={schemaVersion:5,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ await assert.rejects(ws(worker,'capture',{configuration:{results:{...results,schemaVersion:4}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const {blob}=await ws(worker,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ assert.deepEqual(restored.configuration.results,results);
+ assert.deepEqual(await target('statisticalComputation',restored.configuration.results.documents[0].request),computed);
 });
 
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{

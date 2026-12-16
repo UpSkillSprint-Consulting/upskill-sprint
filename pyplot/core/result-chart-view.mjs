@@ -2,11 +2,13 @@ import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {loadPlotly,renderScatter} from './plotly-renderer.mjs';
 import {defaultPlotFormatting} from './plot-formatting.mjs';
 import {sampleScatter,scatterLabel,SCATTER_POINT_LIMIT,SCATTER_SVG_LIMIT} from './scatterplot.mjs';
+import {addMarginalHistograms} from './marginal-histograms.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function resultSeries(data){
   const alignment=data?.result?.alignment;
-  if(alignment)return alignment.x.length?[{alignment,xLabel:scatterLabel(data.xColumn),yLabel:scatterLabel(data.yColumn)}]:[];
+  if(alignment)return alignment.x.length?[{alignment,marginals:data.result.marginals,
+    xLabel:scatterLabel(data.xColumn),yLabel:scatterLabel(data.yColumn)}]:[];
   const histogram=data?.result?.histogram;
   if(histogram)return histogram.bins.length?[{name:'Histogram',points:histogram.bins.map(bin=>({
     label:String(bin.lower)+' to '+String(bin.upper),count:bin.count,
@@ -68,7 +70,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             line:{width:options.overrides.lineWidth??0}},
         }));
         const guideLayout=referenceLine?{
-          shapes:[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:referenceLine.value,y1:referenceLine.value,
+          shapes:[{type:'line',xref:'x domain',x0:0,x1:1,yref:'y',y0:referenceLine.value,y1:referenceLine.value,
             line:{color:template.layout.font.color,dash:'dash',width:2}}],
           annotations:[{xref:'paper',x:0.01,xanchor:'left',yref:'y',y:referenceLine.value,yanchor:'bottom',
             text:escape(lineLabel),showarrow:false}],
@@ -87,6 +89,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           const trace={mode:'markers',name:escape(scatter.yLabel),marker:{color:template.layout.colorway[0],
             size:template.data.scatter[0].marker.size},...sampleScatter(x,y,SCATTER_POINT_LIMIT)};
           renderer=await renderScatter(plot,trace,layout,config,{
+            extraTraces:addMarginalHistograms(layout,scatter.marginals,template.layout.colorway),
             svgTrace:{...trace,...sampleScatter(x,y,SCATTER_SVG_LIMIT)},
             onRendered:count=>{if(count<x.length)displayNote.textContent='Showing '+count.toLocaleString()+' of '+
               x.length.toLocaleString()+' eligible pairs as an evenly spaced display sample.';},

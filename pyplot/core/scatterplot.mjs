@@ -75,6 +75,20 @@ export function renderScatterDetails(document,data,host){
   append(row,'th',label).scope='row';
   append(row,'td',String(excluded[key]));
  }
+ for(const [side,label] of [['top','Top histogram (X)'],['right','Right histogram (Y)']]){
+  const histogram=data.result.marginals?.[side];
+  if(!histogram)continue;
+  if(!histogram.bins.length){append(host,'p',label+': no eligible pairs.');continue;}
+  const table=append(host,'table','');
+  append(table,'caption',label);
+  const heading=append(append(table,'thead',''),'tr','');
+  for(const name of ['Lower bound','Upper bound','Count'])append(heading,'th',name).scope='col';
+  const rows=append(table,'tbody','');
+  for(const {lower,upper,count} of histogram.bins){
+   const row=append(rows,'tr','');
+   for(const value of [lower,upper,count])append(row,'td',String(value));
+  }
+ }
  if(!included)return;
  const pairs=append(host,'table','');
  append(pairs,'caption',included>25?'First 25 eligible pairs':'Eligible pairs');
