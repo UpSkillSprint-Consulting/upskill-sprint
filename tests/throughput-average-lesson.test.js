@@ -117,9 +117,16 @@ test('catalog entry, access SQL, CI list, sitemap and related links', () => {
   assert(!/\b(create|alter|drop|grant)\b/i.test(sql));
   assert(read('.github/workflows/lesson-search-validation.yml').includes('tests/throughput-average-lesson.test.js'));
   assert(read('sitemap.xml').includes(`<loc>https://upskillsprint.com${URL_PATH}</loc>`));
+  const items = doc.querySelectorAll('.related-lessons li').length;
+  assert(items >= 3 && items <= 5);
   const links = [...doc.querySelectorAll('.related-lessons a')].map(a => a.getAttribute('href'));
-  assert(links.length >= 3 && links.length <= 5);
-  for (const href of links) assert(fs.existsSync(path.join(ROOT, `${href}.html`)), href);
+  assert(links.includes('/lessons/data-analytics/statistical-transformations#why-transform'));
+  for (const href of links) {
+    const [page, hash] = href.split('#');
+    const file = path.join(ROOT, `${page}.html`);
+    assert(fs.existsSync(file), href);
+    if (hash) assert(new JSDOM(fs.readFileSync(file, 'utf8')).window.document.getElementById(hash), `${href} has a target`);
+  }
 });
 
 test('poster, charts and worked numbers all agree with units over hours', () => {

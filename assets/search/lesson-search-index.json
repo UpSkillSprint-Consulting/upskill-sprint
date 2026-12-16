@@ -10821,8 +10821,8 @@
             "Which Average Belongs in a Throughput Report?",
             "Related lessons"
           ],
-          "text": "Introduction to Mean, Median, Mode, and Spread — start here if the arithmetic mean is new to you. Excel + Minitab Statistical Transformations — its means lab goes deeper on when each mean is the right one. Little’s Law — put your throughput to work with WIP and flow time. DMAIC Formula Encyclopedia — card M01 lists all four mean formulas. Excel Statistical Functions: The Complete Map — find the right Excel function by goal.",
-          "excerpt": "Introduction to Mean, Median, Mode, and Spread — start here if the arithmetic mean is new to you. Excel + Minitab Statistical Transformations — its means lab goes deeper on when each mean is the right one. Little’s Law — put your throughput to work with WIP…",
+          "text": "Introduction to Mean, Median, Mode, and Spread — start here if the arithmetic mean is new to you. Statistical Transformations: why transform? — what to do when a few extreme values distort an average. Its means lab covers these means in more depth. Little’s Law — put your throughput to work with WIP and flow time. DMAIC Formula Encyclopedia — card M01 lists all four mean formulas. Excel Statistical Functions: The Complete Map — find the right Excel function by goal.",
+          "excerpt": "Introduction to Mean, Median, Mode, and Spread — start here if the arithmetic mean is new to you. Statistical Transformations: why transform? — what to do when a few extreme values distort an average. Its means lab covers these means in more depth. Little’s…",
           "kinds": [
             "section",
             "formula"
