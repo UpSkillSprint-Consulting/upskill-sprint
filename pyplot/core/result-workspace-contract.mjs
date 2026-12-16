@@ -9,6 +9,7 @@ export const SNAPSHOT_RESULT_WORKSPACE_VERSION=2;
 export const FORMATTED_RESULT_WORKSPACE_VERSION=3;
 export const SCATTER_RESULT_WORKSPACE_VERSION=4;
 export const MARGINAL_RESULT_WORKSPACE_VERSION=5;
+export const GUIDE_RESULT_WORKSPACE_VERSION=6;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -21,7 +22,8 @@ export function resultSource(result) {
 
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
-  if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION].includes(input.schemaVersion)||
+  if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
@@ -34,6 +36,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     seen.add(document.id);
     const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter});
     if(input.schemaVersion<FORMATTED_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph,'formatting'))invalid();
+    if(input.schemaVersion<GUIDE_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph.formatting??{},'guides'))invalid();
     if(histogram){
       const request=normalizeHistogramRequest(document.request);
       const snapshot=normalizeHistogramSnapshot(document.snapshot,request);

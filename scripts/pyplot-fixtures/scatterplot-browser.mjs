@@ -94,6 +94,39 @@ export async function checkScatterplot(browser,origin){
    });
   };
   await checkMarginals();
+  const guideSection=inspector.locator('.pp-scatter-guides');
+  await guideSection.getByText('Reference lines and target bands',{exact:true}).click();
+  const addLine=guideSection.getByRole('button',{name:'Add reference line'});
+  await addLine.click();
+  const horizontal=guideSection.getByRole('group',{name:'Reference line 1'});
+  await horizontal.getByLabel('Position').fill('5');
+  await horizontal.getByLabel('Label').fill('Review threshold');
+  await horizontal.getByLabel('Line width').fill('3');
+  await horizontal.getByLabel('Line style').selectOption('dot');
+  await horizontal.getByLabel('Color').fill('#922222');
+  await addLine.click();
+  const vertical=guideSection.getByRole('group',{name:'Reference line 2'});
+  await vertical.getByLabel('Axis').selectOption('x');
+  await vertical.getByLabel('Position').fill('2');
+  await vertical.getByLabel('Label').fill('Target X');
+  await guideSection.getByRole('button',{name:'Add target band'}).click();
+  const band=guideSection.getByRole('group',{name:'Target band 3'});
+  await band.getByLabel('From').fill('4');
+  await band.getByLabel('To').fill('6');
+  await band.getByLabel('Label').fill('Target range');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const checkGuides=async()=>{
+   await result.getByRole('list',{name:'Chart reference lines and target bands'}).getByText('Target range from 4 to 6 on Y.').waitFor();
+   await page.waitForFunction(()=>{
+    const shapes=document.querySelector('#pp-result-document .pp-result-plot')?.layout?.shapes;
+    return shapes?.length===3&&shapes[0].xref==='x domain'&&shapes[0].y0===5&&
+     shapes[0].line.color==='#922222'&&shapes[0].line.width===3&&shapes[0].line.dash==='dot'&&
+     shapes[1].x0===2&&shapes[1].yref==='y domain'&&
+     shapes[2].type==='rect'&&shapes[2].layer==='below'&&shapes[2].y0===4&&shapes[2].y1===6;
+   });
+  };
+  await checkGuides();
+  await checkMarginals();
   const editedTab=ui.getByRole('tab',{name:/Scatterplot.*Temperature/});
   assert.equal(await editedTab.getAttribute('id'),id);
   const toolbar=ui.locator('.pp-shell-toolbar');
@@ -115,6 +148,7 @@ export async function checkScatterplot(browser,origin){
   await closeWindows();
   await checkChart('7,4,5',15);
   await checkMarginals();
+  await checkGuides();
   assert.equal(await editedTab.getAttribute('id'),id);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
@@ -130,12 +164,19 @@ export async function checkScatterplot(browser,origin){
   }
   assert.equal((await exportFile('png','png')).subarray(0,4).toString('hex'),'89504e47');
   assert.equal((await exportFile('jpeg','jpeg')).subarray(0,2).toString('hex'),'ffd8');
-  assert.match((await exportFile('svg','svg')).toString(),/<svg\b/);
+  const svg=(await exportFile('svg','svg')).toString();
+  assert.match(svg,/<svg\b/);
+  assert.match(svg,/Review threshold/);
   const config=JSON.parse(await exportFile('json','json'));
   assert.equal(config.kind,'scatterplot');
   assert.equal(config.request.method,'paired-alignment');
   assert.equal(config.request.source.version,1);
   assert.equal(config.graph.overrides.markerSize,15);
+  assert.deepEqual(config.graph.formatting.guides,[
+   {kind:'line',axis:'y',label:'Review threshold',color:'#922222',value:5,width:3,dash:'dot'},
+   {kind:'line',axis:'x',label:'Target X',color:null,value:2,width:2,dash:'dash'},
+   {kind:'band',axis:'y',label:'Target range',color:null,from:4,to:6,opacity:.2},
+  ]);
   assert.deepEqual(config.request.options.marginals,{top:true,right:true});
   assert.deepEqual(Object.keys(config),['schemaVersion','kind','request','graph']);
   assert.equal((await exportFile('csv','csv')).toString(),'source_row,x,y\r\n1,1,7\r\n2,2,4\r\n3,3,5\r\n');

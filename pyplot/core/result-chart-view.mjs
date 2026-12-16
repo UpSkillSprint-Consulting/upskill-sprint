@@ -3,6 +3,7 @@ import {loadPlotly,renderScatter} from './plotly-renderer.mjs';
 import {defaultPlotFormatting} from './plot-formatting.mjs';
 import {sampleScatter,scatterLabel,SCATTER_POINT_LIMIT,SCATTER_SVG_LIMIT} from './scatterplot.mjs';
 import {addMarginalHistograms} from './marginal-histograms.mjs';
+import {describeScatterGuide,scatterGuideLayout} from './scatter-guides.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function resultSeries(data){
@@ -46,13 +47,19 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const scatter=series[0].alignment?series[0]:null;
       const displayNote=scatter?document.createElement('p'):null;
       if(displayNote){displayNote.className='pp-note';host.append(displayNote);}
-      const {horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=
+      const {horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine,guides}=
         options.formatting??defaultPlotFormatting(options.grid);
       const lineLabel=referenceLine?.label||'Reference line';
-      const guide=referenceLine?document.createElement('p'):null;
+      const guide=referenceLine?document.createElement('p'):guides?.length?document.createElement('ul'):null;
       if(guide){
         guide.className='pp-note';
-        guide.textContent=lineLabel+(scatter?' at Y ':' at count ')+referenceLine.value+'. Visual guide.';
+        if(referenceLine)guide.textContent=lineLabel+(scatter?' at Y ':' at count ')+referenceLine.value+'. Visual guide.';
+        else{
+          guide.setAttribute('aria-label','Chart reference lines and target bands');
+          for(const item of guides){
+            const entry=document.createElement('li');entry.textContent=describeScatterGuide(item);guide.append(entry);
+          }
+        }
         host.append(guide);
       }
       let active=true,renderer,observer,finished=false;
@@ -69,7 +76,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           y:points.map(point=>point.count),marker:{color:template.layout.colorway[index%template.layout.colorway.length],
             line:{width:options.overrides.lineWidth??0}},
         }));
-        const guideLayout=referenceLine?{
+        const guideLayout=guides?.length?scatterGuideLayout(guides,template.layout.font.color,escape):referenceLine?{
           shapes:[{type:'line',xref:'x domain',x0:0,x1:1,yref:'y',y0:referenceLine.value,y1:referenceLine.value,
             line:{color:template.layout.font.color,dash:'dash',width:2}}],
           annotations:[{xref:'paper',x:0.01,xanchor:'left',yref:'y',y:referenceLine.value,yanchor:'bottom',

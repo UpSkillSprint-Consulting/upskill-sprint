@@ -3,6 +3,7 @@ import {DEFAULT_LIMITS} from './dataset.mjs';
 import {validateOverrides} from './saved-themes.mjs';
 import {DEFAULT_THEME_ID,getTheme} from './theme-catalog.mjs';
 import {checkFields} from './validation-policy.mjs';
+import {normalizeScatterGuides} from './scatter-guides.mjs';
 
 const GRAPH_FORMATTING_VERSION=1;
 export const MAX_REFERENCE_COUNT=DEFAULT_LIMITS.rows;
@@ -29,19 +30,25 @@ export function normalizeGraphOptions(input,{countAxis=true}={}){
   const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
   if(!Object.hasOwn(input,'formatting'))return graph;
 
-  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine']);
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','guides']);
   const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
   if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
      ![null,0,45,90].includes(horizontalTickAngle))invalid();
   let line=null;
+  let guides=[];
+  if(Object.hasOwn(formatting,'guides')){
+    if(countAxis||referenceLine!==null)invalid();
+    guides=normalizeScatterGuides(formatting.guides);
+  }
   if(referenceLine!==null){
     fields(referenceLine,['value','label']);
     if(!Number.isFinite(referenceLine.value)||(countAxis&&(referenceLine.value<0||referenceLine.value>MAX_REFERENCE_COUNT))||
        !label(referenceLine.label,80))invalid();
     line={value:referenceLine.value,label:referenceLine.label.trim()};
   }
-  if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line){
-    graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line};
+  if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||guides.length){
+    graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line,
+      ...(guides.length?{guides}:{})};
   }
   return graph;
 }

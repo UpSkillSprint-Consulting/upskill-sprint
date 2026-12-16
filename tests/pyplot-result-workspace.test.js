@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=6;},
+  changed=>{changed.schemaVersion=7;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -168,6 +168,38 @@ test('version 5 restores paired marginals with exact counts and preserves scatte
  const restored=await ws(target,'importPortable',{blob});
  assert.deepEqual(restored.configuration.results,results);
  assert.deepEqual(await target('statisticalComputation',restored.configuration.results.documents[0].request),computed);
+});
+
+test('version 6 preserves scatter guides and rejects unsupported or invalid guide configuration',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'}],rows:[[8,2],[0,0],[4,10]]}});
+ const request=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const guides=[
+  {kind:'line',axis:'x',value:3,label:'Review',color:'#aabbcc',width:2,dash:'dot'},
+  {kind:'band',axis:'y',from:-1,to:1,label:'Target',color:null,opacity:.2},
+ ];
+ const formatting=defaultPlotFormatting(true);
+ const document={id:'paired-1',title:'Pairs',kind:'scatterplot',request,policy:'manual',graph:{...graph,formatting}};
+ const results={schemaVersion:6,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ const capture=(schemaVersion,savedFormatting)=>ws(worker,'capture',{configuration:{results:{...results,schemaVersion,
+  documents:[{...document,graph:{...graph,formatting:savedFormatting}}]}}});
+ const {blob}=await capture(6,{...formatting,guides});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ assert.deepEqual(restored.configuration.results.documents[0].graph.formatting.guides,guides);
+ await assert.rejects(capture(5,{...formatting,guides}),{code:'INVALID_RESULT_CONFIGURATION'});
+ for(const invalid of [[{...guides[0],dash:'unknown'}],[{...guides[1],from:2}],Array(13).fill(guides[0])]){
+  await assert.rejects(capture(6,{...formatting,guides:invalid}),{code:'INVALID_RESULT_CONFIGURATION'});
+ }
+ const referenceLine={value:2,label:'Previous threshold'};
+ const legacy=await capture(4,{...formatting,referenceLine});
+ const legacyRestored=await ws(createWorkerService({portableImportsEnabled:true}),'importPortable',{blob:legacy.blob});
+ assert.deepEqual(legacyRestored.configuration.results.documents[0].graph.formatting.referenceLine,referenceLine);
 });
 
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{

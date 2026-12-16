@@ -1,12 +1,13 @@
 import {createApplicationDialog} from './application-dialog.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
-import {FORMATTED_RESULT_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
 import {computeScatter,fillScatterColumns,normalizeScatterRequest,renderScatterDetails,SCATTERPLOT} from './scatterplot.mjs';
 import {createScatterPrint,downloadScatterFile,scatterCsv} from './scatterplot-export.mjs';
+import {createScatterGuidesView} from './scatter-guides-view.mjs';
 
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
@@ -107,10 +108,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   field('Vertical axis grid lines','verticalGrid','checkbox',null,axes);
   field('Horizontal tick labels','horizontalTickAngle','',[['','Automatic'],['0','Horizontal'],['45','45°'],['90','Vertical']],axes);
   const referenceValue=field('Reference count','referenceValue','number',null,axes);
-  const referenceValueTitle=referenceValue.previousElementSibling;
   referenceValue.min='0';referenceValue.max=String(MAX_REFERENCE_COUNT);referenceValue.step='any';
   const referenceLabel=field('Reference line label','referenceLabel','text',null,axes);
   referenceLabel.maxLength=80;
+  const scatterGuides=createScatterGuidesView(document);
+  form.append(scatterGuides.panel);
   field('Theme preset','presetId','',listThemes().map(theme=>[theme.id,theme.name]));
   const saved=field('Saved custom theme','saved','',[['','Choose a saved theme']]);
   field('Series palette','paletteId','',[['','Use preset'],...listPalettes('categorical').map(palette=>[palette.id,palette.name])]);
@@ -181,8 +183,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
     marginals.hidden=!scatter;
-    referenceValueTitle.textContent=scatter?'Reference Y value':'Reference count';
-    referenceValue.min=scatter?'':'0';referenceValue.max=scatter?'':String(MAX_REFERENCE_COUNT);
+    referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter;
+    referenceValue.disabled=referenceLabel.disabled=scatter;
     if(scatter){
       topMarginal.checked=result.request.options.marginals?.top??false;
       rightMarginal.checked=result.request.options.marginals?.right??false;
@@ -196,8 +198,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.horizontalGrid.checked=formatting.horizontalGrid;
     fields.verticalGrid.checked=formatting.verticalGrid;
     fields.horizontalTickAngle.value=formatting.horizontalTickAngle??'';
-    referenceValue.value=formatting.referenceLine?.value??'';
-    referenceLabel.value=formatting.referenceLine?.label??'';
+    referenceValue.value=scatter?'':formatting.referenceLine?.value??'';
+    referenceLabel.value=scatter?'':formatting.referenceLine?.label??'';
+    scatterGuides.load(scatter,formatting);
     themeFields(loadedGraph.presetId,loadedGraph.overrides);editStatus.textContent='';
     if(readThemes)void loadThemes();
   }
@@ -217,7 +220,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const grid=fields.horizontalGrid.checked;
       const formatting={...defaultPlotFormatting(grid),verticalGrid:fields.verticalGrid.checked,
         horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
-        referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value}};
+        referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
+        ...(scatter?{guides:scatterGuides.capture()}:{})};
       if(referenceValue.validity.badInput||(!formatting.referenceLine&&referenceLabel.value.trim())){
         editStatus.textContent='Enter a reference value for the line label.';return;
       }
@@ -248,7 +252,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       changed();dialog.dismiss();render();
       if(!modal)apply.focus();
       editStatus.textContent='Graph options applied.';
-    }catch{editStatus.textContent='Enter plain labels and valid chart settings.';}
+    }catch(error){editStatus.textContent=error.message||'Enter plain labels and valid chart settings.';}
   });
 
   function cancel(key){pending.get(key)?.abort();pending.delete(key);}
@@ -520,7 +524,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.marginals))schemaVersion=MARGINAL_RESULT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.graph.formatting?.guides?.length))schemaVersion=GUIDE_RESULT_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.marginals))schemaVersion=MARGINAL_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT))schemaVersion=SCATTER_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.graph.formatting))schemaVersion=FORMATTED_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM))schemaVersion=SNAPSHOT_RESULT_WORKSPACE_VERSION;
