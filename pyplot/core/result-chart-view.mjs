@@ -2,7 +2,7 @@ import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {loadPlotly,renderScatter} from './plotly-renderer.mjs';
 import {defaultPlotFormatting} from './plot-formatting.mjs';
 import {sampleScatter,scatterLabel,SCATTER_POINT_LIMIT,SCATTER_SVG_LIMIT} from './scatterplot.mjs';
-import {addMarginalHistograms} from './marginal-histograms.mjs';
+import {addScatterMarginals} from './marginal-histograms.mjs';
 import {describeScatterGuide,scatterGuideLayout} from './scatter-guides.mjs';
 import {defaultScatterStyle,scatterSampleIndex,scatterSeriesOrder,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
 import {trendlineName} from './scatter-smooth-fit.mjs';
@@ -204,7 +204,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           const forceSvg=Boolean(scatter.dateType||scatter.secondary);
           const traces=!forceSvg&&style.mode==='markers'&&!scatter.errors&&!scatter.hover&&!selectable&&x.length>SCATTER_SVG_LIMIT?
             scatterTraces(scatter,template,style,SCATTER_POINT_LIMIT):svgTraces;
-          const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary);
+          const marginals=addScatterMarginals(layout,scatter.marginals,template.layout.colorway,hasSecondary,style);
           if(layout.yaxis2){
             plot.classList.add('pp-scatter-top-marginal');
             layout.height=height=plot.clientHeight;

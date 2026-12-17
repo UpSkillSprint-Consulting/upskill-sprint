@@ -1,44 +1,92 @@
-import {marginalMeasure} from './scatter-marginal-options.mjs';
+import {isHistogramMarginal,marginalMeasure} from './scatter-marginal-options.mjs';
 
-// The top trace uses the central X axis and the right trace uses the central Y axis.
-// Filled SVG polygons work with both the Basic and the GL2D scatter renderer.
-export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=false){
+const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const lanePlot=type=>!isHistogramMarginal(type)&&type!=='kde'&&type!=='ecdf';
+const hasData=plot=>Boolean(plot?.box||plot?.fit||plot?.curve?.length||plot?.marks?.length||plot?.bins?.some(bin=>bin.height!==null));
+const hasPlot=marginal=>marginal?.groups?marginal.groups.some(group=>hasData(group.plot)):hasData(marginal);
+
+function marginalAxis(marginal,options){
+ const example=marginal.groups?.find(group=>hasData(group.plot))?.plot??marginal;
+ const axis={type:'linear',rangemode:'tozero',fixedrange:true,nticks:3,automargin:true,showgrid:false,zeroline:false,...options};
+ if(lanePlot(marginal.type)){
+  const groups=marginal.groups;
+  return {...axis,range:[0,1],showticklabels:Boolean(groups),...(groups?{
+   tickvals:groups.map((_,i)=>(i+.5)/groups.length),ticktext:groups.map(group=>escape(group.label.slice(0,24))),
+  }:{})};
+ }
+ const title=marginal.type==='ecdf'?'Proportion':marginal.type==='kde'?'Density':marginalMeasure(example.mode);
+ return {...axis,title:{text:title,font:{size:10}},...(marginal.type==='ecdf'||example.mode==='cumulative-proportion'?{range:[0,1.05]}:{})};
+}
+
+// The top trace shares X with the scatterplot, and the right shares Y.
+// These SVG primitives work with both Basic and GL2D scatter.
+export function addScatterMarginals(layout,marginals,colors,secondaryAxis=false,style={}){
  const traces=[];
- const hasPlot=marginal=>Boolean(marginal?.box||marginal?.fit||marginal?.bins?.some(bin=>bin.height!==null));
  const top=hasPlot(marginals?.top),right=hasPlot(marginals?.right);
  if(!top&&!right)return traces;
  layout.xaxis.domain=[0,right?(secondaryAxis ? .66 : .76):1];
  layout.yaxis.domain=[0,top ? .74 : 1];
- const perpendicular=(side,options)=>({type:'linear',rangemode:'tozero',fixedrange:true,nticks:3,automargin:true,
-  showgrid:false,zeroline:false,...options,...(marginals[side].box?
-   {range:[0,1],showticklabels:false}:
-   {title:{text:marginalMeasure(marginals[side].mode),font:{size:10}},
-    ...(marginals[side].mode==='cumulative-proportion'?{range:[0,1.05]}:{})})});
- if(top)layout.yaxis2=perpendicular('top',{domain:[.80,1],anchor:'x'});
- if(right)layout.xaxis2=perpendicular('right',{domain:[secondaryAxis ? .84 : .82,1],anchor:'y'});
+ if(top)layout.yaxis2=marginalAxis(marginals.top,{domain:[.80,1],anchor:'x'});
+ if(right)layout.xaxis2=marginalAxis(marginals.right,{domain:[secondaryAxis ? .84 : .82,1],anchor:'y'});
+ const groupColor=style.mode==='lines'?style.lineColor:style.markerColor;
  for(const [side,enabled,color] of [['top',top,colors[1]??colors[0]],['right',right,colors[2]??colors[0]]]){
   if(!enabled)continue;
-  const marginal=marginals[side],horizontal=side==='top';
-  const name=horizontal?'Top':'Right';
-  const trace=(values,counts,settings)=>({
-   type:'scatter',mode:'lines',showlegend:false,hoverinfo:'skip',
-   x:horizontal?values:counts,y:horizontal?counts:values,
-   xaxis:horizontal?'x':'x2',yaxis:horizontal?'y2':'y',...settings,
-  });
+  const marginal=marginals[side];
+  if(marginal.groups){
+   marginal.groups.forEach((group,i)=>add(group.plot,side,groupColor??colors[i%colors.length],group.label,i,marginal.groups.length));
+  }else add(marginal,side,color);
+ }
+ return traces;
+
+ function add(marginal,side,color,label,index=0,total=1){
+  if(!hasData(marginal))return;
+  const horizontal=side==='top',type=marginal.type;
+  const name=(horizontal?'Top':'Right')+(label===undefined?'':' · '+escape(label));
+  const trace=(values,heights,settings)=>{
+   const perpendicular=lanePlot(type)?heights.map(value=>value===null?null:(index+value)/total):heights;
+   traces.push({type:'scatter',mode:'lines',showlegend:false,hoverinfo:'skip',
+    x:horizontal?values:perpendicular,y:horizontal?perpendicular:values,
+    xaxis:horizontal?'x':'x2',yaxis:horizontal?'y2':'y',...settings});
+  };
+  const drawCurve=(curve,settings)=>trace(curve.map(point=>point[0]),curve.map(point=>point[1]),settings);
+  const line={color,width:1.5},raincloud=type==='raincloud';
+  if(type==='kde'||type==='ecdf'){
+   drawCurve(marginal.curve,{name:name+(type==='kde'?' density':' empirical CDF'),line});
+   return;
+  }
+  if((type==='violin'||raincloud)&&marginal.curve){
+   const peak=Math.max(...marginal.curve.map(point=>point[1]));
+   if(peak>0){
+    const center=raincloud ? .56 : .5;
+    const upper=marginal.curve.map(([value,density])=>[value,center+.38*density/peak]);
+    const lower=marginal.curve.slice().reverse().map(([value,density])=>[value,raincloud?center:center-.38*density/peak]);
+    drawCurve([...upper,...lower,upper[0]],{name:name+(raincloud?' density cloud':' violin'),line,fill:'toself',opacity:.58});
+   }
+  }
+  if(marginal.marks?.length){
+   if(type==='rug'){
+    const values=[],heights=[];
+    for(const [value] of marginal.marks){values.push(value,value,null);heights.push(.25,.75,null);}
+    trace(values,heights,{name:name+' rug',line});
+   }else{
+    const heights=marginal.marks.map(([,offset])=>raincloud ? .20+offset*.32 : .5+offset);
+    trace(marginal.marks.map(([value])=>value),heights,{name:name+' '+type+' observations',
+     mode:'markers',marker:{color,size:Math.max(3,6-Math.floor(total/4)),opacity:.68}});
+   }
+  }
   if(marginal.box){
    const {q1,median,q3,lowerWhisker,upperWhisker,points,outliers,mean}=marginal.box;
-   const line={color,width:1.5};
-   traces.push(trace([q1,q1,q3,q3,q1],[.25,.75,.75,.25,.25],{name:name+' box plot',line,fill:'toself',opacity:.65}));
-   traces.push(trace([lowerWhisker,q1,null,q3,upperWhisker,null,median,median,null,lowerWhisker,lowerWhisker,null,upperWhisker,upperWhisker],
-    [.5,.5,null,.5,.5,null,.25,.75,null,.35,.65,null,.35,.65],{name:name+' box whiskers and median',line}));
-   if(points?.length)traces.push(trace(points,points.map(()=>.13),
-    {mode:'markers',name:name+' box observations',marker:{color,size:4,opacity:.65}}));
-   if(outliers?.length)traces.push(trace(outliers,outliers.map(()=>.5),
-    {mode:'markers',name:name+' box outliers',marker:{color,size:7,symbol:'circle-open'}}));
-   if(Number.isFinite(mean))traces.push(trace([mean],[.5],
-    {mode:'markers',name:name+' box mean',marker:{color:layout.template.layout.font.color,size:8,symbol:'diamond'}}));
-   continue;
+   const center=raincloud ? .48 : .5,half=raincloud ? .06 : .25;
+   trace([q1,q1,q3,q3,q1],[center-half,center+half,center+half,center-half,center-half],{name:name+' box plot',line,fill:'toself',opacity:.65});
+   trace([lowerWhisker,q1,null,q3,upperWhisker,null,median,median,null,lowerWhisker,lowerWhisker,null,upperWhisker,upperWhisker],
+    [center,center,null,center,center,null,center-half,center+half,null,center-half*.6,center+half*.6,null,center-half*.6,center+half*.6],
+    {name:name+' box whiskers and median',line});
+   if(points?.length&&!raincloud)trace(points,points.map(()=>.13),{mode:'markers',name:name+' box observations',marker:{color,size:4,opacity:.65}});
+   if(outliers?.length)trace(outliers,outliers.map(()=>center),{mode:'markers',name:name+' box outliers',marker:{color,size:7,symbol:'circle-open'}});
+   if(Number.isFinite(mean))trace([mean],[center],{mode:'markers',name:name+' box mean',marker:{color:total>1?color:layout.template.layout.font.color,size:8,symbol:'diamond'}});
+   return;
   }
+  if(!marginal.bins)return;
   const values=[],counts=[];
   const cumulative=marginal.mode?.startsWith('cumulative');
   let previous=0;
@@ -53,10 +101,10 @@ export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=fals
     counts.push(0,height,height,0,0,null);
    }
   }
-  if(values.length)traces.push(trace(values,counts,
-   {...(cumulative?{}:{fill:'toself'}),line:{color,width:1.5},opacity:.75,name:name+' histogram'}));
-  if(marginal.fit)traces.push(trace(marginal.fit.curve.map(point=>point[0]),marginal.fit.curve.map(point=>point[1]),
-   {name:name+' normal fit',line:{color:layout.template.layout.font.color,width:2}}));
+  if(values.length)trace(values,counts,{...(cumulative?{}:{fill:'toself'}),line,opacity:total>1 ? .45 : .75,name:name+' histogram'});
+  if(marginal.fit)drawCurve(marginal.fit.curve,{
+   name:name+' '+(marginal.fit.distribution??'normal')+' fit',
+   line:{color:total>1?color:layout.template.layout.font.color,width:2,...(total>1?{dash:'dot'}:{})},
+  });
  }
- return traces;
 }
