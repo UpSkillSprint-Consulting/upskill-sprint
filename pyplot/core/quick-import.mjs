@@ -1,5 +1,5 @@
 import {
- describeImportFile,discoveryNotes,exceedsLimits,fileSourceType,importLocations,
+ describeImportFile,discoveryNotes,displayCell,exceedsLimits,fileSourceType,importLocations,
  previewFromDiscovery,reportToDiagnostics,safeText,suggestColumnTypes
 } from './import-wizard-live.mjs';
 
@@ -19,14 +19,18 @@ function quickLocation(source){
 
 // Only file formats offered by the isolated preview are accepted here. The
 // worker independently checks the file policy, fingerprint and live role.
-export async function quickImportFile(file,type,api,{signal,progress=()=>{}}={}){
+export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}={}){
  const stage=message=>{progress(message);signal?.throwIfAborted();};
- const options=type.kind==='json'?{hasHeaders:false}:{};
- let loaded;
- try{
+ let options=type.kind==='json'?{hasHeaders:false}:{};
+ const discover=async options=>{
   stage('Reading file…');
   const result=await api.discoverSource({blob:file,source:{kind:type.kind},format:type.format,options},{signal});
   signal?.throwIfAborted();
+  return result;
+ };
+ let loaded;
+ try{
+  const result=await discover(options);
   loaded=describeImportFile({file,...type,options,result});
  }catch(error){
   if(signal?.aborted||!['INVALID_SOURCE_DATA','INVALID_SOURCE_LOCATION','UNSUPPORTED_SOURCE','INVALID_ENCODING'].includes(error?.code))throw error;
@@ -35,27 +39,71 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{}}={})
 
  const discovery=loaded.discovery;
  const review=message=>({loaded,message});
- const location=quickLocation(loaded);
- const detail=discovery.details?.[location?.id];
- if(!location||discovery.selectionRequired||detail?.visibility&&detail.visibility!=='visible'){
-  return review('Choose which data to import.');
+ const delimited=type.kind==='csv'||type.kind==='tsv';
+ const {emptyHeaderIndices,duplicateHeaderIndices,...sourceDiagnostics}=discovery.diagnostics??{};
+ // The Excel adapter always includes the formula notice, even for plain values.
+ const notes=discoveryNotes({
+  diagnostics:sourceDiagnostics,
+  notes:discovery.notes?.filter(note=>note!=='Formulas are not evaluated; cached values are used')
+ });
+ if(notes.length)return review('Review the source before importing.');
+ if(discovery.selectionRequired)return review('Choose which data to import.');
+
+ let location=quickLocation(loaded);
+ if(!location&&type.kind==='excel'&&ask){
+  const sheets=importLocations(loaded).filter(sheet=>{
+   const detail=discovery.details?.[sheet.id],raw=discovery.previews?.[sheet.id];
+   return sheet.kind==='worksheet'&&detail?.visibility==='visible'&&raw?.rowCount>0&&!exceedsLimits(detail);
+  });
+  if(sheets.length){
+   const id=await ask({kind:'sheet',options:sheets.map(sheet=>({id:sheet.id,label:sheet.label}))},signal);
+   signal?.throwIfAborted();
+   location=sheets.find(sheet=>sheet.id===id);
+   if(location)loaded.selectedLocationId=location.id;
+  }
  }
- // The Excel adapter always includes this informational note.
- const notes=discoveryNotes({...discovery,notes:discovery.notes?.filter(note=>note!=='Formulas are not evaluated; cached values are used')});
- const raw=discovery.previews?.[location.id];
- if(!raw?.rowCount||!raw.rows.length||exceedsLimits(detail)||notes.length||detail?.headerMismatches){
+ const detail=discovery.details?.[location?.id];
+ if(!location||detail?.visibility&&detail.visibility!=='visible')return review('Choose which data to import.');
+ let raw=discovery.previews?.[location.id];
+ if(!raw||(!raw.rows.length&&!raw.headers)||exceedsLimits(detail)||detail?.headerMismatches){
   return review('Review the source before importing.');
  }
- const {preview,headerRow}=previewFromDiscovery(raw,detail);
- const rawRows=raw.headers===null&&headerRow?raw.rows.slice(1):raw.rows;
- const types=suggestColumnTypes(rawRows,preview.columnCount);
- const names=preview.headers.map(name=>name.trim().toLowerCase());
- const delimited=type.kind==='csv'||type.kind==='tsv';
- const inferredHeaders=raw.headers===null&&headerRow||delimited;
- const resemblesData=raw.headers?.some(name=>typeof name==='string'&&name.trim()&&
+ let {preview,headerRow}=previewFromDiscovery(raw,detail);
+ let rawRows=raw.headers===null&&headerRow?raw.rows.slice(1):raw.rows;
+ let types=suggestColumnTypes(rawRows,preview.columnCount);
+ const inferredHeaders=(raw.headers===null&&headerRow)||delimited;
+ const candidateHeaders=raw.headers??(headerRow?raw.rows[0]:null);
+ const resemblesData=candidateHeaders?.some(name=>typeof name==='string'&&name.trim()&&
   (Number.isFinite(Number(name))||/^(?:true|false|\d{4}-\d{2}-\d{2})$/i.test(name.trim())));
+ const unnamedOrDuplicate=emptyHeaderIndices?.length||duplicateHeaderIndices?.length;
+ const ambiguous=inferredHeaders&&(resemblesData||types.every(column=>column==='text'))||
+  delimited&&(unnamedOrDuplicate||!raw.rowCount);
+ if(ambiguous&&ask){
+  const sample=(raw.headers?[raw.headers,...raw.rows]:raw.rows).slice(0,2)
+   .map(row=>row.slice(0,6).map(cell=>String(displayCell(cell)??'').slice(0,80)));
+  const hasHeaders=await ask({kind:'headers',sample},signal);
+  signal?.throwIfAborted();
+  if(typeof hasHeaders!=='boolean')return review('Confirm the headers or column types before importing.');
+  if(!hasHeaders){
+   if(delimited){
+    options={...options,hasHeaders:false};
+    const result=await discover(options);
+    if(result.fingerprint.size!==loaded.descriptor.fingerprint.size||result.fingerprint.sha256!==loaded.descriptor.fingerprint.sha256){
+     throw new Error('The file changed while it was open. Select it again to import.');
+    }
+    raw=result.discovery.previews[location.id];
+    loaded={...loaded,discovery:result.discovery,options};
+   }
+   loaded.inferHeaders=false;
+   ({preview,headerRow}=previewFromDiscovery(raw,detail,{inferHeaders:false}));
+   rawRows=raw.rows;
+   types=suggestColumnTypes(rawRows,preview.columnCount);
+  }
+ }else if(ambiguous)return review('Confirm the headers or column types before importing.');
+
+ const names=preview.headers.map(name=>name.trim().toLowerCase());
  if(!preview.rowCount||!rawRows.length||types.includes('mixed')||types.includes('unknown')||
-    new Set(names).size!==names.length||inferredHeaders&&types.every(column=>column==='text')||delimited&&resemblesData){
+    new Set(names).size!==names.length||headerRow&&unnamedOrDuplicate){
   return review('Confirm the headers or column types before importing.');
  }
  const configuration={
@@ -98,6 +146,61 @@ export function createQuickImport({document,target,toolbar,api,policy,canImport,
  const idle='Drop a data file here to import.';
  const say=message=>{status.textContent=message;};
  const available=()=>ready&&!target.closest('[inert]');
+ function ask(question,signal){
+  signal.throwIfAborted();
+  const group=document.createElement('fieldset');
+  group.className='pp-quick-import-prompt';
+  const legend=document.createElement('legend');
+  legend.textContent=question.kind==='sheet'?'Choose an Excel sheet':'Does the first row contain column headers?';
+  group.append(legend);
+  say('');
+  return new Promise((resolve,reject)=>{
+   function clean(){
+    const hadFocus=group.contains(document.activeElement);
+    signal.removeEventListener('abort',abort);
+    group.remove();
+    if(hadFocus&&!panel.hidden)cancel.focus();
+   }
+   function abort(){clean();reject(signal.reason);}
+   function answer(value){clean();resolve(value);}
+   function button(text,onClick){
+    const control=document.createElement('button');
+    control.type='button';control.textContent=text;
+    control.addEventListener('click',onClick);
+    group.append(control);
+    return control;
+   }
+   let focus;
+   if(question.kind==='sheet'){
+    const select=document.createElement('select');
+    select.setAttribute('aria-label','Excel sheet');
+    const {Option}=document.defaultView;
+    select.append(new Option('Select a sheet',''));
+    for(const {id,label} of question.options)select.append(new Option(safeText(label),id));
+    group.append(select);
+    const next=button('Import this sheet',()=>{if(select.value)answer(select.value);});
+    next.disabled=true;
+    select.addEventListener('change',()=>{next.disabled=!select.value;});
+    focus=select;
+   }else{
+    const table=document.createElement('table');
+    table.setAttribute('aria-label','First rows in the file');
+    for(const [index,row] of question.sample.entries()){
+     const line=table.insertRow();
+     const label=document.createElement('th');
+     label.scope='row';label.textContent='Row '+(index+1);line.append(label);
+     for(const value of row)line.insertCell().textContent=value;
+    }
+    group.append(table);
+    focus=button('Use first row as headers',()=>answer(true));
+    button('Keep first row as data',()=>answer(false));
+   }
+   button('Open import wizard',()=>answer(undefined));
+   signal.addEventListener('abort',abort,{once:true});
+   panel.append(group);
+   focus.focus();
+  });
+ }
  async function receive(files){
   if(!available()||active)return;
   if(!canImport()){say('Finish the current workspace edit before importing.');return;}
@@ -109,11 +212,15 @@ export function createQuickImport({document,target,toolbar,api,policy,canImport,
   const controller=new AbortController();
   active=controller;choose.disabled=true;cancel.hidden=false;
   const current=()=>active===controller&&available();
+  const ensureCurrent=()=>{
+   if(!current()||!canImport())throw new Error('Finish the current workspace edit before importing.');
+  };
   try{
-   const result=await quickImportFile(file,type,api,{signal:controller.signal,progress:message=>{
-    if(!current()||!canImport())throw new Error('Finish the current workspace edit before importing.');
-    say(message);
-   }});
+   const result=await quickImportFile(file,type,api,{
+    signal:controller.signal,
+    ask(question,signal){ensureCurrent();return ask(question,signal);},
+    progress(message){ensureCurrent();say(message);}
+   });
    if(!current())return;
    if(result.dataset){
     say('Imported '+safeText(result.dataset.name)+' · '+result.dataset.rowCount+' rows × '+result.dataset.columnCount+' columns.');

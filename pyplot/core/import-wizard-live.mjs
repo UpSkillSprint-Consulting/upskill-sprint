@@ -66,12 +66,12 @@ export function displayCell(v){
 // (headers null, all rows). A first row of text cells is suggested as the
 // header row; the user can change it in Configure. Returns the bounded wizard
 // preview and whether the first row was taken as headers.
-export function previewFromDiscovery(p,details){
+export function previewFromDiscovery(p,details,{inferHeaders=true}={}){
  if(!p)throw new DataError('INVALID_WIZARD_INPUT','No preview is available for this location');
  let rows=p.rows.slice(0,51),rowCount=Number.isSafeInteger(details?.rows)?details.rows:Number.isSafeInteger(p.rowCount)?p.rowCount:rows.length;
  const columnCount=Math.max(1,p.columnCount??p.headers?.length??rows[0]?.length??1);
  let names=p.headers??null,headerRow=false;
- if(names===null&&rows.length>1&&rows[0].some(v=>typeof v==='string'&&v.trim())&&rows[0].every(v=>v===null||typeof v==='string')){names=rows[0];rows=rows.slice(1);rowCount=Math.max(0,rowCount-1);headerRow=true;}
+ if(inferHeaders&&names===null&&rows.length>1&&rows[0].some(v=>typeof v==='string'&&v.trim())&&rows[0].every(v=>v===null||typeof v==='string')){names=rows[0];rows=rows.slice(1);rowCount=Math.max(0,rowCount-1);headerRow=true;}
  else if(names!==null)headerRow=true;
  rows=rows.slice(0,50);
  const headers=Array.from({length:columnCount},(_,j)=>{const h=names?.[j];return typeof h==='string'&&h.trim()?h.slice(0,4096):'Column '+(j+1);});
@@ -238,7 +238,7 @@ export function createLivePanels({api,fileLimit,document,wizard,el,field,select,
   if(source.kind==='excel'){
    const fs=el('fieldset',undefined,{class:'pp-location-list'});fs.append(el('legend',source.filename??'Workbook'));
    const details=source.discovery.details??{};
-   const checks=all.map((l,i)=>{const check=el('input',undefined,{type:'checkbox',value:l.id});const d=details[l.id];const tooLarge=exceedsLimits(d);check.checked=i===0&&!tooLarge;check.disabled=tooLarge;const label=el('label',undefined,{class:'pp-location-option'});label.append(check,el('span',safeText(l.label)+(d&&Number.isSafeInteger(d.rows)?' · '+d.rows+' rows × '+d.columns+' columns':'')+(d?.visibility&&d.visibility!=='visible'?' · '+d.visibility:'')+(tooLarge?' · exceeds import limits':'')));fs.append(label);check.addEventListener('change',()=>markEdited(check));return check;});
+   const checks=all.map((l,i)=>{const check=el('input',undefined,{type:'checkbox',value:l.id});const d=details[l.id];const tooLarge=exceedsLimits(d);check.checked=!tooLarge&&(source.selectedLocationId?l.id===source.selectedLocationId:i===0);check.disabled=tooLarge;const label=el('label',undefined,{class:'pp-location-option'});label.append(check,el('span',safeText(l.label)+(d&&Number.isSafeInteger(d.rows)?' · '+d.rows+' rows × '+d.columns+' columns':'')+(d?.visibility&&d.visibility!=='visible'?' · '+d.visibility:'')+(tooLarge?' · exceeds import limits':'')));fs.append(label);check.addEventListener('change',()=>markEdited(check));return check;});
    if(!all.length)fs.append(el('p','No importable worksheets, tables or names were found.',{class:'pp-note'}));
    panel.append(fs);
    for(const u of (source.discovery.unresolved??[]).slice(0,20))panel.append(el('p','Not available: '+safeText(String(u.name??u.label??'name'))+' — '+String(u.reason??'unsupported reference'),{class:'pp-note'}));
@@ -295,7 +295,7 @@ export function createLivePanels({api,fileLimit,document,wizard,el,field,select,
  }
  function renderPreview(state,panel){
   if(state.preview)return false;
-  panel.append(button('Load preview',()=>{const token=wizard.beginPreview();try{const {preview,headerRow}=previewFromDiscovery(pickPreview(state),source.discovery.details?.[state.activeLocationId]);headerRows.set(state.activeLocationId,headerRow);wizard.completePreview(token,preview);}catch(e){wizard.cancelTask();throw e;}}));
+  panel.append(button('Load preview',()=>{const token=wizard.beginPreview();try{const {preview,headerRow}=previewFromDiscovery(pickPreview(state),source.discovery.details?.[state.activeLocationId],{inferHeaders:source.inferHeaders});headerRows.set(state.activeLocationId,headerRow);wizard.completePreview(token,preview);}catch(e){wizard.cancelTask();throw e;}}));
   return true;
  }
  function renderValidate(state,panel){

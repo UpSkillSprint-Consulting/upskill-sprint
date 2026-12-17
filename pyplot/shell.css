@@ -184,6 +184,13 @@
   margin-inline-start: var(--pp-app-space-2);
 }
 .pp-quick-import [role="status"] { color: var(--pp-app-muted); }
+.pp-quick-import-prompt {
+  flex-basis: 100%;
+  min-inline-size: 0;
+  margin: 0;
+}
+.pp-quick-import-prompt button { margin-inline-end: var(--pp-app-space-2); }
+.pp-quick-import-prompt table { margin-block-end: var(--pp-app-space-2); overflow-wrap: anywhere; }
 .pp-quick-import-hover { outline: 2px dashed currentColor; outline-offset: -3px; }
 
 .pp-shell-navigator h3 { font-size: 1em; margin-block-start: var(--pp-app-space-4); }
