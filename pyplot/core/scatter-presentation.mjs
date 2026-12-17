@@ -17,18 +17,18 @@ function extent(arrays,date=false){
  return {range:date?[Math.max(-MAX_EPOCH_MS,low),Math.min(MAX_EPOCH_MS,high)].map(value=>formatScatterX(value,'datetime')):[low,high]};
 }
 
-const FACET_PANEL_HEIGHT=190;
+const MIN_FACET_PANEL_HEIGHT=190;
 
-function facetsLayout(input,labels,columns,secondary,theme,rowGap){
+function facetsLayout(input,labels,columns,secondary,theme,rowGap,panelHeight){
  const layout={...input,annotations:[],showlegend:secondary&&input.showlegend};
  delete layout.xaxis;delete layout.yaxis;
  const rows=Math.ceil(labels.length/columns),gapX=secondary ? .18 : .12;
- const innerHeight=rows*FACET_PANEL_HEIGHT+(rows-1)*rowGap;
+ const innerHeight=rows*panelHeight+(rows-1)*rowGap;
  labels.forEach((label,index)=>{
   const column=index%columns,row=Math.floor(index/columns);
   const xDomain=[column/columns,(column+1-gapX)/columns];
-  const top=row*(FACET_PANEL_HEIGHT+rowGap);
-  const yDomain=[1-(top+FACET_PANEL_HEIGHT)/innerHeight,1-top/innerHeight];
+  const top=row*(panelHeight+rowGap);
+  const yDomain=[1-(top+panelHeight)/innerHeight,1-top/innerHeight];
   const x='x'+suffix(index),y='y'+suffix(index),right='y'+suffix(labels.length+index);
   layout['xaxis'+suffix(index)]={...input.xaxis,anchor:y,domain:xDomain};
   layout['yaxis'+suffix(index)]={...input.yaxis,anchor:x,domain:yDomain};
@@ -68,7 +68,7 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  const primaryFrames=count?indexScatterFrames(frames.primary.membership,count):[];
  const secondaryFrames=count&&secondary?indexScatterFrames(frames.secondary.membership,count):[];
  const primaryLimit=secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT;
- const plot=element('div');plot.className='pp-result-plot pp-presentation-plot';plot.inert=true;plot.setAttribute('aria-hidden','true');
+ const plot=element('div');plot.className='pp-result-plot pp-presentation-plot pp-scatter-plot'+(facets?' pp-scatter-facets':'');plot.inert=true;plot.setAttribute('aria-hidden','true');
  const xLabel=options.horizontalLabel||scatter.xLabel,yLabel=options.verticalLabel||scatter.yLabel;
  const axes=element('p','X: '+xLabel+'. Y: '+yLabel+(secondary?'. Secondary Y: '+secondary.yLabel:'')+'.');
  axes.className='pp-note';
@@ -154,9 +154,11 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
    width=plot.clientWidth;
    const columns=facets?Math.min(labels.length,settings.facetColumns,Math.max(1,Math.floor(width/240))):1;
    const rows=Math.ceil(labels.length/columns);
-   height=facets?rows*FACET_PANEL_HEIGHT+(rows-1)*rowGap+base.margin.t+base.margin.b:plot.clientHeight;
+   const panelWidth=(width-base.margin.l-base.margin.r)/columns*(secondary ? .82 : .88);
+   const panelHeight=Math.max(MIN_FACET_PANEL_HEIGHT,Math.round(panelWidth/1.5));
+   height=facets?rows*panelHeight+(rows-1)*rowGap+base.margin.t+base.margin.b:plot.clientHeight;
    if(facets)plot.style.height=height+'px';
-   const layout={...(facets?facetsLayout(base,labels,columns,Boolean(secondary),theme,rowGap):base),width,height};
+   const layout={...(facets?facetsLayout(base,labels,columns,Boolean(secondary),theme,rowGap,panelHeight):base),width,height};
    const positions=count?primaryFrames[at]:null,otherPositions=count?secondaryFrames[at]:null;
    const sample=facets?sampleFacets(scatter,positions,primaryLimit):positions;
    const all=[...makeTraces(scatter,theme,style,primaryLimit,sample)];
@@ -218,7 +220,8 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
    await initialized;await pending;
    if(!active||!ready)throw new Error('Wait for the chart to finish rendering.');
    stop();
-   return renderer.toImage(plot,{format,width:Math.max(640,width),height:Math.max(400,height)});
+   const scale=Math.max(1,640/width,400/height);
+   return renderer.toImage(plot,{format,width:Math.round(width*scale),height:Math.round(height*scale)});
   },
   dispose(){active=false;stop();observer?.disconnect();group.remove();if(ready)renderer.purge(plot);},
  };

@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=8;},
+  changed=>{changed.schemaVersion=9;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -135,6 +135,24 @@ test('version 4 restores a scatterplot from its pinned revision and supports bou
   assert.equal(sampled.x[0],0);
   assert.equal(sampled.x.at(-1),499999);
   assert.ok(sampled.x.every((value,index)=>sampled.y[index]===-value&&(index===0||value>sampled.x[index-1])));
+ }
+});
+
+test('version 8 preserves the summary preference per scatterplot and accepts older projects',async()=>{
+ const {normalizeResultWorkspace}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const dataset={id:'sample-1',version:1,schemaVersion:1,columns:[{id:'x',type:'number'},{id:'y',type:'number'}]};
+ const request=scatterRequest(dataset,'x','y');
+ const plot={id:'scatter-1',title:'Scatterplot',kind:'scatterplot',request,policy:'manual',graph};
+ const legacy={schemaVersion:4,documents:[plot],open:[plot.id],active:plot.id,layout};
+ assert.equal(normalizeResultWorkspace(legacy).documents[0].showDataSummary,undefined);
+ const shown={...plot,showDataSummary:true};
+ const current={...legacy,schemaVersion:8,documents:[shown,{...plot,id:'scatter-2'}]};
+ assert.deepEqual(normalizeResultWorkspace(current).documents.map(doc=>doc.showDataSummary),[true,undefined]);
+ for(const input of [{...legacy,documents:[shown]},
+  {...current,documents:[{...shown,kind:'profile'}]},
+  {...current,documents:[{...shown,showDataSummary:'true'}]}]){
+  assert.throws(()=>normalizeResultWorkspace(input),{code:'INVALID_RESULT_CONFIGURATION'});
  }
 });
 

@@ -11,6 +11,7 @@ export const SCATTER_RESULT_WORKSPACE_VERSION=4;
 export const MARGINAL_RESULT_WORKSPACE_VERSION=5;
 export const GUIDE_RESULT_WORKSPACE_VERSION=6;
 export const SCATTER_DESIGN_WORKSPACE_VERSION=7;
+export const SCATTER_SUMMARY_WORKSPACE_VERSION=8;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -24,14 +25,17 @@ export function resultSource(result) {
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
   if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
-       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION].includes(input.schemaVersion)||
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,SCATTER_SUMMARY_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
   const documents=Array.from(input.documents,document=>{
     const histogram=input.schemaVersion>=SNAPSHOT_RESULT_WORKSPACE_VERSION&&document?.kind===REFERENCE_HISTOGRAM;
     const scatter=input.schemaVersion>=SCATTER_RESULT_WORKSPACE_VERSION&&document?.kind===SCATTERPLOT;
-    fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[])]);
+    const allowsSummary=scatter&&input.schemaVersion>=SCATTER_SUMMARY_WORKSPACE_VERSION;
+    fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[]),
+      ...(allowsSummary?['showDataSummary']:[])]);
+    if(allowsSummary&&Object.hasOwn(document,'showDataSummary')&&typeof document.showDataSummary!=='boolean')invalid();
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
        document.title.length>120||(!histogram&&!scatter&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);

@@ -301,7 +301,16 @@
 .pp-result-layout { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pp-app-space-3); }
 .pp-result-layout > * { min-width: 0; }
 .pp-result-plot { height: clamp(13rem, 38vh, 25rem); width: 100%; overflow: hidden; }
-.pp-result-plot.pp-time-slider { height: clamp(18rem, 48vh, 32rem); }
+.pp-result-plot.pp-scatter-plot {
+  width: min(100%, 56rem);
+  height: auto;
+  min-height: 18rem;
+  aspect-ratio: 3 / 2;
+  margin-inline: auto;
+}
+.pp-scatter-plot.pp-scatter-top-marginal, .pp-scatter-plot.pp-time-slider { aspect-ratio: 6 / 5; min-height: 22rem; }
+.pp-scatter-plot.pp-scatter-top-marginal.pp-time-slider { aspect-ratio: 1; min-height: 25rem; }
+.pp-scatter-plot.pp-scatter-facets { width: min(100%, 75rem); }
 .pp-frame-controls { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .pp-frame-controls p { flex-basis: 100%; margin: 0; }
 .pp-presentation > ul { display: flex; flex-wrap: wrap; gap: .45rem 1.5rem; padding-inline-start: 1.25rem; }
