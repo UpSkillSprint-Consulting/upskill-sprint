@@ -6,7 +6,6 @@ import {createSha256} from './sha256.mjs';
 
 export const SCATTER_MODES=['markers','lines','lines+markers'];
 export const SCATTER_SYMBOLS=['circle','square','diamond','cross','x','triangle-up','triangle-down'];
-export const MARGINAL_TYPES=['histogram','box','normal'];
 export const SCATTER_SVG_LIMIT=10_000;
 export const SCATTER_DUAL_AXIS_LIMIT=SCATTER_SVG_LIMIT/2;
 export const scatterSampleIndex=(index,count,length)=>count===length?index:Math.floor(index*(length-1)/(count-1));

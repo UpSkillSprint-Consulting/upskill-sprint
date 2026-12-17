@@ -1,7 +1,7 @@
 import {DataError} from './data-error.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {isScatterCategory,isScatterDate,isScatterMeasurement,scatterSampleIndex} from './scatter-design.mjs';
-import {marginalMeasure} from './scatter-marginal-options.mjs';
+import {MARGINAL_CHOICES,marginalMeasure} from './scatter-marginal-options.mjs';
 import {trendlineName} from './scatter-smooth-fit.mjs';
 import {formatScatterX} from './scatter-axes.mjs';
 export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
@@ -131,36 +131,44 @@ export function renderScatterDetails(document,data,host){
   append(host,'p',axis.toUpperCase()+' error bars: '+(included-errors.missing)+' pairs with '+
    (errors.symmetric?'symmetric':'asymmetric')+' errors. '+errors.missing+' missing or negative errors omitted.');
  }
- for(const [side,axis] of [['top','X'],['right','Y']]){
-  const histogram=data.result.marginals?.[side];
-  if(!histogram)continue;
+ function renderMarginal(histogram,side,axis,section,pairCount){
   const format=side==='top'?horizontal:String;
   const position=side==='top'?'Top':'Right';
   if(histogram.box){
    const {q1,median,q3,lowerWhisker,upperWhisker,below,above,quartiles,outliers,points,mean}=histogram.box;
-   append(host,'p',position+' box plot ('+axis+'): median '+format(median)+', quartiles '+format(q1)+' and '+format(q3)+
+   append(section,'p',position+' '+(histogram.type==='raincloud'?'raincloud box':'box plot')+' ('+axis+'): median '+format(median)+', quartiles '+format(q1)+' and '+format(q3)+
     ', whiskers '+format(lowerWhisker)+' and '+format(upperWhisker)+', '+(below+above)+' outliers.');
-   if(quartiles)append(host,'p',position+' box quartile method: '+quartiles+' median of halves.');
-   if(outliers)append(host,'p',position+' box outlier marks: '+outliers.length+' of '+(below+above)+'.');
-   if(points)append(host,'p',position+' box observation marks: '+points.length+' of '+included+'.');
-   if(mean!==undefined)append(host,'p',position+' box mean: '+(mean===null?'unavailable':format(mean))+'.');
-   continue;
+   if(quartiles)append(section,'p',position+' box quartile method: '+quartiles+' median of halves.');
+   if(outliers)append(section,'p',position+' box outlier marks: '+outliers.length+' of '+(below+above)+'.');
+   if(points)append(section,'p',position+' box observation marks: '+points.length+' of '+pairCount+'.');
+   if(mean!==undefined)append(section,'p',position+' box mean: '+(mean===null?'unavailable':format(mean))+'.');
+   if(histogram.type==='raincloud')append(section,'p','Raincloud observation marks: '+histogram.marks.length+' of '+pairCount+'.');
+   return;
   }
-  const label=position+(histogram.type==='box'?' box plot':histogram.type==='normal'?' histogram with normal fit':' histogram')+' ('+axis+')';
-  if(histogram.scope)append(host,'p',position+' histogram range: '+histogram.scope.included+' pairs inside, '+
+  const typeLabel=MARGINAL_CHOICES.find(([type])=>type===(histogram.type??'histogram'))?.[1]??'Histogram';
+  const label=position+' '+typeLabel[0].toLowerCase()+typeLabel.slice(1)+' ('+axis+')';
+  if(!histogram.bins){
+   const detail=histogram.marks?' · '+histogram.marks.length+' of '+pairCount+' observations shown':
+    histogram.curve?' · '+pairCount+' eligible pairs':' · a density curve requires distinct values';
+   append(section,'p',label+detail+'.');return;
+  }
+  if(histogram.scope)append(section,'p',position+' histogram range: '+histogram.scope.included+' pairs inside, '+
     histogram.scope.excluded+' outside.');
   if(!histogram.bins.length){
-   append(host,'p',label+(histogram.scope?': no eligible pairs in this range.':': no eligible pairs.'));continue;
+   append(section,'p',label+(histogram.scope?': no eligible pairs in this range.':': no eligible pairs.'));return;
   }
-  if(histogram.unavailable)append(host,'p',position+' density is unavailable for '+histogram.unavailable+
+  if(histogram.unavailable)append(section,'p',position+' density is unavailable for '+histogram.unavailable+
    ' bins with zero width or an unrepresentable density.');
   if(histogram.type==='normal'){
    const fit=histogram.fit;
-   append(host,'p',fit?'Normal fit on '+axis+': mean '+format(fit.mean)+', sample standard deviation '+fit.deviation+
+   append(section,'p',fit?'Normal fit on '+axis+': mean '+format(fit.mean)+', sample standard deviation '+fit.deviation+
     (side==='top'&&dateType?' ms.':'.'):
     'Normal fit unavailable on '+axis+'. A finite, nonzero sample standard deviation and bin width are required.');
   }
-  const table=append(host,'table','');
+  if(['histogram-kde','distribution'].includes(histogram.type))append(section,'p',histogram.fit?
+   (histogram.fit.distribution==='kde'?'Kernel density overlay.':'Fitted '+histogram.fit.distribution+' distribution.'):
+   'The fitted curve is unavailable for this selection.');
+  const table=append(section,'table','');
   append(table,'caption',label);
   const heading=append(append(table,'thead',''),'tr','');
   const columns=['Lower bound','Upper bound','Count'];
@@ -171,6 +179,16 @@ export function renderScatterDetails(document,data,host){
    const row=append(rows,'tr','');
    for(const value of [format(lower),format(upper),count])append(row,'td',String(value));
    if(histogram.mode)append(row,'td',height===null?'Unavailable':String(height));
+  }
+ }
+ for(const [side,axis] of [['top','X'],['right','Y']]){
+  const marginal=data.result.marginals?.[side];
+  if(!marginal)continue;
+  if(!marginal.groups)renderMarginal(marginal,side,axis,host,included);
+  else for(const group of marginal.groups){
+   const section=append(host,'section','');
+   append(section,'h4',(side==='top'?'Top':'Right')+' marginal · '+group.label+' · '+group.count+' eligible pairs');
+   renderMarginal(group.plot,side,axis,section,group.count);
   }
  }
  const secondary=data.result.secondary;
