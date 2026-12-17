@@ -181,6 +181,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--pp-app-space-2);
+}
+.pp-quick-import:has([role="status"]:not(:empty), button:not([hidden]), fieldset) {
   margin-inline-start: var(--pp-app-space-2);
 }
 .pp-quick-import [role="status"] { color: var(--pp-app-muted); }

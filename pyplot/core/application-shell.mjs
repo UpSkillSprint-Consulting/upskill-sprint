@@ -157,6 +157,7 @@ export function createApplicationShell(document) {
   // menu tools open as floating windows over both (owner request 2026-12-14).
   const top = node('section', null, 'pp-shell-results');
   top.setAttribute('aria-label', 'Results');
+  top.tabIndex = -1;
   const resultHeader = node('div', null, 'pp-shell-pane-heading');
   const closeTool = button('Close result', () => {
     selectView(null);

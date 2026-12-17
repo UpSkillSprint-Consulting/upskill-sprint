@@ -133,21 +133,17 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
  panel.className='pp-quick-import';
  const picker=document.createElement('input');
  picker.type='file';picker.accept='.csv,.tsv,.tab,.xlsx,.xlsm,.json';picker.hidden=true;
- const choose=document.createElement('button');
- choose.type='button';choose.textContent='Choose data file';
  const cancel=document.createElement('button');
  cancel.type='button';cancel.textContent='Cancel import';cancel.hidden=true;
  const status=document.createElement('span');
  status.setAttribute('role','status');
- panel.append(choose,cancel,picker,status);
+ panel.append(cancel,picker,status);
  toolbar.append(panel);
 
  let ready=false,active;
- const idle='Drop a data file here to import.';
  const say=message=>{status.textContent=message;};
  const available=()=>ready&&!target.closest('[inert]');
  function setBusy(busy){
-  choose.disabled=busy;
   if(welcomeButton)welcomeButton.disabled=busy;
   cancel.hidden=!busy;
  }
@@ -237,7 +233,9 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
   }finally{
    if(active===controller){
     active=null;setBusy(false);
-    if(document.activeElement===cancel)choose.focus();
+    if(document.activeElement===cancel){
+     (welcomeButton&&!welcomeButton.closest('[hidden]')?welcomeButton:target).focus();
+    }
    }
   }
  }
@@ -246,7 +244,6 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
   if(canImport())picker.click();
   else say('Finish the current workspace edit before importing.');
  }
- choose.addEventListener('click',openPicker);
  welcomeButton?.addEventListener('click',openPicker);
  picker.addEventListener('change',()=>{const files=Array.from(picker.files);picker.value='';void receive(files);});
  cancel.addEventListener('click',()=>active?.abort());
@@ -276,7 +273,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
    if(ready===next)return;
    ready=next;panel.hidden=!ready;
    if(welcomeButton)welcomeButton.hidden=!ready;
-   if(ready){say(idle);return;}
+   if(ready)return;
    active?.abort();active=null;setBusy(false);
    target.classList.remove('pp-quick-import-hover');say('');
   },

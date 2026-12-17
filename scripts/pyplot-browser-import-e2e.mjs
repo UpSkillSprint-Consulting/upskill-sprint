@@ -299,7 +299,7 @@ try{
    await sheet.waitFor();
    await page2.evaluate(()=>window.__quickImport.show('suspended'));
    assert.equal(await sheet.count(),0);
-   assert.ok(await quick.getByRole('button',{name:'Choose data file'}).isHidden());
+   assert.ok(await quick.locator('.pp-quick-import').isHidden());
    assert.equal(await page2.evaluate(async()=>(await window.__session.request('list')).datasets.length),9);
    evidence.engines[name].quickImport={imported,scatterplotColumnsReady:true,multipleExcelLocationsReviewed:true,nestedJsonReviewed:true,
     fullValidationBlockedInvalidTail:true,excelSheetChosen:true,keepFirstRowSucceeded:true,confirmedHeaders:true,cancelledPromptCleared:true};
