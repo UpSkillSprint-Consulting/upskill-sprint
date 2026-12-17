@@ -149,7 +149,12 @@ test('version 8 preserves the summary preference per scatterplot and accepts old
  const shown={...plot,showDataSummary:true};
  const current={...legacy,schemaVersion:8,documents:[shown,{...plot,id:'scatter-2'}]};
  assert.deepEqual(normalizeResultWorkspace(current).documents.map(doc=>doc.showDataSummary),[true,undefined]);
+ const worksheetOnly={...current,layout:{...layout,resultsCollapsed:true}};
+ assert.equal(normalizeResultWorkspace(worksheetOnly).layout.resultsCollapsed,true);
  for(const input of [{...legacy,documents:[shown]},
+  {...legacy,layout:worksheetOnly.layout},
+  {...worksheetOnly,layout:{...worksheetOnly.layout,worksheetCollapsed:true}},
+  {...worksheetOnly,layout:{...worksheetOnly.layout,resultsCollapsed:'true'}},
   {...current,documents:[{...shown,kind:'profile'}]},
   {...current,documents:[{...shown,showDataSummary:'true'}]}]){
   assert.throws(()=>normalizeResultWorkspace(input),{code:'INVALID_RESULT_CONFIGURATION'});

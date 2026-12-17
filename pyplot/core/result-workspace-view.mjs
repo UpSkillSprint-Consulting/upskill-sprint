@@ -1,7 +1,7 @@
 import {createApplicationDialog} from './application-dialog.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
-import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,SCATTER_SUMMARY_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
@@ -658,7 +658,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===SCATTERPLOT&&Object.hasOwn(item,'showDataSummary')))schemaVersion=SCATTER_SUMMARY_WORKSPACE_VERSION;
+      if(layout.resultsCollapsed||saved.some(item=>item.kind===SCATTERPLOT&&Object.hasOwn(item,'showDataSummary')))schemaVersion=RESULT_VIEW_PREFERENCES_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT&&(item.graph.formatting?.scatterStyle||item.graph.formatting?.presentation||
         usesScatterDesign(item.request))))schemaVersion=SCATTER_DESIGN_WORKSPACE_VERSION;
       else if(saved.some(item=>item.graph.formatting?.guides?.length))schemaVersion=GUIDE_RESULT_WORKSPACE_VERSION;
@@ -680,9 +680,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved?.layout?.inspector){
         resize.value=String(saved.layout.inspector);layout.style.setProperty('--pp-result-inspector-width',resize.value+'px');
       }
-      if(active)reveal();else reveal(false);
+      if(active)reveal(true,{expand:false});else reveal(false);
       render();
-      if(active)document.getElementById('pp-result-tab-'+active)?.focus({preventScroll:true});
+      if(active&&visible)document.getElementById('pp-result-tab-'+active)?.focus({preventScroll:true});
     }
   };
 }

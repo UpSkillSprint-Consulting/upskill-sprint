@@ -246,6 +246,7 @@
 .pp-shell-worksheet :is(#pe-status, #pe-pin) { margin: var(--pp-app-space-1) 0; }
 .pp-shell-worksheet #pe-pin { overflow-wrap: anywhere; text-align: end; }
 .pp-shell-worksheet #pe-scroll { height: clamp(105px, 17dvh, 245px); }
+.pp-worksheet-only #pe-scroll { height: max(245px, calc(100dvh - 22rem)); }
 .pp-shell-worksheet #pe-edit { margin-block-start: var(--pp-app-space-2); }
 .pp-shell-status { justify-content: space-between; }
 .pp-shell-status p { margin: 0; }

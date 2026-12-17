@@ -78,8 +78,9 @@ export function createApplicationShell(document) {
   const titleBar = node('div', null, 'pp-shell-titlebar');
   titleBar.append(title, project);
   const navToggle = button('Project navigator', () => toggle(navigator, navToggle));
+  const resultsToggle = button('Results', () => toggle(top, resultsToggle));
   const worksheetToggle = button('Worksheet', () => toggle(worksheet, worksheetToggle));
-  titleBar.append(navToggle, worksheetToggle);
+  titleBar.append(navToggle, resultsToggle, worksheetToggle);
 
   workspaceNav.className = 'pp-shell-menubar';
   const originalLinks = [...workspaceNav.querySelectorAll('a')];
@@ -156,6 +157,7 @@ export function createApplicationShell(document) {
   // The plot area stays docked above the worksheet and shows output only;
   // menu tools open as floating windows over both (owner request 2026-12-14).
   const top = node('section', null, 'pp-shell-results');
+  top.id = 'pp-results-pane';
   top.setAttribute('aria-label', 'Results');
   top.tabIndex = -1;
   const resultHeader = node('div', null, 'pp-shell-pane-heading');
@@ -194,7 +196,7 @@ export function createApplicationShell(document) {
   const windowLayer = node('div', null, 'pp-tool-window-layer');
   const toolWindows = createToolWindowManager({
     document, layer: windowLayer,
-    onFocusFallback: () => (welcome.querySelector('button:not(:disabled)') ?? navToggle).focus(),
+    onFocusFallback: focusResultFallback,
     onChange: () => { windowControls.hidden = !toolWindows?.openWindows().length; },
   });
   for (const id of tools) {
@@ -297,17 +299,35 @@ export function createApplicationShell(document) {
   status.append(statusText, byId('pp-command-status'), byId('pp-operation-panel'), dimensions, connection);
   member.append(chrome, split, status, analysisDialogElement);
 
-  for (const [pane, toggleButton] of [[navigator, navToggle], [worksheet, worksheetToggle]]) {
+  for (const [pane, toggleButton] of [[navigator, navToggle], [top, resultsToggle], [worksheet, worksheetToggle]]) {
     toggleButton.setAttribute('aria-controls', pane.id);
     toggleButton.setAttribute('aria-expanded', 'true');
   }
-  function toggle(pane, trigger, expand = pane.hidden) {
-    const didChange=pane.hidden===expand;
+  function setPaneVisibility(pane, trigger, expand) {
+    if (!expand && pane.contains(document.activeElement)) trigger.focus();
     pane.hidden = !expand;
     trigger.setAttribute('aria-expanded', String(expand));
-    (pane === navigator ? split : work).classList.toggle('pp-pane-collapsed', !expand);
-    (pane === navigator ? navDivider : worksheetDivider).hidden = !expand;
-    if(didChange&&!restoringLayout)onLayoutChange();
+  }
+  function toggle(pane, trigger, expand = pane.hidden) {
+    if (pane.hidden !== expand) return;
+    setPaneVisibility(pane, trigger, expand);
+    if (pane === navigator) {
+      split.classList.toggle('pp-pane-collapsed', navigator.hidden);
+      navDivider.hidden = navigator.hidden;
+    } else {
+      if (top.hidden && worksheet.hidden) {
+        if (pane === top) setPaneVisibility(worksheet, worksheetToggle, true);
+        else setPaneVisibility(top, resultsToggle, true);
+      }
+      work.classList.toggle('pp-worksheet-only', top.hidden);
+      work.classList.toggle('pp-pane-collapsed', top.hidden || worksheet.hidden);
+      worksheetDivider.hidden = top.hidden || worksheet.hidden;
+      if (selectedView === resultHost) onResultVisibility(!top.hidden);
+    }
+    if (!restoringLayout) onLayoutChange();
+  }
+  function focusResultFallback() {
+    (top.hidden ? resultsToggle : welcome.querySelector('button:not(:disabled)') ?? resultsToggle).focus();
   }
   function selectView(host) {
     const previouslyShowing=selectedView===resultHost;
@@ -323,7 +343,7 @@ export function createApplicationShell(document) {
     }
     welcome.hidden = Boolean(host);
     closeTool.hidden = !host;
-    if(previouslyShowing||host===resultHost)onResultVisibility(host===resultHost);
+    if(previouslyShowing||host===resultHost)onResultVisibility(host===resultHost&&!top.hidden);
   }
   selectView(null);
 
@@ -334,7 +354,10 @@ export function createApplicationShell(document) {
       return;
     }
     const host = target.closest('.pp-shell-tool');
-    if (host === resultHost) selectView(host);
+    if (host === resultHost) {
+      toggle(top, resultsToggle, true);
+      selectView(host);
+    }
     // Configure analysis opens the modal dialog; it does not also open the panel's window.
     else if (host && target !== configure) toolWindows.open(host, {trigger: document.activeElement});
     const connectionPanel = target.closest('.pp-shell-status details');
@@ -446,18 +469,23 @@ export function createApplicationShell(document) {
   observer.observe(member, {subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'disabled', 'aria-disabled']});
   return Object.freeze({
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton},
-    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,reveal(show=true){
-      if(show)selectView(resultHost);
+    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,reveal(show=true,{expand=true}={}){
+      if(show){
+        if(expand)toggle(top,resultsToggle,true);
+        selectView(resultHost);
+      }
       else if(selectedView===resultHost)selectView(null);
     },
     connect({visible,changed}){onResultVisibility=visible;onLayoutChange=changed;},
-    focusFallback(){(welcome.querySelector('button:not(:disabled)')??navToggle).focus();},
+    focusFallback:focusResultFallback,
     captureLayout(){return {navigator:Number(navDivider.getAttribute('aria-valuenow')),
-      results:Number(worksheetDivider.getAttribute('aria-valuenow')),navigatorCollapsed:navigator.hidden,worksheetCollapsed:worksheet.hidden};},
+      results:Number(worksheetDivider.getAttribute('aria-valuenow')),navigatorCollapsed:navigator.hidden,worksheetCollapsed:worksheet.hidden,
+      ...(top.hidden?{resultsCollapsed:true}:{})};},
     restoreLayout(layout){
       restoringLayout=true;
       navDivider.setSize(layout?.navigator??17);worksheetDivider.setSize(layout?.results??62);
       toggle(navigator,navToggle,!layout?.navigatorCollapsed);toggle(worksheet,worksheetToggle,!layout?.worksheetCollapsed);
+      toggle(top,resultsToggle,!layout?.resultsCollapsed);
       restoringLayout=false;
     }},
     attach(registry, selectDataset, cancelConfiguration, newConfiguration = () => {}, openConfiguration = () => {}) {
@@ -472,7 +500,7 @@ export function createApplicationShell(document) {
     reveal,
     canReveal(target) {
       for (let element = target; element && element !== member; element = element.parentElement) {
-        if (element.hidden && element !== worksheet && !element.classList.contains('pp-shell-tool')) return false;
+        if (element.hidden && element !== worksheet && element !== top && !element.classList.contains('pp-shell-tool')) return false;
       }
       return true;
     },
