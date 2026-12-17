@@ -234,12 +234,24 @@ export function createApplicationShell(document) {
   const explorer = byId('pp-explorer');
   const gridScroll = byId('pe-scroll');
   const worksheetData = byId('pe-work');
-  worksheetData.prepend(gridScroll);
+  const worksheetTools = node('div');
+  worksheetTools.id = 'pp-worksheet-tools';
+  worksheetTools.append(...worksheetData.children);
+  worksheetData.append(gridScroll, byId('pe-cell'), byId('pe-edit'), worksheetTools);
   explorer.prepend(worksheetData);
-  gridScroll.after(byId('pe-cell'), byId('pe-edit'));
   explorer.setAttribute('role', 'tabpanel');
   const worksheetHeader = node('div', null, 'pp-shell-pane-heading pp-worksheet-pane-heading');
   const addWorksheet = commandButton('file.import', 'Add worksheet');
+  const worksheetToolsToggle = button('Hide worksheet tools', () => setWorksheetToolsExpanded(worksheetTools.hidden));
+  worksheetToolsToggle.setAttribute('aria-controls', worksheetTools.id);
+  worksheetToolsToggle.setAttribute('aria-expanded', 'true');
+  worksheetToolsToggle.hidden = true;
+  function setWorksheetToolsExpanded(expand) {
+    if (!expand && worksheetTools.contains(document.activeElement)) worksheetToolsToggle.focus();
+    worksheetTools.hidden = !expand;
+    worksheetToolsToggle.textContent = expand ? 'Hide worksheet tools' : 'Show worksheet tools';
+    worksheetToolsToggle.setAttribute('aria-expanded', String(expand));
+  }
   worksheetLabel.className = '';
   const tabColorLabel = node('label', null, 'pp-worksheet-tab-color-control');
   const tabColorCaption = node('span', 'Tab color');
@@ -258,7 +270,7 @@ export function createApplicationShell(document) {
     syncTabColor(id, entries.get(id).tab);
     if (!restoringLayout) onLayoutChange();
   });
-  worksheetHeader.append(worksheetLabel, byId('pe-pin'), tabColorLabel, windowControls, addWorksheet);
+  worksheetHeader.append(worksheetLabel, byId('pe-pin'), tabColorLabel, worksheetToolsToggle, windowControls, addWorksheet);
   worksheet.append(worksheetHeader, tabs, explorer);
 
   function createSplitter({label, controls, min, max, value, axis, container, property}) {
@@ -369,6 +381,7 @@ export function createApplicationShell(document) {
     if (analysisDialog.isOpen() && !selector.contains(target)) analysisDialog.dismiss({cancel: true, restoreFocus: false});
     if (worksheet.contains(target)) {
       toggle(worksheet, worksheetToggle, true);
+      if (worksheetTools.contains(target)) setWorksheetToolsExpanded(true);
       return;
     }
     const host = target.closest('.pp-shell-tool');
@@ -455,6 +468,7 @@ export function createApplicationShell(document) {
     tabs.hidden = !datasets.length;
     syncTabColorControl();
     const active = datasets.find(dataset => dataset.id === currentDataset?.id);
+    worksheetToolsToggle.hidden = !active;
     dimensions.textContent = active && Number.isInteger(active.rowCount) ?
       active.rowCount.toLocaleString() + ' rows × ' + active.columnCount.toLocaleString() + ' columns' : '';
     updateCapabilities();
@@ -543,7 +557,8 @@ export function createApplicationShell(document) {
     reveal,
     canReveal(target) {
       for (let element = target; element && element !== member; element = element.parentElement) {
-        if (element.hidden && element !== worksheet && element !== top && !element.classList.contains('pp-shell-tool')) return false;
+        if (element.hidden && element !== worksheet && element !== worksheetTools &&
+            element !== top && !element.classList.contains('pp-shell-tool')) return false;
       }
       return true;
     },
@@ -559,6 +574,7 @@ export function createApplicationShell(document) {
         toolWindows.closeAll({restoreFocus: false});
         worksheetTabColors.clear();
         setDatasets(null);
+        setWorksheetToolsExpanded(true);
         setAnalysis();
         selectView(null);
         for (const menu of workspaceNav.querySelectorAll('details[open]')) menu.open = false;

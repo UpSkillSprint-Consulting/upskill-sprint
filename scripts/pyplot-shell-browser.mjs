@@ -124,6 +124,16 @@ try {
       const firstId = await worksheets.getByRole('tab').getAttribute('id');
       const rows = page.locator('#pe-body [data-pe-row]');
       await rows.first().waitFor();
+      const worksheetToolsToggle = ui.getByRole('button', {name: /^(Hide|Show) worksheet tools$/});
+      const worksheetTools = page.locator('#pp-worksheet-tools');
+      await worksheetToolsToggle.press('Enter');
+      await worksheetTools.waitFor({state:'hidden'});
+      assert.equal(await worksheetToolsToggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(await worksheetToolsToggle.evaluate(button => document.activeElement === button), true);
+      assert.equal(await page.locator('#pe-scroll').isVisible(), true);
+      await worksheetToolsToggle.press('Space');
+      await worksheetTools.waitFor();
+      assert.equal(await worksheetToolsToggle.getAttribute('aria-expanded'), 'true');
       if(process.env.PP_SHELL_SCREENSHOTS && name === 'Chromium') {
         await ui.getByRole('button',{name:'Close all windows',exact:true}).click();
         for(const [width,height] of [[1120,640],[1600,900]]) {
@@ -159,7 +169,10 @@ try {
       await menu('Edit').click();
       await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Redo',exact:true}).click();
       await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v6'));
+      await worksheetToolsToggle.press('Enter');
+      await worksheetTools.waitFor({state:'hidden'});
       await route('Data','Data validation','#pv-panel');
+      assert.equal(await worksheetToolsToggle.getAttribute('aria-expanded'), 'true');
       await page.locator('#pv-validate').click();
       await page.getByText('Exact validation ready.',{exact:true}).waitFor();
       await route('Tools','Theme gallery','#pp-theme-gallery');
