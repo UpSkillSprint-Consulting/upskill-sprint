@@ -130,8 +130,14 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  }
  function updateControls(){
   slider.value=String(index+1);slider.disabled=!ready||count<2;
-  previous.disabled=!ready||index===0;next.disabled=!ready||index>=count-1;
+  const atStart=index===0,atEnd=index>=count-1;
+  // Keep keyboard focus on the step button when it reaches a boundary.
+  previous.disabled=!ready;next.disabled=!ready;
+  previous.setAttribute('aria-disabled',String(!ready||atStart));
+  next.setAttribute('aria-disabled',String(!ready||atEnd));
   play.disabled=!ready||count<2;play.textContent=playing?'Pause animation':'Play animation';
+  // Continuous playback remains visible. Announce the resulting frame when paused.
+  status.setAttribute('aria-busy',String(playing));
  }
  function stop(){playing=false;document.defaultView.clearTimeout(timer);updateControls();}
  function schedule(){
@@ -189,8 +195,8 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
   const at=Number(slider.value)-1;
   stop();seek(at);
  });
- previous.addEventListener('click',()=>{stop();if(index>0)seek(index-1);});
- next.addEventListener('click',()=>{stop();if(index<count-1)seek(index+1);});
+ previous.addEventListener('click',()=>{if(index>0){stop();seek(index-1);}});
+ next.addEventListener('click',()=>{if(index<count-1){stop();seek(index+1);}});
  play.addEventListener('click',()=>{
   if(playing){stop();return;}
   playing=true;updateControls();

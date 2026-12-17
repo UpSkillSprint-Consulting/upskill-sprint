@@ -439,8 +439,17 @@ export async function checkScatterplot(browser,origin){
    .filter(trace=>trace.x[0]!==null).map(trace=>[trace.name,Array.from(trace.x)]));
   assert.deepEqual(framePoints,[['Night',[Date.UTC(2024,0,2)]],['Pressure · Night',[Date.UTC(2024,0,2)]]]);
   await animation.getByRole('button',{name:'Play animation'}).click();
+  assert.equal(await animation.getByRole('status').getAttribute('aria-busy'),'true');
   await animation.getByText(/Frame 4 of 4 · 2024-01-08/).waitFor();
   await animation.getByRole('button',{name:'Play animation'}).waitFor();
+  assert.equal(await animation.getByRole('status').getAttribute('aria-busy'),'false');
+  await animation.getByRole('button',{name:'Previous frame'}).press('Enter');
+  await animation.getByText(/Frame 3 of 4/).waitFor();
+  const nextFrame=animation.getByRole('button',{name:'Next frame'});
+  await nextFrame.press('Enter');
+  await animation.getByText(/Frame 4 of 4/).waitFor();
+  assert.equal(await nextFrame.getAttribute('aria-disabled'),'true');
+  assert.equal(await nextFrame.evaluate(button=>button===document.activeElement),true);
   assert.equal((await exportFile('csv','csv')).toString(),
    'source_row,x,y,y_secondary\r\n1,2024-01-01,7,2\r\n2,2024-01-02,4,4\r\n3,2024-01-06,5,6\r\n4,2024-01-08,6,8\r\n');
   const presentation=JSON.parse(await exportFile('json','json'));
