@@ -209,7 +209,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           const forceSvg=Boolean(scatter.dateType||scatter.secondary);
           const traces=!forceSvg&&style.mode==='markers'&&!scatter.errors&&!scatter.hover&&!selectable&&x.length>SCATTER_SVG_LIMIT?
             scatterTraces(scatter,template,style,SCATTER_POINT_LIMIT):svgTraces;
-          const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary);
+          const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary,style);
           if(layout.yaxis2){
             plot.classList.add('pp-scatter-top-marginal');
             layout.height=height=plot.clientHeight;

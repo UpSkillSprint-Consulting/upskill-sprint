@@ -2,6 +2,15 @@ import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 
 export const MAX_MARGINAL_BINS=80;
+export const MARGINAL_CHOICES=Object.freeze([
+ ['histogram','Histogram'],['box','Box plot'],['normal','Histogram with normal fit'],
+ ['kde','Kernel density (KDE)'],['violin','Violin'],['rug','Rug'],['strip','Strip'],
+ ['beeswarm','Beeswarm'],['ecdf','Empirical CDF (ECDF)'],['histogram-kde','Histogram with KDE'],
+ ['distribution','Histogram with distribution fit'],['raincloud','Raincloud'],
+]);
+export const MARGINAL_DISTRIBUTIONS=Object.freeze([['logistic','Logistic'],['uniform','Uniform']]);
+export const isHistogramMarginal=(type='histogram')=>['histogram','normal','histogram-kde','distribution'].includes(type);
+export const isBoxMarginal=type=>type==='box'||type==='raincloud';
 export const marginalMeasure=mode=>({
  density:'Density','cumulative-count':'Cumulative count','cumulative-proportion':'Cumulative proportion',
 })[mode]??'Count';
@@ -35,15 +44,19 @@ export function marginalEdges(start,end,width,count){
  return [...edges,end];
 }
 
-export function normalizeMarginalDetails(input,marginals,types,bins){
+export function normalizeMarginalDetails(input,marginals,types,bins,categoryColumnId){
  checkFields(input,['top','right'],code);
  const result={};
  for(const side of ['top','right']){
   if(!Object.hasOwn(input,side))continue;
   if(!marginals[side])invalid('Enable a marginal plot before setting its options.');
   const value=input[side],details={};
-  if(types[side]==='box'){
-   checkFields(value,['quartiles','showOutliers','showPoints','showMean'],code);
+  const type=types[side]??'histogram';
+  const shared=['grouped'];
+  if(Object.hasOwn(value,'grouped')&&(typeof value.grouped!=='boolean'||value.grouped&&!categoryColumnId))invalid('Choose a category column to group the marginal plot.');
+  if(value.grouped)details.grouped=true;
+  if(isBoxMarginal(type)){
+   checkFields(value,[...shared,'quartiles','showOutliers','showPoints','showMean'],code);
    const {quartiles='linear'}=value;
    if(!['linear','inclusive','exclusive'].includes(quartiles))invalid('Choose a supported box-plot quartile method.');
    if(quartiles!=='linear')details.quartiles=quartiles;
@@ -51,8 +64,13 @@ export function normalizeMarginalDetails(input,marginals,types,bins){
     if(Object.hasOwn(value,key)&&typeof value[key]!=='boolean')invalid('Choose which box-plot marks to show.');
     if(value[key])details[key]=true;
    }
-  }else{
-   checkFields(value,['range','scale','cumulative'],code);
+  }else if(isHistogramMarginal(type)){
+   checkFields(value,[...shared,'range','scale','cumulative',...(type==='distribution'?['distribution']:[])],code);
+   if(type==='distribution'){
+    const distribution=value.distribution??'logistic';
+    if(!MARGINAL_DISTRIBUTIONS.some(([id])=>id===distribution))invalid('Choose a supported fitted distribution.');
+    if(distribution!=='logistic')details.distribution=distribution;
+   }
    const {scale='count',cumulative=false}=value;
    if(!['count','density'].includes(scale)||typeof cumulative!=='boolean')invalid('Choose a supported histogram display.');
    if(scale!=='count')details.scale=scale;
@@ -69,6 +87,7 @@ export function normalizeMarginalDetails(input,marginals,types,bins){
     details.range={start,end,...(width===undefined?{}:{width})};
    }
   }
+  if(!isBoxMarginal(type)&&!isHistogramMarginal(type))checkFields(value,shared,code);
   if(Object.keys(details).length)result[side]=details;
  }
  return result;
