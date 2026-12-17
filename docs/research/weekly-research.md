@@ -125,7 +125,64 @@ status: Proposed
 ## Week of 2026-12-18
 
 ### GPT picks
-_GPT adds up to 3 picks here by Thursday 2026-12-17._
+
+#### Catch control-chart and Gage R&R issues sooner
+```yaml
+pick_id: 2026-12-18-gpt-quality-screening-fixes
+contributor: GPT
+ticker_text: "Catch control-chart and Gage R&R issues sooner"
+link: https://www.minitab.com/en-us/support/minitab-solution-center/minitab-solution-center-software-updates/
+link_type: journal
+published: 2026-12-02
+venue: "Minitab release notes"
+peer_reviewed: no
+data: real
+sample_size: "not stated"
+evidence: High
+evidence_why: "This is an official software release that documents production features and a corrected Expanded Gage R&R calculation path."
+limitations: "Vendor release notes provide no comparative validation or affected-version count; automatic outlier and rare-category flags are screening aids, not deletion rules; P/U diagnostics still require checks for changing denominators, overdispersion and time dependence."
+readiness: Ready to apply
+topic: data-quality
+what_it_is: "The release adds automatic checks for missing values, outliers and rare categories before analysis, plus brushing in P and U diagnostic charts. It also fixes a syntax defect that could add extra terms to Expanded Gage R&R models."
+plant_problem: "It reduces avoidable analysis errors when importing mill data, investigating attribute-chart signals or fitting nonstandard measurement-system studies."
+excel: "Use COUNTBLANK, COUNTIF, frequency tables and linked row IDs to reproduce the screening trail; investigate flags and never auto-delete observations."
+minitab: "Stat > Control Charts > Attributes Charts > P Chart Diagnostic or U Chart Diagnostic; Stat > Quality Tools > Gage Study > Gage R&R Study (Expanded)"
+python: "pandas missing-value and frequency checks; scipy or statsmodels diagnostics; retain row IDs and an auditable flag table"
+steel_pipe: "Useful for defect-rate monitoring with changing inspected quantities, rare grade or route categories, and expanded studies involving operator, gage, fixture or line."
+exam: [CSSBB, CQE]
+exam_topic: "Attribute control charts and measurement systems analysis"
+lesson_idea: yes
+status: Proposed
+```
+
+#### Plan reliability tests for a real chance of success
+```yaml
+pick_id: 2026-12-18-gpt-bayesian-test-assurance
+contributor: GPT
+ticker_text: "Plan reliability tests for a real chance of success"
+link: https://arxiv.org/abs/2611.35141
+link_type: arxiv
+published: 2026-11-25
+venue: "arXiv"
+peer_reviewed: no
+data: both
+sample_size: "90 historical units; 500 simulated or resampled tests per candidate sample size"
+evidence: Medium
+evidence_why: "The preprint develops a full planning method and demonstrates it with real accelerated-life data from a commercial safety-equipment manufacturer."
+limitations: "Not peer reviewed and validated on one product; assumes Weibull lifetimes, a log-linear stress-life relationship and modeled location effects; required sample size is sensitive to expert priors, while no external or prospective validation is reported."
+readiness: Worth piloting
+topic: reliability
+what_it_is: "Bayesian assurance chooses a test size from the probability that the planned accelerated-life test will actually prove its reliability target. It carries parameter uncertainty, expert judgment and manufacturing-location differences into that probability."
+plant_problem: "It helps prevent an expensive qualification test from being underpowered even when a historical-data calculation suggests a smaller sample is adequate."
+excel: "Use a sensitivity table for reliability target, assurance target and prior scenarios; full posterior simulation is not practical in standard Excel."
+minitab: "Stat > Reliability/Survival > Accelerated Life Testing for exploratory model checks; use external simulation for assurance-based sample size."
+python: "PyMC or Stan for the Weibull stress-life random-effects model; NumPy for prior-predictive and assurance simulation"
+steel_pipe: "Pilot for accelerated qualification of critical gages, actuators or components across suppliers or locations; the same planning logic can inform destructive tensile or Charpy sampling, but only after adapting the likelihood and decision criterion."
+exam: [CRE, CQE]
+exam_topic: "Accelerated life testing and sample-size planning"
+lesson_idea: yes
+status: Proposed
+```
 
 ### Claude picks
 _Claude adds these in the Friday run._
