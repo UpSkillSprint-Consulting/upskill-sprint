@@ -13,7 +13,7 @@ export async function checkScatterplot(browser,origin){
    const rows="[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]";
    assert.ok(source.includes(columns)&&source.includes(rows));
    await route.fulfill({response,body:source.replace(columns,columns+",{name:'Pressure',type:'number'},{name:'Temperature',type:'number'},{name:'Visit',type:'date'}")
-    .replace(rows,"[['Day',1,true,2,7,19723],['Night',2,true,4,4,19724],['Day',3,false,6,5,19728],['Night',null,null,8,6,19730]]")});
+    .replace(rows,"[['Day',1,true,2,7,19723],['Night',2,true,4,4,19724],['Day',3,false,6,5,19728],['Swing',null,null,8,6,19730]]")});
   });
   await page.addInitScript(()=>{
    const user={id:'synthetic-scatter-admin'};
@@ -400,18 +400,28 @@ export async function checkScatterplot(browser,origin){
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   if(!(await editor.getByLabel('Facet by category').isVisible()))await editor.getByText('Facets and animation',{exact:true}).click();
   await editor.getByLabel('Facet by category').check();
-  await editor.getByLabel('Panels per row').fill('1');
+  await editor.getByLabel('Panels per row').fill('2');
   await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
   const checkFacets=async()=>{
    const panels=result.getByRole('list',{name:'Facet panels'});
    await panels.getByText('Night',{exact:true}).waitFor();
    await panels.getByText('Day',{exact:true}).waitFor();
-   return page.waitForFunction(()=>{
+   await panels.getByText('Swing',{exact:true}).waitFor();
+   await page.waitForFunction(()=>{
     const chart=document.querySelector('#pp-result-document .pp-presentation-plot');
     const layout=chart?._fullLayout;
-    return layout?.yaxis2?.domain?.[1]<layout.yaxis.domain[0]&&layout.yaxis3?.overlaying==='y'&&
-     layout.yaxis4?.overlaying==='y2'&&layout.xaxis.range.join()===layout.xaxis2.range.join();
+    return layout?.yaxis3?.domain?.[1]<layout.yaxis.domain[0]&&layout.yaxis4?.overlaying==='y'&&
+     layout.yaxis5?.overlaying==='y2'&&layout.yaxis6?.overlaying==='y3'&&
+     layout.xaxis.domain[0]===layout.xaxis3.domain[0]&&layout.xaxis2.domain[0]>layout.xaxis.domain[0]&&
+     layout.xaxis.range.join()===layout.xaxis3.range.join();
    });
+   const gap=await result.locator('.pp-presentation-plot').evaluate(chart=>{
+    const lower=[...chart.querySelectorAll('.annotation-text')].find(label=>label.textContent==='Swing');
+    const upper=[...chart.querySelectorAll('.g-xtitle text,.g-x2title text')];
+    if(!lower||upper.length!==2)return null;
+    return lower.getBoundingClientRect().top-Math.max(...upper.map(label=>label.getBoundingClientRect().bottom));
+   });
+   assert.ok(gap!==null&&gap>=8,'Expected at least 8px between the lower facet title and the upper X-axis titles, received '+gap);
   };
   await checkFacets();
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
@@ -434,7 +444,7 @@ export async function checkScatterplot(browser,origin){
   assert.equal((await exportFile('csv','csv')).toString(),
    'source_row,x,y,y_secondary\r\n1,2024-01-01,7,2\r\n2,2024-01-02,4,4\r\n3,2024-01-06,5,6\r\n4,2024-01-08,6,8\r\n');
   const presentation=JSON.parse(await exportFile('json','json'));
-  assert.deepEqual(presentation.graph.formatting.presentation,{facetColumns:1,frameMs:500});
+  assert.deepEqual(presentation.graph.formatting.presentation,{facetColumns:2,frameMs:500});
   assert.equal(presentation.request.options.animation.interval,'day');
   await toolbar.getByRole('button',{name:'Save',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
