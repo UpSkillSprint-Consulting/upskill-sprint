@@ -11,6 +11,7 @@ import {createScatterGuidesView} from './scatter-guides-view.mjs';
 import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
 import {createScatterStyleView} from './scatter-style-view.mjs';
 import {createScatterAxesView} from './scatter-axes-view.mjs';
+import {createScatterHoverView} from './scatter-hover-view.mjs';
 import {createScatterPresentationView} from './scatter-presentation-view.mjs';
 import {defaultScatterStyle,mergeScatterCategories,SCATTER_SYMBOLS} from './scatter-design.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
@@ -47,7 +48,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     cancel(result.id);result.policy=policy.value;changed();render();queueLive();
   });
   const inspect=button('Graph Options',()=>{
-    if(!inspector.hidden)cancelGraphEdit();
+    if(!inspector.hidden){cancelGraphEdit();hover.suspend();}
     inspector.hidden=!inspector.hidden;
     inspect.setAttribute('aria-expanded',String(!inspector.hidden));
     if(!inspector.hidden){loadForm(documents.get(active));fields.title.focus();}
@@ -172,13 +173,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   category.addEventListener('change',updateFit);
   fit.addEventListener('change',updateFit);
-  const hoverPanel=el('details');hoverPanel.append(el('summary','Point hover'));form.append(hoverPanel);
-  const showHover=field('Show point hover','showHover','checkbox',null,hoverPanel);
-  const hoverColumn=field('Extra worksheet field','hoverColumn','',[],hoverPanel);
-  const hoverDigits=field('X and Y decimal places','hoverDigits','number',null,hoverPanel);
-  Object.assign(hoverDigits,{min:0,max:8,step:1,placeholder:'Automatic'});
-  function updateHover(){hoverColumn.disabled=hoverDigits.disabled=!showHover.checked;}
-  showHover.addEventListener('change',updateHover);
+  const hover=createScatterHoverView(document,field,api,xMeasurement,yMeasurement);
+  form.append(hover.panel);
   const uncertainty=el('details');uncertainty.append(el('summary','Error bars'));form.append(uncertainty);
   const errorFields={};
   for(const axis of ['x','y']){
@@ -255,7 +251,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     loadedGraph=result.graph;
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
-      category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=hoverPanel.hidden=fitPanel.hidden=!scatter;
+      category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=fitPanel.hidden=!scatter;
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter;
@@ -263,10 +259,6 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(scatter){
       const options=result.request.options;
       const Option=document.defaultView.Option;
-      showHover.checked=Boolean(options.hover);
-      hoverDigits.value=options.hover?.digits??'';
-      hoverColumn.replaceChildren(new Option('None',''),...(data?.worksheetColumns??[]).map(column=>new Option(column.name,column.id)));
-      hoverColumn.value=options.hover?.columnId??'';
       category.replaceChildren(new Option('None',''),...(data?.categoryColumns??[]).map(column=>new Option(column.name,column.id)));
       category.value=options.categoryColumnId??'';
       const smooth=options.smoothFit;
@@ -286,7 +278,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       fillScatterColumns(document,yMeasurement,data?.columns??[],result.request.source.yColumnId);
     }
     marginals.load(scatter,scatter?result.request.options:undefined);
-    updateFit();updateHover();
+    hover.load(scatter,data,scatter?result.request.options.hover:undefined);
+    updateFit();
     editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     fields.legend.checked=loadedGraph.legend;
@@ -348,7 +341,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         }}:{};
         const request=normalizeScatterRequest({...result.request,options:{...marginals.capture(),...scatterAxes.requestOptions(),
           ...scatterPresentation.requestOptions(),errors,...(category.value?{categoryColumnId:category.value}:{}),
-          ...(showHover.checked?{hover:{columnId:hoverColumn.value||null,digits:hoverDigits.value===''?null:hoverDigits.valueAsNumber}}:{}),
+          ...hover.capture(),
           ...trendline},source:{...result.request.source,
           xColumnId:xMeasurement.value,yColumnId:yMeasurement.value}});
         if(JSON.stringify(request)!==JSON.stringify(result.request)){
@@ -545,7 +538,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!ready||!documents.has(key))return;
     cancelGraphEdit();
     clearExport();
-    dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;
+    dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;hover.suspend();
     if(!open.includes(key))open.push(key);
     active=key;reveal();render();changed();
     if(focus)document.getElementById('pp-result-tab-'+key)?.focus();
@@ -559,6 +552,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(documents.get(key)?.kind===SCATTERPLOT)cached.delete(key);
     if(active===key){
       cancelGraphEdit();
+      hover.suspend();
       clearExport();
       active=open[Math.min(index,open.length-1)]??null;
       inspector.hidden=true;
@@ -612,6 +606,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   function resetWorkspace(){
     cancelGraphEdit();
+    hover.suspend();hover.load(false,null,undefined);
     clearExport();
     for(const key of pending.keys())cancel(key);
     documents.clear();cached.clear();latest.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
@@ -623,7 +618,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   return {
     show(allowed){ready=allowed;if(!allowed)resetWorkspace();},
-    visible(show){visible=show;if(!show){cancelGraphEdit();dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;}renderBody();},
+    visible(show){visible=show;if(!show){cancelGraphEdit();dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;hover.suspend();}renderBody();},
     datasets(workspace){
       latest.clear();
       for(const item of workspace?.datasets??[])latest.set(item.id,item.version);

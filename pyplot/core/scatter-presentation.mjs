@@ -72,7 +72,7 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  const xLabel=options.horizontalLabel||scatter.xLabel,yLabel=options.verticalLabel||scatter.yLabel;
  const axes=element('p','X: '+xLabel+'. Y: '+yLabel+(secondary?'. Secondary Y: '+secondary.yLabel:'')+'.');
  axes.className='pp-note';
- const description=element('p','Presentation views show the scatter series. Marginals, guides, fits, error bars, point selection, and the X range slider are available in the standard view.');
+ const description=element('p','Presentation views show the scatter series. Marginals, guides, fits, error bars, custom point hover, point selection, and the X range slider are available in the standard view.');
  description.className='pp-note';
  const sampling=element('p');sampling.className='pp-note';sampling.hidden=true;
  group.append(axes,description,sampling);
