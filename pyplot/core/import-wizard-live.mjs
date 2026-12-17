@@ -113,7 +113,7 @@ export function discoveryNotes(d){
  for(const t of Array.isArray(d?.notes)?d.notes.slice(0,10):[])if(typeof t==='string')out.push(t.slice(0,300));
  return out;
 }
-export function createLivePanels({api,document,wizard,el,field,select,button,action,markEdited,feedback,status}){
+export function createLivePanels({api,csvLimit,document,wizard,el,field,select,button,action,markEdited,feedback,status}){
  const setStatus=(m,f)=>status?.set(m,f);
  if(!api||typeof api.discoverSource!=='function')throw new DataError('INVALID_WIZARD_INPUT','Live imports require a workspace API');
  let source=null,discoveryTask=null,keys=new Map(),headerRows=new Map(),customs=[];
@@ -135,6 +135,7 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
  };
  async function discover(blob,kind,format,meta,rerender){
   reset();
+  wizard.clearLocation();
   const task={controller:new AbortController()};discoveryTask=task;rerender();
   try{
    const result=await api.discoverSource({blob,source:{kind},format,options:meta.options??{}},{signal:task.controller.signal,...progressFor('Reading the source')});
@@ -166,8 +167,31 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
    const encoding=text?select([['','UTF-8 (default; a byte-order mark is honoured)'],['windows-1252','Windows-1252 (Excel "CSV" on Windows)'],['utf-16le','UTF-16 LE'],['utf-16be','UTF-16 BE']],''):null;
    const separator=text?select(kind==='tsv'?[['\t','Tab']]:[['','Detect automatically'],[',','Comma'],[';','Semicolon'],['\t','Tab'],['|','Pipe']],kind==='tsv'?'\t':''):null;
    if(text)panel.append(field('Text encoding',encoding),field('Separator',separator));
-   input.addEventListener('change',()=>action(()=>{const f=input.files?.[0];if(!f)return;const ext=f.name.split('.').pop().toLowerCase(),format=FILE_FORMATS[kind].formats[ext];if(!format)throw new DataError('INVALID_WIZARD_INPUT','Choose a '+Object.keys(FILE_FORMATS[kind].formats).join(', ')+' file');const options={};if(encoding?.value)options.encoding=encoding.value;if(separator?.value)options.delimiter=separator.value;discover(f,kind,format,{filename:f.name,lastModified:f.lastModified,options},rerender);}));
-   panel.append(field('Choose a file (read only in your browser; nothing is uploaded)',input));
+   const limit=kind==='csv'?csvLimit:null;
+   input.addEventListener('change',()=>action(()=>{
+    const file=input.files?.[0];
+    if(!file||!panel.contains(input))return;
+    const dot=file.name.lastIndexOf('.');
+    const ext=dot<0?'':file.name.slice(dot+1).toLowerCase();
+    const formats=FILE_FORMATS[kind].formats;
+    const format=Object.hasOwn(formats,ext)?formats[ext]:null;
+    const error=!format?'Choose a '+Object.keys(FILE_FORMATS[kind].formats).join(', ')+' file.'
+     :file.size===0?'This file is empty. Choose a file that contains data.'
+     :limit&&file.size>limit.bytes?'This CSV exceeds '+limit.label+'. Export fewer rows or columns, then choose the smaller CSV.'
+     :null;
+    if(error){
+     reset();
+     wizard.clearLocation();
+     rerender();
+     panel.querySelector('input[type=file]')?.focus();
+     throw new DataError('INVALID_WIZARD_INPUT',error);
+    }
+    const options={};
+    if(encoding?.value)options.encoding=encoding.value;
+    if(separator?.value)options.delimiter=separator.value;
+    discover(file,kind,format,{filename:file.name,lastModified:file.lastModified,options},rerender);
+   }));
+   panel.append(field(limit?'Choose a CSV file (up to '+limit.label+')':'Choose a file (read only in your browser; nothing is uploaded)',input));
   }else if(kind==='clipboard'){
    const area=el('textarea',undefined,{rows:'8',spellcheck:'false'});const delim=select([['\t','Tab (copied from Excel)'],[',','Comma'],[';','Semicolon']],'\t');
    panel.append(field('Paste tabular data',area),field('Separator',delim),button('Read pasted data',()=>{const text=area.value;if(!text.trim())throw new DataError('INVALID_WIZARD_INPUT','Paste some data first');if(!isWellFormed(text))throw new DataError('INVALID_WIZARD_INPUT','The pasted text contains broken characters (unpaired UTF-16 surrogates) and was not read. Copy the data again from its source');if(text.length>MAX_CLIPBOARD)throw new DataError('DATASET_LIMIT','Pasted data exceeds 10,000,000 characters');discover(new Blob([text],{type:'text/plain'}),'clipboard',delim.value==='\t'?'tsv':'csv',{options:{delimiter:delim.value}},rerender);}));
@@ -197,7 +221,10 @@ export function createLivePanels({api,document,wizard,el,field,select,button,act
    }
    panel.append(button('Apply selected locations',()=>wizard.selectLocations(source.descriptor,[...all.filter(l=>checks.some(c=>c.value===l.id&&c.checked)),...customs.map(c=>c.location)])));
    for(const c of customs)panel.append(el('p','Custom range added: '+safeText(c.location.label),{class:'pp-note'}));
-  }else panel.append(button('Use this data',()=>wizard.selectLocations(source.descriptor,all)));
+  }else{
+   if(source.filename)panel.append(el('p','Selected file: '+safeText(source.filename),{class:'pp-note'}));
+   panel.append(button('Use this data',()=>wizard.selectLocations(source.descriptor,all)));
+  }
  }
  // Manual grid (ARC-04): values live in an in-memory array updated on input;
  // resizing adds or removes one row/column of inputs instead of rebuilding.

@@ -61,6 +61,14 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
   if(!state.location||!same(next,state.location)){state.location=next;clearAfter('location');}
   return publish();
  }
+ function clearLocation(){
+  at('location');
+  if(!state.location&&!dirty)return;
+  dirty=false;
+  drafts.clear();
+  clearAfter('source');
+  publish();
+ }
  // Versioned selections are a separate path from the legacy synthetic demo.
  // Retain only drafts with unchanged source fingerprint and descriptor.
  function selectLocations(sourceDescriptor,locations){
@@ -154,5 +162,5 @@ export function createImportWizard({keyFactory=()=>globalThis.crypto.randomUUID(
  // Stable registration identity is reserved only on explicit future activation,
  // not exposed by any current UI action.
  function newRegistrationKey(){editable();const key=keyFactory();if(typeof key!=='string'||!keyPattern.test(key)||/[^A-Za-z0-9_-]/.test(key))fail('INVALID_REGISTRATION_KEY','Invalid generated registration key');return key;}
- return freeze({getState:snapshot,subscribe(fn){if(closed)fail('WIZARD_UNAVAILABLE','Wizard is closed');if(typeof fn!=='function')fail('INVALID_WIZARD_INPUT','Listener must be a function');listeners.add(fn);return ()=>listeners.delete(fn);},source,location,selectLocations,activateLocation,beginPreview,completePreview,configure,beginValidation,completeValidation,acknowledgeWarnings,beginImport,completeImport,markDirty,discardChanges,next,back,cancelTask,restart,lock,unlock,dispose,newRegistrationKey,importsEnabled:liveImports});
+ return freeze({getState:snapshot,subscribe(fn){if(closed)fail('WIZARD_UNAVAILABLE','Wizard is closed');if(typeof fn!=='function')fail('INVALID_WIZARD_INPUT','Listener must be a function');listeners.add(fn);return ()=>listeners.delete(fn);},source,location,clearLocation,selectLocations,activateLocation,beginPreview,completePreview,configure,beginValidation,completeValidation,acknowledgeWarnings,beginImport,completeImport,markDirty,discardChanges,next,back,cancelTask,restart,lock,unlock,dispose,newRegistrationKey,importsEnabled:liveImports});
 }
