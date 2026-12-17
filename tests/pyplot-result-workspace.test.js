@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=9;},
+  changed=>{changed.schemaVersion=10;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -654,6 +654,27 @@ test('closing a graph during Plotly rendering releases its detached renderer',as
  finish();
  await tick();
  assert.deepEqual(purged,[target]);
+});
+
+test('worksheet tab colors are bounded preferences and follow stable dataset IDs through archives',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {normalizeResultWorkspace}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const worker=createWorkerService();
+ const register=name=>worker('register',{input:{name,source:{kind:'sample'},columns:[{name:'Value',type:'number'}],rows:[[1],[2]]}});
+ const first=register('First sheet'),second=register('Second sheet');
+ const worksheetTabColors=[{datasetId:first.id,color:'teal'},{datasetId:second.id,color:'purple'}];
+ const results={schemaVersion:9,documents:[],open:[],active:null,layout:{...layout,worksheetTabColors}};
+ const capture=args=>worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results},...args});
+ const restore=blob=>createWorkerService({portableImportsEnabled:true})('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ const whole=await capture({});
+ assert.deepEqual((await restore(whole.blob)).configuration.results,results);
+ const selected=await capture({mode:'selected',datasetIds:[second.id]});
+ assert.deepEqual((await restore(selected.blob)).configuration.results.layout.worksheetTabColors,[worksheetTabColors[1]]);
+ assert.equal(normalizeResultWorkspace({schemaVersion:8,documents:[],open:[],active:null,layout}).layout.worksheetTabColors,undefined);
+ for(const invalid of [[worksheetTabColors[0],worksheetTabColors[0]],[{...worksheetTabColors[0],color:'#abc'}],[null]]){
+  assert.throws(()=>normalizeResultWorkspace({...results,layout:{...layout,worksheetTabColors:invalid}}),
+   {code:'INVALID_RESULT_CONFIGURATION'});
+ }
 });
 
 test('custom scatter tooltips project ordered worksheet fields from the exact displayed row on both Y axes',async()=>{

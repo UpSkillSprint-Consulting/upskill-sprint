@@ -54,7 +54,7 @@
 
 .pp-shell-menu > summary,
 .pp-shell-toolbar button, .pp-shell-titlebar button, .pp-shell-navigator button,
-.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button,
+.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button, .pp-worksheet-tab-color-control select,
 #pp-open-analysis {
   background: var(--pp-app-surface);
   color: var(--pp-app-text);
@@ -236,6 +236,17 @@
   color: var(--pp-app-muted);
 }
 .pp-shell-tabs { display: flex; overflow: auto; gap: var(--pp-app-space-1); padding: var(--pp-app-space-1); }
+.pp-worksheet-pane-heading { flex-wrap: wrap; gap: var(--pp-app-space-1) var(--pp-app-space-2); }
+.pp-worksheet-tab-color-control { display: inline-flex; align-items: center; gap: var(--pp-app-space-1); }
+.pp-shell-tabs [data-tab-color] {
+  border-block-end: 3px solid var(--pp-worksheet-tab-color);
+  border-block-end-color: color-mix(in srgb, var(--pp-worksheet-tab-color) 68%, var(--pp-app-text));
+}
+.pp-shell-tabs [data-tab-color][aria-selected="true"] {
+  color: #fff;
+  background: var(--pp-worksheet-tab-color);
+  font-weight: 600;
+}
 .pp-shell-tabs button { flex: none; max-width: 25ch; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .pp-shell-worksheet #pp-explorer {
   margin-block: var(--pp-app-space-1) 0;

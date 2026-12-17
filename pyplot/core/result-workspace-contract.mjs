@@ -1,4 +1,6 @@
 import {DataError} from './data-error.mjs';
+import {DEFAULT_WORKSPACE_LIMITS} from './dataset.mjs';
+import {WORKSHEET_TAB_COLORS} from './worksheet-tab-colors.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeGraphOptions} from './plot-formatting.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
@@ -12,6 +14,7 @@ export const MARGINAL_RESULT_WORKSPACE_VERSION=5;
 export const GUIDE_RESULT_WORKSPACE_VERSION=6;
 export const SCATTER_DESIGN_WORKSPACE_VERSION=7;
 export const RESULT_VIEW_PREFERENCES_VERSION=8;
+export const WORKSHEET_TAB_COLORS_VERSION=9;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -25,7 +28,7 @@ export function resultSource(result) {
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
   if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
-       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION].includes(input.schemaVersion)||
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
@@ -69,10 +72,24 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
   const layout=input.layout;
   const allowsResultVisibility=input.schemaVersion>=RESULT_VIEW_PREFERENCES_VERSION;
   fields(layout,['navigator','results','navigatorCollapsed','worksheetCollapsed','inspector',
-    ...(allowsResultVisibility?['resultsCollapsed']:[])]);
+    ...(allowsResultVisibility?['resultsCollapsed']:[]),
+    ...(input.schemaVersion>=WORKSHEET_TAB_COLORS_VERSION?['worksheetTabColors']:[])]);
   if(!integer(layout.navigator,14,38)||!integer(layout.results,30,74)||
      (layout.inspector!==undefined&&!integer(layout.inspector,200,380))||typeof layout.navigatorCollapsed!=='boolean'||typeof layout.worksheetCollapsed!=='boolean'||
      (Object.hasOwn(layout,'resultsCollapsed')&&typeof layout.resultsCollapsed!=='boolean')||
      (layout.resultsCollapsed&&layout.worksheetCollapsed))invalid();
-  return {schemaVersion:input.schemaVersion,documents,open,active:input.active,layout:{...layout}};
+  let worksheetTabColors;
+  if(Object.hasOwn(layout,'worksheetTabColors')){
+    const colors=layout.worksheetTabColors,seen=new Set();
+    if(!Array.isArray(colors)||colors.length>DEFAULT_WORKSPACE_LIMITS.datasets)invalid();
+    worksheetTabColors=Array.from(colors,entry=>{
+      fields(entry,['datasetId','color']);
+      const {datasetId,color}=entry;
+      if(!id(datasetId)||seen.has(datasetId)||!WORKSHEET_TAB_COLORS.some(option=>option.id===color))invalid();
+      seen.add(datasetId);
+      return {datasetId,color};
+    });
+  }
+  return {schemaVersion:input.schemaVersion,documents,open,active:input.active,
+    layout:{...layout,...(worksheetTabColors?{worksheetTabColors}:{})}};
 }

@@ -83,7 +83,7 @@ export async function checkDatasetManager(browser,address,errors){
   await act('dm-impact','Remove its dependent datasets');
   assert.equal(await button('Delete dataset and versions').isDisabled(),true);
   await page.keyboard.press('Escape');
-  assert.equal(await manager.getByRole('dialog').count(),0);
+  await manager.getByRole('dialog').waitFor({state:'hidden'});
   await button('Create linked replacement').click();
   await manager.getByLabel('Registered replacement source').selectOption(ids[0]);
   await button('Review replacement').click();
