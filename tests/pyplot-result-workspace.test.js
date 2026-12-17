@@ -727,7 +727,7 @@ test('tooltip preview uses a pinned worksheet row and ignores a superseded looku
    column:columns.find(column=>column.id===id),values:[id==='lot'?lot:cellValues[id]],
   }))});
   reply(calls[1],'00123');await Promise.resolve();
-  view.panel.querySelector('[aria-label="Move Date up"]').click();
+  view.panel.querySelector('[aria-label="Move up Date"]').click();
   reply(calls[0],'old value');await Promise.resolve();
   assert.deepEqual([...view.panel.querySelectorAll('dt')].map(node=>node.textContent),['X','Y','Date','Lot']);
   assert.deepEqual([...view.panel.querySelectorAll('dd')].map(node=>node.textContent),['1.2','9.0','2024-01-01','00123']);

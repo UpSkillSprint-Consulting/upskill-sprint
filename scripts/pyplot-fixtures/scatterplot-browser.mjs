@@ -208,7 +208,7 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByRole('checkbox',{name:'Passed',exact:true}).check();
   await inspector.getByRole('checkbox',{name:'Lot code',exact:true}).check();
   await inspector.getByRole('checkbox',{name:'Show source row'}).check();
-  await inspector.getByRole('button',{name:'Move Lot code up'}).press('Enter');
+  await inspector.getByRole('button',{name:'Move up Lot code'}).press('Enter');
   const hoverPreview=inspector.locator('.pp-hover-settings dl');
   await hoverPreview.getByText('00123',{exact:true}).waitFor().catch(async error=>{
    throw Error('Tooltip preview: '+await inspector.locator('.pp-hover-settings').innerText(),{cause:error});

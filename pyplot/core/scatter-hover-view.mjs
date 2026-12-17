@@ -92,7 +92,7 @@ export function createScatterHoverView(document,field,api,xMeasurement,yMeasurem
  function moveButton(label,index,delta,direction){
   const button=element('button','Move '+direction);
   button.type='button';button.dataset.direction=direction;
-  button.setAttribute('aria-label','Move '+label+' '+direction);
+  button.setAttribute('aria-label','Move '+direction+' '+label);
   button.setAttribute('aria-disabled',String(index+delta<0||index+delta>=chosen.length));
   button.addEventListener('click',()=>move(index,delta,direction));
   return button;
