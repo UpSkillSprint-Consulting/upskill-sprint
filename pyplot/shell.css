@@ -176,6 +176,25 @@
   font-family: inherit;
 }
 
+.pp-quick-import:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pp-app-space-2);
+}
+.pp-quick-import:has([role="status"]:not(:empty), button:not([hidden]), fieldset) {
+  margin-inline-start: var(--pp-app-space-2);
+}
+.pp-quick-import [role="status"] { color: var(--pp-app-muted); }
+.pp-quick-import-prompt {
+  flex-basis: 100%;
+  min-inline-size: 0;
+  margin: 0;
+}
+.pp-quick-import-prompt button { margin-inline-end: var(--pp-app-space-2); }
+.pp-quick-import-prompt table { margin-block-end: var(--pp-app-space-2); overflow-wrap: anywhere; }
+.pp-quick-import-hover { outline: 2px dashed currentColor; outline-offset: -3px; }
+
 .pp-shell-navigator h3 { font-size: 1em; margin-block-start: var(--pp-app-space-4); }
 .pp-shell-navigator p { color: var(--pp-app-muted); }
 .pp-shell-navigator ul { padding: 0; margin: var(--pp-app-space-1) 0; list-style: none; }
@@ -199,6 +218,10 @@
 .pp-shell-welcome :is(h3, p, .pp-shell-new-project) { flex: 0 0 100%; text-align: center; margin: 0; }
 .pp-shell-welcome h3 { font-size: 1.3rem; }
 .pp-shell-welcome h3 svg { color: var(--pp-app-accent); }
+.pp-shell-welcome .pp-shell-quick-import {
+  border-color: var(--pp-app-accent);
+}
+.pp-shell-quick-import .pp-app-icon { color: var(--pp-app-accent); }
 .pp-shell-welcome .pp-shell-new-project {
   border: 0;
   color: var(--pp-app-accent);

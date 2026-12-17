@@ -163,13 +163,15 @@ try{
    await page2.evaluate(async()=>{
     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
     const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');const {createImportWizardView}=await import('/pyplot/core/import-wizard-view.mjs');
-    const {CSV_PREVIEW_SOURCE_POLICY}=await import('/pyplot/core/csv-preview-config.mjs');
-    const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:o=>new DatasetWorkerClient({...o,workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs',{type:'module'})})});
+    const {PREVIEW_IMPORT_SOURCE_POLICY}=await import('/pyplot/core/csv-preview-config.mjs');
+    const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:o=>new DatasetWorkerClient({...o,workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs?preview',{type:'module'})})});
     await session.update({id:'admin-ui'});
     window.__session=session;
     document.getElementById('pyplot-member').hidden=false;
     const views=createManagedDatasetViews({document,request:(op,args,opts)=>session.request(op,args,opts)});
-    const view=createImportWizardView({document,live:{api:views.api,sources:['csv'],csvMaxBytes:CSV_PREVIEW_SOURCE_POLICY.maxSourceBytes}});
+    window.__datasetViews=views;
+    const view=createImportWizardView({document,live:{api:views.api,sources:PREVIEW_IMPORT_SOURCE_POLICY.kinds,maxSourceBytes:PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes}});
+    window.__wizard=view;
     view.show('ready');views.show('ready');
    });
    const panel=page2.locator('#pp-panel'),next=page2.locator('#pp-next');
@@ -202,6 +204,105 @@ try{
     document.querySelector('#dm-description').textContent.includes('pulls.csv')&&document.querySelector('#pe-caption').textContent.includes('of 3'));
    evidence.engines[name].ui={validation:uiValidation.slice(0,300),summary:summary.slice(0,300),listed,managerRefreshed:true};
    assert.match(summary,/Registered "/);assert.equal(listed.length,1);assert.equal(listed[0].rows,3);assert.equal(listed[0].filename,'pulls.csv');
+
+   await page2.evaluate(async()=>{
+    const {createQuickImport}=await import('/pyplot/core/quick-import.mjs');
+    const {PREVIEW_IMPORT_SOURCE_POLICY:policy}=await import('/pyplot/core/csv-preview-config.mjs');
+    const {createWorkspaceApi}=await import('/pyplot/core/workspace-api.mjs');
+    const api=createWorkspaceApi(window.__session);
+    // Drive the same controller and worker used by the private preview.
+    const target=document.createElement('section');target.id='quick-import-test';
+    document.body.append(target);
+    const quick=createQuickImport({document,target,toolbar:target,api,policy,canImport:()=>true,
+     onReview:(...args)=>window.__wizard.reviewFile(...args),
+     onImported:window.__datasetViews.plotImportedDataset});
+    window.__quickImport=quick;
+    quick.show('ready');
+   });
+   const quick=page2.locator('#quick-import-test'),quickPicker=quick.locator('input[type=file]');
+   const csv='X,Y,Lot\n10,20,North\n11,23,South\n';
+   await quick.evaluate((target,csv)=>{
+    const transfer=new DataTransfer();
+    transfer.items.add(new File([csv],'quick.csv',{type:'text/csv'}));
+    target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+   },csv);
+   await quick.getByRole('status').getByText(/Imported quick\.csv/).waitFor();
+   const plotSetup=page2.locator('#pp-scatterplot');
+   await plotSetup.getByRole('status').getByText(/quick\.csv/).waitFor();
+   assert.ok((await plotSetup.getByLabel('X measurement').textContent()).includes('X'));
+   assert.ok((await plotSetup.getByLabel('Y measurement').textContent()).includes('Y'));
+   assert.ok((await plotSetup.getByLabel('Category (optional)').textContent()).includes('Lot'));
+   for(const [name,bytes,mimeType] of [
+    ['quick.tsv',Buffer.from(csv.replaceAll(',','\t')),'text/tab-separated-values'],
+    ['quick.json',Buffer.from('[{"X":1,"Y":2,"Lot":"North"},{"X":4,"Y":6,"Lot":"South"}]'),'application/json'],
+    ['quick-rows.json',Buffer.from('[[1,2],[4,6]]'),'application/json'],
+    ['quick.xlsx',await readFile('tests/fixtures/xlsx/lo-roundtrip.xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+   ]){
+    await quickPicker.setInputFiles({name,buffer:bytes,mimeType});
+    await quick.getByRole('status').getByText('Imported '+name,{exact:false}).waitFor({timeout:10000}).catch(async()=>{
+     throw Error(name+' quick import failed: '+await quick.getByRole('status').textContent()+' | '+await page2.locator('#pp-feedback').textContent());
+    });
+   }
+   const imported=await page2.evaluate(async()=>(await window.__session.request('list')).datasets
+    .filter(d=>d.name.startsWith('quick')).map(d=>({kind:d.source.kind,name:d.name,rows:d.rowCount})));
+   assert.equal(imported.length,5);
+   assert.equal(imported.find(d=>d.name==='quick-rows.json')?.rows,2);
+   const multiSheet={name:'multi.xlsx',buffer:await readFile('tests/fixtures/xlsx/tables.xlsx'),mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+   await quickPicker.setInputFiles(multiSheet);
+   const sheet=quick.getByLabel('Excel sheet');
+   await sheet.waitFor();
+   const importSheet=quick.getByRole('button',{name:'Import this sheet'});
+   assert.equal(await importSheet.isDisabled(),true);
+   await sheet.selectOption({label:"It's"});
+   await importSheet.click();
+   await quick.getByRole('status').getByText(/Imported multi\.xlsx/).waitFor();
+   assert.equal(await page2.evaluate(async()=>(await window.__session.request('list')).datasets.find(d=>d.name==='multi.xlsx')?.source.sheet),"It's");
+   await quickPicker.setInputFiles(multiSheet);
+   await quick.getByRole('button',{name:'Open import wizard'}).click();
+   await panel.getByRole('button',{name:'Apply selected locations'}).waitFor();
+   assert.match(await page2.locator('#pp-feedback').textContent(),/Choose which data to import/);
+   await quickPicker.setInputFiles({name:'nested.json',buffer:Buffer.from('[{"X":1,"Y":{"value":2}}]'),'mimeType':'application/json'});
+   await panel.getByRole('button',{name:'Read selected file again'}).waitFor();
+   assert.match(await panel.textContent(),/Selected file: nested\.json/);
+   assert.match(await page2.locator('#pp-feedback').textContent(),/Nested object/);
+   await quickPicker.setInputFiles({name:'late-invalid.csv',buffer:Buffer.from('X,Y\n'+'1,2\n'.repeat(60)+'3,invalid\n'),'mimeType':'text/csv'});
+   await page2.locator('#pp-feedback').getByText(/Review the validation findings before importing/).waitFor();
+   const unclear={name:'unclear.csv',buffer:Buffer.from('1,2,North\n3,4,South\n'),'mimeType':'text/csv'};
+   await quickPicker.setInputFiles(unclear);
+   const sample=quick.getByRole('table',{name:'First rows in the file'});
+   await sample.waitFor();
+   assert.match(await sample.textContent(),/North.*South/);
+   assert.equal(await page2.evaluate(async()=>(await window.__session.request('list')).datasets.length),7);
+   await quick.getByRole('button',{name:'Keep first row as data'}).click();
+   await quick.getByRole('status').getByText(/Imported unclear\.csv · 2 rows/).waitFor();
+   const kept=await page2.evaluate(async()=>{
+    const session=window.__session;
+    const dataset=(await session.request('list')).datasets.find(d=>d.name==='unclear.csv');
+    const range=await session.request('range',{datasetId:dataset.id,version:1,offset:0,limit:2});
+    return range.columns.map(column=>Array.from(column.values));
+   });
+   assert.deepEqual(kept,[[1,3],[2,4],['North','South']]);
+   await quickPicker.setInputFiles({name:'headings.csv',buffer:Buffer.from('2026-01-01,Pressure\n1,500\n2,510\n'),'mimeType':'text/csv'});
+   await quick.getByRole('button',{name:'Use first row as headers'}).click();
+   await quick.getByRole('status').getByText(/Imported headings\.csv · 2 rows/).waitFor();
+   const headers=await page2.evaluate(async()=>{
+    const session=window.__session;
+    const dataset=(await session.request('list')).datasets.find(d=>d.name==='headings.csv');
+    return (await session.request('metadata',{datasetId:dataset.id,version:1})).columns.map(column=>column.name);
+   });
+   assert.deepEqual(headers,['2026-01-01','Pressure']);
+   await quickPicker.setInputFiles(unclear);
+   await sample.waitFor();
+   await quick.getByRole('button',{name:'Cancel import'}).click();
+   await quick.getByRole('status').getByText('Import cancelled.').waitFor();
+   await quickPicker.setInputFiles(multiSheet);
+   await sheet.waitFor();
+   await page2.evaluate(()=>window.__quickImport.show('suspended'));
+   assert.equal(await sheet.count(),0);
+   assert.ok(await quick.locator('.pp-quick-import').isHidden());
+   assert.equal(await page2.evaluate(async()=>(await window.__session.request('list')).datasets.length),9);
+   evidence.engines[name].quickImport={imported,scatterplotColumnsReady:true,multipleExcelLocationsReviewed:true,nestedJsonReviewed:true,
+    fullValidationBlockedInvalidTail:true,excelSheetChosen:true,keepFirstRowSucceeded:true,confirmedHeaders:true,cancelledPromptCleared:true};
    await page2.close();
    const r=result;
    assert.equal(r.csv.dataset.rowCount,3);assert.equal(r.csv.report.invalid,0);

@@ -129,7 +129,15 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    const entry=analyses.find(item=>item.id===id);
    if(entry){editingAnalysis=id;return selector.edit(entry.specification);}
   },
-  selectDataset(id,version){manager.select({id,version},'explorer');},show(state){
+  selectDataset(id,version){manager.select({id,version},'explorer');},
+  canQuickImport:explorer.canSwitch,
+  plotImportedDataset(dataset){
+   scatterplot.adopt(dataset);
+   const target=document.getElementById('pp-scatterplot');
+   onReveal(target);
+   target.focus();
+  },
+  show(state){
   const drained=state==='ready'?undefined:operations.invalidate();
   if(state!=='ready'){editingAnalysis=null;updateAnalyses([]);}
   persistence.show(state);

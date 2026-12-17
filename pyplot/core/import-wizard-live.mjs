@@ -9,6 +9,24 @@ import {MAX_CLIPBOARD_UNITS} from './ingestion-policy.mjs';
 import {createInference} from './validation-values.mjs';
 
 const FILE_FORMATS=Object.freeze({excel:{accept:'.xlsx,.xlsm',formats:{xlsx:'xlsx',xlsm:'xlsm'}},csv:{accept:'.csv,text/csv',formats:{csv:'csv'}},tsv:{accept:'.tsv,.tab,text/tab-separated-values',formats:{tsv:'tsv',tab:'tsv'}},json:{accept:'.json,application/json',formats:{json:'json'}}});
+export function fileSourceType(filename){
+ const dot=filename.lastIndexOf('.');
+ const extension=dot<0?'':filename.slice(dot+1).toLowerCase();
+ for(const [kind,{formats}] of Object.entries(FILE_FORMATS)){
+  if(Object.hasOwn(formats,extension))return {kind,format:formats[extension]};
+ }
+ return null;
+}
+export function describeImportFile({file,kind,format,options={},result}){
+ const descriptor=normalizeSource({version:1,kind,id:randomId('src'),format,
+  fingerprint:{size:result.fingerprint.size,lastModified:file.lastModified??0,sha256:result.fingerprint.sha256}});
+ return {blob:file,kind,format,descriptor,discovery:result.discovery,filename:file.name,options};
+}
+export function importLocations(source){
+ if(source.kind==='excel')return source.discovery.locations.map(location=>({...location,version:1,sourceId:source.descriptor.id}));
+ const kind=['csv','tsv','json'].includes(source.kind)?'file':source.kind;
+ return [{version:1,id:kind,sourceId:source.descriptor.id,kind,label:source.filename??(kind==='clipboard'?'Pasted data':'Manual entry')}];
+}
 const MAX_CLIPBOARD=MAX_CLIPBOARD_UNITS;
 // Selection dimensions can include one header row across the maximum width.
 const exceedsSelection=(rows,columns)=>rows>DEFAULT_LIMITS.rows+1||columns>DEFAULT_LIMITS.columns||
@@ -48,12 +66,12 @@ export function displayCell(v){
 // (headers null, all rows). A first row of text cells is suggested as the
 // header row; the user can change it in Configure. Returns the bounded wizard
 // preview and whether the first row was taken as headers.
-export function previewFromDiscovery(p,details){
+export function previewFromDiscovery(p,details,{inferHeaders=true}={}){
  if(!p)throw new DataError('INVALID_WIZARD_INPUT','No preview is available for this location');
  let rows=p.rows.slice(0,51),rowCount=Number.isSafeInteger(details?.rows)?details.rows:Number.isSafeInteger(p.rowCount)?p.rowCount:rows.length;
  const columnCount=Math.max(1,p.columnCount??p.headers?.length??rows[0]?.length??1);
  let names=p.headers??null,headerRow=false;
- if(names===null&&rows.length>1&&rows[0].some(v=>typeof v==='string'&&v.trim())&&rows[0].every(v=>v===null||typeof v==='string')){names=rows[0];rows=rows.slice(1);rowCount=Math.max(0,rowCount-1);headerRow=true;}
+ if(inferHeaders&&names===null&&rows.length>1&&rows[0].some(v=>typeof v==='string'&&v.trim())&&rows[0].every(v=>v===null||typeof v==='string')){names=rows[0];rows=rows.slice(1);rowCount=Math.max(0,rowCount-1);headerRow=true;}
  else if(names!==null)headerRow=true;
  rows=rows.slice(0,50);
  const headers=Array.from({length:columnCount},(_,j)=>{const h=names?.[j];return typeof h==='string'&&h.trim()?h.slice(0,4096):'Column '+(j+1);});
@@ -113,12 +131,12 @@ export function discoveryNotes(d){
  for(const t of Array.isArray(d?.notes)?d.notes.slice(0,10):[])if(typeof t==='string')out.push(t.slice(0,300));
  return out;
 }
-export function createLivePanels({api,csvLimit,document,wizard,el,field,select,button,action,markEdited,feedback,status}){
+export function createLivePanels({api,fileLimit,document,wizard,el,field,select,button,action,markEdited,feedback,status}){
  const setStatus=(m,f)=>status?.set(m,f);
  if(!api||typeof api.discoverSource!=='function')throw new DataError('INVALID_WIZARD_INPUT','Live imports require a workspace API');
- let source=null,discoveryTask=null,keys=new Map(),headerRows=new Map(),customs=[];
+ let source=null,discoveryTask=null,heldFile=null,keys=new Map(),headerRows=new Map(),customs=[];
  const busy=()=>!!discoveryTask||!!wizard.getState().pending;
- function reset(){discoveryTask?.controller.abort();discoveryTask=null;source=null;keys=new Map();headerRows=new Map();customs=[];manual=null;setStatus('',null);}
+ function reset(){discoveryTask?.controller.abort();discoveryTask=null;source=null;heldFile=null;keys=new Map();headerRows=new Map();customs=[];manual=null;setStatus('',null);}
  // Discovery is owned by the view; a newer request or reset invalidates it.
  // Throttled progress display: total is the worker's fixed 2x-source scale.
  // The bar updates up to 4×/s; the announced text changes only in 10% steps.
@@ -135,13 +153,14 @@ export function createLivePanels({api,csvLimit,document,wizard,el,field,select,b
  };
  async function discover(blob,kind,format,meta,rerender){
   reset();
+  if(FILE_FORMATS[kind])heldFile={blob,kind,format,options:meta.options??{}};
   wizard.clearLocation();
   const task={controller:new AbortController()};discoveryTask=task;rerender();
   try{
    const result=await api.discoverSource({blob,source:{kind},format,options:meta.options??{}},{signal:task.controller.signal,...progressFor('Reading the source')});
    if(discoveryTask!==task)return;
-   const descriptor=['excel','csv','tsv','json'].includes(kind)?normalizeSource({version:1,kind,id:randomId('src'),format,fingerprint:{size:result.fingerprint.size,lastModified:meta.lastModified??0,sha256:result.fingerprint.sha256}}):normalizeSource({version:1,kind,id:randomId('src')});
-   source={blob,kind,format,descriptor,discovery:result.discovery,filename:meta.filename,options:meta.options??{}};
+   if(FILE_FORMATS[kind])source=describeImportFile({file:blob,kind,format,options:meta.options,result});
+   else source={blob,kind,format,descriptor:normalizeSource({version:1,kind,id:randomId('src')}),discovery:result.discovery,options:meta.options??{}};
   }catch(e){if(discoveryTask===task)feedback.textContent=e.message;}
   finally{if(discoveryTask===task){discoveryTask=null;setStatus(source?'Source read.':'',null);rerender();}}
  }
@@ -150,10 +169,6 @@ export function createLivePanels({api,csvLimit,document,wizard,el,field,select,b
   try{const r=await api.discoverSource({blob:current.blob,source:current.descriptor,format:current.format,location:loc,options:{}},{signal:task.controller.signal});if(discoveryTask!==task||source!==current)return;customs.push({location:loc});current.discovery={...current.discovery,previews:{...current.discovery.previews,...r.discovery.previews},details:{...current.discovery.details,[loc.id]:{rows:loc.address.lastRow-loc.address.firstRow+1,columns:loc.address.lastColumn-loc.address.firstColumn+1}}};}
   catch(e){if(discoveryTask===task)feedback.textContent=e.message;}
   finally{if(discoveryTask===task){discoveryTask=null;rerender();}}
- }
- function locationsFor(s){
-  if(s.kind!=='excel'){const kind=['csv','tsv','json'].includes(s.kind)?'file':s.kind;return [{version:1,id:kind,sourceId:s.descriptor.id,kind,label:s.filename??(s.kind==='clipboard'?'Pasted data':'Manual entry')}];}
-  return s.discovery.locations.map(l=>({...l,version:1,sourceId:s.descriptor.id}));
  }
  function renderLocation(state,panel,rerender){
   const kind=state.source;
@@ -166,18 +181,28 @@ export function createLivePanels({api,csvLimit,document,wizard,el,field,select,b
    const text=kind==='csv'||kind==='tsv';
    const encoding=text?select([['','UTF-8 (default; a byte-order mark is honoured)'],['windows-1252','Windows-1252 (Excel "CSV" on Windows)'],['utf-16le','UTF-16 LE'],['utf-16be','UTF-16 BE']],''):null;
    const separator=text?select(kind==='tsv'?[['\t','Tab']]:[['','Detect automatically'],[',','Comma'],[';','Semicolon'],['\t','Tab'],['|','Pipe']],kind==='tsv'?'\t':''):null;
+   const jsonPath=kind==='json'?el('input',undefined,{type:'text',placeholder:'/records',maxlength:'512'}):null;
+   const jsonNested=kind==='json'?select([['reject','Reject nested values'],['json-text','Keep nested values as JSON text']],'reject'):null;
+   const previous=heldFile?.kind===kind?heldFile.options:null;
+   if(previous?.encoding&&encoding)encoding.value=previous.encoding;
+   if(previous?.delimiter&&separator)separator.value=previous.delimiter;
+   if(previous&&jsonPath){jsonPath.value=previous.path??'';jsonNested.value=previous.nested??'reject';}
    if(text)panel.append(field('Text encoding',encoding),field('Separator',separator));
-   const limit=kind==='csv'?csvLimit:null;
+   if(jsonPath)panel.append(field('JSON table path (optional)',jsonPath),field('Nested JSON values',jsonNested));
+   function read(file,format){
+    const options={};
+    if(encoding?.value)options.encoding=encoding.value;
+    if(separator?.value)options.delimiter=separator.value;
+    if(jsonPath){options.path=jsonPath.value.trim();options.nested=jsonNested.value;options.hasHeaders=false;}
+    return discover(file,kind,format,{options},rerender);
+   }
    input.addEventListener('change',()=>action(()=>{
     const file=input.files?.[0];
     if(!file||!panel.contains(input))return;
-    const dot=file.name.lastIndexOf('.');
-    const ext=dot<0?'':file.name.slice(dot+1).toLowerCase();
-    const formats=FILE_FORMATS[kind].formats;
-    const format=Object.hasOwn(formats,ext)?formats[ext]:null;
-    const error=!format?'Choose a '+Object.keys(FILE_FORMATS[kind].formats).join(', ')+' file.'
+    const type=fileSourceType(file.name);
+    const error=type?.kind!==kind?'Choose a '+Object.keys(FILE_FORMATS[kind].formats).join(', ')+' file.'
      :file.size===0?'This file is empty. Choose a file that contains data.'
-     :limit&&file.size>limit.bytes?'This CSV exceeds '+limit.label+'. Export fewer rows or columns, then choose the smaller CSV.'
+     :fileLimit&&file.size>fileLimit.bytes?'This '+(kind==='csv'?'CSV':'file')+' exceeds '+fileLimit.label+'. Export fewer rows or columns, then choose the smaller file.'
      :null;
     if(error){
      reset();
@@ -186,12 +211,15 @@ export function createLivePanels({api,csvLimit,document,wizard,el,field,select,b
      panel.querySelector('input[type=file]')?.focus();
      throw new DataError('INVALID_WIZARD_INPUT',error);
     }
-    const options={};
-    if(encoding?.value)options.encoding=encoding.value;
-    if(separator?.value)options.delimiter=separator.value;
-    discover(file,kind,format,{filename:file.name,lastModified:file.lastModified,options},rerender);
+    read(file,type.format);
    }));
-   panel.append(field(limit?'Choose a CSV file (up to '+limit.label+')':'Choose a file (read only in your browser; nothing is uploaded)',input));
+   const fileLabel=kind==='csv'?'CSV file':'file';
+   panel.append(field(fileLimit?'Choose a '+fileLabel+' (up to '+fileLimit.label+')':'Choose a file (read only in your browser; nothing is uploaded)',input));
+   if(heldFile?.kind===kind){
+    const {blob,format}=heldFile;
+    if(!source)panel.append(el('p','Selected file: '+safeText(blob.name),{class:'pp-note'}));
+    if(text||jsonPath||!source)panel.append(button('Read selected file again',()=>read(blob,format)));
+   }
   }else if(kind==='clipboard'){
    const area=el('textarea',undefined,{rows:'8',spellcheck:'false'});const delim=select([['\t','Tab (copied from Excel)'],[',','Comma'],[';','Semicolon']],'\t');
    panel.append(field('Paste tabular data',area),field('Separator',delim),button('Read pasted data',()=>{const text=area.value;if(!text.trim())throw new DataError('INVALID_WIZARD_INPUT','Paste some data first');if(!isWellFormed(text))throw new DataError('INVALID_WIZARD_INPUT','The pasted text contains broken characters (unpaired UTF-16 surrogates) and was not read. Copy the data again from its source');if(text.length>MAX_CLIPBOARD)throw new DataError('DATASET_LIMIT','Pasted data exceeds 10,000,000 characters');discover(new Blob([text],{type:'text/plain'}),'clipboard',delim.value==='\t'?'tsv':'csv',{options:{delimiter:delim.value}},rerender);}));
@@ -199,13 +227,18 @@ export function createLivePanels({api,csvLimit,document,wizard,el,field,select,b
    renderManual(panel,rerender);
   }
   if(!source)return;
+  if(source.discovery.selectionRequired){
+   panel.append(el('p','Enter one of these JSON table paths, then read the selected file again.',{class:'pp-note'}));
+   const paths=el('ul');for(const item of source.discovery.candidates??[])paths.append(el('li',safeText(item.path)));
+   panel.append(paths);return;
+  }
   const notes=discoveryNotes(source.discovery);
   if(notes.length){const list=el('ul',undefined,{class:'pp-diagnostics','aria-label':'Notes about this source'});for(const t of notes)list.append(el('li',t));panel.append(list);}
-  const all=locationsFor(source);
+  const all=importLocations(source);
   if(source.kind==='excel'){
    const fs=el('fieldset',undefined,{class:'pp-location-list'});fs.append(el('legend',source.filename??'Workbook'));
    const details=source.discovery.details??{};
-   const checks=all.map((l,i)=>{const check=el('input',undefined,{type:'checkbox',value:l.id});const d=details[l.id];const tooLarge=exceedsLimits(d);check.checked=i===0&&!tooLarge;check.disabled=tooLarge;const label=el('label',undefined,{class:'pp-location-option'});label.append(check,el('span',safeText(l.label)+(d&&Number.isSafeInteger(d.rows)?' · '+d.rows+' rows × '+d.columns+' columns':'')+(d?.visibility&&d.visibility!=='visible'?' · '+d.visibility:'')+(tooLarge?' · exceeds import limits':'')));fs.append(label);check.addEventListener('change',()=>markEdited(check));return check;});
+   const checks=all.map((l,i)=>{const check=el('input',undefined,{type:'checkbox',value:l.id});const d=details[l.id];const tooLarge=exceedsLimits(d);check.checked=!tooLarge&&(source.selectedLocationId?l.id===source.selectedLocationId:i===0);check.disabled=tooLarge;const label=el('label',undefined,{class:'pp-location-option'});label.append(check,el('span',safeText(l.label)+(d&&Number.isSafeInteger(d.rows)?' · '+d.rows+' rows × '+d.columns+' columns':'')+(d?.visibility&&d.visibility!=='visible'?' · '+d.visibility:'')+(tooLarge?' · exceeds import limits':'')));fs.append(label);check.addEventListener('change',()=>markEdited(check));return check;});
    if(!all.length)fs.append(el('p','No importable worksheets, tables or names were found.',{class:'pp-note'}));
    panel.append(fs);
    for(const u of (source.discovery.unresolved??[]).slice(0,20))panel.append(el('p','Not available: '+safeText(String(u.name??u.label??'name'))+' — '+String(u.reason??'unsupported reference'),{class:'pp-note'}));
@@ -262,7 +295,7 @@ export function createLivePanels({api,csvLimit,document,wizard,el,field,select,b
  }
  function renderPreview(state,panel){
   if(state.preview)return false;
-  panel.append(button('Load preview',()=>{const token=wizard.beginPreview();try{const {preview,headerRow}=previewFromDiscovery(pickPreview(state),source.discovery.details?.[state.activeLocationId]);headerRows.set(state.activeLocationId,headerRow);wizard.completePreview(token,preview);}catch(e){wizard.cancelTask();throw e;}}));
+  panel.append(button('Load preview',()=>{const token=wizard.beginPreview();try{const {preview,headerRow}=previewFromDiscovery(pickPreview(state),source.discovery.details?.[state.activeLocationId],{inferHeaders:source.inferHeaders});headerRows.set(state.activeLocationId,headerRow);wizard.completePreview(token,preview);}catch(e){wizard.cancelTask();throw e;}}));
   return true;
  }
  function renderValidate(state,panel){
@@ -280,5 +313,11 @@ export function createLivePanels({api,csvLimit,document,wizard,el,field,select,b
  }
  function suggestTypes(state){const p=source?pickPreview(state):null;if(!p)return null;const rows=p.headers===null&&headerRows.get(state.activeLocationId)?p.rows.slice(1):p.rows;return suggestColumnTypes(rows,state.preview.columnCount);}
  function suggestHeaders(state){return headerRows.get(state.activeLocationId)??true;}
- return Object.freeze({suggestTypes,suggestHeaders,renderLocation,renderPreview,renderValidate,renderImport,reset,get busy(){return busy();}});
+ function loadFile(file,type,loaded,rerender){
+  source=loaded??null;
+  heldFile={blob:file,...type,options:loaded?.options??{}};
+  if(loaded)setStatus('Source read.',null);
+  rerender();
+ }
+ return Object.freeze({suggestTypes,suggestHeaders,renderLocation,renderPreview,renderValidate,renderImport,loadFile,reset,get busy(){return busy();}});
 }

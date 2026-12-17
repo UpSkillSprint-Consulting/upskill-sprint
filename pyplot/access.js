@@ -11,7 +11,8 @@ import {bindApplicationCommands} from './core/application-commands.mjs';
 import {createWorkspaceOperationView} from './core/workspace-operation-view.mjs';
 import {DatasetWorkerClient} from './core/worker-client.mjs';
 import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
-import {CSV_PREVIEW_PROJECT,CSV_PREVIEW_SOURCE_POLICY,isCsvPreview} from './core/csv-preview-config.mjs';
+import {CSV_PREVIEW_PROJECT,PREVIEW_IMPORT_SOURCE_POLICY,isCsvPreview} from './core/csv-preview-config.mjs';
+import {createQuickImport} from './core/quick-import.mjs';
 import {createWorkspaceCloudPublisher,createWorkspaceCloudStorage} from './core/workspace-cloud-storage.mjs';
 let binding,session,wizardView;
 let cloudEpoch,cloudRateLimits;
@@ -41,7 +42,8 @@ for (const button of document.querySelectorAll('.pp-app [data-pp-icon]')) {
 }
 const commands=bindApplicationCommands({document,getState:()=>session?.state,authorize:()=>binding.authorize(),reveal:shell.reveal,canReveal:shell.canReveal});
 shell.attach(commands,datasets.selectDataset,datasets.cancelAnalysis,datasets.newAnalysis,datasets.editAnalysis);
-const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);shell.show(state);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
+let quickImport;
+const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);shell.show(state);quickImport?.show(state);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){
@@ -52,14 +54,24 @@ function init(){
   show('unavailable');return;
  }
  if(!auth.isConfigured?.()){show('unavailable');return;}
- const liveCsv=isCsvPreview(location)&&window.UPSKILLSPRINT_SUPABASE_CONFIG?.url===CSV_PREVIEW_PROJECT;
- wizardView=createImportWizardView({document,live:liveCsv?{
-  api:datasets.api,sources:['csv'],csvMaxBytes:CSV_PREVIEW_SOURCE_POLICY.maxSourceBytes
+ const liveImport=isCsvPreview(location)&&window.UPSKILLSPRINT_SUPABASE_CONFIG?.url===CSV_PREVIEW_PROJECT;
+ wizardView=createImportWizardView({document,live:liveImport?{
+  api:datasets.api,sources:PREVIEW_IMPORT_SOURCE_POLICY.kinds,maxSourceBytes:PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes
  }:null});
+ if(liveImport){
+  const wizardRoot=document.getElementById('pyplot-import-wizard');
+  quickImport=createQuickImport({document,...shell.quickImportSurface,api:datasets.api,policy:PREVIEW_IMPORT_SOURCE_POLICY,
+   canImport:()=>!wizardRoot.inert&&datasets.canQuickImport(),
+   onReview(...args){
+    if(!wizardView.reviewFile(...args))return false;
+    shell.reveal(wizardRoot);wizardRoot.focus();return true;
+   },
+   onImported:datasets.plotImportedDataset});
+ }
  session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show,
   ...(CLOUD_WORKSPACES_ENABLED?{workerFactory:options=>new DatasetWorkerClient({...options,cloudPersistenceEnabled:true})}:{})});
  binding=bindWorkspace({auth,session,document,window});
 }
-window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);commands.dispose();wizardView?.dispose();show('closed');},{once:true});
+window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);commands.dispose();wizardView?.dispose();quickImport?.dispose();show('closed');},{once:true});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 init();

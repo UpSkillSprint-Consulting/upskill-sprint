@@ -30,6 +30,10 @@ const paths = new Map([
   ['open', [['folder', 'M3 17V6h6l3 3h8v3M3 19l3-7h15l-2 7z']]],
   ['save', [['disk', 'M4 3h13l4 4v14H3V4z M8 3v6h8V3 M7 21v-8h10v8']]],
   ['import', [['spreadsheet', 'M12 4h7v16H5v-5 M12 10h7 M12 15h7 M12 15v5'], ['arrow', 'M2 9h9M8 6l3 3-3 3']]],
+  ['quick-import', [
+    ['document', 'M5 20V4a1 1 0 0 1 1-1h8l5 5v3M14 3v5h5M5 20a1 1 0 0 0 1 1h4'],
+    ['lightning', 'M16 10l-5 6h4l-1 6 7-8h-5l1-4z'],
+  ]],
   ['print', [['printer', 'M7 7V3h10v4 M7 17H4V8h16v9h-3 M7 14h10v7H7z M7 11h1']]],
   ['undo', [['arrow', 'M8 5l-5 5 5 5 M3 10h11a5 5 0 1 1 0 10h-3']]],
   ['redo', [['arrow', 'M16 5l5 5-5 5 M21 10H10a5 5 0 1 0 0 10h3']]],

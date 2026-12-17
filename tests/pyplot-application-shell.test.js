@@ -70,6 +70,40 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   assert.equal((await commands.execute('data.datasets')).enabled, false);
 });
 
+test('welcome Quick Import is the only picker button and sits beside Import data', async t => {
+  const [{createApplicationShell}] = await modules;
+  const {createQuickImport} = await import('../pyplot/core/quick-import.mjs');
+  const {window} = new JSDOM(markup);
+  t.after(() => window.close());
+  const {document} = window;
+  const shell = createApplicationShell(document);
+  const surface = shell.quickImportSurface;
+  const welcome = surface.welcomeButton;
+  assert.equal(welcome.previousElementSibling.textContent, 'Import data');
+  assert.equal(welcome.textContent, 'Quick Import');
+  assert.ok(welcome.querySelector('svg[data-icon="quick-import"][aria-hidden="true"] [data-part="lightning"]'));
+  assert.equal(welcome.hidden, true);
+
+  const quickImport = createQuickImport({document,...surface,canImport:() => true});
+  t.after(() => quickImport.dispose());
+  const picker = surface.toolbar.querySelector('input[type=file]');
+  const panel = picker.parentElement;
+  assert.equal(panel.querySelector('button:not([hidden])'), null);
+  assert.equal(panel.querySelector('[role=status]').textContent, '');
+  let opened = 0;
+  picker.addEventListener('click', () => opened++);
+  welcome.click();
+  assert.equal(opened, 0);
+  quickImport.show('ready');
+  assert.equal(welcome.hidden, false);
+  welcome.click();
+  assert.equal(opened, 1);
+  quickImport.show('suspended');
+  assert.equal(welcome.hidden, true);
+  welcome.click();
+  assert.equal(opened, 1);
+});
+
 test('worksheet selection copies bounded values, preserves text fields and neutralizes formulas', async () => {
   const [, , { worksheetRange, worksheetClipboardText }] = await modules;
   const tile = { columns: ['x', 'y'], rows: [

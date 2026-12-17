@@ -157,6 +157,7 @@ export function createApplicationShell(document) {
   // menu tools open as floating windows over both (owner request 2026-12-14).
   const top = node('section', null, 'pp-shell-results');
   top.setAttribute('aria-label', 'Results');
+  top.tabIndex = -1;
   const resultHeader = node('div', null, 'pp-shell-pane-heading');
   const closeTool = button('Close result', () => {
     selectView(null);
@@ -177,8 +178,12 @@ export function createApplicationShell(document) {
   welcomeTitle.prepend(createApplicationIcon(document, 'graph'));
   const newProject = commandButton('file.new', 'New project');
   newProject.classList.add('pp-shell-new-project');
+  const quickImportButton = node('button', 'Quick Import', 'pp-shell-quick-import');
+  quickImportButton.type = 'button';
+  quickImportButton.hidden = true;
+  quickImportButton.prepend(createApplicationIcon(document, 'quick-import'));
   welcome.append(welcomeTitle, node('p', 'Data to Insight'),
-    commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'),
+    commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton,
     commandButton('graph.create'), commandButton('stat.configure', 'Statistical analysis'),
     newProject);
   const resultHost=node('div',null,'pp-shell-tool pp-result-workspace');
@@ -440,6 +445,7 @@ export function createApplicationShell(document) {
   const observer = new document.defaultView.MutationObserver(updateCapabilities);
   observer.observe(member, {subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'disabled', 'aria-disabled']});
   return Object.freeze({
+    quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,reveal(show=true){
       if(show)selectView(resultHost);
       else if(selectedView===resultHost)selectView(null);
