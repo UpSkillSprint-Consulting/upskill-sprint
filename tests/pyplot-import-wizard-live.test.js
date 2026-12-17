@@ -5,7 +5,7 @@ function fakeApi({failValidate=false,invalid=0,hold=false}={}){const calls=[];le
  discoverSource:async a=>{calls.push(['discover',a]);return {fingerprint:{size:a.blob.size,sha256:sha},discovery:{format:a.format,locations:[{id:'file',kind:'file',label:'data'}],previews:{file:{headers:['Strength','Lot'],rows:[[500,'A'],[510,{error:'#N/A'}]],rowCount:2,columnCount:2}}}};},
  validateSource:async a=>{calls.push(['validate',a]);if(failValidate)throw Object.assign(new Error('Row 2 broken'),{code:'INVALID_SOURCE_DATA'});return {rows:2,invalid,columns:[{index:0,name:'Strength',present:2,invalid,error:0,uncached:0,blank:0,convertedText:0},{index:1,name:'Lot',present:1,invalid:0,error:1,uncached:0,blank:0,convertedText:0}],examples:invalid?[{row:2,column:0,columnName:'Strength',reason:'not a number'}]:[]};},
  importSource:(a,{signal}={})=>{calls.push(['import',a]);return new Promise((resolve,reject)=>{const done=()=>resolve({dataset:{id:'ds-1',name:a.configuration.name,version:1,rowCount:2,columnCount:2}});if(hold){release=done;signal?.addEventListener('abort',()=>reject(Object.assign(new Error('cancelled'),{code:'ABORTED'})));}else done();});}};}
-async function fixture(api){const {createImportWizardView}=await viewMod;const dom=new JSDOM(fs.readFileSync(path.join(__dirname,'../pyplot/index.html'),'utf8'));const document=dom.window.document;const view=createImportWizardView({document,live:{api}});const root=document.querySelector('#pyplot-import-wizard'),panel=root.querySelector('#pp-panel');
+async function fixture(api,options){const {createImportWizardView}=await viewMod;const dom=new JSDOM(fs.readFileSync(path.join(__dirname,'../pyplot/index.html'),'utf8'));const document=dom.window.document;const view=createImportWizardView({document,live:{api,...options}});const root=document.querySelector('#pyplot-import-wizard'),panel=root.querySelector('#pp-panel');
  const btn=t=>[...panel.querySelectorAll('button')].find(b=>b.textContent===t),next=()=>root.querySelector('#pp-next').click(),settle=()=>new Promise(r=>setTimeout(r,5));return {dom,document,view,root,panel,btn,next,settle,feedback:()=>root.querySelector('#pp-feedback').textContent,nextDisabled:()=>root.querySelector('#pp-next').disabled};}
 async function toValidate(x,api){x.view.show('ready');x.document.querySelector('[value=clipboard]').click();x.next();const area=x.panel.querySelector('textarea');area.value='Strength\tLot\n500\tA\n510\t#N/A';x.btn('Read pasted data').click();await x.settle();x.btn('Use this data').click();x.next();x.btn('Load preview').click();x.next();x.btn('Apply configuration').click();x.next();}
 test('clipboard flow: discovery, preview, full validation, explicit import and summary',async()=>{const api=fakeApi(),x=await fixture(api);try{await toValidate(x,api);
@@ -36,6 +36,50 @@ test('CSV files offer encoding and separator before reading (DATA-01)',async()=>
  const selects=[...x.panel.querySelectorAll('select')];assert.equal(selects.length,2);selects[0].value='windows-1252';selects[1].value=';';
  const input=x.panel.querySelector('input[type=file]');const file=new x.dom.window.File(['a;b\n1;2'],'data.csv');Object.defineProperty(input,'files',{value:[file]});input.dispatchEvent(new x.dom.window.Event('change'));await x.settle();
  assert.deepEqual(api.calls[0][1].options,{encoding:'windows-1252',delimiter:';'});}finally{x.view.dispose();}});
+test('CSV pilot preflight applies the worker limit and requires confirmation of a replacement',async()=>{
+ const {CSV_PREVIEW_SOURCE_POLICY}=await import('../pyplot/core/csv-preview-config.mjs');
+ const limit=CSV_PREVIEW_SOURCE_POLICY.maxSourceBytes;
+ const api=fakeApi(),x=await fixture(api,{sources:['csv'],csvMaxBytes:limit});
+ const choose=(name,bytes)=>{
+  const input=x.panel.querySelector('input[type=file]');
+  const file=new x.dom.window.File([new Uint8Array(bytes)],name);
+  Object.defineProperty(input,'files',{value:[file]});
+  input.dispatchEvent(new x.dom.window.Event('change'));
+ };
+ try{
+  x.view.show('ready');
+  assert.match(x.root.querySelector('.pp-wizard-header + .pp-note').textContent,/CSV file up to 5 MiB/);
+  assert.deepEqual([...x.panel.querySelectorAll('input[type=radio]')].map(input=>input.value),['csv']);
+  x.document.querySelector('[value=csv]').click();x.next();
+  assert.match(x.panel.textContent,/Choose a CSV file \(up to 5 MiB\)/);
+  choose('empty.csv',0);
+  assert.match(x.feedback(),/file is empty/);
+  choose('data.xlsx',8);
+  assert.match(x.feedback(),/Choose a csv file/);
+  assert.equal(api.calls.length,0);
+  choose('at-limit.CSV',limit);await x.settle();
+  assert.equal(api.calls[0][1].blob.size,limit);
+  assert.match(x.panel.textContent,/Selected file: at-limit.CSV/);
+  x.btn('Use this data').click();
+  assert.equal(x.nextDisabled(),false);
+  choose('too-large.csv',limit+1);
+  assert.match(x.feedback(),/exceeds 5 MiB/);
+  assert.equal(api.calls.length,1);
+  assert.equal(x.nextDisabled(),true);
+  assert.equal(x.btn('Use this data'),undefined);
+  assert.equal(x.document.activeElement,x.panel.querySelector('input[type=file]'));
+  x.root.querySelector('#pp-back').click();
+  assert.equal(x.panel.querySelector('input[value=csv]').checked,true);
+  x.next();
+  assert.equal(x.nextDisabled(),true);
+  choose('replacement.csv',8);await x.settle();
+  assert.equal(x.feedback(),'');
+  assert.match(x.panel.textContent,/Selected file: replacement.csv/);
+  assert.equal(x.nextDisabled(),true);
+  x.btn('Use this data').click();
+  assert.equal(x.nextDisabled(),false);
+ }finally{x.view.dispose();}
+});
 test('DATA-03 date cells kept as serial numbers are reported to the user',async()=>{const m=await live;
  const d=m.reportToDiagnostics({rows:4,invalid:0,columns:[{index:0,name:'When',invalid:0,error:0,uncached:0,blank:0,convertedText:0,dateAsNumber:3}],examples:[]},{locationId:'l',rowCount:4});
  const e=d.entries.find(x=>x.code==='DATE_AS_NUMBER');assert.equal(e.occurrences,3);assert.equal(e.severity,'warning');assert.match(e.message,/serial numbers/);});

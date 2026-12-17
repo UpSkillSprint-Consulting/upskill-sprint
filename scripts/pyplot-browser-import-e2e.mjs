@@ -163,18 +163,22 @@ try{
    await page2.evaluate(async()=>{
     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
     const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');const {createImportWizardView}=await import('/pyplot/core/import-wizard-view.mjs');
+    const {CSV_PREVIEW_SOURCE_POLICY}=await import('/pyplot/core/csv-preview-config.mjs');
     const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:o=>new DatasetWorkerClient({...o,workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs',{type:'module'})})});
     await session.update({id:'admin-ui'});
     window.__session=session;
     document.getElementById('pyplot-member').hidden=false;
     const views=createManagedDatasetViews({document,request:(op,args,opts)=>session.request(op,args,opts)});
-    const view=createImportWizardView({document,live:{api:views.api}});
+    const view=createImportWizardView({document,live:{api:views.api,sources:['csv'],csvMaxBytes:CSV_PREVIEW_SOURCE_POLICY.maxSourceBytes}});
     view.show('ready');views.show('ready');
    });
    const panel=page2.locator('#pp-panel'),next=page2.locator('#pp-next');
    const click=async t=>{await panel.getByRole('button',{name:t,exact:true}).click();};
    const step=async()=>{await next.click();};
    await panel.locator('input[value=csv]').check();await step();
+   await panel.getByLabel('Choose a CSV file (up to 5 MiB)',{exact:true}).setInputFiles({name:'empty.csv',mimeType:'text/csv',buffer:Buffer.alloc(0)});
+   assert.match(await page2.locator('#pp-feedback').textContent(),/This file is empty/);
+   assert.equal(await next.isDisabled(),true);
    await panel.locator('input[type=file]').setInputFiles({name:'pulls.csv',mimeType:'text/csv',buffer:Buffer.from('Strength,Lot\n500,A\n510,B\nNA,C\n')});
    await panel.getByRole('button',{name:'Use this data'}).waitFor({timeout:30000});await click('Use this data');await step();
    await click('Load preview');await panel.locator('table').waitFor();await step();

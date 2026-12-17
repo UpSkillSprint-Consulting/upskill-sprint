@@ -11,7 +11,7 @@ import {bindApplicationCommands} from './core/application-commands.mjs';
 import {createWorkspaceOperationView} from './core/workspace-operation-view.mjs';
 import {DatasetWorkerClient} from './core/worker-client.mjs';
 import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
-import {CSV_PREVIEW_PROJECT,isCsvPreview} from './core/csv-preview-config.mjs';
+import {CSV_PREVIEW_PROJECT,CSV_PREVIEW_SOURCE_POLICY,isCsvPreview} from './core/csv-preview-config.mjs';
 import {createWorkspaceCloudPublisher,createWorkspaceCloudStorage} from './core/workspace-cloud-storage.mjs';
 let binding,session,wizardView;
 let cloudEpoch,cloudRateLimits;
@@ -53,7 +53,9 @@ function init(){
  }
  if(!auth.isConfigured?.()){show('unavailable');return;}
  const liveCsv=isCsvPreview(location)&&window.UPSKILLSPRINT_SUPABASE_CONFIG?.url===CSV_PREVIEW_PROJECT;
- wizardView=createImportWizardView({document,live:liveCsv?{api:datasets.api,sources:['csv']}:null});
+ wizardView=createImportWizardView({document,live:liveCsv?{
+  api:datasets.api,sources:['csv'],csvMaxBytes:CSV_PREVIEW_SOURCE_POLICY.maxSourceBytes
+ }:null});
  session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show,
   ...(CLOUD_WORKSPACES_ENABLED?{workerFactory:options=>new DatasetWorkerClient({...options,cloudPersistenceEnabled:true})}:{})});
  binding=bindWorkspace({auth,session,document,window});
