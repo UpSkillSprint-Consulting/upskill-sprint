@@ -8,7 +8,8 @@ export const cloudAccounts=Object.freeze({
  premium:'00000000-0000-4000-a000-000000000003',
  expired:'00000000-0000-4000-a000-000000000004',
  banned:'00000000-0000-4000-a000-000000000005',
- registered:'00000000-0000-4000-a000-000000000006'
+ registered:'00000000-0000-4000-a000-000000000006',
+ nonPilot:'00000000-0000-4000-a000-000000000007'
 });
 const source=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 
@@ -23,10 +24,13 @@ export async function createIsolatedCloudDatabase(){
   await db.exec(source('../../supabase/access-levels.sql'));
   await db.exec(source('../../supabase/migrations/20261207190000_pyplot_workspace_cloud.sql'));
   await db.exec(source('../../supabase/migrations/20261210180000_pyplot_workspace_cloud_history.sql'));
+  await db.exec(source('../../supabase/migrations/20261217220000_pyplot_cloud_pilot_enrollment.sql'));
   for(const id of Object.values(cloudAccounts))await db.query('insert into auth.users(id,email_confirmed_at) values($1,now())',[id]);
-  const {owner,other,premium,expired,banned}=cloudAccounts;
+  const {owner,other,premium,expired,banned,nonPilot}=cloudAccounts;
   await db.query(`insert into public.user_access_grants(user_id,access_key) values($1,'administrator'),($2,'administrator'),
-   ($3,'premium'),($4,'administrator'),($5,'administrator')`,[owner,other,premium,expired,banned]);
+   ($3,'premium'),($4,'administrator'),($5,'administrator'),($6,'administrator')`,[owner,other,premium,expired,banned,nonPilot]);
+  await db.query(`insert into pyplot_workspace_private.pilot_enrollment(user_id,expires_at)
+   select id,now()+interval '1 day' from auth.users where id<>$1`,[nonPilot]);
   await db.query(`update public.user_access_grants set granted_at=now()-interval '2 days',expires_at=now()-interval '1 day' where user_id=$1`,[expired]);
   await db.query(`update auth.users set banned_until=now()+interval '1 day' where id=$1`,[banned]);
  }catch(error){await db.close();throw error;}
