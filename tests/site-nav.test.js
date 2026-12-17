@@ -241,7 +241,7 @@ test('mobile menu: the Lessons card count becomes the live lesson total once the
 });
 
 test('mobile menu: every page carries the current stamped markup (run scripts/sync-site-nav.mjs after menu edits)', () => {
-  const fallback = read('site-sections.js').match(/var USS_NAV_FALLBACK = (\{[\s\S]*?\});\n/);
+  const fallback = read('site-sections.js').match(/var USS_NAV_FALLBACK = (\{[\s\S]*?\});\r?\n/);
   assert.ok(fallback);
   assert.equal(JSON.parse(fallback[1]).mobile, navApi.markup('mobile', ''));
   assert.equal(JSON.parse(fallback[1]).desktop, navApi.markup('desktop', ''));

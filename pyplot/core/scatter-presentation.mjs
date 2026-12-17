@@ -17,20 +17,24 @@ function extent(arrays,date=false){
  return {range:date?[Math.max(-MAX_EPOCH_MS,low),Math.min(MAX_EPOCH_MS,high)].map(value=>formatScatterX(value,'datetime')):[low,high]};
 }
 
-function facetsLayout(input,labels,columns,secondary,theme){
+const FACET_PANEL_HEIGHT=190;
+
+function facetsLayout(input,labels,columns,secondary,theme,rowGap){
  const layout={...input,annotations:[],showlegend:secondary&&input.showlegend};
  delete layout.xaxis;delete layout.yaxis;
- const rows=Math.ceil(labels.length/columns),gapX=secondary ? .18 : .12,gapY=.20;
+ const rows=Math.ceil(labels.length/columns),gapX=secondary ? .18 : .12;
+ const innerHeight=rows*FACET_PANEL_HEIGHT+(rows-1)*rowGap;
  labels.forEach((label,index)=>{
   const column=index%columns,row=Math.floor(index/columns);
   const xDomain=[column/columns,(column+1-gapX)/columns];
-  const yDomain=[1-(row+1-gapY)/rows,1-row/rows-.06/rows];
+  const top=row*(FACET_PANEL_HEIGHT+rowGap);
+  const yDomain=[1-(top+FACET_PANEL_HEIGHT)/innerHeight,1-top/innerHeight];
   const x='x'+suffix(index),y='y'+suffix(index),right='y'+suffix(labels.length+index);
   layout['xaxis'+suffix(index)]={...input.xaxis,anchor:y,domain:xDomain};
   layout['yaxis'+suffix(index)]={...input.yaxis,anchor:x,domain:yDomain};
   if(secondary)layout['yaxis'+suffix(labels.length+index)]={...input.yaxis3,anchor:x,overlaying:y,side:'right'};
   layout.annotations.push({xref:'paper',yref:'paper',x:(xDomain[0]+xDomain[1])/2,y:yDomain[1],
-   yanchor:'bottom',text:escape(label),showarrow:false,font:{color:theme.layout.font.color}});
+   yanchor:'bottom',yshift:6,text:escape(label),showarrow:false,font:{color:theme.layout.font.color}});
  });
  return layout;
 }
@@ -93,12 +97,18 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  let pending=Promise.resolve(),width=0,height=0;
  const theme=createPlotlyThemeTemplate(options.presetId,options.overrides);
  const formatting=options.formatting;
+ const fontSize=theme.layout.font.size;
+ // Budget separately for the upper panel's tick labels and axis title,
+ // and the next panel's title. Wrapped date ticks can occupy two lines.
+ const tickRoom=fontSize*(formatting?.horizontalTickAngle===90?9:formatting?.horizontalTickAngle===45?6:3);
+ const rowGap=Math.ceil(tickRoom+fontSize*3+40);
  const xRange=extent([scatter.alignment.x,...(secondary?[secondary.alignment.x]:[])],Boolean(scatter.dateType));
  const yRange=extent([scatter.alignment.y]),secondRange=secondary?extent([secondary.alignment.y]):null;
  const dateAxis=scatter.dateType?scatterTimeLayout(formatting?.timeAxis,scatter.dateType):{};
  const base={
   template:theme,title:{text:escape(options.title)},showlegend:options.legend,
-  margin:{l:54,r:secondary?54:24,t:facets||options.title?50:18,b:52},
+  margin:{l:54,r:secondary?54:24,t:facets||options.title?50:18,
+   b:facets?Math.max(52,Math.ceil(tickRoom+fontSize*1.5)):52},
   xaxis:{title:{text:escape(xLabel)},showgrid:formatting?.horizontalGrid??options.grid,automargin:true,
    type:'linear',...xRange,...dateAxis,fixedrange:true,rangeslider:{visible:false},
    ...(formatting?.horizontalTickAngle!=null?{tickangle:formatting.horizontalTickAngle}:{})},
@@ -120,8 +130,14 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  }
  function updateControls(){
   slider.value=String(index+1);slider.disabled=!ready||count<2;
-  previous.disabled=!ready||index===0;next.disabled=!ready||index>=count-1;
+  const atStart=index===0,atEnd=index>=count-1;
+  // Keep keyboard focus on the step button when it reaches a boundary.
+  previous.disabled=!ready;next.disabled=!ready;
+  previous.setAttribute('aria-disabled',String(!ready||atStart));
+  next.setAttribute('aria-disabled',String(!ready||atEnd));
   play.disabled=!ready||count<2;play.textContent=playing?'Pause animation':'Play animation';
+  // Continuous playback remains visible. Announce the resulting frame when paused.
+  status.setAttribute('aria-busy',String(playing));
  }
  function stop(){playing=false;document.defaultView.clearTimeout(timer);updateControls();}
  function schedule(){
@@ -137,9 +153,10 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
    if(!active||current!==ticket)return;
    width=plot.clientWidth;
    const columns=facets?Math.min(labels.length,settings.facetColumns,Math.max(1,Math.floor(width/240))):1;
-   height=facets?Math.max(290,Math.ceil(labels.length/columns)*245+70):plot.clientHeight;
+   const rows=Math.ceil(labels.length/columns);
+   height=facets?rows*FACET_PANEL_HEIGHT+(rows-1)*rowGap+base.margin.t+base.margin.b:plot.clientHeight;
    if(facets)plot.style.height=height+'px';
-   const layout={...(facets?facetsLayout(base,labels,columns,Boolean(secondary),theme):base),width,height};
+   const layout={...(facets?facetsLayout(base,labels,columns,Boolean(secondary),theme,rowGap):base),width,height};
    const positions=count?primaryFrames[at]:null,otherPositions=count?secondaryFrames[at]:null;
    const sample=facets?sampleFacets(scatter,positions,primaryLimit):positions;
    const all=[...makeTraces(scatter,theme,style,primaryLimit,sample)];
@@ -178,8 +195,8 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
   const at=Number(slider.value)-1;
   stop();seek(at);
  });
- previous.addEventListener('click',()=>{stop();if(index>0)seek(index-1);});
- next.addEventListener('click',()=>{stop();if(index<count-1)seek(index+1);});
+ previous.addEventListener('click',()=>{if(index>0){stop();seek(index-1);}});
+ next.addEventListener('click',()=>{if(index<count-1){stop();seek(index+1);}});
  play.addEventListener('click',()=>{
   if(playing){stop();return;}
   playing=true;updateControls();

@@ -306,6 +306,20 @@ test('cumulative marginals handle empty ranges, tied values and normal overlays 
  assert.equal((await compute([9],'box',{quartiles:'exclusive'})).box.q1,9);
 });
 
+test('linear fits preserve each category across mixed magnitudes and finite subnormal slopes',async()=>{
+ const {fitScatterLines}=await import('../pyplot/core/scatter-linear-fit.mjs');
+ const [small,large]=await fitScatterLines({x:[1e-200,2e-200,1e200,2e200],y:[2e-200,4e-200,2e200,4e200]},
+  {labels:['Small','Large'],membership:[0,0,1,1]},()=>{});
+ for(const fit of [small,large]){
+  assert.equal(fit.ok,true);
+  assert.equal(fit.slope,2);
+  assert.equal(fit.intercept,0);
+  assert.ok(Math.abs(fit.rSquared-1)<1e-14);
+ }
+ const [tiny]=await fitScatterLines({x:[Number.MIN_VALUE,2*Number.MIN_VALUE],y:[Number.MIN_VALUE,2*Number.MIN_VALUE]},null,()=>{});
+ assert.equal(tiny.slope,1);
+});
+
 test('LOWESS matches independent weighted least squares on irregularly spaced nonlinear pairs',async()=>{
  const {fitScatterSmooth}=await import('../pyplot/core/scatter-smooth-fit.mjs');
  const pairs=[[9,6],[0,1],[3,5],[1,4],[12,17],[6,8],[2,0],[4,6]];
