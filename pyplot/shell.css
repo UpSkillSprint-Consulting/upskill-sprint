@@ -216,6 +216,10 @@
 .pp-shell-welcome :is(h3, p, .pp-shell-new-project) { flex: 0 0 100%; text-align: center; margin: 0; }
 .pp-shell-welcome h3 { font-size: 1.3rem; }
 .pp-shell-welcome h3 svg { color: var(--pp-app-accent); }
+.pp-shell-welcome .pp-shell-quick-import {
+  border-color: var(--pp-app-accent);
+}
+.pp-shell-quick-import .pp-app-icon { color: var(--pp-app-accent); }
 .pp-shell-welcome .pp-shell-new-project {
   border: 0;
   color: var(--pp-app-accent);

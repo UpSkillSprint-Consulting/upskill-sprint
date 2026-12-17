@@ -128,7 +128,7 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
  return api.importSource({...args,registrationKey:crypto.randomUUID()},{signal});
 }
 
-export function createQuickImport({document,target,toolbar,api,policy,canImport,onReview,onImported}){
+export function createQuickImport({document,target,toolbar,welcomeButton,api,policy,canImport,onReview,onImported}){
  const panel=document.createElement('div');
  panel.className='pp-quick-import';
  const picker=document.createElement('input');
@@ -146,6 +146,11 @@ export function createQuickImport({document,target,toolbar,api,policy,canImport,
  const idle='Drop a data file here to import.';
  const say=message=>{status.textContent=message;};
  const available=()=>ready&&!target.closest('[inert]');
+ function setBusy(busy){
+  choose.disabled=busy;
+  if(welcomeButton)welcomeButton.disabled=busy;
+  cancel.hidden=!busy;
+ }
  function ask(question,signal){
   signal.throwIfAborted();
   const group=document.createElement('fieldset');
@@ -210,7 +215,7 @@ export function createQuickImport({document,target,toolbar,api,policy,canImport,
   if(!file.size){say('This file is empty. Choose a file that contains data.');return;}
   if(file.size>policy.maxSourceBytes){say('This file exceeds '+policy.maxSourceBytes/1048576+' MiB. Choose a smaller file.');return;}
   const controller=new AbortController();
-  active=controller;choose.disabled=true;cancel.hidden=false;
+  active=controller;setBusy(true);
   const current=()=>active===controller&&available();
   const ensureCurrent=()=>{
    if(!current()||!canImport())throw new Error('Finish the current workspace edit before importing.');
@@ -231,12 +236,18 @@ export function createQuickImport({document,target,toolbar,api,policy,canImport,
    if(current())say(controller.signal.aborted?'Import cancelled.':error.message??'Import failed.');
   }finally{
    if(active===controller){
-    active=null;choose.disabled=false;cancel.hidden=true;
+    active=null;setBusy(false);
     if(document.activeElement===cancel)choose.focus();
    }
   }
  }
- choose.addEventListener('click',()=>{if(available()&&!active)picker.click();});
+ function openPicker(){
+  if(!available()||active)return;
+  if(canImport())picker.click();
+  else say('Finish the current workspace edit before importing.');
+ }
+ choose.addEventListener('click',openPicker);
+ welcomeButton?.addEventListener('click',openPicker);
  picker.addEventListener('change',()=>{const files=Array.from(picker.files);picker.value='';void receive(files);});
  cancel.addEventListener('click',()=>active?.abort());
  const fileDrag=event=>Array.from(event.dataTransfer?.types??[]).includes('Files');
@@ -264,12 +275,14 @@ export function createQuickImport({document,target,toolbar,api,policy,canImport,
    const next=state==='ready';
    if(ready===next)return;
    ready=next;panel.hidden=!ready;
+   if(welcomeButton)welcomeButton.hidden=!ready;
    if(ready){say(idle);return;}
-   active?.abort();active=null;choose.disabled=false;cancel.hidden=true;
+   active?.abort();active=null;setBusy(false);
    target.classList.remove('pp-quick-import-hover');say('');
   },
   dispose(){
    ready=false;active?.abort();active=null;
+   if(welcomeButton){welcomeButton.hidden=true;welcomeButton.removeEventListener('click',openPicker);}
    target.removeEventListener('dragover',dragover);target.removeEventListener('dragleave',leave);target.removeEventListener('drop',drop);
    target.classList.remove('pp-quick-import-hover');panel.remove();
   }
