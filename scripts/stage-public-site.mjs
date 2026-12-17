@@ -1,4 +1,4 @@
-import { cp, readdir, rm, mkdir } from 'node:fs/promises';
+import { cp, readdir, rm, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { relative } from 'node:path';
@@ -39,6 +39,10 @@ export async function stagePublicSite(source = root, destination = join(root, 'p
       await cp(join(source, entry.name), join(destination, entry.name));
       count++;
     }
+  }
+  if (process.env.PYPLOT_CLOUD_PILOT_BUILD_ENABLED === 'true') {
+    await writeFile(join(destination, 'pyplot', 'core', 'workspace-cloud-config.mjs'),
+      'export const CLOUD_WORKSPACES_ENABLED=true;\n');
   }
   console.log(`Staged ${count} public entries; server code and private grading keys excluded.`);
 }

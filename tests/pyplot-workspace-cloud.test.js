@@ -44,9 +44,24 @@ test('migration is disabled by default and private payload tables are unavailabl
  await assert.rejects(rpc(null,'list',{},'anon'),{code:'42501'});
  await asAccount(accounts.owner,async()=>{
   await assert.rejects(db.exec('select * from pyplot_workspace_private.payloads'),{code:'42501'});
+  await assert.rejects(db.exec('select * from pyplot_workspace_private.pilot_enrollment'),{code:'42501'});
   await assert.rejects(db.exec('update pyplot_workspace_private.activation set enabled=true'),{code:'42501'});
   await assert.rejects(db.exec('select pyplot_workspace_private.cleanup_expired()'),{code:'42501'});
  });
+});
+
+test('only current pilot enrollments grant cloud access to administrators',async()=>{
+ await db.exec('begin; update pyplot_workspace_private.activation set enabled=true');
+ try{
+  const {owner,nonPilot,premium}=accounts;
+  assert.equal((await rpc(owner,'list')).status,'ready');
+  assert.deepEqual(await rpc(nonPilot,'list'),{status:'denied'});
+  assert.deepEqual(await (await database).cloudHistory(db,nonPilot,workspaceId),{status:'denied'});
+  assert.deepEqual(await rpc(premium,'list'),{status:'denied'});
+  await db.query('update pyplot_workspace_private.pilot_enrollment set expires_at=now() where user_id=$1',[owner]);
+  assert.deepEqual(await rpc(owner,'list'),{status:'denied'});
+  assert.deepEqual(await (await database).cloudHistory(db,owner,workspaceId),{status:'denied'});
+ }finally{await db.exec('rollback');}
 });
 
 test('staging, fail-closed digest checks, idempotent commit and owner-only PostgreSQL RLS',async()=>{
