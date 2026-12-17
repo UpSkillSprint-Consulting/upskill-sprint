@@ -90,3 +90,91 @@ test('XS-06/XS-07 bidi controls are neutralised for display and ill-formed text 
  const api=fakeApi(),x=await fixture(api);try{x.view.show('ready');x.document.querySelector('[value=clipboard]').click();x.next();
   const area=x.panel.querySelector('textarea');area.value='a,b\n1,\uD83D\n';x.btn('Read pasted data').click();await x.settle();
   assert.equal(api.calls.length,0,'nothing is sent to the worker');assert.match(x.root.textContent,/unpaired/);}finally{x.view.dispose();}});
+
+test('Excel wizard imports checked sheets together and retries only the pending sheet',async()=>{
+ const calls=[];
+ const locations=['Sales','Pressure','Archive'].map((name,index)=>({
+  id:'sheet-'+(index+1),kind:'worksheet',label:name,sheet:{id:'sheet-'+(index+1),name}
+ }));
+ const preview={headers:['Value','Lot'],rows:[[1,'A'],[2,'B']],rowCount:2,columnCount:2};
+ let fail=true;
+ const api={
+  discoverSource:async({blob})=>({fingerprint:{size:blob.size,sha256:sha},discovery:{
+   locations,previews:Object.fromEntries(locations.map(l=>[l.id,preview]))
+  }}),
+  validateSource:async()=>({rows:2,invalid:0,columns:[]}),
+  importSource:async({location,configuration,registrationKey})=>{
+   calls.push({id:location.id,registrationKey});
+   if(location.id==='sheet-2'&&fail){fail=false;throw new Error('Retry Pressure');}
+   return {dataset:{id:location.id,name:configuration.name,version:1,rowCount:2,columnCount:2}};
+  }
+ };
+ const x=await fixture(api);
+ try{
+  x.view.show('ready');x.document.querySelector('[value=excel]').click();x.next();
+  const file=x.panel.querySelector('input[type=file]');
+  Object.defineProperty(file,'files',{value:[new File(['test workbook'],'multiple.xlsx')]});
+  file.dispatchEvent(new x.dom.window.Event('change'));await x.settle();
+  x.panel.querySelector('[value=sheet-2]').click();
+  x.btn('Apply selected locations').click();x.next();
+  x.root.querySelector('#pp-back').click();
+  assert.deepEqual([...x.panel.querySelectorAll('input[type=checkbox]:checked')].map(el=>el.value),['sheet-1','sheet-2']);
+  x.next();x.btn('Load selected previews').click();x.next();
+  const pick=id=>{
+   const select=x.panel.querySelector('.pp-dataset-switcher select');
+   select.value=id;select.dispatchEvent(new x.dom.window.Event('change'));
+  };
+  x.btn('Apply configuration').click();
+  pick('sheet-1');x.btn('Apply configuration').click();x.next();
+  x.btn('Validate selected datasets').click();await x.settle();x.next();
+  x.btn('Import selected datasets').click();await x.settle();
+  assert.match(x.feedback(),/Retry Pressure/);
+  assert.equal(x.nextDisabled(),true);
+  x.btn('Import selected datasets').click();await x.settle();x.next();
+  assert.deepEqual(calls.map(call=>call.id),['sheet-1','sheet-2','sheet-2']);
+  assert.equal(calls[1].registrationKey,calls[2].registrationKey);
+  assert.notEqual(calls[0].registrationKey,calls[1].registrationKey);
+  assert.equal(x.panel.querySelectorAll('li').length,2);
+ }finally{x.view.dispose();x.dom.window.close();}
+});
+
+test('Quick Import validates every checked Excel sheet before writing and carries the selection to review',async()=>{
+ const {quickImportFile}=await import('../pyplot/core/quick-import.mjs');
+ const file=new File(['test workbook'],'multiple.xlsx');
+ const checked=['one','two'];
+ const locations=['one','two','ignored'].map(id=>({id,kind:'worksheet',label:id,sheet:{id,name:id}}));
+ const preview={headers:null,rows:[['Value','Lot'],[5,'A'],[6,'B']],rowCount:3,columnCount:2};
+ const result={fingerprint:{size:file.size,sha256:sha},discovery:{
+  locations,previews:Object.fromEntries(locations.map(l=>[l.id,preview])),
+  details:Object.fromEntries(locations.map(l=>[l.id,{visibility:'visible'}]))
+ }};
+ const calls=[];
+ let failValidation=true,failImport=false;
+ const api={discoverSource:async()=>result,
+  async validateSource({location}){
+   calls.push('validate '+location.id);
+   return {rows:2,invalid:Number(failValidation&&location.id==='two'),columns:[]};
+  },
+  async importSource({location,configuration}){
+   calls.push('import '+location.id);
+   if(failImport&&location.id==='two')throw new Error('No space for the second worksheet');
+   return {dataset:{id:location.id,name:configuration.name}};
+  }
+ };
+ const run=()=>quickImportFile(file,{kind:'excel',format:'xlsx'},api,{ask:question=>{
+  assert.equal(question.kind,'sheet');
+  return {ids:checked};
+ }});
+ const review=await run();
+ assert.deepEqual(review.loaded.selectedLocationIds,checked);
+ assert.deepEqual(calls,['validate one','validate two']);
+ failValidation=false;calls.length=0;
+ const imported=await run();
+ assert.deepEqual(calls,['validate one','validate two','import one','import two']);
+ assert.deepEqual(imported.datasets.map(({name})=>name),['multiple.xlsx · one','multiple.xlsx · two']);
+ failImport=true;calls.length=0;
+ const partial=await run();
+ assert.equal(partial.total,2);
+ assert.deepEqual(partial.datasets.map(({id})=>id),['one']);
+ assert.match(partial.error,/second worksheet/);
+});
