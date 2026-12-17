@@ -138,22 +138,25 @@ test('Excel wizard imports checked sheets together and retries only the pending 
  }finally{x.view.dispose();x.dom.window.close();}
 });
 
-test('Quick Import validates every checked Excel sheet before writing and carries the selection to review',async()=>{
+test('Quick Import adds three checked Excel sheets directly and lets users skip a sheet that needs review',async()=>{
  const {quickImportFile}=await import('../pyplot/core/quick-import.mjs');
  const file=new File(['test workbook'],'multiple.xlsx');
- const checked=['one','two'];
- const locations=['one','two','ignored'].map(id=>({id,kind:'worksheet',label:id,sheet:{id,name:id}}));
+ const checked=['one','two','three'];
+ const locations=[...checked,'ignored'].map(id=>({id,kind:'worksheet',label:id,sheet:{id,name:id}}));
  const preview={headers:null,rows:[['Value','Lot'],[5,'A'],[6,'B']],rowCount:3,columnCount:2};
  const result={fingerprint:{size:file.size,sha256:sha},discovery:{
-  locations,previews:Object.fromEntries(locations.map(l=>[l.id,preview])),
+  locations,diagnostics:{tableHeaderMismatches:1,uncachedFormulaCells:5},
+  notes:['Table Ignored: header cells differ from table column names; table column names are used'],
+  previews:Object.fromEntries(locations.map(l=>[l.id,preview])),
   details:Object.fromEntries(locations.map(l=>[l.id,{visibility:'visible'}]))
  }};
  const calls=[];
- let failValidation=true,failImport=false;
+ let failValidation=true,failImport=false,warn=false;
  const api={discoverSource:async()=>result,
   async validateSource({location}){
    calls.push('validate '+location.id);
-   return {rows:2,invalid:Number(failValidation&&location.id==='two'),columns:[]};
+   const columns=warn&&location.id==='three'?[{index:0,uncached:1}]:[];
+   return {rows:2,invalid:Number(failValidation&&location.id==='two'),columns,examples:[]};
   },
   async importSource({location,configuration}){
    calls.push('import '+location.id);
@@ -161,20 +164,40 @@ test('Quick Import validates every checked Excel sheet before writing and carrie
    return {dataset:{id:location.id,name:configuration.name}};
   }
  };
- const run=()=>quickImportFile(file,{kind:'excel',format:'xlsx'},api,{ask:question=>{
+ const run=(proceed=false)=>quickImportFile(file,{kind:'excel',format:'xlsx'},api,{ask:question=>{
+  if(question.kind==='sheet-review'){
+   if(warn){
+    assert.equal(question.ready,3);
+    assert.equal(question.issues[0].label,'three');
+    assert.equal(question.issues[0].canImport,true);
+    assert.match(question.issues[0].message,/Formulas without saved results/);
+    return proceed;
+   }
+   assert.equal(question.ready,2);
+   assert.deepEqual(question.issues.map(({label,canImport})=>[label,canImport]),[['two',false]]);
+   return proceed;
+  }
   assert.equal(question.kind,'sheet');
   return {ids:checked};
  }});
  const review=await run();
  assert.deepEqual(review.loaded.selectedLocationIds,checked);
- assert.deepEqual(calls,['validate one','validate two']);
+ assert.deepEqual(calls,['validate one','validate two','validate three']);
+ calls.length=0;
+ const skipped=await run(true);
+ assert.equal(skipped.total,3);
+ assert.deepEqual(skipped.datasets.map(({id})=>id),['one','three']);
+ assert.deepEqual(calls,['validate one','validate two','validate three','import one','import three']);
  failValidation=false;calls.length=0;
  const imported=await run();
- assert.deepEqual(calls,['validate one','validate two','import one','import two']);
- assert.deepEqual(imported.datasets.map(({name})=>name),['multiple.xlsx · one','multiple.xlsx · two']);
+ assert.deepEqual(calls,['validate one','validate two','validate three','import one','import two','import three']);
+ assert.deepEqual(imported.datasets.map(({name})=>name),checked.map(name=>'multiple.xlsx · '+name));
+ warn=true;
+ assert.equal((await run(true)).datasets.length,3);
+ warn=false;
  failImport=true;calls.length=0;
  const partial=await run();
- assert.equal(partial.total,2);
+ assert.equal(partial.total,3);
  assert.deepEqual(partial.datasets.map(({id})=>id),['one']);
  assert.match(partial.error,/second worksheet/);
 });
