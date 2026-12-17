@@ -11,7 +11,7 @@ const sample=(values,offset,length)=>{
  return Array.from({length:count},(_,index)=>values[offset+(count===length?index:Math.floor(index*(length-1)/(count-1)))]);
 };
 
-async function boxPlot(values,{quartiles='linear',showOutliers,showPoints,showMean},checkpoint){
+async function boxPlot(values,{quartiles='linear',showOutliers,showPoints},checkpoint){
  await checkpoint('sort');
  values.sort();
  await checkpoint('sort');
@@ -30,7 +30,7 @@ async function boxPlot(values,{quartiles='linear',showOutliers,showPoints,showMe
  if(quartiles!=='linear')box.quartiles=quartiles;
  if(showOutliers)box.outliers=[...sample(values,0,below),...sample(values,n-above,above)];
  if(showPoints)box.points=sample(values,0,n);
- if(showMean)box.mean=(await numericProfile(values,{detail:'summary'},checkpoint)).metrics.mean.value;
+ box.mean=(await numericProfile(values,{detail:'summary'},checkpoint)).metrics.mean.value;
  return {type:'box',box};
 }
 

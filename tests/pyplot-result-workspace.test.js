@@ -254,7 +254,7 @@ test('version 7 restores categories, style and independently chosen marginals wi
  assert.deepEqual(observed.alignment,ungrouped.alignment);
  assert.deepEqual(observed.categories.labels,['A','B','(Missing category)']);
  assert.deepEqual(Array.from(observed.categories.membership),[0,1,0,2]);
- assert.deepEqual(observed.marginals.top.box,{q1:1.75,median:2.5,q3:3.25,lowerWhisker:1,upperWhisker:4,below:0,above:0});
+ assert.deepEqual(observed.marginals.top.box,{q1:1.75,median:2.5,q3:3.25,lowerWhisker:1,upperWhisker:4,below:0,above:0,mean:2.5});
  const {mean,deviation,curve}=observed.marginals.right.fit;
  assert.equal(mean,5);
  assert.ok(Math.abs(deviation-Math.sqrt(20/3))<1e-12);
@@ -674,6 +674,7 @@ test('grouped marginal histograms share edges and keep independent per-category 
   [{lower:0,upper:2,count:1},{lower:2,upper:4,count:1}],
  ]);
  assert.deepEqual(result.marginals.right.groups.map(group=>group.plot.box.median),[20,150]);
+ assert.deepEqual(result.marginals.right.groups.map(group=>group.plot.box.mean),[20,150]);
  assert.throws(()=>normalizeScatterRequest({...request,options:{...request.options,categoryColumnId:undefined}}),
   {code:'INVALID_STATISTICAL_REQUEST'});
  const saved={schemaVersion:7,documents:[{id:'grouped',kind:'scatterplot',title:'Grouped marginals',request,graph,policy:'manual'}],
@@ -693,7 +694,7 @@ test('all roadmap marginal plots produce finite, bounded traces on the shared me
  const checkpoint=async()=>{};
  assert.equal(MARGINAL_CHOICES.length,12);
  for(const [type] of MARGINAL_CHOICES){
-  const marginal=await computeScatterMarginal(Float64Array.from(values),type,checkpoint,null,{distribution:'uniform'});
+  const marginal=await computeScatterMarginal(Float64Array.from(values),type,checkpoint,null,{distribution:'uniform',showMean:false});
   const layout={xaxis:{},yaxis:{},template:{layout:{font:{color:'#111111'}}}};
   const traces=addScatterMarginals(layout,{top:marginal,right:marginal},['#112233','#334455']);
   assert.ok(traces.some(trace=>trace.xaxis==='x'&&trace.yaxis==='y2'),type+' top');
@@ -701,6 +702,10 @@ test('all roadmap marginal plots produce finite, bounded traces on the shared me
   for(const trace of traces){
    assert.equal(trace.x.length,trace.y.length,type);
    assert.ok(trace.x.length<=1026&&[...trace.x,...trace.y].every(value=>value===null||Number.isFinite(value)),type);
+  }
+  if(type==='box'||type==='raincloud'){
+   assert.ok(Math.abs(marginal.box.mean-46/9)<1e-12);
+   assert.equal(traces.filter(trace=>trace.name.endsWith('box mean')&&trace.marker.symbol==='diamond').length,2);
   }
   if(type==='ecdf')assert.deepEqual(marginal.curve.slice(0,3),[[1,0],[1,0],[1,2/9]]);
   if(type==='distribution'){

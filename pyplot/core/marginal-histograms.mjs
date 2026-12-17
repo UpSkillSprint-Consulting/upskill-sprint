@@ -83,7 +83,7 @@ export function addScatterMarginals(layout,marginals,colors,secondaryAxis=false,
     {name:name+' box whiskers and median',line});
    if(points?.length&&!raincloud)trace(points,points.map(()=>.13),{mode:'markers',name:name+' box observations',marker:{color,size:4,opacity:.65}});
    if(outliers?.length)trace(outliers,outliers.map(()=>center),{mode:'markers',name:name+' box outliers',marker:{color,size:7,symbol:'circle-open'}});
-   if(Number.isFinite(mean))trace([mean],[center],{mode:'markers',name:name+' box mean',marker:{color:total>1?color:layout.template.layout.font.color,size:8,symbol:'diamond'}});
+   if(Number.isFinite(mean))trace([mean],[center],{mode:'markers',name:name+' box mean',marker:{color:layout.template.layout.font.color,size:8,symbol:'diamond',line:{color:layout.template.layout.plot_bgcolor??'#ffffff',width:1}}});
    return;
   }
   if(!marginal.bins)return;
