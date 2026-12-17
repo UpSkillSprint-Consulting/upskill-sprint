@@ -59,11 +59,20 @@ export async function checkDatasetManager(browser,address,errors){
   await act('pe-pin','Historical version (read-only)');
   assert.equal(await page.locator('#pe-override').isHidden(),true);
   await button('Go to validation').click();
-  await page.waitForFunction(()=>document.activeElement.id==='pv-panel');
-  await page.getByRole('button',{name:'Validate dataset',exact:true}).click();
-  await act('pv-summary','12 cells evaluated');
+  await page.waitForFunction(()=>document.activeElement.id==='pv-panel'&&
+   document.getElementById('pv-panel').getAttribute('aria-busy')==='false');
+  const validate=page.getByRole('button',{name:'Validate dataset',exact:true});
+  await validate.focus();
+  await page.keyboard.press('Enter');
+  await act('pv-summary','12 cells evaluated').catch(async error=>{
+   const details=await page.evaluate(()=>Object.fromEntries(['pe-status','pe-pin','pv-summary','dm-status'].map(id=>
+    [id,document.getElementById(id)?.textContent])));
+   throw new Error('Historical dataset validation did not complete. '+JSON.stringify(details),{cause:error});
+  });
   await act('dm-description','Exact validation');
-  await button('Duplicate selected version').click();
+  await page.waitForFunction(()=>document.getElementById('dm-details').getAttribute('aria-busy')==='false');
+  await button('Duplicate selected version').focus();
+  await page.keyboard.press('Enter');
   await manager.getByRole('dialog').getByLabel('Dataset name').fill('Review copy');
   await button('Create duplicate').click();
   await act('dm-pin','v1');
