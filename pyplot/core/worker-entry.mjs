@@ -85,8 +85,16 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
      if(disposed)return;
      if(message.operation==='analysisData'&&message.args?.action==='prepare'&&value.handle)
       lastPreparation={id:task.id,handle:value.handle};
-     const alignment=message.operation==='statisticalComputation'?value.result.alignment:null;
-     const transfer=alignment?[alignment.sourceIndices.buffer,alignment.x.buffer,alignment.y.buffer]:[];
+     const {alignment,categories,errors,secondary,frames}=message.operation==='statisticalComputation'?value.result:{};
+     const transfer=alignment?[...new Set([
+      alignment.sourceIndices.buffer,alignment.x.buffer,alignment.y.buffer,
+      ...(categories?[categories.membership.buffer]:[]),
+      ...Object.values(errors??{}).flatMap(({plus,minus})=>[plus.buffer,minus.buffer]),
+      ...(secondary?[secondary.alignment.sourceIndices.buffer,secondary.alignment.x.buffer,secondary.alignment.y.buffer]:[]),
+      ...(secondary?.categories?[secondary.categories.membership.buffer]:[]),
+      ...(frames?[frames.primary.membership.buffer]:[]),
+      ...(frames?.secondary?[frames.secondary.membership.buffer]:[]),
+     ])]:[];
      send({protocol:1,id:task.id,ok:true,value},transfer);
     },
     e=>{if(!disposed){const f=normalizeIngestionFailure(e,{allowedCodes:null,fallbackCode:'WORKER_FAILURE',fallbackMessage:'Worker operation failed'});send(error(task.id,f.code,f.message),[]);}}

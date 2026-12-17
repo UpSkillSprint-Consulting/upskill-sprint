@@ -1,9 +1,14 @@
 import { DataError } from './data-error.mjs';
 import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
-import { numericHistogram } from './profile-numeric.mjs';
 import { createStatisticalProfiling } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
+import {groupScatterRows,MARGINAL_TYPES,projectScatterErrors,projectScatterHover,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
+import { computeScatterMarginal } from './scatter-marginal-statistics.mjs';
+import { fitScatterLines } from './scatter-linear-fit.mjs';
+import {fitScatterSmooth,normalizeSmoothFit} from './scatter-smooth-fit.mjs';
+import {MAX_MARGINAL_BINS,normalizeMarginalDetails} from './scatter-marginal-options.mjs';
+import {FRAME_INTERVALS,projectScatterFrames} from './scatter-frames.mjs';
 
 export const STATISTICAL_REQUEST_VERSION = 1;
 export const STATISTICAL_RESULT_VERSION = 1;
@@ -72,15 +77,70 @@ function whole(value, minimum) {
 
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
-    method === 'paired-alignment' ? ['marginals'] : [];
+    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit',
+      'errors','hover','dateX','secondaryYColumnId','animation'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
-  if (method === 'paired-alignment' && Object.hasOwn(options, 'marginals')) {
-    const { marginals } = options;
+  if (method === 'paired-alignment') {
+    const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
+      linearFit,errors={},hover,dateX=false,secondaryYColumnId,animation } = options;
+    if(typeof dateX!=='boolean'||Object.hasOwn(options,'secondaryYColumnId')&&!validId(secondaryYColumnId)){
+      invalidRequest('Choose a valid date option and secondary Y measurement.');
+    }
+    if(Object.hasOwn(options,'animation')){
+      checkFields(animation,['columnId','interval'],'INVALID_STATISTICAL_REQUEST');
+      if(!validId(animation.columnId)||!FRAME_INTERVALS.includes(animation.interval))invalidRequest('Choose an animation date column and frame interval.');
+    }
     checkFields(marginals, ['top', 'right'], 'INVALID_STATISTICAL_REQUEST');
     if (typeof marginals.top !== 'boolean' || typeof marginals.right !== 'boolean') {
       invalidRequest('Specify whether each marginal histogram is enabled.');
     }
-    return marginals.top || marginals.right ? { marginals: { top: marginals.top, right: marginals.right } } : {};
+    if(Object.hasOwn(options,'categoryColumnId')&&!validId(categoryColumnId))invalidRequest('Choose a category column.');
+    if(Object.hasOwn(options,'hover')){
+      checkFields(hover,['columnId','digits'],'INVALID_STATISTICAL_REQUEST');
+      if(hover.columnId!==null&&!validId(hover.columnId)||hover.digits!==null&&(!whole(hover.digits,0)||hover.digits>8)){
+        invalidRequest('Choose a hover column and up to eight decimal places.');
+      }
+    }
+    checkFields(marginalTypes,['top','right'],'INVALID_STATISTICAL_REQUEST');
+    checkFields(marginalBins,['top','right'],'INVALID_STATISTICAL_REQUEST');
+    checkFields(errors,['x','y'],'INVALID_STATISTICAL_REQUEST');
+    const uncertainty={};
+    for(const axis of ['x','y']){
+      if(!Object.hasOwn(errors,axis))continue;
+      const values=errors[axis];
+      checkFields(values,['plus','minus'],'INVALID_STATISTICAL_REQUEST');
+      if(!validId(values.plus)||values.minus!==null&&!validId(values.minus))invalidRequest('Choose valid worksheet columns for error bars.');
+      uncertainty[axis]={plus:values.plus,minus:values.minus};
+    }
+    if(Object.hasOwn(options,'linearFit')&&(!['all','category'].includes(linearFit)||linearFit==='category'&&!categoryColumnId)){
+      invalidRequest('Choose an overall linear fit or select a grouping column for fits by category.');
+    }
+    const smoothFit=Object.hasOwn(options,'smoothFit')?normalizeSmoothFit(options.smoothFit,categoryColumnId):null;
+    if(linearFit&&smoothFit)invalidRequest('Choose one trendline method.');
+    const types={},bins={};
+    for(const side of ['top','right']){
+      if(Object.hasOwn(marginalTypes,side)){
+        const type=marginalTypes[side];
+        if(!marginals[side]||!MARGINAL_TYPES.includes(type))invalidRequest('Choose a supported marginal plot type.');
+        if(type!=='histogram')types[side]=type;
+      }
+      if(Object.hasOwn(marginalBins,side)){
+        const count=marginalBins[side];
+        if(!marginals[side]||types[side]==='box'||!whole(count,1)||count>MAX_MARGINAL_BINS){
+          invalidRequest('Choose between 1 and 80 bins for an enabled marginal histogram.');
+        }
+        bins[side]=count;
+      }
+    }
+    const details=normalizeMarginalDetails(marginalDetails,marginals,types,bins);
+    return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
+      ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{}),
+      ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
+      ...(linearFit?{linearFit}:{}),...(smoothFit?{smoothFit}:{}),
+      ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
+      ...(hover?{hover:{columnId:hover.columnId,digits:hover.digits}}:{}),
+      ...(dateX?{dateX}:{}),...(secondaryYColumnId?{secondaryYColumnId}:{}),
+      ...(animation?{animation:{columnId:animation.columnId,interval:animation.interval}}:{})};
   }
   if (method === 'histogram') {
     const bins = options.bins === undefined ? null : options.bins;
@@ -134,6 +194,10 @@ export function normalizeStatisticalRequest(input) {
     selection = { start, end };
   }
 
+  const options=normalizeOptions(method,input.options);
+  if(options.secondaryYColumnId&&[source.xColumnId,source.yColumnId].includes(options.secondaryYColumnId)){
+    invalidRequest('Choose a secondary Y measurement different from X and primary Y.');
+  }
   return {
     schemaVersion: STATISTICAL_REQUEST_VERSION,
     method,
@@ -146,7 +210,7 @@ export function normalizeStatisticalRequest(input) {
     },
     selection,
     eligibility,
-    options: normalizeOptions(method, input.options),
+    options,
   };
 }
 
@@ -174,7 +238,8 @@ export function createStatisticalComputation(registry) {
     const request = normalizeStatisticalRequest(input);
     const { source, method, selection, options } = request;
     const paired = method === 'paired-alignment';
-    const { rowCount } = registry.get(source.datasetId, source.version);
+    const dataset = registry.get(source.datasetId, source.version);
+    const { rowCount } = dataset;
     if (selection && selection.end > rowCount) {
       throw new DataError('INVALID_PROFILE_REQUEST', 'Selection must be a valid source-row interval');
     }
@@ -196,16 +261,18 @@ export function createStatisticalComputation(registry) {
     };
     const profiling = createStatisticalProfiling(registry);
     const run = paired ? profiling.align : profiling.run;
-    const profile = await run(profileRequest, { signal, onProgress, histogramOnly: method === 'histogram' })
-      .catch(error => {
+    const measure = (configuration,progress)=>run(configuration,{signal,onProgress:progress,
+      histogramOnly:method==='histogram',dateX:options.dateX}).catch(error=>{
         if (paired && error?.code === 'INVALID_PROFILE_TYPE') {
-          throw new DataError('INVALID_STATISTICAL_MEASUREMENT', 'Choose two stored numeric measurement columns.');
+          throw new DataError('INVALID_STATISTICAL_MEASUREMENT', options.dateX?
+            'Choose a stored date or datetime for X and numeric measurements for Y.':'Choose two stored numeric measurement columns.');
         }
         if (error instanceof RangeError) {
           throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'The computation exceeded available workspace memory.');
         }
         throw error;
       });
+    const profile=await measure(profileRequest,onProgress);
     const provenance = {
       profileVersion: profile.algorithmVersion,
       validationVersion: profile.validationVersion,
@@ -215,8 +282,8 @@ export function createStatisticalComputation(registry) {
     if (paired) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
       const result = { alignment };
-      if (options.marginals) {
-        result.marginals = {};
+      if (options.marginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover||
+          options.secondaryYColumnId||options.animation) {
         let lastYield = performance.now();
         const checkpoint = async stage => {
           if (stage === 'sort' || performance.now() - lastYield >= 8) {
@@ -225,10 +292,29 @@ export function createStatisticalComputation(registry) {
           }
           if (signal?.aborted) throw new DataError('ABORTED', 'Statistical computation cancelled.');
         };
-        for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {
-          if (options.marginals[side]) {
-            const { histogram } = await numericHistogram(alignment[axis].slice(), null, checkpoint);
-            result.marginals[side] = histogram ?? { method: null, bins: [], reason: 'NO_ELIGIBLE_OBSERVATIONS' };
+        if(options.categoryColumnId)result.categories=await groupScatterRows(dataset,options.categoryColumnId,alignment.sourceIndices,checkpoint);
+        if(options.linearFit)result.fits=await fitScatterLines(alignment,options.linearFit==='category'?result.categories:null,checkpoint);
+        if(options.smoothFit)result.fits=await fitScatterSmooth(alignment,
+          options.smoothFit.scope==='category'?result.categories:null,options.smoothFit,checkpoint);
+        if(options.errors)result.errors=await projectScatterErrors(dataset,options.errors,alignment.sourceIndices,checkpoint);
+        const readHover=async rows=>({digits:options.hover.digits,...(options.hover.columnId?
+          await projectScatterHover(dataset,options.hover.columnId,rows,checkpoint,options.secondaryYColumnId?SCATTER_DUAL_AXIS_LIMIT:undefined):{})});
+        if(options.hover)result.hover=await readHover(alignment.sourceIndices);
+        if(options.secondaryYColumnId){
+          const {pair:secondary}=await measure({...profileRequest,columnIds:[source.xColumnId,options.secondaryYColumnId]});
+          const rows=secondary.alignment.sourceIndices;
+          result.secondary={alignment:secondary.alignment,observations:{total:secondary.total,included:secondary.eligible,excluded:secondary.exclusions}};
+          if(options.categoryColumnId)result.secondary.categories=await groupScatterRows(dataset,options.categoryColumnId,rows,checkpoint);
+          if(options.hover)result.secondary.hover=await readHover(rows);
+        }
+        if(options.animation)result.frames=await projectScatterFrames(dataset,options.animation,
+          result.secondary?[alignment,result.secondary.alignment]:[alignment],checkpoint);
+        if(options.marginals){
+          result.marginals={};
+          for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {
+            if (options.marginals[side])result.marginals[side]=await computeScatterMarginal(
+              alignment[axis].slice(),options.marginalTypes?.[side]??'histogram',checkpoint,
+              options.marginalBins?.[side]??null,options.marginalDetails?.[side]);
           }
         }
       }

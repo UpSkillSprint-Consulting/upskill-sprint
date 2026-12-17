@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=6;},
+  changed=>{changed.schemaVersion=8;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -168,6 +168,356 @@ test('version 5 restores paired marginals with exact counts and preserves scatte
  const restored=await ws(target,'importPortable',{blob});
  assert.deepEqual(restored.configuration.results,results);
  assert.deepEqual(await target('statisticalComputation',restored.configuration.results.documents[0].request),computed);
+});
+
+test('version 6 preserves scatter guides and rejects unsupported or invalid guide configuration',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'}],rows:[[8,2],[0,0],[4,10]]}});
+ const request=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const guides=[
+  {kind:'line',axis:'x',value:3,label:'Review',color:'#aabbcc',width:2,dash:'dot'},
+  {kind:'band',axis:'y',from:-1,to:1,label:'Target',color:null,opacity:.2},
+ ];
+ const formatting=defaultPlotFormatting(true);
+ const document={id:'paired-1',title:'Pairs',kind:'scatterplot',request,policy:'manual',graph:{...graph,formatting}};
+ const results={schemaVersion:6,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ const capture=(schemaVersion,savedFormatting)=>ws(worker,'capture',{configuration:{results:{...results,schemaVersion,
+  documents:[{...document,graph:{...graph,formatting:savedFormatting}}]}}});
+ const {blob}=await capture(6,{...formatting,guides});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ assert.deepEqual(restored.configuration.results.documents[0].graph.formatting.guides,guides);
+ await assert.rejects(capture(5,{...formatting,guides}),{code:'INVALID_RESULT_CONFIGURATION'});
+ for(const invalid of [[{...guides[0],dash:'unknown'}],[{...guides[1],from:2}],Array(13).fill(guides[0])]){
+  await assert.rejects(capture(6,{...formatting,guides:invalid}),{code:'INVALID_RESULT_CONFIGURATION'});
+ }
+ const referenceLine={value:2,label:'Previous threshold'};
+ const legacy=await capture(4,{...formatting,referenceLine});
+ const legacyRestored=await ws(createWorkerService({portableImportsEnabled:true}),'importPortable',{blob:legacy.blob});
+ assert.deepEqual(legacyRestored.configuration.results.documents[0].graph.formatting.referenceLine,referenceLine);
+});
+
+test('version 7 restores categories, style and independently chosen marginals without changing eligible pairs',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {defaultScatterStyle}=await import('../pyplot/core/scatter-design.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Grouped pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'}],
+  rows:[[1,2,'A'],[null,3,'Excluded'],[2,4,'B'],[3,6,'A'],[4,8,null]]}});
+ const bare=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const request={...bare,options:{marginals:{top:true,right:true},categoryColumnId:dataset.columns[2].id,
+  marginalTypes:{top:'box',right:'normal'},marginalBins:{right:2},linearFit:'all',
+  errors:{y:{plus:dataset.columns[0].id,minus:dataset.columns[1].id}}}};
+ const style={...defaultScatterStyle(),mode:'lines+markers',symbol:'diamond',lineWidth:3,dash:'dash'};
+ const document={id:'scatter-1',title:'Grouped pairs',kind:'scatterplot',request,policy:'manual',
+  graph:{...graph,formatting:{...defaultPlotFormatting(true),scatterStyle:style}}};
+ const results={schemaVersion:7,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ await assert.rejects(ws(worker,'capture',{configuration:{results:{...results,schemaVersion:6}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const {blob}=await ws(worker,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ const saved=restored.configuration.results.documents[0];
+ assert.deepEqual(saved.graph.formatting.scatterStyle,style);
+ const observed=(await target('statisticalComputation',saved.request)).result;
+ const ungrouped=(await worker('statisticalComputation',bare)).result;
+ assert.deepEqual(observed.alignment,ungrouped.alignment);
+ assert.deepEqual(observed.categories.labels,['A','B','(Missing category)']);
+ assert.deepEqual(Array.from(observed.categories.membership),[0,1,0,2]);
+ assert.deepEqual(observed.marginals.top.box,{q1:1.75,median:2.5,q3:3.25,lowerWhisker:1,upperWhisker:4,below:0,above:0});
+ const {mean,deviation,curve}=observed.marginals.right.fit;
+ assert.equal(mean,5);
+ assert.ok(Math.abs(deviation-Math.sqrt(20/3))<1e-12);
+ assert.ok(Math.abs(curve[40][1]-12/(deviation*Math.sqrt(2*Math.PI)))<1e-12);
+ assert.deepEqual(observed.fits[0],{label:'All pairs',n:4,ok:true,slope:2,intercept:0,rSquared:1,x:[1,4],y:[2,8]});
+ assert.deepEqual(observed.errors.y,{plus:new Float64Array([1,2,3,4]),minus:new Float64Array([2,4,6,8]),symmetric:false,missing:0});
+ await assert.rejects(worker('statisticalComputation',{...request,options:{...request.options,
+  categoryColumnId:dataset.columns[0].id}}),{code:'INVALID_STATISTICAL_MEASUREMENT'});
+ const constant=await worker('statisticalComputation',{...request,selection:{start:0,end:1}});
+ assert.equal(constant.result.marginals.right.fit,null);
+ assert.equal(constant.result.marginals.top.box.median,1);
+ assert.equal(constant.result.fits[0].ok,false);
+});
+
+test('marginal ranges use closed final edges and preserve scatter pairs after native restore',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Ranged pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'}],rows:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,100]]}});
+ const bare=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const top={range:{start:1,end:4,width:2},scale:'density'};
+ const right={quartiles:'exclusive',showOutliers:true,showPoints:true,showMean:true};
+ const options={marginals:{top:true,right:true},marginalTypes:{right:'box'},marginalDetails:{top,right}};
+ const document={id:'ranged-1',title:'Ranged pairs',kind:'scatterplot',policy:'manual',graph,request:{...bare,options}};
+ const results={schemaVersion:7,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ await assert.rejects(ws(worker,'capture',{configuration:{results:{...results,schemaVersion:6}}}),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+ const {blob}=await ws(worker,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ const saved=restored.configuration.results.documents[0].request;
+ assert.deepEqual(saved.options,options);
+ const observed=(await target('statisticalComputation',saved)).result;
+ assert.deepEqual(observed.alignment,(await worker('statisticalComputation',bare)).result.alignment);
+ assert.deepEqual(observed.marginals.top,{method:'fixed-width',mode:'density',scope:{included:4,excluded:2},bins:[
+  {lower:1,upper:3,count:2,height:.25},{lower:3,upper:4,count:2,height:.5},
+ ]});
+ assert.deepEqual(observed.marginals.right.box,{q1:2,median:3.5,q3:5,lowerWhisker:1,upperWhisker:5,
+  below:0,above:1,quartiles:'exclusive',points:[1,2,3,4,5,100],outliers:[100],mean:115/6});
+ for(const invalid of [{range:{start:4,end:1}},{range:{start:0,end:1,width:.01}},{range:{start:0,end:1,width:0}},{scale:'unknown'}]){
+  await assert.rejects(worker('statisticalComputation',{...saved,options:{...options,marginalDetails:{top:invalid}}}),
+   {code:'INVALID_STATISTICAL_REQUEST'});
+ }
+ await assert.rejects(worker('statisticalComputation',{...saved,options:{...options,marginalBins:{top:2}}}),
+  {code:'INVALID_STATISTICAL_REQUEST'});
+});
+
+test('cumulative marginals handle empty ranges, tied values and normal overlays on the selected scale',async()=>{
+ const {computeScatterMarginal}=await import('../pyplot/core/scatter-marginal-statistics.mjs');
+ const compute=(values,type,details,bins=null)=>computeScatterMarginal(new Float64Array(values),type,()=>{},bins,details);
+ const range={start:0,end:5,width:2};
+ const cumulative=await compute([-1,0,1,2,4,5,6],'normal',{range,scale:'density',cumulative:true});
+ assert.deepEqual(cumulative.bins.map(bin=>[bin.lower,bin.upper,bin.count,bin.height]),[[0,2,2,.4],[2,4,1,.6],[4,5,2,1]]);
+ assert.deepEqual(cumulative.fit.curve[0],[0,0]);
+ assert.deepEqual(cumulative.fit.curve.at(-1),[5,1]);
+ assert.ok(cumulative.fit.curve.every((point,index,curve)=>index===0||point[1]>=curve[index-1][1]));
+ const count=await compute([1,3,5],'histogram',{range:{start:0,end:6},cumulative:true},2);
+ assert.deepEqual(count.bins.map(bin=>bin.height),[1,3]);
+ const decimal=await compute([0,.3,.6,.9],'histogram',{range:{start:0,end:.9,width:.3}});
+ assert.deepEqual(decimal.bins.map(bin=>[bin.lower,bin.upper,bin.count]),[[0,.3,1],[.3,.6,1],[.6,.9,2]]);
+ const empty=await compute([-1,6],'normal',{range,scale:'density'});
+ assert.deepEqual(empty.scope,{included:0,excluded:2});
+ assert.equal(empty.reason,'NO_OBSERVATIONS_IN_RANGE');
+ assert.equal(empty.fit,null);
+ assert.deepEqual((await compute([2,2,2],'histogram',{scale:'density'})).bins,[{lower:2,upper:2,count:3,height:null}]);
+ assert.equal((await compute([2,2,2],'histogram',{scale:'density',cumulative:true})).bins[0].height,1);
+ const sample=[1,2,3,4,100];
+ assert.equal((await compute(sample,'box',{quartiles:'inclusive'})).box.q3,4);
+ assert.equal((await compute(sample,'box',{quartiles:'exclusive'})).box.q3,52);
+ assert.equal((await compute([9],'box',{quartiles:'exclusive'})).box.q1,9);
+});
+
+test('LOWESS matches independent weighted least squares on irregularly spaced nonlinear pairs',async()=>{
+ const {fitScatterSmooth}=await import('../pyplot/core/scatter-smooth-fit.mjs');
+ const pairs=[[9,6],[0,1],[3,5],[1,4],[12,17],[6,8],[2,0],[4,6]];
+ const alignment={x:Float64Array.from(pairs,pair=>pair[0]),y:Float64Array.from(pairs,pair=>pair[1])};
+ const span=.75;
+ const [fit]=await fitScatterSmooth(alignment,null,{method:'lowess',scope:'all',span},()=>{});
+ assert.deepEqual(fit.x,[0,1,2,3,4,6,9,12]);
+ for(const [i,target] of fit.x.entries()){
+  // Solve the local normal equations independently at each X from all weights.
+  const bandwidth=pairs.map(([x])=>Math.abs(x-target)).sort((a,b)=>a-b)[Math.floor(pairs.length*span)-1];
+  const totals=[0,0,0,0,0];
+  for(const [x,y] of pairs){
+   const dx=x-target,weight=Math.max(0,1-(Math.abs(dx)/bandwidth)**3)**3;
+   for(const [index,term] of [1,dx,dx*dx,y,dx*y].entries())totals[index]+=weight*term;
+  }
+  const [weight,x,xx,y,xy]=totals;
+  const expected=(xx*y-x*xy)/(weight*xx-x*x);
+  assert.ok(Math.abs(fit.y[i]-expected)<1e-12,`LOWESS at ${target}: ${fit.y[i]} vs ${expected}`);
+ }
+ assert.deepEqual(Array.from(alignment.x),pairs.map(pair=>pair[0]));
+ const tied={x:new Float64Array([0,0,0,0,2,3]),y:new Float64Array([2,4,6,8,10,12])};
+ const [ties]=await fitScatterSmooth(tied,null,{method:'lowess',scope:'all',span:.5},()=>{});
+ assert.deepEqual(ties.x,[0,2,3]);
+ assert.equal(ties.y[0],5);
+ const [constant]=await fitScatterSmooth({...tied,x:new Float64Array(6)},null,{method:'lowess',scope:'all',span:.5},()=>{});
+ assert.equal(constant.ok,false);
+});
+
+test('moving averages restore by category, preserve source ties and cover complete windows',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Smoothing pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'}],
+  rows:[[3,8,'A'],[1,2,'A'],[1,4,'A'],[0,3,'B'],[null,22,'A'],[2,4,'A']]}});
+ const base=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const options={categoryColumnId:dataset.columns[2].id,smoothFit:{method:'moving-average',scope:'category',window:2}};
+ const document={id:'moving-1',title:'Moving average',kind:'scatterplot',policy:'manual',graph,request:{...base,options}};
+ const lowess={...document,id:'lowess-1',title:'LOWESS',request:{...base,options:{smoothFit:{method:'lowess',scope:'all',span:1}}}};
+ const results={schemaVersion:7,documents:[document,lowess],open:[document.id,lowess.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ const {blob}=await ws(worker,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ assert.deepEqual(restored.configuration.results,results);
+ const {result}=await target('statisticalComputation',restored.configuration.results.documents[0].request);
+ assert.deepEqual(result.alignment,(await worker('statisticalComputation',base)).result.alignment);
+ assert.deepEqual(result.fits[0],{label:'A',method:'moving-average',ok:true,n:4,window:2,x:[1,2,3],y:[3,4,6],sampled:false});
+ assert.equal(result.fits[1].ok,false);
+ assert.equal((await target('statisticalComputation',lowess.request)).result.fits[0].ok,true);
+ await assert.rejects(ws(worker,'capture',{configuration:{results:{...results,schemaVersion:6}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ for(const invalid of [
+  {smoothFit:{method:'lowess',scope:'all',span:0}},
+  {smoothFit:{method:'moving-average',scope:'all',window:2.5}},
+  {smoothFit:{method:'moving-average',scope:'category',window:2}},
+  {...options,linearFit:'all'},
+ ])await assert.rejects(worker('statisticalComputation',{...base,options:invalid}),{code:'INVALID_STATISTICAL_REQUEST'});
+});
+
+test('large trendlines bound plotted evaluations and yield to cancellation checkpoints',async()=>{
+ const {fitScatterSmooth}=await import('../pyplot/core/scatter-smooth-fit.mjs');
+ const n=1024,x=Float64Array.from({length:n},(_,i)=>i),y=x.map(i=>2*i+3);
+ const settings={method:'moving-average',scope:'all',window:20};
+ const [fit]=await fitScatterSmooth({x,y},null,settings,()=>{});
+ assert.equal(fit.sampled,true);
+ assert.equal(fit.x.length,257);
+ assert.deepEqual([fit.x[0],fit.y[0],fit.x.at(-1),fit.y.at(-1)],[19,22,1023,2030]);
+ const extreme={x:new Float64Array([0,1,2,3]),y:new Float64Array([Number.MAX_VALUE,Number.MAX_VALUE,1e-300,1e-300])};
+ const [local]=await fitScatterSmooth(extreme,null,{...settings,window:2},()=>{});
+ assert.equal(local.y[0],Number.MAX_VALUE);
+ assert.equal(local.y.at(-1),1e-300);
+ const [smooth]=await fitScatterSmooth({x,y},null,{method:'lowess',scope:'all',span:1},()=>{});
+ assert.equal(smooth.sampled,true);
+ assert.equal(smooth.x.length,257);
+ assert.equal(smooth.x.at(-1),n-1);
+ assert.ok(smooth.y.every((value,index)=>Math.abs(value-(2*smooth.x[index]+3))<1e-11));
+ const cancelled=new Error('cancelled');
+ await assert.rejects(fitScatterSmooth({x,y},null,{method:'lowess',scope:'all',span:1},stage=>{
+  if(stage==='scan')throw cancelled;
+ }),error=>error===cancelled);
+});
+
+test('layer keys retain typed identity across category reordering and ignore unavailable series',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {defaultScatterStyle,scatterSeriesOrder,normalizeScatterStyle}=await import('../pyplot/core/scatter-design.mjs');
+ const {scatterSelectedPoints}=await import('../pyplot/core/scatter-selection.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Layers',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'mixed',roles:['nominal']}],
+  rows:[[0,1,1],[1,2,'1'],[2,3,null],[3,4,'(Missing category)'],[4,5,1]]}});
+ const plain=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const options={categoryColumnId:dataset.columns[2].id};
+ const {result:{categories:{keys,labels}}}=await worker('statisticalComputation',{...plain,options});
+ const restricted=await worker('statisticalComputation',{...plain,options,selection:{start:1,end:5}});
+ assert.deepEqual(labels,['1','1','(Missing category)','(Missing category)']);
+ assert.equal(new Set(keys).size,4);
+ assert.deepEqual(restricted.result.categories.keys,[keys[1],keys[2],keys[3],keys[0]]);
+ assert.deepEqual(scatterSeriesOrder(keys.slice(0,3),[keys[2],keys[3],keys[0]]),[keys[2],keys[0],keys[1]]);
+ assert.deepEqual(scatterSelectedPoints([5,null,9],new Set([9])),[2]);
+ assert.deepEqual(scatterSelectedPoints([1,2],new Set([7])),[]);
+ assert.equal(scatterSelectedPoints([1,2],new Set()),null);
+ const style={...defaultScatterStyle(),seriesOrder:[keys[2],keys[0],keys[1]],selection:{
+  selected:{color:'#112233',size:20,opacity:1},unselected:{color:null,size:null,opacity:.2},
+ }};
+ assert.deepEqual(normalizeScatterStyle(style),style);
+ assert.throws(()=>normalizeScatterStyle({...style,seriesOrder:[keys[0],keys[0]]}),{code:'INVALID_RESULT_CONFIGURATION'});
+ assert.throws(()=>normalizeScatterStyle({...style,selection:{...style.selection,selected:{...style.selection.selected,opacity:2}}}),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+});
+
+test('date scatterplots restore an independent secondary Y pair set and export UTC dates',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest,validateScatterSource}=await import('../pyplot/core/scatterplot.mjs');
+ const {scatterCsv}=await import('../pyplot/core/scatterplot-export.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {scatterTimeLayout,parseScatterTimeBound}=await import('../pyplot/core/scatter-axes.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Dated readings',source:{kind:'sample'},columns:[
+  {name:'Visit',type:'date'},{name:'Reading',type:'number'},{name:'Flow',type:'number'},
+ ],rows:[[19723,1,10],[19724,null,20],[19725,3,null],[null,4,40],[19730,5,50]]}});
+ const request=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ assert.deepEqual(request.options,{dateX:true});
+ request.options.secondaryYColumnId=dataset.columns[2].id;
+ const timeAxis={weekends:true,offHours:[17,8],dates:['2024-01-03'],slider:true,
+  range:[parseScatterTimeBound('2024-01-01'),parseScatterTimeBound('2024-01-10T02:00:00+02:00')]};
+ const document={id:'dates-1',title:'Dated readings',kind:'scatterplot',graph:{...graph,formatting:{...defaultPlotFormatting(true),timeAxis}},
+  policy:'manual',request};
+ const results={schemaVersion:7,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ const {blob}=await ws(worker,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ const saved=restored.configuration.results.documents[0];
+ assert.deepEqual(saved,document);
+ const output=await target('statisticalComputation',saved.request);
+ assert.deepEqual(Array.from(output.result.alignment.sourceIndices),[0,2,4]);
+ assert.deepEqual(Array.from(output.result.secondary.alignment.sourceIndices),[0,1,4]);
+ assert.equal(output.result.secondary.observations.excluded.missing,2);
+ const expected='source_row,x,y,y_secondary\r\n1,2024-01-01,1,10\r\n2,2024-01-02,,20\r\n3,2024-01-03,3,\r\n5,2024-01-08,5,50\r\n';
+ assert.equal((await scatterCsv({...output,xColumn:dataset.columns[0]},()=>true)).join(''),expected);
+ const dateLayout=scatterTimeLayout(timeAxis,'date'),datetimeLayout=scatterTimeLayout(timeAxis,'datetime');
+ assert.deepEqual(dateLayout.range,['2024-01-01T00:00:00.000Z','2024-01-10T00:00:00.000Z']);
+ assert.deepEqual(dateLayout.rangebreaks,[{pattern:'day of week',bounds:[6,1]},{values:['2024-01-03'],dvalue:86400000}]);
+ assert.deepEqual(datetimeLayout.rangebreaks[1],{pattern:'hour',bounds:[17,8]});
+ assert.equal(datetimeLayout.rangeslider.visible,true);
+ await assert.rejects(worker('statisticalComputation',{...request,options:{dateX:true,secondaryYColumnId:request.source.yColumnId}}),
+  {code:'INVALID_STATISTICAL_REQUEST'});
+ assert.throws(()=>validateScatterSource({...request,options:{...request.options,dateX:false}},dataset),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+ const datetime=worker('register',{input:{name:'UTC readings',source:{kind:'sample'},columns:[
+  {name:'Time',type:'datetime'},{name:'Reading',type:'number'},{name:'Flow',type:'number'},
+ ],rows:[[parseScatterTimeBound('2024-01-01T02:30:00+02:00'),null,10]]}});
+ const timed=scatterRequest(datetime,datetime.columns[0].id,datetime.columns[1].id);
+ timed.options.secondaryYColumnId=datetime.columns[2].id;
+ const timedData=await worker('statisticalComputation',timed);
+ assert.equal(timedData.observations.included,0);
+ assert.equal(timedData.result.secondary.alignment.x[0],Date.UTC(2024,0,1,0,30));
+ assert.equal((await scatterCsv({...timedData,xColumn:datetime.columns[0]},()=>true)).join(''),
+  'source_row,x,y,y_secondary\r\n1,2024-01-01T00:30:00.000Z,,10\r\n');
+});
+
+test('animation frames sort UTC buckets, retain independent axes and restore presentation settings',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {indexScatterFrames}=await import('../pyplot/core/scatter-frames.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Animation data',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'},
+   {name:'Time',type:'datetime'},{name:'Other Y',type:'number'}],
+  rows:[[1,3,'A',Date.UTC(2024,0,2),null],[2,null,'B',Date.UTC(2024,0,1,12),8],
+   [3,4,'A',Date.UTC(2024,0,1,15),9],[4,7,'B',null,10],[5,9,'B',Date.UTC(2024,0,2,10),11]]}});
+ const base=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const request={...base,options:{categoryColumnId:dataset.columns[2].id,secondaryYColumnId:dataset.columns[4].id,
+  animation:{columnId:dataset.columns[3].id,interval:'day'}}};
+ const document={id:'animation-1',title:'Animation',kind:'scatterplot',policy:'manual',request,
+  graph:{...graph,formatting:{...defaultPlotFormatting(true),presentation:{facetColumns:2,frameMs:400}}}};
+ const configuration={results:{schemaVersion:7,documents:[document],open:[document.id],active:document.id,layout}};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ const {blob}=await ws(worker,'capture',{configuration});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const saved=(await ws(target,'importPortable',{blob})).configuration;
+ assert.deepEqual(saved.results.documents[0],document);
+ const {result}=await target('statisticalComputation',saved.results.documents[0].request);
+ const {frames}=result;
+ assert.deepEqual(frames.times,[Date.UTC(2024,0,1),Date.UTC(2024,0,2)]);
+ assert.deepEqual([...frames.primary.membership],[1,0,-1,1]);
+ assert.deepEqual([...frames.secondary.membership],[0,0,-1,1]);
+ assert.equal(frames.primary.missing,1);
+ assert.deepEqual(indexScatterFrames(frames.primary.membership,2).map(frame=>[...frame]),[[1],[0,3]]);
+ assert.deepEqual([...result.alignment.sourceIndices],[0,2,3,4]);
+ assert.deepEqual([...result.secondary.alignment.sourceIndices],[1,2,3,4]);
+ const monthly=await target('statisticalComputation',{...request,options:{...request.options,animation:{...request.options.animation,interval:'month'}}});
+ assert.deepEqual(monthly.result.frames.times,[Date.UTC(2024,0,1)]);
+ await assert.rejects(target('statisticalComputation',{...request,options:{...request.options,animation:{columnId:dataset.columns[0].id,interval:'day'}}}),
+  {code:'INVALID_STATISTICAL_MEASUREMENT'});
+});
+
+test('animation rejects excessive exact frames and accepts a wider calendar interval',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Timeline',source:{kind:'sample'},columns:[
+  {name:'X',type:'number'},{name:'Y',type:'number'},{name:'Time',type:'datetime'}],
+  rows:Array.from({length:121},(_,index)=>[index,index,Date.UTC(2024,0,1)+index*1000])}});
+ const request=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const columnId=dataset.columns[2].id;
+ await assert.rejects(worker('statisticalComputation',{...request,options:{animation:{columnId,interval:'exact'}}}),
+  {code:'STATISTICAL_RESOURCE_LIMIT'});
+ const result=await worker('statisticalComputation',{...request,options:{animation:{columnId,interval:'week'}}});
+ assert.deepEqual(result.result.frames.times,[Date.UTC(2024,0,1)]);
 });
 
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{

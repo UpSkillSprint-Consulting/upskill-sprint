@@ -12,8 +12,8 @@ export async function checkScatterplot(browser,origin){
    const columns="{name:'Passed',type:'boolean'}";
    const rows="[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]";
    assert.ok(source.includes(columns)&&source.includes(rows));
-   await route.fulfill({response,body:source.replace(columns,columns+",{name:'Pressure',type:'number'},{name:'Temperature',type:'number'}")
-    .replace(rows,"[['Day',1,true,2,7],['Night',2,true,4,4],['Day',3,false,6,5],['Night',null,null,8,6]]")});
+   await route.fulfill({response,body:source.replace(columns,columns+",{name:'Pressure',type:'number'},{name:'Temperature',type:'number'},{name:'Visit',type:'date'}")
+    .replace(rows,"[['Day',1,true,2,7,19723],['Night',2,true,4,4,19724],['Day',3,false,6,5,19728],['Night',null,null,8,6,19730]]")});
   });
   await page.addInitScript(()=>{
    const user={id:'synthetic-scatter-admin'};
@@ -68,7 +68,7 @@ export async function checkScatterplot(browser,origin){
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=result.getByRole('complementary',{name:'Graph Options'});
   await inspector.getByText('Axes and reference line',{exact:true}).click();
-  await inspector.getByLabel('Y measurement').selectOption({label:'Temperature'});
+  await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size').fill('15');
   const open=inspector.getByRole('button',{name:'Open full graph editor'});
   await open.press('Enter');
@@ -76,11 +76,11 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
   await page.keyboard.press('Escape');
   assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
-  await inspector.getByLabel('Y measurement').selectOption({label:'Temperature'});
+  await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size').fill('15');
-  await inspector.getByText('Marginal histograms',{exact:true}).click();
-  await inspector.getByLabel('Top histogram (X)',{exact:true}).check();
-  await inspector.getByLabel('Right histogram (Y)',{exact:true}).check();
+  await inspector.getByText('Marginal plots',{exact:true}).click();
+  await inspector.getByLabel('Top marginal (X)',{exact:true}).selectOption('histogram');
+  await inspector.getByLabel('Right marginal (Y)',{exact:true}).selectOption('histogram');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
   await checkChart('7,4,5',15);
   const checkMarginals=async()=>{
@@ -94,6 +94,159 @@ export async function checkScatterplot(browser,origin){
    });
   };
   await checkMarginals();
+  const guideSection=inspector.locator('.pp-scatter-guides');
+  await guideSection.getByText('Reference lines and target bands',{exact:true}).click();
+  const addLine=guideSection.getByRole('button',{name:'Add reference line'});
+  await addLine.click();
+  const horizontal=guideSection.getByRole('group',{name:'Reference line 1'});
+  await horizontal.getByLabel('Position').fill('5');
+  await horizontal.getByLabel('Label').fill('Review threshold');
+  await horizontal.getByLabel('Line width').fill('3');
+  await horizontal.getByLabel('Line style').selectOption('dot');
+  await horizontal.getByLabel('Color').fill('#922222');
+  await addLine.click();
+  const vertical=guideSection.getByRole('group',{name:'Reference line 2'});
+  await vertical.getByLabel('Axis').selectOption('x');
+  await vertical.getByLabel('Position').fill('2');
+  await vertical.getByLabel('Label').fill('Target X');
+  await guideSection.getByRole('button',{name:'Add target band'}).click();
+  const band=guideSection.getByRole('group',{name:'Target band 3'});
+  await band.getByLabel('From').fill('4');
+  await band.getByLabel('To').fill('6');
+  await band.getByLabel('Label').fill('Target range');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const checkGuides=async()=>{
+   await result.getByRole('list',{name:'Chart reference lines and target bands'}).getByText('Target range from 4 to 6 on Y.').waitFor();
+   await page.waitForFunction(()=>{
+    const shapes=document.querySelector('#pp-result-document .pp-result-plot')?.layout?.shapes;
+    return shapes?.length===3&&shapes[0].xref==='x domain'&&shapes[0].y0===5&&
+     shapes[0].line.color==='#922222'&&shapes[0].line.width===3&&shapes[0].line.dash==='dot'&&
+     shapes[1].x0===2&&shapes[1].yref==='y domain'&&
+     shapes[2].type==='rect'&&shapes[2].layer==='below'&&shapes[2].y0===4&&shapes[2].y1===6;
+   });
+  };
+  await checkGuides();
+  await checkMarginals();
+  await inspector.getByLabel('Group by category').selectOption({label:'Shift'});
+  await inspector.getByLabel('Show legend').check();
+  await inspector.getByLabel('Theme preset').selectOption('ocean-analytics');
+  await inspector.getByLabel('Marker size').fill('15');
+  await inspector.locator('summary').filter({hasText:/^Lines and markers$/}).click();
+  await inspector.getByLabel('Draw',{exact:true}).selectOption('lines+markers');
+  await inspector.getByLabel('Marker shape').selectOption('diamond');
+  await inspector.getByLabel('Marker opacity').fill('0.6');
+  await inspector.getByLabel('Line color').fill('#335588');
+  await inspector.locator('summary').filter({hasText:/^Trendlines$/}).click();
+  await inspector.getByLabel('Trendline method').selectOption('linear');
+  await inspector.getByLabel('Trendline scope').selectOption('category');
+  await inspector.getByLabel('Equal X and Y scaling').check();
+  await inspector.getByLabel('Top marginal (X)').selectOption('box');
+  await inspector.getByLabel('Top box quartile method').selectOption('exclusive');
+  await inspector.getByLabel('Top show observations').check();
+  await inspector.getByLabel('Top show mean').check();
+  await inspector.getByLabel('Top show outliers').check();
+  await inspector.getByLabel('Right marginal (Y)').selectOption('normal');
+  await inspector.getByLabel('Right bin start').fill('4');
+  await inspector.getByLabel('Right bin end').fill('7');
+  await inspector.getByLabel('Right bin width').fill('2');
+  await inspector.getByLabel('Right histogram scale').selectOption('density');
+  await inspector.getByLabel('Right cumulative histogram').check();
+  await inspector.locator('summary').filter({hasText:/^Error bars$/}).click();
+  await inspector.getByLabel('Y positive error').selectOption({label:'Pressure'});
+  await inspector.getByLabel('Y negative error').selectOption({label:'Temperature'});
+  await inspector.locator('summary').filter({hasText:/^Point hover$/}).click();
+  await inspector.getByLabel('Show point hover').check();
+  await inspector.getByLabel('Extra worksheet field').selectOption({label:'Passed'});
+  await inspector.getByLabel('X and Y decimal places').fill('2');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const checkDesign=async(method='linear',layered=false)=>{
+   await result.getByRole('list',{name:'Scatterplot categories'}).getByText('Day: 2 eligible pairs').waitFor();
+   await result.getByText(/Top box plot \(X\): median 2/).waitFor();
+   await result.getByText('Top box quartile method: exclusive median of halves.').waitFor();
+   await result.getByText('Right histogram range: 3 pairs inside, 0 outside.').waitFor();
+   await result.getByRole('table',{name:'Right histogram with normal fit (Y)'}).getByRole('columnheader',{name:'Cumulative proportion'}).waitFor();
+   await result.getByText(/Normal fit on Y: mean/).waitFor();
+   if(method==='linear'){
+    await result.getByRole('list',{name:'Linear fits'}).getByText(/Night: At least two distinct X values/).waitFor();
+   }else{
+    await result.getByRole('list',{name:'Smoothed trendlines'}).getByText(/Day: moving average with a 2-pair window/).waitFor();
+    await result.getByRole('list',{name:'Smoothed trendlines'}).getByText(/Night: This series has fewer pairs/).waitFor();
+   }
+   await result.getByText(/Y error bars: 3 pairs with asymmetric errors/).waitFor();
+   await result.getByRole('table',{name:'Eligible pairs'}).getByRole('columnheader',{name:'Passed'}).waitFor();
+   await page.waitForFunction(({method,layered})=>{
+    const graph=document.querySelector('#pp-result-document .pp-result-plot');
+    const traces=graph?._fullData;
+    const histogram=traces?.find(trace=>trace.name==='Right histogram');
+    const day=traces?.[layered?1:0],night=traces?.[layered?0:1];
+    return traces?.length===9&&day.name==='Day'&&night.name==='Night'&&day.legendrank===0&&night.legendrank===1&&
+     Array.from(day.x).join()==='1,3'&&day.marker.size===15&&day.marker.symbol==='diamond'&&
+     day.marker.opacity===.6&&day.line.color==='#335588'&&
+     !day.error_y.symmetric&&day.error_y.array.join()==='2,6'&&day.error_y.arrayminus.join()==='7,5'&&
+     day.hovertemplate.includes('%{x:.2f}')&&day.text[0]==='Passed: true'&&
+     (method==='linear'?traces[2].name==='Day linear fit':
+      traces[2].name==='Day moving average'&&traces[2].mode==='markers'&&traces[2].x[0]===3&&traces[2].y[0]===6)&&
+     traces[3].name==='Top box plot'&&traces[5].name==='Top box observations'&&
+     traces[6].name==='Top box mean'&&traces[8].name==='Right normal fit'&&histogram?.x.at(-1)===1&&
+     graph.layout.yaxis.scaleanchor==='x'&&graph._fullLayout.showlegend;
+   },{method,layered});
+  };
+  await checkDesign();
+  // Plotly's transparent drag layer receives pointer events above the marks.
+  await result.locator('.pp-result-plot .scatterlayer .point').first().hover({force:true});
+  await result.locator('.pp-result-plot .hovertext').getByText(/Passed: true/).waitFor();
+  await inspector.getByLabel('Trendline method').selectOption('lowess');
+  await inspector.getByLabel('Trendline scope').selectOption('all');
+  await inspector.getByLabel('LOWESS span (%)').fill('100');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await result.getByRole('list',{name:'Smoothed trendlines'}).getByText(/All pairs: LOWESS with a 100% span/).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullData?.some(
+   trace=>trace.name==='All pairs LOWESS'&&trace.x.join()==='1,2,3'));
+  await inspector.getByLabel('Trendline method').selectOption('moving-average');
+  await inspector.getByLabel('Trendline scope').selectOption('category');
+  await inspector.getByLabel('Moving-average window (pairs)').fill('2');
+  await inspector.locator('summary').filter({hasText:/^Series layers$/}).click();
+  await inspector.getByRole('button',{name:'Move Day toward front'}).press('Enter');
+  await inspector.locator('summary').filter({hasText:/^Point selection styles$/}).click();
+  await inspector.getByLabel('Enable point selection').check();
+  await inspector.getByLabel('Selected point color',{exact:true}).fill('#ad5221');
+  await inspector.getByLabel('Selected point size',{exact:true}).fill('21');
+  await inspector.getByLabel('Selected point opacity',{exact:true}).fill('0.9');
+  await inspector.getByLabel('Unselected point color',{exact:true}).fill('#345779');
+  await inspector.getByLabel('Unselected point size',{exact:true}).fill('8');
+  await inspector.getByLabel('Unselected point opacity',{exact:true}).fill('0.3');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await checkDesign('moving-average',true);
+  const selection=result.getByRole('group',{name:'Chart point selection'});
+  const selectRow=async row=>{
+   const field=selection.getByRole('textbox',{name:'Select displayed source rows'});
+   await field.fill(String(row));await field.press('Enter');
+   await selection.getByText('1 of 3 displayed points selected.').waitFor();
+   await page.waitForFunction(row=>{
+    const graph=document.querySelector('#pp-result-document .pp-result-plot');
+    const traces=graph?._fullData;
+    return traces?.slice(0,2).filter(trace=>trace.selectedpoints?.length===1)
+     .some(trace=>trace.customdata[trace.selectedpoints[0]]===row);
+   },row);
+  };
+  await selectRow(2);
+  await page.waitForFunction(()=>{
+   const points=[...document.querySelectorAll('#pp-result-document .pp-result-plot .scatterlayer .trace .points .point')];
+   return points.some(point=>point.style.fill==='rgb(173, 82, 33)'&&point.style.opacity==='0.9')&&
+    points.some(point=>point.style.fill==='rgb(52, 87, 121)'&&point.style.opacity==='0.3');
+  });
+  await selection.getByRole('button',{name:'Clear selection'}).press('Enter');
+  await selection.getByText('0 of 3 displayed points selected.').waitFor();
+  const dayPoint=result.locator('.pp-result-plot .scatterlayer .trace').nth(1).locator('.point').first();
+  await dayPoint.scrollIntoViewIfNeeded();
+  const bounds=await dayPoint.boundingBox();
+  const center={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2};
+  await page.mouse.move(center.x-9,center.y-9);
+  await page.mouse.down();
+  await page.mouse.move(center.x+9,center.y+9,{steps:8});
+  await page.mouse.up();
+  await selection.getByText('1 of 3 displayed points selected.').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullData?.[1].selectedpoints?.join()==='0');
   const editedTab=ui.getByRole('tab',{name:/Scatterplot.*Temperature/});
   assert.equal(await editedTab.getAttribute('id'),id);
   const toolbar=ui.locator('.pp-shell-toolbar');
@@ -113,8 +266,10 @@ export async function checkScatterplot(browser,origin){
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await closeWindows();
-  await checkChart('7,4,5',15);
-  await checkMarginals();
+  await checkDesign('moving-average',true);
+  await selection.getByText('0 of 3 displayed points selected.').waitFor();
+  await selectRow(2);
+  await checkGuides();
   assert.equal(await editedTab.getAttribute('id'),id);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
@@ -130,12 +285,35 @@ export async function checkScatterplot(browser,origin){
   }
   assert.equal((await exportFile('png','png')).subarray(0,4).toString('hex'),'89504e47');
   assert.equal((await exportFile('jpeg','jpeg')).subarray(0,2).toString('hex'),'ffd8');
-  assert.match((await exportFile('svg','svg')).toString(),/<svg\b/);
+  const svg=(await exportFile('svg','svg')).toString();
+  assert.match(svg,/<svg\b/);
+  assert.match(svg,/Review threshold/);
   const config=JSON.parse(await exportFile('json','json'));
   assert.equal(config.kind,'scatterplot');
   assert.equal(config.request.method,'paired-alignment');
   assert.equal(config.request.source.version,1);
   assert.equal(config.graph.overrides.markerSize,15);
+  assert.equal(config.graph.presetId,'ocean-analytics');
+  assert.equal(config.graph.formatting.scatterStyle.mode,'lines+markers');
+  assert.equal(config.graph.formatting.scatterStyle.seriesOrder.length,2);
+  assert.deepEqual(config.graph.formatting.scatterStyle.selection,{
+   selected:{color:'#ad5221',size:21,opacity:.9},unselected:{color:'#345779',size:8,opacity:.3},
+  });
+  assert.match(svg,/rgb\(173, 82, 33\)/);
+  assert.equal(typeof config.request.options.categoryColumnId,'string');
+  assert.deepEqual(config.request.options.marginalTypes,{top:'box',right:'normal'});
+  assert.deepEqual(config.request.options.marginalDetails,{
+   top:{quartiles:'exclusive',showOutliers:true,showPoints:true,showMean:true},
+   right:{scale:'density',cumulative:true,range:{start:4,end:7,width:2}},
+  });
+  assert.deepEqual(config.request.options.smoothFit,{method:'moving-average',scope:'category',window:2});
+  assert.ok(config.request.options.errors.y.minus);
+  assert.equal(config.request.options.hover.digits,2);
+  assert.deepEqual(config.graph.formatting.guides,[
+   {kind:'line',axis:'y',label:'Review threshold',color:'#922222',value:5,width:3,dash:'dot'},
+   {kind:'line',axis:'x',label:'Target X',color:null,value:2,width:2,dash:'dash'},
+   {kind:'band',axis:'y',label:'Target range',color:null,from:4,to:6,opacity:.2},
+  ]);
   assert.deepEqual(config.request.options.marginals,{top:true,right:true});
   assert.deepEqual(Object.keys(config),['schemaVersion','kind','request','graph']);
   assert.equal((await exportFile('csv','csv')).toString(),'source_row,x,y\r\n1,1,7\r\n2,2,4\r\n3,3,5\r\n');
@@ -149,6 +327,128 @@ export async function checkScatterplot(browser,origin){
   }
   if(process.env.PYPLOT_AXE_SCRIPT){
    await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
+   const violations=await result.evaluate(async element=>{
+    const {violations}=await window.axe.run(element,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
+    return violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+   });
+   assert.deepEqual(violations,[]);
+  }
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  if(!(await editor.getByLabel('X measurement').isVisible()))await editor.getByText('Axes and reference line',{exact:true}).click();
+  await editor.getByLabel('X measurement').selectOption({label:'Visit'});
+  await editor.getByLabel('Secondary Y measurement').selectOption({label:'Pressure'});
+  await editor.getByText('Time axis',{exact:true}).click();
+  await editor.getByLabel('Hide weekends').check();
+  await editor.getByLabel('Dates to hide (YYYY-MM-DD, comma-separated)',{exact:true}).fill('2024-01-03');
+  await editor.getByLabel('Show range slider').check();
+  await editor.getByLabel('Visible range start (UTC)').fill('2024-01-01');
+  await editor.getByLabel('Visible range end (UTC)').fill('2024-01-09');
+  await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const assertAxes=async()=>{
+   await result.getByRole('table',{name:'Secondary Y pairs'}).getByRole('cell',{name:'2024-01-08'}).waitFor();
+   await result.locator('.pp-result-plot .rangeslider-container').waitFor();
+   await page.waitForFunction(()=>{
+    const chart=document.querySelector('#pp-result-document .pp-result-plot');
+    return chart?._fullLayout?.xaxis.type==='date'&&chart._fullLayout.yaxis3?.overlaying==='y'&&
+     chart._fullLayout.yaxis3.side==='right'&&chart._fullLayout.yaxis2.domain[0]>.7&&
+     chart._fullLayout.xaxis.rangebreaks.length===2&&chart._fullData.some(trace=>trace.yaxis==='y3'&&trace.name==='Pressure · Day');
+   }).catch(async error=>{
+    const layout=await result.locator('.pp-result-plot').evaluate(chart=>({
+     x:chart._fullLayout?.xaxis.type,breaks:chart._fullLayout?.xaxis.rangebreaks,
+     topDomain:chart._fullLayout?.yaxis2?.domain,right:chart._fullLayout?.yaxis3?.side,traces:chart._fullData?.map(trace=>[trace.name,trace.yaxis]),
+    }));
+    throw new Error(JSON.stringify(layout),{cause:error});
+   });
+  };
+  await assertAxes();
+  const axisRange=()=>page.locator('#pp-result-document .pp-result-plot').evaluate(chart=>chart._fullLayout.xaxis.range.join(','));
+  const originalRange=await axisRange();
+  const handle=result.locator('.pp-result-plot .rangeslider-grabarea-min');
+  await handle.scrollIntoViewIfNeeded();
+  const sliderBounds=await handle.boundingBox();
+  await page.mouse.move(sliderBounds.x+sliderBounds.width/2,sliderBounds.y+sliderBounds.height/2);
+  await page.mouse.down();
+  await page.mouse.move(sliderBounds.x+sliderBounds.width/2+70,sliderBounds.y+sliderBounds.height/2,{steps:10});
+  await page.mouse.up();
+  await page.waitForFunction(original=>document.querySelector('#pp-result-document .pp-result-plot')._fullLayout.xaxis.range.join(',')!==original,
+   originalRange);
+  assert.equal((await exportFile('csv','csv')).toString(),
+   'source_row,x,y,y_secondary\r\n1,2024-01-01,7,2\r\n2,2024-01-02,4,4\r\n3,2024-01-06,5,6\r\n4,2024-01-08,6,8\r\n');
+  const axisConfig=JSON.parse(await exportFile('json','json'));
+  assert.equal(axisConfig.request.options.dateX,true);
+  assert.ok(axisConfig.request.options.secondaryYColumnId);
+  assert.deepEqual(axisConfig.graph.formatting.timeAxis,{weekends:true,offHours:null,dates:['2024-01-03'],slider:true,
+   range:[Date.UTC(2024,0,1),Date.UTC(2024,0,9)]});
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await result.waitFor({state:'hidden'});
+  await enableLocal();
+  await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
+  await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await closeWindows();
+  await assertAxes();
+  assert.equal(await axisRange(),originalRange);
+  if(process.env.PYPLOT_AXE_SCRIPT){
+   const violations=await result.evaluate(async element=>{
+    const {violations}=await window.axe.run(element,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
+    return violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+   });
+   assert.deepEqual(violations,[]);
+  }
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  if(!(await editor.getByLabel('Facet by category').isVisible()))await editor.getByText('Facets and animation',{exact:true}).click();
+  await editor.getByLabel('Facet by category').check();
+  await editor.getByLabel('Panels per row').fill('1');
+  await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const checkFacets=async()=>{
+   const panels=result.getByRole('list',{name:'Facet panels'});
+   await panels.getByText('Night',{exact:true}).waitFor();
+   await panels.getByText('Day',{exact:true}).waitFor();
+   return page.waitForFunction(()=>{
+    const chart=document.querySelector('#pp-result-document .pp-presentation-plot');
+    const layout=chart?._fullLayout;
+    return layout?.yaxis2?.domain?.[1]<layout.yaxis.domain[0]&&layout.yaxis3?.overlaying==='y'&&
+     layout.yaxis4?.overlaying==='y2'&&layout.xaxis.range.join()===layout.xaxis2.range.join();
+   });
+  };
+  await checkFacets();
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await editor.getByLabel('Animation time column').selectOption({label:'Visit'});
+  await editor.getByLabel('Frame interval (UTC)').selectOption('day');
+  await editor.getByLabel('Milliseconds per frame').fill('500');
+  await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const animation=result.getByRole('group',{name:'Time animation'});
+  await animation.getByText(/Frame 1 of 4 · 2024-01-01/).waitFor();
+  await checkFacets();
+  const frame=animation.getByRole('slider',{name:'Frame'});
+  await frame.press('ArrowRight');
+  await animation.getByText(/Frame 2 of 4 · 2024-01-02/).waitFor();
+  const framePoints=await result.locator('.pp-presentation-plot').evaluate(plot=>plot.data
+   .filter(trace=>trace.x[0]!==null).map(trace=>[trace.name,Array.from(trace.x)]));
+  assert.deepEqual(framePoints,[['Night',[Date.UTC(2024,0,2)]],['Pressure · Night',[Date.UTC(2024,0,2)]]]);
+  await animation.getByRole('button',{name:'Play animation'}).click();
+  await animation.getByText(/Frame 4 of 4 · 2024-01-08/).waitFor();
+  await animation.getByRole('button',{name:'Play animation'}).waitFor();
+  assert.equal((await exportFile('csv','csv')).toString(),
+   'source_row,x,y,y_secondary\r\n1,2024-01-01,7,2\r\n2,2024-01-02,4,4\r\n3,2024-01-06,5,6\r\n4,2024-01-08,6,8\r\n');
+  const presentation=JSON.parse(await exportFile('json','json'));
+  assert.deepEqual(presentation.graph.formatting.presentation,{facetColumns:1,frameMs:500});
+  assert.equal(presentation.request.options.animation.interval,'day');
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await result.waitFor({state:'hidden'});
+  await enableLocal();
+  await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
+  await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await closeWindows();
+  await animation.getByText(/Frame 1 of 4 · 2024-01-01/).waitFor();
+  await checkFacets();
+  assert.match((await exportFile('svg','svg')).toString(),/<svg\b/);
+  if(process.env.PYPLOT_AXE_SCRIPT){
    const violations=await result.evaluate(async element=>{
     const {violations}=await window.axe.run(element,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
     return violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));

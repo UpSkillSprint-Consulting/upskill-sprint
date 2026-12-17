@@ -1,13 +1,23 @@
 import {DataError} from './data-error.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
+import {isScatterCategory,isScatterDate,isScatterMeasurement,scatterSampleIndex} from './scatter-design.mjs';
+import {marginalMeasure} from './scatter-marginal-options.mjs';
+import {trendlineName} from './scatter-smooth-fit.mjs';
+import {formatScatterX} from './scatter-axes.mjs';
+export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 
 export const SCATTERPLOT='scatterplot';
 export const SCATTER_POINT_LIMIT=100_000;
-export const SCATTER_SVG_LIMIT=10_000;
+export const usesScatterDesign=request=>Boolean(request.options.categoryColumnId||request.options.marginalTypes||
+ request.options.marginalBins||request.options.marginalDetails||request.options.linearFit||request.options.smoothFit||
+ request.options.errors||request.options.hover||request.options.dateX||request.options.secondaryYColumnId||request.options.animation);
 
 export function measurementColumns(dataset){
- return dataset.columns.filter(column=>['number','integer'].includes(column.type)&&
-  !column.roles.some(role=>['identifier','nominal','ordinal'].includes(role)));
+ return dataset.columns.filter(isScatterMeasurement);
+}
+
+export function horizontalMeasurements(dataset){
+ return dataset.columns.filter(column=>isScatterMeasurement(column)||isScatterDate(column));
 }
 
 export function normalizeScatterRequest(input){
@@ -18,15 +28,24 @@ export function normalizeScatterRequest(input){
 
 export function scatterRequest(dataset,xColumnId,yColumnId){
  return normalizeScatterRequest({schemaVersion:1,method:'paired-alignment',methodVersion:1,
-  source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,xColumnId,yColumnId}});
+  source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,xColumnId,yColumnId},
+  ...(dataset.columns.some(column=>column.id===xColumnId&&isScatterDate(column))?{options:{dateX:true}}:{})});
 }
 
 export function validateScatterSource(request,dataset){
  const {datasetId,version,datasetSchemaVersion,xColumnId,yColumnId}=request.source;
  const columns=measurementColumns(dataset);
+ const xColumn=dataset.columns.find(column=>column.id===xColumnId);
+ const errorIds=Object.values(request.options.errors??{}).flatMap(({plus,minus})=>minus===null?[plus]:[plus,minus]);
+ const required=[yColumnId,...errorIds];
+ if(request.options.secondaryYColumnId)required.push(request.options.secondaryYColumnId);
  if(dataset.id!==datasetId||dataset.version!==version||dataset.schemaVersion!==datasetSchemaVersion||
     (request.selection&&request.selection.end>dataset.rowCount)||
-    ![xColumnId,yColumnId].every(id=>columns.some(column=>column.id===id))){
+    !xColumn||(request.options.dateX?!isScatterDate(xColumn):!isScatterMeasurement(xColumn))||
+    !required.every(id=>columns.some(column=>column.id===id))||
+    request.options.animation&&!dataset.columns.some(column=>column.id===request.options.animation.columnId&&isScatterDate(column))||
+    request.options.hover?.columnId&&!dataset.columns.some(column=>column.id===request.options.hover.columnId)||
+    request.options.categoryColumnId&&!dataset.columns.some(column=>column.id===request.options.categoryColumnId&&isScatterCategory(column))){
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot measurements are unavailable on this source revision.');
  }
  return columns;
@@ -40,7 +59,9 @@ export async function computeScatter(api,request,options){
  if(JSON.stringify(result.request)!==JSON.stringify(request))
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot returned a different measurement request.');
  const {xColumnId,yColumnId}=request.source;
- return {...result,columns,xColumn:columns.find(column=>column.id===xColumnId),yColumn:columns.find(column=>column.id===yColumnId)};
+ return {...result,columns,xColumns:horizontalMeasurements(dataset),worksheetColumns:dataset.columns,
+  categoryColumns:dataset.columns.filter(isScatterCategory),xColumn:dataset.columns.find(column=>column.id===xColumnId),
+  yColumn:columns.find(column=>column.id===yColumnId),secondaryColumn:columns.find(column=>column.id===request.options.secondaryYColumnId)};
 }
 
 export const scatterLabel=column=>column.name+(column.unit?' ('+column.unit+')':'');
@@ -49,7 +70,7 @@ export function sampleScatter(x,y,limit){
  if(x.length<=limit)return {x,y};
  const xs=new Float64Array(limit),ys=new Float64Array(limit);
  for(let index=0;index<limit;index++){
-  const source=Math.floor(index*(x.length-1)/(limit-1));
+  const source=scatterSampleIndex(index,limit,x.length);
   xs[index]=x[source];ys[index]=y[source];
  }
  return {x:xs,y:ys};
@@ -65,6 +86,8 @@ export function renderScatterDetails(document,data,host){
  const {total,included,excluded}=data.observations;
  const {sourceIndices,x,y}=data.result.alignment;
  const append=(parent,tag,text)=>{const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;};
+ const dateType=data.request?.options?.dateX?data.xColumn.type:null;
+ const horizontal=value=>formatScatterX(value,dateType);
  append(host,'p',included.toLocaleString()+' eligible pairs of '+total.toLocaleString()+' source rows.');
  const reasons=[['Missing','missing'],['Invalid','invalid'],['Censored','censored'],['Unresolved','unresolved'],['Compatible text','compatibleText']];
  const exclusions=append(host,'table','');
@@ -75,29 +98,108 @@ export function renderScatterDetails(document,data,host){
   append(row,'th',label).scope='row';
   append(row,'td',String(excluded[key]));
  }
- for(const [side,label] of [['top','Top histogram (X)'],['right','Right histogram (Y)']]){
+ if(data.result.categories?.labels.length){
+  const counts=new Uint32Array(data.result.categories.labels.length);
+  for(const group of data.result.categories.membership)counts[group]++;
+  const list=append(host,'ul','');list.setAttribute('aria-label','Scatterplot categories');
+  data.result.categories.labels.forEach((label,index)=>append(list,'li',label+': '+counts[index]+' eligible pairs'));
+ }
+ if(data.result.frames){
+  const {times,name,primary,secondary}=data.result.frames;
+  append(host,'p','Animation using '+name+': '+times.length+' time frames. '+(primary.missing+(secondary?.missing??0))+
+   ' eligible pairs have no usable animation time.');
+ }
+ if(data.result.fits?.length){
+  const list=append(host,'ul','');list.setAttribute('aria-label',data.result.fits[0].method?'Smoothed trendlines':'Linear fits');
+  const number=value=>Number(value.toPrecision(6)).toString();
+  for(const fit of data.result.fits){
+   let description=fit.reason;
+   if(fit.ok){
+    if(fit.method){
+     const setting=fit.method==='lowess'?' with a '+number(fit.span*100)+'% span':' with a '+fit.window+'-pair window';
+     description=trendlineName(fit.method)+setting+'. '+fit.x.length+' curve points shown'+(fit.sampled?' at sampled X positions.':'.');
+    }else{
+     description='y = '+number(fit.slope)+' × x '+(fit.intercept<0?'− ':'+ ')+number(Math.abs(fit.intercept))+
+      '. R² '+(fit.rSquared===null?'undefined':number(fit.rSquared))+'.';
+    }
+   }
+   append(list,'li',fit.label+': '+description+' '+fit.n+' pairs.');
+  }
+ }
+ for(const [axis,errors] of Object.entries(data.result.errors??{})){
+  append(host,'p',axis.toUpperCase()+' error bars: '+(included-errors.missing)+' pairs with '+
+   (errors.symmetric?'symmetric':'asymmetric')+' errors. '+errors.missing+' missing or negative errors omitted.');
+ }
+ for(const [side,axis] of [['top','X'],['right','Y']]){
   const histogram=data.result.marginals?.[side];
   if(!histogram)continue;
-  if(!histogram.bins.length){append(host,'p',label+': no eligible pairs.');continue;}
+  const format=side==='top'?horizontal:String;
+  const position=side==='top'?'Top':'Right';
+  if(histogram.box){
+   const {q1,median,q3,lowerWhisker,upperWhisker,below,above,quartiles,outliers,points,mean}=histogram.box;
+   append(host,'p',position+' box plot ('+axis+'): median '+format(median)+', quartiles '+format(q1)+' and '+format(q3)+
+    ', whiskers '+format(lowerWhisker)+' and '+format(upperWhisker)+', '+(below+above)+' outliers.');
+   if(quartiles)append(host,'p',position+' box quartile method: '+quartiles+' median of halves.');
+   if(outliers)append(host,'p',position+' box outlier marks: '+outliers.length+' of '+(below+above)+'.');
+   if(points)append(host,'p',position+' box observation marks: '+points.length+' of '+included+'.');
+   if(mean!==undefined)append(host,'p',position+' box mean: '+(mean===null?'unavailable':format(mean))+'.');
+   continue;
+  }
+  const label=position+(histogram.type==='box'?' box plot':histogram.type==='normal'?' histogram with normal fit':' histogram')+' ('+axis+')';
+  if(histogram.scope)append(host,'p',position+' histogram range: '+histogram.scope.included+' pairs inside, '+
+    histogram.scope.excluded+' outside.');
+  if(!histogram.bins.length){
+   append(host,'p',label+(histogram.scope?': no eligible pairs in this range.':': no eligible pairs.'));continue;
+  }
+  if(histogram.unavailable)append(host,'p',position+' density is unavailable for '+histogram.unavailable+
+   ' bins with zero width or an unrepresentable density.');
+  if(histogram.type==='normal'){
+   const fit=histogram.fit;
+   append(host,'p',fit?'Normal fit on '+axis+': mean '+format(fit.mean)+', sample standard deviation '+fit.deviation+
+    (side==='top'&&dateType?' ms.':'.'):
+    'Normal fit unavailable on '+axis+'. A finite, nonzero sample standard deviation and bin width are required.');
+  }
   const table=append(host,'table','');
   append(table,'caption',label);
   const heading=append(append(table,'thead',''),'tr','');
-  for(const name of ['Lower bound','Upper bound','Count'])append(heading,'th',name).scope='col';
+  const columns=['Lower bound','Upper bound','Count'];
+  if(histogram.mode)columns.push(marginalMeasure(histogram.mode));
+  for(const name of columns)append(heading,'th',name).scope='col';
   const rows=append(table,'tbody','');
-  for(const {lower,upper,count} of histogram.bins){
+  for(const {lower,upper,count,height} of histogram.bins){
    const row=append(rows,'tr','');
-   for(const value of [lower,upper,count])append(row,'td',String(value));
+   for(const value of [format(lower),format(upper),count])append(row,'td',String(value));
+   if(histogram.mode)append(row,'td',height===null?'Unavailable':String(height));
+  }
+ }
+ const secondary=data.result.secondary;
+ if(secondary){
+  const {alignment,observations}=secondary;
+  append(host,'p','Secondary Y ('+scatterLabel(data.secondaryColumn)+'): '+observations.included.toLocaleString()+
+   ' eligible pairs of '+observations.total.toLocaleString()+' source rows.');
+  if(observations.included){
+   const table=append(host,'table','');
+   append(table,'caption',observations.included>25?'First 25 secondary Y pairs':'Secondary Y pairs');
+   const headers=append(append(table,'thead',''),'tr','');
+   for(const label of ['Source row',scatterLabel(data.xColumn),scatterLabel(data.secondaryColumn)])append(headers,'th',label).scope='col';
+   const rows=append(table,'tbody','');
+   for(let index=0;index<Math.min(25,observations.included);index++){
+    const row=append(rows,'tr','');
+    for(const value of [alignment.sourceIndices[index]+1,horizontal(alignment.x[index]),alignment.y[index]])append(row,'td',String(value));
+   }
   }
  }
  if(!included)return;
  const pairs=append(host,'table','');
  append(pairs,'caption',included>25?'First 25 eligible pairs':'Eligible pairs');
  const headings=append(append(pairs,'thead',''),'tr','');
- for(const label of ['Source row',scatterLabel(data.xColumn),scatterLabel(data.yColumn)])
+ const hover=data.result.hover;
+ for(const label of ['Source row',scatterLabel(data.xColumn),scatterLabel(data.yColumn),...(hover?.name?[hover.name]:[])])
   append(headings,'th',label).scope='col';
  const rows=append(pairs,'tbody','');
  for(let i=0;i<Math.min(25,included);i++){
   const row=append(rows,'tr','');
-  for(const value of [sourceIndices[i]+1,x[i],y[i]])append(row,'td',String(value));
+  for(const value of [sourceIndices[i]+1,horizontal(x[i]),y[i]])append(row,'td',String(value));
+  if(hover?.name)append(row,'td',hover.tableValues[i]);
  }
 }

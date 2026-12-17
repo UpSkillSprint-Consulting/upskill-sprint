@@ -6,6 +6,7 @@ import {createObservationValidator} from './validation-values.mjs';
 import {numericHistogram,numericProfile} from './profile-numeric.mjs';
 import {createFrequencyCounter,temporalProfile,tupleKey} from './profile-discrete.mjs';
 import {pairStatistics} from './profile-paired.mjs';
+import {DAY_MS} from './temporal.mjs';
 
 export const PROFILE_VERSION=1;
 const MAX_RESULT_UNITS=128000,MAX_CACHE_UNITS=384000,MAX_ENTRIES=8;
@@ -151,10 +152,12 @@ async function summarizeColumn(context,reader,index,work,overview,histogramOnly=
   warnings:warnings(counts,total,eligible,{constant:isConstant,nearConstant,column,profile,compatibleText}),profile};
 }
 
-async function jointProfile(context,reader,work,alignment=false){
+async function jointProfile(context,reader,work,alignment=false,dateX=false){
  const {dataset,kind,indices,start,end}=context;
  const columns=indices.map(index=>columnAt(dataset,reader,index));
- if(kind==='pair'&&columns.some(item=>item.format!=='numeric'))
+ const dateType=columns[0].column.type;
+ const validX=dateX?columns[0].format==='temporal'&&['date','datetime'].includes(dateType):columns[0].format==='numeric';
+ if(kind==='pair'&&(!validX||columns[1].format!=='numeric'))
   fail('INVALID_PROFILE_TYPE','Choose two numeric measurement variables for a paired profile');
  const n=end-start,paired=kind==='pair';
  const x=paired?new Float64Array(n):null,y=paired?new Float64Array(n):null;
@@ -171,7 +174,7 @@ async function jointProfile(context,reader,work,alignment=false){
   if(reason)exclusions[reason]++;
   else{
    if(paired){
-    x[eligible]=values[0];y[eligible]=values[1];
+    x[eligible]=dateX&&dateType==='date'?values[0]*DAY_MS:values[0];y[eligible]=values[1];
     if(sourceIndices)sourceIndices[eligible]=row;
    }
    else if(!frequencies.limited){
@@ -215,13 +218,13 @@ export function createStatisticalProfiling(registry){
  let cacheUnits=0;
  function erase(key){cacheUnits-=cache.get(key).units;cache.delete(key);}
  return Object.freeze({
-  async align(args,{signal,onProgress}={}){
+  async align(args,{signal,onProgress,dateX=false}={}){
    abort(signal);
    const context=normalize({...args,kind:'pair'},registry);
    const {dataset,start,end}=context;
    const work=task(end-start,signal,onProgress);
    await work.check(true);
-   const pair=await jointProfile(context,datasetReader(dataset),work,true);
+   const pair=await jointProfile(context,datasetReader(dataset),work,true,dateX);
    work.finish();
    return {algorithmVersion:PROFILE_VERSION,validationVersion:VALIDATION_VERSION,selection:{start,end},pair};
   },

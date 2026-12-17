@@ -2,13 +2,15 @@ import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeGraphOptions} from './plot-formatting.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
-import {SCATTERPLOT,normalizeScatterRequest} from './scatterplot.mjs';
+import {SCATTERPLOT,normalizeScatterRequest,usesScatterDesign} from './scatterplot.mjs';
 
 export const RESULT_WORKSPACE_VERSION=1;
 export const SNAPSHOT_RESULT_WORKSPACE_VERSION=2;
 export const FORMATTED_RESULT_WORKSPACE_VERSION=3;
 export const SCATTER_RESULT_WORKSPACE_VERSION=4;
 export const MARGINAL_RESULT_WORKSPACE_VERSION=5;
+export const GUIDE_RESULT_WORKSPACE_VERSION=6;
+export const SCATTER_DESIGN_WORKSPACE_VERSION=7;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -21,7 +23,8 @@ export function resultSource(result) {
 
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
-  if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION].includes(input.schemaVersion)||
+  if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
@@ -34,6 +37,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     seen.add(document.id);
     const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter});
     if(input.schemaVersion<FORMATTED_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph,'formatting'))invalid();
+    if(input.schemaVersion<GUIDE_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph.formatting??{},'guides'))invalid();
     if(histogram){
       const request=normalizeHistogramRequest(document.request);
       const snapshot=normalizeHistogramSnapshot(document.snapshot,request);
@@ -42,7 +46,13 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     }
     if(scatter){
       const request=normalizeScatterRequest(document.request);
+      if(Object.hasOwn(document.graph.formatting??{},'timeAxis')&&!request.options.dateX)invalid();
+      const presentation=graph.formatting?.presentation;
+      if(presentation?.facetColumns!=null&&!request.options.categoryColumnId||
+         presentation?.frameMs!=null&&!request.options.animation)invalid();
       if(request.options.marginals&&input.schemaVersion<MARGINAL_RESULT_WORKSPACE_VERSION)invalid();
+      if(input.schemaVersion<SCATTER_DESIGN_WORKSPACE_VERSION&&(Object.hasOwn(document.graph.formatting??{},'scatterStyle')||
+        presentation||usesScatterDesign(request)))invalid();
       validateScatter(request);
       return {...document,request,graph};
     }
