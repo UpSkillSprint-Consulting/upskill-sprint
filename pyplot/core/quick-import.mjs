@@ -2,6 +2,7 @@ import {
  describeImportFile,discoveryNotes,displayCell,exceedsLimits,fileSourceType,importLocations,
  previewFromDiscovery,reportToDiagnostics,safeText,suggestColumnTypes
 } from './import-wizard-live.mjs';
+import {MAX_SELECTED_LOCATIONS} from './source-location.mjs';
 
 function quickLocation(source){
  const locations=importLocations(source);
@@ -46,86 +47,118 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
   diagnostics:sourceDiagnostics,
   notes:discovery.notes?.filter(note=>note!=='Formulas are not evaluated; cached values are used')
  });
- if(notes.length)return review('Review the source before importing.');
+ if(notes.length&&type.kind!=='excel')return review('Review the source before importing.');
  if(discovery.selectionRequired)return review('Choose which data to import.');
 
- let location=quickLocation(loaded);
- if(!location&&type.kind==='excel'&&ask){
+ const singleLocation=quickLocation(loaded);
+ let locations=singleLocation?[singleLocation]:[];
+ if(!locations.length&&type.kind==='excel'&&ask){
   const sheets=importLocations(loaded).filter(sheet=>{
    const detail=discovery.details?.[sheet.id],raw=discovery.previews?.[sheet.id];
    return sheet.kind==='worksheet'&&detail?.visibility==='visible'&&raw?.rowCount>0&&!exceedsLimits(detail);
   });
   if(sheets.length){
-   const id=await ask({kind:'sheet',options:sheets.map(sheet=>({id:sheet.id,label:sheet.label}))},signal);
+   const selection=await ask({kind:'sheet',options:sheets.map(sheet=>({id:sheet.id,label:sheet.label}))},signal);
    signal?.throwIfAborted();
-   location=sheets.find(sheet=>sheet.id===id);
-   if(location)loaded.selectedLocationId=location.id;
-  }
- }
- const detail=discovery.details?.[location?.id];
- if(!location||detail?.visibility&&detail.visibility!=='visible')return review('Choose which data to import.');
- let raw=discovery.previews?.[location.id];
- if(!raw||(!raw.rows.length&&!raw.headers)||exceedsLimits(detail)||detail?.headerMismatches){
-  return review('Review the source before importing.');
- }
- let {preview,headerRow}=previewFromDiscovery(raw,detail);
- let rawRows=raw.headers===null&&headerRow?raw.rows.slice(1):raw.rows;
- let types=suggestColumnTypes(rawRows,preview.columnCount);
- const inferredHeaders=(raw.headers===null&&headerRow)||delimited;
- const candidateHeaders=raw.headers??(headerRow?raw.rows[0]:null);
- const resemblesData=candidateHeaders?.some(name=>typeof name==='string'&&name.trim()&&
-  (Number.isFinite(Number(name))||/^(?:true|false|\d{4}-\d{2}-\d{2})$/i.test(name.trim())));
- const unnamedOrDuplicate=emptyHeaderIndices?.length||duplicateHeaderIndices?.length;
- const ambiguous=inferredHeaders&&(resemblesData||types.every(column=>column==='text'))||
-  delimited&&(unnamedOrDuplicate||!raw.rowCount);
- if(ambiguous&&ask){
-  const sample=(raw.headers?[raw.headers,...raw.rows]:raw.rows).slice(0,2)
-   .map(row=>row.slice(0,6).map(cell=>String(displayCell(cell)??'').slice(0,80)));
-  const hasHeaders=await ask({kind:'headers',sample},signal);
-  signal?.throwIfAborted();
-  if(typeof hasHeaders!=='boolean')return review('Confirm the headers or column types before importing.');
-  if(!hasHeaders){
-   if(delimited){
-    options={...options,hasHeaders:false};
-    const result=await discover(options);
-    if(result.fingerprint.size!==loaded.descriptor.fingerprint.size||result.fingerprint.sha256!==loaded.descriptor.fingerprint.sha256){
-     throw new Error('The file changed while it was open. Select it again to import.');
-    }
-    raw=result.discovery.previews[location.id];
-    loaded={...loaded,discovery:result.discovery,options};
+   if(selection?.ids?.length){
+    const ids=new Set(selection.ids);
+    locations=sheets.filter(sheet=>ids.has(sheet.id));
+    loaded.selectedLocationIds=locations.map(sheet=>sheet.id);
    }
-   loaded.inferHeaders=false;
-   ({preview,headerRow}=previewFromDiscovery(raw,detail,{inferHeaders:false}));
-   rawRows=raw.rows;
-   types=suggestColumnTypes(rawRows,preview.columnCount);
+   if(selection?.review||locations.length>MAX_SELECTED_LOCATIONS)return review('Choose which data to import.');
   }
- }else if(ambiguous)return review('Confirm the headers or column types before importing.');
+ }
+ if(notes.length)return review('Review the source before importing.');
+ if(!locations.length)return review('Choose which data to import.');
+ const prepared=[];
+ for(const location of locations){
+  const result=await prepare(location);
+  if(!result.args)return result;
+  prepared.push(result.args);
+ }
+ // Check every selected worksheet before registering any. Each registration still checks the live role.
+ const imported=[];
+ let singleResult;
+ for(const args of prepared){
+  try{
+   stage(prepared.length===1?'Importing worksheet…':'Importing '+args.location.label+' ('+(imported.length+1)+' of '+prepared.length+')…');
+   singleResult=await api.importSource({...args,registrationKey:crypto.randomUUID()},{signal});
+   imported.push(singleResult.dataset);
+  }catch(error){
+   if(!imported.length)throw error;
+   return {datasets:imported,total:prepared.length,error:signal?.aborted?'Import cancelled.':error.message??'Import failed.'};
+  }
+ }
+ return prepared.length===1?singleResult:{datasets:imported,total:prepared.length};
 
- const names=preview.headers.map(name=>name.trim().toLowerCase());
- if(!preview.rowCount||!rawRows.length||types.includes('mixed')||types.includes('unknown')||
-    new Set(names).size!==names.length||headerRow&&unnamedOrDuplicate){
-  return review('Confirm the headers or column types before importing.');
+ async function prepare(location){
+  const detail=discovery.details?.[location.id];
+  if(detail?.visibility&&detail.visibility!=='visible')return review('Choose which data to import.');
+  let raw=discovery.previews?.[location.id];
+  if(!raw||(!raw.rows.length&&!raw.headers)||exceedsLimits(detail)||detail?.headerMismatches){
+   return review('Review the source before importing.');
+  }
+  let {preview,headerRow}=previewFromDiscovery(raw,detail);
+  let rawRows=raw.headers===null&&headerRow?raw.rows.slice(1):raw.rows;
+  let types=suggestColumnTypes(rawRows,preview.columnCount);
+  const inferredHeaders=(raw.headers===null&&headerRow)||delimited;
+  const candidateHeaders=raw.headers??(headerRow?raw.rows[0]:null);
+  const resemblesData=candidateHeaders?.some(name=>typeof name==='string'&&name.trim()&&
+   (Number.isFinite(Number(name))||/^(?:true|false|\d{4}-\d{2}-\d{2})$/i.test(name.trim())));
+  const unnamedOrDuplicate=emptyHeaderIndices?.length||duplicateHeaderIndices?.length;
+  const ambiguous=inferredHeaders&&(resemblesData||types.every(column=>column==='text'))||
+   delimited&&(unnamedOrDuplicate||!raw.rowCount);
+  if(ambiguous&&ask){
+   const sample=(raw.headers?[raw.headers,...raw.rows]:raw.rows).slice(0,2)
+    .map(row=>row.slice(0,6).map(cell=>String(displayCell(cell)??'').slice(0,80)));
+   const hasHeaders=await ask({kind:'headers',sample,sheet:locations.length>1?location.label:undefined},signal);
+   signal?.throwIfAborted();
+   if(typeof hasHeaders!=='boolean')return review('Confirm the headers or column types before importing.');
+   if(!hasHeaders){
+    if(delimited){
+     options={...options,hasHeaders:false};
+     const result=await discover(options);
+     if(result.fingerprint.size!==loaded.descriptor.fingerprint.size||result.fingerprint.sha256!==loaded.descriptor.fingerprint.sha256){
+      throw new Error('The file changed while it was open. Select it again to import.');
+     }
+     raw=result.discovery.previews[location.id];
+     loaded={...loaded,discovery:result.discovery,options};
+    }
+    if(type.kind==='excel'){
+     loaded.inferHeadersByLocation??=new Map();
+     loaded.inferHeadersByLocation.set(location.id,false);
+    }else loaded.inferHeaders=false;
+    ({preview,headerRow}=previewFromDiscovery(raw,detail,{inferHeaders:false}));
+    rawRows=raw.rows;
+    types=suggestColumnTypes(rawRows,preview.columnCount);
+   }
+  }else if(ambiguous)return review('Confirm the headers or column types before importing.');
+
+  const names=preview.headers.map(name=>name.trim().toLowerCase());
+  if(!preview.rowCount||!rawRows.length||types.includes('mixed')||types.includes('unknown')||
+     new Set(names).size!==names.length||headerRow&&unnamedOrDuplicate){
+   return review('Confirm the headers or column types before importing.');
+  }
+  const configuration={
+   version:1,name:locations.length>1?safeText(file.name).slice(0,200)+' · '+safeText(location.sheet.name).slice(0,48):safeText(file.name).slice(0,255),hasHeaders:headerRow,
+   columns:preview.headers.map((name,index)=>({id:'c'+(index+1),name,type:types[index]}))
+  };
+  const args={blob:file,source:loaded.descriptor,format:type.format,location,options,configuration,preview,filename:file.name};
+  stage('Validating every row…');
+  let report;
+  try{report=await api.validateSource(args,{signal});}
+  catch(error){
+   if(signal?.aborted||!['INVALID_SOURCE_DATA','INVALID_CONFIGURATION'].includes(error?.code))throw error;
+   return review(error.message);
+  }
+  signal?.throwIfAborted();
+  const diagnostics=reportToDiagnostics(report,{locationId:location.id,rowCount:preview.rowCount,names:preview.headers});
+  if(report.rows!==preview.rowCount||report.invalid||diagnostics.omitted.errors||diagnostics.omitted.warnings||
+     diagnostics.entries.some(entry=>entry.severity!=='info')){
+   return review('Review the validation findings before importing.');
+  }
+  return {args};
  }
- const configuration={
-  version:1,name:safeText(file.name).slice(0,255),hasHeaders:headerRow,
-  columns:preview.headers.map((name,index)=>({id:'c'+(index+1),name,type:types[index]}))
- };
- const args={blob:file,source:loaded.descriptor,format:type.format,location,options,configuration,preview,filename:file.name};
- stage('Validating every row…');
- let report;
- try{report=await api.validateSource(args,{signal});}
- catch(error){
-  if(signal?.aborted||!['INVALID_SOURCE_DATA','INVALID_CONFIGURATION'].includes(error?.code))throw error;
-  return review(error.message);
- }
- signal?.throwIfAborted();
- const diagnostics=reportToDiagnostics(report,{locationId:location.id,rowCount:preview.rowCount,names:preview.headers});
- if(report.rows!==preview.rowCount||report.invalid||diagnostics.omitted.errors||diagnostics.omitted.warnings||
-    diagnostics.entries.some(entry=>entry.severity!=='info')){
-  return review('Review the validation findings before importing.');
- }
- stage('Importing worksheet…');
- return api.importSource({...args,registrationKey:crypto.randomUUID()},{signal});
 }
 
 export function createQuickImport({document,target,toolbar,welcomeButton,api,policy,canImport,onReview,onImported}){
@@ -152,7 +185,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
   const group=document.createElement('fieldset');
   group.className='pp-quick-import-prompt';
   const legend=document.createElement('legend');
-  legend.textContent=question.kind==='sheet'?'Choose an Excel sheet':'Does the first row contain column headers?';
+  legend.textContent=question.kind==='sheet'?'Choose Excel sheets':'Does the first row contain column headers?';
   group.append(legend);
   say('');
   return new Promise((resolve,reject)=>{
@@ -171,19 +204,28 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
     group.append(control);
     return control;
    }
-   let focus;
+   let focus,review=()=>answer(undefined);
    if(question.kind==='sheet'){
-    const select=document.createElement('select');
-    select.setAttribute('aria-label','Excel sheet');
-    const {Option}=document.defaultView;
-    select.append(new Option('Select a sheet',''));
-    for(const {id,label} of question.options)select.append(new Option(safeText(label),id));
-    group.append(select);
-    const next=button('Import this sheet',()=>{if(select.value)answer(select.value);});
-    next.disabled=true;
-    select.addEventListener('change',()=>{next.disabled=!select.value;});
-    focus=select;
+    const list=document.createElement('div');list.className='pp-location-list';
+    const checks=question.options.map(({id,label})=>{
+     const row=document.createElement('label');row.className='pp-location-option';
+     const check=document.createElement('input');check.type='checkbox';check.value=id;
+     row.append(check,safeText(label));list.append(row);return check;
+    });
+    group.append(list);
+    const count=document.createElement('p');count.setAttribute('role','status');group.append(count);
+    const selected=()=>checks.filter(check=>check.checked).map(check=>check.value);
+    const next=button('Import selected sheets',()=>answer({ids:selected()}));
+    const update=()=>{
+     const size=selected().length;
+     next.disabled=size===0||size>MAX_SELECTED_LOCATIONS;
+     count.textContent=size>MAX_SELECTED_LOCATIONS?'Select up to '+MAX_SELECTED_LOCATIONS+' sheets.':size+' sheets selected';
+    };
+    list.addEventListener('change',update);update();
+    review=()=>answer({ids:selected(),review:true});
+    focus=checks[0];
    }else{
+    if(question.sheet){const label=document.createElement('p');label.textContent=safeText(question.sheet);group.append(label);}
     const table=document.createElement('table');
     table.setAttribute('aria-label','First rows in the file');
     for(const [index,row] of question.sample.entries()){
@@ -196,7 +238,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
     focus=button('Use first row as headers',()=>answer(true));
     button('Keep first row as data',()=>answer(false));
    }
-   button('Open import wizard',()=>answer(undefined));
+   button('Open import wizard',review);
    signal.addEventListener('abort',abort,{once:true});
    panel.append(group);
    focus.focus();
@@ -223,7 +265,13 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
     progress(message){ensureCurrent();say(message);}
    });
    if(!current())return;
-   if(result.dataset){
+   if(result.datasets){
+    if(result.error)say('Imported '+result.datasets.length+' of '+result.total+' sheets. '+result.error);
+    else{
+     say('Imported '+result.datasets.length+' worksheets.');
+     if(canImport())onImported(result.datasets.at(-1));
+    }
+   }else if(result.dataset){
     say('Imported '+safeText(result.dataset.name)+' · '+result.dataset.rowCount+' rows × '+result.dataset.columnCount+' columns.');
     if(canImport())onImported(result.dataset);
    }else if(onReview(file,type,result.loaded,result.message))say('Continue in the import wizard.');

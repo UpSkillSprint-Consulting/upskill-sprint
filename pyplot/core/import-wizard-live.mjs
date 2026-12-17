@@ -4,7 +4,7 @@
 // not enable it. The UI holds only the user's File/text, bounded previews and
 // confirmed registration metadata; parsing runs in the workspace worker.
 import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
-import {normalizeSource,columnNumber} from './source-location.mjs';
+import {normalizeSource,columnNumber,MAX_SELECTED_LOCATIONS} from './source-location.mjs';
 import {MAX_CLIPBOARD_UNITS} from './ingestion-policy.mjs';
 import {createInference} from './validation-values.mjs';
 
@@ -134,9 +134,9 @@ export function discoveryNotes(d){
 export function createLivePanels({api,fileLimit,document,wizard,el,field,select,button,action,markEdited,feedback,status}){
  const setStatus=(m,f)=>status?.set(m,f);
  if(!api||typeof api.discoverSource!=='function')throw new DataError('INVALID_WIZARD_INPUT','Live imports require a workspace API');
- let source=null,discoveryTask=null,heldFile=null,keys=new Map(),headerRows=new Map(),customs=[];
+ let source=null,discoveryTask=null,heldFile=null,keys=new Map(),headerRows=new Map(),customs=[],checkedLocations=null;
  const busy=()=>!!discoveryTask||!!wizard.getState().pending;
- function reset(){discoveryTask?.controller.abort();discoveryTask=null;source=null;heldFile=null;keys=new Map();headerRows=new Map();customs=[];manual=null;setStatus('',null);}
+ function reset(){discoveryTask?.controller.abort();discoveryTask=null;source=null;heldFile=null;keys=new Map();headerRows=new Map();customs=[];checkedLocations=null;manual=null;setStatus('',null);}
  // Discovery is owned by the view; a newer request or reset invalidates it.
  // Throttled progress display: total is the worker's fixed 2x-source scale.
  // The bar updates up to 4×/s; the announced text changes only in 10% steps.
@@ -236,9 +236,21 @@ export function createLivePanels({api,fileLimit,document,wizard,el,field,select,
   if(notes.length){const list=el('ul',undefined,{class:'pp-diagnostics','aria-label':'Notes about this source'});for(const t of notes)list.append(el('li',t));panel.append(list);}
   const all=importLocations(source);
   if(source.kind==='excel'){
-   const fs=el('fieldset',undefined,{class:'pp-location-list'});fs.append(el('legend',source.filename??'Workbook'));
+   const fs=el('fieldset',undefined,{class:'pp-location-list'});
+   fs.append(el('legend','Choose worksheets or other locations in '+safeText(source.filename??'this workbook')));
+   fs.append(el('p','Choose the sheets to import. Each selected location becomes a separate dataset.',{class:'pp-note'}));
    const details=source.discovery.details??{};
-   const checks=all.map((l,i)=>{const check=el('input',undefined,{type:'checkbox',value:l.id});const d=details[l.id];const tooLarge=exceedsLimits(d);check.checked=!tooLarge&&(source.selectedLocationId?l.id===source.selectedLocationId:i===0);check.disabled=tooLarge;const label=el('label',undefined,{class:'pp-location-option'});label.append(check,el('span',safeText(l.label)+(d&&Number.isSafeInteger(d.rows)?' · '+d.rows+' rows × '+d.columns+' columns':'')+(d?.visibility&&d.visibility!=='visible'?' · '+d.visibility:'')+(tooLarge?' · exceeds import limits':'')));fs.append(label);check.addEventListener('change',()=>markEdited(check));return check;});
+   const first=all.find(l=>l.kind==='worksheet'&&!exceedsLimits(details[l.id]))??all.find(l=>!exceedsLimits(details[l.id]));
+   checkedLocations??=new Set(state.selection?.locations.map(l=>l.id)??source.selectedLocationIds??(first?[first.id]:[]));
+   const checks=all.map(l=>{
+    const check=el('input',undefined,{type:'checkbox',value:l.id}),d=details[l.id];
+    const tooLarge=exceedsLimits(d);
+    check.checked=!tooLarge&&checkedLocations.has(l.id);check.disabled=tooLarge;
+    const label=el('label',undefined,{class:'pp-location-option'});
+    label.append(check,el('span',safeText(l.label)+(d&&Number.isSafeInteger(d.rows)?' · '+d.rows+' rows × '+d.columns+' columns':'')+
+     (d?.visibility&&d.visibility!=='visible'?' · '+d.visibility:'')+(tooLarge?' · exceeds import limits':'')));
+    fs.append(label);return check;
+   });
    if(!all.length)fs.append(el('p','No importable worksheets, tables or names were found.',{class:'pp-note'}));
    panel.append(fs);
    for(const u of (source.discovery.unresolved??[]).slice(0,20))panel.append(el('p','Not available: '+safeText(String(u.name??u.label??'name'))+' — '+String(u.reason??'unsupported reference'),{class:'pp-note'}));
@@ -252,7 +264,20 @@ export function createLivePanels({api,fileLimit,document,wizard,el,field,select,
      previewLocation(loc,rerender);
     }));
    }
-   panel.append(button('Apply selected locations',()=>wizard.selectLocations(source.descriptor,[...all.filter(l=>checks.some(c=>c.value===l.id&&c.checked)),...customs.map(c=>c.location)])));
+   const checked=()=>[...all.filter(l=>checkedLocations.has(l.id)&&!exceedsLimits(details[l.id])),...customs.map(c=>c.location)];
+   const count=el('p',undefined,{class:'pp-note',role:'status'});
+   const apply=button('Apply selected locations',()=>wizard.selectLocations(source.descriptor,checked()));
+   function update(){
+    const size=checked().length;
+    count.textContent=size>MAX_SELECTED_LOCATIONS?'Select up to '+MAX_SELECTED_LOCATIONS+' locations.':size+' selected';
+    apply.disabled=size===0||size>MAX_SELECTED_LOCATIONS;
+   }
+   for(const check of checks)check.addEventListener('change',()=>{
+    if(!markEdited(check))return;
+    if(check.checked)checkedLocations.add(check.value);else checkedLocations.delete(check.value);
+    update();
+   });
+   update();panel.append(count,apply);
    for(const c of customs)panel.append(el('p','Custom range added: '+safeText(c.location.label),{class:'pp-note'}));
   }else{
    if(source.filename)panel.append(el('p','Selected file: '+safeText(source.filename),{class:'pp-note'}));
@@ -287,29 +312,64 @@ export function createLivePanels({api,fileLimit,document,wizard,el,field,select,
  function adapterOptions(){const o={...source.options};return o;}
  async function runTask(begin,complete,call){
   const token=begin();setStatus('Working…',0);
-  try{const value=await call(token.signal);complete(token,value);setStatus('Done.',null);}
+  try{const value=await call(token.signal);const applied=complete(token,value);if(applied)setStatus('Done.',null);return applied;}
   catch(e){if(wizard.getState().pending?.generation===token.generation){wizard.cancelTask();}setStatus(e?.code==='ABORTED'?'Cancelled.':'',null);if(e?.code!=='ABORTED')feedback.textContent=e.message;}
  }
  function requestArgs(state,extra){
   return {blob:source.blob,source:source.descriptor.fingerprint?{...source.descriptor,fingerprint:{...source.descriptor.fingerprint}}:{kind:source.kind},format:source.format,location:state.location,options:adapterOptions(),configuration:state.config,preview:state.preview,filename:source.filename,...extra};
  }
+ function loadPreview(state){
+  const token=wizard.beginPreview(),id=state.activeLocationId;
+  try{
+   const inferHeaders=source.inferHeadersByLocation?.get(id)??source.inferHeaders;
+   const {preview,headerRow}=previewFromDiscovery(pickPreview(state),source.discovery.details?.[id],{inferHeaders});
+   headerRows.set(id,headerRow);wizard.completePreview(token,preview);
+  }catch(error){wizard.cancelTask();throw error;}
+ }
+ function remaining(state,field){return state.drafts.filter(d=>!d[field]).map(d=>d.location.id);}
+ async function forLocations(ids,work){
+  for(const id of ids){
+   wizard.activateLocation(id);
+   if(!await work(wizard.getState()))break;
+  }
+ }
  function renderPreview(state,panel){
+  const ids=remaining(state,'preview');
+  if(state.drafts.length>1&&ids.length)panel.append(button('Load selected previews',()=>{
+   for(const id of ids){wizard.activateLocation(id);loadPreview(wizard.getState());}
+  }));
   if(state.preview)return false;
-  panel.append(button('Load preview',()=>{const token=wizard.beginPreview();try{const {preview,headerRow}=previewFromDiscovery(pickPreview(state),source.discovery.details?.[state.activeLocationId],{inferHeaders:source.inferHeaders});headerRows.set(state.activeLocationId,headerRow);wizard.completePreview(token,preview);}catch(e){wizard.cancelTask();throw e;}}));
+  panel.append(button('Load preview',()=>loadPreview(state)));
   return true;
  }
  function renderValidate(state,panel){
-  if(state.validation)return false;
   if(state.pending?.kind==='validate'){panel.append(el('p','Checking every row in the workspace worker…',{class:'pp-note',role:'status'}));return true;}
-  panel.append(el('p','Every row is read and checked against the declared types. Nothing is imported yet.',{class:'pp-note'}),button('Validate all rows',()=>{runTask(()=>wizard.beginValidation(),(t,report)=>wizard.completeValidation(t,reportToDiagnostics(report,{locationId:state.activeLocationId,rowCount:state.preview.rowCount,names:state.config.columns.map(c=>c.name)})),signal=>api.validateSource(requestArgs(state),{signal,...progressFor('Checking rows')}));}));
+  const ids=remaining(state,'validation');
+  if(state.drafts.length>1&&ids.length)panel.append(button('Validate selected datasets',()=>{void forLocations(ids,validate); }));
+  if(state.validation)return false;
+  panel.append(el('p','Every row is read and checked against the declared types. Nothing is imported yet.',{class:'pp-note'}),
+   button('Validate all rows',()=>{void validate(state);}));
   return true;
  }
+ function validate(state){
+  return runTask(()=>wizard.beginValidation(),(token,report)=>wizard.completeValidation(token,reportToDiagnostics(report,{
+   locationId:state.activeLocationId,rowCount:state.preview.rowCount,names:state.config.columns.map(c=>c.name)
+  })),signal=>api.validateSource(requestArgs(state),{signal,...progressFor('Checking rows')}));
+ }
  function renderImport(state,panel){
-  if(state.outcome){panel.append(el('p','Imported "'+state.outcome.name+'": '+state.outcome.rowCount+' rows × '+state.outcome.columnCount+' columns.',{role:'status'}));return;}
   if(state.pending?.kind==='import'){panel.append(el('p','Importing in the workspace worker. You can cancel until registration completes.',{class:'pp-note',role:'status'}));return;}
+  const ids=remaining(state,'outcome');
+  if(state.drafts.length>1&&ids.length)panel.append(button('Import selected datasets',()=>{void forLocations(ids,importDataset);}));
+  if(state.outcome){panel.append(el('p','Imported "'+state.outcome.name+'": '+state.outcome.rowCount+' rows × '+state.outcome.columnCount+' columns.',{role:'status'}));return;}
+  panel.append(el('p','Ready to import '+state.preview.rowCount+' rows × '+state.preview.columnCount+' columns as "'+state.config.name+'".'),
+   button('Import dataset',()=>{void importDataset(state);}));
+ }
+ function importDataset(state){
   const draftKey=state.activeLocationId+'|'+JSON.stringify(state.config);
   if(!keys.has(draftKey))keys.set(draftKey,wizard.newRegistrationKey());
-  panel.append(el('p','Ready to import '+state.preview.rowCount+' rows × '+state.preview.columnCount+' columns as "'+state.config.name+'".'),button('Import dataset',()=>{runTask(()=>wizard.beginImport(),(t,r)=>wizard.completeImport(t,{datasetId:r.dataset.id,name:r.dataset.name,version:r.dataset.version,rowCount:r.dataset.rowCount,columnCount:r.dataset.columnCount}),signal=>api.importSource(requestArgs(state,{registrationKey:keys.get(draftKey)}),{signal,...progressFor('Importing')}));}));
+  return runTask(()=>wizard.beginImport(),(token,{dataset})=>wizard.completeImport(token,{
+   datasetId:dataset.id,name:dataset.name,version:dataset.version,rowCount:dataset.rowCount,columnCount:dataset.columnCount
+  }),signal=>api.importSource(requestArgs(state,{registrationKey:keys.get(draftKey)}),{signal,...progressFor('Importing')}));
  }
  function suggestTypes(state){const p=source?pickPreview(state):null;if(!p)return null;const rows=p.headers===null&&headerRows.get(state.activeLocationId)?p.rows.slice(1):p.rows;return suggestColumnTypes(rows,state.preview.columnCount);}
  function suggestHeaders(state){return headerRows.get(state.activeLocationId)??true;}
