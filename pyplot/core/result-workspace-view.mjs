@@ -9,6 +9,7 @@ import {computeScatter,fillScatterColumns,normalizeScatterRequest,renderScatterD
 import {createScatterPrint,downloadScatterFile,scatterCsv} from './scatterplot-export.mjs';
 import {createScatterGuidesView} from './scatter-guides-view.mjs';
 import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
+import {createScatterStyleView} from './scatter-style-view.mjs';
 import {defaultScatterStyle,SCATTER_SYMBOLS} from './scatter-design.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
@@ -106,6 +107,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const xMeasurement=field('X measurement','scatterX','',[],axes);
   const yMeasurement=field('Y measurement','scatterY','',[],axes);
   const category=field('Group by category','category','',[],axes);
+  const scatterStyles=createScatterStyleView(document,field,category);
   const marginals=createScatterMarginalsView(document,field);
   form.append(marginals.panel);
   const equal=field('Equal X and Y scaling','equalScale','checkbox',null,axes);
@@ -118,6 +120,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   referenceLabel.maxLength=80;
   const scatterGuides=createScatterGuidesView(document);
   form.append(scatterGuides.panel);
+  form.append(scatterStyles.layers,scatterStyles.selection);
   field('Theme preset','presetId','',listThemes().map(theme=>[theme.id,theme.name]));
   const saved=field('Saved custom theme','saved','',[['','Choose a saved theme']]);
   field('Series palette','paletteId','',[['','Use preset'],...listPalettes('categorical').map(palette=>[palette.id,palette.name])]);
@@ -271,6 +274,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.legend.checked=loadedGraph.legend;
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
     const style=formatting.scatterStyle??defaultScatterStyle();
+    scatterStyles.load(scatter,style,scatter?data?.result?.categories:null,scatter?result.request.options.categoryColumnId:undefined);
     for(const key of ['mode','symbol','dash','opacity','markerColor','lineColor'])fields[key].value=style[key]??'';
     for(const key of ['connectGaps','fillToZero','equalScale'])fields[key].checked=style[key];
     fields.scatterLineWidth.value=style.lineWidth??'';
@@ -304,6 +308,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           dash:fields.dash.value,opacity:fields.opacity.value===''?1:fields.opacity.valueAsNumber,
           markerColor:fields.markerColor.value||null,lineColor:fields.lineColor.value||null,
           connectGaps:fields.connectGaps.checked,fillToZero:fields.fillToZero.checked,equalScale:equal.checked,
+          ...scatterStyles.capture(),
           lineWidth:fields.scatterLineWidth.value===''?null:fields.scatterLineWidth.valueAsNumber}}:{})};
       if(referenceValue.validity.badInput||(!formatting.referenceLine&&referenceLabel.value.trim())){
         editStatus.textContent='Enter a reference value for the line label.';return;
@@ -340,6 +345,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       result.graph=graph;
       const modal=dialog.isOpen();
       changed();dialog.dismiss();render();
+      loadForm(result,false);
       if(!modal)apply.focus();
       editStatus.textContent='Graph options applied.';
     }catch(error){editStatus.textContent=error.message||'Enter plain labels and valid chart settings.';}

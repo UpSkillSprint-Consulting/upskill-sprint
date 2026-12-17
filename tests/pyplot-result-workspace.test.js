@@ -388,6 +388,35 @@ test('large trendlines bound plotted evaluations and yield to cancellation check
  }),error=>error===cancelled);
 });
 
+test('layer keys retain typed identity across category reordering and ignore unavailable series',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {defaultScatterStyle,scatterSeriesOrder,normalizeScatterStyle}=await import('../pyplot/core/scatter-design.mjs');
+ const {scatterSelectedPoints}=await import('../pyplot/core/scatter-selection.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Layers',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'mixed',roles:['nominal']}],
+  rows:[[0,1,1],[1,2,'1'],[2,3,null],[3,4,'(Missing category)'],[4,5,1]]}});
+ const plain=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const options={categoryColumnId:dataset.columns[2].id};
+ const {result:{categories:{keys,labels}}}=await worker('statisticalComputation',{...plain,options});
+ const restricted=await worker('statisticalComputation',{...plain,options,selection:{start:1,end:5}});
+ assert.deepEqual(labels,['1','1','(Missing category)','(Missing category)']);
+ assert.equal(new Set(keys).size,4);
+ assert.deepEqual(restricted.result.categories.keys,[keys[1],keys[2],keys[3],keys[0]]);
+ assert.deepEqual(scatterSeriesOrder(keys.slice(0,3),[keys[2],keys[3],keys[0]]),[keys[2],keys[0],keys[1]]);
+ assert.deepEqual(scatterSelectedPoints([5,null,9],new Set([9])),[2]);
+ assert.deepEqual(scatterSelectedPoints([1,2],new Set([7])),[]);
+ assert.equal(scatterSelectedPoints([1,2],new Set()),null);
+ const style={...defaultScatterStyle(),seriesOrder:[keys[2],keys[0],keys[1]],selection:{
+  selected:{color:'#112233',size:20,opacity:1},unselected:{color:null,size:null,opacity:.2},
+ }};
+ assert.deepEqual(normalizeScatterStyle(style),style);
+ assert.throws(()=>normalizeScatterStyle({...style,seriesOrder:[keys[0],keys[0]]}),{code:'INVALID_RESULT_CONFIGURATION'});
+ assert.throws(()=>normalizeScatterStyle({...style,selection:{...style.selection,selected:{...style.selection.selected,opacity:2}}}),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+});
+
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{
  const [{createWorkerService},{createResultWorkspaceView}]=await Promise.all([
   import('../pyplot/core/worker-service.mjs'),import('../pyplot/core/result-workspace-view.mjs'),

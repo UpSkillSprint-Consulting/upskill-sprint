@@ -159,7 +159,7 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Extra worksheet field').selectOption({label:'Passed'});
   await inspector.getByLabel('X and Y decimal places').fill('2');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
-  const checkDesign=async(method='linear')=>{
+  const checkDesign=async(method='linear',layered=false)=>{
    await result.getByRole('list',{name:'Scatterplot categories'}).getByText('Day: 2 eligible pairs').waitFor();
    await result.getByText(/Top box plot \(X\): median 2/).waitFor();
    await result.getByText('Top box quartile method: exclusive median of halves.').waitFor();
@@ -174,21 +174,22 @@ export async function checkScatterplot(browser,origin){
    }
    await result.getByText(/Y error bars: 3 pairs with asymmetric errors/).waitFor();
    await result.getByRole('table',{name:'Eligible pairs'}).getByRole('columnheader',{name:'Passed'}).waitFor();
-   await page.waitForFunction(method=>{
+   await page.waitForFunction(({method,layered})=>{
     const graph=document.querySelector('#pp-result-document .pp-result-plot');
     const traces=graph?._fullData;
     const histogram=traces?.find(trace=>trace.name==='Right histogram');
-    return traces?.length===9&&traces[0].name==='Day'&&traces[1].name==='Night'&&
-     Array.from(traces[0].x).join()==='1,3'&&traces[0].marker.size===15&&traces[0].marker.symbol==='diamond'&&
-     traces[0].marker.opacity===.6&&traces[0].line.color==='#335588'&&
-     !traces[0].error_y.symmetric&&traces[0].error_y.array.join()==='2,6'&&traces[0].error_y.arrayminus.join()==='7,5'&&
-     traces[0].hovertemplate.includes('%{x:.2f}')&&traces[0].text[0]==='Passed: true'&&
+    const day=traces?.[layered?1:0],night=traces?.[layered?0:1];
+    return traces?.length===9&&day.name==='Day'&&night.name==='Night'&&day.legendrank===0&&night.legendrank===1&&
+     Array.from(day.x).join()==='1,3'&&day.marker.size===15&&day.marker.symbol==='diamond'&&
+     day.marker.opacity===.6&&day.line.color==='#335588'&&
+     !day.error_y.symmetric&&day.error_y.array.join()==='2,6'&&day.error_y.arrayminus.join()==='7,5'&&
+     day.hovertemplate.includes('%{x:.2f}')&&day.text[0]==='Passed: true'&&
      (method==='linear'?traces[2].name==='Day linear fit':
       traces[2].name==='Day moving average'&&traces[2].mode==='markers'&&traces[2].x[0]===3&&traces[2].y[0]===6)&&
      traces[3].name==='Top box plot'&&traces[5].name==='Top box observations'&&
      traces[6].name==='Top box mean'&&traces[8].name==='Right normal fit'&&histogram?.x.at(-1)===1&&
      graph.layout.yaxis.scaleanchor==='x'&&graph._fullLayout.showlegend;
-   },method);
+   },{method,layered});
   };
   await checkDesign();
   // Plotly's transparent drag layer receives pointer events above the marks.
@@ -204,8 +205,48 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Trendline method').selectOption('moving-average');
   await inspector.getByLabel('Trendline scope').selectOption('category');
   await inspector.getByLabel('Moving-average window (pairs)').fill('2');
+  await inspector.locator('summary').filter({hasText:/^Series layers$/}).click();
+  await inspector.getByRole('button',{name:'Move Day toward front'}).press('Enter');
+  await inspector.locator('summary').filter({hasText:/^Point selection styles$/}).click();
+  await inspector.getByLabel('Enable point selection').check();
+  await inspector.getByLabel('Selected point color',{exact:true}).fill('#ad5221');
+  await inspector.getByLabel('Selected point size',{exact:true}).fill('21');
+  await inspector.getByLabel('Selected point opacity',{exact:true}).fill('0.9');
+  await inspector.getByLabel('Unselected point color',{exact:true}).fill('#345779');
+  await inspector.getByLabel('Unselected point size',{exact:true}).fill('8');
+  await inspector.getByLabel('Unselected point opacity',{exact:true}).fill('0.3');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
-  await checkDesign('moving-average');
+  await checkDesign('moving-average',true);
+  const selection=result.getByRole('group',{name:'Chart point selection'});
+  const selectRow=async row=>{
+   const field=selection.getByRole('textbox',{name:'Select displayed source rows'});
+   await field.fill(String(row));await field.press('Enter');
+   await selection.getByText('1 of 3 displayed points selected.').waitFor();
+   await page.waitForFunction(row=>{
+    const graph=document.querySelector('#pp-result-document .pp-result-plot');
+    const traces=graph?._fullData;
+    return traces?.slice(0,2).filter(trace=>trace.selectedpoints?.length===1)
+     .some(trace=>trace.customdata[trace.selectedpoints[0]]===row);
+   },row);
+  };
+  await selectRow(2);
+  await page.waitForFunction(()=>{
+   const points=[...document.querySelectorAll('#pp-result-document .pp-result-plot .scatterlayer .trace .points .point')];
+   return points.some(point=>point.style.fill==='rgb(173, 82, 33)'&&point.style.opacity==='0.9')&&
+    points.some(point=>point.style.fill==='rgb(52, 87, 121)'&&point.style.opacity==='0.3');
+  });
+  await selection.getByRole('button',{name:'Clear selection'}).press('Enter');
+  await selection.getByText('0 of 3 displayed points selected.').waitFor();
+  const dayPoint=result.locator('.pp-result-plot .scatterlayer .trace').nth(1).locator('.point').first();
+  await dayPoint.scrollIntoViewIfNeeded();
+  const bounds=await dayPoint.boundingBox();
+  const center={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2};
+  await page.mouse.move(center.x-9,center.y-9);
+  await page.mouse.down();
+  await page.mouse.move(center.x+9,center.y+9,{steps:8});
+  await page.mouse.up();
+  await selection.getByText('1 of 3 displayed points selected.').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullData?.[1].selectedpoints?.join()==='0');
   const editedTab=ui.getByRole('tab',{name:/Scatterplot.*Temperature/});
   assert.equal(await editedTab.getAttribute('id'),id);
   const toolbar=ui.locator('.pp-shell-toolbar');
@@ -225,7 +266,9 @@ export async function checkScatterplot(browser,origin){
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await closeWindows();
-  await checkDesign('moving-average');
+  await checkDesign('moving-average',true);
+  await selection.getByText('0 of 3 displayed points selected.').waitFor();
+  await selectRow(2);
   await checkGuides();
   assert.equal(await editedTab.getAttribute('id'),id);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
@@ -252,6 +295,11 @@ export async function checkScatterplot(browser,origin){
   assert.equal(config.graph.overrides.markerSize,15);
   assert.equal(config.graph.presetId,'ocean-analytics');
   assert.equal(config.graph.formatting.scatterStyle.mode,'lines+markers');
+  assert.equal(config.graph.formatting.scatterStyle.seriesOrder.length,2);
+  assert.deepEqual(config.graph.formatting.scatterStyle.selection,{
+   selected:{color:'#ad5221',size:21,opacity:.9},unselected:{color:'#345779',size:8,opacity:.3},
+  });
+  assert.match(svg,/rgb\(173, 82, 33\)/);
   assert.equal(typeof config.request.options.categoryColumnId,'string');
   assert.deepEqual(config.request.options.marginalTypes,{top:'box',right:'normal'});
   assert.deepEqual(config.request.options.marginalDetails,{

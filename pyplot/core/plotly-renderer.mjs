@@ -73,7 +73,7 @@ export async function renderScatter(plot, trace, layout, config, {svgTrace=trace
   const traces=Array.isArray(trace)?trace:[trace],svgTraces=Array.isArray(svgTrace)?svgTrace:[svgTrace];
   const total=points=>points.reduce((count,series)=>count+(series.pointCount??series.x.length),0);
   const typed=(series,type)=>{const {pointCount,...trace}=series;return {...trace,type};};
-  if (traces.every(series=>series.mode==='markers'&&!series.error_x&&!series.error_y&&!series.hovertemplate) &&
+  if (traces.every(series=>series.mode==='markers'&&!series.error_x&&!series.error_y&&!series.hovertemplate&&!series.selected) &&
       total(traces) >= denseMarkerThreshold && supportsWebGL(document)) {
     let renderer;
     try {
