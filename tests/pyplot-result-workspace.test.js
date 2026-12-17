@@ -689,14 +689,14 @@ test('grouped marginal histograms share edges and keep independent per-category 
 test('all roadmap marginal plots produce finite, bounded traces on the shared measurement axes',async()=>{
  const {MARGINAL_CHOICES}=await import('../pyplot/core/scatter-marginal-options.mjs');
  const {computeScatterMarginal}=await import('../pyplot/core/scatter-marginal-statistics.mjs');
- const {addScatterMarginals}=await import('../pyplot/core/marginal-histograms.mjs');
+ const {addMarginalHistograms}=await import('../pyplot/core/marginal-histograms.mjs');
  const values=[1,1,2,3,4,5,8,10,12];
  const checkpoint=async()=>{};
  assert.equal(MARGINAL_CHOICES.length,12);
  for(const [type] of MARGINAL_CHOICES){
   const marginal=await computeScatterMarginal(Float64Array.from(values),type,checkpoint,null,{distribution:'uniform',showMean:false});
   const layout={xaxis:{},yaxis:{},template:{layout:{font:{color:'#111111'}}}};
-  const traces=addScatterMarginals(layout,{top:marginal,right:marginal},['#112233','#334455']);
+  const traces=addMarginalHistograms(layout,{top:marginal,right:marginal},['#112233','#334455']);
   assert.ok(traces.some(trace=>trace.xaxis==='x'&&trace.yaxis==='y2'),type+' top');
   assert.ok(traces.some(trace=>trace.xaxis==='x2'&&trace.yaxis==='y'),type+' right');
   for(const trace of traces){
