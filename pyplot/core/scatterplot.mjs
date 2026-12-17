@@ -4,6 +4,7 @@ import {isScatterCategory,isScatterDate,isScatterMeasurement,scatterSampleIndex}
 import {marginalMeasure} from './scatter-marginal-options.mjs';
 import {trendlineName} from './scatter-smooth-fit.mjs';
 import {formatScatterX} from './scatter-axes.mjs';
+import {hoverColumnIds} from './scatter-hover.mjs';
 export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 
 export const SCATTERPLOT='scatterplot';
@@ -45,7 +46,7 @@ export function validateScatterSource(request,dataset){
     !xColumn||(request.options.dateX?!isScatterDate(xColumn):!isScatterMeasurement(xColumn))||
     !required.every(id=>columns.some(column=>column.id===id))||
     request.options.animation&&!dataset.columns.some(column=>column.id===request.options.animation.columnId&&isScatterDate(column))||
-    request.options.hover?.columnId&&!dataset.columns.some(column=>column.id===request.options.hover.columnId)||
+    hoverColumnIds(request.options.hover).some(id=>!dataset.columns.some(column=>column.id===id))||
     request.options.categoryColumnId&&!dataset.columns.some(column=>column.id===request.options.categoryColumnId&&isScatterCategory(column))){
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot measurements are unavailable on this source revision.');
  }
@@ -194,13 +195,13 @@ export function renderScatterDetails(document,data,host){
  const pairs=append(host,'table','');
  append(pairs,'caption',included>25?'First 25 eligible pairs':'Eligible pairs');
  const headings=append(append(pairs,'thead',''),'tr','');
- const hover=data.result.hover;
- for(const label of ['Source row',scatterLabel(data.xColumn),scatterLabel(data.yColumn),...(hover?.name?[hover.name]:[])])
+ const hoverFields=data.result.hover?.fields??[];
+ for(const label of ['Source row',scatterLabel(data.xColumn),scatterLabel(data.yColumn),...hoverFields.map(field=>field.name)])
   append(headings,'th',label).scope='col';
  const rows=append(pairs,'tbody','');
  for(let i=0;i<Math.min(25,included);i++){
   const row=append(rows,'tr','');
   for(const value of [sourceIndices[i]+1,horizontal(x[i]),y[i]])append(row,'td',String(value));
-  if(hover?.name)append(row,'td',hover.tableValues[i]);
+  for(const field of hoverFields)append(row,'td',field.tableValues[i]);
  }
 }

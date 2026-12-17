@@ -8,6 +8,8 @@ import {defaultScatterStyle,scatterSampleIndex,scatterSeriesOrder,SCATTER_DUAL_A
 import {trendlineName} from './scatter-smooth-fit.mjs';
 import {createScatterSelection,scatterSelectedPoints} from './scatter-selection.mjs';
 import {scatterTimeLayout} from './scatter-axes.mjs';
+import {hoverRows} from './scatter-hover.mjs';
+import {createScatterPointInspector} from './scatter-point-inspector.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -51,8 +53,8 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
   const groups=(categories?.labels??[scatter.yLabel]).map((name,index)=>({...trace(name,index),x:[],y:[],pointCount:0}));
   const errorEntries=Object.entries(errors??{});
   for(const group of groups){
+    if(selection||hover?.showSourceRow)group.customdata=[];
     if(selection){
-      group.customdata=[];
       for(const key of ['selected','unselected']){
         const {color,size,opacity}=style.selection[key];
         group[key]={marker:{opacity,...(color===null?{}:{color}),...(size===null?{}:{size})}};
@@ -65,9 +67,10 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
     if(hover){
       const format=hover.digits===null?'':':.'+hover.digits+'f';
       const xFormat=dateType?(dateType==='date'?'|%Y-%m-%d':'|%Y-%m-%d %H:%M:%S UTC'):format;
-      group.hovertemplate='X: %{x'+xFormat+'}<br>'+(secondaryAxis?'Secondary Y: ':'Y: ')+'%{y'+format+'}'+
-        (hover.name?'<br>%{text}':'')+'<extra></extra>';
-      if(hover.name)group.text=[];
+      const rows=hoverRows(hover,{x:'%{x'+xFormat+'}',y:'%{y'+format+'}',sourceRow:'%{customdata}',secondary:secondaryAxis});
+      const lines=rows.map(([label,value])=>label+': '+value);
+      if(hover.fields.length){group.text=[];lines.push('%{text}');}
+      group.hovertemplate=lines.join('<br>')+'<extra></extra>';
     }
   }
   const length=positions?.length??x.length,count=Math.min(limit,length);
@@ -75,8 +78,8 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
   const groupSegments=[];
   const push=(group,source,index)=>{
     group.x.push(source===null?null:x[source]);group.y.push(source===null?null:y[source]);
-    if(selection)group.customdata.push(source===null?null:sourceIndices[source]+1);
-    if(group.text)group.text.push(source===null?'':escape(hover.name+': '+hover.values[index]));
+    if(group.customdata)group.customdata.push(source===null?null:sourceIndices[source]+1);
+    if(group.text)group.text.push(source===null?'':hover.fields.map(field=>escape(field.name+': '+field.values[index])).join('<br>'));
     for(const [axis,error] of errorEntries){
       const setting=group['error_'+axis];
       setting.array.push(source===null?NaN:error.plus[source]);
@@ -136,6 +139,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       host.append(plot);
       const displayNote=scatter?document.createElement('p'):null;
       if(displayNote){displayNote.className='pp-note';host.append(displayNote);}
+      const limit=scatter?.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT;
+      const pointInspector=scatter?.hover?createScatterPointInspector(document,scatter,limit):null;
+      if(pointInspector)host.append(pointInspector);
       const {horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine,guides}=
         options.formatting??defaultPlotFormatting(options.grid);
       const lineLabel=referenceLine?.label||'Reference line';
@@ -154,7 +160,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       let active=true,renderer,observer,finished=false,selectionControls;
       dispose=()=>{
         if(!active)return;
-        active=false;imageSource=null;observer?.disconnect();selectionControls?.dispose();plot.remove();guide?.remove();displayNote?.remove();
+        active=false;imageSource=null;observer?.disconnect();selectionControls?.dispose();plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
         if(finished)renderer?.purge(plot);
       };
       void Promise.resolve().then(async()=>{
@@ -197,7 +203,6 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             layout.dragmode='select';
             if(!scatter.hover)layout.hovermode=false;
           }
-          const limit=scatter.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT;
           svgTraces=scatterTraces(scatter,template,style,limit,selection);
           if(hasSecondary)svgTraces.push(...scatterTraces({...scatter.secondary,dateType:scatter.dateType,secondaryAxis:true},
             template,style,limit,selection));
@@ -253,7 +258,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           observer.observe(plot);
         }
       }).catch(()=>{
-        renderer?.purge(plot);finished=false;plot.remove();guide?.remove();displayNote?.remove();
+        renderer?.purge(plot);finished=false;plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
         if(active)onError();
       });
     },
