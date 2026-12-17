@@ -1,5 +1,7 @@
 import {histogramCounts,numericHistogram,numericProfile,percentile} from './profile-numeric.mjs';
-import {marginalEdges} from './scatter-marginal-options.mjs';
+import {isHistogramMarginal,marginalEdges} from './scatter-marginal-options.mjs';
+
+import {distributionCurve,empiricalMarginal,marginalDistribution,marginalMarks,normalCdf} from './scatter-marginal-distributions.mjs';
 
 const MARK_LIMIT=250;
 const normalConstant=Math.sqrt(2*Math.PI);
@@ -9,7 +11,7 @@ const sample=(values,offset,length)=>{
  return Array.from({length:count},(_,index)=>values[offset+(count===length?index:Math.floor(index*(length-1)/(count-1)))]);
 };
 
-async function boxPlot(values,{quartiles='linear',showOutliers,showPoints,showMean},checkpoint){
+async function boxPlot(values,{quartiles='linear',showOutliers,showPoints},checkpoint){
  await checkpoint('sort');
  values.sort();
  await checkpoint('sort');
@@ -28,11 +30,11 @@ async function boxPlot(values,{quartiles='linear',showOutliers,showPoints,showMe
  if(quartiles!=='linear')box.quartiles=quartiles;
  if(showOutliers)box.outliers=[...sample(values,0,below),...sample(values,n-above,above)];
  if(showPoints)box.points=sample(values,0,n);
- if(showMean)box.mean=(await numericProfile(values,{detail:'summary'},checkpoint)).metrics.mean.value;
+ box.mean=(await numericProfile(values,{detail:'summary'},checkpoint)).metrics.mean.value;
  return {type:'box',box};
 }
 
-async function histogramOnRange(values,range,count,checkpoint){
+async function histogramOnRange(values,range,count,checkpoint,sharedEdges){
  const {start,end,width}=range;
  let size=0;
  for(let index=0;index<values.length;index++){
@@ -46,7 +48,7 @@ async function histogramOnRange(values,range,count,checkpoint){
  await checkpoint('sort');
  selected.sort();
  await checkpoint('sort');
- const edges=marginalEdges(start,end,width,count??Math.ceil(1+Math.log2(size)));
+ const edges=sharedEdges??marginalEdges(start,end,width,count??Math.ceil(1+Math.log2(size)));
  const bins=await histogramCounts(selected,edges,checkpoint);
  return {values:selected,histogram:{method:width===undefined?'fixed-range':'fixed-width',bins,scope}};
 }
@@ -64,13 +66,6 @@ function scaleHistogram(histogram,n,scale,cumulative){
   return {...bin,height:Number.isFinite(height)?height:null};
  });
  return {...histogram,mode,bins,...(bins.length&&available<bins.length?{unavailable:bins.length-available}:{})};
-}
-
-// Normal CDF approximation with absolute error below 8e-8.
-function normalCdf(z){
- const k=1/(1+.2316419*Math.abs(z));
- const tail=Math.exp(-.5*z*z)/normalConstant*k*(.319381530+k*(-.356563782+k*(1.781477937+k*(-1.821255978+k*1.330274429))));
- return z<0?tail:1-tail;
 }
 
 async function normalFit(histogram,values,checkpoint){
@@ -102,12 +97,60 @@ async function normalFit(histogram,values,checkpoint){
  return {mean,deviation,curve};
 }
 
-export async function computeScatterMarginal(values,type,checkpoint,bins=null,details={}){
+export async function computeScatterMarginal(values,type,checkpoint,bins=null,details={},sharedEdges){
  if(!values.length)return {method:null,bins:[],reason:'NO_ELIGIBLE_OBSERVATIONS',...(type==='histogram'?{}:{type})};
  if(type==='box')return boxPlot(values,details,checkpoint);
+ if(!isHistogramMarginal(type)){
+  await checkpoint('sort');values.sort();await checkpoint('sort');
+  const count=values.length;
+  if(type==='ecdf')return {type,count,curve:empiricalMarginal(values)};
+  if(['kde','violin','raincloud'].includes(type)){
+   const curve=distributionCurve(await marginalDistribution(values,'kde',checkpoint),values[0],values.at(-1));
+   if(type!=='raincloud')return {type,count,curve,...(type==='violin'&&!curve&&values[0]===values.at(-1)?{marks:[[values[0],0]]}:{})};
+   const {box}=await boxPlot(values,details,checkpoint);
+   return {type,count,curve,box,marks:marginalMarks(sample(values,0,count),'strip')};
+  }
+  return {type,count,marks:marginalMarks(sample(values,0,count),type)};
+ }
+
  let histogram;
- if(details.range)({values,histogram}=await histogramOnRange(values,details.range,bins,checkpoint));
- else ({histogram}=await numericHistogram(values,bins,checkpoint));
+ if(details.range)({values,histogram}=await histogramOnRange(values,details.range,bins,checkpoint,sharedEdges));
+ else if(sharedEdges){
+  await checkpoint('sort');values.sort();await checkpoint('sort');
+  histogram={method:'shared-edges',bins:await histogramCounts(values,sharedEdges,checkpoint)};
+ }else ({histogram}=await numericHistogram(values,bins,checkpoint));
  histogram=scaleHistogram(histogram,values.length,details.scale??'count',details.cumulative??false);
- return type==='histogram'?histogram:{...histogram,type,fit:await normalFit(histogram,values,checkpoint)};
+ if(type==='histogram')return histogram;
+ if(type==='normal')return {...histogram,type,fit:await normalFit(histogram,values,checkpoint)};
+ const distribution=type==='histogram-kde'?'kde':details.distribution??'logistic';
+ const curve=histogram.bins.length&&distributionCurve(await marginalDistribution(values,distribution,checkpoint),
+  histogram.bins[0].lower,histogram.bins.at(-1).upper,histogram,values.length);
+ return {...histogram,type,fit:curve?{distribution,curve}:null};
+}
+
+export async function computeGroupedScatterMarginal(values,categories,type,checkpoint,bins,details){
+ const {labels,keys,membership}=categories;
+ const sizes=new Uint32Array(labels.length);
+ for(let i=0;i<membership.length;i++){
+  sizes[membership[i]]++;
+  if(i%2048===2047)await checkpoint('scan');
+ }
+ const byGroup=Array.from(sizes,size=>new Float64Array(size));
+ sizes.fill(0);
+ for(let i=0;i<values.length;i++){
+  const group=membership[i];byGroup[group][sizes[group]++]=values[i];
+  if(i%2048===2047)await checkpoint('scan');
+ }
+ let edges;
+ if(values.length&&isHistogramMarginal(type)){
+  const pooled=details.range?(await histogramOnRange(values.slice(),details.range,bins,checkpoint)).histogram:
+   (await numericHistogram(values.slice(),bins,checkpoint)).histogram;
+  if(pooled.bins.length)edges=[pooled.bins[0].lower,...pooled.bins.map(bin=>bin.upper)];
+ }
+ const groups=[];
+ for(const [index,group] of byGroup.entries()){
+  const plot=await computeScatterMarginal(group,type,checkpoint,bins,details,edges);
+  groups.push({key:keys[index],label:labels[index],count:group.length,plot});
+ }
+ return {type,groups};
 }

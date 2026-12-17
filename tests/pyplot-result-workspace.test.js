@@ -254,7 +254,7 @@ test('version 7 restores categories, style and independently chosen marginals wi
  assert.deepEqual(observed.alignment,ungrouped.alignment);
  assert.deepEqual(observed.categories.labels,['A','B','(Missing category)']);
  assert.deepEqual(Array.from(observed.categories.membership),[0,1,0,2]);
- assert.deepEqual(observed.marginals.top.box,{q1:1.75,median:2.5,q3:3.25,lowerWhisker:1,upperWhisker:4,below:0,above:0});
+ assert.deepEqual(observed.marginals.top.box,{q1:1.75,median:2.5,q3:3.25,lowerWhisker:1,upperWhisker:4,below:0,above:0,mean:2.5});
  const {mean,deviation,curve}=observed.marginals.right.fit;
  assert.equal(mean,5);
  assert.ok(Math.abs(deviation-Math.sqrt(20/3))<1e-12);
@@ -675,4 +675,65 @@ test('worksheet tab colors are bounded preferences and follow stable dataset IDs
   assert.throws(()=>normalizeResultWorkspace({...results,layout:{...layout,worksheetTabColors:invalid}}),
    {code:'INVALID_RESULT_CONFIGURATION'});
  }
+});
+
+test('grouped marginal histograms share edges and keep independent per-category counts and box statistics',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {normalizeScatterRequest,scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const engine=createWorkerService({portableImportsEnabled:true});
+ const dataset=engine('register',{input:{name:'Grouped pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'}],
+  rows:[[0,10,'A'],[2,30,'A'],[1,100,'B'],[4,200,'B'],[2,null,'B']]}});
+ const [x,y,category]=dataset.columns.map(column=>column.id);
+ const base=scatterRequest(dataset,x,y,category);
+ const request=normalizeScatterRequest({...base,options:{...base.options,marginals:{top:true,right:true},
+  marginalTypes:{right:'box'},marginalBins:{top:2},marginalDetails:{top:{grouped:true},right:{grouped:true}}}});
+ const {result}=await engine('statisticalComputation',request);
+ assert.deepEqual(result.marginals.top.groups.map(group=>[group.label,group.count]),[['A',2],['B',2]]);
+ assert.deepEqual(result.marginals.top.groups.map(group=>group.plot.bins),[
+  [{lower:0,upper:2,count:1},{lower:2,upper:4,count:1}],
+  [{lower:0,upper:2,count:1},{lower:2,upper:4,count:1}],
+ ]);
+ assert.deepEqual(result.marginals.right.groups.map(group=>group.plot.box.median),[20,150]);
+ assert.deepEqual(result.marginals.right.groups.map(group=>group.plot.box.mean),[20,150]);
+ assert.throws(()=>normalizeScatterRequest({...request,options:{...request.options,categoryColumnId:undefined}}),
+  {code:'INVALID_STATISTICAL_REQUEST'});
+ const saved={schemaVersion:7,documents:[{id:'grouped',kind:'scatterplot',title:'Grouped marginals',request,graph,policy:'manual'}],
+  open:['grouped'],active:'grouped',layout};
+ const {blob}=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(restored.configuration.results,saved);
+ assert.deepEqual((await target('statisticalComputation',saved.documents[0].request)).result.marginals,result.marginals);
+});
+
+test('all roadmap marginal plots produce finite, bounded traces on the shared measurement axes',async()=>{
+ const {MARGINAL_CHOICES}=await import('../pyplot/core/scatter-marginal-options.mjs');
+ const {computeScatterMarginal}=await import('../pyplot/core/scatter-marginal-statistics.mjs');
+ const {addMarginalHistograms}=await import('../pyplot/core/marginal-histograms.mjs');
+ const values=[1,1,2,3,4,5,8,10,12];
+ const checkpoint=async()=>{};
+ assert.equal(MARGINAL_CHOICES.length,12);
+ for(const [type] of MARGINAL_CHOICES){
+  const marginal=await computeScatterMarginal(Float64Array.from(values),type,checkpoint,null,{distribution:'uniform',showMean:false});
+  const layout={xaxis:{},yaxis:{},template:{layout:{font:{color:'#111111'}}}};
+  const traces=addMarginalHistograms(layout,{top:marginal,right:marginal},['#112233','#334455']);
+  assert.ok(traces.some(trace=>trace.xaxis==='x'&&trace.yaxis==='y2'),type+' top');
+  assert.ok(traces.some(trace=>trace.xaxis==='x2'&&trace.yaxis==='y'),type+' right');
+  for(const trace of traces){
+   assert.equal(trace.x.length,trace.y.length,type);
+   assert.ok(trace.x.length<=1026&&[...trace.x,...trace.y].every(value=>value===null||Number.isFinite(value)),type);
+  }
+  if(type==='box'||type==='raincloud'){
+   assert.ok(Math.abs(marginal.box.mean-46/9)<1e-12);
+   assert.equal(traces.filter(trace=>trace.name.endsWith('box mean')&&trace.marker.symbol==='diamond').length,2);
+  }
+  if(type==='ecdf')assert.deepEqual(marginal.curve.slice(0,3),[[1,0],[1,0],[1,2/9]]);
+  if(type==='distribution'){
+   assert.equal(marginal.fit.distribution,'uniform');
+   assert.ok(marginal.fit.curve.every(([x,height])=>x>=1&&x<=12&&height>0));
+  }
+ }
+ const constant=await computeScatterMarginal(Float64Array.of(1,1,1),'violin',checkpoint);
+ assert.deepEqual(constant.marks,[[1,0]]);
 });

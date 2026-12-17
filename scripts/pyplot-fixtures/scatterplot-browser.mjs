@@ -45,7 +45,9 @@ export async function checkScatterplot(browser,origin){
   };
   await menu('Data','Datasets');
   await page.locator('#dm-sample').click();
-  await ui.getByRole('tab',{name:'Sample process measurements',exact:true}).waitFor();
+  await ui.getByRole('tab',{name:'Sample process measurements',exact:true}).waitFor({timeout:30000}).catch(async error=>{
+   throw new Error('Scatterplot sample did not register: '+await page.locator('#dm-status').textContent(),{cause:error});
+  });
   await closeWindows();
   await menu('Graph','Create graph');
   const setup=ui.locator('#pp-scatterplot');
@@ -192,7 +194,6 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Top marginal (X)').selectOption('box');
   await inspector.getByLabel('Top box quartile method').selectOption('exclusive');
   await inspector.getByLabel('Top show observations').check();
-  await inspector.getByLabel('Top show mean').check();
   await inspector.getByLabel('Top show outliers').check();
   await inspector.getByLabel('Right marginal (Y)').selectOption('normal');
   await inspector.getByLabel('Right bin start').fill('4');
@@ -296,6 +297,42 @@ export async function checkScatterplot(browser,origin){
   await page.mouse.up();
   await selection.getByText('1 of 3 displayed points selected.').waitFor();
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullData?.[1].selectedpoints?.join()==='0');
+  const topMarginal=inspector.getByLabel('Top marginal (X)',{exact:true});
+  const rightMarginal=inspector.getByLabel('Right marginal (Y)',{exact:true});
+  const topGrouping=inspector.getByLabel('Top marginal grouping',{exact:true});
+  const rightGrouping=inspector.getByLabel('Right marginal grouping',{exact:true});
+  assert.equal(await topMarginal.locator('option').count(),13);
+  assert.equal(await topGrouping.inputValue(),'pooled');
+  await topMarginal.selectOption('histogram-kde');
+  await rightMarginal.selectOption('raincloud');
+  await topGrouping.selectOption('grouped');
+  await rightGrouping.selectOption('grouped');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await page.waitForFunction(()=>{
+   const plot=document.querySelector('#pp-result-document .pp-result-plot');
+   const traces=plot?._fullData??[];
+   const selected=traces.find(trace=>trace.name==='Day'&&trace.yaxis==='y');
+   return selected&&traces.some(trace=>trace.name==='Top · Day kde fit'&&trace.line.color===selected.marker.color)&&
+    traces.some(trace=>trace.name==='Top · Night histogram'&&trace.yaxis==='y2')&&
+    traces.some(trace=>trace.name==='Right · Day raincloud observations'&&trace.xaxis==='x2')&&
+    traces.some(trace=>trace.name==='Right · Night box mean'&&trace.marker.symbol==='diamond'&&trace.xaxis==='x2');
+  });
+  await result.getByRole('heading',{name:/Right marginal · Day · 2 eligible pairs/}).waitFor();
+  // Restore the original configuration before testing its persistence and exports.
+  await topGrouping.selectOption('pooled');
+  await rightGrouping.selectOption('pooled');
+  await topMarginal.selectOption('box');
+  await rightMarginal.selectOption('normal');
+  await inspector.getByLabel('Top box quartile method').selectOption('exclusive');
+  await inspector.getByLabel('Top show observations').check();
+  await inspector.getByLabel('Top show outliers').check();
+  await inspector.getByLabel('Right bin start').fill('4');
+  await inspector.getByLabel('Right bin end').fill('7');
+  await inspector.getByLabel('Right bin width').fill('2');
+  await inspector.getByLabel('Right histogram scale').selectOption('density');
+  await inspector.getByLabel('Right cumulative histogram').check();
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await checkDesign('moving-average',true);
   const editedTab=ui.getByRole('tab',{name:/Scatterplot.*Temperature/});
   assert.equal(await editedTab.getAttribute('id'),id);
   const toolbar=ui.locator('.pp-shell-toolbar');
@@ -362,7 +399,7 @@ export async function checkScatterplot(browser,origin){
   assert.equal(typeof config.request.options.categoryColumnId,'string');
   assert.deepEqual(config.request.options.marginalTypes,{top:'box',right:'normal'});
   assert.deepEqual(config.request.options.marginalDetails,{
-   top:{quartiles:'exclusive',showOutliers:true,showPoints:true,showMean:true},
+   top:{quartiles:'exclusive',showOutliers:true,showPoints:true},
    right:{scale:'density',cumulative:true,range:{start:4,end:7,width:2}},
   });
   assert.deepEqual(config.request.options.smoothFit,{method:'moving-average',scope:'category',window:2});

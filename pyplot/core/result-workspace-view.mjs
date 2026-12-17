@@ -122,7 +122,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const yMeasurement=field('Y measurement','scatterY','',[],axes);
   const category=field('Group by category','category','',[],axes);
   const scatterStyles=createScatterStyleView(document,field,category);
-  const marginals=createScatterMarginalsView(document,field);
+  const marginals=createScatterMarginalsView(document,field,category);
   form.append(marginals.panel);
   const equal=field('Equal X and Y scaling','equalScale','checkbox',null,axes);
   const scatterAxes=createScatterAxesView(document,field,axes,xMeasurement,yMeasurement,equal);
@@ -258,7 +258,6 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=hoverPanel.hidden=fitPanel.hidden=!scatter;
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
-    marginals.load(scatter,scatter?result.request.options:undefined);
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter;
     referenceValue.disabled=referenceLabel.disabled=scatter;
     if(scatter){
@@ -286,6 +285,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       fillScatterColumns(document,xMeasurement,data?.xColumns??data?.columns??[],result.request.source.xColumnId);
       fillScatterColumns(document,yMeasurement,data?.columns??[],result.request.source.yColumnId);
     }
+    marginals.load(scatter,scatter?result.request.options:undefined);
     updateFit();updateHover();
     editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
