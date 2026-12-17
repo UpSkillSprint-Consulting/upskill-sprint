@@ -34,7 +34,7 @@ function sourceOf(args,{requireFingerprint,sourcePolicy}){
  const maxBytes=sourcePolicy?.maxSourceBytes??INGESTION_CEILINGS.maxSourceBytes;
  if(args.blob.size<1||args.blob.size>maxBytes)fail('DATASET_LIMIT',`Source exceeds the ${maxBytes/1048576} MiB limit or is empty`);
  const kind=args.source?.kind;
- if(sourcePolicy&&kind!==sourcePolicy.kind)fail('UNSUPPORTED_SOURCE','Only CSV files are enabled in this preview');
+ if(sourcePolicy&&!sourcePolicy.kinds.includes(kind))fail('UNSUPPORTED_SOURCE','Choose a CSV, TSV, Excel, or JSON file in this preview');
  if(!Object.hasOwn(FORMATS,kind))fail('INVALID_INGESTION_REQUEST','Unsupported source kind');
  const format=args.format;
  if(!FORMATS[kind].includes(format))fail('INVALID_INGESTION_REQUEST','Unsupported source format');

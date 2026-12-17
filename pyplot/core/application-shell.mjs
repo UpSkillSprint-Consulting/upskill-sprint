@@ -440,6 +440,7 @@ export function createApplicationShell(document) {
   const observer = new document.defaultView.MutationObserver(updateCapabilities);
   observer.observe(member, {subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'disabled', 'aria-disabled']});
   return Object.freeze({
+    quickImportSurface:{target:top,toolbar:resultHeader},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,reveal(show=true){
       if(show)selectView(resultHost);
       else if(selectedView===resultHost)selectView(null);

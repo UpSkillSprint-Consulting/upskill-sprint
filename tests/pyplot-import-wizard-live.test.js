@@ -37,9 +37,9 @@ test('CSV files offer encoding and separator before reading (DATA-01)',async()=>
  const input=x.panel.querySelector('input[type=file]');const file=new x.dom.window.File(['a;b\n1;2'],'data.csv');Object.defineProperty(input,'files',{value:[file]});input.dispatchEvent(new x.dom.window.Event('change'));await x.settle();
  assert.deepEqual(api.calls[0][1].options,{encoding:'windows-1252',delimiter:';'});}finally{x.view.dispose();}});
 test('CSV pilot preflight applies the worker limit and requires confirmation of a replacement',async()=>{
- const {CSV_PREVIEW_SOURCE_POLICY}=await import('../pyplot/core/csv-preview-config.mjs');
- const limit=CSV_PREVIEW_SOURCE_POLICY.maxSourceBytes;
- const api=fakeApi(),x=await fixture(api,{sources:['csv'],csvMaxBytes:limit});
+ const {PREVIEW_IMPORT_SOURCE_POLICY}=await import('../pyplot/core/csv-preview-config.mjs');
+ const limit=PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes;
+ const api=fakeApi(),x=await fixture(api,{sources:['csv'],maxSourceBytes:limit});
  const choose=(name,bytes)=>{
   const input=x.panel.querySelector('input[type=file]');
   const file=new x.dom.window.File([new Uint8Array(bytes)],name);

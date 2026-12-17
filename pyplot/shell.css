@@ -176,6 +176,16 @@
   font-family: inherit;
 }
 
+.pp-quick-import:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pp-app-space-2);
+  margin-inline-start: var(--pp-app-space-2);
+}
+.pp-quick-import [role="status"] { color: var(--pp-app-muted); }
+.pp-quick-import-hover { outline: 2px dashed currentColor; outline-offset: -3px; }
+
 .pp-shell-navigator h3 { font-size: 1em; margin-block-start: var(--pp-app-space-4); }
 .pp-shell-navigator p { color: var(--pp-app-muted); }
 .pp-shell-navigator ul { padding: 0; margin: var(--pp-app-space-1) 0; list-style: none; }

@@ -26,10 +26,11 @@ export function normalizeScatterRequest(input){
  return request;
 }
 
-export function scatterRequest(dataset,xColumnId,yColumnId){
+export function scatterRequest(dataset,xColumnId,yColumnId,categoryColumnId){
+ const dateX=dataset.columns.some(column=>column.id===xColumnId&&isScatterDate(column));
  return normalizeScatterRequest({schemaVersion:1,method:'paired-alignment',methodVersion:1,
   source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,xColumnId,yColumnId},
-  ...(dataset.columns.some(column=>column.id===xColumnId&&isScatterDate(column))?{options:{dateX:true}}:{})});
+  options:{...(dateX?{dateX:true}:{}),...(categoryColumnId?{categoryColumnId}:{})}});
 }
 
 export function validateScatterSource(request,dataset){

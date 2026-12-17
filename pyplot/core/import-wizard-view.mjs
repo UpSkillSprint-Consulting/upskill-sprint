@@ -43,17 +43,19 @@ export function createImportWizardView({document,root=document.getElementById('p
  // One persistent status region with a progress bar (ARC-03/ARC-11): updates
  // to an existing live region are announced, unlike freshly inserted nodes.
  let status=null;
- const csvLimit=live?.csvMaxBytes?{bytes:live.csvMaxBytes,label:(live.csvMaxBytes/1024/1024)+' MiB'}:null;
+ const limitBytes=live?.maxSourceBytes;
+ const fileLimit=limitBytes?{bytes:limitBytes,label:(limitBytes/1024/1024)+' MiB'}:null;
  if(live){
   status=el('div',undefined,{class:'pp-status',role:'status','aria-live':'polite'});const text=el('span'),bar=el('progress',undefined,{max:'100','aria-label':'Task progress'});bar.hidden=true;status.append(text,bar);feedback.before(status);
   const note=root.querySelector('.pp-wizard-header + .pp-note');
-  if(note)note.textContent=csvLimit
-   ?'Choose a CSV file up to '+csvLimit.label+'. PyPlot reads and checks it in your browser before importing.'
+  const csvOnly=live.sources?.length===1&&live.sources[0]==='csv';
+  if(note)note.textContent=fileLimit
+   ?'Choose '+(csvOnly?'a CSV file':'a CSV, TSV, Excel, or JSON file')+' up to '+fileLimit.label+'. PyPlot reads and checks it in your browser before importing.'
    :'Choose a file, paste data or type it in. Data is read in your browser and checked before anything is imported.';
   const label=root.querySelector('.pp-preview-label');if(label)label.textContent='Live import';
   status.set=(message,fraction)=>{if(text.textContent!==message)text.textContent=message;if(fraction===undefined||fraction===null){bar.hidden=true;bar.removeAttribute('value');}else if(fraction==='indeterminate'){bar.hidden=false;bar.removeAttribute('value');}else{bar.hidden=false;bar.value=Math.round(Math.max(0,Math.min(1,fraction))*100);}};
  }
- const livePanels=live?createLivePanels({api:live.api,csvLimit,document,wizard,el,field,select,button,action,markEdited,feedback,status}):null;
+ const livePanels=live?createLivePanels({api:live.api,fileLimit,document,wizard,el,field,select,button,action,markEdited,feedback,status}):null;
  const rerender=()=>{if(!disposed&&visible)render(wizard.getState());};
  function render(s){
   if(!visible||s.locked||s.closed){root.hidden=true;panel.replaceChildren();steps.replaceChildren();lastStep=null;return;}
@@ -139,6 +141,15 @@ export function createImportWizardView({document,root=document.getElementById('p
   if((changed&&!firstRender)||focusWasInside)h.focus();
  }
  const unsub=wizard.subscribe(render);
- next.addEventListener('click',()=>action(()=>wizard.next()));back.addEventListener('click',()=>action(()=>wizard.back()));restart.addEventListener('click',()=>action(()=>{wizard.restart();panel.querySelector('h3')?.focus();}));cancel.addEventListener('click',()=>action(()=>wizard.cancelTask()));
- return Object.freeze({show(state){if(disposed)return;const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else{livePanels?.reset();wizard.lock();}},dispose(){if(disposed)return;disposed=true;visible=false;livePanels?.reset();status?.remove();unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
+ next.addEventListener('click',()=>action(()=>wizard.next()));back.addEventListener('click',()=>action(()=>wizard.back()));restart.addEventListener('click',()=>action(()=>{wizard.restart();livePanels?.reset();panel.querySelector('h3')?.focus();}));cancel.addEventListener('click',()=>action(()=>wizard.cancelTask()));
+ function reviewFile(file,type,loaded,message){
+  if(!visible||!livePanels||!live.sources?.includes(type.kind)||livePanels.busy)return false;
+  if(wizard.getState().dirty)return false;
+  feedback.textContent='';
+  livePanels.reset();wizard.restart();wizard.source(type.kind);wizard.next();
+  livePanels.loadFile(file,type,loaded,rerender);
+  if(message)feedback.textContent=message;
+  return true;
+ }
+ return Object.freeze({reviewFile,show(state){if(disposed)return;const ready=state==='ready';if(ready===visible)return;visible=ready;feedback.textContent='';if(ready)wizard.unlock();else{livePanels?.reset();wizard.lock();}},dispose(){if(disposed)return;disposed=true;visible=false;livePanels?.reset();status?.remove();unsub();wizard.dispose();root.hidden=true;panel.replaceChildren();steps.replaceChildren();}});
 }
