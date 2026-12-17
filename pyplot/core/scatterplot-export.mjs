@@ -1,17 +1,30 @@
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
+import {formatScatterX} from './scatter-axes.mjs';
 
 const numeric=value=>Object.is(value,-0)?'-0':String(value);
 
 export async function scatterCsv(data,current){
  const {sourceIndices,x,y}=data.result.alignment;
- const parts=['source_row,x,y\r\n'];
- for(let start=0;start<x.length;start+=4096){
-  const lines=[];
-  for(let i=start;i<Math.min(start+4096,x.length);i++)lines.push(`${sourceIndices[i]+1},${numeric(x[i])},${numeric(y[i])}\r\n`);
-  parts.push(lines.join(''));
-  if(x.length>4096)await yieldToEventLoop();
-  if(!current())throw new Error('The active result changed during export.');
+ const secondary=data.result.secondary?.alignment;
+ const parts=[secondary?'source_row,x,y,y_secondary\r\n':'source_row,x,y\r\n'];
+ const type=data.request?.options?.dateX?data.xColumn.type:null;
+ let primaryIndex=0,secondaryIndex=0,lines=[];
+ while(primaryIndex<x.length||secondaryIndex<(secondary?.x.length??0)){
+  const primaryRow=sourceIndices[primaryIndex]??Infinity;
+  const secondaryRow=secondary?.sourceIndices[secondaryIndex]??Infinity;
+  const row=Math.min(primaryRow,secondaryRow),primary=primaryRow===row,other=secondaryRow===row;
+  const horizontal=formatScatterX(primary?x[primaryIndex]:secondary.x[secondaryIndex],type);
+  const primaryValue=primary?numeric(y[primaryIndex++]):'';
+  const otherValue=other?numeric(secondary.y[secondaryIndex++]):'';
+  lines.push(`${row+1},${horizontal},${primaryValue}${secondary?','+otherValue:''}\r\n`);
+  if(lines.length===4096){
+   parts.push(lines.join(''));lines=[];
+   await yieldToEventLoop();
+   if(!current())throw new Error('The active result changed during export.');
+  }
  }
+ if(lines.length)parts.push(lines.join(''));
+ if(!current())throw new Error('The active result changed during export.');
  return parts;
 }
 

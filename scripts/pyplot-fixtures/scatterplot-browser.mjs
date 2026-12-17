@@ -12,8 +12,8 @@ export async function checkScatterplot(browser,origin){
    const columns="{name:'Passed',type:'boolean'}";
    const rows="[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]";
    assert.ok(source.includes(columns)&&source.includes(rows));
-   await route.fulfill({response,body:source.replace(columns,columns+",{name:'Pressure',type:'number'},{name:'Temperature',type:'number'}")
-    .replace(rows,"[['Day',1,true,2,7],['Night',2,true,4,4],['Day',3,false,6,5],['Night',null,null,8,6]]")});
+   await route.fulfill({response,body:source.replace(columns,columns+",{name:'Pressure',type:'number'},{name:'Temperature',type:'number'},{name:'Visit',type:'date'}")
+    .replace(rows,"[['Day',1,true,2,7,19723],['Night',2,true,4,4,19724],['Day',3,false,6,5,19728],['Night',null,null,8,6,19730]]")});
   });
   await page.addInitScript(()=>{
    const user={id:'synthetic-scatter-admin'};
@@ -68,7 +68,7 @@ export async function checkScatterplot(browser,origin){
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=result.getByRole('complementary',{name:'Graph Options'});
   await inspector.getByText('Axes and reference line',{exact:true}).click();
-  await inspector.getByLabel('Y measurement').selectOption({label:'Temperature'});
+  await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size').fill('15');
   const open=inspector.getByRole('button',{name:'Open full graph editor'});
   await open.press('Enter');
@@ -76,7 +76,7 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
   await page.keyboard.press('Escape');
   assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
-  await inspector.getByLabel('Y measurement').selectOption({label:'Temperature'});
+  await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size').fill('15');
   await inspector.getByText('Marginal plots',{exact:true}).click();
   await inspector.getByLabel('Top marginal (X)',{exact:true}).selectOption('histogram');
@@ -327,6 +327,70 @@ export async function checkScatterplot(browser,origin){
   }
   if(process.env.PYPLOT_AXE_SCRIPT){
    await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
+   const violations=await result.evaluate(async element=>{
+    const {violations}=await window.axe.run(element,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
+    return violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+   });
+   assert.deepEqual(violations,[]);
+  }
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  if(!(await editor.getByLabel('X measurement').isVisible()))await editor.getByText('Axes and reference line',{exact:true}).click();
+  await editor.getByLabel('X measurement').selectOption({label:'Visit'});
+  await editor.getByLabel('Secondary Y measurement').selectOption({label:'Pressure'});
+  await editor.getByText('Time axis',{exact:true}).click();
+  await editor.getByLabel('Hide weekends').check();
+  await editor.getByLabel('Dates to hide (YYYY-MM-DD, comma-separated)',{exact:true}).fill('2024-01-03');
+  await editor.getByLabel('Show range slider').check();
+  await editor.getByLabel('Visible range start (UTC)').fill('2024-01-01');
+  await editor.getByLabel('Visible range end (UTC)').fill('2024-01-09');
+  await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const assertAxes=async()=>{
+   await result.getByRole('table',{name:'Secondary Y pairs'}).getByRole('cell',{name:'2024-01-08'}).waitFor();
+   await result.locator('.pp-result-plot .rangeslider-container').waitFor();
+   await page.waitForFunction(()=>{
+    const chart=document.querySelector('#pp-result-document .pp-result-plot');
+    return chart?._fullLayout?.xaxis.type==='date'&&chart._fullLayout.yaxis3?.overlaying==='y'&&
+     chart._fullLayout.yaxis3.side==='right'&&chart._fullLayout.yaxis2.domain[0]>.7&&
+     chart._fullLayout.xaxis.rangebreaks.length===2&&chart._fullData.some(trace=>trace.yaxis==='y3'&&trace.name==='Pressure · Day');
+   }).catch(async error=>{
+    const layout=await result.locator('.pp-result-plot').evaluate(chart=>({
+     x:chart._fullLayout?.xaxis.type,breaks:chart._fullLayout?.xaxis.rangebreaks,
+     topDomain:chart._fullLayout?.yaxis2?.domain,right:chart._fullLayout?.yaxis3?.side,traces:chart._fullData?.map(trace=>[trace.name,trace.yaxis]),
+    }));
+    throw new Error(JSON.stringify(layout),{cause:error});
+   });
+  };
+  await assertAxes();
+  const axisRange=()=>page.locator('#pp-result-document .pp-result-plot').evaluate(chart=>chart._fullLayout.xaxis.range.join(','));
+  const originalRange=await axisRange();
+  const handle=result.locator('.pp-result-plot .rangeslider-grabarea-min');
+  await handle.scrollIntoViewIfNeeded();
+  const sliderBounds=await handle.boundingBox();
+  await page.mouse.move(sliderBounds.x+sliderBounds.width/2,sliderBounds.y+sliderBounds.height/2);
+  await page.mouse.down();
+  await page.mouse.move(sliderBounds.x+sliderBounds.width/2+70,sliderBounds.y+sliderBounds.height/2,{steps:10});
+  await page.mouse.up();
+  await page.waitForFunction(original=>document.querySelector('#pp-result-document .pp-result-plot')._fullLayout.xaxis.range.join(',')!==original,
+   originalRange);
+  assert.equal((await exportFile('csv','csv')).toString(),
+   'source_row,x,y,y_secondary\r\n1,2024-01-01,7,2\r\n2,2024-01-02,4,4\r\n3,2024-01-06,5,6\r\n4,2024-01-08,6,8\r\n');
+  const axisConfig=JSON.parse(await exportFile('json','json'));
+  assert.equal(axisConfig.request.options.dateX,true);
+  assert.ok(axisConfig.request.options.secondaryYColumnId);
+  assert.deepEqual(axisConfig.graph.formatting.timeAxis,{weekends:true,offHours:null,dates:['2024-01-03'],slider:true,
+   range:[Date.UTC(2024,0,1),Date.UTC(2024,0,9)]});
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await result.waitFor({state:'hidden'});
+  await enableLocal();
+  await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
+  await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await closeWindows();
+  await assertAxes();
+  assert.equal(await axisRange(),originalRange);
+  if(process.env.PYPLOT_AXE_SCRIPT){
    const violations=await result.evaluate(async element=>{
     const {violations}=await window.axe.run(element,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
     return violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));

@@ -278,6 +278,7 @@
 .pp-result-layout { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pp-app-space-3); }
 .pp-result-layout > * { min-width: 0; }
 .pp-result-plot { height: clamp(13rem, 38vh, 25rem); width: 100%; overflow: hidden; }
+.pp-result-plot.pp-time-slider { height: clamp(18rem, 48vh, 32rem); }
 #pp-result-document > :is(h3,p) { margin-block: var(--pp-app-space-1); }
 .pp-result-workspace h3, .pp-result-workspace h4, .pp-result-workspace p { overflow-wrap: anywhere; }
 #pp-result-inspector { width: min(var(--pp-result-inspector-width, 272px), 32vw); border-inline-start: 1px solid var(--pp-app-border); padding-inline-start: .75rem; }

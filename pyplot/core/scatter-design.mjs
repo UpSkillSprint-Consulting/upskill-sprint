@@ -8,6 +8,7 @@ export const SCATTER_MODES=['markers','lines','lines+markers'];
 export const SCATTER_SYMBOLS=['circle','square','diamond','cross','x','triangle-up','triangle-down'];
 export const MARGINAL_TYPES=['histogram','box','normal'];
 export const SCATTER_SVG_LIMIT=10_000;
+export const SCATTER_DUAL_AXIS_LIMIT=SCATTER_SVG_LIMIT/2;
 export const scatterSampleIndex=(index,count,length)=>count===length?index:Math.floor(index*(length-1)/(count-1));
 export const defaultScatterStyle=()=>({mode:'markers',symbol:'circle',markerColor:null,opacity:1,lineColor:null,lineWidth:null,
  dash:'solid',connectGaps:false,fillToZero:false,equalScale:false,seriesOrder:null,selection:null});
@@ -17,6 +18,8 @@ export const defaultSelectionStyle=()=>({
 export const isScatterCategory=column=>['text','boolean'].includes(column.type)||
   column.roles.some(role=>['nominal','ordinal','group','subgroup'].includes(role));
 export const isScatterMeasurement=column=>['number','integer'].includes(column.type)&&
+  !column.roles.some(role=>['identifier','nominal','ordinal'].includes(role));
+export const isScatterDate=column=>['date','datetime'].includes(column.type)&&
   !column.roles.some(role=>['identifier','nominal','ordinal'].includes(role));
 
 export async function projectScatterErrors(dataset,configuration,indices,checkpoint){
@@ -43,10 +46,10 @@ export async function projectScatterErrors(dataset,configuration,indices,checkpo
  return result;
 }
 
-export async function projectScatterHover(dataset,columnId,indices,checkpoint){
+export async function projectScatterHover(dataset,columnId,indices,checkpoint,limit=SCATTER_SVG_LIMIT){
  const column=dataset.columns.findIndex(column=>column.id===columnId);
  if(column<0)throw new DataError('INVALID_STATISTICAL_MEASUREMENT','Choose a hover column from this worksheet.');
- const reader=datasetReader(dataset),count=Math.min(indices.length,SCATTER_SVG_LIMIT),values=[];
+ const reader=datasetReader(dataset),count=Math.min(indices.length,limit),values=[];
  for(let index=0;index<count;index++){
   const row=indices[scatterSampleIndex(index,count,indices.length)],value=reader.value(row,column);
   values.push(value===null?'(Missing)':String(value).slice(0,120));
@@ -71,7 +74,7 @@ export function normalizeScatterStyle(style){
     !GUIDE_DASHES.includes(dash)||![connectGaps,fillToZero,equalScale].every(value=>typeof value==='boolean')){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter valid scatterplot line and marker settings.');
  }
- if(seriesOrder!==null&&(!Array.isArray(seriesOrder)||seriesOrder.length>12||
+ if(seriesOrder!==null&&(!Array.isArray(seriesOrder)||seriesOrder.length>24||
     new Set(seriesOrder).size!==seriesOrder.length||[...seriesOrder].some(key=>typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key)))){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Choose a valid category layer order.');
  }
@@ -97,6 +100,13 @@ export function normalizeScatterStyle(style){
 export function scatterSeriesOrder(keys,order){
  const known=new Set(keys),preferred=(order??[]).filter(key=>known.has(key)),seen=new Set(preferred);
  return [...preferred,...keys.filter(key=>!seen.has(key))];
+}
+
+export function mergeScatterCategories(primary,secondary){
+ if(!secondary)return primary;
+ const labelsByKey=new Map(primary?.keys.map((key,index)=>[key,primary.labels[index]]));
+ secondary.keys.forEach((key,index)=>{if(!labelsByKey.has(key))labelsByKey.set(key,secondary.labels[index]);});
+ return {keys:[...labelsByKey.keys()],labels:[...labelsByKey.values()]};
 }
 
 export async function groupScatterRows(dataset,columnId,indices,checkpoint){

@@ -1,4 +1,4 @@
-import {computeScatter,fillScatterColumns,measurementColumns,scatterRequest} from './scatterplot.mjs';
+import {computeScatter,fillScatterColumns,measurementColumns,horizontalMeasurements,scatterRequest} from './scatterplot.mjs';
 
 export function createScatterplotView({document,api,onResult}){
  const root=document.getElementById('pp-scatterplot'),form=root.querySelector('form');
@@ -18,9 +18,10 @@ export function createScatterplotView({document,api,onResult}){
   if(dataset?.id===next?.id&&dataset?.version===next?.version)return;
   stop();dataset=next;
   const columns=next?measurementColumns(next):[];
-  fillScatterColumns(document,x,columns,x.value);fillScatterColumns(document,y,columns,y.value);
-  status.textContent=!next?'Choose a worksheet with two numeric measurements.':columns.length<2?
-   'This worksheet needs two numeric measurements.':next.name+' · Source version '+next.version;
+  const xColumns=next?horizontalMeasurements(next):[];
+  fillScatterColumns(document,x,xColumns,x.value);fillScatterColumns(document,y,columns,y.value);
+  status.textContent=!next?'Choose a worksheet with compatible X and Y columns.':!columns.length||xColumns.length<2?
+   'Select a worksheet with a numeric Y and a separate numeric, date, or datetime X.':next.name+' · Source version '+next.version;
   controls();
  }
  form.addEventListener('change',()=>{

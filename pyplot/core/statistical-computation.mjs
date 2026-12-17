@@ -3,7 +3,7 @@ import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
 import { createStatisticalProfiling } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
-import {groupScatterRows,MARGINAL_TYPES,projectScatterErrors,projectScatterHover} from './scatter-design.mjs';
+import {groupScatterRows,MARGINAL_TYPES,projectScatterErrors,projectScatterHover,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
 import { computeScatterMarginal } from './scatter-marginal-statistics.mjs';
 import { fitScatterLines } from './scatter-linear-fit.mjs';
 import {fitScatterSmooth,normalizeSmoothFit} from './scatter-smooth-fit.mjs';
@@ -76,11 +76,15 @@ function whole(value, minimum) {
 
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
-    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit','errors','hover'] : [];
+    method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit',
+      'errors','hover','dateX','secondaryYColumnId'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
-      linearFit,errors={},hover } = options;
+      linearFit,errors={},hover,dateX=false,secondaryYColumnId } = options;
+    if(typeof dateX!=='boolean'||Object.hasOwn(options,'secondaryYColumnId')&&!validId(secondaryYColumnId)){
+      invalidRequest('Choose a valid date option and secondary Y measurement.');
+    }
     checkFields(marginals, ['top', 'right'], 'INVALID_STATISTICAL_REQUEST');
     if (typeof marginals.top !== 'boolean' || typeof marginals.right !== 'boolean') {
       invalidRequest('Specify whether each marginal histogram is enabled.');
@@ -129,7 +133,8 @@ function normalizeOptions(method, options = {}) {
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
-      ...(hover?{hover:{columnId:hover.columnId,digits:hover.digits}}:{})};
+      ...(hover?{hover:{columnId:hover.columnId,digits:hover.digits}}:{}),
+      ...(dateX?{dateX}:{}),...(secondaryYColumnId?{secondaryYColumnId}:{})};
   }
   if (method === 'histogram') {
     const bins = options.bins === undefined ? null : options.bins;
@@ -183,6 +188,10 @@ export function normalizeStatisticalRequest(input) {
     selection = { start, end };
   }
 
+  const options=normalizeOptions(method,input.options);
+  if(options.secondaryYColumnId&&[source.xColumnId,source.yColumnId].includes(options.secondaryYColumnId)){
+    invalidRequest('Choose a secondary Y measurement different from X and primary Y.');
+  }
   return {
     schemaVersion: STATISTICAL_REQUEST_VERSION,
     method,
@@ -195,7 +204,7 @@ export function normalizeStatisticalRequest(input) {
     },
     selection,
     eligibility,
-    options: normalizeOptions(method, input.options),
+    options,
   };
 }
 
@@ -246,16 +255,18 @@ export function createStatisticalComputation(registry) {
     };
     const profiling = createStatisticalProfiling(registry);
     const run = paired ? profiling.align : profiling.run;
-    const profile = await run(profileRequest, { signal, onProgress, histogramOnly: method === 'histogram' })
-      .catch(error => {
+    const measure = (configuration,progress)=>run(configuration,{signal,onProgress:progress,
+      histogramOnly:method==='histogram',dateX:options.dateX}).catch(error=>{
         if (paired && error?.code === 'INVALID_PROFILE_TYPE') {
-          throw new DataError('INVALID_STATISTICAL_MEASUREMENT', 'Choose two stored numeric measurement columns.');
+          throw new DataError('INVALID_STATISTICAL_MEASUREMENT', options.dateX?
+            'Choose a stored date or datetime for X and numeric measurements for Y.':'Choose two stored numeric measurement columns.');
         }
         if (error instanceof RangeError) {
           throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'The computation exceeded available workspace memory.');
         }
         throw error;
       });
+    const profile=await measure(profileRequest,onProgress);
     const provenance = {
       profileVersion: profile.algorithmVersion,
       validationVersion: profile.validationVersion,
@@ -265,7 +276,7 @@ export function createStatisticalComputation(registry) {
     if (paired) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
       const result = { alignment };
-      if (options.marginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover) {
+      if (options.marginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover||options.secondaryYColumnId) {
         let lastYield = performance.now();
         const checkpoint = async stage => {
           if (stage === 'sort' || performance.now() - lastYield >= 8) {
@@ -279,8 +290,16 @@ export function createStatisticalComputation(registry) {
         if(options.smoothFit)result.fits=await fitScatterSmooth(alignment,
           options.smoothFit.scope==='category'?result.categories:null,options.smoothFit,checkpoint);
         if(options.errors)result.errors=await projectScatterErrors(dataset,options.errors,alignment.sourceIndices,checkpoint);
-        if(options.hover)result.hover={digits:options.hover.digits,...(options.hover.columnId?
-          await projectScatterHover(dataset,options.hover.columnId,alignment.sourceIndices,checkpoint):{})};
+        const readHover=async rows=>({digits:options.hover.digits,...(options.hover.columnId?
+          await projectScatterHover(dataset,options.hover.columnId,rows,checkpoint,options.secondaryYColumnId?SCATTER_DUAL_AXIS_LIMIT:undefined):{})});
+        if(options.hover)result.hover=await readHover(alignment.sourceIndices);
+        if(options.secondaryYColumnId){
+          const {pair:secondary}=await measure({...profileRequest,columnIds:[source.xColumnId,options.secondaryYColumnId]});
+          const rows=secondary.alignment.sourceIndices;
+          result.secondary={alignment:secondary.alignment,observations:{total:secondary.total,included:secondary.eligible,excluded:secondary.exclusions}};
+          if(options.categoryColumnId)result.secondary.categories=await groupScatterRows(dataset,options.categoryColumnId,rows,checkpoint);
+          if(options.hover)result.secondary.hover=await readHover(rows);
+        }
         if(options.marginals){
           result.marginals={};
           for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {

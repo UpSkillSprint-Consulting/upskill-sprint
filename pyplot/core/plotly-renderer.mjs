@@ -68,12 +68,12 @@ function supportsWebGL(document) {
 
 // Dense marker charts need a raster renderer. Keep the exact pairs and fall
 // back to SVG when WebGL is unavailable. The caller owns the plot lifetime.
-export async function renderScatter(plot, trace, layout, config, {svgTrace=trace,onRendered,extraTraces=[]}={}) {
+export async function renderScatter(plot, trace, layout, config, {svgTrace=trace,onRendered,extraTraces=[],forceSvg=false}={}) {
   const document = plot.ownerDocument;
   const traces=Array.isArray(trace)?trace:[trace],svgTraces=Array.isArray(svgTrace)?svgTrace:[svgTrace];
   const total=points=>points.reduce((count,series)=>count+(series.pointCount??series.x.length),0);
   const typed=(series,type)=>{const {pointCount,...trace}=series;return {...trace,type};};
-  if (traces.every(series=>series.mode==='markers'&&!series.error_x&&!series.error_y&&!series.hovertemplate&&!series.selected) &&
+  if (!forceSvg&&traces.every(series=>series.mode==='markers'&&!series.error_x&&!series.error_y&&!series.hovertemplate&&!series.selected) &&
       total(traces) >= denseMarkerThreshold && supportsWebGL(document)) {
     let renderer;
     try {

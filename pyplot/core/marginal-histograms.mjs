@@ -2,12 +2,12 @@ import {marginalMeasure} from './scatter-marginal-options.mjs';
 
 // The top trace uses the central X axis and the right trace uses the central Y axis.
 // Filled SVG polygons work with both the Basic and the GL2D scatter renderer.
-export function addMarginalHistograms(layout,marginals,colors){
+export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=false){
  const traces=[];
  const hasPlot=marginal=>Boolean(marginal?.box||marginal?.fit||marginal?.bins?.some(bin=>bin.height!==null));
  const top=hasPlot(marginals?.top),right=hasPlot(marginals?.right);
  if(!top&&!right)return traces;
- layout.xaxis.domain=[0,right ? .76 : 1];
+ layout.xaxis.domain=[0,right?(secondaryAxis ? .66 : .76):1];
  layout.yaxis.domain=[0,top ? .74 : 1];
  const perpendicular=(side,options)=>({type:'linear',rangemode:'tozero',fixedrange:true,nticks:3,automargin:true,
   showgrid:false,zeroline:false,...options,...(marginals[side].box?
@@ -15,7 +15,7 @@ export function addMarginalHistograms(layout,marginals,colors){
    {title:{text:marginalMeasure(marginals[side].mode),font:{size:10}},
     ...(marginals[side].mode==='cumulative-proportion'?{range:[0,1.05]}:{})})});
  if(top)layout.yaxis2=perpendicular('top',{domain:[.80,1],anchor:'x'});
- if(right)layout.xaxis2=perpendicular('right',{domain:[.82,1],anchor:'y'});
+ if(right)layout.xaxis2=perpendicular('right',{domain:[secondaryAxis ? .84 : .82,1],anchor:'y'});
  for(const [side,enabled,color] of [['top',top,colors[1]??colors[0]],['right',right,colors[2]??colors[0]]]){
   if(!enabled)continue;
   const marginal=marginals[side],horizontal=side==='top';

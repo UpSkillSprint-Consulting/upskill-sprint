@@ -417,6 +417,57 @@ test('layer keys retain typed identity across category reordering and ignore una
   {code:'INVALID_RESULT_CONFIGURATION'});
 });
 
+test('date scatterplots restore an independent secondary Y pair set and export UTC dates',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest,validateScatterSource}=await import('../pyplot/core/scatterplot.mjs');
+ const {scatterCsv}=await import('../pyplot/core/scatterplot-export.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {scatterTimeLayout,parseScatterTimeBound}=await import('../pyplot/core/scatter-axes.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Dated readings',source:{kind:'sample'},columns:[
+  {name:'Visit',type:'date'},{name:'Reading',type:'number'},{name:'Flow',type:'number'},
+ ],rows:[[19723,1,10],[19724,null,20],[19725,3,null],[null,4,40],[19730,5,50]]}});
+ const request=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ assert.deepEqual(request.options,{dateX:true});
+ request.options.secondaryYColumnId=dataset.columns[2].id;
+ const timeAxis={weekends:true,offHours:[17,8],dates:['2024-01-03'],slider:true,
+  range:[parseScatterTimeBound('2024-01-01'),parseScatterTimeBound('2024-01-10T02:00:00+02:00')]};
+ const document={id:'dates-1',title:'Dated readings',kind:'scatterplot',graph:{...graph,formatting:{...defaultPlotFormatting(true),timeAxis}},
+  policy:'manual',request};
+ const results={schemaVersion:7,documents:[document],open:[document.id],active:document.id,layout};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ const {blob}=await ws(worker,'capture',{configuration:{results}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await ws(target,'importPortable',{blob});
+ const saved=restored.configuration.results.documents[0];
+ assert.deepEqual(saved,document);
+ const output=await target('statisticalComputation',saved.request);
+ assert.deepEqual(Array.from(output.result.alignment.sourceIndices),[0,2,4]);
+ assert.deepEqual(Array.from(output.result.secondary.alignment.sourceIndices),[0,1,4]);
+ assert.equal(output.result.secondary.observations.excluded.missing,2);
+ const expected='source_row,x,y,y_secondary\r\n1,2024-01-01,1,10\r\n2,2024-01-02,,20\r\n3,2024-01-03,3,\r\n5,2024-01-08,5,50\r\n';
+ assert.equal((await scatterCsv({...output,xColumn:dataset.columns[0]},()=>true)).join(''),expected);
+ const dateLayout=scatterTimeLayout(timeAxis,'date'),datetimeLayout=scatterTimeLayout(timeAxis,'datetime');
+ assert.deepEqual(dateLayout.range,['2024-01-01T00:00:00.000Z','2024-01-10T00:00:00.000Z']);
+ assert.deepEqual(dateLayout.rangebreaks,[{pattern:'day of week',bounds:[6,1]},{values:['2024-01-03'],dvalue:86400000}]);
+ assert.deepEqual(datetimeLayout.rangebreaks[1],{pattern:'hour',bounds:[17,8]});
+ assert.equal(datetimeLayout.rangeslider.visible,true);
+ await assert.rejects(worker('statisticalComputation',{...request,options:{dateX:true,secondaryYColumnId:request.source.yColumnId}}),
+  {code:'INVALID_STATISTICAL_REQUEST'});
+ assert.throws(()=>validateScatterSource({...request,options:{...request.options,dateX:false}},dataset),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+ const datetime=worker('register',{input:{name:'UTC readings',source:{kind:'sample'},columns:[
+  {name:'Time',type:'datetime'},{name:'Reading',type:'number'},{name:'Flow',type:'number'},
+ ],rows:[[parseScatterTimeBound('2024-01-01T02:30:00+02:00'),null,10]]}});
+ const timed=scatterRequest(datetime,datetime.columns[0].id,datetime.columns[1].id);
+ timed.options.secondaryYColumnId=datetime.columns[2].id;
+ const timedData=await worker('statisticalComputation',timed);
+ assert.equal(timedData.observations.included,0);
+ assert.equal(timedData.result.secondary.alignment.x[0],Date.UTC(2024,0,1,0,30));
+ assert.equal((await scatterCsv({...timedData,xColumn:datetime.columns[0]},()=>true)).join(''),
+  'source_row,x,y,y_secondary\r\n1,2024-01-01T00:30:00.000Z,,10\r\n');
+});
+
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{
  const [{createWorkerService},{createResultWorkspaceView}]=await Promise.all([
   import('../pyplot/core/worker-service.mjs'),import('../pyplot/core/result-workspace-view.mjs'),
