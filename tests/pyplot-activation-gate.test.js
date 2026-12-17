@@ -4,15 +4,27 @@ const vm=require('node:vm');
 const core=path.join(__dirname,'..','pyplot','core');
 const read=f=>fs.readFileSync(path.join(core,f),'utf8');
 test('production dataset worker wires only the disabled ingestion worker and never enables imports',async()=>{
- const {isCsvPreview}=await import('../pyplot/core/csv-preview-config.mjs');
- assert.equal(isCsvPreview(new URL('https://upskillsprint.com/pyplot/')),false);
+ // Preserve the baseline test identity. The release now enables bounded file
+ // imports on canonical hosts while leaving portable imports disabled.
+ const {fileImportProject}=await import('../pyplot/core/csv-preview-config.mjs');
+ const config=fs.readFileSync(path.join(core,'..','..','supabase-config.js'),'utf8');
+ const module={exports:{}};
+ vm.runInNewContext(config,{module});
+ for(const url of ['https://upskillsprint.com','https://www.upskillsprint.com']){
+  assert.equal(fileImportProject(new URL(url)),module.exports.url,url);
+ }
+ for(const url of ['https://upskillsprint.netlify.app','https://upskillsprint-stagging.netlify.app',
+  'https://upskillsprint.com.example.org','http://upskillsprint.com','https://upskillsprint.com:444']){
+  assert.equal(fileImportProject(new URL(url)),null,url);
+ }
  const src=read('dataset.worker.mjs');
- assert.match(src,/importsEnabled=isCsvPreview\(self\.location\)/);
+ assert.match(src,/importsEnabled=!!fileImportProject\(self\.location\)/);
+ assert.match(read('worker-entry.mjs'),/cloudPersistenceEnabled=false/);
  assert.match(src,/importsEnabled\?'\.\/ingestion\.worker\.mjs':'\.\/ingestion-disabled\.worker\.mjs'/);
  assert.match(read('worker-entry.mjs'),/portableImportsEnabled=false/);
 });
 test('CSV preview and isolated auth are confined to immutable staging deploy URLs',async()=>{
- const {CSV_PREVIEW_PROJECT,isCsvPreview}=await import('../pyplot/core/csv-preview-config.mjs');
+ const {CSV_PREVIEW_PROJECT,fileImportProject,isCsvPreview}=await import('../pyplot/core/csv-preview-config.mjs');
  const build='000000000000000000000001';
  const cases=[
   [`https://${build}--upskillsprint-stagging.netlify.app/pyplot/`,true],
@@ -28,6 +40,7 @@ test('CSV preview and isolated auth are confined to immutable staging deploy URL
   const location=new URL(url),window={location},module={exports:{}};
   vm.runInNewContext(config,{window,module});
   assert.equal(isCsvPreview(location),enabled,url);
+  if(enabled)assert.equal(fileImportProject(location),CSV_PREVIEW_PROJECT,url);
   assert.equal(window.UPSKILLSPRINT_SUPABASE_CONFIG.url,enabled?CSV_PREVIEW_PROJECT:module.exports.url,url);
   assert.notEqual(module.exports.url,CSV_PREVIEW_PROJECT);
  }

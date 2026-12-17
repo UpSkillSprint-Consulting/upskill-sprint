@@ -11,7 +11,7 @@ import {bindApplicationCommands} from './core/application-commands.mjs';
 import {createWorkspaceOperationView} from './core/workspace-operation-view.mjs';
 import {DatasetWorkerClient} from './core/worker-client.mjs';
 import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
-import {CSV_PREVIEW_PROJECT,PREVIEW_IMPORT_SOURCE_POLICY,isCsvPreview} from './core/csv-preview-config.mjs';
+import {PREVIEW_IMPORT_SOURCE_POLICY,fileImportProject} from './core/csv-preview-config.mjs';
 import {createQuickImport} from './core/quick-import.mjs';
 import {createWorkspaceCloudPublisher,createWorkspaceCloudStorage} from './core/workspace-cloud-storage.mjs';
 let binding,session,wizardView;
@@ -54,7 +54,8 @@ function init(){
   show('unavailable');return;
  }
  if(!auth.isConfigured?.()){show('unavailable');return;}
- const liveImport=isCsvPreview(location)&&window.UPSKILLSPRINT_SUPABASE_CONFIG?.url===CSV_PREVIEW_PROJECT;
+ const importProject=fileImportProject(location);
+ const liveImport=!!importProject&&window.UPSKILLSPRINT_SUPABASE_CONFIG?.url===importProject;
  wizardView=createImportWizardView({document,live:liveImport?{
   api:datasets.api,sources:PREVIEW_IMPORT_SOURCE_POLICY.kinds,maxSourceBytes:PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes
  }:null});
