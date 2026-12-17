@@ -12,8 +12,8 @@ export async function checkScatterplot(browser,origin){
    const columns="{name:'Passed',type:'boolean'}";
    const rows="[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]";
    assert.ok(source.includes(columns)&&source.includes(rows));
-   await route.fulfill({response,body:source.replace(columns,columns+",{name:'Pressure',type:'number'},{name:'Temperature',type:'number'},{name:'Visit',type:'date'}")
-    .replace(rows,"[['Day',1,true,2,7,19723],['Night',2,true,4,4,19724],['Day',3,false,6,5,19728],['Swing',null,null,8,6,19730]]")});
+   await route.fulfill({response,body:source.replace(columns,columns+",{name:'Pressure',type:'number'},{name:'Temperature',type:'number'},{name:'Visit',type:'date'},{name:'Lot code',type:'text'}")
+    .replace(rows,"[['Day',1,true,2,7,19723,'00123'],['Night',2,true,4,4,19724,'00456'],['Day',3,false,6,5,19728,'00012'],['Swing',null,null,8,6,19730,'00000']]")});
   });
   await page.addInitScript(()=>{
    const user={id:'synthetic-scatter-admin'};
@@ -206,7 +206,15 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Y negative error').selectOption({label:'Temperature'});
   await inspector.locator('summary').filter({hasText:/^Point hover$/}).click();
   await inspector.getByLabel('Show point hover').check();
-  await inspector.getByLabel('Extra worksheet field').selectOption({label:'Passed'});
+  await inspector.getByRole('checkbox',{name:'Passed',exact:true}).check();
+  await inspector.getByRole('checkbox',{name:'Lot code',exact:true}).check();
+  await inspector.getByRole('checkbox',{name:'Show source row'}).check();
+  await inspector.getByRole('button',{name:'Move up Lot code'}).press('Enter');
+  const hoverPreview=inspector.locator('.pp-hover-settings dl');
+  await hoverPreview.getByText('00123',{exact:true}).waitFor().catch(async error=>{
+   throw Error('Tooltip preview: '+await inspector.locator('.pp-hover-settings').innerText(),{cause:error});
+  });
+  assert.deepEqual(await hoverPreview.locator('dt').allTextContents(),['X','Y','Source row','Lot code','Passed']);
   await inspector.getByLabel('X and Y decimal places').fill('2');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
   const checkDesign=async(method='linear',layered=false)=>{
@@ -233,7 +241,7 @@ export async function checkScatterplot(browser,origin){
      Array.from(day.x).join()==='1,3'&&day.marker.size===15&&day.marker.symbol==='diamond'&&
      day.marker.opacity===.6&&day.line.color==='#335588'&&
      !day.error_y.symmetric&&day.error_y.array.join()==='2,6'&&day.error_y.arrayminus.join()==='7,5'&&
-     day.hovertemplate.includes('%{x:.2f}')&&day.text[0]==='Passed: true'&&
+     day.hovertemplate.includes('%{x:.2f}')&&day.text[0]==='Lot code: 00123<br>Passed: true'&&day.customdata[0]===1&&
      (method==='linear'?traces[2].name==='Day linear fit':
       traces[2].name==='Day moving average'&&traces[2].mode==='markers'&&traces[2].x[0]===3&&traces[2].y[0]===6)&&
      traces[3].name==='Top box plot'&&traces[5].name==='Top box observations'&&
@@ -244,7 +252,13 @@ export async function checkScatterplot(browser,origin){
   await checkDesign();
   // Plotly's transparent drag layer receives pointer events above the marks.
   await result.locator('.pp-result-plot .scatterlayer .point').first().hover({force:true});
+  await result.locator('.pp-result-plot .hovertext').getByText(/Lot code: 00123/).waitFor();
   await result.locator('.pp-result-plot .hovertext').getByText(/Passed: true/).waitFor();
+  await result.getByText('Inspect a plotted point',{exact:true}).press('Enter');
+  const pointInspector=result.locator('.pp-point-inspector');
+  await pointInspector.getByLabel('Source row').fill('2');
+  await pointInspector.getByRole('button',{name:'Inspect point'}).press('Enter');
+  await pointInspector.getByText('00456',{exact:true}).waitFor();
   await inspector.getByLabel('Trendline method').selectOption('lowess');
   await inspector.getByLabel('Trendline scope').selectOption('all');
   await inspector.getByLabel('LOWESS span (%)').fill('100');
@@ -405,6 +419,8 @@ export async function checkScatterplot(browser,origin){
   assert.deepEqual(config.request.options.smoothFit,{method:'moving-average',scope:'category',window:2});
   assert.ok(config.request.options.errors.y.minus);
   assert.equal(config.request.options.hover.digits,2);
+  assert.equal(config.request.options.hover.columnIds.length,2);
+  assert.equal(config.request.options.hover.showSourceRow,true);
   assert.deepEqual(config.graph.formatting.guides,[
    {kind:'line',axis:'y',label:'Review threshold',color:'#922222',value:5,width:3,dash:'dot'},
    {kind:'line',axis:'x',label:'Target X',color:null,value:2,width:2,dash:'dash'},

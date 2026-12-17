@@ -677,6 +677,87 @@ test('worksheet tab colors are bounded preferences and follow stable dataset IDs
  }
 });
 
+test('custom scatter tooltips project ordered worksheet fields from the exact displayed row on both Y axes',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest,normalizeScatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const worker=createWorkerService({portableImportsEnabled:true});
+ const dataset=worker('register',{input:{name:'Tooltip sample',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Other Y',type:'number'},
+   {name:'Lot',type:'text'},{name:'Day',type:'date'},{name:'Group',type:'text'}],
+  rows:Array.from({length:10017},(_,i)=>[i,i%11?i*2:null,-i,String(i).padStart(6,'0'),19723+i%7,i%2?'B':'A'])}});
+ const [x,y,other,lot,day,group]=dataset.columns.map(column=>column.id);
+ const base=scatterRequest(dataset,x,y,group);
+ const legacy=normalizeScatterRequest({...base,options:{...base.options,hover:{columnId:lot,digits:2}}});
+ assert.deepEqual(legacy.options.hover,{columnId:lot,digits:2});
+ assert.equal((await worker('statisticalComputation',legacy)).result.hover.fields[0].values[0],'000001');
+ const custom=normalizeScatterRequest({...base,options:{...base.options,secondaryYColumnId:other,
+  hover:{columnIds:[day,lot],digits:2,showX:false,showY:true,showSourceRow:true}}});
+ const computed=await worker('statisticalComputation',custom);
+ for(const series of [computed.result,computed.result.secondary]){
+  const indices=series.alignment.sourceIndices;
+  const fields=series.hover.fields;
+  assert.deepEqual(fields.map(field=>field.name),['Day','Lot']);
+  assert.equal(fields[0].values.length,5000);
+  for(const i of [0,2500,4999]){
+   const row=indices[Math.floor(i*(indices.length-1)/4999)];
+   assert.equal(fields[0].values[i],'2024-01-0'+(1+row%7));
+   assert.equal(fields[1].values[i],String(row).padStart(6,'0'));
+  }
+  assert.deepEqual(fields[1].tableValues,Array.from(indices.slice(0,25),i=>String(i).padStart(6,'0')));
+ }
+ const saved={schemaVersion:7,documents:[{id:'custom-hover',kind:'scatterplot',title:'Tooltips',request:custom,graph,policy:'manual'}],
+  open:['custom-hover'],active:'custom-hover',layout};
+ const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
+ const restored=await createWorkerService({portableImportsEnabled:true})('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(restored.configuration.results,saved);
+ for(const hover of [{columnIds:[lot,lot]},{columnIds:null},{columnIds:[lot],columnId:day},
+  {showX:false,showY:false},{columnIds:[lot],showSourceRow:'yes'}]){
+  assert.throws(()=>normalizeScatterRequest({...base,options:{hover}}),{code:'INVALID_STATISTICAL_REQUEST'});
+ }
+});
+
+test('tooltip preview uses a pinned worksheet row and ignores a superseded lookup',async()=>{
+ const {JSDOM}=require('jsdom');
+ const {createScatterHoverView}=await import('../pyplot/core/scatter-hover-view.mjs');
+ const dom=new JSDOM('<form></form>'),document=dom.window.document,form=document.querySelector('form');
+ const element=(tag)=>document.createElement(tag);
+ const field=(name,key,type,options,parent)=>{
+  const label=element('label'),input=element('input');
+  input.name=key;input.type=type;label.append(name,input);parent.append(label);return input;
+ };
+ const axis=id=>{
+  const select=element('select'),option=element('option');
+  option.value=id;select.append(option);form.append(select);return select;
+ };
+ const columns=[{id:'x',name:'Temperature',type:'number'},{id:'y',name:'Pressure',type:'integer'},
+  {id:'lot',name:'Lot',type:'text'},{id:'date',name:'Date',type:'date'}];
+ const calls=[];
+ const api={range:request=>new Promise(resolve=>calls.push({request,resolve}))};
+ const view=createScatterHoverView(document,field,api,axis('x'),axis('y'));
+ const results={worksheetColumns:columns,request:{source:{datasetId:'ds',version:3}},
+  result:{alignment:{sourceIndices:Uint32Array.of(4)}}};
+ try{
+  form.append(view.panel);view.panel.open=true;
+  view.load(true,results,{columnId:'lot',digits:1});
+  const choose=view.panel.querySelectorAll('.pp-hover-columns input');
+  choose[3].click();
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[1].request,{datasetId:'ds',version:3,offset:4,limit:1,columnIds:['date','lot','x','y']});
+  const cellValues={x:1.2,y:9,lot:'00123',date:19723};
+  const reply=({request,resolve},lot)=>resolve({...request,rowIds:['row-five'],columns:request.columnIds.map(id=>({
+   column:columns.find(column=>column.id===id),values:[id==='lot'?lot:cellValues[id]],
+  }))});
+  reply(calls[1],'00123');await Promise.resolve();
+  view.panel.querySelector('[aria-label="Move up Date"]').click();
+  reply(calls[0],'old value');await Promise.resolve();
+  assert.deepEqual([...view.panel.querySelectorAll('dt')].map(node=>node.textContent),['X','Y','Date','Lot']);
+  assert.deepEqual([...view.panel.querySelectorAll('dd')].map(node=>node.textContent),['1.2','9.0','2024-01-01','00123']);
+  assert.deepEqual(view.capture().hover.columnIds,['date','lot']);
+  view.suspend();
+  assert.equal(view.panel.querySelectorAll('dd').length,0);
+ }finally{view.suspend();dom.window.close();}
+});
+
 test('grouped marginal histograms share edges and keep independent per-category counts and box statistics',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {normalizeScatterRequest,scatterRequest}=await import('../pyplot/core/scatterplot.mjs');

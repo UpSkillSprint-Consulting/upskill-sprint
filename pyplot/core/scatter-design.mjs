@@ -3,6 +3,7 @@ import {datasetReader} from './dataset.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {createSha256} from './sha256.mjs';
+import {formatHoverValue,hoverColumnLabel} from './scatter-hover.mjs';
 
 export const SCATTER_MODES=['markers','lines','lines+markers'];
 export const SCATTER_SYMBOLS=['circle','square','diamond','cross','x','triangle-up','triangle-down'];
@@ -45,21 +46,21 @@ export async function projectScatterErrors(dataset,configuration,indices,checkpo
  return result;
 }
 
-export async function projectScatterHover(dataset,columnId,indices,checkpoint,limit=SCATTER_SVG_LIMIT){
- const column=dataset.columns.findIndex(column=>column.id===columnId);
- if(column<0)throw new DataError('INVALID_STATISTICAL_MEASUREMENT','Choose a hover column from this worksheet.');
- const reader=datasetReader(dataset),count=Math.min(indices.length,limit),values=[];
- for(let index=0;index<count;index++){
-  const row=indices[scatterSampleIndex(index,count,indices.length)],value=reader.value(row,column);
-  values.push(value===null?'(Missing)':String(value).slice(0,120));
-  if(index%2048===2047)await checkpoint('scan');
+export async function projectScatterHover(dataset,columnIds,indices,checkpoint,limit=SCATTER_SVG_LIMIT){
+ const reader=datasetReader(dataset),count=Math.min(indices.length,limit),fields=[];
+ for(const id of columnIds){
+  const column=dataset.columns.findIndex(column=>column.id===id);
+  if(column<0)throw new DataError('INVALID_STATISTICAL_MEASUREMENT','Choose tooltip columns from this worksheet.');
+  const metadata=dataset.columns[column],values=[],tableValues=[];
+  const display=row=>formatHoverValue(reader.value(row,column),metadata);
+  for(let index=0;index<count;index++){
+   values.push(display(indices[scatterSampleIndex(index,count,indices.length)]));
+   if(index%2048===2047)await checkpoint('scan');
+  }
+  for(let index=0;index<Math.min(25,indices.length);index++)tableValues.push(display(indices[index]));
+  fields.push({id,name:hoverColumnLabel(metadata).slice(0,120),values,tableValues});
  }
- const tableValues=[];
- for(let index=0;index<Math.min(25,indices.length);index++){
-  const value=reader.value(indices[index],column);
-  tableValues.push(value===null?'(Missing)':String(value).slice(0,120));
- }
- return {name:dataset.columns[column].name.slice(0,120),values,tableValues};
+ return fields;
 }
 
 export function normalizeScatterStyle(style){

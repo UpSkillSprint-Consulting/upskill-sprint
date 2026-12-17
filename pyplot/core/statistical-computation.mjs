@@ -8,6 +8,7 @@ import { computeScatterMarginal, computeGroupedScatterMarginal } from './scatter
 import { fitScatterLines } from './scatter-linear-fit.mjs';
 import {fitScatterSmooth,normalizeSmoothFit} from './scatter-smooth-fit.mjs';
 import {isHistogramMarginal,MARGINAL_CHOICES,MAX_MARGINAL_BINS,normalizeMarginalDetails} from './scatter-marginal-options.mjs';
+import {MAX_HOVER_COLUMNS,hoverColumnIds} from './scatter-hover.mjs';
 import {FRAME_INTERVALS,projectScatterFrames} from './scatter-frames.mjs';
 
 export const STATISTICAL_REQUEST_VERSION = 1;
@@ -75,6 +76,23 @@ function whole(value, minimum) {
   return Number.isSafeInteger(value) && value >= minimum;
 }
 
+function normalizeHover(hover){
+  checkFields(hover,['columnId','columnIds','digits','showX','showY','showSourceRow'],'INVALID_STATISTICAL_REQUEST');
+  const {digits=null,showX=true,showY=true,showSourceRow=false}=hover;
+  const legacy=Object.hasOwn(hover,'columnId');
+  const ids=hoverColumnIds(hover);
+  if((digits!==null&&(!whole(digits,0)||digits>8))||
+     [showX,showY,showSourceRow].some(flag=>typeof flag!=='boolean')||
+     (legacy&&(Object.hasOwn(hover,'columnIds')||(hover.columnId!==null&&!validId(hover.columnId))))||
+     (Object.hasOwn(hover,'columnIds')&&!Array.isArray(hover.columnIds))||
+     !Array.isArray(ids)||ids.length>MAX_HOVER_COLUMNS||Array.from(ids).some(id=>!validId(id))||
+     new Set(ids).size!==ids.length||(!showX&&!showY&&!showSourceRow&&!ids.length)){
+    invalidRequest('Choose tooltip content, up to '+MAX_HOVER_COLUMNS+' unique worksheet columns and eight decimal places.');
+  }
+  if(legacy&&!['showX','showY','showSourceRow'].some(key=>Object.hasOwn(hover,key)))return {columnId:hover.columnId,digits};
+  return {columnIds:[...ids],digits,showX,showY,showSourceRow};
+}
+
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit',
@@ -95,12 +113,7 @@ function normalizeOptions(method, options = {}) {
       invalidRequest('Specify whether each marginal histogram is enabled.');
     }
     if(Object.hasOwn(options,'categoryColumnId')&&!validId(categoryColumnId))invalidRequest('Choose a category column.');
-    if(Object.hasOwn(options,'hover')){
-      checkFields(hover,['columnId','digits'],'INVALID_STATISTICAL_REQUEST');
-      if(hover.columnId!==null&&!validId(hover.columnId)||hover.digits!==null&&(!whole(hover.digits,0)||hover.digits>8)){
-        invalidRequest('Choose a hover column and up to eight decimal places.');
-      }
-    }
+    const tooltip=Object.hasOwn(options,'hover')?normalizeHover(hover):null;
     checkFields(marginalTypes,['top','right'],'INVALID_STATISTICAL_REQUEST');
     checkFields(marginalBins,['top','right'],'INVALID_STATISTICAL_REQUEST');
     checkFields(errors,['x','y'],'INVALID_STATISTICAL_REQUEST');
@@ -138,7 +151,7 @@ function normalizeOptions(method, options = {}) {
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
-      ...(hover?{hover:{columnId:hover.columnId,digits:hover.digits}}:{}),
+      ...(tooltip?{hover:tooltip}:{}),
       ...(dateX?{dateX}:{}),...(secondaryYColumnId?{secondaryYColumnId}:{}),
       ...(animation?{animation:{columnId:animation.columnId,interval:animation.interval}}:{})};
   }
@@ -297,8 +310,8 @@ export function createStatisticalComputation(registry) {
         if(options.smoothFit)result.fits=await fitScatterSmooth(alignment,
           options.smoothFit.scope==='category'?result.categories:null,options.smoothFit,checkpoint);
         if(options.errors)result.errors=await projectScatterErrors(dataset,options.errors,alignment.sourceIndices,checkpoint);
-        const readHover=async rows=>({digits:options.hover.digits,...(options.hover.columnId?
-          await projectScatterHover(dataset,options.hover.columnId,rows,checkpoint,options.secondaryYColumnId?SCATTER_DUAL_AXIS_LIMIT:undefined):{})});
+        const readHover=async rows=>({...options.hover,fields:await projectScatterHover(dataset,hoverColumnIds(options.hover),rows,
+          checkpoint,options.secondaryYColumnId?SCATTER_DUAL_AXIS_LIMIT:undefined)});
         if(options.hover)result.hover=await readHover(alignment.sourceIndices);
         if(options.secondaryYColumnId){
           const {pair:secondary}=await measure({...profileRequest,columnIds:[source.xColumnId,options.secondaryYColumnId]});
