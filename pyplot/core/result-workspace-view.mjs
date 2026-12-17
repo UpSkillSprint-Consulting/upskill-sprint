@@ -1,7 +1,7 @@
 import {createApplicationDialog} from './application-dialog.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
-import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
@@ -64,6 +64,18 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   controls.append(policyLabel,refresh,retry,close,remove,inspect,edit);
   const layout=el('div');layout.className='pp-result-layout';
   const main=el('div'),chartHost=el('div'),body=el('div');
+  body.id='pp-result-data-summary';
+  const summaryToggle=button('Show data summary',()=>{
+    const result=documents.get(active),data=cached.get(active);
+    if(result?.kind!==SCATTERPLOT||!data)return;
+    if(result.showDataSummary)delete result.showDataSummary;
+    else result.showDataSummary=true;
+    renderSummary(result,data);
+    if(chartUnavailable)status.textContent=chartErrorMessage(result);
+    changed();
+  });
+  summaryToggle.setAttribute('aria-controls',body.id);
+  controls.append(summaryToggle);
   body.className='pp-statistical-profile';
   const chart=createResultChartView({document,host:chartHost});
   const printView=createScatterPrint(document);
@@ -433,8 +445,28 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     imageReady=false;updateExports();
     chart.show(resultSeries(data),graph,()=>{
       chartUnavailable=true;
-      status.textContent='Chart could not render. The result tables are available below.';
+      status.textContent=chartErrorMessage(documents.get(active));
     },()=>{imageReady=true;updateExports();});
+  }
+  function chartErrorMessage(result){
+    return result.kind===SCATTERPLOT&&!result.showDataSummary?
+      'Chart could not render. Use Show data summary to inspect the result.' :
+      'Chart could not render. The result tables are available below.';
+  }
+  function renderSummary(result,data){
+    const scatter=result.kind===SCATTERPLOT;
+    const expanded=scatter&&result.showDataSummary===true;
+    summaryToggle.hidden=!scatter||!data;
+    summaryToggle.textContent=expanded?'Hide data summary':'Show data summary';
+    summaryToggle.setAttribute('aria-expanded',String(expanded));
+    body.hidden=scatter&&!expanded;
+    const visibleData=body.hidden?null:data;
+    if(displayedTable===visibleData)return;
+    displayedTable=visibleData;
+    body.replaceChildren();
+    if(!visibleData)return;
+    if(scatter)renderScatterDetails(document,data,body);
+    else renderProfile(data,body);
   }
   function renderBody(){
     panel.hidden=!active||!visible;
@@ -462,14 +494,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     refresh.disabled=!sourcePresent||!stale(result)||pending.has(active)||result.policy==='frozen';
     retry.hidden=Boolean(data)||!sourcePresent||pending.has(active);
     status.textContent=pending.has(active)?'Preparing result…':!sourcePresent?'Source dataset is unavailable.':
-      stale(result)?'A newer dataset version is available.':chartUnavailable?'Chart could not render. The result tables are available below.':
+      stale(result)?'A newer dataset version is available.':chartUnavailable?chartErrorMessage(result):
       data?'':'Open or retry to load the pinned result.';
-    if(displayedTable!==data){
-      displayedTable=data;
-      body.replaceChildren();
-      if(data&&result.kind===SCATTERPLOT)renderScatterDetails(document,data,body);
-      else if(data)renderProfile(data,body);
-    }
+    renderSummary(result,data);
     renderChart();
   }
   function render(){
@@ -621,7 +648,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
-        policy:existing?.policy??'manual',graph:existing?.graph??defaultGraphOptions()});
+        policy:existing?.policy??'manual',graph:existing?.graph??defaultGraphOptions(),
+        ...(existing?.showDataSummary?{showDataSummary:true}:{})});
       cached.set(id,snapshot??data);changed();render();return id;
     },
     select,
@@ -630,7 +658,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===SCATTERPLOT&&(item.graph.formatting?.scatterStyle||item.graph.formatting?.presentation||
+      if(layout.resultsCollapsed||saved.some(item=>item.kind===SCATTERPLOT&&Object.hasOwn(item,'showDataSummary')))schemaVersion=RESULT_VIEW_PREFERENCES_VERSION;
+      else if(saved.some(item=>item.kind===SCATTERPLOT&&(item.graph.formatting?.scatterStyle||item.graph.formatting?.presentation||
         usesScatterDesign(item.request))))schemaVersion=SCATTER_DESIGN_WORKSPACE_VERSION;
       else if(saved.some(item=>item.graph.formatting?.guides?.length))schemaVersion=GUIDE_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.marginals))schemaVersion=MARGINAL_RESULT_WORKSPACE_VERSION;
@@ -651,9 +680,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved?.layout?.inspector){
         resize.value=String(saved.layout.inspector);layout.style.setProperty('--pp-result-inspector-width',resize.value+'px');
       }
-      if(active)reveal();else reveal(false);
+      if(active)reveal(true,{expand:false});else reveal(false);
       render();
-      if(active)document.getElementById('pp-result-tab-'+active)?.focus({preventScroll:true});
+      if(active&&visible)document.getElementById('pp-result-tab-'+active)?.focus({preventScroll:true});
     }
   };
 }

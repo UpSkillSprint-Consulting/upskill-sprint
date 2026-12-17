@@ -130,7 +130,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const hasSecondary=Boolean(scatter?.secondary?.alignment.x.length);
       const timeSlider=Boolean(timeAxis?.slider);
       const selectable=scatter&&style.selection&&style.mode!=='lines';
-      plot.className='pp-result-plot'+(timeSlider?' pp-time-slider':'');
+      plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'');
       plot.setAttribute('aria-hidden','true');
       plot.inert=!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
@@ -204,13 +204,18 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           const forceSvg=Boolean(scatter.dateType||scatter.secondary);
           const traces=!forceSvg&&style.mode==='markers'&&!scatter.errors&&!scatter.hover&&!selectable&&x.length>SCATTER_SVG_LIMIT?
             scatterTraces(scatter,template,style,SCATTER_POINT_LIMIT):svgTraces;
+          const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary);
+          if(layout.yaxis2){
+            plot.classList.add('pp-scatter-top-marginal');
+            layout.height=height=plot.clientHeight;
+          }
           renderer=await renderScatter(plot,traces,layout,config,{
             extraTraces:[...(scatter.fits??[]).flatMap((fit,index)=>fit.ok?[{
               type:'scatter',mode:fit.x.length===1?'markers':'lines',name:escape(fit.label+' '+trendlineName(fit.method)),
               x:fit.x,y:fit.y,hoverinfo:'skip',
               marker:{color:template.layout.colorway[index%template.layout.colorway.length],symbol:'diamond',size:8},
               line:{color:template.layout.colorway[index%template.layout.colorway.length],dash:'dot',width:2},
-            }]:[]),...addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary)],
+            }]:[]),...marginals],
             forceSvg,
             svgTrace:svgTraces,
             onRendered:count=>{
@@ -231,7 +236,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           imageSource=async format=>{
             await selectionControls?.settled();
             if(!active)throw new Error('The plotted result changed.');
-            return renderer.toImage(plot,{format,width:Math.max(640,width),height:Math.max(400,height)});
+            if(!scatter)return renderer.toImage(plot,{format,width:Math.max(640,width),height:Math.max(400,height)});
+            const scale=Math.max(1,640/width,400/height);
+            return renderer.toImage(plot,{format,width:Math.round(width*scale),height:Math.round(height*scale)});
           };
           onReady?.();
         }
