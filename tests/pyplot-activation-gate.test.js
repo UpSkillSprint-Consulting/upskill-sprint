@@ -32,7 +32,7 @@ test('CSV preview and isolated auth are confined to immutable staging deploy URL
   assert.notEqual(module.exports.url,CSV_PREVIEW_PROJECT);
  }
 });
-test('preview worker rejects non-file sources and oversized files before reading bytes',async()=>{
+test('preview worker rejects other formats and oversized files before reading any bytes',async()=>{
  const {PREVIEW_IMPORT_SOURCE_POLICY}=await import('../pyplot/core/csv-preview-config.mjs');
  const {createIngestionService}=await import('../pyplot/core/ingestion-service.mjs');
  const service=createIngestionService({importsEnabled:true,sourcePolicy:PREVIEW_IMPORT_SOURCE_POLICY,
@@ -40,6 +40,7 @@ test('preview worker rejects non-file sources and oversized files before reading
  const oversized=new Blob([new Uint8Array(PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes+1)]);
  for(const operation of ['discoverSource','validateSource','importSource']){
   await assert.rejects(service[operation]({source:{kind:'clipboard'},format:'csv',blob:new Blob(['x\n1'])}),{code:'UNSUPPORTED_SOURCE'});
+  await assert.rejects(service[operation]({source:{kind:'excel'},format:'xls',blob:new Blob(['x'])}),{code:'INVALID_INGESTION_REQUEST'});
   await assert.rejects(service[operation]({source:{kind:'csv'},format:'csv',blob:oversized}),{code:'DATASET_LIMIT'});
  }
 });
