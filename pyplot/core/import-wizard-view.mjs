@@ -76,7 +76,7 @@ export function createImportWizardView({document,root=document.getElementById('p
   if(s.selection&&['preview','configure','validate','import'].includes(s.step)){
    const group=el('fieldset',undefined,{class:'pp-dataset-switcher'}),legend=el('legend','Selected datasets ('+s.drafts.length+')');
    group.append(legend);
-   const options=s.drafts.map(d=>[d.location.id,d.location.label+' — '+(s.step==='import'?'review':stageReady(d,s.step)?'complete':'pending')]);
+   const options=s.drafts.map(d=>[d.location.id,d.location.label+' — '+(s.step==='import'?(d.outcome?'imported':'ready to import'):stageReady(d,s.step)?'complete':'pending')]);
    const picker=select(options,s.activeLocationId);
    picker.disabled=!!s.pending;
    picker.addEventListener('change',()=>{if(panel.contains(picker))action(()=>{try{wizard.activateLocation(picker.value);}catch(e){picker.value=wizard.getState().activeLocationId;throw e;}});});
