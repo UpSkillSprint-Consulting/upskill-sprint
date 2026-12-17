@@ -8,13 +8,14 @@ import {defaultScatterStyle,scatterSampleIndex,scatterSeriesOrder,SCATTER_DUAL_A
 import {trendlineName} from './scatter-smooth-fit.mjs';
 import {createScatterSelection,scatterSelectedPoints} from './scatter-selection.mjs';
 import {scatterTimeLayout} from './scatter-axes.mjs';
+import {createScatterPresentation} from './scatter-presentation.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function resultSeries(data){
   const alignment=data?.result?.alignment;
   const secondary=data?.result?.secondary;
   if(alignment)return alignment.x.length||secondary?.alignment.x.length?[{alignment,marginals:data.result.marginals,categories:data.result.categories,
-    fits:data.result.fits,errors:data.result.errors,hover:data.result.hover,
+    fits:data.result.fits,errors:data.result.errors,hover:data.result.hover,frames:data.result.frames,
     dateType:data.request?.options.dateX?data.xColumn.type:null,
     secondary:secondary?{...secondary,yLabel:scatterLabel(data.secondaryColumn)}:null,
     xLabel:scatterLabel(data.xColumn),yLabel:scatterLabel(data.yColumn)}]:[];
@@ -32,9 +33,9 @@ export function resultSeries(data){
   return series;
 }
 
-function scatterTraces(scatter,template,style,limit,selection=null){
+function scatterTraces(scatter,template,style,limit,selection=null,positions=null){
   const {alignment:{x,y,sourceIndices},categories,errors,hover,dateType,secondaryAxis}=scatter;
-  if(!x.length)return [];
+  if(!x.length||positions?.length===0)return [];
   const colors=template.layout.colorway,defaults=template.data.scatter[0];
   const trace=(name,index)=>{
     const color=colors[(index+(secondaryAxis?1:0))%colors.length];
@@ -46,7 +47,7 @@ function scatterTraces(scatter,template,style,limit,selection=null){
       ...(secondaryAxis?{yaxis:'y3'}:{}),...(style.mode!=='markers'&&style.fillToZero?{fill:'tozeroy'}:{})};
   };
   const breaks=style.mode!=='markers'&&!style.connectGaps;
-  if(!categories&&!breaks&&!errors&&!hover&&!selection)return [{...trace(scatter.yLabel,0),...sampleScatter(x,y,limit)}];
+  if(!categories&&!breaks&&!errors&&!hover&&!selection&&!positions)return [{...trace(scatter.yLabel,0),...sampleScatter(x,y,limit)}];
   const groups=(categories?.labels??[scatter.yLabel]).map((name,index)=>({...trace(name,index),x:[],y:[],pointCount:0}));
   const errorEntries=Object.entries(errors??{});
   for(const group of groups){
@@ -69,8 +70,8 @@ function scatterTraces(scatter,template,style,limit,selection=null){
       if(hover.name)group.text=[];
     }
   }
-  const count=Math.min(limit,x.length);
-  let checked=1,segment=0;
+  const length=positions?.length??x.length,count=Math.min(limit,length);
+  let checked=1,segment=0,previous;
   const groupSegments=[];
   const push=(group,source,index)=>{
     group.x.push(source===null?null:x[source]);group.y.push(source===null?null:y[source]);
@@ -83,13 +84,17 @@ function scatterTraces(scatter,template,style,limit,selection=null){
     }
   };
   for(let index=0;index<count;index++){
-    const source=scatterSampleIndex(index,count,x.length);
-    if(breaks)for(;checked<=source;checked++)if(sourceIndices[checked]-sourceIndices[checked-1]>1)segment++;
+    const point=scatterSampleIndex(index,count,length),source=positions?.[point]??point;
+    if(breaks){
+      if(positions){if(previous!==undefined&&sourceIndices[source]-sourceIndices[previous]>1)segment++;}
+      else for(;checked<=source;checked++)if(sourceIndices[checked]-sourceIndices[checked-1]>1)segment++;
+    }
     const member=categories?.membership[source]??0;
     const group=groups[member];
     if(group.pointCount&&groupSegments[member]!==segment)push(group,null);
     push(group,source,index);group.pointCount++;
     groupSegments[member]=segment;
+    previous=source;
   }
   if(selection)for(const group of groups)group.selectedpoints=scatterSelectedPoints(group.customdata,selection);
   const ordered=categories?scatterSeriesOrder(categories.keys,style.seriesOrder).map(key=>groups[categories.keys.indexOf(key)]):groups;
@@ -112,8 +117,14 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
     show(series,options,onError,onReady){
       dispose();
       if(!series.length)return;
-      const plot=document.createElement('div');
       const scatter=series[0].alignment?series[0]:null;
+      if(scatter&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
+        const presentation=createScatterPresentation({document,host,scatter,options,loadRenderer,onError,onReady,
+          makeTraces:(data,theme,style,limit,positions)=>scatterTraces({...data,errors:null,hover:null},theme,style,limit,null,positions)});
+        dispose=presentation.dispose;imageSource=presentation.image;
+        return;
+      }
+      const plot=document.createElement('div');
       const style=options.formatting?.scatterStyle??defaultScatterStyle();
       const timeAxis=scatter?.dateType?options.formatting?.timeAxis:null;
       const hasSecondary=Boolean(scatter?.secondary?.alignment.x.length);

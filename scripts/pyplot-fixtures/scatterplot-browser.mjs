@@ -397,6 +397,64 @@ export async function checkScatterplot(browser,origin){
    });
    assert.deepEqual(violations,[]);
   }
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  if(!(await editor.getByLabel('Facet by category').isVisible()))await editor.getByText('Facets and animation',{exact:true}).click();
+  await editor.getByLabel('Facet by category').check();
+  await editor.getByLabel('Panels per row').fill('1');
+  await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const checkFacets=async()=>{
+   const panels=result.getByRole('list',{name:'Facet panels'});
+   await panels.getByText('Night',{exact:true}).waitFor();
+   await panels.getByText('Day',{exact:true}).waitFor();
+   return page.waitForFunction(()=>{
+    const chart=document.querySelector('#pp-result-document .pp-presentation-plot');
+    const layout=chart?._fullLayout;
+    return layout?.yaxis2?.domain?.[1]<layout.yaxis.domain[0]&&layout.yaxis3?.overlaying==='y'&&
+     layout.yaxis4?.overlaying==='y2'&&layout.xaxis.range.join()===layout.xaxis2.range.join();
+   });
+  };
+  await checkFacets();
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await editor.getByLabel('Animation time column').selectOption({label:'Visit'});
+  await editor.getByLabel('Frame interval (UTC)').selectOption('day');
+  await editor.getByLabel('Milliseconds per frame').fill('500');
+  await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  const animation=result.getByRole('group',{name:'Time animation'});
+  await animation.getByText(/Frame 1 of 4 · 2024-01-01/).waitFor();
+  await checkFacets();
+  const frame=animation.getByRole('slider',{name:'Frame'});
+  await frame.press('ArrowRight');
+  await animation.getByText(/Frame 2 of 4 · 2024-01-02/).waitFor();
+  const framePoints=await result.locator('.pp-presentation-plot').evaluate(plot=>plot.data
+   .filter(trace=>trace.x[0]!==null).map(trace=>[trace.name,Array.from(trace.x)]));
+  assert.deepEqual(framePoints,[['Night',[Date.UTC(2024,0,2)]],['Pressure · Night',[Date.UTC(2024,0,2)]]]);
+  await animation.getByRole('button',{name:'Play animation'}).click();
+  await animation.getByText(/Frame 4 of 4 · 2024-01-08/).waitFor();
+  await animation.getByRole('button',{name:'Play animation'}).waitFor();
+  assert.equal((await exportFile('csv','csv')).toString(),
+   'source_row,x,y,y_secondary\r\n1,2024-01-01,7,2\r\n2,2024-01-02,4,4\r\n3,2024-01-06,5,6\r\n4,2024-01-08,6,8\r\n');
+  const presentation=JSON.parse(await exportFile('json','json'));
+  assert.deepEqual(presentation.graph.formatting.presentation,{facetColumns:1,frameMs:500});
+  assert.equal(presentation.request.options.animation.interval,'day');
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await result.waitFor({state:'hidden'});
+  await enableLocal();
+  await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
+  await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await closeWindows();
+  await animation.getByText(/Frame 1 of 4 · 2024-01-01/).waitFor();
+  await checkFacets();
+  assert.match((await exportFile('svg','svg')).toString(),/<svg\b/);
+  if(process.env.PYPLOT_AXE_SCRIPT){
+   const violations=await result.evaluate(async element=>{
+    const {violations}=await window.axe.run(element,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
+    return violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+   });
+   assert.deepEqual(violations,[]);
+  }
   await chooseFormat.selectOption('json');
   const forbiddenDownloads=[];
   page.on('download',download=>forbiddenDownloads.push(download.suggestedFilename()));

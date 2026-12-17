@@ -8,6 +8,7 @@ import { computeScatterMarginal } from './scatter-marginal-statistics.mjs';
 import { fitScatterLines } from './scatter-linear-fit.mjs';
 import {fitScatterSmooth,normalizeSmoothFit} from './scatter-smooth-fit.mjs';
 import {MAX_MARGINAL_BINS,normalizeMarginalDetails} from './scatter-marginal-options.mjs';
+import {FRAME_INTERVALS,projectScatterFrames} from './scatter-frames.mjs';
 
 export const STATISTICAL_REQUEST_VERSION = 1;
 export const STATISTICAL_RESULT_VERSION = 1;
@@ -77,13 +78,17 @@ function whole(value, minimum) {
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit',
-      'errors','hover','dateX','secondaryYColumnId'] : [];
+      'errors','hover','dateX','secondaryYColumnId','animation'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
-      linearFit,errors={},hover,dateX=false,secondaryYColumnId } = options;
+      linearFit,errors={},hover,dateX=false,secondaryYColumnId,animation } = options;
     if(typeof dateX!=='boolean'||Object.hasOwn(options,'secondaryYColumnId')&&!validId(secondaryYColumnId)){
       invalidRequest('Choose a valid date option and secondary Y measurement.');
+    }
+    if(Object.hasOwn(options,'animation')){
+      checkFields(animation,['columnId','interval'],'INVALID_STATISTICAL_REQUEST');
+      if(!validId(animation.columnId)||!FRAME_INTERVALS.includes(animation.interval))invalidRequest('Choose an animation date column and frame interval.');
     }
     checkFields(marginals, ['top', 'right'], 'INVALID_STATISTICAL_REQUEST');
     if (typeof marginals.top !== 'boolean' || typeof marginals.right !== 'boolean') {
@@ -134,7 +139,8 @@ function normalizeOptions(method, options = {}) {
       ...(linearFit?{linearFit}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
       ...(hover?{hover:{columnId:hover.columnId,digits:hover.digits}}:{}),
-      ...(dateX?{dateX}:{}),...(secondaryYColumnId?{secondaryYColumnId}:{})};
+      ...(dateX?{dateX}:{}),...(secondaryYColumnId?{secondaryYColumnId}:{}),
+      ...(animation?{animation:{columnId:animation.columnId,interval:animation.interval}}:{})};
   }
   if (method === 'histogram') {
     const bins = options.bins === undefined ? null : options.bins;
@@ -276,7 +282,8 @@ export function createStatisticalComputation(registry) {
     if (paired) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
       const result = { alignment };
-      if (options.marginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover||options.secondaryYColumnId) {
+      if (options.marginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover||
+          options.secondaryYColumnId||options.animation) {
         let lastYield = performance.now();
         const checkpoint = async stage => {
           if (stage === 'sort' || performance.now() - lastYield >= 8) {
@@ -300,6 +307,8 @@ export function createStatisticalComputation(registry) {
           if(options.categoryColumnId)result.secondary.categories=await groupScatterRows(dataset,options.categoryColumnId,rows,checkpoint);
           if(options.hover)result.secondary.hover=await readHover(rows);
         }
+        if(options.animation)result.frames=await projectScatterFrames(dataset,options.animation,
+          result.secondary?[alignment,result.secondary.alignment]:[alignment],checkpoint);
         if(options.marginals){
           result.marginals={};
           for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {

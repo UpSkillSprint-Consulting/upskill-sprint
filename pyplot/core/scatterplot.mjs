@@ -10,7 +10,7 @@ export const SCATTERPLOT='scatterplot';
 export const SCATTER_POINT_LIMIT=100_000;
 export const usesScatterDesign=request=>Boolean(request.options.categoryColumnId||request.options.marginalTypes||
  request.options.marginalBins||request.options.marginalDetails||request.options.linearFit||request.options.smoothFit||
- request.options.errors||request.options.hover||request.options.dateX||request.options.secondaryYColumnId);
+ request.options.errors||request.options.hover||request.options.dateX||request.options.secondaryYColumnId||request.options.animation);
 
 export function measurementColumns(dataset){
  return dataset.columns.filter(isScatterMeasurement);
@@ -43,6 +43,7 @@ export function validateScatterSource(request,dataset){
     (request.selection&&request.selection.end>dataset.rowCount)||
     !xColumn||(request.options.dateX?!isScatterDate(xColumn):!isScatterMeasurement(xColumn))||
     !required.every(id=>columns.some(column=>column.id===id))||
+    request.options.animation&&!dataset.columns.some(column=>column.id===request.options.animation.columnId&&isScatterDate(column))||
     request.options.hover?.columnId&&!dataset.columns.some(column=>column.id===request.options.hover.columnId)||
     request.options.categoryColumnId&&!dataset.columns.some(column=>column.id===request.options.categoryColumnId&&isScatterCategory(column))){
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot measurements are unavailable on this source revision.');
@@ -102,6 +103,11 @@ export function renderScatterDetails(document,data,host){
   for(const group of data.result.categories.membership)counts[group]++;
   const list=append(host,'ul','');list.setAttribute('aria-label','Scatterplot categories');
   data.result.categories.labels.forEach((label,index)=>append(list,'li',label+': '+counts[index]+' eligible pairs'));
+ }
+ if(data.result.frames){
+  const {times,name,primary,secondary}=data.result.frames;
+  append(host,'p','Animation using '+name+': '+times.length+' time frames. '+(primary.missing+(secondary?.missing??0))+
+   ' eligible pairs have no usable animation time.');
  }
  if(data.result.fits?.length){
   const list=append(host,'ul','');list.setAttribute('aria-label',data.result.fits[0].method?'Smoothed trendlines':'Linear fits');

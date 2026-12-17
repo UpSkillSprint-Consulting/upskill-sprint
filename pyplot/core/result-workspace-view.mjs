@@ -11,6 +11,7 @@ import {createScatterGuidesView} from './scatter-guides-view.mjs';
 import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
 import {createScatterStyleView} from './scatter-style-view.mjs';
 import {createScatterAxesView} from './scatter-axes-view.mjs';
+import {createScatterPresentationView} from './scatter-presentation-view.mjs';
 import {defaultScatterStyle,mergeScatterCategories,SCATTER_SYMBOLS} from './scatter-design.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
@@ -114,6 +115,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const equal=field('Equal X and Y scaling','equalScale','checkbox',null,axes);
   const scatterAxes=createScatterAxesView(document,field,axes,xMeasurement,yMeasurement,equal);
   form.append(scatterAxes.panel);
+  const scatterPresentation=createScatterPresentationView(document,field,category);
+  form.append(scatterPresentation.panel);
   field('Horizontal axis grid lines','horizontalGrid','checkbox',null,axes);
   field('Vertical axis grid lines','verticalGrid','checkbox',null,axes);
   field('Horizontal tick labels','horizontalTickAngle','',[['','Automatic'],['0','Horizontal'],['45','45°'],['90','Vertical']],axes);
@@ -277,6 +280,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.legend.checked=loadedGraph.legend;
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
     scatterAxes.load(scatter,scatter?data:null,scatter?result.request.options:null,formatting.timeAxis);
+    scatterPresentation.load(scatter,scatter?data:null,scatter?result.request.options:null,formatting.presentation);
     const style=formatting.scatterStyle??defaultScatterStyle();
     scatterStyles.load(scatter,style,scatter?mergeScatterCategories(data?.result?.categories,data?.result?.secondary?.categories):null,
       scatter?result.request.options.categoryColumnId:undefined);
@@ -309,7 +313,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const formatting={...defaultPlotFormatting(grid),verticalGrid:fields.verticalGrid.checked,
         horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
         referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
-        ...(scatter?{...scatterAxes.formatting(),guides:scatterGuides.capture(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
+        ...(scatter?{...scatterAxes.formatting(),...scatterPresentation.formatting(),guides:scatterGuides.capture(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
           dash:fields.dash.value,opacity:fields.opacity.value===''?1:fields.opacity.valueAsNumber,
           markerColor:fields.markerColor.value||null,lineColor:fields.lineColor.value||null,
           connectGaps:fields.connectGaps.checked,fillToZero:fields.fillToZero.checked,equalScale:equal.checked,
@@ -330,7 +334,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         const trendline=fit.value==='linear'?{linearFit:fitScope.value}:fit.value?{smoothFit:{
           method:fit.value,scope:fitScope.value,...(fit.value==='lowess'?{span:fitSpan.valueAsNumber/100}:{window:fitWindow.valueAsNumber}),
         }}:{};
-        const request=normalizeScatterRequest({...result.request,options:{...marginals.capture(),...scatterAxes.requestOptions(),errors,...(category.value?{categoryColumnId:category.value}:{}),
+        const request=normalizeScatterRequest({...result.request,options:{...marginals.capture(),...scatterAxes.requestOptions(),
+          ...scatterPresentation.requestOptions(),errors,...(category.value?{categoryColumnId:category.value}:{}),
           ...(showHover.checked?{hover:{columnId:hoverColumn.value||null,digits:hoverDigits.value===''?null:hoverDigits.valueAsNumber}}:{}),
           ...trendline},source:{...result.request.source,
           xColumnId:xMeasurement.value,yColumnId:yMeasurement.value}});
@@ -625,7 +630,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===SCATTERPLOT&&(item.graph.formatting?.scatterStyle||
+      if(saved.some(item=>item.kind===SCATTERPLOT&&(item.graph.formatting?.scatterStyle||item.graph.formatting?.presentation||
         usesScatterDesign(item.request))))schemaVersion=SCATTER_DESIGN_WORKSPACE_VERSION;
       else if(saved.some(item=>item.graph.formatting?.guides?.length))schemaVersion=GUIDE_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.marginals))schemaVersion=MARGINAL_RESULT_WORKSPACE_VERSION;

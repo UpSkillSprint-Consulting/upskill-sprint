@@ -468,6 +468,58 @@ test('date scatterplots restore an independent secondary Y pair set and export U
   'source_row,x,y,y_secondary\r\n1,2024-01-01T00:30:00.000Z,,10\r\n');
 });
 
+test('animation frames sort UTC buckets, retain independent axes and restore presentation settings',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {indexScatterFrames}=await import('../pyplot/core/scatter-frames.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Animation data',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'},
+   {name:'Time',type:'datetime'},{name:'Other Y',type:'number'}],
+  rows:[[1,3,'A',Date.UTC(2024,0,2),null],[2,null,'B',Date.UTC(2024,0,1,12),8],
+   [3,4,'A',Date.UTC(2024,0,1,15),9],[4,7,'B',null,10],[5,9,'B',Date.UTC(2024,0,2,10),11]]}});
+ const base=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const request={...base,options:{categoryColumnId:dataset.columns[2].id,secondaryYColumnId:dataset.columns[4].id,
+  animation:{columnId:dataset.columns[3].id,interval:'day'}}};
+ const document={id:'animation-1',title:'Animation',kind:'scatterplot',policy:'manual',request,
+  graph:{...graph,formatting:{...defaultPlotFormatting(true),presentation:{facetColumns:2,frameMs:400}}}};
+ const configuration={results:{schemaVersion:7,documents:[document],open:[document.id],active:document.id,layout}};
+ const ws=(source,action,args)=>source('workspacePersistence',{action,confirmed:true,...args});
+ const {blob}=await ws(worker,'capture',{configuration});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const saved=(await ws(target,'importPortable',{blob})).configuration;
+ assert.deepEqual(saved.results.documents[0],document);
+ const {result}=await target('statisticalComputation',saved.results.documents[0].request);
+ const {frames}=result;
+ assert.deepEqual(frames.times,[Date.UTC(2024,0,1),Date.UTC(2024,0,2)]);
+ assert.deepEqual([...frames.primary.membership],[1,0,-1,1]);
+ assert.deepEqual([...frames.secondary.membership],[0,0,-1,1]);
+ assert.equal(frames.primary.missing,1);
+ assert.deepEqual(indexScatterFrames(frames.primary.membership,2).map(frame=>[...frame]),[[1],[0,3]]);
+ assert.deepEqual([...result.alignment.sourceIndices],[0,2,3,4]);
+ assert.deepEqual([...result.secondary.alignment.sourceIndices],[1,2,3,4]);
+ const monthly=await target('statisticalComputation',{...request,options:{...request.options,animation:{...request.options.animation,interval:'month'}}});
+ assert.deepEqual(monthly.result.frames.times,[Date.UTC(2024,0,1)]);
+ await assert.rejects(target('statisticalComputation',{...request,options:{...request.options,animation:{columnId:dataset.columns[0].id,interval:'day'}}}),
+  {code:'INVALID_STATISTICAL_MEASUREMENT'});
+});
+
+test('animation rejects excessive exact frames and accepts a wider calendar interval',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Timeline',source:{kind:'sample'},columns:[
+  {name:'X',type:'number'},{name:'Y',type:'number'},{name:'Time',type:'datetime'}],
+  rows:Array.from({length:121},(_,index)=>[index,index,Date.UTC(2024,0,1)+index*1000])}});
+ const request=scatterRequest(dataset,dataset.columns[0].id,dataset.columns[1].id);
+ const columnId=dataset.columns[2].id;
+ await assert.rejects(worker('statisticalComputation',{...request,options:{animation:{columnId,interval:'exact'}}}),
+  {code:'STATISTICAL_RESOURCE_LIMIT'});
+ const result=await worker('statisticalComputation',{...request,options:{animation:{columnId,interval:'week'}}});
+ assert.deepEqual(result.result.frames.times,[Date.UTC(2024,0,1)]);
+});
+
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{
  const [{createWorkerService},{createResultWorkspaceView}]=await Promise.all([
   import('../pyplot/core/worker-service.mjs'),import('../pyplot/core/result-workspace-view.mjs'),

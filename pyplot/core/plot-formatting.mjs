@@ -6,6 +6,7 @@ import {checkFields} from './validation-policy.mjs';
 import {normalizeScatterGuides} from './scatter-guides.mjs';
 import {normalizeScatterStyle} from './scatter-design.mjs';
 import {normalizeTimeAxis} from './scatter-axes.mjs';
+import {normalizePresentation} from './scatter-frames.mjs';
 
 const GRAPH_FORMATTING_VERSION=1;
 export const MAX_REFERENCE_COUNT=DEFAULT_LIMITS.rows;
@@ -32,7 +33,7 @@ export function normalizeGraphOptions(input,{countAxis=true}={}){
   const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
   if(!Object.hasOwn(input,'formatting'))return graph;
 
-  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','guides','scatterStyle','timeAxis']);
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','guides','scatterStyle','timeAxis','presentation']);
   const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
   if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
      ![null,0,45,90].includes(horizontalTickAngle))invalid();
@@ -54,9 +55,13 @@ export function normalizeGraphOptions(input,{countAxis=true}={}){
   const hasTimeAxis=Object.hasOwn(formatting,'timeAxis');
   if(hasTimeAxis&&countAxis)invalid();
   const timeAxis=hasTimeAxis?normalizeTimeAxis(formatting.timeAxis):null;
-  if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||guides.length||scatterStyle||timeAxis){
+  const hasPresentation=Object.hasOwn(formatting,'presentation');
+  if(hasPresentation&&countAxis)invalid();
+  const presentation=hasPresentation?normalizePresentation(formatting.presentation):null;
+  if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||guides.length||scatterStyle||timeAxis||presentation){
     graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line,
-      ...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),...(timeAxis?{timeAxis}:{})};
+      ...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),...(timeAxis?{timeAxis}:{}),
+      ...(presentation?{presentation}:{})};
   }
   return graph;
 }

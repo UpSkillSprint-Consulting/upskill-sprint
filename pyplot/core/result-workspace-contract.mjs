@@ -47,9 +47,12 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     if(scatter){
       const request=normalizeScatterRequest(document.request);
       if(Object.hasOwn(document.graph.formatting??{},'timeAxis')&&!request.options.dateX)invalid();
+      const presentation=graph.formatting?.presentation;
+      if(presentation?.facetColumns!=null&&!request.options.categoryColumnId||
+         presentation?.frameMs!=null&&!request.options.animation)invalid();
       if(request.options.marginals&&input.schemaVersion<MARGINAL_RESULT_WORKSPACE_VERSION)invalid();
       if(input.schemaVersion<SCATTER_DESIGN_WORKSPACE_VERSION&&(Object.hasOwn(document.graph.formatting??{},'scatterStyle')||
-        usesScatterDesign(request)))invalid();
+        presentation||usesScatterDesign(request)))invalid();
       validateScatter(request);
       return {...document,request,graph};
     }
