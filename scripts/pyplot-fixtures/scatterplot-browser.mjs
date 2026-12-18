@@ -49,11 +49,11 @@ export async function checkScatterplot(browser,origin){
    throw new Error('Scatterplot sample did not register: '+await page.locator('#dm-status').textContent(),{cause:error});
   });
   await closeWindows();
-  await menu('Graph','Create graph');
+  await menu('Graph','Scatterplot');
   const setup=ui.locator('#pp-scatterplot');
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
   await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
-  await setup.getByRole('button',{name:'Create scatterplot',exact:true}).click();
+  await setup.getByRole('button',{name:'Create graph',exact:true}).click();
   const result=ui.locator('#pp-result-document'),tab=ui.getByRole('tab',{name:/Scatterplot.*Pressure/});
   await tab.waitFor().catch(async error=>{throw Error(await setup.getByRole('status').textContent(),{cause:error});});
   const id=await tab.getAttribute('id');
@@ -587,13 +587,19 @@ export async function checkScatterplot(browser,origin){
    assert.deepEqual(violations,[]);
   }
   await closeWindows();
-  await menu('Graph','Create graph');
-  await setup.getByLabel('Plot type',{exact:true}).selectOption('marginal');
+  const graphMenu=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Graph$/});
+  await graphMenu.press('Enter');
+  const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
+  assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),['Scatterplot','Marginal Plot','Histogram']);
+  assert.deepEqual(await plotCommands.locator('svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
+   ['scatterplot','marginal-plot','histogram']);
+  await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
+  await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
   await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
   await setup.getByLabel('Layer 2 Top marginal (X)',{exact:true}).selectOption('kde');
   await setup.getByLabel('Layer 2 Right marginal (Y)',{exact:true}).selectOption('ecdf');
-  await setup.getByRole('button',{name:'Create Marginal Plot',exact:true}).click();
+  await setup.getByRole('button',{name:'Create graph',exact:true}).click();
   const marginalTab=ui.getByRole('tab',{name:/Marginal Plot.*Pressure/});
   await marginalTab.waitFor();
   await closeWindows();

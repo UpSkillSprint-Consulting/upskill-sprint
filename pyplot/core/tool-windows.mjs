@@ -137,7 +137,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     host.hidden = true;
     layer.append(host);
 
-    const win = {host, title, bar, body, maxButton, geometry: null, maximized: false, trigger: null, size, onClose};
+    const win = {host, title, defaultTitle: title, bar, label, body, maxButton, closeButton, geometry: null, maximized: false, trigger: null, size, onClose};
     windows.set(host, win);
     maxButton.addEventListener('click', () => toggleMaximize(win));
     closeButton.addEventListener('click', () => close(host));
@@ -206,11 +206,18 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     apply(win);
     onChange();
   }
-  function open(host, {trigger} = {}) {
+  function open(host, {trigger, title} = {}) {
     const win = windows.get(host);
     if (!win) return false;
     const wasHidden = host.hidden;
     if (trigger) win.trigger = trigger;
+    const nextTitle = title ?? win.defaultTitle;
+    if (win.title !== nextTitle) {
+      win.title = win.label.textContent = nextTitle;
+      win.bar.setAttribute('aria-label', nextTitle + ' window title bar');
+      win.closeButton.setAttribute('aria-label', 'Close ' + nextTitle + ' window');
+      if (!wasHidden) apply(win);
+    }
     if (wasHidden) {
       win.geometry ??= defaultGeometry(win.size);
       fitPreferred(win);

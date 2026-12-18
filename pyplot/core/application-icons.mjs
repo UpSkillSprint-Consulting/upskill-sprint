@@ -5,6 +5,19 @@ const paths = new Map([
     ['axes', 'M3 3v18h18'],
     ['bars', 'M6 18v-4h3v4z M11 18v-8h3v8z M16 18V6h3v12z'],
   ]],
+  ['scatterplot', [
+    ['axes', 'M3 3v18h18'],
+    ['points', 'M6 16h.1 M8 10h.1 M11 15h.1 M14 8h.1 M17 12h.1 M20 5h.1'],
+  ]],
+  ['marginal-plot', [
+    ['axes', 'M3 7v14h14'],
+    ['points', 'M6 17h.1 M9 13h.1 M11 16h.1 M15 10h.1'],
+    ['marginals', 'M4 5h3V3h3v2h3V2h3v3 M19 8h2v4h-2v4h3v3h-3'],
+  ]],
+  ['histogram', [
+    ['axes', 'M3 4v17h18'],
+    ['bars', 'M5 20v-5h4v5 M9 20V9h4v11 M13 20V6h4v14 M17 20v-9h4v9'],
+  ]],
   ['stat', [['sigma', 'M19 5H6l6 7-6 7h13']]],
   ['doe', [
     ['cube', 'M4 8l6-5h10v10l-6 7H4zm0 0h10l6-5 M14 8v12 M4 20l6-7h10 M10 3v10'],

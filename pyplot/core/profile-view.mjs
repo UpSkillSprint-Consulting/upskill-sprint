@@ -1,3 +1,4 @@
+import {createApplicationIcon} from './application-icons.mjs';
 import {formatExplorerValue} from './explorer-values.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest} from './reference-histogram.mjs';
 
@@ -67,6 +68,8 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  const context=find('context'),state=find('state'),progress=find('progress'),controls=find('controls'),form=find('form');
  const kind=find('kind'),search=find('search'),first=find('first'),second=find('second'),choices=find('choices');
  const settings=find('settings'),detail=find('detail'),percentiles=find('percentiles'),bins=find('bins'),ratio=find('ratio');
+ const graphHeading=find('graph-heading'),settingsTitle=settings.querySelector('summary'),ratioHelp=find('ratio-help');
+ let graphMode=false;
  const run=find('run'),cancel=find('cancel'),overview=find('overview'),results=find('results');
  let dataset=null,ready=false,pending=null,query={first:'',second:''},editing=null,resultId=null;
  const openResult=onOpenResult?document.createElement('button'):null;
@@ -292,8 +295,13 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   const active=Boolean(pending);
   const histogram=kind.value===REFERENCE_HISTOGRAM;
   run.disabled=active||!query.first||(kind.value==='pair'&&!query.second)||Boolean(!histogram&&query.second&&query.first===query.second);
-  run.textContent=histogram?'Run histogram':'Run profile';
+  run.textContent=graphMode?'Create graph':histogram?'Run histogram':'Run profile';
   overview.disabled=active||!dataset||histogram;
+  overview.hidden=graphMode;
+  kind.closest('label').hidden=graphMode;
+  settingsTitle.textContent=graphMode?'Histogram settings':'Profile settings';
+  if(graphHeading)graphHeading.hidden=!graphMode;
+  if(ratioHelp)ratioHelp.hidden=histogram;
   second.closest('label').hidden=histogram;
   cancel.hidden=!active;progress.hidden=!active;
   results.setAttribute('aria-busy',String(active));
@@ -346,10 +354,11 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  function configure(){
   stop('Profile cancelled because the selection changed.');
   results.replaceChildren();
+  const histogram=kind.value===REFERENCE_HISTOGRAM;
   if(dataset)state.textContent=query.first&&query.first===query.second?'Choose two different variables.':
    kind.value==='pair'&&(!query.first||!query.second)?'Choose two numerical measurement variables.':
-   !query.first?'Choose a variable or check dataset quality.':
-   kind.value===REFERENCE_HISTOGRAM?'Run a histogram for the selected settings.':'Run a profile for the selected settings.';
+   !query.first?(histogram?'Choose a numerical variable.':'Choose a variable or check dataset quality.'):
+   histogram?'Run a histogram for the selected settings.':'Run a profile for the selected settings.';
   updateControls();
  }
  function resetSettings(){
@@ -415,14 +424,15 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  search.addEventListener('input',selectOptions);
  first.addEventListener('change',()=>{query.first=first.value;configure();});
  second.addEventListener('change',()=>{query.second=second.value;configure();});
- kind.addEventListener('change',()=>{
+ function changeKind(){
   if(editing&&(kind.value===REFERENCE_HISTOGRAM)!==(editing.kind===REFERENCE_HISTOGRAM))editing=null;
   if(kind.value===REFERENCE_HISTOGRAM)query.second='';
   if(['pair',REFERENCE_HISTOGRAM].includes(kind.value))for(const key of ['first','second']){
    if(!dataset?.columns.some(column=>column.id===query[key]&&measurement(column)))query[key]='';
   }
   selectOptions();configure();
- });
+ }
+ kind.addEventListener('change',changeKind);
  for(const control of [detail,percentiles,ratio])control.addEventListener('change',configure);
  bins.addEventListener('input',configure);
  find('reset').addEventListener('click',resetSettings);
@@ -452,8 +462,17 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  }
  return Object.freeze({
   renderResult:render,
+  openGraph({label,icon}){
+   graphMode=true;editing=null;kind.value=REFERENCE_HISTOGRAM;
+   graphHeading?.replaceChildren(createApplicationIcon(document,icon),document.createTextNode(label));
+   changeKind();
+  },
+  openStat(){
+   if(!graphMode)return;
+   graphMode=false;kind.value='column';changeKind();
+  },
   editResult(source,request,id,resultKind='profile'){
-   adopt(source);
+   graphMode=false;adopt(source);
    if(resultKind===REFERENCE_HISTOGRAM){
     kind.value=REFERENCE_HISTOGRAM;
     query={first:request.source.columnId,second:''};search.value='';
@@ -476,7 +495,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   show(viewState){
    ready=viewState==='ready';root.hidden=!ready;
    if(!ready){
-    adopt(null);kind.value='column';resetSettings();context.textContent='';choices.textContent='';
+    graphMode=false;adopt(null);kind.value='column';resetSettings();context.textContent='';choices.textContent='';
    }else if(!dataset){context.textContent='Choose a dataset in the Dataset Manager.';}
   }
  });

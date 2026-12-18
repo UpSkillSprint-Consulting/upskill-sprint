@@ -40,7 +40,7 @@ const gallery=createThemeGallery(document.getElementById('pp-theme-gallery'));
 for (const button of document.querySelectorAll('.pp-app [data-pp-icon]')) {
  button.prepend(createApplicationIcon(document,button.dataset.ppIcon));
 }
-const commands=bindApplicationCommands({document,getState:()=>session?.state,authorize:()=>binding.authorize(),reveal:shell.reveal,canReveal:shell.canReveal});
+const commands=bindApplicationCommands({document,getState:()=>session?.state,authorize:()=>binding.authorize(),reveal:shell.reveal,canReveal:shell.canReveal,prepare:datasets.prepareCommand});
 shell.attach(commands,datasets.selectDataset,datasets.cancelAnalysis,datasets.newAnalysis,datasets.editAnalysis);
 let quickImport;
 const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);shell.show(state);quickImport?.show(state);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
