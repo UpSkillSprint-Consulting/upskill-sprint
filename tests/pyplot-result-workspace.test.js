@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=12;},
+  changed=>{changed.schemaVersion=13;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -868,22 +868,26 @@ test('grouped histograms share exact bins across worksheet layouts and persist c
  const register=(columns,rows)=>engine('register',{input:{name:'Histogram fixture',source:{kind:'sample'},columns,rows}});
  const wide=register([{name:'A',type:'number'},{name:'B',type:'number'}],[[0,1],[2,3],[4,null]]);
  const tall=register([{name:'Value',type:'number'},{name:'Group',type:'text'}],
-  [[0,'A'],[2,'A'],[4,'A'],[1,'B'],[3,'B'],[null,'B'],[5,null]]);
+  [[0,'A'],[1,'B'],[2,'A'],[4,'A'],[3,'B'],[null,'B'],[5,null]]);
  const request=(dataset,grouping,options={})=>({schemaVersion:1,method:'histogram',methodVersion:1,
   source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:dataset.columns[0].id},
   options:{bins:2,grouping,...options}});
  const columns=await engine('statisticalComputation',request(wide,{kind:'columns',columnIds:wide.columns.map(c=>c.id)}));
  const categoryRequest=request(tall,{kind:'category',columnId:tall.columns[1].id},{scale:'percent',display:'overlay'});
  const category=await engine('statisticalComputation',categoryRequest);
- assert.deepEqual(columns.result,category.result);
+ const withoutKeys=result=>({...result,groups:result.groups.map(({key,...group})=>group)});
+ assert.deepEqual(withoutKeys(columns.result),withoutKeys(category.result));
  assert.deepEqual(category.result.histogram.bins,[{lower:0,upper:2,count:2},{lower:2,upper:4,count:3}]);
- assert.deepEqual(category.result.groups,[{label:'A',included:3,counts:[1,2]},{label:'B',included:2,counts:[1,1]}]);
+ assert.deepEqual(withoutKeys(category.result).groups,[{label:'A',included:3,counts:[1,2]},{label:'B',included:2,counts:[1,1]}]);
  assert.equal(columns.observations.total,6);
  assert.equal(category.observations.excluded.missingGroup,1);
  assert.deepEqual(resultSeries(category).map(series=>series.points.map(point=>point.count)),[[100/3,200/3],[50,50]]);
  assert.deepEqual(resultSeries(columns).map(series=>series.points.map(point=>point.count)),[[1,2],[1,1]]);
- const saved={schemaVersion:11,documents:[{id:'group-hist',kind:'reference-histogram',title:'Grouped histogram',
-  request:category.request,snapshot:category,graph,policy:'manual'}],open:['group-hist'],active:'group-hist',layout};
+ const selected=category.result.groups[1].key;
+ const histogramView={mode:'single',columns:2,sharedAxis:false,selected,
+  styles:[{key:selected,title:'Night inspection',color:'#1144aa',opacity:.7}]};
+ const saved={schemaVersion:12,documents:[{id:'group-hist',kind:'reference-histogram',title:'Grouped histogram',
+  request:category.request,snapshot:category,graph,histogramView,policy:'manual'}],open:['group-hist'],active:'group-hist',layout};
  const {blob}=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
  const target=createWorkerService({portableImportsEnabled:true});
  const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob});
@@ -892,8 +896,17 @@ test('grouped histograms share exact bins across worksheet layouts and persist c
  damaged.documents[0].snapshot.result.groups[0].counts=[2,1];
  await assert.rejects(engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:damaged}}),
   {code:'INVALID_RESULT_CONFIGURATION'});
- await assert.rejects(engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:{...saved,schemaVersion:10}}}),
+ await assert.rejects(engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:{...saved,schemaVersion:11}}}),
   {code:'INVALID_RESULT_CONFIGURATION'});
+ const legacy=structuredClone(saved);
+ legacy.schemaVersion=11;
+ delete legacy.documents[0].histogramView;
+ legacy.documents[0].snapshot.result=withoutKeys(category.result);
+ const previous=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:legacy}});
+ assert.ok(previous.blob.size>0);
+ const recomputed=await engine('statisticalComputation',{...categoryRequest,selection:{start:1,end:6}});
+ assert.equal(recomputed.result.groups[0].label,'B');
+ assert.equal(recomputed.result.groups.find(group=>group.label==='B').key,selected);
  const constant=register([{name:'Value',type:'number'},{name:'Code',type:'integer'}],[[2,1],[2,2],[null,3]]);
  const oneBin=await engine('statisticalComputation',request(constant,{kind:'category',columnId:constant.columns[1].id}));
  assert.deepEqual(oneBin.result.histogram,{method:'constant',bins:[{lower:2,upper:2,count:2}]});

@@ -4,6 +4,7 @@ import {WORKSHEET_TAB_COLORS} from './worksheet-tab-colors.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeGraphOptions} from './plot-formatting.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
+import {histogramGroups,normalizeHistogramView} from './histogram-view-options.mjs';
 import {SCATTERPLOT,normalizeScatterRequest,usesScatterDesign} from './scatterplot.mjs';
 
 export const RESULT_WORKSPACE_VERSION=1;
@@ -17,6 +18,7 @@ export const RESULT_VIEW_PREFERENCES_VERSION=8;
 export const WORKSHEET_TAB_COLORS_VERSION=9;
 export const MARGINAL_LAYERS_WORKSPACE_VERSION=10;
 export const GROUPED_HISTOGRAM_WORKSPACE_VERSION=11;
+export const HISTOGRAM_PANELS_WORKSPACE_VERSION=12;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -30,7 +32,7 @@ export function resultSource(result) {
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
   if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
-       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION].includes(input.schemaVersion)||
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
@@ -38,8 +40,9 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     const histogram=input.schemaVersion>=SNAPSHOT_RESULT_WORKSPACE_VERSION&&document?.kind===REFERENCE_HISTOGRAM;
     const scatter=input.schemaVersion>=SCATTER_RESULT_WORKSPACE_VERSION&&document?.kind===SCATTERPLOT;
     const allowsSummary=scatter&&input.schemaVersion>=RESULT_VIEW_PREFERENCES_VERSION;
+    const allowsHistogramView=histogram&&input.schemaVersion>=HISTOGRAM_PANELS_WORKSPACE_VERSION;
     fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[]),
-      ...(allowsSummary?['showDataSummary']:[])]);
+      ...(allowsSummary?['showDataSummary']:[]),...(allowsHistogramView?['histogramView']:[])]);
     if(allowsSummary&&Object.hasOwn(document,'showDataSummary')&&typeof document.showDataSummary!=='boolean')invalid();
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
        document.title.length>120||(!histogram&&!scatter&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
@@ -51,8 +54,13 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       const request=normalizeHistogramRequest(document.request);
       if((request.options.grouping||request.options.scale)&&input.schemaVersion<GROUPED_HISTOGRAM_WORKSPACE_VERSION)invalid();
       const snapshot=normalizeHistogramSnapshot(document.snapshot,request);
+      const groups=histogramGroups(snapshot);
+      if(!allowsHistogramView&&snapshot.result.groups?.some(group=>group.key))invalid();
+      const hasView=Object.hasOwn(document,'histogramView');
+      if(hasView&&!request.options.grouping)invalid();
+      const histogramView=hasView?normalizeHistogramView(document.histogramView,groups):undefined;
       validateHistogram(request,snapshot);
-      return {...document,request,snapshot,graph};
+      return {...document,request,snapshot,graph,...(histogramView?{histogramView}:{})};
     }
     if(scatter){
       const request=normalizeScatterRequest(document.request);

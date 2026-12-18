@@ -126,7 +126,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       if(imageSource!==source)throw new Error('The plotted result changed.');
       return url;
     },
-    show(series,options,onError,onReady){
+    show(series,options,onError,onReady,yRange=null){
       dispose();
       if(!series.length)return;
       const scatter=series[0].alignment?series[0]:null;
@@ -177,10 +177,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const traces=scatter?[]:series.map(({name,points},index)=>({
+        const traces=scatter?[]:series.map(({name,points,color,opacity,paletteIndex},index)=>({
           type:'bar',name:escape(name),x:points.map(point=>escape(point.label)),
-          ...(overlay?{opacity:.55}:{}),
-          y:points.map(point=>point.count),marker:{color:template.layout.colorway[index%template.layout.colorway.length],
+          ...(opacity!=null||overlay?{opacity:opacity??.55}:{}),
+          y:points.map(point=>point.count),marker:{color:color??template.layout.colorway[(paletteIndex??index)%template.layout.colorway.length],
             line:{width:options.overrides.lineWidth??0}},
         }));
         const guideLayout=guides?.length?scatterGuideLayout(guides,template.layout.font.color,escape):referenceLine?{
@@ -195,7 +195,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           margin:{l:56,r:22,b:62,t:options.title?48:16},
           xaxis:{title:{text:escape(options.horizontalLabel||scatter?.xLabel||histogram?.unit||'')},showgrid:horizontalGrid,automargin:true,type:scatter?'linear':'category',fixedrange:true,
             ...(horizontalTickAngle===null?{}:{tickangle:horizontalTickAngle}),...(scatter?.dateType?scatterTimeLayout(timeAxis,scatter.dateType):{})},
-          yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||(percent?'Percent within group':'Count'))},...(percent?{ticksuffix:'%'}:{}),showgrid:verticalGrid,automargin:true,fixedrange:true},
+          yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||(percent?'Percent within group':'Count'))},...(percent?{ticksuffix:'%'}:{}),...(yRange?{range:yRange}:{}),showgrid:verticalGrid,automargin:true,fixedrange:true},
           ...guideLayout};
         const config={staticPlot:!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
         let selection,svgTraces;

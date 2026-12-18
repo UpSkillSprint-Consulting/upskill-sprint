@@ -171,6 +171,54 @@ export async function checkReferenceHistogram(browser,origin) {
     await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout?.barmode==='overlay');
     assert.deepEqual(await groupedPlot.evaluate(plot=>plot.data.map(trace=>[trace.name,trace.y.reduce((sum,n)=>sum+n,0)])),
       [['Diameter (mm)',100],['Second diameter',100]]);
+    const layoutControl=grouped.getByLabel('Group layout',{exact:true});
+    const groupPanels=grouped.locator('.pp-histogram-panel');
+    await layoutControl.selectOption('grid');
+    await groupPanels.nth(1).locator('.js-plotly-plot .main-svg').first().waitFor();
+    const selectedPlot=groupPanels.nth(1).getByRole('button',{name:'Second diameter',exact:true});
+    await selectedPlot.press('Enter');
+    assert.equal(await selectedPlot.getAttribute('aria-pressed'),'true');
+    assert.equal(await selectedPlot.evaluate(button=>document.activeElement===button),true);
+    assert.equal(await groupPanels.nth(1).getByText('Selected',{exact:true}).isVisible(),true);
+    await groupPanels.nth(1).locator('.js-plotly-plot .main-svg').first().waitFor();
+    const ranges=await groupPanels.locator('.js-plotly-plot').evaluateAll(plots=>plots.map(plot=>plot._fullLayout.yaxis.range));
+    assert.deepEqual(ranges[0],ranges[1]);
+    assert.ok(ranges[0][1]>200/3);
+    const sharedScale=grouped.getByRole('checkbox',{name:'Shared vertical scale',exact:true});
+    await sharedScale.uncheck();
+    await page.waitForFunction(()=>{
+      const plots=[...document.querySelectorAll('.pp-histogram-panel .js-plotly-plot')];
+      return plots.length===2&&plots.every(plot=>plot._fullLayout?.yaxis.autorange);
+    });
+    await sharedScale.check();
+    await page.setViewportSize({width:480,height:920});
+    await page.waitForFunction(()=>{
+      const panels=[...document.querySelectorAll('.pp-histogram-panel')];
+      return panels.length===2&&panels[1].getBoundingClientRect().top>panels[0].getBoundingClientRect().top;
+    });
+    await page.setViewportSize({width:1440,height:920});
+    await grouped.getByRole('button',{name:'Graph Options',exact:true}).click();
+    const options=grouped.getByRole('complementary',{name:'Graph Options'});
+    await options.getByLabel('Apply to',{exact:true}).selectOption('selected');
+    await options.getByLabel('Group plot title',{exact:true}).fill('Second measurement');
+    await options.getByLabel('Group bar color',{exact:true}).fill('#1144aa');
+    await options.getByLabel('Group bar opacity',{exact:true}).fill('0.7');
+    await options.getByRole('button',{name:'Apply to selected group',exact:true}).click();
+    await page.waitForFunction(()=>{
+      const plots=[...document.querySelectorAll('.pp-histogram-panel .js-plotly-plot')];
+      return plots[0]?.data?.[0].marker.color!=='#1144aa'&&plots[1]?.data?.[0].marker.color==='#1144aa'&&
+        plots[1].data[0].opacity===.7&&plots[1]._fullLayout.title.text==='Second measurement';
+    });
+    await options.getByLabel('Apply to',{exact:true}).selectOption('all');
+    await options.getByLabel('Horizontal axis title',{exact:true}).fill('Shared diameter');
+    await options.getByRole('button',{name:'Apply graph options',exact:true}).click();
+    await page.waitForFunction(()=>{
+      const plots=[...document.querySelectorAll('.pp-histogram-panel .js-plotly-plot')];
+      return plots.length===2&&plots.every(plot=>plot._fullLayout?.xaxis.title.text==='Shared diameter');
+    });
+    await layoutControl.selectOption('single');
+    assert.equal(await groupPanels.count(),1);
+    assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
     await save();
     await toolbar.getByRole('button',{name:'New',exact:true}).click();
     await grouped.waitFor({state:'hidden'});
@@ -180,6 +228,9 @@ export async function checkReferenceHistogram(browser,origin) {
     await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
     await closeTools();
     await grouped.getByRole('table',{name:'Histogram groups'}).waitFor();
+    assert.equal(await layoutControl.inputValue(),'single');
+    assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
+    await page.waitForFunction(()=>document.querySelector('.pp-histogram-panel .js-plotly-plot')?.data?.[0].marker.color==='#1144aa');
     await grouped.getByRole('button',{name:'Edit analysis',exact:true}).click();
     await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('Data layout').inputValue(),'columns');
@@ -194,6 +245,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await runHistogram();
     await closeTools();
     const byShift=ui.getByRole('tabpanel',{name:/Diameter.*histogram by Shift/});
+    await byShift.getByLabel('Group layout',{exact:true}).selectOption('side-by-side');
     await byShift.getByRole('table',{name:'Histogram groups'}).getByRole('rowheader',{name:'Night'}).waitFor().catch(async error=>{
       const results=await ui.locator('#pp-result-document').innerText();
       const details=await page.locator('#sp-state').textContent();

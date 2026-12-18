@@ -1,7 +1,7 @@
 import { DataError } from './data-error.mjs';
 import { DEFAULT_LIMITS } from './dataset.mjs';
 import { normalizeStatisticalRequest, STATISTICAL_METHODS, STATISTICAL_RESULT_VERSION } from './statistical-computation.mjs';
-import {histogramGroupColumns,MAX_HISTOGRAM_GROUPS} from './histogram-groups.mjs';
+import {histogramCategoryKey,histogramGroupColumns,MAX_HISTOGRAM_GROUPS} from './histogram-groups.mjs';
 import { checkFields } from './validation-policy.mjs';
 
 export const REFERENCE_HISTOGRAM = 'reference-histogram';
@@ -72,14 +72,19 @@ export function normalizeHistogramSnapshot(input, request) {
     if(!Array.isArray(groups)||groups.length>MAX_HISTOGRAM_GROUPS||
        grouping.kind==='columns'&&groups.length!==columnCount)invalid();
     const totals=Array(bins.length).fill(0);
+    const keys=new Set();
     for(const group of groups){
-      fields(group,['label','included','counts']);
+      fields(group,['key','label','included','counts']);
+      if(Object.hasOwn(group,'key')){
+        if(typeof group.key!=='string'||!/^[a-f0-9]{64}$/.test(group.key)||keys.has(group.key))invalid();
+        keys.add(group.key);
+      }
       if(typeof group.label!=='string'||group.label.length>160||!count(group.included)||group.included>end-start||
          !Array.isArray(group.counts)||group.counts.length!==bins.length||Array.from(group.counts).some(n=>!count(n))||
          group.counts.reduce((sum,n)=>sum+n,0)!==group.included)invalid();
       group.counts.forEach((n,index)=>{totals[index]+=n;});
     }
-    if(totals.some((n,index)=>n!==bins[index].count))invalid();
+    if(keys.size&&keys.size!==groups.length||totals.some((n,index)=>n!==bins[index].count))invalid();
   }
   return structuredClone({ schemaVersion:input.schemaVersion,request,provenance,observations,warnings,result });
 }
@@ -90,8 +95,10 @@ export function validateHistogramSource(request, snapshot, registry) {
   const column = dataset.columns.find(candidate => candidate.id === columnId);
   if(request.options.grouping){
     const {values}=histogramGroupColumns(dataset,request);
-    if(request.options.grouping.kind==='columns'&&values.some(({column},index)=>
-      snapshot.result.groups[index].label!==column.name.slice(0,160)))invalid();
+    if(request.options.grouping.kind==='columns'&&values.some(({column},index)=>{
+      const group=snapshot.result.groups[index];
+      return group.label!==column.name.slice(0,160)||group.key&&group.key!==histogramCategoryKey('column',column.id);
+    }))invalid();
   }
   if (dataset.schemaVersion !== datasetSchemaVersion || !column || !['number','integer'].includes(column.type) ||
       column.roles.some(role => ['identifier','nominal','ordinal'].includes(role)) ||

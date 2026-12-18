@@ -1,6 +1,7 @@
 import {DataError} from './data-error.mjs';
 import {datasetReader} from './dataset.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
+import {createSha256} from './sha256.mjs';
 import {histogramEdges} from './profile-numeric.mjs';
 import {isScatterCategory,isScatterMeasurement} from './scatter-design.mjs';
 import {checkFields} from './validation-policy.mjs';
@@ -9,6 +10,11 @@ import {createObservationValidator} from './validation-values.mjs';
 export const MAX_HISTOGRAM_GROUPS=12;
 export const isHistogramCategory=column=>isScatterCategory(column)||['number','integer'].includes(column.type);
 const fail=(message,code='INVALID_STATISTICAL_REQUEST')=>{throw new DataError(code,message);};
+export function histogramCategoryKey(source,value){
+ const digest=createSha256();
+ digest.update(new TextEncoder().encode(JSON.stringify([source,value])));
+ return digest.hex();
+}
 const validId=id=>typeof id==='string'&&id.length<=4096&&Boolean(id.trim());
 const fields=(object,keys)=>checkFields(object,keys,'INVALID_STATISTICAL_REQUEST');
 
@@ -67,16 +73,16 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
  const total=(end-start)*values.length;
  const excluded={missing:0,invalid:0,censored:0,unresolved:0,compatibleText:0,missingGroup:0};
  const groups=[],byLabel=new Map();
- const addGroup=label=>{
+ const addGroup=(label,key)=>{
   if(groups.length>=MAX_HISTOGRAM_GROUPS)
    fail('Choose a group column with at most '+MAX_HISTOGRAM_GROUPS+' groups.','STATISTICAL_RESOURCE_LIMIT');
-  const group={label:String(label).slice(0,160),included:0,counts:[]};
+  const group={key,label:String(label).slice(0,160),included:0,counts:[]};
   groups.push(group);
   return group;
  };
  const validate=({column,index})=>createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index));
  const validateCategory=category?validate(category):null;
- const measurements=values.map(item=>({...item,check:validate(item),group:category?null:addGroup(item.column.name)}));
+ const measurements=values.map(item=>({...item,check:validate(item),group:category?null:addGroup(item.column.name,histogramCategoryKey('column',item.column.id))}));
  let included=0,min=Infinity,max=-Infinity,scanned=0,lastYield=-Infinity;
  const checkpoint=async()=>{
   const now=performance.now();
@@ -93,7 +99,7 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
      if(!tally)excluded.missingGroup++;
     }else{
      rowGroup=byLabel.get(raw);
-     if(!rowGroup){rowGroup=addGroup(raw);byLabel.set(raw,rowGroup);}
+     if(!rowGroup){rowGroup=addGroup(raw,histogramCategoryKey(category.column.id,raw));byLabel.set(raw,rowGroup);}
     }
    }
    if(!category||rowGroup)for(const {index,check,group} of measurements){
