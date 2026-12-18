@@ -1,8 +1,38 @@
 const labelFor=({primary,secondary})=>secondary?primary.label+' · '+secondary.label:primary.label;
 
+function stackedBoxAxis(primary,secondary,boxes,showN,escape,color){
+ const columnWidth=primary.length,slotCount=columnWidth*secondary.length;
+ const leafHeight=slotCount>9?58:24,bandHeight=22;
+ const shapes=[],annotations=[];
+ function band(start,end,top,height,label,rotate=false){
+  shapes.push({type:'rect',xref:'x',yref:'paper',ysizemode:'pixel',yanchor:0,
+   x0:start-.5,x1:end-.5,y0:-top-height,y1:-top,line:{color,width:1}});
+  annotations.push({xref:'x',yref:'paper',x:(start+end-1)/2,y:0,yshift:-top-height/2,xanchor:'center',yanchor:'middle',
+   text:escape(label),textangle:rotate?-90:0,showarrow:false,font:{size:11}});
+ }
+ const counts=new Map(boxes.map(({primary,secondary,n})=>[secondary.key+'/'+primary.key,n]));
+ for(const [index,group] of secondary.entries()){
+  primary.forEach((column,i)=>{
+   const n=counts.get(group.key+'/'+column.key)??0;
+   const slot=index*columnWidth+i;
+   band(slot,slot+1,0,leafHeight,column.label+(showN?' (n='+n+')':''),slotCount>9);
+  });
+ }
+ const depth=secondary[0].path.length;
+ for(let level=depth-1;level>=0;level--){
+  let start=0;
+  for(let end=1;end<=secondary.length;end++){
+   if(secondary[end]?.prefixes[level]===secondary[start].prefixes[level])continue;
+   band(start*columnWidth,end*columnWidth,leafHeight+(depth-1-level)*bandHeight,bandHeight,secondary[start].path[level]);
+   start=end;
+  }
+ }
+ return {shapes,annotations,bottom:leafHeight+depth*bandHeight+16,range:[-.5,slotCount-.5]};
+}
+
 export function boxPlotFigure(data,template,escape){
  const {boxes,unit,measurementLabel,categoryLabel}=data.result;
- const {orientation,points,connectMeans,showN,variableWidth}=data.request.options;
+ const {orientation,points,connectMeans,showN,variableWidth,groupedAxis}=data.request.options;
  const horizontal=orientation==='horizontal';
  const axes=(category,value)=>horizontal?{x:value,y:category}:{x:category,y:value};
  const primary=[...new Map(boxes.map(box=>[box.primary.key,box.primary])).values()];
@@ -11,7 +41,8 @@ export function boxPlotFigure(data,template,escape){
   const collator=new Intl.Collator('en',{numeric:true,sensitivity:'variant'});
   secondary.sort((a,b)=>{
    for(let i=0;i<a.path.length;i++){
-    const order=collator.compare(a.path[i],b.path[i]);
+    const order=collator.compare(a.path[i],b.path[i])||
+     (groupedAxis?a.prefixes[i].localeCompare(b.prefixes[i]):0);
     if(order)return order;
    }
    return a.key.localeCompare(b.key);
@@ -19,13 +50,13 @@ export function boxPlotFigure(data,template,escape){
  }
  const means=new Map(secondary.map(group=>[group?.key,new Map()]));
  const palette=template.layout.colorway;
- const lane=.78/secondary.length,maxN=Math.max(1,...boxes.map(box=>box.n));
+ const lane=groupedAxis ? .78 : .78/secondary.length,maxN=Math.max(1,...boxes.map(box=>box.n));
  const legend=new Set(),traces=[];
  for(const item of boxes){
   const {box,n,marks}=item;
   const i=primary.findIndex(group=>group.key===item.primary.key);
   const j=secondary.findIndex(group=>group?.key===item.secondary?.key);
-  const center=i+(j-(secondary.length-1)/2)*lane;
+  const center=groupedAxis?j*primary.length+i:i+(j-(secondary.length-1)/2)*lane;
   const color=palette[(item.secondary?j:i)%palette.length];
   const width=lane*(points==='outside'?.48:.74)*(variableWidth?Math.sqrt(n/maxN):1);
   const name=escape(labelFor(item)),legendgroup='box-'+(item.secondary?.key??item.primary.key);
@@ -74,9 +105,11 @@ export function boxPlotFigure(data,template,escape){
  for(const item of boxes)counts.set(item.primary.key,counts.get(item.primary.key)+item.n);
  const groupAxis={type:'linear',tickmode:'array',tickvals:primary.map((_,i)=>i),range:[-.52,primary.length-.48],
   ticktext:primary.map(group=>escape(group.label)+(showN?' (n='+counts.get(group.key)+')':''))};
+ const bands=groupedAxis?stackedBoxAxis(primary,secondary,boxes,showN,escape,template.layout.font.color):null;
+ if(bands)Object.assign(groupAxis,{range:bands.range,showticklabels:false,ticks:'',showgrid:false,zeroline:false});
  const valueAxis={type:'linear'};
  const label=measurementLabel??'Value';
- return {traces,horizontal,axes:axes(groupAxis,valueAxis),
+ return {traces,horizontal,bands,axes:axes(groupAxis,valueAxis),
   labels:axes(categoryLabel??'Group',unit?label+' ('+unit+')':label)};
 }
 

@@ -253,6 +253,15 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             const customLabel=axis==='x'?options.horizontalLabel:options.verticalLabel;
             layout[key].title.text=escape(customLabel||boxFigure.labels[axis]);
           }
+          if(boxFigure.bands){
+            const {bottom,shapes,annotations}=boxFigure.bands;
+            layout.margin.b=bottom+(options.horizontalLabel?24:0);
+            layout.xaxis.title.text='';
+            layout.shapes=[...(layout.shapes??[]),...shapes];
+            layout.annotations=[...(layout.annotations??[]),...annotations];
+            if(options.horizontalLabel)layout.annotations.push({xref:'paper',yref:'paper',x:.5,y:0,
+              yshift:-bottom-4,text:escape(options.horizontalLabel),showarrow:false});
+          }
           if(boxFigure.horizontal&&referenceLine){
             const value=referenceLine.value;
             Object.assign(layout.shapes[0],{xref:'x',x0:value,x1:value,yref:'y domain',y0:0,y1:1});

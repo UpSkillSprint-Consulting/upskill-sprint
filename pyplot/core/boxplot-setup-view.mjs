@@ -31,6 +31,7 @@ export function createBoxPlotSetup({document,api,onResult}){
  const points=field('Observation points','',[['outliers','Outliers only'],['inside','Over the boxes'],['outside','Beside the boxes'],['hidden','Hide all observations']]);
  const connect=field('Connect means by subgroup','checkbox');
  const orientation=field('Orientation','',[['vertical','Vertical'],['horizontal','Horizontal']]);
+ const groupedAxis=field('Stacked group labels','checkbox');
  const detail=element('details');detail.append(element('summary','Box statistics and point hover'));form.append(detail);
  const quartiles=field('Quartile method','',[['linear','Linear interpolation (Type 7)'],['inclusive','Median of halves, include median'],['exclusive','Median of halves, exclude median']],detail);
  const whiskers=field('Whiskers','',[['iqr','IQR fences'],['range','Minimum and maximum'],['percentile','Percentiles']],detail);
@@ -78,6 +79,8 @@ export function createBoxPlotSetup({document,api,onResult}){
    const hidden=grouped||index>0&&!grouping[index-1].value;
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   });
+  groupedAxis.parentElement.hidden=grouped||!grouping[0].value||orientation.value!=='vertical';
+  groupedAxis.disabled=groupedAxis.parentElement.hidden||Boolean(task);
   const usePicker=usesSubgroupPicker();
   for(const input of [category,groups,subgroup,subgroupGroups]){
    const hidden=(input===category||input===groups)?!grouped:!usePicker||input===subgroupGroups&&!subgroup.value;
@@ -169,6 +172,7 @@ export function createBoxPlotSetup({document,api,onResult}){
    syncGroupingColumns(options.groupingColumnIds??oldGrouping);
    for(const [input,key] of [[points,'points'],[orientation,'orientation'],[quartiles,'quartiles'],[whiskers,'whiskers'],[factor,'factor']])input.value=options[key];
    [low.value,high.value]=options.percentiles;
+   groupedAxis.checked=options.groupedAxis===true;
    connect.checked=options.connectMeans;showN.checked=options.showN;variableWidth.checked=options.variableWidth;
    for(const option of hover.options)option.selected=options.hoverColumns.includes(option.value);
    void discover({selected:options.groupKeys,selectedSubgroups:options.subgroupKeys});
@@ -193,13 +197,15 @@ export function createBoxPlotSetup({document,api,onResult}){
  cancel.addEventListener('click',()=>{task?.abort();task=null;status.textContent='Box Plot cancelled.';update();run.focus();});
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(run.disabled)return;
+  const useStackedAxis=!groupedAxis.disabled&&groupedAxis.checked;
   const controller=new AbortController();task=controller;update();
   status.textContent='Computing Box Plot…';
   try{
    const subgroupKeys=values(subgroupGroups);
    const selectedSubgroups=usesSubgroupPicker()&&subgroupKeys.length<subgroupGroups.options.length?{subgroupKeys}:{};
    const config=request({...roles(),...(isGrouped()?{groupKeys:values(groups)}:{}),...selectedSubgroups,
-    points:points.value,connectMeans:connect.checked,orientation:orientation.value,quartiles:quartiles.value,whiskers:whiskers.value,
+    points:points.value,connectMeans:connect.checked,orientation:orientation.value,
+    ...(useStackedAxis?{groupedAxis:true}:{}),quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,
     variableWidth:variableWidth.checked,hoverColumns:values(hover)});
    const data=await api.statisticalComputation(config,{signal:controller.signal});

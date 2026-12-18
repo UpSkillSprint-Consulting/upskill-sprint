@@ -72,11 +72,19 @@ export async function checkBoxPlot(browser,origin){
    await setup.getByLabel(label,{exact:true}).selectOption({label:selectedColumns[index]});
   }
   await setup.getByLabel('Connect means by subgroup').check();
+  await setup.getByRole('checkbox',{name:'Stacked group labels',exact:true}).check();
   await create(setup,8);
+  await page.waitForFunction(()=>{
+   const graph=document.querySelector('#pp-result-document .pp-result-plot');
+   return graph?._fullLayout?.annotations?.some(note=>note.text==='Day')&&
+    graph.querySelectorAll('.annotation-text').length===22;
+  });
+  assert.deepEqual(await plot.evaluate(node=>node._fullLayout.xaxis.range),[-.5,7.5]);
   assert.deepEqual(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='lines'&&trace.name.startsWith('Mean')).map(trace=>trace.y)),
    [[12,14],[15,16],[8,9],[11,10]]);
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
   await setup.getByRole('button',{name:'Update Box Plot',exact:true}).waitFor();
+  assert.equal(await setup.getByRole('checkbox',{name:'Stacked group labels',exact:true}).isChecked(),true);
   for(const [index,label] of groupingFields.entries()){
    assert.equal(await setup.getByLabel(label,{exact:true}).locator('option:checked').textContent(),selectedColumns[index]);
   }

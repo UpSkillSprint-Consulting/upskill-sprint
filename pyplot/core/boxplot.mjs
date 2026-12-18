@@ -22,10 +22,10 @@ export const usesExpandedBoxPlotGroups=options=>options.columnIds.length>3||
  Boolean(options.groupKeys?.length>3||options.subgroupKeys?.length||options.groupingColumnIds||options.layout==='columns'&&options.subgroupColumnId);
 
 export function normalizeBoxPlotOptions(input,firstColumn){
- checkFields(input,['layout','columnIds','categoryColumnId','subgroupColumnId','groupingColumnIds','groupKeys','subgroupKeys','points','connectMeans','orientation',
+ checkFields(input,['layout','columnIds','categoryColumnId','subgroupColumnId','groupingColumnIds','groupKeys','subgroupKeys','points','connectMeans','orientation','groupedAxis',
   'quartiles','whiskers','factor','percentiles','showN','variableWidth','hoverColumns','listGroups'],code);
  const {layout='columns',columnIds=[firstColumn],categoryColumnId,subgroupColumnId,groupingColumnIds,groupKeys=[],subgroupKeys=[],
-  points='outliers',connectMeans=false,orientation='vertical',quartiles='linear',whiskers='iqr',factor=1.5,
+  points='outliers',connectMeans=false,orientation='vertical',groupedAxis=false,quartiles='linear',whiskers='iqr',factor=1.5,
   percentiles=[5,95],showN=false,variableWidth=false,hoverColumns=[],listGroups=false}=input;
  if(!['columns','category'].includes(layout)||!uniqueList(columnIds,MAX_BOX_GROUPS,validId)||columnIds[0]!==firstColumn||
     !uniqueList(groupKeys,MAX_BOX_GROUPS,levelKey)||!uniqueList(subgroupKeys,MAX_BOX_SUBGROUPS,levelKey)||
@@ -37,16 +37,17 @@ export function normalizeBoxPlotOptions(input,firstColumn){
     !uniqueList(hoverColumns,8,validId)||
     layout==='columns'&&(categoryColumnId!==undefined||groupKeys.length||listGroups&&!subgroupColumnId)||
     layout==='category'&&(columnIds.length!==1||!validId(categoryColumnId)||categoryColumnId===firstColumn)||
+    groupedAxis&&(!groupingColumnIds||orientation!=='vertical')||
     !['hidden','outliers','inside','outside'].includes(points)||!['vertical','horizontal'].includes(orientation)||
     !['linear','inclusive','exclusive'].includes(quartiles)||!['iqr','range','percentile'].includes(whiskers)||
     !Number.isFinite(factor)||factor<=0||factor>10||
     !Array.isArray(percentiles)||percentiles.length!==2||!Array.from(percentiles).every(Number.isFinite)||
     percentiles[0]<0||percentiles[0]>25||percentiles[1]<75||percentiles[1]>100||
-    [showN,variableWidth,connectMeans,listGroups].some(value=>typeof value!=='boolean'))fail('Choose valid Box Plot settings.');
+    [showN,variableWidth,connectMeans,listGroups,groupedAxis].some(value=>typeof value!=='boolean'))fail('Choose valid Box Plot settings.');
  return {layout,columnIds:[...columnIds],...(layout==='category'?{categoryColumnId,groupKeys:[...groupKeys]}:{}),
   ...(subgroupColumnId?{subgroupColumnId}:{}),...(groupingColumnIds?{groupingColumnIds:[...groupingColumnIds]}:{}),
   ...(subgroupKeys.length?{subgroupKeys:[...subgroupKeys]}:{}),
-  points,connectMeans,orientation,quartiles,whiskers,
+  points,connectMeans,orientation,...(groupedAxis?{groupedAxis:true}:{}),quartiles,whiskers,
   factor,percentiles:[...percentiles],showN,variableWidth,hoverColumns:[...hoverColumns],...(listGroups?{listGroups:true}:{})};
 }
 
@@ -141,7 +142,8 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
    if(!secondary){
     if(paths.size>=MAX_LEVELS)fail('Filter the worksheet to fewer subgroup combinations before making a Box Plot.','STATISTICAL_RESOURCE_LIMIT');
     const labels=path.map(value=>String(value).slice(0,80));
-    secondary={key:histogramCategoryKey(options.groupingColumnIds,path),label:labels.join(' › '),path:labels};
+    secondary={key:histogramCategoryKey(options.groupingColumnIds,path),label:labels.join(' › '),path:labels,
+     ...(options.groupedAxis?{prefixes:path.map((_,index)=>JSON.stringify(path.slice(0,index+1)))}:{})};
     paths.set(identity,secondary);
    }
   }

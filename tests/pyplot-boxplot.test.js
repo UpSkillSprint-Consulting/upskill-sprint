@@ -127,7 +127,7 @@ test('separate measurement columns split by ordered combinations from up to four
  const request={schemaVersion:1,method:'boxplot',methodVersion:1,
   source:{datasetId:dataset.id,version:1,datasetSchemaVersion:dataset.schemaVersion,columnId:first}};
  const compute=groupingColumnIds=>worker('statisticalComputation',{...request,
-  options:{columnIds:[first,second],groupingColumnIds,connectMeans:true,points:'hidden'}});
+  options:{columnIds:[first,second],groupingColumnIds,groupedAxis:true,connectMeans:true,points:'hidden'}});
  const selected=groups.slice(0,4);
  const result=await compute(selected);
  const mean=(primary,label)=>result.result.boxes.find(box=>box.primary.label===primary&&box.secondary.label===label)?.box.mean;
