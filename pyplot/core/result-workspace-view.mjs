@@ -1,3 +1,4 @@
+import {BOX_VIOLIN} from './boxviolin.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {BOX_PLOT,usesExpandedBoxPlotGroups} from './boxplot.mjs';
 import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
@@ -8,7 +9,7 @@ import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
 import {currentHistogramView,hasAdvancedGroupSettings,hasHistogramGroupAppearance,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
 import {createBoxPlotStyleFields} from './boxplot-style.mjs';
-import {BOX_PLOT_WORKSPACE_VERSION,EXPANDED_BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,VIOLIN_PLOT_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
+import {BOX_VIOLIN_WORKSPACE_VERSION,BOX_PLOT_WORKSPACE_VERSION,EXPANDED_BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,VIOLIN_PLOT_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
 import {createHistogramAppearanceFields} from './histogram-appearance.mjs';
 import {histogramScaleLabel,usesAdditionalHistogramScale} from './histogram-scale.mjs';
 import {SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
@@ -70,7 +71,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
     if(!result)return;
-    if([REFERENCE_HISTOGRAM,BOX_PLOT,VIOLIN_PLOT].includes(result.kind)){void editProfile(result.request,result.id,result.kind);return;}
+    if([REFERENCE_HISTOGRAM,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind)){void editProfile(result.request,result.id,result.kind);return;}
     loadForm(result);
     if(resultSeries(cached.get(active)).length||result.kind===SCATTERPLOT&&cached.has(active)){inspector.hidden=false;dialog.show(edit);}
     else void editProfile(result.request,result.id);
@@ -286,13 +287,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
       category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=fitPanel.hidden=!scatter;
-    fields.lineWidth.parentElement.hidden=scatter||[BOX_PLOT,VIOLIN_PLOT,REFERENCE_HISTOGRAM].includes(result.kind);
+    fields.lineWidth.parentElement.hidden=scatter||[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,REFERENCE_HISTOGRAM].includes(result.kind);
     editSetup.hidden=scatter;
     const histogram=result.kind===REFERENCE_HISTOGRAM;
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter||histogram;
     histogramAppearance.root.hidden=!histogram;
     histogramAppearance.load(result.graph.formatting?.histogramAppearance);
-    referenceValue.parentElement.firstElementChild.textContent=[BOX_PLOT,VIOLIN_PLOT].includes(result.kind)?'Reference measurement':'Reference count';
+    referenceValue.parentElement.firstElementChild.textContent=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind)?'Reference measurement':'Reference count';
     referenceValue.disabled=referenceLabel.disabled=scatter||histogram;
     if(scatter){
       const options=result.request.options;
@@ -327,7 +328,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }else outerMarginals.panel.remove();
     hover.load(scatter,data,scatter?result.request.options.hover:undefined);
     updateFit();
-    editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':result.kind===VIOLIN_PLOT?'Edit Violin Plot settings':'Edit profile variables and settings';
+    editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':result.kind===BOX_VIOLIN?'Edit BoxViolin settings':result.kind===VIOLIN_PLOT?'Edit Violin Plot settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     fields.legend.checked=loadedGraph.legend;
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
@@ -345,10 +346,17 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceValue.value=scatter||histogram?'':formatting.referenceLine?.value??'';
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
     referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined);
-    const appearance=result.kind===BOX_PLOT?boxAppearance:result.kind===VIOLIN_PLOT?violinAppearance:null;
-    if(distributionAppearance.firstElementChild!==(appearance?.panel??null))
-      distributionAppearance.replaceChildren(...(appearance?[appearance.panel]:[]));
-    appearance?.load(result.kind===VIOLIN_PLOT?formatting.violinStyle:formatting.boxStyle);
+    const combined=result.kind===BOX_VIOLIN;
+    const panels=[];
+    if(result.kind===BOX_PLOT||combined){
+      boxAppearance.load(formatting.boxStyle,combined);panels.push(boxAppearance.panel);
+    }
+    if(result.kind===VIOLIN_PLOT||combined){
+      violinAppearance.load(formatting.violinStyle,combined);panels.push(violinAppearance.panel);
+    }
+    const mounted=distributionAppearance.children;
+    if(mounted.length!==panels.length||panels.some((panel,index)=>panel!==mounted[index]))
+      distributionAppearance.replaceChildren(...panels);
     themeFields(loadedGraph.presetId,loadedGraph.overrides);editStatus.textContent='';
     if(readThemes)void loadThemes();
   }
@@ -366,7 +374,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     try{
       const grid=fields.horizontalGrid.checked;
-      const histogram=result.kind===REFERENCE_HISTOGRAM,box=result.kind===BOX_PLOT,violin=result.kind===VIOLIN_PLOT;
+      const histogram=result.kind===REFERENCE_HISTOGRAM,combined=result.kind===BOX_VIOLIN;
+      const box=result.kind===BOX_PLOT||combined,violin=result.kind===VIOLIN_PLOT||combined;
       const appearance=histogram?histogramAppearance.capture():null;
       const boxStyle=box?boxAppearance.capture():null;
       const violinStyle=violin?violinAppearance.capture():null;
@@ -445,7 +454,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function cancel(key){pending.get(key)?.abort();pending.delete(key);}
   const scatterTitle=(data,request)=>(scatterPlotName(request.options)+' · '+data.yColumn.name+' vs '+data.xColumn.name).slice(0,120);
   function updateExports(){
-    const exportable=[SCATTERPLOT,BOX_PLOT,VIOLIN_PLOT].includes(documents.get(active)?.kind);
+    const exportable=[SCATTERPLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(documents.get(active)?.kind);
     const data=cached.get(active);
     exportControls.hidden=!exportable||!authorize;
     const grid=documents.get(active)?.scatterGroupView?.mode==='grid';
@@ -457,9 +466,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   async function exportScatter(format){
     const result=documents.get(active),data=cached.get(active);
-    if(!ready||![SCATTERPLOT,BOX_PLOT,VIOLIN_PLOT].includes(result?.kind)||!authorize||exportTask)return;
+    if(!ready||![SCATTERPLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView;
-    const fileName=result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
       request===result.request&&graph===result.graph&&groupView===result.scatterGroupView;
@@ -489,7 +498,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           const content=JSON.stringify({schemaVersion:1,kind:result.kind,request,graph},null,2);
           downloadScatterFile(document,fileName+'.json',new browser.Blob([content],{type:'application/json'}));
         }else if(format==='csv'){
-          const parts=[BOX_PLOT,VIOLIN_PLOT].includes(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
+          const parts=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+'.csv',new browser.Blob(parts,{type:'text/csv'}));
         }else{
@@ -635,7 +644,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     body.replaceChildren();
     if(!visibleData)return;
     if(scatter)renderScatterDetails(document,data,body);
-    else if([BOX_PLOT,VIOLIN_PLOT].includes(result.kind))renderBoxPlotSummary(document,data,body);
+    else if([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind))renderBoxPlotSummary(document,data,body);
     else renderProfile(data,body);
   }
   function renderBody(){
@@ -654,6 +663,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     heading.textContent=result.title;
     provenance.textContent=result.kind===SCATTERPLOT?scatterPlotName(result.request.options)+' · Paired measurements · Source version '+source.version:result.kind===REFERENCE_HISTOGRAM
       ?'Reference histogram · Method version '+result.request.methodVersion+' · Source version '+source.version
+      :result.kind===BOX_VIOLIN?'BoxViolin · Source version '+source.version
       :result.kind===VIOLIN_PLOT?'Violin Plot · Source version '+source.version
       :result.kind===BOX_PLOT?'Box Plot · Source version '+source.version:'Exact statistical profile · Source version '+source.version;
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
@@ -734,7 +744,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const index=open.indexOf(key);
     if(index<0)return;
     cancel(key);open.splice(index,1);
-    if([SCATTERPLOT,BOX_PLOT,VIOLIN_PLOT].includes(documents.get(key)?.kind))cached.delete(key);
+    if([SCATTERPLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(documents.get(key)?.kind))cached.delete(key);
     if(active===key){
       cancelGraphEdit();
       hover.suspend();
@@ -755,7 +765,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!version||!latest.has(source.datasetId))return;
     const histogram=result.kind===REFERENCE_HISTOGRAM;
     const scatter=result.kind===SCATTERPLOT;
-    const distribution=[BOX_PLOT,VIOLIN_PLOT].includes(result.kind);
+    const distribution=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind);
     const request=histogram||scatter||distribution?{...result.request,source:{...source,version}}:{...result.request,version};
     const controller=new AbortController();pending.set(key,controller);
     if(active===key)renderBody();
@@ -834,12 +844,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(key&&(!existing||existing.kind!==kind))return null;
       if(!existing&&documents.size>=MAX_RESULTS)return null;
       const histogram=kind===REFERENCE_HISTOGRAM;
-      const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):[BOX_PLOT,VIOLIN_PLOT].includes(kind)?normalizeStatisticalRequest(request):structuredClone(request);
+      const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(kind)?normalizeStatisticalRequest(request):structuredClone(request);
       const snapshot=histogram?normalizeHistogramSnapshot(data,normalized):null;
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
-        policy:existing?.policy??'manual',graph:(kind===VIOLIN_PLOT&&!existing||histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&(normalized.options.subgroupColumnId||normalized.options.groupingColumnIds))?
+        policy:existing?.policy??'manual',graph:((kind===VIOLIN_PLOT||kind===BOX_VIOLIN)&&!existing||histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&(normalized.options.subgroupColumnId||normalized.options.groupingColumnIds))?
           {...(existing?.graph??defaultGraphOptions()),legend:true}:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(existing?.showDataSummary?{showDataSummary:true}:{})});
@@ -879,6 +889,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         (item.kind===REFERENCE_HISTOGRAM&&item.graph.formatting?.guides?.length)||hasHistogramGroupAppearance(item.histogramView)))
         schemaVersion=HISTOGRAM_APPEARANCE_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===VIOLIN_PLOT))schemaVersion=VIOLIN_PLOT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===BOX_VIOLIN))schemaVersion=BOX_VIOLIN_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value)},documents:saved,open,active});
     },
     restore(saved){

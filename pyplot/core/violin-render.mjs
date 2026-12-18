@@ -1,6 +1,6 @@
 const rgba=(color,opacity)=>'rgba('+[1,3,5].map(index=>parseInt(color.slice(index,index+2),16)).join(',')+','+opacity+')';
 
-export function violinPlotFigure(data,template,escape,style={}){
+export function violinPlotFigure(data,template,escape,style={},groupColors){
  const {boxes,unit,measurementLabel,categoryLabel}=data.result;
  const {orientation,arrangement,points,showQuartiles,showN,variableWidth}=data.request.options;
  const horizontal=orientation==='horizontal',split=arrangement==='split',subgrouped=boxes.some(item=>item.secondary);
@@ -25,7 +25,7 @@ export function violinPlotFigure(data,template,escape,style={}){
   counts.set(group.key,(counts.get(group.key)??0)+n);
   const center=flatSplit?0:subgrouped&&!split?i+(j-(series.length-1)/2)*lane:i;
   const side=j===0?-1:1;
-  const color=palette[j%palette.length],fill=style.fillColor??color;
+  const color=groupColors?.get(key)??palette[j%palette.length],fill=style.fillColor??color;
   const width=lane*.47*(style.bodyWidth??100)/100*(variableWidth?Math.sqrt(n/maxN):1)*(points==='outside'?.8:1);
   const outline={color:style.outlineColor??color,width:style.outlineWidth??1.5,dash:style.outlineDash??'solid'};
   const density=curve?.map(([,value])=>value)??[],peak=Math.max(0,...density);

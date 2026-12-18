@@ -1,11 +1,13 @@
+import {BOX_VIOLIN} from './boxviolin.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {BOX_PLOT,MAX_BOX_GROUPS,MAX_BOX_SUBGROUPS,MAX_BOX_GROUPING_COLUMNS} from './boxplot.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
 export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
- const violin=method===VIOLIN_PLOT,name=violin?'Violin Plot':'Box Plot';
- const root=document.getElementById(violin?'pp-violin':'pp-boxplot');
+ const violin=method===VIOLIN_PLOT,combined=method===BOX_VIOLIN;
+ const density=violin||combined,name=combined?'BoxViolin':violin?'Violin Plot':'Box Plot';
+ const root=document.getElementById(combined?'pp-boxviolin':violin?'pp-violin':'pp-boxplot');
  if(!root)return {adopt(){},show(){},open(){},willSelect(){}};
  const element=(tag,label)=>{const node=document.createElement(tag);if(label)node.textContent=label;return node;};
  const form=element('form'),status=element('p');
@@ -30,12 +32,16 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  const subgroupGroups=field('Subgroups (choose up to '+MAX_BOX_SUBGROUPS+')','',[]);
  groups.multiple=subgroupGroups.multiple=true;
  groups.size=8;subgroupGroups.size=4;
- const arrangement=violin?field('Violin arrangement','',[['side-by-side','Side by side'],['split','Split halves (two groups)']]):null;
- const smoothing=violin?field('Smoothing multiplier','number'):null;
- const showQuartiles=violin?field('Show quartile markers','checkbox'):null;
- if(violin){Object.assign(smoothing,{min:.25,max:4,step:'any',value:1});showQuartiles.checked=true;}
+ const violinOptions=combined?element('fieldset'):form;
+ if(combined){violinOptions.append(element('legend','Violin panel'));form.append(violinOptions);}
+ const arrangement=density?field('Violin arrangement','',[['side-by-side','Side by side'],['split','Split halves (two groups)']],violinOptions):null;
+ const smoothing=density?field('Smoothing multiplier','number',null,violinOptions):null;
+ const showQuartiles=density?field('Show quartile markers','checkbox',null,violinOptions):null;
+ const violinPoints=combined?field('Violin observation points','',[['hidden','Hide all observations'],['inside','Inside the violins'],['outside','Beside the violins'],['outliers','Outliers only']],violinOptions):null;
+ const violinWidth=combined?field('Size violins by sample size','checkbox',null,violinOptions):null;
+ if(density){Object.assign(smoothing,{min:.25,max:4,step:'any',value:1});showQuartiles.checked=true;}
  const summaryMode=field('Box summary','',[['quartiles','Quartiles'],['mean-sd','Mean ± 3 SD']]);
- const points=field('Observation points','',[['outliers','Outliers only'],['inside','Over the boxes'],['outside','Beside the boxes'],['hidden','Hide all observations']]);
+ const points=field(combined?'Box observation points':'Observation points','',[['outliers','Outliers only'],['inside','Over the boxes'],['outside','Beside the boxes'],['hidden','Hide all observations']]);
  const connect=field('Connect means by subgroup','checkbox');
  const orientation=field('Orientation','',[['vertical','Vertical'],['horizontal','Horizontal']]);
  const groupedAxis=field('Stacked group labels','checkbox');
@@ -61,7 +67,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  let ready=false,dataset=null,editing=null,task=null,discovery=null,legacyWide=false;
  const values=input=>[...input.selectedOptions].map(option=>option.value).filter(Boolean);
  const isGrouped=()=>layout.value==='category';
- const usesSubgroupPicker=()=>violin||isGrouped()||legacyWide&&!grouping[0].value;
+ const usesSubgroupPicker=()=>violin||isGrouped()||!grouping[0].value&&(combined||legacyWide);
  const groupingIds=()=>grouping.map(input=>input.value).filter(Boolean);
  const measurementIds=()=>(isGrouped()?columns.slice(0,1):columns).map(input=>input.value).filter(Boolean);
  const choices=filter=>(dataset?.columns??[]).filter(filter).map(column=>[column.id,column.name+(column.unit?' ('+column.unit+')':'')]);
@@ -184,13 +190,17 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    layout.value=options.layout;
    columns.forEach((input,i)=>{input.value=options.columnIds[i]??'';});
    category.value=options.categoryColumnId??'';syncSubgroupColumn(options.subgroupColumnId??'');
-   const oldGrouping=options.layout==='columns'&&!legacyWide&&options.subgroupColumnId?[options.subgroupColumnId]:[];
+   const oldGrouping=options.layout==='columns'&&!legacyWide&&!density&&options.subgroupColumnId?[options.subgroupColumnId]:[];
    syncGroupingColumns(options.groupingColumnIds??oldGrouping);
    for(const [input,key] of [[points,'points'],[orientation,'orientation'],[quartiles,'quartiles'],[whiskers,'whiskers'],[factor,'factor']])input.value=options[key];
    [low.value,high.value]=options.percentiles;
    groupedAxis.checked=options.groupedAxis===true;
    summaryMode.value=options.summaryMode??'quartiles';
-   if(violin){arrangement.value=options.arrangement;smoothing.value=options.smoothing;showQuartiles.checked=options.showQuartiles;}
+   if(density){
+    const settings=combined?options.violin:options;
+    arrangement.value=settings.arrangement;smoothing.value=settings.smoothing;showQuartiles.checked=settings.showQuartiles;
+    if(combined){violinPoints.value=settings.points;violinWidth.checked=settings.variableWidth;}
+   }
    connect.checked=options.connectMeans;showN.checked=options.showN;variableWidth.checked=options.variableWidth;
    for(const option of hover.options)option.selected=options.hoverColumns.includes(option.value);
    void discover({selected:options.groupKeys,selectedSubgroups:options.subgroupKeys});
@@ -220,10 +230,11 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   status.textContent='Computing '+name+'…';
   try{
    const subgroupKeys=values(subgroupGroups);
-   const split=violin&&arrangement.value==='split';
+   const split=density&&arrangement.value==='split';
+   const presentation=density?{arrangement:arrangement.value,smoothing:smoothing.valueAsNumber,showQuartiles:showQuartiles.checked}:null;
    const selectedSubgroups=usesSubgroupPicker()&&subgroup.value&&(split||subgroupKeys.length<subgroupGroups.options.length)?{subgroupKeys}:{};
    const config=request({...roles(),...(isGrouped()?{groupKeys:values(groups)}:{}),...selectedSubgroups,
-    ...(violin?{arrangement:arrangement.value,smoothing:smoothing.valueAsNumber,showQuartiles:showQuartiles.checked}:{}),
+    ...(combined?{violin:{...presentation,points:violinPoints.value,variableWidth:violinWidth.checked}}:presentation??{}),
     summaryMode:summaryMode.value,points:points.value,connectMeans:connect.checked,orientation:orientation.value,
     ...(useStackedAxis?{groupedAxis:true}:{}),quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,
@@ -236,7 +247,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   }catch(error){if(task===controller)status.textContent=error.message;}
   finally{if(task===controller){task=null;update();}}
  });
- return {adopt,open,willSelect(){task?.abort();task=null;discovery?.abort();discovery=null;update();},show(state){
+ return {root,adopt,open,willSelect(){task?.abort();task=null;discovery?.abort();discovery=null;update();},show(state){
   ready=state==='ready';root.hidden=!ready;
   if(!ready){editing=null;adopt(null);}
   update();

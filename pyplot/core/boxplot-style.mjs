@@ -40,13 +40,14 @@ const violinSections=[
 ];
 
 export function normalizeBoxPlotStyle(input,violin=false){
- const settings=(violin?violinSections:boxSections).flatMap(([,controls])=>controls);
+ const settings=[['panelTitle','Panel title','label'],...(violin?violinSections:boxSections).flatMap(([,controls])=>controls)];
  const code='INVALID_RESULT_CONFIGURATION';
  checkFields(input,settings.map(([key])=>key),code);
  for(const [key,label,rule] of settings){
   if(!Object.hasOwn(input,key))continue;
   const value=input[key];
-  const valid=rule===color?typeof value==='string'&&/^#[a-f0-9]{6}$/i.test(value):
+  const valid=rule==='label'?typeof value==='string'&&value.length<=80&&!/[<>\u0000-\u001f]/.test(value):
+   rule===color?typeof value==='string'&&/^#[a-f0-9]{6}$/i.test(value):
    Array.isArray(rule)?rule.some(([choice])=>choice===value):
     Number.isFinite(value)&&value>=rule.min&&value<=rule.max;
   if(!valid)throw new DataError(code,'Choose a valid value for '+label.toLowerCase()+'.');
@@ -56,7 +57,11 @@ export function normalizeBoxPlotStyle(input,violin=false){
 
 export function createBoxPlotStyleFields(document,field,violin=false){
  const sections=violin?violinSections:boxSections,kind=violin?'violin':'box';
- const panel=document.createElement('div'),inputs={};
+ const panel=document.createElement('fieldset'),inputs={};
+ const legend=document.createElement('legend');
+ legend.textContent=violin?'Violin panel':'Box panel';panel.append(legend);
+ const panelTitle=field(violin?'Violin panel title':'Box panel title',kind+'-panelTitle','text',null,panel);
+ panelTitle.maxLength=80;inputs.panelTitle=panelTitle;
  for(const [title,controls] of sections){
   const section=document.createElement('details'),heading=document.createElement('summary');
   heading.textContent=title;
@@ -71,11 +76,13 @@ export function createBoxPlotStyleFields(document,field,violin=false){
  }
  return {
   panel,
-  load(style){
+  load(style,combined=false){
+   panelTitle.parentElement.hidden=!combined;panelTitle.disabled=!combined;
+   legend.hidden=!combined;panel.classList.toggle('pp-comparison-style',combined);
    for(const [key,input] of Object.entries(inputs))input.value=style?.[key]??'';
   },
   capture(){
-   return normalizeBoxPlotStyle(Object.fromEntries(Object.entries(inputs).filter(([,input])=>input.value!=='')
+   return normalizeBoxPlotStyle(Object.fromEntries(Object.entries(inputs).filter(([,input])=>!input.disabled&&input.value!=='')
     .map(([key,input])=>[key,input.type==='number'?input.valueAsNumber:input.value])),violin);
   },
  };

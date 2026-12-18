@@ -253,6 +253,7 @@
     "scripts/pyplot-fixtures/benchmark-data.mjs",
     "scripts/pyplot-fixtures/benchmark-transfer.mjs",
     "scripts/pyplot-fixtures/boxplot-browser.mjs",
+    "scripts/pyplot-fixtures/boxviolin-browser.mjs",
     "scripts/pyplot-fixtures/dense-scatter-browser.mjs",
     "scripts/pyplot-fixtures/explorer-benchmark.worker.mjs",
     "scripts/pyplot-fixtures/ingestion-child.mjs",

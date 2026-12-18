@@ -9,15 +9,20 @@ export function normalizeViolinOptions(input,firstColumn){
  if(!input||typeof input!=='object'||Array.isArray(input))invalid('Choose valid Violin Plot settings.');
  const {arrangement='side-by-side',smoothing=1,showQuartiles=true,...grouping}=input;
  const options=normalizeBoxPlotOptions({points:'hidden',...grouping},firstColumn);
- if(!['side-by-side','split'].includes(arrangement)||!Number.isFinite(smoothing)||smoothing<.25||smoothing>4||
-    typeof showQuartiles!=='boolean'||options.summaryMode||options.groupedAxis||options.connectMeans||options.groupingColumnIds)
+ if(options.summaryMode||options.groupedAxis||options.connectMeans||options.groupingColumnIds)
   invalid('Choose valid Violin Plot settings.');
- if(arrangement==='split'&&!options.listGroups){
+ return {...options,...normalizeViolinPresentation({arrangement,smoothing,showQuartiles},options)};
+}
+
+export function normalizeViolinPresentation({arrangement='side-by-side',smoothing=1,showQuartiles=true},options){
+ if(!['side-by-side','split'].includes(arrangement)||!Number.isFinite(smoothing)||smoothing<.25||smoothing>4||
+    typeof showQuartiles!=='boolean')invalid('Choose valid Violin Plot settings.');
+ if(arrangement==='split'&&!options.listGroups&&!options.groupingColumnIds){
   const selected=options.subgroupColumnId?options.subgroupKeys?.length:
    options.layout==='columns'?options.columnIds.length:options.groupKeys.length;
   if(selected!==2)invalid('Split violins require exactly two measurements, categories, or subgroup levels.');
  }
- return {...options,arrangement,smoothing,showQuartiles};
+ return {arrangement,smoothing,showQuartiles};
 }
 
 export async function computeViolinPlot(dataset,request,control){

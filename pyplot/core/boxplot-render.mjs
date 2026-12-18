@@ -69,13 +69,14 @@ export function boxPlotFigure(data,template,escape,style={}){
  const means=new Map(secondary.map(group=>[group?.key,new Map()]));
  const palette=template.layout.colorway;
  const lane=groupedAxis ? .78 : .78/secondary.length,maxN=Math.max(1,...boxes.map(box=>box.n));
- const legend=new Set(),traces=[];
+ const legend=new Set(),groupColors=new Map(),traces=[];
  for(const item of boxes){
   const {box,n,marks}=item;
   const i=primary.findIndex(group=>group.key===item.primary.key);
   const j=secondary.findIndex(group=>group?.key===item.secondary?.key);
   const center=groupedAxis?j*primary.length+i:i+(j-(secondary.length-1)/2)*lane;
   const color=palette[(item.secondary?j:i)%palette.length];
+  groupColors.set(item.secondary?.key??item.primary.key,color);
   const width=lane*(points==='outside'?.48:.74)*(variableWidth?Math.sqrt(n/maxN):1);
   const name=escape(labelFor(item)),legendgroup='box-'+(item.secondary?.key??item.primary.key);
   const showlegend=!legend.has(legendgroup);legend.add(legendgroup);
@@ -144,7 +145,7 @@ export function boxPlotFigure(data,template,escape,style={}){
  if(bands)Object.assign(groupAxis,{range:bands.range,showticklabels:false,ticks:'',showgrid:false});
  const valueAxis={type:'linear'};
  const label=measurementLabel??'Value';
- return {traces,horizontal,bands,axes:axes(groupAxis,valueAxis),
+ return {traces,horizontal,bands,groupColors,axes:axes(groupAxis,valueAxis),
   labels:axes(categoryLabel??'Group',unit?label+' ('+unit+')':label)};
 }
 
