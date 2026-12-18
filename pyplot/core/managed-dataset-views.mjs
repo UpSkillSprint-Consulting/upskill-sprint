@@ -63,7 +63,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   resultSurface.connect({visible:resultView.visible,changed});
  }
  const scatterplot=createScatterplotView({document,api,onResult(request,data){
-  const id=resultView?.record(request,data,'Scatterplot · '+data.yColumn.name+' vs '+data.xColumn.name,null,SCATTERPLOT);
+  const label=request.options.marginalPlot?'Marginal Plot':'Scatterplot';
+  const id=resultView?.record(request,data,label+' · '+data.yColumn.name+' vs '+data.xColumn.name,null,SCATTERPLOT);
   if(id)resultView.select(id);
   return id;
  }});

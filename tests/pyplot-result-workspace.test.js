@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=10;},
+  changed=>{changed.schemaVersion=11;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -817,4 +817,46 @@ test('all roadmap marginal plots produce finite, bounded traces on the shared me
  }
  const constant=await computeScatterMarginal(Float64Array.of(1,1,1),'violin',checkpoint);
  assert.deepEqual(constant.marks,[[1,0]]);
+});
+
+test('Marginal Plot renders and restores two independent layers per axis',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {normalizeScatterRequest,scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {addMarginalHistograms}=await import('../pyplot/core/marginal-histograms.mjs');
+ const engine=createWorkerService({portableImportsEnabled:true});
+ const dataset=engine('register',{input:{name:'Layered pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'}],
+  rows:[[0,10,'A'],[2,30,'A'],[1,100,'B'],[4,200,'B'],[2,null,'B']]}});
+ const [x,y,category]=dataset.columns.map(column=>column.id);
+ const base=scatterRequest(dataset,x,y,category);
+ const request=normalizeScatterRequest({...base,options:{...base.options,marginalPlot:true,
+  marginals:{top:true,right:true},marginalTypes:{top:'histogram',right:'box'},
+  outerMarginals:{marginals:{top:true,right:true},marginalTypes:{top:'kde',right:'ecdf'},marginalDetails:{top:{grouped:true}}}
+ }});
+ assert.throws(()=>normalizeScatterRequest({...request,options:{...request.options,marginalPlot:false}}),
+  {code:'INVALID_STATISTICAL_REQUEST'});
+ const {result}=await engine('statisticalComputation',request);
+ assert.ok(result.marginals.top.bins.length>0);
+ assert.equal(result.marginals.right.box.mean,85);
+ assert.deepEqual(result.outerMarginals.top.groups.map(group=>[group.label,group.count,group.plot.type]),
+  [['A',2,'kde'],['B',2,'kde']]);
+ assert.equal(result.outerMarginals.right.type,'ecdf');
+ const secondary={overlaying:'y'};
+ const plotLayout={xaxis:{},yaxis:{},yaxis3:secondary,template:{layout:{font:{color:'#111111'}}}};
+ const traces=addMarginalHistograms(plotLayout,result.marginals,['#112233','#334455'],true,{},result.outerMarginals);
+ for(const [xaxis,yaxis] of [['x','y2'],['x','y4'],['x2','y'],['x3','y']]){
+  assert.ok(traces.some(trace=>trace.xaxis===xaxis&&trace.yaxis===yaxis));
+ }
+ assert.equal(plotLayout.yaxis3,secondary);
+ for(const [axis,inner,outer] of [['yaxis','yaxis2','yaxis4'],['xaxis','xaxis2','xaxis3']]){
+  assert.ok(plotLayout[axis].domain[1]<plotLayout[inner].domain[0]);
+  assert.ok(plotLayout[inner].domain[1]<plotLayout[outer].domain[0]);
+ }
+ const saved={schemaVersion:10,documents:[{id:'layered',kind:'scatterplot',title:'Marginal Plot',request,graph,policy:'manual'}],
+  open:['layered'],active:'layered',layout};
+ const {blob}=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(restored.configuration.results,saved);
+ assert.deepEqual((await target('statisticalComputation',request)).result.outerMarginals,result.outerMarginals);
 });

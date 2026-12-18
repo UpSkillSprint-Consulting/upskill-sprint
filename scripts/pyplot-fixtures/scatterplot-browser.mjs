@@ -191,11 +191,11 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Trendline method').selectOption('linear');
   await inspector.getByLabel('Trendline scope').selectOption('category');
   await inspector.getByLabel('Equal X and Y scaling').check();
-  await inspector.getByLabel('Top marginal (X)').selectOption('box');
+  await inspector.getByLabel('Top marginal (X)',{exact:true}).selectOption('box');
   await inspector.getByLabel('Top box quartile method').selectOption('exclusive');
   await inspector.getByLabel('Top show observations').check();
   await inspector.getByLabel('Top show outliers').check();
-  await inspector.getByLabel('Right marginal (Y)').selectOption('normal');
+  await inspector.getByLabel('Right marginal (Y)',{exact:true}).selectOption('normal');
   await inspector.getByLabel('Right bin start').fill('4');
   await inspector.getByLabel('Right bin end').fill('7');
   await inspector.getByLabel('Right bin width').fill('2');
@@ -385,12 +385,12 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
   await page.keyboard.press('Escape');
   const chooseFormat=result.getByRole('combobox',{name:'Export format'});
-  async function exportFile(format,suffix){
+  async function exportFile(format,suffix,base='scatterplot'){
    await chooseFormat.selectOption(format);
    const [download]=await Promise.all([
     page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click(),
    ]);
-   assert.equal(download.suggestedFilename(),'scatterplot.'+suffix);
+   assert.equal(download.suggestedFilename(),base+'.'+suffix);
    return readFile(await download.path());
   }
   assert.equal((await exportFile('png','png')).subarray(0,4).toString('hex'),'89504e47');
@@ -586,6 +586,36 @@ export async function checkScatterplot(browser,origin){
    });
    assert.deepEqual(violations,[]);
   }
+  await closeWindows();
+  await menu('Graph','Create graph');
+  await setup.getByLabel('Plot type',{exact:true}).selectOption('marginal');
+  await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
+  await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
+  await setup.getByLabel('Layer 2 Top marginal (X)',{exact:true}).selectOption('kde');
+  await setup.getByLabel('Layer 2 Right marginal (Y)',{exact:true}).selectOption('ecdf');
+  await setup.getByRole('button',{name:'Create Marginal Plot',exact:true}).click();
+  const marginalTab=ui.getByRole('tab',{name:/Marginal Plot.*Pressure/});
+  await marginalTab.waitFor();
+  await closeWindows();
+  await page.waitForFunction(()=>{
+   const traces=document.querySelector('#pp-result-document .js-plotly-plot')?.data??[];
+   return [['x','y2'],['x','y4'],['x2','y'],['x3','y']].every(([x,y])=>
+    traces.some(trace=>trace.xaxis===x&&trace.yaxis===y));
+  });
+  const marginalConfig=JSON.parse(await exportFile('json','json','marginal-plot'));
+  assert.equal(marginalConfig.request.options.marginalPlot,true);
+  assert.deepEqual(marginalConfig.request.options.outerMarginals.marginalTypes,{top:'kde',right:'ecdf'});
+  const graphOptions=result.getByRole('button',{name:'Graph Options',exact:true});
+  if(await graphOptions.getAttribute('aria-expanded')!=='true')await graphOptions.click();
+  const secondLayer=inspector.getByText('Marginal layer 2',{exact:true});
+  if(!await secondLayer.evaluate(summary=>summary.parentElement.open))await secondLayer.click();
+  const secondX=inspector.getByLabel('Layer 2 Top marginal (X)',{exact:true});
+  assert.equal(await secondX.inputValue(),'kde');
+  await secondX.selectOption('rug');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?.data
+   ?.some(trace=>trace.xaxis==='x'&&trace.yaxis==='y4'&&trace.name==='Top rug'));
+  assert.equal((await exportFile('json','json','marginal-plot')).includes(Buffer.from('"top": "rug"')),true);
   await chooseFormat.selectOption('json');
   const forbiddenDownloads=[];
   page.on('download',download=>forbiddenDownloads.push(download.suggestedFilename()));
