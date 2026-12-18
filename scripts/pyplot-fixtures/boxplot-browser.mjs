@@ -64,6 +64,24 @@ export async function checkBoxPlot(browser,origin){
   assert.equal(dimensions.ratio,'3 / 2');
   assert.ok(dimensions.width<=56*16&&Math.abs(dimensions.width/dimensions.height-1.5)<.02,JSON.stringify(dimensions));
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='markers').length),2);
+  await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  const mode=setup.getByLabel('Box summary',{exact:true});
+  await mode.selectOption('mean-sd');
+  await setup.getByRole('button',{name:'Update Box Plot',exact:true}).click();
+  await setup.getByText('Box Plot opened in Results.',{exact:true}).waitFor();
+  await close.press('Enter');
+  await summary.getByRole('columnheader',{name:'Mean + 3 SD',exact:true}).waitFor();
+  await page.waitForFunction(()=>{
+   const graph=document.querySelector('#pp-result-document .pp-result-plot');
+   const first=graph?.data?.[0];
+   return first?.fill==='toself'&&Math.abs(first.y[0]-(11.5-3*Math.sqrt(25/3)))<1e-10;
+  });
+  await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await mode.selectOption('quartiles');
+  await setup.getByRole('button',{name:'Update Box Plot',exact:true}).click();
+  await setup.getByText('Box Plot opened in Results.',{exact:true}).waitFor();
+  await close.press('Enter');
+  await summary.getByRole('columnheader',{name:'Q1',exact:true}).waitFor();
   setup=await open();
   assert.equal(await setup.getByLabel('Data layout',{exact:true}).inputValue(),'columns');
   const groupingFields=['Group by (A)','Then by (B)','Then by (C)','Then by (D)'];

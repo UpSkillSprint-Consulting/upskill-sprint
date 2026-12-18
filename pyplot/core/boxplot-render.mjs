@@ -1,3 +1,16 @@
+const quartileFields=[
+ ['N','n',item=>item.n],['Mean','mean',({box})=>box.mean],['Q1','q1',({box})=>box.q1],
+ ['Median','median',({box})=>box.median],['Q3','q3',({box})=>box.q3],
+ ['Lower whisker','lower_whisker',({box})=>box.lowerWhisker],['Upper whisker','upper_whisker',({box})=>box.upperWhisker],
+ ['Outliers','outliers',({box})=>box.below+box.above],
+];
+const meanFields=[
+ ...quartileFields.slice(0,2),['Sample SD','sample_sd',({box})=>box.sampleStdDev],
+ ['Mean − 3 SD','mean_minus_3_sd',({box})=>box.bounds?.[0]],
+ ['Mean + 3 SD','mean_plus_3_sd',({box})=>box.bounds?.[1]],
+ ['Outside ±3 SD','outside_3_sd',({box})=>box.outside],
+];
+const isMeanMode=data=>data.request.options.summaryMode==='mean-sd';
 const labelFor=({primary,secondary})=>secondary?primary.label+' · '+secondary.label:primary.label;
 
 function stackedBoxAxis(primary,secondary,boxes,showN,escape,color){
@@ -33,7 +46,7 @@ function stackedBoxAxis(primary,secondary,boxes,showN,escape,color){
 export function boxPlotFigure(data,template,escape){
  const {boxes,unit,measurementLabel,categoryLabel}=data.result;
  const {orientation,points,connectMeans,showN,variableWidth,groupedAxis}=data.request.options;
- const horizontal=orientation==='horizontal';
+ const horizontal=orientation==='horizontal',meanMode=isMeanMode(data);
  const axes=(category,value)=>horizontal?{x:value,y:category}:{x:category,y:value};
  const primary=[...new Map(boxes.map(box=>[box.primary.key,box.primary])).values()];
  const secondary=[...new Map(boxes.map(box=>[box.secondary?.key,box.secondary])).values()];
@@ -62,13 +75,21 @@ export function boxPlotFigure(data,template,escape){
   const name=escape(labelFor(item)),legendgroup='box-'+(item.secondary?.key??item.primary.key);
   const showlegend=!legend.has(legendgroup);legend.add(legendgroup);
   const left=center-width/2,right=center+width/2,cap=width/4;
-  const stats=[['N',n],['Q1',box.q1],['Median',box.median],['Q3',box.q3],
-   ['Lower whisker',box.lowerWhisker],['Upper whisker',box.upperWhisker]]
-   .map(([label,value])=>label+': '+Number(value.toPrecision(7))).join('<br>');
-  traces.push({type:'scatter',mode:'lines',...axes([left,right,right,left,left],[box.q1,box.q1,box.q3,box.q3,box.q1]),
-   name:item.secondary?escape(item.secondary.label):name,legendgroup,showlegend,line:{color,width:1},
-   fill:'toself',fillcolor:color,opacity:.44,hoveron:'fills',text:stats,hovertemplate:stats+'<extra>'+name+'</extra>'});
-  traces.push({type:'scatter',mode:'lines',...axes(
+  const bounds=meanMode?box.bounds:[box.q1,box.q3];
+  const stats=(meanMode?meanFields:quartileFields.slice(0,-1)).map(([label,,read])=>{
+   const value=read(item);
+   return label+': '+(Number.isFinite(value)?Number(value.toPrecision(7)):'Unavailable');
+  }).join('<br>');
+  const boxName=item.secondary?escape(item.secondary.label):name;
+  if(bounds){
+   const [low,high]=bounds;
+   traces.push({type:'scatter',mode:'lines',...axes([left,right,right,left,left],[low,low,high,high,low]),
+    name:boxName,legendgroup,showlegend,line:{color,width:1},
+    fill:'toself',fillcolor:color,opacity:.44,hoveron:'fills',text:stats,hovertemplate:stats+'<extra>'+name+'</extra>'});
+  }else if(showlegend){
+   traces.push({type:'scatter',mode:'markers',...axes([null],[null]),name:boxName,legendgroup,showlegend,marker:{color}});
+  }
+  if(!meanMode)traces.push({type:'scatter',mode:'lines',...axes(
    [center,center,null,center,center,null,center-cap,center+cap,null,center-cap,center+cap,null,left,right],
    [box.lowerWhisker,box.q1,null,box.q3,box.upperWhisker,null,box.lowerWhisker,box.lowerWhisker,
     null,box.upperWhisker,box.upperWhisker,null,box.median,box.median]),
@@ -117,22 +138,25 @@ export function renderBoxPlotSummary(document,data,host){
  const table=document.createElement('table');
  table.createCaption().textContent='Box Plot statistics';
  const headers=table.createTHead().insertRow();
- for(const label of ['Group','N','Mean','Q1','Median','Q3','Lower whisker','Upper whisker','Outliers']){
+ const meanMode=isMeanMode(data),fields=meanMode?meanFields:quartileFields;
+ for(const label of ['Group',...fields.map(([label])=>label)]){
   const cell=document.createElement('th');cell.scope='col';cell.textContent=label;headers.append(cell);
  }
  const body=table.createTBody(),number=new Intl.NumberFormat(undefined,{maximumSignificantDigits:7});
  for(const item of data.result.boxes){
-  const {box,n}=item;
   const row=body.insertRow();row.insertCell().textContent=labelFor(item);
-  for(const value of [n,box.mean,box.q1,box.median,box.q3,box.lowerWhisker,box.upperWhisker,box.below+box.above])
-   row.insertCell().textContent=number.format(value);
+  for(const [,,read] of fields){
+   const value=read(item);
+   row.insertCell().textContent=Number.isFinite(value)?number.format(value):'Unavailable';
+  }
  }
  const details=document.createElement('p');
  const {included,excluded}=data.observations;
  const omitted=Object.values(excluded).reduce((total,count)=>total+count,0);
  const sampled=data.result.boxes.some(({n,box,marks})=>data.request.options.points!=='hidden'&&
-  marks.length<(data.request.options.points==='outliers'?box.below+box.above:n));
+  marks.length<(data.request.options.points==='outliers'?(meanMode?box.outside:box.below+box.above):n));
  details.textContent=included+' measurements included. '+omitted+' excluded.'+
+  (meanMode?' The interval uses the sample standard deviation. Groups with fewer than two observations show the mean only.':'')+
   (sampled?' A sample of observation points is drawn in large groups. Box statistics use all eligible measurements.':'');
  host.append(table,details);
 }
@@ -143,7 +167,8 @@ export function boxPlotCsv(data){
   const safe=/^\s*[=+@-]|^[\t\r\n]/.test(value)?"'"+value:value;
   return '"'+safe.replaceAll('"','""')+'"';
  };
- return ['group,subgroup,n,mean,q1,median,q3,lower_whisker,upper_whisker,outliers\r\n',
-  ...data.result.boxes.map(({primary,secondary,n,box})=>[text(primary.label),text(secondary?.label??''),n,box.mean,
-   box.q1,box.median,box.q3,box.lowerWhisker,box.upperWhisker,box.below+box.above].join(',')+'\r\n')];
+ const fields=isMeanMode(data)?meanFields:quartileFields;
+ return [['group','subgroup',...fields.map(([,key])=>key)].join(',')+'\r\n',
+  ...data.result.boxes.map(item=>[text(item.primary.label),text(item.secondary?.label??''),...fields.map(([,,read])=>read(item))]
+   .join(',')+'\r\n')];
 }

@@ -28,6 +28,7 @@ export function createBoxPlotSetup({document,api,onResult}){
  const subgroupGroups=field('Subgroups (choose up to '+MAX_BOX_SUBGROUPS+')','',[]);
  groups.multiple=subgroupGroups.multiple=true;
  groups.size=8;subgroupGroups.size=4;
+ const summaryMode=field('Box summary','',[['quartiles','Quartiles'],['mean-sd','Mean ± 3 SD']]);
  const points=field('Observation points','',[['outliers','Outliers only'],['inside','Over the boxes'],['outside','Beside the boxes'],['hidden','Hide all observations']]);
  const connect=field('Connect means by subgroup','checkbox');
  const orientation=field('Orientation','',[['vertical','Vertical'],['horizontal','Horizontal']]);
@@ -86,8 +87,12 @@ export function createBoxPlotSetup({document,api,onResult}){
    const hidden=(input===category||input===groups)?!grouped:!usePicker||input===subgroupGroups&&!subgroup.value;
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   }
-  factor.parentElement.hidden=whiskers.value!=='iqr';factor.disabled=factor.parentElement.hidden;
-  for(const input of [low,high]){input.parentElement.hidden=whiskers.value!=='percentile';input.disabled=input.parentElement.hidden;}
+  const meanMode=summaryMode.value==='mean-sd';
+  points.options[0].textContent=meanMode?'Outside ±3 SD only':'Outliers only';
+  for(const [input,hide] of [[quartiles,meanMode],[whiskers,meanMode],[factor,meanMode||whiskers.value!=='iqr'],
+   [low,meanMode||whiskers.value!=='percentile'],[high,meanMode||whiskers.value!=='percentile']]){
+   input.parentElement.hidden=hide;input.disabled=hide;
+  }
   const validSelection=(input,max)=>values(input).length>0&&values(input).length<=max;
   run.disabled=!ready||!dataset||!columns[0].value||Boolean(task)||Boolean(discovery)||
    grouped&&(!category.value||!validSelection(groups,MAX_BOX_GROUPS))||usePicker&&subgroup.value&&!validSelection(subgroupGroups,MAX_BOX_SUBGROUPS);
@@ -173,6 +178,7 @@ export function createBoxPlotSetup({document,api,onResult}){
    for(const [input,key] of [[points,'points'],[orientation,'orientation'],[quartiles,'quartiles'],[whiskers,'whiskers'],[factor,'factor']])input.value=options[key];
    [low.value,high.value]=options.percentiles;
    groupedAxis.checked=options.groupedAxis===true;
+   summaryMode.value=options.summaryMode??'quartiles';
    connect.checked=options.connectMeans;showN.checked=options.showN;variableWidth.checked=options.variableWidth;
    for(const option of hover.options)option.selected=options.hoverColumns.includes(option.value);
    void discover({selected:options.groupKeys,selectedSubgroups:options.subgroupKeys});
@@ -204,7 +210,7 @@ export function createBoxPlotSetup({document,api,onResult}){
    const subgroupKeys=values(subgroupGroups);
    const selectedSubgroups=usesSubgroupPicker()&&subgroupKeys.length<subgroupGroups.options.length?{subgroupKeys}:{};
    const config=request({...roles(),...(isGrouped()?{groupKeys:values(groups)}:{}),...selectedSubgroups,
-    points:points.value,connectMeans:connect.checked,orientation:orientation.value,
+    summaryMode:summaryMode.value,points:points.value,connectMeans:connect.checked,orientation:orientation.value,
     ...(useStackedAxis?{groupedAxis:true}:{}),quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,
     variableWidth:variableWidth.checked,hoverColumns:values(hover)});

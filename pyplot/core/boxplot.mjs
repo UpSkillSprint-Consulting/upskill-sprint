@@ -3,6 +3,7 @@ import {datasetReader} from './dataset.mjs';
 import {histogramCategoryKey,isHistogramCategory} from './histogram-groups.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
+import {numericProfile} from './profile-numeric.mjs';
 import {boxPlot} from './scatter-marginal-statistics.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {createObservationValidator} from './validation-values.mjs';
@@ -19,13 +20,13 @@ const validId=value=>typeof value==='string'&&Boolean(value.trim())&&value.lengt
 const uniqueList=(values,max,check)=>Array.isArray(values)&&values.length<=max&&Array.from(values).every(check)&&new Set(values).size===values.length;
 
 export const usesExpandedBoxPlotGroups=options=>options.columnIds.length>3||
- Boolean(options.groupKeys?.length>3||options.subgroupKeys?.length||options.groupingColumnIds||options.layout==='columns'&&options.subgroupColumnId);
+ Boolean(options.summaryMode==='mean-sd'||options.groupKeys?.length>3||options.subgroupKeys?.length||options.groupingColumnIds||options.layout==='columns'&&options.subgroupColumnId);
 
 export function normalizeBoxPlotOptions(input,firstColumn){
- checkFields(input,['layout','columnIds','categoryColumnId','subgroupColumnId','groupingColumnIds','groupKeys','subgroupKeys','points','connectMeans','orientation','groupedAxis',
+ checkFields(input,['layout','columnIds','categoryColumnId','subgroupColumnId','groupingColumnIds','groupKeys','subgroupKeys','points','connectMeans','orientation','groupedAxis','summaryMode',
   'quartiles','whiskers','factor','percentiles','showN','variableWidth','hoverColumns','listGroups'],code);
  const {layout='columns',columnIds=[firstColumn],categoryColumnId,subgroupColumnId,groupingColumnIds,groupKeys=[],subgroupKeys=[],
-  points='outliers',connectMeans=false,orientation='vertical',groupedAxis=false,quartiles='linear',whiskers='iqr',factor=1.5,
+  points='outliers',connectMeans=false,orientation='vertical',groupedAxis=false,summaryMode='quartiles',quartiles='linear',whiskers='iqr',factor=1.5,
   percentiles=[5,95],showN=false,variableWidth=false,hoverColumns=[],listGroups=false}=input;
  if(!['columns','category'].includes(layout)||!uniqueList(columnIds,MAX_BOX_GROUPS,validId)||columnIds[0]!==firstColumn||
     !uniqueList(groupKeys,MAX_BOX_GROUPS,levelKey)||!uniqueList(subgroupKeys,MAX_BOX_SUBGROUPS,levelKey)||
@@ -37,6 +38,7 @@ export function normalizeBoxPlotOptions(input,firstColumn){
     !uniqueList(hoverColumns,8,validId)||
     layout==='columns'&&(categoryColumnId!==undefined||groupKeys.length||listGroups&&!subgroupColumnId)||
     layout==='category'&&(columnIds.length!==1||!validId(categoryColumnId)||categoryColumnId===firstColumn)||
+    !['quartiles','mean-sd'].includes(summaryMode)||
     groupedAxis&&(!groupingColumnIds||orientation!=='vertical')||
     !['hidden','outliers','inside','outside'].includes(points)||!['vertical','horizontal'].includes(orientation)||
     !['linear','inclusive','exclusive'].includes(quartiles)||!['iqr','range','percentile'].includes(whiskers)||
@@ -47,7 +49,7 @@ export function normalizeBoxPlotOptions(input,firstColumn){
  return {layout,columnIds:[...columnIds],...(layout==='category'?{categoryColumnId,groupKeys:[...groupKeys]}:{}),
   ...(subgroupColumnId?{subgroupColumnId}:{}),...(groupingColumnIds?{groupingColumnIds:[...groupingColumnIds]}:{}),
   ...(subgroupKeys.length?{subgroupKeys:[...subgroupKeys]}:{}),
-  points,connectMeans,orientation,...(groupedAxis?{groupedAxis:true}:{}),quartiles,whiskers,
+  points,connectMeans,orientation,...(groupedAxis?{groupedAxis:true}:{}),...(summaryMode==='mean-sd'?{summaryMode}:{}),quartiles,whiskers,
   factor,percentiles:[...percentiles],showN,variableWidth,hoverColumns:[...hoverColumns],...(listGroups?{listGroups:true}:{})};
 }
 
@@ -161,14 +163,26 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
  const boxes=[];
  for(const {primary,secondary,values,rows} of records.values()){
   if(!values.length)continue;
-  const {box}=await boxPlot(Float64Array.from(values),options,checkpoint);
-  const marks=[];
-  if(rows.length){
-   const candidates=[];
+  const typed=Float64Array.from(values),meanMode=options.summaryMode==='mean-sd';
+  let box;
+  if(meanMode){
+   const {metrics}=await numericProfile(typed,{detail:'summary'},checkpoint);
+   const mean=metrics.mean.value,sampleStdDev=metrics.sampleStdDev.value;
+   const low=mean-3*sampleStdDev,high=mean+3*sampleStdDev;
+   const bounds=Number.isFinite(sampleStdDev)&&Number.isFinite(low)&&Number.isFinite(high)?[low,high]:null;
+   box={mean,sampleStdDev,bounds,outside:null};
+  }else ({box}=await boxPlot(typed,options,checkpoint));
+  const marks=[],candidates=[];
+  const lower=meanMode?box.bounds?.[0]:box.lowerWhisker,upper=meanMode?box.bounds?.[1]:box.upperWhisker;
+  if(rows.length||meanMode&&box.bounds){
+   let outside=0;
    for(let i=0;i<values.length;i++){
-    if(options.points!=='outliers'||values[i]<box.lowerWhisker||values[i]>box.upperWhisker)candidates.push(i);
+    const beyond=values[i]<lower||values[i]>upper;
+    if(beyond)outside++;
+    if(rows.length&&(options.points!=='outliers'||beyond))candidates.push(i);
     if(i%2048===2047)await checkpoint();
    }
+   if(meanMode&&box.bounds)box.outside=outside;
    const shown=Math.min(MAX_POINTS,candidates.length);
    for(let i=0;i<shown;i++){
     const index=candidates[shown===1?0:Math.floor(i*(candidates.length-1)/(shown-1))],row=rows[index];

@@ -150,3 +150,31 @@ test('separate measurement columns split by ordered combinations from up to four
  assert.deepEqual(restored.configuration.results.documents[0].request.options.groupingColumnIds,selected);
  assert.deepEqual(await target('statisticalComputation',restored.configuration.results.documents[0].request),result);
 });
+
+test('Mean ± 3 SD uses sample deviation, restores the mode, and leaves singletons as means',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {boxPlotFigure,boxPlotCsv}=await import('../pyplot/core/boxplot-render.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const {createPlotlyThemeTemplate}=await import('../pyplot/core/plotly-theme-adapter.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Spread',source:{kind:'sample'},columns:[
+  {name:'Three readings',type:'number'},{name:'One reading',type:'number'}],rows:[[1,9],[2,null],[3,null]]}});
+ const columnIds=dataset.columns.map(column=>column.id);
+ const request={schemaVersion:1,method:'boxplot',methodVersion:1,
+  source:{datasetId:dataset.id,version:1,datasetSchemaVersion:dataset.schemaVersion,columnId:columnIds[0]},
+  options:{columnIds,summaryMode:'mean-sd'}};
+ const data=await worker('statisticalComputation',request);
+ assert.deepEqual(data.result.boxes.map(({box})=>box),[
+  {mean:2,sampleStdDev:1,bounds:[-1,5],outside:0},{mean:9,sampleStdDev:null,bounds:null,outside:null}]);
+ const figure=boxPlotFigure(data,createPlotlyThemeTemplate('ocean-analytics',{}),String);
+ assert.deepEqual(figure.traces.filter(trace=>trace.fill==='toself').map(trace=>trace.y),[[-1,-1,5,5,-1]]);
+ assert.ok(figure.traces.some(trace=>trace.mode==='markers'&&trace.y.includes(9)));
+ assert.match(boxPlotCsv(data)[0],/sample_sd,mean_minus_3_sd,mean_plus_3_sd/);
+ const saved={schemaVersion:21,open:['box-1'],active:'box-1',
+  layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
+  documents:[{id:'box-1',kind:'boxplot',title:'Box Plot',request:data.request,policy:'manual',graph:defaultGraphOptions()}]};
+ const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(await target('statisticalComputation',restored.configuration.results.documents[0].request),data);
+});
