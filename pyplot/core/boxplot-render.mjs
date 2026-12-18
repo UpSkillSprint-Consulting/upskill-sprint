@@ -151,7 +151,8 @@ export function boxPlotFigure(data,template,escape,style={}){
 
 export function renderBoxPlotSummary(document,data,host){
  const table=document.createElement('table');
- table.createCaption().textContent=isViolin(data)?'Violin Plot statistics':'Box Plot statistics';
+ table.createCaption().textContent=isViolin(data)?'Violin Plot statistics':
+  data.request.method==='boxviolin'?'BoxViolin statistics':'Box Plot statistics';
  const headers=table.createTHead().insertRow();
  const meanMode=isMeanMode(data),fields=meanMode?meanFields:isViolin(data)?quartileFields.slice(0,5):quartileFields;
  for(const label of ['Group',...fields.map(([label])=>label)]){

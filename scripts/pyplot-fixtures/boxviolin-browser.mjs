@@ -61,6 +61,9 @@ export async function checkBoxViolin(browser,origin){
   },stacked);
   if(await inspector.isVisible())await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
   await check(false);
+  await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
+  await panel.getByRole('table',{name:'BoxViolin statistics',exact:true}).waitFor();
+  await panel.getByRole('button',{name:'Hide data summary',exact:true}).click();
   await page.setViewportSize({width:550,height:900});
   await check(true);
   await page.setViewportSize({width:1440,height:920});
