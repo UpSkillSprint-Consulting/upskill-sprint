@@ -42,6 +42,8 @@ export async function checkReferenceHistogram(browser,origin) {
     const tab=ui.getByRole('tab',{name:/Diameter.*histogram/});
     const panel=ui.getByRole('tabpanel',{name:/Diameter.*histogram/});
     const intervals=panel.getByRole('table',{name:'Histogram intervals'});
+    const showSummary=result=>result.getByRole('button',{name:'Show data summary',exact:true});
+    const hideSummary=result=>result.getByRole('button',{name:'Hide data summary',exact:true});
     async function runHistogram() {
       await ui.getByRole('button',{name:/^(Run histogram|Create graph)$/}).click();
       const state=page.locator('#sp-state');
@@ -79,6 +81,17 @@ export async function checkReferenceHistogram(browser,origin) {
     await page.locator('#sp-bins').fill('2');
     await runHistogram();
     await closeTools();
+    await panel.locator('.pp-result-plot .main-svg').first().waitFor();
+    assert.equal(await showSummary(panel).getAttribute('aria-expanded'),'false');
+    assert.equal(await intervals.isVisible(),false);
+    const histogramChart=await panel.locator('.pp-result-plot').elementHandle();
+    await showSummary(panel).click();
+    await intervals.waitFor();
+    assert.equal(await hideSummary(panel).getAttribute('aria-expanded'),'true');
+    await hideSummary(panel).click();
+    await intervals.waitFor({state:'hidden'});
+    assert.equal(await histogramChart.evaluate(node=>node.isConnected),true);
+    await showSummary(panel).click();
     await waitForResult(2);
     const resultId=await tab.getAttribute('id');
     const original=await intervals.locator('tbody').innerText();
@@ -169,6 +182,9 @@ export async function checkReferenceHistogram(browser,origin) {
     await runHistogram();
     await closeTools();
     const grouped=ui.getByRole('tabpanel',{name:/Grouped histogram/});
+    await showSummary(grouped).waitFor();
+    assert.equal(await grouped.getByRole('table',{name:'Histogram groups'}).isVisible(),false);
+    await showSummary(grouped).click();
     await grouped.getByRole('table',{name:'Histogram groups'}).waitFor();
     const groupedPlot=grouped.locator('.js-plotly-plot');
     await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout?.barmode==='overlay');
@@ -259,6 +275,7 @@ export async function checkReferenceHistogram(browser,origin) {
     });
     await checkManualFit();
     assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
+    await hideSummary(grouped).click();
     await save();
     await toolbar.getByRole('button',{name:'New',exact:true}).click();
     await grouped.waitFor({state:'hidden'});
@@ -267,7 +284,8 @@ export async function checkReferenceHistogram(browser,origin) {
     await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
     await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
     await closeTools();
-    await grouped.getByRole('table',{name:'Histogram groups'}).waitFor();
+    await showSummary(grouped).waitFor();
+    assert.equal(await grouped.getByRole('table',{name:'Histogram groups'}).isVisible(),false);
     assert.equal(await layoutControl.inputValue(),'single');
     assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
     await page.waitForFunction(()=>document.querySelector('.pp-histogram-panel .js-plotly-plot')?.data?.[0].marker.color==='#1144aa');
@@ -287,6 +305,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await closeTools();
     const byShift=ui.getByRole('tabpanel',{name:/Diameter.*histogram by Shift/});
     await byShift.getByLabel('Group layout',{exact:true}).selectOption('side-by-side');
+    await showSummary(byShift).click();
     await byShift.getByRole('table',{name:'Histogram groups'}).getByRole('rowheader',{name:'Night'}).waitFor().catch(async error=>{
       const results=await ui.locator('#pp-result-document').innerText();
       const details=await page.locator('#sp-state').textContent();
@@ -315,6 +334,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await fitControl.selectOption('auto');
     await runHistogram();
     await closeTools();
+    await showSummary(panel).click();
     const comparison=panel.getByRole('table',{name:'Histogram distribution comparison'});
     await comparison.waitFor();
     assert.equal(await comparison.locator('tbody tr').count(),6);

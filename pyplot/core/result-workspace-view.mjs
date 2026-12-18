@@ -3,7 +3,7 @@ import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
 import {currentHistogramView,hasAdvancedGroupSettings,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
-import {HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
 import {SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
@@ -75,7 +75,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   body.id='pp-result-data-summary';
   const summaryToggle=button('Show data summary',()=>{
     const result=documents.get(active),data=cached.get(active);
-    if(result?.kind!==SCATTERPLOT||!data)return;
+    if(!supportsDataSummary(result?.kind)||!data)return;
     if(result.showDataSummary)delete result.showDataSummary;
     else result.showDataSummary=true;
     renderSummary(result,data);
@@ -586,17 +586,18 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     changeGroupView({styles});
   }
   function chartErrorMessage(result){
-    return result.kind===SCATTERPLOT&&!result.showDataSummary?
+    return supportsDataSummary(result.kind)&&!result.showDataSummary?
       'Chart could not render. Use Show data summary to inspect the result.' :
       'Chart could not render. The result tables are available below.';
   }
   function renderSummary(result,data){
     const scatter=result.kind===SCATTERPLOT;
-    const expanded=scatter&&result.showDataSummary===true;
-    summaryToggle.hidden=!scatter||!data;
+    const hasToggle=supportsDataSummary(result.kind);
+    const expanded=hasToggle&&result.showDataSummary===true;
+    summaryToggle.hidden=!hasToggle||!data;
     summaryToggle.textContent=expanded?'Hide data summary':'Show data summary';
     summaryToggle.setAttribute('aria-expanded',String(expanded));
-    body.hidden=scatter&&!expanded;
+    body.hidden=hasToggle&&!expanded;
     const visibleData=body.hidden?null:data;
     if(displayedTable===visibleData)return;
     displayedTable=visibleData;
@@ -816,7 +817,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===SCATTERPLOT&&usesScatterFitPresentation(item.request.options)))schemaVersion=SCATTER_FIT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&Object.hasOwn(item,'showDataSummary')))schemaVersion=HISTOGRAM_SUMMARY_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===SCATTERPLOT&&usesScatterFitPresentation(item.request.options)))schemaVersion=SCATTER_FIT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&item.request.options.fit))schemaVersion=HISTOGRAM_FIT_WORKSPACE_VERSION;
       else if(saved.some(item=>hasAdvancedGroupSettings(item.scatterGroupView)||hasAdvancedGroupSettings(item.histogramView)||
         item.snapshot?.result.groups?.some(group=>Object.hasOwn(group,'normal'))))schemaVersion=GROUP_APPEARANCE_WORKSPACE_VERSION;

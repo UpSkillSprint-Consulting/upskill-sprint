@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=17;},
+  changed=>{changed.schemaVersion=18;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -580,8 +580,13 @@ test('restored histogram snapshots open without recomputing and survive failed e
  await tick();
  assert.equal(calls,0);
  assert.match(root.textContent,/Reference histogram · Method version 1 · Source version 1/);
- assert.match(root.textContent,/2 bins/);
  const click=label=>[...root.querySelectorAll('button')].find(button=>button.textContent===label).click();
+ const summary=root.querySelector('#pp-result-data-summary');
+ assert.equal(summary.hidden,true);
+ assert.doesNotMatch(summary.textContent,/2 bins/);
+ click('Show data summary');
+ assert.equal(summary.hidden,false);
+ assert.match(summary.textContent,/2 bins/);
  click('Edit analysis');
  assert.deepEqual(edit,[snapshot.request,'hist-1','reference-histogram']);
  assert.equal(view.canEdit(edit[1],edit[0]),true);
@@ -595,11 +600,16 @@ test('restored histogram snapshots open without recomputing and survive failed e
  const edited=await worker('statisticalComputation',{...request,options:{bins:3}});
  assert.equal(view.record(edited.request,edited,'Edited','hist-1','reference-histogram'),'hist-1');
  const saved=view.capture(layout);
+ assert.equal(saved.schemaVersion,17);
+ assert.equal(saved.documents[0].showDataSummary,true);
  assert.equal(saved.documents.length,1);
  assert.deepEqual(saved.documents[0].snapshot,edited);
  assert.deepEqual(saved.documents[0].graph,graph);
  assert.equal(view.canEdit(edit[1],edit[0]),false);
  assert.match(root.textContent,/3 bins/);
+ click('Hide data summary');
+ assert.equal(summary.hidden,true);
+ assert.equal(Object.hasOwn(view.capture(layout).documents[0],'showDataSummary'),false);
 });
 
 test('manual refresh preserves the previous output on failure and live refresh coalesces newer versions',async t=>{

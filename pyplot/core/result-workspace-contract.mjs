@@ -24,11 +24,14 @@ export const SCATTER_PANELS_WORKSPACE_VERSION=13;
 export const GROUP_APPEARANCE_WORKSPACE_VERSION=14;
 export const HISTOGRAM_FIT_WORKSPACE_VERSION=15;
 export const SCATTER_FIT_WORKSPACE_VERSION=16;
+export const HISTOGRAM_SUMMARY_WORKSPACE_VERSION=17;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
 const id=value=>typeof value==='string'&&/^[a-z0-9-]{1,64}$/i.test(value);
 const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
+
+export const supportsDataSummary=kind=>kind===SCATTERPLOT||kind===REFERENCE_HISTOGRAM;
 
 export function resultSource(result) {
   return result.kind==='profile'?result.request:result.request.source;
@@ -37,14 +40,15 @@ export function resultSource(result) {
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
   if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
-       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION].includes(input.schemaVersion)||
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
   const documents=Array.from(input.documents,document=>{
     const histogram=input.schemaVersion>=SNAPSHOT_RESULT_WORKSPACE_VERSION&&document?.kind===REFERENCE_HISTOGRAM;
     const scatter=input.schemaVersion>=SCATTER_RESULT_WORKSPACE_VERSION&&document?.kind===SCATTERPLOT;
-    const allowsSummary=scatter&&input.schemaVersion>=RESULT_VIEW_PREFERENCES_VERSION;
+    const allowsSummary=(scatter&&input.schemaVersion>=RESULT_VIEW_PREFERENCES_VERSION)||
+      (histogram&&input.schemaVersion>=HISTOGRAM_SUMMARY_WORKSPACE_VERSION);
     const allowsHistogramView=histogram&&input.schemaVersion>=HISTOGRAM_PANELS_WORKSPACE_VERSION;
     const allowsScatterGroupView=scatter&&input.schemaVersion>=SCATTER_PANELS_WORKSPACE_VERSION;
     fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[]),
