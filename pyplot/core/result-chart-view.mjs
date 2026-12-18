@@ -13,6 +13,7 @@ import {createScatterPointInspector} from './scatter-point-inspector.mjs';
 import {histogramFit} from './histogram-group-fit.mjs';
 import {histogramBarHeight} from './histogram-groups.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
+import {createScatterTrioView} from './scatter-trio-view.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGrouping:false});
@@ -21,6 +22,7 @@ export function resultSeries(data){
   const secondary=data?.result?.secondary;
   if(alignment)return alignment.x.length||secondary?.alignment.x.length?[{alignment,marginals:data.result.marginals,outerMarginals:data.result.outerMarginals,categories:data.result.categories,
     fits:data.result.fits,fitEquation:data.request?.options.fitEquation,fitRSquared:data.request?.options.fitRSquared,
+    scatterTrio:data.request?.options.scatterTrio,
     errors:data.result.errors,hover:data.result.hover,frames:data.result.frames,
     dateType:data.request?.options.dateX?data.xColumn.type:null,
     secondary:secondary?{...secondary,yLabel:scatterLabel(data.secondaryColumn)}:null,
@@ -140,6 +142,14 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const scatter=series[0].alignment?series[0]:null;
       const histogram=series[0].histogram;
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
+      if(scatter?.scatterTrio){
+        const trio=createScatterTrioView({document,host,scatter:{...scatter,
+          pointLimit:scatter.pointLimit??(scatter.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT)},
+          options,ranges,onError,onReady,createChart:panel=>createResultChartView({document,host:panel,loadRenderer})});
+        dispose=()=>{imageSource=null;trio.dispose();};
+        imageSource=trio.image;
+        return;
+      }
       if(scatter&&!scatter.groupPanel&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
         const presentation=createScatterPresentation({document,host,scatter,options,loadRenderer,onError,onReady,
           makeTraces:(data,theme,style,limit,positions)=>scatterTraces({...data,errors:null,hover:null},theme,style,limit,null,positions)});
@@ -251,7 +261,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           if(hasSecondary)svgTraces.push(...scatterTraces({...scatter.secondary,dateType:scatter.dateType,secondaryAxis:true,groupStyles:scatter.groupStyles,groupStyle:scatter.groupStyle,paletteIndex:scatter.paletteIndex},
             template,style,limit,selection));
           const forceSvg=Boolean(scatter.dateType||scatter.secondary||scatter.groupStyles?.some(group=>group.draw&&group.draw!=='markers'));
-          const traces=!scatter.groupPanel&&!forceSvg&&style.mode==='markers'&&!scatter.errors&&!scatter.hover&&!selectable&&x.length>SCATTER_SVG_LIMIT?
+          const traces=!scatter.groupPanel&&!scatter.pointLimit&&!forceSvg&&style.mode==='markers'&&!scatter.errors&&!scatter.hover&&!selectable&&x.length>SCATTER_SVG_LIMIT?
             scatterTraces(scatter,template,style,SCATTER_POINT_LIMIT):svgTraces;
           const panelColor=scatter.groupPanel?scatter.groupStyle?.markerColor??scatter.groupStyle?.color??template.layout.colorway[scatter.paletteIndex%template.layout.colorway.length]:undefined;
           const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary,style,scatter.outerMarginals,panelColor);

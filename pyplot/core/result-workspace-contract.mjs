@@ -25,6 +25,7 @@ export const GROUP_APPEARANCE_WORKSPACE_VERSION=14;
 export const HISTOGRAM_FIT_WORKSPACE_VERSION=15;
 export const SCATTER_FIT_WORKSPACE_VERSION=16;
 export const HISTOGRAM_SUMMARY_WORKSPACE_VERSION=17;
+export const SCATTER_TRIO_WORKSPACE_VERSION=18;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -40,7 +41,7 @@ export function resultSource(result) {
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
   if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
-       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION].includes(input.schemaVersion)||
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
@@ -77,6 +78,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     }
     if(scatter){
       const request=normalizeScatterRequest(document.request);
+      if(request.options.scatterTrio&&input.schemaVersion<SCATTER_TRIO_WORKSPACE_VERSION)invalid();
       if(usesScatterFitPresentation(request.options)&&input.schemaVersion<SCATTER_FIT_WORKSPACE_VERSION)invalid();
       const hasGroupView=Object.hasOwn(document,'scatterGroupView');
       if(hasGroupView&&!request.options.categoryColumnId)invalid();

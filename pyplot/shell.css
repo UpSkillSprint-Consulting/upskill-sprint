@@ -346,6 +346,19 @@
 .pp-scatter-plot.pp-scatter-top-marginal, .pp-scatter-plot.pp-time-slider { aspect-ratio: 6 / 5; min-height: 22rem; }
 .pp-scatter-plot.pp-scatter-top-marginal.pp-time-slider { aspect-ratio: 1; min-height: 25rem; }
 .pp-scatter-plot.pp-scatter-facets { width: min(100%, 75rem); }
+.pp-scatter-trio {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  max-width: 80rem;
+  margin-inline: auto;
+}
+.pp-scatter-trio > section { min-width: 0; }
+.pp-scatter-trio > section:last-child { grid-column: 1 / -1; width: min(100%, 44rem); justify-self: center; }
+.pp-scatter-trio .pp-result-plot { width: 100%; }
+@media (max-width: 760px) {
+  .pp-scatter-trio { grid-template-columns: minmax(0, 1fr); }
+}
 .pp-frame-controls { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .pp-frame-controls p { flex-basis: 100%; margin: 0; }
 .pp-presentation > ul { display: flex; flex-wrap: wrap; gap: .45rem 1.5rem; padding-inline-start: 1.25rem; }

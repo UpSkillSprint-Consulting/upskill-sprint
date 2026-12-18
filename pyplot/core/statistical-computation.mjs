@@ -99,12 +99,13 @@ function normalizeHover(hover){
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins','grouping','scale','display','fit'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','fitIntervals','fitEquation','fitRSquared','smoothFit',
-      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','outerMarginals','groupPanels','groupFits'] : [];
+      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','scatterTrio','outerMarginals','groupPanels','groupFits'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
-      linearFit,fitIntervals,fitEquation=false,fitRSquared=false,errors={},hover,dateX=false,secondaryYColumnId,animation,marginalPlot=false,outerMarginals,groupPanels=false } = options;
-    if(typeof marginalPlot!=='boolean'||Object.hasOwn(options,'outerMarginals')&&!marginalPlot)invalidRequest('Extra layers require a Marginal Plot.');
+      linearFit,fitIntervals,fitEquation=false,fitRSquared=false,errors={},hover,dateX=false,secondaryYColumnId,animation,marginalPlot=false,scatterTrio=false,outerMarginals,groupPanels=false } = options;
+    if(typeof marginalPlot!=='boolean'||typeof scatterTrio!=='boolean'||marginalPlot&&scatterTrio||
+       Object.hasOwn(options,'outerMarginals')&&!marginalPlot&&!scatterTrio)invalidRequest('Choose a valid layered scatterplot type.');
     let outer;
     if(Object.hasOwn(options,'outerMarginals')){
       checkFields(outerMarginals,['marginals','marginalTypes','marginalBins','marginalDetails'],'INVALID_STATISTICAL_REQUEST');
@@ -167,7 +168,8 @@ function normalizeOptions(method, options = {}) {
     const details=normalizeMarginalDetails(marginalDetails,marginals,types,bins,categoryColumnId);
     return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
       ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{}),
-      ...(marginalPlot?{marginalPlot:true}:{}),...(groupPanels?{groupPanels:true}:{}),...(groupFits.length?{groupFits}:{}),...(outer?{outerMarginals:outer}:{}),
+      ...(marginalPlot?{marginalPlot:true}:{}),...(scatterTrio?{scatterTrio:true}:{}),
+      ...(groupPanels?{groupPanels:true}:{}),...(groupFits.length?{groupFits}:{}),...(outer?{outerMarginals:outer}:{}),
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(fitIntervals?{fitIntervals}:{}),
       ...(fitEquation?{fitEquation:true}:{}),...(fitRSquared?{fitRSquared:true}:{}),...(smoothFit?{smoothFit}:{}),

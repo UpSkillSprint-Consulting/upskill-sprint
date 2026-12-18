@@ -71,7 +71,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await graph.press('Enter');
     const choices=graph.locator('..').locator('.pp-shell-menu-items');
     assert.deepEqual(await choices.locator('svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-      ['scatterplot','marginal-plot','histogram']);
+      ['scatterplot','marginal-plot','scatter-trio','histogram']);
     await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
     const setup=ui.getByRole('dialog',{name:'Create Graph',exact:true});
     await setup.getByRole('heading',{name:'Histogram',exact:true}).waitFor();

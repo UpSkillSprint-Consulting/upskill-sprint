@@ -1,6 +1,7 @@
 export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.create', category: 'Graph', label: 'Scatterplot', icon: 'scatterplot', target: 'pp-scatterplot', plotType: 'scatter', key: 's'}),
   Object.freeze({id: 'graph.marginal', category: 'Graph', label: 'Marginal Plot', icon: 'marginal-plot', target: 'pp-scatterplot', plotType: 'marginal', fragment: 'plot-marginal'}),
+  Object.freeze({id: 'graph.scatter-trio', category: 'Graph', label: 'ScatterPlot Trio', icon: 'scatter-trio', target: 'pp-scatterplot', plotType: 'trio', fragment: 'plot-scatter-trio'}),
   Object.freeze({id: 'graph.histogram', category: 'Graph', label: 'Histogram', icon: 'histogram', target: 'pp-statistical-profile', plotType: 'histogram', fragment: 'plot-histogram'}),
 ]);
 
