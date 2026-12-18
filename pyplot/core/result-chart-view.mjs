@@ -12,6 +12,7 @@ import {createScatterSelection,scatterSelectedPoints} from './scatter-selection.
 import {scatterTimeLayout} from './scatter-axes.mjs';
 import {hoverRows} from './scatter-hover.mjs';
 import {createScatterPointInspector} from './scatter-point-inspector.mjs';
+import {histogramAppearanceFor} from './histogram-appearance.mjs';
 import {histogramFit} from './histogram-group-fit.mjs';
 import {histogramBarHeight,histogramBinWidth,histogramScaleLabel} from './histogram-scale.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
@@ -171,11 +172,14 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       plot.setAttribute('aria-hidden','true');
       plot.inert=!boxPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
-      const displayNote=scatter?document.createElement('p'):null;
-      if(displayNote){displayNote.className='pp-note';host.append(displayNote);}
+      const displayNote=scatter||histogram?document.createElement('p'):null;
+      if(displayNote){displayNote.className='pp-note';displayNote.hidden=true;host.append(displayNote);}
       const intervalNotes=scatter?.fits?.filter(fit=>fit.intervalReason)
         .map(fit=>fit.label+' · '+fit.intervalReason)??[];
-      const updateNote=sample=>{if(displayNote)displayNote.textContent=[sample,...intervalNotes].filter(Boolean).join(' ');};
+      const updateNote=sample=>{if(displayNote){
+        displayNote.textContent=[sample,...intervalNotes].filter(Boolean).join(' ');
+        displayNote.hidden=!displayNote.textContent;
+      }};
       updateNote();
       const limit=scatter?.pointLimit??(scatter?.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT);
       const pointInspector=scatter?.hover?createScatterPointInspector(document,scatter,limit):null;
@@ -206,9 +210,12 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
         const boxFigure=boxPlot&&boxPlotFigure(boxPlot,template,escape);
+        const unavailableFits=[];
         const traces=scatter?[]:boxFigure?boxFigure.traces:series.flatMap((group,index)=>{
           const {name,points,color,opacity,paletteIndex}=group;
-          const fill=color??template.layout.colorway[(paletteIndex??index)%template.layout.colorway.length];
+          const appearance=histogram?histogramAppearanceFor(group,options):{};
+          const palette=template.layout.colorway,palettePosition=(paletteIndex??index)%palette.length;
+          const fill=color??appearance.barColor??palette[palettePosition];
           const x=points.map(point=>histogram?point.lower/2+point.upper/2:escape(point.label));
           const binWidths=histogram?points.map((point,i)=>{
             const width=histogramBinWidth(point);
@@ -228,10 +235,23 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             bars.hovertemplate='Bin %{customdata}<br>'+height+
               '<extra>'+escape(name)+'</extra>';
           }
-          const fit=histogramFit(group,points,histogram?.scale);
-          return fit?[bars,{type:'scatter',mode:'lines',name:escape(name+' '+fit.label+' fit'),x:fit.x,y:fit.values,
-            line:{color:fill,dash:'solid',width:2.5,simplify:false},hoverinfo:'skip'}]:[bars];
+          const fit=appearance.layers==='bars'?null:histogramFit(group,points,histogram?.scale);
+          const marks=appearance.layers==='fit'?[]:[bars];
+          if(!fit&&appearance.layers==='fit')unavailableFits.push(name);
+          if(fit){
+            const automatic=series.length>1?palette[(palettePosition+1)%palette.length]:template.layout.font.color;
+            const fitColor=appearance.fitColor??[automatic,template.layout.font.color,'#172536','#ffffff'].find(candidate=>
+              ![fill,template.layout.plot_bgcolor].some(background=>candidate.toLowerCase()===background.toLowerCase()));
+            marks.push({type:'scatter',mode:'lines',name:escape(name+' '+fit.label+' fit'),x:fit.x,y:fit.values,
+              line:{color:fitColor,
+                dash:'solid',width:appearance.fitWidth??2.5,simplify:false},hoverinfo:'skip'});
+          }
+          return marks;
         });
+        if(histogram){
+          traces.sort((a,b)=>Number(a.type==='scatter')-Number(b.type==='scatter'));
+          if(unavailableFits.length)updateNote('Fit unavailable for '+unavailableFits.join(', ')+'. Choose a distribution fit with eligible measurements.');
+        }
         const guideLayout=guides?.length?scatterGuideLayout(guides,template.layout.font.color,escape):referenceLine?{
           shapes:[{type:'line',xref:'x domain',x0:0,x1:1,yref:'y',y0:referenceLine.value,y1:referenceLine.value,
             line:{color:template.layout.font.color,dash:'dash',width:2}}],

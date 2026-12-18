@@ -1,3 +1,4 @@
+import {histogramAppearanceFor} from './histogram-appearance.mjs';
 import {histogramFit} from './histogram-group-fit.mjs';
 import {createResultChartView} from './result-chart-view.mjs';
 
@@ -9,8 +10,11 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
   show(series,graph,view,onError,ranges={},onReady){
    const scatter=Boolean(series[0]?.alignment);
    if(!scatter&&view.sharedAxis){
-    const highest=Math.max(0,...series.flatMap(group=>[...group.points.map(point=>point.count),
-     ...(histogramFit(group,group.points,group.histogram?.scale)?.values??[])]));
+    const highest=Math.max(0,...series.flatMap(group=>{
+     const {layers}=histogramAppearanceFor(group,graph);
+     return [...(layers==='fit'?[]:group.points.map(point=>point.count)),
+      ...(layers==='bars'?[]:histogramFit(group,group.points,group.histogram?.scale)?.values??[])];
+    }));
     ranges={y:[0,highest>0?highest*1.08:1]};
    }
    const visible=view.mode==='single'?series.filter(item=>item.key===view.selected):series;

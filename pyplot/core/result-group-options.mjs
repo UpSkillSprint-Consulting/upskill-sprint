@@ -1,3 +1,4 @@
+import {normalizeHistogramAppearance} from './histogram-appearance.mjs';
 import {normalizeGroupFit} from './result-group-fits.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {isTemporalValue} from './temporal.mjs';
@@ -40,6 +41,8 @@ export function normalizeHistogramView(input,groups){
  return normalizeGroupView(input,{groups});
 }
 
+export const hasHistogramGroupAppearance=view=>view?.styles.some(style=>style.histogramAppearance);
+
 export function normalizeGroupView(input,{groups,scatter=false,dateX=false}={}){
  const views=scatter?SCATTER_GROUP_VIEWS:HISTOGRAM_VIEWS;
  checkFields(input,['mode','columns','sharedAxis','selected','styles'],code);
@@ -51,7 +54,7 @@ export function normalizeGroupView(input,{groups,scatter=false,dateX=false}={}){
     !Array.isArray(styles)||styles.length>MAX_HISTOGRAM_GROUPS)invalid();
  const seen=new Set();
  const appearances=Array.from(styles,entry=>{
-  checkFields(entry,['key','title','color','opacity','ranges','fit',...(scatter?['symbol','markerColor','markerSize','lineColor','lineWidth','dash','draw']:[])],code);
+  checkFields(entry,['key','title','color','opacity','ranges','fit',...(scatter?['symbol','markerColor','markerSize','lineColor','lineWidth','dash','draw']:['histogramAppearance'])],code);
   const {key,title,color,opacity,symbol}=entry;
   if(!validKey(key)||keys&&!keys.has(key)||seen.has(key)||typeof title!=='string'||title.length>120||/[<>]/.test(title)||
      color!==null&&(typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color))||
@@ -70,6 +73,10 @@ export function normalizeGroupView(input,{groups,scatter=false,dateX=false}={}){
    if(Object.keys(ranges).length)style.ranges=ranges;
   }
   if(Object.hasOwn(entry,'fit'))style.fit=normalizeGroupFit(entry.fit,scatter);
+  if(Object.hasOwn(entry,'histogramAppearance')){
+   const appearance=normalizeHistogramAppearance(entry.histogramAppearance);
+   if(appearance)style.histogramAppearance=appearance;
+  }
   for(const field of ['markerColor','lineColor'])if(Object.hasOwn(entry,field)){
    if(typeof entry[field]!=='string'||!/^#[0-9a-f]{6}$/i.test(entry[field]))invalid();
    style[field]=entry[field];

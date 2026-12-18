@@ -6,7 +6,7 @@ import {WORKSHEET_TAB_COLORS} from './worksheet-tab-colors.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeGraphOptions} from './plot-formatting.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
-import {hasAdvancedGroupSettings,histogramGroups,normalizeGroupView,normalizeHistogramView} from './result-group-options.mjs';
+import {hasAdvancedGroupSettings,hasHistogramGroupAppearance,histogramGroups,normalizeGroupView,normalizeHistogramView} from './result-group-options.mjs';
 import {SCATTERPLOT,normalizeScatterRequest,usesScatterDesign} from './scatterplot.mjs';
 import {usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
 import {usesAdditionalHistogramScale} from './histogram-scale.mjs';
@@ -29,6 +29,7 @@ export const HISTOGRAM_FIT_WORKSPACE_VERSION=15;
 export const SCATTER_FIT_WORKSPACE_VERSION=16;
 export const HISTOGRAM_SUMMARY_WORKSPACE_VERSION=17;
 export const SCATTER_TRIO_WORKSPACE_VERSION=18;
+export const HISTOGRAM_APPEARANCE_WORKSPACE_VERSION=23;
 export const HISTOGRAM_SCALE_WORKSPACE_VERSION=19;
 export const BOX_PLOT_WORKSPACE_VERSION=20;
 export const MAX_RESULTS=12;
@@ -45,7 +46,7 @@ export function resultSource(result) {
 
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{},validateBox=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
-  if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
+  if(input.schemaVersion!==HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
        MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,BOX_PLOT_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
@@ -64,7 +65,8 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
        document.title.length>120||(!histogram&&!scatter&&!box&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
-    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter});
+    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter,histogram});
+    if(input.schemaVersion<HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&graph.formatting?.histogramAppearance)invalid();
     if(input.schemaVersion<FORMATTED_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph,'formatting'))invalid();
     if(input.schemaVersion<GUIDE_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph.formatting??{},'guides'))invalid();
     if(histogram){
@@ -78,6 +80,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       const hasView=Object.hasOwn(document,'histogramView');
       if(hasView&&!request.options.grouping)invalid();
       const histogramView=hasView?normalizeHistogramView(document.histogramView,groups):undefined;
+      if(input.schemaVersion<HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&hasHistogramGroupAppearance(histogramView))invalid();
       if(input.schemaVersion<GROUP_APPEARANCE_WORKSPACE_VERSION&&(hasAdvancedGroupSettings(histogramView)||
         snapshot.result.groups?.some(group=>Object.hasOwn(group,'normal'))))invalid();
       validateHistogram(request,snapshot);

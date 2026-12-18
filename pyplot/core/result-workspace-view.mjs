@@ -5,8 +5,9 @@ import {createApplicationDialog} from './application-dialog.mjs';
 import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
-import {currentHistogramView,hasAdvancedGroupSettings,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
-import {BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
+import {currentHistogramView,hasAdvancedGroupSettings,hasHistogramGroupAppearance,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
+import {BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
+import {createHistogramAppearanceFields} from './histogram-appearance.mjs';
 import {histogramScaleLabel,usesAdditionalHistogramScale} from './histogram-scale.mjs';
 import {SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
@@ -133,6 +134,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   field('Horizontal axis title','horizontalLabel','text');
   field('Vertical axis title','verticalLabel','text');
   field('Show legend','legend','checkbox');
+  const histogramAppearance=createHistogramAppearanceFields(document,{field:(label,type,options,container)=>
+    field(label,'histogram-'+label.toLowerCase().replaceAll(' ','-'),type,options,container)});
+  form.append(histogramAppearance.root);
   const axes=el('details');axes.append(el('summary','Axes and reference line'));form.append(axes);
   const xMeasurement=field('X measurement','scatterX','',[],axes);
   const yMeasurement=field('Y measurement','scatterY','',[],axes);
@@ -279,6 +283,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter;
+    histogramAppearance.root.hidden=result.kind!==REFERENCE_HISTOGRAM;
+    histogramAppearance.load(result.graph.formatting?.histogramAppearance);
     const histogramScale=result.kind===REFERENCE_HISTOGRAM?result.request.options.scale:undefined;
     referenceValue.parentElement.firstElementChild.textContent=histogramScale?
       'Reference '+histogramScaleLabel(histogramScale).toLowerCase():result.kind===BOX_PLOT?'Reference measurement':'Reference count';
@@ -351,7 +357,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     try{
       const grid=fields.horizontalGrid.checked;
-      const formatting={...defaultPlotFormatting(grid),verticalGrid:fields.verticalGrid.checked,
+      const histogram=result.kind===REFERENCE_HISTOGRAM;
+      const appearance=histogram?histogramAppearance.capture():null;
+      const formatting={...defaultPlotFormatting(grid),...(appearance?{histogramAppearance:appearance}:{}),verticalGrid:fields.verticalGrid.checked,
         horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
         referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
         ...(scatter?{...scatterAxes.formatting(),...scatterPresentation.formatting(),guides:scatterGuides.capture(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
@@ -365,7 +373,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       const graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
         verticalLabel:fields.verticalLabel.value,grid,legend:fields.legend.checked,
-        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter});
+        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram});
       if(scatter){
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;
@@ -850,6 +858,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       else if(saved.some(item=>item.kind===SCATTERPLOT))schemaVersion=SCATTER_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.graph.formatting))schemaVersion=FORMATTED_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM))schemaVersion=SNAPSHOT_RESULT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.graph.formatting?.histogramAppearance||hasHistogramGroupAppearance(item.histogramView)))
+        schemaVersion=HISTOGRAM_APPEARANCE_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value)},documents:saved,open,active});
     },
     restore(saved){

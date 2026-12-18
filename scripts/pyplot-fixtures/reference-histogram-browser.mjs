@@ -280,11 +280,15 @@ export async function checkReferenceHistogram(browser,origin) {
     await options.getByLabel('Group Y minimum',{exact:true}).fill('0');
     await options.getByLabel('Group Y maximum',{exact:true}).fill('80');
     await options.getByLabel('Group fit',{exact:true}).selectOption('normal');
+    await options.getByLabel('Group histogram display',{exact:true}).selectOption('fit');
+    await options.getByLabel('Group Fit line color',{exact:true}).fill('#a02070');
+    await options.getByLabel('Group Fit line width',{exact:true}).fill('4');
     await options.getByRole('button',{name:'Apply to selected group',exact:true}).click();
     const checkManualFit=()=>page.waitForFunction(()=>{
       const plot=document.querySelector('.pp-histogram-panel .js-plotly-plot');
       return plot?._fullLayout?.xaxis.range.join() === '9.8,10.2'&&plot._fullLayout.yaxis.range.join()==='0,80'&&
-        plot.data.some(trace=>trace.name==='Second diameter normal fit'&&trace.line.dash==='solid'&&trace.x.length>200);
+        plot.data.length===1&&plot.data.some(trace=>trace.name==='Second diameter normal fit'&&trace.line.dash==='solid'&&
+          trace.line.color==='#a02070'&&trace.line.width===4&&trace.x.length>200);
     });
     await checkManualFit();
     assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
@@ -301,7 +305,13 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await grouped.getByRole('table',{name:'Histogram groups'}).isVisible(),false);
     assert.equal(await layoutControl.inputValue(),'single');
     assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
-    await page.waitForFunction(()=>document.querySelector('.pp-histogram-panel .js-plotly-plot')?.data?.[0].marker.color==='#1144aa');
+    await checkManualFit();
+    await layoutControl.selectOption('grid');
+    await page.waitForFunction(()=>{
+      const plots=[...document.querySelectorAll('.pp-histogram-panel .js-plotly-plot')];
+      return plots.length===2&&plots[0].data?.[0].type==='bar'&&plots[1].data?.length===1&&plots[1].data[0].type==='scatter';
+    });
+    await layoutControl.selectOption('single');
     await checkManualFit();
     await grouped.getByRole('button',{name:'Edit analysis',exact:true}).click();
     await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
@@ -381,6 +391,25 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.ok(await scaledPlot.evaluate(({data:[bars]})=>
       Math.abs(bars.y.reduce((sum,value,i)=>sum+value*bars.width[i],0)-1)<1e-12));
     await intervals.getByRole('columnheader',{name:'Probability Density',exact:true}).waitFor();
+    assert.ok(await scaledPlot.evaluate(({data})=>data[0].marker.color!==data[1].line.color));
+    await graphOptions.click();
+    await inspector.getByLabel('Bar color',{exact:true}).fill('#334455');
+    await inspector.getByLabel('Fit line color',{exact:true}).fill('#dd5577');
+    await inspector.getByLabel('Fit line width',{exact:true}).fill('5');
+    const visible=inspector.getByLabel('Histogram display',{exact:true});
+    const apply=inspector.getByRole('button',{name:'Apply graph options',exact:true});
+    await apply.click();
+    await page.waitForFunction(()=>{
+      const data=document.querySelector('#pp-result-document .js-plotly-plot')?.data;
+      return data?.[0]?.marker?.color==='#334455'&&data[1]?.line?.color==='#dd5577'&&data[1].line.width===5;
+    });
+    await visible.selectOption('fit');
+    await apply.click();
+    await page.waitForFunction(()=>{
+      const data=document.querySelector('#pp-result-document .js-plotly-plot')?.data;
+      return data?.length===1&&data[0].type==='scatter'&&data[0].line.color==='#dd5577';
+    });
+    await waitForScale('Probability Density');
     assert.deepEqual(pageErrors,[]);
   } finally {
     await page.close();
