@@ -238,11 +238,14 @@
 .pp-shell-tabs { display: flex; overflow: auto; gap: var(--pp-app-space-1); padding: var(--pp-app-space-1); }
 .pp-worksheet-pane-heading { flex-wrap: wrap; gap: var(--pp-app-space-1) var(--pp-app-space-2); }
 .pp-worksheet-tab-color-control { display: inline-flex; align-items: center; gap: var(--pp-app-space-1); }
-.pp-shell-tabs [data-tab-color] {
+:is(.pp-shell-tabs, .pp-shell-navigator) [data-tab-color] {
   border-block-end: 3px solid var(--pp-worksheet-tab-color);
   border-block-end-color: color-mix(in srgb, var(--pp-worksheet-tab-color) 68%, var(--pp-app-text));
 }
-.pp-shell-tabs [data-tab-color][aria-selected="true"] {
+.pp-shell-navigator [data-tab-color]:not([aria-current="true"]) {
+  background: color-mix(in srgb, var(--pp-worksheet-tab-color) 14%, var(--pp-app-surface));
+}
+:is(.pp-shell-tabs [aria-selected="true"], .pp-shell-navigator [aria-current="true"])[data-tab-color] {
   color: #fff;
   background: var(--pp-worksheet-tab-color);
   font-weight: 600;

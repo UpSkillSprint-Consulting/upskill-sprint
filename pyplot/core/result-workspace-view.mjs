@@ -17,7 +17,7 @@ import {defaultScatterStyle,mergeScatterCategories,SCATTER_SYMBOLS} from './scat
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
 
-export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner,authorize}){
+export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkNavigatorColor=()=>{},reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
   let graphEdit;
@@ -497,11 +497,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const fromTabs=tablist.contains(document.activeElement),fromGraphs=graphNavigator?.contains(document.activeElement);
     tablist.replaceChildren();navigator.replaceChildren();graphNavigator?.replaceChildren();
     for(const result of documents.values()){
+      const {datasetId}=resultSource(result);
       const nav=button(result.title,()=>select(result.id));nav.dataset.result=result.id;
+      linkNavigatorColor(datasetId,nav);
       if(active===result.id)nav.setAttribute('aria-current','true');
       navigator.append(nav);
       if(graphNavigator&&(result.kind===SCATTERPLOT||resultSeries(cached.get(result.id)).length)){
         const graph=button(result.title,()=>select(result.id));graph.dataset.result=result.id;
+        linkNavigatorColor(datasetId,graph);
         if(active===result.id)graph.setAttribute('aria-current','true');
         graphNavigator.append(graph);
       }

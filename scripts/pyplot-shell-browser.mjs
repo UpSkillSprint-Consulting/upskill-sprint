@@ -342,8 +342,18 @@ try {
       await firstWorksheet.click();
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
       const tabColor=ui.getByLabel('Tab color',{exact:true});
+      const firstDataset=await firstWorksheet.getAttribute('data-id');
+      const navigatorItems=navigator.locator('[data-worksheet-source="'+firstDataset+'"]');
+      for(const section of ['Worksheets','Graphs','Reports']){
+        const items=navigator.locator('details').filter({has:page.locator('summary').filter({hasText:new RegExp('^'+section+'(?: \\(\\d+\\))?$')})})
+          .locator('[data-worksheet-source="'+firstDataset+'"]');
+        assert.ok(await items.count(),section+' has an entry linked to the first worksheet');
+      }
       await tabColor.selectOption('teal');
       assert.equal(await firstWorksheet.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(15, 118, 110)');
+      assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
+      assert.equal(await navigatorItems.locator('xpath=self::*[@aria-current="true"]').first()
+        .evaluate(item=>getComputedStyle(item).backgroundColor),'rgb(15, 118, 110)');
       const secondId=await secondWorksheet.getAttribute('id');
       await firstWorksheet.press('ArrowRight');
       assert.equal(await secondWorksheet.evaluate(tab=>document.activeElement===tab),true);
@@ -354,6 +364,8 @@ try {
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),'purple');
       await tabColor.selectOption('');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),null);
+      const secondDataset=await secondWorksheet.getAttribute('data-id');
+      assert.equal(await navigator.locator('[data-worksheet-source="'+secondDataset+'"]').first().getAttribute('data-tab-color'),null);
       await tabColor.selectOption('purple');
       await firstWorksheet.click();
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
@@ -376,6 +388,8 @@ try {
       await closeWindows();
       assert.equal(await firstWorksheet.getAttribute('data-tab-color'),'teal');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),'purple');
+      assert.ok(await navigatorItems.count());
+      assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
       assert.equal(await tabColor.inputValue(),'teal');
       assert.equal(await savedHistogram.getAttribute('data-analysis-id'),histogramId);
       assert.equal(await savedBoxPlot.getAttribute('data-analysis-id'),boxPlotId);
