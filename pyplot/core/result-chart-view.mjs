@@ -13,7 +13,7 @@ import {scatterTimeLayout} from './scatter-axes.mjs';
 import {hoverRows} from './scatter-hover.mjs';
 import {createScatterPointInspector} from './scatter-point-inspector.mjs';
 import {histogramFit} from './histogram-group-fit.mjs';
-import {histogramBarHeight} from './histogram-groups.mjs';
+import {histogramBarHeight,histogramBinWidth,histogramScaleLabel} from './histogram-scale.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
 import {createScatterTrioView} from './scatter-trio-view.mjs';
 
@@ -37,9 +37,10 @@ export function resultSeries(data){
     const groups=data.result.groups??[{label:'Histogram',included:data.observations.included,counts:histogram.bins.map(bin=>bin.count),
       distributionFit:data.result.distributionFit}];
     return groups.map(({label,included,counts,distributionFit})=>({
-      name:label,...(distributionFit===undefined?{}:{included,distributionFit}),histogram:{scale,display,unit:data.provenance.unit},
+      name:label,...(distributionFit===undefined?{}:{included,distributionFit}),
+      histogram:{scale,display,unit:data.provenance.unit,grouped:Boolean(data.request.options.grouping)},
       points:histogram.bins.map((bin,index)=>({
-        label:String(bin.lower)+' to '+String(bin.upper),lower:bin.lower,upper:bin.upper,count:histogramBarHeight(counts[index],included,scale),
+        label:String(bin.lower)+' to '+String(bin.upper),lower:bin.lower,upper:bin.upper,count:histogramBarHeight(counts[index],included,scale,bin),
       })),
     }));
   }
@@ -145,6 +146,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const scatter=series[0].alignment?series[0]:null;
       const histogram=series[0].histogram,boxPlot=series[0].boxPlot;
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
+      const metric=histogramScaleLabel(histogram?.scale,histogram?.grouped);
       if(scatter?.scatterTrio){
         const trio=createScatterTrioView({document,host,scatter:{...scatter,
           pointLimit:scatter.pointLimit??(scatter.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT)},
@@ -184,7 +186,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const guide=referenceLine?document.createElement('p'):guides?.length?document.createElement('ul'):null;
       if(guide){
         guide.className='pp-note';
-        if(referenceLine)guide.textContent=lineLabel+(boxPlot?' at measurement ':scatter?' at Y ':percent?' at percent ':' at count ')+referenceLine.value+'. Visual guide.';
+        if(referenceLine)guide.textContent=lineLabel+' at '+(boxPlot?'measurement':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
+          ' '+referenceLine.value+'. Visual guide.';
         else{
           guide.setAttribute('aria-label','Chart reference lines and target bands');
           for(const item of guides){
@@ -208,7 +211,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           const fill=color??template.layout.colorway[(paletteIndex??index)%template.layout.colorway.length];
           const x=points.map(point=>histogram?point.lower/2+point.upper/2:escape(point.label));
           const binWidths=histogram?points.map((point,i)=>{
-            const width=point.upper-point.lower;
+            const width=histogramBinWidth(point);
             if(width>0&&Number.isFinite(width))return width;
             if(ranges.x)return Math.max(Math.abs(ranges.x[1]/20-ranges.x[0]/20),Number.MIN_VALUE);
             return Math.abs(x[i])/20||1;
@@ -221,7 +224,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             bars.width=adjacent?binWidths.map(width=>width*.9/series.length):binWidths;
             if(adjacent)bars.offset=bars.width.map((width,i)=>index*width-binWidths[i]*.45);
             bars.customdata=points.map(({lower,upper})=>binNumber.format(lower)+' to '+binNumber.format(upper));
-            bars.hovertemplate='Bin %{customdata}<br>'+(percent?'Percent: %{y:.4~g}%':'Count: %{y}')+
+            const height=percent?'Percent: %{y:.4~g}%':histogram.scale===undefined?'Count: %{y}':metric+': %{y:.4~g}';
+            bars.hovertemplate='Bin %{customdata}<br>'+height+
               '<extra>'+escape(name)+'</extra>';
           }
           const fit=histogramFit(group,points,histogram?.scale);
@@ -240,7 +244,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           margin:{l:56,r:22,b:62,t:options.title?48:16},
           xaxis:{title:{text:escape(options.horizontalLabel||scatter?.xLabel||histogram?.unit||'')},showgrid:horizontalGrid,automargin:true,type:scatter||histogram?'linear':'category',fixedrange:true,
             ...(horizontalTickAngle===null&&!histogram?{}:{tickangle:horizontalTickAngle??0}),...(ranges.x?{range:ranges.x}:{}),...(scatter?.dateType?scatterTimeLayout(timeAxis,scatter.dateType):{}),...(ranges.manual&&ranges.x?{range:ranges.x}:{})},
-          yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||(percent?'Percent within group':'Count'))},...(percent?{ticksuffix:'%'}:{}),...(ranges.y?{range:ranges.y}:{}),showgrid:verticalGrid,automargin:true,fixedrange:true},
+          yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||(histogram?metric:'Count'))},...(percent?{ticksuffix:'%'}:{}),...(ranges.y?{range:ranges.y}:{}),showgrid:verticalGrid,automargin:true,fixedrange:true},
           ...guideLayout};
         if(boxFigure){
           for(const axis of ['x','y']){

@@ -610,6 +610,22 @@ test('restored histogram snapshots open without recomputing and survive failed e
  click('Hide data summary');
  assert.equal(summary.hidden,true);
  assert.equal(Object.hasOwn(view.capture(layout).documents[0],'showDataSummary'),false);
+ const density=await worker('statisticalComputation',{...request,options:{bins:3,scale:'density'}});
+ assert.equal(view.record(density.request,density,'Density','hist-1','reference-histogram'),'hist-1');
+ const densityArchive=view.capture(layout);
+ assert.equal(densityArchive.schemaVersion,19);
+ const savedDensity=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:densityArchive}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob:savedDensity.blob});
+ assert.equal(restored.configuration.results.documents[0].request.options.scale,'density');
+ const box=await worker('statisticalComputation',{...request,method:'boxplot',options:{points:'hidden'}});
+ assert.ok(view.record(box.request,box,'Box Plot',null,'boxplot'));
+ const mixedArchive=view.capture(layout);
+ assert.equal(mixedArchive.schemaVersion,20);
+ const combined=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:mixedArchive}});
+ const mixedTarget=createWorkerService({portableImportsEnabled:true});
+ const mixed=await mixedTarget('workspacePersistence',{action:'importPortable',confirmed:true,blob:combined.blob});
+ assert.deepEqual(mixed.configuration.results,mixedArchive);
 });
 
 test('manual refresh preserves the previous output on failure and live refresh coalesces newer versions',async t=>{

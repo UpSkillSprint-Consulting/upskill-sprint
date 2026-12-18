@@ -14,6 +14,7 @@ export function histogramFit(group,bins,scale){
   ({method,density}=fitted);
   label=histogramDistributionName(method);
  }
- const curve=histogramDensityCurve(method,density,bins,scale==='percent'?100:group.included);
+ const multiplier=scale==='percent'?100:scale==='proportion'||scale==='density'?1:group.included;
+ const curve=histogramDensityCurve(method,density,bins,multiplier,scale==='density');
  return curve?{label,x:curve.map(point=>point[0]),values:curve.map(point=>point[1])}:null;
 }

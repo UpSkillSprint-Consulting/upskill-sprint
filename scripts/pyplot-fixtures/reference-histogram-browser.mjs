@@ -75,6 +75,8 @@ export async function checkReferenceHistogram(browser,origin) {
     await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
     const setup=ui.getByRole('dialog',{name:'Create Graph',exact:true});
     await setup.getByRole('heading',{name:'Histogram',exact:true}).waitFor();
+    assert.deepEqual(await setup.getByLabel('Histogram scale',{exact:true}).locator('option').allTextContents(),
+      ['Frequency (Count)','Relative Frequency (Proportion)','Percentage','Probability Density']);
     assert.equal(await setup.getByLabel('Profile type').isVisible(),false);
     await page.locator('#sp-first').selectOption({label:'Diameter (mm) · number'});
     await page.locator('#sp-settings summary').click();
@@ -359,9 +361,26 @@ export async function checkReferenceHistogram(browser,origin) {
     await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
     assert.equal(await fitControl.inputValue(),'auto');
     await fitControl.selectOption('normal');
+    const scaleControl=page.getByLabel('Histogram scale',{exact:true});
+    await scaleControl.selectOption('proportion');
     await runHistogram();
     await closeTools();
     await waitForFit('Histogram Normal fit');
+    const waitForScale=label=>page.waitForFunction(expected=>
+      document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout?.yaxis.title.text===expected,label);
+    await waitForScale('Relative Frequency (Proportion)');
+    const scaledPlot=panel.locator('.js-plotly-plot');
+    assert.ok(await scaledPlot.evaluate(({data:[bars]})=>Math.abs(bars.y.reduce((sum,value)=>sum+value,0)-1)<1e-12));
+    await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+    await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
+    assert.equal(await scaleControl.inputValue(),'proportion');
+    await scaleControl.selectOption('density');
+    await runHistogram();
+    await closeTools();
+    await waitForScale('Probability Density');
+    assert.ok(await scaledPlot.evaluate(({data:[bars]})=>
+      Math.abs(bars.y.reduce((sum,value,i)=>sum+value*bars.width[i],0)-1)<1e-12));
+    await intervals.getByRole('columnheader',{name:'Probability Density',exact:true}).waitFor();
     assert.deepEqual(pageErrors,[]);
   } finally {
     await page.close();
