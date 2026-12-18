@@ -50,7 +50,11 @@ export async function checkScatterplot(browser,origin){
    throw new Error('Scatterplot sample did not register: '+await page.locator('#dm-status').textContent(),{cause:error});
   });
   await closeWindows();
-  await menu('Graph','Scatterplot');
+  const graphHeading=ui.locator('.pp-shell-menubar summary').filter({hasText:/^Graph$/});
+  await graphHeading.press('Enter');
+  const relationships=graphHeading.locator('..').locator('.pp-chart-family > summary').filter({hasText:/^Relationship Analysis$/});
+  await relationships.press('Enter');
+  await relationships.locator('..').getByRole('link',{name:'Scatterplot',exact:true}).press('Enter');
   const setup=ui.locator('#pp-scatterplot');
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
   await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
@@ -619,12 +623,33 @@ export async function checkScatterplot(browser,origin){
    assert.deepEqual(violations,[]);
   }
   await closeWindows();
+  await graphHeading.press('Enter');
+  const familyMenu=graphHeading.locator('..').locator('.pp-shell-menu-items');
+  const families=familyMenu.locator('.pp-chart-family > summary');
+  assert.deepEqual(await families.allTextContents(),
+    ['Distribution Analysis','Relationship Analysis','Comparison Analysis','Quality Analysis','PlotFusion']);
+  assert.equal(await familyMenu.getByRole('button').count(),0);
+  const quality=families.filter({hasText:/^Quality Analysis$/});
+  await quality.press('Enter');
+  await quality.locator('..').getByText('Control Charts',{exact:false}).waitFor();
+  assert.equal(await quality.locator('..').getByRole('button').count(),0);
+  await quality.press('Escape');
+  assert.equal(await quality.locator('..').getAttribute('open'),null);
+  assert.equal(await quality.evaluate(node=>node===document.activeElement),true);
+  const fusion=families.filter({hasText:/^PlotFusion$/});
+  await fusion.press('Enter');
+  const fusionCharts=fusion.locator('..').locator('.pp-chart-family-items');
+  assert.deepEqual(await fusionCharts.getByRole('button').allTextContents(),['ScatterPlot Trio','BoxViolin','Marginal Plot']);
+  assert.deepEqual(await fusionCharts.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
+    ['scatter-trio','boxviolin','marginal-plot']);
   const graphMenu=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Graph$/});
   await graphMenu.press('Enter');
   const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
-  assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Violin Plot']);
-  assert.deepEqual(await plotCommands.locator('svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-   ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','violin']);
+  assert.equal(await plotCommands.locator('summary').count(),0);
+  assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
+    ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Violin Plot']);
+  assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
+    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','violin']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
@@ -734,6 +759,7 @@ export async function checkScatterplot(browser,origin){
    ?.some(trace=>trace.name==='Day moving average'));
   const trioMenu=ui.locator('.pp-shell-menubar summary').filter({hasText:/^Graph$/});
   await trioMenu.click();
+  await trioMenu.locator('..').locator('summary').filter({hasText:/^PlotFusion$/}).click();
   await trioMenu.locator('..').getByRole('button',{name:'ScatterPlot Trio',exact:true}).click();
   await setup.getByRole('heading',{name:'ScatterPlot Trio',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});

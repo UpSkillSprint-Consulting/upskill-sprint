@@ -71,8 +71,10 @@ export async function checkReferenceHistogram(browser,origin) {
     const graph=ui.locator('.pp-shell-menubar summary').filter({hasText:/^Graph$/});
     await graph.press('Enter');
     const choices=graph.locator('..').locator('.pp-shell-menu-items');
-    assert.deepEqual(await choices.locator('svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-      ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','violin']);
+    const distribution=choices.locator('summary').filter({hasText:/^Distribution Analysis$/});
+    await distribution.press('Enter');
+    assert.deepEqual(await distribution.locator('..').locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
+      ['histogram','boxplot','violin']);
     await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
     const setup=ui.getByRole('dialog',{name:'Create Graph',exact:true});
     await setup.getByRole('heading',{name:'Histogram',exact:true}).waitFor();
@@ -206,6 +208,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await save();
     await closeTools();
     await graph.press('Enter');
+    await distribution.press('Enter');
     await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
     await setup.getByLabel('Data layout').selectOption('columns');
     await setup.getByRole('checkbox',{name:'Diameter (mm)',exact:true}).check();
@@ -380,6 +383,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
     await closeTools();
     await graph.press('Enter');
+    await distribution.press('Enter');
     await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
     await page.locator('#sp-first').selectOption({label:'Diameter (mm) · number'});
     const fitControl=page.getByLabel('Distribution fit',{exact:true});

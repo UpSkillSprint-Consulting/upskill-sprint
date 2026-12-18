@@ -21,6 +21,7 @@ export async function checkBoxViolin(browser,origin){
   await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
   await close.press('Enter');
   await menu('Graph').press('Enter');
+  await menu('PlotFusion').press('Enter');
   await ui.getByRole('button',{name:'BoxViolin',exact:true}).press('Enter');
   const setup=ui.locator('#pp-boxviolin');
   await setup.getByLabel('Data layout',{exact:true}).selectOption('category');

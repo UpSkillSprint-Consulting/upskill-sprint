@@ -8,6 +8,24 @@ export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.violin', category: 'Graph', label: 'Violin Plot', icon: 'violin', target: 'pp-violin', plotType: 'violin', fragment: 'plot-violin'}),
 ]);
 
+export const PLOT_FAMILIES = Object.freeze([
+  {label: 'Distribution Analysis', icon: 'histogram',
+    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin'],
+    planned: ['Density Plot', 'Dot Plot', 'ECDF Plot', 'Probability Plot']},
+  {label: 'Relationship Analysis', icon: 'scatterplot',
+    charts: ['graph.create'],
+    planned: ['Scatter Matrix', 'Regression Plot', 'Correlation Heatmap']},
+  {label: 'Comparison Analysis', icon: 'graph',
+    charts: [], planned: ['Bar Chart', 'Grouped Bar Chart', 'Stacked Bar Chart']},
+  {label: 'Quality Analysis', icon: 'control',
+    charts: [], planned: ['Pareto Chart', 'Control Charts', 'Capability Plots']},
+  {label: 'PlotFusion', icon: 'scatter-trio',
+    charts: ['graph.scatter-trio', 'graph.boxviolin', 'graph.marginal'],
+    planned: ['Raincloud Plot', 'Residual360']},
+].map(({charts, planned, ...family}) => Object.freeze({
+  ...family, charts: Object.freeze(charts), planned: Object.freeze(planned),
+})));
+
 const commands = [
   { id: 'file.new', category: 'File', label: 'New workspace', icon: 'new', control: 'wp-new' },
   { id: 'file.save', category: 'File', label: 'Save workspace', icon: 'save', control: 'wp-save' },

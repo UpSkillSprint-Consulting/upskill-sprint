@@ -32,6 +32,7 @@ export async function checkViolinPlot(browser,origin){
   await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
   await close.press('Enter');
   await menu('Graph').press('Enter');
+  await menu('Distribution Analysis').press('Enter');
   await ui.getByRole('button',{name:'Violin Plot',exact:true}).press('Enter');
   const setup=ui.locator('#pp-violin');
   await setup.getByRole('heading',{name:'Violin Plot',exact:true}).waitFor();
