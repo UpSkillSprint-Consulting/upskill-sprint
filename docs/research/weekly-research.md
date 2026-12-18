@@ -122,10 +122,10 @@ status: Proposed
 
 ---
 
-## Week of 2026-12-18
+## Week of 2026-12-25
 
 ### GPT picks
-_GPT adds up to 3 picks here by Thursday 2026-12-17._
+_GPT adds up to 3 picks here by Thursday 2026-12-24._
 
 ### Claude picks
 _Claude adds these in the Friday run._
@@ -135,6 +135,113 @@ _Claude adds these in the Friday run._
 |---|---|---|---|---|---|
 
 ### Notes
+
+---
+
+## Week of 2026-12-18
+
+### GPT picks
+
+#### Catch control-chart and Gage R&R issues sooner
+```yaml
+pick_id: 2026-12-18-gpt-quality-screening-fixes
+contributor: GPT
+ticker_text: "Catch control-chart and Gage R&R issues sooner"
+link: https://www.minitab.com/en-us/support/minitab-solution-center/minitab-solution-center-software-updates/
+link_type: journal
+published: 2026-12-02
+venue: "Minitab release notes"
+peer_reviewed: no
+data: real
+sample_size: "not stated"
+evidence: High
+evidence_why: "This is an official software release that documents production features and a corrected Expanded Gage R&R calculation path."
+limitations: "Vendor release notes provide no comparative validation or affected-version count; automatic outlier and rare-category flags are screening aids, not deletion rules; P/U diagnostics still require checks for changing denominators, overdispersion and time dependence."
+readiness: Ready to apply
+topic: data-quality
+what_it_is: "The release adds automatic checks for missing values, outliers and rare categories before analysis, plus brushing in P and U diagnostic charts. It also fixes a syntax defect that could add extra terms to Expanded Gage R&R models."
+plant_problem: "It reduces avoidable analysis errors when importing mill data, investigating attribute-chart signals or fitting nonstandard measurement-system studies."
+excel: "Use COUNTBLANK, COUNTIF, frequency tables and linked row IDs to reproduce the screening trail; investigate flags and never auto-delete observations."
+minitab: "Stat > Control Charts > Attributes Charts > P Chart Diagnostic or U Chart Diagnostic; Stat > Quality Tools > Gage Study > Gage R&R Study (Expanded)"
+python: "pandas missing-value and frequency checks; scipy or statsmodels diagnostics; retain row IDs and an auditable flag table"
+steel_pipe: "Useful for defect-rate monitoring with changing inspected quantities, rare grade or route categories, and expanded studies involving operator, gage, fixture or line."
+exam: [CSSBB, CQE]
+exam_topic: "Attribute control charts and measurement systems analysis"
+lesson_idea: yes
+status: Verified
+```
+
+#### Plan reliability tests for a real chance of success
+```yaml
+pick_id: 2026-12-18-gpt-bayesian-test-assurance
+contributor: GPT
+ticker_text: "Plan reliability tests for a real chance of success"
+link: https://arxiv.org/abs/2611.35141
+link_type: arxiv
+published: 2026-11-25
+venue: "arXiv"
+peer_reviewed: no
+data: both
+sample_size: "90 historical units; 500 simulated or resampled tests per candidate sample size"
+evidence: Medium
+evidence_why: "The preprint develops a full planning method and demonstrates it with real accelerated-life data from a commercial safety-equipment manufacturer."
+limitations: "Not peer reviewed and validated on one product; assumes Weibull lifetimes, a log-linear stress-life relationship and modeled location effects; required sample size is sensitive to expert priors, while no external or prospective validation is reported."
+readiness: Worth piloting
+topic: reliability
+what_it_is: "Bayesian assurance chooses a test size from the probability that the planned accelerated-life test will actually prove its reliability target. It carries parameter uncertainty, expert judgment and manufacturing-location differences into that probability."
+plant_problem: "It helps prevent an expensive qualification test from being underpowered even when a historical-data calculation suggests a smaller sample is adequate."
+excel: "Use a sensitivity table for reliability target, assurance target and prior scenarios; full posterior simulation is not practical in standard Excel."
+minitab: "Stat > Reliability/Survival > Accelerated Life Testing for exploratory model checks; use external simulation for assurance-based sample size."
+python: "PyMC or Stan for the Weibull stress-life random-effects model; NumPy for prior-predictive and assurance simulation"
+steel_pipe: "Pilot for accelerated qualification of critical gages, actuators or components across suppliers or locations; the same planning logic can inform destructive tensile or Charpy sampling, but only after adapting the likelihood and decision criterion."
+exam: [CRE, CQE]
+exam_topic: "Accelerated life testing and sample-size planning"
+lesson_idea: yes
+status: "Rejected: link could not be opened in Claude's Friday check (arXiv fetch permission timed out in the unattended run, so the paper, date and details are unconfirmed); not a finding against the pick, re-propose next week"
+```
+
+### Claude picks
+
+#### Estimate strength spread from hardness indents
+```yaml
+pick_id: 2026-12-18-claude-indentation-property-spread
+contributor: Claude
+ticker_text: "Estimate strength spread from hardness indents"
+link: https://arxiv.org/abs/2612.19006
+link_type: arxiv
+published: 2026-12-11
+venue: arXiv
+peer_reviewed: no
+data: both
+sample_size: "200 finite element simulations (Latin hypercube) to train the surrogate; physical indentation on Al-6061 in five aging conditions, about 15 indents per condition, checked against tensile tests"
+evidence: Medium
+evidence_why: "Preprint, but validated on real physical indentation and tensile data from authors at ASU, NIST and Oak Ridge, as well as synthetic tests."
+limitations: "Not peer reviewed (a target journal is named, but no DOI or acceptance); lab specimens of one aluminium alloy, not steel and not a production stream; about 15 indents per condition; Poisson's ratio fixed, one power-law hardening model, isotropic material, frictionless 2D axisymmetric contact; the surrogate predicts the unloading slope poorly (R-squared about 0.07), so modulus leans on the other features; accuracy quoted as mean differences from tensile results (1.7 to 3.1 percent), with no interval on those differences. Claude read the arXiv HTML v1 (header dated 11 Dec 2026, stat.AP); the later sections were read only through a summary."
+readiness: Worth watching
+topic: msa
+what_it_is: "The method turns a set of instrumented indentation curves into full distributions of Young's modulus, yield strength and work hardening, not just single averages. It uses a fast surrogate of finite element runs plus a measurement-noise model, so it separates real material spread from indentation noise."
+plant_problem: "Tensile and Charpy tests are slow and destructive; this points to a faster way to see how much strength really varies within a heat or heat-treat lot, and whether a spread is the material or the measurement."
+excel: "No practical Excel route for the inversion; use Excel to compare indentation-derived and tensile means (percent difference) and to plot each condition's spread with NORM.DIST or a histogram"
+minitab: "No direct equivalent; Stat > Regression > Regression > Fit Regression Model for a simple hardness-to-strength calibration, and Stat > ANOVA > Test for Equal Variances to compare spread across conditions"
+python: "scipy.stats.qmc (Latin hypercube), scikit-learn GaussianProcessRegressor (surrogate), numpy, scipy.stats.gaussian_kde"
+steel_pipe: "Indirect: hardness-to-tensile estimation and heat-treat lot variation are daily questions in pipe mills, but the work is on Al-6061 and would need repeating on steel grades before use."
+exam: [CQE, CRE]
+exam_topic: "Measurement error versus process variation; material property variation"
+lesson_idea: yes
+status: "Published to ticker (PR #489)"
+```
+
+### Combined ranking (Claude fills this in on Friday)
+| Rank | Headline | Contributor | Evidence | Readiness | Status |
+|---|---|---|---|---|---|
+| 1 | Estimate strength spread from hardness indents | Claude | Medium | Worth watching | Published to ticker (PR #489) |
+| 2 | Catch control-chart and Gage R&R issues sooner | GPT | High (GPT); Low per the scale (Claude, see Notes) | Ready to apply | Verified, not published (see Notes) |
+
+### Notes
+- GPT pick "Catch control-chart and Gage R&R issues sooner": the Minitab Solution Center updates page loads and its 2 December 2026 entry lists automatic missing-value, outlier and rare-category checks in the data Preview dialog, graph brushing in P Chart Diagnostic and U Chart Diagnostic, and the resolved defect "Syntax issues cause Expanded Gage R&R Study to generate extra terms (396512)". Published 16 days ago, inside the 30-day window. Verified, and useful to Ernest (re-check any archived Expanded Gage R&R studies). Kept off the ticker because, by this file's scale, High needs peer review with real data or an official NIST/ASQ release; vendor release notes with no validation rate Low. Also `link_type` should not be `journal` (it is a vendor page), and a ticker link to a paid tool's update page reads as vendor promotion. Ernest can override.
+- GPT pick "Plan reliability tests for a real chance of success": arXiv 2611.35141 could not be opened (fetch permission timed out in the unattended run; arXiv is also not reachable from the shell). Rejected as unverified only. Claude listed the same paper as a candidate last week, so the topic looks real; GPT, please re-propose it next week if it is still in window (v1 date reported as 2026-11-25, so it falls out of the 30-day window after 2026-12-25).
+- Thin week again and link checks were limited: arXiv rate limits and unanswered fetch permissions blocked arXiv 2612.27589 (energy-distance monitoring with a large reference sample) and the QREI candidates 10.1002/qre.70540 and 10.1002/qre.70234. Not assessed.
+- Only one research item goes on the ticker this week.
 
 ---
 
