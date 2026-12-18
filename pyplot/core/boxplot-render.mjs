@@ -46,7 +46,7 @@ function stackedBoxAxis(primary,secondary,boxes,showN,escape,color){
  return {shapes,annotations,bottom:leafHeight+depth*bandHeight+16,range:[-.5,slotCount-.5]};
 }
 
-export function boxPlotFigure(data,template,escape,style={}){
+export function boxPlotFigure(data,template,escape,style={},colors){
  const customFill=['fillColor','fillOpacity','outlineColor','outlineWidth'].some(key=>Object.hasOwn(style,key));
  const separateMedian=Boolean(style.medianColor||style.medianWidth||style.whiskerColor||style.whiskerWidth);
  const {boxes,unit,measurementLabel,categoryLabel}=data.result;
@@ -75,7 +75,7 @@ export function boxPlotFigure(data,template,escape,style={}){
   const i=primary.findIndex(group=>group.key===item.primary.key);
   const j=secondary.findIndex(group=>group?.key===item.secondary?.key);
   const center=groupedAxis?j*primary.length+i:i+(j-(secondary.length-1)/2)*lane;
-  const color=palette[(item.secondary?j:i)%palette.length];
+  const color=colors?.get(item.secondary?.key??item.primary.key)??palette[(item.secondary?j:i)%palette.length];
   groupColors.set(item.secondary?.key??item.primary.key,color);
   const width=lane*(points==='outside'?.48:.74)*(variableWidth?Math.sqrt(n/maxN):1);
   const name=escape(labelFor(item)),legendgroup='box-'+(item.secondary?.key??item.primary.key);

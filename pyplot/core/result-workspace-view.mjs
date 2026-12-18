@@ -1,4 +1,4 @@
-import {BOX_VIOLIN} from './boxviolin.mjs';
+import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {BOX_PLOT,usesExpandedBoxPlotGroups} from './boxplot.mjs';
 import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
@@ -145,6 +145,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     field(label,'histogram-'+label.toLowerCase().replaceAll(' ','-'),type,options,container)});
   form.append(histogramAppearance.root);
   const axes=el('details');axes.append(el('summary','Axes and reference line'));form.append(axes);
+  const comparisonRange=el('fieldset');comparisonRange.append(el('legend','Shared measurement range'));axes.append(comparisonRange);
+  const rangeMin=field('Measurement minimum','comparisonMin','number',null,comparisonRange);
+  const rangeMax=field('Measurement maximum','comparisonMax','number',null,comparisonRange);
+  rangeMin.step=rangeMax.step='any';
+  const groupColors=el('details');groupColors.append(el('summary','Group colors for both panels'));
+  const groupColorRows=el('div');groupColors.append(groupColorRows);form.append(groupColors);
+  let colorFields=new Map();
   const xMeasurement=field('X measurement','scatterX','',[],axes);
   const yMeasurement=field('Y measurement','scatterY','',[],axes);
   const category=field('Group by category','category','',[],axes);
@@ -293,7 +300,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter||histogram;
     histogramAppearance.root.hidden=!histogram;
     histogramAppearance.load(result.graph.formatting?.histogramAppearance);
-    referenceValue.parentElement.firstElementChild.textContent=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind)?'Reference measurement':'Reference count';
+    const measurementReference=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind);
+    referenceValue.parentElement.firstElementChild.textContent=measurementReference?'Reference measurement':'Reference count';
+    referenceValue.min=measurementReference?'':'0';
+    referenceValue.max=measurementReference?'':String(MAX_REFERENCE_COUNT);
     referenceValue.disabled=referenceLabel.disabled=scatter||histogram;
     if(scatter){
       const options=result.request.options;
@@ -347,6 +357,17 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
     referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined);
     const combined=result.kind===BOX_VIOLIN;
+    comparisonRange.hidden=groupColors.hidden=!combined;
+    rangeMin.value=formatting.boxViolin?.range?.[0]??'';
+    rangeMax.value=formatting.boxViolin?.range?.[1]??'';
+    const previousColors=new Map(formatting.boxViolin?.colors?.map(({key,color})=>[key,color]));
+    colorFields=new Map();
+    groupColorRows.replaceChildren();
+    if(combined)for(const {key,label} of boxViolinGroups(data)){
+      const input=el('input'),wrap=el('label');
+      Object.assign(input,{type:'text',maxLength:7,pattern:'#[a-fA-F0-9]{6}',placeholder:'Use palette',value:previousColors.get(key)??''});
+      wrap.append(el('span',label+' color'),input);groupColorRows.append(wrap);colorFields.set(key,input);
+    }
     const panels=[];
     if(result.kind===BOX_PLOT||combined){
       boxAppearance.load(formatting.boxStyle,combined);panels.push(boxAppearance.panel);
@@ -379,7 +400,20 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const appearance=histogram?histogramAppearance.capture():null;
       const boxStyle=box?boxAppearance.capture():null;
       const violinStyle=violin?violinAppearance.capture():null;
-      const formatting={...defaultPlotFormatting(grid),
+      let comparison;
+      if(combined){
+        const colors=new Map(result.graph.formatting?.boxViolin?.colors?.map(({key,color})=>[key,color]));
+        for(const [key,input] of colorFields){
+          if(input.value)colors.set(key,input.value);
+          else colors.delete(key);
+        }
+        comparison=normalizeBoxViolinFormat({
+          ...(rangeMin.value||rangeMax.value||rangeMin.validity.badInput||rangeMax.validity.badInput?
+            {range:[rangeMin.valueAsNumber,rangeMax.valueAsNumber]}:{}),
+          colors:[...colors].map(([key,color])=>({key,color})),
+        });
+      }
+      const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),
         ...(scatter||histogram?{guides:referenceGuides.capture()}:{}),
         ...(appearance?{histogramAppearance:appearance}:{}),...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),
         verticalGrid:fields.verticalGrid.checked,
@@ -396,7 +430,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       const graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
         verticalLabel:fields.verticalLabel.value,grid,legend:fields.legend.checked,
-        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin});
+        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined});
       if(scatter){
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;

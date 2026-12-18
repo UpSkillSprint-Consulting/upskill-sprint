@@ -3,7 +3,8 @@ import {boxViolinDensityRequest} from './boxviolin.mjs';
 import {violinPlotFigure} from './violin-render.mjs';
 
 export function boxViolinFigure(data,template,escape,formatting){
- const box=boxPlotFigure(data,template,escape,formatting?.boxStyle);
+ const colors=new Map(formatting?.boxViolin?.colors?.map(({key,color})=>[key,color]));
+ const box=boxPlotFigure(data,template,escape,formatting?.boxStyle,colors);
  const violin=violinPlotFigure({
   request:boxViolinDensityRequest(data.request),
   result:{...data.result,boxes:data.result.violin},
@@ -28,8 +29,9 @@ export function boxViolinLayout(figure,base,options,escape,width){
   const measurement=horizontal?axis==='x':axis==='y';
   const here=axis==='x'?x:y,anchor=axis==='x'?'y':'x';
   const label=(panel===0&&axis==='x'&&bands)?'':custom[axis]||source.labels[axis];
+  const range=measurement?options.formatting?.boxViolin?.range:undefined;
   return {...base[axis+'axis'],...source.axes[axis],domain:here[panel],anchor:anchor+(panel===1?'2':''),
-   title:{text:escape(label)},...(measurement&&panel===1?{matches:axis}:{})};
+   title:{text:escape(label)},...(range?{range:[...range],autorange:false}:{}),...(measurement&&panel===1?{matches:axis}:{})};
  };
  const shapes=[...base.shapes],annotations=[...base.annotations];
  for(const shape of base.shapes){

@@ -60,6 +60,11 @@ export function createBoxPlotStyleFields(document,field,violin=false){
  const panel=document.createElement('fieldset'),inputs={};
  const legend=document.createElement('legend');
  legend.textContent=violin?'Violin panel':'Box panel';panel.append(legend);
+ const reset=document.createElement('button');
+ reset.type='button';reset.textContent=violin?'Reset violin styling':'Reset box styling';
+ reset.addEventListener('click',()=>{
+  for(const [key,input] of Object.entries(inputs))if(key!=='panelTitle')input.value='';
+ });
  const panelTitle=field(violin?'Violin panel title':'Box panel title',kind+'-panelTitle','text',null,panel);
  panelTitle.maxLength=80;inputs.panelTitle=panelTitle;
  for(const [title,controls] of sections){
@@ -74,11 +79,12 @@ export function createBoxPlotStyleFields(document,field,violin=false){
    inputs[key]=input;
   }
  }
+ panel.append(reset);
  return {
   panel,
   load(style,combined=false){
    panelTitle.parentElement.hidden=!combined;panelTitle.disabled=!combined;
-   legend.hidden=!combined;panel.classList.toggle('pp-comparison-style',combined);
+   legend.hidden=reset.hidden=!combined;panel.classList.toggle('pp-comparison-style',combined);
    for(const [key,input] of Object.entries(inputs))input.value=style?.[key]??'';
   },
   capture(){

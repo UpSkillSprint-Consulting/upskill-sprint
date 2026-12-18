@@ -31,12 +31,12 @@ export function normalizeBoxPlotOptions(input,firstColumn){
  if(!['columns','category'].includes(layout)||!uniqueList(columnIds,MAX_BOX_GROUPS,validId)||columnIds[0]!==firstColumn||
     !uniqueList(groupKeys,MAX_BOX_GROUPS,levelKey)||!uniqueList(subgroupKeys,MAX_BOX_SUBGROUPS,levelKey)||
     subgroupKeys.length&&!subgroupColumnId||
-    groupingColumnIds!==undefined&&(layout!=='columns'||subgroupColumnId!==undefined||listGroups||
+    groupingColumnIds!==undefined&&(layout!=='columns'||subgroupColumnId!==undefined||
      !uniqueList(groupingColumnIds,MAX_BOX_GROUPING_COLUMNS,validId)||!groupingColumnIds.length||
      groupingColumnIds.some(id=>columnIds.includes(id)))||
     subgroupColumnId!==undefined&&(!validId(subgroupColumnId)||subgroupColumnId===categoryColumnId||columnIds.includes(subgroupColumnId))||
     !uniqueList(hoverColumns,8,validId)||
-    layout==='columns'&&(categoryColumnId!==undefined||groupKeys.length||listGroups&&!subgroupColumnId)||
+    layout==='columns'&&(categoryColumnId!==undefined||groupKeys.length||listGroups&&!subgroupColumnId&&!groupingColumnIds)||
     layout==='category'&&(columnIds.length!==1||!validId(categoryColumnId)||categoryColumnId===firstColumn)||
     !['quartiles','mean-sd'].includes(summaryMode)||
     groupedAxis&&(!groupingColumnIds||orientation!=='vertical')||
@@ -135,8 +135,12 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={},dens
     if(!selectedSubgroups.size&&subgroups.size>MAX_BOX_SUBGROUPS)fail('Select up to '+MAX_BOX_SUBGROUPS+' subgroup values.');
    }
   }
-  if(options.listGroups)continue;
+  if(options.listGroups&&!grouping.length)continue;
   if(grouping.length){
+   if(options.listGroups&&!readers.some(item=>{
+    const value=reader.value(row,item.index);
+    return Number.isFinite(value)&&item.check(value).state==='valid';
+   }))continue;
    const path=grouping.map((item,index)=>categoryValue(item,groupingChecks[index],row));
    if(path.includes(null)){excluded.missingGroup+=observationsPerRow;continue;}
    const identity=JSON.stringify(path);
@@ -149,6 +153,7 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={},dens
     paths.set(identity,secondary);
    }
   }
+  if(options.listGroups)continue;
   const record=primary?addRecord(primary,secondary):null;
   for(const measurement of readers){
    const value=reader.value(row,measurement.index),state=measurement.check(value).state;
@@ -159,7 +164,7 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={},dens
   }
  }
  await checkpoint();
- if(options.listGroups)return {request,result:{levels,subgroups:[...subgroups.values()]}};
+ if(options.listGroups)return {request,result:{levels,subgroups:grouping.length?[...paths.values()]:[...subgroups.values()]}};
  const boxes=[];
  for(const {primary,secondary,values,rows} of records.values()){
   if(!values.length)continue;

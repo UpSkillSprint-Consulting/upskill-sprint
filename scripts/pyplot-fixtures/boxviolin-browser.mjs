@@ -29,7 +29,8 @@ export async function checkBoxViolin(browser,origin){
   await setup.getByLabel('Box observation points',{exact:true}).selectOption('inside');
   await setup.getByLabel('Violin observation points',{exact:true}).selectOption('hidden');
   await setup.getByLabel('Smoothing multiplier',{exact:true}).fill('1.8');
-  await setup.getByLabel('Show quartile markers',{exact:true}).uncheck();
+  await setup.getByLabel('Violin summary marks',{exact:true}).selectOption('median');
+  await setup.getByLabel('Violin width scaling',{exact:true}).selectOption('area');
   await setup.getByRole('button',{name:'Create BoxViolin',exact:true}).click();
   await setup.getByText('BoxViolin opened in Results.',{exact:true}).waitFor();
   await close.press('Enter');
@@ -44,7 +45,17 @@ export async function checkBoxViolin(browser,origin){
   await box.getByText('Box and whisker style',{exact:true}).click();
   await violin.getByText('Violin style',{exact:true}).click();
   await box.getByLabel('Box fill color',{exact:true}).fill('#112233');
+  await inspector.getByText('Axes and reference line',{exact:true}).click();
+  await inspector.getByLabel('Reference measurement',{exact:true}).fill('-5');
+  await inspector.getByLabel('Measurement minimum',{exact:true}).fill('-10');
+  await inspector.getByLabel('Measurement maximum',{exact:true}).fill('20');
+  await inspector.getByText('Group colors for both panels',{exact:true}).click();
+  await inspector.getByLabel('Day color',{exact:true}).fill('#996633');
   await violin.getByLabel('Violin fill color',{exact:true}).fill('#445566');
+  await box.getByRole('button',{name:'Reset box styling',exact:true}).click();
+  assert.equal(await box.getByLabel('Box fill color',{exact:true}).inputValue(),'');
+  assert.equal(await violin.getByLabel('Violin fill color',{exact:true}).inputValue(),'#445566');
+  await box.getByLabel('Box fill color',{exact:true}).fill('#112233');
   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
   const check=stacked=>page.waitForFunction(expected=>{
    const plot=document.querySelector('#pp-result-document .pp-boxviolin-plot');
@@ -52,12 +63,14 @@ export async function checkBoxViolin(browser,origin){
    if(!layout?.yaxis2||layout.yaxis2.matches!=='y'||layout.yaxis.range.join()!==layout.yaxis2.range.join())return false;
    const correctlyPositioned=expected?layout.yaxis.domain[0]>layout.yaxis2.domain[1]:
     layout.xaxis.domain[1]<layout.xaxis2.domain[0];
-   return correctlyPositioned&&layout.annotations.some(note=>note.text==='Summary')&&
+   return correctlyPositioned&&layout.yaxis.range.join() === '-10,20'&&
+    layout.shapes.filter(shape=>shape.y0===-5).length===2&&
+    data.some(trace=>trace.xaxis==='x2'&&trace.hovertemplate?.startsWith('Median:'))&&layout.annotations.some(note=>note.text==='Summary')&&
     layout.annotations.some(note=>note.text==='Density')&&
     data.some(trace=>!trace.xaxis&&trace.fillcolor==='rgba(17,34,51,0.44)')&&
     data.some(trace=>trace.xaxis==='x2'&&trace.fillcolor==='rgba(68,85,102,0.38)')&&
     data.some(trace=>!trace.xaxis&&trace.hovertext)&&
-    !data.some(trace=>trace.xaxis==='x2'&&(trace.hovertext||trace.hovertemplate?.startsWith('Median:')));
+    !data.some(trace=>trace.xaxis==='x2'&&(trace.hovertext||trace.hovertemplate?.startsWith('Quartile:')));
   },stacked);
   if(await inspector.isVisible())await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
   await check(false);
@@ -89,5 +102,7 @@ export async function checkBoxViolin(browser,origin){
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
   assert.equal(await setup.getByLabel('Smoothing multiplier',{exact:true}).inputValue(),'1.8');
   assert.equal(await setup.getByLabel('Violin observation points',{exact:true}).inputValue(),'hidden');
+  assert.equal(await setup.getByLabel('Violin summary marks',{exact:true}).inputValue(),'median');
+  assert.equal(await setup.getByLabel('Violin width scaling',{exact:true}).inputValue(),'area');
  }finally{await page.close();}
 }

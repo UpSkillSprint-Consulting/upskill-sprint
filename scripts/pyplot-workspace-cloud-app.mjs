@@ -73,10 +73,16 @@ try{
   let context;
   try{
    let page;
+   const startupErrors=[];
    const startBrowser=async()=>{
     context=await engine.launchPersistentContext(profile);
     page=context.pages()[0]??await context.newPage();
     page.setDefaultTimeout(15000);
+    page.on('pageerror',error=>startupErrors.push(error.message));
+    page.on('response',response=>{
+     if(response.status()>=400&&response.url().startsWith(base+'/pyplot/'))
+      startupErrors.push(response.status()+' '+new URL(response.url()).pathname);
+    });
    };
    await startBrowser();
    const workspace=id=>page.locator('#wp-'+id);
@@ -88,7 +94,8 @@ try{
    const idle=()=>page.locator('#pp-workspace-persistence[aria-busy="false"]').waitFor();
    const openLibrary=async target=>{
     const openButton=target.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true});
-    await openButton.waitFor();
+    try{await openButton.waitFor();}
+    catch(error){throw new Error(engine.name()+' workspace toolbar unavailable. '+startupErrors.slice(-12).join('; '),{cause:error});}
     await openButton.press('Enter');
     await target.locator('#pp-workspace-persistence').waitFor();
    };
