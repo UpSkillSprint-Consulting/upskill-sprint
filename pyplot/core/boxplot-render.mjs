@@ -10,6 +10,9 @@ const meanFields=[
  ['Mean + 3 SD','mean_plus_3_sd',({box})=>box.bounds?.[1]],
  ['Outside ±3 SD','outside_3_sd',({box})=>box.outside],
 ];
+import {VIOLIN_PLOT} from './violin-plot.mjs';
+
+const isViolin=data=>data.request.method===VIOLIN_PLOT;
 const isMeanMode=data=>data.request.options.summaryMode==='mean-sd';
 const labelFor=({primary,secondary})=>secondary?primary.label+' · '+secondary.label:primary.label;
 
@@ -147,9 +150,9 @@ export function boxPlotFigure(data,template,escape,style={}){
 
 export function renderBoxPlotSummary(document,data,host){
  const table=document.createElement('table');
- table.createCaption().textContent='Box Plot statistics';
+ table.createCaption().textContent=isViolin(data)?'Violin Plot statistics':'Box Plot statistics';
  const headers=table.createTHead().insertRow();
- const meanMode=isMeanMode(data),fields=meanMode?meanFields:quartileFields;
+ const meanMode=isMeanMode(data),fields=meanMode?meanFields:isViolin(data)?quartileFields.slice(0,5):quartileFields;
  for(const label of ['Group',...fields.map(([label])=>label)]){
   const cell=document.createElement('th');cell.scope='col';cell.textContent=label;headers.append(cell);
  }
@@ -178,7 +181,7 @@ export function boxPlotCsv(data){
   const safe=/^\s*[=+@-]|^[\t\r\n]/.test(value)?"'"+value:value;
   return '"'+safe.replaceAll('"','""')+'"';
  };
- const fields=isMeanMode(data)?meanFields:quartileFields;
+ const fields=isMeanMode(data)?meanFields:isViolin(data)?quartileFields.slice(0,5):quartileFields;
  return [['group','subgroup',...fields.map(([,key])=>key)].join(',')+'\r\n',
   ...data.result.boxes.map(item=>[text(item.primary.label),text(item.secondary?.label??''),...fields.map(([,,read])=>read(item))]
    .join(',')+'\r\n')];

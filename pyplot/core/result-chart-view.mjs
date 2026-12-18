@@ -1,3 +1,5 @@
+import {VIOLIN_PLOT} from './violin-plot.mjs';
+import {violinPlotFigure} from './violin-render.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {boxPlotFigure} from './boxplot-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
@@ -21,6 +23,7 @@ import {createScatterTrioView} from './scatter-trio-view.mjs';
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGrouping:false});
 export function resultSeries(data){
+  if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
   if(data?.request?.method===BOX_PLOT)return data.result.boxes.length?[{boxPlot:data}]:[];
   const alignment=data?.result?.alignment;
   const secondary=data?.result?.secondary;
@@ -145,7 +148,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       dispose();
       if(!series.length)return;
       const scatter=series[0].alignment?series[0]:null;
-      const histogram=series[0].histogram,boxPlot=series[0].boxPlot;
+      const {histogram,boxPlot,violinPlot}=series[0];
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
       const metric=histogramScaleLabel(histogram?.scale,histogram?.grouped);
       if(scatter?.scatterTrio){
@@ -170,7 +173,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const selectable=scatter&&style.selection&&style.mode!=='lines';
       plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'');
       plot.setAttribute('aria-hidden','true');
-      plot.inert=!boxPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
+      plot.inert=!boxPlot&&!violinPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
       const displayNote=scatter||histogram?document.createElement('p'):null;
       if(displayNote){displayNote.className='pp-note';displayNote.hidden=true;host.append(displayNote);}
@@ -194,7 +197,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         if(referenceLine||histogramXReference){
           if(referenceLine){
             const note=document.createElement('p');
-            note.textContent=lineLabel+' at '+(boxPlot?'measurement':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
+            note.textContent=lineLabel+' at '+(boxPlot||violinPlot?'measurement':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
               ' '+referenceLine.value+'. Visual guide.';
             guide.append(note);
           }
@@ -220,7 +223,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const boxFigure=boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
+        const boxFigure=violinPlot?violinPlotFigure(violinPlot,template,escape,options.formatting?.violinStyle):
+          boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
         const unavailableFits=[];
         const traces=scatter?[]:boxFigure?boxFigure.traces:series.flatMap((group,index)=>{
           const {name,points,color,opacity,paletteIndex}=group;

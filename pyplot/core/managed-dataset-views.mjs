@@ -12,6 +12,7 @@ import {createResultWorkspaceView} from './result-workspace-view.mjs';
 import {DataError} from './data-error.mjs';
 import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
 import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
+import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {createBoxPlotSetup} from './boxplot-setup-view.mjs';
 import {createScatterplotView} from './scatterplot-view.mjs';
@@ -27,7 +28,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  const updateAnalyses=next=>{analyses=next;onAnalysisChange(analyses);};
  const changed=()=>{if(!applying)persistence.changed();};
  const api=createWorkspaceApi({request:async(operation,args,options)=>{
-  if(operation==='manageDatasets'&&args.action==='select'){profile.willSelect(args.pin);transform.willSelect(args.pin);selector.willSelect(args.pin);scatterplot.willSelect(args.pin);boxplot.willSelect(args.pin);}
+  if(operation==='manageDatasets'&&args.action==='select'){profile.willSelect(args.pin);transform.willSelect(args.pin);selector.willSelect(args.pin);scatterplot.willSelect(args.pin);boxplot.willSelect(args.pin);violin.willSelect(args.pin);}
   if(operation==='transform'&&args.action==='execute'&&!explorer.canSwitch())
    throw new DataError('UNSAVED_EXPLORER_EDIT','Save or discard the current Data Explorer edit before creating a derived dataset.');
   const deletionId=operation==='delete'?args.id:operation==='manageDatasets'&&args.action==='delete'?args.pin.id:null;
@@ -53,12 +54,13 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   resultView=createResultWorkspaceView({document,api,...resultSurface,changed,getOwner,authorize,renderProfile:profile.renderResult,
    async editProfile(request,id,kind){
     try{
-     const {datasetId,version}=[REFERENCE_HISTOGRAM,BOX_PLOT].includes(kind)?request.source:request;
+     const {datasetId,version}=[REFERENCE_HISTOGRAM,BOX_PLOT,VIOLIN_PLOT].includes(kind)?request.source:request;
      const source=await api.metadata({datasetId,version});
      if(!resultView.canEdit(id,request))return;
-     if(kind===BOX_PLOT){
-      onReveal(document.getElementById('pp-boxplot'));
-      boxplot.open(source,request,id);
+     if(kind===BOX_PLOT||kind===VIOLIN_PLOT){
+      const isViolin=kind===VIOLIN_PLOT;
+      onReveal(document.getElementById(isViolin?'pp-violin':'pp-boxplot'));
+      (isViolin?violin:boxplot).open(source,request,id);
       return;
      }
      onReveal(document.getElementById('pp-statistical-profile'));
@@ -75,11 +77,12 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   if(id)resultView.select(id);
   return id;
  }});
- const boxplot=createBoxPlotSetup({document,api,onResult(request,data,title,key){
-  const id=resultView?.record(request,data,title,key,BOX_PLOT);
+ const distributionSetup=method=>createBoxPlotSetup({document,api,method,onResult(request,data,title,key){
+  const id=resultView?.record(request,data,title,key,method);
   if(id)resultView.select(id);
   return id;
  }});
+ const boxplot=distributionSetup(BOX_PLOT),violin=distributionSetup(VIOLIN_PLOT);
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
   onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{
@@ -97,14 +100,14 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   return selector.edit(specification);
  }});
  const explorer=createExplorerView({document,api,managed:true,onChanged:()=>manager.refresh(),onConfigurationChanged:changed,
-  onDataset:(dataset,options)=>{activeDataset=dataset;profile.adopt(dataset,options);transform.adopt(dataset,options);selector.adopt(dataset,options);scatterplot.adopt(dataset);boxplot.adopt(dataset);}});
+  onDataset:(dataset,options)=>{activeDataset=dataset;profile.adopt(dataset,options);transform.adopt(dataset,options);selector.adopt(dataset,options);scatterplot.adopt(dataset);boxplot.adopt(dataset);violin.adopt(dataset);}});
  const manager=createDatasetManagerView({document,api,explorer,onReveal,onWorkspaceChange(workspace){onWorkspaceChange?.(workspace);resultView?.datasets(workspace);}});
- const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,boxplot];
+ const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,boxplot,violin];
  const persistence=createWorkspacePersistenceView({
   document,api,cloud,onNameChange:onWorkspaceName,onSaveState,canReplace:explorer.canSwitch,
   setReplacing(replacing){
    for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
-    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-boxplot']){
+    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-boxplot','pp-violin']){
     const view=document.getElementById(id);
     if(view)view.inert=replacing;
    }
@@ -141,6 +144,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    const {id,plotType}=command;
    if(plotType==='histogram')profile.openGraph(command);
    else if(plotType===BOX_PLOT)boxplot.open(activeDataset);
+   else if(plotType===VIOLIN_PLOT)violin.open(activeDataset);
    else if(plotType)scatterplot.configure(plotType);
    else if(id==='stat.profile')profile.openStat();
   },

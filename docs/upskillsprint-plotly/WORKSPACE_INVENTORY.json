@@ -270,6 +270,7 @@
     "scripts/pyplot-fixtures/transformation-benchmark.worker.mjs",
     "scripts/pyplot-fixtures/validation-benchmark.worker.mjs",
     "scripts/pyplot-fixtures/variable-selector-browser.mjs",
+    "scripts/pyplot-fixtures/violin-browser.mjs",
     "scripts/pyplot-fixtures/worksheet-scroll-browser.mjs",
     "scripts/pyplot-fixtures/workspace-accessibility.mjs",
     "scripts/pyplot-fixtures/workspace-cloud-database.mjs",

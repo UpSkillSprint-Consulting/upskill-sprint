@@ -24,7 +24,7 @@ function invalid(){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter plain labels and valid chart settings.');
 }
 
-export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false}={}){
+export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false,violin=false}={}){
   fields(input,['title','horizontalLabel','verticalLabel','grid','legend','presetId','overrides','formatting']);
   const {title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides,formatting}=input;
   if(![title,horizontalLabel,verticalLabel].every(value=>label(value,120))||
@@ -35,7 +35,7 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
   if(!Object.hasOwn(input,'formatting'))return graph;
 
-  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle']);
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle','violinStyle']);
   const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
   if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
      ![null,0,45,90].includes(horizontalTickAngle))invalid();
@@ -69,17 +69,19 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const hasPresentation=Object.hasOwn(formatting,'presentation');
   if(hasPresentation&&countAxis)invalid();
   const presentation=hasPresentation?normalizePresentation(formatting.presentation):null;
+  if(Object.hasOwn(formatting,'violinStyle')&&!violin)invalid();
+  const violinStyle=Object.hasOwn(formatting,'violinStyle')?normalizeBoxPlotStyle(formatting.violinStyle,true):null;
   if(Object.hasOwn(formatting,'boxStyle')&&!box)invalid();
   const boxStyle=Object.hasOwn(formatting,'boxStyle')?normalizeBoxPlotStyle(formatting.boxStyle):null;
   if(Object.hasOwn(formatting,'histogramAppearance')&&!histogram)invalid();
   const histogramAppearance=Object.hasOwn(formatting,'histogramAppearance')?
     normalizeHistogramAppearance(formatting.histogramAppearance):null;
   if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||histogramXReference||guides.length||
-     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle){
+     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle||violinStyle){
     graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line,
       ...(histogramXReference?{histogramXReference}:{}),...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),
       ...(timeAxis?{timeAxis}:{}),...(presentation?{presentation}:{}),...(histogramAppearance?{histogramAppearance}:{}),
-      ...(boxStyle?{boxStyle}:{})};
+      ...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{})};
   }
   return graph;
 }

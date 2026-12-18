@@ -3,7 +3,7 @@ const GRID=128;
 const STEPS=80;
 const GAUSSIAN=Math.sqrt(2*Math.PI);
 
-export async function marginalDistribution(values,kind,checkpoint){
+export async function marginalDistribution(values,kind,checkpoint,smoothing=1){
  const low=values[0],high=values.at(-1);
  const scale=Math.max(Math.abs(low),Math.abs(high));
  if(!(scale>0)||low===high)return null;
@@ -28,7 +28,7 @@ export async function marginalDistribution(values,kind,checkpoint){
   const cdf=value=>1/(1+Math.exp((mean-value)/spread));
   return {scale,cdf,pdf(value){const probability=cdf(value);return probability*(1-probability)/spread;}};
  }
- const width=span/GRID,bandwidth=Math.max(width,1.06*deviation*n**-.2);
+ const width=span/GRID,bandwidth=Math.max(width,1.06*deviation*n**-.2*smoothing);
  const centers=Array.from(counts,(weight,i)=>({weight,center:min+(i+.5)*width})).filter(bin=>bin.weight);
  return {scale,pdf:value=>centers.reduce((sum,{center,weight})=>sum+(weight/n)*Math.exp(-.5*((value-center)/bandwidth)**2),0)/(bandwidth*GAUSSIAN),
   cdf:value=>centers.reduce((sum,{center,weight})=>sum+(weight/n)*normalCdf((value-center)/bandwidth),0)};

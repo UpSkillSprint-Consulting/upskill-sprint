@@ -70,7 +70,7 @@ export function boxPlotColumns(dataset,request){
  return {measurements,category,subgroup,grouping,hover,unit:measurements[0].column.unit??null};
 }
 
-export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
+export async function computeBoxPlot(dataset,request,{signal,onProgress}={},density){
  const {options,selection}=request;
  const {measurements,category,subgroup,grouping,hover,unit}=boxPlotColumns(dataset,request);
  const reader=datasetReader(dataset),start=selection?.start??0,end=selection?.end??dataset.rowCount;
@@ -189,7 +189,8 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
     marks.push({value:values[index],row:row+1,fields:hover.map(({column,index})=>[column.name,String(reader.value(row,index)??'').slice(0,160)])});
    }
   }
-  boxes.push({primary,secondary,n:values.length,box,marks});
+  const curve=density?await density(typed,options,checkpoint):undefined;
+  boxes.push({primary,secondary,n:values.length,box,marks,...(density?{curve}:{})});
  }
  const primaryOrder=category?(selected.size?options.groupKeys:levels.map(item=>item.key)):measurements.map(({column})=>column.id);
  boxes.sort((a,b)=>primaryOrder.indexOf(a.primary.key)-primaryOrder.indexOf(b.primary.key));

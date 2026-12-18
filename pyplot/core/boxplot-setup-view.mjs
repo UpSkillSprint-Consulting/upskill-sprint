@@ -1,9 +1,11 @@
+import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {BOX_PLOT,MAX_BOX_GROUPS,MAX_BOX_SUBGROUPS,MAX_BOX_GROUPING_COLUMNS} from './boxplot.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
-export function createBoxPlotSetup({document,api,onResult}){
- const root=document.getElementById('pp-boxplot');
+export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
+ const violin=method===VIOLIN_PLOT,name=violin?'Violin Plot':'Box Plot';
+ const root=document.getElementById(violin?'pp-violin':'pp-boxplot');
  if(!root)return {adopt(){},show(){},open(){},willSelect(){}};
  const element=(tag,label)=>{const node=document.createElement(tag);if(label)node.textContent=label;return node;};
  const form=element('form'),status=element('p');
@@ -28,6 +30,10 @@ export function createBoxPlotSetup({document,api,onResult}){
  const subgroupGroups=field('Subgroups (choose up to '+MAX_BOX_SUBGROUPS+')','',[]);
  groups.multiple=subgroupGroups.multiple=true;
  groups.size=8;subgroupGroups.size=4;
+ const arrangement=violin?field('Violin arrangement','',[['side-by-side','Side by side'],['split','Split halves (two groups)']]):null;
+ const smoothing=violin?field('Smoothing multiplier','number'):null;
+ const showQuartiles=violin?field('Show quartile markers','checkbox'):null;
+ if(violin){Object.assign(smoothing,{min:.25,max:4,step:'any',value:1});showQuartiles.checked=true;}
  const summaryMode=field('Box summary','',[['quartiles','Quartiles'],['mean-sd','Mean ± 3 SD']]);
  const points=field('Observation points','',[['outliers','Outliers only'],['inside','Over the boxes'],['outside','Beside the boxes'],['hidden','Hide all observations']]);
  const connect=field('Connect means by subgroup','checkbox');
@@ -43,14 +49,19 @@ export function createBoxPlotSetup({document,api,onResult}){
  const showN=field('Show sample sizes','checkbox',null,detail),variableWidth=field('Size boxes by sample size','checkbox',null,detail);
  const hover=field('Worksheet fields in point hover (up to eight)','',[],detail);
  hover.multiple=true;hover.size=4;
- const run=element('button','Create Box Plot'),cancel=element('button','Cancel');
+ if(violin){
+  for(const input of [summaryMode,connect,groupedAxis])input.parentElement.hidden=true;
+  points.value='hidden';detail.firstElementChild.textContent='Quartiles and point hover';
+  variableWidth.parentElement.firstChild.textContent='Scale width by sample size ';
+ }
+ const run=element('button','Create '+name),cancel=element('button','Cancel');
  run.type='submit';cancel.type='button';
  const actions=element('div');actions.className='pp-boxplot-actions';actions.append(run,cancel);
  form.append(actions,status);root.append(form);
  let ready=false,dataset=null,editing=null,task=null,discovery=null,legacyWide=false;
  const values=input=>[...input.selectedOptions].map(option=>option.value).filter(Boolean);
  const isGrouped=()=>layout.value==='category';
- const usesSubgroupPicker=()=>isGrouped()||legacyWide&&!grouping[0].value;
+ const usesSubgroupPicker=()=>violin||isGrouped()||legacyWide&&!grouping[0].value;
  const groupingIds=()=>grouping.map(input=>input.value).filter(Boolean);
  const measurementIds=()=>(isGrouped()?columns.slice(0,1):columns).map(input=>input.value).filter(Boolean);
  const choices=filter=>(dataset?.columns??[]).filter(filter).map(column=>[column.id,column.name+(column.unit?' ('+column.unit+')':'')]);
@@ -77,10 +88,10 @@ export function createBoxPlotSetup({document,api,onResult}){
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   });
   grouping.forEach((input,index)=>{
-   const hidden=grouped||index>0&&!grouping[index-1].value;
+   const hidden=violin||grouped||index>0&&!grouping[index-1].value;
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   });
-  groupedAxis.parentElement.hidden=grouped||!grouping[0].value||orientation.value!=='vertical';
+  groupedAxis.parentElement.hidden=violin||grouped||!grouping[0].value||orientation.value!=='vertical';
   groupedAxis.disabled=groupedAxis.parentElement.hidden||Boolean(task);
   const usePicker=usesSubgroupPicker();
   for(const input of [category,groups,subgroup,subgroupGroups]){
@@ -99,7 +110,7 @@ export function createBoxPlotSetup({document,api,onResult}){
   cancel.hidden=!task;
  }
  function request(options){
-  return {schemaVersion:1,method:BOX_PLOT,methodVersion:1,selection:editing?.selection??null,
+  return {schemaVersion:1,method,methodVersion:1,selection:editing?.selection??null,
    source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:columns[0].value},options};
  }
  const roles=()=>({layout:layout.value,columnIds:measurementIds(),...(isGrouped()?{categoryColumnId:category.value}:{}),
@@ -167,7 +178,7 @@ export function createBoxPlotSetup({document,api,onResult}){
   if(source)adopt(source);
   editing=previous?{id,selection:previous.selection}:null;
   legacyWide=previous?.options.layout==='columns'&&Boolean(previous.options.subgroupKeys?.length);
-  run.textContent=editing?'Update Box Plot':'Create Box Plot';
+  run.textContent=(editing?'Update ':'Create ')+name;
   if(previous){
    const options=previous.options;
    layout.value=options.layout;
@@ -179,6 +190,7 @@ export function createBoxPlotSetup({document,api,onResult}){
    [low.value,high.value]=options.percentiles;
    groupedAxis.checked=options.groupedAxis===true;
    summaryMode.value=options.summaryMode??'quartiles';
+   if(violin){arrangement.value=options.arrangement;smoothing.value=options.smoothing;showQuartiles.checked=options.showQuartiles;}
    connect.checked=options.connectMeans;showN.checked=options.showN;variableWidth.checked=options.variableWidth;
    for(const option of hover.options)option.selected=options.hoverColumns.includes(option.value);
    void discover({selected:options.groupKeys,selectedSubgroups:options.subgroupKeys});
@@ -200,16 +212,18 @@ export function createBoxPlotSetup({document,api,onResult}){
  subgroup.addEventListener('change',()=>void discover({refreshCategories:!groups.options.length,selected:values(groups)}));
  subgroupGroups.addEventListener('change',()=>{status.textContent=selectionStatus();});
  form.addEventListener('change',update);
- cancel.addEventListener('click',()=>{task?.abort();task=null;status.textContent='Box Plot cancelled.';update();run.focus();});
+ cancel.addEventListener('click',()=>{task?.abort();task=null;status.textContent=name+' cancelled.';update();run.focus();});
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(run.disabled)return;
   const useStackedAxis=!groupedAxis.disabled&&groupedAxis.checked;
   const controller=new AbortController();task=controller;update();
-  status.textContent='Computing Box Plot…';
+  status.textContent='Computing '+name+'…';
   try{
    const subgroupKeys=values(subgroupGroups);
-   const selectedSubgroups=usesSubgroupPicker()&&subgroupKeys.length<subgroupGroups.options.length?{subgroupKeys}:{};
+   const split=violin&&arrangement.value==='split';
+   const selectedSubgroups=usesSubgroupPicker()&&subgroup.value&&(split||subgroupKeys.length<subgroupGroups.options.length)?{subgroupKeys}:{};
    const config=request({...roles(),...(isGrouped()?{groupKeys:values(groups)}:{}),...selectedSubgroups,
+    ...(violin?{arrangement:arrangement.value,smoothing:smoothing.valueAsNumber,showQuartiles:showQuartiles.checked}:{}),
     summaryMode:summaryMode.value,points:points.value,connectMeans:connect.checked,orientation:orientation.value,
     ...(useStackedAxis?{groupedAxis:true}:{}),quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,
@@ -217,8 +231,8 @@ export function createBoxPlotSetup({document,api,onResult}){
    const data=await api.statisticalComputation(config,{signal:controller.signal});
    if(task!==controller)return;
    if(!data.result.boxes.length){status.textContent='No eligible measurements match the selected groups.';return;}
-   const title=(isGrouped()?columns[0].selectedOptions[0].textContent:dataset.name)+' Box Plot';
-   status.textContent=onResult(data.request,data,'Box Plot · '+title.replace(/ Box Plot$/,''),editing?.id)?'Box Plot opened in Results.':'The workspace could not add this result.';
+   const title=isGrouped()?columns[0].selectedOptions[0].textContent:dataset.name;
+   status.textContent=onResult(data.request,data,name+' · '+title,editing?.id)?name+' opened in Results.':'The workspace could not add this result.';
   }catch(error){if(task===controller)status.textContent=error.message;}
   finally{if(task===controller){task=null;update();}}
  });
