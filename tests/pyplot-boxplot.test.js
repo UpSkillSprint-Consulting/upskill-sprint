@@ -21,8 +21,6 @@ test('Box Plot preserves data layout, position options and subgroup mean series 
  const category={layout:'category',categoryColumnId,subgroupColumnId};
  const {result:{levels}}=await compute({...category,listGroups:true});
  assert.deepEqual(levels.map(({label})=>label),['A','B','C','D']);
- await assert.rejects(compute(category),{code:'INVALID_STATISTICAL_REQUEST'});
- await assert.rejects(compute({...category,groupKeys:levels.map(level=>level.key)}),{code:'INVALID_STATISTICAL_REQUEST'});
  const options={...category,groupKeys:levels.slice(0,3).map(level=>level.key),connectMeans:true,
   points:'outside',hoverColumns:[other]};
  const result=await compute(options);
@@ -51,4 +49,48 @@ test('Box Plot preserves data layout, position options and subgroup mean series 
  const replay=await restored('statisticalComputation',payload.configuration.results.documents[0].request);
  assert.deepEqual(replay.result,result.result);
  assert.deepEqual(figure(replay),outside);
+});
+
+test('Box Plot enforces ten categories and four selected subgroups and restores the selected levels',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const {EXPANDED_BOX_PLOT_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const worker=createWorkerService();
+ const measures=Array.from({length:11},(_,i)=>({name:'Measurement '+(i+1),type:'number'}));
+ const dataset=worker('register',{input:{name:'Group limits',source:{kind:'sample'},
+  columns:[...measures,{name:'Category',type:'text'},{name:'Subgroup',type:'text'}],
+  rows:Array.from({length:55},(_,i)=>[...measures.map((_,j)=>i+j),'Category '+(Math.floor(i/5)+1),'Subgroup '+(i%5+1)])}});
+ const columnIds=dataset.columns.slice(0,11).map(column=>column.id);
+ const categoryColumnId=dataset.columns[11].id,subgroupColumnId=dataset.columns[12].id;
+ const compute=options=>worker('statisticalComputation',{schemaVersion:1,method:'boxplot',methodVersion:1,
+  source:{datasetId:dataset.id,version:1,datasetSchemaVersion:dataset.schemaVersion,columnId:columnIds[0]},options});
+ assert.equal((await compute({columnIds:columnIds.slice(0,10)})).result.boxes.length,10);
+ await assert.rejects(compute({columnIds}),{code:'INVALID_STATISTICAL_REQUEST'});
+ const grouped={layout:'category',categoryColumnId};
+ const {result:{levels}}=await compute({...grouped,listGroups:true});
+ assert.equal(levels.length,11);
+ await assert.rejects(compute(grouped),/Select up to 10 category values/);
+ await assert.rejects(compute({...grouped,groupKeys:levels.map(item=>item.key)}),{code:'INVALID_STATISTICAL_REQUEST'});
+ const options={...grouped,subgroupColumnId,groupKeys:levels.slice(0,10).map(item=>item.key)};
+ const {result:{subgroups}}=await compute({...options,listGroups:true});
+ assert.equal(subgroups.length,5);
+ await assert.rejects(compute(options),/Select up to 4 subgroup values/);
+ await assert.rejects(compute({...options,subgroupKeys:subgroups.map(item=>item.key)}),{code:'INVALID_STATISTICAL_REQUEST'});
+ const data=await compute({...options,subgroupKeys:subgroups.slice(1).map(item=>item.key),connectMeans:true});
+ assert.equal(data.result.boxes.length,40);
+ assert.equal(new Set(data.result.boxes.map(item=>item.primary.key)).size,10);
+ assert.deepEqual([...new Set(data.result.boxes.map(item=>item.secondary.label))],['Subgroup 2','Subgroup 3','Subgroup 4','Subgroup 5']);
+ assert.equal(data.observations.excluded.unselectedGroup,5);
+ assert.equal(data.observations.excluded.unselectedSubgroup,10);
+ const file={schemaVersion:EXPANDED_BOX_PLOT_WORKSPACE_VERSION,open:['box-1'],active:'box-1',
+  layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
+  documents:[{id:'box-1',kind:'boxplot',title:'Box Plot',request:data.request,policy:'manual',graph:defaultGraphOptions()}]};
+ const capture=results=>worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results}});
+ await assert.rejects(capture({...file,schemaVersion:20}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const {blob}=await capture(file);
+ const restored=createWorkerService({portableImportsEnabled:true});
+ const payload=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(payload.configuration.results,file);
+ const replay=await restored('statisticalComputation',payload.configuration.results.documents[0].request);
+ assert.deepEqual(replay,data);
 });

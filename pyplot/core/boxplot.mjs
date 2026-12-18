@@ -8,21 +8,26 @@ import {checkFields} from './validation-policy.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 
 export const BOX_PLOT='boxplot';
-export const MAX_BOX_GROUPS=3;
-const MAX_LEVELS=500,MAX_SUBGROUPS=12,MAX_POINTS=240;
+export const MAX_BOX_GROUPS=10;
+export const MAX_BOX_SUBGROUPS=4;
+const MAX_LEVELS=500,MAX_POINTS=240;
 const code='INVALID_STATISTICAL_REQUEST';
 const fail=(message,errorCode=code)=>{throw new DataError(errorCode,message);};
+const levelKey=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const validId=value=>typeof value==='string'&&Boolean(value.trim())&&value.length<=4096;
 const uniqueList=(values,max,check)=>Array.isArray(values)&&values.length<=max&&Array.from(values).every(check)&&new Set(values).size===values.length;
 
+export const usesExpandedBoxPlotGroups=options=>options.columnIds.length>3||Boolean(options.groupKeys?.length>3||options.subgroupKeys?.length);
+
 export function normalizeBoxPlotOptions(input,firstColumn){
- checkFields(input,['layout','columnIds','categoryColumnId','subgroupColumnId','groupKeys','points','connectMeans','orientation',
+ checkFields(input,['layout','columnIds','categoryColumnId','subgroupColumnId','groupKeys','subgroupKeys','points','connectMeans','orientation',
   'quartiles','whiskers','factor','percentiles','showN','variableWidth','hoverColumns','listGroups'],code);
- const {layout='columns',columnIds=[firstColumn],categoryColumnId,subgroupColumnId,groupKeys=[],
+ const {layout='columns',columnIds=[firstColumn],categoryColumnId,subgroupColumnId,groupKeys=[],subgroupKeys=[],
   points='outliers',connectMeans=false,orientation='vertical',quartiles='linear',whiskers='iqr',factor=1.5,
   percentiles=[5,95],showN=false,variableWidth=false,hoverColumns=[],listGroups=false}=input;
  if(!['columns','category'].includes(layout)||!uniqueList(columnIds,MAX_BOX_GROUPS,validId)||columnIds[0]!==firstColumn||
-    !uniqueList(groupKeys,MAX_BOX_GROUPS,key=>typeof key==='string'&&/^[a-f0-9]{64}$/.test(key))||
+    !uniqueList(groupKeys,MAX_BOX_GROUPS,levelKey)||!uniqueList(subgroupKeys,MAX_BOX_SUBGROUPS,levelKey)||
+    subgroupKeys.length&&!subgroupColumnId||
     !uniqueList(hoverColumns,8,validId)||
     layout==='columns'&&(categoryColumnId!==undefined||subgroupColumnId!==undefined||groupKeys.length||listGroups)||
     layout==='category'&&(columnIds.length!==1||!validId(categoryColumnId)||categoryColumnId===firstColumn||
@@ -34,7 +39,7 @@ export function normalizeBoxPlotOptions(input,firstColumn){
     percentiles[0]<0||percentiles[0]>25||percentiles[1]<75||percentiles[1]>100||
     [showN,variableWidth,connectMeans,listGroups].some(value=>typeof value!=='boolean'))fail('Choose valid Box Plot settings.');
  return {layout,columnIds:[...columnIds],...(layout==='category'?{categoryColumnId,
-  ...(subgroupColumnId?{subgroupColumnId}:{}),groupKeys:[...groupKeys]}:{}),points,connectMeans,orientation,quartiles,whiskers,
+  ...(subgroupColumnId?{subgroupColumnId}:{}),groupKeys:[...groupKeys],...(subgroupKeys.length?{subgroupKeys:[...subgroupKeys]}:{})}:{}),points,connectMeans,orientation,quartiles,whiskers,
   factor,percentiles:[...percentiles],showN,variableWidth,hoverColumns:[...hoverColumns],...(listGroups?{listGroups:true}:{})};
 }
 
@@ -59,8 +64,9 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
  const reader=datasetReader(dataset),start=selection?.start??0,end=selection?.end??dataset.rowCount;
  const validate=({column,index})=>createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index));
  const levels=[],groups=new Map(),subgroups=new Map(),selected=new Set(options.groupKeys);
+ const selectedSubgroups=new Set(options.subgroupKeys);
  const records=new Map();
- const excluded={missing:0,invalid:0,censored:0,unresolved:0,compatibleText:0,missingGroup:0,unselectedGroup:0};
+ const excluded={missing:0,invalid:0,censored:0,unresolved:0,compatibleText:0,missingGroup:0,unselectedGroup:0,unselectedSubgroup:0};
  let last=-Infinity,processed=0;
  async function checkpoint(){
   if(performance.now()-last>=8){await yieldToEventLoop();last=performance.now();onProgress?.(processed,Math.max(1,end-start));}
@@ -91,20 +97,25 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
     primary={key:idFor(category,value),label:String(value).slice(0,160)};
     groups.set(value,primary);levels.push(primary);
    }
-   if(options.listGroups)continue;
+   if(options.listGroups&&!subgroup)continue;
    if(selected.size&&!selected.has(primary.key)){excluded.unselectedGroup++;continue;}
-   if(!selected.size&&levels.length>MAX_BOX_GROUPS)fail('Select up to three category values.');
+   if(!options.listGroups&&!selected.size&&levels.length>MAX_BOX_GROUPS)fail('Select up to '+MAX_BOX_GROUPS+' category values.');
    let secondary=null;
    if(subgroup){
     const value=categoryValue(subgroup,subgroupCheck,row);
     if(value===null){excluded.missingGroup++;continue;}
     secondary=subgroups.get(value);
     if(!secondary){
-     if(subgroups.size>=MAX_SUBGROUPS)fail('Choose a subgroup column with at most twelve selected levels.','STATISTICAL_RESOURCE_LIMIT');
+     if(subgroups.size>=MAX_LEVELS)fail('Filter the worksheet to fewer subgroup levels before making a Box Plot.','STATISTICAL_RESOURCE_LIMIT');
      secondary={key:idFor(subgroup,value),label:String(value).slice(0,160)};
      subgroups.set(value,secondary);
     }
+    if(!options.listGroups){
+     if(selectedSubgroups.size&&!selectedSubgroups.has(secondary.key)){excluded.unselectedSubgroup++;continue;}
+     if(!selectedSubgroups.size&&subgroups.size>MAX_BOX_SUBGROUPS)fail('Select up to '+MAX_BOX_SUBGROUPS+' subgroup values.');
+    }
    }
+   if(options.listGroups)continue;
    record=addRecord(primary,secondary);
   }
   for(const measurement of readers){
@@ -116,7 +127,7 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
   }
  }
  await checkpoint();
- if(options.listGroups)return {request,result:{levels}};
+ if(options.listGroups)return {request,result:{levels,subgroups:[...subgroups.values()]}};
  const boxes=[];
  for(const {primary,secondary,values,rows} of records.values()){
   if(!values.length)continue;

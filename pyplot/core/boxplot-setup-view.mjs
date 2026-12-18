@@ -1,4 +1,4 @@
-import {BOX_PLOT,MAX_BOX_GROUPS} from './boxplot.mjs';
+import {BOX_PLOT,MAX_BOX_GROUPS,MAX_BOX_SUBGROUPS} from './boxplot.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
@@ -20,10 +20,12 @@ export function createBoxPlotSetup({document,api,onResult}){
   input.replaceChildren(...choices.map(([value,label])=>new document.defaultView.Option(label,value)));
  }
  const layout=field('Data layout','',[['columns','Groups in separate columns'],['category','Category and value columns']]);
- const columns=[1,2,3].map(index=>field('Measurement '+index,'',[]));
+ const columns=Array.from({length:MAX_BOX_GROUPS},(_,index)=>field('Measurement '+(index+1),'',[]));
  const category=field('Category column','',[]),subgroup=field('Subgroup column','',[]);
- const groups=field('Category groups (choose up to three)','',[]);
- groups.multiple=true;groups.size=5;
+ const groups=field('Category groups (choose up to '+MAX_BOX_GROUPS+')','',[]);
+ const subgroupGroups=field('Subgroups (choose up to '+MAX_BOX_SUBGROUPS+')','',[]);
+ groups.multiple=subgroupGroups.multiple=true;
+ groups.size=8;subgroupGroups.size=4;
  const points=field('Observation points','',[['outliers','Outliers only'],['inside','Over the boxes'],['outside','Beside the boxes'],['hidden','Hide all observations']]);
  const connect=field('Connect means by subgroup','checkbox');
  const orientation=field('Orientation','',[['vertical','Vertical'],['horizontal','Horizontal']]);
@@ -45,13 +47,20 @@ export function createBoxPlotSetup({document,api,onResult}){
  const values=input=>[...input.selectedOptions].map(option=>option.value).filter(Boolean);
  function update(){
   const grouped=layout.value==='category';
-  for(const input of [...columns.slice(1),category,subgroup,groups]){
-   const hidden=columns.includes(input)?grouped:!grouped;
+  const lastColumn=columns.findLastIndex(input=>input.value);
+  columns.forEach((input,index)=>{
+   const hidden=index>0&&(grouped||index>=Math.max(3,lastColumn+2));
+   input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
+  });
+  for(const input of [category,subgroup,groups,subgroupGroups]){
+   const hidden=!grouped||input===subgroupGroups&&!subgroup.value;
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   }
   factor.parentElement.hidden=whiskers.value!=='iqr';factor.disabled=factor.parentElement.hidden;
   for(const input of [low,high]){input.parentElement.hidden=whiskers.value!=='percentile';input.disabled=input.parentElement.hidden;}
-  run.disabled=!ready||!dataset||!columns[0].value||Boolean(task)||grouped&&(!category.value||Boolean(discovery)||!values(groups).length||values(groups).length>MAX_BOX_GROUPS);
+  const validSelection=(input,max)=>values(input).length>0&&values(input).length<=max;
+  run.disabled=!ready||!dataset||!columns[0].value||Boolean(task)||grouped&&(!category.value||Boolean(discovery)||
+   !validSelection(groups,MAX_BOX_GROUPS)||subgroup.value&&!validSelection(subgroupGroups,MAX_BOX_SUBGROUPS));
   cancel.hidden=!task;
  }
  function request(options){
@@ -60,18 +69,43 @@ export function createBoxPlotSetup({document,api,onResult}){
  }
  const groupedRoles=()=>({layout:'category',categoryColumnId:category.value,
   ...(subgroup.value?{subgroupColumnId:subgroup.value}:{})});
- async function discover(selected=[]){
-  discovery?.abort();discovery=null;groups.replaceChildren();
+ function selectLevels(input,levels,selected,limit){
+  populate(input,levels.map(({key,label})=>[key,label]));
+  const defaults=new Set(selected.length?selected:levels.length<=limit?levels.map(item=>item.key):[]);
+  for(const option of input.options)option.selected=defaults.has(option.value);
+ }
+ function selectionStatus(){
+  if(!groups.options.length)return 'There are no eligible category levels.';
+  if(!values(groups).length||values(groups).length>MAX_BOX_GROUPS)return 'Choose 1 to '+MAX_BOX_GROUPS+' category groups.';
+  if(subgroup.value){
+   if(!subgroupGroups.options.length)return 'There are no eligible subgroups in the selected categories.';
+   if(!values(subgroupGroups).length||values(subgroupGroups).length>MAX_BOX_SUBGROUPS)return 'Choose 1 to '+MAX_BOX_SUBGROUPS+' subgroups.';
+  }
+  return '';
+ }
+ async function discover({selected=[],selectedSubgroups=[],refreshCategories=true}={}){
+  discovery?.abort();discovery=null;
+  if(refreshCategories)groups.replaceChildren();
+  subgroupGroups.replaceChildren();
   if(!dataset||layout.value!=='category'||!columns[0].value||!category.value){update();return;}
   const controller=new AbortController();discovery=controller;update();
-  status.textContent='Finding category groups…';
+  const find=options=>api.statisticalComputation(request({layout:'category',categoryColumnId:category.value,
+   ...options,listGroups:true}),{signal:controller.signal});
   try{
-   const {result:{levels}}=await api.statisticalComputation(request({...groupedRoles(),listGroups:true}),{signal:controller.signal});
-   if(discovery!==controller)return;
-   populate(groups,levels.map(({key,label})=>[key,label]));
-   const defaults=selected.length?selected:levels.length<=MAX_BOX_GROUPS?levels.map(item=>item.key):[];
-   for(const option of groups.options)option.selected=defaults.includes(option.value);
-   status.textContent=levels.length?'Choose up to three category groups.':'There are no eligible category levels.';
+   if(refreshCategories){
+    status.textContent='Finding category groups…';
+    const {result:{levels}}=await find({});
+    if(discovery!==controller)return;
+    selectLevels(groups,levels,selected,MAX_BOX_GROUPS);
+   }
+   const groupKeys=values(groups);
+   if(subgroup.value&&groupKeys.length&&groupKeys.length<=MAX_BOX_GROUPS){
+    status.textContent='Finding subgroups…';
+    const {result:{subgroups}}=await find({subgroupColumnId:subgroup.value,groupKeys});
+    if(discovery!==controller)return;
+    selectLevels(subgroupGroups,subgroups,selectedSubgroups,MAX_BOX_SUBGROUPS);
+   }
+   status.textContent=selectionStatus();
   }catch(error){if(discovery===controller)status.textContent=error.message;}
   finally{if(discovery===controller){discovery=null;update();}}
  }
@@ -103,12 +137,14 @@ export function createBoxPlotSetup({document,api,onResult}){
    [low.value,high.value]=options.percentiles;
    connect.checked=options.connectMeans;showN.checked=options.showN;variableWidth.checked=options.variableWidth;
    for(const option of hover.options)option.selected=options.hoverColumns.includes(option.value);
-   void discover(options.groupKeys);
+   void discover({selected:options.groupKeys,selectedSubgroups:options.subgroupKeys});
   }
   update();
  }
  for(const input of [layout,category,columns[0]])input.addEventListener('change',()=>void discover());
- groups.addEventListener('change',()=>{status.textContent='Choose up to three category groups.';});
+ groups.addEventListener('change',()=>void discover({refreshCategories:false,selectedSubgroups:values(subgroupGroups)}));
+ subgroup.addEventListener('change',()=>void discover({refreshCategories:!groups.options.length,selected:values(groups)}));
+ subgroupGroups.addEventListener('change',()=>{status.textContent=selectionStatus();});
  form.addEventListener('change',update);
  cancel.addEventListener('click',()=>{task?.abort();task=null;status.textContent='Box Plot cancelled.';update();run.focus();});
  form.addEventListener('submit',async event=>{
@@ -117,7 +153,9 @@ export function createBoxPlotSetup({document,api,onResult}){
   status.textContent='Computing Box Plot…';
   try{
    const grouped=layout.value==='category';
-   const config=request({...(grouped?{...groupedRoles(),groupKeys:values(groups)}:{layout:'columns'}),
+   const subgroupKeys=values(subgroupGroups);
+   const selectedSubgroups=subgroupKeys.length<subgroupGroups.options.length?{subgroupKeys}:{};
+   const config=request({...(grouped?{...groupedRoles(),groupKeys:values(groups),...selectedSubgroups}:{layout:'columns'}),
     columnIds:(grouped?columns.slice(0,1):columns).map(input=>input.value).filter(Boolean),
     points:points.value,connectMeans:connect.checked,orientation:orientation.value,quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,

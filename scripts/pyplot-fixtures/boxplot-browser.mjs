@@ -9,10 +9,14 @@ export async function checkBoxPlot(browser,origin){
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.route('**/pyplot/core/workspace-navigation.mjs',async route=>{
    const response=await route.fetch();
+   const baseRows=[['Day',8,true,9],['Night',11,true,10],['Day',12,false,14],['Night',15,false,16]]
+    .map(row=>[...row,null,null,null]);
+   const limitRows=Array.from({length:55},(_,i)=>[null,null,null,null,i,'Category '+(Math.floor(i/5)+1),'Subgroup '+(i%5+1)]);
    const body=(await response.text()).replace("{name:'Passed',type:'boolean'}",
-    "{name:'Passed',type:'boolean'},{name:'Second diameter',type:'number'}")
+    "{name:'Passed',type:'boolean'},{name:'Second diameter',type:'number'},{name:'Grouped value',type:'number'},"+
+    "{name:'Category label',type:'text'},{name:'Subgroup label',type:'text'}")
     .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",
-     JSON.stringify([['Day',8,true,9],['Night',11,true,10],['Day',12,false,14],['Night',15,false,16]]));
+     JSON.stringify([...baseRows,...limitRows]));
    await route.fulfill({response,body});
   });
   await page.addInitScript(()=>{
@@ -70,6 +74,26 @@ export async function checkBoxPlot(browser,origin){
   assert.deepEqual(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='lines'&&trace.x.length===2).map(trace=>trace.y)),
    [[8,11],[12,15]]);
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.hovertext?.[0]?.startsWith('Source row')).length),4);
+  setup=await open();
+  await setup.getByLabel('Measurement 1',{exact:true}).selectOption({label:'Grouped value'});
+  await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Category label'});
+  await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Subgroup label'});
+  const categoryPicker=setup.getByLabel('Category groups (choose up to 10)',{exact:true});
+  const categories=Array.from({length:11},(_,i)=>({label:'Category '+(i+1)}));
+  await categoryPicker.selectOption(categories);
+  await setup.getByText('Choose 1 to 10 category groups.',{exact:true}).waitFor();
+  assert.equal(await setup.getByRole('button',{name:'Create Box Plot',exact:true}).isDisabled(),true);
+  await categoryPicker.selectOption(categories.slice(0,10));
+  const subgroupPicker=setup.getByLabel('Subgroups (choose up to 4)',{exact:true});
+  const subgroups=Array.from({length:5},(_,i)=>({label:'Subgroup '+(i+1)}));
+  await subgroupPicker.selectOption(subgroups);
+  await setup.getByText('Choose 1 to 4 subgroups.',{exact:true}).waitFor();
+  assert.equal(await setup.getByRole('button',{name:'Create Box Plot',exact:true}).isDisabled(),true);
+  await subgroupPicker.selectOption(subgroups.slice(0,4));
+  await setup.getByLabel('Observation points').selectOption('hidden');
+  await create(setup,40);
+  assert.equal(await plot.evaluate(node=>node._fullLayout.xaxis.ticktext.length),10);
+  assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='lines'&&trace.name.startsWith('Mean')).length),4);
   await page.setViewportSize({width:600,height:850});
   await page.waitForFunction(previousWidth=>{
    const node=document.querySelector('#pp-result-document .pp-result-plot');
