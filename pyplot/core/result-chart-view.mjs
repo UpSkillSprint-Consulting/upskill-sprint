@@ -223,13 +223,17 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             if(ranges.x)return Math.max(Math.abs(ranges.x[1]/20-ranges.x[0]/20),Number.MIN_VALUE);
             return Math.abs(x[i])/20||1;
           }):null;
+          const barOpacity=opacity??appearance.barOpacity;
+          const outlineWidth=appearance.barBorderWidth??options.overrides.lineWidth??(appearance.barBorderColor?1:0);
           const bars={type:'bar',name:escape(name),x,
-            ...(opacity!=null||overlay?{opacity:opacity??.55}:{}),y:points.map(point=>point.count),
-            marker:{color:fill,line:{width:options.overrides.lineWidth??0}}};
+            ...(barOpacity!=null||overlay?{opacity:barOpacity??.55}:{}),y:points.map(point=>point.count),
+            marker:{color:fill,line:{width:outlineWidth,...(appearance.barBorderColor?{color:appearance.barBorderColor}:{})}}};
           if(histogram){
             const adjacent=!overlay&&series.length>1;
-            bars.width=adjacent?binWidths.map(width=>width*.9/series.length):binWidths;
-            if(adjacent)bars.offset=bars.width.map((width,i)=>index*width-binWidths[i]*.45);
+            const slots=adjacent?binWidths.map(width=>width*.9/series.length):binWidths;
+            const widthFraction=1-(appearance.barSpacing??0)/100;
+            bars.width=slots.map(width=>width*widthFraction);
+            if(adjacent)bars.offset=slots.map((width,i)=>index*width-binWidths[i]*.45+(width-bars.width[i])/2);
             bars.customdata=points.map(({lower,upper})=>binNumber.format(lower)+' to '+binNumber.format(upper));
             const height=percent?'Percent: %{y:.4~g}%':histogram.scale===undefined?'Count: %{y}':metric+': %{y:.4~g}';
             bars.hovertemplate='Bin %{customdata}<br>'+height+
@@ -244,7 +248,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
               ![fill,template.layout.plot_bgcolor].some(background=>candidate.toLowerCase()===background.toLowerCase()));
             marks.push({type:'scatter',mode:'lines',name:escape(name+' '+fit.label+' fit'),x:fit.x,y:fit.values,
               line:{color:fitColor,
-                dash:'solid',width:appearance.fitWidth??2.5,simplify:false},hoverinfo:'skip'});
+                dash:appearance.fitDash??'solid',width:appearance.fitWidth??2.5,simplify:false},hoverinfo:'skip'});
           }
           return marks;
         });

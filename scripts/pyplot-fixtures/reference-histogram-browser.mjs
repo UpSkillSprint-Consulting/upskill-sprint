@@ -283,11 +283,12 @@ export async function checkReferenceHistogram(browser,origin) {
     await options.getByLabel('Group histogram display',{exact:true}).selectOption('fit');
     await options.getByLabel('Group Fit line color',{exact:true}).fill('#a02070');
     await options.getByLabel('Group Fit line width',{exact:true}).fill('4');
+    await options.getByLabel('Group Fit line style',{exact:true}).selectOption('dot');
     await options.getByRole('button',{name:'Apply to selected group',exact:true}).click();
     const checkManualFit=()=>page.waitForFunction(()=>{
       const plot=document.querySelector('.pp-histogram-panel .js-plotly-plot');
       return plot?._fullLayout?.xaxis.range.join() === '9.8,10.2'&&plot._fullLayout.yaxis.range.join()==='0,80'&&
-        plot.data.length===1&&plot.data.some(trace=>trace.name==='Second diameter normal fit'&&trace.line.dash==='solid'&&
+        plot.data.length===1&&plot.data.some(trace=>trace.name==='Second diameter normal fit'&&trace.line.dash==='dot'&&
           trace.line.color==='#a02070'&&trace.line.width===4&&trace.x.length>200);
     });
     await checkManualFit();
@@ -392,17 +393,27 @@ export async function checkReferenceHistogram(browser,origin) {
       Math.abs(bars.y.reduce((sum,value,i)=>sum+value*bars.width[i],0)-1)<1e-12));
     await intervals.getByRole('columnheader',{name:'Probability Density',exact:true}).waitFor();
     assert.ok(await scaledPlot.evaluate(({data})=>data[0].marker.color!==data[1].line.color));
+    const originalStyle=await scaledPlot.evaluate(({data:[bars,fit]})=>({x:bars.x,y:bars.y,width:bars.width,fit:fit.y}));
     await graphOptions.click();
     await inspector.getByLabel('Bar color',{exact:true}).fill('#334455');
+    await inspector.getByLabel('Bar opacity',{exact:true}).fill('0.6');
+    await inspector.getByLabel('Bar outline color',{exact:true}).fill('#223344');
+    await inspector.getByLabel('Bar outline width',{exact:true}).fill('2');
+    await inspector.getByLabel('Bar spacing (%)',{exact:true}).fill('25');
     await inspector.getByLabel('Fit line color',{exact:true}).fill('#dd5577');
     await inspector.getByLabel('Fit line width',{exact:true}).fill('5');
+    await inspector.getByLabel('Fit line style',{exact:true}).selectOption('dash');
     const visible=inspector.getByLabel('Histogram display',{exact:true});
     const apply=inspector.getByRole('button',{name:'Apply graph options',exact:true});
     await apply.click();
     await page.waitForFunction(()=>{
       const data=document.querySelector('#pp-result-document .js-plotly-plot')?.data;
-      return data?.[0]?.marker?.color==='#334455'&&data[1]?.line?.color==='#dd5577'&&data[1].line.width===5;
+      return data?.[0]?.marker?.color==='#334455'&&data[0].opacity===.6&&
+        data[0].marker.line.color==='#223344'&&data[0].marker.line.width===2&&
+        data[1]?.line?.color==='#dd5577'&&data[1].line.width===5&&data[1].line.dash==='dash';
     });
+    const styled=await scaledPlot.evaluate(({data:[bars,fit]})=>({x:bars.x,y:bars.y,width:bars.width,fit:fit.y}));
+    assert.deepEqual(styled,{...originalStyle,width:originalStyle.width.map(width=>width*.75)});
     await visible.selectOption('fit');
     await apply.click();
     await page.waitForFunction(()=>{

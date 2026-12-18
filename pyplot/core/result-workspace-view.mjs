@@ -280,7 +280,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
       category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=fitPanel.hidden=!scatter;
-    fields.lineWidth.parentElement.hidden=scatter;
+    fields.lineWidth.parentElement.hidden=scatter||result.kind===REFERENCE_HISTOGRAM;
     editSetup.hidden=scatter;
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter;
     histogramAppearance.root.hidden=result.kind!==REFERENCE_HISTOGRAM;
