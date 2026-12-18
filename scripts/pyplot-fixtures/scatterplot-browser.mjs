@@ -261,14 +261,14 @@ export async function checkScatterplot(browser,origin){
   await pointInspector.getByText('00456',{exact:true}).waitFor();
   await inspector.getByLabel('Trendline method').selectOption('lowess');
   await inspector.getByLabel('Trendline scope').selectOption('all');
-  await inspector.getByLabel('LOWESS span (%)').fill('100');
+  await inspector.getByLabel('LOWESS span (%)',{exact:true}).fill('100');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
   await result.getByRole('list',{name:'Smoothed trendlines'}).getByText(/All pairs: LOWESS with a 100% span/).waitFor();
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullData?.some(
    trace=>trace.name==='All pairs LOWESS'&&trace.x.join()==='1,2,3'));
   await inspector.getByLabel('Trendline method').selectOption('moving-average');
   await inspector.getByLabel('Trendline scope').selectOption('category');
-  await inspector.getByLabel('Moving-average window (pairs)').fill('2');
+  await inspector.getByLabel('Moving-average window (pairs)',{exact:true}).fill('2');
   await inspector.locator('summary').filter({hasText:/^Series layers$/}).click();
   await inspector.getByRole('button',{name:'Move Day toward front'}).press('Enter');
   await inspector.locator('summary').filter({hasText:/^Point selection styles$/}).click();
