@@ -68,13 +68,26 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
    if(selection?.review||locations.length>MAX_SELECTED_LOCATIONS)return review('Choose which data to import.');
   }
  }
- if(notes.length)return review('Review the source before importing.');
+ // Workbook-wide notices can describe tables or sheets that were not selected.
+ // For a batch of worksheets, the per-location validation below is authoritative.
+ const worksheetBatch=type.kind==='excel'&&locations.length>1&&locations.every(location=>location.kind==='worksheet');
+ if(notes.length&&!worksheetBatch)return review('Review the source before importing.');
  if(!locations.length)return review('Choose which data to import.');
  const prepared=[];
+ const issues=[];
  for(const location of locations){
   const result=await prepare(location);
-  if(!result.args)return result;
-  prepared.push(result.args);
+  if(result.reviewRequested||!result.args&&!worksheetBatch)return result;
+  if(result.args)prepared.push(result.args);
+  if(!result.args||result.warning)issues.push({
+   label:location.label,message:result.warning??result.message,canImport:!!result.args
+  });
+ }
+ if(issues.length){
+  if(!ask)return review('Review the selected worksheets before importing.');
+  const proceed=await ask({kind:'sheet-review',issues,ready:prepared.length},signal);
+  signal?.throwIfAborted();
+  if(!proceed)return review('Review the selected worksheets before importing.');
  }
  // Check every selected worksheet before registering any. Each registration still checks the live role.
  const imported=[];
@@ -89,7 +102,7 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
    return {datasets:imported,total:prepared.length,error:signal?.aborted?'Import cancelled.':error.message??'Import failed.'};
   }
  }
- return prepared.length===1?singleResult:{datasets:imported,total:prepared.length};
+ return locations.length===1?singleResult:{datasets:imported,total:locations.length};
 
  async function prepare(location){
   const detail=discovery.details?.[location.id];
@@ -113,7 +126,7 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
     .map(row=>row.slice(0,6).map(cell=>String(displayCell(cell)??'').slice(0,80)));
    const hasHeaders=await ask({kind:'headers',sample,sheet:locations.length>1?location.label:undefined},signal);
    signal?.throwIfAborted();
-   if(typeof hasHeaders!=='boolean')return review('Confirm the headers or column types before importing.');
+   if(typeof hasHeaders!=='boolean')return {...review('Confirm the headers or column types before importing.'),reviewRequested:true};
    if(!hasHeaders){
     if(delimited){
      options={...options,hasHeaders:false};
@@ -153,9 +166,16 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
   }
   signal?.throwIfAborted();
   const diagnostics=reportToDiagnostics(report,{locationId:location.id,rowCount:preview.rowCount,names:preview.headers});
-  if(report.rows!==preview.rowCount||report.invalid||diagnostics.omitted.errors||diagnostics.omitted.warnings||
-     diagnostics.entries.some(entry=>entry.severity!=='info')){
+  if(report.rows!==preview.rowCount||report.invalid||diagnostics.omitted.errors||
+     diagnostics.entries.some(entry=>entry.severity==='error')){
    return review('Review the validation findings before importing.');
+  }
+  const warnings=diagnostics.entries.filter(entry=>entry.severity==='warning');
+  if(warnings.length||diagnostics.omitted.warnings){
+   if(!worksheetBatch)return review('Review the validation findings before importing.');
+   const warning=warnings.slice(0,3).map(entry=>entry.message).join('. ');
+   return {args,warning:(warning||'Validation reported warnings')+
+    (warnings.length>3||diagnostics.omitted.warnings?'. Additional warnings are available in the import wizard.':'')};
   }
   return {args};
  }
@@ -185,7 +205,8 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
   const group=document.createElement('fieldset');
   group.className='pp-quick-import-prompt';
   const legend=document.createElement('legend');
-  legend.textContent=question.kind==='sheet'?'Choose Excel sheets':'Does the first row contain column headers?';
+  legend.textContent=question.kind==='sheet'?'Choose Excel sheets':question.kind==='sheet-review'?
+   'Review selected worksheets':'Does the first row contain column headers?';
   group.append(legend);
   say('');
   return new Promise((resolve,reject)=>{
@@ -224,6 +245,15 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
     list.addEventListener('change',update);update();
     review=()=>answer({ids:selected(),review:true});
     focus=checks[0];
+   }else if(question.kind==='sheet-review'){
+    const list=document.createElement('ul');
+    for(const issue of question.issues){
+     const item=document.createElement('li');
+     item.textContent=safeText(issue.label)+': '+safeText(issue.message)+(issue.canImport?'':' This sheet will be skipped.');
+     list.append(item);
+    }
+    group.append(list);
+    if(question.ready)focus=button('Import '+question.ready+(question.ready===1?' worksheet':' worksheets'),()=>answer(true));
    }else{
     if(question.sheet){const label=document.createElement('p');label.textContent=safeText(question.sheet);group.append(label);}
     const table=document.createElement('table');
@@ -238,10 +268,10 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
     focus=button('Use first row as headers',()=>answer(true));
     button('Keep first row as data',()=>answer(false));
    }
-   button('Open import wizard',review);
+   const openWizard=button('Open import wizard',review);
    signal.addEventListener('abort',abort,{once:true});
    panel.append(group);
-   focus.focus();
+   (focus??openWizard).focus();
   });
  }
  async function receive(files){
@@ -268,7 +298,8 @@ export function createQuickImport({document,target,toolbar,welcomeButton,api,pol
    if(result.datasets){
     if(result.error)say('Imported '+result.datasets.length+' of '+result.total+' sheets. '+result.error);
     else{
-     say('Imported '+result.datasets.length+' worksheets.');
+     say(result.datasets.length===result.total?'Imported '+result.datasets.length+' worksheets.':
+      'Imported '+result.datasets.length+' of '+result.total+' worksheets. '+(result.total-result.datasets.length)+' skipped.');
      if(canImport())onImported(result.datasets.at(-1));
     }
    }else if(result.dataset){
