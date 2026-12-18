@@ -141,6 +141,8 @@ export async function checkScatterplot(browser,origin){
    });
   };
   await checkMarginals();
+  const marginalSize=await plot.evaluate(node=>({width:node.clientWidth,height:node.clientHeight}));
+  assert.ok(marginalSize.width<=56*16&&Math.abs(marginalSize.width/marginalSize.height-6/5)<.02,JSON.stringify(marginalSize));
   assert.ok(await plot.evaluate(node=>{
    const {xaxis,yaxis}=node._fullLayout;
    return node.clientWidth/node.clientHeight<1.3&&xaxis._length/yaxis._length<1.7&&yaxis._length>=245;
@@ -750,6 +752,9 @@ export async function checkScatterplot(browser,origin){
     plots[2].data.some(trace=>trace.yaxis==='y4');
   });
   assert.equal(await trio.getByRole('region',{name:'Fitted scatter with marginals',exact:true}).isVisible(),true);
+  const trioSizes=await trio.locator('.pp-result-plot').evaluateAll(nodes=>nodes.map(node=>({width:node.clientWidth,height:node.clientHeight})));
+  assert.equal(trioSizes.length,3);
+  assert.ok(trioSizes.every(({width,height},index)=>width<=56*16&&Math.abs(width/height-(index===2?6/5:3/2))<.02),JSON.stringify(trioSizes));
   assert.equal(await result.getByRole('button',{name:'Show data summary',exact:true}).isVisible(),true);
   const trioJSON=JSON.parse((await exportFile('json','json','scatterplot-trio')).toString());
   assert.equal(trioJSON.request.options.scatterTrio,true);

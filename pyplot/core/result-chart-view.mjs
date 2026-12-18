@@ -313,7 +313,6 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           imageSource=async format=>{
             await selectionControls?.settled();
             if(!active)throw new Error('The plotted result changed.');
-            if(!scatter)return renderer.toImage(plot,{format,width:Math.max(640,width),height:Math.max(400,height)});
             const scale=Math.max(1,640/width,400/height);
             return renderer.toImage(plot,{format,width:Math.round(width*scale),height:Math.round(height*scale)});
           };

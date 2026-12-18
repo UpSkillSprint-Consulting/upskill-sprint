@@ -56,6 +56,9 @@ export async function checkBoxPlot(browser,origin){
   await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
   assert.equal(await summary.locator('tbody tr').count(),2);
   const plot=panel.locator('.pp-result-plot');
+  const dimensions=await plot.evaluate(node=>({width:node.clientWidth,height:node.clientHeight,ratio:getComputedStyle(node).aspectRatio}));
+  assert.equal(dimensions.ratio,'3 / 2');
+  assert.ok(dimensions.width<=56*16&&Math.abs(dimensions.width/dimensions.height-1.5)<.02,JSON.stringify(dimensions));
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='markers').length),2);
   setup=await open();
   await setup.getByLabel('Data layout').selectOption('category');
@@ -67,6 +70,12 @@ export async function checkBoxPlot(browser,origin){
   assert.deepEqual(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='lines'&&trace.x.length===2).map(trace=>trace.y)),
    [[8,11],[12,15]]);
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.hovertext?.[0]?.startsWith('Source row')).length),4);
+  await page.setViewportSize({width:600,height:850});
+  await page.waitForFunction(previousWidth=>{
+   const node=document.querySelector('#pp-result-document .pp-result-plot');
+   return node?.clientWidth>0&&node.clientWidth<previousWidth&&node.clientHeight>=18*16&&
+    node.clientWidth<=node.parentElement.clientWidth&&Math.abs(node._fullLayout.width-node.clientWidth)<=1;
+  },dimensions.width);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }
