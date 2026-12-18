@@ -138,7 +138,7 @@ test('Excel wizard imports checked sheets together and retries only the pending 
  }finally{x.view.dispose();x.dom.window.close();}
 });
 
-test('Quick Import adds three checked Excel sheets directly and lets users skip a sheet that needs review',async()=>{
+test('Quick Import validates every checked Excel sheet before writing and carries the selection to review',async()=>{
  const {quickImportFile}=await import('../pyplot/core/quick-import.mjs');
  const file=new File(['test workbook'],'multiple.xlsx');
  const checked=['one','two','three'];
