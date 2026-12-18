@@ -135,10 +135,10 @@ export function boxPlotFigure(data,template,escape,style={}){
  }
  const counts=new Map(primary.map(group=>[group.key,0]));
  for(const item of boxes)counts.set(item.primary.key,counts.get(item.primary.key)+item.n);
- const groupAxis={type:'linear',tickmode:'array',tickvals:primary.map((_,i)=>i),range:[-.52,primary.length-.48],
+ const groupAxis={type:'linear',zeroline:false,tickmode:'array',tickvals:primary.map((_,i)=>i),range:[-.52,primary.length-.48],
   ticktext:primary.map(group=>escape(group.label)+(showN?' (n='+counts.get(group.key)+')':''))};
  const bands=groupedAxis?stackedBoxAxis(primary,secondary,boxes,showN,escape,template.layout.font.color):null;
- if(bands)Object.assign(groupAxis,{range:bands.range,showticklabels:false,ticks:'',showgrid:false,zeroline:false});
+ if(bands)Object.assign(groupAxis,{range:bands.range,showticklabels:false,ticks:'',showgrid:false});
  const valueAxis={type:'linear'};
  const label=measurementLabel??'Value';
  return {traces,horizontal,bands,axes:axes(groupAxis,valueAxis),

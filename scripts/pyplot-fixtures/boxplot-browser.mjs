@@ -61,6 +61,8 @@ export async function checkBoxPlot(browser,origin){
   await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
   assert.equal(await summary.locator('tbody tr').count(),2);
   const plot=panel.locator('.pp-result-plot');
+  assert.equal(await plot.evaluate(node=>node._fullLayout.xaxis.zeroline),false);
+  assert.equal(await plot.locator('.xzl').count(),0);
   const dimensions=await plot.evaluate(node=>({width:node.clientWidth,height:node.clientHeight,ratio:getComputedStyle(node).aspectRatio}));
   assert.equal(dimensions.ratio,'3 / 2');
   assert.ok(dimensions.width<=56*16&&Math.abs(dimensions.width/dimensions.height-1.5)<.02,JSON.stringify(dimensions));

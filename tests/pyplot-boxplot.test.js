@@ -33,6 +33,8 @@ test('Box Plot preserves data layout, position options and subgroup mean series 
  const template=createPlotlyThemeTemplate('ocean-analytics',{});
  const figure=data=>boxPlotFigure(data,template,String);
  const outside=figure(result),inside=figure(await compute({...options,points:'inside',orientation:'horizontal'}));
+ assert.equal(outside.axes.x.zeroline,false);
+ assert.equal(inside.axes.y.zeroline,false);
  const lines=outside.traces.filter(trace=>trace.mode==='lines'&&trace.name.startsWith('Mean'));
  assert.deepEqual(lines.map(trace=>trace.y),[[2,5,10],[7,null,8]]);
  assert.ok(lines.every(trace=>trace.connectgaps===false));
