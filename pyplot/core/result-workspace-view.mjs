@@ -292,7 +292,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter||histogram;
     histogramAppearance.root.hidden=!histogram;
     histogramAppearance.load(result.graph.formatting?.histogramAppearance);
-    referenceValue.parentElement.firstElementChild.textContent=[BOX_PLOT,VIOLIN_PLOT].includes(result.kind)?'Reference measurement':'Reference count';
+    const measurementReference=[BOX_PLOT,VIOLIN_PLOT].includes(result.kind);
+    referenceValue.parentElement.firstElementChild.textContent=measurementReference?'Reference measurement':'Reference count';
+    referenceValue.min=measurementReference?'':'0';
+    referenceValue.max=measurementReference?'':String(MAX_REFERENCE_COUNT);
     referenceValue.disabled=referenceLabel.disabled=scatter||histogram;
     if(scatter){
       const options=result.request.options;

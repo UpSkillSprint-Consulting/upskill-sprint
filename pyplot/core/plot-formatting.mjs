@@ -48,7 +48,7 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   }
   if(referenceLine!==null){
     fields(referenceLine,['value','label']);
-    if(!Number.isFinite(referenceLine.value)||(countAxis&&(referenceLine.value<0||referenceLine.value>MAX_REFERENCE_COUNT))||
+    if(!Number.isFinite(referenceLine.value)||(countAxis&&!box&&!violin&&(referenceLine.value<0||referenceLine.value>MAX_REFERENCE_COUNT))||
        !label(referenceLine.label,80))invalid();
     line={value:referenceLine.value,label:referenceLine.label.trim()};
   }

@@ -31,6 +31,9 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  groups.multiple=subgroupGroups.multiple=true;
  groups.size=8;subgroupGroups.size=4;
  const arrangement=violin?field('Violin arrangement','',[['side-by-side','Side by side'],['split','Split halves (two groups)']]):null;
+ const splitLeft=arrangement?field('First split group (left or bottom)','',[],form):null;
+ const splitNote=arrangement?element('p','Select exactly two measurements, categories, or subgroup levels to split.'):null;
+ if(splitNote)form.append(splitNote);
  const smoothing=violin?field('Smoothing multiplier','number'):null;
  const showQuartiles=violin?field('Show quartile markers','checkbox'):null;
  if(violin){Object.assign(smoothing,{min:.25,max:4,step:'any',value:1});showQuartiles.checked=true;}
@@ -80,6 +83,26 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    if(input.value)used.add(input.value);
   }
  }
+ function updateSplit(){
+  if(!arrangement)return false;
+  const split=arrangement.value==='split';
+  const chosen=usesSubgroupPicker()&&subgroup.value?subgroupGroups:isGrouped()?groups:null;
+  const selected=chosen?[...chosen.selectedOptions]:columns.map(input=>input.selectedOptions[0]).filter(option=>option?.value);
+  const current=splitLeft.value;
+  const options=selected.map(option=>[option.value,option.textContent]);
+  if(splitLeft.options.length!==options.length||options.some(([value],index)=>splitLeft.options[index]?.value!==value)){
+   populate(splitLeft,options);
+   if(options.some(([value])=>value===current))splitLeft.value=current;
+  }
+  const nested=Boolean(false);
+  const invalid=split&&(options.length!==2||nested);
+  splitLeft.parentElement.hidden=!split||invalid;
+  splitLeft.disabled=!split||invalid;
+  splitNote.hidden=!split;
+  splitNote.textContent=nested?'Split halves use one subgroup column. Clear the ordered grouping columns and choose two subgroup levels.':
+   invalid?'Select exactly two measurements, categories, or subgroup levels to split.':'Choose the group for the left half (bottom half in horizontal plots).';
+  return invalid;
+ }
  function update(){
   const grouped=isGrouped();
   const lastColumn=columns.findLastIndex(input=>input.value);
@@ -105,7 +128,8 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    input.parentElement.hidden=hide;input.disabled=hide;
   }
   const validSelection=(input,max)=>values(input).length>0&&values(input).length<=max;
-  run.disabled=!ready||!dataset||!columns[0].value||Boolean(task)||Boolean(discovery)||
+  const invalidSplit=updateSplit();
+  run.disabled=invalidSplit||!ready||!dataset||!columns[0].value||Boolean(task)||Boolean(discovery)||
    grouped&&(!category.value||!validSelection(groups,MAX_BOX_GROUPS))||usePicker&&subgroup.value&&!validSelection(subgroupGroups,MAX_BOX_SUBGROUPS);
   cancel.hidden=!task;
  }
@@ -193,7 +217,8 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    if(violin){arrangement.value=options.arrangement;smoothing.value=options.smoothing;showQuartiles.checked=options.showQuartiles;}
    connect.checked=options.connectMeans;showN.checked=options.showN;variableWidth.checked=options.variableWidth;
    for(const option of hover.options)option.selected=options.hoverColumns.includes(option.value);
-   void discover({selected:options.groupKeys,selectedSubgroups:options.subgroupKeys});
+   void discover({selected:options.groupKeys,selectedSubgroups:options.subgroupKeys})
+    .then(()=>{if(violin&&editing?.id===id&&options.splitLeft)splitLeft.value=options.splitLeft;});
   }else if(!isGrouped()&&!grouping[0].value){
    syncSubgroupColumn('');
    subgroupGroups.replaceChildren();
@@ -223,7 +248,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    const split=violin&&arrangement.value==='split';
    const selectedSubgroups=usesSubgroupPicker()&&subgroup.value&&(split||subgroupKeys.length<subgroupGroups.options.length)?{subgroupKeys}:{};
    const config=request({...roles(),...(isGrouped()?{groupKeys:values(groups)}:{}),...selectedSubgroups,
-    ...(violin?{arrangement:arrangement.value,smoothing:smoothing.valueAsNumber,showQuartiles:showQuartiles.checked}:{}),
+    ...(violin?{arrangement:arrangement.value,smoothing:smoothing.valueAsNumber,showQuartiles:showQuartiles.checked,...(split?{splitLeft:splitLeft.value}:{})}:{}),
     summaryMode:summaryMode.value,points:points.value,connectMeans:connect.checked,orientation:orientation.value,
     ...(useStackedAxis?{groupedAxis:true}:{}),quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,

@@ -39,8 +39,11 @@ export async function checkViolinPlot(browser,origin){
   const smoothing=setup.getByLabel('Smoothing multiplier',{exact:true});
   const quartiles=setup.getByLabel('Show quartile markers',{exact:true});
   await setup.getByLabel('Measurement 1',{exact:true}).selectOption({label:'Diameter (mm)'});
-  await setup.getByLabel('Measurement 2',{exact:true}).selectOption({label:'Second diameter'});
   await arrangement.selectOption('split');
+  await setup.getByText('Select exactly two measurements, categories, or subgroup levels to split.',{exact:true}).waitFor();
+  assert.equal(await setup.getByRole('button',{name:'Create Violin Plot',exact:true}).isDisabled(),true);
+  await setup.getByLabel('Measurement 2',{exact:true}).selectOption({label:'Second diameter'});
+  await setup.getByLabel('First split group (left or bottom)',{exact:true}).selectOption({label:'Second diameter'});
   await smoothing.fill('1.8');
   await quartiles.uncheck();
   await setup.getByLabel('Observation points',{exact:true}).selectOption('inside');
@@ -54,7 +57,7 @@ export async function checkViolinPlot(browser,origin){
   await plot.locator('.main-svg').first().waitFor();
   const traces=await plot.evaluate(node=>node.data.map(trace=>({x:trace.x,fill:trace.fill,hover:trace.hovertemplate})));
   const [left,right]=traces.filter(trace=>trace.fill==='toself');
-  assert.ok(left.x.every(x=>x<=0)&&right.x.every(x=>x>=0));
+  assert.ok(left.x.every(x=>x>=0)&&right.x.every(x=>x<=0));
   assert.equal(traces.filter(trace=>trace.hover.includes('%{hovertext}')).length,2);
   assert.ok(!traces.some(trace=>trace.hover.startsWith('Median:')));
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
@@ -74,6 +77,8 @@ export async function checkViolinPlot(browser,origin){
   await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=ui.getByRole('complementary',{name:'Graph Options'});
   await checkThemePresets(inspector);
+  await inspector.getByText('Axes and reference line',{exact:true}).click();
+  await inspector.getByLabel('Reference measurement',{exact:true}).fill('-5');
   await inspector.getByLabel('Theme preset',{exact:true}).selectOption('projector-dark');
   await inspector.getByText('Violin style',{exact:true}).click();
   await inspector.getByLabel('Violin fill color',{exact:true}).fill('#AA4466');
@@ -82,7 +87,7 @@ export async function checkViolinPlot(browser,origin){
   const styled=()=>page.waitForFunction(()=>{
    const node=document.querySelector('#pp-result-document .js-plotly-plot');
    return node?.data?.some(trace=>trace.fillcolor==='rgba(170,68,102,0.38)'&&trace.line.dash==='dash')&&
-    node._fullLayout?.paper_bgcolor==='#151515';
+    node._fullLayout?.paper_bgcolor==='#151515'&&node._fullLayout.shapes.some(shape=>shape.y0===-5);
   });
   await styled();
   await panel.getByRole('button',{name:'Show data summary',exact:true}).click();

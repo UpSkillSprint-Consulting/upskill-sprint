@@ -24,7 +24,7 @@ export function violinPlotFigure(data,template,escape,style={}){
   const key=(secondary??group).key,i=primaryIndex.get(group.key),j=seriesIndex.get(key);
   counts.set(group.key,(counts.get(group.key)??0)+n);
   const center=flatSplit?0:subgrouped&&!split?i+(j-(series.length-1)/2)*lane:i;
-  const side=j===0?-1:1;
+  const side=(data.request.options.splitLeft===undefined?j===0:key===data.request.options.splitLeft)?-1:1;
   const color=palette[j%palette.length],fill=style.fillColor??color;
   const width=lane*.47*(style.bodyWidth??100)/100*(variableWidth?Math.sqrt(n/maxN):1)*(points==='outside'?.8:1);
   const outline={color:style.outlineColor??color,width:style.outlineWidth??1.5,dash:style.outlineDash??'solid'};
@@ -72,7 +72,8 @@ export function violinPlotFigure(data,template,escape,style={}){
     hovertemplate:'Median: %{'+(horizontal?'x':'y')+':.6~g}<extra>'+name+'</extra>'});
   }
  }
- const ticks=flatSplit?[series.map(({label,key})=>label+(showN?' (n='+counts.get(key)+')':'')).join(' / ')]:
+ const splitSeries=flatSplit&&data.request.options.splitLeft===series[1]?.key?[...series].reverse():series;
+ const ticks=flatSplit?[splitSeries.map(({label,key})=>label+(showN?' (n='+counts.get(key)+')':'')).join(' / ')]:
   primary.map(({key,label})=>label+(showN?' (n='+counts.get(key)+')':''));
  const groupAxis={type:'linear',zeroline:false,tickmode:'array',range:[-.53,ticks.length-.47],
   tickvals:ticks.map((_,index)=>index),ticktext:ticks.map(escape)};

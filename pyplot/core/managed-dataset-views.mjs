@@ -77,12 +77,32 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   if(id)resultView.select(id);
   return id;
  }});
- const distributionSetup=method=>createBoxPlotSetup({document,api,method,onResult(request,data,title,key){
-  const id=resultView?.record(request,data,title,key,method);
-  if(id)resultView.select(id);
-  return id;
- }});
- const boxplot=distributionSetup(BOX_PLOT),violin=distributionSetup(VIOLIN_PLOT);
+ function distributionSetup(method,target){
+  const root=document.getElementById(target);
+  let view,ready=false;
+  return {
+   open(dataset,request,id){
+    if(!ready)return;
+    if(!view){
+     view=createBoxPlotSetup({document,api,method,onResult(config,data,title,key){
+      const resultId=resultView?.record(config,data,title,key,method);
+      if(resultId)resultView.select(resultId);
+      return resultId;
+     }});
+     view.show('ready');
+    }
+    view.open(dataset,request,id);
+   },
+   adopt(dataset){view?.adopt(dataset);},
+   willSelect(pin){view?.willSelect(pin);},
+   show(state){
+    ready=state==='ready';
+    if(view)view.show(state);
+    else if(root)root.hidden=!ready;
+   },
+  };
+ }
+ const boxplot=distributionSetup(BOX_PLOT,'pp-boxplot'),violin=distributionSetup(VIOLIN_PLOT,'pp-violin');
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
   onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{
