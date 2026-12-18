@@ -169,12 +169,34 @@ export async function checkReferenceHistogram(browser,origin) {
     await grouped.getByRole('table',{name:'Histogram groups'}).waitFor();
     const groupedPlot=grouped.locator('.js-plotly-plot');
     await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout?.barmode==='overlay');
+    const checkNumericBins=plot=>({
+      axis:plot._fullLayout.xaxis.type,
+      ticks:[...plot.querySelectorAll('.xtick text')].map(tick=>tick.textContent),
+      interactive:!plot._context.staticPlot,
+      ranges:plot.data[0].customdata,
+      positions:plot.data[0].x,
+    });
+    const assertNumericBins=({axis,ticks,interactive,ranges,positions})=>{
+      assert.equal(axis,'linear');
+      assert.ok(ticks.length>=2&&ticks.every(tick=>!tick.includes(' to ')));
+      assert.ok(interactive);
+      assert.ok(positions.every(Number.isFinite));
+      assert.ok(ranges.every(range=>range.includes(' to ')&&!/\d{13}/.test(range)));
+    };
+    assertNumericBins(await groupedPlot.evaluate(checkNumericBins));
+    const hoverPoint=await groupedPlot.locator('.barlayer .point path').evaluateAll(bars=>{
+      const rect=bars.map(bar=>bar.getBoundingClientRect()).find(box=>box.width>5&&box.height>5);
+      return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+    });
+    await page.mouse.move(hoverPoint.x,hoverPoint.y);
+    await groupedPlot.locator('.hovertext').filter({hasText:/Bin .* to .*Percent:/}).first().waitFor();
     assert.deepEqual(await groupedPlot.evaluate(plot=>plot.data.map(trace=>[trace.name,trace.y.reduce((sum,n)=>sum+n,0)])),
       [['Diameter (mm)',100],['Second diameter',100]]);
     const layoutControl=grouped.getByLabel('Group layout',{exact:true});
     const groupPanels=grouped.locator('.pp-histogram-panel');
     await layoutControl.selectOption('grid');
     await groupPanels.nth(1).locator('.js-plotly-plot .main-svg').first().waitFor();
+    assertNumericBins(await groupPanels.nth(1).locator('.js-plotly-plot').evaluate(checkNumericBins));
     const selectedPlot=groupPanels.nth(1).getByRole('button',{name:'Second diameter',exact:true});
     await selectedPlot.press('Enter');
     assert.equal(await selectedPlot.getAttribute('aria-pressed'),'true');
@@ -268,6 +290,12 @@ export async function checkReferenceHistogram(browser,origin) {
       throw new Error(details+' '+results.slice(0,1200),{cause:error});
     });
     await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout?.barmode==='group');
+    const sideBySide=byShift.locator('.js-plotly-plot');
+    assertNumericBins(await sideBySide.evaluate(checkNumericBins));
+    assert.ok(await sideBySide.evaluate(plot=>{
+      const [first,second]=plot.data;
+      return first.offset.every((offset,i)=>offset<second.offset[i]&&offset+first.width[i]<=second.offset[i]+Number.EPSILON);
+    }));
     assert.deepEqual(await byShift.locator('.js-plotly-plot').evaluate(plot=>plot.data.map(trace=>[trace.name,trace.y.reduce((sum,n)=>sum+n,0)])),
       [['Day',2],['Night',1]]);
     assert.deepEqual(pageErrors,[]);

@@ -15,6 +15,7 @@ import {histogramBarHeight} from './histogram-groups.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGrouping:false});
 export function resultSeries(data){
   const alignment=data?.result?.alignment;
   const secondary=data?.result?.secondary;
@@ -135,7 +136,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       dispose();
       if(!series.length)return;
       const scatter=series[0].alignment?series[0]:null;
-      const histogram=series[0].histogram,numericBins=Boolean(histogram&&ranges.x);
+      const histogram=series[0].histogram;
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
       if(scatter&&!scatter.groupPanel&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
         const presentation=createScatterPresentation({document,host,scatter,options,loadRenderer,onError,onReady,
@@ -151,7 +152,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const selectable=scatter&&style.selection&&style.mode!=='lines';
       plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'');
       plot.setAttribute('aria-hidden','true');
-      plot.inert=!scatter?.hover&&!selectable&&!timeSlider;
+      plot.inert=!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
       const displayNote=scatter?document.createElement('p'):null;
       if(displayNote){displayNote.className='pp-note';host.append(displayNote);}
@@ -185,14 +186,24 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         const traces=scatter?[]:series.flatMap((group,index)=>{
           const {name,points,color,opacity,paletteIndex}=group;
           const fill=color??template.layout.colorway[(paletteIndex??index)%template.layout.colorway.length];
-          const x=points.map(point=>numericBins?point.lower/2+point.upper/2:escape(point.label));
-          const widths=numericBins?points.map(point=>{
+          const x=points.map(point=>histogram?point.lower/2+point.upper/2:escape(point.label));
+          const binWidths=histogram?points.map((point,i)=>{
             const width=point.upper-point.lower;
-            return width>0&&Number.isFinite(width)?width:Math.max(Math.abs(ranges.x[1]/20-ranges.x[0]/20),Number.MIN_VALUE);
-          }):undefined;
-          const bars={type:'bar',name:escape(name),x,...(widths?{width:widths}:{}),
+            if(width>0&&Number.isFinite(width))return width;
+            if(ranges.x)return Math.max(Math.abs(ranges.x[1]/20-ranges.x[0]/20),Number.MIN_VALUE);
+            return Math.abs(x[i])/20||1;
+          }):null;
+          const bars={type:'bar',name:escape(name),x,
             ...(opacity!=null||overlay?{opacity:opacity??.55}:{}),y:points.map(point=>point.count),
             marker:{color:fill,line:{width:options.overrides.lineWidth??0}}};
+          if(histogram){
+            const adjacent=!overlay&&series.length>1;
+            bars.width=adjacent?binWidths.map(width=>width*.9/series.length):binWidths;
+            if(adjacent)bars.offset=bars.width.map((width,i)=>index*width-binWidths[i]*.45);
+            bars.customdata=points.map(({lower,upper})=>binNumber.format(lower)+' to '+binNumber.format(upper));
+            bars.hovertemplate='Bin %{customdata}<br>'+(percent?'Percent: %{y:.4~g}%':'Count: %{y}')+
+              '<extra>'+escape(name)+'</extra>';
+          }
           const fit=histogramNormalFit(group,points,histogram?.scale);
           return fit?[bars,{type:'scatter',mode:fit.length===1?'markers':'lines',name:escape(name+' normal fit'),x,y:fit,
             line:{color:fill,dash:'dot',width:2},marker:{color:fill},hoverinfo:'skip'}]:[bars];
@@ -207,11 +218,12 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         const layout={template,width,height,barmode:overlay?'overlay':'group',
           title:{text:escape(options.title)},showlegend:options.legend,
           margin:{l:56,r:22,b:62,t:options.title?48:16},
-          xaxis:{title:{text:escape(options.horizontalLabel||scatter?.xLabel||histogram?.unit||'')},showgrid:horizontalGrid,automargin:true,type:scatter||numericBins?'linear':'category',fixedrange:true,
-            ...(horizontalTickAngle===null?{}:{tickangle:horizontalTickAngle}),...(ranges.x?{range:ranges.x}:{}),...(scatter?.dateType?scatterTimeLayout(timeAxis,scatter.dateType):{}),...(ranges.manual&&ranges.x?{range:ranges.x}:{})},
+          xaxis:{title:{text:escape(options.horizontalLabel||scatter?.xLabel||histogram?.unit||'')},showgrid:horizontalGrid,automargin:true,type:scatter||histogram?'linear':'category',fixedrange:true,
+            ...(horizontalTickAngle===null&&!histogram?{}:{tickangle:horizontalTickAngle??0}),...(ranges.x?{range:ranges.x}:{}),...(scatter?.dateType?scatterTimeLayout(timeAxis,scatter.dateType):{}),...(ranges.manual&&ranges.x?{range:ranges.x}:{})},
           yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||(percent?'Percent within group':'Count'))},...(percent?{ticksuffix:'%'}:{}),...(ranges.y?{range:ranges.y}:{}),showgrid:verticalGrid,automargin:true,fixedrange:true},
           ...guideLayout};
-        const config={staticPlot:!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
+        if(histogram){layout.hovermode='closest';layout.dragmode=false;}
+        const config={staticPlot:!histogram&&!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
         let selection,svgTraces;
         if(scatter){
           const {x}=scatter.alignment;
