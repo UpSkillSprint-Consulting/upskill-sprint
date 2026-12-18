@@ -1,5 +1,5 @@
 import {createApplicationDialog} from './application-dialog.mjs';
-import {APPLICATION_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
+import {APPLICATION_COMMANDS, PLOT_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {createToolWindowManager} from './tool-windows.mjs';
 import {WORKSHEET_TAB_COLORS} from './worksheet-tab-colors.mjs';
@@ -173,7 +173,10 @@ export function createApplicationShell(document) {
   toolbarElement.setAttribute('role', 'group');
   toolbarElement.setAttribute('aria-label', 'Workspace and analysis commands');
   for (const args of toolbar) {
-    if (args[0] === 'stat.profile') toolbarElement.append(plotMenu('Graph', {buttonStyle: true}));
+    if (args[0] === 'stat.profile') {
+      const plots = PLOT_COMMANDS.map(({id}) => commandButton(id));
+      toolbarElement.append(disclosure('Graph', plots, {icon: 'graph', buttonStyle: true}));
+    }
     toolbarElement.append(commandButton(...args));
   }
   chrome.append(titleBar, workspaceNav, toolbarElement);

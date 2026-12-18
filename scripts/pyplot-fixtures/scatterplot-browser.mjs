@@ -623,13 +623,12 @@ export async function checkScatterplot(browser,origin){
    assert.deepEqual(violations,[]);
   }
   await closeWindows();
-  const graphMenu=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Graph$/});
-  await graphMenu.press('Enter');
-  const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
-  const families=plotCommands.locator('.pp-chart-family > summary');
+  await graphHeading.press('Enter');
+  const familyMenu=graphHeading.locator('..').locator('.pp-shell-menu-items');
+  const families=familyMenu.locator('.pp-chart-family > summary');
   assert.deepEqual(await families.allTextContents(),
     ['Distribution Analysis','Relationship Analysis','Comparison Analysis','Quality Analysis','PlotFusion']);
-  assert.equal(await plotCommands.getByRole('button').count(),0);
+  assert.equal(await familyMenu.getByRole('button').count(),0);
   const quality=families.filter({hasText:/^Quality Analysis$/});
   await quality.press('Enter');
   await quality.locator('..').getByText('Control Charts',{exact:false}).waitFor();
@@ -643,6 +642,14 @@ export async function checkScatterplot(browser,origin){
   assert.deepEqual(await fusionCharts.getByRole('button').allTextContents(),['ScatterPlot Trio','BoxViolin','Marginal Plot']);
   assert.deepEqual(await fusionCharts.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
     ['scatter-trio','boxviolin','marginal-plot']);
+  const graphMenu=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Graph$/});
+  await graphMenu.press('Enter');
+  const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
+  assert.equal(await plotCommands.locator('summary').count(),0);
+  assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
+    ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Violin Plot']);
+  assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
+    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','violin']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
