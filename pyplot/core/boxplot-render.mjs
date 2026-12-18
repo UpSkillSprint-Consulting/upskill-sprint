@@ -10,6 +10,9 @@ const meanFields=[
  ['Mean + 3 SD','mean_plus_3_sd',({box})=>box.bounds?.[1]],
  ['Outside ±3 SD','outside_3_sd',({box})=>box.outside],
 ];
+import {VIOLIN_PLOT} from './violin-plot.mjs';
+
+const isViolin=data=>data.request.method===VIOLIN_PLOT;
 const isMeanMode=data=>data.request.options.summaryMode==='mean-sd';
 const labelFor=({primary,secondary})=>secondary?primary.label+' · '+secondary.label:primary.label;
 
@@ -43,7 +46,7 @@ function stackedBoxAxis(primary,secondary,boxes,showN,escape,color){
  return {shapes,annotations,bottom:leafHeight+depth*bandHeight+16,range:[-.5,slotCount-.5]};
 }
 
-export function boxPlotFigure(data,template,escape,style={}){
+export function boxPlotFigure(data,template,escape,style={},colors){
  const customFill=['fillColor','fillOpacity','outlineColor','outlineWidth'].some(key=>Object.hasOwn(style,key));
  const separateMedian=Boolean(style.medianColor||style.medianWidth||style.whiskerColor||style.whiskerWidth);
  const {boxes,unit,measurementLabel,categoryLabel}=data.result;
@@ -66,13 +69,14 @@ export function boxPlotFigure(data,template,escape,style={}){
  const means=new Map(secondary.map(group=>[group?.key,new Map()]));
  const palette=template.layout.colorway;
  const lane=groupedAxis ? .78 : .78/secondary.length,maxN=Math.max(1,...boxes.map(box=>box.n));
- const legend=new Set(),traces=[];
+ const legend=new Set(),groupColors=new Map(),traces=[];
  for(const item of boxes){
   const {box,n,marks}=item;
   const i=primary.findIndex(group=>group.key===item.primary.key);
   const j=secondary.findIndex(group=>group?.key===item.secondary?.key);
   const center=groupedAxis?j*primary.length+i:i+(j-(secondary.length-1)/2)*lane;
-  const color=palette[(item.secondary?j:i)%palette.length];
+  const color=colors?.get(item.secondary?.key??item.primary.key)??palette[(item.secondary?j:i)%palette.length];
+  groupColors.set(item.secondary?.key??item.primary.key,color);
   const width=lane*(points==='outside'?.48:.74)*(variableWidth?Math.sqrt(n/maxN):1);
   const name=escape(labelFor(item)),legendgroup='box-'+(item.secondary?.key??item.primary.key);
   const showlegend=!legend.has(legendgroup);legend.add(legendgroup);
@@ -141,15 +145,16 @@ export function boxPlotFigure(data,template,escape,style={}){
  if(bands)Object.assign(groupAxis,{range:bands.range,showticklabels:false,ticks:'',showgrid:false});
  const valueAxis={type:'linear'};
  const label=measurementLabel??'Value';
- return {traces,horizontal,bands,axes:axes(groupAxis,valueAxis),
+ return {traces,horizontal,bands,groupColors,axes:axes(groupAxis,valueAxis),
   labels:axes(categoryLabel??'Group',unit?label+' ('+unit+')':label)};
 }
 
 export function renderBoxPlotSummary(document,data,host){
  const table=document.createElement('table');
- table.createCaption().textContent='Box Plot statistics';
+ table.createCaption().textContent=isViolin(data)?'Violin Plot statistics':
+  data.request.method==='boxviolin'?'BoxViolin statistics':'Box Plot statistics';
  const headers=table.createTHead().insertRow();
- const meanMode=isMeanMode(data),fields=meanMode?meanFields:quartileFields;
+ const meanMode=isMeanMode(data),fields=meanMode?meanFields:isViolin(data)?quartileFields.slice(0,5):quartileFields;
  for(const label of ['Group',...fields.map(([label])=>label)]){
   const cell=document.createElement('th');cell.scope='col';cell.textContent=label;headers.append(cell);
  }
@@ -178,7 +183,7 @@ export function boxPlotCsv(data){
   const safe=/^\s*[=+@-]|^[\t\r\n]/.test(value)?"'"+value:value;
   return '"'+safe.replaceAll('"','""')+'"';
  };
- const fields=isMeanMode(data)?meanFields:quartileFields;
+ const fields=isMeanMode(data)?meanFields:isViolin(data)?quartileFields.slice(0,5):quartileFields;
  return [['group','subgroup',...fields.map(([,key])=>key)].join(',')+'\r\n',
   ...data.result.boxes.map(item=>[text(item.primary.label),text(item.secondary?.label??''),...fields.map(([,,read])=>read(item))]
    .join(',')+'\r\n')];

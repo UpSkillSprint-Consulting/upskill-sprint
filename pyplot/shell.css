@@ -343,6 +343,11 @@
   aspect-ratio: 3 / 2;
   margin-inline: auto;
 }
+.pp-result-layout fieldset:not(.pp-comparison-style):has(> legend[hidden]) { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.pp-comparison-style { min-inline-size: 0; }
+.pp-result-plot.pp-boxviolin-plot { width: min(100%, 70rem); aspect-ratio: 17 / 10; min-height: 25rem; }
+.pp-result-plot.pp-boxviolin-stacked { aspect-ratio: 3 / 4; min-height: 42rem; }
+.pp-boxviolin-plot.pp-boxviolin-stacked.pp-boxviolin-bands { min-height: 54rem; }
 .pp-scatter-plot.pp-scatter-top-marginal, .pp-scatter-plot.pp-time-slider { aspect-ratio: 6 / 5; min-height: 22rem; }
 .pp-scatter-plot.pp-scatter-top-marginal.pp-time-slider { aspect-ratio: 1; min-height: 25rem; }
 .pp-scatter-plot.pp-scatter-facets { width: min(100%, 75rem); }
@@ -539,7 +544,7 @@
 .pp-hover-settings dl > div, .pp-point-inspector dl > div { display: flex; flex-wrap: wrap; gap: .25rem .5rem; }
 .pp-hover-settings dd, .pp-point-inspector dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
 
-#pp-boxplot form .pp-field:not([hidden]) { display: flex; flex-direction: column; gap: .25rem; margin-block: .5rem; }
-#pp-boxplot form .pp-field:has(input[type="checkbox"]):not([hidden]) { flex-direction: row; }
-#pp-boxplot form :is(select, input[type="number"]) { max-width: 100%; min-height: 2rem; }
+:is(#pp-boxplot,#pp-violin,#pp-boxviolin) form .pp-field:not([hidden]) { display: flex; flex-direction: column; gap: .25rem; margin-block: .5rem; }
+:is(#pp-boxplot,#pp-violin,#pp-boxviolin) form .pp-field:has(input[type="checkbox"]):not([hidden]) { flex-direction: row; }
+:is(#pp-boxplot,#pp-violin,#pp-boxviolin) form :is(select, input[type="number"]) { max-width: 100%; min-height: 2rem; }
 .pp-boxplot-actions { display: flex; gap: .5rem; margin-top: .75rem; }

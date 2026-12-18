@@ -1,3 +1,7 @@
+import {BOX_VIOLIN} from './boxviolin.mjs';
+import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render.mjs';
+import {VIOLIN_PLOT} from './violin-plot.mjs';
+import {violinPlotFigure} from './violin-render.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {boxPlotFigure} from './boxplot-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
@@ -21,6 +25,8 @@ import {createScatterTrioView} from './scatter-trio-view.mjs';
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGrouping:false});
 export function resultSeries(data){
+  if(data?.request?.method===BOX_VIOLIN)return data.result.boxes.length?[{boxViolin:data}]:[];
+  if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
   if(data?.request?.method===BOX_PLOT)return data.result.boxes.length?[{boxPlot:data}]:[];
   const alignment=data?.result?.alignment;
   const secondary=data?.result?.secondary;
@@ -145,7 +151,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       dispose();
       if(!series.length)return;
       const scatter=series[0].alignment?series[0]:null;
-      const histogram=series[0].histogram,boxPlot=series[0].boxPlot;
+      const {histogram,boxPlot,violinPlot,boxViolin}=series[0];
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
       const metric=histogramScaleLabel(histogram?.scale,histogram?.grouped);
       if(scatter?.scatterTrio){
@@ -168,9 +174,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const hasSecondary=Boolean(scatter?.secondary?.alignment.x.length);
       const timeSlider=Boolean(timeAxis?.slider);
       const selectable=scatter&&style.selection&&style.mode!=='lines';
-      plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'');
+      plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'')+(boxViolin?' pp-boxviolin-plot':'');
       plot.setAttribute('aria-hidden','true');
-      plot.inert=!boxPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
+      plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
       const displayNote=scatter||histogram?document.createElement('p'):null;
       if(displayNote){displayNote.className='pp-note';displayNote.hidden=true;host.append(displayNote);}
@@ -194,7 +200,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         if(referenceLine||histogramXReference){
           if(referenceLine){
             const note=document.createElement('p');
-            note.textContent=lineLabel+' at '+(boxPlot?'measurement':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
+            note.textContent=lineLabel+' at '+(boxPlot||violinPlot||boxViolin?'measurement':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
               ' '+referenceLine.value+'. Visual guide.';
             guide.append(note);
           }
@@ -220,7 +226,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const boxFigure=boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
+        const boxFigure=boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
+          violinPlot?violinPlotFigure(violinPlot,template,escape,options.formatting?.violinStyle):
+          boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
         const unavailableFits=[];
         const traces=scatter?[]:boxFigure?boxFigure.traces:series.flatMap((group,index)=>{
           const {name,points,color,opacity,paletteIndex}=group;
@@ -282,6 +290,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           guideLayout.annotations.push({xref:'x',x:value,xanchor:'left',yref:'paper',y:.97,yanchor:'top',
             text:escape(histogramXReference?xLineLabel:lineLabel),showarrow:false});
         }
+        if(boxViolin){
+          plot.classList.toggle('pp-boxviolin-bands',Boolean(boxFigure.bands));
+          plot.classList.toggle('pp-boxviolin-stacked',stackBoxViolin(plot.clientWidth));
+        }
         let width=plot.clientWidth,height=plot.clientHeight;
         const layout={template,width,height,barmode:overlay?'overlay':'group',
           title:{text:escape(options.title)},showlegend:options.legend,
@@ -290,7 +302,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             ...(horizontalTickAngle===null&&!histogram?{}:{tickangle:horizontalTickAngle??0}),...(ranges.x?{range:ranges.x}:{}),...(scatter?.dateType?scatterTimeLayout(timeAxis,scatter.dateType):{}),...(ranges.manual&&ranges.x?{range:ranges.x}:{})},
           yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||(histogram?metric:'Count'))},...(percent?{ticksuffix:'%'}:{}),...(ranges.y?{range:ranges.y}:{}),showgrid:verticalGrid,automargin:true,fixedrange:true},
           ...guideLayout};
-        if(boxFigure){
+        const comparisonBase=boxViolin?structuredClone(layout):null;
+        if(comparisonBase)Object.assign(layout,boxViolinLayout(boxFigure,comparisonBase,options,escape,width));
+        else if(boxFigure){
           for(const axis of ['x','y']){
             const key=axis+'axis';
             Object.assign(layout[key],boxFigure.axes[axis]);
@@ -373,10 +387,13 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         const ResizeObserver=document.defaultView.ResizeObserver;
         if(ResizeObserver&&renderer.relayout){
           observer=new ResizeObserver(()=>{
+            if(boxViolin)plot.classList.toggle('pp-boxviolin-stacked',stackBoxViolin(plot.clientWidth));
             const nextWidth=plot.clientWidth,nextHeight=plot.clientHeight;
             if(!active||!nextWidth||!nextHeight||(nextWidth===width&&nextHeight===height))return;
+            const comparisonChanged=boxViolin&&stackBoxViolin(width)!==stackBoxViolin(nextWidth);
             width=nextWidth;height=nextHeight;
-            Promise.resolve(renderer.relayout(plot,{width,height})).catch(()=>{});
+            const panels=comparisonChanged?boxViolinLayout(boxFigure,comparisonBase,options,escape,width):{};
+            Promise.resolve(renderer.relayout(plot,{width,height,...panels})).catch(()=>{});
           });
           observer.observe(plot);
         }

@@ -5,6 +5,8 @@ import { chromium, firefox, webkit } from 'playwright';
 import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
 import {checkDenseScatter} from './pyplot-fixtures/dense-scatter-browser.mjs';
 import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities-browser.mjs';
+import {checkBoxViolin} from './pyplot-fixtures/boxviolin-browser.mjs';
+import {checkViolinPlot} from './pyplot-fixtures/violin-browser.mjs';
 import {checkBoxPlot} from './pyplot-fixtures/boxplot-browser.mjs';
 import {checkReferenceHistogram} from './pyplot-fixtures/reference-histogram-browser.mjs';
 import {checkScatterplot} from './pyplot-fixtures/scatterplot-browser.mjs';
@@ -44,6 +46,21 @@ try {
   for (const {engine,channel,name} of selectedBrowsers) {
     const browser = await engine.launch(channel?{channel}:{});
     try {
+      if(process.env.PYPLOT_BOXVIOLIN_ONLY==='1'||!['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY','PYPLOT_VIOLIN_ONLY'].some(flag=>process.env[flag]==='1')){
+        await checkBoxViolin(browser,origin);
+        console.log(name,'BoxViolin shared scale, independent settings, reflow and restore passed');
+        if(process.env.PYPLOT_BOXVIOLIN_ONLY==='1')continue;
+      }
+      if(process.env.PYPLOT_VIOLIN_ONLY==='1'||!['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY'].some(flag=>process.env[flag]==='1')){
+        await checkViolinPlot(browser,origin);
+        console.log(name,'Violin Plot layouts, smoothing, customization and workspace restore passed');
+        if(process.env.PYPLOT_BOXVIOLIN_ONLY==='1'||!['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY','PYPLOT_VIOLIN_ONLY'].some(flag=>process.env[flag]==='1')){
+        await checkBoxViolin(browser,origin);
+        console.log(name,'BoxViolin shared scale, independent settings, reflow and restore passed');
+        if(process.env.PYPLOT_BOXVIOLIN_ONLY==='1')continue;
+      }
+      if(process.env.PYPLOT_VIOLIN_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_RENDERER_ONLY!=='1'&&process.env.PYPLOT_SCATTER_ONLY!=='1'&&process.env.PYPLOT_REFERENCE_ONLY!=='1'){
         await checkBoxPlot(browser,origin);
         console.log(name,'Box Plot layouts, point placement, and subgroup means passed');
