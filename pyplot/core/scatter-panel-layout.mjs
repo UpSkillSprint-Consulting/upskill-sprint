@@ -29,7 +29,9 @@ export function scatterPanelRanges(scatter,panels,formatting){
  const {alignment,secondary,dateType,errors}=scatter;
  const guides=axis=>(formatting?.guides??[]).filter(guide=>guide.axis===axis)
   .flatMap(guide=>guide.kind==='band'?[guide.from,guide.to]:[guide.value]);
- const fitted=axis=>panels.flatMap(panel=>(panel.fits??[]).filter(fit=>fit.ok).map(fit=>fit[axis]));
+ const fitted=axis=>panels.flatMap(panel=>(panel.fits??[]).filter(fit=>fit.ok).flatMap(fit=>
+  [fit[axis],...(axis==='y'&&fit.intervals?
+   [fit.intervals.confidence,fit.intervals.prediction].filter(Boolean).flatMap(band=>[band.lower,band.upper]):[])]));
  return {x:extent([alignment.x, errorLimits(alignment.x,errors?.x), guides('x'),...fitted('x'),
   ...(secondary?[secondary.alignment.x,errorLimits(secondary.alignment.x,secondary.errors?.x)]:[])],dateType),
   y:extent([alignment.y,errorLimits(alignment.y,errors?.y),guides('y'),...fitted('y')]),
@@ -43,7 +45,7 @@ export function scatterPanelSeries(scatter,panels,view){
   if(ranges?.x&&scatter.dateType)ranges.x=ranges.x.map(value=>formatScatterX(value,'datetime'));
   const color=groupStyle?.lineColor??groupStyle?.color;
   return {...panel,groupPanel:true,groupStyle,paletteIndex:index,title:groupStyle?.title,ranges,
-   fits:panel.fits?.map(fit=>({...fit,color})),
+   fits:panel.fits?.map(fit=>({...fit,color})),fitEquation:scatter.fitEquation,fitRSquared:scatter.fitRSquared,scatterTrio:scatter.scatterTrio,
    included:panel.alignment.x.length+(panel.secondary?.alignment.x.length??0),
    xLabel:scatter.xLabel,yLabel:scatter.yLabel,dateType:scatter.dateType,
    ...(panel.secondary?{secondary:{...panel.secondary,yLabel:scatter.secondary.yLabel}}:{})};

@@ -8,6 +8,8 @@ import {hoverColumnIds} from './scatter-hover.mjs';
 export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 
 export const SCATTERPLOT='scatterplot';
+export const scatterPlotName=options=>options?.scatterTrio?'ScatterPlot Trio':options?.marginalPlot?'Marginal Plot':'Scatterplot';
+export const hasMarginalLayers=options=>Boolean(options?.marginalPlot||options?.scatterTrio);
 export const SCATTER_POINT_LIMIT=100_000;
 export const usesScatterDesign=request=>Boolean(request.options.categoryColumnId||request.options.marginalTypes||
  request.options.marginalBins||request.options.marginalDetails||request.options.linearFit||request.options.smoothFit||
@@ -186,7 +188,7 @@ export function renderScatterDetails(document,data,host){
  }
  for(const [index,plots] of [data.result.marginals,data.result.outerMarginals].entries()){
   if(!plots)continue;
-  const detailHost=data.request?.options?.marginalPlot?append(host,'section',''):host;
+  const detailHost=hasMarginalLayers(data.request?.options)?append(host,'section',''):host;
   if(detailHost!==host)append(detailHost,'h4','Marginal layer '+(index+1));
   for(const [side,axis] of [['top','X'],['right','Y']]){
    const marginal=plots[side];

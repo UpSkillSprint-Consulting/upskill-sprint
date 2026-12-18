@@ -259,6 +259,23 @@ export async function checkScatterplot(browser,origin){
   await pointInspector.getByLabel('Source row').fill('2');
   await pointInspector.getByRole('button',{name:'Inspect point'}).press('Enter');
   await pointInspector.getByText('00456',{exact:true}).waitFor();
+  await inspector.getByLabel('Trendline scope').selectOption('all');
+  await inspector.getByLabel('Regression intervals').selectOption('both');
+  await inspector.getByRole('checkbox',{name:'Show regression equation',exact:true}).check();
+  await inspector.getByRole('checkbox',{name:'Show R²',exact:true}).check();
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await page.waitForFunction(()=>{
+   const graph=document.querySelector('#pp-result-document .pp-result-plot');
+   return graph?.data?.some(trace=>trace.name==='All pairs 95% prediction interval'&&trace.fill==='toself')&&
+    graph.data.some(trace=>trace.name==='All pairs 95% confidence interval'&&trace.fill==='toself')&&
+    graph.layout.annotations.some(note=>note.text.includes('y =')&&note.text.includes('R²'));
+  });
+  await inspector.getByRole('checkbox',{name:'Show regression equation',exact:true}).uncheck();
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await page.waitForFunction(()=>{
+   const labels=document.querySelector('#pp-result-document .pp-result-plot')?.layout?.annotations;
+   return labels?.some(note=>note.text.includes('R²'))&&!labels.some(note=>note.text.includes('y ='));
+  });
   await inspector.getByLabel('Trendline method').selectOption('lowess');
   await inspector.getByLabel('Trendline scope').selectOption('all');
   await inspector.getByLabel('LOWESS span (%)',{exact:true}).fill('100');
@@ -599,9 +616,9 @@ export async function checkScatterplot(browser,origin){
   const graphMenu=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Graph$/});
   await graphMenu.press('Enter');
   const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
-  assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),['Scatterplot','Marginal Plot','Histogram']);
+  assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram']);
   assert.deepEqual(await plotCommands.locator('svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-   ['scatterplot','marginal-plot','histogram']);
+   ['scatterplot','marginal-plot','scatter-trio','histogram']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
@@ -708,6 +725,46 @@ export async function checkScatterplot(browser,origin){
   await panelLayout.selectOption('overlay');
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?.data
    ?.some(trace=>trace.name==='Day moving average'));
+  const trioMenu=ui.locator('.pp-shell-menubar summary').filter({hasText:/^Graph$/});
+  await trioMenu.click();
+  await trioMenu.locator('..').getByRole('button',{name:'ScatterPlot Trio',exact:true}).click();
+  await setup.getByRole('heading',{name:'ScatterPlot Trio',exact:true}).waitFor();
+  await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
+  await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
+  await setup.getByLabel('Regression fit',{exact:true}).selectOption('linear');
+  await setup.getByLabel('Regression scope',{exact:true}).selectOption('all');
+  await setup.getByLabel('Regression intervals',{exact:true}).selectOption('both');
+  await setup.getByRole('checkbox',{name:'Show R²',exact:true}).check();
+  await setup.getByRole('button',{name:'Create graph',exact:true}).click();
+  const trioTab=ui.getByRole('tab',{name:/ScatterPlot Trio.*Pressure/});
+  await trioTab.waitFor();
+  await closeWindows();
+  const trio=result.locator('.pp-scatter-trio');
+  await page.waitForFunction(()=>{
+   const plots=[...document.querySelectorAll('#pp-result-document .pp-scatter-trio .js-plotly-plot')];
+   return plots.length===3&&plots.every(plot=>plot._fullLayout)&&
+    !plots[0].data.some(trace=>trace.name.includes('linear fit'))&&
+    plots.slice(1).every(plot=>plot.data.some(trace=>trace.name.includes('prediction interval'))&&
+     plot.layout.annotations.some(note=>note.text.includes('R²')))&&
+    !plots[1].data.some(trace=>trace.yaxis==='y2')&&plots[2].data.some(trace=>trace.yaxis==='y2')&&
+    plots[2].data.some(trace=>trace.yaxis==='y4');
+  });
+  assert.equal(await trio.getByRole('region',{name:'Fitted scatter with marginals',exact:true}).isVisible(),true);
+  assert.equal(await result.getByRole('button',{name:'Show data summary',exact:true}).isVisible(),true);
+  const trioJSON=JSON.parse((await exportFile('json','json','scatterplot-trio')).toString());
+  assert.equal(trioJSON.request.options.scatterTrio,true);
+  const trioSVG=(await exportFile('svg','svg','scatterplot-trio')).toString();
+  assert.equal((trioSVG.match(/<image /g)??[]).length,3);
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await result.waitFor({state:'hidden'});
+  await enableLocal();
+  await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
+  await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await closeWindows();
+  await trio.locator('section').nth(2).locator('.js-plotly-plot .main-svg').first().waitFor();
   await chooseFormat.selectOption('json');
   const forbiddenDownloads=[];
   page.on('download',download=>forbiddenDownloads.push(download.suggestedFilename()));

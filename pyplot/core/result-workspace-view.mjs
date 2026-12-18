@@ -3,7 +3,8 @@ import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
 import {currentHistogramView,hasAdvancedGroupSettings,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
-import {HISTOGRAM_FIT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
+import {SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
@@ -11,7 +12,7 @@ import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,GROUPE
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
-import {computeScatter,fillScatterColumns,normalizeScatterRequest,renderScatterDetails,SCATTERPLOT,usesScatterDesign} from './scatterplot.mjs';
+import {computeScatter,fillScatterColumns,hasMarginalLayers,normalizeScatterRequest,renderScatterDetails,scatterPlotName,SCATTERPLOT,usesScatterDesign} from './scatterplot.mjs';
 import {createScatterPrint,downloadScatterFile,scatterCsv} from './scatterplot-export.mjs';
 import {createScatterGuidesView} from './scatter-guides-view.mjs';
 import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
@@ -74,7 +75,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   body.id='pp-result-data-summary';
   const summaryToggle=button('Show data summary',()=>{
     const result=documents.get(active),data=cached.get(active);
-    if(result?.kind!==SCATTERPLOT||!data)return;
+    if(!supportsDataSummary(result?.kind)||!data)return;
     if(result.showDataSummary)delete result.showDataSummary;
     else result.showDataSummary=true;
     renderSummary(result,data);
@@ -170,6 +171,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const fit=field('Trendline method','fitMethod','',
     [['','None'],['linear','Linear regression'],['lowess','LOWESS'],['moving-average','Moving average']],fitPanel);
   const fitScope=field('Trendline scope','fitScope','',[['all','Across all pairs'],['category','Per category']],fitPanel);
+  const fitIntervals=field('Regression intervals','fitIntervals','',SCATTER_FIT_INTERVALS,fitPanel);
+  const fitEquation=field('Show regression equation','fitEquation','checkbox',null,fitPanel);
+  const fitRSquared=field('Show R²','fitRSquared','checkbox',null,fitPanel);
   const fitSpan=field('LOWESS span (%)','fitSpan','number',null,fitPanel);
   Object.assign(fitSpan,{min:MIN_LOWESS_SPAN*100,max:100,step:'any',required:true});
   const fitWindow=field('Moving-average window (pairs)','fitWindow','number',null,fitPanel);
@@ -179,6 +183,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!category.value&&fitScope.value==='category')fitScope.value='all';
     const active=!fitPanel.hidden;
     fitScope.parentElement.hidden=fitScope.disabled=!active||!fit.value;
+    for(const control of [fitIntervals,fitEquation,fitRSquared]){
+      control.parentElement.hidden=control.disabled=!active||fit.value!=='linear';
+    }
     fitSpan.parentElement.hidden=fitSpan.disabled=!active||fit.value!=='lowess';
     fitWindow.parentElement.hidden=fitWindow.disabled=!active||fit.value!=='moving-average';
   }
@@ -277,6 +284,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const smooth=options.smoothFit;
       fit.value=smooth?.method??(options.linearFit?'linear':'');
       fitScope.value=smooth?.scope??options.linearFit??'all';
+      fitIntervals.value=options.fitIntervals??'';
+      fitEquation.checked=options.fitEquation??false;
+      fitRSquared.checked=options.fitRSquared??false;
       fitSpan.value=(smooth?.span??DEFAULT_LOWESS_SPAN)*100;
       fitWindow.value=smooth?.window??DEFAULT_AVERAGE_WINDOW;
       for(const [axis,{plus,minus}] of Object.entries(errorFields)){
@@ -291,7 +301,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       fillScatterColumns(document,yMeasurement,data?.columns??[],result.request.source.yColumnId);
     }
     marginals.load(scatter,scatter?result.request.options:undefined);
-    const layered=scatter&&result.request.options.marginalPlot;
+    const layered=scatter&&hasMarginalLayers(result.request.options);
     marginals.panel.querySelector('summary').textContent=layered?'Marginal layer 1':'Marginal plots';
     if(layered){
       if(!outerMarginals.panel.isConnected)marginals.panel.after(outerMarginals.panel);
@@ -355,11 +365,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         }
         const errors={};
         for(const [axis,{plus,minus}] of Object.entries(errorFields))if(plus.value)errors[axis]={plus:plus.value,minus:minus.value||null};
-        const trendline=fit.value==='linear'?{linearFit:fitScope.value}:fit.value?{smoothFit:{
+        const trendline=fit.value==='linear'?{linearFit:fitScope.value,...(fitIntervals.value?{fitIntervals:fitIntervals.value}:{}),
+          ...(fitEquation.checked?{fitEquation:true}:{}),...(fitRSquared.checked?{fitRSquared:true}:{})}:fit.value?{smoothFit:{
           method:fit.value,scope:fitScope.value,...(fit.value==='lowess'?{span:fitSpan.valueAsNumber/100}:{window:fitWindow.valueAsNumber}),
         }}:{};
         const request=normalizeScatterRequest({...result.request,options:{...marginals.capture(),...scatterAxes.requestOptions(),
-          ...(result.request.options.marginalPlot?{marginalPlot:true,outerMarginals:outerMarginals.capture()}:{}),
+          ...(hasMarginalLayers(result.request.options)?{
+            [result.request.options.scatterTrio?'scatterTrio':'marginalPlot']:true,outerMarginals:outerMarginals.capture(),
+          }:{}),
           ...scatterPresentation.requestOptions(),errors,...(category.value?{categoryColumnId:category.value}:{}),
           ...hover.capture(),
           ...trendline},source:{...result.request.source,
@@ -401,7 +414,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   });
 
   function cancel(key){pending.get(key)?.abort();pending.delete(key);}
-  const scatterTitle=(data,request)=>((request.options.marginalPlot?'Marginal Plot':'Scatterplot')+' · '+data.yColumn.name+' vs '+data.xColumn.name).slice(0,120);
+  const scatterTitle=(data,request)=>(scatterPlotName(request.options)+' · '+data.yColumn.name+' vs '+data.xColumn.name).slice(0,120);
   function updateExports(){
     const scatter=documents.get(active)?.kind===SCATTERPLOT;
     const data=cached.get(active);
@@ -417,7 +430,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(active),data=cached.get(active);
     if(!ready||result?.kind!==SCATTERPLOT||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView;
-    const fileName=request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
       request===result.request&&graph===result.graph&&groupView===result.scatterGroupView;
@@ -575,17 +588,18 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     changeGroupView({styles});
   }
   function chartErrorMessage(result){
-    return result.kind===SCATTERPLOT&&!result.showDataSummary?
+    return supportsDataSummary(result.kind)&&!result.showDataSummary?
       'Chart could not render. Use Show data summary to inspect the result.' :
       'Chart could not render. The result tables are available below.';
   }
   function renderSummary(result,data){
     const scatter=result.kind===SCATTERPLOT;
-    const expanded=scatter&&result.showDataSummary===true;
-    summaryToggle.hidden=!scatter||!data;
+    const hasToggle=supportsDataSummary(result.kind);
+    const expanded=hasToggle&&result.showDataSummary===true;
+    summaryToggle.hidden=!hasToggle||!data;
     summaryToggle.textContent=expanded?'Hide data summary':'Show data summary';
     summaryToggle.setAttribute('aria-expanded',String(expanded));
-    body.hidden=scatter&&!expanded;
+    body.hidden=hasToggle&&!expanded;
     const visibleData=body.hidden?null:data;
     if(displayedTable===visibleData)return;
     displayedTable=visibleData;
@@ -608,7 +622,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     updateExports();
     const source=resultSource(result);
     heading.textContent=result.title;
-    provenance.textContent=result.kind===SCATTERPLOT?(result.request.options.marginalPlot?'Marginal Plot':'Scatterplot')+' · Paired measurements · Source version '+source.version:result.kind===REFERENCE_HISTOGRAM
+    provenance.textContent=result.kind===SCATTERPLOT?scatterPlotName(result.request.options)+' · Paired measurements · Source version '+source.version:result.kind===REFERENCE_HISTOGRAM
       ?'Reference histogram · Method version '+result.request.methodVersion+' · Source version '+source.version
       :'Exact statistical profile · Source version '+source.version;
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
@@ -645,7 +659,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     const tabLabels=open.map(key=>{
       const result=documents.get(key);
-      return result.kind===SCATTERPLOT&&result.request.options.marginalPlot?result.title:result.title.split(' · ').at(-1);
+      return result.kind===SCATTERPLOT&&hasMarginalLayers(result.request.options)?result.title:result.title.split(' · ').at(-1);
     });
     for(const [index,key] of open.entries()){
       const result=documents.get(key),name=tabLabels[index];
@@ -805,7 +819,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&item.request.options.fit))schemaVersion=HISTOGRAM_FIT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.scatterTrio))schemaVersion=SCATTER_TRIO_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&Object.hasOwn(item,'showDataSummary')))schemaVersion=HISTOGRAM_SUMMARY_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===SCATTERPLOT&&usesScatterFitPresentation(item.request.options)))schemaVersion=SCATTER_FIT_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&item.request.options.fit))schemaVersion=HISTOGRAM_FIT_WORKSPACE_VERSION;
       else if(saved.some(item=>hasAdvancedGroupSettings(item.scatterGroupView)||hasAdvancedGroupSettings(item.histogramView)||
         item.snapshot?.result.groups?.some(group=>Object.hasOwn(group,'normal'))))schemaVersion=GROUP_APPEARANCE_WORKSPACE_VERSION;
       else if(saved.some(item=>item.scatterGroupView))schemaVersion=SCATTER_PANELS_WORKSPACE_VERSION;

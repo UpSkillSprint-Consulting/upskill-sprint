@@ -11,7 +11,7 @@ import {createWorkspacePersistenceView} from './workspace-persistence-view.mjs';
 import {createResultWorkspaceView} from './result-workspace-view.mjs';
 import {DataError} from './data-error.mjs';
 import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
-import {SCATTERPLOT} from './scatterplot.mjs';
+import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
 import {createScatterplotView} from './scatterplot-view.mjs';
 
 const refreshAfter=new Set(['register','importSource','validationSummary','delete','revise','duplicate']);
@@ -63,7 +63,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   resultSurface.connect({visible:resultView.visible,changed});
  }
  const scatterplot=createScatterplotView({document,api,onResult(request,data){
-  const label=request.options.marginalPlot?'Marginal Plot':'Scatterplot';
+  const label=scatterPlotName(request.options);
   const id=resultView?.record(request,data,label+' · '+data.yColumn.name+' vs '+data.xColumn.name,null,SCATTERPLOT);
   if(id)resultView.select(id);
   return id;

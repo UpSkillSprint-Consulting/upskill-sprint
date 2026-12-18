@@ -14,6 +14,11 @@ const paths = new Map([
     ['points', 'M6 17h.1 M9 13h.1 M11 16h.1 M15 10h.1'],
     ['marginals', 'M4 5h3V3h3v2h3V2h3v3 M19 8h2v4h-2v4h3v3h-3'],
   ]],
+  ['scatter-trio', [
+    ['axes', 'M2 3v7h8 M14 3v7h8 M8 14v8h9'],
+    ['points', 'M4 8h.1 M6 6h.1 M8 5h.1 M16 8h.1 M18 6h.1 M20 5h.1 M10 20h.1 M13 17h.1 M15 16h.1'],
+    ['fit', 'M15 8l6-4 M9 20l7-5'],
+  ]],
   ['histogram', [
     ['axes', 'M3 4v17h18'],
     ['bars', 'M5 20v-5h4v5 M9 20V9h4v11 M13 20V6h4v14 M17 20v-9h4v9'],
