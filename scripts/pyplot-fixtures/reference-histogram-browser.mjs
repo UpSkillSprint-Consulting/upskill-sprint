@@ -203,11 +203,15 @@ export async function checkReferenceHistogram(browser,origin) {
       assert.ok(ranges.every(range=>range.includes(' to ')&&!/\d{13}/.test(range)));
     };
     assertNumericBins(await groupedPlot.evaluate(checkNumericBins));
-    const hoverPoint=await groupedPlot.locator('.barlayer .point path').evaluateAll(bars=>{
-      const rect=bars.map(bar=>bar.getBoundingClientRect()).find(box=>box.width>5&&box.height>5);
-      return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
-    });
-    await page.mouse.move(hoverPoint.x,hoverPoint.y);
+    const bars=groupedPlot.locator('.barlayer .point path');
+    const barIndex=await bars.evaluateAll(paths=>paths.findIndex(path=>{
+      const {width,height}=path.getBoundingClientRect();
+      return width>5&&height>5;
+    }));
+    assert.ok(barIndex>=0,'Expected a non-empty histogram bar');
+    // Plotly's drag layer captures the pointer above the bars. Playwright
+    // scrolls the bar into view before moving the pointer to its center.
+    await bars.nth(barIndex).hover({force:true});
     await groupedPlot.locator('.hovertext').filter({hasText:/Bin .* to .*Percent:/}).first().waitFor();
     assert.deepEqual(await groupedPlot.evaluate(plot=>plot.data.map(trace=>[trace.name,trace.y.reduce((sum,n)=>sum+n,0)])),
       [['Diameter (mm)',100],['Second diameter',100]]);
