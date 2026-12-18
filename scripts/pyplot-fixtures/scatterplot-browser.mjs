@@ -682,8 +682,11 @@ export async function checkScatterplot(browser,origin){
   await chooseFormat.selectOption('json');
   const forbiddenDownloads=[];
   page.on('download',download=>forbiddenDownloads.push(download.suggestedFilename()));
-  await page.evaluate(()=>window.revokeScatter());
-  await result.getByRole('button',{name:'Download',exact:true}).click();
+  const revokedExport=result.getByRole('button',{name:'Download',exact:true});
+  await revokedExport.waitFor();
+  assert.equal(await revokedExport.isEnabled(),true);
+  // Change the synthetic role immediately before dispatching the export.
+  await revokedExport.evaluate(button=>{window.revokeScatter();button.click();});
   await ui.waitFor({state:'hidden'});
   assert.deepEqual(forbiddenDownloads,[]);
   assert.equal(await result.locator('.pp-result-plot').count(),0);
