@@ -1,0 +1,143 @@
+import {DataError} from './data-error.mjs';
+import {datasetReader} from './dataset.mjs';
+import {histogramCategoryKey,isHistogramCategory} from './histogram-groups.mjs';
+import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
+import {isScatterMeasurement} from './scatter-design.mjs';
+import {boxPlot} from './scatter-marginal-statistics.mjs';
+import {checkFields} from './validation-policy.mjs';
+import {createObservationValidator} from './validation-values.mjs';
+
+export const BOX_PLOT='boxplot';
+export const MAX_BOX_GROUPS=3;
+const MAX_LEVELS=500,MAX_SUBGROUPS=12,MAX_POINTS=240;
+const code='INVALID_STATISTICAL_REQUEST';
+const fail=(message,errorCode=code)=>{throw new DataError(errorCode,message);};
+const validId=value=>typeof value==='string'&&Boolean(value.trim())&&value.length<=4096;
+const uniqueList=(values,max,check)=>Array.isArray(values)&&values.length<=max&&Array.from(values).every(check)&&new Set(values).size===values.length;
+
+export function normalizeBoxPlotOptions(input,firstColumn){
+ checkFields(input,['layout','columnIds','categoryColumnId','subgroupColumnId','groupKeys','points','connectMeans','orientation',
+  'quartiles','whiskers','factor','percentiles','showN','variableWidth','hoverColumns','listGroups'],code);
+ const {layout='columns',columnIds=[firstColumn],categoryColumnId,subgroupColumnId,groupKeys=[],
+  points='outliers',connectMeans=false,orientation='vertical',quartiles='linear',whiskers='iqr',factor=1.5,
+  percentiles=[5,95],showN=false,variableWidth=false,hoverColumns=[],listGroups=false}=input;
+ if(!['columns','category'].includes(layout)||!uniqueList(columnIds,MAX_BOX_GROUPS,validId)||columnIds[0]!==firstColumn||
+    !uniqueList(groupKeys,MAX_BOX_GROUPS,key=>typeof key==='string'&&/^[a-f0-9]{64}$/.test(key))||
+    !uniqueList(hoverColumns,8,validId)||
+    layout==='columns'&&(categoryColumnId!==undefined||subgroupColumnId!==undefined||groupKeys.length||listGroups)||
+    layout==='category'&&(columnIds.length!==1||!validId(categoryColumnId)||categoryColumnId===firstColumn||
+     subgroupColumnId!==undefined&&(!validId(subgroupColumnId)||subgroupColumnId===categoryColumnId||subgroupColumnId===firstColumn))||
+    !['hidden','outliers','inside','outside'].includes(points)||!['vertical','horizontal'].includes(orientation)||
+    !['linear','inclusive','exclusive'].includes(quartiles)||!['iqr','range','percentile'].includes(whiskers)||
+    !Number.isFinite(factor)||factor<=0||factor>10||
+    !Array.isArray(percentiles)||percentiles.length!==2||!Array.from(percentiles).every(Number.isFinite)||
+    percentiles[0]<0||percentiles[0]>25||percentiles[1]<75||percentiles[1]>100||
+    [showN,variableWidth,connectMeans,listGroups].some(value=>typeof value!=='boolean'))fail('Choose valid Box Plot settings.');
+ return {layout,columnIds:[...columnIds],...(layout==='category'?{categoryColumnId,
+  ...(subgroupColumnId?{subgroupColumnId}:{}),groupKeys:[...groupKeys]}:{}),points,connectMeans,orientation,quartiles,whiskers,
+  factor,percentiles:[...percentiles],showN,variableWidth,hoverColumns:[...hoverColumns],...(listGroups?{listGroups:true}:{})};
+}
+
+export function boxPlotColumns(dataset,request){
+ const {options,source,selection}=request;
+ const columns=new Map(dataset.columns.map((column,index)=>[column.id,{column,index}]));
+ const measurements=options.columnIds.map(id=>columns.get(id));
+ const category=columns.get(options.categoryColumnId),subgroup=columns.get(options.subgroupColumnId);
+ const hover=options.hoverColumns.map(id=>columns.get(id));
+ if(source.datasetSchemaVersion!==dataset.schemaVersion||selection?.end>dataset.rowCount||
+    measurements.some(item=>!item||!isScatterMeasurement(item.column))||
+    measurements.some(item=>(item.column.unit??null)!==(measurements[0].column.unit??null))||
+    options.categoryColumnId&&(!category||!isHistogramCategory(category.column))||
+    options.subgroupColumnId&&(!subgroup||!isHistogramCategory(subgroup.column))||hover.some(item=>!item))
+  fail('Choose numeric measurements with matching units and compatible group columns.','INVALID_STATISTICAL_MEASUREMENT');
+ return {measurements,category,subgroup,hover,unit:measurements[0].column.unit??null};
+}
+
+export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
+ const {options,selection}=request;
+ const {measurements,category,subgroup,hover,unit}=boxPlotColumns(dataset,request);
+ const reader=datasetReader(dataset),start=selection?.start??0,end=selection?.end??dataset.rowCount;
+ const validate=({column,index})=>createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index));
+ const levels=[],groups=new Map(),subgroups=new Map(),selected=new Set(options.groupKeys);
+ const records=new Map();
+ const excluded={missing:0,invalid:0,censored:0,unresolved:0,compatibleText:0,missingGroup:0,unselectedGroup:0};
+ let last=-Infinity,processed=0;
+ async function checkpoint(){
+  if(performance.now()-last>=8){await yieldToEventLoop();last=performance.now();onProgress?.(processed,Math.max(1,end-start));}
+  if(signal?.aborted)fail('Box Plot cancelled.','ABORTED');
+ }
+ const idFor=(item,value)=>histogramCategoryKey(item.column.id,value);
+ const categoryValue=(item,check,row)=>{
+  const value=reader.value(row,item.index);
+  return value==null||value===''||check(value).state!=='valid'?null:value;
+ };
+ function addRecord(primary,secondary){
+  const key=primary.key+'/'+(secondary?.key??'');
+  if(!records.has(key))records.set(key,{primary,secondary,values:[],rows:[]});
+  return records.get(key);
+ }
+ const readers=measurements.map(item=>({...item,check:validate(item),record:category?null:addRecord({key:item.column.id,label:item.column.name},null)}));
+ const categoryCheck=category&&validate(category),subgroupCheck=subgroup&&validate(subgroup);
+ for(let row=start;row<end;row++){
+  processed++;
+  if((row-start)%2048===0)await checkpoint();
+  let record=null;
+  if(category){
+   const value=categoryValue(category,categoryCheck,row);
+   if(value===null){excluded.missingGroup++;continue;}
+   let primary=groups.get(value);
+   if(!primary){
+    if(groups.size>=MAX_LEVELS)fail('Filter the worksheet to fewer category levels before making a Box Plot.','STATISTICAL_RESOURCE_LIMIT');
+    primary={key:idFor(category,value),label:String(value).slice(0,160)};
+    groups.set(value,primary);levels.push(primary);
+   }
+   if(options.listGroups)continue;
+   if(selected.size&&!selected.has(primary.key)){excluded.unselectedGroup++;continue;}
+   if(!selected.size&&levels.length>MAX_BOX_GROUPS)fail('Select up to three category values.');
+   let secondary=null;
+   if(subgroup){
+    const value=categoryValue(subgroup,subgroupCheck,row);
+    if(value===null){excluded.missingGroup++;continue;}
+    secondary=subgroups.get(value);
+    if(!secondary){
+     if(subgroups.size>=MAX_SUBGROUPS)fail('Choose a subgroup column with at most twelve selected levels.','STATISTICAL_RESOURCE_LIMIT');
+     secondary={key:idFor(subgroup,value),label:String(value).slice(0,160)};
+     subgroups.set(value,secondary);
+    }
+   }
+   record=addRecord(primary,secondary);
+  }
+  for(const measurement of readers){
+   const value=reader.value(row,measurement.index),state=measurement.check(value).state;
+   if(state!=='valid'||!Number.isFinite(value)){excluded[state==='valid'?'compatibleText':state]++;continue;}
+   const entry=record??measurement.record;
+   entry.values.push(value);
+   if(options.points!=='hidden')entry.rows.push(row);
+  }
+ }
+ await checkpoint();
+ if(options.listGroups)return {request,result:{levels}};
+ const boxes=[];
+ for(const {primary,secondary,values,rows} of records.values()){
+  if(!values.length)continue;
+  const {box}=await boxPlot(Float64Array.from(values),options,checkpoint);
+  const marks=[];
+  if(rows.length){
+   const candidates=[];
+   for(let i=0;i<values.length;i++){
+    if(options.points!=='outliers'||values[i]<box.lowerWhisker||values[i]>box.upperWhisker)candidates.push(i);
+    if(i%2048===2047)await checkpoint();
+   }
+   const shown=Math.min(MAX_POINTS,candidates.length);
+   for(let i=0;i<shown;i++){
+    const index=candidates[shown===1?0:Math.floor(i*(candidates.length-1)/(shown-1))],row=rows[index];
+    marks.push({value:values[index],row:row+1,fields:hover.map(({column,index})=>[column.name,String(reader.value(row,index)??'').slice(0,160)])});
+   }
+  }
+  boxes.push({primary,secondary,n:values.length,box,marks});
+ }
+ const primaryOrder=category?(selected.size?options.groupKeys:levels.map(item=>item.key)):measurements.map(({column})=>column.id);
+ boxes.sort((a,b)=>primaryOrder.indexOf(a.primary.key)-primaryOrder.indexOf(b.primary.key));
+ const included=boxes.reduce((total,box)=>total+box.n,0);
+ return {request,result:{boxes,unit,measurementLabel:measurements.length===1?measurements[0].column.name:null,categoryLabel:category?.column.name??null},observations:{included,excluded}};
+}

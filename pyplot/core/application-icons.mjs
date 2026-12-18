@@ -23,6 +23,7 @@ const paths = new Map([
     ['axes', 'M3 4v17h18'],
     ['bars', 'M5 20v-5h4v5 M9 20V9h4v11 M13 20V6h4v14 M17 20v-9h4v9'],
   ]],
+  ['boxplot', [['axes','M3 3v18h18'],['box','M9 8h8v8H9z M9 12h8 M13 8V4 M10 4h6 M13 16v3 M10 19h6']]],
   ['stat', [['sigma', 'M19 5H6l6 7-6 7h13']]],
   ['doe', [
     ['cube', 'M4 8l6-5h10v10l-6 7H4zm0 0h10l6-5 M14 8v12 M4 20l6-7h10 M10 3v10'],
