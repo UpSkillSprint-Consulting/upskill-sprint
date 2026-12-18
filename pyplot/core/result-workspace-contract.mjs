@@ -1,4 +1,4 @@
-import {BOX_PLOT} from './boxplot.mjs';
+import {BOX_PLOT,usesExpandedBoxPlotGroups} from './boxplot.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {DataError} from './data-error.mjs';
 import {DEFAULT_WORKSPACE_LIMITS} from './dataset.mjs';
@@ -32,6 +32,7 @@ export const SCATTER_TRIO_WORKSPACE_VERSION=18;
 export const HISTOGRAM_APPEARANCE_WORKSPACE_VERSION=23;
 export const HISTOGRAM_SCALE_WORKSPACE_VERSION=19;
 export const BOX_PLOT_WORKSPACE_VERSION=20;
+export const EXPANDED_BOX_PLOT_WORKSPACE_VERSION=21;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -46,8 +47,8 @@ export function resultSource(result) {
 
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{},validateBox=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
-  if(input.schemaVersion!==HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
-       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,BOX_PLOT_WORKSPACE_VERSION].includes(input.schemaVersion)||
+  if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,BOX_PLOT_WORKSPACE_VERSION,EXPANDED_BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
@@ -65,7 +66,8 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
        document.title.length>120||(!histogram&&!scatter&&!box&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
-    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter,histogram});
+    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter,histogram,box});
+    if(graph.formatting?.boxStyle&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION)invalid();
     if(input.schemaVersion<HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&(graph.formatting?.histogramAppearance||graph.formatting?.histogramXReference||
       (histogram&&graph.formatting?.guides?.length)))invalid();
     if(input.schemaVersion<FORMATTED_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph,'formatting'))invalid();
@@ -108,7 +110,8 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     }
     if(box){
       const request=normalizeStatisticalRequest(document.request);
-      if(request.method!==BOX_PLOT||request.options.listGroups)invalid();
+      if(request.method!==BOX_PLOT||request.options.listGroups||
+         input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION&&usesExpandedBoxPlotGroups(request.options))invalid();
       validateBox(request);
       return {...document,request,graph};
     }

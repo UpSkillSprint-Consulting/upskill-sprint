@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 
 export async function benchmarkWorksheetScroll(browser, origin) {
   const results = [];
+  const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+  const sample="[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]";
+  assert.ok(source.includes(sample), 'The baseline sample fixture changed');
   for (const rows of [10_000, 50_000, 100_000, 500_000]) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
     try {
       await page.route('**/*', route => new URL(route.request().url()).origin === origin
         ? route.continue() : route.abort());
-      await page.route('**/pyplot/core/workspace-navigation.mjs', async route => {
-        const response = await route.fetch();
-        const source = await response.text();
-        const sample = "[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]";
-        assert.ok(source.includes(sample), 'The baseline sample fixture changed');
-        const data = `Array.from({length:${rows}}, (_, i) => [i % 2 ? 'Day' : 'Night', 9 + (i % 777) / 100, i % 3 > 0])`;
-        await route.fulfill({ response, body: source.replace(sample, data) });
-      });
+      const data = `Array.from({length:${rows}}, (_, i) => [i % 2 ? 'Day' : 'Night', 9 + (i % 777) / 100, i % 3 > 0])`;
+      await page.route('**/pyplot/core/workspace-navigation.mjs', route =>
+        route.fulfill({contentType:'text/javascript',body:source.replace(sample,data)}));
       await page.addInitScript(() => {
         const user = { id: 'synthetic-scroll-administrator' };
         window.UpskillAuth = {

@@ -220,7 +220,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const boxFigure=boxPlot&&boxPlotFigure(boxPlot,template,escape);
+        const boxFigure=boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
         const unavailableFits=[];
         const traces=scatter?[]:boxFigure?boxFigure.traces:series.flatMap((group,index)=>{
           const {name,points,color,opacity,paletteIndex}=group;
@@ -296,6 +296,15 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             Object.assign(layout[key],boxFigure.axes[axis]);
             const customLabel=axis==='x'?options.horizontalLabel:options.verticalLabel;
             layout[key].title.text=escape(customLabel||boxFigure.labels[axis]);
+          }
+          if(boxFigure.bands){
+            const {bottom,shapes,annotations}=boxFigure.bands;
+            layout.margin.b=bottom+(options.horizontalLabel?24:0);
+            layout.xaxis.title.text='';
+            layout.shapes=[...(layout.shapes??[]),...shapes];
+            layout.annotations=[...(layout.annotations??[]),...annotations];
+            if(options.horizontalLabel)layout.annotations.push({xref:'paper',yref:'paper',x:.5,y:0,
+              yshift:-bottom-4,text:escape(options.horizontalLabel),showarrow:false});
           }
         }
         if(histogram||boxFigure){layout.hovermode='closest';layout.dragmode=false;}

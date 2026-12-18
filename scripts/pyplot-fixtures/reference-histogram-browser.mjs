@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkThemePresets} from './theme-presets-browser.mjs';
 import { readFile } from 'node:fs/promises';
 import { deserializeWorkspace } from '../../pyplot/core/workspace-portable.mjs';
 
@@ -115,6 +116,7 @@ export async function checkReferenceHistogram(browser,origin) {
         });
     },includeTarget?[[10,'Target diameter'],[10.1,'Upper target']]:[[10.1,'Upper target']]);
     await graphOptions.click();
+    await checkThemePresets(inspector);
     await inspector.getByText('Axes and reference line',{exact:true}).click();
     await inspector.getByLabel('Vertical axis grid lines').uncheck();
     await inspector.getByLabel('Horizontal tick labels').selectOption('45');

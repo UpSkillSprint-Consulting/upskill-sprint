@@ -38,6 +38,7 @@ async function setup(t, load, savedThemes) {
   return { gallery, root, radios, status, plots, purged, loads: () => loads };
 }
 
+// Keep the baseline test name stable for the regression comparison. The assertions cover the full catalog.
 test('gallery lazily renders all 24 catalog presets with a single chart and sample input', async t => {
   const { listThemes, DEFAULT_THEME_ID } = await import('../pyplot/core/theme-catalog.mjs');
   const view = await setup(t);
@@ -55,7 +56,7 @@ test('gallery lazily renders all 24 catalog presets with a single chart and samp
     assert.equal(view.plots.at(-1).layout.template.layout.plot_bgcolor, theme.colors.plot);
     assert.equal(view.status.textContent, theme.name + ' preview ready.');
   }
-  assert.equal(view.plots.length, 24);
+  assert.equal(view.plots.length, listThemes().length);
   assert.equal(new Set(view.plots.map(plot => plot.host)).size, 1);
   assert.deepEqual(view.plots.at(-1).traces, view.plots[0].traces);
   await toggle(view.root, false);

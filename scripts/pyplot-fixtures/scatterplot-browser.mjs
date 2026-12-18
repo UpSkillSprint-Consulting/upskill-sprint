@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkThemePresets} from './theme-presets-browser.mjs';
 import {readFile} from 'node:fs/promises';
 
 export async function checkScatterplot(browser,origin){
@@ -114,6 +115,7 @@ export async function checkScatterplot(browser,origin){
   await page.setViewportSize({width:1440,height:920});
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=result.getByRole('complementary',{name:'Graph Options'});
+  await checkThemePresets(inspector);
   await inspector.getByText('Axes and reference line',{exact:true}).click();
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size',{exact:true}).fill('15');
@@ -122,13 +124,15 @@ export async function checkScatterplot(browser,origin){
   const editor=result.getByRole('dialog',{name:'Graph Options'});
   assert.equal(await editor.getByLabel('Marker size',{exact:true}).inputValue(),'15');
   await page.keyboard.press('Escape');
+  await editor.waitFor({state:'hidden'});
   assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size',{exact:true}).fill('15');
   await inspector.getByText('Marginal plots',{exact:true}).click();
   await inspector.getByLabel('Top marginal (X)',{exact:true}).selectOption('histogram');
   await inspector.getByLabel('Right marginal (Y)',{exact:true}).selectOption('histogram');
-  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await inspector.getByRole('button',{name:'Apply graph options'}).click();
+  await inspector.getByText('Graph options applied.',{exact:true}).waitFor();
   await checkChart('7,4,5',15);
   const checkMarginals=async()=>{
    await result.getByRole('table',{name:'Top histogram (X)',exact:true}).waitFor();
@@ -642,6 +646,7 @@ export async function checkScatterplot(browser,origin){
   assert.deepEqual(marginalConfig.request.options.outerMarginals.marginalTypes,{top:'kde',right:'ecdf'});
   const graphOptions=result.getByRole('button',{name:'Graph Options',exact:true});
   if(await graphOptions.getAttribute('aria-expanded')!=='true')await graphOptions.click();
+  await checkThemePresets(inspector);
   const secondLayer=inspector.getByText('Marginal layer 2',{exact:true});
   if(!await secondLayer.evaluate(summary=>summary.parentElement.open))await secondLayer.click();
   const secondX=inspector.getByLabel('Layer 2 Top marginal (X)',{exact:true});
@@ -742,6 +747,10 @@ export async function checkScatterplot(browser,origin){
   await trioTab.waitFor();
   await closeWindows();
   const trio=result.locator('.pp-scatter-trio');
+  const trioOptionsClosed=await graphOptions.getAttribute('aria-expanded')!=='true';
+  if(trioOptionsClosed)await graphOptions.click();
+  await checkThemePresets(inspector);
+  if(trioOptionsClosed)await graphOptions.click();
   await page.waitForFunction(()=>{
    const plots=[...document.querySelectorAll('#pp-result-document .pp-scatter-trio .js-plotly-plot')];
    return plots.length===3&&plots.every(plot=>plot._fullLayout)&&

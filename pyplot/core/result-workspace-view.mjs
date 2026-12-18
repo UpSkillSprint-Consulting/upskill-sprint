@@ -1,4 +1,4 @@
-import {BOX_PLOT} from './boxplot.mjs';
+import {BOX_PLOT,usesExpandedBoxPlotGroups} from './boxplot.mjs';
 import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
@@ -6,7 +6,8 @@ import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
 import {currentHistogramView,hasAdvancedGroupSettings,hasHistogramGroupAppearance,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
-import {BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
+import {createBoxPlotStyleFields} from './boxplot-style.mjs';
+import {BOX_PLOT_WORKSPACE_VERSION,EXPANDED_BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
 import {createHistogramAppearanceFields} from './histogram-appearance.mjs';
 import {histogramScaleLabel,usesAdditionalHistogramScale} from './histogram-scale.mjs';
 import {SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
@@ -134,6 +135,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   field('Horizontal axis title','horizontalLabel','text');
   field('Vertical axis title','verticalLabel','text');
   field('Show legend','legend','checkbox');
+  const boxAppearance=createBoxPlotStyleFields(document,field);
+  form.append(boxAppearance.panel);
   const histogramAppearance=createHistogramAppearanceFields(document,{field:(label,type,options,container)=>
     field(label,'histogram-'+label.toLowerCase().replaceAll(' ','-'),type,options,container)});
   form.append(histogramAppearance.root);
@@ -280,7 +283,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
       category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=fitPanel.hidden=!scatter;
-    fields.lineWidth.parentElement.hidden=scatter||result.kind===REFERENCE_HISTOGRAM;
+    fields.lineWidth.parentElement.hidden=scatter||result.kind===BOX_PLOT||result.kind===REFERENCE_HISTOGRAM;
     editSetup.hidden=scatter;
     const histogram=result.kind===REFERENCE_HISTOGRAM;
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter||histogram;
@@ -339,6 +342,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceValue.value=scatter||histogram?'':formatting.referenceLine?.value??'';
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
     referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined);
+    boxAppearance.load(result.kind===BOX_PLOT,formatting.boxStyle);
     themeFields(loadedGraph.presetId,loadedGraph.overrides);editStatus.textContent='';
     if(readThemes)void loadThemes();
   }
@@ -356,11 +360,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     try{
       const grid=fields.horizontalGrid.checked;
-      const histogram=result.kind===REFERENCE_HISTOGRAM;
+      const histogram=result.kind===REFERENCE_HISTOGRAM,box=result.kind===BOX_PLOT;
       const appearance=histogram?histogramAppearance.capture():null;
+      const boxStyle=box?boxAppearance.capture():null;
       const formatting={...defaultPlotFormatting(grid),
         ...(scatter||histogram?{guides:referenceGuides.capture()}:{}),
-        ...(appearance?{histogramAppearance:appearance}:{}),verticalGrid:fields.verticalGrid.checked,
+        ...(appearance?{histogramAppearance:appearance}:{}),...(boxStyle?{boxStyle}:{}),
+        verticalGrid:fields.verticalGrid.checked,
         horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
         referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
         ...(scatter?{...scatterAxes.formatting(),...scatterPresentation.formatting(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
@@ -374,7 +380,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       const graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
         verticalLabel:fields.verticalLabel.value,grid,legend:fields.legend.checked,
-        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram});
+        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box});
       if(scatter){
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;
@@ -825,7 +831,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
-        policy:existing?.policy??'manual',graph:(histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&normalized.options.subgroupColumnId)?
+        policy:existing?.policy??'manual',graph:(histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&(normalized.options.subgroupColumnId||normalized.options.groupingColumnIds))?
           {...(existing?.graph??defaultGraphOptions()),legend:true}:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(existing?.showDataSummary?{showDataSummary:true}:{})});
@@ -837,7 +843,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===BOX_PLOT))schemaVersion=BOX_PLOT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===BOX_PLOT&&(item.graph.formatting?.boxStyle||usesExpandedBoxPlotGroups(item.request.options))))
+        schemaVersion=EXPANDED_BOX_PLOT_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===BOX_PLOT))schemaVersion=BOX_PLOT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&usesAdditionalHistogramScale(item.request.options.scale)))schemaVersion=HISTOGRAM_SCALE_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.scatterTrio))schemaVersion=SCATTER_TRIO_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&Object.hasOwn(item,'showDataSummary')))schemaVersion=HISTOGRAM_SUMMARY_WORKSPACE_VERSION;
