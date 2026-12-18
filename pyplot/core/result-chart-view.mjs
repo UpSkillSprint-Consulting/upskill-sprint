@@ -12,6 +12,7 @@ import {createScatterSelection,scatterSelectedPoints} from './scatter-selection.
 import {scatterTimeLayout} from './scatter-axes.mjs';
 import {hoverRows} from './scatter-hover.mjs';
 import {createScatterPointInspector} from './scatter-point-inspector.mjs';
+import {histogramAppearanceFor} from './histogram-appearance.mjs';
 import {histogramFit} from './histogram-group-fit.mjs';
 import {histogramBarHeight,histogramBinWidth,histogramScaleLabel} from './histogram-scale.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
@@ -171,24 +172,38 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       plot.setAttribute('aria-hidden','true');
       plot.inert=!boxPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
-      const displayNote=scatter?document.createElement('p'):null;
-      if(displayNote){displayNote.className='pp-note';host.append(displayNote);}
+      const displayNote=scatter||histogram?document.createElement('p'):null;
+      if(displayNote){displayNote.className='pp-note';displayNote.hidden=true;host.append(displayNote);}
       const intervalNotes=scatter?.fits?.filter(fit=>fit.intervalReason)
         .map(fit=>fit.label+' · '+fit.intervalReason)??[];
-      const updateNote=sample=>{if(displayNote)displayNote.textContent=[sample,...intervalNotes].filter(Boolean).join(' ');};
+      const updateNote=sample=>{if(displayNote){
+        displayNote.textContent=[sample,...intervalNotes].filter(Boolean).join(' ');
+        displayNote.hidden=!displayNote.textContent;
+      }};
       updateNote();
       const limit=scatter?.pointLimit??(scatter?.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT);
       const pointInspector=scatter?.hover?createScatterPointInspector(document,scatter,limit):null;
       if(pointInspector)host.append(pointInspector);
-      const {horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine,guides}=
+      const {horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine,histogramXReference,guides}=
         options.formatting??defaultPlotFormatting(options.grid);
       const lineLabel=referenceLine?.label||'Reference line';
-      const guide=referenceLine?document.createElement('p'):guides?.length?document.createElement('ul'):null;
+      const xLineLabel=histogramXReference?.label||'Vertical reference line';
+      const guide=referenceLine||histogramXReference?document.createElement('div'):guides?.length?document.createElement('ul'):null;
       if(guide){
         guide.className='pp-note';
-        if(referenceLine)guide.textContent=lineLabel+' at '+(boxPlot?'measurement':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
-          ' '+referenceLine.value+'. Visual guide.';
-        else{
+        if(referenceLine||histogramXReference){
+          if(referenceLine){
+            const note=document.createElement('p');
+            note.textContent=lineLabel+' at '+(boxPlot?'measurement':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
+              ' '+referenceLine.value+'. Visual guide.';
+            guide.append(note);
+          }
+          if(histogramXReference){
+            const note=document.createElement('p');
+            note.textContent=xLineLabel+' at X '+histogramXReference.value+'. Visual guide.';
+            guide.append(note);
+          }
+        }else{
           guide.setAttribute('aria-label','Chart reference lines and target bands');
           for(const item of guides){
             const entry=document.createElement('li');entry.textContent=describeScatterGuide(item);guide.append(entry);
@@ -206,9 +221,12 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
         const boxFigure=boxPlot&&boxPlotFigure(boxPlot,template,escape);
+        const unavailableFits=[];
         const traces=scatter?[]:boxFigure?boxFigure.traces:series.flatMap((group,index)=>{
           const {name,points,color,opacity,paletteIndex}=group;
-          const fill=color??template.layout.colorway[(paletteIndex??index)%template.layout.colorway.length];
+          const appearance=histogram?histogramAppearanceFor(group,options):{};
+          const palette=template.layout.colorway,palettePosition=(paletteIndex??index)%palette.length;
+          const fill=color??appearance.barColor??palette[palettePosition];
           const x=points.map(point=>histogram?point.lower/2+point.upper/2:escape(point.label));
           const binWidths=histogram?points.map((point,i)=>{
             const width=histogramBinWidth(point);
@@ -216,28 +234,54 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             if(ranges.x)return Math.max(Math.abs(ranges.x[1]/20-ranges.x[0]/20),Number.MIN_VALUE);
             return Math.abs(x[i])/20||1;
           }):null;
+          const barOpacity=opacity??appearance.barOpacity;
+          const outlineWidth=appearance.barBorderWidth??options.overrides.lineWidth??(appearance.barBorderColor?1:0);
           const bars={type:'bar',name:escape(name),x,
-            ...(opacity!=null||overlay?{opacity:opacity??.55}:{}),y:points.map(point=>point.count),
-            marker:{color:fill,line:{width:options.overrides.lineWidth??0}}};
+            ...(barOpacity!=null||overlay?{opacity:barOpacity??.55}:{}),y:points.map(point=>point.count),
+            marker:{color:fill,line:{width:outlineWidth,...(appearance.barBorderColor?{color:appearance.barBorderColor}:{})}}};
           if(histogram){
             const adjacent=!overlay&&series.length>1;
-            bars.width=adjacent?binWidths.map(width=>width*.9/series.length):binWidths;
-            if(adjacent)bars.offset=bars.width.map((width,i)=>index*width-binWidths[i]*.45);
+            const slots=adjacent?binWidths.map(width=>width*.9/series.length):binWidths;
+            const widthFraction=1-(appearance.barSpacing??0)/100;
+            bars.width=slots.map(width=>width*widthFraction);
+            if(adjacent)bars.offset=slots.map((width,i)=>index*width-binWidths[i]*.45+(width-bars.width[i])/2);
             bars.customdata=points.map(({lower,upper})=>binNumber.format(lower)+' to '+binNumber.format(upper));
             const height=percent?'Percent: %{y:.4~g}%':histogram.scale===undefined?'Count: %{y}':metric+': %{y:.4~g}';
             bars.hovertemplate='Bin %{customdata}<br>'+height+
               '<extra>'+escape(name)+'</extra>';
           }
-          const fit=histogramFit(group,points,histogram?.scale);
-          return fit?[bars,{type:'scatter',mode:'lines',name:escape(name+' '+fit.label+' fit'),x:fit.x,y:fit.values,
-            line:{color:fill,dash:'solid',width:2.5,simplify:false},hoverinfo:'skip'}]:[bars];
+          const fit=appearance.layers==='bars'?null:histogramFit(group,points,histogram?.scale);
+          const marks=appearance.layers==='fit'?[]:[bars];
+          if(!fit&&appearance.layers==='fit')unavailableFits.push(name);
+          if(fit){
+            const automatic=series.length>1?palette[(palettePosition+1)%palette.length]:template.layout.font.color;
+            const fitColor=appearance.fitColor??[automatic,template.layout.font.color,'#172536','#ffffff'].find(candidate=>
+              ![fill,template.layout.plot_bgcolor].some(background=>candidate.toLowerCase()===background.toLowerCase()));
+            marks.push({type:'scatter',mode:'lines',name:escape(name+' '+fit.label+' fit'),x:fit.x,y:fit.values,
+              line:{color:fitColor,
+                dash:appearance.fitDash??'solid',width:appearance.fitWidth??2.5,simplify:false},hoverinfo:'skip'});
+          }
+          return marks;
         });
-        const guideLayout=guides?.length?scatterGuideLayout(guides,template.layout.font.color,escape):referenceLine?{
-          shapes:[{type:'line',xref:'x domain',x0:0,x1:1,yref:'y',y0:referenceLine.value,y1:referenceLine.value,
-            line:{color:template.layout.font.color,dash:'dash',width:2}}],
-          annotations:[{xref:'paper',x:0.01,xanchor:'left',yref:'y',y:referenceLine.value,yanchor:'bottom',
-            text:escape(lineLabel),showarrow:false}],
-        }:{};
+        if(histogram){
+          traces.sort((a,b)=>Number(a.type==='scatter')-Number(b.type==='scatter'));
+          if(unavailableFits.length)updateNote('Fit unavailable for '+unavailableFits.join(', ')+'. Choose a distribution fit with eligible measurements.');
+        }
+        const guideLayout=guides?.length?scatterGuideLayout(guides,template.layout.font.color,escape):{shapes:[],annotations:[]};
+        const line={color:template.layout.font.color,dash:'dash',width:2};
+        const vertical=histogramXReference??(boxFigure?.horizontal?referenceLine:null);
+        if(referenceLine&&!boxFigure?.horizontal){
+          const {value}=referenceLine;
+          guideLayout.shapes.push({type:'line',xref:'x domain',x0:0,x1:1,yref:'y',y0:value,y1:value,line});
+          guideLayout.annotations.push({xref:'paper',x:0.01,xanchor:'left',yref:'y',y:value,yanchor:'bottom',
+            text:escape(lineLabel),showarrow:false});
+        }
+        if(vertical){
+          const {value}=vertical;
+          guideLayout.shapes.push({type:'line',xref:'x',x0:value,x1:value,yref:'y domain',y0:0,y1:1,line});
+          guideLayout.annotations.push({xref:'x',x:value,xanchor:'left',yref:'paper',y:.97,yanchor:'top',
+            text:escape(histogramXReference?xLineLabel:lineLabel),showarrow:false});
+        }
         let width=plot.clientWidth,height=plot.clientHeight;
         const layout={template,width,height,barmode:overlay?'overlay':'group',
           title:{text:escape(options.title)},showlegend:options.legend,
@@ -252,11 +296,6 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             Object.assign(layout[key],boxFigure.axes[axis]);
             const customLabel=axis==='x'?options.horizontalLabel:options.verticalLabel;
             layout[key].title.text=escape(customLabel||boxFigure.labels[axis]);
-          }
-          if(boxFigure.horizontal&&referenceLine){
-            const value=referenceLine.value;
-            Object.assign(layout.shapes[0],{xref:'x',x0:value,x1:value,yref:'y domain',y0:0,y1:1});
-            Object.assign(layout.annotations[0],{xref:'x',x:value,xanchor:'left',yref:'paper',y:.97,yanchor:'top'});
           }
         }
         if(histogram||boxFigure){layout.hovermode='closest';layout.dragmode=false;}
