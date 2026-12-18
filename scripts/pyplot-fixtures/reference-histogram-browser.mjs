@@ -103,14 +103,17 @@ export async function checkReferenceHistogram(browser,origin) {
     const original=await intervals.locator('tbody').innerText();
     const inspector=ui.getByRole('complementary',{name:'Graph Options'});
     const graphOptions=panel.getByRole('button',{name:'Graph Options',exact:true});
-    const checkFormatting=()=>page.waitForFunction(()=>{
+    const checkFormatting=(includeTarget=true)=>page.waitForFunction(expected=>{
       const layout=document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout;
       return layout?.xaxis.tickangle===45&&layout.xaxis.showgrid&&layout.yaxis.showgrid===false&&
-        layout.shapes?.[0]?.y0===2&&layout.annotations?.[0]?.text==='Review threshold'&&
-        layout.shapes?.[1]?.xref==='x'&&layout.shapes[1].x0===10&&layout.shapes[1].x1===10&&
-        layout.shapes[1].yref==='y domain'&&layout.shapes[1].y0===0&&layout.shapes[1].y1===1&&
-        layout.annotations?.[1]?.text==='Target diameter';
-    });
+        layout.shapes?.length===expected.length+1&&
+        layout.shapes[0].y0===2&&layout.annotations?.[0]?.text==='Review threshold'&&
+        expected.every(([position,label],index)=>{
+          const shape=layout.shapes[index+1];
+          return shape.xref==='x'&&shape.x0===position&&shape.x1===position&&
+            shape.yref==='y domain'&&shape.y0===0&&shape.y1===1&&layout.annotations[index+1]?.text===label;
+        });
+    },includeTarget?[[10,'Target diameter'],[10.1,'Upper target']]:[[10.1,'Upper target']]);
     await graphOptions.click();
     await inspector.getByText('Axes and reference line',{exact:true}).click();
     await inspector.getByLabel('Vertical axis grid lines').uncheck();
@@ -119,16 +122,24 @@ export async function checkReferenceHistogram(browser,origin) {
     await showEditor.press('Enter');
     const editor=ui.getByRole('dialog',{name:'Graph Options'});
     assert.equal(await editor.getByLabel('Horizontal tick labels').inputValue(),'45');
-    await editor.getByLabel('Reference count',{exact:true}).fill('2');
-    await editor.getByLabel('Reference line label').fill('Review threshold');
-    await editor.getByLabel('Vertical line at X',{exact:true}).fill('10');
-    await editor.getByLabel('Vertical line label',{exact:true}).fill('Target diameter');
+    const guideSection=editor.getByText('Reference lines',{exact:true});
+    if(!(await editor.getByRole('button',{name:'Add reference line',exact:true}).isVisible()))await guideSection.click();
+    const createGuide=async (index,axis,value,label)=>{
+      await editor.getByRole('button',{name:'Add reference line',exact:true}).click();
+      const guide=editor.getByRole('group',{name:'Reference line '+index,exact:true});
+      await guide.getByLabel('Axis').selectOption(axis);
+      await guide.getByLabel('Position').fill(value);
+      await guide.getByLabel('Label').fill(label);
+    };
+    await createGuide(1,'y','2','Review threshold');
+    await createGuide(2,'x','10','Target diameter');
+    await createGuide(3,'x','10.1','Upper target');
     await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
     await editor.waitFor({state:'hidden'});
     assert.equal(await showEditor.evaluate(element=>element===document.activeElement),true);
     await checkFormatting();
-    await panel.getByText('Review threshold at count 2. Visual guide.',{exact:true}).waitFor();
-    await panel.getByText('Target diameter at X 10. Visual guide.',{exact:true}).waitFor();
+    await panel.getByText('Review threshold at Y 2.',{exact:true}).waitFor();
+    await panel.getByText('Target diameter at X 10.',{exact:true}).waitFor();
     assert.equal(await intervals.locator('tbody').innerText(),original);
     if(process.env.PYPLOT_AXE_SCRIPT){
       await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
@@ -173,6 +184,14 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await intervals.locator('tbody').innerText(),original);
     await checkFormatting();
 
+    if(!(await inspector.isVisible()))await graphOptions.click();
+    const addGuide=inspector.getByRole('button',{name:'Add reference line',exact:true});
+    if(!(await addGuide.isVisible()))await inspector.getByText('Reference lines',{exact:true}).click();
+    await inspector.getByRole('group',{name:'Reference line 2',exact:true})
+      .getByRole('button',{name:'Remove reference line',exact:true}).click();
+    await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+    await checkFormatting(false);
+
     await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
     await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
     assert.equal(await page.locator('#sp-bins').inputValue(),'2');
@@ -181,7 +200,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await closeTools();
     await waitForResult(3);
     assert.equal(await tab.getAttribute('id'),resultId);
-    await checkFormatting();
+    await checkFormatting(false);
     await save();
     await closeTools();
     await graph.press('Enter');

@@ -41,8 +41,9 @@ export function normalizeGraphOptions(input,{countAxis=true,histogram=false}={})
   let line=null;
   let guides=[];
   if(Object.hasOwn(formatting,'guides')){
-    if(countAxis||referenceLine!==null)invalid();
+    if(countAxis&&!histogram||referenceLine!==null||Object.hasOwn(formatting,'histogramXReference'))invalid();
     guides=normalizeScatterGuides(formatting.guides);
+    if(histogram&&guides.some(guide=>guide.kind!=='line'||(guide.axis==='y'&&(guide.value<0||guide.value>MAX_REFERENCE_COUNT))))invalid();
   }
   if(referenceLine!==null){
     fields(referenceLine,['value','label']);
