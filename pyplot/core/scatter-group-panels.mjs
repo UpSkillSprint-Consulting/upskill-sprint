@@ -37,7 +37,7 @@ export async function computeScatterGroupPanels(dataset,result,options,checkpoin
  const primary=await split(result,keys,checkpoint);
  const secondary=result.secondary?await split(result.secondary,keys,checkpoint):new Map();
  const pointLimit=Math.max(1,Math.floor((result.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT)/Math.max(1,keys.length)));
- const panels=[];
+ const panels=[],fitsByKey=new Map(options.groupFits?.map(({key,fit})=>[key,fit]));
  for(const [index,key] of keys.entries()){
   const panel=primary.get(key)??{alignment:{x:new Float64Array(),y:new Float64Array(),sourceIndices:new Uint32Array()}};
   const other=secondary.get(key);
@@ -55,8 +55,10 @@ export async function computeScatterGroupPanels(dataset,result,options,checkpoin
      layer.marginalTypes?.[side]??'histogram',checkpoint,layer.marginalBins?.[side]??null,layer.marginalDetails?.[side]);
    }
   }
-  if(options.linearFit)panel.fits=await fitScatterLines(panel.alignment,null,checkpoint);
-  else if(options.smoothFit)panel.fits=await fitScatterSmooth(panel.alignment,null,options.smoothFit,checkpoint);
+  const fit=fitsByKey.get(key)??(options.linearFit?{method:'linear'}:options.smoothFit);
+  if(fit?.method==='linear')panel.fits=await fitScatterLines(panel.alignment,null,checkpoint);
+  else if(fit&&fit.method!=='none')panel.fits=await fitScatterSmooth(panel.alignment,null,fit,checkpoint);
+  for(const curve of panel.fits??[])curve.label=labels[index];
   panels.push({...panel,key,label:labels[index],pointLimit,...(other?{secondary:{...other,pointLimit}}:{})});
  }
  return panels;

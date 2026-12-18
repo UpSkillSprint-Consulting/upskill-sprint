@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=14;},
+  changed=>{changed.schemaVersion=15;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -875,7 +875,7 @@ test('grouped histograms share exact bins across worksheet layouts and persist c
  const columns=await engine('statisticalComputation',request(wide,{kind:'columns',columnIds:wide.columns.map(c=>c.id)}));
  const categoryRequest=request(tall,{kind:'category',columnId:tall.columns[1].id},{scale:'percent',display:'overlay'});
  const category=await engine('statisticalComputation',categoryRequest);
- const withoutKeys=result=>({...result,groups:result.groups.map(({key,...group})=>group)});
+ const withoutKeys=result=>({...result,groups:result.groups.map(({key,normal,...group})=>group)});
  assert.deepEqual(withoutKeys(columns.result),withoutKeys(category.result));
  assert.deepEqual(category.result.histogram.bins,[{lower:0,upper:2,count:2},{lower:2,upper:4,count:3}]);
  assert.deepEqual(withoutKeys(category.result).groups,[{label:'A',included:3,counts:[1,2]},{label:'B',included:2,counts:[1,1]}]);
@@ -885,8 +885,8 @@ test('grouped histograms share exact bins across worksheet layouts and persist c
  assert.deepEqual(resultSeries(columns).map(series=>series.points.map(point=>point.count)),[[1,2],[1,1]]);
  const selected=category.result.groups[1].key;
  const histogramView={mode:'single',columns:2,sharedAxis:false,selected,
-  styles:[{key:selected,title:'Night inspection',color:'#1144aa',opacity:.7}]};
- const saved={schemaVersion:12,documents:[{id:'group-hist',kind:'reference-histogram',title:'Grouped histogram',
+  styles:[{key:selected,title:'Night inspection',color:'#1144aa',opacity:.7,ranges:{x:[0,4],y:[0,100]},fit:{method:'normal'}}]};
+ const saved={schemaVersion:14,documents:[{id:'group-hist',kind:'reference-histogram',title:'Grouped histogram',
   request:category.request,snapshot:category,graph,histogramView,policy:'manual'}],open:['group-hist'],active:'group-hist',layout};
  const {blob}=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
  const target=createWorkerService({portableImportsEnabled:true});
@@ -908,6 +908,10 @@ test('grouped histograms share exact bins across worksheet layouts and persist c
  assert.equal(recomputed.result.groups[0].label,'B');
  assert.equal(recomputed.result.groups.find(group=>group.label==='B').key,selected);
  const constant=register([{name:'Value',type:'number'},{name:'Code',type:'integer'}],[[2,1],[2,2],[null,3]]);
+ const {histogramNormalFit}=await import('../pyplot/core/histogram-group-fit.mjs');
+ const expected=histogramNormalFit({...category.result.groups[0],fit:{method:'normal'}},category.result.histogram.bins,'percent');
+ assert.ok(expected[0]>30&&expected[0]<35);
+ assert.equal(expected[0],expected[1]);
  const oneBin=await engine('statisticalComputation',request(constant,{kind:'category',columnId:constant.columns[1].id}));
  assert.deepEqual(oneBin.result.histogram,{method:'constant',bins:[{lower:2,upper:2,count:2}]});
  assert.deepEqual(oneBin.result.groups.map(group=>group.counts),[[1],[1],[0]]);
@@ -939,6 +943,10 @@ test('scatter group panels keep row identity, uncertainty, tooltips and both mar
  assert.equal(normal.result.groupPanels,undefined);
  const grouped=await engine('statisticalComputation',{...request,options:{...request.options,groupPanels:true}});
  const [a,b,c]=grouped.result.groupPanels;
+ const independent=await engine('statisticalComputation',{...request,options:{...request.options,groupPanels:true,groupFits:[
+  {key:a.key,fit:{method:'moving-average',window:2}},{key:b.key,fit:{method:'none'}}]}});
+ assert.deepEqual(Array.from(independent.result.groupPanels[0].fits[0].y),[20]);
+ assert.equal(independent.result.groupPanels[1].fits,undefined);
  assert.deepEqual([a,b,c].map(panel=>panel.label),['A','B','C']);
  assert.deepEqual([a,b,c].map(panel=>Array.from(panel.alignment.sourceIndices)),[[0,2],[1,3],[]]);
  assert.deepEqual(Array.from(c.secondary.alignment.sourceIndices),[4]);
@@ -950,8 +958,9 @@ test('scatter group panels keep row identity, uncertainty, tooltips and both mar
  assert.ok(Math.abs(a.fits[0].slope-10)<1e-12);
  assert.deepEqual(scatterGroups(grouped).map(group=>group.key),[a.key,b.key,c.key]);
  const scatterGroupView={mode:'single',columns:2,sharedAxis:true,selected:b.key,
-  styles:[{key:b.key,title:'B plot',color:'#1144aa',opacity:.8,symbol:'diamond'}]};
- const saved={schemaVersion:13,documents:[{id:'scatter-panels',kind:'scatterplot',title:'Group panels',
+  styles:[{key:b.key,title:'B plot',color:'#1144aa',opacity:.8,symbol:'diamond',markerColor:'#2144aa',markerSize:12,
+   lineColor:'#993311',lineWidth:3,dash:'dot',draw:'lines+markers',ranges:{x:[0,3],y:[20,300]},fit:{method:'none'}}]};
+ const saved={schemaVersion:14,documents:[{id:'scatter-panels',kind:'scatterplot',title:'Group panels',
   request,graph,policy:'manual',scatterGroupView}],open:['scatter-panels'],active:'scatter-panels',layout};
  const {blob}=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
  const restored=await createWorkerService({portableImportsEnabled:true})('workspacePersistence',{action:'importPortable',confirmed:true,blob});

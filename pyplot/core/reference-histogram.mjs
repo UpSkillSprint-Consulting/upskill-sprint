@@ -74,7 +74,11 @@ export function normalizeHistogramSnapshot(input, request) {
     const totals=Array(bins.length).fill(0);
     const keys=new Set();
     for(const group of groups){
-      fields(group,['key','label','included','counts']);
+      fields(group,['key','label','included','counts','normal']);
+      if(group.normal!==undefined&&group.normal!==null){
+        fields(group.normal,['mean','deviation']);
+        if(group.included<2||!Number.isFinite(group.normal.mean)||!Number.isFinite(group.normal.deviation)||group.normal.deviation<=0)invalid();
+      }
       if(Object.hasOwn(group,'key')){
         if(typeof group.key!=='string'||!/^[a-f0-9]{64}$/.test(group.key)||keys.has(group.key))invalid();
         keys.add(group.key);

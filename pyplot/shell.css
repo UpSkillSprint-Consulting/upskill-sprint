@@ -362,6 +362,13 @@
   margin-block: var(--pp-app-space-2);
 }
 .pp-histogram-view-controls[hidden], .pp-histogram-group-style[hidden] { display: none; }
+.pp-histogram-group-style fieldset {
+  display: grid;
+  gap: var(--pp-app-space-2);
+  margin-block: var(--pp-app-space-2);
+  min-inline-size: 0;
+}
+.pp-histogram-group-style fieldset[hidden] { display: none; }
 .pp-histogram-view-controls select { max-inline-size: 100%; }
 .pp-histogram-panel-grid {
   display: grid;

@@ -53,12 +53,12 @@ export function validateScatterSource(request,dataset){
  return columns;
 }
 
-export async function computeScatter(api,request,{groupPanels=false,...options}={}){
+export async function computeScatter(api,request,{groupPanels=false,groupFits=[],...options}={}){
  const {datasetId,version}=request.source;
  const dataset=await api.metadata({datasetId,version});
  const columns=validateScatterSource(request,dataset);
  const computation=groupPanels&&request.options.categoryColumnId?
-  normalizeScatterRequest({...request,options:{...request.options,groupPanels:true}}):request;
+  normalizeScatterRequest({...request,options:{...request.options,groupPanels:true,...(groupFits.length?{groupFits}:{})}}):request;
  const result=await api.statisticalComputation(computation,options);
  if(JSON.stringify(result.request)!==JSON.stringify(computation))
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot returned a different measurement request.');

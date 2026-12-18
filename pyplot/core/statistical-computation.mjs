@@ -4,6 +4,7 @@ import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
 import {computeHistogramGroups,normalizeHistogramOptions} from './histogram-groups.mjs';
 import { createStatisticalProfiling, PROFILE_VERSION } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
+import {normalizeScatterGroupFits} from './result-group-fits.mjs';
 import {computeScatterGroupPanels} from './scatter-group-panels.mjs';
 import {groupScatterRows,projectScatterErrors,projectScatterHover,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
 import { computeScatterMarginal, computeGroupedScatterMarginal } from './scatter-marginal-statistics.mjs';
@@ -98,7 +99,7 @@ function normalizeHover(hover){
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins','grouping','scale','display'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit',
-      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','outerMarginals','groupPanels'] : [];
+      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','outerMarginals','groupPanels','groupFits'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
@@ -110,6 +111,8 @@ function normalizeOptions(method, options = {}) {
       const {categoryColumnId:ignored,...layers}=normalizeOptions(method,{...outerMarginals,...(categoryColumnId?{categoryColumnId}:{})});
       if(layers.marginals)outer=layers;
     }
+    const groupFits=Object.hasOwn(options,'groupFits')?normalizeScatterGroupFits(options.groupFits):[];
+    if(groupFits.length&&!groupPanels)invalidRequest('Group fits require grouped scatter data.');
     if(typeof groupPanels!=='boolean'||groupPanels&&!categoryColumnId)invalidRequest('Choose a category for group panels.');
     if(typeof dateX!=='boolean'||Object.hasOwn(options,'secondaryYColumnId')&&!validId(secondaryYColumnId)){
       invalidRequest('Choose a valid date option and secondary Y measurement.');
@@ -158,7 +161,7 @@ function normalizeOptions(method, options = {}) {
     const details=normalizeMarginalDetails(marginalDetails,marginals,types,bins,categoryColumnId);
     return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
       ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{}),
-      ...(marginalPlot?{marginalPlot:true}:{}),...(groupPanels?{groupPanels:true}:{}),...(outer?{outerMarginals:outer}:{}),
+      ...(marginalPlot?{marginalPlot:true}:{}),...(groupPanels?{groupPanels:true}:{}),...(groupFits.length?{groupFits}:{}),...(outer?{outerMarginals:outer}:{}),
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),

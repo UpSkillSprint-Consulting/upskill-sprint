@@ -72,12 +72,12 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
  const start=request.selection?.start??0,end=request.selection?.end??dataset.rowCount;
  const total=(end-start)*values.length;
  const excluded={missing:0,invalid:0,censored:0,unresolved:0,compatibleText:0,missingGroup:0};
- const groups=[],byLabel=new Map();
+ const groups=[],byLabel=new Map(),moments=new Map();
  const addGroup=(label,key)=>{
   if(groups.length>=MAX_HISTOGRAM_GROUPS)
    fail('Choose a group column with at most '+MAX_HISTOGRAM_GROUPS+' groups.','STATISTICAL_RESOURCE_LIMIT');
   const group={key,label:String(label).slice(0,160),included:0,counts:[]};
-  groups.push(group);
+  groups.push(group);moments.set(group,{count:0,mean:0,m2:0});
   return group;
  };
  const validate=({column,index})=>createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index));
@@ -89,7 +89,7 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
   if(now-lastYield>=8){await yieldToEventLoop();lastYield=performance.now();onProgress?.(scanned,total*2);}
   if(signal?.aborted)fail('Histogram computation cancelled.','ABORTED');
  };
- let edges;
+ let edges,fitScale;
  async function scan(tally){
   for(let row=start;row<end;row++){
    let rowGroup;
@@ -105,7 +105,12 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
    if(!category||rowGroup)for(const {index,check,group} of measurements){
     const value=reader.value(row,index),state=check(value).state,series=rowGroup??group;
     if(state==='valid'&&Number.isFinite(value)){
-     if(tally)series.counts[binIndex(edges,value)]++;
+     if(tally){
+      series.counts[binIndex(edges,value)]++;
+      const fit=moments.get(series),normalized=value/fitScale,delta=normalized-fit.mean;
+      fit.mean+=delta/++fit.count;
+      fit.m2+=delta*(normalized-fit.mean);
+     }
      else {series.included++;included++;min=Math.min(min,value);max=Math.max(max,value);}
     }else if(!tally)excluded[state==='valid'?'compatibleText':state]++;
    }
@@ -116,10 +121,16 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
  }
  await scan(false);
  edges=included?histogramEdges(min,max,included,bins):[];
+ fitScale=Math.max(Math.abs(min),Math.abs(max))||1;
  const pooled=edges.slice(1).map((upper,index)=>({lower:edges[index],upper,count:0}));
  for(const group of groups)group.counts=Array(pooled.length).fill(0);
  if(included)await scan(true);
- for(const group of groups)group.counts.forEach((count,index)=>{pooled[index].count+=count;});
+ for(const group of groups){
+  group.counts.forEach((count,index)=>{pooled[index].count+=count;});
+  const {count,mean,m2}=moments.get(group);
+  const center=mean*fitScale,deviation=count>1?Math.sqrt(Math.max(0,m2/(count-1)))*fitScale:0;
+  group.normal=Number.isFinite(center)&&Number.isFinite(deviation)&&deviation>0?{mean:center,deviation}:null;
+ }
  onProgress?.(total*2,total*2);
  const histogram=included?{method:min===max?'constant':bins===null?'sturges':'fixed-count',bins:pooled}:
   {method:null,bins:[],reason:'NO_ELIGIBLE_OBSERVATIONS'};

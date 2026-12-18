@@ -39,7 +39,11 @@ export function scatterPanelRanges(scatter,panels,formatting){
 export function scatterPanelSeries(scatter,panels,view){
  return panels.map((panel,index)=>{
   const groupStyle=view.styles.find(style=>style.key===panel.key);
-  return {...panel,groupPanel:true,groupStyle,paletteIndex:index,title:groupStyle?.title,
+  const ranges=groupStyle?.ranges?{...groupStyle.ranges,manual:true}:undefined;
+  if(ranges?.x&&scatter.dateType)ranges.x=ranges.x.map(value=>formatScatterX(value,'datetime'));
+  const color=groupStyle?.lineColor??groupStyle?.color;
+  return {...panel,groupPanel:true,groupStyle,paletteIndex:index,title:groupStyle?.title,ranges,
+   fits:panel.fits?.map(fit=>({...fit,color})),
    included:panel.alignment.x.length+(panel.secondary?.alignment.x.length??0),
    xLabel:scatter.xLabel,yLabel:scatter.yLabel,dateType:scatter.dateType,
    ...(panel.secondary?{secondary:{...panel.secondary,yLabel:scatter.secondary.yLabel}}:{})};

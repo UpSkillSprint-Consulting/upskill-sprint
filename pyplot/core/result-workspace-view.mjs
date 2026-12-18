@@ -1,11 +1,12 @@
 import {createApplicationDialog} from './application-dialog.mjs';
 import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
-import {currentHistogramView,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
+import {requestedGroupFits} from './result-group-fits.mjs';
+import {currentHistogramView,hasAdvancedGroupSettings,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
-import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,WORKSHEET_TAB_COLORS_VERSION} from './result-workspace-contract.mjs';
+import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,WORKSHEET_TAB_COLORS_VERSION} from './result-workspace-contract.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
@@ -84,7 +85,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   body.className='pp-statistical-profile';
   const chart=createResultChartView({document,host:chartHost});
   const groupPanels=createGroupPanelView({document,host:chartHost,
-    selectGroup(key,focus){changeGroupView({selected:key});if(focus)groupPanels.focus(key);}});
+    selectGroup(key,focus){changeGroupView({selected:key});if(focus)groupPanels.focus(key);},
+    openGroup(key){changeGroupView({mode:'single',selected:key});groupPanels.focus(key);}});
   const groupControls=createResultGroupControls({document,onView:changeGroupView,onStyle:changeGroupStyle});
   const printView=createScatterPrint(document);
   const exportControls=el('div');exportControls.className='pp-result-actions';
@@ -367,11 +369,21 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           cancelEdit.focus();
           editStatus.textContent='Aligning paired observations…';
           try{
-            const data=await computeScatter(api,request,{signal:controller.signal,groupPanels:usesGroupPanels(result.scatterGroupView?.mode)});
+            const data=await computeScatter(api,request,{signal:controller.signal,...scatterGroupComputation(result)});
             if(graphEdit!==controller||!ready||active!==result.id||result.request!==original)return;
             result.request=request;result.title=scatterTitle(data,request);cached.set(result.id,data);
             if(result.scatterGroupView){
-              if(request.options.categoryColumnId)result.scatterGroupView=currentHistogramView(result.scatterGroupView,scatterGroups(data),'overlay');
+              if(request.options.categoryColumnId){
+                const view=currentHistogramView(result.scatterGroupView,scatterGroups(data),'overlay');
+                result.scatterGroupView={...view,styles:view.styles.map(style=>{
+                  if(!style.ranges)return style;
+                  const ranges={...style.ranges};
+                  for(const [axis,column] of [['x','xColumnId'],['y','yColumnId']])
+                    if(original.source[column]!==request.source[column])delete ranges[axis];
+                  if(original.options.secondaryYColumnId!==request.options.secondaryYColumnId)delete ranges.secondary;
+                  return {...style,ranges};
+                })};
+              }
               else delete result.scatterGroupView;
             }
           }catch(error){if(graphEdit===controller)editStatus.textContent=error.message;return;}
@@ -474,17 +486,26 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const paired=series[0];
       if(usesGroupPanels(view.mode)){
         chart.clear();
-        if(data.result.groupPanels){
+        if(data.result.groupPanels&&!pendingGroupPanels(result,data)){
           groupPanels.show(scatterPanelSeries(paired,data.result.groupPanels,view),graph,view,onError,
             view.sharedAxis?scatterPanelRanges(paired,data.result.groupPanels,graph.formatting):{},()=>{imageReady=true;updateExports();});
         }
         return;
       }
       paired.groupStyles=view.styles;
+      const overrides=requestedGroupFits(view);
+      if(overrides.length&&data.result.groupPanels&&!pendingGroupPanels(result,data)){
+        const overridden=new Set(overrides.map(item=>item.key));
+        const options=result.request.options,byCategory=options.linearFit==='category'||options.smoothFit?.scope==='category';
+        const inherited=(paired.fits??[]).filter((_,index)=>!byCategory||!overridden.has(paired.categories?.keys[index]));
+        const fits=scatterPanelSeries(paired,data.result.groupPanels,view)
+          .filter(panel=>overridden.has(panel.key)).flatMap(panel=>panel.fits??[]);
+        paired.fits=[...inherited,...fits];
+      }
     }else if(groups.length&&view){
       series=series.map((item,index)=>{
         const group=groups[index],style=view.styles.find(entry=>entry.key===group.key);
-        return {...item,...style,key:group.key,label:group.label,included:group.included,paletteIndex:index,
+        return {...item,...style,key:group.key,label:group.label,included:group.included,paletteIndex:index,normal:group.normal,
           histogram:{...item.histogram,display:view.mode}};
       });
       if(usesGroupPanels(view.mode)){
@@ -508,19 +529,29 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const view=groups.length?currentHistogramView(savedView,groups,scatter?'overlay':result.request.options.display):null;
     return {scatter,groups,field,savedView,view};
   }
+  function scatterGroupComputation(result){
+    const groupFits=requestedGroupFits(result?.scatterGroupView);
+    return {groupPanels:usesGroupPanels(result?.scatterGroupView?.mode)||groupFits.length>0,groupFits};
+  }
   function pendingGroupPanels(result,data){
-    return result?.kind===SCATTERPLOT&&usesGroupPanels(result.scatterGroupView?.mode)&&!data?.result?.groupPanels;
+    if(result?.kind===REFERENCE_HISTOGRAM){
+      const fits=requestedGroupFits(result.histogramView);
+      return fits.some(({key,fit})=>fit.method==='normal'&&histogramGroups(data).some(group=>group.key===key&&group.normal===undefined));
+    }
+    if(result?.kind!==SCATTERPLOT)return false;
+    const {groupFits,groupPanels}=scatterGroupComputation(result);
+    return groupPanels&&(!data?.result?.groupPanels||JSON.stringify(data.request.options.groupFits??[])!==JSON.stringify(groupFits));
   }
   function showGroupControls(result,data){
     const {scatter,groups,view}=groupConfiguration(result,data);
-    groupControls.show(groups,view,scatter);
+    groupControls.show(groups,view,scatter,{dateX:result.request.options?.dateX,secondary:result.request.options?.secondaryYColumnId});
     syncGroupScope();
   }
   function changeGroupView(patch){
     const result=documents.get(active),data=cached.get(active);
     const {scatter,groups,field,savedView,view}=groupConfiguration(result,data);
     if(!ready||!result||!view)return;
-    const next=normalizeGroupView({...view,...patch},{scatter,groups});
+    const next=normalizeGroupView({...view,...patch},{scatter,groups,dateX:result.request.options.dateX});
     if(JSON.stringify(view)===JSON.stringify(next))return;
     const selectionOnly=next.mode==='grid'&&view.mode===next.mode&&view.columns===next.columns&&view.sharedAxis===next.sharedAxis&&
       JSON.stringify(view.styles)===JSON.stringify(next.styles);
@@ -681,7 +712,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(active===key)renderBody();
     let reloadPanels=false;
     try{
-      const options={signal:controller.signal,groupPanels:scatter&&usesGroupPanels(result.scatterGroupView?.mode)};
+      const options={signal:controller.signal,...(scatter?scatterGroupComputation(result):{})};
       const data=scatter?await computeScatter(api,request,options):histogram?await api.statisticalComputation(request,options):await api.statisticalProfile(request,options);
       if(pending.get(key)!==controller)return;
       if(useLatest&&latest.get(source.datasetId)!==version)return;
@@ -695,7 +726,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       else if(data.datasetId!==source.datasetId||data.version!==version)return;
       result.request=request;cached.set(key,histogram?result.snapshot:data);
-      reloadPanels=!options.groupPanels&&pendingGroupPanels(result,data);
+      reloadPanels=scatter&&pendingGroupPanels(result,data);
       if(useLatest)changed();
     }catch(error){
       if(active===key&&pending.get(key)===controller){
@@ -770,7 +801,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.scatterGroupView))schemaVersion=SCATTER_PANELS_WORKSPACE_VERSION;
+      if(saved.some(item=>hasAdvancedGroupSettings(item.scatterGroupView)||hasAdvancedGroupSettings(item.histogramView)||
+        item.snapshot?.result.groups?.some(group=>Object.hasOwn(group,'normal'))))schemaVersion=GROUP_APPEARANCE_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.scatterGroupView))schemaVersion=SCATTER_PANELS_WORKSPACE_VERSION;
       else if(saved.some(item=>item.histogramView||item.snapshot?.result.groups?.some(group=>group.key)))schemaVersion=HISTOGRAM_PANELS_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&(item.request.options.grouping||item.request.options.scale)))
         schemaVersion=GROUPED_HISTOGRAM_WORKSPACE_VERSION;

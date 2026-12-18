@@ -116,15 +116,15 @@ export async function checkScatterplot(browser,origin){
   const inspector=result.getByRole('complementary',{name:'Graph Options'});
   await inspector.getByText('Axes and reference line',{exact:true}).click();
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
-  await inspector.getByLabel('Marker size').fill('15');
+  await inspector.getByLabel('Marker size',{exact:true}).fill('15');
   const open=inspector.getByRole('button',{name:'Open full graph editor'});
   await open.press('Enter');
   const editor=result.getByRole('dialog',{name:'Graph Options'});
-  assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
+  assert.equal(await editor.getByLabel('Marker size',{exact:true}).inputValue(),'15');
   await page.keyboard.press('Escape');
   assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
-  await inspector.getByLabel('Marker size').fill('15');
+  await inspector.getByLabel('Marker size',{exact:true}).fill('15');
   await inspector.getByText('Marginal plots',{exact:true}).click();
   await inspector.getByLabel('Top marginal (X)',{exact:true}).selectOption('histogram');
   await inspector.getByLabel('Right marginal (Y)',{exact:true}).selectOption('histogram');
@@ -181,7 +181,7 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Group by category').selectOption({label:'Shift'});
   await inspector.getByLabel('Show legend').check();
   await inspector.getByLabel('Theme preset').selectOption('ocean-analytics');
-  await inspector.getByLabel('Marker size').fill('15');
+  await inspector.getByLabel('Marker size',{exact:true}).fill('15');
   await inspector.locator('summary').filter({hasText:/^Lines and markers$/}).click();
   await inspector.getByLabel('Draw',{exact:true}).selectOption('lines+markers');
   await inspector.getByLabel('Marker shape',{exact:true}).selectOption('diamond');
@@ -391,7 +391,7 @@ export async function checkScatterplot(browser,origin){
   await checkGuides();
   assert.equal(await editedTab.getAttribute('id'),id);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
+  assert.equal(await editor.getByLabel('Marker size',{exact:true}).inputValue(),'15');
   await page.keyboard.press('Escape');
   const chooseFormat=result.getByRole('combobox',{name:'Export format'});
   async function exportFile(format,suffix,base='scatterplot'){
@@ -663,9 +663,35 @@ export async function checkScatterplot(browser,origin){
    const plots=[...document.querySelectorAll('.pp-scatter-panel-grid .js-plotly-plot')];
    return plots.length===2&&plots.every(plot=>plot._fullLayout?.xaxis.title.text==='Shared measurement');
   });
-  await panelLayout.selectOption('single');
+  await cards.getByRole('button',{name:'Open Day in Single group',exact:true}).press('Enter');
+  assert.equal(await panelLayout.inputValue(),'single');
   assert.equal(await cards.count(),1);
-  assert.equal(await night.getAttribute('aria-pressed'),'true');
+  const day=cards.getByRole('button',{name:'Day',exact:true});
+  assert.equal(await day.getAttribute('aria-pressed'),'true');
+  await result.getByRole('checkbox',{name:'Shared axes',exact:true}).uncheck();
+  await inspector.getByLabel('Apply to',{exact:true}).selectOption('selected');
+  await inspector.getByLabel('Group X minimum',{exact:true}).fill('0');
+  await inspector.getByLabel('Group X maximum',{exact:true}).fill('5');
+  await inspector.getByLabel('Group Y minimum',{exact:true}).fill('0');
+  await inspector.getByLabel('Group Y maximum',{exact:true}).fill('10');
+  await inspector.getByLabel('Group draw mode',{exact:true}).selectOption('lines+markers');
+  await inspector.getByLabel('Group marker color',{exact:true}).fill('#1155bb');
+  await inspector.getByLabel('Group marker size',{exact:true}).fill('12');
+  await inspector.getByLabel('Group line color',{exact:true}).fill('#993311');
+  await inspector.getByLabel('Group line width',{exact:true}).fill('3');
+  await inspector.getByLabel('Group line dash',{exact:true}).selectOption('dash');
+  await inspector.getByLabel('Group fit',{exact:true}).selectOption('moving-average');
+  await inspector.getByLabel('Group moving-average window',{exact:true}).fill('2');
+  await inspector.getByRole('button',{name:'Apply to selected group',exact:true}).press('Enter');
+  const checkGroupStyle=()=>page.waitForFunction(()=>{
+   const plot=document.querySelector('.pp-scatter-panel-grid .js-plotly-plot');
+   const trace=plot?.data?.[0],layout=plot?._fullLayout;
+   return trace?.mode==='lines+markers'&&trace.marker.color==='#1155bb'&&trace.marker.size===12&&
+    trace.line.color==='#993311'&&trace.line.width===3&&trace.line.dash==='dash'&&
+    layout?.xaxis.range.join()==='0,5'&&layout.yaxis.range.join()==='0,10'&&
+    plot.data.some(item=>item.name==='Day moving average');
+  });
+  await checkGroupStyle();
   await toolbar.getByRole('button',{name:'Save',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
   await toolbar.getByRole('button',{name:'New',exact:true}).click();
@@ -675,10 +701,13 @@ export async function checkScatterplot(browser,origin){
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await closeWindows();
-  await night.waitFor();
+  await day.waitFor();
   assert.equal(await panelLayout.inputValue(),'single');
-  assert.equal(await night.getAttribute('aria-pressed'),'true');
-  await page.waitForFunction(()=>document.querySelector('.pp-scatter-panel-grid .js-plotly-plot')?.data?.[0].marker.color==='#1144aa');
+  assert.equal(await day.getAttribute('aria-pressed'),'true');
+  await checkGroupStyle();
+  await panelLayout.selectOption('overlay');
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?.data
+   ?.some(trace=>trace.name==='Day moving average'));
   await chooseFormat.selectOption('json');
   const forbiddenDownloads=[];
   page.on('download',download=>forbiddenDownloads.push(download.suggestedFilename()));

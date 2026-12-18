@@ -216,8 +216,23 @@ export async function checkReferenceHistogram(browser,origin) {
       const plots=[...document.querySelectorAll('.pp-histogram-panel .js-plotly-plot')];
       return plots.length===2&&plots.every(plot=>plot._fullLayout?.xaxis.title.text==='Shared diameter');
     });
-    await layoutControl.selectOption('single');
+    await groupPanels.getByRole('button',{name:'Open Second diameter in Single group',exact:true}).press('Enter');
+    assert.equal(await layoutControl.inputValue(),'single');
     assert.equal(await groupPanels.count(),1);
+    await sharedScale.uncheck();
+    await options.getByLabel('Apply to',{exact:true}).selectOption('selected');
+    await options.getByLabel('Group X minimum',{exact:true}).fill('9.8');
+    await options.getByLabel('Group X maximum',{exact:true}).fill('10.2');
+    await options.getByLabel('Group Y minimum',{exact:true}).fill('0');
+    await options.getByLabel('Group Y maximum',{exact:true}).fill('80');
+    await options.getByLabel('Group fit',{exact:true}).selectOption('normal');
+    await options.getByRole('button',{name:'Apply to selected group',exact:true}).click();
+    const checkManualFit=()=>page.waitForFunction(()=>{
+      const plot=document.querySelector('.pp-histogram-panel .js-plotly-plot');
+      return plot?._fullLayout?.xaxis.range.join() === '9.8,10.2'&&plot._fullLayout.yaxis.range.join()==='0,80'&&
+        plot.data.some(trace=>trace.name==='Second diameter normal fit');
+    });
+    await checkManualFit();
     assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
     await save();
     await toolbar.getByRole('button',{name:'New',exact:true}).click();
@@ -231,6 +246,7 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await layoutControl.inputValue(),'single');
     assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
     await page.waitForFunction(()=>document.querySelector('.pp-histogram-panel .js-plotly-plot')?.data?.[0].marker.color==='#1144aa');
+    await checkManualFit();
     await grouped.getByRole('button',{name:'Edit analysis',exact:true}).click();
     await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('Data layout').inputValue(),'columns');

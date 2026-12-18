@@ -1,6 +1,7 @@
+import {histogramNormalFit} from './histogram-group-fit.mjs';
 import {createResultChartView} from './result-chart-view.mjs';
 
-export function createGroupPanelView({document,host,selectGroup}){
+export function createGroupPanelView({document,host,selectGroup,openGroup}){
  const charts=[];
  let grid;
  const panels=new Map();
@@ -8,7 +9,8 @@ export function createGroupPanelView({document,host,selectGroup}){
   show(series,graph,view,onError,ranges={},onReady){
    const scatter=Boolean(series[0]?.alignment);
    if(!scatter&&view.sharedAxis){
-    const highest=Math.max(0,...series.flatMap(group=>group.points.map(point=>point.count)));
+    const highest=Math.max(0,...series.flatMap(group=>[...group.points.map(point=>point.count),
+     ...(histogramNormalFit(group,group.points,group.histogram?.scale)??[])]));
     ranges={y:[0,highest>0?highest*1.08:1]};
    }
    const visible=view.mode==='single'?series.filter(item=>item.key===view.selected):series;
@@ -33,17 +35,30 @@ export function createGroupPanelView({document,host,selectGroup}){
     badge.className='pp-histogram-selected';badge.textContent='Selected';badge.hidden=!selected;
     badge.setAttribute('aria-hidden','true');
     select.addEventListener('click',()=>selectGroup(group.key,true));
-    panel.addEventListener('click',event=>{if(!event.target.closest('button'))selectGroup(group.key,true);});
+    panel.addEventListener('click',event=>{
+     if(view.mode==='grid'&&!event.target.closest('button,input,select,a,label'))openGroup(group.key);
+    });
     panels.set(group.key,{panel,select,badge});
-    heading.append(select,badge);panel.append(heading);grid.append(panel);
+    heading.append(select,badge);
+    if(view.mode==='grid'){
+     const open=document.createElement('button');
+     open.type='button';open.textContent='Open';open.setAttribute('aria-label','Open '+group.label+' in Single group');
+     open.addEventListener('click',()=>openGroup(group.key));heading.append(open);
+    }
+    panel.append(heading);grid.append(panel);
     if(!group.included){
      const note=document.createElement('p');
      note.textContent='No eligible measurements in this group.';panel.append(note);
      continue;
     }
+    const unavailable=scatter?group.fits?.find(fit=>!fit.ok)?.reason:
+      group.fit?.method==='normal'&&!group.normal?'Normal fit requires at least two distinct measurements.':null;
+    if(unavailable){
+     const note=document.createElement('p');note.className='pp-note';note.textContent=unavailable;panel.append(note);
+    }
     const chart=createResultChartView({document,host:panel});
     charts.push(chart);
-    chart.show([group],{...graph,title:group.title??'',legend:false},onError,view.mode==='single'?onReady:undefined,ranges);
+    chart.show([group],{...graph,title:group.title??'',legend:false},onError,view.mode==='single'?onReady:undefined,view.sharedAxis?ranges:group.ranges??{});
    }
   },
   select(key){
