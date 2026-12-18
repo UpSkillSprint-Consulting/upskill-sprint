@@ -1,4 +1,4 @@
-import {BOX_PLOT,MAX_BOX_GROUPS,MAX_BOX_SUBGROUPS} from './boxplot.mjs';
+import {BOX_PLOT,MAX_BOX_GROUPS,MAX_BOX_SUBGROUPS,MAX_BOX_GROUPING_COLUMNS} from './boxplot.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
@@ -22,6 +22,8 @@ export function createBoxPlotSetup({document,api,onResult}){
  const layout=field('Data layout','',[['columns','Groups in separate columns'],['category','Category and value columns']]);
  const columns=Array.from({length:MAX_BOX_GROUPS},(_,index)=>field('Measurement '+(index+1),'',[]));
  const category=field('Category column','',[]),subgroup=field('Subgroup column','',[]);
+ const grouping=Array.from({length:MAX_BOX_GROUPING_COLUMNS},(_,i)=>
+  field(i===0?'Group by (A)':'Then by ('+String.fromCharCode(65+i)+')','',[]));
  const groups=field('Category groups (choose up to '+MAX_BOX_GROUPS+')','',[]);
  const subgroupGroups=field('Subgroups (choose up to '+MAX_BOX_SUBGROUPS+')','',[]);
  groups.multiple=subgroupGroups.multiple=true;
@@ -43,9 +45,11 @@ export function createBoxPlotSetup({document,api,onResult}){
  run.type='submit';cancel.type='button';
  const actions=element('div');actions.className='pp-boxplot-actions';actions.append(run,cancel);
  form.append(actions,status);root.append(form);
- let ready=false,dataset=null,editing=null,task=null,discovery=null;
+ let ready=false,dataset=null,editing=null,task=null,discovery=null,legacyWide=false;
  const values=input=>[...input.selectedOptions].map(option=>option.value).filter(Boolean);
  const isGrouped=()=>layout.value==='category';
+ const usesSubgroupPicker=()=>isGrouped()||legacyWide&&!grouping[0].value;
+ const groupingIds=()=>grouping.map(input=>input.value).filter(Boolean);
  const measurementIds=()=>(isGrouped()?columns.slice(0,1):columns).map(input=>input.value).filter(Boolean);
  const choices=filter=>(dataset?.columns??[]).filter(filter).map(column=>[column.id,column.name+(column.unit?' ('+column.unit+')':'')]);
  function syncSubgroupColumn(selected=subgroup.value){
@@ -54,6 +58,15 @@ export function createBoxPlotSetup({document,api,onResult}){
   populate(subgroup,[['','None'],...choices(allowed)]);
   if([...subgroup.options].some(option=>option.value===selected))subgroup.value=selected;
  }
+ function syncGroupingColumns(selected=grouping.map(input=>input.value)){
+  const used=new Set(measurementIds());
+  for(const [index,input] of grouping.entries()){
+   populate(input,[['','None'],...choices(column=>!used.has(column.id)&&isHistogramCategory(column))]);
+   const value=selected[index];
+   if((index===0||grouping[index-1].value)&&[...input.options].some(option=>option.value===value))input.value=value;
+   if(input.value)used.add(input.value);
+  }
+ }
  function update(){
   const grouped=isGrouped();
   const lastColumn=columns.findLastIndex(input=>input.value);
@@ -61,15 +74,20 @@ export function createBoxPlotSetup({document,api,onResult}){
    const hidden=index>0&&(grouped||index>=Math.max(3,lastColumn+2));
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   });
+  grouping.forEach((input,index)=>{
+   const hidden=grouped||index>0&&!grouping[index-1].value;
+   input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
+  });
+  const usePicker=usesSubgroupPicker();
   for(const input of [category,groups,subgroup,subgroupGroups]){
-   const hidden=(input===category||input===groups)&&!grouped||input===subgroupGroups&&!subgroup.value;
+   const hidden=(input===category||input===groups)?!grouped:!usePicker||input===subgroupGroups&&!subgroup.value;
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   }
   factor.parentElement.hidden=whiskers.value!=='iqr';factor.disabled=factor.parentElement.hidden;
   for(const input of [low,high]){input.parentElement.hidden=whiskers.value!=='percentile';input.disabled=input.parentElement.hidden;}
   const validSelection=(input,max)=>values(input).length>0&&values(input).length<=max;
   run.disabled=!ready||!dataset||!columns[0].value||Boolean(task)||Boolean(discovery)||
-   grouped&&(!category.value||!validSelection(groups,MAX_BOX_GROUPS))||subgroup.value&&!validSelection(subgroupGroups,MAX_BOX_SUBGROUPS);
+   grouped&&(!category.value||!validSelection(groups,MAX_BOX_GROUPS))||usePicker&&subgroup.value&&!validSelection(subgroupGroups,MAX_BOX_SUBGROUPS);
   cancel.hidden=!task;
  }
  function request(options){
@@ -77,7 +95,8 @@ export function createBoxPlotSetup({document,api,onResult}){
    source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:columns[0].value},options};
  }
  const roles=()=>({layout:layout.value,columnIds:measurementIds(),...(isGrouped()?{categoryColumnId:category.value}:{}),
-  ...(subgroup.value?{subgroupColumnId:subgroup.value}:{})});
+  ...(usesSubgroupPicker()&&subgroup.value?{subgroupColumnId:subgroup.value}:{}),
+  ...(!isGrouped()&&grouping[0].value?{groupingColumnIds:groupingIds()}: {})});
  function selectLevels(input,levels,selected,limit){
   populate(input,levels.map(({key,label})=>[key,label]));
   const defaults=new Set(selected.length?selected:levels.length<=limit?levels.map(item=>item.key):[]);
@@ -97,9 +116,9 @@ export function createBoxPlotSetup({document,api,onResult}){
  async function discover({selected=[],selectedSubgroups=[],refreshCategories=true}={}){
   discovery?.abort();discovery=null;
   if(refreshCategories)groups.replaceChildren();
-  subgroupGroups.replaceChildren();syncSubgroupColumn();
+  subgroupGroups.replaceChildren();syncSubgroupColumn();syncGroupingColumns();
   const grouped=isGrouped();
-  if(!dataset||!columns[0].value||grouped&&!category.value||!grouped&&!subgroup.value){
+  if(!dataset||!columns[0].value||grouped&&!category.value||!grouped&&(!usesSubgroupPicker()||!subgroup.value)){
    status.textContent=dataset?dataset.name+' · Source version '+dataset.version:'Choose a worksheet first.';
    update();return;
   }
@@ -139,20 +158,31 @@ export function createBoxPlotSetup({document,api,onResult}){
  function open(source,previous,id){
   if(source)adopt(source);
   editing=previous?{id,selection:previous.selection}:null;
+  legacyWide=previous?.options.layout==='columns'&&Boolean(previous.options.subgroupKeys?.length);
   run.textContent=editing?'Update Box Plot':'Create Box Plot';
   if(previous){
    const options=previous.options;
    layout.value=options.layout;
    columns.forEach((input,i)=>{input.value=options.columnIds[i]??'';});
    category.value=options.categoryColumnId??'';syncSubgroupColumn(options.subgroupColumnId??'');
+   const oldGrouping=options.layout==='columns'&&!legacyWide&&options.subgroupColumnId?[options.subgroupColumnId]:[];
+   syncGroupingColumns(options.groupingColumnIds??oldGrouping);
    for(const [input,key] of [[points,'points'],[orientation,'orientation'],[quartiles,'quartiles'],[whiskers,'whiskers'],[factor,'factor']])input.value=options[key];
    [low.value,high.value]=options.percentiles;
    connect.checked=options.connectMeans;showN.checked=options.showN;variableWidth.checked=options.variableWidth;
    for(const option of hover.options)option.selected=options.hoverColumns.includes(option.value);
    void discover({selected:options.groupKeys,selectedSubgroups:options.subgroupKeys});
+  }else if(!isGrouped()&&!grouping[0].value){
+   syncSubgroupColumn('');
+   subgroupGroups.replaceChildren();
   }
   update();
  }
+ for(const [i,input] of grouping.entries())input.addEventListener('change',()=>{
+  const selected=grouping.map(field=>field.value);
+  syncGroupingColumns(input.value?selected:selected.slice(0,i));
+  void discover({refreshCategories:false});
+ });
  for(const input of [layout,category])input.addEventListener('change',()=>void discover());
  for(const input of columns)input.addEventListener('change',()=>void discover({refreshCategories:!groups.options.length,
   selected:values(groups),selectedSubgroups:values(subgroupGroups)}));
@@ -167,7 +197,7 @@ export function createBoxPlotSetup({document,api,onResult}){
   status.textContent='Computing Box Plot…';
   try{
    const subgroupKeys=values(subgroupGroups);
-   const selectedSubgroups=subgroupKeys.length<subgroupGroups.options.length?{subgroupKeys}:{};
+   const selectedSubgroups=usesSubgroupPicker()&&subgroupKeys.length<subgroupGroups.options.length?{subgroupKeys}:{};
    const config=request({...roles(),...(isGrouped()?{groupKeys:values(groups)}:{}),...selectedSubgroups,
     points:points.value,connectMeans:connect.checked,orientation:orientation.value,quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,

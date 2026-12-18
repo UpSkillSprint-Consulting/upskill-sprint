@@ -7,6 +7,16 @@ export function boxPlotFigure(data,template,escape){
  const axes=(category,value)=>horizontal?{x:value,y:category}:{x:category,y:value};
  const primary=[...new Map(boxes.map(box=>[box.primary.key,box.primary])).values()];
  const secondary=[...new Map(boxes.map(box=>[box.secondary?.key,box.secondary])).values()];
+ if(data.request.options.groupingColumnIds){
+  const collator=new Intl.Collator('en',{numeric:true,sensitivity:'variant'});
+  secondary.sort((a,b)=>{
+   for(let i=0;i<a.path.length;i++){
+    const order=collator.compare(a.path[i],b.path[i]);
+    if(order)return order;
+   }
+   return a.key.localeCompare(b.key);
+  });
+ }
  const means=new Map(secondary.map(group=>[group?.key,new Map()]));
  const palette=template.layout.colorway;
  const lane=.78/secondary.length,maxN=Math.max(1,...boxes.map(box=>box.n));

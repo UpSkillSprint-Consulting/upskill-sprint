@@ -816,7 +816,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
-        policy:existing?.policy??'manual',graph:(histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&normalized.options.subgroupColumnId)?
+        policy:existing?.policy??'manual',graph:(histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&(normalized.options.subgroupColumnId||normalized.options.groupingColumnIds))?
           {...(existing?.graph??defaultGraphOptions()),legend:true}:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(existing?.showDataSummary?{showDataSummary:true}:{})});

@@ -10,7 +10,7 @@ export async function checkBoxPlot(browser,origin){
   await page.route('**/pyplot/core/workspace-navigation.mjs',async route=>{
    const response=await route.fetch();
    const baseRows=[['Day',8,true,9],['Night',11,true,10],['Day',12,false,14],['Night',15,false,16]]
-    .map(row=>[...row,null,null,null]);
+    .map(row=>[...row,null,'Team','Batch']);
    const limitRows=Array.from({length:55},(_,i)=>[null,null,null,null,i,'Category '+(Math.floor(i/5)+1),'Subgroup '+(i%5+1)]);
    const body=(await response.text()).replace("{name:'Passed',type:'boolean'}",
     "{name:'Passed',type:'boolean'},{name:'Second diameter',type:'number'},{name:'Grouped value',type:'number'},"+
@@ -66,14 +66,21 @@ export async function checkBoxPlot(browser,origin){
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='markers').length),2);
   setup=await open();
   assert.equal(await setup.getByLabel('Data layout',{exact:true}).inputValue(),'columns');
-  await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Passed'});
-  const wideSubgroups=setup.getByLabel('Subgroups (choose up to 4)',{exact:true});
-  await wideSubgroups.locator('option').last().waitFor({state:'attached'});
-  assert.equal(await wideSubgroups.locator('option:checked').count(),2);
+  const groupingFields=['Group by (A)','Then by (B)','Then by (C)','Then by (D)'];
+  const selectedColumns=['Passed','Shift','Category label','Subgroup label'];
+  for(const [index,label] of groupingFields.entries()){
+   await setup.getByLabel(label,{exact:true}).selectOption({label:selectedColumns[index]});
+  }
   await setup.getByLabel('Connect means by subgroup').check();
-  await create(setup,4);
+  await create(setup,8);
   assert.deepEqual(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='lines'&&trace.name.startsWith('Mean')).map(trace=>trace.y)),
-   [[9.5,9.5],[13.5,15]]);
+   [[12,14],[15,16],[8,9],[11,10]]);
+  await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await setup.getByRole('button',{name:'Update Box Plot',exact:true}).waitFor();
+  for(const [index,label] of groupingFields.entries()){
+   assert.equal(await setup.getByLabel(label,{exact:true}).locator('option:checked').textContent(),selectedColumns[index]);
+  }
+  await close.press('Enter');
   setup=await open();
   await setup.getByLabel('Data layout').selectOption('category');
   await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Shift'});

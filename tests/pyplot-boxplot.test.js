@@ -113,3 +113,40 @@ test('Box Plot enforces ten categories and four selected subgroups and restores 
  const replay=await restored('statisticalComputation',payload.configuration.results.documents[0].request);
  assert.deepEqual(replay,data);
 });
+
+test('separate measurement columns split by ordered combinations from up to four grouping columns',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Nested groups',source:{kind:'sample'},
+  columns:[{name:'Line 1',type:'number'},{name:'Line 2',type:'number'},
+   ...['Plant','Shift','Operator','Batch','Extra'].map(name=>({name,type:'text'}))],
+  rows:[[1,10,'West','Day','O1','B1','E'],[3,30,'West','Day','O1','B1','E'],
+   [7,null,'West','Day','O1','B2','E'],[9,90,'East','Day','O1','B1','E'],[20,200,'West','Day',null,'B1','E']]}});
+ const [first,second,...groups]=dataset.columns.map(column=>column.id);
+ const request={schemaVersion:1,method:'boxplot',methodVersion:1,
+  source:{datasetId:dataset.id,version:1,datasetSchemaVersion:dataset.schemaVersion,columnId:first}};
+ const compute=groupingColumnIds=>worker('statisticalComputation',{...request,
+  options:{columnIds:[first,second],groupingColumnIds,connectMeans:true,points:'hidden'}});
+ const selected=groups.slice(0,4);
+ const result=await compute(selected);
+ const mean=(primary,label)=>result.result.boxes.find(box=>box.primary.label===primary&&box.secondary.label===label)?.box.mean;
+ assert.equal(result.result.boxes.length,5);
+ assert.equal(mean('Line 1','West › Day › O1 › B1'),2);
+ assert.equal(mean('Line 2','West › Day › O1 › B1'),20);
+ assert.equal(mean('Line 1','West › Day › O1 › B2'),7);
+ assert.equal(mean('Line 2','West › Day › O1 › B2'),undefined);
+ assert.equal(result.observations.excluded.missingGroup,2);
+ const reordered=await compute([groups[3],...groups.slice(0,3)]);
+ assert.ok(reordered.result.boxes.some(box=>box.secondary.label==='B2 › West › Day › O1'));
+ for(const invalid of [groups,[first],[groups[0],groups[0]]])
+  await assert.rejects(compute(invalid),{code:'INVALID_STATISTICAL_REQUEST'});
+ const saved={schemaVersion:21,open:['box-1'],active:'box-1',
+  layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
+  documents:[{id:'box-1',kind:'boxplot',title:'Box Plot',request:result.request,policy:'manual',graph:defaultGraphOptions()}]};
+ const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(restored.configuration.results.documents[0].request.options.groupingColumnIds,selected);
+ assert.deepEqual(await target('statisticalComputation',restored.configuration.results.documents[0].request),result);
+});
