@@ -64,6 +64,26 @@ test('density curves include the true apex and use the histogram count or percen
  assert.ok(singular[0][0]>0&&singular.every(([,y])=>Number.isFinite(y)));
 });
 
+test('histogram Y-axis scales use per-group counts and full bin widths',async()=>{
+ const {histogramBarHeight,histogramBinWidth}=await import('../pyplot/core/histogram-scale.mjs');
+ const {histogramFit}=await import('../pyplot/core/histogram-group-fit.mjs');
+ const intervals=[{lower:0,upper:1},{lower:1,upper:3}];
+ const heights=scale=>intervals.map((bin,i)=>histogramBarHeight([1,3][i],4,scale,bin));
+ assert.deepEqual(heights('count'),[1,3]);
+ assert.deepEqual(heights('proportion'),[.25,.75]);
+ assert.deepEqual(heights('percent'),[25,75]);
+ assert.deepEqual(heights('density'),[.25,.375]);
+ assert.equal(heights('density').reduce((sum,value,i)=>sum+value*histogramBinWidth(intervals[i]),0),1);
+ const constant={lower:5,upper:5};
+ assert.equal(histogramBarHeight(4,4,'density',constant)*histogramBinWidth(constant),1);
+ const group={included:40,fit:{method:'normal'},normal:{mean:2,deviation:.5}};
+ const maximum=scale=>Math.max(...histogramFit(group,intervals,scale).values);
+ assert.ok(Math.abs(maximum('density')-1/(.5*Math.sqrt(2*Math.PI)))<1e-12);
+ assert.ok(Math.abs(maximum('proportion')/maximum('density')-1.5)<1e-12);
+ assert.ok(Math.abs(maximum('count')/maximum('proportion')-40)<1e-12);
+ assert.ok(Math.abs(maximum('percent')/maximum('proportion')-100)<1e-12);
+});
+
 test('fit snapshots round trip with exact group inputs and reject inconsistent ranking',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {normalizeHistogramSnapshot}=await import('../pyplot/core/reference-histogram.mjs');

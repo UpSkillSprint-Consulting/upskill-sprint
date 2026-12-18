@@ -7,6 +7,7 @@ import {isScatterCategory,isScatterMeasurement} from './scatter-design.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 import {fitHistogramDistribution,histogramDistributionName} from './histogram-distribution-fit.mjs';
+import {HISTOGRAM_SCALES} from './histogram-scale.mjs';
 
 export const MAX_HISTOGRAM_GROUPS=12;
 export const isHistogramCategory=column=>isScatterCategory(column)||['number','integer'].includes(column.type);
@@ -35,9 +36,9 @@ export function normalizeHistogramOptions({bins,grouping,scale,display,fit}){
    options.grouping={kind:'category',columnId:grouping.columnId};
   }
  }
- if(scale!==undefined&&!['count','percent'].includes(scale))fail('Choose count or percent for the histogram scale.');
+ if(scale!==undefined&&!HISTOGRAM_SCALES.some(([value])=>value===scale))fail('Choose a supported histogram Y-axis scale.');
  if(display!==undefined&&!['overlay','side-by-side'].includes(display))fail('Choose overlay or side-by-side bars.');
- if(scale==='percent')options.scale=scale;
+ if(scale&&scale!=='count')options.scale=scale;
  if(options.grouping&&display==='overlay')options.display=display;
  if(fit!==undefined&&fit!=='none'&&fit!=='auto'&&!histogramDistributionName(fit))fail('Choose a supported histogram fit.');
  if(fit&&fit!=='none')options.fit=fit;
@@ -149,8 +150,4 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
  const result={histogram,...(grouping?{groups}:{distributionFit:groups[0].distributionFit})};
  if(!grouping)delete excluded.missingGroup;
  return {unit,selection:{start,end},observations:{total,included,excluded},result};
-}
-
-export function histogramBarHeight(count,included,scale){
- return scale==='percent'?(included?100*count/included:0):count;
 }
