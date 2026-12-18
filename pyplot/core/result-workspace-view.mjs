@@ -3,6 +3,7 @@ import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
 import {currentHistogramView,hasAdvancedGroupSettings,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
+import {HISTOGRAM_FIT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
@@ -801,7 +802,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>hasAdvancedGroupSettings(item.scatterGroupView)||hasAdvancedGroupSettings(item.histogramView)||
+      if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&item.request.options.fit))schemaVersion=HISTOGRAM_FIT_WORKSPACE_VERSION;
+      else if(saved.some(item=>hasAdvancedGroupSettings(item.scatterGroupView)||hasAdvancedGroupSettings(item.histogramView)||
         item.snapshot?.result.groups?.some(group=>Object.hasOwn(group,'normal'))))schemaVersion=GROUP_APPEARANCE_WORKSPACE_VERSION;
       else if(saved.some(item=>item.scatterGroupView))schemaVersion=SCATTER_PANELS_WORKSPACE_VERSION;
       else if(saved.some(item=>item.histogramView||item.snapshot?.result.groups?.some(group=>group.key)))schemaVersion=HISTOGRAM_PANELS_WORKSPACE_VERSION;

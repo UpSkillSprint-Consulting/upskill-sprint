@@ -97,7 +97,7 @@ function normalizeHover(hover){
 }
 
 function normalizeOptions(method, options = {}) {
-  const fields = method === 'histogram' ? ['bins','grouping','scale','display'] : method === 'quantiles' ? ['probabilities'] :
+  const fields = method === 'histogram' ? ['bins','grouping','scale','display','fit'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit',
       'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','outerMarginals','groupPanels','groupFits'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
@@ -277,7 +277,7 @@ export function createStatisticalComputation(registry) {
     if (selectedRows > DEFAULT_LIMITS.rows) {
       throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'Reduce the number of selected source rows.');
     }
-    if(options.grouping){
+    if(options.grouping||options.fit){
       const {unit,selection,observations,result}=await computeHistogramGroups(dataset,request,{signal,onProgress});
       return {schemaVersion:STATISTICAL_RESULT_VERSION,request,
         provenance:{profileVersion:PROFILE_VERSION,validationVersion:VALIDATION_VERSION,seed:null,selection,unit},

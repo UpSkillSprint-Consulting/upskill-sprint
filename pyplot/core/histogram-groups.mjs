@@ -6,6 +6,7 @@ import {histogramEdges} from './profile-numeric.mjs';
 import {isScatterCategory,isScatterMeasurement} from './scatter-design.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {createObservationValidator} from './validation-values.mjs';
+import {fitHistogramDistribution,histogramDistributionName} from './histogram-distribution-fit.mjs';
 
 export const MAX_HISTOGRAM_GROUPS=12;
 export const isHistogramCategory=column=>isScatterCategory(column)||['number','integer'].includes(column.type);
@@ -18,7 +19,7 @@ export function histogramCategoryKey(source,value){
 const validId=id=>typeof id==='string'&&id.length<=4096&&Boolean(id.trim());
 const fields=(object,keys)=>checkFields(object,keys,'INVALID_STATISTICAL_REQUEST');
 
-export function normalizeHistogramOptions({bins,grouping,scale,display}){
+export function normalizeHistogramOptions({bins,grouping,scale,display,fit}){
  const options={bins};
  if(grouping!==undefined){
   if(grouping?.kind==='columns'){
@@ -38,16 +39,18 @@ export function normalizeHistogramOptions({bins,grouping,scale,display}){
  if(display!==undefined&&!['overlay','side-by-side'].includes(display))fail('Choose overlay or side-by-side bars.');
  if(scale==='percent')options.scale=scale;
  if(options.grouping&&display==='overlay')options.display=display;
+ if(fit!==undefined&&fit!=='none'&&fit!=='auto'&&!histogramDistributionName(fit))fail('Choose a supported histogram fit.');
+ if(fit&&fit!=='none')options.fit=fit;
  return options;
 }
 
 export function histogramGroupColumns(dataset,request){
  const {columnId,datasetSchemaVersion}=request.source,{grouping}=request.options;
  const lookup=new Map(dataset.columns.map((column,index)=>[column.id,{column,index}]));
- const values=(grouping.kind==='columns'?grouping.columnIds:[columnId]).map(id=>lookup.get(id));
- const category=grouping.kind==='category'?lookup.get(grouping.columnId):null;
+ const values=(grouping?.kind==='columns'?grouping.columnIds:[columnId]).map(id=>lookup.get(id));
+ const category=grouping?.kind==='category'?lookup.get(grouping.columnId):null;
  if(dataset.schemaVersion!==datasetSchemaVersion||values.some(item=>!item||!isScatterMeasurement(item.column))||
-    grouping.kind==='category'&&(!category||!isHistogramCategory(category.column)||category.column.id===columnId))
+    grouping?.kind==='category'&&(!category||!isHistogramCategory(category.column)||category.column.id===columnId))
   fail('Choose compatible measurement and group columns from this worksheet.','INVALID_STATISTICAL_MEASUREMENT');
  const unit=values[0].column.unit??null;
  if(values.some(item=>(item.column.unit??null)!==unit))
@@ -65,14 +68,15 @@ function binIndex(edges,value){
  return lower;
 }
 
-// Two scans keep working memory bounded by the group and bin counts.
+// Fit-enabled requests retain eligible measurements for exact likelihoods.
 export async function computeHistogramGroups(dataset,request,{signal,onProgress}){
  const {values,category,unit}=histogramGroupColumns(dataset,request);
- const {bins}=request.options,reader=datasetReader(dataset);
+ const {bins,fit,grouping}=request.options,reader=datasetReader(dataset);
  const start=request.selection?.start??0,end=request.selection?.end??dataset.rowCount;
  const total=(end-start)*values.length;
  const excluded={missing:0,invalid:0,censored:0,unresolved:0,compatibleText:0,missingGroup:0};
  const groups=[],byLabel=new Map(),moments=new Map();
+ const fitInputs=new Map();
  const addGroup=(label,key)=>{
   if(groups.length>=MAX_HISTOGRAM_GROUPS)
    fail('Choose a group column with at most '+MAX_HISTOGRAM_GROUPS+' groups.','STATISTICAL_RESOURCE_LIMIT');
@@ -107,9 +111,10 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
     if(state==='valid'&&Number.isFinite(value)){
      if(tally){
       series.counts[binIndex(edges,value)]++;
-      const fit=moments.get(series),normalized=value/fitScale,delta=normalized-fit.mean;
-      fit.mean+=delta/++fit.count;
-      fit.m2+=delta*(normalized-fit.mean);
+      const moment=moments.get(series),normalized=value/fitScale,delta=normalized-moment.mean;
+      if(fit)fitInputs.get(series)[moment.count]=value;
+      moment.mean+=delta/++moment.count;
+      moment.m2+=delta*(normalized-moment.mean);
      }
      else {series.included++;included++;min=Math.min(min,value);max=Math.max(max,value);}
     }else if(!tally)excluded[state==='valid'?'compatibleText':state]++;
@@ -123,18 +128,27 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
  edges=included?histogramEdges(min,max,included,bins):[];
  fitScale=Math.max(Math.abs(min),Math.abs(max))||1;
  const pooled=edges.slice(1).map((upper,index)=>({lower:edges[index],upper,count:0}));
- for(const group of groups)group.counts=Array(pooled.length).fill(0);
+ for(const group of groups){
+  group.counts=Array(pooled.length).fill(0);
+  if(fit)fitInputs.set(group,new Float64Array(group.included));
+ }
  if(included)await scan(true);
  for(const group of groups){
   group.counts.forEach((count,index)=>{pooled[index].count+=count;});
   const {count,mean,m2}=moments.get(group);
   const center=mean*fitScale,deviation=count>1?Math.sqrt(Math.max(0,m2/(count-1)))*fitScale:0;
   group.normal=Number.isFinite(center)&&Number.isFinite(deviation)&&deviation>0?{mean:center,deviation}:null;
+  if(fit){
+   group.distributionFit=await fitHistogramDistribution(fitInputs.get(group),pooled,fit,checkpoint);
+   fitInputs.delete(group);
+  }
  }
  onProgress?.(total*2,total*2);
  const histogram=included?{method:min===max?'constant':bins===null?'sturges':'fixed-count',bins:pooled}:
   {method:null,bins:[],reason:'NO_ELIGIBLE_OBSERVATIONS'};
- return {unit,selection:{start,end},observations:{total,included,excluded},result:{histogram,groups}};
+ const result={histogram,...(grouping?{groups}:{distributionFit:groups[0].distributionFit})};
+ if(!grouping)delete excluded.missingGroup;
+ return {unit,selection:{start,end},observations:{total,included,excluded},result};
 }
 
 export function histogramBarHeight(count,included,scale){

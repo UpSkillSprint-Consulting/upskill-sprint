@@ -10,7 +10,7 @@ import {createScatterSelection,scatterSelectedPoints} from './scatter-selection.
 import {scatterTimeLayout} from './scatter-axes.mjs';
 import {hoverRows} from './scatter-hover.mjs';
 import {createScatterPointInspector} from './scatter-point-inspector.mjs';
-import {histogramNormalFit} from './histogram-group-fit.mjs';
+import {histogramFit} from './histogram-group-fit.mjs';
 import {histogramBarHeight} from './histogram-groups.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
 
@@ -28,9 +28,10 @@ export function resultSeries(data){
   if(histogram){
     if(!histogram.bins.length)return [];
     const {scale,display}=data.request.options;
-    const groups=data.result.groups??[{label:'Histogram',included:data.observations.included,counts:histogram.bins.map(bin=>bin.count)}];
-    return groups.map(({label,included,counts})=>({
-      name:label,histogram:{scale,display,unit:data.provenance.unit},
+    const groups=data.result.groups??[{label:'Histogram',included:data.observations.included,counts:histogram.bins.map(bin=>bin.count),
+      distributionFit:data.result.distributionFit}];
+    return groups.map(({label,included,counts,distributionFit})=>({
+      name:label,...(distributionFit===undefined?{}:{included,distributionFit}),histogram:{scale,display,unit:data.provenance.unit},
       points:histogram.bins.map((bin,index)=>({
         label:String(bin.lower)+' to '+String(bin.upper),lower:bin.lower,upper:bin.upper,count:histogramBarHeight(counts[index],included,scale),
       })),
@@ -204,8 +205,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             bars.hovertemplate='Bin %{customdata}<br>'+(percent?'Percent: %{y:.4~g}%':'Count: %{y}')+
               '<extra>'+escape(name)+'</extra>';
           }
-          const fit=histogramNormalFit(group,points,histogram?.scale);
-          return fit?[bars,{type:'scatter',mode:fit.length===1?'markers':'lines',name:escape(name+' normal fit'),x,y:fit,
+          const fit=histogramFit(group,points,histogram?.scale);
+          return fit?[bars,{type:'scatter',mode:fit.values.length===1?'markers':'lines',name:escape(name+' '+fit.label+' fit'),x,y:fit.values,
             line:{color:fill,dash:'dot',width:2},marker:{color:fill},hoverinfo:'skip'}]:[bars];
         });
         const guideLayout=guides?.length?scatterGuideLayout(guides,template.layout.font.color,escape):referenceLine?{

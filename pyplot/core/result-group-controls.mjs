@@ -109,8 +109,8 @@ export function createResultGroupControls({document,onView,onStyle}){
    if(scatter!==isScatter){
     scatter=isScatter;
     mode.replaceChildren(...(scatter?SCATTER_GROUP_VIEWS:HISTOGRAM_VIEWS).map(([value,name])=>new Option(name,value)));
-    fit.replaceChildren(new Option(scatter?'Use shared fit':'None',''),...(scatter?
-     [['none','None'],['linear','Linear regression'],['lowess','LOWESS'],['moving-average','Moving average']]:[['normal','Normal fit']]).map(([value,name])=>new Option(name,value)));
+    fit.replaceChildren(new Option('Use shared fit',''),...(scatter?
+     [['none','None'],['linear','Linear regression'],['lowess','LOWESS'],['moving-average','Moving average']]:[['none','None'],['normal','Normal fit']]).map(([value,name])=>new Option(name,value)));
    }
    for(const [input,label] of [[shared,scatter?'Shared axes':'Shared vertical scale'],
     [color,scatter?'Group marker and line color':'Group bar color'],[opacity,scatter?'Group opacity':'Group bar opacity']]){

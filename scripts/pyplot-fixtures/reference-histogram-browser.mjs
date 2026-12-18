@@ -6,16 +6,19 @@ export async function checkReferenceHistogram(browser,origin) {
   const page=await browser.newPage({viewport:{width:1440,height:920}});
   page.setDefaultTimeout(15000);
   const pageErrors=[];
+  let fitSample=false;
   page.on('pageerror',error=>pageErrors.push(error.message));
   try {
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.route('**/pyplot/core/workspace-navigation.mjs',async route=>{
       const response=await route.fetch();
       const source=await response.text();
+      const rows=fitSample?Array.from({length:80},(_,i)=>['Day',2*(-Math.log1p(-(i+.5)/80))**(1/3),true,0]):
+        [['Day',10.06,true,10.1],['Night',9.95,true,10],['Day',10.12,false,9.9],['Night',null,null,null]];
       await route.fulfill({response,body:source
         .replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Second diameter',type:'number'}")
         .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",
-          "[['Day',10.06,true,10.1],['Night',9.95,true,10],['Day',10.12,false,9.9],['Night',null,null,null]]")});
+          JSON.stringify(rows))});
     });
     await page.addInitScript(()=>{
       const user={id:'synthetic-reference-histogram-admin'};
@@ -298,6 +301,34 @@ export async function checkReferenceHistogram(browser,origin) {
     }));
     assert.deepEqual(await byShift.locator('.js-plotly-plot').evaluate(plot=>plot.data.map(trace=>[trace.name,trace.y.reduce((sum,n)=>sum+n,0)])),
       [['Day',2],['Night',1]]);
+    fitSample=true;
+    await page.reload();
+    await ui.waitFor();
+    await route('Data','Datasets');
+    await page.locator('#dm-sample').click();
+    await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+    await closeTools();
+    await graph.press('Enter');
+    await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
+    await page.locator('#sp-first').selectOption({label:'Diameter (mm) · number'});
+    const fitControl=page.getByLabel('Distribution fit',{exact:true});
+    await fitControl.selectOption('auto');
+    await runHistogram();
+    await closeTools();
+    const comparison=panel.getByRole('table',{name:'Histogram distribution comparison'});
+    await comparison.waitFor();
+    assert.equal(await comparison.locator('tbody tr').count(),6);
+    assert.match(await comparison.locator('tbody tr').first().innerText(),/Weibull/);
+    const waitForFit=name=>page.waitForFunction(label=>
+      document.querySelector('#pp-result-document .js-plotly-plot')?.data.some(trace=>trace.type==='scatter'&&trace.name===label),name);
+    await waitForFit('Histogram Weibull fit');
+    await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+    await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
+    assert.equal(await fitControl.inputValue(),'auto');
+    await fitControl.selectOption('normal');
+    await runHistogram();
+    await closeTools();
+    await waitForFit('Histogram Normal fit');
     assert.deepEqual(pageErrors,[]);
   } finally {
     await page.close();

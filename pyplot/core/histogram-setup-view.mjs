@@ -1,5 +1,6 @@
 import {isHistogramCategory,MAX_HISTOGRAM_GROUPS} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
+import {HISTOGRAM_FIT_CHOICES} from './histogram-distribution-fit.mjs';
 
 export function createHistogramSetup({document,form,search,changed}){
  const element=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
@@ -22,6 +23,10 @@ export function createHistogramSetup({document,form,search,changed}){
  columns.append(list,hint);root.append(columns);
  const scale=select(root,'Histogram scale',[['count','Count'],['percent','Percent within group']]);
  const display=select(root,'Bar arrangement',[['side-by-side','Side by side'],['overlay','Overlay']]);
+ const fit=select(root,'Distribution fit',HISTOGRAM_FIT_CHOICES);
+ const fitHint=element('p','Auto compares supported distributions by AICc for each group using the original measurements.');
+ fitHint.className='pp-note';
+ root.append(fitHint);
  form.prepend(root);
  let selected=new Set(),dataset=null;
  const columnLabel=column=>column.name+(column.unit?' ('+column.unit+')':'');
@@ -61,10 +66,12 @@ export function createHistogramSetup({document,form,search,changed}){
   columns.hidden=layout.value!=='columns';
   category.parentElement.hidden=layout.value!=='category';
   display.parentElement.hidden=layout.value==='single';
-  columns.disabled=layout.disabled=category.disabled=scale.disabled=display.disabled=busy;
+  fitHint.hidden=fit.value!=='auto';
+  columns.disabled=layout.disabled=category.disabled=scale.disabled=display.disabled=fit.disabled=busy;
  }
  layout.addEventListener('change',()=>{if(layout.value==='columns')showColumns();changed();});
  for(const input of [category,scale,display])input.addEventListener('change',changed);
+ fit.addEventListener('change',()=>{fitHint.hidden=fit.value!=='auto';changed();});
  search.addEventListener('input',()=>{if(layout.value==='columns')showColumns();});
  return {
   adopt,update,
@@ -75,7 +82,7 @@ export function createHistogramSetup({document,form,search,changed}){
   capture(){
    const grouping=layout.value==='columns'?{kind:'columns',columnIds:[...selected]}:
      layout.value==='category'?{kind:'category',columnId:category.value}:undefined;
-   return {scale:scale.value,display:display.value,...(grouping?{grouping}:{})};
+   return {scale:scale.value,display:display.value,...(fit.value==='none'?{}:{fit:fit.value}),...(grouping?{grouping}:{})};
   },
   load(options={}){
    layout.value=options.grouping?.kind??'single';
@@ -83,6 +90,7 @@ export function createHistogramSetup({document,form,search,changed}){
    category.value=options.grouping?.columnId??'';
    scale.value=options.scale??'count';
    display.value=options.display??'side-by-side';
+   fit.value=options.fit??'none';
    if(layout.value==='columns')showColumns();
   },
  };

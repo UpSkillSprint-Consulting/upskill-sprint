@@ -1,4 +1,16 @@
 import {histogramBarHeight} from './histogram-groups.mjs';
+import {histogramDistributionName} from './histogram-distribution-fit.mjs';
+
+export function histogramFit(group,bins,scale){
+ if(group.fit){
+  const values=histogramNormalFit(group,bins,scale);
+  return values?{label:'normal',values}:null;
+ }
+ const fitted=group.distributionFit;
+ if(!fitted)return null;
+ return {label:histogramDistributionName(fitted.method),values:fitted.probabilities.map(probability=>
+  histogramBarHeight(probability*group.included,group.included,scale))};
+}
 
 // Standard normal CDF approximation. Use symmetry to avoid subtracting
 // nearly identical probabilities in the right tail.

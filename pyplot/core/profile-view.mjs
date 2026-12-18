@@ -1,5 +1,6 @@
 import {createHistogramSetup} from './histogram-setup-view.mjs';
 import {histogramBarHeight} from './histogram-groups.mjs';
+import {histogramDistributionName} from './histogram-distribution-fit.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {formatExplorerValue} from './explorer-values.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest} from './reference-histogram.mjs';
@@ -271,6 +272,22 @@ export function createProfileView({document,api,onResult,onOpenResult}){
    const scale=data.request.options.scale,percentMode=scale==='percent';
    if(groups?.length)results.append(table('Histogram groups',['Group','Eligible measurements'],
     groups.map(group=>[group.label,formatted(group.included)])));
+   const fitChoice=data.request.options.fit;
+   if(fitChoice){
+    const automatic=fitChoice==='auto';
+    const fits=groups??[{label:'Histogram',distributionFit:data.result.distributionFit}];
+    results.append(node('h3',automatic?'Auto fit comparison':'Distribution fit'));
+    if(automatic)results.append(node('p','Auto fit ranks eligible distributions for each group by AICc. A difference of 0 marks the best candidate. Small differences indicate a close comparison. Weibull, Lognormal, Gamma, and Exponential are considered only when every eligible value is positive.'));
+    for(const {label:group,distributionFit:fit} of fits){
+     if(!fit){
+      results.append(node('p',group+' · No fit available. Fits require varying measurements and enough eligible values. Weibull, Lognormal, Gamma, and Exponential require strictly positive values.'));
+      continue;
+     }
+     results.append(node('p',group+' · '+histogramDistributionName(fit.method)+' fit'));
+     if(automatic)results.append(table(group+' distribution comparison',['Distribution','Δ AICc'],
+      fit.ranking.map(({method,delta})=>[histogramDistributionName(method),formatted(delta)])));
+    }
+   }
    if(intervals.length)results.append(table('Histogram intervals',['Range','Endpoint inclusion',
     ...(groups?groups.map(group=>group.label):[percentMode?'Percent':'Frequency'])],intervals.map((bin,index)=>
     [exactNumber(bin.lower)+' to '+exactNumber(bin.upper),index===intervals.length-1?'Both endpoints':'Lower endpoint',
@@ -407,7 +424,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   if(openResult)openResult.hidden=true;
   const moveFocus=document.activeElement===trigger;
   pending=task;results.replaceChildren();progress.removeAttribute('value');progress.removeAttribute('max');
-  state.textContent=histogram?'Computing exact histogram…':'Computing exact profile…';updateControls();
+  state.textContent=histogram?(params.options.fit?'Computing histogram and distribution fits…':'Computing exact histogram…'):'Computing exact profile…';updateControls();
   if(moveFocus)cancel.focus();
   const current=()=>ready&&pending===task&&!task.controller.signal.aborted;
   const compute=histogram?api.statisticalComputation:api.statisticalProfile;
