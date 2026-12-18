@@ -225,6 +225,51 @@ const themes = Object.freeze([
     marks: { lineWidth: 2.5, markerSize: 8 },
     paletteIds: { categorical: 'neon', sequential: 'plasma' },
   },
+  {
+    id: 'arctic-report', name: 'Arctic Report',
+    colors: { paper: '#EFF7FC', plot: '#F9FDFF', text: '#173A50', grid: '#CFE2EF' },
+    paletteIds: { categorical: 'tableau-inspired', sequential: 'ocean' },
+  },
+  {
+    id: 'ink-on-ivory', name: 'Ink on Ivory',
+    colors: { paper: '#F5EEDF', plot: '#FFFCF4', text: '#322A21', grid: '#DFD4BD' },
+    typography: { family: 'Georgia, serif', size: 13, titleSize: 18 },
+    paletteIds: { categorical: 'earth-tones', sequential: 'grayscale' },
+  },
+  {
+    id: 'spectrum-report', name: 'Spectrum Report',
+    colors: { paper: '#EEF0FF', plot: '#FFFFFF', text: '#28264C', grid: '#DCDDF3' },
+    marks: { lineWidth: 2.5, markerSize: 8 },
+    paletteIds: { categorical: 'colour-blind-friendly', sequential: 'viridis' },
+  },
+  {
+    id: 'rose-quartz', name: 'Rose Quartz',
+    colors: { paper: '#F8EDF0', plot: '#FFFAFC', text: '#4B2637', mutedText: '#674454', grid: '#EED7E0' },
+    typography: { titleSize: 20 },
+    paletteIds: { categorical: 'seaborn-deep', sequential: 'plasma' },
+  },
+  {
+    id: 'copper-foundry', name: 'Copper Foundry', colorScheme: 'dark',
+    colors: { paper: '#261D19', plot: '#372821', text: '#FFF1E4', mutedText: '#DFC4AC', grid: '#594035' },
+    paletteIds: { categorical: 'dark-and-bold', sequential: 'inferno' },
+  },
+  {
+    id: 'midnight-laboratory', name: 'Midnight Laboratory', colorScheme: 'dark',
+    colors: { paper: '#111A2D', plot: '#1B2840', text: '#F1F5FF', mutedText: '#CBD6F1', grid: '#344765' },
+    paletteIds: { categorical: 'pastel', sequential: 'viridis' },
+  },
+  {
+    id: 'evergreen-night', name: 'Evergreen Night', colorScheme: 'dark',
+    colors: { paper: '#10241F', plot: '#18322A', text: '#EAF9F0', mutedText: '#B8D8CA', grid: '#315348' },
+    paletteIds: { categorical: 'dark-and-bold', sequential: 'cividis' },
+  },
+  {
+    id: 'projector-dark', name: 'Projector Dark', colorScheme: 'dark',
+    colors: { paper: '#151515', plot: '#212121', text: '#FFFFFF', mutedText: '#DDDDDD', axis: '#ABABAB', grid: '#555555' },
+    typography: { size: 15, titleSize: 23 },
+    marks: { lineWidth: 3, markerSize: 9 },
+    paletteIds: { categorical: 'dark-and-bold', sequential: 'cividis' },
+  },
 ].map(defineTheme));
 
 const themesById = new Map(themes.map(theme => [theme.id, theme]));

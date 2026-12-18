@@ -205,7 +205,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const boxFigure=boxPlot&&boxPlotFigure(boxPlot,template,escape);
+        const boxFigure=boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
         const traces=scatter?[]:boxFigure?boxFigure.traces:series.flatMap((group,index)=>{
           const {name,points,color,opacity,paletteIndex}=group;
           const fill=color??template.layout.colorway[(paletteIndex??index)%template.layout.colorway.length];

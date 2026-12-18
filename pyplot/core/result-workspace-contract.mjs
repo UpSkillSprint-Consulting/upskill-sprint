@@ -65,7 +65,8 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
        document.title.length>120||(!histogram&&!scatter&&!box&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
-    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter});
+    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter,box});
+    if(graph.formatting?.boxStyle&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION)invalid();
     if(input.schemaVersion<FORMATTED_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph,'formatting'))invalid();
     if(input.schemaVersion<GUIDE_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph.formatting??{},'guides'))invalid();
     if(histogram){

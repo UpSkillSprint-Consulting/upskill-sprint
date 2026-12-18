@@ -1,3 +1,4 @@
+import {normalizeBoxPlotStyle} from './boxplot-style.mjs';
 import {DataError} from './data-error.mjs';
 import {DEFAULT_LIMITS} from './dataset.mjs';
 import {validateOverrides} from './saved-themes.mjs';
@@ -22,7 +23,7 @@ function invalid(){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter plain labels and valid chart settings.');
 }
 
-export function normalizeGraphOptions(input,{countAxis=true}={}){
+export function normalizeGraphOptions(input,{countAxis=true,box=false}={}){
   fields(input,['title','horizontalLabel','verticalLabel','grid','legend','presetId','overrides','formatting']);
   const {title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides,formatting}=input;
   if(![title,horizontalLabel,verticalLabel].every(value=>label(value,120))||
@@ -33,7 +34,7 @@ export function normalizeGraphOptions(input,{countAxis=true}={}){
   const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
   if(!Object.hasOwn(input,'formatting'))return graph;
 
-  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','guides','scatterStyle','timeAxis','presentation']);
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','guides','scatterStyle','timeAxis','presentation','boxStyle']);
   const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
   if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
      ![null,0,45,90].includes(horizontalTickAngle))invalid();
@@ -58,10 +59,12 @@ export function normalizeGraphOptions(input,{countAxis=true}={}){
   const hasPresentation=Object.hasOwn(formatting,'presentation');
   if(hasPresentation&&countAxis)invalid();
   const presentation=hasPresentation?normalizePresentation(formatting.presentation):null;
-  if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||guides.length||scatterStyle||timeAxis||presentation){
+  if(Object.hasOwn(formatting,'boxStyle')&&!box)invalid();
+  const boxStyle=Object.hasOwn(formatting,'boxStyle')?normalizeBoxPlotStyle(formatting.boxStyle):null;
+  if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||guides.length||scatterStyle||timeAxis||presentation||boxStyle){
     graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line,
       ...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),...(timeAxis?{timeAxis}:{}),
-      ...(presentation?{presentation}:{})};
+      ...(presentation?{presentation}:{}),...(boxStyle?{boxStyle}:{})};
   }
   return graph;
 }

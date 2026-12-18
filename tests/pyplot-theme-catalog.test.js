@@ -29,6 +29,8 @@ test('the catalog exposes the roadmap themes in a stable order with exact lookup
     'IEEE Technical', 'Economist Inspired', 'Financial Terminal', 'Corporate Executive',
     'Pastel Statistical', 'Industrial Safety', 'Earth and Mineral', 'Modern Editorial',
     'Ocean Analytics', 'Matplotlib Classic', 'ggplot Inspired', 'Neon Data Science',
+    'Arctic Report', 'Ink on Ivory', 'Spectrum Report', 'Rose Quartz',
+    'Copper Foundry', 'Midnight Laboratory', 'Evergreen Night', 'Projector Dark',
   ]);
   assert.equal(new Set(themes.map(theme => theme.id)).size, themes.length);
   assert.equal(getTheme(DEFAULT_THEME_ID), themes[0]);

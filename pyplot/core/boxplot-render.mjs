@@ -43,7 +43,9 @@ function stackedBoxAxis(primary,secondary,boxes,showN,escape,color){
  return {shapes,annotations,bottom:leafHeight+depth*bandHeight+16,range:[-.5,slotCount-.5]};
 }
 
-export function boxPlotFigure(data,template,escape){
+export function boxPlotFigure(data,template,escape,style={}){
+ const customFill=['fillColor','fillOpacity','outlineColor','outlineWidth'].some(key=>Object.hasOwn(style,key));
+ const separateMedian=Boolean(style.medianColor||style.medianWidth||style.whiskerColor||style.whiskerWidth);
  const {boxes,unit,measurementLabel,categoryLabel}=data.result;
  const {orientation,points,connectMeans,showN,variableWidth,groupedAxis}=data.request.options;
  const horizontal=orientation==='horizontal',meanMode=isMeanMode(data);
@@ -83,17 +85,23 @@ export function boxPlotFigure(data,template,escape){
   const boxName=item.secondary?escape(item.secondary.label):name;
   if(bounds){
    const [low,high]=bounds;
+   const fill=style.fillColor??color;
+   const rgb=customFill?[1,3,5].map(offset=>Number.parseInt(fill.slice(offset,offset+2),16)):null;
    traces.push({type:'scatter',mode:'lines',...axes([left,right,right,left,left],[low,low,high,high,low]),
-    name:boxName,legendgroup,showlegend,line:{color,width:1},
-    fill:'toself',fillcolor:color,opacity:.44,hoveron:'fills',text:stats,hovertemplate:stats+'<extra>'+name+'</extra>'});
+    name:boxName,legendgroup,showlegend,line:{color:style.outlineColor??color,width:style.outlineWidth??1},
+    fill:'toself',...(customFill?{fillcolor:'rgba('+rgb.join(',')+','+(style.fillOpacity??.44)+')'}:{fillcolor:color,opacity:.44}),
+    hoveron:'fills',text:stats,hovertemplate:stats+'<extra>'+name+'</extra>'});
   }else if(showlegend){
    traces.push({type:'scatter',mode:'markers',...axes([null],[null]),name:boxName,legendgroup,showlegend,marker:{color}});
   }
   if(!meanMode)traces.push({type:'scatter',mode:'lines',...axes(
-   [center,center,null,center,center,null,center-cap,center+cap,null,center-cap,center+cap,null,left,right],
+   [center,center,null,center,center,null,center-cap,center+cap,null,center-cap,center+cap,
+    ...(separateMedian?[]:[null,left,right])],
    [box.lowerWhisker,box.q1,null,box.q3,box.upperWhisker,null,box.lowerWhisker,box.lowerWhisker,
-    null,box.upperWhisker,box.upperWhisker,null,box.median,box.median]),
-   name,legendgroup,showlegend:false,line:{color,width:1.5},hoverinfo:'skip'});
+    null,box.upperWhisker,box.upperWhisker,...(separateMedian?[]:[null,box.median,box.median])]),
+   name,legendgroup,showlegend:false,line:{color:style.whiskerColor??color,width:style.whiskerWidth??1.5},hoverinfo:'skip'});
+  if(!meanMode&&separateMedian)traces.push({type:'scatter',mode:'lines',...axes([left,right],[box.median,box.median]),
+   name,legendgroup,showlegend:false,line:{color:style.medianColor??color,width:style.medianWidth??1.5},hoverinfo:'skip'});
   if(marks.length){
    const positions=marks.map(({row})=>{
     const jitter=(((row*97)%127)/126-.5);
@@ -101,7 +109,8 @@ export function boxPlotFigure(data,template,escape){
    });
    const value=horizontal?'x':'y';
    traces.push({type:'scatter',mode:'markers',...axes(positions,marks.map(mark=>mark.value)),name,legendgroup,showlegend:false,
-    marker:{color,size:5,opacity:.75},hovertext:marks.map(({row,fields})=>['Source row '+row,
+    marker:{color:style.pointColor??color,size:style.pointSize??5,opacity:style.pointOpacity??.75,
+     ...(style.pointSymbol?{symbol:style.pointSymbol}:{})},hovertext:marks.map(({row,fields})=>['Source row '+row,
      ...fields.map(([field,display])=>escape(field)+': '+escape(display))].join('<br>')),
     hovertemplate:'%{'+value+':.6~g}<br>%{hovertext}<extra>'+name+'</extra>'});
   }
@@ -115,8 +124,10 @@ export function boxPlotFigure(data,template,escape){
   const meanTrace=({mode,items,color,legendgroup})=>({type:'scatter',mode,
    ...axes(items.map(item=>item?.center??null),items.map(item=>item?.value??null)),
    connectgaps:false,name:escape(label),showlegend:false,...(legendgroup?{legendgroup}:{}),
-   marker:{symbol:'diamond',size:8,color,line:{color:template.layout.paper_bgcolor,width:1}},
-   line:{color,width:2},hovertemplate:'Mean: %{'+(horizontal?'x':'y')+':.6~g}<extra>'+escape(group?.label??'')+'</extra>'});
+   marker:{symbol:style.meanSymbol??'diamond',size:style.meanSize??8,color:style.meanColor??color,
+    line:{color:template.layout.paper_bgcolor,width:1}},
+   line:{color:style.connectorColor??color,width:style.connectorWidth??2,
+    ...(style.connectorDash?{dash:style.connectorDash}:{})},hovertemplate:'Mean: %{'+(horizontal?'x':'y')+':.6~g}<extra>'+escape(group?.label??'')+'</extra>'});
   if(connectMeans)traces.push(meanTrace({mode:'lines',items,color:lineColor,...(group?{legendgroup:'box-'+group.key}:{})}));
   if(group)traces.push(meanTrace({mode:'markers',items,color:lineColor,legendgroup:'box-'+group.key}));
   else items.forEach((item,i)=>{if(item)traces.push(meanTrace({mode:'markers',items:[item],color:item.color,

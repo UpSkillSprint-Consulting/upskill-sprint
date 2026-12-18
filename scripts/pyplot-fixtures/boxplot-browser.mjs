@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkThemePresets} from './theme-presets-browser.mjs';
 
 export async function checkBoxPlot(browser,origin){
  const page=await browser.newPage({viewport:{width:1440,height:920}});
@@ -117,6 +118,48 @@ export async function checkBoxPlot(browser,origin){
   assert.deepEqual(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='lines'&&trace.x.length===2).map(trace=>trace.y)),
    [[8,11],[12,15]]);
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.hovertext?.[0]?.startsWith('Source row')).length),4);
+  await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const inspector=ui.getByRole('complementary',{name:'Graph Options'});
+  await checkThemePresets(inspector);
+  for(const heading of ['Box and whisker style','Observation point style','Mean style'])
+   await inspector.getByText(heading,{exact:true}).click();
+  for(const [label,value] of [
+   ['Box fill color','#335577'],['Box fill opacity','0.2'],['Box outline color','#771122'],['Box outline width','3'],
+   ['Whisker color','#006611'],['Median line color','#332244'],['Observation point color','#123456'],
+   ['Observation point size','10'],['Mean marker color','#662288'],['Mean connector color','#552211'],
+  ])await inspector.getByLabel(label,{exact:true}).fill(value);
+  await inspector.getByLabel('Observation point shape',{exact:true}).selectOption('square');
+  await inspector.getByLabel('Mean marker shape',{exact:true}).selectOption('triangle-up');
+  await inspector.getByLabel('Mean connector style',{exact:true}).selectOption('dash');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  const checkStyle=()=>page.waitForFunction(()=>{
+   const graph=document.querySelector('#pp-result-document .pp-result-plot');
+   const traces=graph?.data??[];
+   return traces.some(trace=>trace.fillcolor==='rgba(51,85,119,0.2)'&&trace.line.color==='#771122'&&trace.line.width===3)&&
+    traces.some(trace=>trace.line?.color==='#006611')&&traces.some(trace=>trace.line?.color==='#332244')&&
+    traces.some(trace=>trace.marker?.color==='#123456'&&trace.marker.size===10&&trace.marker.symbol==='square')&&
+    traces.some(trace=>trace.mode==='markers'&&trace.marker?.color==='#662288'&&trace.marker.symbol==='triangle-up')&&
+    traces.some(trace=>trace.mode==='lines'&&trace.line?.color==='#552211'&&trace.line.dash==='dash');
+  });
+  await checkStyle();
+  const toolbar=ui.locator('.pp-shell-toolbar');
+  const workspace='Styled Box Plot';
+  const enableLocal=async()=>{
+   await ui.locator('#wp-consent-check').check();
+   await ui.locator('#wp-enable').click();
+  };
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await ui.locator('#wp-name').fill(workspace);
+  await enableLocal();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await enableLocal();
+  await ui.getByText('Actions for '+workspace,{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close.press('Enter');
+  await checkStyle();
   setup=await open();
   await setup.getByLabel('Measurement 1',{exact:true}).selectOption({label:'Grouped value'});
   await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Category label'});
