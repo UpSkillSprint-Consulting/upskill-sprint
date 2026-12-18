@@ -125,6 +125,12 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   }
  });
  return Object.freeze({api,operations,cancelAnalysis:selector.cancel,
+  prepareCommand(command){
+   const {id,plotType}=command;
+   if(plotType==='histogram')profile.openGraph(command);
+   else if(plotType)scatterplot.configure(plotType);
+   else if(id==='stat.profile')profile.openStat();
+  },
   newAnalysis(){editingAnalysis=null;return selector.newSelection();},
   editAnalysis(id){
    const entry=analyses.find(item=>item.id===id);

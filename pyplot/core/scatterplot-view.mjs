@@ -1,14 +1,16 @@
 import {computeScatter,fillScatterColumns,measurementColumns,horizontalMeasurements,normalizeScatterRequest,scatterRequest} from './scatterplot.mjs';
 import {isScatterCategory} from './scatter-design.mjs';
 import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
+import {createApplicationIcon} from './application-icons.mjs';
+import {PLOT_COMMANDS} from './application-commands.mjs';
 
 export function createScatterplotView({document,api,onResult}){
  const root=document.getElementById('pp-scatterplot'),form=root.querySelector('form');
  const x=form.elements.x,y=form.elements.y,category=form.elements.category,run=form.querySelector('[type=submit]');
  const cancel=form.querySelector('[type=button]'),status=root.querySelector('[role=status]');
- const plotType=form.elements.plotType,title=root.querySelector('h2');
- let layers;
- if(plotType){
+ const heading=root.querySelector('#pp-plot-heading');
+ let plotType='scatter',layers;
+ if(heading){
   function field(label,key,type,options,panel){
    const wrap=document.createElement('label');
    wrap.className='pp-field';
@@ -33,14 +35,18 @@ export function createScatterplotView({document,api,onResult}){
  function controls(){
   x.disabled=y.disabled=Boolean(task)||!dataset;
   category.disabled=x.disabled;
-  if(plotType){
-   const marginal=plotType.value==='marginal';
-   plotType.disabled=Boolean(task);
-   title.textContent=run.textContent=marginal?'Create Marginal Plot':'Create scatterplot';
-   for(const layer of layers)layer.panel.hidden=!marginal;
-  }
+  for(const layer of layers??[])layer.panel.hidden=plotType!=='marginal';
   run.disabled=!ready||Boolean(task)||!x.value||!y.value||x.value===y.value;
   cancel.hidden=!task;
+ }
+ function configure(type){
+  plotType=type;
+  if(heading){
+   const {label,icon}=PLOT_COMMANDS.find(plot=>plot.plotType===type);
+   heading.replaceChildren(createApplicationIcon(document,icon),document.createTextNode(label));
+  }
+  stop();
+  if(dataset)form.dispatchEvent(new document.defaultView.Event('change'));
  }
  function stop(){
   task?.abort();task=null;controls();
@@ -71,7 +77,7 @@ export function createScatterplotView({document,api,onResult}){
   status.textContent='Aligning paired observations…';
   try{
    let request=scatterRequest(dataset,x.value,y.value,category.value);
-   if(plotType?.value==='marginal')request=normalizeScatterRequest({...request,options:{
+   if(plotType==='marginal'&&layers)request=normalizeScatterRequest({...request,options:{
     ...request.options,...layers[0].capture(),marginalPlot:true,outerMarginals:layers[1].capture()
    }});
    const data=await computeScatter(api,request,{signal:controller.signal});
@@ -81,7 +87,7 @@ export function createScatterplotView({document,api,onResult}){
   }catch(error){if(task===controller)status.textContent=error.message;}
   finally{if(task===controller){task=null;controls();}}
  });
- return {adopt,willSelect(pin){if(dataset?.id!==pin.id||dataset?.version!==pin.version)stop();},show(state){
+ return {adopt,configure,willSelect(pin){if(dataset?.id!==pin.id||dataset?.version!==pin.version)stop();},show(state){
   ready=state==='ready';root.hidden=!ready;
   if(!ready){stop();adopt(null);x.value=y.value=category.value='';}
   controls();

@@ -30,7 +30,7 @@ export async function checkReferenceHistogram(browser,origin) {
     const panel=ui.getByRole('tabpanel',{name:/Diameter.*histogram/});
     const intervals=panel.getByRole('table',{name:'Histogram intervals'});
     async function runHistogram() {
-      await ui.getByRole('button',{name:'Run histogram',exact:true}).click();
+      await ui.getByRole('button',{name:/^(Run histogram|Create graph)$/}).click();
       const state=page.locator('#sp-state');
       const open=ui.getByRole('button',{name:'Open result document',exact:true});
       await open.click().catch(async error=>{
@@ -52,8 +52,15 @@ export async function checkReferenceHistogram(browser,origin) {
     await page.locator('#dm-sample').click();
     await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
     await closeTools();
-    await route('Stat','Statistical profile');
-    await page.locator('#sp-kind').selectOption('reference-histogram');
+    const graph=ui.locator('.pp-shell-menubar summary').filter({hasText:/^Graph$/});
+    await graph.press('Enter');
+    const choices=graph.locator('..').locator('.pp-shell-menu-items');
+    assert.deepEqual(await choices.locator('svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
+      ['scatterplot','marginal-plot','histogram']);
+    await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
+    const setup=ui.getByRole('dialog',{name:'Create Graph',exact:true});
+    await setup.getByRole('heading',{name:'Histogram',exact:true}).waitFor();
+    assert.equal(await setup.getByLabel('Profile type').isVisible(),false);
     await page.locator('#sp-first').selectOption({label:'Diameter (mm) · number'});
     await page.locator('#sp-settings summary').click();
     await page.locator('#sp-bins').fill('2');

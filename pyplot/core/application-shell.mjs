@@ -1,5 +1,5 @@
 import {createApplicationDialog} from './application-dialog.mjs';
-import {APPLICATION_COMMANDS} from './application-commands.mjs';
+import {APPLICATION_COMMANDS, PLOT_COMMANDS} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {createToolWindowManager} from './tool-windows.mjs';
 import {WORKSHEET_TAB_COLORS} from './worksheet-tab-colors.mjs';
@@ -8,7 +8,7 @@ const menuNames = ['File', 'Edit', 'Data', 'Calc', 'Stat', 'Graph', 'View', 'Too
 const toolbar = [
   ['file.new', 'New', 'new'], ['file.workspaces', 'Open', 'open'],
   ['file.save', 'Save', 'save'], ['file.import', 'Import', 'import'],
-  ['graph.create', 'Graph', 'graph'], ['stat.profile', 'Stat', 'stat'],
+  ['stat.profile', 'Stat', 'stat'],
   ['stat.doe'], ['stat.control'], ['stat.capability'], ['stat.regression'],
   ['stat.configure', 'Analysis'],
 ];
@@ -27,7 +27,7 @@ export function createApplicationShell(document) {
   let onLayoutChange=()=>{},onResultVisibility=()=>{},restoringLayout=false;
   let commands, selectedView, currentDataset = null, ready = false;
   const entries = new Map(), worksheetTabColors = new Map();
-  const buttons = [];
+  const buttons = [], menus = [];
   function node(tag, label, className) {
     const element = document.createElement(tag);
     if (label) element.textContent = label;
@@ -55,6 +55,31 @@ export function createApplicationShell(document) {
     buttons.push({id, trigger});
     return trigger;
   }
+  function disclosure(label, entries, {icon, buttonStyle = false} = {}) {
+    const menu = node('details', null, 'pp-shell-menu');
+    const summary = node('summary', label);
+    if (buttonStyle) menu.classList.add('pp-plot-menu');
+    if (icon) summary.prepend(createApplicationIcon(document, icon));
+    const group = node('div', null, 'pp-shell-menu-items');
+    group.append(...entries);
+    menu.append(summary, group);
+    menus.push(menu);
+    menu.addEventListener('toggle', () => {
+      if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
+    });
+    menu.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !menu.open) return;
+      event.preventDefault();
+      menu.open = false;
+      summary.focus();
+    });
+    return menu;
+  }
+
+  function plotMenu(label) {
+    return disclosure(label, PLOT_COMMANDS.map(({id}) => commandButton(id)), {icon: 'graph', buttonStyle: true});
+  }
+
   function updateCapabilities() {
     if (!commands || !ready) return;
     for (const {id, trigger} of buttons) {
@@ -88,30 +113,14 @@ export function createApplicationShell(document) {
   for (const name of menuNames) {
     const category = APPLICATION_COMMANDS.filter(command => (menuOverrides[command.id] ?? command.category) === name);
     if (!category.length) continue;
-    const menu = node('details', null, 'pp-shell-menu');
-    const summary = node('summary', name);
-    const group = node('div', null, 'pp-shell-menu-items');
-    for (const command of category) {
-      const link = originalLinks.find(item => item.hash === '#' + command.target);
-      if (link) {
-        if (command.id === 'view.explorer') link.textContent = 'Worksheet';
-        group.append(link);
-      } else group.append(commandButton(command.id));
-    }
-    menu.append(summary, group);
-    workspaceNav.append(menu);
-    menu.addEventListener('toggle', () => {
-      if (!menu.open) return;
-      for (const other of workspaceNav.querySelectorAll('details[open]')) {
-        if (other !== menu) other.open = false;
-      }
+    const entries = category.map(command => {
+      const link = command.key && originalLinks.find(item => item.hash === '#' + command.target);
+      if (!link) return commandButton(command.id);
+      if (command.id === 'view.explorer') link.textContent = 'Worksheet';
+      if (command.plotType) link.prepend(createApplicationIcon(document, command.icon));
+      return link;
     });
-    menu.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !menu.open) return;
-      event.preventDefault();
-      menu.open = false;
-      summary.focus();
-    });
+    workspaceNav.append(disclosure(name, entries));
   }
   workspaceNav.addEventListener('click', event => {
     const menu = event.target.closest('a')?.closest('details');
@@ -121,13 +130,15 @@ export function createApplicationShell(document) {
     }
   });
   document.addEventListener('click', event => {
-    if (workspaceNav.contains(event.target)) return;
-    for (const menu of workspaceNav.querySelectorAll('details[open]')) menu.open = false;
+    for (const menu of menus) if (menu.open && !menu.contains(event.target)) menu.open = false;
   });
   const toolbarElement = node('div', null, 'pp-shell-toolbar');
   toolbarElement.setAttribute('role', 'group');
   toolbarElement.setAttribute('aria-label', 'Workspace and analysis commands');
-  toolbarElement.append(...toolbar.map(args => commandButton(...args)));
+  for (const args of toolbar) {
+    if (args[0] === 'stat.profile') toolbarElement.append(plotMenu('Graph'));
+    toolbarElement.append(commandButton(...args));
+  }
   chrome.append(titleBar, workspaceNav, toolbarElement);
 
   const split = node('div', null, 'pp-shell-split');
@@ -187,7 +198,7 @@ export function createApplicationShell(document) {
   quickImportButton.prepend(createApplicationIcon(document, 'quick-import'));
   welcome.append(welcomeTitle, node('p', 'Data to Insight'),
     commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton,
-    commandButton('graph.create'), commandButton('stat.configure', 'Statistical analysis'),
+    plotMenu('Create Graph'), commandButton('stat.configure', 'Statistical analysis'),
     newProject);
   const resultHost=node('div',null,'pp-shell-tool pp-result-workspace');
   resultHost.hidden=true;
@@ -377,7 +388,7 @@ export function createApplicationShell(document) {
   }
   selectView(null);
 
-  function reveal(target) {
+  function reveal(target, title) {
     if (analysisDialog.isOpen() && !selector.contains(target)) analysisDialog.dismiss({cancel: true, restoreFocus: false});
     if (worksheet.contains(target)) {
       toggle(worksheet, worksheetToggle, true);
@@ -390,7 +401,7 @@ export function createApplicationShell(document) {
       selectView(host);
     }
     // Configure analysis opens the modal dialog; it does not also open the panel's window.
-    else if (host && target !== configure) toolWindows.open(host, {trigger: document.activeElement});
+    else if (host && target !== configure) toolWindows.open(host, {trigger: document.activeElement, title});
     const connectionPanel = target.closest('.pp-shell-status details');
     if (connectionPanel) connectionPanel.open = true;
   }
@@ -594,7 +605,7 @@ export function createApplicationShell(document) {
         setWorksheetToolsExpanded(true);
         setAnalysis();
         selectView(null);
-        for (const menu of workspaceNav.querySelectorAll('details[open]')) menu.open = false;
+        for (const menu of menus) menu.open = false;
       }
       updateCapabilities();
     },

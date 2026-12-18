@@ -1,3 +1,9 @@
+export const PLOT_COMMANDS = Object.freeze([
+  Object.freeze({id: 'graph.create', category: 'Graph', label: 'Scatterplot', icon: 'scatterplot', target: 'pp-scatterplot', plotType: 'scatter', key: 's'}),
+  Object.freeze({id: 'graph.marginal', category: 'Graph', label: 'Marginal Plot', icon: 'marginal-plot', target: 'pp-scatterplot', plotType: 'marginal', fragment: 'plot-marginal'}),
+  Object.freeze({id: 'graph.histogram', category: 'Graph', label: 'Histogram', icon: 'histogram', target: 'pp-statistical-profile', plotType: 'histogram', fragment: 'plot-histogram'}),
+]);
+
 const commands = [
   { id: 'file.new', category: 'File', label: 'New workspace', icon: 'new', control: 'wp-new' },
   { id: 'file.save', category: 'File', label: 'Save workspace', icon: 'save', control: 'wp-save' },
@@ -19,16 +25,16 @@ const commands = [
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', reason: 'Regression tools are planned for Phase 9.' },
   { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', control: 'pe-undo' },
   { id: 'edit.redo', category: 'Edit', label: 'Redo', icon: 'redo', control: 'pe-redo' },
-  { id: 'graph.create', category: 'Graph', label: 'Create graph', icon: 'graph', target: 'pp-scatterplot', key: 's' },
+  ...PLOT_COMMANDS,
   { id: 'assistant.open', category: 'Assistant', label: 'Assistant', reason: 'The Assistant requires separate authorization and qualification.' },
 ];
 
 export const APPLICATION_COMMANDS = Object.freeze(commands.map(command => Object.freeze(command)));
 const byId = new Map(APPLICATION_COMMANDS.map(command => [command.id, command]));
-const byAnchor = new Map(APPLICATION_COMMANDS.filter(command => command.target).map(command => ['#' + command.target, command]));
+const byAnchor = new Map(APPLICATION_COMMANDS.filter(command => command.key || command.fragment).map(command => ['#' + (command.fragment ?? command.target), command]));
 const byKey = new Map(APPLICATION_COMMANDS.filter(command => command.key).map(command => [command.key, command]));
 
-export function bindApplicationCommands({ document, getState, authorize, reveal = () => {}, canReveal = () => false }) {
+export function bindApplicationCommands({ document, getState, authorize, reveal = () => {}, canReveal = () => false, prepare = () => {} }) {
   const workspace = document.getElementById('pyplot-member');
   const navigation = workspace.querySelector('nav[aria-label="PyPlot workspace"]');
   const status = document.getElementById('pp-command-status');
@@ -77,13 +83,14 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     }
     const command = byId.get(id);
     const target = findTarget(command);
-    reveal(target);
+    prepare(command);
+    reveal(target, command.plotType ? 'Create Graph' : undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();
       return availability;
     }
-    const hash = '#' + target.id;
+    const hash = '#' + (command.fragment ?? target.id);
     if (browser.location.hash !== hash) browser.history.pushState(null, '', hash);
     if (target.localName === 'details') target.open = true;
     const focus = target.localName === 'details' ? target.querySelector('summary') : target;
@@ -98,7 +105,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
 
   for (const link of navigation.querySelectorAll('a[href]')) {
     const command = linkCommand(link);
-    if (command) link.setAttribute('aria-keyshortcuts', command.key.toUpperCase());
+    if (command?.key) link.setAttribute('aria-keyshortcuts', command.key.toUpperCase());
   }
   // Use this document's AbortSignal, including when another window renders the workspace.
   const events = new browser.AbortController();

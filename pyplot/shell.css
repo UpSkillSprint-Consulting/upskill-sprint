@@ -66,12 +66,31 @@
   cursor: pointer;
 }
 
+.pp-plot-menu > summary {
+  gap: var(--pp-app-space-1);
+  border: 1px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+  cursor: pointer;
+}
+.pp-plot-menu > summary::after {
+  content: '';
+  width: .38rem;
+  height: .38rem;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-.1rem) rotate(45deg);
+  margin-inline-start: var(--pp-app-space-1);
+}
+#pp-plot-heading .pp-app-icon, #sp-graph-heading .pp-app-icon {
+  margin-inline-end: var(--pp-app-space-2);
+}
 .pp-shell-menu > summary {
   display: flex;
   align-items: center;
   border-color: transparent;
   list-style: none;
 }
+.pp-shell-menu.pp-plot-menu > summary { border-color: var(--pp-app-border); }
 
 .pp-shell-menu > summary::-webkit-details-marker { display: none; }
 .pp-shell-menu[open] > summary { background: var(--pp-app-subtle); }
@@ -435,9 +454,9 @@
   .pp-shell-split, .pp-shell-work { display: block; height: auto; }
   .pp-shell-navigator { max-height: 240px; border-block-end: 1px solid var(--pp-app-border); }
   .pp-shell-work > .pp-shell-divider, .pp-shell-split > .pp-shell-divider { display: none; }
-  .pp-shell-menu { position: static; }
+  .pp-shell-menu:not(.pp-plot-menu) { position: static; }
   .pp-shell-menubar { position: relative; }
-  .pp-shell-menu-items { inset-inline-start: var(--pp-app-space-4); }
+  .pp-shell-menubar .pp-shell-menu-items { inset-inline-start: var(--pp-app-space-4); }
   .pp-shell-results, .pp-shell-worksheet { border-block-end: 1px solid var(--pp-app-border); }
   /* Small screens: a window fills the viewport and cannot be dragged. */
   .pp-tool-window-layer { position: fixed; z-index: 50; }
