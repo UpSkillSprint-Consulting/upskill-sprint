@@ -1,4 +1,6 @@
-const statistics=()=>({n:0,x:0,y:0,xx:0,yy:0,xy:0,scaleX:0,scaleY:0,min:Infinity,max:-Infinity});
+import {scatterFitIntervals} from './scatter-fit-intervals.mjs';
+
+const statistics=()=>({n:0,x:0,y:0,xx:0,yy:0,xy:0,scaleX:0,scaleY:0,min:Infinity,max:-Infinity,sse:0});
 
 function rescaleSlope(gradient,scaleX,scaleY){
  if(gradient===0)return 0;
@@ -8,7 +10,7 @@ function rescaleSlope(gradient,scaleX,scaleY){
  return Number.isFinite(adjusted)&&adjusted!==0?adjusted:gradient/scaleX*scaleY;
 }
 
-export async function fitScatterLines(alignment,categories,checkpoint){
+export async function fitScatterLines(alignment,categories,checkpoint,intervalMode){
  const {x,y}=alignment;
  const labels=categories?.labels??['All pairs'],groups=labels.map(statistics);
  for(let index=0;index<x.length;index++){
@@ -26,6 +28,15 @@ export async function fitScatterLines(alignment,categories,checkpoint){
   group.min=Math.min(group.min,x[index]);group.max=Math.max(group.max,x[index]);
   if(index%2048===2047)await checkpoint('scan');
  }
+ if(intervalMode){
+  const gradients=groups.map(group=>group.xx>0?group.xy/group.xx:0);
+  for(let index=0;index<x.length;index++){
+   const member=categories?.membership[index]??0,group=groups[member];
+   const residual=(y[index]/group.scaleY-group.y)-gradients[member]*(x[index]/group.scaleX-group.x);
+   group.sse+=residual*residual;
+   if(index%2048===2047)await checkpoint('scan');
+  }
+ }
  return groups.map((group,index)=>{
   const label=labels[index],{n,scaleX,scaleY}=group;
   if(n<2||group.xx<=0)return {label,n,ok:false,reason:'At least two distinct X values are required.'};
@@ -39,6 +50,7 @@ export async function fitScatterLines(alignment,categories,checkpoint){
   }
   const correlation=group.yy>0?group.xy/Math.sqrt(group.xx)/Math.sqrt(group.yy):null;
   const rSquared=correlation===null?null:Math.min(1,correlation*correlation);
-  return {label,n,ok:true,slope,intercept,rSquared,x:endpoints,y:predictions};
+  return {label,n,ok:true,slope,intercept,rSquared,x:endpoints,y:predictions,
+   ...(intervalMode?scatterFitIntervals(group,gradient,intervalMode):{})};
  });
 }

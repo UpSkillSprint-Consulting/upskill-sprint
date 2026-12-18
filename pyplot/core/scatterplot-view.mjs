@@ -3,13 +3,14 @@ import {isScatterCategory} from './scatter-design.mjs';
 import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {PLOT_COMMANDS} from './application-commands.mjs';
+import {SCATTER_FIT_INTERVALS} from './scatter-fit-intervals.mjs';
 
 export function createScatterplotView({document,api,onResult}){
  const root=document.getElementById('pp-scatterplot'),form=root.querySelector('form');
  const x=form.elements.x,y=form.elements.y,category=form.elements.category,run=form.querySelector('[type=submit]');
  const cancel=form.querySelector('[type=button]'),status=root.querySelector('[role=status]');
  const heading=root.querySelector('#pp-plot-heading');
- let plotType='scatter',layers;
+ let plotType='scatter',layers,regression;
  if(heading){
   function field(label,key,type,options,panel){
    const wrap=document.createElement('label');
@@ -21,6 +22,13 @@ export function createScatterplotView({document,api,onResult}){
    else input.type=type;
    wrap.append(input);panel.append(wrap);return input;
   }
+  const fit=field('Regression fit','regression','',[['','None'],['linear','Linear regression']],form);
+  const scope=field('Regression scope','regressionScope','',[['all','Across all pairs'],['category','Per category']],form);
+  const intervals=field('Regression intervals','regressionIntervals','',SCATTER_FIT_INTERVALS,form);
+  const equation=field('Show regression equation','regressionEquation','checkbox',null,form);
+  const rSquared=field('Show R²','regressionRSquared','checkbox',null,form);
+  for(const control of [fit,scope,intervals,equation,rSquared])form.insertBefore(control.parentElement,run);
+  regression={fit,scope,intervals,equation,rSquared};
   layers=[1,2].map(index=>createScatterMarginalsView(document,field,category,{title:'Marginal layer '+index,prefix:'setup'+index,labelPrefix:'Layer '+index+' '}));
   for(const layer of layers){
    layer.panel.className='pp-marginal-setup-layer';
@@ -35,6 +43,16 @@ export function createScatterplotView({document,api,onResult}){
  function controls(){
   x.disabled=y.disabled=Boolean(task)||!dataset;
   category.disabled=x.disabled;
+  if(regression){
+   const {fit,scope,intervals,equation,rSquared}=regression;
+   fit.disabled=x.disabled;
+   scope.options[1].disabled=!category.value;
+   if(!category.value)scope.value='all';
+   for(const control of [scope,intervals,equation,rSquared]){
+    control.parentElement.hidden=!fit.value;
+    control.disabled=x.disabled||!fit.value;
+   }
+  }
   for(const layer of layers??[])layer.panel.hidden=plotType!=='marginal';
   run.disabled=!ready||Boolean(task)||!x.value||!y.value||x.value===y.value;
   cancel.hidden=!task;
@@ -77,6 +95,12 @@ export function createScatterplotView({document,api,onResult}){
   status.textContent='Aligning paired observations…';
   try{
    let request=scatterRequest(dataset,x.value,y.value,category.value);
+   if(regression?.fit.value){
+    const {scope,intervals,equation,rSquared}=regression;
+    request=normalizeScatterRequest({...request,options:{...request.options,linearFit:scope.value,
+     ...(intervals.value?{fitIntervals:intervals.value}:{}),
+     ...(equation.checked?{fitEquation:true}:{}),...(rSquared.checked?{fitRSquared:true}:{})}});
+   }
    if(plotType==='marginal'&&layers)request=normalizeScatterRequest({...request,options:{
     ...request.options,...layers[0].capture(),marginalPlot:true,outerMarginals:layers[1].capture()
    }});

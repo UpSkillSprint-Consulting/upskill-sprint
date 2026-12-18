@@ -3,7 +3,8 @@ import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
 import {currentHistogramView,hasAdvancedGroupSettings,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
-import {HISTOGRAM_FIT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
@@ -170,6 +171,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const fit=field('Trendline method','fitMethod','',
     [['','None'],['linear','Linear regression'],['lowess','LOWESS'],['moving-average','Moving average']],fitPanel);
   const fitScope=field('Trendline scope','fitScope','',[['all','Across all pairs'],['category','Per category']],fitPanel);
+  const fitIntervals=field('Regression intervals','fitIntervals','',SCATTER_FIT_INTERVALS,fitPanel);
+  const fitEquation=field('Show regression equation','fitEquation','checkbox',null,fitPanel);
+  const fitRSquared=field('Show R²','fitRSquared','checkbox',null,fitPanel);
   const fitSpan=field('LOWESS span (%)','fitSpan','number',null,fitPanel);
   Object.assign(fitSpan,{min:MIN_LOWESS_SPAN*100,max:100,step:'any',required:true});
   const fitWindow=field('Moving-average window (pairs)','fitWindow','number',null,fitPanel);
@@ -179,6 +183,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!category.value&&fitScope.value==='category')fitScope.value='all';
     const active=!fitPanel.hidden;
     fitScope.parentElement.hidden=fitScope.disabled=!active||!fit.value;
+    for(const control of [fitIntervals,fitEquation,fitRSquared]){
+      control.parentElement.hidden=control.disabled=!active||fit.value!=='linear';
+    }
     fitSpan.parentElement.hidden=fitSpan.disabled=!active||fit.value!=='lowess';
     fitWindow.parentElement.hidden=fitWindow.disabled=!active||fit.value!=='moving-average';
   }
@@ -277,6 +284,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const smooth=options.smoothFit;
       fit.value=smooth?.method??(options.linearFit?'linear':'');
       fitScope.value=smooth?.scope??options.linearFit??'all';
+      fitIntervals.value=options.fitIntervals??'';
+      fitEquation.checked=options.fitEquation??false;
+      fitRSquared.checked=options.fitRSquared??false;
       fitSpan.value=(smooth?.span??DEFAULT_LOWESS_SPAN)*100;
       fitWindow.value=smooth?.window??DEFAULT_AVERAGE_WINDOW;
       for(const [axis,{plus,minus}] of Object.entries(errorFields)){
@@ -355,7 +365,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         }
         const errors={};
         for(const [axis,{plus,minus}] of Object.entries(errorFields))if(plus.value)errors[axis]={plus:plus.value,minus:minus.value||null};
-        const trendline=fit.value==='linear'?{linearFit:fitScope.value}:fit.value?{smoothFit:{
+        const trendline=fit.value==='linear'?{linearFit:fitScope.value,...(fitIntervals.value?{fitIntervals:fitIntervals.value}:{}),
+          ...(fitEquation.checked?{fitEquation:true}:{}),...(fitRSquared.checked?{fitRSquared:true}:{})}:fit.value?{smoothFit:{
           method:fit.value,scope:fitScope.value,...(fit.value==='lowess'?{span:fitSpan.valueAsNumber/100}:{window:fitWindow.valueAsNumber}),
         }}:{};
         const request=normalizeScatterRequest({...result.request,options:{...marginals.capture(),...scatterAxes.requestOptions(),
@@ -805,7 +816,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&item.request.options.fit))schemaVersion=HISTOGRAM_FIT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===SCATTERPLOT&&usesScatterFitPresentation(item.request.options)))schemaVersion=SCATTER_FIT_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&item.request.options.fit))schemaVersion=HISTOGRAM_FIT_WORKSPACE_VERSION;
       else if(saved.some(item=>hasAdvancedGroupSettings(item.scatterGroupView)||hasAdvancedGroupSettings(item.histogramView)||
         item.snapshot?.result.groups?.some(group=>Object.hasOwn(group,'normal'))))schemaVersion=GROUP_APPEARANCE_WORKSPACE_VERSION;
       else if(saved.some(item=>item.scatterGroupView))schemaVersion=SCATTER_PANELS_WORKSPACE_VERSION;

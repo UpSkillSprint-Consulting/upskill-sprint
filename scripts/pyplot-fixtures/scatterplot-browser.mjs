@@ -259,6 +259,23 @@ export async function checkScatterplot(browser,origin){
   await pointInspector.getByLabel('Source row').fill('2');
   await pointInspector.getByRole('button',{name:'Inspect point'}).press('Enter');
   await pointInspector.getByText('00456',{exact:true}).waitFor();
+  await inspector.getByLabel('Trendline scope').selectOption('all');
+  await inspector.getByLabel('Regression intervals').selectOption('both');
+  await inspector.getByRole('checkbox',{name:'Show regression equation',exact:true}).check();
+  await inspector.getByRole('checkbox',{name:'Show R²',exact:true}).check();
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await page.waitForFunction(()=>{
+   const graph=document.querySelector('#pp-result-document .pp-result-plot');
+   return graph?.data?.some(trace=>trace.name==='All pairs 95% prediction interval'&&trace.fill==='toself')&&
+    graph.data.some(trace=>trace.name==='All pairs 95% confidence interval'&&trace.fill==='toself')&&
+    graph.layout.annotations.some(note=>note.text.includes('y =')&&note.text.includes('R²'));
+  });
+  await inspector.getByRole('checkbox',{name:'Show regression equation',exact:true}).uncheck();
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await page.waitForFunction(()=>{
+   const labels=document.querySelector('#pp-result-document .pp-result-plot')?.layout?.annotations;
+   return labels?.some(note=>note.text.includes('R²'))&&!labels.some(note=>note.text.includes('y ='));
+  });
   await inspector.getByLabel('Trendline method').selectOption('lowess');
   await inspector.getByLabel('Trendline scope').selectOption('all');
   await inspector.getByLabel('LOWESS span (%)',{exact:true}).fill('100');
