@@ -85,7 +85,7 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
      if(disposed)return;
      if(message.operation==='analysisData'&&message.args?.action==='prepare'&&value.handle)
       lastPreparation={id:task.id,handle:value.handle};
-     const {alignment,categories,errors,secondary,frames}=message.operation==='statisticalComputation'?value.result:{};
+     const {alignment,categories,errors,secondary,frames,groupPanels}=message.operation==='statisticalComputation'?value.result:{};
      const transfer=alignment?[...new Set([
       alignment.sourceIndices.buffer,alignment.x.buffer,alignment.y.buffer,
       ...(categories?[categories.membership.buffer]:[]),
@@ -94,6 +94,10 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
       ...(secondary?.categories?[secondary.categories.membership.buffer]:[]),
       ...(frames?[frames.primary.membership.buffer]:[]),
       ...(frames?.secondary?[frames.secondary.membership.buffer]:[]),
+      ...(groupPanels??[]).flatMap(panel=>[panel,...(panel.secondary?[panel.secondary]:[])]).flatMap(series=>[
+       series.alignment.sourceIndices.buffer,series.alignment.x.buffer,series.alignment.y.buffer,
+       ...Object.values(series.errors??{}).flatMap(({plus,minus})=>minus?[plus.buffer,minus.buffer]:[plus.buffer]),
+      ]),
      ])]:[];
      send({protocol:1,id:task.id,ok:true,value},transfer);
     },

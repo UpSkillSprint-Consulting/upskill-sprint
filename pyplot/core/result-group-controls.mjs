@@ -1,6 +1,7 @@
-import {HISTOGRAM_VIEWS,histogramUsesPanels} from './histogram-view-options.mjs';
+import {SCATTER_SYMBOLS} from './scatter-design.mjs';
+import {HISTOGRAM_VIEWS,SCATTER_GROUP_VIEWS,usesGroupPanels} from './result-group-options.mjs';
 
-export function createHistogramGroupControls({document,onView,onStyle}){
+export function createResultGroupControls({document,onView,onStyle}){
  const node=(tag,text)=>{const element=document.createElement(tag);if(text)element.textContent=text;return element;};
  const Option=document.defaultView.Option;
  function field(parent,label,type,options){
@@ -23,10 +24,11 @@ export function createHistogramGroupControls({document,onView,onStyle}){
  const title=field(form,'Group plot title','text');title.maxLength=120;
  const color=field(form,'Group bar color','text');color.maxLength=7;color.pattern='#[A-Fa-f0-9]{6}';color.placeholder='Use series palette';
  const opacity=field(form,'Group bar opacity','number');Object.assign(opacity,{min:.05,max:1,step:'any',placeholder:'Use chart default'});
+ const symbol=field(form,'Group marker shape',null,[['','Use chart default'],...SCATTER_SYMBOLS.map(value=>[value,value.replaceAll('-',' ')])]);
  const apply=node('button','Apply to selected group');apply.type='submit';
  const reset=node('button','Reset selected group');reset.type='button';
  form.append(apply,reset,status);
- let available=false,current,groups=[];
+ let available=false,current,groups=[],scatter=false;
  function writeView(){
   if(!groups.length)return;
   onView({mode:mode.value,columns:Number(columns.value),sharedAxis:shared.checked,selected:group.value||null});
@@ -37,7 +39,7 @@ export function createHistogramGroupControls({document,onView,onStyle}){
   const style=view?.styles.find(item=>item.key===view.selected);
   groupHeading.textContent=selected?'Editing '+selected.label:'';
   title.value=style?.title??'';color.value=style?.color??'';opacity.value=style?.opacity??'';
-  status.textContent='';
+  symbol.value=style?.symbol??'';status.textContent='';
   reset.disabled=!style;
  }
  function applyStyle(style){
@@ -48,12 +50,22 @@ export function createHistogramGroupControls({document,onView,onStyle}){
  form.addEventListener('submit',event=>{
   event.preventDefault();
   const style={title:title.value.trim(),color:color.value||null,opacity:opacity.value===''?null:opacity.valueAsNumber};
-  applyStyle(style.title||style.color||style.opacity!==null?style:null);
+  if(scatter&&symbol.value)style.symbol=symbol.value;
+  applyStyle(style.title||style.color||style.opacity!==null||style.symbol?style:null);
  });
  reset.addEventListener('click',()=>applyStyle(null));
  return {
   toolbar,scopeBar,scope,form,
-  show(next,view){
+  show(next,view,isScatter=false){
+   if(scatter!==isScatter){
+    scatter=isScatter;
+    mode.replaceChildren(...(scatter?SCATTER_GROUP_VIEWS:HISTOGRAM_VIEWS).map(([value,name])=>new Option(name,value)));
+   }
+   for(const [input,label] of [[shared,scatter?'Shared axes':'Shared vertical scale'],
+    [color,scatter?'Group marker and line color':'Group bar color'],[opacity,scatter?'Group opacity':'Group bar opacity']]){
+    input.setAttribute('aria-label',label);input.parentElement.firstChild.textContent=label+' ';
+   }
+   symbol.parentElement.hidden=!scatter;
    const changedSelection=current?.selected!==view?.selected||current?.styles!==view?.styles;
    const changedGroups=groups.length!==next.length||groups.some((item,index)=>item.key!==next[index].key||item.label!==next[index].label);
    current=view;groups=next;
@@ -62,7 +74,7 @@ export function createHistogramGroupControls({document,onView,onStyle}){
    if(changedGroups)group.replaceChildren(...next.map(item=>new Option(item.label,item.key)));
    mode.value=view.mode;group.value=view.selected??'';
    columns.value=String(view.columns);columns.parentElement.hidden=view.mode!=='grid';
-   shared.checked=view.sharedAxis;shared.parentElement.hidden=!histogramUsesPanels(view.mode);
+   shared.checked=view.sharedAxis;shared.parentElement.hidden=!usesGroupPanels(view.mode);
    if(changedSelection||changedGroups)loadStyle(view);
   },
   allGroups(){scope.value='all';},

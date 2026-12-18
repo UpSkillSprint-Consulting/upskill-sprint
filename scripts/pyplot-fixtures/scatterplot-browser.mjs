@@ -184,9 +184,9 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Marker size').fill('15');
   await inspector.locator('summary').filter({hasText:/^Lines and markers$/}).click();
   await inspector.getByLabel('Draw',{exact:true}).selectOption('lines+markers');
-  await inspector.getByLabel('Marker shape').selectOption('diamond');
+  await inspector.getByLabel('Marker shape',{exact:true}).selectOption('diamond');
   await inspector.getByLabel('Marker opacity').fill('0.6');
-  await inspector.getByLabel('Line color').fill('#335588');
+  await inspector.getByLabel('Line color',{exact:true}).fill('#335588');
   await inspector.locator('summary').filter({hasText:/^Trendlines$/}).click();
   await inspector.getByLabel('Trendline method').selectOption('linear');
   await inspector.getByLabel('Trendline scope').selectOption('category');
@@ -332,6 +332,15 @@ export async function checkScatterplot(browser,origin){
     traces.some(trace=>trace.name==='Right · Night box mean'&&trace.marker.symbol==='diamond'&&trace.xaxis==='x2');
   });
   await result.getByRole('heading',{name:/Right marginal · Day · 2 eligible pairs/}).waitFor();
+  const scatterLayout=result.getByLabel('Group layout',{exact:true});
+  await scatterLayout.selectOption('grid');
+  const scatterCards=result.locator('.pp-scatter-panel-grid > section');
+  await scatterCards.nth(1).locator('.js-plotly-plot .main-svg').first().waitFor();
+  await scatterCards.getByRole('button',{name:'Night',exact:true}).press('Enter');
+  assert.equal(await scatterCards.getByRole('button',{name:'Night',exact:true}).getAttribute('aria-pressed'),'true');
+  await scatterLayout.selectOption('single');
+  assert.equal(await scatterCards.count(),1);
+  await scatterLayout.selectOption('overlay');
   // Restore the original configuration before testing its persistence and exports.
   await topGrouping.selectOption('pooled');
   await rightGrouping.selectOption('pooled');
@@ -597,6 +606,7 @@ export async function checkScatterplot(browser,origin){
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
   await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
+  await setup.getByLabel('Category (optional)').selectOption({label:'Shift'});
   await setup.getByLabel('Layer 2 Top marginal (X)',{exact:true}).selectOption('kde');
   await setup.getByLabel('Layer 2 Right marginal (Y)',{exact:true}).selectOption('ecdf');
   await setup.getByRole('button',{name:'Create graph',exact:true}).click();
@@ -622,6 +632,53 @@ export async function checkScatterplot(browser,origin){
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?.data
    ?.some(trace=>trace.xaxis==='x'&&trace.yaxis==='y4'&&trace.name==='Top rug'));
   assert.equal((await exportFile('json','json','marginal-plot')).includes(Buffer.from('"top": "rug"')),true);
+  const panelLayout=result.getByLabel('Group layout',{exact:true});
+  await panelLayout.selectOption('grid');
+  const cards=result.locator('.pp-scatter-panel-grid > section');
+  await cards.nth(1).locator('.js-plotly-plot .main-svg').first().waitFor();
+  const groupCounts=await cards.locator('.js-plotly-plot').evaluateAll(plots=>plots.map(plot=>({
+   count:plot.data[0].x.length,
+   layers:[['x','y2'],['x','y4'],['x2','y'],['x3','y']].every(([x,y])=>
+    plot.data.some(trace=>trace.xaxis===x&&trace.yaxis===y)),
+  })));
+  assert.deepEqual(groupCounts,[{count:2,layers:true},{count:1,layers:true}]);
+  const night=cards.getByRole('button',{name:'Night',exact:true});
+  await night.press('Enter');
+  assert.equal(await night.getAttribute('aria-pressed'),'true');
+  assert.equal(await night.evaluate(button=>button===document.activeElement),true);
+  await inspector.getByLabel('Apply to',{exact:true}).selectOption('selected');
+  await inspector.getByLabel('Group plot title',{exact:true}).fill('Night inspection');
+  await inspector.getByLabel('Group marker and line color',{exact:true}).fill('#1144aa');
+  await inspector.getByLabel('Group marker shape',{exact:true}).selectOption('diamond');
+  await inspector.getByRole('button',{name:'Apply to selected group',exact:true}).press('Enter');
+  await page.waitForFunction(()=>{
+   const charts=[...document.querySelectorAll('.pp-scatter-panel-grid .js-plotly-plot')];
+   return charts[0]?.data?.[0].marker.color!=='#1144aa'&&charts[1]?.data?.[0].marker.color==='#1144aa'&&
+    charts[1].data[0].marker.symbol==='diamond'&&charts[1]._fullLayout.title.text==='Night inspection';
+  });
+  await inspector.getByLabel('Apply to',{exact:true}).selectOption('all');
+  await inspector.getByLabel('Horizontal axis title',{exact:true}).fill('Shared measurement');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await page.waitForFunction(()=>{
+   const plots=[...document.querySelectorAll('.pp-scatter-panel-grid .js-plotly-plot')];
+   return plots.length===2&&plots.every(plot=>plot._fullLayout?.xaxis.title.text==='Shared measurement');
+  });
+  await panelLayout.selectOption('single');
+  assert.equal(await cards.count(),1);
+  assert.equal(await night.getAttribute('aria-pressed'),'true');
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await result.waitFor({state:'hidden'});
+  await enableLocal();
+  await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
+  await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await closeWindows();
+  await night.waitFor();
+  assert.equal(await panelLayout.inputValue(),'single');
+  assert.equal(await night.getAttribute('aria-pressed'),'true');
+  await page.waitForFunction(()=>document.querySelector('.pp-scatter-panel-grid .js-plotly-plot')?.data?.[0].marker.color==='#1144aa');
   await chooseFormat.selectOption('json');
   const forbiddenDownloads=[];
   page.on('download',download=>forbiddenDownloads.push(download.suggestedFilename()));

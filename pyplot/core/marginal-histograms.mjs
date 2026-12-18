@@ -20,7 +20,7 @@ function marginalAxis(marginal,options){
 
 // The top trace shares X with the scatterplot, and the right shares Y.
 // These SVG primitives work with both Basic and GL2D scatter.
-export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=false,style={},outerMarginals){
+export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=false,style={},outerMarginals,panelColor){
  const traces=[];
  const layers=side=>[marginals?.[side],outerMarginals?.[side]].filter(hasPlot);
  const top=layers('top'),right=layers('right');
@@ -37,7 +37,7 @@ export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=fals
    const ordinal=slot===0?2:horizontal?4:3;
    const ref=axis+ordinal,lower=start+slot*(width+.04);
    layout[axis+'axis'+ordinal]=marginalAxis(marginal,{domain:[lower,Math.min(1,lower+width)],anchor});
-   const color=colors[paletteIndex+slot]??colors[0];
+   const color=panelColor??colors[paletteIndex+slot]??colors[0];
    if(marginal.groups){
     marginal.groups.forEach((group,i)=>add(group.plot,side,ref,groupColor??colors[i%colors.length],group.label,i,marginal.groups.length));
    }else add(marginal,side,ref,color);

@@ -1,10 +1,11 @@
 import {createApplicationDialog} from './application-dialog.mjs';
-import {createHistogramGroupControls} from './histogram-group-controls.mjs';
-import {createHistogramPanelView} from './histogram-panel-view.mjs';
-import {currentHistogramView,histogramGroups,histogramUsesPanels,normalizeHistogramView} from './histogram-view-options.mjs';
+import {createResultGroupControls} from './result-group-controls.mjs';
+import {createGroupPanelView} from './result-group-panels.mjs';
+import {currentHistogramView,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
+import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
-import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,WORKSHEET_TAB_COLORS_VERSION} from './result-workspace-contract.mjs';
+import {FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,WORKSHEET_TAB_COLORS_VERSION} from './result-workspace-contract.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot} from './reference-histogram.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
@@ -24,7 +25,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
   let graphEdit;
-  let displayedTable=null,displayedData=null,displayedGraph=null,displayedHistogramView=null,chartUnavailable=false;
+  let displayedTable=null,displayedData=null,displayedGraph=null,displayedGroupView=null,chartUnavailable=false;
   const el=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
   const button=(text,click)=>{const item=el('button',text);item.type='button';item.addEventListener('click',click);return item;};
   const tablist=el('div');
@@ -54,7 +55,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!inspector.hidden){cancelGraphEdit();hover.suspend();}
     inspector.hidden=!inspector.hidden;
     inspect.setAttribute('aria-expanded',String(!inspector.hidden));
-    if(!inspector.hidden){loadForm(documents.get(active));(histogramControls.groupOnly()?histogramControls.scope:fields.title).focus();}
+    if(!inspector.hidden){loadForm(documents.get(active));(groupControls.groupOnly()?groupControls.scope:fields.title).focus();}
   });
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
@@ -82,9 +83,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   controls.append(summaryToggle);
   body.className='pp-statistical-profile';
   const chart=createResultChartView({document,host:chartHost});
-  const histogramPanels=createHistogramPanelView({document,host:chartHost,
-    selectGroup(key,focus){changeHistogramView({selected:key});if(focus)histogramPanels.focus(key);}});
-  const histogramControls=createHistogramGroupControls({document,onView:changeHistogramView,onStyle:changeHistogramStyle});
+  const groupPanels=createGroupPanelView({document,host:chartHost,
+    selectGroup(key,focus){changeGroupView({selected:key});if(focus)groupPanels.focus(key);}});
+  const groupControls=createResultGroupControls({document,onView:changeGroupView,onStyle:changeGroupStyle});
   const printView=createScatterPrint(document);
   const exportControls=el('div');exportControls.className='pp-result-actions';
   const exportLabel=el('label','Export format '),exportFormat=el('select');
@@ -220,10 +221,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   });
   cancelEdit.hidden=true;
   form.append(apply,reset,editSetup);
-  editor.append(editorTitle,histogramControls.scopeBar,form,histogramControls.form,cancelEdit,editStatus);inspector.append(editor);
-  histogramControls.visibleScope(syncHistogramScope);
+  editor.append(editorTitle,groupControls.scopeBar,form,groupControls.form,cancelEdit,editStatus);inspector.append(editor);
+  groupControls.visibleScope(syncGroupScope);
   layout.append(main,inspector);
-  panel.append(heading,provenance,status,controls,histogramControls.toolbar,exportControls,layout);
+  panel.append(heading,provenance,status,controls,groupControls.toolbar,exportControls,layout);
   root.append(tablist,panel);
   const dialog=createApplicationDialog({document,panel:editor,labelId:editorTitle.id,onCancel:()=>{
     cancelGraphEdit();
@@ -256,7 +257,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     loadedGraph={...loadedGraph,overrides:{}};reset.click();
   });
   function loadForm(result,readThemes=true){
-    showHistogramControls(result,cached.get(result.id));
+    showGroupControls(result,cached.get(result.id));
     loadedGraph=result.graph;
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
@@ -366,9 +367,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           cancelEdit.focus();
           editStatus.textContent='Aligning paired observations…';
           try{
-            const data=await computeScatter(api,request,{signal:controller.signal});
+            const data=await computeScatter(api,request,{signal:controller.signal,groupPanels:usesGroupPanels(result.scatterGroupView?.mode)});
             if(graphEdit!==controller||!ready||active!==result.id||result.request!==original)return;
             result.request=request;result.title=scatterTitle(data,request);cached.set(result.id,data);
+            if(result.scatterGroupView){
+              if(request.options.categoryColumnId)result.scatterGroupView=currentHistogramView(result.scatterGroupView,scatterGroups(data),'overlay');
+              else delete result.scatterGroupView;
+            }
           }catch(error){if(graphEdit===controller)editStatus.textContent=error.message;return;}
           finally{if(graphEdit===controller)cancelGraphEdit();}
         }
@@ -388,6 +393,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatter=documents.get(active)?.kind===SCATTERPLOT;
     const data=cached.get(active);
     exportControls.hidden=!scatter||!authorize;
+    const grid=documents.get(active)?.scatterGroupView?.mode==='grid';
+    for(const control of [exportButton,copyButton,printButton])control.title=grid?'Choose Single group or Combined scatter to export an image.':'';
     exportButton.disabled=Boolean(exportTask)||(!imageReady&&['png','svg','jpeg'].includes(exportFormat.value))||
       (exportFormat.value==='csv'&&!data);
     copyButton.hidden=!(document.defaultView.ClipboardItem&&document.defaultView.navigator.clipboard?.write);
@@ -396,11 +403,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   async function exportScatter(format){
     const result=documents.get(active),data=cached.get(active);
     if(!ready||result?.kind!==SCATTERPLOT||!authorize||exportTask)return;
-    const ticket={},request=result.request,graph=result.graph;
+    const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView;
     const fileName=request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
-      request===result.request&&graph===result.graph;
+      request===result.request&&graph===result.graph&&groupView===result.scatterGroupView;
     exportStatus.textContent='Preparing chart export…';
     const browser=document.defaultView;
     try{
@@ -414,7 +421,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(format==='clipboard'){
         const png=(async()=>{
           const current=await permission();
-          const blob=await browser.fetch(await chart.image('png')).then(response=>response.blob());
+          const blob=await browser.fetch(await resultImage(result,'png')).then(response=>response.blob());
           if(!current())throw new Error('The workspace changed before copying.');
           return blob;
         })();
@@ -431,7 +438,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+'.csv',new browser.Blob(parts,{type:'text/csv'}));
         }else{
-          const url=await chart.image(format==='print'?'png':format);
+          const url=await resultImage(result,format==='print'?'png':format);
           if(!current())throw new Error('The workspace changed before export.');
           if(format==='print')await printView.print(url,result.title,current);
           else downloadScatterFile(document,fileName+'.'+format,url);
@@ -440,6 +447,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(sameResult())exportStatus.textContent=format==='clipboard'?'Chart copied.':format==='print'?'Print preview opened.':'Chart export created.';
     }catch(error){if(sameResult())exportStatus.textContent='Export unavailable. '+error.message;}
     finally{if(exportTask===ticket){exportTask=null;updateExports();}}
+  }
+  function resultImage(result,format){
+    return result.scatterGroupView?.mode==='single'?groupPanels.image(format):chart.image(format);
   }
   function clearExport(){
     exportTask=null;exportStatus.textContent='';printView.clear();updateExports();
@@ -450,64 +460,85 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   function renderChart(){
     const data=cached.get(active),result=documents.get(active),{graph}=result;
-    const savedView=result.histogramView??null;
-    if(data===displayedData&&graph===displayedGraph&&savedView===displayedHistogramView)return;
-    displayedData=data;displayedGraph=graph;displayedHistogramView=savedView;chartUnavailable=false;
+    const {savedView,scatter,groups,view}=groupConfiguration(result,data);
+    if(data===displayedData&&graph===displayedGraph&&savedView===displayedGroupView)return;
+    displayedData=data;displayedGraph=graph;displayedGroupView=savedView;chartUnavailable=false;
     imageReady=false;updateExports();
-    histogramPanels.clear();
+    groupPanels.clear();
     const onError=()=>{
       chartUnavailable=true;
       status.textContent=chartErrorMessage(documents.get(active));
     };
     let series=resultSeries(data);
-    const groups=histogramGroups(data);
-    if(groups.length){
-      const view=currentHistogramView(savedView,groups,result.request.options.display);
+    if(scatter&&view&&series.length){
+      const paired=series[0];
+      if(usesGroupPanels(view.mode)){
+        chart.clear();
+        if(data.result.groupPanels){
+          groupPanels.show(scatterPanelSeries(paired,data.result.groupPanels,view),graph,view,onError,
+            view.sharedAxis?scatterPanelRanges(paired,data.result.groupPanels,graph.formatting):{},()=>{imageReady=true;updateExports();});
+        }
+        return;
+      }
+      paired.groupStyles=view.styles;
+    }else if(groups.length&&view){
       series=series.map((item,index)=>{
         const group=groups[index],style=view.styles.find(entry=>entry.key===group.key);
         return {...item,...style,key:group.key,label:group.label,included:group.included,paletteIndex:index,
           histogram:{...item.histogram,display:view.mode}};
       });
-      if(histogramUsesPanels(view.mode)){
+      if(usesGroupPanels(view.mode)){
         chart.clear();
         if(!series.length)series=groups.map(group=>({...group,points:[]}));
-        histogramPanels.show(series,graph,view,onError);
+        groupPanels.show(series,graph,view,onError);
         return;
       }
     }
     chart.show(series,graph,onError,()=>{imageReady=true;updateExports();});
   }
-  function syncHistogramScope(){
-    const groupOnly=histogramControls.groupOnly();
+  function syncGroupScope(){
+    const groupOnly=groupControls.groupOnly();
     form.hidden=groupOnly;
-    histogramControls.form.hidden=!groupOnly;
+    groupControls.form.hidden=!groupOnly;
   }
-  function showHistogramControls(result,data){
-    const groups=histogramGroups(data);
-    histogramControls.show(groups,groups.length?currentHistogramView(result.histogramView,groups,result.request.options.display):null);
-    syncHistogramScope();
+  function groupConfiguration(result,data){
+    const scatter=result?.kind===SCATTERPLOT;
+    const groups=scatter?scatterGroups(data):histogramGroups(data);
+    const field=scatter?'scatterGroupView':'histogramView',savedView=result?.[field]??null;
+    const view=groups.length?currentHistogramView(savedView,groups,scatter?'overlay':result.request.options.display):null;
+    return {scatter,groups,field,savedView,view};
   }
-  function changeHistogramView(patch){
-    const result=documents.get(active),groups=histogramGroups(cached.get(active));
-    if(!ready||!result||!groups.length)return;
-    const view=currentHistogramView(result.histogramView,groups);
-    const next=normalizeHistogramView({...view,...patch},groups);
+  function pendingGroupPanels(result,data){
+    return result?.kind===SCATTERPLOT&&usesGroupPanels(result.scatterGroupView?.mode)&&!data?.result?.groupPanels;
+  }
+  function showGroupControls(result,data){
+    const {scatter,groups,view}=groupConfiguration(result,data);
+    groupControls.show(groups,view,scatter);
+    syncGroupScope();
+  }
+  function changeGroupView(patch){
+    const result=documents.get(active),data=cached.get(active);
+    const {scatter,groups,field,savedView,view}=groupConfiguration(result,data);
+    if(!ready||!result||!view)return;
+    const next=normalizeGroupView({...view,...patch},{scatter,groups});
     if(JSON.stringify(view)===JSON.stringify(next))return;
     const selectionOnly=next.mode==='grid'&&view.mode===next.mode&&view.columns===next.columns&&view.sharedAxis===next.sharedAxis&&
       JSON.stringify(view.styles)===JSON.stringify(next.styles);
-    if(selectionOnly&&displayedHistogramView===result.histogramView&&displayedData===cached.get(active)){
-      displayedHistogramView=next;
-      histogramPanels.select(next.selected);
+    if(selectionOnly&&displayedGroupView===savedView&&displayedData===data){
+      displayedGroupView=next;
+      groupPanels.select(next.selected);
     }
-    result.histogramView=next;changed();renderBody();
+    result[field]=next;changed();renderBody();
+    if(data&&pendingGroupPanels(result,data))void refreshResult(result.id,false);
   }
-  function changeHistogramStyle(key,style){
+  function changeGroupStyle(key,style){
     const result=documents.get(active);
     if(!result)return;
-    const groups=histogramGroups(cached.get(active)),view=currentHistogramView(result.histogramView,groups);
+    const {view}=groupConfiguration(result,cached.get(active));
+    if(!view)return;
     const styles=view.styles.filter(entry=>entry.key!==key);
     if(style)styles.push({key,...style});
-    changeHistogramView({styles});
+    changeGroupView({styles});
   }
   function chartErrorMessage(result){
     return result.kind===SCATTERPLOT&&!result.showDataSummary?
@@ -532,14 +563,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function renderBody(){
     panel.hidden=!active||!visible;
     if(panel.hidden){
-      chart.clear();histogramPanels.clear();body.replaceChildren();
+      chart.clear();groupPanels.clear();body.replaceChildren();
       imageReady=false;clearExport();
-      displayedTable=displayedData=displayedGraph=displayedHistogramView=null;
+      displayedTable=displayedData=displayedGraph=displayedGroupView=null;
       chartUnavailable=false;
       return;
     }
     const result=documents.get(active),data=cached.get(active);
-    showHistogramControls(result,data);
+    showGroupControls(result,data);
     updateExports();
     const source=resultSource(result);
     heading.textContent=result.title;
@@ -554,10 +585,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     policy.value=result.policy;
     const sourcePresent=latest.has(source.datasetId);
     refresh.disabled=!sourcePresent||!stale(result)||pending.has(active)||result.policy==='frozen';
-    retry.hidden=Boolean(data)||!sourcePresent||pending.has(active);
+    retry.hidden=Boolean(data)&&!pendingGroupPanels(result,data)||!sourcePresent||pending.has(active);
     status.textContent=pending.has(active)?'Preparing result…':!sourcePresent?'Source dataset is unavailable.':
       stale(result)?'A newer dataset version is available.':chartUnavailable?chartErrorMessage(result):
-      data?'':'Open or retry to load the pinned result.';
+      pendingGroupPanels(result,data)?'Group panels are waiting for the pinned result.':data?'':'Open or retry to load the pinned result.';
     renderSummary(result,data);
     renderChart();
   }
@@ -613,11 +644,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!ready||!documents.has(key))return;
     cancelGraphEdit();
     clearExport();
-    dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;histogramControls.allGroups();hover.suspend();
+    dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;groupControls.allGroups();hover.suspend();
     if(!open.includes(key))open.push(key);
     active=key;reveal();render();changed();
     if(focus)document.getElementById('pp-result-tab-'+key)?.focus();
-    if(!cached.has(key))void refreshResult(key,false);
+    if(!cached.has(key)||pendingGroupPanels(documents.get(key),cached.get(key)))void refreshResult(key,false);
     queueLive();
   }
   function closeTab(key){
@@ -648,8 +679,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const request=histogram||scatter?{...result.request,source:{...source,version}}:{...result.request,version};
     const controller=new AbortController();pending.set(key,controller);
     if(active===key)renderBody();
+    let reloadPanels=false;
     try{
-      const options={signal:controller.signal};
+      const options={signal:controller.signal,groupPanels:scatter&&usesGroupPanels(result.scatterGroupView?.mode)};
       const data=scatter?await computeScatter(api,request,options):histogram?await api.statisticalComputation(request,options):await api.statisticalProfile(request,options);
       if(pending.get(key)!==controller)return;
       if(useLatest&&latest.get(source.datasetId)!==version)return;
@@ -657,9 +689,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         result.snapshot=normalizeHistogramSnapshot(data,request);
         if(result.histogramView)result.histogramView=currentHistogramView(result.histogramView,histogramGroups(result.snapshot),request.options.display);
       }
-      else if(scatter)result.title=scatterTitle(data,request);
+      else if(scatter){
+        result.title=scatterTitle(data,request);
+        if(result.scatterGroupView)result.scatterGroupView=currentHistogramView(result.scatterGroupView,scatterGroups(data),'overlay');
+      }
       else if(data.datasetId!==source.datasetId||data.version!==version)return;
       result.request=request;cached.set(key,histogram?result.snapshot:data);
+      reloadPanels=!options.groupPanels&&pendingGroupPanels(result,data);
       if(useLatest)changed();
     }catch(error){
       if(active===key&&pending.get(key)===controller){
@@ -668,6 +704,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }finally{
       if(pending.get(key)===controller){
         pending.delete(key);render();
+        if(reloadPanels&&active===key)void refreshResult(key,false);
         if(useLatest&&latest.get(source.datasetId)!==version)queueLive();
       }
     }
@@ -733,7 +770,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.histogramView||item.snapshot?.result.groups?.some(group=>group.key)))schemaVersion=HISTOGRAM_PANELS_WORKSPACE_VERSION;
+      if(saved.some(item=>item.scatterGroupView))schemaVersion=SCATTER_PANELS_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.histogramView||item.snapshot?.result.groups?.some(group=>group.key)))schemaVersion=HISTOGRAM_PANELS_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&(item.request.options.grouping||item.request.options.scale)))
         schemaVersion=GROUPED_HISTOGRAM_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.marginalPlot))schemaVersion=MARGINAL_LAYERS_WORKSPACE_VERSION;

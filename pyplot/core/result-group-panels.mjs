@@ -1,16 +1,19 @@
 import {createResultChartView} from './result-chart-view.mjs';
 
-export function createHistogramPanelView({document,host,selectGroup}){
+export function createGroupPanelView({document,host,selectGroup}){
  const charts=[];
  let grid;
  const panels=new Map();
  return {
-  show(series,graph,view,onError){
-   const highest=Math.max(0,...series.flatMap(group=>group.points.map(point=>point.count)));
-   const yRange=view.sharedAxis?[0,highest>0?highest*1.08:1]:null;
+  show(series,graph,view,onError,ranges={},onReady){
+   const scatter=Boolean(series[0]?.alignment);
+   if(!scatter&&view.sharedAxis){
+    const highest=Math.max(0,...series.flatMap(group=>group.points.map(point=>point.count)));
+    ranges={y:[0,highest>0?highest*1.08:1]};
+   }
    const visible=view.mode==='single'?series.filter(item=>item.key===view.selected):series;
    grid=document.createElement('div');
-   grid.className='pp-histogram-panel-grid';
+   grid.className='pp-histogram-panel-grid'+(scatter?' pp-scatter-panel-grid':'');
    grid.style.setProperty('--pp-histogram-columns',String(view.mode==='single'?1:view.columns));
    if(graph.title){
     const title=document.createElement('h4');
@@ -40,7 +43,7 @@ export function createHistogramPanelView({document,host,selectGroup}){
     }
     const chart=createResultChartView({document,host:panel});
     charts.push(chart);
-    chart.show([group],{...graph,title:group.title??'',legend:false},onError,undefined,yRange);
+    chart.show([group],{...graph,title:group.title??'',legend:false},onError,view.mode==='single'?onReady:undefined,ranges);
    }
   },
   select(key){
@@ -51,6 +54,7 @@ export function createHistogramPanelView({document,host,selectGroup}){
     badge.hidden=!selected;
    }
   },
+  image(format){return charts[0]?.image(format);},
   focus(key){panels.get(key)?.select.focus({preventScroll:true});},
   clear(){
    for(const chart of charts.splice(0))chart.clear();
