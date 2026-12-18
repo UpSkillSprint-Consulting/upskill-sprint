@@ -30,9 +30,11 @@ export async function checkDensityPlot(browser,origin){
   await ui.locator('#dm-sample').click();
   await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
   await close.press('Enter');
-  await menu('Graph').press('Enter');
-  await menu('Distribution Analysis').press('Enter');
-  await ui.getByRole('button',{name:'Density Plot',exact:true}).press('Enter');
+  const graph=menu('Graph');
+  await graph.click();
+  const distribution=graph.locator('..').locator('summary').filter({hasText:/^Distribution Analysis$/});
+  await distribution.click();
+  await distribution.locator('..').getByRole('button',{name:'Density Plot',exact:true}).click();
   await setup.getByRole('heading',{name:'Density Plot',exact:true}).waitFor();
   const create=async action=>{
    await setup.getByRole('button',{name:action+' Density Plot',exact:true}).click();
