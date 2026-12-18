@@ -540,3 +540,8 @@
 .pp-hover-settings dl, .pp-point-inspector dl { margin: .25rem 0; }
 .pp-hover-settings dl > div, .pp-point-inspector dl > div { display: flex; flex-wrap: wrap; gap: .25rem .5rem; }
 .pp-hover-settings dd, .pp-point-inspector dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+
+#pp-boxplot form .pp-field:not([hidden]) { display: flex; flex-direction: column; gap: .25rem; margin-block: .5rem; }
+#pp-boxplot form .pp-field:has(input[type="checkbox"]):not([hidden]) { flex-direction: row; }
+#pp-boxplot form :is(select, input[type="number"]) { max-width: 100%; min-height: 2rem; }
+.pp-boxplot-actions { display: flex; gap: .5rem; margin-top: .75rem; }

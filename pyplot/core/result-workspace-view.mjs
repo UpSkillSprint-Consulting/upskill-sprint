@@ -1,9 +1,12 @@
+import {BOX_PLOT} from './boxplot.mjs';
+import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
+import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
 import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
 import {currentHistogramView,hasAdvancedGroupSettings,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
-import {HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
+import {BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
 import {SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
@@ -63,7 +66,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
     if(!result)return;
-    if(result.kind===REFERENCE_HISTOGRAM){void editProfile(result.request,result.id,result.kind);return;}
+    if(result.kind===REFERENCE_HISTOGRAM||result.kind===BOX_PLOT){void editProfile(result.request,result.id,result.kind);return;}
     loadForm(result);
     if(resultSeries(cached.get(active)).length||result.kind===SCATTERPLOT&&cached.has(active)){inspector.hidden=false;dialog.show(edit);}
     else void editProfile(result.request,result.id);
@@ -275,6 +278,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter;
+    referenceValue.parentElement.firstElementChild.textContent=result.kind===BOX_PLOT?'Reference measurement':'Reference count';
     referenceValue.disabled=referenceLabel.disabled=scatter;
     if(scatter){
       const options=result.request.options;
@@ -309,7 +313,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }else outerMarginals.panel.remove();
     hover.load(scatter,data,scatter?result.request.options.hover:undefined);
     updateFit();
-    editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':'Edit profile variables and settings';
+    editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     fields.legend.checked=loadedGraph.legend;
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
@@ -416,9 +420,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function cancel(key){pending.get(key)?.abort();pending.delete(key);}
   const scatterTitle=(data,request)=>(scatterPlotName(request.options)+' · '+data.yColumn.name+' vs '+data.xColumn.name).slice(0,120);
   function updateExports(){
-    const scatter=documents.get(active)?.kind===SCATTERPLOT;
+    const exportable=[SCATTERPLOT,BOX_PLOT].includes(documents.get(active)?.kind);
     const data=cached.get(active);
-    exportControls.hidden=!scatter||!authorize;
+    exportControls.hidden=!exportable||!authorize;
     const grid=documents.get(active)?.scatterGroupView?.mode==='grid';
     for(const control of [exportButton,copyButton,printButton])control.title=grid?'Choose Single group or Combined scatter to export an image.':'';
     exportButton.disabled=Boolean(exportTask)||(!imageReady&&['png','svg','jpeg'].includes(exportFormat.value))||
@@ -428,9 +432,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   async function exportScatter(format){
     const result=documents.get(active),data=cached.get(active);
-    if(!ready||result?.kind!==SCATTERPLOT||!authorize||exportTask)return;
+    if(!ready||![SCATTERPLOT,BOX_PLOT].includes(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView;
-    const fileName=request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
       request===result.request&&graph===result.graph&&groupView===result.scatterGroupView;
@@ -457,10 +461,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }else{
         const current=await permission();
         if(format==='json'){
-          const content=JSON.stringify({schemaVersion:1,kind:SCATTERPLOT,request,graph},null,2);
+          const content=JSON.stringify({schemaVersion:1,kind:result.kind,request,graph},null,2);
           downloadScatterFile(document,fileName+'.json',new browser.Blob([content],{type:'application/json'}));
         }else if(format==='csv'){
-          const parts=await scatterCsv(data,current);
+          const parts=result.kind===BOX_PLOT?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+'.csv',new browser.Blob(parts,{type:'text/csv'}));
         }else{
@@ -606,6 +610,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     body.replaceChildren();
     if(!visibleData)return;
     if(scatter)renderScatterDetails(document,data,body);
+    else if(result.kind===BOX_PLOT)renderBoxPlotSummary(document,data,body);
     else renderProfile(data,body);
   }
   function renderBody(){
@@ -624,7 +629,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     heading.textContent=result.title;
     provenance.textContent=result.kind===SCATTERPLOT?scatterPlotName(result.request.options)+' · Paired measurements · Source version '+source.version:result.kind===REFERENCE_HISTOGRAM
       ?'Reference histogram · Method version '+result.request.methodVersion+' · Source version '+source.version
-      :'Exact statistical profile · Source version '+source.version;
+      :result.kind===BOX_PLOT?'Box Plot · Source version '+source.version:'Exact statistical profile · Source version '+source.version;
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
     const series=resultSeries(data);
     inspect.hidden=!series.length&&!data?.result?.groups?.length&&!(result.kind===SCATTERPLOT&&data);
@@ -703,7 +708,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const index=open.indexOf(key);
     if(index<0)return;
     cancel(key);open.splice(index,1);
-    if(documents.get(key)?.kind===SCATTERPLOT)cached.delete(key);
+    if([SCATTERPLOT,BOX_PLOT].includes(documents.get(key)?.kind))cached.delete(key);
     if(active===key){
       cancelGraphEdit();
       hover.suspend();
@@ -724,13 +729,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!version||!latest.has(source.datasetId))return;
     const histogram=result.kind===REFERENCE_HISTOGRAM;
     const scatter=result.kind===SCATTERPLOT;
-    const request=histogram||scatter?{...result.request,source:{...source,version}}:{...result.request,version};
+    const box=result.kind===BOX_PLOT;
+    const request=histogram||scatter||box?{...result.request,source:{...source,version}}:{...result.request,version};
     const controller=new AbortController();pending.set(key,controller);
     if(active===key)renderBody();
     let reloadPanels=false;
     try{
       const options={signal:controller.signal,...(scatter?scatterGroupComputation(result):{})};
-      const data=scatter?await computeScatter(api,request,options):histogram?await api.statisticalComputation(request,options):await api.statisticalProfile(request,options);
+      const data=scatter?await computeScatter(api,request,options):histogram||box?await api.statisticalComputation(request,options):await api.statisticalProfile(request,options);
       if(pending.get(key)!==controller)return;
       if(useLatest&&latest.get(source.datasetId)!==version)return;
       if(histogram){
@@ -741,7 +747,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         result.title=scatterTitle(data,request);
         if(result.scatterGroupView)result.scatterGroupView=currentHistogramView(result.scatterGroupView,scatterGroups(data),'overlay');
       }
-      else if(data.datasetId!==source.datasetId||data.version!==version)return;
+      else if(!box&&(data.datasetId!==source.datasetId||data.version!==version))return;
       result.request=request;cached.set(key,histogram?result.snapshot:data);
       reloadPanels=scatter&&pendingGroupPanels(result,data);
       if(useLatest)changed();
@@ -802,12 +808,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(key&&(!existing||existing.kind!==kind))return null;
       if(!existing&&documents.size>=MAX_RESULTS)return null;
       const histogram=kind===REFERENCE_HISTOGRAM;
-      const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):structuredClone(request);
+      const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):kind===BOX_PLOT?normalizeStatisticalRequest(request):structuredClone(request);
       const snapshot=histogram?normalizeHistogramSnapshot(data,normalized):null;
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
-        policy:existing?.policy??'manual',graph:histogram&&normalized.options.grouping&&!existing?.request.options?.grouping?
+        policy:existing?.policy??'manual',graph:(histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&normalized.options.subgroupColumnId)?
           {...(existing?.graph??defaultGraphOptions()),legend:true}:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(existing?.showDataSummary?{showDataSummary:true}:{})});
@@ -819,7 +825,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.scatterTrio))schemaVersion=SCATTER_TRIO_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===BOX_PLOT))schemaVersion=BOX_PLOT_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.scatterTrio))schemaVersion=SCATTER_TRIO_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&Object.hasOwn(item,'showDataSummary')))schemaVersion=HISTOGRAM_SUMMARY_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT&&usesScatterFitPresentation(item.request.options)))schemaVersion=SCATTER_FIT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&item.request.options.fit))schemaVersion=HISTOGRAM_FIT_WORKSPACE_VERSION;

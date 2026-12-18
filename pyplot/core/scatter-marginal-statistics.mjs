@@ -11,7 +11,7 @@ const sample=(values,offset,length)=>{
  return Array.from({length:count},(_,index)=>values[offset+(count===length?index:Math.floor(index*(length-1)/(count-1)))]);
 };
 
-async function boxPlot(values,{quartiles='linear',showOutliers,showPoints},checkpoint){
+export async function boxPlot(values,{quartiles='linear',showOutliers,showPoints,whiskers='iqr',factor=1.5,percentiles=[5,95]},checkpoint){
  await checkpoint('sort');
  values.sort();
  await checkpoint('sort');
@@ -22,11 +22,14 @@ async function boxPlot(values,{quartiles='linear',showOutliers,showPoints},check
   q1=percentile(values.subarray(0,inclusive?Math.ceil(n/2):Math.floor(n/2)),.5);
   q3=percentile(values.subarray(inclusive?Math.floor(n/2):Math.ceil(n/2)),.5);
  }
- const span=q3-q1,lower=q1-1.5*span,upper=q3+1.5*span;
+ const span=q3-q1;
+ const lower=whiskers==='range'?values[0]:whiskers==='percentile'?percentile(values,percentiles[0]/100):q1-(factor===0?0:factor*span);
+ const upper=whiskers==='range'?values[n-1]:whiskers==='percentile'?percentile(values,percentiles[1]/100):q3+(factor===0?0:factor*span);
  let below=0,above=0;
  while(below<n&&values[below]<lower){below++;if(below%2048===0)await checkpoint('scan');}
  while(above<n-below&&values[n-1-above]>upper){above++;if(above%2048===0)await checkpoint('scan');}
- const box={q1,median,q3,lowerWhisker:values[below],upperWhisker:values[n-1-above],below,above};
+ const box={q1,median,q3,lowerWhisker:whiskers==='percentile'?lower:Math.min(q1,values[below]??q1),
+  upperWhisker:whiskers==='percentile'?upper:Math.max(q3,values[n-1-above]??q3),below,above};
  if(quartiles!=='linear')box.quartiles=quartiles;
  if(showOutliers)box.outliers=[...sample(values,0,below),...sample(values,n-above,above)];
  if(showPoints)box.points=sample(values,0,n);

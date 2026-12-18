@@ -2,6 +2,7 @@ import { DataError } from './data-error.mjs';
 import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
 import {computeHistogramGroups,normalizeHistogramOptions} from './histogram-groups.mjs';
+import {BOX_PLOT,computeBoxPlot,normalizeBoxPlotOptions} from './boxplot.mjs';
 import { createStatisticalProfiling, PROFILE_VERSION } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
 import {normalizeScatterGroupFits} from './result-group-fits.mjs';
@@ -29,6 +30,7 @@ const referenceTolerance = Object.freeze({
 });
 
 export const STATISTICAL_METHODS = Object.freeze({
+  [BOX_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   summary: Object.freeze({
     version: 1,
     measurement: 'numeric-column',
@@ -230,7 +232,7 @@ export function normalizeStatisticalRequest(input) {
     selection = { start, end };
   }
 
-  const options=normalizeOptions(method,input.options);
+  const options=method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):normalizeOptions(method,input.options);
   if(options.grouping&&(options.grouping.kind==='columns'?options.grouping.columnIds[0]!==source.columnId:options.grouping.columnId===source.columnId)){
     invalidRequest('Choose separate group and value columns, or pin the first selected measurement column.');
   }
@@ -286,6 +288,7 @@ export function createStatisticalComputation(registry) {
     if (selectedRows > DEFAULT_LIMITS.rows) {
       throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'Reduce the number of selected source rows.');
     }
+    if(method===BOX_PLOT)return computeBoxPlot(dataset,request,{signal,onProgress});
     if(options.grouping||options.fit){
       const {unit,selection,observations,result}=await computeHistogramGroups(dataset,request,{signal,onProgress});
       return {schemaVersion:STATISTICAL_RESULT_VERSION,request,

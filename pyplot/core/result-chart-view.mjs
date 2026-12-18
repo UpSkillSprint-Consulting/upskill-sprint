@@ -1,3 +1,5 @@
+import {BOX_PLOT} from './boxplot.mjs';
+import {boxPlotFigure} from './boxplot-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {loadPlotly,renderScatter} from './plotly-renderer.mjs';
 import {defaultPlotFormatting} from './plot-formatting.mjs';
@@ -18,6 +20,7 @@ import {createScatterTrioView} from './scatter-trio-view.mjs';
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGrouping:false});
 export function resultSeries(data){
+  if(data?.request?.method===BOX_PLOT)return data.result.boxes.length?[{boxPlot:data}]:[];
   const alignment=data?.result?.alignment;
   const secondary=data?.result?.secondary;
   if(alignment)return alignment.x.length||secondary?.alignment.x.length?[{alignment,marginals:data.result.marginals,outerMarginals:data.result.outerMarginals,categories:data.result.categories,
@@ -140,7 +143,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       dispose();
       if(!series.length)return;
       const scatter=series[0].alignment?series[0]:null;
-      const histogram=series[0].histogram;
+      const histogram=series[0].histogram,boxPlot=series[0].boxPlot;
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
       if(scatter?.scatterTrio){
         const trio=createScatterTrioView({document,host,scatter:{...scatter,
@@ -164,7 +167,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const selectable=scatter&&style.selection&&style.mode!=='lines';
       plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'');
       plot.setAttribute('aria-hidden','true');
-      plot.inert=!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
+      plot.inert=!boxPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
       const displayNote=scatter?document.createElement('p'):null;
       if(displayNote){displayNote.className='pp-note';host.append(displayNote);}
@@ -181,7 +184,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const guide=referenceLine?document.createElement('p'):guides?.length?document.createElement('ul'):null;
       if(guide){
         guide.className='pp-note';
-        if(referenceLine)guide.textContent=lineLabel+(scatter?' at Y ':percent?' at percent ':' at count ')+referenceLine.value+'. Visual guide.';
+        if(referenceLine)guide.textContent=lineLabel+(boxPlot?' at measurement ':scatter?' at Y ':percent?' at percent ':' at count ')+referenceLine.value+'. Visual guide.';
         else{
           guide.setAttribute('aria-label','Chart reference lines and target bands');
           for(const item of guides){
@@ -199,7 +202,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const traces=scatter?[]:series.flatMap((group,index)=>{
+        const boxFigure=boxPlot&&boxPlotFigure(boxPlot,template,escape);
+        const traces=scatter?[]:boxFigure?boxFigure.traces:series.flatMap((group,index)=>{
           const {name,points,color,opacity,paletteIndex}=group;
           const fill=color??template.layout.colorway[(paletteIndex??index)%template.layout.colorway.length];
           const x=points.map(point=>histogram?point.lower/2+point.upper/2:escape(point.label));
@@ -238,8 +242,21 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             ...(horizontalTickAngle===null&&!histogram?{}:{tickangle:horizontalTickAngle??0}),...(ranges.x?{range:ranges.x}:{}),...(scatter?.dateType?scatterTimeLayout(timeAxis,scatter.dateType):{}),...(ranges.manual&&ranges.x?{range:ranges.x}:{})},
           yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||(percent?'Percent within group':'Count'))},...(percent?{ticksuffix:'%'}:{}),...(ranges.y?{range:ranges.y}:{}),showgrid:verticalGrid,automargin:true,fixedrange:true},
           ...guideLayout};
-        if(histogram){layout.hovermode='closest';layout.dragmode=false;}
-        const config={staticPlot:!histogram&&!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
+        if(boxFigure){
+          for(const axis of ['x','y']){
+            const key=axis+'axis';
+            Object.assign(layout[key],boxFigure.axes[axis]);
+            const customLabel=axis==='x'?options.horizontalLabel:options.verticalLabel;
+            layout[key].title.text=escape(customLabel||boxFigure.labels[axis]);
+          }
+          if(boxFigure.horizontal&&referenceLine){
+            const value=referenceLine.value;
+            Object.assign(layout.shapes[0],{xref:'x',x0:value,x1:value,yref:'y domain',y0:0,y1:1});
+            Object.assign(layout.annotations[0],{xref:'x',x:value,xanchor:'left',yref:'paper',y:.97,yanchor:'top'});
+          }
+        }
+        if(histogram||boxFigure){layout.hovermode='closest';layout.dragmode=false;}
+        const config={staticPlot:!boxFigure&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
         let selection,svgTraces;
         if(scatter){
           const {x}=scatter.alignment;
