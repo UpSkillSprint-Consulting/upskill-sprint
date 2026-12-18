@@ -10,7 +10,7 @@ const db=await createIsolatedCloudDatabase();
 const publisher=isolatedCloudPublisher(db);
 const configPath='/pyplot/core/workspace-cloud-config.mjs';
 const publishPath='/.netlify/functions/pyplot-workspace-publish';
-const accounts=['owner','other','premium'];
+const accounts=['owner','other','premium','nonPilot'];
 const authScript=`
  const accounts=${JSON.stringify(cloudAccounts)};
  let actor=new URL(location.href).searchParams.get('actor') || 'owner';
@@ -35,7 +35,7 @@ const server=createServer(async(req,res)=>{
   if(req.method==='GET'){
    if(path==='/site-sections.js')return res.writeHead(200,{'Content-Type':'text/javascript'}).end(authScript);
    if(path===configPath)return res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'})
-    .end(`export const CLOUD_WORKSPACES_ENABLED=${allowCloud};`);
+    .end(`export const CLOUD_WORKSPACES_ENABLED=${allowCloud};\n`);
    const file=path==='/pyplot/'?'pyplot/index.html':path.slice(1);
    if(!/^(?:style\.css|site-nav\.(?:css|js)|theme\.js|pyplot\/(?:core\/(?:ingest\/)?[a-z0-9-]+(?:\.worker)?\.mjs|index\.html|access\.js|(?:wizard|shell|application)\.css))$/.test(file))return res.writeHead(404).end();
    const data=await readFile(new URL('../'+file,import.meta.url));
@@ -86,18 +86,21 @@ try{
      '; workspace error '+await workspace('error').textContent()+'; requests '+requests.join(', '),{cause:error});}
    };
    const idle=()=>page.locator('#pp-workspace-persistence[aria-busy="false"]').waitFor();
+   const openLibrary=async target=>{
+    const openButton=target.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true});
+    await openButton.waitFor();
+    await openButton.press('Enter');
+    await target.locator('#pp-workspace-persistence').waitFor();
+   };
    const open=async(actor='owner')=>{
     await page.goto(base+'/pyplot/?actor='+actor);
-    if(actor!=='premium'){
-     await page.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
-     await page.locator('#pp-workspace-persistence').waitFor();
-    }
+    if(actor!=='premium')await openLibrary(page);
    };
    const cloud=async()=>{await workspace('cloud-enable').click();await status('cloud-status','Cloud workspaces available');await idle();};
    const uploadConsent=async()=>{
     const control=workspace('cloud-consent');
     await control.waitFor();await idle();
-    if(!await control.isChecked())await control.press('Space');
+    await control.check();
     assert.equal(await control.isChecked(),true);
    };
    const enableLocal=async()=>{
@@ -137,6 +140,40 @@ try{
    const first=(await enqueue(()=>cloudRpc(db,cloudAccounts.owner,'list'))).workspaces[0];
    assert.equal(first.name,'Synthetic cloud workspace');
 
+   // A separate browser has no session state or local copies from the first browser.
+   const secondBrowser=await engine.launch();
+   try{
+    const secondPage=await secondBrowser.newPage();
+    const secondWorkspace=id=>secondPage.locator('#wp-'+id);
+    await secondPage.goto(base+'/pyplot/');
+    await openLibrary(secondPage);
+    await secondWorkspace('cloud-enable').click();
+    await secondPage.getByRole('button',{name:'Open Synthetic cloud workspace from cloud',exact:true}).click();
+    await secondWorkspace('cloud-status').getByText('Cloud workspace restored.').waitFor();
+    await secondPage.getByRole('tab',{name:'Sample process measurements',exact:true}).waitFor();
+    assert.equal(await secondWorkspace('name').inputValue(),first.name);
+
+    await secondPage.route('**/fixture/rpc',route=>route.request().postDataJSON().name==='current_access_level'?
+     route.continue():route.fulfill({status:503,json:{error:{}}}));
+    await secondWorkspace('cloud-refresh').click();
+    await secondWorkspace('cloud-status').getByText(/Cloud workspace request did not finish/).waitFor();
+    await secondWorkspace('consent-check').check();
+    await secondWorkspace('enable').click();
+    await secondWorkspace('status').filter({hasText:'Browser-local saving enabled.'}).waitFor();
+    await secondWorkspace('save-as').click();
+    await secondWorkspace('dialog-name').fill('Pilot browser-local fallback');
+    await secondWorkspace('dialog-confirm').click();
+    await secondWorkspace('status').getByText('Workspace saved locally.',{exact:true}).waitFor();
+    await secondPage.reload();
+    await openLibrary(secondPage);
+    await secondWorkspace('consent-check').check();
+    await secondWorkspace('enable').click();
+    await secondPage.getByText('Actions for Pilot browser-local fallback',{exact:true}).click();
+    await secondWorkspace('rows').getByRole('button',{name:'Open',exact:true}).click();
+    await secondWorkspace('status').filter({hasText:'Workspace restored.'}).waitFor();
+    await secondPage.getByRole('tab',{name:'Sample process measurements',exact:true}).waitFor();
+   }finally{await secondBrowser.close();}
+
    await workspace('name').fill('Synthetic cloud revision two');
    lostCommit=true;await workspace('cloud-save').click();await status('cloud-status','Cloud publication is unconfirmed');await idle();
    const second=(await enqueue(()=>cloudRpc(db,cloudAccounts.owner,'list'))).workspaces[0];
@@ -163,6 +200,9 @@ try{
    assert.ok(copied.every(copy=>copy.bytes===second.bytes&&copy.digest===second.digest));
 
    await open('other');await cloud();assert.equal(await cloudRow(second.name).count(),0);
+   await open('nonPilot');
+   await workspace('cloud-enable').click();await status('error','Cloud workspaces are unavailable');await idle();
+   assert.equal(await workspace('cloud').isVisible(),false);
    await open('premium');await page.getByText(/only to administrators/i).waitFor();
    assert.equal(await workspace('cloud-enable').isVisible(),false);
    await open();await cloud();

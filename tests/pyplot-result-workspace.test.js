@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=9;},
+  changed=>{changed.schemaVersion=16;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -656,6 +656,27 @@ test('closing a graph during Plotly rendering releases its detached renderer',as
  assert.deepEqual(purged,[target]);
 });
 
+test('worksheet tab colors are bounded preferences and follow stable dataset IDs through archives',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {normalizeResultWorkspace}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const worker=createWorkerService();
+ const register=name=>worker('register',{input:{name,source:{kind:'sample'},columns:[{name:'Value',type:'number'}],rows:[[1],[2]]}});
+ const first=register('First sheet'),second=register('Second sheet');
+ const worksheetTabColors=[{datasetId:first.id,color:'teal'},{datasetId:second.id,color:'purple'}];
+ const results={schemaVersion:9,documents:[],open:[],active:null,layout:{...layout,worksheetTabColors}};
+ const capture=args=>worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results},...args});
+ const restore=blob=>createWorkerService({portableImportsEnabled:true})('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ const whole=await capture({});
+ assert.deepEqual((await restore(whole.blob)).configuration.results,results);
+ const selected=await capture({mode:'selected',datasetIds:[second.id]});
+ assert.deepEqual((await restore(selected.blob)).configuration.results.layout.worksheetTabColors,[worksheetTabColors[1]]);
+ assert.equal(normalizeResultWorkspace({schemaVersion:8,documents:[],open:[],active:null,layout}).layout.worksheetTabColors,undefined);
+ for(const invalid of [[worksheetTabColors[0],worksheetTabColors[0]],[{...worksheetTabColors[0],color:'#abc'}],[null]]){
+  assert.throws(()=>normalizeResultWorkspace({...results,layout:{...layout,worksheetTabColors:invalid}}),
+   {code:'INVALID_RESULT_CONFIGURATION'});
+ }
+});
+
 test('custom scatter tooltips project ordered worksheet fields from the exact displayed row on both Y axes',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {scatterRequest,normalizeScatterRequest}=await import('../pyplot/core/scatterplot.mjs');
@@ -796,4 +817,156 @@ test('all roadmap marginal plots produce finite, bounded traces on the shared me
  }
  const constant=await computeScatterMarginal(Float64Array.of(1,1,1),'violin',checkpoint);
  assert.deepEqual(constant.marks,[[1,0]]);
+});
+
+test('Marginal Plot renders and restores two independent layers per axis',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {normalizeScatterRequest,scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {addMarginalHistograms}=await import('../pyplot/core/marginal-histograms.mjs');
+ const engine=createWorkerService({portableImportsEnabled:true});
+ const dataset=engine('register',{input:{name:'Layered pairs',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'}],
+  rows:[[0,10,'A'],[2,30,'A'],[1,100,'B'],[4,200,'B'],[2,null,'B']]}});
+ const [x,y,category]=dataset.columns.map(column=>column.id);
+ const base=scatterRequest(dataset,x,y,category);
+ const request=normalizeScatterRequest({...base,options:{...base.options,marginalPlot:true,
+  marginals:{top:true,right:true},marginalTypes:{top:'histogram',right:'box'},
+  outerMarginals:{marginals:{top:true,right:true},marginalTypes:{top:'kde',right:'ecdf'},marginalDetails:{top:{grouped:true}}}
+ }});
+ assert.throws(()=>normalizeScatterRequest({...request,options:{...request.options,marginalPlot:false}}),
+  {code:'INVALID_STATISTICAL_REQUEST'});
+ const {result}=await engine('statisticalComputation',request);
+ assert.ok(result.marginals.top.bins.length>0);
+ assert.equal(result.marginals.right.box.mean,85);
+ assert.deepEqual(result.outerMarginals.top.groups.map(group=>[group.label,group.count,group.plot.type]),
+  [['A',2,'kde'],['B',2,'kde']]);
+ assert.equal(result.outerMarginals.right.type,'ecdf');
+ const secondary={overlaying:'y'};
+ const plotLayout={xaxis:{},yaxis:{},yaxis3:secondary,template:{layout:{font:{color:'#111111'}}}};
+ const traces=addMarginalHistograms(plotLayout,result.marginals,['#112233','#334455'],true,{},result.outerMarginals);
+ for(const [xaxis,yaxis] of [['x','y2'],['x','y4'],['x2','y'],['x3','y']]){
+  assert.ok(traces.some(trace=>trace.xaxis===xaxis&&trace.yaxis===yaxis));
+ }
+ assert.equal(plotLayout.yaxis3,secondary);
+ for(const [axis,inner,outer] of [['yaxis','yaxis2','yaxis4'],['xaxis','xaxis2','xaxis3']]){
+  assert.ok(plotLayout[axis].domain[1]<plotLayout[inner].domain[0]);
+  assert.ok(plotLayout[inner].domain[1]<plotLayout[outer].domain[0]);
+ }
+ const saved={schemaVersion:10,documents:[{id:'layered',kind:'scatterplot',title:'Marginal Plot',request,graph,policy:'manual'}],
+  open:['layered'],active:'layered',layout};
+ const {blob}=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(restored.configuration.results,saved);
+ assert.deepEqual((await target('statisticalComputation',request)).result.outerMarginals,result.outerMarginals);
+});
+
+test('grouped histograms share exact bins across worksheet layouts and persist counts and display settings',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {resultSeries}=await import('../pyplot/core/result-chart-view.mjs');
+ const engine=createWorkerService({portableImportsEnabled:true});
+ const register=(columns,rows)=>engine('register',{input:{name:'Histogram fixture',source:{kind:'sample'},columns,rows}});
+ const wide=register([{name:'A',type:'number'},{name:'B',type:'number'}],[[0,1],[2,3],[4,null]]);
+ const tall=register([{name:'Value',type:'number'},{name:'Group',type:'text'}],
+  [[0,'A'],[1,'B'],[2,'A'],[4,'A'],[3,'B'],[null,'B'],[5,null]]);
+ const request=(dataset,grouping,options={})=>({schemaVersion:1,method:'histogram',methodVersion:1,
+  source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:dataset.columns[0].id},
+  options:{bins:2,grouping,...options}});
+ const columns=await engine('statisticalComputation',request(wide,{kind:'columns',columnIds:wide.columns.map(c=>c.id)}));
+ const categoryRequest=request(tall,{kind:'category',columnId:tall.columns[1].id},{scale:'percent',display:'overlay'});
+ const category=await engine('statisticalComputation',categoryRequest);
+ const withoutKeys=result=>({...result,groups:result.groups.map(({key,normal,...group})=>group)});
+ assert.deepEqual(withoutKeys(columns.result),withoutKeys(category.result));
+ assert.deepEqual(category.result.histogram.bins,[{lower:0,upper:2,count:2},{lower:2,upper:4,count:3}]);
+ assert.deepEqual(withoutKeys(category.result).groups,[{label:'A',included:3,counts:[1,2]},{label:'B',included:2,counts:[1,1]}]);
+ assert.equal(columns.observations.total,6);
+ assert.equal(category.observations.excluded.missingGroup,1);
+ assert.deepEqual(resultSeries(category).map(series=>series.points.map(point=>point.count)),[[100/3,200/3],[50,50]]);
+ assert.deepEqual(resultSeries(columns).map(series=>series.points.map(point=>point.count)),[[1,2],[1,1]]);
+ const selected=category.result.groups[1].key;
+ const histogramView={mode:'single',columns:2,sharedAxis:false,selected,
+  styles:[{key:selected,title:'Night inspection',color:'#1144aa',opacity:.7,ranges:{x:[0,4],y:[0,100]},fit:{method:'normal'}}]};
+ const saved={schemaVersion:14,documents:[{id:'group-hist',kind:'reference-histogram',title:'Grouped histogram',
+  request:category.request,snapshot:category,graph,histogramView,policy:'manual'}],open:['group-hist'],active:'group-hist',layout};
+ const {blob}=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(restored.configuration.results,saved);
+ const damaged=structuredClone(saved);
+ damaged.documents[0].snapshot.result.groups[0].counts=[2,1];
+ await assert.rejects(engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:damaged}}),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+ await assert.rejects(engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:{...saved,schemaVersion:11}}}),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+ const legacy=structuredClone(saved);
+ legacy.schemaVersion=11;
+ delete legacy.documents[0].histogramView;
+ legacy.documents[0].snapshot.result=withoutKeys(category.result);
+ const previous=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:legacy}});
+ assert.ok(previous.blob.size>0);
+ const recomputed=await engine('statisticalComputation',{...categoryRequest,selection:{start:1,end:6}});
+ assert.equal(recomputed.result.groups[0].label,'B');
+ assert.equal(recomputed.result.groups.find(group=>group.label==='B').key,selected);
+ const constant=register([{name:'Value',type:'number'},{name:'Code',type:'integer'}],[[2,1],[2,2],[null,3]]);
+ const {histogramFit}=await import('../pyplot/core/histogram-group-fit.mjs');
+ const normal=category.result.groups[0].normal;
+ const histogramBins=category.result.histogram.bins;
+ const {x,values}=histogramFit({...category.result.groups[0],fit:{method:'normal'}},histogramBins,'percent');
+ const maximum=Math.max(...values);
+ assert.equal(x[values.indexOf(maximum)],normal.mean);
+ const width=(histogramBins.at(-1).upper-histogramBins[0].lower)/histogramBins.length;
+ assert.ok(Math.abs(maximum-100*width/(normal.deviation*Math.sqrt(2*Math.PI)))<1e-10);
+ const oneBin=await engine('statisticalComputation',request(constant,{kind:'category',columnId:constant.columns[1].id}));
+ assert.deepEqual(oneBin.result.histogram,{method:'constant',bins:[{lower:2,upper:2,count:2}]});
+ assert.deepEqual(oneBin.result.groups.map(group=>group.counts),[[1],[1],[0]]);
+ const tooMany=register([{name:'Value',type:'number'},{name:'Code',type:'integer'}],
+  Array.from({length:13},(_,i)=>[i,i]));
+ await assert.rejects(engine('statisticalComputation',request(tooMany,{kind:'category',columnId:tooMany.columns[1].id})),
+  {code:'STATISTICAL_RESOURCE_LIMIT'});
+ const mixedUnits=register([{name:'Length',type:'number',unit:'mm'},{name:'Weight',type:'number',unit:'kg'}],[[1,2]]);
+ await assert.rejects(engine('statisticalComputation',request(mixedUnits,{kind:'columns',columnIds:mixedUnits.columns.map(c=>c.id)})),
+  {code:'INVALID_STATISTICAL_MEASUREMENT'});
+});
+
+test('scatter group panels keep row identity, uncertainty, tooltips and both marginal layers isolated',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {normalizeScatterRequest,scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {scatterGroups}=await import('../pyplot/core/result-group-options.mjs');
+ const engine=createWorkerService({portableImportsEnabled:true});
+ const dataset=engine('register',{input:{name:'Group panels',source:{kind:'sample'},
+  columns:[{name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'},
+   {name:'Y2',type:'number'},{name:'Error',type:'number'}],
+  rows:[[0,10,'A',12,1],[1,100,'B',102,2],[2,30,'A',32,3],[4,200,'B',202,4],[5,null,'C',300,5]]}});
+ const [x,y,group,y2,error]=dataset.columns.map(column=>column.id);
+ const base=scatterRequest(dataset,x,y,group);
+ const request=normalizeScatterRequest({...base,options:{...base.options,secondaryYColumnId:y2,linearFit:'all',
+  errors:{y:{plus:error,minus:null}},hover:{columnIds:[group]},marginalPlot:true,
+  marginals:{top:true,right:true},marginalTypes:{right:'box'},
+  outerMarginals:{marginals:{top:true,right:true},marginalTypes:{top:'rug',right:'ecdf'}}}});
+ const normal=await engine('statisticalComputation',request);
+ assert.equal(normal.result.groupPanels,undefined);
+ const grouped=await engine('statisticalComputation',{...request,options:{...request.options,groupPanels:true}});
+ const [a,b,c]=grouped.result.groupPanels;
+ const independent=await engine('statisticalComputation',{...request,options:{...request.options,groupPanels:true,groupFits:[
+  {key:a.key,fit:{method:'moving-average',window:2}},{key:b.key,fit:{method:'none'}}]}});
+ assert.deepEqual(Array.from(independent.result.groupPanels[0].fits[0].y),[20]);
+ assert.equal(independent.result.groupPanels[1].fits,undefined);
+ assert.deepEqual([a,b,c].map(panel=>panel.label),['A','B','C']);
+ assert.deepEqual([a,b,c].map(panel=>Array.from(panel.alignment.sourceIndices)),[[0,2],[1,3],[]]);
+ assert.deepEqual(Array.from(c.secondary.alignment.sourceIndices),[4]);
+ assert.deepEqual(Array.from(a.errors.y.plus),[1,3]);
+ assert.deepEqual(a.hover.fields[0].values,['A','A']);
+ assert.equal(b.marginals.right.box.mean,150);
+ assert.deepEqual(a.outerMarginals.top.marks.map(point=>point[0]),[0,2]);
+ assert.equal(b.outerMarginals.right.curve.at(-1)[0],200);
+ assert.ok(Math.abs(a.fits[0].slope-10)<1e-12);
+ assert.deepEqual(scatterGroups(grouped).map(group=>group.key),[a.key,b.key,c.key]);
+ const scatterGroupView={mode:'single',columns:2,sharedAxis:true,selected:b.key,
+  styles:[{key:b.key,title:'B plot',color:'#1144aa',opacity:.8,symbol:'diamond',markerColor:'#2144aa',markerSize:12,
+   lineColor:'#993311',lineWidth:3,dash:'dot',draw:'lines+markers',ranges:{x:[0,3],y:[20,300]},fit:{method:'none'}}]};
+ const saved={schemaVersion:14,documents:[{id:'scatter-panels',kind:'scatterplot',title:'Group panels',
+  request,graph,policy:'manual',scatterGroupView}],open:['scatter-panels'],active:'scatter-panels',layout};
+ const {blob}=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
+ const restored=await createWorkerService({portableImportsEnabled:true})('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(restored.configuration.results,saved);
 });

@@ -4,12 +4,12 @@ const types=[['','None'],...MARGINAL_CHOICES];
 const quartiles=[['linear','Linear interpolation (Type 7)'],['inclusive','Median of halves, include the median'],
  ['exclusive','Median of halves, exclude the median']];
 
-export function createScatterMarginalsView(document,field,category){
+export function createScatterMarginalsView(document,field,category,{title='Marginal plots',prefix='',labelPrefix=''}={}){
  const panel=document.createElement('details'),summary=document.createElement('summary');
- summary.textContent='Marginal plots';panel.append(summary);
+ summary.textContent=title;panel.append(summary);
  const sides={};
  for(const [side,label,axis] of [['top','Top','X'],['right','Right','Y']]){
-  const input=(title,key,type,options)=>field(label+' '+title,side+key,type,options,panel);
+  const input=(title,key,type,options)=>field(labelPrefix+label+' '+title,prefix+side+key,type,options,panel);
   const choice=input('marginal ('+axis+')','Marginal','',types);
   const grouping=input('marginal grouping','Grouping','',[['pooled','All eligible pairs'],['grouped','By scatter category']]);
   const distribution=input('fitted distribution','Distribution','',MARGINAL_DISTRIBUTIONS);

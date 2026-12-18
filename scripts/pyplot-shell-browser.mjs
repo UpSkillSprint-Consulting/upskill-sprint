@@ -124,6 +124,16 @@ try {
       const firstId = await worksheets.getByRole('tab').getAttribute('id');
       const rows = page.locator('#pe-body [data-pe-row]');
       await rows.first().waitFor();
+      const worksheetToolsToggle = ui.getByRole('button', {name: /^(Hide|Show) worksheet tools$/});
+      const worksheetTools = page.locator('#pp-worksheet-tools');
+      await worksheetToolsToggle.press('Enter');
+      await worksheetTools.waitFor({state:'hidden'});
+      assert.equal(await worksheetToolsToggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(await worksheetToolsToggle.evaluate(button => document.activeElement === button), true);
+      assert.equal(await page.locator('#pe-scroll').isVisible(), true);
+      await worksheetToolsToggle.press('Space');
+      await worksheetTools.waitFor();
+      assert.equal(await worksheetToolsToggle.getAttribute('aria-expanded'), 'true');
       if(process.env.PP_SHELL_SCREENSHOTS && name === 'Chromium') {
         await ui.getByRole('button',{name:'Close all windows',exact:true}).click();
         for(const [width,height] of [[1120,640],[1600,900]]) {
@@ -159,7 +169,10 @@ try {
       await menu('Edit').click();
       await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Redo',exact:true}).click();
       await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v6'));
+      await worksheetToolsToggle.press('Enter');
+      await worksheetTools.waitFor({state:'hidden'});
       await route('Data','Data validation','#pv-panel');
+      assert.equal(await worksheetToolsToggle.getAttribute('aria-expanded'), 'true');
       await page.locator('#pv-validate').click();
       await page.getByText('Exact validation ready.',{exact:true}).waitFor();
       await route('Tools','Theme gallery','#pp-theme-gallery');
@@ -320,6 +333,43 @@ try {
       await route('Stat','Prepare analysis data','#pp-analysis-data');
       await page.locator('#adp-plan').click();
       await page.locator('#adp-plan-output').waitFor();
+      await route('Data','Datasets','#pp-dataset-manager');
+      await page.locator('#dm-sample').click();
+      const firstWorksheet=ui.locator('[id="'+firstId+'"]');
+      const secondWorksheet=worksheets.getByRole('tab').nth(1);
+      await secondWorksheet.waitFor();
+      await closeWindows();
+      await firstWorksheet.click();
+      await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
+      const tabColor=ui.getByLabel('Tab color',{exact:true});
+      const firstDataset=await firstWorksheet.getAttribute('data-id');
+      const navigatorItems=navigator.locator('[data-worksheet-source="'+firstDataset+'"]');
+      for(const section of ['Worksheets','Graphs','Reports']){
+        const items=navigator.locator('details').filter({has:page.locator('summary').filter({hasText:new RegExp('^'+section+'(?: \\(\\d+\\))?$')})})
+          .locator('[data-worksheet-source="'+firstDataset+'"]');
+        assert.ok(await items.count(),section+' has an entry linked to the first worksheet');
+      }
+      await tabColor.selectOption('teal');
+      assert.equal(await firstWorksheet.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(15, 118, 110)');
+      assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
+      assert.equal(await navigatorItems.locator('xpath=self::*[@aria-current="true"]').first()
+        .evaluate(item=>getComputedStyle(item).backgroundColor),'rgb(15, 118, 110)');
+      const secondId=await secondWorksheet.getAttribute('id');
+      await firstWorksheet.press('ArrowRight');
+      assert.equal(await secondWorksheet.evaluate(tab=>document.activeElement===tab),true);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',secondId);
+      assert.equal(await tabColor.inputValue(),'');
+      await tabColor.selectOption('purple');
+      assert.equal(await secondWorksheet.getAttribute('data-tab-color'),'purple');
+      await tabColor.selectOption('');
+      assert.equal(await secondWorksheet.getAttribute('data-tab-color'),null);
+      const secondDataset=await secondWorksheet.getAttribute('data-id');
+      assert.equal(await navigator.locator('[data-worksheet-source="'+secondDataset+'"]').first().getAttribute('data-tab-color'),null);
+      await tabColor.selectOption('purple');
+      await firstWorksheet.click();
+      await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
+      assert.equal(await tabColor.inputValue(),'teal');
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
       await page.locator('#wp-name').fill('Qualification project');
       assert.equal(await ui.locator('.pp-shell-titlebar span').textContent(),'Qualification project');
@@ -336,6 +386,11 @@ try {
       await page.getByText('Analyses (2)',{exact:true}).waitFor();
       await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
       await closeWindows();
+      assert.equal(await firstWorksheet.getAttribute('data-tab-color'),'teal');
+      assert.equal(await secondWorksheet.getAttribute('data-tab-color'),'purple');
+      assert.ok(await navigatorItems.count());
+      assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
+      assert.equal(await tabColor.inputValue(),'teal');
       assert.equal(await savedHistogram.getAttribute('data-analysis-id'),histogramId);
       assert.equal(await savedBoxPlot.getAttribute('data-analysis-id'),boxPlotId);
       await checkSavedAnalysis(savedHistogram,'histogram');

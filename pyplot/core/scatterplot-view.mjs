@@ -1,17 +1,52 @@
-import {computeScatter,fillScatterColumns,measurementColumns,horizontalMeasurements,scatterRequest} from './scatterplot.mjs';
+import {computeScatter,fillScatterColumns,measurementColumns,horizontalMeasurements,normalizeScatterRequest,scatterRequest} from './scatterplot.mjs';
 import {isScatterCategory} from './scatter-design.mjs';
+import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
+import {createApplicationIcon} from './application-icons.mjs';
+import {PLOT_COMMANDS} from './application-commands.mjs';
 
 export function createScatterplotView({document,api,onResult}){
  const root=document.getElementById('pp-scatterplot'),form=root.querySelector('form');
  const x=form.elements.x,y=form.elements.y,category=form.elements.category,run=form.querySelector('[type=submit]');
  const cancel=form.querySelector('[type=button]'),status=root.querySelector('[role=status]');
+ const heading=root.querySelector('#pp-plot-heading');
+ let plotType='scatter',layers;
+ if(heading){
+  function field(label,key,type,options,panel){
+   const wrap=document.createElement('label');
+   wrap.className='pp-field';
+   wrap.textContent=label+' ';
+   const input=document.createElement(options?'select':'input');
+   input.setAttribute('aria-label',label);
+   if(options)input.append(...options.map(([value,label])=>new document.defaultView.Option(label,value)));
+   else input.type=type;
+   wrap.append(input);panel.append(wrap);return input;
+  }
+  layers=[1,2].map(index=>createScatterMarginalsView(document,field,category,{title:'Marginal layer '+index,prefix:'setup'+index,labelPrefix:'Layer '+index+' '}));
+  for(const layer of layers){
+   layer.panel.className='pp-marginal-setup-layer';
+   layer.panel.open=true;
+   form.insertBefore(layer.panel,run);
+  }
+  layers[0].load(true,{marginals:{top:true,right:true},marginalTypes:{right:'box'}});
+  layers[1].load(true);
+ }
  let ready=false,dataset,task;
 
  function controls(){
   x.disabled=y.disabled=Boolean(task)||!dataset;
   category.disabled=x.disabled;
+  for(const layer of layers??[])layer.panel.hidden=plotType!=='marginal';
   run.disabled=!ready||Boolean(task)||!x.value||!y.value||x.value===y.value;
   cancel.hidden=!task;
+ }
+ function configure(type){
+  plotType=type;
+  if(heading){
+   const {label,icon}=PLOT_COMMANDS.find(plot=>plot.plotType===type);
+   heading.replaceChildren(createApplicationIcon(document,icon),document.createTextNode(label));
+  }
+  stop();
+  if(dataset)form.dispatchEvent(new document.defaultView.Event('change'));
  }
  function stop(){
   task?.abort();task=null;controls();
@@ -24,6 +59,7 @@ export function createScatterplotView({document,api,onResult}){
   fillScatterColumns(document,x,xColumns,x.value);fillScatterColumns(document,y,columns,y.value);
   fillScatterColumns(document,category,next?.columns.filter(isScatterCategory)??[],category.value);
   category.options[0].textContent='None';
+  category.dispatchEvent(new document.defaultView.Event('change'));
   status.textContent=!next?'Choose a worksheet with compatible X and Y columns.':!columns.length||xColumns.length<2?
    'Select a worksheet with a numeric Y and a separate numeric, date, or datetime X.':next.name+' · Source version '+next.version;
   controls();
@@ -40,14 +76,18 @@ export function createScatterplotView({document,api,onResult}){
   const controller=new AbortController();task=controller;controls();
   status.textContent='Aligning paired observations…';
   try{
-   const request=scatterRequest(dataset,x.value,y.value,category.value);
+   let request=scatterRequest(dataset,x.value,y.value,category.value);
+   if(plotType==='marginal'&&layers)request=normalizeScatterRequest({...request,options:{
+    ...request.options,...layers[0].capture(),marginalPlot:true,outerMarginals:layers[1].capture()
+   }});
    const data=await computeScatter(api,request,{signal:controller.signal});
    if(task!==controller||!ready)return;
-   status.textContent=onResult(request,data)?'Scatterplot opened in Results.':'Remove a saved result before creating another scatterplot.';
+   const label=request.options.marginalPlot?'Marginal Plot':'Scatterplot';
+   status.textContent=onResult(request,data)?label+' opened in Results.':'Remove a saved result before creating another plot.';
   }catch(error){if(task===controller)status.textContent=error.message;}
   finally{if(task===controller){task=null;controls();}}
  });
- return {adopt,willSelect(pin){if(dataset?.id!==pin.id||dataset?.version!==pin.version)stop();},show(state){
+ return {adopt,configure,willSelect(pin){if(dataset?.id!==pin.id||dataset?.version!==pin.version)stop();},show(state){
   ready=state==='ready';root.hidden=!ready;
   if(!ready){stop();adopt(null);x.value=y.value=category.value='';}
   controls();

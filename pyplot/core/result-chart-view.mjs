@@ -10,21 +10,33 @@ import {createScatterSelection,scatterSelectedPoints} from './scatter-selection.
 import {scatterTimeLayout} from './scatter-axes.mjs';
 import {hoverRows} from './scatter-hover.mjs';
 import {createScatterPointInspector} from './scatter-point-inspector.mjs';
+import {histogramFit} from './histogram-group-fit.mjs';
+import {histogramBarHeight} from './histogram-groups.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGrouping:false});
 export function resultSeries(data){
   const alignment=data?.result?.alignment;
   const secondary=data?.result?.secondary;
-  if(alignment)return alignment.x.length||secondary?.alignment.x.length?[{alignment,marginals:data.result.marginals,categories:data.result.categories,
+  if(alignment)return alignment.x.length||secondary?.alignment.x.length?[{alignment,marginals:data.result.marginals,outerMarginals:data.result.outerMarginals,categories:data.result.categories,
     fits:data.result.fits,errors:data.result.errors,hover:data.result.hover,frames:data.result.frames,
     dateType:data.request?.options.dateX?data.xColumn.type:null,
     secondary:secondary?{...secondary,yLabel:scatterLabel(data.secondaryColumn)}:null,
     xLabel:scatterLabel(data.xColumn),yLabel:scatterLabel(data.yColumn)}]:[];
   const histogram=data?.result?.histogram;
-  if(histogram)return histogram.bins.length?[{name:'Histogram',points:histogram.bins.map(bin=>({
-    label:String(bin.lower)+' to '+String(bin.upper),count:bin.count,
-  }))}]:[];
+  if(histogram){
+    if(!histogram.bins.length)return [];
+    const {scale,display}=data.request.options;
+    const groups=data.result.groups??[{label:'Histogram',included:data.observations.included,counts:histogram.bins.map(bin=>bin.count),
+      distributionFit:data.result.distributionFit}];
+    return groups.map(({label,included,counts,distributionFit})=>({
+      name:label,...(distributionFit===undefined?{}:{included,distributionFit}),histogram:{scale,display,unit:data.provenance.unit},
+      points:histogram.bins.map((bin,index)=>({
+        label:String(bin.lower)+' to '+String(bin.upper),lower:bin.lower,upper:bin.upper,count:histogramBarHeight(counts[index],included,scale),
+      })),
+    }));
+  }
   const series=[];
   for(const column of data?.columns??[]){
     const profile=column.profile, histogram=profile?.histogram?.bins;
@@ -36,19 +48,23 @@ export function resultSeries(data){
 }
 
 function scatterTraces(scatter,template,style,limit,selection=null,positions=null){
-  const {alignment:{x,y,sourceIndices},categories,errors,hover,dateType,secondaryAxis}=scatter;
+  const {alignment:{x,y,sourceIndices},categories,errors,hover,dateType,secondaryAxis,groupStyle,groupStyles,paletteIndex}=scatter;
   if(!x.length||positions?.length===0)return [];
   const colors=template.layout.colorway,defaults=template.data.scatter[0];
   const trace=(name,index)=>{
-    const color=colors[(index+(secondaryAxis?1:0))%colors.length];
-    return {mode:style.mode,name:escape(secondaryAxis&&categories?scatter.yLabel+' · '+name:name),
-      legendrank:index+(secondaryAxis?100:0),marker:{color:style.markerColor??color,opacity:style.opacity,
-        size:defaults.marker.size,symbol:secondaryAxis?'diamond-open':style.symbol,
-      },line:{color:style.lineColor??color,width:style.lineWidth??defaults.line.width,
-        dash:secondaryAxis&&style.dash==='solid'?'dash':style.dash},
-      ...(secondaryAxis?{yaxis:'y3'}:{}),...(style.mode!=='markers'&&style.fillToZero?{fill:'tozeroy'}:{})};
+    const appearance=groupStyles?.find(item=>item.key===categories?.keys[index])??groupStyle;
+    const color=colors[((paletteIndex??index)+(secondaryAxis?1:0))%colors.length];
+    const mode=appearance?.draw??style.mode;
+    return {mode,name:escape(secondaryAxis&&categories?scatter.yLabel+' · '+name:name),
+      legendrank:index+(secondaryAxis?100:0),...(appearance?.opacity!=null?{opacity:appearance.opacity}:{}),
+      marker:{color:appearance?.markerColor??appearance?.color??style.markerColor??color,opacity:appearance?.opacity!=null?1:style.opacity,
+        size:appearance?.markerSize??defaults.marker.size,symbol:appearance?.symbol??(secondaryAxis?'diamond-open':style.symbol),
+      },line:{color:appearance?.lineColor??appearance?.color??style.lineColor??color,width:appearance?.lineWidth??style.lineWidth??defaults.line.width,
+        dash:appearance?.dash??(secondaryAxis&&style.dash==='solid'?'dash':style.dash)},
+      ...(secondaryAxis?{yaxis:'y3'}:{}),...(mode!=='markers'&&style.fillToZero?{fill:'tozeroy'}:{})};
   };
-  const breaks=style.mode!=='markers'&&!style.connectGaps;
+  const breaks=!style.connectGaps&&[style.mode,groupStyle?.draw,...(groupStyles??[]).map(item=>item.draw)]
+    .some(mode=>mode&&mode!=='markers');
   if(!categories&&!breaks&&!errors&&!hover&&!selection&&!positions)return [{...trace(scatter.yLabel,0),...sampleScatter(x,y,limit)}];
   const groups=(categories?.labels??[scatter.yLabel]).map((name,index)=>({...trace(name,index),x:[],y:[],pointCount:0}));
   const errorEntries=Object.entries(errors??{});
@@ -117,11 +133,13 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       if(imageSource!==source)throw new Error('The plotted result changed.');
       return url;
     },
-    show(series,options,onError,onReady){
+    show(series,options,onError,onReady,ranges={}){
       dispose();
       if(!series.length)return;
       const scatter=series[0].alignment?series[0]:null;
-      if(scatter&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
+      const histogram=series[0].histogram;
+      const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
+      if(scatter&&!scatter.groupPanel&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
         const presentation=createScatterPresentation({document,host,scatter,options,loadRenderer,onError,onReady,
           makeTraces:(data,theme,style,limit,positions)=>scatterTraces({...data,errors:null,hover:null},theme,style,limit,null,positions)});
         dispose=presentation.dispose;imageSource=presentation.image;
@@ -135,11 +153,11 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const selectable=scatter&&style.selection&&style.mode!=='lines';
       plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'');
       plot.setAttribute('aria-hidden','true');
-      plot.inert=!scatter?.hover&&!selectable&&!timeSlider;
+      plot.inert=!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
       const displayNote=scatter?document.createElement('p'):null;
       if(displayNote){displayNote.className='pp-note';host.append(displayNote);}
-      const limit=scatter?.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT;
+      const limit=scatter?.pointLimit??(scatter?.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT);
       const pointInspector=scatter?.hover?createScatterPointInspector(document,scatter,limit):null;
       if(pointInspector)host.append(pointInspector);
       const {horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine,guides}=
@@ -148,7 +166,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const guide=referenceLine?document.createElement('p'):guides?.length?document.createElement('ul'):null;
       if(guide){
         guide.className='pp-note';
-        if(referenceLine)guide.textContent=lineLabel+(scatter?' at Y ':' at count ')+referenceLine.value+'. Visual guide.';
+        if(referenceLine)guide.textContent=lineLabel+(scatter?' at Y ':percent?' at percent ':' at count ')+referenceLine.value+'. Visual guide.';
         else{
           guide.setAttribute('aria-label','Chart reference lines and target bands');
           for(const item of guides){
@@ -166,11 +184,31 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const traces=scatter?[]:series.map(({name,points},index)=>({
-          type:'bar',name:escape(name),x:points.map(point=>escape(point.label)),
-          y:points.map(point=>point.count),marker:{color:template.layout.colorway[index%template.layout.colorway.length],
-            line:{width:options.overrides.lineWidth??0}},
-        }));
+        const traces=scatter?[]:series.flatMap((group,index)=>{
+          const {name,points,color,opacity,paletteIndex}=group;
+          const fill=color??template.layout.colorway[(paletteIndex??index)%template.layout.colorway.length];
+          const x=points.map(point=>histogram?point.lower/2+point.upper/2:escape(point.label));
+          const binWidths=histogram?points.map((point,i)=>{
+            const width=point.upper-point.lower;
+            if(width>0&&Number.isFinite(width))return width;
+            if(ranges.x)return Math.max(Math.abs(ranges.x[1]/20-ranges.x[0]/20),Number.MIN_VALUE);
+            return Math.abs(x[i])/20||1;
+          }):null;
+          const bars={type:'bar',name:escape(name),x,
+            ...(opacity!=null||overlay?{opacity:opacity??.55}:{}),y:points.map(point=>point.count),
+            marker:{color:fill,line:{width:options.overrides.lineWidth??0}}};
+          if(histogram){
+            const adjacent=!overlay&&series.length>1;
+            bars.width=adjacent?binWidths.map(width=>width*.9/series.length):binWidths;
+            if(adjacent)bars.offset=bars.width.map((width,i)=>index*width-binWidths[i]*.45);
+            bars.customdata=points.map(({lower,upper})=>binNumber.format(lower)+' to '+binNumber.format(upper));
+            bars.hovertemplate='Bin %{customdata}<br>'+(percent?'Percent: %{y:.4~g}%':'Count: %{y}')+
+              '<extra>'+escape(name)+'</extra>';
+          }
+          const fit=histogramFit(group,points,histogram?.scale);
+          return fit?[bars,{type:'scatter',mode:'lines',name:escape(name+' '+fit.label+' fit'),x:fit.x,y:fit.values,
+            line:{color:fill,dash:'solid',width:2.5,simplify:false},hoverinfo:'skip'}]:[bars];
+        });
         const guideLayout=guides?.length?scatterGuideLayout(guides,template.layout.font.color,escape):referenceLine?{
           shapes:[{type:'line',xref:'x domain',x0:0,x1:1,yref:'y',y0:referenceLine.value,y1:referenceLine.value,
             line:{color:template.layout.font.color,dash:'dash',width:2}}],
@@ -178,22 +216,23 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             text:escape(lineLabel),showarrow:false}],
         }:{};
         let width=plot.clientWidth,height=plot.clientHeight;
-        const layout={template,width,height,barmode:'group',
+        const layout={template,width,height,barmode:overlay?'overlay':'group',
           title:{text:escape(options.title)},showlegend:options.legend,
           margin:{l:56,r:22,b:62,t:options.title?48:16},
-          xaxis:{title:{text:escape(options.horizontalLabel||scatter?.xLabel||'')},showgrid:horizontalGrid,automargin:true,type:scatter?'linear':'category',fixedrange:true,
-            ...(horizontalTickAngle===null?{}:{tickangle:horizontalTickAngle}),...(scatter?.dateType?scatterTimeLayout(timeAxis,scatter.dateType):{})},
-          yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||'Count')},showgrid:verticalGrid,automargin:true,fixedrange:true},
+          xaxis:{title:{text:escape(options.horizontalLabel||scatter?.xLabel||histogram?.unit||'')},showgrid:horizontalGrid,automargin:true,type:scatter||histogram?'linear':'category',fixedrange:true,
+            ...(horizontalTickAngle===null&&!histogram?{}:{tickangle:horizontalTickAngle??0}),...(ranges.x?{range:ranges.x}:{}),...(scatter?.dateType?scatterTimeLayout(timeAxis,scatter.dateType):{}),...(ranges.manual&&ranges.x?{range:ranges.x}:{})},
+          yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||(percent?'Percent within group':'Count'))},...(percent?{ticksuffix:'%'}:{}),...(ranges.y?{range:ranges.y}:{}),showgrid:verticalGrid,automargin:true,fixedrange:true},
           ...guideLayout};
-        const config={staticPlot:!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
+        if(histogram){layout.hovermode='closest';layout.dragmode=false;}
+        const config={staticPlot:!histogram&&!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
         let selection,svgTraces;
         if(scatter){
           const {x}=scatter.alignment;
-          if(style.equalScale&&!scatter.dateType){layout.yaxis.scaleanchor='x';layout.yaxis.scaleratio=1;}
+          if(style.equalScale&&!scatter.dateType&&!ranges.manual){layout.yaxis.scaleanchor='x';layout.yaxis.scaleratio=1;}
           if(hasSecondary){
             const color=template.layout.colorway[1]??template.layout.colorway[0];
             layout.yaxis3={overlaying:'y',anchor:'x',side:'right',type:'linear',tickmode:'auto',fixedrange:true,
-              title:{text:escape(scatter.secondary.yLabel),font:{color}},showgrid:false,zeroline:false,automargin:true};
+              title:{text:escape(scatter.secondary.yLabel),font:{color}},showgrid:false,zeroline:false,automargin:true,...(ranges.secondary?{range:ranges.secondary}:{})};
           }
           if(timeSlider)layout.dragmode=false;
           if(scatter.hover){layout.hovermode='closest';layout.dragmode=false;}
@@ -204,12 +243,13 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             if(!scatter.hover)layout.hovermode=false;
           }
           svgTraces=scatterTraces(scatter,template,style,limit,selection);
-          if(hasSecondary)svgTraces.push(...scatterTraces({...scatter.secondary,dateType:scatter.dateType,secondaryAxis:true},
+          if(hasSecondary)svgTraces.push(...scatterTraces({...scatter.secondary,dateType:scatter.dateType,secondaryAxis:true,groupStyles:scatter.groupStyles,groupStyle:scatter.groupStyle,paletteIndex:scatter.paletteIndex},
             template,style,limit,selection));
-          const forceSvg=Boolean(scatter.dateType||scatter.secondary);
-          const traces=!forceSvg&&style.mode==='markers'&&!scatter.errors&&!scatter.hover&&!selectable&&x.length>SCATTER_SVG_LIMIT?
+          const forceSvg=Boolean(scatter.dateType||scatter.secondary||scatter.groupStyles?.some(group=>group.draw&&group.draw!=='markers'));
+          const traces=!scatter.groupPanel&&!forceSvg&&style.mode==='markers'&&!scatter.errors&&!scatter.hover&&!selectable&&x.length>SCATTER_SVG_LIMIT?
             scatterTraces(scatter,template,style,SCATTER_POINT_LIMIT):svgTraces;
-          const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary,style);
+          const panelColor=scatter.groupPanel?scatter.groupStyle?.markerColor??scatter.groupStyle?.color??template.layout.colorway[scatter.paletteIndex%template.layout.colorway.length]:undefined;
+          const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary,style,scatter.outerMarginals,panelColor);
           if(layout.yaxis2){
             plot.classList.add('pp-scatter-top-marginal');
             layout.height=height=plot.clientHeight;
@@ -218,8 +258,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             extraTraces:[...(scatter.fits??[]).flatMap((fit,index)=>fit.ok?[{
               type:'scatter',mode:fit.x.length===1?'markers':'lines',name:escape(fit.label+' '+trendlineName(fit.method)),
               x:fit.x,y:fit.y,hoverinfo:'skip',
-              marker:{color:template.layout.colorway[index%template.layout.colorway.length],symbol:'diamond',size:8},
-              line:{color:template.layout.colorway[index%template.layout.colorway.length],dash:'dot',width:2},
+              marker:{color:fit.color??template.layout.colorway[index%template.layout.colorway.length],symbol:'diamond',size:8},
+              line:{color:fit.color??template.layout.colorway[index%template.layout.colorway.length],dash:'dot',width:2},
             }]:[]),...marginals],
             forceSvg,
             svgTrace:svgTraces,

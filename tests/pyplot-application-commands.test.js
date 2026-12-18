@@ -69,7 +69,7 @@ test('commands have stable IDs, unique scoped shortcuts and explicit unavailable
   assert.equal(new Set(APPLICATION_COMMANDS.map(command => command.id)).size, APPLICATION_COMMANDS.length);
   const links = [...nav.querySelectorAll('a')];
   assert.equal(new Set(links.map(link => link.getAttribute('aria-keyshortcuts'))).size, links.length);
-  assert.equal(links.length, APPLICATION_COMMANDS.filter(command => command.target).length);
+  assert.equal(links.length, APPLICATION_COMMANDS.filter(command => command.key).length);
   assert.deepEqual(commands.capability('data.datasets'), { enabled: true, reason: null });
   assert.deepEqual(commands.capability('graph.create'), { enabled: true, reason: null });
   assert.deepEqual(commands.capability('__proto__'), { enabled: false, reason: 'Unknown workspace command.' });

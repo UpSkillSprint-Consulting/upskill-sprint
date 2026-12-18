@@ -54,7 +54,7 @@
 
 .pp-shell-menu > summary,
 .pp-shell-toolbar button, .pp-shell-titlebar button, .pp-shell-navigator button,
-.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button,
+.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button, .pp-worksheet-tab-color-control select,
 #pp-open-analysis {
   background: var(--pp-app-surface);
   color: var(--pp-app-text);
@@ -66,12 +66,31 @@
   cursor: pointer;
 }
 
+.pp-plot-menu > summary {
+  gap: var(--pp-app-space-1);
+  border: 1px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+  cursor: pointer;
+}
+.pp-plot-menu > summary::after {
+  content: '';
+  width: .38rem;
+  height: .38rem;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-.1rem) rotate(45deg);
+  margin-inline-start: var(--pp-app-space-1);
+}
+#pp-plot-heading .pp-app-icon, #sp-graph-heading .pp-app-icon {
+  margin-inline-end: var(--pp-app-space-2);
+}
 .pp-shell-menu > summary {
   display: flex;
   align-items: center;
   border-color: transparent;
   list-style: none;
 }
+.pp-shell-menu.pp-plot-menu > summary { border-color: var(--pp-app-border); }
 
 .pp-shell-menu > summary::-webkit-details-marker { display: none; }
 .pp-shell-menu[open] > summary { background: var(--pp-app-subtle); }
@@ -236,6 +255,20 @@
   color: var(--pp-app-muted);
 }
 .pp-shell-tabs { display: flex; overflow: auto; gap: var(--pp-app-space-1); padding: var(--pp-app-space-1); }
+.pp-worksheet-pane-heading { flex-wrap: wrap; gap: var(--pp-app-space-1) var(--pp-app-space-2); }
+.pp-worksheet-tab-color-control { display: inline-flex; align-items: center; gap: var(--pp-app-space-1); }
+:is(.pp-shell-tabs, .pp-shell-navigator) [data-tab-color] {
+  border-block-end: 3px solid var(--pp-worksheet-tab-color);
+  border-block-end-color: color-mix(in srgb, var(--pp-worksheet-tab-color) 68%, var(--pp-app-text));
+}
+.pp-shell-navigator [data-tab-color]:not([aria-current="true"]) {
+  background: color-mix(in srgb, var(--pp-worksheet-tab-color) 14%, var(--pp-app-surface));
+}
+:is(.pp-shell-tabs [aria-selected="true"], .pp-shell-navigator [aria-current="true"])[data-tab-color] {
+  color: #fff;
+  background: var(--pp-worksheet-tab-color);
+  font-weight: 600;
+}
 .pp-shell-tabs button { flex: none; max-width: 25ch; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .pp-shell-worksheet #pp-explorer {
   margin-block: var(--pp-app-space-1) 0;
@@ -321,6 +354,63 @@
 #pp-result-inspector { width: min(var(--pp-result-inspector-width, 272px), 32vw); border-inline-start: 1px solid var(--pp-app-border); padding-inline-start: .75rem; }
 #pp-result-inspector form, .pp-result-workspace dialog form { display: grid; gap: .4rem; }
 #pp-result-inspector label, .pp-result-workspace dialog label { display: block; }
+.pp-histogram-view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pp-app-space-2) var(--pp-app-space-3);
+  margin-block: var(--pp-app-space-2);
+}
+.pp-histogram-view-controls[hidden], .pp-histogram-group-style[hidden] { display: none; }
+.pp-histogram-group-style fieldset {
+  display: grid;
+  gap: var(--pp-app-space-2);
+  margin-block: var(--pp-app-space-2);
+  min-inline-size: 0;
+}
+.pp-histogram-group-style fieldset[hidden] { display: none; }
+.pp-histogram-view-controls select { max-inline-size: 100%; }
+.pp-histogram-panel-grid {
+  display: grid;
+  --pp-panel-width: calc((100% - (var(--pp-histogram-columns) - 1) * var(--pp-app-space-3)) / var(--pp-histogram-columns));
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,max(16rem,var(--pp-panel-width))),1fr));
+  gap: var(--pp-app-space-3);
+}
+.pp-histogram-grid-title { grid-column: 1 / -1; }
+.pp-histogram-panel {
+  min-inline-size: 0;
+  border: 2px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+  padding: var(--pp-app-space-2);
+}
+.pp-histogram-panel[data-selected="true"] { border-color: var(--pp-app-accent); }
+.pp-histogram-panel h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pp-app-space-2);
+  margin: 0;
+}
+.pp-histogram-selected { font-weight: 600; }
+.pp-histogram-panel .pp-result-plot {
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: 16rem;
+  aspect-ratio: 4 / 3;
+}
+.pp-histogram-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--pp-app-space-2);
+  margin-block-end: var(--pp-app-space-2);
+}
+.pp-histogram-setup fieldset { flex: 0 0 100%; min-inline-size: 0; }
+.pp-histogram-columns { max-block-size: 10rem; overflow: auto; }
+.pp-histogram-columns label { display: block; }
+.pp-marginal-setup-layer { margin: .5rem 0; padding: .5rem; border: 1px solid var(--pp-app-border); }
+.pp-marginal-setup-layer .pp-field { margin: .35rem 0; }
+.pp-marginal-setup-layer select { max-width: 100%; }
 .pp-scatter-guides fieldset { min-width: 0; margin: .4rem 0; padding: .45rem; border: 1px solid var(--pp-app-border); }
 .pp-scatter-guides button { margin: .2rem .2rem .2rem 0; }
 [aria-label="Series from back to front"] li { margin-block: .35rem; }
@@ -418,9 +508,9 @@
   .pp-shell-split, .pp-shell-work { display: block; height: auto; }
   .pp-shell-navigator { max-height: 240px; border-block-end: 1px solid var(--pp-app-border); }
   .pp-shell-work > .pp-shell-divider, .pp-shell-split > .pp-shell-divider { display: none; }
-  .pp-shell-menu { position: static; }
+  .pp-shell-menu:not(.pp-plot-menu) { position: static; }
   .pp-shell-menubar { position: relative; }
-  .pp-shell-menu-items { inset-inline-start: var(--pp-app-space-4); }
+  .pp-shell-menubar .pp-shell-menu-items { inset-inline-start: var(--pp-app-space-4); }
   .pp-shell-results, .pp-shell-worksheet { border-block-end: 1px solid var(--pp-app-border); }
   /* Small screens: a window fills the viewport and cannot be dragged. */
   .pp-tool-window-layer { position: fixed; z-index: 50; }

@@ -148,6 +148,12 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
   }else if(args.datasetIds!==undefined)fail('INVALID_WORKSPACE_REQUEST','Dataset IDs apply only to selected export');
   const checkpoint=persistenceCheckpoint(signal);
   const datasetGraph=mode==='configuration'?null:await live.captureWorkspaceGraph(subset,checkpoint);
+  const layout=configuration.results?.layout;
+  if(datasetGraph&&layout?.worksheetTabColors){
+   const included=new Set(datasetGraph.datasets.map(dataset=>dataset.id));
+   layout.worksheetTabColors=layout.worksheetTabColors.filter(entry=>included.has(entry.datasetId));
+   if(!layout.worksheetTabColors.length)delete layout.worksheetTabColors;
+  }
   if(args.compatible===true&&includesWorksheetStructure(datasetGraph))
    fail('UNSUPPORTED_WORKSPACE_VERSION','Use the current workspace export to keep row and column edits and their history.');
   onSerialize?.();

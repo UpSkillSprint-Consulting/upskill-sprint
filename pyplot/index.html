@@ -17,7 +17,7 @@
   <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Import wizard</a>
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
   <a href="#pp-statistical-profile">Statistical profile</a>
-  <a href="#pp-scatterplot">Create graph</a>
+  <a href="#pp-scatterplot">Scatterplot</a>
   <a href="#pp-transformation">Transform data</a>
   <a href="#pp-variable-selector">Select variables</a><a href="#pp-analysis-data">Prepare analysis data</a>
   <a href="#pp-theme-gallery">Theme gallery</a>
@@ -395,6 +395,7 @@
 </section>
 <section id="pp-statistical-profile" class="pp-wizard pp-statistical-profile" aria-labelledby="sp-title" tabindex="-1" hidden>
   <h2 id="sp-title">Statistical profile</h2>
+  <h3 id="sp-graph-heading" hidden>Histogram</h3>
   <p id="sp-context" class="pp-note"></p>
   <p id="sp-state" role="status"></p>
   <progress id="sp-progress" aria-label="Profiling progress" hidden></progress>
@@ -438,7 +439,7 @@
           <label class="pp-sp-check"><input id="sp-ratio" type="checkbox"> Meaningful zero for CV</label>
         </div>
         <p id="sp-bins-help" class="pp-note">Enter 1–80 bins or leave blank for Sturges’ rule.</p>
-        <p class="pp-note">The coefficient of variation measures sample standard deviation as a percentage of the absolute mean. Use it for measurements with a meaningful zero, such as mass.</p>
+        <p id="sp-ratio-help" class="pp-note">The coefficient of variation measures sample standard deviation as a percentage of the absolute mean. Use it for measurements with a meaningful zero, such as mass.</p>
         <button id="sp-reset" type="button">Reset profile settings</button>
       </details>
       <div class="pp-explorer-controls">
@@ -497,13 +498,14 @@
   </div>
 </section>
 <section id="pp-scatterplot" class="pp-wizard" aria-labelledby="pp-scatterplot-title" tabindex="-1" hidden>
-  <h2 id="pp-scatterplot-title">Create scatterplot</h2>
+  <h2 id="pp-scatterplot-title">Create Graph</h2>
+  <h3 id="pp-plot-heading">Scatterplot</h3>
   <p role="status">Choose a worksheet with compatible X and Y columns.</p>
   <form>
     <label>X measurement <select name="x"></select></label>
     <label>Y measurement <select name="y"></select></label>
     <label>Category (optional) <select name="category"></select></label>
-    <button type="submit">Create scatterplot</button>
+    <button type="submit">Create graph</button>
     <button type="button" hidden>Cancel</button>
   </form>
 </section>

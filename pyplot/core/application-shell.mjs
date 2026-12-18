@@ -1,13 +1,14 @@
 import {createApplicationDialog} from './application-dialog.mjs';
-import {APPLICATION_COMMANDS} from './application-commands.mjs';
+import {APPLICATION_COMMANDS, PLOT_COMMANDS} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {createToolWindowManager} from './tool-windows.mjs';
+import {WORKSHEET_TAB_COLORS} from './worksheet-tab-colors.mjs';
 
 const menuNames = ['File', 'Edit', 'Data', 'Calc', 'Stat', 'Graph', 'View', 'Tools', 'Assistant', 'Help'];
 const toolbar = [
   ['file.new', 'New', 'new'], ['file.workspaces', 'Open', 'open'],
   ['file.save', 'Save', 'save'], ['file.import', 'Import', 'import'],
-  ['graph.create', 'Graph', 'graph'], ['stat.profile', 'Stat', 'stat'],
+  ['stat.profile', 'Stat', 'stat'],
   ['stat.doe'], ['stat.control'], ['stat.capability'], ['stat.regression'],
   ['stat.configure', 'Analysis'],
 ];
@@ -25,8 +26,8 @@ export function createApplicationShell(document) {
   const menuOverrides = {'data.transform': 'Calc', 'data.prepare-analysis': 'Stat', 'data.select-variables': 'Stat'};
   let onLayoutChange=()=>{},onResultVisibility=()=>{},restoringLayout=false;
   let commands, selectedView, currentDataset = null, ready = false;
-  const entries = new Map();
-  const buttons = [];
+  const entries = new Map(), worksheetTabColors = new Map();
+  const buttons = [], menus = [];
   function node(tag, label, className) {
     const element = document.createElement(tag);
     if (label) element.textContent = label;
@@ -54,6 +55,31 @@ export function createApplicationShell(document) {
     buttons.push({id, trigger});
     return trigger;
   }
+  function disclosure(label, entries, {icon, buttonStyle = false} = {}) {
+    const menu = node('details', null, 'pp-shell-menu');
+    const summary = node('summary', label);
+    if (buttonStyle) menu.classList.add('pp-plot-menu');
+    if (icon) summary.prepend(createApplicationIcon(document, icon));
+    const group = node('div', null, 'pp-shell-menu-items');
+    group.append(...entries);
+    menu.append(summary, group);
+    menus.push(menu);
+    menu.addEventListener('toggle', () => {
+      if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
+    });
+    menu.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !menu.open) return;
+      event.preventDefault();
+      menu.open = false;
+      summary.focus();
+    });
+    return menu;
+  }
+
+  function plotMenu(label) {
+    return disclosure(label, PLOT_COMMANDS.map(({id}) => commandButton(id)), {icon: 'graph', buttonStyle: true});
+  }
+
   function updateCapabilities() {
     if (!commands || !ready) return;
     for (const {id, trigger} of buttons) {
@@ -87,30 +113,14 @@ export function createApplicationShell(document) {
   for (const name of menuNames) {
     const category = APPLICATION_COMMANDS.filter(command => (menuOverrides[command.id] ?? command.category) === name);
     if (!category.length) continue;
-    const menu = node('details', null, 'pp-shell-menu');
-    const summary = node('summary', name);
-    const group = node('div', null, 'pp-shell-menu-items');
-    for (const command of category) {
-      const link = originalLinks.find(item => item.hash === '#' + command.target);
-      if (link) {
-        if (command.id === 'view.explorer') link.textContent = 'Worksheet';
-        group.append(link);
-      } else group.append(commandButton(command.id));
-    }
-    menu.append(summary, group);
-    workspaceNav.append(menu);
-    menu.addEventListener('toggle', () => {
-      if (!menu.open) return;
-      for (const other of workspaceNav.querySelectorAll('details[open]')) {
-        if (other !== menu) other.open = false;
-      }
+    const entries = category.map(command => {
+      const link = command.key && originalLinks.find(item => item.hash === '#' + command.target);
+      if (!link) return commandButton(command.id);
+      if (command.id === 'view.explorer') link.textContent = 'Worksheet';
+      if (command.plotType) link.prepend(createApplicationIcon(document, command.icon));
+      return link;
     });
-    menu.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !menu.open) return;
-      event.preventDefault();
-      menu.open = false;
-      summary.focus();
-    });
+    workspaceNav.append(disclosure(name, entries));
   }
   workspaceNav.addEventListener('click', event => {
     const menu = event.target.closest('a')?.closest('details');
@@ -120,13 +130,15 @@ export function createApplicationShell(document) {
     }
   });
   document.addEventListener('click', event => {
-    if (workspaceNav.contains(event.target)) return;
-    for (const menu of workspaceNav.querySelectorAll('details[open]')) menu.open = false;
+    for (const menu of menus) if (menu.open && !menu.contains(event.target)) menu.open = false;
   });
   const toolbarElement = node('div', null, 'pp-shell-toolbar');
   toolbarElement.setAttribute('role', 'group');
   toolbarElement.setAttribute('aria-label', 'Workspace and analysis commands');
-  toolbarElement.append(...toolbar.map(args => commandButton(...args)));
+  for (const args of toolbar) {
+    if (args[0] === 'stat.profile') toolbarElement.append(plotMenu('Graph'));
+    toolbarElement.append(commandButton(...args));
+  }
   chrome.append(titleBar, workspaceNav, toolbarElement);
 
   const split = node('div', null, 'pp-shell-split');
@@ -186,7 +198,7 @@ export function createApplicationShell(document) {
   quickImportButton.prepend(createApplicationIcon(document, 'quick-import'));
   welcome.append(welcomeTitle, node('p', 'Data to Insight'),
     commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton,
-    commandButton('graph.create'), commandButton('stat.configure', 'Statistical analysis'),
+    plotMenu('Create Graph'), commandButton('stat.configure', 'Statistical analysis'),
     newProject);
   const resultHost=node('div',null,'pp-shell-tool pp-result-workspace');
   resultHost.hidden=true;
@@ -233,14 +245,43 @@ export function createApplicationShell(document) {
   const explorer = byId('pp-explorer');
   const gridScroll = byId('pe-scroll');
   const worksheetData = byId('pe-work');
-  worksheetData.prepend(gridScroll);
+  const worksheetTools = node('div');
+  worksheetTools.id = 'pp-worksheet-tools';
+  worksheetTools.append(...worksheetData.children);
+  worksheetData.append(gridScroll, byId('pe-cell'), byId('pe-edit'), worksheetTools);
   explorer.prepend(worksheetData);
-  gridScroll.after(byId('pe-cell'), byId('pe-edit'));
   explorer.setAttribute('role', 'tabpanel');
-  const worksheetHeader = node('div', null, 'pp-shell-pane-heading');
+  const worksheetHeader = node('div', null, 'pp-shell-pane-heading pp-worksheet-pane-heading');
   const addWorksheet = commandButton('file.import', 'Add worksheet');
+  const worksheetToolsToggle = button('Hide worksheet tools', () => setWorksheetToolsExpanded(worksheetTools.hidden));
+  worksheetToolsToggle.setAttribute('aria-controls', worksheetTools.id);
+  worksheetToolsToggle.setAttribute('aria-expanded', 'true');
+  worksheetToolsToggle.hidden = true;
+  function setWorksheetToolsExpanded(expand) {
+    if (!expand && worksheetTools.contains(document.activeElement)) worksheetToolsToggle.focus();
+    worksheetTools.hidden = !expand;
+    worksheetToolsToggle.textContent = expand ? 'Hide worksheet tools' : 'Show worksheet tools';
+    worksheetToolsToggle.setAttribute('aria-expanded', String(expand));
+  }
   worksheetLabel.className = '';
-  worksheetHeader.append(worksheetLabel, byId('pe-pin'), windowControls, addWorksheet);
+  const tabColorLabel = node('label', null, 'pp-worksheet-tab-color-control');
+  const tabColorCaption = node('span', 'Tab color');
+  tabColorCaption.id = 'pp-worksheet-tab-color-label';
+  const tabColor = node('select');
+  tabColor.setAttribute('aria-labelledby', tabColorCaption.id);
+  const Option = document.defaultView.Option;
+  tabColor.append(new Option('Default (blue)', ''), ...WORKSHEET_TAB_COLORS.map(({id,label}) => new Option(label, id)));
+  tabColorLabel.append(tabColorCaption, tabColor);
+  tabColorLabel.hidden = true;
+  tabColor.addEventListener('change', () => {
+    const id = currentDataset?.id;
+    if (!ready || !entries.has(id) || (worksheetTabColors.get(id) ?? '') === tabColor.value) return;
+    if (tabColor.value) worksheetTabColors.set(id, tabColor.value);
+    else worksheetTabColors.delete(id);
+    syncWorksheetColor(id);
+    if (!restoringLayout) onLayoutChange();
+  });
+  worksheetHeader.append(worksheetLabel, byId('pe-pin'), tabColorLabel, worksheetToolsToggle, windowControls, addWorksheet);
   worksheet.append(worksheetHeader, tabs, explorer);
 
   function createSplitter({label, controls, min, max, value, axis, container, property}) {
@@ -347,10 +388,11 @@ export function createApplicationShell(document) {
   }
   selectView(null);
 
-  function reveal(target) {
+  function reveal(target, title) {
     if (analysisDialog.isOpen() && !selector.contains(target)) analysisDialog.dismiss({cancel: true, restoreFocus: false});
     if (worksheet.contains(target)) {
       toggle(worksheet, worksheetToggle, true);
+      if (worksheetTools.contains(target)) setWorksheetToolsExpanded(true);
       return;
     }
     const host = target.closest('.pp-shell-tool');
@@ -359,7 +401,7 @@ export function createApplicationShell(document) {
       selectView(host);
     }
     // Configure analysis opens the modal dialog; it does not also open the panel's window.
-    else if (host && target !== configure) toolWindows.open(host, {trigger: document.activeElement});
+    else if (host && target !== configure) toolWindows.open(host, {trigger: document.activeElement, title});
     const connectionPanel = target.closest('.pp-shell-status details');
     if (connectionPanel) connectionPanel.open = true;
   }
@@ -369,6 +411,34 @@ export function createApplicationShell(document) {
     chooseDataset(id, currentDataset?.id === id ? currentDataset.version : entry.version);
   }
   let chooseDataset = () => {};
+  function syncTabColor(id, tab) {
+    const color = WORKSHEET_TAB_COLORS.find(option => option.id === worksheetTabColors.get(id));
+    if (color) {
+      tab.dataset.tabColor = color.id;
+      tab.style.setProperty('--pp-worksheet-tab-color', color.fill);
+    } else {
+      delete tab.dataset.tabColor;
+      tab.style.removeProperty('--pp-worksheet-tab-color');
+    }
+  }
+  function linkNavigatorColor(id, item) {
+    item.dataset.worksheetSource = id;
+    syncTabColor(id, item);
+  }
+  function syncNavigatorColors(id) {
+    for (const item of navigator.querySelectorAll('[data-worksheet-source]')) {
+      if (id === undefined || item.dataset.worksheetSource === id) syncTabColor(item.dataset.worksheetSource, item);
+    }
+  }
+  function syncWorksheetColor(id) {
+    syncTabColor(id, entries.get(id).tab);
+    syncNavigatorColors(id);
+  }
+  function syncTabColorControl() {
+    const id = currentDataset?.id;
+    tabColorLabel.hidden = !entries.has(id);
+    tabColor.value = worksheetTabColors.get(id) ?? '';
+  }
   function setDatasets(workspace) {
     const datasets = workspace?.datasets ?? [];
     currentDataset = workspace?.active ?? null;
@@ -395,14 +465,16 @@ export function createApplicationShell(document) {
       entry.item.textContent = entry.tab.textContent = label;
       const active = currentDataset?.id === dataset.id;
       entry.tab.setAttribute('aria-selected', String(active));
-      entry.tab.tabIndex = active ? 0 : -1;
+      entry.tab.tabIndex = active || (!currentDataset && dataset === datasets[0]) ? 0 : -1;
+      syncTabColor(dataset.id, entry.tab);
+      linkNavigatorColor(dataset.id, entry.item);
       if (active) {
         entry.item.setAttribute('aria-current', 'true');
         explorer.setAttribute('aria-labelledby', entry.tab.id);
-        entry.tab.title = 'Version ' + currentDataset.version;
+        entry.tab.title = label + ' · Version ' + currentDataset.version;
       } else {
         entry.item.removeAttribute('aria-current');
-        entry.tab.removeAttribute('title');
+        entry.tab.title = label;
       }
     }
     const ids = new Set(datasets.map(dataset => dataset.id));
@@ -412,13 +484,17 @@ export function createApplicationShell(document) {
       entry.row.remove();
       entry.tab.remove();
       entries.delete(id);
+      worksheetTabColors.delete(id);
+      syncNavigatorColors(id);
       if (restoreFocus) (entries.get(currentDataset?.id)?.tab ?? navToggle).focus();
     }
     if (!entries.has(currentDataset?.id)) explorer.setAttribute('aria-labelledby', 'pp-explorer-title');
     emptyWorksheets.hidden = Boolean(datasets.length);
     worksheetHeading.textContent = 'Worksheets (' + datasets.length + ')';
     tabs.hidden = !datasets.length;
+    syncTabColorControl();
     const active = datasets.find(dataset => dataset.id === currentDataset?.id);
+    worksheetToolsToggle.hidden = !active;
     dimensions.textContent = active && Number.isInteger(active.rowCount) ?
       active.rowCount.toLocaleString() + ' rows × ' + active.columnCount.toLocaleString() + ' columns' : '';
     updateCapabilities();
@@ -454,6 +530,7 @@ export function createApplicationShell(document) {
         analysisEntries.set(id,row);
       }
       row.firstElementChild.textContent = (index+1) + '. ' + label;
+      linkNavigatorColor(configuration.specification?.datasetPin?.datasetId ?? '', row.firstElementChild);
     }
     for (const [id,row] of analysisEntries) {
       if (remaining.has(id)) continue;
@@ -469,7 +546,7 @@ export function createApplicationShell(document) {
   observer.observe(member, {subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'disabled', 'aria-disabled']});
   return Object.freeze({
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton},
-    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,reveal(show=true,{expand=true}={}){
+    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,linkNavigatorColor,reveal(show=true,{expand=true}={}){
       if(show){
         if(expand)toggle(top,resultsToggle,true);
         selectView(resultHost);
@@ -478,14 +555,22 @@ export function createApplicationShell(document) {
     },
     connect({visible,changed}){onResultVisibility=visible;onLayoutChange=changed;},
     focusFallback:focusResultFallback,
-    captureLayout(){return {navigator:Number(navDivider.getAttribute('aria-valuenow')),
+    captureLayout(){
+      const tabColors = [...worksheetTabColors].filter(([id]) => entries.has(id)).map(([datasetId, color]) => ({datasetId, color}));
+      return {navigator:Number(navDivider.getAttribute('aria-valuenow')),
       results:Number(worksheetDivider.getAttribute('aria-valuenow')),navigatorCollapsed:navigator.hidden,worksheetCollapsed:worksheet.hidden,
-      ...(top.hidden?{resultsCollapsed:true}:{})};},
+      ...(top.hidden?{resultsCollapsed:true}:{}),...(tabColors.length?{worksheetTabColors:tabColors}:{})};
+    },
     restoreLayout(layout){
       restoringLayout=true;
       navDivider.setSize(layout?.navigator??17);worksheetDivider.setSize(layout?.results??62);
       toggle(navigator,navToggle,!layout?.navigatorCollapsed);toggle(worksheet,worksheetToggle,!layout?.worksheetCollapsed);
       toggle(top,resultsToggle,!layout?.resultsCollapsed);
+      worksheetTabColors.clear();
+      for (const {datasetId, color} of layout?.worksheetTabColors ?? []) worksheetTabColors.set(datasetId, color);
+      for (const [id, {tab}] of entries) syncTabColor(id, tab);
+      syncNavigatorColors();
+      syncTabColorControl();
       restoringLayout=false;
     }},
     attach(registry, selectDataset, cancelConfiguration, newConfiguration = () => {}, openConfiguration = () => {}) {
@@ -500,7 +585,8 @@ export function createApplicationShell(document) {
     reveal,
     canReveal(target) {
       for (let element = target; element && element !== member; element = element.parentElement) {
-        if (element.hidden && element !== worksheet && element !== top && !element.classList.contains('pp-shell-tool')) return false;
+        if (element.hidden && element !== worksheet && element !== worksheetTools &&
+            element !== top && !element.classList.contains('pp-shell-tool')) return false;
       }
       return true;
     },
@@ -514,10 +600,12 @@ export function createApplicationShell(document) {
       if (!ready) {
         analysisDialog.dismiss({restoreFocus: false});
         toolWindows.closeAll({restoreFocus: false});
+        worksheetTabColors.clear();
         setDatasets(null);
+        setWorksheetToolsExpanded(true);
         setAnalysis();
         selectView(null);
-        for (const menu of workspaceNav.querySelectorAll('details[open]')) menu.open = false;
+        for (const menu of menus) menu.open = false;
       }
       updateCapabilities();
     },

@@ -1,3 +1,7 @@
+import {createHistogramSetup} from './histogram-setup-view.mjs';
+import {histogramBarHeight} from './histogram-groups.mjs';
+import {histogramDistributionName} from './histogram-distribution-fit.mjs';
+import {createApplicationIcon} from './application-icons.mjs';
 import {formatExplorerValue} from './explorer-values.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest} from './reference-histogram.mjs';
 
@@ -67,8 +71,11 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  const context=find('context'),state=find('state'),progress=find('progress'),controls=find('controls'),form=find('form');
  const kind=find('kind'),search=find('search'),first=find('first'),second=find('second'),choices=find('choices');
  const settings=find('settings'),detail=find('detail'),percentiles=find('percentiles'),bins=find('bins'),ratio=find('ratio');
+ const graphHeading=find('graph-heading'),settingsTitle=settings.querySelector('summary'),ratioHelp=find('ratio-help');
+ let graphMode=false;
  const run=find('run'),cancel=find('cancel'),overview=find('overview'),results=find('results');
  let dataset=null,ready=false,pending=null,query={first:'',second:''},editing=null,resultId=null;
+ const histogramSetup=graphHeading?createHistogramSetup({document,form,search,changed:configure}):null;
  const openResult=onOpenResult?document.createElement('button'):null;
  if(openResult){
   kind.append(new document.defaultView.Option('Reference histogram',REFERENCE_HISTOGRAM));
@@ -258,11 +265,38 @@ export function createProfileView({document,api,onResult,onOpenResult}){
    const bins=data.request.options.bins;
    results.append(node('p','Statistical schema '+data.schemaVersion+' · Profiling algorithm '+profileVersion+
     ' · Validation '+validationVersion+' · '+(bins===null?'Automatic bins (Sturges)':bins+' requested bins')),
-    node('p','Source row interval ['+selection.start+', '+selection.end+') · '+total+' source rows · '+included+' included'),
+    node('p','Source row interval ['+selection.start+', '+selection.end+') · '+total+
+      (data.request.options.grouping?.kind==='columns'?' measurement cells':' source rows')+' · '+included+' included'),
     table('Histogram exclusions',['Reason','Rows'],Object.entries(excluded).map(([why,count])=>[label(why),formatted(count)])));
-   if(intervals.length)results.append(table('Histogram intervals',['Range','Endpoint inclusion','Frequency'],intervals.map((bin,index)=>
-    [exactNumber(bin.lower)+' to '+exactNumber(bin.upper),index===intervals.length-1?'Both endpoints':'Lower endpoint',formatted(bin.count)])));
-   else results.append(node('p','No observations meet the histogram eligibility rule.'));
+   const groups=data.result.groups;
+   const scale=data.request.options.scale,percentMode=scale==='percent';
+   if(groups?.length)results.append(table('Histogram groups',['Group','Eligible measurements'],
+    groups.map(group=>[group.label,formatted(group.included)])));
+   const fitChoice=data.request.options.fit;
+   if(fitChoice){
+    const automatic=fitChoice==='auto';
+    const fits=groups??[{label:'Histogram',distributionFit:data.result.distributionFit}];
+    results.append(node('h3',automatic?'Auto fit comparison':'Distribution fit'));
+    if(automatic)results.append(node('p','Auto fit ranks eligible distributions for each group by AICc. A difference of 0 marks the best candidate. Small differences indicate a close comparison. Weibull, Lognormal, Gamma, and Exponential are considered only when every eligible value is positive.'));
+    for(const {label:group,distributionFit:fit} of fits){
+     if(!fit){
+      results.append(node('p',group+' · No fit available. Fits require varying measurements and enough eligible values. Weibull, Lognormal, Gamma, and Exponential require strictly positive values.'));
+      continue;
+     }
+     results.append(node('p',group+' · '+histogramDistributionName(fit.method)+' fit'));
+     if(automatic)results.append(table(group+' distribution comparison',['Distribution','Δ AICc'],
+      fit.ranking.map(({method,delta})=>[histogramDistributionName(method),formatted(delta)])));
+    }
+   }
+   if(intervals.length)results.append(table('Histogram intervals',['Range','Endpoint inclusion',
+    ...(groups?groups.map(group=>group.label):[percentMode?'Percent':'Frequency'])],intervals.map((bin,index)=>
+    [exactNumber(bin.lower)+' to '+exactNumber(bin.upper),index===intervals.length-1?'Both endpoints':'Lower endpoint',
+     ...(groups?groups.map(group=>renderHeight(group.counts[index],group.included)): [renderHeight(bin.count,included)])])));
+   function renderHeight(count,size){
+    const height=formatted(histogramBarHeight(count,size,scale));
+    return percentMode?height+'%':height;
+   }
+   if(!intervals.length)results.append(node('p','No observations meet the histogram eligibility rule.'));
    return;
   }
   if(data.kind==='overview')renderOverview(data.overview,results);
@@ -291,9 +325,18 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  function updateControls(){
   const active=Boolean(pending);
   const histogram=kind.value===REFERENCE_HISTOGRAM;
-  run.disabled=active||!query.first||(kind.value==='pair'&&!query.second)||Boolean(!histogram&&query.second&&query.first===query.second);
-  run.textContent=histogram?'Run histogram':'Run profile';
+  const multipleColumns=histogram&&histogramSetup?.mode()==='columns';
+  const valid=histogram&&histogramSetup?histogramSetup.ready(query.first):!!query.first;
+  histogramSetup?.update(histogram,active);
+  first.closest('label').hidden=multipleColumns;
+  run.disabled=active||!valid||(kind.value==='pair'&&!query.second)||Boolean(!histogram&&query.second&&query.first===query.second);
+  run.textContent=graphMode?'Create graph':histogram?'Run histogram':'Run profile';
   overview.disabled=active||!dataset||histogram;
+  overview.hidden=graphMode;
+  kind.closest('label').hidden=graphMode;
+  settingsTitle.textContent=graphMode?'Histogram settings':'Profile settings';
+  if(graphHeading)graphHeading.hidden=!graphMode;
+  if(ratioHelp)ratioHelp.hidden=histogram;
   second.closest('label').hidden=histogram;
   cancel.hidden=!active;progress.hidden=!active;
   results.setAttribute('aria-busy',String(active));
@@ -346,10 +389,14 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  function configure(){
   stop('Profile cancelled because the selection changed.');
   results.replaceChildren();
-  if(dataset)state.textContent=query.first&&query.first===query.second?'Choose two different variables.':
+  const histogram=kind.value===REFERENCE_HISTOGRAM;
+  if(dataset&&histogramSetup&&histogram&&histogramSetup.mode()!=='single'){
+   state.textContent=histogramSetup.ready(query.first)?'Create a histogram with shared bins for all groups.':
+    'Select the measurement and group columns.';
+  }else if(dataset)state.textContent=query.first&&query.first===query.second?'Choose two different variables.':
    kind.value==='pair'&&(!query.first||!query.second)?'Choose two numerical measurement variables.':
-   !query.first?'Choose a variable or check dataset quality.':
-   kind.value===REFERENCE_HISTOGRAM?'Run a histogram for the selected settings.':'Run a profile for the selected settings.';
+   !query.first?(histogram?'Choose a numerical variable.':'Choose a variable or check dataset quality.'):
+   histogram?'Run a histogram for the selected settings.':'Run a profile for the selected settings.';
   updateControls();
  }
  function resetSettings(){
@@ -361,11 +408,12 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   const histogram=type===REFERENCE_HISTOGRAM;
   const columnIds=[query.first,query.second].filter(Boolean);
   let params;
+  const histogramOptions=histogram?histogramSetup?.capture():null;
   try{
    params=histogram?normalizeHistogramRequest({
     schemaVersion:1,method:'histogram',methodVersion:1,
-    source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:query.first},
-    selection:editing?.selection??null,options:{bins:bins.value?Number(bins.value):null},
+    source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:histogramOptions?.grouping?.columnIds?.[0]??query.first},
+    selection:editing?.selection??null,options:{bins:bins.value?Number(bins.value):null,...histogramOptions},
    }):{datasetId:dataset.id,version:dataset.version,kind:type,columnIds:type==='overview'?[]:columnIds};
   }catch(error){state.textContent=error.message;return;}
   if(type==='column')Object.assign(params,{detail:detail.value,ratioScale:!ratio.disabled&&ratio.checked,
@@ -376,7 +424,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   if(openResult)openResult.hidden=true;
   const moveFocus=document.activeElement===trigger;
   pending=task;results.replaceChildren();progress.removeAttribute('value');progress.removeAttribute('max');
-  state.textContent=histogram?'Computing exact histogram…':'Computing exact profile…';updateControls();
+  state.textContent=histogram?(params.options.fit?'Computing histogram and distribution fits…':'Computing exact histogram…'):'Computing exact profile…';updateControls();
   if(moveFocus)cancel.focus();
   const current=()=>ready&&pending===task&&!task.controller.signal.aborted;
   const compute=histogram?api.statisticalComputation:api.statisticalProfile;
@@ -391,7 +439,14 @@ export function createProfileView({document,api,onResult,onOpenResult}){
    if(resolved?.datasetId!==source.datasetId||resolved.version!==source.version){
     state.textContent='The dataset version changed. Run the analysis again.';return;
    }
-   const title=dataset.name+' · '+(histogram?dataset.columns.find(column=>column.id===query.first).name+' histogram':
+   let histogramTitle;
+   if(histogram){
+    const {grouping}=params.options;
+    const valueName=dataset.columns.find(column=>column.id===source.columnId).name;
+    histogramTitle=grouping?.kind==='columns'?'Grouped histogram':valueName+' histogram';
+    if(grouping?.kind==='category')histogramTitle+=' by '+dataset.columns.find(column=>column.id===grouping.columnId).name;
+   }
+   const title=dataset.name+' · '+(histogram?histogramTitle:
     type==='overview'?'Dataset overview':type==='pair'?'Relationship profile':data.columns.map(column=>column.name).join(', ')||'Profile');
    resultId=onResult?.(params,data,title,editKey,histogram?REFERENCE_HISTOGRAM:'profile');
    render(data);
@@ -415,14 +470,15 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  search.addEventListener('input',selectOptions);
  first.addEventListener('change',()=>{query.first=first.value;configure();});
  second.addEventListener('change',()=>{query.second=second.value;configure();});
- kind.addEventListener('change',()=>{
+ function changeKind(){
   if(editing&&(kind.value===REFERENCE_HISTOGRAM)!==(editing.kind===REFERENCE_HISTOGRAM))editing=null;
   if(kind.value===REFERENCE_HISTOGRAM)query.second='';
   if(['pair',REFERENCE_HISTOGRAM].includes(kind.value))for(const key of ['first','second']){
    if(!dataset?.columns.some(column=>column.id===query[key]&&measurement(column)))query[key]='';
   }
   selectOptions();configure();
- });
+ }
+ kind.addEventListener('change',changeKind);
  for(const control of [detail,percentiles,ratio])control.addEventListener('change',configure);
  bins.addEventListener('input',configure);
  find('reset').addEventListener('click',resetSettings);
@@ -438,6 +494,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   const priorId=dataset?.id;
   stop();results.replaceChildren();
   dataset=next;
+  histogramSetup?.adopt(next);
   controls.hidden=!next;
   if(!next){
    query={first:'',second:''};search.value='';selectOptions();
@@ -452,15 +509,26 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  }
  return Object.freeze({
   renderResult:render,
+  openGraph({label,icon}){
+   graphMode=true;editing=null;kind.value=REFERENCE_HISTOGRAM;
+   graphHeading?.replaceChildren(createApplicationIcon(document,icon),document.createTextNode(label));
+   changeKind();
+  },
+  openStat(){
+   if(!graphMode)return;
+   graphMode=false;kind.value='column';changeKind();
+  },
   editResult(source,request,id,resultKind='profile'){
-   adopt(source);
+   graphMode=false;adopt(source);
    if(resultKind===REFERENCE_HISTOGRAM){
     kind.value=REFERENCE_HISTOGRAM;
     query={first:request.source.columnId,second:''};search.value='';
+    histogramSetup?.load(request.options);
     bins.value=request.options.bins??'';selectOptions();configure();
     settings.open=true;
     editing={id,kind:resultKind,selection:request.selection};
-    state.textContent='Run histogram to update this result.';first.focus();
+    state.textContent='Run histogram to update this result.';
+    if(histogramSetup)histogramSetup.focus(first);else first.focus();
     return;
    }
    kind.value=request.kind==='pair'?'pair':'column';
@@ -476,7 +544,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   show(viewState){
    ready=viewState==='ready';root.hidden=!ready;
    if(!ready){
-    adopt(null);kind.value='column';resetSettings();context.textContent='';choices.textContent='';
+    graphMode=false;adopt(null);histogramSetup?.load();kind.value='column';resetSettings();context.textContent='';choices.textContent='';
    }else if(!dataset){context.textContent='Choose a dataset in the Dataset Manager.';}
   }
  });
