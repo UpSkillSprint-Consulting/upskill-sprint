@@ -354,6 +354,60 @@
 #pp-result-inspector { width: min(var(--pp-result-inspector-width, 272px), 32vw); border-inline-start: 1px solid var(--pp-app-border); padding-inline-start: .75rem; }
 #pp-result-inspector form, .pp-result-workspace dialog form { display: grid; gap: .4rem; }
 #pp-result-inspector label, .pp-result-workspace dialog label { display: block; }
+.pp-histogram-view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pp-app-space-2) var(--pp-app-space-3);
+  margin-block: var(--pp-app-space-2);
+}
+.pp-histogram-view-controls[hidden], .pp-histogram-group-style[hidden] { display: none; }
+.pp-histogram-group-style fieldset {
+  display: grid;
+  gap: var(--pp-app-space-2);
+  margin-block: var(--pp-app-space-2);
+  min-inline-size: 0;
+}
+.pp-histogram-group-style fieldset[hidden] { display: none; }
+.pp-histogram-view-controls select { max-inline-size: 100%; }
+.pp-histogram-panel-grid {
+  display: grid;
+  --pp-panel-width: calc((100% - (var(--pp-histogram-columns) - 1) * var(--pp-app-space-3)) / var(--pp-histogram-columns));
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,max(16rem,var(--pp-panel-width))),1fr));
+  gap: var(--pp-app-space-3);
+}
+.pp-histogram-grid-title { grid-column: 1 / -1; }
+.pp-histogram-panel {
+  min-inline-size: 0;
+  border: 2px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+  padding: var(--pp-app-space-2);
+}
+.pp-histogram-panel[data-selected="true"] { border-color: var(--pp-app-accent); }
+.pp-histogram-panel h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pp-app-space-2);
+  margin: 0;
+}
+.pp-histogram-selected { font-weight: 600; }
+.pp-histogram-panel .pp-result-plot {
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: 16rem;
+  aspect-ratio: 4 / 3;
+}
+.pp-histogram-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--pp-app-space-2);
+  margin-block-end: var(--pp-app-space-2);
+}
+.pp-histogram-setup fieldset { flex: 0 0 100%; min-inline-size: 0; }
+.pp-histogram-columns { max-block-size: 10rem; overflow: auto; }
+.pp-histogram-columns label { display: block; }
 .pp-marginal-setup-layer { margin: .5rem 0; padding: .5rem; border: 1px solid var(--pp-app-border); }
 .pp-marginal-setup-layer .pp-field { margin: .35rem 0; }
 .pp-marginal-setup-layer select { max-width: 100%; }

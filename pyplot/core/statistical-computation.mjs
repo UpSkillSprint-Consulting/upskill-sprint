@@ -1,8 +1,11 @@
 import { DataError } from './data-error.mjs';
 import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
-import { createStatisticalProfiling } from './statistical-profiling.mjs';
+import {computeHistogramGroups,normalizeHistogramOptions} from './histogram-groups.mjs';
+import { createStatisticalProfiling, PROFILE_VERSION } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
+import {normalizeScatterGroupFits} from './result-group-fits.mjs';
+import {computeScatterGroupPanels} from './scatter-group-panels.mjs';
 import {groupScatterRows,projectScatterErrors,projectScatterHover,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
 import { computeScatterMarginal, computeGroupedScatterMarginal } from './scatter-marginal-statistics.mjs';
 import { fitScatterLines } from './scatter-linear-fit.mjs';
@@ -94,13 +97,13 @@ function normalizeHover(hover){
 }
 
 function normalizeOptions(method, options = {}) {
-  const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
+  const fields = method === 'histogram' ? ['bins','grouping','scale','display','fit'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit',
-      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','outerMarginals'] : [];
+      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','outerMarginals','groupPanels','groupFits'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
-      linearFit,errors={},hover,dateX=false,secondaryYColumnId,animation,marginalPlot=false,outerMarginals } = options;
+      linearFit,errors={},hover,dateX=false,secondaryYColumnId,animation,marginalPlot=false,outerMarginals,groupPanels=false } = options;
     if(typeof marginalPlot!=='boolean'||Object.hasOwn(options,'outerMarginals')&&!marginalPlot)invalidRequest('Extra layers require a Marginal Plot.');
     let outer;
     if(Object.hasOwn(options,'outerMarginals')){
@@ -108,6 +111,9 @@ function normalizeOptions(method, options = {}) {
       const {categoryColumnId:ignored,...layers}=normalizeOptions(method,{...outerMarginals,...(categoryColumnId?{categoryColumnId}:{})});
       if(layers.marginals)outer=layers;
     }
+    const groupFits=Object.hasOwn(options,'groupFits')?normalizeScatterGroupFits(options.groupFits):[];
+    if(groupFits.length&&!groupPanels)invalidRequest('Group fits require grouped scatter data.');
+    if(typeof groupPanels!=='boolean'||groupPanels&&!categoryColumnId)invalidRequest('Choose a category for group panels.');
     if(typeof dateX!=='boolean'||Object.hasOwn(options,'secondaryYColumnId')&&!validId(secondaryYColumnId)){
       invalidRequest('Choose a valid date option and secondary Y measurement.');
     }
@@ -155,7 +161,7 @@ function normalizeOptions(method, options = {}) {
     const details=normalizeMarginalDetails(marginalDetails,marginals,types,bins,categoryColumnId);
     return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
       ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{}),
-      ...(marginalPlot?{marginalPlot:true}:{}),...(outer?{outerMarginals:outer}:{}),
+      ...(marginalPlot?{marginalPlot:true}:{}),...(groupPanels?{groupPanels:true}:{}),...(groupFits.length?{groupFits}:{}),...(outer?{outerMarginals:outer}:{}),
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
@@ -168,7 +174,7 @@ function normalizeOptions(method, options = {}) {
     if (bins !== null && (!whole(bins, 1) || bins > STATISTICAL_METHODS.histogram.maxFixedBins)) {
       invalidRequest('Choose between 1 and 80 histogram bins or use automatic bins.');
     }
-    return { bins };
+    return normalizeHistogramOptions({...options,bins});
   }
   if (method === 'quantiles') {
     const probabilities = options.probabilities === undefined ? quartiles : options.probabilities;
@@ -216,6 +222,9 @@ export function normalizeStatisticalRequest(input) {
   }
 
   const options=normalizeOptions(method,input.options);
+  if(options.grouping&&(options.grouping.kind==='columns'?options.grouping.columnIds[0]!==source.columnId:options.grouping.columnId===source.columnId)){
+    invalidRequest('Choose separate group and value columns, or pin the first selected measurement column.');
+  }
   if(options.secondaryYColumnId&&[source.xColumnId,source.yColumnId].includes(options.secondaryYColumnId)){
     invalidRequest('Choose a secondary Y measurement different from X and primary Y.');
   }
@@ -267,6 +276,12 @@ export function createStatisticalComputation(registry) {
     const selectedRows = selection ? selection.end - selection.start : rowCount;
     if (selectedRows > DEFAULT_LIMITS.rows) {
       throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'Reduce the number of selected source rows.');
+    }
+    if(options.grouping||options.fit){
+      const {unit,selection,observations,result}=await computeHistogramGroups(dataset,request,{signal,onProgress});
+      return {schemaVersion:STATISTICAL_RESULT_VERSION,request,
+        provenance:{profileVersion:PROFILE_VERSION,validationVersion:VALIDATION_VERSION,seed:null,selection,unit},
+        observations,warnings:observations.included?[]:['NO_ELIGIBLE_OBSERVATIONS'],result};
     }
     const profileRequest = {
       datasetId: source.datasetId,
@@ -342,6 +357,7 @@ export function createStatisticalComputation(registry) {
               await computeScatterMarginal(alignment[axis].slice(),type,checkpoint,bins,details);
           }
         }
+        if(options.groupPanels)result.groupPanels=await computeScatterGroupPanels(dataset,result,options,checkpoint);
       }
       return {
         schemaVersion: STATISTICAL_RESULT_VERSION,

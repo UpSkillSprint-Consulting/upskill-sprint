@@ -116,15 +116,15 @@ export async function checkScatterplot(browser,origin){
   const inspector=result.getByRole('complementary',{name:'Graph Options'});
   await inspector.getByText('Axes and reference line',{exact:true}).click();
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
-  await inspector.getByLabel('Marker size').fill('15');
+  await inspector.getByLabel('Marker size',{exact:true}).fill('15');
   const open=inspector.getByRole('button',{name:'Open full graph editor'});
   await open.press('Enter');
   const editor=result.getByRole('dialog',{name:'Graph Options'});
-  assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
+  assert.equal(await editor.getByLabel('Marker size',{exact:true}).inputValue(),'15');
   await page.keyboard.press('Escape');
   assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
-  await inspector.getByLabel('Marker size').fill('15');
+  await inspector.getByLabel('Marker size',{exact:true}).fill('15');
   await inspector.getByText('Marginal plots',{exact:true}).click();
   await inspector.getByLabel('Top marginal (X)',{exact:true}).selectOption('histogram');
   await inspector.getByLabel('Right marginal (Y)',{exact:true}).selectOption('histogram');
@@ -181,12 +181,12 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('Group by category').selectOption({label:'Shift'});
   await inspector.getByLabel('Show legend').check();
   await inspector.getByLabel('Theme preset').selectOption('ocean-analytics');
-  await inspector.getByLabel('Marker size').fill('15');
+  await inspector.getByLabel('Marker size',{exact:true}).fill('15');
   await inspector.locator('summary').filter({hasText:/^Lines and markers$/}).click();
   await inspector.getByLabel('Draw',{exact:true}).selectOption('lines+markers');
-  await inspector.getByLabel('Marker shape').selectOption('diamond');
+  await inspector.getByLabel('Marker shape',{exact:true}).selectOption('diamond');
   await inspector.getByLabel('Marker opacity').fill('0.6');
-  await inspector.getByLabel('Line color').fill('#335588');
+  await inspector.getByLabel('Line color',{exact:true}).fill('#335588');
   await inspector.locator('summary').filter({hasText:/^Trendlines$/}).click();
   await inspector.getByLabel('Trendline method').selectOption('linear');
   await inspector.getByLabel('Trendline scope').selectOption('category');
@@ -261,14 +261,14 @@ export async function checkScatterplot(browser,origin){
   await pointInspector.getByText('00456',{exact:true}).waitFor();
   await inspector.getByLabel('Trendline method').selectOption('lowess');
   await inspector.getByLabel('Trendline scope').selectOption('all');
-  await inspector.getByLabel('LOWESS span (%)').fill('100');
+  await inspector.getByLabel('LOWESS span (%)',{exact:true}).fill('100');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
   await result.getByRole('list',{name:'Smoothed trendlines'}).getByText(/All pairs: LOWESS with a 100% span/).waitFor();
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullData?.some(
    trace=>trace.name==='All pairs LOWESS'&&trace.x.join()==='1,2,3'));
   await inspector.getByLabel('Trendline method').selectOption('moving-average');
   await inspector.getByLabel('Trendline scope').selectOption('category');
-  await inspector.getByLabel('Moving-average window (pairs)').fill('2');
+  await inspector.getByLabel('Moving-average window (pairs)',{exact:true}).fill('2');
   await inspector.locator('summary').filter({hasText:/^Series layers$/}).click();
   await inspector.getByRole('button',{name:'Move Day toward front'}).press('Enter');
   await inspector.locator('summary').filter({hasText:/^Point selection styles$/}).click();
@@ -332,6 +332,15 @@ export async function checkScatterplot(browser,origin){
     traces.some(trace=>trace.name==='Right · Night box mean'&&trace.marker.symbol==='diamond'&&trace.xaxis==='x2');
   });
   await result.getByRole('heading',{name:/Right marginal · Day · 2 eligible pairs/}).waitFor();
+  const scatterLayout=result.getByLabel('Group layout',{exact:true});
+  await scatterLayout.selectOption('grid');
+  const scatterCards=result.locator('.pp-scatter-panel-grid > section');
+  await scatterCards.nth(1).locator('.js-plotly-plot .main-svg').first().waitFor();
+  await scatterCards.getByRole('button',{name:'Night',exact:true}).press('Enter');
+  assert.equal(await scatterCards.getByRole('button',{name:'Night',exact:true}).getAttribute('aria-pressed'),'true');
+  await scatterLayout.selectOption('single');
+  assert.equal(await scatterCards.count(),1);
+  await scatterLayout.selectOption('overlay');
   // Restore the original configuration before testing its persistence and exports.
   await topGrouping.selectOption('pooled');
   await rightGrouping.selectOption('pooled');
@@ -382,7 +391,7 @@ export async function checkScatterplot(browser,origin){
   await checkGuides();
   assert.equal(await editedTab.getAttribute('id'),id);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  assert.equal(await editor.getByLabel('Marker size').inputValue(),'15');
+  assert.equal(await editor.getByLabel('Marker size',{exact:true}).inputValue(),'15');
   await page.keyboard.press('Escape');
   const chooseFormat=result.getByRole('combobox',{name:'Export format'});
   async function exportFile(format,suffix,base='scatterplot'){
@@ -597,6 +606,7 @@ export async function checkScatterplot(browser,origin){
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
   await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
+  await setup.getByLabel('Category (optional)').selectOption({label:'Shift'});
   await setup.getByLabel('Layer 2 Top marginal (X)',{exact:true}).selectOption('kde');
   await setup.getByLabel('Layer 2 Right marginal (Y)',{exact:true}).selectOption('ecdf');
   await setup.getByRole('button',{name:'Create graph',exact:true}).click();
@@ -622,11 +632,90 @@ export async function checkScatterplot(browser,origin){
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?.data
    ?.some(trace=>trace.xaxis==='x'&&trace.yaxis==='y4'&&trace.name==='Top rug'));
   assert.equal((await exportFile('json','json','marginal-plot')).includes(Buffer.from('"top": "rug"')),true);
+  const panelLayout=result.getByLabel('Group layout',{exact:true});
+  await panelLayout.selectOption('grid');
+  const cards=result.locator('.pp-scatter-panel-grid > section');
+  await cards.nth(1).locator('.js-plotly-plot .main-svg').first().waitFor();
+  const groupCounts=await cards.locator('.js-plotly-plot').evaluateAll(plots=>plots.map(plot=>({
+   count:plot.data[0].x.length,
+   layers:[['x','y2'],['x','y4'],['x2','y'],['x3','y']].every(([x,y])=>
+    plot.data.some(trace=>trace.xaxis===x&&trace.yaxis===y)),
+  })));
+  assert.deepEqual(groupCounts,[{count:2,layers:true},{count:1,layers:true}]);
+  const night=cards.getByRole('button',{name:'Night',exact:true});
+  await night.press('Enter');
+  assert.equal(await night.getAttribute('aria-pressed'),'true');
+  assert.equal(await night.evaluate(button=>button===document.activeElement),true);
+  await inspector.getByLabel('Apply to',{exact:true}).selectOption('selected');
+  await inspector.getByLabel('Group plot title',{exact:true}).fill('Night inspection');
+  await inspector.getByLabel('Group marker and line color',{exact:true}).fill('#1144aa');
+  await inspector.getByLabel('Group marker shape',{exact:true}).selectOption('diamond');
+  await inspector.getByRole('button',{name:'Apply to selected group',exact:true}).press('Enter');
+  await page.waitForFunction(()=>{
+   const charts=[...document.querySelectorAll('.pp-scatter-panel-grid .js-plotly-plot')];
+   return charts[0]?.data?.[0].marker.color!=='#1144aa'&&charts[1]?.data?.[0].marker.color==='#1144aa'&&
+    charts[1].data[0].marker.symbol==='diamond'&&charts[1]._fullLayout.title.text==='Night inspection';
+  });
+  await inspector.getByLabel('Apply to',{exact:true}).selectOption('all');
+  await inspector.getByLabel('Horizontal axis title',{exact:true}).fill('Shared measurement');
+  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await page.waitForFunction(()=>{
+   const plots=[...document.querySelectorAll('.pp-scatter-panel-grid .js-plotly-plot')];
+   return plots.length===2&&plots.every(plot=>plot._fullLayout?.xaxis.title.text==='Shared measurement');
+  });
+  await cards.getByRole('button',{name:'Open Day in Single group',exact:true}).press('Enter');
+  assert.equal(await panelLayout.inputValue(),'single');
+  assert.equal(await cards.count(),1);
+  const day=cards.getByRole('button',{name:'Day',exact:true});
+  assert.equal(await day.getAttribute('aria-pressed'),'true');
+  await result.getByRole('checkbox',{name:'Shared axes',exact:true}).uncheck();
+  await inspector.getByLabel('Apply to',{exact:true}).selectOption('selected');
+  await inspector.getByLabel('Group X minimum',{exact:true}).fill('0');
+  await inspector.getByLabel('Group X maximum',{exact:true}).fill('5');
+  await inspector.getByLabel('Group Y minimum',{exact:true}).fill('0');
+  await inspector.getByLabel('Group Y maximum',{exact:true}).fill('10');
+  await inspector.getByLabel('Group draw mode',{exact:true}).selectOption('lines+markers');
+  await inspector.getByLabel('Group marker color',{exact:true}).fill('#1155bb');
+  await inspector.getByLabel('Group marker size',{exact:true}).fill('12');
+  await inspector.getByLabel('Group line color',{exact:true}).fill('#993311');
+  await inspector.getByLabel('Group line width',{exact:true}).fill('3');
+  await inspector.getByLabel('Group line dash',{exact:true}).selectOption('dash');
+  await inspector.getByLabel('Group fit',{exact:true}).selectOption('moving-average');
+  await inspector.getByLabel('Group moving-average window',{exact:true}).fill('2');
+  await inspector.getByRole('button',{name:'Apply to selected group',exact:true}).press('Enter');
+  const checkGroupStyle=()=>page.waitForFunction(()=>{
+   const plot=document.querySelector('.pp-scatter-panel-grid .js-plotly-plot');
+   const trace=plot?.data?.[0],layout=plot?._fullLayout;
+   return trace?.mode==='lines+markers'&&trace.marker.color==='#1155bb'&&trace.marker.size===12&&
+    trace.line.color==='#993311'&&trace.line.width===3&&trace.line.dash==='dash'&&
+    layout?.xaxis.range.join()==='0,5'&&layout.yaxis.range.join()==='0,10'&&
+    plot.data.some(item=>item.name==='Day moving average');
+  });
+  await checkGroupStyle();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await result.waitFor({state:'hidden'});
+  await enableLocal();
+  await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
+  await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await closeWindows();
+  await day.waitFor();
+  assert.equal(await panelLayout.inputValue(),'single');
+  assert.equal(await day.getAttribute('aria-pressed'),'true');
+  await checkGroupStyle();
+  await panelLayout.selectOption('overlay');
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?.data
+   ?.some(trace=>trace.name==='Day moving average'));
   await chooseFormat.selectOption('json');
   const forbiddenDownloads=[];
   page.on('download',download=>forbiddenDownloads.push(download.suggestedFilename()));
-  await page.evaluate(()=>window.revokeScatter());
-  await result.getByRole('button',{name:'Download',exact:true}).click();
+  const revokedExport=result.getByRole('button',{name:'Download',exact:true});
+  await revokedExport.waitFor();
+  assert.equal(await revokedExport.isEnabled(),true);
+  // Change the synthetic role immediately before dispatching the export.
+  await revokedExport.evaluate(button=>{window.revokeScatter();button.click();});
   await ui.waitFor({state:'hidden'});
   assert.deepEqual(forbiddenDownloads,[]);
   assert.equal(await result.locator('.pp-result-plot').count(),0);
