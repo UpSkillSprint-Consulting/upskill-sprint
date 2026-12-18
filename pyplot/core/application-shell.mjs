@@ -1,5 +1,5 @@
 import {createApplicationDialog} from './application-dialog.mjs';
-import {APPLICATION_COMMANDS, PLOT_COMMANDS} from './application-commands.mjs';
+import {APPLICATION_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {createToolWindowManager} from './tool-windows.mjs';
 import {WORKSHEET_TAB_COLORS} from './worksheet-tab-colors.mjs';
@@ -65,10 +65,14 @@ export function createApplicationShell(document) {
     menu.append(summary, group);
     menus.push(menu);
     menu.addEventListener('toggle', () => {
-      if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
+      if (menu.open) {
+        for (const other of menus) if (other !== menu) other.open = false;
+      } else if (menu.classList.contains('pp-chart-picker')) {
+        for (const family of group.querySelectorAll('details[open]')) family.open = false;
+      }
     });
     menu.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !menu.open) return;
+      if (event.defaultPrevented || event.key !== 'Escape' || !menu.open) return;
       event.preventDefault();
       menu.open = false;
       summary.focus();
@@ -76,8 +80,36 @@ export function createApplicationShell(document) {
     return menu;
   }
 
-  function plotMenu(label) {
-    return disclosure(label, PLOT_COMMANDS.map(({id}) => commandButton(id)), {icon: 'graph', buttonStyle: true});
+  function plotMenu(label, {buttonStyle = false, scatterLink} = {}) {
+    const families = PLOT_FAMILIES.map(({label: familyName, icon, charts, planned}) => {
+      const family = node('details', null, 'pp-chart-family');
+      const summary = node('summary', familyName);
+      summary.prepend(createApplicationIcon(document, icon));
+      const entries = node('div', null, 'pp-chart-family-items');
+      for (const id of charts) {
+        if (id === 'graph.create' && scatterLink) entries.append(scatterLink);
+        else entries.append(commandButton(id));
+      }
+      for (const chart of planned) {
+        const item = node('span', chart, 'pp-chart-planned');
+        item.append(node('span', 'Planned'));
+        entries.append(item);
+      }
+      family.append(summary, entries);
+      family.addEventListener('toggle', () => {
+        if (family.open) for (const other of families) if (other !== family) other.open = false;
+      });
+      family.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !family.open) return;
+        event.preventDefault();
+        family.open = false;
+        summary.focus();
+      });
+      return family;
+    });
+    const menu = disclosure(label, families, {icon: buttonStyle ? 'graph' : undefined, buttonStyle});
+    menu.classList.add('pp-chart-picker');
+    return menu;
   }
 
   function updateCapabilities() {
@@ -111,19 +143,24 @@ export function createApplicationShell(document) {
   workspaceNav.className = 'pp-shell-menubar';
   const originalLinks = [...workspaceNav.querySelectorAll('a')];
   for (const name of menuNames) {
+    if (name === 'Graph') {
+      const scatterLink = originalLinks.find(link => link.hash === '#pp-scatterplot');
+      scatterLink?.prepend(createApplicationIcon(document, 'scatterplot'));
+      workspaceNav.append(plotMenu(name, {scatterLink}));
+      continue;
+    }
     const category = APPLICATION_COMMANDS.filter(command => (menuOverrides[command.id] ?? command.category) === name);
     if (!category.length) continue;
     const entries = category.map(command => {
       const link = command.key && originalLinks.find(item => item.hash === '#' + command.target);
       if (!link) return commandButton(command.id);
       if (command.id === 'view.explorer') link.textContent = 'Worksheet';
-      if (command.plotType) link.prepend(createApplicationIcon(document, command.icon));
       return link;
     });
     workspaceNav.append(disclosure(name, entries));
   }
   workspaceNav.addEventListener('click', event => {
-    const menu = event.target.closest('a')?.closest('details');
+    const menu = event.target.closest('a')?.closest('.pp-shell-menu');
     if (menu && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       menu.open = false;
       menu.querySelector('summary').focus();
@@ -136,7 +173,7 @@ export function createApplicationShell(document) {
   toolbarElement.setAttribute('role', 'group');
   toolbarElement.setAttribute('aria-label', 'Workspace and analysis commands');
   for (const args of toolbar) {
-    if (args[0] === 'stat.profile') toolbarElement.append(plotMenu('Graph'));
+    if (args[0] === 'stat.profile') toolbarElement.append(plotMenu('Graph', {buttonStyle: true}));
     toolbarElement.append(commandButton(...args));
   }
   chrome.append(titleBar, workspaceNav, toolbarElement);
@@ -198,7 +235,7 @@ export function createApplicationShell(document) {
   quickImportButton.prepend(createApplicationIcon(document, 'quick-import'));
   welcome.append(welcomeTitle, node('p', 'Data to Insight'),
     commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton,
-    plotMenu('Create Graph'), commandButton('stat.configure', 'Statistical analysis'),
+    plotMenu('Create Graph', {buttonStyle: true}), commandButton('stat.configure', 'Statistical analysis'),
     newProject);
   const resultHost=node('div',null,'pp-shell-tool pp-result-workspace');
   resultHost.hidden=true;

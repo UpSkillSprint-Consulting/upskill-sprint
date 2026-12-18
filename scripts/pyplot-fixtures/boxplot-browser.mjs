@@ -36,6 +36,7 @@ export async function checkBoxPlot(browser,origin){
   await close.press('Enter');
   async function open(){
    await menu('Graph').press('Enter');
+   await menu('Distribution Analysis').press('Enter');
    await ui.getByRole('button',{name:'Box Plot',exact:true}).press('Enter');
    const setup=ui.locator('#pp-boxplot');
    await setup.getByRole('heading',{name:'Box Plot',exact:true}).waitFor();

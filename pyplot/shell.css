@@ -123,6 +123,57 @@
   background: var(--pp-app-subtle);
 }
 
+.pp-chart-picker > .pp-shell-menu-items {
+  width: min(18rem, calc(100vw - 2rem));
+  min-width: 0;
+  max-height: min(26rem, 55dvh);
+  overflow: auto;
+}
+
+.pp-chart-picker .pp-chart-family { padding: 0; }
+
+.pp-chart-family > summary,
+.pp-chart-family-items > :is(a, button, span) {
+  display: flex;
+  align-items: center;
+  gap: var(--pp-app-space-1);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--pp-app-space-2);
+  text-align: start;
+}
+
+.pp-chart-family > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.pp-chart-family > summary::-webkit-details-marker { display: none; }
+.pp-chart-family > summary::after {
+  content: '';
+  width: .38rem;
+  height: .38rem;
+  margin-inline-start: auto;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+}
+.pp-chart-family[open] > summary::after { transform: rotate(45deg); }
+
+.pp-chart-family[open] > summary,
+.pp-chart-family > summary:hover,
+.pp-chart-family-items > :is(a, button:enabled):hover { background: var(--pp-app-subtle); }
+
+.pp-chart-family-items { padding-inline-start: var(--pp-app-space-3); }
+.pp-chart-family-items > :is(a, button) {
+  font: inherit;
+  color: var(--pp-app-text);
+  background: transparent;
+  border: 0;
+}
+.pp-chart-planned { color: var(--pp-app-muted); justify-content: space-between; }
+.pp-chart-planned > span { font-size: .82em; }
+
 .pp-shell-toolbar .pp-app-icon, .pp-shell-welcome .pp-app-icon, .pp-shell-menu-items .pp-app-icon {
   margin-inline-end: var(--pp-app-space-1);
 }
@@ -527,6 +578,11 @@
   .pp-shell-menu:not(.pp-plot-menu) { position: static; }
   .pp-shell-menubar { position: relative; }
   .pp-shell-menubar .pp-shell-menu-items { inset-inline-start: var(--pp-app-space-4); }
+  :is(.pp-shell-toolbar, .pp-shell-welcome) { position: relative; }
+  :is(.pp-shell-toolbar, .pp-shell-welcome) .pp-chart-picker { position: static; }
+  :is(.pp-shell-toolbar, .pp-shell-welcome) .pp-chart-picker > .pp-shell-menu-items {
+    inset-inline-start: var(--pp-app-space-4);
+  }
   .pp-shell-results, .pp-shell-worksheet { border-block-end: 1px solid var(--pp-app-border); }
   /* Small screens: a window fills the viewport and cannot be dragged. */
   .pp-tool-window-layer { position: fixed; z-index: 50; }
