@@ -182,14 +182,19 @@ export function renderScatterDetails(document,data,host){
    if(histogram.mode)append(row,'td',height===null?'Unavailable':String(height));
   }
  }
- for(const [side,axis] of [['top','X'],['right','Y']]){
-  const marginal=data.result.marginals?.[side];
-  if(!marginal)continue;
-  if(!marginal.groups)renderMarginal(marginal,side,axis,host,included);
-  else for(const group of marginal.groups){
-   const section=append(host,'section','');
-   append(section,'h4',(side==='top'?'Top':'Right')+' marginal · '+group.label+' · '+group.count+' eligible pairs');
-   renderMarginal(group.plot,side,axis,section,group.count);
+ for(const [index,plots] of [data.result.marginals,data.result.outerMarginals].entries()){
+  if(!plots)continue;
+  const detailHost=data.request?.options?.marginalPlot?append(host,'section',''):host;
+  if(detailHost!==host)append(detailHost,'h4','Marginal layer '+(index+1));
+  for(const [side,axis] of [['top','X'],['right','Y']]){
+   const marginal=plots[side];
+   if(!marginal)continue;
+   if(!marginal.groups)renderMarginal(marginal,side,axis,detailHost,included);
+   else for(const group of marginal.groups){
+    const section=append(detailHost,'section','');
+    append(section,'h4',(side==='top'?'Top':'Right')+' marginal · '+group.label+' · '+group.count+' eligible pairs');
+    renderMarginal(group.plot,side,axis,section,group.count);
+   }
   }
  }
  const secondary=data.result.secondary;

@@ -96,11 +96,18 @@ function normalizeHover(hover){
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit',
-      'errors','hover','dateX','secondaryYColumnId','animation'] : [];
+      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','outerMarginals'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
-      linearFit,errors={},hover,dateX=false,secondaryYColumnId,animation } = options;
+      linearFit,errors={},hover,dateX=false,secondaryYColumnId,animation,marginalPlot=false,outerMarginals } = options;
+    if(typeof marginalPlot!=='boolean'||Object.hasOwn(options,'outerMarginals')&&!marginalPlot)invalidRequest('Extra layers require a Marginal Plot.');
+    let outer;
+    if(Object.hasOwn(options,'outerMarginals')){
+      checkFields(outerMarginals,['marginals','marginalTypes','marginalBins','marginalDetails'],'INVALID_STATISTICAL_REQUEST');
+      const {categoryColumnId:ignored,...layers}=normalizeOptions(method,{...outerMarginals,...(categoryColumnId?{categoryColumnId}:{})});
+      if(layers.marginals)outer=layers;
+    }
     if(typeof dateX!=='boolean'||Object.hasOwn(options,'secondaryYColumnId')&&!validId(secondaryYColumnId)){
       invalidRequest('Choose a valid date option and secondary Y measurement.');
     }
@@ -148,6 +155,7 @@ function normalizeOptions(method, options = {}) {
     const details=normalizeMarginalDetails(marginalDetails,marginals,types,bins,categoryColumnId);
     return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
       ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{}),
+      ...(marginalPlot?{marginalPlot:true}:{}),...(outer?{outerMarginals:outer}:{}),
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
@@ -295,7 +303,7 @@ export function createStatisticalComputation(registry) {
     if (paired) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
       const result = { alignment };
-      if (options.marginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover||
+      if (options.marginals||options.outerMarginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover||
           options.secondaryYColumnId||options.animation) {
         let lastYield = performance.now();
         const checkpoint = async stage => {
@@ -322,13 +330,14 @@ export function createStatisticalComputation(registry) {
         }
         if(options.animation)result.frames=await projectScatterFrames(dataset,options.animation,
           result.secondary?[alignment,result.secondary.alignment]:[alignment],checkpoint);
-        if(options.marginals){
-          result.marginals={};
+        for(const [output,layer] of [['marginals',options],['outerMarginals',options.outerMarginals]]){
+          if(!layer?.marginals)continue;
+          result[output]={};
           for (const [side, axis] of [['top', 'x'], ['right', 'y']]) {
-            if(!options.marginals[side])continue;
-            const type=options.marginalTypes?.[side]??'histogram',bins=options.marginalBins?.[side]??null;
-            const details=options.marginalDetails?.[side];
-            result.marginals[side]=details?.grouped?
+            if(!layer.marginals[side])continue;
+            const type=layer.marginalTypes?.[side]??'histogram',bins=layer.marginalBins?.[side]??null;
+            const details=layer.marginalDetails?.[side];
+            result[output][side]=details?.grouped?
               await computeGroupedScatterMarginal(alignment[axis],result.categories,type,checkpoint,bins,details):
               await computeScatterMarginal(alignment[axis].slice(),type,checkpoint,bins,details);
           }

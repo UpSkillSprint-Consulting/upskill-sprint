@@ -15,6 +15,7 @@ export const GUIDE_RESULT_WORKSPACE_VERSION=6;
 export const SCATTER_DESIGN_WORKSPACE_VERSION=7;
 export const RESULT_VIEW_PREFERENCES_VERSION=8;
 export const WORKSHEET_TAB_COLORS_VERSION=9;
+export const MARGINAL_LAYERS_WORKSPACE_VERSION=10;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -28,7 +29,7 @@ export function resultSource(result) {
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
   if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
-       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION].includes(input.schemaVersion)||
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
@@ -58,6 +59,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       if(presentation?.facetColumns!=null&&!request.options.categoryColumnId||
          presentation?.frameMs!=null&&!request.options.animation)invalid();
       if(request.options.marginals&&input.schemaVersion<MARGINAL_RESULT_WORKSPACE_VERSION)invalid();
+      if(request.options.marginalPlot&&input.schemaVersion<MARGINAL_LAYERS_WORKSPACE_VERSION)invalid();
       if(input.schemaVersion<SCATTER_DESIGN_WORKSPACE_VERSION&&(Object.hasOwn(document.graph.formatting??{},'scatterStyle')||
         presentation||usesScatterDesign(request)))invalid();
       validateScatter(request);
