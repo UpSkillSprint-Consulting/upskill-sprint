@@ -5,6 +5,8 @@ import { deserializeWorkspace } from '../../pyplot/core/workspace-portable.mjs';
 export async function checkReferenceHistogram(browser,origin) {
   const page=await browser.newPage({viewport:{width:1440,height:920}});
   page.setDefaultTimeout(15000);
+  const pageErrors=[];
+  page.on('pageerror',error=>pageErrors.push(error.message));
   try {
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.addInitScript(()=>{
@@ -145,6 +147,7 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await tab.getAttribute('id'),resultId);
     await checkFormatting();
     await save();
+    assert.deepEqual(pageErrors,[]);
   } finally {
     await page.close();
   }

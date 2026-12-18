@@ -354,10 +354,11 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  function configure(){
   stop('Profile cancelled because the selection changed.');
   results.replaceChildren();
+  const histogram=kind.value===REFERENCE_HISTOGRAM;
   if(dataset)state.textContent=query.first&&query.first===query.second?'Choose two different variables.':
    kind.value==='pair'&&(!query.first||!query.second)?'Choose two numerical measurement variables.':
    !query.first?(histogram?'Choose a numerical variable.':'Choose a variable or check dataset quality.'):
-   kind.value===REFERENCE_HISTOGRAM?'Run a histogram for the selected settings.':'Run a profile for the selected settings.';
+   histogram?'Run a histogram for the selected settings.':'Run a profile for the selected settings.';
   updateControls();
  }
  function resetSettings(){
