@@ -106,7 +106,10 @@ export async function checkReferenceHistogram(browser,origin) {
     const checkFormatting=()=>page.waitForFunction(()=>{
       const layout=document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout;
       return layout?.xaxis.tickangle===45&&layout.xaxis.showgrid&&layout.yaxis.showgrid===false&&
-        layout.shapes?.[0]?.y0===2&&layout.annotations?.[0]?.text==='Review threshold';
+        layout.shapes?.[0]?.y0===2&&layout.annotations?.[0]?.text==='Review threshold'&&
+        layout.shapes?.[1]?.xref==='x'&&layout.shapes[1].x0===10&&layout.shapes[1].x1===10&&
+        layout.shapes[1].yref==='y domain'&&layout.shapes[1].y0===0&&layout.shapes[1].y1===1&&
+        layout.annotations?.[1]?.text==='Target diameter';
     });
     await graphOptions.click();
     await inspector.getByText('Axes and reference line',{exact:true}).click();
@@ -118,11 +121,14 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await editor.getByLabel('Horizontal tick labels').inputValue(),'45');
     await editor.getByLabel('Reference count',{exact:true}).fill('2');
     await editor.getByLabel('Reference line label').fill('Review threshold');
+    await editor.getByLabel('Vertical line at X',{exact:true}).fill('10');
+    await editor.getByLabel('Vertical line label',{exact:true}).fill('Target diameter');
     await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
     await editor.waitFor({state:'hidden'});
     assert.equal(await showEditor.evaluate(element=>element===document.activeElement),true);
     await checkFormatting();
     await panel.getByText('Review threshold at count 2. Visual guide.',{exact:true}).waitFor();
+    await panel.getByText('Target diameter at X 10. Visual guide.',{exact:true}).waitFor();
     assert.equal(await intervals.locator('tbody').innerText(),original);
     if(process.env.PYPLOT_AXE_SCRIPT){
       await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});

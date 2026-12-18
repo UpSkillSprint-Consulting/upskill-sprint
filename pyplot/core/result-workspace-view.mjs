@@ -157,6 +157,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   referenceValue.min='0';referenceValue.max=String(MAX_REFERENCE_COUNT);referenceValue.step='any';
   const referenceLabel=field('Reference line label','referenceLabel','text',null,axes);
   referenceLabel.maxLength=80;
+  const histogramReferenceValue=field('Vertical line at X','histogramReferenceValue','number',null,axes);
+  histogramReferenceValue.step='any';
+  const histogramReferenceLabel=field('Vertical line label','histogramReferenceLabel','text',null,axes);
+  histogramReferenceLabel.maxLength=80;
   const scatterGuides=createScatterGuidesView(document);
   form.append(scatterGuides.panel);
   form.append(scatterStyles.layers,scatterStyles.selection);
@@ -283,7 +287,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.lineWidth.parentElement.hidden=scatter||result.kind===REFERENCE_HISTOGRAM;
     editSetup.hidden=scatter;
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter;
-    histogramAppearance.root.hidden=result.kind!==REFERENCE_HISTOGRAM;
+    histogramReferenceValue.parentElement.hidden=histogramReferenceLabel.parentElement.hidden=
+      histogramAppearance.root.hidden=result.kind!==REFERENCE_HISTOGRAM;
     histogramAppearance.load(result.graph.formatting?.histogramAppearance);
     const histogramScale=result.kind===REFERENCE_HISTOGRAM?result.request.options.scale:undefined;
     referenceValue.parentElement.firstElementChild.textContent=histogramScale?
@@ -339,6 +344,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.horizontalTickAngle.value=formatting.horizontalTickAngle??'';
     referenceValue.value=scatter?'':formatting.referenceLine?.value??'';
     referenceLabel.value=scatter?'':formatting.referenceLine?.label??'';
+    histogramReferenceValue.value=formatting.histogramXReference?.value??'';
+    histogramReferenceLabel.value=formatting.histogramXReference?.label??'';
     scatterGuides.load(scatter,formatting);
     themeFields(loadedGraph.presetId,loadedGraph.overrides);editStatus.textContent='';
     if(readThemes)void loadThemes();
@@ -359,7 +366,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const grid=fields.horizontalGrid.checked;
       const histogram=result.kind===REFERENCE_HISTOGRAM;
       const appearance=histogram?histogramAppearance.capture():null;
-      const formatting={...defaultPlotFormatting(grid),...(appearance?{histogramAppearance:appearance}:{}),verticalGrid:fields.verticalGrid.checked,
+      if(histogram&&(histogramReferenceValue.validity.badInput||(!histogramReferenceValue.value&&histogramReferenceLabel.value.trim()))){
+        editStatus.textContent='Enter an X value for the vertical reference line.';return;
+      }
+      const formatting={...defaultPlotFormatting(grid),
+        ...(histogram&&histogramReferenceValue.value?{histogramXReference:{value:histogramReferenceValue.valueAsNumber,label:histogramReferenceLabel.value}}:{}),...(appearance?{histogramAppearance:appearance}:{}),verticalGrid:fields.verticalGrid.checked,
         horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
         referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
         ...(scatter?{...scatterAxes.formatting(),...scatterPresentation.formatting(),guides:scatterGuides.capture(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
@@ -858,7 +869,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       else if(saved.some(item=>item.kind===SCATTERPLOT))schemaVersion=SCATTER_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.graph.formatting))schemaVersion=FORMATTED_RESULT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM))schemaVersion=SNAPSHOT_RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.graph.formatting?.histogramAppearance||hasHistogramGroupAppearance(item.histogramView)))
+      if(saved.some(item=>item.graph.formatting?.histogramAppearance||item.graph.formatting?.histogramXReference||hasHistogramGroupAppearance(item.histogramView)))
         schemaVersion=HISTOGRAM_APPEARANCE_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value)},documents:saved,open,active});
     },

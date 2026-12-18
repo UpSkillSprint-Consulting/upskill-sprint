@@ -66,7 +66,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
        document.title.length>120||(!histogram&&!scatter&&!box&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
     const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter,histogram});
-    if(input.schemaVersion<HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&graph.formatting?.histogramAppearance)invalid();
+    if(input.schemaVersion<HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&(graph.formatting?.histogramAppearance||graph.formatting?.histogramXReference))invalid();
     if(input.schemaVersion<FORMATTED_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph,'formatting'))invalid();
     if(input.schemaVersion<GUIDE_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph.formatting??{},'guides'))invalid();
     if(histogram){
