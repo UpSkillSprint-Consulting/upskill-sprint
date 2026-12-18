@@ -45,29 +45,38 @@ export function createBoxPlotSetup({document,api,onResult}){
  form.append(actions,status);root.append(form);
  let ready=false,dataset=null,editing=null,task=null,discovery=null;
  const values=input=>[...input.selectedOptions].map(option=>option.value).filter(Boolean);
+ const isGrouped=()=>layout.value==='category';
+ const measurementIds=()=>(isGrouped()?columns.slice(0,1):columns).map(input=>input.value).filter(Boolean);
+ const choices=filter=>(dataset?.columns??[]).filter(filter).map(column=>[column.id,column.name+(column.unit?' ('+column.unit+')':'')]);
+ function syncSubgroupColumn(selected=subgroup.value){
+  const measurements=new Set(measurementIds());
+  const allowed=column=>!measurements.has(column.id)&&(!isGrouped()||column.id!==category.value)&&isHistogramCategory(column);
+  populate(subgroup,[['','None'],...choices(allowed)]);
+  if([...subgroup.options].some(option=>option.value===selected))subgroup.value=selected;
+ }
  function update(){
-  const grouped=layout.value==='category';
+  const grouped=isGrouped();
   const lastColumn=columns.findLastIndex(input=>input.value);
   columns.forEach((input,index)=>{
    const hidden=index>0&&(grouped||index>=Math.max(3,lastColumn+2));
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   });
-  for(const input of [category,subgroup,groups,subgroupGroups]){
-   const hidden=!grouped||input===subgroupGroups&&!subgroup.value;
+  for(const input of [category,groups,subgroup,subgroupGroups]){
+   const hidden=(input===category||input===groups)&&!grouped||input===subgroupGroups&&!subgroup.value;
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   }
   factor.parentElement.hidden=whiskers.value!=='iqr';factor.disabled=factor.parentElement.hidden;
   for(const input of [low,high]){input.parentElement.hidden=whiskers.value!=='percentile';input.disabled=input.parentElement.hidden;}
   const validSelection=(input,max)=>values(input).length>0&&values(input).length<=max;
-  run.disabled=!ready||!dataset||!columns[0].value||Boolean(task)||grouped&&(!category.value||Boolean(discovery)||
-   !validSelection(groups,MAX_BOX_GROUPS)||subgroup.value&&!validSelection(subgroupGroups,MAX_BOX_SUBGROUPS));
+  run.disabled=!ready||!dataset||!columns[0].value||Boolean(task)||Boolean(discovery)||
+   grouped&&(!category.value||!validSelection(groups,MAX_BOX_GROUPS))||subgroup.value&&!validSelection(subgroupGroups,MAX_BOX_SUBGROUPS);
   cancel.hidden=!task;
  }
  function request(options){
   return {schemaVersion:1,method:BOX_PLOT,methodVersion:1,selection:editing?.selection??null,
    source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:columns[0].value},options};
  }
- const groupedRoles=()=>({layout:'category',categoryColumnId:category.value,
+ const roles=()=>({layout:layout.value,columnIds:measurementIds(),...(isGrouped()?{categoryColumnId:category.value}:{}),
   ...(subgroup.value?{subgroupColumnId:subgroup.value}:{})});
  function selectLevels(input,levels,selected,limit){
   populate(input,levels.map(({key,label})=>[key,label]));
@@ -75,8 +84,10 @@ export function createBoxPlotSetup({document,api,onResult}){
   for(const option of input.options)option.selected=defaults.has(option.value);
  }
  function selectionStatus(){
-  if(!groups.options.length)return 'There are no eligible category levels.';
-  if(!values(groups).length||values(groups).length>MAX_BOX_GROUPS)return 'Choose 1 to '+MAX_BOX_GROUPS+' category groups.';
+  if(isGrouped()){
+   if(!groups.options.length)return 'There are no eligible category levels.';
+   if(!values(groups).length||values(groups).length>MAX_BOX_GROUPS)return 'Choose 1 to '+MAX_BOX_GROUPS+' category groups.';
+  }
   if(subgroup.value){
    if(!subgroupGroups.options.length)return 'There are no eligible subgroups in the selected categories.';
    if(!values(subgroupGroups).length||values(subgroupGroups).length>MAX_BOX_SUBGROUPS)return 'Choose 1 to '+MAX_BOX_SUBGROUPS+' subgroups.';
@@ -86,22 +97,25 @@ export function createBoxPlotSetup({document,api,onResult}){
  async function discover({selected=[],selectedSubgroups=[],refreshCategories=true}={}){
   discovery?.abort();discovery=null;
   if(refreshCategories)groups.replaceChildren();
-  subgroupGroups.replaceChildren();
-  if(!dataset||layout.value!=='category'||!columns[0].value||!category.value){update();return;}
+  subgroupGroups.replaceChildren();syncSubgroupColumn();
+  const grouped=isGrouped();
+  if(!dataset||!columns[0].value||grouped&&!category.value||!grouped&&!subgroup.value){
+   status.textContent=dataset?dataset.name+' · Source version '+dataset.version:'Choose a worksheet first.';
+   update();return;
+  }
   const controller=new AbortController();discovery=controller;update();
-  const find=options=>api.statisticalComputation(request({layout:'category',categoryColumnId:category.value,
-   ...options,listGroups:true}),{signal:controller.signal});
+  const find=options=>api.statisticalComputation(request({...options,listGroups:true}),{signal:controller.signal});
   try{
-   if(refreshCategories){
+   if(grouped&&refreshCategories){
     status.textContent='Finding category groups…';
-    const {result:{levels}}=await find({});
+    const {result:{levels}}=await find({layout:'category',categoryColumnId:category.value});
     if(discovery!==controller)return;
     selectLevels(groups,levels,selected,MAX_BOX_GROUPS);
    }
    const groupKeys=values(groups);
-   if(subgroup.value&&groupKeys.length&&groupKeys.length<=MAX_BOX_GROUPS){
+   if(subgroup.value&&(!grouped||groupKeys.length&&groupKeys.length<=MAX_BOX_GROUPS)){
     status.textContent='Finding subgroups…';
-    const {result:{subgroups}}=await find({subgroupColumnId:subgroup.value,groupKeys});
+    const {result:{subgroups}}=await find({...roles(),...(grouped?{groupKeys}:{})});
     if(discovery!==controller)return;
     selectLevels(subgroupGroups,subgroups,selectedSubgroups,MAX_BOX_SUBGROUPS);
    }
@@ -113,14 +127,12 @@ export function createBoxPlotSetup({document,api,onResult}){
   if(dataset?.id===next?.id&&dataset?.version===next?.version)return;
   task?.abort();task=null;discovery?.abort();discovery=null;
   dataset=next;
-  const selectable=(next?.columns??[]).map(column=>[column.id,column.name+(column.unit?' ('+column.unit+')':'')]);
-  const available=filter=>selectable.filter(([id])=>next.columns.some(column=>column.id===id&&filter(column)));
-  for(const input of [...columns,category,subgroup]){
+  for(const input of [...columns,category]){
    const current=input.value;
-   populate(input,[['','Choose a column'],...available(columns.includes(input)?isScatterMeasurement:isHistogramCategory)]);
+   populate(input,[['','Choose a column'],...choices(columns.includes(input)?isScatterMeasurement:isHistogramCategory)]);
    if([...input.options].some(option=>option.value===current))input.value=current;
   }
-  populate(hover,selectable);
+  populate(hover,choices(()=>true));
   status.textContent=next?next.name+' · Source version '+next.version:'Choose a worksheet first.';
   void discover();
  }
@@ -132,7 +144,7 @@ export function createBoxPlotSetup({document,api,onResult}){
    const options=previous.options;
    layout.value=options.layout;
    columns.forEach((input,i)=>{input.value=options.columnIds[i]??'';});
-   category.value=options.categoryColumnId??'';subgroup.value=options.subgroupColumnId??'';
+   category.value=options.categoryColumnId??'';syncSubgroupColumn(options.subgroupColumnId??'');
    for(const [input,key] of [[points,'points'],[orientation,'orientation'],[quartiles,'quartiles'],[whiskers,'whiskers'],[factor,'factor']])input.value=options[key];
    [low.value,high.value]=options.percentiles;
    connect.checked=options.connectMeans;showN.checked=options.showN;variableWidth.checked=options.variableWidth;
@@ -141,7 +153,9 @@ export function createBoxPlotSetup({document,api,onResult}){
   }
   update();
  }
- for(const input of [layout,category,columns[0]])input.addEventListener('change',()=>void discover());
+ for(const input of [layout,category])input.addEventListener('change',()=>void discover());
+ for(const input of columns)input.addEventListener('change',()=>void discover({refreshCategories:!groups.options.length,
+  selected:values(groups),selectedSubgroups:values(subgroupGroups)}));
  groups.addEventListener('change',()=>void discover({refreshCategories:false,selectedSubgroups:values(subgroupGroups)}));
  subgroup.addEventListener('change',()=>void discover({refreshCategories:!groups.options.length,selected:values(groups)}));
  subgroupGroups.addEventListener('change',()=>{status.textContent=selectionStatus();});
@@ -152,18 +166,16 @@ export function createBoxPlotSetup({document,api,onResult}){
   const controller=new AbortController();task=controller;update();
   status.textContent='Computing Box Plot…';
   try{
-   const grouped=layout.value==='category';
    const subgroupKeys=values(subgroupGroups);
    const selectedSubgroups=subgroupKeys.length<subgroupGroups.options.length?{subgroupKeys}:{};
-   const config=request({...(grouped?{...groupedRoles(),groupKeys:values(groups),...selectedSubgroups}:{layout:'columns'}),
-    columnIds:(grouped?columns.slice(0,1):columns).map(input=>input.value).filter(Boolean),
+   const config=request({...roles(),...(isGrouped()?{groupKeys:values(groups)}:{}),...selectedSubgroups,
     points:points.value,connectMeans:connect.checked,orientation:orientation.value,quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,
     variableWidth:variableWidth.checked,hoverColumns:values(hover)});
    const data=await api.statisticalComputation(config,{signal:controller.signal});
    if(task!==controller)return;
    if(!data.result.boxes.length){status.textContent='No eligible measurements match the selected groups.';return;}
-   const title=(grouped?columns[0].selectedOptions[0].textContent:dataset.name)+' Box Plot';
+   const title=(isGrouped()?columns[0].selectedOptions[0].textContent:dataset.name)+' Box Plot';
    status.textContent=onResult(data.request,data,'Box Plot · '+title.replace(/ Box Plot$/,''),editing?.id)?'Box Plot opened in Results.':'The workspace could not add this result.';
   }catch(error){if(task===controller)status.textContent=error.message;}
   finally{if(task===controller){task=null;update();}}

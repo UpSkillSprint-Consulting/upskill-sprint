@@ -65,6 +65,16 @@ export async function checkBoxPlot(browser,origin){
   assert.ok(dimensions.width<=56*16&&Math.abs(dimensions.width/dimensions.height-1.5)<.02,JSON.stringify(dimensions));
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='markers').length),2);
   setup=await open();
+  assert.equal(await setup.getByLabel('Data layout',{exact:true}).inputValue(),'columns');
+  await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Passed'});
+  const wideSubgroups=setup.getByLabel('Subgroups (choose up to 4)',{exact:true});
+  await wideSubgroups.locator('option').last().waitFor({state:'attached'});
+  assert.equal(await wideSubgroups.locator('option:checked').count(),2);
+  await setup.getByLabel('Connect means by subgroup').check();
+  await create(setup,4);
+  assert.deepEqual(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='lines'&&trace.name.startsWith('Mean')).map(trace=>trace.y)),
+   [[9.5,9.5],[13.5,15]]);
+  setup=await open();
   await setup.getByLabel('Data layout').selectOption('category');
   await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Shift'});
   await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Passed'});

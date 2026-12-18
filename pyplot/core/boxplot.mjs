@@ -17,7 +17,8 @@ const levelKey=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const validId=value=>typeof value==='string'&&Boolean(value.trim())&&value.length<=4096;
 const uniqueList=(values,max,check)=>Array.isArray(values)&&values.length<=max&&Array.from(values).every(check)&&new Set(values).size===values.length;
 
-export const usesExpandedBoxPlotGroups=options=>options.columnIds.length>3||Boolean(options.groupKeys?.length>3||options.subgroupKeys?.length);
+export const usesExpandedBoxPlotGroups=options=>options.columnIds.length>3||
+ Boolean(options.groupKeys?.length>3||options.subgroupKeys?.length||options.layout==='columns'&&options.subgroupColumnId);
 
 export function normalizeBoxPlotOptions(input,firstColumn){
  checkFields(input,['layout','columnIds','categoryColumnId','subgroupColumnId','groupKeys','subgroupKeys','points','connectMeans','orientation',
@@ -28,18 +29,19 @@ export function normalizeBoxPlotOptions(input,firstColumn){
  if(!['columns','category'].includes(layout)||!uniqueList(columnIds,MAX_BOX_GROUPS,validId)||columnIds[0]!==firstColumn||
     !uniqueList(groupKeys,MAX_BOX_GROUPS,levelKey)||!uniqueList(subgroupKeys,MAX_BOX_SUBGROUPS,levelKey)||
     subgroupKeys.length&&!subgroupColumnId||
+    subgroupColumnId!==undefined&&(!validId(subgroupColumnId)||subgroupColumnId===categoryColumnId||columnIds.includes(subgroupColumnId))||
     !uniqueList(hoverColumns,8,validId)||
-    layout==='columns'&&(categoryColumnId!==undefined||subgroupColumnId!==undefined||groupKeys.length||listGroups)||
-    layout==='category'&&(columnIds.length!==1||!validId(categoryColumnId)||categoryColumnId===firstColumn||
-     subgroupColumnId!==undefined&&(!validId(subgroupColumnId)||subgroupColumnId===categoryColumnId||subgroupColumnId===firstColumn))||
+    layout==='columns'&&(categoryColumnId!==undefined||groupKeys.length||listGroups&&!subgroupColumnId)||
+    layout==='category'&&(columnIds.length!==1||!validId(categoryColumnId)||categoryColumnId===firstColumn)||
     !['hidden','outliers','inside','outside'].includes(points)||!['vertical','horizontal'].includes(orientation)||
     !['linear','inclusive','exclusive'].includes(quartiles)||!['iqr','range','percentile'].includes(whiskers)||
     !Number.isFinite(factor)||factor<=0||factor>10||
     !Array.isArray(percentiles)||percentiles.length!==2||!Array.from(percentiles).every(Number.isFinite)||
     percentiles[0]<0||percentiles[0]>25||percentiles[1]<75||percentiles[1]>100||
     [showN,variableWidth,connectMeans,listGroups].some(value=>typeof value!=='boolean'))fail('Choose valid Box Plot settings.');
- return {layout,columnIds:[...columnIds],...(layout==='category'?{categoryColumnId,
-  ...(subgroupColumnId?{subgroupColumnId}:{}),groupKeys:[...groupKeys],...(subgroupKeys.length?{subgroupKeys:[...subgroupKeys]}:{})}:{}),points,connectMeans,orientation,quartiles,whiskers,
+ return {layout,columnIds:[...columnIds],...(layout==='category'?{categoryColumnId,groupKeys:[...groupKeys]}:{}),
+  ...(subgroupColumnId?{subgroupColumnId}:{}),...(subgroupKeys.length?{subgroupKeys:[...subgroupKeys]}:{}),
+  points,connectMeans,orientation,quartiles,whiskers,
   factor,percentiles:[...percentiles],showN,variableWidth,hoverColumns:[...hoverColumns],...(listGroups?{listGroups:true}:{})};
 }
 
@@ -82,16 +84,20 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
   if(!records.has(key))records.set(key,{primary,secondary,values:[],rows:[]});
   return records.get(key);
  }
- const readers=measurements.map(item=>({...item,check:validate(item),record:category?null:addRecord({key:item.column.id,label:item.column.name},null)}));
+ const readers=measurements.map(item=>{
+  const primary={key:item.column.id,label:item.column.name};
+  return {...item,check:validate(item),primary,record:category||subgroup?null:addRecord(primary,null)};
+ });
+ const observationsPerRow=measurements.length;
  const categoryCheck=category&&validate(category),subgroupCheck=subgroup&&validate(subgroup);
  for(let row=start;row<end;row++){
   processed++;
   if((row-start)%2048===0)await checkpoint();
-  let record=null;
+  let primary=null,secondary=null;
   if(category){
    const value=categoryValue(category,categoryCheck,row);
    if(value===null){excluded.missingGroup++;continue;}
-   let primary=groups.get(value);
+   primary=groups.get(value);
    if(!primary){
     if(groups.size>=MAX_LEVELS)fail('Filter the worksheet to fewer category levels before making a Box Plot.','STATISTICAL_RESOURCE_LIMIT');
     primary={key:idFor(category,value),label:String(value).slice(0,160)};
@@ -100,28 +106,27 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={}){
    if(options.listGroups&&!subgroup)continue;
    if(selected.size&&!selected.has(primary.key)){excluded.unselectedGroup++;continue;}
    if(!options.listGroups&&!selected.size&&levels.length>MAX_BOX_GROUPS)fail('Select up to '+MAX_BOX_GROUPS+' category values.');
-   let secondary=null;
-   if(subgroup){
-    const value=categoryValue(subgroup,subgroupCheck,row);
-    if(value===null){excluded.missingGroup++;continue;}
-    secondary=subgroups.get(value);
-    if(!secondary){
-     if(subgroups.size>=MAX_LEVELS)fail('Filter the worksheet to fewer subgroup levels before making a Box Plot.','STATISTICAL_RESOURCE_LIMIT');
-     secondary={key:idFor(subgroup,value),label:String(value).slice(0,160)};
-     subgroups.set(value,secondary);
-    }
-    if(!options.listGroups){
-     if(selectedSubgroups.size&&!selectedSubgroups.has(secondary.key)){excluded.unselectedSubgroup++;continue;}
-     if(!selectedSubgroups.size&&subgroups.size>MAX_BOX_SUBGROUPS)fail('Select up to '+MAX_BOX_SUBGROUPS+' subgroup values.');
-    }
-   }
-   if(options.listGroups)continue;
-   record=addRecord(primary,secondary);
   }
+  if(subgroup){
+   const value=categoryValue(subgroup,subgroupCheck,row);
+   if(value===null){excluded.missingGroup+=observationsPerRow;continue;}
+   secondary=subgroups.get(value);
+   if(!secondary){
+    if(subgroups.size>=MAX_LEVELS)fail('Filter the worksheet to fewer subgroup levels before making a Box Plot.','STATISTICAL_RESOURCE_LIMIT');
+    secondary={key:idFor(subgroup,value),label:String(value).slice(0,160)};
+    subgroups.set(value,secondary);
+   }
+   if(!options.listGroups){
+    if(selectedSubgroups.size&&!selectedSubgroups.has(secondary.key)){excluded.unselectedSubgroup+=observationsPerRow;continue;}
+    if(!selectedSubgroups.size&&subgroups.size>MAX_BOX_SUBGROUPS)fail('Select up to '+MAX_BOX_SUBGROUPS+' subgroup values.');
+   }
+  }
+  if(options.listGroups)continue;
+  const record=primary?addRecord(primary,secondary):null;
   for(const measurement of readers){
    const value=reader.value(row,measurement.index),state=measurement.check(value).state;
    if(state!=='valid'||!Number.isFinite(value)){excluded[state==='valid'?'compatibleText':state]++;continue;}
-   const entry=record??measurement.record;
+   const entry=record??measurement.record??addRecord(measurement.primary,secondary);
    entry.values.push(value);
    if(options.points!=='hidden')entry.rows.push(row);
   }

@@ -18,6 +18,9 @@ test('Box Plot preserves data layout, position options and subgroup mean series 
  const compute=options=>worker('statisticalComputation',{...base,options});
  const wide=await compute({columnIds:[columnId,other],points:'hidden'});
  assert.deepEqual(wide.result.boxes.map(({n,box,marks})=>[n,box.median,marks.length]),[[6,6,0],[7,11,0]]);
+ const wideGrouped=await compute({columnIds:[columnId,other],subgroupColumnId,points:'hidden',connectMeans:true});
+ assert.deepEqual(wideGrouped.result.boxes.map(({primary,secondary,n,box})=>[primary.label,secondary.label,n,box.mean]),
+  [['Measurement','red',4,4.75],['Measurement','blue',2,7.5],['Other','red',5,11],['Other','blue',2,11]]);
  const category={layout:'category',categoryColumnId,subgroupColumnId};
  const {result:{levels}}=await compute({...category,listGroups:true});
  assert.deepEqual(levels.map(({label})=>label),['A','B','C','D']);
@@ -49,6 +52,14 @@ test('Box Plot preserves data layout, position options and subgroup mean series 
  const replay=await restored('statisticalComputation',payload.configuration.results.documents[0].request);
  assert.deepEqual(replay.result,result.result);
  assert.deepEqual(figure(replay),outside);
+ const wideRequest={...file.documents[0],request:wideGrouped.request};
+ await assert.rejects(worker('workspacePersistence',{action:'capture',confirmed:true,
+  configuration:{results:{...file,documents:[wideRequest]}}}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const wideExport=await worker('workspacePersistence',{action:'capture',confirmed:true,
+  configuration:{results:{...file,schemaVersion:21,documents:[wideRequest]}}});
+ const wideTarget=createWorkerService({portableImportsEnabled:true});
+ const restoredWide=await wideTarget('workspacePersistence',{action:'importPortable',confirmed:true,blob:wideExport.blob});
+ assert.deepEqual(await wideTarget('statisticalComputation',restoredWide.configuration.results.documents[0].request),wideGrouped);
 });
 
 test('Box Plot enforces ten categories and four selected subgroups and restores the selected levels',async()=>{
@@ -74,6 +85,14 @@ test('Box Plot enforces ten categories and four selected subgroups and restores 
  const options={...grouped,subgroupColumnId,groupKeys:levels.slice(0,10).map(item=>item.key)};
  const {result:{subgroups}}=await compute({...options,listGroups:true});
  assert.equal(subgroups.length,5);
+ const wideOptions={columnIds:columnIds.slice(0,10),subgroupColumnId};
+ const wideLevels=await compute({...wideOptions,listGroups:true});
+ assert.deepEqual(wideLevels.result.subgroups,subgroups);
+ await assert.rejects(compute(wideOptions),/Select up to 4 subgroup values/);
+ await assert.rejects(compute({...wideOptions,subgroupColumnId:columnIds[1]}),{code:'INVALID_STATISTICAL_REQUEST'});
+ const wideGrouped=await compute({...wideOptions,subgroupKeys:subgroups.slice(1).map(item=>item.key)});
+ assert.equal(wideGrouped.result.boxes.length,40);
+ assert.equal(wideGrouped.observations.excluded.unselectedSubgroup,110);
  await assert.rejects(compute(options),/Select up to 4 subgroup values/);
  await assert.rejects(compute({...options,subgroupKeys:subgroups.map(item=>item.key)}),{code:'INVALID_STATISTICAL_REQUEST'});
  const data=await compute({...options,subgroupKeys:subgroups.slice(1).map(item=>item.key),connectMeans:true});
