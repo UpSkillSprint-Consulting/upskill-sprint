@@ -30,7 +30,7 @@ export async function marginalDistribution(values,kind,checkpoint,smoothing=1){
  }
  const width=span/GRID,bandwidth=Math.max(width,1.06*deviation*n**-.2*smoothing);
  const centers=Array.from(counts,(weight,i)=>({weight,center:min+(i+.5)*width})).filter(bin=>bin.weight);
- return {scale,pdf:value=>centers.reduce((sum,{center,weight})=>sum+(weight/n)*Math.exp(-.5*((value-center)/bandwidth)**2),0)/(bandwidth*GAUSSIAN),
+ return {scale,bandwidth,pdf:value=>centers.reduce((sum,{center,weight})=>sum+(weight/n)*Math.exp(-.5*((value-center)/bandwidth)**2),0)/(bandwidth*GAUSSIAN),
   cdf:value=>centers.reduce((sum,{center,weight})=>sum+(weight/n)*normalCdf((value-center)/bandwidth),0)};
 }
 

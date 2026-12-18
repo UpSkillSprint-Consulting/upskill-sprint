@@ -4,6 +4,7 @@ import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
 import {computeHistogramGroups,normalizeHistogramOptions} from './histogram-groups.mjs';
 import {BOX_VIOLIN,computeBoxViolin,normalizeBoxViolinOptions} from './boxviolin.mjs';
 import {VIOLIN_PLOT,computeViolinPlot,normalizeViolinOptions} from './violin-plot.mjs';
+import {DENSITY_PLOT,computeDensityPlot,normalizeDensityOptions} from './density-plot.mjs';
 import {BOX_PLOT,computeBoxPlot,normalizeBoxPlotOptions} from './boxplot.mjs';
 import { createStatisticalProfiling, PROFILE_VERSION } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
@@ -35,6 +36,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [BOX_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [BOX_VIOLIN]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [VIOLIN_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
+  [DENSITY_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   summary: Object.freeze({
     version: 1,
     measurement: 'numeric-column',
@@ -238,6 +240,7 @@ export function normalizeStatisticalRequest(input) {
 
   const options=method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):
     method===VIOLIN_PLOT?normalizeViolinOptions(input.options??{},source.columnId):
+    method===DENSITY_PLOT?normalizeDensityOptions(input.options??{},source.columnId):
     method===BOX_VIOLIN?normalizeBoxViolinOptions(input.options??{},source.columnId):normalizeOptions(method,input.options);
   if(options.grouping&&(options.grouping.kind==='columns'?options.grouping.columnIds[0]!==source.columnId:options.grouping.columnId===source.columnId)){
     invalidRequest('Choose separate group and value columns, or pin the first selected measurement column.');
@@ -297,6 +300,7 @@ export function createStatisticalComputation(registry) {
     if(method===BOX_PLOT)return computeBoxPlot(dataset,request,{signal,onProgress});
     if(method===BOX_VIOLIN)return computeBoxViolin(dataset,request,{signal,onProgress});
     if(method===VIOLIN_PLOT)return computeViolinPlot(dataset,request,{signal,onProgress});
+    if(method===DENSITY_PLOT)return computeDensityPlot(dataset,request,{signal,onProgress});
     if(options.grouping||options.fit){
       const {unit,selection,observations,result}=await computeHistogramGroups(dataset,request,{signal,onProgress});
       return {schemaVersion:STATISTICAL_RESULT_VERSION,request,
