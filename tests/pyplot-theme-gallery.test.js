@@ -38,7 +38,8 @@ async function setup(t, load, savedThemes) {
   return { gallery, root, radios, status, plots, purged, loads: () => loads };
 }
 
-test('gallery lazily renders every catalog preset with a single chart and sample input', async t => {
+// Keep the baseline test name stable for the regression comparison. The assertions cover the full catalog.
+test('gallery lazily renders all 24 catalog presets with a single chart and sample input', async t => {
   const { listThemes, DEFAULT_THEME_ID } = await import('../pyplot/core/theme-catalog.mjs');
   const view = await setup(t);
   assert.equal(view.root.hidden, true);

@@ -2,6 +2,7 @@ import {parseScatterTimeBound,formatScatterX} from './scatter-axes.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
 import {SCATTER_SYMBOLS} from './scatter-design.mjs';
+import {createHistogramAppearanceFields} from './histogram-appearance.mjs';
 import {HISTOGRAM_VIEWS,SCATTER_GROUP_VIEWS,usesGroupPanels} from './result-group-options.mjs';
 
 export function createResultGroupControls({document,onView,onStyle}){
@@ -27,6 +28,8 @@ export function createResultGroupControls({document,onView,onStyle}){
  const title=field(form,'Group plot title','text');title.maxLength=120;
  const color=field(form,'Group bar color','text');color.maxLength=7;color.pattern='#[A-Fa-f0-9]{6}';color.placeholder='Use series palette';
  const opacity=field(form,'Group bar opacity','number');Object.assign(opacity,{min:.05,max:1,step:'any',placeholder:'Use chart default'});
+ const histogramAppearance=createHistogramAppearanceFields(document,{group:true,field:(label,type,options,parent)=>field(parent,label,type,options)});
+ form.append(histogramAppearance.root);
  const symbol=field(form,'Group marker shape',null,[['','Use chart default'],...SCATTER_SYMBOLS.map(value=>[value,value.replaceAll('-',' ')])]);
  const marks=node('fieldset');marks.append(node('legend','Lines and markers'));form.append(marks);
  const draw=field(marks,'Group draw mode',null,[['','Use chart default'],['markers','Markers'],['lines','Lines'],['lines+markers','Lines and markers']]);
@@ -65,6 +68,7 @@ export function createResultGroupControls({document,onView,onStyle}){
   const style=view?.styles.find(item=>item.key===view.selected);
   groupHeading.textContent=selected?'Editing '+selected.label:'';
   title.value=style?.title??'';color.value=style?.color??'';opacity.value=style?.opacity??'';
+  histogramAppearance.load(style?.histogramAppearance);
   symbol.value=style?.symbol??'';
   for(const [key,input] of Object.entries({draw,markerColor,markerSize,lineColor,lineWidth,dash}))input.value=style?.[key]??'';
   for(const [axis,inputs] of Object.entries(axisInputs))inputs.forEach((input,index)=>{
@@ -89,6 +93,10 @@ export function createResultGroupControls({document,onView,onStyle}){
    if(scatter){
     const values={symbol,draw,markerColor,markerSize,lineColor,lineWidth,dash};
     for(const [key,input] of Object.entries(values))if(input.value)style[key]=input.type==='number'?input.valueAsNumber:input.value;
+   }
+   if(!scatter){
+    const appearance=histogramAppearance.capture();
+    if(appearance)style.histogramAppearance=appearance;
    }
    const ranges=axes.hidden?current.styles.find(entry=>entry.key===current.selected)?.ranges??{}:{};
    if(!axes.hidden)for(const [axis,inputs] of Object.entries(axisInputs)){
@@ -123,6 +131,7 @@ export function createResultGroupControls({document,onView,onStyle}){
    axes.hidden=!view||!usesGroupPanels(view.mode)||view.sharedAxis;
    axesHint.hidden=!axes.hidden;
    marks.hidden=symbol.parentElement.hidden=!scatter;
+   histogramAppearance.root.hidden=Boolean(scatter);
    const changedSelection=current?.selected!==view?.selected||current?.styles!==view?.styles;
    const changedGroups=groups.length!==next.length||groups.some((item,index)=>item.key!==next[index].key||item.label!==next[index].label);
    current=view;groups=next;

@@ -7,6 +7,7 @@ import {checkFields} from './validation-policy.mjs';
 import {normalizeScatterGuides} from './scatter-guides.mjs';
 import {normalizeScatterStyle} from './scatter-design.mjs';
 import {normalizeTimeAxis} from './scatter-axes.mjs';
+import {normalizeHistogramAppearance} from './histogram-appearance.mjs';
 import {normalizePresentation} from './scatter-frames.mjs';
 
 const GRAPH_FORMATTING_VERSION=1;
@@ -23,7 +24,7 @@ function invalid(){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter plain labels and valid chart settings.');
 }
 
-export function normalizeGraphOptions(input,{countAxis=true,box=false}={}){
+export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false}={}){
   fields(input,['title','horizontalLabel','verticalLabel','grid','legend','presetId','overrides','formatting']);
   const {title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides,formatting}=input;
   if(![title,horizontalLabel,verticalLabel].every(value=>label(value,120))||
@@ -34,21 +35,30 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false}={}){
   const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
   if(!Object.hasOwn(input,'formatting'))return graph;
 
-  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','guides','scatterStyle','timeAxis','presentation','boxStyle']);
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle']);
   const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
   if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
      ![null,0,45,90].includes(horizontalTickAngle))invalid();
   let line=null;
   let guides=[];
   if(Object.hasOwn(formatting,'guides')){
-    if(countAxis||referenceLine!==null)invalid();
+    if(countAxis&&!histogram||referenceLine!==null||Object.hasOwn(formatting,'histogramXReference'))invalid();
     guides=normalizeScatterGuides(formatting.guides);
+    if(histogram&&guides.some(guide=>guide.kind!=='line'||(guide.axis==='y'&&(guide.value<0||guide.value>MAX_REFERENCE_COUNT))))invalid();
   }
   if(referenceLine!==null){
     fields(referenceLine,['value','label']);
     if(!Number.isFinite(referenceLine.value)||(countAxis&&(referenceLine.value<0||referenceLine.value>MAX_REFERENCE_COUNT))||
        !label(referenceLine.label,80))invalid();
     line={value:referenceLine.value,label:referenceLine.label.trim()};
+  }
+  let histogramXReference;
+  if(Object.hasOwn(formatting,'histogramXReference')){
+    if(!histogram)invalid();
+    const x=formatting.histogramXReference;
+    fields(x,['value','label']);
+    if(!Number.isFinite(x.value)||!label(x.label,80))invalid();
+    histogramXReference={value:x.value,label:x.label.trim()};
   }
   const hasScatterStyle=Object.hasOwn(formatting,'scatterStyle');
   if(hasScatterStyle&&countAxis)invalid();
@@ -61,10 +71,15 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false}={}){
   const presentation=hasPresentation?normalizePresentation(formatting.presentation):null;
   if(Object.hasOwn(formatting,'boxStyle')&&!box)invalid();
   const boxStyle=Object.hasOwn(formatting,'boxStyle')?normalizeBoxPlotStyle(formatting.boxStyle):null;
-  if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||guides.length||scatterStyle||timeAxis||presentation||boxStyle){
+  if(Object.hasOwn(formatting,'histogramAppearance')&&!histogram)invalid();
+  const histogramAppearance=Object.hasOwn(formatting,'histogramAppearance')?
+    normalizeHistogramAppearance(formatting.histogramAppearance):null;
+  if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||histogramXReference||guides.length||
+     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle){
     graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line,
-      ...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),...(timeAxis?{timeAxis}:{}),
-      ...(presentation?{presentation}:{}),...(boxStyle?{boxStyle}:{})};
+      ...(histogramXReference?{histogramXReference}:{}),...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),
+      ...(timeAxis?{timeAxis}:{}),...(presentation?{presentation}:{}),...(histogramAppearance?{histogramAppearance}:{}),
+      ...(boxStyle?{boxStyle}:{})};
   }
   return graph;
 }

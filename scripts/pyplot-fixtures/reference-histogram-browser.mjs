@@ -104,11 +104,17 @@ export async function checkReferenceHistogram(browser,origin) {
     const original=await intervals.locator('tbody').innerText();
     const inspector=ui.getByRole('complementary',{name:'Graph Options'});
     const graphOptions=panel.getByRole('button',{name:'Graph Options',exact:true});
-    const checkFormatting=()=>page.waitForFunction(()=>{
+    const checkFormatting=(includeTarget=true)=>page.waitForFunction(expected=>{
       const layout=document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout;
       return layout?.xaxis.tickangle===45&&layout.xaxis.showgrid&&layout.yaxis.showgrid===false&&
-        layout.shapes?.[0]?.y0===2&&layout.annotations?.[0]?.text==='Review threshold';
-    });
+        layout.shapes?.length===expected.length+1&&
+        layout.shapes[0].y0===2&&layout.annotations?.[0]?.text==='Review threshold'&&
+        expected.every(([position,label],index)=>{
+          const shape=layout.shapes[index+1];
+          return shape.xref==='x'&&shape.x0===position&&shape.x1===position&&
+            shape.yref==='y domain'&&shape.y0===0&&shape.y1===1&&layout.annotations[index+1]?.text===label;
+        });
+    },includeTarget?[[10,'Target diameter'],[10.1,'Upper target']]:[[10.1,'Upper target']]);
     await graphOptions.click();
     await checkThemePresets(inspector);
     await inspector.getByText('Axes and reference line',{exact:true}).click();
@@ -118,13 +124,24 @@ export async function checkReferenceHistogram(browser,origin) {
     await showEditor.press('Enter');
     const editor=ui.getByRole('dialog',{name:'Graph Options'});
     assert.equal(await editor.getByLabel('Horizontal tick labels').inputValue(),'45');
-    await editor.getByLabel('Reference count',{exact:true}).fill('2');
-    await editor.getByLabel('Reference line label').fill('Review threshold');
+    const guideSection=editor.getByText('Reference lines',{exact:true});
+    if(!(await editor.getByRole('button',{name:'Add reference line',exact:true}).isVisible()))await guideSection.click();
+    const createGuide=async (index,axis,value,label)=>{
+      await editor.getByRole('button',{name:'Add reference line',exact:true}).click();
+      const guide=editor.getByRole('group',{name:'Reference line '+index,exact:true});
+      await guide.getByLabel('Axis').selectOption(axis);
+      await guide.getByLabel('Position').fill(value);
+      await guide.getByLabel('Label').fill(label);
+    };
+    await createGuide(1,'y','2','Review threshold');
+    await createGuide(2,'x','10','Target diameter');
+    await createGuide(3,'x','10.1','Upper target');
     await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
     await editor.waitFor({state:'hidden'});
     assert.equal(await showEditor.evaluate(element=>element===document.activeElement),true);
     await checkFormatting();
-    await panel.getByText('Review threshold at count 2. Visual guide.',{exact:true}).waitFor();
+    await panel.getByText('Review threshold at Y 2.',{exact:true}).waitFor();
+    await panel.getByText('Target diameter at X 10.',{exact:true}).waitFor();
     assert.equal(await intervals.locator('tbody').innerText(),original);
     if(process.env.PYPLOT_AXE_SCRIPT){
       await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
@@ -169,6 +186,14 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await intervals.locator('tbody').innerText(),original);
     await checkFormatting();
 
+    if(!(await inspector.isVisible()))await graphOptions.click();
+    const addGuide=inspector.getByRole('button',{name:'Add reference line',exact:true});
+    if(!(await addGuide.isVisible()))await inspector.getByText('Reference lines',{exact:true}).click();
+    await inspector.getByRole('group',{name:'Reference line 2',exact:true})
+      .getByRole('button',{name:'Remove reference line',exact:true}).click();
+    await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+    await checkFormatting(false);
+
     await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
     await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
     assert.equal(await page.locator('#sp-bins').inputValue(),'2');
@@ -177,7 +202,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await closeTools();
     await waitForResult(3);
     assert.equal(await tab.getAttribute('id'),resultId);
-    await checkFormatting();
+    await checkFormatting(false);
     await save();
     await closeTools();
     await graph.press('Enter');
@@ -282,11 +307,16 @@ export async function checkReferenceHistogram(browser,origin) {
     await options.getByLabel('Group Y minimum',{exact:true}).fill('0');
     await options.getByLabel('Group Y maximum',{exact:true}).fill('80');
     await options.getByLabel('Group fit',{exact:true}).selectOption('normal');
+    await options.getByLabel('Group histogram display',{exact:true}).selectOption('fit');
+    await options.getByLabel('Group Fit line color',{exact:true}).fill('#a02070');
+    await options.getByLabel('Group Fit line width',{exact:true}).fill('4');
+    await options.getByLabel('Group Fit line style',{exact:true}).selectOption('dot');
     await options.getByRole('button',{name:'Apply to selected group',exact:true}).click();
     const checkManualFit=()=>page.waitForFunction(()=>{
       const plot=document.querySelector('.pp-histogram-panel .js-plotly-plot');
       return plot?._fullLayout?.xaxis.range.join() === '9.8,10.2'&&plot._fullLayout.yaxis.range.join()==='0,80'&&
-        plot.data.some(trace=>trace.name==='Second diameter normal fit'&&trace.line.dash==='solid'&&trace.x.length>200);
+        plot.data.length===1&&plot.data.some(trace=>trace.name==='Second diameter normal fit'&&trace.line.dash==='dot'&&
+          trace.line.color==='#a02070'&&trace.line.width===4&&trace.x.length>200);
     });
     await checkManualFit();
     assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
@@ -303,7 +333,13 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await grouped.getByRole('table',{name:'Histogram groups'}).isVisible(),false);
     assert.equal(await layoutControl.inputValue(),'single');
     assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
-    await page.waitForFunction(()=>document.querySelector('.pp-histogram-panel .js-plotly-plot')?.data?.[0].marker.color==='#1144aa');
+    await checkManualFit();
+    await layoutControl.selectOption('grid');
+    await page.waitForFunction(()=>{
+      const plots=[...document.querySelectorAll('.pp-histogram-panel .js-plotly-plot')];
+      return plots.length===2&&plots[0].data?.[0].type==='bar'&&plots[1].data?.length===1&&plots[1].data[0].type==='scatter';
+    });
+    await layoutControl.selectOption('single');
     await checkManualFit();
     await grouped.getByRole('button',{name:'Edit analysis',exact:true}).click();
     await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
@@ -383,6 +419,35 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.ok(await scaledPlot.evaluate(({data:[bars]})=>
       Math.abs(bars.y.reduce((sum,value,i)=>sum+value*bars.width[i],0)-1)<1e-12));
     await intervals.getByRole('columnheader',{name:'Probability Density',exact:true}).waitFor();
+    assert.ok(await scaledPlot.evaluate(({data})=>data[0].marker.color!==data[1].line.color));
+    const originalStyle=await scaledPlot.evaluate(({data:[bars,fit]})=>({x:bars.x,y:bars.y,width:bars.width,fit:fit.y}));
+    await graphOptions.click();
+    await inspector.getByLabel('Bar color',{exact:true}).fill('#334455');
+    await inspector.getByLabel('Bar opacity',{exact:true}).fill('0.6');
+    await inspector.getByLabel('Bar outline color',{exact:true}).fill('#223344');
+    await inspector.getByLabel('Bar outline width',{exact:true}).fill('2');
+    await inspector.getByLabel('Bar spacing (%)',{exact:true}).fill('25');
+    await inspector.getByLabel('Fit line color',{exact:true}).fill('#dd5577');
+    await inspector.getByLabel('Fit line width',{exact:true}).fill('5');
+    await inspector.getByLabel('Fit line style',{exact:true}).selectOption('dash');
+    const visible=inspector.getByLabel('Histogram display',{exact:true});
+    const apply=inspector.getByRole('button',{name:'Apply graph options',exact:true});
+    await apply.click();
+    await page.waitForFunction(()=>{
+      const data=document.querySelector('#pp-result-document .js-plotly-plot')?.data;
+      return data?.[0]?.marker?.color==='#334455'&&data[0].opacity===.6&&
+        data[0].marker.line.color==='#223344'&&data[0].marker.line.width===2&&
+        data[1]?.line?.color==='#dd5577'&&data[1].line.width===5&&data[1].line.dash==='dash';
+    });
+    const styled=await scaledPlot.evaluate(({data:[bars,fit]})=>({x:bars.x,y:bars.y,width:bars.width,fit:fit.y}));
+    assert.deepEqual(styled,{...originalStyle,width:originalStyle.width.map(width=>width*.75)});
+    await visible.selectOption('fit');
+    await apply.click();
+    await page.waitForFunction(()=>{
+      const data=document.querySelector('#pp-result-document .js-plotly-plot')?.data;
+      return data?.length===1&&data[0].type==='scatter'&&data[0].line.color==='#dd5577';
+    });
+    await waitForScale('Probability Density');
     assert.deepEqual(pageErrors,[]);
   } finally {
     await page.close();
