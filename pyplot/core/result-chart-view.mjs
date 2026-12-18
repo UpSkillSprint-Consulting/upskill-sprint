@@ -10,6 +10,7 @@ import {createScatterSelection,scatterSelectedPoints} from './scatter-selection.
 import {scatterTimeLayout} from './scatter-axes.mjs';
 import {hoverRows} from './scatter-hover.mjs';
 import {createScatterPointInspector} from './scatter-point-inspector.mjs';
+import {histogramBarHeight} from './histogram-groups.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -22,9 +23,17 @@ export function resultSeries(data){
     secondary:secondary?{...secondary,yLabel:scatterLabel(data.secondaryColumn)}:null,
     xLabel:scatterLabel(data.xColumn),yLabel:scatterLabel(data.yColumn)}]:[];
   const histogram=data?.result?.histogram;
-  if(histogram)return histogram.bins.length?[{name:'Histogram',points:histogram.bins.map(bin=>({
-    label:String(bin.lower)+' to '+String(bin.upper),count:bin.count,
-  }))}]:[];
+  if(histogram){
+    if(!histogram.bins.length)return [];
+    const {scale,display}=data.request.options;
+    const groups=data.result.groups??[{label:'Histogram',included:data.observations.included,counts:histogram.bins.map(bin=>bin.count)}];
+    return groups.map(({label,included,counts})=>({
+      name:label,histogram:{scale,display,unit:data.provenance.unit},
+      points:histogram.bins.map((bin,index)=>({
+        label:String(bin.lower)+' to '+String(bin.upper),count:histogramBarHeight(counts[index],included,scale),
+      })),
+    }));
+  }
   const series=[];
   for(const column of data?.columns??[]){
     const profile=column.profile, histogram=profile?.histogram?.bins;
@@ -121,6 +130,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       dispose();
       if(!series.length)return;
       const scatter=series[0].alignment?series[0]:null;
+      const histogram=series[0].histogram;
+      const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
       if(scatter&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
         const presentation=createScatterPresentation({document,host,scatter,options,loadRenderer,onError,onReady,
           makeTraces:(data,theme,style,limit,positions)=>scatterTraces({...data,errors:null,hover:null},theme,style,limit,null,positions)});
@@ -148,7 +159,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const guide=referenceLine?document.createElement('p'):guides?.length?document.createElement('ul'):null;
       if(guide){
         guide.className='pp-note';
-        if(referenceLine)guide.textContent=lineLabel+(scatter?' at Y ':' at count ')+referenceLine.value+'. Visual guide.';
+        if(referenceLine)guide.textContent=lineLabel+(scatter?' at Y ':percent?' at percent ':' at count ')+referenceLine.value+'. Visual guide.';
         else{
           guide.setAttribute('aria-label','Chart reference lines and target bands');
           for(const item of guides){
@@ -168,6 +179,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
         const traces=scatter?[]:series.map(({name,points},index)=>({
           type:'bar',name:escape(name),x:points.map(point=>escape(point.label)),
+          ...(overlay?{opacity:.55}:{}),
           y:points.map(point=>point.count),marker:{color:template.layout.colorway[index%template.layout.colorway.length],
             line:{width:options.overrides.lineWidth??0}},
         }));
@@ -178,12 +190,12 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             text:escape(lineLabel),showarrow:false}],
         }:{};
         let width=plot.clientWidth,height=plot.clientHeight;
-        const layout={template,width,height,barmode:'group',
+        const layout={template,width,height,barmode:overlay?'overlay':'group',
           title:{text:escape(options.title)},showlegend:options.legend,
           margin:{l:56,r:22,b:62,t:options.title?48:16},
-          xaxis:{title:{text:escape(options.horizontalLabel||scatter?.xLabel||'')},showgrid:horizontalGrid,automargin:true,type:scatter?'linear':'category',fixedrange:true,
+          xaxis:{title:{text:escape(options.horizontalLabel||scatter?.xLabel||histogram?.unit||'')},showgrid:horizontalGrid,automargin:true,type:scatter?'linear':'category',fixedrange:true,
             ...(horizontalTickAngle===null?{}:{tickangle:horizontalTickAngle}),...(scatter?.dateType?scatterTimeLayout(timeAxis,scatter.dateType):{})},
-          yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||'Count')},showgrid:verticalGrid,automargin:true,fixedrange:true},
+          yaxis:{title:{text:escape(options.verticalLabel||scatter?.yLabel||(percent?'Percent within group':'Count'))},...(percent?{ticksuffix:'%'}:{}),showgrid:verticalGrid,automargin:true,fixedrange:true},
           ...guideLayout};
         const config={staticPlot:!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
         let selection,svgTraces;

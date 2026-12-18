@@ -84,15 +84,20 @@ export async function numericHistogram(values, bins, checkpoint) {
 async function histogramOf(sorted, requested, checkpoint) {
   const min = sorted[0], max = sorted[sorted.length - 1];
   if (min === max) return {method: 'constant', bins: [{lower: min, upper: max, count: sorted.length}]};
-  const count = requested ?? Math.ceil(1 + Math.log2(sorted.length));
+  const bins = await histogramCounts(sorted,histogramEdges(min,max,sorted.length,requested),checkpoint);
+  return {method: requested === null ? 'sturges' : 'fixed-count', bins};
+}
+
+export function histogramEdges(min,max,size,requested){
+  if(min===max)return [min,max];
+  const count = requested ?? Math.ceil(1 + Math.log2(size));
   const edges = [min];
   for (let bin = 1; bin <= count; bin++) {
     const edge = blend(min, max, bin / count);
     // Adjacent binary64 values may have fewer than the requested real edges.
     if (edge > edges.at(-1)) edges.push(edge);
   }
-  const bins = await histogramCounts(sorted,edges,checkpoint);
-  return {method: requested === null ? 'sturges' : 'fixed-count', bins};
+  return edges;
 }
 
 export async function histogramCounts(sorted,edges,checkpoint){

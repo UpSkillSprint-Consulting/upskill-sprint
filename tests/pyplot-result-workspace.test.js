@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=11;},
+  changed=>{changed.schemaVersion=12;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -859,4 +859,50 @@ test('Marginal Plot renders and restores two independent layers per axis',async(
  const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob});
  assert.deepEqual(restored.configuration.results,saved);
  assert.deepEqual((await target('statisticalComputation',request)).result.outerMarginals,result.outerMarginals);
+});
+
+test('grouped histograms share exact bins across worksheet layouts and persist counts and display settings',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {resultSeries}=await import('../pyplot/core/result-chart-view.mjs');
+ const engine=createWorkerService({portableImportsEnabled:true});
+ const register=(columns,rows)=>engine('register',{input:{name:'Histogram fixture',source:{kind:'sample'},columns,rows}});
+ const wide=register([{name:'A',type:'number'},{name:'B',type:'number'}],[[0,1],[2,3],[4,null]]);
+ const tall=register([{name:'Value',type:'number'},{name:'Group',type:'text'}],
+  [[0,'A'],[2,'A'],[4,'A'],[1,'B'],[3,'B'],[null,'B'],[5,null]]);
+ const request=(dataset,grouping,options={})=>({schemaVersion:1,method:'histogram',methodVersion:1,
+  source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:dataset.columns[0].id},
+  options:{bins:2,grouping,...options}});
+ const columns=await engine('statisticalComputation',request(wide,{kind:'columns',columnIds:wide.columns.map(c=>c.id)}));
+ const categoryRequest=request(tall,{kind:'category',columnId:tall.columns[1].id},{scale:'percent',display:'overlay'});
+ const category=await engine('statisticalComputation',categoryRequest);
+ assert.deepEqual(columns.result,category.result);
+ assert.deepEqual(category.result.histogram.bins,[{lower:0,upper:2,count:2},{lower:2,upper:4,count:3}]);
+ assert.deepEqual(category.result.groups,[{label:'A',included:3,counts:[1,2]},{label:'B',included:2,counts:[1,1]}]);
+ assert.equal(columns.observations.total,6);
+ assert.equal(category.observations.excluded.missingGroup,1);
+ assert.deepEqual(resultSeries(category).map(series=>series.points.map(point=>point.count)),[[100/3,200/3],[50,50]]);
+ assert.deepEqual(resultSeries(columns).map(series=>series.points.map(point=>point.count)),[[1,2],[1,1]]);
+ const saved={schemaVersion:11,documents:[{id:'group-hist',kind:'reference-histogram',title:'Grouped histogram',
+  request:category.request,snapshot:category,graph,policy:'manual'}],open:['group-hist'],active:'group-hist',layout};
+ const {blob}=await engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:saved}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(restored.configuration.results,saved);
+ const damaged=structuredClone(saved);
+ damaged.documents[0].snapshot.result.groups[0].counts=[2,1];
+ await assert.rejects(engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:damaged}}),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+ await assert.rejects(engine('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:{...saved,schemaVersion:10}}}),
+  {code:'INVALID_RESULT_CONFIGURATION'});
+ const constant=register([{name:'Value',type:'number'},{name:'Code',type:'integer'}],[[2,1],[2,2],[null,3]]);
+ const oneBin=await engine('statisticalComputation',request(constant,{kind:'category',columnId:constant.columns[1].id}));
+ assert.deepEqual(oneBin.result.histogram,{method:'constant',bins:[{lower:2,upper:2,count:2}]});
+ assert.deepEqual(oneBin.result.groups.map(group=>group.counts),[[1],[1],[0]]);
+ const tooMany=register([{name:'Value',type:'number'},{name:'Code',type:'integer'}],
+  Array.from({length:13},(_,i)=>[i,i]));
+ await assert.rejects(engine('statisticalComputation',request(tooMany,{kind:'category',columnId:tooMany.columns[1].id})),
+  {code:'STATISTICAL_RESOURCE_LIMIT'});
+ const mixedUnits=register([{name:'Length',type:'number',unit:'mm'},{name:'Weight',type:'number',unit:'kg'}],[[1,2]]);
+ await assert.rejects(engine('statisticalComputation',request(mixedUnits,{kind:'columns',columnIds:mixedUnits.columns.map(c=>c.id)})),
+  {code:'INVALID_STATISTICAL_MEASUREMENT'});
 });

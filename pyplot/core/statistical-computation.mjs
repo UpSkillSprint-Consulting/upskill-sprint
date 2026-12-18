@@ -1,7 +1,8 @@
 import { DataError } from './data-error.mjs';
 import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
-import { createStatisticalProfiling } from './statistical-profiling.mjs';
+import {computeHistogramGroups,normalizeHistogramOptions} from './histogram-groups.mjs';
+import { createStatisticalProfiling, PROFILE_VERSION } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
 import {groupScatterRows,projectScatterErrors,projectScatterHover,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
 import { computeScatterMarginal, computeGroupedScatterMarginal } from './scatter-marginal-statistics.mjs';
@@ -94,7 +95,7 @@ function normalizeHover(hover){
 }
 
 function normalizeOptions(method, options = {}) {
-  const fields = method === 'histogram' ? ['bins'] : method === 'quantiles' ? ['probabilities'] :
+  const fields = method === 'histogram' ? ['bins','grouping','scale','display'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','smoothFit',
       'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','outerMarginals'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
@@ -168,7 +169,7 @@ function normalizeOptions(method, options = {}) {
     if (bins !== null && (!whole(bins, 1) || bins > STATISTICAL_METHODS.histogram.maxFixedBins)) {
       invalidRequest('Choose between 1 and 80 histogram bins or use automatic bins.');
     }
-    return { bins };
+    return normalizeHistogramOptions({...options,bins});
   }
   if (method === 'quantiles') {
     const probabilities = options.probabilities === undefined ? quartiles : options.probabilities;
@@ -216,6 +217,9 @@ export function normalizeStatisticalRequest(input) {
   }
 
   const options=normalizeOptions(method,input.options);
+  if(options.grouping&&(options.grouping.kind==='columns'?options.grouping.columnIds[0]!==source.columnId:options.grouping.columnId===source.columnId)){
+    invalidRequest('Choose separate group and value columns, or pin the first selected measurement column.');
+  }
   if(options.secondaryYColumnId&&[source.xColumnId,source.yColumnId].includes(options.secondaryYColumnId)){
     invalidRequest('Choose a secondary Y measurement different from X and primary Y.');
   }
@@ -267,6 +271,12 @@ export function createStatisticalComputation(registry) {
     const selectedRows = selection ? selection.end - selection.start : rowCount;
     if (selectedRows > DEFAULT_LIMITS.rows) {
       throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'Reduce the number of selected source rows.');
+    }
+    if(options.grouping){
+      const {unit,selection,observations,result}=await computeHistogramGroups(dataset,request,{signal,onProgress});
+      return {schemaVersion:STATISTICAL_RESULT_VERSION,request,
+        provenance:{profileVersion:PROFILE_VERSION,validationVersion:VALIDATION_VERSION,seed:null,selection,unit},
+        observations,warnings:observations.included?[]:['NO_ELIGIBLE_OBSERVATIONS'],result};
     }
     const profileRequest = {
       datasetId: source.datasetId,

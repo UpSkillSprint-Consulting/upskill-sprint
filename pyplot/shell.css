@@ -354,6 +354,16 @@
 #pp-result-inspector { width: min(var(--pp-result-inspector-width, 272px), 32vw); border-inline-start: 1px solid var(--pp-app-border); padding-inline-start: .75rem; }
 #pp-result-inspector form, .pp-result-workspace dialog form { display: grid; gap: .4rem; }
 #pp-result-inspector label, .pp-result-workspace dialog label { display: block; }
+.pp-histogram-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--pp-app-space-2);
+  margin-block-end: var(--pp-app-space-2);
+}
+.pp-histogram-setup fieldset { flex: 0 0 100%; min-inline-size: 0; }
+.pp-histogram-columns { max-block-size: 10rem; overflow: auto; }
+.pp-histogram-columns label { display: block; }
 .pp-marginal-setup-layer { margin: .5rem 0; padding: .5rem; border: 1px solid var(--pp-app-border); }
 .pp-marginal-setup-layer .pp-field { margin: .35rem 0; }
 .pp-marginal-setup-layer select { max-width: 100%; }

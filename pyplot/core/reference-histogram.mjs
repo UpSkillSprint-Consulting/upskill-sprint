@@ -1,6 +1,7 @@
 import { DataError } from './data-error.mjs';
 import { DEFAULT_LIMITS } from './dataset.mjs';
 import { normalizeStatisticalRequest, STATISTICAL_METHODS, STATISTICAL_RESULT_VERSION } from './statistical-computation.mjs';
+import {histogramGroupColumns,MAX_HISTOGRAM_GROUPS} from './histogram-groups.mjs';
 import { checkFields } from './validation-policy.mjs';
 
 export const REFERENCE_HISTOGRAM = 'reference-histogram';
@@ -24,6 +25,9 @@ export function normalizeHistogramSnapshot(input, request) {
   if (input.schemaVersion !== STATISTICAL_RESULT_VERSION ||
       JSON.stringify(normalizeHistogramRequest(input.request)) !== JSON.stringify(request)) invalid();
   const { provenance, observations, warnings, result } = input;
+  const {grouping}=request.options;
+  const columnCount=grouping?.kind==='columns'?grouping.columnIds.length:1;
+  const cellCount=value=>Number.isSafeInteger(value)&&value>=0&&value<=DEFAULT_LIMITS.rows*columnCount;
   fields(provenance, ['profileVersion','validationVersion','seed','selection','unit']);
   fields(provenance.selection, ['start','end']);
   const { start,end } = provenance.selection;
@@ -32,15 +36,17 @@ export function normalizeHistogramSnapshot(input, request) {
       (provenance.unit !== null && (typeof provenance.unit !== 'string' || provenance.unit.length > 4096)) ||
       (request.selection ? start !== request.selection.start || end !== request.selection.end : start !== 0)) invalid();
   fields(observations, ['total','included','excluded']);
-  fields(observations.excluded, exclusionKeys);
-  const excluded = exclusionKeys.map(key => observations.excluded[key]);
-  if (observations.total !== end - start || !count(observations.included) || excluded.some(value => !count(value)) ||
+  const reasons=grouping?[...exclusionKeys,'missingGroup']:exclusionKeys;
+  fields(observations.excluded,reasons);
+  const excluded=reasons.map(key=>observations.excluded[key]);
+  if (observations.total !== (end - start)*columnCount || !cellCount(observations.included) || excluded.some(value => !cellCount(value)) ||
+      grouping?.kind==='columns'&&observations.excluded.missingGroup!==0 ||
       observations.included + excluded.reduce((sum,value) => sum + value,0) !== observations.total) invalid();
   if (!Array.isArray(warnings) || warnings.length > 16 ||
       Array.from(warnings).some(value => typeof value !== 'string' || !/^[A-Z_]{1,64}$/.test(value)) ||
       new Set(warnings).size !== warnings.length) invalid();
 
-  fields(result, ['histogram']);
+  fields(result, grouping?['histogram','groups']:['histogram']);
   const histogram = result.histogram;
   fields(histogram, ['method','bins','reason']);
   const { method,bins,reason } = histogram;
@@ -55,12 +61,26 @@ export function normalizeHistogramSnapshot(input, request) {
   let observationsInBins = 0;
   for (const [index,bin] of bins.entries()) {
     fields(bin, ['lower','upper','count']);
-    if (!Number.isFinite(bin.lower) || !Number.isFinite(bin.upper) || !count(bin.count) ||
+    if (!Number.isFinite(bin.lower) || !Number.isFinite(bin.upper) || !cellCount(bin.count) ||
         (method === 'constant' ? bin.lower !== bin.upper : bin.lower >= bin.upper) ||
         (index > 0 && bins[index-1].upper !== bin.lower)) invalid();
     observationsInBins += bin.count;
   }
   if (observationsInBins !== observations.included) invalid();
+  if(grouping){
+    const {groups}=result;
+    if(!Array.isArray(groups)||groups.length>MAX_HISTOGRAM_GROUPS||
+       grouping.kind==='columns'&&groups.length!==columnCount)invalid();
+    const totals=Array(bins.length).fill(0);
+    for(const group of groups){
+      fields(group,['label','included','counts']);
+      if(typeof group.label!=='string'||group.label.length>160||!count(group.included)||group.included>end-start||
+         !Array.isArray(group.counts)||group.counts.length!==bins.length||Array.from(group.counts).some(n=>!count(n))||
+         group.counts.reduce((sum,n)=>sum+n,0)!==group.included)invalid();
+      group.counts.forEach((n,index)=>{totals[index]+=n;});
+    }
+    if(totals.some((n,index)=>n!==bins[index].count))invalid();
+  }
   return structuredClone({ schemaVersion:input.schemaVersion,request,provenance,observations,warnings,result });
 }
 
@@ -68,6 +88,11 @@ export function validateHistogramSource(request, snapshot, registry) {
   const { datasetId,version:revision,datasetSchemaVersion,columnId } = request.source;
   const dataset = registry.get(datasetId,revision);
   const column = dataset.columns.find(candidate => candidate.id === columnId);
+  if(request.options.grouping){
+    const {values}=histogramGroupColumns(dataset,request);
+    if(request.options.grouping.kind==='columns'&&values.some(({column},index)=>
+      snapshot.result.groups[index].label!==column.name.slice(0,160)))invalid();
+  }
   if (dataset.schemaVersion !== datasetSchemaVersion || !column || !['number','integer'].includes(column.type) ||
       column.roles.some(role => ['identifier','nominal','ordinal'].includes(role)) ||
       snapshot.provenance.unit !== (column.unit ?? null) ||

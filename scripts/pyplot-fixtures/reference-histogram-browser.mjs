@@ -9,6 +9,14 @@ export async function checkReferenceHistogram(browser,origin) {
   page.on('pageerror',error=>pageErrors.push(error.message));
   try {
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await page.route('**/pyplot/core/workspace-navigation.mjs',async route=>{
+      const response=await route.fetch();
+      const source=await response.text();
+      await route.fulfill({response,body:source
+        .replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Second diameter',type:'number'}")
+        .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",
+          "[['Day',10.06,true,10.1],['Night',9.95,true,10],['Day',10.12,false,9.9],['Night',null,null,null]]")});
+    });
     await page.addInitScript(()=>{
       const user={id:'synthetic-reference-histogram-admin'};
       window.UpskillAuth={
@@ -147,6 +155,53 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await tab.getAttribute('id'),resultId);
     await checkFormatting();
     await save();
+    await closeTools();
+    await graph.press('Enter');
+    await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
+    await setup.getByLabel('Data layout').selectOption('columns');
+    await setup.getByRole('checkbox',{name:'Diameter (mm)',exact:true}).check();
+    await setup.getByRole('checkbox',{name:'Second diameter',exact:true}).check();
+    await setup.getByLabel('Histogram scale',{exact:true}).selectOption('percent');
+    await setup.getByLabel('Bar arrangement').selectOption('overlay');
+    await runHistogram();
+    await closeTools();
+    const grouped=ui.getByRole('tabpanel',{name:/Grouped histogram/});
+    await grouped.getByRole('table',{name:'Histogram groups'}).waitFor();
+    const groupedPlot=grouped.locator('.js-plotly-plot');
+    await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout?.barmode==='overlay');
+    assert.deepEqual(await groupedPlot.evaluate(plot=>plot.data.map(trace=>[trace.name,trace.y.reduce((sum,n)=>sum+n,0)])),
+      [['Diameter (mm)',100],['Second diameter',100]]);
+    await save();
+    await toolbar.getByRole('button',{name:'New',exact:true}).click();
+    await grouped.waitFor({state:'hidden'});
+    await enableLocal();
+    await ui.getByText('Actions for '+name,{exact:true}).click();
+    await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await closeTools();
+    await grouped.getByRole('table',{name:'Histogram groups'}).waitFor();
+    await grouped.getByRole('button',{name:'Edit analysis',exact:true}).click();
+    await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('Data layout').inputValue(),'columns');
+    assert.equal(await page.getByLabel('Histogram scale',{exact:true}).inputValue(),'percent');
+    assert.equal(await page.getByLabel('Bar arrangement').inputValue(),'overlay');
+    assert.equal(await page.getByRole('checkbox',{name:'Second diameter',exact:true}).isChecked(),true);
+    await page.getByLabel('Data layout').selectOption('category');
+    await page.locator('#sp-first').selectOption({label:'Diameter (mm) · number'});
+    await page.getByLabel('Group column').selectOption({label:'Shift'});
+    await page.getByLabel('Histogram scale',{exact:true}).selectOption('count');
+    await page.getByLabel('Bar arrangement').selectOption('side-by-side');
+    await runHistogram();
+    await closeTools();
+    const byShift=ui.getByRole('tabpanel',{name:/Diameter.*histogram by Shift/});
+    await byShift.getByRole('table',{name:'Histogram groups'}).getByRole('rowheader',{name:'Night'}).waitFor().catch(async error=>{
+      const results=await ui.locator('#pp-result-document').innerText();
+      const details=await page.locator('#sp-state').textContent();
+      throw new Error(details+' '+results.slice(0,1200),{cause:error});
+    });
+    await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout?.barmode==='group');
+    assert.deepEqual(await byShift.locator('.js-plotly-plot').evaluate(plot=>plot.data.map(trace=>[trace.name,trace.y.reduce((sum,n)=>sum+n,0)])),
+      [['Day',2],['Night',1]]);
     assert.deepEqual(pageErrors,[]);
   } finally {
     await page.close();
