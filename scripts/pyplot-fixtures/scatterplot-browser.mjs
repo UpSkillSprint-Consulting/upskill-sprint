@@ -124,13 +124,15 @@ export async function checkScatterplot(browser,origin){
   const editor=result.getByRole('dialog',{name:'Graph Options'});
   assert.equal(await editor.getByLabel('Marker size',{exact:true}).inputValue(),'15');
   await page.keyboard.press('Escape');
+  await editor.waitFor({state:'hidden'});
   assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size',{exact:true}).fill('15');
   await inspector.getByText('Marginal plots',{exact:true}).click();
   await inspector.getByLabel('Top marginal (X)',{exact:true}).selectOption('histogram');
   await inspector.getByLabel('Right marginal (Y)',{exact:true}).selectOption('histogram');
-  await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await inspector.getByRole('button',{name:'Apply graph options'}).click();
+  await inspector.getByText('Graph options applied.',{exact:true}).waitFor();
   await checkChart('7,4,5',15);
   const checkMarginals=async()=>{
    await result.getByRole('table',{name:'Top histogram (X)',exact:true}).waitFor();
