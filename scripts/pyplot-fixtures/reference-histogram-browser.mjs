@@ -255,7 +255,7 @@ export async function checkReferenceHistogram(browser,origin) {
     const checkManualFit=()=>page.waitForFunction(()=>{
       const plot=document.querySelector('.pp-histogram-panel .js-plotly-plot');
       return plot?._fullLayout?.xaxis.range.join() === '9.8,10.2'&&plot._fullLayout.yaxis.range.join()==='0,80'&&
-        plot.data.some(trace=>trace.name==='Second diameter normal fit');
+        plot.data.some(trace=>trace.name==='Second diameter normal fit'&&trace.line.dash==='solid'&&trace.x.length>200);
     });
     await checkManualFit();
     assert.equal(await groupPanels.getByRole('button',{name:'Second diameter',exact:true}).getAttribute('aria-pressed'),'true');
@@ -320,7 +320,8 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await comparison.locator('tbody tr').count(),6);
     assert.match(await comparison.locator('tbody tr').first().innerText(),/Weibull/);
     const waitForFit=name=>page.waitForFunction(label=>
-      document.querySelector('#pp-result-document .js-plotly-plot')?.data.some(trace=>trace.type==='scatter'&&trace.name===label),name);
+      document.querySelector('#pp-result-document .js-plotly-plot')?.data.some(trace=>trace.type==='scatter'&&trace.name===label&&
+        trace.mode==='lines'&&trace.line.dash==='solid'&&trace.x.length>200),name);
     await waitForFit('Histogram Weibull fit');
     await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
     await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();

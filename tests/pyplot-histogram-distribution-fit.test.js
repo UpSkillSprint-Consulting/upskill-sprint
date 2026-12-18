@@ -45,6 +45,25 @@ test('manual Exponential and Gamma fits predict probability in each interval',as
  }
 });
 
+test('density curves include the true apex and use the histogram count or percent scale',async()=>{
+ const {histogramDensityCurve}=await import('../pyplot/core/histogram-distribution-fit.mjs');
+ const intervals=Array.from({length:8},(_,i)=>({lower:i,upper:i+1}));
+ const peak=curve=>curve.reduce((max,point)=>point[1]>max[1]?point:max);
+ const normal={magnitude:1,parameters:[4.2,.5]};
+ const counts=histogramDensityCurve('normal',normal,intervals,40);
+ const percent=histogramDensityCurve('normal',normal,intervals,100);
+ assert.ok(counts.length>256);
+ assert.equal(peak(counts)[0],4.2);
+ assert.ok(Math.abs(peak(counts)[1]-40/(.5*Math.sqrt(2*Math.PI)))<1e-10);
+ assert.ok(Math.abs(peak(percent)[1]/peak(counts)[1]-2.5)<1e-12);
+ assert.ok(counts.every(([x,y],i)=>Number.isFinite(y)&&y>=0&&(i===0||x>counts[i-1][0])));
+ const weibull=histogramDensityCurve('weibull',{magnitude:1,parameters:[2,Math.log(2)]},intervals,40);
+ assert.equal(weibull[0][1],0);
+ assert.ok(Math.abs(peak(weibull)[0]-Math.SQRT2)<1e-12);
+ const singular=histogramDensityCurve('weibull',{magnitude:1,parameters:[.5,Math.log(2)]},intervals,40);
+ assert.ok(singular[0][0]>0&&singular.every(([,y])=>Number.isFinite(y)));
+});
+
 test('fit snapshots round trip with exact group inputs and reject inconsistent ranking',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {normalizeHistogramSnapshot}=await import('../pyplot/core/reference-histogram.mjs');
@@ -75,4 +94,9 @@ test('fit snapshots round trip with exact group inputs and reject inconsistent r
  const corrupted=structuredClone(grouped);
  corrupted.result.groups[0].distributionFit.ranking[0].delta=1;
  assert.throws(()=>normalizeHistogramSnapshot(corrupted,grouped.request),{code:'INVALID_RESULT_CONFIGURATION'});
+ corrupted.result.groups[0].distributionFit.ranking[0].delta=0;
+ corrupted.result.groups[0].distributionFit.density.magnitude=0;
+ assert.throws(()=>normalizeHistogramSnapshot(corrupted,grouped.request),{code:'INVALID_RESULT_CONFIGURATION'});
+ delete corrupted.result.groups[0].distributionFit.density;
+ assert.deepEqual(normalizeHistogramSnapshot(corrupted,grouped.request),corrupted);
 });

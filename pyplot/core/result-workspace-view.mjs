@@ -536,6 +536,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   function pendingGroupPanels(result,data){
     if(result?.kind===REFERENCE_HISTOGRAM){
+      const fitted=data?.result.groups?.map(group=>group.distributionFit)??[data?.result.distributionFit];
+      if(fitted.some(fit=>fit&&!fit.density))return true;
       const fits=requestedGroupFits(result.histogramView);
       return fits.some(({key,fit})=>fit.method==='normal'&&histogramGroups(data).some(group=>group.key===key&&group.normal===undefined));
     }
@@ -620,7 +622,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     retry.hidden=Boolean(data)&&!pendingGroupPanels(result,data)||!sourcePresent||pending.has(active);
     status.textContent=pending.has(active)?'Preparing result…':!sourcePresent?'Source dataset is unavailable.':
       stale(result)?'A newer dataset version is available.':chartUnavailable?chartErrorMessage(result):
-      pendingGroupPanels(result,data)?'Group panels are waiting for the pinned result.':data?'':'Open or retry to load the pinned result.';
+      pendingGroupPanels(result,data)?'Updating details from the pinned result.':data?'':'Open or retry to load the pinned result.';
     renderSummary(result,data);
     renderChart();
   }
@@ -697,7 +699,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     if(!active)reveal(false);
     render();changed();
-    if(active&&!cached.has(active))void refreshResult(active,false);
+    if(active&&(!cached.has(active)||pendingGroupPanels(documents.get(active),cached.get(active))))void refreshResult(active,false);
     const next=active?document.getElementById('pp-result-tab-'+active):navigator.querySelector('button');
     if(next&&!next.closest('[hidden]'))next.focus();else focusFallback();
   }
@@ -776,7 +778,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           changed();
         }
       }
-      if(active&&!cached.has(active)&&latest.has(resultSource(documents.get(active)).datasetId))void refreshResult(active,false);
+      if(active&&(!cached.has(active)||pendingGroupPanels(documents.get(active),cached.get(active)))&&
+         latest.has(resultSource(documents.get(active)).datasetId))void refreshResult(active,false);
       render();queueLive();
     },
     record(request,data,title,key,kind='profile'){

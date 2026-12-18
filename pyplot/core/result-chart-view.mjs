@@ -206,8 +206,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
               '<extra>'+escape(name)+'</extra>';
           }
           const fit=histogramFit(group,points,histogram?.scale);
-          return fit?[bars,{type:'scatter',mode:fit.values.length===1?'markers':'lines',name:escape(name+' '+fit.label+' fit'),x,y:fit.values,
-            line:{color:fill,dash:'dot',width:2},marker:{color:fill},hoverinfo:'skip'}]:[bars];
+          return fit?[bars,{type:'scatter',mode:'lines',name:escape(name+' '+fit.label+' fit'),x:fit.x,y:fit.values,
+            line:{color:fill,dash:'solid',width:2.5,simplify:false},hoverinfo:'skip'}]:[bars];
         });
         const guideLayout=guides?.length?scatterGuideLayout(guides,template.layout.font.color,escape):referenceLine?{
           shapes:[{type:'line',xref:'x domain',x0:0,x1:1,yref:'y',y0:referenceLine.value,y1:referenceLine.value,

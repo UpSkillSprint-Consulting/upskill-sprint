@@ -3,7 +3,7 @@ import { DEFAULT_LIMITS } from './dataset.mjs';
 import { normalizeStatisticalRequest, STATISTICAL_METHODS, STATISTICAL_RESULT_VERSION } from './statistical-computation.mjs';
 import {histogramCategoryKey,histogramGroupColumns,MAX_HISTOGRAM_GROUPS} from './histogram-groups.mjs';
 import { checkFields } from './validation-policy.mjs';
-import {histogramDistributionName,HISTOGRAM_DISTRIBUTIONS} from './histogram-distribution-fit.mjs';
+import {histogramDistributionName,HISTOGRAM_DISTRIBUTIONS,validHistogramDensity} from './histogram-distribution-fit.mjs';
 
 export const REFERENCE_HISTOGRAM = 'reference-histogram';
 const exclusionKeys = ['missing','invalid','censored','unresolved','compatibleText'];
@@ -17,13 +17,17 @@ function invalid() {
 
 function validateDistributionFit(fit,choice,included,bins){
   if(fit===null)return;
-  fields(fit,['method','probabilities','ranking']);
-  const {method,probabilities,ranking}=fit;
+  fields(fit,['method','probabilities','ranking','density']);
+  const {method,probabilities,ranking,density}=fit;
   if(included<(choice==='auto'?5:4)||!histogramDistributionName(method)||choice!=='auto'&&method!==choice||
      !Array.isArray(probabilities)||probabilities.length!==bins.length||
      Array.from(probabilities).some(value=>!Number.isFinite(value)||value<0||value>1)||
      probabilities.reduce((total,value)=>total+value,0)>1+1e-9||
      !Array.isArray(ranking)||!ranking.length||ranking.length>(choice==='auto'?HISTOGRAM_DISTRIBUTIONS.length:1))invalid();
+  if(Object.hasOwn(fit,'density')){
+    fields(density,['magnitude','parameters']);
+    if(!validHistogramDensity(method,density))invalid();
+  }
   const seen=new Set();
   for(const [i,item] of ranking.entries()){
     fields(item,['method','delta']);

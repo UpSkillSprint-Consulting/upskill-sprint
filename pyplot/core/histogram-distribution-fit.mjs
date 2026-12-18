@@ -83,7 +83,7 @@ async function weibullModel(logs,maxLog,meanLog,checkpoint){
  const shape=Math.sqrt(low*high);
  const {logMeanWeight}=await weighted(shape);
  const logScale=maxLog+logMeanWeight/shape;
- return {parameters:2,logLikelihood:logs.length*(Math.log(shape)-meanLog+shape*(meanLog-logScale)-1),
+ return {parameters:[shape,logScale],logLikelihood:logs.length*(Math.log(shape)-meanLog+shape*(meanLog-logScale)-1),
   cdf:x=>x<=0?0:-Math.expm1(-Math.exp(shape*(Math.log(x)-logScale)))};
 }
 
@@ -116,21 +116,21 @@ export async function fitHistogramDistribution(values,bins,choice,checkpoint=asy
  const candidates=[];
  function add(method,model){
   if(!model)return;
-  const {parameters:k,logLikelihood,cdf}=model;
+  const {parameters,logLikelihood,cdf}=model,k=parameters.length;
   const score=-2*logLikelihood+2*k+2*k*(k+1)/(n-k-1);
   if(!Number.isFinite(score))return;
   const probabilities=bins.map(({lower,upper})=>Math.max(0,Math.min(1,cdf(upper/magnitude)-cdf(lower/magnitude))));
-  if(probabilities.every(Number.isFinite))candidates.push({method,score,probabilities});
+  if(probabilities.every(Number.isFinite))candidates.push({method,score,probabilities,parameters});
  }
  if(wants('normal')&&m2>0){
   const sd=Math.sqrt(m2/n);
-  add('normal',{parameters:2,logLikelihood:-n*(LOG_SQRT_2PI+Math.log(sd)+.5),cdf:x=>normalCdf((x-mean)/sd)});
+  add('normal',{parameters:[mean,sd],logLikelihood:-n*(LOG_SQRT_2PI+Math.log(sd)+.5),cdf:x=>normalCdf((x-mean)/sd)});
  }
  if(eligiblePositive){
   if(wants('weibull'))add('weibull',await weibullModel(logs,Math.log(max/magnitude),meanLog,checkpoint));
   if(wants('lognormal')&&m2Log>0){
    const sd=Math.sqrt(m2Log/n);
-   add('lognormal',{parameters:2,logLikelihood:-n*(LOG_SQRT_2PI+Math.log(sd)+.5+meanLog),
+   add('lognormal',{parameters:[meanLog,sd],logLikelihood:-n*(LOG_SQRT_2PI+Math.log(sd)+.5+meanLog),
     cdf:x=>x<=0?0:normalCdf((Math.log(x)-meanLog)/sd)});
   }
   if(wants('gamma')){
@@ -138,11 +138,11 @@ export async function fitHistogramDistribution(values,bins,choice,checkpoint=asy
    const shape=bracketedShape(k=>Math.log(k)-digamma(k)-logGap);
    if(shape){
     const scale=mean/shape;
-    add('gamma',{parameters:2,logLikelihood:n*((shape-1)*meanLog-shape-logGamma(shape)-shape*Math.log(scale)),
+    add('gamma',{parameters:[shape,scale],logLikelihood:n*((shape-1)*meanLog-shape-logGamma(shape)-shape*Math.log(scale)),
      cdf:x=>gammaCdf(shape,x/scale)});
    }
   }
-  if(wants('exponential'))add('exponential',{parameters:1,logLikelihood:-n*(Math.log(mean)+1),
+  if(wants('exponential'))add('exponential',{parameters:[mean],logLikelihood:-n*(Math.log(mean)+1),
    cdf:x=>x<=0?0:-Math.expm1(-x/mean)});
  }
  if(wants('laplace')){
@@ -154,11 +154,78 @@ export async function fitHistogramDistribution(values,bins,choice,checkpoint=asy
    if(i%8192===8191)await checkpoint();
   }
   const scale=distance/n;
-  if(scale>0)add('laplace',{parameters:2,logLikelihood:-n*(Math.log(2*scale)+1),
+  if(scale>0)add('laplace',{parameters:[median,scale],logLikelihood:-n*(Math.log(2*scale)+1),
    cdf:x=>x<median?.5*Math.exp((x-median)/scale):1-.5*Math.exp((median-x)/scale)});
  }
  candidates.sort((a,b)=>a.score-b.score);
  if(!candidates.length)return null;
- const {method,score,probabilities}=candidates[0];
- return {method,probabilities,ranking:candidates.map(candidate=>({method:candidate.method,delta:candidate.score-score}))};
+ const {method,score,probabilities,parameters}=candidates[0];
+ return {method,probabilities,density:{magnitude,parameters},ranking:candidates.map(candidate=>({method:candidate.method,delta:candidate.score-score}))};
+}
+
+export function validHistogramDensity(method,{magnitude,parameters}){
+ if(!Number.isFinite(magnitude)||magnitude<=0||!Array.isArray(parameters)||
+    parameters.length!==(method==='exponential'?1:2)||!Array.from(parameters).every(Number.isFinite))return false;
+ if(method==='exponential')return parameters[0]>0;
+ if(method==='weibull')return parameters[0]>0&&Number.isFinite(Math.exp(parameters[1]))&&Math.exp(parameters[1])>0;
+ return parameters[1]>0&&(method!=='gamma'||parameters[0]>0);
+}
+
+function densityModel(method,[a,b]){
+ switch(method){
+  case 'normal':
+   return {mode:a,spread:b,logPdf:x=>-.5*((x-a)/b)**2-Math.log(b)-LOG_SQRT_2PI};
+  case 'laplace':
+   return {mode:a,spread:b,logPdf:x=>-Math.abs(x-a)/b-Math.log(b)-Math.LN2};
+  case 'lognormal':
+   return {mode:Math.exp(a-b*b),spread:Math.exp(a)*b,positive:true,
+    logPdf:x=>x<=0?-Infinity:-.5*((Math.log(x)-a)/b)**2-Math.log(x)-Math.log(b)-LOG_SQRT_2PI};
+  case 'exponential':
+   return {mode:0,spread:a,positive:true,logPdf:x=>x<0?-Infinity:-x/a-Math.log(a)};
+  case 'gamma': {
+   const normalizer=logGamma(a)+a*Math.log(b);
+   return {mode:Math.max(0,(a-1)*b),spread:Math.sqrt(a)*b,positive:true,singular:a<1,
+    logPdf:x=>x<=0?(x===0&&a===1?-Math.log(b):-Infinity):(a-1)*Math.log(x)-x/b-normalizer};
+  }
+  case 'weibull': {
+   const scale=Math.exp(b);
+   return {mode:a<=1?0:scale*(-Math.expm1(-Math.log(a)))**(1/a),spread:scale/Math.max(1,a),positive:true,singular:a<1,
+    logPdf(x){
+     if(x<=0)return x===0&&a===1?-b:-Infinity;
+     const z=Math.log(x)-b;
+     return Math.log(a)-b+(a-1)*z-Math.exp(a*z);
+    }};
+  }
+ }
+ return null;
+}
+
+// Display density in expected observations (or percent) per full-width bin.
+// Include the exact mode and sample its neighborhood separately so a narrow
+// peak is visible even when other groups make the shared X range very wide.
+export function histogramDensityCurve(method,density,bins,multiplier){
+ if(!density||!bins.length)return null;
+ const {magnitude,parameters}=density,model=densityModel(method,parameters);
+ if(!model)return null;
+ const min=bins[0].lower/magnitude,max=bins.at(-1).upper/magnitude;
+ const span=max-min,binWidth=span/bins.length;
+ if(!(binWidth>0&&Number.isFinite(binWidth)&&multiplier>0))return null;
+ const resolution=256;
+ const start=model.positive?Math.max(min,model.singular?Math.min(span,model.spread)/resolution:0):min;
+ if(start>max)return null;
+ const nodes=new Set([start,max]);
+ function sample(lower,upper,steps){
+  for(let i=0;i<=steps;i++)nodes.add(lower*(1-i/steps)+upper*(i/steps));
+ }
+ sample(start,max,resolution);
+ if(model.mode>=start&&model.mode<=max)nodes.add(model.mode);
+ const localStart=Math.max(start,model.mode-6*model.spread),localEnd=Math.min(max,model.mode+6*model.spread);
+ if(localStart<localEnd)sample(localStart,localEnd,128);
+ const logScale=Math.log(binWidth)+Math.log(multiplier);
+ const points=[];
+ for(const value of [...nodes].sort((a,b)=>a-b)){
+  const x=value*magnitude,y=Math.exp(model.logPdf(value)+logScale);
+  if(Number.isFinite(x)&&Number.isFinite(y)&&(!points.length||x>points.at(-1)[0]))points.push([x,y]);
+ }
+ return points.length>1?points:null;
 }

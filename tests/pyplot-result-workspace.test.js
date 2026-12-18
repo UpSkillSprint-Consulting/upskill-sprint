@@ -908,10 +908,14 @@ test('grouped histograms share exact bins across worksheet layouts and persist c
  assert.equal(recomputed.result.groups[0].label,'B');
  assert.equal(recomputed.result.groups.find(group=>group.label==='B').key,selected);
  const constant=register([{name:'Value',type:'number'},{name:'Code',type:'integer'}],[[2,1],[2,2],[null,3]]);
- const {histogramNormalFit}=await import('../pyplot/core/histogram-group-fit.mjs');
- const expected=histogramNormalFit({...category.result.groups[0],fit:{method:'normal'}},category.result.histogram.bins,'percent');
- assert.ok(expected[0]>30&&expected[0]<35);
- assert.equal(expected[0],expected[1]);
+ const {histogramFit}=await import('../pyplot/core/histogram-group-fit.mjs');
+ const normal=category.result.groups[0].normal;
+ const histogramBins=category.result.histogram.bins;
+ const {x,values}=histogramFit({...category.result.groups[0],fit:{method:'normal'}},histogramBins,'percent');
+ const maximum=Math.max(...values);
+ assert.equal(x[values.indexOf(maximum)],normal.mean);
+ const width=(histogramBins.at(-1).upper-histogramBins[0].lower)/histogramBins.length;
+ assert.ok(Math.abs(maximum-100*width/(normal.deviation*Math.sqrt(2*Math.PI)))<1e-10);
  const oneBin=await engine('statisticalComputation',request(constant,{kind:'category',columnId:constant.columns[1].id}));
  assert.deepEqual(oneBin.result.histogram,{method:'constant',bins:[{lower:2,upper:2,count:2}]});
  assert.deepEqual(oneBin.result.groups.map(group=>group.counts),[[1],[1],[0]]);
