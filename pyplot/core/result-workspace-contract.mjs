@@ -7,6 +7,7 @@ import {REFERENCE_HISTOGRAM,normalizeHistogramRequest,normalizeHistogramSnapshot
 import {hasAdvancedGroupSettings,histogramGroups,normalizeGroupView,normalizeHistogramView} from './result-group-options.mjs';
 import {SCATTERPLOT,normalizeScatterRequest,usesScatterDesign} from './scatterplot.mjs';
 import {usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
+import {usesAdditionalHistogramScale} from './histogram-scale.mjs';
 
 export const RESULT_WORKSPACE_VERSION=1;
 export const SNAPSHOT_RESULT_WORKSPACE_VERSION=2;
@@ -26,6 +27,7 @@ export const HISTOGRAM_FIT_WORKSPACE_VERSION=15;
 export const SCATTER_FIT_WORKSPACE_VERSION=16;
 export const HISTOGRAM_SUMMARY_WORKSPACE_VERSION=17;
 export const SCATTER_TRIO_WORKSPACE_VERSION=18;
+export const HISTOGRAM_SCALE_WORKSPACE_VERSION=19;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -41,7 +43,7 @@ export function resultSource(result) {
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
   if(![RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
-       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION].includes(input.schemaVersion)||
+       MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
   const seen=new Set();
@@ -63,6 +65,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     if(input.schemaVersion<GUIDE_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph.formatting??{},'guides'))invalid();
     if(histogram){
       const request=normalizeHistogramRequest(document.request);
+      if(usesAdditionalHistogramScale(request.options.scale)&&input.schemaVersion<HISTOGRAM_SCALE_WORKSPACE_VERSION)invalid();
       if(request.options.fit&&input.schemaVersion<HISTOGRAM_FIT_WORKSPACE_VERSION)invalid();
       if((request.options.grouping||request.options.scale)&&input.schemaVersion<GROUPED_HISTOGRAM_WORKSPACE_VERSION)invalid();
       const snapshot=normalizeHistogramSnapshot(document.snapshot,request);

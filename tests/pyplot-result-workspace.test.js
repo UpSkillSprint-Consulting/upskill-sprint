@@ -62,7 +62,7 @@ test('version 2 saves a reference histogram beside a version 1 profile and check
 
  for(const corrupt of [
   changed=>{changed.schemaVersion=1;},
-  changed=>{changed.schemaVersion=19;},
+  changed=>{changed.schemaVersion=20;},
   changed=>{changed.documents[1].snapshot.schemaVersion=2;},
   changed=>{const document=changed.documents[1];document.request={...document.request,source:{...document.request.source,version:2}};},
   changed=>{changed.documents[1].snapshot.observations.included=2;},
@@ -610,6 +610,14 @@ test('restored histogram snapshots open without recomputing and survive failed e
  click('Hide data summary');
  assert.equal(summary.hidden,true);
  assert.equal(Object.hasOwn(view.capture(layout).documents[0],'showDataSummary'),false);
+ const density=await worker('statisticalComputation',{...request,options:{bins:3,scale:'density'}});
+ assert.equal(view.record(density.request,density,'Density','hist-1','reference-histogram'),'hist-1');
+ const densityArchive=view.capture(layout);
+ assert.equal(densityArchive.schemaVersion,19);
+ const savedDensity=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:densityArchive}});
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob:savedDensity.blob});
+ assert.equal(restored.configuration.results.documents[0].request.options.scale,'density');
 });
 
 test('manual refresh preserves the previous output on failure and live refresh coalesces newer versions',async t=>{

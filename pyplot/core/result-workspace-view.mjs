@@ -3,7 +3,8 @@ import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
 import {currentHistogramView,hasAdvancedGroupSettings,histogramGroups,usesGroupPanels,normalizeGroupView,scatterGroups} from './result-group-options.mjs';
-import {HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
+import {HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
+import {histogramScaleLabel,usesAdditionalHistogramScale} from './histogram-scale.mjs';
 import {SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
@@ -275,6 +276,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.lineWidth.parentElement.hidden=scatter;
     editSetup.hidden=scatter;
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter;
+    const histogramScale=result.kind===REFERENCE_HISTOGRAM?result.request.options.scale:undefined;
+    referenceValue.parentElement.firstElementChild.textContent=histogramScale?
+      'Reference '+histogramScaleLabel(histogramScale).toLowerCase():'Reference count';
     referenceValue.disabled=referenceLabel.disabled=scatter;
     if(scatter){
       const options=result.request.options;
@@ -819,7 +823,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capture(layout){
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
-      if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.scatterTrio))schemaVersion=SCATTER_TRIO_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&usesAdditionalHistogramScale(item.request.options.scale)))schemaVersion=HISTOGRAM_SCALE_WORKSPACE_VERSION;
+      else if(saved.some(item=>item.kind===SCATTERPLOT&&item.request.options.scatterTrio))schemaVersion=SCATTER_TRIO_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&Object.hasOwn(item,'showDataSummary')))schemaVersion=HISTOGRAM_SUMMARY_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===SCATTERPLOT&&usesScatterFitPresentation(item.request.options)))schemaVersion=SCATTER_FIT_WORKSPACE_VERSION;
       else if(saved.some(item=>item.kind===REFERENCE_HISTOGRAM&&item.request.options.fit))schemaVersion=HISTOGRAM_FIT_WORKSPACE_VERSION;

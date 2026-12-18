@@ -1,6 +1,7 @@
 import {isHistogramCategory,MAX_HISTOGRAM_GROUPS} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 import {HISTOGRAM_FIT_CHOICES} from './histogram-distribution-fit.mjs';
+import {HISTOGRAM_SCALES} from './histogram-scale.mjs';
 
 export function createHistogramSetup({document,form,search,changed}){
  const element=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
@@ -21,7 +22,7 @@ export function createHistogramSetup({document,form,search,changed}){
  list.className='pp-histogram-columns';
  hint.className='pp-note';hint.setAttribute('aria-live','polite');
  columns.append(list,hint);root.append(columns);
- const scale=select(root,'Histogram scale',[['count','Count'],['percent','Percent within group']]);
+ const scale=select(root,'Histogram scale',HISTOGRAM_SCALES);
  const display=select(root,'Bar arrangement',[['side-by-side','Side by side'],['overlay','Overlay']]);
  const fit=select(root,'Distribution fit',HISTOGRAM_FIT_CHOICES);
  const fitHint=element('p','Auto compares supported distributions by AICc for each group using the original measurements.');

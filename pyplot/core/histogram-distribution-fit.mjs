@@ -200,10 +200,10 @@ function densityModel(method,[a,b]){
  return null;
 }
 
-// Display density in expected observations (or percent) per full-width bin.
+// Show the PDF or scale it to expected values per full-width bin.
 // Include the exact mode and sample its neighborhood separately so a narrow
 // peak is visible even when other groups make the shared X range very wide.
-export function histogramDensityCurve(method,density,bins,multiplier){
+export function histogramDensityCurve(method,density,bins,multiplier,probabilityDensity=false){
  if(!density||!bins.length)return null;
  const {magnitude,parameters}=density,model=densityModel(method,parameters);
  if(!model)return null;
@@ -221,7 +221,7 @@ export function histogramDensityCurve(method,density,bins,multiplier){
  if(model.mode>=start&&model.mode<=max)nodes.add(model.mode);
  const localStart=Math.max(start,model.mode-6*model.spread),localEnd=Math.min(max,model.mode+6*model.spread);
  if(localStart<localEnd)sample(localStart,localEnd,128);
- const logScale=Math.log(binWidth)+Math.log(multiplier);
+ const logScale=probabilityDensity?-Math.log(magnitude):Math.log(binWidth)+Math.log(multiplier);
  const points=[];
  for(const value of [...nodes].sort((a,b)=>a-b)){
   const x=value*magnitude,y=Math.exp(model.logPdf(value)+logScale);

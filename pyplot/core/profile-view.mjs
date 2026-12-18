@@ -1,5 +1,5 @@
 import {createHistogramSetup} from './histogram-setup-view.mjs';
-import {histogramBarHeight} from './histogram-groups.mjs';
+import {histogramBarHeight,histogramScaleLabel} from './histogram-scale.mjs';
 import {histogramDistributionName} from './histogram-distribution-fit.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {formatExplorerValue} from './explorer-values.mjs';
@@ -270,6 +270,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
     table('Histogram exclusions',['Reason','Rows'],Object.entries(excluded).map(([why,count])=>[label(why),formatted(count)])));
    const groups=data.result.groups;
    const scale=data.request.options.scale,percentMode=scale==='percent';
+   results.append(node('p','Y-axis metric · '+histogramScaleLabel(scale,Boolean(groups))));
    if(groups?.length)results.append(table('Histogram groups',['Group','Eligible measurements'],
     groups.map(group=>[group.label,formatted(group.included)])));
    const fitChoice=data.request.options.fit;
@@ -289,11 +290,13 @@ export function createProfileView({document,api,onResult,onOpenResult}){
     }
    }
    if(intervals.length)results.append(table('Histogram intervals',['Range','Endpoint inclusion',
-    ...(groups?groups.map(group=>group.label):[percentMode?'Percent':'Frequency'])],intervals.map((bin,index)=>
+    ...(groups?groups.map(group=>group.label):[histogramScaleLabel(scale)])],intervals.map((bin,index)=>
     [exactNumber(bin.lower)+' to '+exactNumber(bin.upper),index===intervals.length-1?'Both endpoints':'Lower endpoint',
-     ...(groups?groups.map(group=>renderHeight(group.counts[index],group.included)): [renderHeight(bin.count,included)])])));
-   function renderHeight(count,size){
-    const height=formatted(histogramBarHeight(count,size,scale));
+     ...(groups?groups.map(group=>renderHeight(group.counts[index],group.included,bin)): [renderHeight(bin.count,included,bin)])])));
+   function renderHeight(count,size,bin){
+    const value=histogramBarHeight(count,size,scale,bin);
+    if(value===null)return 'Unavailable';
+    const height=formatted(value);
     return percentMode?height+'%':height;
    }
    if(!intervals.length)results.append(node('p','No observations meet the histogram eligibility rule.'));
