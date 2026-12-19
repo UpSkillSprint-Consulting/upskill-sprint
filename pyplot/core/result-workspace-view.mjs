@@ -12,6 +12,7 @@ import {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot.mjs';
 import {distributionCsv,distributionSummary} from './distribution-render.mjs';
 import {densityCurveCsv,renderDensitySummary} from './density-render.mjs';
 import {createDensityOptionsView} from './density-options-view.mjs';
+import {createDistributionOptionsView} from './distribution-options-view.mjs';
 import {BOX_PLOT,usesExpandedBoxPlotGroups} from './boxplot.mjs';
 import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
@@ -165,6 +166,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const correlationOptions=createCorrelationOptionsView(document,field,form);
   const matrixOptions=createScatterMatrixOptions(document,field,form);
   const densityOptions=createDensityOptionsView(document,field,form,axes);
+  const distributionOptions=createDistributionOptionsView(document,field,form);
   const comparisonRange=el('fieldset');comparisonRange.append(el('legend','Shared measurement range'));axes.append(comparisonRange);
   const rangeMin=field('Measurement minimum','comparisonMin','number',null,comparisonRange);
   const rangeMax=field('Measurement maximum','comparisonMax','number',null,comparisonRange);
@@ -386,6 +388,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     correlationOptions.load(correlation,formatting.correlation);
     matrixOptions.load(scatterMatrix,formatting.scatterMatrix,data);
     densityOptions.load(density,formatting.density,density?data?.result.groups:undefined,distribution);
+    distributionOptions.load(distribution?result.kind:null,formatting.distribution);
     comparisonRange.hidden=groupColors.hidden=!combined;
     rangeMin.value=formatting.boxViolin?.range?.[0]??'';
     rangeMax.value=formatting.boxViolin?.range?.[1]??'';
@@ -427,7 +430,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const histogram=result.kind===REFERENCE_HISTOGRAM,combined=result.kind===BOX_VIOLIN;
       const correlation=result.kind===CORRELATION_HEATMAP,correlationStyle=correlation?correlationOptions.capture():null;
       const scatterMatrix=result.kind===SCATTER_MATRIX,matrixStyle=scatterMatrix?matrixOptions.capture():null;
-      const density=result.kind===DENSITY_PLOT||isDistributionPlot(result.kind),densityStyle=density?densityOptions.capture():null;
+      const distribution=isDistributionPlot(result.kind),density=result.kind===DENSITY_PLOT||distribution;
+      const densityStyle=density?densityOptions.capture():null;
+      const distributionStyle=distribution?distributionOptions.capture(result.graph.formatting?.distribution?.view):null;
       const box=result.kind===BOX_PLOT||combined,violin=result.kind===VIOLIN_PLOT||combined;
       const appearance=histogram?histogramAppearance.capture():null;
       const boxStyle=box?boxAppearance.capture():null;
@@ -446,6 +451,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         });
       }
       const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),...(densityStyle?{density:densityStyle}:{}),
+        ...(distributionStyle?{distribution:distributionStyle}:{}),
         ...(correlationStyle?{correlation:correlationStyle}:{}),...(matrixStyle?{scatterMatrix:matrixStyle}:{}),
         ...(scatter||histogram?{guides:referenceGuides.capture()}:{}),
         ...(appearance?{histogramAppearance:appearance}:{}),...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),
@@ -463,7 +469,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       const graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
         verticalLabel:fields.verticalLabel.value,grid,legend:fields.legend.checked,
-        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined,density,correlation,scatterMatrix});
+        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined,density,correlation,scatterMatrix,distribution});
       if(scatter){
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;
@@ -647,7 +653,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         return;
       }
     }
-    chart.show(series,graph,onError,()=>{imageReady=true;updateExports();});
+    chart.show(series,graph,onError,()=>{imageReady=true;updateExports();},{},view=>{
+      if(documents.get(active)!==result)return;
+      const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
+      result.graph={...current,formatting:{...formatting,distribution:{...formatting.distribution,view}}};
+      displayedGraph=result.graph;changed();
+    });
   }
   function syncGroupScope(){
     const groupOnly=groupControls.groupOnly();

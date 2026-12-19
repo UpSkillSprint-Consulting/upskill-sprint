@@ -2,6 +2,7 @@ import {computeBoxPlot,MAX_BOX_GROUPS,normalizeBoxPlotOptions} from './boxplot.m
 import {DataError} from './data-error.mjs';
 import {DISTRIBUTIONS,distributionDefinition,fitPreparedDistribution,prepareDistributionSample,inDistributionSupport,modelCdf,modelQuantile} from './distribution-fit.mjs';
 import {checkFields} from './validation-policy.mjs';
+import {distributionDiagnostics,FIT_TESTS} from './distribution-diagnostics.mjs';
 
 export {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot-kinds.mjs';
 
@@ -13,9 +14,9 @@ const invalid=message=>{throw new DataError(INVALID,message);};
 
 export function normalizeDistributionOptions(input,firstColumn,method){
   checkFields(input,['layout','columnIds','categoryColumnId','groupKeys','listGroups','distribution','historical',
-    'ecdfFit','probabilityFit','confidence','percent','percentile','lookup','comparisonCandidates'],INVALID);
+    'ecdfFit','probabilityFit','confidence','percent','percentile','lookup','comparisonCandidates','specLimits','diagnostics'],INVALID);
   const {distribution=method==='ecdf'?'none':'normal',historical,comparisonCandidates,
-    ecdfFit=true,probabilityFit=true,confidence=0,percent=true,percentile=null,lookup=null,...group}=input;
+    ecdfFit=true,probabilityFit=true,confidence=0,percent=true,percentile=null,lookup=null,specLimits,diagnostics,...group}=input;
   const options=normalizeBoxPlotOptions(group,firstColumn);
   const model=distributionDefinition(distribution);
   if(!model&&distribution!=='auto'&&(distribution!=='none'||method!=='ecdf'))
@@ -36,11 +37,25 @@ export function normalizeDistributionOptions(input,firstColumn,method){
        historical.scale<=0||historical.shape!==undefined&&historical.shape<=0)
       invalid('Enter finite parameters. Scale and shape must be positive.');
   }
+  if(specLimits!==undefined){
+    checkFields(specLimits,['lower','upper'],INVALID);
+    const {lower,upper}=specLimits;
+    if((lower===undefined&&upper===undefined)||Object.values(specLimits).some(value=>!Number.isFinite(value))||
+       (lower!==undefined&&upper!==undefined&&lower>=upper))invalid('Enter valid specification limits in increasing order.');
+  }
+  if(diagnostics!==undefined){
+    checkFields(diagnostics,['level','test'],INVALID);
+    if(!model||!Number.isFinite(diagnostics.level)||diagnostics.level<.8||diagnostics.level>.95)
+      invalid('For fitted diagnostics, choose one distribution and an interval confidence level from 80% to 95%.');
+    if(diagnostics.test!==undefined&&(typeof diagnostics.test!=='string'||!Object.hasOwn(FIT_TESTS,diagnostics.test)))
+      invalid('Choose a supported goodness-of-fit test.');
+  }
   const {layout,columnIds,categoryColumnId,groupKeys,listGroups}=options;
   return {layout,columnIds,...(layout==='category'?{categoryColumnId,groupKeys}:{}),distribution,
     ...(historical?{historical:Object.fromEntries(model.parameters.map(key=>[key,historical[key]]))}:{}),
     ...(comparisonCandidates?{comparisonCandidates:allCandidates.filter(id=>comparisonCandidates.includes(id))}:{}),
-    ecdfFit,probabilityFit,confidence,percent,percentile,lookup,...(listGroups?{listGroups:true}:{})};
+    ecdfFit,probabilityFit,confidence,percent,percentile,lookup,...(specLimits?{specLimits:{...specLimits}}:{}),
+    ...(diagnostics?{diagnostics:{level:diagnostics.level,test:diagnostics.test??'ad'}}:{}),...(listGroups?{listGroups:true}:{})};
 }
 
 export function distributionGroupingRequest(request){
@@ -74,7 +89,8 @@ export async function distributionSeries(values,options,checkpoint,candidateComp
   const {model,ranking}=await fitGroup(values,options,checkpoint,candidateComplete);
   const ecdf=[],points=[];
   const stride=Math.max(1,Math.ceil(n/DISPLAY_LIMIT));
-  let anderson=0,support=0,numericFailure=false,lookupCount=0,next=0,represented=0;
+  const limits=options.specLimits;
+  let anderson=0,support=0,numericFailure=false,lookupCount=0,below=0,atOrBelowUpper=0,next=0,represented=0;
   for(let start=0;start<n;){
     const x=values[start];
     let end=start+1;
@@ -90,6 +106,8 @@ export async function distributionSeries(values,options,checkpoint,candidateComp
       next=end+stride-1;
     }
     if(options.lookup!==null&&x<=options.lookup)lookupCount=end;
+    if(limits?.lower!==undefined&&x<limits.lower)below=end;
+    if(limits?.upper!==undefined&&x<=limits.upper)atOrBelowUpper=end;
     if(model){
       const f=modelCdf(model,x),p=Math.min(1-1e-15,Math.max(1e-15,f));
       if(!inDistributionSupport(model,x))support+=end-start;
@@ -104,9 +122,12 @@ export async function distributionSeries(values,options,checkpoint,candidateComp
   const p=options.percentile===null?null:options.percentile/100;
   const inverse=p===null?null:values[Math.max(0,Math.ceil(p*n)-1)];
   const fitted=p===null||!model?null:modelQuantile(model,p);
+  const ad=model&&!support&&!numericFailure?Math.max(0,-n-anderson/n):null;
+  const diagnostics=options.diagnostics?
+    await distributionDiagnostics(values,model,ad,{...options.diagnostics,percentile:options.percentile},checkpoint):null;
   return {min,max,ecdf,points,model,ranking,support,
     ...(represented===n?{}:{exportValues:values}),
-    ad:model&&!support&&!numericFailure?Math.max(0,-n-anderson/n):null,
+    ad,...(diagnostics?{diagnostics}:{}),...(limits?{spec:{below,above:limits.upper===undefined?0:n-atOrBelowUpper}}:{}),
     percentile:p===null?null:{empirical:inverse,fitted:Number.isFinite(fitted)?fitted:null},
     lookup:options.lookup===null?null:{empirical:lookupCount/n,fitted:model?modelCdf(model,options.lookup):null}};
 }

@@ -40,6 +40,10 @@ export async function checkDistributionPlots(browser,origin){
       const distribution=setup.getByLabel('Distribution',{exact:true});
       assert.equal(await distribution.locator('option').count(),kind==='ecdf'?16:15);
       await distribution.selectOption('weibull');
+      if(kind==='probability'){
+        await setup.getByLabel('Percentile guide (%)',{exact:true}).fill('90');
+        await setup.getByLabel('Run fitted goodness-of-fit test',{exact:true}).check();
+      }
       if(kind==='ecdf-probability'){
         await distribution.selectOption('auto');
         await setup.getByLabel('Distributions to compare',{exact:true}).selectOption(['normal','weibull']);
@@ -48,17 +52,36 @@ export async function checkDistributionPlots(browser,origin){
         await setup.getByRole('option',{name:'Day',exact:true}).waitFor();
         await setup.getByLabel('Percentile guide (%)',{exact:true}).fill('90');
         await setup.getByLabel('Show empirical confidence bands',{exact:true}).check();
+        await setup.getByLabel('Lower specification limit',{exact:true}).fill('3.5');
+        await setup.getByLabel('Upper specification limit',{exact:true}).fill('5.5');
       }
       await setup.getByRole('button',{name:'Create '+name,exact:true}).click();
       await setup.getByText(name+' opened in Results.',{exact:true}).waitFor();
       await close.press('Enter');
       await result.locator('[data-distribution-panel="'+expected[0]+'"]').waitFor();
       assert.deepEqual(await result.locator('[data-distribution-panel]').evaluateAll(panels=>panels.map(panel=>panel.dataset.distributionPanel)),expected);
+      if(kind==='probability'){
+        await result.getByText(/Anderson–Darling simulation p =/).waitFor();
+        await result.locator('[data-fitted-percentile-interval]').waitFor();
+      }
     }
     const groups=result.getByLabel('Displayed group',{exact:true});
     await groups.selectOption('panels');
     assert.equal(await result.locator('[data-distribution-panel="probability"]').count(),2);
     await groups.selectOption('0');
+    const chart=result.locator('.pp-distribution-plot');
+    await chart.getByRole('table',{name:'Specification limits'}).getByText('Outside specification',{exact:true}).waitFor();
+    await chart.getByLabel('Probe measurement',{exact:true}).fill('4');
+    assert.equal(await chart.locator('[data-distribution-cursor][visibility="visible"]').count(),2);
+    const probabilityFrame=chart.locator('[data-distribution-panel="probability"] > rect');
+    await probabilityFrame.scrollIntoViewIfNeeded();
+    const probabilityArea=await probabilityFrame.boundingBox();
+    await page.mouse.move(probabilityArea.x+probabilityArea.width*.72,probabilityArea.y+probabilityArea.height/2);
+    await page.waitForFunction(()=>document.querySelector('.pp-distribution-plot output').textContent.split(' · ')[0]!=='4');
+    const probeText=await chart.locator('output').textContent();
+    assert.match(probeText,/observed .*fitted /);
+    assert.notEqual(probeText.split(' · ')[0],'4');
+    assert.equal(await chart.locator('[data-distribution-cursor][visibility="visible"]').count(),2);
     await result.getByText('Fit comparison',{exact:true}).click();
     const candidate=result.getByRole('button',{name:'Preview Normal for Day',exact:true});
     await candidate.click();
@@ -71,8 +94,12 @@ export async function checkDistributionPlots(browser,origin){
     const inspector=ui.getByRole('complementary',{name:'Graph Options'});
     await inspector.getByText('Distribution plot group styles',{exact:true}).click();
     await inspector.getByRole('group',{name:'Day',exact:true}).getByLabel('Curve color').fill('#ab1458');
+    await inspector.getByText('Distribution plot styles',{exact:true}).click();
+    await inspector.getByLabel('Fitted lines color',{exact:true}).fill('#861191');
+    await inspector.getByLabel('Probability markers opacity',{exact:true}).fill('0.6');
     await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
     await result.locator('.pp-distribution-plot svg line[stroke="#ab1458"]').first().waitFor({state:'attached'});
+    await chart.locator('[data-distribution-mark="fit"][stroke="#861191"]').first().waitFor({state:'attached'});
     const format=result.getByRole('combobox',{name:'Export format'});
     await format.selectOption({label:'Full data CSV'});
     const [full]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
@@ -100,6 +127,10 @@ export async function checkDistributionPlots(browser,origin){
     await close.press('Enter');
     await result.locator('[data-distribution-panel="probability"]').waitFor();
     await result.getByText(/95% simultaneous empirical CDF bands/).waitFor();
+    assert.equal(await groups.inputValue(),'0');
+    await chart.getByRole('table',{name:'Specification limits'}).waitFor();
+    await chart.locator('[data-distribution-mark="fit"][stroke="#861191"]').first().waitFor({state:'attached'});
+    await chart.locator('[data-distribution-mark="marker"][opacity="0.6"]').first().waitFor({state:'attached'});
     await result.locator('.pp-distribution-plot svg line[stroke="#ab1458"]').first().waitFor({state:'attached'});
   }finally{await page.close();}
 }

@@ -1,4 +1,5 @@
 import {DISTRIBUTIONS,distributionDefinition} from './distribution-fit.mjs';
+import {FIT_TESTS} from './distribution-diagnostics.mjs';
 
 export function createDistributionSetupControls({field,form,method}){
   const choices=method==='ecdf'?[['none','No fitted distribution']]:[];
@@ -24,6 +25,14 @@ export function createDistributionSetupControls({field,form,method}){
   const percentile=field('Percentile guide (%)','number'),lookup=field('Look up probability at measurement','number');
   Object.assign(percentile,{min:.001,max:99.999,step:'any',placeholder:'Optional'});
   Object.assign(lookup,{step:'any',placeholder:'Optional'});
+  const lower=field('Lower specification limit','number'),upper=field('Upper specification limit','number');
+  for(const limit of [lower,upper])Object.assign(limit,{step:'any',placeholder:'Optional'});
+  const diagnostics=field('Run fitted goodness-of-fit test','checkbox');
+  const fitTest=field('Goodness-of-fit test','',Object.entries(FIT_TESTS));
+  const diagnosticLevel=field('Fitted percentile interval confidence (%)','number');
+  Object.assign(diagnosticLevel,{min:80,max:95,step:'any',value:95});
+  const diagnosticNote=form.ownerDocument.createElement('p');
+  diagnostics.parentElement.after(diagnosticNote);
   function toggle(input,visible,required=false){
     input.parentElement.hidden=!visible;input.disabled=!visible;input.required=visible&&required;
   }
@@ -38,8 +47,15 @@ export function createDistributionSetupControls({field,form,method}){
     parameters.scale.parentElement.firstChild.textContent=model?.family==='lognormal'?'Scale (log scale) ':'Scale ';
     if(ecdfFit)toggle(ecdfFit,distribution.value!=='none');
     toggle(level,confidence.checked,true);
+    toggle(diagnostics,Boolean(model));
+    toggle(fitTest,Boolean(model&&diagnostics.checked));
+    toggle(diagnosticLevel,Boolean(model&&!historical&&diagnostics.checked&&percentile.value!==''));
+    diagnosticNote.hidden=!model&&distribution.value!=='auto';
+    diagnosticNote.textContent=distribution.value==='auto'?'Select one distribution to run a calibrated goodness-of-fit test.':
+      'Uses parametric simulation. Enter a percentile guide to also estimate a fitted percentile interval when fitting from measurements.';
   }
   form.addEventListener('change',update);
+  percentile.addEventListener('input',update);
   update();
   return {
     update,
@@ -53,16 +69,22 @@ export function createDistributionSetupControls({field,form,method}){
       units.value=options.percent?'percent':'proportion';
       confidence.checked=Boolean(options.confidence);level.value=options.confidence?100*options.confidence:95;
       percentile.value=options.percentile??'';lookup.value=options.lookup??'';
+      lower.value=options.specLimits?.lower??'';upper.value=options.specLimits?.upper??'';
+      diagnostics.checked=Boolean(options.diagnostics);diagnosticLevel.value=100*(options.diagnostics?.level??.95);
+      fitTest.value=options.diagnostics?.test??'ad';
       update();
     },
     capture(){
       const selected=[...candidates.selectedOptions].map(option=>option.value);
+      const specLimits=Object.fromEntries([['lower',lower],['upper',upper]].filter(([,input])=>input.value!=='').map(([key,input])=>[key,input.valueAsNumber]));
       return {distribution:distribution.value,
         ...(!candidates.disabled&&selected.length!==DISTRIBUTIONS.length?{comparisonCandidates:selected}:{}),ecdfFit:ecdfFit?.checked??true,probabilityFit:probabilityFit?.checked??true,
         ...(!source.disabled&&source.value==='known'?
           {historical:Object.fromEntries(Object.entries(parameters).filter(([,input])=>!input.disabled).map(([key,input])=>[key,input.valueAsNumber]))}:{}),
         percent:units.value==='percent',confidence:confidence.checked?level.valueAsNumber/100:0,
-        percentile:percentile.value===''?null:percentile.valueAsNumber,lookup:lookup.value===''?null:lookup.valueAsNumber};
+        percentile:percentile.value===''?null:percentile.valueAsNumber,lookup:lookup.value===''?null:lookup.valueAsNumber,
+        ...(Object.keys(specLimits).length?{specLimits}:{}),
+        ...(!diagnostics.disabled&&diagnostics.checked?{diagnostics:{test:fitTest.value,level:diagnosticLevel.disabled ? .95 : diagnosticLevel.valueAsNumber/100}}:{})};
     },
   };
 }

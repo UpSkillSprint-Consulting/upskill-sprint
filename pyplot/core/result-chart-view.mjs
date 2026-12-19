@@ -159,12 +159,12 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       if(imageSource!==source)throw new Error('The plotted result changed.');
       return url;
     },
-    show(series,options,onError,onReady,ranges={}){
+    show(series,options,onError,onReady,ranges={},onDistributionView){
       dispose();
       if(!series.length)return;
       const {scatterMatrix,correlationHeatmap,distributionPlot}=series[0];
       if(scatterMatrix||correlationHeatmap||distributionPlot){
-        const chart=distributionPlot?renderDistributionPlot(document,host,distributionPlot,options):scatterMatrix?renderScatterMatrix(document,host,scatterMatrix,options):
+        const chart=distributionPlot?renderDistributionPlot(document,host,distributionPlot,options,onDistributionView):scatterMatrix?renderScatterMatrix(document,host,scatterMatrix,options):
           renderCorrelationHeatmap(document,host,correlationHeatmap,options);
         dispose=()=>{imageSource=null;chart.dispose();};
         imageSource=chart.image;onReady?.();
