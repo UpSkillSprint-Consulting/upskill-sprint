@@ -75,6 +75,10 @@ async function ranks(values,checkpoint){
  return result;
 }
 
+export async function pearsonCorrelation(x,y,checkpoint){
+ return x.length<2?{value:null,reason:'INSUFFICIENT_OBSERVATIONS'}:(await moments(x,y,checkpoint)).correlation;
+}
+
 export async function pairStatistics(x,y,checkpoint){
  const none={value:null,reason:'INSUFFICIENT_OBSERVATIONS'};
  if(!x.length)return {populationCovariance:none,sampleCovariance:none,pearson:none,spearman:none};

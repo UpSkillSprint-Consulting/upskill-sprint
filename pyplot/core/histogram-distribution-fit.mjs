@@ -9,7 +9,7 @@ export const histogramDistributionName=method=>HISTOGRAM_DISTRIBUTIONS.find(([ke
 export const HISTOGRAM_FIT_CHOICES=[['none','None'],['auto','Auto fit'],...HISTOGRAM_DISTRIBUTIONS];
 const LOG_SQRT_2PI=Math.log(2*Math.PI)/2;
 
-function logGamma(value){
+export function logGamma(value){
  if(value<.5)return Math.log(Math.PI/Math.sin(Math.PI*value))-logGamma(1-value);
  const z=value-1,t=z+7.5;
  const coefficients=[676.5203681218851,-1259.1392167224028,771.3234287776531,-176.6150291621406,

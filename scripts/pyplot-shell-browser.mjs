@@ -6,6 +6,7 @@ import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
 import {checkDenseScatter} from './pyplot-fixtures/dense-scatter-browser.mjs';
 import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities-browser.mjs';
 import {checkBoxViolin} from './pyplot-fixtures/boxviolin-browser.mjs';
+import {checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
 import {checkViolinPlot} from './pyplot-fixtures/violin-browser.mjs';
 import {checkBoxPlot} from './pyplot-fixtures/boxplot-browser.mjs';
 import {checkReferenceHistogram} from './pyplot-fixtures/reference-histogram-browser.mjs';
@@ -46,6 +47,11 @@ try {
   for (const {engine,channel,name} of selectedBrowsers) {
     const browser = await engine.launch(channel?{channel}:{});
     try {
+      if(process.env.PYPLOT_CORRELATION_ONLY==='1'||!['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY','PYPLOT_VIOLIN_ONLY','PYPLOT_BOXVIOLIN_ONLY'].some(flag=>process.env[flag]==='1')){
+        await checkCorrelationHeatmap(browser,origin);
+        console.log(name,'Correlation Heatmap filters, customization, exports and workspace restore passed');
+        if(process.env.PYPLOT_CORRELATION_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_BOXVIOLIN_ONLY==='1'||!['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY','PYPLOT_VIOLIN_ONLY'].some(flag=>process.env[flag]==='1')){
         await checkBoxViolin(browser,origin);
         console.log(name,'BoxViolin shared scale, independent settings, reflow and restore passed');
