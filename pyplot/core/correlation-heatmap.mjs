@@ -62,6 +62,15 @@ export function pearsonPValue(r,n){
   return Math.min(1,Math.max(0,reflect?1-tail:tail));
 }
 
+export function assignCorrelationQValues(tested){
+  tested.sort((a,b)=>a.p-b.p);
+  let q=1;
+  for(let i=tested.length-1;i>=0;i--){
+    q=Math.min(q,tested[i].p*tested.length/(i+1));
+    tested[i].q=q;
+  }
+}
+
 export async function computeCorrelationHeatmap(dataset,request,{signal,onProgress}={}){
   const columns=correlationColumns(dataset,request),reader=datasetReader(dataset);
   const start=request.selection?.start??0,end=request.selection?.end??dataset.rowCount;
@@ -107,11 +116,7 @@ export async function computeCorrelationHeatmap(dataset,request,{signal,onProgre
     if(p!==null)tested.push(cell);
     progress++;
   }
-  tested.sort((a,b)=>a.p-b.p);
-  let q=1;
-  for(let index=tested.length-1;index>=0;index--){
-    q=Math.min(q,tested[index].p*tested.length/(index+1));tested[index].q=q;
-  }
+  assignCorrelationQValues(tested);
   await checkpoint();
   onProgress?.(total,total);
   return {request,result:{variables:columns.map(({column})=>({id:column.id,label:column.name})),matrix,sourceRows:rows,testedPairs:tested.length}};

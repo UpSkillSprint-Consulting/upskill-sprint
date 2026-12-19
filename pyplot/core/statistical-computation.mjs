@@ -3,6 +3,7 @@ import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
 import {computeHistogramGroups,normalizeHistogramOptions} from './histogram-groups.mjs';
 import {BOX_VIOLIN,computeBoxViolin,normalizeBoxViolinOptions} from './boxviolin.mjs';
+import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from './scatter-matrix.mjs';
 import {CORRELATION_HEATMAP,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
 import {VIOLIN_PLOT,computeViolinPlot,normalizeViolinOptions} from './violin-plot.mjs';
 import {BOX_PLOT,computeBoxPlot,normalizeBoxPlotOptions} from './boxplot.mjs';
@@ -33,6 +34,7 @@ const referenceTolerance = Object.freeze({
 });
 
 export const STATISTICAL_METHODS = Object.freeze({
+  [SCATTER_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CORRELATION_HEATMAP]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [BOX_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [BOX_VIOLIN]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
@@ -238,7 +240,8 @@ export function normalizeStatisticalRequest(input) {
     selection = { start, end };
   }
 
-  const options=method===CORRELATION_HEATMAP?normalizeCorrelationOptions(input.options??{},source.columnId):
+  const options=method===SCATTER_MATRIX?normalizeScatterMatrixOptions(input.options??{},source.columnId):
+    method===CORRELATION_HEATMAP?normalizeCorrelationOptions(input.options??{},source.columnId):
     method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):
     method===VIOLIN_PLOT?normalizeViolinOptions(input.options??{},source.columnId):
     method===BOX_VIOLIN?normalizeBoxViolinOptions(input.options??{},source.columnId):normalizeOptions(method,input.options);
@@ -297,6 +300,7 @@ export function createStatisticalComputation(registry) {
     if (selectedRows > DEFAULT_LIMITS.rows) {
       throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'Reduce the number of selected source rows.');
     }
+    if(method===SCATTER_MATRIX)return computeScatterMatrix(dataset,request,{signal,onProgress});
     if(method===CORRELATION_HEATMAP)return computeCorrelationHeatmap(dataset,request,{signal,onProgress});
     if(method===BOX_PLOT)return computeBoxPlot(dataset,request,{signal,onProgress});
     if(method===BOX_VIOLIN)return computeBoxViolin(dataset,request,{signal,onProgress});

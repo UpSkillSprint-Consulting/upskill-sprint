@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+export async function checkScatterMatrix(browser,origin){
+  const page=await browser.newPage({viewport:{width:1440,height:920}});
+  page.setDefaultTimeout(20000);
+  try{
+    const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+    const rows=Array.from({length:36},(_,i)=>[
+      ['Setosa','Versicolor','Virginica'][Math.floor(i/12)],4+i/9,i%3>0,2+(i*7%9)/8,1+i/8+(i%4)/5,.2+i/15,
+    ]);
+    const sample=source.replace("{name:'Passed',type:'boolean'}",
+      "{name:'Passed',type:'boolean'},{name:'Sepal Width (cm)',type:'number'},{name:'Petal Length (cm)',type:'number'},{name:'Petal Width (cm)',type:'number'}")
+      .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+    assert.notEqual(sample,source);
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+    await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body:sample}));
+    await page.addInitScript(()=>{
+      const user={id:'synthetic-matrix-admin'};
+      window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+        getClient:()=>({rpc:async()=>({data:'administrator'})})};
+    });
+    await page.goto(origin+'/pyplot/');
+    const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar');
+    const close=ui.getByRole('button',{name:'Close all windows',exact:true});
+    const menu=name=>ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+name+'$')});
+    await menu('Data').click();
+    await ui.getByRole('link',{name:'Datasets',exact:true}).click();
+    await ui.locator('#dm-sample').click();
+    await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+    await close.press('Enter');
+    const graph=menu('Graph');await graph.click();
+    const family=graph.locator('..').locator('summary').filter({hasText:/^Relationship Analysis$/});
+    await family.click();
+    await family.locator('..').getByRole('button',{name:'Scatter Matrix',exact:true}).click();
+    const setup=ui.locator('#pp-scatter-matrix');
+    for(const name of ['Diameter (mm)','Sepal Width (cm)','Petal Length (cm)','Petal Width (cm)']){
+      await setup.getByRole('checkbox',{name,exact:true}).check();
+    }
+    await setup.locator('select').nth(1).selectOption({label:'Shift'});
+    await setup.getByText('Extra tooltip columns (up to four)',{exact:true}).click();
+    await setup.getByRole('checkbox',{name:'Passed',exact:true}).check();
+    await setup.getByRole('button',{name:'Create Scatter Matrix',exact:true}).click();
+    await setup.getByText('Scatter Matrix opened in Results.',{exact:true}).waitFor();
+    await close.press('Enter');
+
+    const result=ui.locator('#pp-result-document');
+    const panel=(r,c)=>result.locator('[data-row="'+r+'"][data-column="'+c+'"]');
+    const expectPanel=(r,c,type)=>result.locator('[data-row="'+r+'"][data-column="'+c+'"][data-panel-type="'+type+'"]').waitFor();
+    await expectPanel(0,1,'correlation');
+    await expectPanel(1,0,'points');
+    await expectPanel(0,0,'density');
+    const marker=panel(1,0).locator('path[opacity]').first();
+    await marker.evaluate(path=>{
+      const [,x,y]=path.getAttribute('d').match(/^M([\d.]+) ([\d.]+)/);
+      const point=new DOMPoint(Number(x)+2,Number(y)).matrixTransform(path.getScreenCTM());
+      path.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:point.x,clientY:point.y}));
+    });
+    assert.match(await result.locator('.pp-scatter-matrix-tooltip').textContent(),/Row .*Passed = /);
+    assert.match(await result.locator('svg[aria-label^="Scatter Matrix for"]').textContent(),/Setosa.*Versicolor.*Virginica/s);
+    await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+    const inspector=ui.getByRole('complementary',{name:'Graph Options'});
+    await inspector.getByText('Scatter Matrix panels and style',{exact:true}).click();
+    const preset=inspector.getByLabel('Matrix layout preset',{exact:true});
+    const apply=inspector.getByRole('button',{name:'Apply graph options',exact:true});
+    await preset.selectOption('curves');await apply.click();
+    await expectPanel(0,1,'points');await expectPanel(0,0,'density');
+    await preset.selectOption('histograms');await apply.click();
+    await expectPanel(0,1,'points');await expectPanel(0,0,'histogram');
+    await preset.selectOption('fits');
+    await inspector.getByLabel('Fit intervals',{exact:true}).selectOption('both');
+    await inspector.getByLabel('Fit scope',{exact:true}).selectOption('group');
+    await inspector.getByLabel('Setosa color',{exact:true}).fill('#bb3261');
+    await apply.click();
+    await expectPanel(1,0,'fit');await expectPanel(0,0,'both');
+    assert.ok(await panel(1,0).locator('path[fill-opacity="0.19"]').count());
+    assert.ok(await panel(1,0).locator('path[fill="#bb3261"]').count());
+    await result.getByRole('button',{name:'Show data summary',exact:true}).click();
+    assert.equal(await result.getByRole('table',{name:'Pearson correlation pairs'}).locator('tbody tr').count(),6);
+    const format=result.getByRole('combobox',{name:'Export format'});
+    await format.selectOption('svg');
+    const [svg]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+    assert.match(await readFile(await svg.path(),'utf8'),/Scatter Matrix for/);
+    assert.equal(svg.suggestedFilename(),'scatter-matrix.svg');
+
+    const enable=async()=>{
+      await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();
+    };
+    const workspace='Scatter Matrix browser sample';
+    await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+    await ui.locator('#wp-name').fill(workspace);
+    await enable();
+    await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+    await toolbar.getByRole('button',{name:'New',exact:true}).click();
+    await enable();
+    await ui.getByText('Actions for '+workspace,{exact:true}).click();
+    await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await close.press('Enter');
+    await expectPanel(1,0,'fit');
+    assert.ok(await panel(1,0).locator('path[fill-opacity="0.19"]').count());
+  }finally{await page.close();}
+}

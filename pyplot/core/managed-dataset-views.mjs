@@ -15,6 +15,7 @@ import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
+import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {createCorrelationSetup} from './correlation-setup-view.mjs';
 import {createBoxPlotSetup} from './boxplot-setup-view.mjs';
@@ -108,8 +109,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    },
   };
  }
- const plotSetups=new Map([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,CORRELATION_HEATMAP].map(method=>
-  [method,plotSetup(method,method===CORRELATION_HEATMAP?createCorrelationSetup:createBoxPlotSetup)]));
+ const plotSetups=new Map([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,CORRELATION_HEATMAP,SCATTER_MATRIX].map(method=>
+  [method,plotSetup(method,method===CORRELATION_HEATMAP||method===SCATTER_MATRIX?createCorrelationSetup:createBoxPlotSetup)]));
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
   onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{

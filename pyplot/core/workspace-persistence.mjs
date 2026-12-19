@@ -2,6 +2,7 @@ import {DataError} from './data-error.mjs';
 import {normalizeResultWorkspace,resultSource} from './result-workspace-contract.mjs';
 import {validateHistogramSource} from './reference-histogram.mjs';
 import {boxPlotColumns} from './boxplot.mjs';
+import {SCATTER_MATRIX,scatterMatrixColumns} from './scatter-matrix.mjs';
 import {CORRELATION_HEATMAP,correlationColumns} from './correlation-heatmap.mjs';
 import {validateScatterSource} from './scatterplot.mjs';
 import {validateStatisticalProfileRequest} from './statistical-profiling.mjs';
@@ -101,7 +102,8 @@ function validateConfiguration(input,registry){
   request=>validateScatterSource(request,registry.get(request.source.datasetId,request.source.version)),
   request=>{
     const dataset=registry.get(request.source.datasetId,request.source.version);
-    return request.method===CORRELATION_HEATMAP?correlationColumns(dataset,request):boxPlotColumns(dataset,request);
+    return request.method===SCATTER_MATRIX?scatterMatrixColumns(dataset,request):
+      request.method===CORRELATION_HEATMAP?correlationColumns(dataset,request):boxPlotColumns(dataset,request);
   });
  if(config.analyses!=null)validated.analyses=savedAnalyses(config.analyses,registry);
  return validated;
