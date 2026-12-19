@@ -493,10 +493,17 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
               adaptive.panelGap!==undefined&&width!==nextWidth);
             width=nextWidth;height=nextHeight;
             const panels=comparisonChanged?boxViolinLayout(boxFigure,comparisonBase,options,escape,width):{};
-            const formatting=plotlyAdaptiveUpdate(options,{...layout,...panels},plot.data??traces,width,height,{
+            const next={...layout,...panels};
+            const formatting=plotlyAdaptiveUpdate(options,next,plot.data??traces,width,height,{
               categories:categoryAxes,legend:showPanelLegend,
             });
-            const newLayout={width,height,...panels,...formatting};
+            let newLayout={width,height,...formatting};
+            if(comparisonChanged){
+              // Plotly relayout cannot update an axis object and its child keys in one call.
+              setPlotlyAdaptiveLayout(next,formatting);
+              Object.assign(layout,next);
+              newLayout={width,height,...panels,showlegend:next.showlegend,legend:next.legend};
+            }
             const factor=pointDisplay(adaptive,visiblePointCount,visiblePointCount,width*height).factor;
             const reflow=resizeMarkers.length&&factor!==currentFactor&&renderer.update?()=>{
               currentFactor=factor;
