@@ -185,4 +185,8 @@ test('Bar Chart exports comparable baseline values and applies per-panel guides 
  const difference=barFigure(data,{...graph,formatting:{barStyle:{...style,orientation:'vertical',comparison:'difference'}}},1100);
  assert.deepEqual(difference.traces[1].y,[5,12,4]);
  assert.ok(difference.layout.shapes.some(shape=>shape.type==='rect'&&shape.xref==='x2 domain'&&shape.yref==='y2'));
+ const overall=await worker('statisticalComputation',{...data.request,options:{...data.request.options,category:null}});
+ const overallComparison=barFigure(overall,{...graph,formatting:{barStyle:{baseline:base,comparison:'difference'}}},900);
+ assert.deepEqual(overallComparison.traces.map(item=>item.name),['Prior','Current']);
+ assert.deepEqual(overallComparison.traces.map(item=>item.y),[[0],[23]]);
 });

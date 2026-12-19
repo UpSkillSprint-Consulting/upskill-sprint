@@ -12,6 +12,13 @@ const csv=value=>{
  const safe=/^[\s]*[=+@-]|^[\t\r\n]/.test(value)?"'"+value:value;
  return '"'+safe.replaceAll('"','""')+'"';
 };
+function barBaselines(data,baseline){
+ const {categories}=data.result,{layout,category}=data.request.options;
+ if(!baseline)return new Map();
+ const valueOf=item=>item.entries.find(entry=>entry.key===baseline.key)?.value??null;
+ const overall=layout==='columns'&&!category?categories.map(valueOf).find(value=>value!==null):undefined;
+ return new Map(categories.map(item=>[item.key,overall??valueOf(item)]));
+}
 function stackInfo(entries){
  const values=entries.filter(entry=>Number.isFinite(entry.value));
  const scale=Math.max(0,...values.map(entry=>Math.abs(entry.value)));
@@ -39,11 +46,12 @@ function viewFor(data,graph){
  const selected=active.find(group=>group.key===style.selected)?.key??active[0]?.key;
  const baseline=active.find(group=>group.key===style.baseline),requested=style.comparison??'none';
  const comparison=baseline&&!mixedUnits?requested:'none';
+ const baselineValues=barBaselines(data,baseline);
  if(requested!=='none'&&comparison==='none')notice+=(notice?' ':'')+'Baseline comparisons require a visible series with compatible units.';
  if(comparison!=='none'){
   if(['stack','percent'].includes(layout))layout='group';
   if(categories.some(item=>{
-   const value=item.entries.find(entry=>entry.key===baseline.key)?.value;
+   const value=baselineValues.get(item.key);
    return value==null||comparison==='percent'&&value===0;
   }))notice+=(notice?' ':'')+'Categories with a missing baseline are omitted. Percent change also requires a nonzero baseline.';
  }
@@ -53,7 +61,7 @@ function viewFor(data,graph){
  }
  if(!notice&&style.labels!=='none'&&['share','both'].includes(style.labelContent)&&!stacks.size)
   notice='Share labels require counts or sums in compatible units. Showing values.';
- return {style,layout,notice,active,selected,uncertainty,stacks,baseline,comparison};
+ return {style,layout,notice,active,selected,uncertainty,stacks,baseline,comparison,baselineValues};
 }
 
 function compareValue(value,baseline,comparison){
@@ -113,7 +121,7 @@ function sharedRange(categories){
 
 export function barFigure(data,graph,width){
  const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
- const {style,layout:mode,notice,active,selected,uncertainty,stacks,baseline,comparison}=viewFor(data,graph);
+ const {style,layout:mode,notice,active,selected,uncertainty,stacks,baseline,comparison,baselineValues}=viewFor(data,graph);
  const {categories,nested,categoryLabel,groupLabel,measure,mixedUnits}=data.result;
  const horizontal=style.orientation==='horizontal',panels=['single','grid'].includes(mode),stacked=['stack','percent'].includes(mode);
  const groupLabels=nested&&style.showGroupLabels!==false,axisTitles=style.showAxisTitles!==false;
@@ -135,7 +143,6 @@ export function barFigure(data,graph,width){
  const gapY=rows>1?Math.min(.7,(rows-1)*(horizontal?66:bottom+22)/Math.max(1,height-bottom-75))/(rows-1):0;
  const panelWidth=(1-gapX*(columns-1))/columns,panelHeight=(1-gapY*(rows-1))/Math.max(1,rows);
  const overrides=new Map(style.series.map(item=>[item.key,item]));
- const baselineValues=new Map(categories.map(item=>[item.key,item.entries.find(entry=>entry.key===baseline?.key)?.value??null]));
  const shared=panels&&style.shared&&!mixedUnits?sharedRange(comparison==='none'?categories:
   categories.map(item=>({entries:item.entries.map(entry=>({value:compareValue(entry.value,baselineValues.get(item.key),comparison)}))}))):null;
  const customValueTitle=horizontal?graph.horizontalLabel:graph.verticalLabel;
@@ -395,7 +402,7 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
 }
 
 function barTable(data,graph){
- const {layout,stacks,baseline,comparison}=viewFor(data,graph),{categories,series,mixedUnits,measure}=data.result;
+ const {layout,stacks,baseline,comparison,baselineValues}=viewFor(data,graph),{categories,series,mixedUnits,measure}=data.result;
  const groups=new Map(series.map(group=>[group.key,group]));
  const error=data.request.options.uncertainty;
  const headers=['Group','Category','Series',measure,...(mixedUnits?['Unit']:[]),'Valid observations','Source observations',
@@ -404,7 +411,7 @@ function barTable(data,graph){
    ['Baseline value',comparison==='percent'?'Percent change from '+baseline.label:'Difference from '+baseline.label])];
  const rows=categories.flatMap(item=>item.entries.map(entry=>{
   const group=groups.get(entry.key);
-  const baselineValue=item.entries.find(candidate=>candidate.key===baseline?.key)?.value??null;
+  const baselineValue=baselineValues.get(item.key)??null;
   return [item.parent.label,item.label,group.label,entry.value,...(mixedUnits?[group.unit??'']:[]),
    entry.n,entry.rows,entry.error,...(layout==='percent'?[entry.value===null?null:stacks.get(item.key)?.share(entry.value)]:[]),
    ...(comparison==='none'?[]:[baselineValue,compareValue(entry.value,baselineValue,comparison)])];

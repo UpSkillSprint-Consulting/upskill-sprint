@@ -125,11 +125,10 @@ export async function computeBarChart(dataset,request,{signal,onProgress}={}){
     buckets.set(identityInput,bucket);
    }
    if(catalog||hidden.has(bucket.key)){excluded.filtered++;continue;}
-   const columnSeries=wide&&(primary||mixedUnits);
-   const seriesId=columnSeries?input.column.id:series?s:parent;
-   const seriesLabel=columnSeries?input.column.name:series?s:parent||'Values';
+   const seriesId=wide?input.column.id:series?s:parent;
+   const seriesLabel=wide?input.column.name:series?s:parent||'Values';
    const group=identity(seriesKeys,seriesId,seriesLabel);
-   if(columnSeries&&mixedUnits)group.unit=input.column.unit??null;
+   if(wide&&mixedUnits)group.unit=input.column.unit??null;
    if(!bucket.series.has(group.key)){
     if(++cells>6000)limit('Filter the worksheet to fewer category and series combinations.');
     const traceRows=drill?.series===group.key&&(drill.category===bucket.key||drill.category===bucket.parent.key+'-remainder');
