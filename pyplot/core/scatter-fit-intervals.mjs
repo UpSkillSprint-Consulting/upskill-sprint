@@ -1,6 +1,12 @@
+import {pearsonPValue} from './correlation-heatmap.mjs';
+
 export const SCATTER_FIT_INTERVALS=Object.freeze([
  ['', 'Fit line only'],['confidence','95% confidence interval (CI)'],
  ['prediction','95% prediction interval (PI)'],['both','Both 95% intervals (CI and PI)'],
+]);
+export const REGRESSION_INTERVALS=Object.freeze([
+ ['', 'Fit line only'],['confidence','Confidence interval (CI)'],
+ ['prediction','Prediction interval (PI)'],['both','Both intervals (CI and PI)'],
 ]);
 
 export const usesScatterFitPresentation=options=>Boolean(options.fitIntervals||options.fitEquation||options.fitRSquared);
@@ -29,10 +35,25 @@ export function critical95(df){
  return (low+high)/2;
 }
 
-export function scatterFitIntervals(group,gradient,mode){
+export function studentTail(t,df){
+ if(!Number.isFinite(t))return Math.abs(t)===Infinity?0:null;
+ return pearsonPValue(Math.abs(t)/Math.hypot(t,Math.sqrt(df)),df+2);
+}
+
+export function studentCritical(df,level){
+ let low=0,high=2;
+ while(studentTail(high,df)>1-level)high*=2;
+ for(let i=0;i<48;i++){
+  const middle=(low+high)/2;
+  if(studentTail(middle,df)>1-level)low=middle;else high=middle;
+ }
+ return (low+high)/2;
+}
+
+export function scatterFitIntervals(group,gradient,mode,level){
  const {n,xx,scaleX,scaleY,min,max,sse}=group;
  if(n<3)return {intervalReason:'At least three eligible pairs are required for fit intervals.'};
- const multiplier=critical95(n-2)*Math.sqrt(sse/(n-2));
+ const multiplier=(level===undefined?critical95(n-2):studentCritical(n-2,level))*Math.sqrt(sse/(n-2));
  const x=[],intervals={};
  if(mode!=='prediction')intervals.confidence={lower:[],upper:[]};
  if(mode!=='confidence')intervals.prediction={lower:[],upper:[]};
@@ -49,5 +70,5 @@ export function scatterFitIntervals(group,gradient,mode){
    lower.push(bounds[0]);upper.push(bounds[1]);
   }
  }
- return {intervals:{x,...intervals}};
+ return {intervals:{x,...intervals},...(level===undefined?{}:{intervalLevel:level})};
 }

@@ -8,27 +8,34 @@ export function scatterFitLabel(fit,{fitEquation,fitRSquared}){
  return parts.join(' · ');
 }
 
-export function scatterFitOverlay(scatter,template,escape){
+export function scatterFitOverlay(scatter,template,escape,style){
  const bands=[],lines=[],labels=[];
  const fits=scatter.fits??[];
  for(const [index,fit] of fits.entries()){
   if(!fit.ok)continue;
-  const color=fit.color??template.layout.colorway[(scatter.paletteIndex??index)%template.layout.colorway.length];
+  const key=scatter.groupedRegression?scatter.categories?.keys[index]:null;
+  const group=key===null?null:scatter.groupStyles?.find(item=>item.key===key);
+  const panelStyle=scatter.regression?scatter.groupStyle:null;
+  const color=fit.color??group?.lineColor??group?.color??style?.lineColor??template.layout.colorway[(scatter.paletteIndex??index)%template.layout.colorway.length];
   const label=escape(fit.label);
   const {x,...ranges}=fit.intervals??{};
   for(const [kind,dash,opacity,name] of [
-   ['prediction','dash',.17,'95% prediction interval'],['confidence','solid',.28,'95% confidence interval'],
+   ['prediction','dash',.17,'prediction interval'],['confidence','solid',.28,'confidence interval'],
   ]){
    const range=ranges[kind];
    if(!range)continue;
-   bands.push({type:'scatter',mode:'lines',name:label+' '+name,
+   const level=Number(((fit.intervalLevel??.95)*100).toPrecision(4));
+   bands.push({type:'scatter',mode:'lines',name:label+' '+level+'% '+name,
     x:[...x,...[...x].reverse()],y:[...range.upper,...[...range.lower].reverse()],
-    fill:'toself',fillcolor:color,opacity,hoverinfo:'skip',zorder:-1,
+    fill:'toself',fillcolor:color,opacity:style?.[kind+'Opacity']??opacity,hoverinfo:'skip',zorder:-1,
+    ...(scatter.regression?{showlegend:false}:{}),
     line:{color,dash,width:1.5}});
   }
   lines.push({type:'scatter',mode:fit.x.length===1?'markers':'lines',name:label+' '+trendlineName(fit.method),
    x:fit.x,y:fit.y,hoverinfo:'skip',marker:{color,symbol:'diamond',size:8},
-   line:{color,dash:fit.method?'dot':'solid',width:2}});
+   ...(scatter.groupedRegression?{showlegend:false}:{}),
+   line:{color,dash:group?.dash??panelStyle?.dash??style?.lineDash??(fit.method?'dot':'solid'),
+    width:group?.lineWidth??panelStyle?.lineWidth??style?.lineWidth??2}});
   if(!fit.method){
    const details=scatterFitLabel(fit,scatter);
    if(details)labels.push((fits.length>1?label+' · ':'')+details);

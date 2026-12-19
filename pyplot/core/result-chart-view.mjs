@@ -47,7 +47,8 @@ export function resultSeries(data){
   const secondary=data?.result?.secondary;
   if(alignment)return alignment.x.length||secondary?.alignment.x.length?[{alignment,marginals:data.result.marginals,outerMarginals:data.result.outerMarginals,categories:data.result.categories,
     fits:data.result.fits,fitEquation:data.request?.options.fitEquation,fitRSquared:data.request?.options.fitRSquared,
-    scatterTrio:data.request?.options.scatterTrio,
+    scatterTrio:data.request?.options.scatterTrio,regression:data.request?.options.regression,
+    groupedRegression:data.request?.options.regression&&data.request.options.linearFit==='category',
     errors:data.result.errors,hover:data.result.hover,frames:data.result.frames,
     dateType:data.request?.options.dateX?data.xColumn.type:null,
     secondary:secondary?{...secondary,yLabel:scatterLabel(data.secondaryColumn)}:null,
@@ -379,7 +380,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             scatterTraces(scatter,template,style,SCATTER_POINT_LIMIT):svgTraces;
           const panelColor=scatter.groupPanel?scatter.groupStyle?.markerColor??scatter.groupStyle?.color??template.layout.colorway[scatter.paletteIndex%template.layout.colorway.length]:undefined;
           const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary,style,scatter.outerMarginals,panelColor);
-          const fitOverlay=scatterFitOverlay(scatter,template,escape);
+          const fitOverlay=scatterFitOverlay(scatter,template,escape,options.formatting?.regressionStyle);
           if(fitOverlay.annotation){
             fitOverlay.annotation.y=layout.yaxis.domain?.[1]??1;
             layout.annotations=[...(layout.annotations??[]),fitOverlay.annotation];

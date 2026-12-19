@@ -141,6 +141,143 @@ export async function checkBarChart(browser,origin){
  }finally{await page.close();}
 }
 
+export async function checkSimpleRegression(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:920}});
+ page.setDefaultTimeout(20000);
+ try{
+  const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+  const rows=Array.from({length:32},(_,i)=>[i<16?'Day':'Night',20+(i%16),true,12+(i<16?2.5:1.25)*(i%16)+Math.sin(i)*2]);
+  const fixture=source.replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Pressure',type:'number'}")
+   .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+  assert.notEqual(source,fixture);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body:fixture}));
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-regression-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar');
+  const menu=label=>ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+label+'$')});
+  const close=()=>ui.getByRole('button',{name:'Close all windows',exact:true}).press('Enter');
+  await menu('Data').click();
+  await ui.getByRole('link',{name:'Datasets',exact:true}).click();
+  await ui.locator('#dm-sample').click();
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close();
+  const graph=menu('Graph');await graph.click();
+  const family=graph.locator('..').locator('summary').filter({hasText:/^Relationship Analysis$/});
+  await family.click();
+  const command=family.locator('..').getByRole('button',{name:'Simple Linear Regression',exact:true});
+  assert.equal(await command.locator('svg').getAttribute('data-icon'),'regression');
+  await command.click();
+  const setup=ui.locator('#pp-scatterplot');
+  await setup.locator('select[name="x"]').selectOption({label:'Diameter (mm)'});
+  await setup.locator('select[name="y"]').selectOption({label:'Pressure'});
+  await setup.locator('select[name="category"]').selectOption({label:'Shift'});
+  await setup.getByLabel('Regression scope',{exact:true}).selectOption('category');
+  await setup.getByLabel('Regression intervals',{exact:true}).selectOption('both');
+  await setup.getByRole('button',{name:'Fit simple linear regression'}).click();
+  await setup.getByText('Simple Linear Regression opened in Results.',{exact:true}).waitFor().catch(async error=>{
+   throw new Error('Simple linear regression status: '+await setup.getByRole('status').textContent(),{cause:error});
+  });
+  await close();
+  const result=ui.locator('#pp-result-document'),diagnostics=result.locator('.pp-regression-residuals');
+  await diagnostics.getByText('Residuals versus observation order',{exact:true}).waitFor();
+  const waitFits=(ci,pi,fits)=>page.waitForFunction(({ci,pi,fits})=>{
+   const data=document.querySelector('#pp-result-document .pp-result-plot')?.data??[];
+   return data.filter(trace=>trace.name?.includes('confidence interval')).length===ci&&
+     data.filter(trace=>trace.name?.includes('prediction interval')).length===pi&&
+     data.filter(trace=>trace.name?.includes('linear fit')).length===fits;
+  },{ci,pi,fits});
+  await waitFits(2,2,2);
+  await result.getByRole('button',{name:'Show regression summary',exact:true}).click();
+  const report=result.locator('.pp-ols-report');
+  await report.getByRole('heading',{name:'OLS Regression Results',exact:true}).waitFor();
+  await result.getByRole('table',{name:'Analysis of variance'}).first().waitFor();
+  assert.equal(await result.getByRole('table',{name:'Analysis of variance'}).count(),2);
+  assert.deepEqual(await report.locator('.pp-ols-model h5').allTextContents(),['Day','Night']);
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const inspector=ui.getByRole('complementary',{name:'Graph Options'});
+  for(const [value,ci,pi] of [['confidence',2,0],['prediction',0,2],['both',2,2]]){
+   await inspector.getByText('Trendlines',{exact:true}).click();
+   await inspector.getByLabel('Regression intervals',{exact:true}).selectOption(value);
+   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+   await waitFits(ci,pi,2);
+   await inspector.getByText('Graph options applied.',{exact:true}).waitFor();
+   const trendlines=inspector.getByText('Trendlines',{exact:true}).locator('..');
+   if(await trendlines.getAttribute('open')!==null)await trendlines.locator('summary').click();
+  }
+  await inspector.getByText('Trendlines',{exact:true}).click();
+  await inspector.getByLabel('Trendline scope',{exact:true}).selectOption('all');
+  await inspector.getByLabel('Interval confidence level (%)',{exact:true}).fill('90');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await waitFits(1,1,1);
+  await result.getByRole('table',{name:'90% coefficient confidence intervals',exact:true}).waitFor();
+  await inspector.getByLabel('Trendline scope',{exact:true}).selectOption('category');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await waitFits(2,2,2);
+  await inspector.getByText('Regression and residual styling',{exact:true}).click();
+  await inspector.getByLabel('Fitted line color',{exact:true}).fill('#82487c');
+  await inspector.getByLabel('Plot standardized residuals',{exact:true}).check();
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await diagnostics.getByText('Standardized residual',{exact:true}).first().waitFor();
+  await inspector.getByLabel('Theme preset',{exact:true}).selectOption('dark-analytics');
+  await inspector.getByLabel('Series palette',{exact:true}).selectOption('earth-tones');
+  await inspector.getByLabel('Plot color',{exact:true}).fill('#183042');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  const reportColors=()=>report.evaluate(node=>[
+   getComputedStyle(node).backgroundColor,
+   getComputedStyle(node.querySelector('.pp-ols-header')).backgroundColor,
+   getComputedStyle(node.querySelector('.pp-ols-model-header')).backgroundColor,
+  ]);
+  const darkColors=['rgb(17, 24, 36)','rgb(88, 110, 56)','rgb(24, 48, 66)'];
+  assert.deepEqual(await reportColors(),darkColors);
+  const exportAs=async(value)=>{
+   await result.getByLabel('Export format',{exact:true}).selectOption(value);
+   const [download]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+   return readFile(await download.path(),'utf8');
+  };
+  const summary=await exportAs('regression-report');
+  assert.match(summary,/Separate models by group/);
+  assert.match(summary,/Durbin–Watson/);
+  assert.equal((await exportAs('regression-residuals')).trim().split('\r\n').length,33);
+  assert.match(await exportAs('regression-diagnostics'),/Residuals versus observation order/);
+  const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await ui.locator('#wp-name').fill('Saved simple regression');
+  await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await enable();
+  await ui.getByText('Actions for Saved simple regression',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close();
+  await waitFits(2,2,2);
+  await diagnostics.getByText('Standardized residual',{exact:true}).first().waitFor();
+  await result.getByRole('table',{name:'Analysis of variance'}).first().waitFor();
+  assert.deepEqual(await reportColors(),darkColors);
+  const [summaryImage]=await Promise.all([page.waitForEvent('download'),report.getByRole('button',{name:'Save summary as PNG'}).click()]);
+  assert.equal(summaryImage.suggestedFilename(),'simple-linear-regression-summary.png');
+  const png=await readFile(await summaryImage.path());
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16),2160);
+  assert.ok(png.readUInt32BE(20)>2200,'both group summaries are included in the tall report export');
+  const pixels=await page.evaluate(async source=>{
+   const image=new Image();image.src=source;await image.decode();
+   const canvas=document.createElement('canvas');
+   canvas.width=image.width;canvas.height=image.height;
+   const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+   return [1,image.height-2].map(y=>Array.from(ctx.getImageData(1,y,1,1).data));
+  },'data:image/png;base64,'+png.toString('base64'));
+  assert.deepEqual(pixels,[[88,110,56,255],[17,24,36,255]]);
+  assert.equal(await result.getByLabel('Export format',{exact:true}).locator('option[value="regression-report-png"]').textContent(),'Regression summary PNG');
+ }finally{await page.close();}
+}
+
 export async function checkScatterplot(browser,origin){
  const page=await browser.newPage({viewport:{width:1440,height:920}});
  page.setDefaultTimeout(15_000);
@@ -786,10 +923,10 @@ export async function checkScatterplot(browser,origin){
   const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
   assert.equal(await plotCommands.locator('summary').count(),0);
   assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
-    ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot',
+    ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
       'ECDF Plot','Probability Plot','ECDF + Probability Plot','Bar Chart']);
   assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','violin','scatter-matrix','correlation-heatmap','density','ecdf','probability','ecdf-probability','bar-chart']);
+    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','ecdf-probability','bar-chart']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});

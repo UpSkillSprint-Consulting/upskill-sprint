@@ -13,7 +13,7 @@ import {checkDensityPlot} from './pyplot-fixtures/density-browser.mjs';
 import {checkViolinPlot} from './pyplot-fixtures/violin-browser.mjs';
 import {checkBoxPlot} from './pyplot-fixtures/boxplot-browser.mjs';
 import {checkReferenceHistogram} from './pyplot-fixtures/reference-histogram-browser.mjs';
-import {checkBarChart,checkScatterplot} from './pyplot-fixtures/scatterplot-browser.mjs';
+import {checkBarChart,checkScatterplot,checkSimpleRegression} from './pyplot-fixtures/scatterplot-browser.mjs';
 import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-browser.mjs';
 
 const repo = new URL('../', import.meta.url);
@@ -56,6 +56,11 @@ try {
         await checkBarChart(browser,origin);
         console.log(name,'Bar Chart nested groups, layouts, aggregation, exports and restore passed');
         if(process.env.PYPLOT_BAR_ONLY==='1')continue;
+      }
+      if(process.env.PYPLOT_REGRESSION_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&process.env.PYPLOT_SCATTER_MATRIX_ONLY!=='1'){
+        await checkSimpleRegression(browser,origin);
+        console.log(name,'simple linear regression diagnostics, grouped fits, intervals, exports and restore passed');
+        if(process.env.PYPLOT_REGRESSION_ONLY==='1')continue;
       }
       if(process.env.PYPLOT_DISTRIBUTION_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&process.env.PYPLOT_SCATTER_MATRIX_ONLY!=='1'){
         await checkDistributionPlots(browser,origin);

@@ -17,6 +17,7 @@ import {computeScatterGroupPanels} from './scatter-group-panels.mjs';
 import {groupScatterRows,projectScatterErrors,projectScatterHover,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
 import { computeScatterMarginal, computeGroupedScatterMarginal } from './scatter-marginal-statistics.mjs';
 import { fitScatterLines } from './scatter-linear-fit.mjs';
+import {regressionResiduals} from './simple-regression.mjs';
 import {fitScatterSmooth,normalizeSmoothFit} from './scatter-smooth-fit.mjs';
 import {isHistogramMarginal,MARGINAL_CHOICES,MAX_MARGINAL_BINS,normalizeMarginalDetails} from './scatter-marginal-options.mjs';
 import {MAX_HOVER_COLUMNS,hoverColumnIds} from './scatter-hover.mjs';
@@ -115,11 +116,11 @@ function normalizeHover(hover){
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins','grouping','scale','display','fit'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','fitIntervals','fitEquation','fitRSquared','smoothFit',
-      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','scatterTrio','outerMarginals','groupPanels','groupFits'] : [];
+      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','scatterTrio','outerMarginals','groupPanels','groupFits','regression'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
-      linearFit,fitIntervals,fitEquation=false,fitRSquared=false,errors={},hover,dateX=false,secondaryYColumnId,animation,marginalPlot=false,scatterTrio=false,outerMarginals,groupPanels=false } = options;
+      linearFit,fitIntervals,fitEquation=false,fitRSquared=false,errors={},hover,dateX=false,secondaryYColumnId,animation,marginalPlot=false,scatterTrio=false,outerMarginals,groupPanels=false,regression } = options;
     if(typeof marginalPlot!=='boolean'||typeof scatterTrio!=='boolean'||marginalPlot&&scatterTrio||
        Object.hasOwn(options,'outerMarginals')&&!marginalPlot&&!scatterTrio)invalidRequest('Choose a valid layered scatterplot type.');
     let outer;
@@ -160,6 +161,12 @@ function normalizeOptions(method, options = {}) {
     }
     const smoothFit=Object.hasOwn(options,'smoothFit')?normalizeSmoothFit(options.smoothFit,categoryColumnId):null;
     if(linearFit&&smoothFit)invalidRequest('Choose one trendline method.');
+    if(Object.hasOwn(options,'regression')){
+      checkFields(regression,['level'], 'INVALID_STATISTICAL_REQUEST');
+      if(!Number.isFinite(regression.level)||regression.level<.8||regression.level>.999||!linearFit||dateX||
+         secondaryYColumnId||animation||marginalPlot||scatterTrio||groupFits.length)
+        invalidRequest('Simple linear regression requires one numeric predictor, one response, and an interval level from 80% to 99.9%.');
+    }
     if(Object.hasOwn(options,'fitIntervals')&&(!linearFit||!['confidence','prediction','both'].includes(fitIntervals))){
       invalidRequest('Choose a supported interval for a linear regression fit.');
     }
@@ -188,6 +195,7 @@ function normalizeOptions(method, options = {}) {
       ...(groupPanels?{groupPanels:true}:{}),...(groupFits.length?{groupFits}:{}),...(outer?{outerMarginals:outer}:{}),
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(fitIntervals?{fitIntervals}:{}),
+      ...(regression?{regression:{level:regression.level}}:{}),
       ...(fitEquation?{fitEquation:true}:{}),...(fitRSquared?{fitRSquared:true}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
       ...(tooltip?{hover:tooltip}:{}),
@@ -369,7 +377,11 @@ export function createStatisticalComputation(registry) {
           if (signal?.aborted) throw new DataError('ABORTED', 'Statistical computation cancelled.');
         };
         if(options.categoryColumnId)result.categories=await groupScatterRows(dataset,options.categoryColumnId,alignment.sourceIndices,checkpoint);
-        if(options.linearFit)result.fits=await fitScatterLines(alignment,options.linearFit==='category'?result.categories:null,checkpoint,options.fitIntervals);
+        if(options.linearFit){
+          const groups=options.linearFit==='category'?result.categories:null;
+          result.fits=await fitScatterLines(alignment,groups,checkpoint,options.fitIntervals,options.regression);
+          if(options.regression)result.regression=await regressionResiduals(alignment,groups,result.fits,checkpoint);
+        }
         if(options.smoothFit)result.fits=await fitScatterSmooth(alignment,
           options.smoothFit.scope==='category'?result.categories:null,options.smoothFit,checkpoint);
         if(options.errors)result.errors=await projectScatterErrors(dataset,options.errors,alignment.sourceIndices,checkpoint);
