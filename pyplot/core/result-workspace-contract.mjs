@@ -134,7 +134,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     }
     if(box||violin||combined||density||correlation||scatterMatrix||distribution||bar){
       const request=normalizeStatisticalRequest(document.request);
-      if(request.method!==document.kind||request.options.listGroups||
+      if(request.method!==document.kind||request.options.listGroups||request.options.categoryCatalog||request.options.drilldown||
          !correlation&&!scatterMatrix&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION&&usesExpandedBoxPlotGroups(request.options))invalid();
       validateBox(distribution?distributionGroupingRequest(request):density?densityGroupingRequest(request):request);
       return {...document,request,graph};

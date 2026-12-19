@@ -1,7 +1,8 @@
-import {additiveBar,barCount} from './bar-chart.mjs';
+import {additiveBar,barCount,BAR_ROW_PAGE} from './bar-chart.mjs';
 import {normalizeBarStyle} from './bar-chart-style.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
+import {scatterGuideLayout} from './scatter-guides.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const formatted=value=>Number.isFinite(value)?Number(value.toPrecision(7)).toString():'—';
@@ -36,13 +37,30 @@ function viewFor(data,graph){
  }
  const active=series.filter(group=>categories.some(item=>item.entries.some(entry=>entry.key===group.key)));
  const selected=active.find(group=>group.key===style.selected)?.key??active[0]?.key;
+ const baseline=active.find(group=>group.key===style.baseline),requested=style.comparison??'none';
+ const comparison=baseline&&!mixedUnits?requested:'none';
+ if(requested!=='none'&&comparison==='none')notice+=(notice?' ':'')+'Baseline comparisons require a visible series with compatible units.';
+ if(comparison!=='none'){
+  if(['stack','percent'].includes(layout))layout='group';
+  if(categories.some(item=>{
+   const value=item.entries.find(entry=>entry.key===baseline.key)?.value;
+   return value==null||comparison==='percent'&&value===0;
+  }))notice+=(notice?' ':'')+'Categories with a missing baseline are omitted. Percent change also requires a nonzero baseline.';
+ }
  const stacks=new Map();
  if(!mixedUnits&&additiveBar(aggregation))for(const item of categories){
   stacks.set(item.key,stackInfo(item.entries));
  }
  if(!notice&&style.labels!=='none'&&['share','both'].includes(style.labelContent)&&!stacks.size)
   notice='Share labels require counts or sums in compatible units. Showing values.';
- return {style,layout,notice,active,selected,uncertainty,stacks};
+ return {style,layout,notice,active,selected,uncertainty,stacks,baseline,comparison};
+}
+
+function compareValue(value,baseline,comparison){
+ if(comparison==='none')return value;
+ if(value==null||baseline==null||comparison==='percent'&&baseline===0)return null;
+ const change=comparison==='percent'?100*(value/Math.abs(baseline)-Math.sign(baseline)):value-baseline;
+ return Number.isFinite(change)?change:null;
 }
 
 function labelFormat(style){
@@ -95,7 +113,7 @@ function sharedRange(categories){
 
 export function barFigure(data,graph,width){
  const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
- const {style,layout:mode,notice,active,selected,uncertainty,stacks}=viewFor(data,graph);
+ const {style,layout:mode,notice,active,selected,uncertainty,stacks,baseline,comparison}=viewFor(data,graph);
  const {categories,nested,categoryLabel,groupLabel,measure,mixedUnits}=data.result;
  const horizontal=style.orientation==='horizontal',panels=['single','grid'].includes(mode),stacked=['stack','percent'].includes(mode);
  const groupLabels=nested&&style.showGroupLabels!==false,axisTitles=style.showAxisTitles!==false;
@@ -117,9 +135,12 @@ export function barFigure(data,graph,width){
  const gapY=rows>1?Math.min(.7,(rows-1)*(horizontal?66:bottom+22)/Math.max(1,height-bottom-75))/(rows-1):0;
  const panelWidth=(1-gapX*(columns-1))/columns,panelHeight=(1-gapY*(rows-1))/Math.max(1,rows);
  const overrides=new Map(style.series.map(item=>[item.key,item]));
- const shared=panels&&style.shared&&!mixedUnits?sharedRange(categories):null;
+ const baselineValues=new Map(categories.map(item=>[item.key,item.entries.find(entry=>entry.key===baseline?.key)?.value??null]));
+ const shared=panels&&style.shared&&!mixedUnits?sharedRange(comparison==='none'?categories:
+  categories.map(item=>({entries:item.entries.map(entry=>({value:compareValue(entry.value,baselineValues.get(item.key),comparison)}))}))):null;
  const customValueTitle=horizontal?graph.horizontalLabel:graph.verticalLabel;
- const valueLabel=mode==='percent'?'Percent of category':measure;
+ const valueLabel=comparison==='difference'?'Difference from '+baseline.label:comparison==='percent'?'Percent change from '+baseline.label:
+  mode==='percent'?'Percent of category':measure;
  const categoryTitle=(horizontal?graph.verticalLabel:graph.horizontalLabel)||[groupLabel,categoryLabel].filter(Boolean).join(' / ');
  const layout={template,width,height,barmode:stacked?'relative':'group',bargap:style.spacing??.24,
   showlegend:graph.legend&&!panels&&active.length>1,hovermode:'closest',
@@ -143,12 +164,17 @@ export function barFigure(data,graph,width){
   const xd=[col*(panelWidth+gapX),col*(panelWidth+gapX)+panelWidth];
   const top=1-row*(panelHeight+gapY),yd=[top-panelHeight,top];
   const x=axis('x',index),y=axis('y',index),v=axis(valueAxis,index),c=axis(catAxis,index);
-  const unit=barCount(data.request.options.aggregation)||mode==='percent'?null:mixedUnits?panel?.unit??'unit not declared':data.provenance.unit;
+  const originalUnit=barCount(data.request.options.aggregation)?null:
+   mixedUnits?panel?.unit??'unit not declared':data.provenance.unit;
+  const unit=mode==='percent'||comparison==='percent'?null:originalUnit;
+  const panelStyle=overrides.get(panel?.key);
   const title=axisTitles?(customValueTitle||valueLabel)+(unit&&(!customValueTitle||mixedUnits)?' ('+unit+')':''):'';
-  const range=mixedUnits?null:style.range;
+  const range=panel&&!style.shared?panelStyle?.range??(mixedUnits?null:style.range):mixedUnits?null:style.range;
   const countAxis={type:'linear',title:{text:escape(title)},rangemode:'tozero',automargin:true,zeroline:true,
    showgrid:(horizontal?graph.formatting?.horizontalGrid:graph.formatting?.verticalGrid)??graph.grid,
-   ...(mode==='percent'?{ticksuffix:'%'}:{}),...(range||shared?{range:range??shared}:mode==='percent'?{range:[0,totals?115:105]}:{})};
+   ...(horizontal&&graph.formatting?.horizontalTickAngle!=null?{tickangle:graph.formatting.horizontalTickAngle}:{}),
+   ...(mode==='percent'||comparison==='percent'?{ticksuffix:'%'}:{}),
+   ...(range||shared?{range:range??shared}:mode==='percent'?{range:[0,totals?115:105]}:{})};
   const categoryAxis={type:'linear',tickmode:'array',tickvals:ticks,ticktext:categories.map(item=>shorten(item.label,categoryChars)),
    range:horizontal?[at-.45,-.65]:[-.65,at-.45],title:{text:axisTitles&&!groupLabels?escape(categoryTitle):'',standoff:12},automargin:true,
    tickangle:tickAngle,
@@ -157,7 +183,7 @@ export function barFigure(data,graph,width){
   layout[axis('yaxis',index)]={...(horizontal?categoryAxis:countAxis),domain:yd,anchor:x};
   if(panel){
    layout.annotations.push({xref:'paper',yref:'paper',x:(xd[0]+xd[1])/2,y:yd[1],yshift:7,yanchor:'bottom',
-    text:escape(panel.label)+(panel.key===selected&&mode==='grid'?' · Selected':''),showarrow:false});
+    text:escape(panelStyle?.title??panel.label)+(panel.key===selected&&mode==='grid'?' · Selected':''),showarrow:false});
    if(panel.key===selected&&mode==='grid')layout.shapes.push({type:'rect',xref:'paper',yref:'paper',
     x0:xd[0],x1:xd[1],y0:yd[0],y1:yd[1],line:{color:template.layout.colorway[0],width:2},fillcolor:'transparent'});
   }
@@ -176,9 +202,13 @@ export function barFigure(data,graph,width){
   if(totals)categories.forEach((item,i)=>addTotalAnnotations(layout.annotations,{
    info:stacks.get(item.key),tick:ticks[i],horizontal,valueAxis:v,categoryAxis:c,percent:mode==='percent',format,
   }));
-  if(!mixedUnits&&style.reference!==undefined)layout.shapes.push(horizontal?
-   {type:'line',xref:v,yref:c+' domain',x0:style.reference,x1:style.reference,y0:0,y1:1,line:{dash:'dash',color:template.layout.font.color}}:
-   {type:'line',xref:c+' domain',yref:v,x0:0,x1:1,y0:style.reference,y1:style.reference,line:{dash:'dash',color:template.layout.font.color}});
+  if(!mixedUnits){
+   const guides=style.guides??(style.reference===undefined?[]:
+    [{axis:'y',kind:'line',value:style.reference,label:'',color:null,width:1,dash:'dash'}]);
+   const overlay=scatterGuideLayout(horizontal?guides.map(guide=>({...guide,axis:'x'})):guides,
+    template.layout.font.color,escape,{xAxis:x,yAxis:y});
+   layout.shapes.push(...overlay.shapes);layout.annotations.push(...overlay.annotations);
+  }
   const items=panel?[panel]:active;
   const sparse=!categories.some(item=>item.entries.filter(entry=>entry.value!==null).length>1);
   if(!stacked&&!panels&&sparse)layout.barmode='overlay';
@@ -187,36 +217,106 @@ export function barFigure(data,graph,width){
     const entry=item.entries.find(entry=>entry.key===group.key);
     if(!entry||entry.value===null)return [];
     const share=stacks.get(item.key)?.share(entry.value)??null;
-    const amount=mode==='percent'?share:entry.value;
-    return amount===null?[]:[{tick:ticks[i],label:item.label,parent:item.parent.label,amount,share,...entry}];
+    const baselineValue=baselineValues.get(item.key);
+    const amount=mode==='percent'?share:compareValue(entry.value,baselineValue,comparison);
+    return amount===null?[]:[{tick:ticks[i],categoryKey:item.key,label:item.label,parent:item.parent.label,amount,share,baselineValue,...entry}];
    });
    const tick=indexed.map(item=>item.tick),values=indexed.map(item=>item.amount),override=overrides.get(group.key);
    const color=override?.color??style.color??template.layout.colorway[active.indexOf(group)%template.layout.colorway.length];
    const error=indexed.map(item=>item.error??0);
-   const tooltip=indexed.map(item=>[item.parent?escape(item.parent)+' / ':'',escape(item.label),formatted(item.value)+(unit?' '+escape(unit):''),item.n,
-    uncertainty!=='none'&&item.error!==null&&item.error!==undefined?'<br>'+escape(uncertainty==='ci'?'95% CI':'±1 SD')+
-    ' half-width: '+formatted(item.error):'',item.share!==null&&stacked?'<br>Share: '+formatted(item.share)+'%':'']);
+   const hoverFields=style.hoverFields??['category','value','count','error',...(stacked?['share']:[]),'baseline'];
+   const tooltip=indexed.map(item=>{
+    const content={
+     category:escape([item.parent,item.label].filter(Boolean).join(' / ')),
+     value:escape(measure)+': '+formatted(item.value)+(originalUnit?' '+escape(originalUnit):''),
+     count:'Valid observations: '+item.n,rows:'Source rows: '+item.rows,excluded:'Excluded observations: '+(item.rows-item.n),
+     error:uncertainty!=='none'&&item.error!=null?(uncertainty==='ci'?'95% CI':'±1 SD')+' half-width: '+formatted(item.error):'',
+     share:item.share===null?'':'Share: '+formatted(item.share)+'%',
+     baseline:comparison==='none'?'':escape(valueLabel)+': '+formatted(item.amount)+(comparison==='percent'?'%':''),
+    };
+    return [hoverFields.map(key=>content[key]).filter(Boolean).join('<br>'),item.categoryKey,group.key];
+   });
    const dataLabels=indexed.map(item=>{
-    const content=style.labelContent??'auto',value=format(item.value);
+    const content=style.labelContent??'auto',value=format(comparison==='none'?item.value:item.amount)+(comparison==='percent'?'%':'');
+    if(comparison!=='none')return value;
     if(item.share===null||content==='value'||content==='auto'&&mode!=='percent')return value;
     const share=format(item.share)+'%';
     return content==='both'?value+' ('+share+')':share;
    });
-   traces.push({type:'bar',orientation:horizontal?'h':'v',name:escape(group.label),xaxis:x,yaxis:y,
+   const labels=override?.labels??style.labels;
+   traces.push({type:'bar',orientation:horizontal?'h':'v',name:escape(override?.title??group.label),xaxis:x,yaxis:y,
     x:horizontal?values:tick,y:horizontal?tick:values,meta:escape(measure),customdata:tooltip,
-    hovertemplate:'%{customdata[0]}%{customdata[1]}<br>%{meta}: %{customdata[2]}<br>n = %{customdata[3]}%{customdata[4]}%{customdata[5]}<extra>%{fullData.name}</extra>',
-    marker:{color,line:{color:style.borderColor??template.layout.xaxis.linecolor,width:style.borderWidth??graph.overrides?.lineWidth??0}},
+    hovertemplate:'%{customdata[0]}<extra>%{fullData.name}</extra>',
+    marker:{color,line:{color:override?.borderColor??style.borderColor??template.layout.xaxis.linecolor,
+     width:override?.borderWidth??style.borderWidth??graph.overrides?.lineWidth??0}},
     opacity:override?.opacity??style.opacity??1,
-    text:style.labels==='none'?undefined:dataLabels,
-    textposition:style.labels==='none'?'none':style.labels,cliponaxis:false,
-    ...(uncertainty!=='none'?{['error_'+valueAxis]:{type:'data',array:error,visible:true}}:{}),
+    text:labels==='none'?undefined:dataLabels,
+    textposition:labels==='none'?'none':labels,cliponaxis:false,
+    ...(uncertainty!=='none'&&comparison==='none'?{['error_'+valueAxis]:{type:'data',array:error,visible:true}}:{}),
    });
   }
  }
  return {traces,layout,notice};
 }
 
-export function renderBarChart(document,host,data,graph,onReady,onError,onViewChange){
+function barRowViewer(document,frame,data,active,readRows){
+ const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
+ const controls=el('details'),picker=el('select'),output=el('div'),status=el('p');
+ const button=(label,click)=>{
+  const node=el('button',label);node.type='button';node.addEventListener('click',click);return node;
+ };
+ controls.append(el('summary','View contributing rows'));
+ picker.setAttribute('aria-label','Bar');
+ const label=el('label','Bar ');label.append(picker);
+ const choices=new Map(),groups=new Map(active.map(group=>[group.key,group.label]));
+ for(const item of data.result.categories)for(const entry of item.entries){
+  if(!groups.has(entry.key)||entry.value===null)continue;
+  const key=item.key+'|'+entry.key;
+  choices.set(key,{category:item.key,series:entry.key});
+  picker.append(new document.defaultView.Option([item.parent.label,item.label,groups.get(entry.key)].filter(Boolean).join(' / '),key));
+ }
+ let task;
+ async function load(offset){
+  const target=choices.get(picker.value);
+  if(!target)return;
+  task?.abort();
+  const controller=new AbortController();task=controller;
+  status.textContent='Loading source worksheet rows…';output.replaceChildren();
+  try{
+   const {result:{drilldown}}=await readRows({...target,offset},controller.signal);
+   if(task!==controller)return;
+   const {rows,total,column}=drilldown;
+   status.textContent=rows.length?'Showing '+(offset+1)+'–'+(offset+rows.length)+' of '+total+' source rows.':'No source rows on this page.';
+   const table=el('table'),head=el('thead'),heading=el('tr'),body=el('tbody');
+   for(const name of ['Source row',...(column?[column,'Value status']:[])]){
+    const th=el('th',name);th.scope='col';heading.append(th);
+   }
+   head.append(heading);table.append(el('caption',drilldown.label),head,body);
+   for(const item of rows){
+    const row=el('tr');row.append(el('td',String(item.row)));
+    if(column)row.append(el('td',formatted(item.value)),el('td',item.state));
+    body.append(row);
+   }
+   const previous=button('Previous source rows',()=>void load(Math.max(0,offset-BAR_ROW_PAGE)));
+   const next=button('Next source rows',()=>void load(offset+BAR_ROW_PAGE));
+   previous.disabled=offset===0;next.disabled=offset+rows.length>=total;
+   output.append(table,previous,next);
+  }catch(error){if(task===controller)status.textContent=error.message;}
+ }
+ const show=button('Show source rows',()=>void load(0));show.disabled=!choices.size;
+ picker.addEventListener('change',()=>{task?.abort();task=null;output.replaceChildren();status.textContent='';});
+ status.setAttribute('role','status');controls.append(label,show,status,output);frame.append(controls);
+ return {
+  select(category,series){
+   const key=category+'|'+series;
+   if(!choices.has(key))return;
+   picker.value=key;controls.open=true;void load(0);
+  },
+  dispose(){task?.abort();task=null;},
+ };
+}
+
+export function renderBarChart(document,host,data,graph,onReady,onError,onViewChange,readRows){
  const frame=document.createElement('div'),plot=document.createElement('div'),note=document.createElement('p');
  frame.className='pp-bar-frame';plot.className='pp-bar-figure';plot.setAttribute('aria-label','Bar Chart');
  frame.append(note,plot);host.append(frame);
@@ -233,8 +333,18 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
   button.textContent=layout==='grid'?'Open selected group':'Show all panels';
   button.addEventListener('click',()=>onViewChange({selected:picker.value,layout:layout==='grid'?'single':'grid'}));
   frame.insertBefore(button,note);
+  if(layout==='grid'){
+   const panels=document.createElement('div');panels.className='pp-bar-panel-actions';
+   for(const group of active){
+    const open=document.createElement('button');open.type='button';open.textContent='Open '+group.label;
+    open.addEventListener('click',()=>onViewChange({selected:group.key,layout:'single'}));panels.append(open);
+   }
+   frame.insertBefore(panels,note);
+  }
  }
+ const viewer=readRows?barRowViewer(document,frame,data,layout==='single'?active.filter(group=>group.key===selected):active,readRows):null;
  let disposed=false,renderer,observer,width=0,pending=false,again=false;
+ let clickAttached=false;
  async function draw(){
   if(disposed||!renderer)return;
   if(pending){again=true;return;}
@@ -245,6 +355,13 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
    const figure=barFigure(data,graph,width);
    note.textContent=figure.notice;note.hidden=!figure.notice;
    await renderer.react(plot,figure.traces,figure.layout,{displayModeBar:false,scrollZoom:false,responsive:false});
+   if(!disposed&&viewer&&!clickAttached){
+    clickAttached=true;
+    plot.on('plotly_click',event=>{
+     const item=event.points[0]?.customdata;
+     if(item)viewer.select(item[1],item[2]);
+    });
+   }
    if(disposed)renderer.purge(plot);else onReady?.();
   }catch(error){if(!disposed){note.textContent='The Bar Chart could not render.';note.hidden=false;onError?.(error);}}
   finally{pending=false;if(again){again=false;void draw();}}
@@ -256,7 +373,7 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
   if(Resize){observer=new Resize(()=>void draw());observer.observe(frame);}
  }).catch(error=>{if(!disposed){note.textContent='The Bar Chart renderer could not load.';onError?.(error);}});
  return {
-  dispose(){disposed=true;observer?.disconnect();if(!pending)renderer?.purge(plot);frame.remove();},
+  dispose(){disposed=true;viewer?.dispose();observer?.disconnect();if(!pending)renderer?.purge(plot);frame.remove();},
   async image(format){
    if(disposed||pending||!renderer)throw new Error('Wait for the Bar Chart to finish rendering.');
    return renderer.toImage(plot,{format});
@@ -265,16 +382,19 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
 }
 
 function barTable(data,graph){
- const {layout,stacks}=viewFor(data,graph),{categories,series,mixedUnits,measure}=data.result;
+ const {layout,stacks,baseline,comparison}=viewFor(data,graph),{categories,series,mixedUnits,measure}=data.result;
  const groups=new Map(series.map(group=>[group.key,group]));
  const error=data.request.options.uncertainty;
  const headers=['Group','Category','Series',measure,...(mixedUnits?['Unit']:[]),'Valid observations','Source observations',
   error==='ci'?'95% CI half-width':error==='sd'?'Standard deviation':'Error bar half-width',
-  ...(layout==='percent'?['Share (%)']:[])];
+  ...(layout==='percent'?['Share (%)']:[]),...(comparison==='none'?[]:
+   ['Baseline value',comparison==='percent'?'Percent change from '+baseline.label:'Difference from '+baseline.label])];
  const rows=categories.flatMap(item=>item.entries.map(entry=>{
   const group=groups.get(entry.key);
+  const baselineValue=item.entries.find(candidate=>candidate.key===baseline?.key)?.value??null;
   return [item.parent.label,item.label,group.label,entry.value,...(mixedUnits?[group.unit??'']:[]),
-   entry.n,entry.rows,entry.error,...(layout==='percent'?[entry.value===null?null:stacks.get(item.key)?.share(entry.value)]:[])];
+   entry.n,entry.rows,entry.error,...(layout==='percent'?[entry.value===null?null:stacks.get(item.key)?.share(entry.value)]:[]),
+   ...(comparison==='none'?[]:[baselineValue,compareValue(entry.value,baselineValue,comparison)])];
  }));
  return {headers,rows};
 }

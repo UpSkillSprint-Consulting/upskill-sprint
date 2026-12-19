@@ -5,6 +5,7 @@ export function createScatterGuidesView(document){
   const panel=node('details',''),rows=node('div','');
   panel.className='pp-scatter-guides';
   let histogramMetric;
+  let valueAxisOnly=false;
   const heading=node('summary','Reference lines and target bands');
   const addLine=button('Add reference line',()=>add({kind:'line',axis:histogramMetric?'x':'y',label:'',color:null,width:2,dash:'dash'},true));
   const addBand=button('Add target band',()=>add({kind:'band',axis:'y',label:'',color:null,opacity:.2},true));
@@ -34,7 +35,9 @@ export function createScatterGuidesView(document){
       label.append(input);fieldset.append(label);inputs[key]=input;
     }
     const coordinate={type:'number',step:'any',required:true};
-    field('axis','Axis ',{options:[['x','X (vertical guide)'],['y',histogramMetric?'Y (horizontal, '+histogramMetric+')':'Y (horizontal guide)']]});
+    field('axis','Axis ',{options:valueAxisOnly?[['y','Value axis']]:
+      [['x','X (vertical guide)'],['y',histogramMetric?'Y (horizontal, '+histogramMetric+')':'Y (horizontal guide)']]});
+    if(valueAxisOnly)inputs.axis.parentElement.hidden=true;
     if(kind==='band'){
       field('from','From ',coordinate);
       field('to','To ',coordinate);
@@ -57,14 +60,18 @@ export function createScatterGuidesView(document){
   }
   return {
     panel,
-    load(scatter,formatting,metric){
+    load(scatter,formatting,metric,bar=false){
       histogramMetric=metric;
-      panel.hidden=!scatter&&!histogramMetric;
+      valueAxisOnly=bar;
+      panel.hidden=!scatter&&!histogramMetric&&!bar;
       addBand.hidden=Boolean(histogramMetric);
       heading.textContent=histogramMetric?'Reference lines':'Reference lines and target bands';
       entries.length=0;rows.replaceChildren();
       if(!panel.hidden){
+        if(bar)formatting=formatting.barStyle??{};
         for(const guide of formatting.guides??[])add(guide);
+        if(bar&&formatting.reference!==undefined&&!formatting.guides?.length)
+          add({value:formatting.reference,label:'',kind:'line',axis:'y',color:null,width:1,dash:'dash'});
         if(formatting.referenceLine)add({...formatting.referenceLine,kind:'line',axis:'y',color:null,width:2,dash:'dash'});
         if(histogramMetric&&formatting.histogramXReference)
           add({...formatting.histogramXReference,kind:'line',axis:'x',color:null,width:2,dash:'dash'});

@@ -168,7 +168,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       if(!series.length)return;
       const {scatterMatrix,correlationHeatmap,distributionPlot,barChart}=series[0];
       if(barChart){
-        const chart=renderBarChart(document,host,barChart,options,onReady,onError,onDistributionView);
+        const chart=renderBarChart(document,host,barChart,options,onReady,onError,onDistributionView,ranges.barRows);
         imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
         return;
       }

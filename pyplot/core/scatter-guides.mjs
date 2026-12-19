@@ -36,13 +36,13 @@ export function describeScatterGuide(guide){
     name+' at '+axis+' '+guide.value+'.';
 }
 
-export function scatterGuideLayout(guides,themeColor,escape){
+export function scatterGuideLayout(guides,themeColor,escape,{xAxis='x',yAxis='y'}={}){
   const shapes=[],annotations=[];
   for(const guide of guides){
     const band=guide.kind==='band';
     const x=guide.axis==='x',color=guide.color??themeColor;
     const start=band?guide.from:guide.value,end=band?guide.to:guide.value;
-    const references=x?{xref:'x',yref:'y domain'}:{xref:'x domain',yref:'y'};
+    const references=x?{xref:xAxis,yref:yAxis+' domain'}:{xref:xAxis+' domain',yref:yAxis};
     const limits=x?{x0:start,x1:end,y0:0,y1:1}:{x0:0,x1:1,y0:start,y1:end};
     shapes.push(band?{...references,...limits,type:'rect',layer:'below',fillcolor:color,
       opacity:guide.opacity,line:{width:0}}:{...references,...limits,type:'line',

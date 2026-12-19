@@ -127,3 +127,62 @@ test('Bar Chart compares mixed units only within an explicitly selected measurem
  assert.equal(valid.result.mixedUnits,false);
  assert.equal(barFigure(valid,graph,900).layout.barmode,'relative');
 });
+
+test('Bar Chart ranks before enforcing its series cap and drills into the exact selected aggregate',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Category controls',source:{kind:'sample'},columns:[
+  {name:'Category',type:'text'},{name:'Series',type:'text'},{name:'Value',type:'number'},
+ ],rows:[...Array.from({length:14},(_,index)=>['Category '+index,'Series '+index,30-index]),
+  ...Array.from({length:52},()=>['Category 0','Series 0',1]),['Category 0','Series 0',null]]}});
+ const [category,series,value]=dataset.columns.map(column=>column.id);
+ const request={schemaVersion:1,method:'bar-chart',methodVersion:1,
+  source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:value}};
+ const options={layout:'category',category,series,columnIds:[value],aggregation:'sum'};
+ const compute=extra=>worker('statisticalComputation',{...request,options:{...options,...extra}});
+ const {result:{categoryCatalog}}=await compute({categoryCatalog:true});
+ assert.equal(categoryCatalog.length,14);
+ await assert.rejects(()=>compute({}),{code:'STATISTICAL_RESOURCE_LIMIT'});
+ const ranked=await compute({top:2});
+ assert.deepEqual(ranked.result.series.map(group=>group.label),['Series 0','Series 1']);
+ const reordered=await compute({top:2,excludedCategories:[categoryCatalog[1].key],categoryOrder:[categoryCatalog[2].key,categoryCatalog[0].key]});
+ assert.deepEqual(reordered.result.categories.map(item=>item.label),['Category 2','Category 0']);
+ const drilldown={category:ranked.result.categories[0].key,series:ranked.result.series[0].key,offset:50};
+ const {result:{drilldown:page}}=await compute({top:2,drilldown});
+ assert.equal(page.total,54);
+ assert.deepEqual(page.rows.map(item=>item.value),[1,1,1,null]);
+ assert.equal(page.rows.at(-1).state,'missing');
+});
+
+test('Bar Chart exports comparable baseline values and applies per-panel guides and styles',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const {barFigure,barChartCsv}=await import('../pyplot/core/bar-chart-render.mjs');
+ const worker=createWorkerService();
+ const ds=worker('register',{input:{name:'Baseline comparisons',source:{kind:'sample'},columns:[
+  {name:'Category',type:'text'},{name:'Prior',type:'number'},{name:'Current',type:'number'},
+ ],rows:[['A',10,15],['B',0,12],['C',-8,-4],['D',null,2]]}});
+ const [category,prior,current]=ds.columns.map(column=>column.id);
+ const data=await worker('statisticalComputation',{schemaVersion:1,method:'bar-chart',methodVersion:1,
+  source:{datasetId:ds.id,version:ds.version,datasetSchemaVersion:ds.schemaVersion,columnId:prior},
+  options:{layout:'columns',category,columnIds:[prior,current],aggregation:'sum'}});
+ const [base,group]=data.result.series.map(item=>item.key);
+ const style={orientation:'horizontal',layout:'grid',shared:false,baseline:base,comparison:'percent',
+  hoverFields:['baseline','category'],guides:[{kind:'band',axis:'y',from:-10,to:20,label:'Target',color:'#225588',opacity:.3}],
+  series:[{key:group,title:'Current panel',borderWidth:3,borderColor:'#884455',labels:'outside',range:[-25,80]}]};
+ const graph={...defaultGraphOptions(),formatting:{horizontalTickAngle:45,barStyle:style}};
+ const figure=barFigure(data,graph,1100),trace=figure.traces[1];
+ assert.deepEqual(trace.x,[50,50]);
+ assert.equal(trace.name,'Current panel');
+ assert.equal(trace.textposition,'outside');
+ assert.deepEqual(trace.marker.line,{color:'#884455',width:3});
+ assert.deepEqual(figure.layout.xaxis2.range,[-25,80]);
+ assert.equal(figure.layout.xaxis2.tickangle,45);
+ assert.ok(figure.layout.shapes.some(shape=>shape.type==='rect'&&shape.xref==='x2'&&shape.yref==='y2 domain'));
+ assert.match(trace.customdata[0][0],/^Percent change from Prior: 50%<br>A$/);
+ assert.match(figure.notice,/nonzero baseline/);
+ assert.match(barChartCsv(data,graph).join(''),/"Percent change from Prior"/);
+ const difference=barFigure(data,{...graph,formatting:{barStyle:{...style,orientation:'vertical',comparison:'difference'}}},1100);
+ assert.deepEqual(difference.traces[1].y,[5,12,4]);
+ assert.ok(difference.layout.shapes.some(shape=>shape.type==='rect'&&shape.xref==='x2 domain'&&shape.yref==='y2'));
+});

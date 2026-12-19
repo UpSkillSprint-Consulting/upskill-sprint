@@ -41,6 +41,14 @@ export async function checkBarChart(browser,origin){
   await setup.getByLabel('Group by',{exact:true}).selectOption({label:'Shift'});
   await setup.getByLabel('Then by',{exact:true}).selectOption({label:'Product'});
   await setup.getByLabel('Value column',{exact:true}).selectOption({label:'Diameter (mm)'});
+  await setup.getByText('Choose and order categories',{exact:true}).click();
+  await setup.getByRole('button',{name:'Load categories',exact:true}).click();
+  await setup.getByText('9 categories. Order applies within each group.',{exact:true}).waitFor({timeout:5000}).catch(async error=>{
+   throw new Error('Loading Bar Chart categories: '+(await setup.getByRole('status').allTextContents()).join(' / '),{cause:error});
+  });
+  await setup.getByLabel('Clothing / Jackets',{exact:true}).uncheck();
+  await setup.getByRole('button',{name:'Move Clothing / Dresses up',exact:true}).click();
+  assert.match(await setup.locator('.pp-bar-category-list li').first().innerText(),/Dresses/);
   await setup.getByRole('button',{name:'Create Bar Chart',exact:true}).click();
   await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor();
   await close();
@@ -67,6 +75,7 @@ export async function checkBarChart(browser,origin){
     parent.getBoundingClientRect().right<tick.getBoundingClientRect().left;
   });
   await zonesAreSeparate();
+  await chart.getByText('Jackets',{exact:true}).waitFor({state:'hidden'});
   await result.getByRole('button',{name:'Show data summary',exact:true}).click();
   await result.getByRole('table',{name:'Bar Chart summary'}).getByText('Sneakers',{exact:true}).waitFor();
   const apply=()=>inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
@@ -93,9 +102,32 @@ export async function checkBarChart(browser,origin){
   assert.equal(await groupColor('Shoes').inputValue(),'#227744');
   assert.equal(await groupColor('Clothing').inputValue(),'#884488');
   await edit();
+  await setup.getByText('Choose and order categories',{exact:true}).click();
+  await setup.getByRole('button',{name:'Load categories',exact:true}).click();
+  assert.equal(await setup.getByLabel('Clothing / Jackets',{exact:true}).isChecked(),false);
+  assert.match(await setup.locator('.pp-bar-category-list li').first().innerText(),/Dresses/);
   await setup.getByLabel('Data layout',{exact:true}).selectOption('columns');
   await setup.getByLabel('Value columns',{exact:true}).selectOption([{label:'Diameter (mm)'},{label:'Last period'}]);
   await calculate();
+  await result.getByText('View contributing rows',{exact:true}).click();
+  await result.getByLabel('Bar',{exact:true}).selectOption({label:'Clothing / ActiveWear / Diameter (mm)'});
+  await result.getByRole('button',{name:'Show source rows',exact:true}).click();
+  await result.getByRole('table',{name:'Clothing / ActiveWear / Diameter (mm)'}).getByRole('cell',{name:'14',exact:true}).waitFor();
+  await inspector.getByLabel('Baseline series',{exact:true}).selectOption({label:'Last period'});
+  await inspector.getByLabel('Baseline display',{exact:true}).selectOption('percent');
+  await apply();
+  await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.data.some(trace=>
+   trace.name==='Diameter (mm)'&&trace.x.some(value=>Math.abs(value-40)<1e-9)));
+  await inspector.getByLabel('Baseline display',{exact:true}).selectOption('none');
+  await inspector.getByText('Reference lines and target bands',{exact:true}).click();
+  await inspector.getByRole('button',{name:'Add reference line',exact:true}).click();
+  await inspector.getByRole('group',{name:'Reference line 1'}).getByLabel('Position').fill('21');
+  await inspector.getByRole('group',{name:'Reference line 1'}).getByLabel('Label',{exact:true}).fill('Target output');
+  await inspector.getByRole('button',{name:'Add target band',exact:true}).click();
+  await inspector.getByRole('group',{name:'Target band 2'}).getByLabel('From').fill('15');
+  await inspector.getByRole('group',{name:'Target band 2'}).getByLabel('To').fill('20');
+  await apply();
+  await chart.getByText('Target output',{exact:true}).waitFor();
   for(const [mode,expected] of [['stack','relative'],['percent','relative'],['grid','group']]){
    await inspector.getByLabel('Bar layout',{exact:true}).selectOption(mode);
    if(mode==='stack'){
@@ -112,7 +144,21 @@ export async function checkBarChart(browser,origin){
   }
   await result.getByLabel('Displayed bar group',{exact:true}).selectOption({label:'Last period'});
   await chart.getByText('Last period · Selected',{exact:true}).waitFor();
-  await result.getByRole('button',{name:'Open selected group'}).click();
+  await inspector.locator('select[aria-labelledby="pp-result-option-bar-scope"]').selectOption('selected');
+  await inspector.getByLabel('Share value axis across panels',{exact:true}).uncheck();
+  const selectedGroup=inspector.getByRole('group',{name:'Last period',exact:true});
+  await selectedGroup.getByLabel('Group value axis minimum',{exact:true}).fill('0');
+  await selectedGroup.getByLabel('Group value axis maximum',{exact:true}).fill('35');
+  await selectedGroup.getByLabel('Group border width',{exact:true}).fill('3');
+  await apply();
+  await page.waitForFunction(()=>{
+   const chart=document.querySelector('.pp-bar-figure');
+   return chart?.layout?.xaxis2?.range?.[1]===35&&chart?.data?.[1]?.marker.line.width===3;
+  });
+  await selectedGroup.getByRole('button',{name:'Reset group style'}).click();
+  await apply();
+  await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.data?.[1]?.marker.line.width===0);
+  await result.getByRole('button',{name:'Open Last period',exact:true}).click();
   await result.getByRole('button',{name:'Show all panels'}).waitFor();
   await result.getByRole('button',{name:'Show all panels'}).click();
   await chart.getByText('Last period · Selected',{exact:true}).waitFor();

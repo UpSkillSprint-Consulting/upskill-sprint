@@ -405,7 +405,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.horizontalTickAngle.value=formatting.horizontalTickAngle??'';
     referenceValue.value=scatter||histogram?'':formatting.referenceLine?.value??'';
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
-    referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined);
+    referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined,result.kind===BAR_CHART);
     const combined=result.kind===BOX_VIOLIN;
     correlationOptions.load(correlation,formatting.correlation);
     matrixOptions.load(scatterMatrix,formatting.scatterMatrix,data);
@@ -456,7 +456,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const distribution=isDistributionPlot(result.kind),density=result.kind===DENSITY_PLOT||distribution;
       const densityStyle=density?densityOptions.capture():null;
       const distributionStyle=distribution?distributionOptions.capture(result.graph.formatting?.distribution?.view):null;
-      const bar=result.kind===BAR_CHART,barStyle=bar?barOptions.capture():null;
+      const bar=result.kind===BAR_CHART,barStyle=bar?barOptions.capture(referenceGuides.capture()):null;
       const box=result.kind===BOX_PLOT||combined,violin=result.kind===VIOLIN_PLOT||combined;
       const appearance=histogram?histogramAppearance.capture():null;
       const boxStyle=box?boxAppearance.capture():null;
@@ -707,7 +707,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         return;
       }
     }
-    chart.show(series,graph,onError,()=>{imageReady=true;updateExports();},{},view=>{
+    const barRows=result.kind===BAR_CHART?(drilldown,signal)=>api.statisticalComputation({
+      ...result.request,options:{...result.request.options,drilldown},
+    },{signal}):undefined;
+    chart.show(series,graph,onError,()=>{imageReady=true;updateExports();},{barRows},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       if(result.kind===BAR_CHART){
