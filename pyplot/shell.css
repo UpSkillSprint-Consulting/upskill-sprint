@@ -131,6 +131,7 @@
   width: 100%;
 }
 .pp-import-actions { display: flex; gap: var(--pp-app-space-1); }
+.pp-import-actions > details:not(:has(button:not([hidden]))) { display: none; }
 
 .pp-shell-menu-items > :is(a, button:enabled):hover,
 .pp-shell-toolbar button:enabled:hover, .pp-shell-welcome button:enabled:hover {
