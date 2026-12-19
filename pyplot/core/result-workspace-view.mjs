@@ -148,6 +148,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     chartContext=false;
     more.open=false;
     more.classList.remove('pp-result-context-open');
+    chartActions.classList.remove('pp-chart-context-panel');
+    if(chartActions.parentElement!==more)more.append(chartActions);
     chartActions.style.removeProperty('left');
     chartActions.style.removeProperty('top');
     if(returnFocus)chartHost.focus({preventScroll:true});
@@ -157,7 +159,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     event.preventDefault();
     chartContext=true;
     more.classList.add('pp-result-context-open');
+    chartActions.classList.add('pp-chart-context-panel');
     more.open=true;
+    if(document.fullscreenElement===main)main.append(chartActions);
     const target=event.target.getBoundingClientRect();
     const view=document.defaultView;
     const limits=chartActions.getBoundingClientRect();
@@ -169,12 +173,15 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   more.addEventListener('toggle',()=>{if(!more.open)closeChartActions();});
   document.addEventListener('pointerdown',event=>{
-    if(chartContext&&!more.contains(event.target))closeChartActions();
+    if(chartContext&&!more.contains(event.target)&&!chartActions.contains(event.target))closeChartActions();
   });
   chartActions.addEventListener('click',event=>{
-    if(event.target.closest('button'))closeChartActions(more.contains(document.activeElement));
+    if(event.target.closest('button'))closeChartActions(chartActions.contains(document.activeElement));
   });
-  document.defaultView.addEventListener('resize',()=>closeChartActions(more.contains(document.activeElement)));
+  chartActions.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&chartContext){event.preventDefault();closeChartActions(true);}
+  });
+  document.defaultView.addEventListener('resize',()=>closeChartActions(chartActions.contains(document.activeElement)));
   heading.addEventListener('contextmenu',openChartActions);
   controls.append(inspect,edit);
   const layout=el('div');layout.className='pp-result-layout';
@@ -234,7 +241,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(event.target===chartHost&&(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'))openChartActions(event);
   });
   more.addEventListener('keydown',event=>{
-    if(event.key!=='Escape'||!more.open)return;
+    if(event.defaultPrevented||event.key!=='Escape'||!more.open)return;
     event.preventDefault();
     if(chartContext)closeChartActions(true);
     else{more.open=false;more.firstElementChild.focus({preventScroll:true});}
@@ -244,6 +251,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const resetSize=button('Reset chart size to Auto',()=>sizing.reset());
   chartActions.prepend(button('Edit chart configuration',()=>edit.click()),formatAction,maximizeAction,resetSize);
   document.addEventListener('fullscreenchange',()=>{
+    closeChartActions(chartActions.contains(document.activeElement));
     maximize.textContent=document.fullscreenElement===main?'Restore chart':'Maximize chart';
   });
   main.append(maximize);

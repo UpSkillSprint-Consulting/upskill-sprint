@@ -624,6 +624,7 @@ export function createApplicationShell(document) {
   tabMenu.hidden=true;
   const tabMenuLabel=node('label','Worksheet tab color ');
   const menuColor=tabColor.cloneNode(true);menuColor.removeAttribute('aria-labelledby');
+  menuColor.setAttribute('aria-label','Worksheet tab color');
   let contextTab;
   let renameWorksheet=()=>{};
   const renameTab=button('Rename worksheet',async()=>{

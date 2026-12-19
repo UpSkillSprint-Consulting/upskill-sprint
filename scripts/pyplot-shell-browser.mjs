@@ -391,6 +391,12 @@ try {
       if(engine===chromium&&await page.evaluate(()=>document.fullscreenEnabled)){
         await canvas.dblclick({position:{x:16,y:16}});
         await page.waitForFunction(()=>Boolean(document.fullscreenElement));
+        await results.getByRole('button',{name:'Restore chart',exact:true}).waitFor();
+        await canvas.press('Shift+F10');
+        const maximizedActions=results.locator(':fullscreen .pp-chart-context-panel');
+        await maximizedActions.getByRole('button',{name:'Reset chart size to Auto',exact:true}).waitFor();
+        await maximizedActions.getByRole('button',{name:'Reset chart size to Auto',exact:true}).press('Escape');
+        await maximizedActions.waitFor({state:'detached'});
         await results.getByRole('button',{name:'Restore chart',exact:true}).click();
         await page.waitForFunction(()=>!document.fullscreenElement);
       }
@@ -529,7 +535,9 @@ try {
           .locator('[data-worksheet-source="'+firstDataset+'"]');
         assert.ok(await items.count(),section+' has an entry linked to the first worksheet');
       }
-      await tabColor.selectOption('teal');
+      await firstWorksheet.press('Shift+F10');
+      await ui.getByLabel('Worksheet tab color',{exact:true}).selectOption('teal');
+      assert.equal(await firstWorksheet.evaluate(tab=>document.activeElement===tab),true);
       assert.equal(await firstWorksheet.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(15, 118, 110)');
       assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
       assert.equal(await navigatorItems.locator('xpath=self::*[@aria-current="true"]').first()

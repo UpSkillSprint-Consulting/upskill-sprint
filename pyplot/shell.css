@@ -444,7 +444,7 @@
 .pp-result-disclosure[open] { flex-basis: 100%; }
 .pp-result-disclosure[open] > div { padding-block: var(--pp-app-space-2); }
 .pp-result-disclosure.pp-result-context-open[open] { flex-basis: auto; }
-.pp-result-disclosure.pp-result-context-open > div {
+.pp-result-disclosure.pp-result-context-open > div, .pp-result-layout > :fullscreen .pp-chart-context-panel {
   position: fixed;
   z-index: 70;
   box-sizing: border-box;
