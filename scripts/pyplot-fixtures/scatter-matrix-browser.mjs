@@ -67,6 +67,9 @@ export async function checkScatterMatrix(browser,origin){
     await expectPanel(0,1,'points');await expectPanel(0,0,'density');
     await preset.selectOption('histograms');await apply.click();
     await expectPanel(0,1,'points');await expectPanel(0,0,'histogram');
+    await preset.selectOption('normal');await apply.click();
+    await expectPanel(0,1,'points');await expectPanel(0,0,'normal');
+    assert.equal(await panel(0,0).locator('[data-normal-fit]').count(),3);
     await preset.selectOption('fits');
     await inspector.getByLabel('Fit intervals',{exact:true}).selectOption('both');
     await inspector.getByLabel('Fit scope',{exact:true}).selectOption('group');

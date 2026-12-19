@@ -4,6 +4,7 @@ import {prepareGaussianDensity} from './density-kernel.mjs';
 import {assignCorrelationQValues,correlationColumns,normalizeCorrelationOptions,pearsonPValue} from './correlation-heatmap.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {pearsonCorrelation} from './profile-paired.mjs';
+import {numericProfile} from './profile-numeric.mjs';
 import {groupScatterRows,isScatterCategory} from './scatter-design.mjs';
 import {formatHoverValue,hoverColumnLabel} from './scatter-hover.mjs';
 import {fitScatterLines} from './scatter-linear-fit.mjs';
@@ -148,7 +149,7 @@ export async function computeScatterMatrix(dataset,request,{signal,onProgress}={
   }
   progress++;
 
-  const density=[];
+  const density=[],normalFits=[];
   for(let i=0;i<size;i++){
     const series=histogram[i].map(bins=>new Float64Array(bins.reduce((sum,count)=>sum+count,0)));
     const write=groups.map(()=>0);
@@ -157,12 +158,15 @@ export async function computeScatterMatrix(dataset,request,{signal,onProgress}={
       const value=values[i][row],group=categories?.membership[row]??0;
       if(Number.isFinite(value))series[group][write[group]++]=value;
     }
-    const models=[];
+    const models=[],fits=[];
     for(const group of series){
       group.sort();
       models.push(await prepareGaussianDensity(group,.25,checkpoint,2048));
+      const {metrics}=await numericProfile(group,{detail:'summary'},checkpoint);
+      const mean=metrics.mean.value,deviation=metrics.sampleStdDev.value;
+      fits.push(Number.isFinite(mean)&&Number.isFinite(deviation)&&deviation>0?{mean,deviation}:null);
     }
-    density.push(models);progress++;
+    density.push(models);normalFits.push(fits);progress++;
     await checkpoint();
   }
   const x=new Float64Array(eligible),y=new Float64Array(eligible),index=new Uint32Array(eligible),membership=new Uint8Array(eligible),tileIndex=new Uint8Array(eligible);
@@ -223,5 +227,5 @@ export async function computeScatterMatrix(dataset,request,{signal,onProgress}={
   }
   await checkpoint();onProgress?.(total,total);
   return {request,result:{variables:columns.map(({column})=>({id:column.id,label:column.name})),
-    sourceRows:rowCount,eligibleRows:eligible,groups,domains,histogram,density,pairs,testedPairs:tested.length,groupTestedPairs:groupTests.length,hoverLabels,hoverRows}};
+    sourceRows:rowCount,eligibleRows:eligible,groups,domains,histogram,density,normalFits,pairs,testedPairs:tested.length,groupTestedPairs:groupTests.length,hoverLabels,hoverRows}};
 }
