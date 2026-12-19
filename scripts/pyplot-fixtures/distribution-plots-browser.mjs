@@ -102,7 +102,7 @@ export async function checkDistributionPlots(browser,origin){
     await result.getByRole('button',{name:'Graph Options',exact:true}).click();
     const inspector=ui.getByRole('complementary',{name:'Graph Options'});
     await inspector.getByText('Distribution plot group styles',{exact:true}).click();
-    await inspector.getByRole('group',{name:'Day',exact:true}).getByLabel('Curve color').fill('#ab1458');
+    await inspector.getByRole('group',{name:'Day',exact:true}).getByLabel('Curve color',{exact:true}).fill('#ab1458');
     await inspector.getByText('Distribution plot styles',{exact:true}).click();
     await inspector.getByLabel('Fitted lines color',{exact:true}).fill('#861191');
     await inspector.getByLabel('Probability markers opacity',{exact:true}).fill('0.6');

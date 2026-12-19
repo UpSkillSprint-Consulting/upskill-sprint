@@ -81,7 +81,7 @@ export async function checkBarChart(browser,origin){
   const apply=()=>inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
   const edit=()=>inspector.getByRole('button',{name:'Edit Bar Chart data',exact:true}).click();
   const calculate=async()=>{
-   await setup.getByRole('button',{name:'Create Bar Chart',exact:true}).click();
+   await setup.getByRole('button',{name:'Update Bar Chart',exact:true}).click();
    await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor();
    await close();
    if(!(await inspector.isVisible()))await result.getByRole('button',{name:'Graph Options',exact:true}).click();
@@ -654,7 +654,7 @@ export async function checkScatterplot(browser,origin){
   await horizontal.getByLabel('Label').fill('Review threshold');
   await horizontal.getByLabel('Line width').fill('3');
   await horizontal.getByLabel('Line style').selectOption('dot');
-  await horizontal.getByLabel('Color').fill('#922222');
+  await horizontal.getByLabel('Color',{exact:true}).fill('#922222');
   await addLine.click();
   const vertical=guideSection.getByRole('group',{name:'Reference line 2'});
   await vertical.getByLabel('Axis').selectOption('x');

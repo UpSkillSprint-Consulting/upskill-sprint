@@ -113,7 +113,7 @@ export function createApplicationShell(document) {
       if (event.defaultPrevented || event.target.closest('details') !== menu || event.target.matches('input, select')) return;
       const key = event.key;
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return;
-      const items = [...panel.querySelectorAll(':scope > :is(button:not(:disabled), a, input, select), :scope > details > summary')]
+      const items = [...panel.querySelectorAll(':scope > :is(button:not(:disabled), a, input, select), :scope > details > summary, :scope > .pp-toolbar-group > button:not(:disabled), :scope > .pp-toolbar-group > details > summary')]
         .filter(item => !item.closest('[hidden]'));
       if (!items.length) return;
       event.preventDefault();
@@ -275,7 +275,10 @@ export function createApplicationShell(document) {
   quickToolbar.type = 'button';
   quickToolbar.hidden = true;
   quickToolbar.prepend(createApplicationIcon(document, 'quick-import'));
-  const formatCurrent=button('Format active chart',()=>byId('pp-format-active-result')?.click());
+  const formatCurrent=button('Format active chart',()=>{
+    more.open=false;
+    byId('pp-format-active-result')?.click();
+  });
   formatCurrent.hidden=true;
   formatCurrent.prepend(createApplicationIcon(document,'graph'));
   function toolbarGroup(primary,label,entries){
@@ -504,6 +507,7 @@ export function createApplicationShell(document) {
     if(!submit||form.querySelector('.pp-plot-setup-footer'))return;
     const footer=node('div',null,'pp-plot-setup-footer');
     const cancel=[...form.querySelectorAll('button[type=button]')].find(control=>/^Cancel(?: calculation)?$/.test(control.textContent.trim()));
+    if(cancel)cancel.textContent='Cancel calculation';
     const close=button('Close setup',()=>toolWindows.close(host));
     footer.append(submit,...(cancel?[cancel]:[]),close);
     form.append(footer);
