@@ -12,7 +12,7 @@ export async function checkDensityPlot(browser,origin){
   const body=source.replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Second diameter',type:'number'},{name:'Constant',type:'number'}")
    .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows.map(row=>[...row,5])));
   assert.notEqual(body,source);
-  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
   await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body}));
   await page.addInitScript(()=>{
    const user={id:'synthetic-density-admin'};
@@ -89,7 +89,7 @@ export async function checkDensityPlot(browser,origin){
   });
   await checkStyle();
   await panel.getByText(/Effective bandwidth by group: Day/).waitFor();
-  const format=panel.getByLabel('Export format',{exact:true}),download=panel.getByRole('button',{name:'Download',exact:true});
+  const format=panel.getByRole('combobox',{name:'Export format'}),download=panel.getByRole('button',{name:'Download',exact:true});
   await format.selectOption('csv');
   const [csv]=await Promise.all([page.waitForEvent('download'),download.click()]);
   assert.equal(csv.suggestedFilename(),'density-plot.csv');

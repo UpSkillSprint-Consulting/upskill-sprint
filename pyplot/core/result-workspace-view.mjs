@@ -107,6 +107,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const printView=createScatterPrint(document);
   const exportControls=el('div');exportControls.className='pp-result-actions';
   const exportLabel=el('label','Export format '),exportFormat=el('select');
+  exportFormat.setAttribute('aria-label','Export format');
   for(const [value,label] of [['png','PNG'],['svg','SVG'],['jpeg','JPEG'],['json','Configuration JSON'],['csv','Paired data CSV']]){
     const option=el('option',label);option.value=value;exportFormat.append(option);
   }
@@ -503,6 +504,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const exportable=kind===SCATTERPLOT||distributionResults.has(kind);
     const data=cached.get(active);
     exportControls.hidden=!exportable||!authorize;
+    exportFormat.querySelector('option[value="csv"]').textContent=kind===DENSITY_PLOT?'Curve data CSV':
+      distributionResults.has(kind)?'Summary CSV':'Paired data CSV';
     const grid=documents.get(active)?.scatterGroupView?.mode==='grid';
     for(const control of [exportButton,copyButton,printButton])control.title=grid?'Choose Single group or Combined scatter to export an image.':'';
     exportButton.disabled=Boolean(exportTask)||(!imageReady&&['png','svg','jpeg'].includes(exportFormat.value))||
