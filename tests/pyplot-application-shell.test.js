@@ -25,7 +25,7 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   let authorized = true;
   const commands = bindApplicationCommands({document,
     getState: () => state, authorize: async () => () => authorized,
-    reveal: shell.reveal, canReveal: shell.canReveal,
+    reveal: shell.reveal, canReveal: shell.canReveal, onExecuted: shell.recordCommand,
   });
   t.after(() => commands.dispose());
   shell.attach(commands, (id, version) => calls.push({id, version}), () => {});
@@ -42,6 +42,24 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   authorized = true;
   assert.equal((await commands.execute('data.datasets')).enabled, true);
   assert.equal(document.activeElement, manager);
+
+  for(const id of ['pp-scatterplot','pp-statistical-profile','pp-density'])element(id).hidden=false;
+  await commands.execute('graph.create');
+  const stopSetup=element('pp-scatterplot').querySelector('[data-pp-stop-setup]');
+  let setupStops=0;
+  stopSetup.hidden=false;
+  stopSetup.addEventListener('click',()=>setupStops++);
+  shell.windows.close(element('pp-scatterplot').closest('.pp-tool-window'));
+  assert.equal(setupStops,1);
+  await commands.execute('graph.histogram');
+  authorized=false;
+  await commands.execute('graph.density');
+  authorized=true;
+  const graphList=document.querySelector('.pp-flat-chart-menu select');
+  graphList.value='recent';
+  graphList.dispatchEvent(new window.Event('change'));
+  const recent=()=>[...graphList.parentElement.querySelectorAll(':scope > button:not([hidden])')].map(button=>button.textContent);
+  assert.deepEqual(recent(),['Histogram','Scatterplot']);
 
   const datasets = [
     {id:'218261e2-example', name:'Readings', version:3},
@@ -67,6 +85,9 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   state = 'denied';
   shell.show(state);
   assert.equal(document.querySelector('[role=tab]'), null);
+  graphList.value='recent';
+  graphList.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(recent(),[]);
   assert.equal((await commands.execute('data.datasets')).enabled, false);
 });
 

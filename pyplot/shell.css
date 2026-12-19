@@ -443,6 +443,20 @@
 }
 .pp-result-disclosure[open] { flex-basis: 100%; }
 .pp-result-disclosure[open] > div { padding-block: var(--pp-app-space-2); }
+.pp-result-disclosure.pp-result-context-open[open] { flex-basis: auto; }
+.pp-result-disclosure.pp-result-context-open > div {
+  position: fixed;
+  z-index: 70;
+  box-sizing: border-box;
+  display: grid;
+  width: min(16rem, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: var(--pp-app-space-2);
+  background: var(--pp-app-surface);
+  border: 1px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+}
 .pp-result-disclosure > div, .pp-result-tab-item, .pp-sheet-tabs {
   display: flex;
   gap: var(--pp-app-space-2);

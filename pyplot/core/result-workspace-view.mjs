@@ -141,12 +141,40 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     changed();render();
   });
   const more=disclosure('More result actions',policyLabel,refresh,retry,rename,duplicate,close,remove);
+  const chartActions=more.lastElementChild;
+  let chartContext=false;
+  function closeChartActions(returnFocus=false){
+    if(!chartContext)return;
+    chartContext=false;
+    more.open=false;
+    more.classList.remove('pp-result-context-open');
+    chartActions.style.removeProperty('left');
+    chartActions.style.removeProperty('top');
+    if(returnFocus)chartHost.focus({preventScroll:true});
+  }
   function openChartActions(event){
     if(event.target.closest('button, a, input, select, textarea'))return;
     event.preventDefault();
+    chartContext=true;
+    more.classList.add('pp-result-context-open');
     more.open=true;
-    more.firstElementChild.focus();
+    const target=event.target.getBoundingClientRect();
+    const view=document.defaultView;
+    const limits=chartActions.getBoundingClientRect();
+    const x=event.type==='contextmenu'?event.clientX:target.left;
+    const y=event.type==='contextmenu'?event.clientY:target.top;
+    chartActions.style.left=Math.max(8,Math.min(x,view.innerWidth-limits.width-8))+'px';
+    chartActions.style.top=Math.max(8,Math.min(y,view.innerHeight-limits.height-8))+'px';
+    chartActions.querySelector('button:not([hidden]):not(:disabled)')?.focus({preventScroll:true});
   }
+  more.addEventListener('toggle',()=>{if(!more.open)closeChartActions();});
+  document.addEventListener('pointerdown',event=>{
+    if(chartContext&&!more.contains(event.target))closeChartActions();
+  });
+  chartActions.addEventListener('click',event=>{
+    if(event.target.closest('button'))closeChartActions(more.contains(document.activeElement));
+  });
+  document.defaultView.addEventListener('resize',()=>closeChartActions(more.contains(document.activeElement)));
   heading.addEventListener('contextmenu',openChartActions);
   controls.append(inspect,edit);
   const layout=el('div');layout.className='pp-result-layout';
@@ -207,12 +235,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   });
   more.addEventListener('keydown',event=>{
     if(event.key!=='Escape'||!more.open)return;
-    event.preventDefault();more.open=false;chartHost.focus({preventScroll:true});
+    event.preventDefault();
+    if(chartContext)closeChartActions(true);
+    else{more.open=false;more.firstElementChild.focus({preventScroll:true});}
   });
   const maximizeAction=button('Maximize or restore chart',()=>maximize.click());
   const formatAction=button('Format chart',()=>{if(inspector.hidden)inspect.click();else fields.title.focus();});
   const resetSize=button('Reset chart size to Auto',()=>sizing.reset());
-  more.lastElementChild.prepend(button('Edit chart configuration',()=>edit.click()),formatAction,maximizeAction,resetSize);
+  chartActions.prepend(button('Edit chart configuration',()=>edit.click()),formatAction,maximizeAction,resetSize);
   document.addEventListener('fullscreenchange',()=>{
     maximize.textContent=document.fullscreenElement===main?'Restore chart':'Maximize chart';
   });
@@ -320,9 +350,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const groupColors=el('details');groupColors.append(el('summary','Group colors for both panels'));
   const groupColorRows=el('div');groupColors.append(groupColorRows);themeControls.append(groupColors);
   let colorFields=new Map();
-  const xMeasurement=field('X measurement','scatterX','',[],axes);
-  const yMeasurement=field('Y measurement','scatterY','',[],axes);
-  const category=field('Group by category','category','',[],axes);
+  const xMeasurement=field('X measurement','scatterX','',[],dataGroup);
+  const yMeasurement=field('Y measurement','scatterY','',[],dataGroup);
+  const category=field('Group by category','category','',[],dataGroup);
   const scatterStyles=createScatterStyleView(document,field,category);
   const marginals=createScatterMarginalsView(document,field,category);
   const outerMarginals=createScatterMarginalsView(document,field,category,{title:'Marginal layer 2',prefix:'outer',labelPrefix:'Layer 2 '});
@@ -521,7 +551,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const sizeOptions=disclosure('Size and axis bounds');
   const exportOptions=disclosure('Export settings');
   sizeOptions.open=exportOptions.open=true;
-  editor.append(editorTitle,findSetting,searchMessage,groupControls.scopeBar,form,groupControls.form,editSetup,
+  dataGroup.append(editSetup);
+  editor.append(editorTitle,findSetting,searchMessage,groupControls.scopeBar,form,groupControls.form,
     sizeOptions,exportOptions,footer);inspector.append(editor);
   function dockChartSettings(){
     if(inspector.hidden){

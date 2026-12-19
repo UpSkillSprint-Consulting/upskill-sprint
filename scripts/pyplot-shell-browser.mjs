@@ -162,6 +162,34 @@ try {
       await families.locator('.pp-chart-family[open] > summary').press('Escape');
       assert.equal(await families.locator('.pp-chart-family[open]').count(),0);
       await menu('Graph').press('Escape');
+      const flatGraph=ui.locator('.pp-shell-toolbar .pp-flat-chart-menu');
+      const graphTrigger=flatGraph.locator(':scope > summary');
+      await graphTrigger.press('Enter');
+      await flatGraph.getByLabel('Find a chart').fill('density');
+      assert.deepEqual(await flatGraph.locator('.pp-shell-menu-items > button:visible').allTextContents(),['Density Plot']);
+      await flatGraph.getByRole('button',{name:'Density Plot',exact:true}).click();
+      await ui.locator('#pp-density').waitFor();
+      await closeWindows();
+      await graphTrigger.press('Enter');
+      await flatGraph.locator('summary').filter({hasText:/^Manage favorites$/}).click();
+      await flatGraph.getByRole('checkbox',{name:'Histogram',exact:true}).check();
+      await flatGraph.getByLabel('Show charts').selectOption('favorites');
+      assert.deepEqual(await flatGraph.locator('.pp-shell-menu-items > button:visible').allTextContents(),['Histogram']);
+      await flatGraph.getByRole('button',{name:'Histogram',exact:true}).click();
+      await ui.locator('#pp-statistical-profile').waitFor();
+      await closeWindows();
+      await graphTrigger.press('Enter');
+      await flatGraph.getByLabel('Show charts').selectOption('recent');
+      assert.deepEqual(await flatGraph.locator('.pp-shell-menu-items > button:visible').allTextContents(),['Histogram','Density Plot']);
+      await graphTrigger.press('Escape');
+      const layout=ui.locator('.pp-shell-titlebar summary').filter({hasText:/^Layout$/});
+      for(const [label,expected] of [['Chart only',[true,false,false]],['Worksheet only',[false,true,false]],
+        ['Split view',[true,true,false]],['Standard',[true,true,true]]]){
+        await layout.press('Enter');
+        await ui.getByRole('button',{name:label,exact:true}).click();
+        assert.deepEqual(await Promise.all(['#pp-results-pane','#pp-worksheet-pane','#pp-project-navigator']
+          .map(id=>ui.locator(id).isVisible())),expected);
+      }
       if(process.env.PP_SHELL_SCREENSHOTS && name === 'Chromium') {
         for(const [width,height] of [[1120,640],[1600,900]]) {
           await page.setViewportSize({width,height});
@@ -198,6 +226,25 @@ try {
       const firstId = await worksheets.getByRole('tab').getAttribute('id');
       const rows = page.locator('#pe-body [data-pe-row]');
       await rows.first().waitFor();
+      await closeWindows();
+      await rows.first().press('Shift+F10');
+      const rowActions=ui.getByRole('group',{name:'Row actions'});
+      await rowActions.getByRole('button',{name:'Edit rows or columns'}).waitFor();
+      await page.keyboard.press('Escape');
+      await rowActions.waitFor({state:'hidden'});
+      const dataCell=ui.locator('#pe-body [data-pe-column]').first();
+      await dataCell.press('Shift+F10');
+      const columnActions=ui.getByRole('group',{name:'Column actions'});
+      await columnActions.getByRole('button',{name:'Rename column'}).click();
+      await page.waitForFunction(()=>document.activeElement.id==='pe-column-name');
+      await ui.getByLabel('Search all columns').fill('probe with no matching rows');
+      await ui.getByRole('button',{name:'Apply view',exact:true}).click();
+      await page.waitForFunction(()=>document.getElementById('pp-applied-sheet-view').textContent==='Search active');
+      await ui.getByRole('button',{name:'Clear filters and sort',exact:true}).click();
+      await page.waitForFunction(()=>!document.getElementById('pp-applied-sheet-view').textContent);
+      await rows.first().waitFor();
+      await ui.getByRole('button',{name:'Add worksheet',exact:true}).click();
+      await ui.locator('#pyplot-import-wizard').waitFor();
       await closeWindows();
       if(engine===chromium)await worksheets.getByRole('tab').click({button:'right'});
       else await ui.getByText('Worksheet tab actions',{exact:true}).click();
@@ -314,6 +361,47 @@ try {
       const chartTab = results.getByRole('tab',{name:/Renamed measurement/});
       await chartTab.waitFor();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
+      const canvas=results.getByRole('region',{name:'Chart canvas'});
+      if(engine===chromium)await canvas.click({button:'right',position:{x:16,y:16}});
+      else await canvas.press('Shift+F10');
+      const context=results.locator('.pp-result-context-open');
+      await context.waitFor();
+      assert.equal(await context.evaluate(node=>{
+        const {left,top,right,bottom}=node.lastElementChild.getBoundingClientRect();
+        return left>=0&&top>=0&&right<=innerWidth&&bottom<=innerHeight;
+      }),true);
+      await context.getByRole('button',{name:'Duplicate result',exact:true}).click();
+      const copy=results.getByRole('tab',{name:/\(copy\)/});
+      await copy.waitFor();
+      await canvas.press('Shift+F10');
+      page.once('dialog',dialog=>dialog.accept('UI audit chart copy'));
+      await context.getByRole('button',{name:'Rename result',exact:true}).click();
+      const renamed=results.getByRole('tab',{name:'UI audit chart copy',exact:true});
+      await renamed.waitFor();
+      await canvas.press('Shift+F10');
+      page.once('dialog',dialog=>dialog.accept());
+      await context.getByRole('button',{name:'Remove saved result',exact:true}).click();
+      await renamed.waitFor({state:'detached'});
+      await chartTab.click();
+      await canvas.press('Shift+F10');
+      await context.getByRole('button',{name:'Reset chart size to Auto',exact:true}).waitFor();
+      await page.keyboard.press('Escape');
+      await context.waitFor({state:'detached'});
+      assert.equal(await canvas.evaluate(node=>document.activeElement===node),true);
+      if(engine===chromium&&await page.evaluate(()=>document.fullscreenEnabled)){
+        await canvas.dblclick({position:{x:16,y:16}});
+        await page.waitForFunction(()=>Boolean(document.fullscreenElement));
+        await results.getByRole('button',{name:'Restore chart',exact:true}).click();
+        await page.waitForFunction(()=>!document.fullscreenElement);
+      }
+      await results.getByText('Chart size',{exact:true}).click();
+      await results.getByLabel('Width (px)',{exact:true}).fill('600');
+      await results.getByLabel('Height (px)',{exact:true}).fill('400');
+      await results.getByRole('button',{name:'Apply size',exact:true}).click();
+      assert.equal(await canvas.getAttribute('data-pp-sized'),'');
+      await canvas.press('Shift+F10');
+      await context.getByRole('button',{name:'Reset chart size to Auto',exact:true}).click();
+      assert.equal(await canvas.getAttribute('data-pp-sized'),null);
       await results.getByRole('button',{name:'Graph Options',exact:true}).click();
       const inspectorWidth=results.getByRole('slider',{name:'Inspector width'});
       await inspectorWidth.press('End');
@@ -462,6 +550,10 @@ try {
       await firstWorksheet.click();
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
       assert.equal(await tabColor.inputValue(),'teal');
+      await chartTab.click();
+      await results.getByRole('button',{name:'Graph Options',exact:true}).click();
+      const restoreInspector=results.getByLabel('Open Graph Options when this project is restored',{exact:true});
+      await restoreInspector.check();
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
       await page.locator('#wp-name').fill('Qualification project');
       assert.equal(await ui.locator('.pp-shell-titlebar span').textContent(),'Qualification project');
@@ -478,6 +570,8 @@ try {
       await page.getByText('Analyses (2)',{exact:true}).waitFor();
       await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
       await closeWindows();
+      await restoreInspector.waitFor();
+      assert.equal(await restoreInspector.isChecked(),true);
       assert.equal(await firstWorksheet.getAttribute('data-tab-color'),'teal');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),'purple');
       assert.ok(await navigatorItems.count());
@@ -501,7 +595,7 @@ try {
       // On a phone a tool window fills the screen; close the windows to reach the output.
       await closeWindows();
       assert.equal(await page.locator('.pp-tool-window:not([hidden])').count(),0);
-      await results.getByRole('button',{name:'Graph Options',exact:true}).click();
+      if(!await inspectorWidth.isVisible())await results.getByRole('button',{name:'Graph Options',exact:true}).click();
       assert.equal(await inspectorWidth.inputValue(),'380');
       await page.waitForFunction(()=>{
         const plot=document.querySelector('.pp-result-plot');

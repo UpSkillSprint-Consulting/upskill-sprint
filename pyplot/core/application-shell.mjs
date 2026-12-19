@@ -33,7 +33,7 @@ export function createApplicationShell(document) {
   const chartIds = new Set(PLOT_COMMANDS.map(({id})=>id));
   let recentCharts=[],favoriteCharts=new Set(),refreshChartList=()=>{};
   function rememberChart(id) {
-    if(!chartIds.has(id))return;
+    if(!ready||!chartIds.has(id))return;
     recentCharts=[id,...recentCharts.filter(item=>item!==id)].slice(0,8);
   }
   function node(tag, label, className) {
@@ -59,7 +59,7 @@ export function createApplicationShell(document) {
         owner = owner.parentElement.closest('details.pp-shell-menu');
       }
       if (id === 'stat.configure') analysisTrigger = menu?.querySelector('summary') ?? trigger;
-      void commands.execute(id).then(({enabled})=>{if(enabled)rememberChart(id);});
+      void commands.execute(id);
     });
     if (icon ?? command.icon) trigger.prepend(createApplicationIcon(document, icon ?? command.icon));
     buttons.push({id, trigger});
@@ -244,7 +244,6 @@ export function createApplicationShell(document) {
     if (name === 'Graph') {
       const scatterLink = originalLinks.find(link => link.hash === '#pp-scatterplot');
       scatterLink?.prepend(createApplicationIcon(document, 'scatterplot'));
-      scatterLink?.addEventListener('click',()=>{if(ready)rememberChart('graph.create');});
       workspaceNav.append(plotMenu(name, {scatterLink}));
       continue;
     }
@@ -295,7 +294,7 @@ export function createApplicationShell(document) {
       continue;
     }
     if (args[0] === 'stat.profile') {
-      const plots = PLOT_COMMANDS.map(({id}) => commandButton(id));
+      const plots = new Map(PLOT_COMMANDS.map(({id}) => [id, commandButton(id)]));
       const search = node('input');
       search.type = 'search';
       search.placeholder = 'Find a chart';
@@ -319,15 +318,17 @@ export function createApplicationShell(document) {
       }
       refreshChartList=()=>{
         const query = search.value.trim().toLowerCase();
-        for(const [index,plot] of plots.entries()){
-          const {id}=PLOT_COMMANDS[index];
+        const order=showCharts.value==='recent'?[...recentCharts,...[...chartIds].filter(id=>!recentCharts.includes(id))]:chartIds;
+        for(const id of order){
+          const plot=plots.get(id);
           const inView=showCharts.value==='all'||(showCharts.value==='favorites'?favoriteCharts.has(id):recentCharts.includes(id));
           plot.hidden=!inView||!plot.textContent.toLowerCase().includes(query);
+          if(!plot.hidden)favorites.before(plot);
         }
       };
       search.addEventListener('input',refreshChartList);
       showCharts.addEventListener('change',refreshChartList);
-      const graph = disclosure('Graph', [search, showCharts, ...plots, favorites], {icon:'graph',buttonStyle:true});
+      const graph = disclosure('Graph', [search, showCharts, ...plots.values(), favorites], {icon:'graph',buttonStyle:true});
       graph.classList.add('pp-flat-chart-menu');
       graph.addEventListener('toggle', () => {
         if(graph.open){
@@ -342,7 +343,7 @@ export function createApplicationShell(document) {
         search.value = '';
         showCharts.value='all';
         favorites.open=false;
-        for (const plot of plots) plot.hidden = false;
+        refreshChartList();
       });
       toolbarElement.append(graph);
       toolbarElement.append(toolbarGroup(commandButton(...args),'Stat options',
@@ -514,7 +515,9 @@ export function createApplicationShell(document) {
     const host = node('div', null, 'pp-shell-tool');
     host.hidden = true;
     host.append(byId(id));
-    toolWindows.register(host);
+    toolWindows.register(host,{onClose:()=>{
+      host.querySelector('[data-pp-stop-setup]:not([hidden]):not(:disabled)')?.click();
+    }});
   }
   function styleGraphSetup(target,host){
     if(!graphSetupTools.has(target.id))return;
@@ -523,7 +526,7 @@ export function createApplicationShell(document) {
     if(!submit||form.querySelector('.pp-plot-setup-footer'))return;
     const footer=node('div',null,'pp-plot-setup-footer');
     const cancel=[...form.querySelectorAll('button[type=button]')].find(control=>/^Cancel(?: calculation)?$/.test(control.textContent.trim()));
-    if(cancel)cancel.textContent='Cancel calculation';
+    if(cancel){cancel.textContent='Cancel calculation';cancel.dataset.ppStopSetup='';}
     const close=button('Close setup',()=>toolWindows.close(host));
     footer.append(submit,...(cancel?[cancel]:[]),close);
     form.append(footer);
@@ -559,12 +562,14 @@ export function createApplicationShell(document) {
   const worksheetTools = node('div');
   worksheetTools.id = 'pp-worksheet-tools';
   const sheetFilters = node('div', null, 'pp-sheet-filters');
+  sheetFilters.id = 'pp-worksheet-view-controls';
   const query = byId('pe-query');
   const clearFilters = button('Clear filters and sort', () => {
     if (query.querySelector('button[type=submit]').disabled) return;
     for (const id of ['pe-search','pe-filter','pe-sort']) byId(id).value='';
     query.requestSubmit();
   });
+  clearFilters.id='pp-clear-worksheet-view';
   const appliedView = node('span');appliedView.id='pp-applied-sheet-view';
   appliedView.setAttribute('role','status');
   query.append(clearFilters,appliedView);
@@ -584,7 +589,7 @@ export function createApplicationShell(document) {
   addWorksheet.setAttribute('aria-label', 'Add worksheet');
   addWorksheet.append(document.createTextNode(' +'));
   const worksheetToolsToggle = button('Hide worksheet tools', () => setWorksheetToolsExpanded(worksheetTools.hidden));
-  worksheetToolsToggle.setAttribute('aria-controls', worksheetTools.id);
+  worksheetToolsToggle.setAttribute('aria-controls', sheetFilters.id+' '+worksheetTools.id);
   worksheetToolsToggle.setAttribute('aria-expanded', 'true');
   worksheetToolsToggle.hidden = true;
   function setWorksheetToolsExpanded(expand) {
@@ -650,20 +655,24 @@ export function createApplicationShell(document) {
     tabMenu.open=false;
     contextTab.focus();
   });
-  tabs.addEventListener('contextmenu',event=>{
+  function openWorksheetTabActions(event){
     const tab=event.target.closest('[role=tab]');
     if(!ready||!tab)return;
     event.preventDefault();
     targetTab(tab);tabMenu.open=true;menuColor.focus();
+  }
+  tabs.addEventListener('contextmenu',openWorksheetTabActions);
+  tabs.addEventListener('keydown',event=>{
+    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openWorksheetTabActions(event);
   });
   worksheetHeader.append(worksheetLabel, byId('pe-pin'), tabColorLabel, worksheetToolsToggle,tabMenu);
   const sheetTabs = node('div', null, 'pp-sheet-tabs');
   sheetTabs.append(tabs, addWorksheet);
   worksheetData.prepend(sheetFilters);
   worksheet.append(worksheetHeader, sheetTabs, explorer);
-  explorer.addEventListener('contextmenu',event=>{
-    if(ready&&event.target.closest('#pe-table'))setWorksheetToolsExpanded(true);
-  },true);
+  explorer.addEventListener('pp-show-worksheet-tools',()=>{
+    if(ready)setWorksheetToolsExpanded(true);
+  });
 
   function createSplitter({label, controls, min, max, value, axis, container, property}) {
     const separator = node('div', null, 'pp-shell-divider');
@@ -952,6 +961,7 @@ export function createApplicationShell(document) {
   const observer = new document.defaultView.MutationObserver(updateCapabilities);
   observer.observe(member, {subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'disabled', 'aria-disabled']});
   return Object.freeze({
+    recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
       toolbarButton:quickToolbar,revealTarget:()=>toggle(top,resultsToggle,true)},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,linkNavigatorColor,filterNavigator,reveal(show=true,{expand=true}={}){
