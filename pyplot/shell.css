@@ -455,6 +455,8 @@
   color: var(--pp-app-text);
 }
 .pp-worksheet-context > button { display: block; width: 100%; }
+.pp-sheet-tab-actions > div { display: grid; gap: var(--pp-app-space-1); }
+.pp-sheet-tab-actions > summary { cursor: pointer; }
 .pp-chart-favorites label { display: block; }
 .pp-shell-navigator > input { max-width: 100%; box-sizing: border-box; }
 .pp-chart-size-options form, .pp-chart-axis-options form, .pp-image-export-options form {

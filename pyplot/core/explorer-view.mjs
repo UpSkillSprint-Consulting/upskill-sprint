@@ -232,6 +232,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   const form=structure.querySelector('form'),{axis,action,position,destination,columnName}=form.elements;
   const menu=node('div');menu.className='pp-worksheet-context';
   menu.setAttribute('popover','auto');
+  menu.hidden=true;
+  menu.addEventListener('toggle',event=>{if(event.newState==='closed')menu.hidden=true;});
   menu.setAttribute('role','group');
   let context;
   function chooseContext(){
@@ -272,7 +274,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const rect=event.target.getBoundingClientRect();
    menu.style.left=Math.max(4,Math.min(event.clientX||rect.left,document.defaultView.innerWidth-210))+'px';
    menu.style.top=Math.max(4,Math.min(event.clientY||rect.bottom,document.defaultView.innerHeight-110))+'px';
-   menu.showPopover();
+   menu.hidden=false;menu.showPopover();
    editStructure.focus();
   });
   for(const control of [axis,action])control.addEventListener('change',()=>{position.value='';destination.value='';updateStructureControls();});

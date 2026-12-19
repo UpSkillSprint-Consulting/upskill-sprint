@@ -492,8 +492,10 @@ export function createApplicationShell(document) {
     if (!restoringLayout) onLayoutChange();
   }
   tabColor.addEventListener('change', () => setTabColor(currentDataset?.id,tabColor.value));
-  const tabMenu=node('div',null,'pp-worksheet-context');
-  tabMenu.setAttribute('popover','auto');
+  const tabMenu=node('details',null,'pp-sheet-tab-actions');
+  const tabMenuTrigger=node('summary','Worksheet tab actions');
+  const tabMenuItems=node('div');
+  tabMenu.hidden=true;
   const tabMenuLabel=node('label','Worksheet tab color ');
   const menuColor=tabColor.cloneNode(true);menuColor.removeAttribute('aria-labelledby');
   let contextTab;
@@ -501,35 +503,43 @@ export function createApplicationShell(document) {
   const renameTab=button('Rename worksheet',async()=>{
     const tab=contextTab,entry=entries.get(tab?.dataset.id);
     if(!entry)return;
-    tabMenu.hidePopover();
+    tabMenu.open=false;
     tab.focus();
     const {enabled}=await commands.execute('data.datasets');
     if(enabled&&ready&&entries.get(tab.dataset.id)===entry)await renameWorksheet(tab.dataset.id,entry.version,tab);
   });
-  tabMenuLabel.append(menuColor);tabMenu.append(tabMenuLabel,renameTab);
+  tabMenuLabel.append(menuColor);tabMenuItems.append(tabMenuLabel,renameTab);
+  tabMenu.append(tabMenuTrigger,tabMenuItems);
+  function targetTab(tab){
+    contextTab=tab;
+    menuColor.value=worksheetTabColors.get(tab?.dataset.id)??'';
+    renameTab.disabled=menuColor.disabled=!tab;
+  }
+  tabMenuTrigger.addEventListener('click',()=>{
+    if(!tabMenu.open)targetTab(entries.get(currentDataset?.id)?.tab);
+  });
+  tabMenu.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||!tabMenu.open)return;
+    event.preventDefault();tabMenu.open=false;
+    (contextTab??tabMenuTrigger).focus();
+  });
   menuColor.addEventListener('change',()=>{
     if(!contextTab)return;
     setTabColor(contextTab.dataset.id,menuColor.value);
-    tabMenu.hidePopover();
+    tabMenu.open=false;
     contextTab.focus();
   });
   tabs.addEventListener('contextmenu',event=>{
     const tab=event.target.closest('[role=tab]');
-    if(!ready||!tab||!tabMenu.showPopover)return;
+    if(!ready||!tab)return;
     event.preventDefault();
-    contextTab=tab;
-    const rect=tab.getBoundingClientRect();
-    const view=document.defaultView;
-    tabMenu.style.left=Math.max(4,Math.min(event.clientX||rect.left,view.innerWidth-220))+'px';
-    tabMenu.style.top=Math.max(4,Math.min(event.clientY||rect.bottom,view.innerHeight-65))+'px';
-    menuColor.value=worksheetTabColors.get(tab.dataset.id)??'';
-    tab.focus();tabMenu.showPopover();menuColor.focus();
+    targetTab(tab);tabMenu.open=true;menuColor.focus();
   });
-  worksheetHeader.append(worksheetLabel, byId('pe-pin'), tabColorLabel, worksheetToolsToggle);
+  worksheetHeader.append(worksheetLabel, byId('pe-pin'), tabColorLabel, worksheetToolsToggle,tabMenu);
   const sheetTabs = node('div', null, 'pp-sheet-tabs');
   sheetTabs.append(tabs, addWorksheet);
   worksheetData.prepend(sheetFilters);
-  worksheet.append(worksheetHeader, sheetTabs, explorer,tabMenu);
+  worksheet.append(worksheetHeader, sheetTabs, explorer);
   explorer.addEventListener('contextmenu',event=>{
     if(ready&&event.target.closest('#pe-table'))setWorksheetToolsExpanded(true);
   },true);
@@ -761,6 +771,11 @@ export function createApplicationShell(document) {
     syncTabColorControl();
     const active = datasets.find(dataset => dataset.id === currentDataset?.id);
     worksheetToolsToggle.hidden = !active;
+    tabMenu.hidden=!datasets.length;
+    if(contextTab&&!entries.has(contextTab.dataset.id)){
+      tabMenu.open=false;
+      targetTab(entries.get(currentDataset?.id)?.tab);
+    }
     dimensions.textContent = active && Number.isInteger(active.rowCount) ?
       active.rowCount.toLocaleString() + ' rows × ' + active.columnCount.toLocaleString() + ' columns' : '';
     updateCapabilities();
@@ -870,7 +885,7 @@ export function createApplicationShell(document) {
       if (!ready) {
         recentCharts=[];
         navigatorSearch.value='';
-        tabMenu.hidePopover?.();
+        tabMenu.open=false;
         analysisDialog.dismiss({restoreFocus: false});
         toolWindows.closeAll({restoreFocus: false});
         worksheetTabColors.clear();

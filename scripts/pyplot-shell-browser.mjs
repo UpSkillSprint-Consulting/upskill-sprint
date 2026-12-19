@@ -194,7 +194,8 @@ try {
       const rows = page.locator('#pe-body [data-pe-row]');
       await rows.first().waitFor();
       await closeWindows();
-      await worksheets.getByRole('tab').click({button:'right'});
+      if(engine===chromium)await worksheets.getByRole('tab').click({button:'right'});
+      else await ui.getByText('Worksheet tab actions',{exact:true}).click();
       await ui.getByRole('button',{name:'Rename worksheet',exact:true}).click();
       const renameWorksheet=ui.getByRole('dialog',{name:'Rename dataset',exact:true});
       await renameWorksheet.waitFor();
