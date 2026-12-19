@@ -18,15 +18,16 @@ export const BAR_SORTS=Object.freeze([
  ['source','Worksheet order'],['label','Category name'],['descending','Highest value first'],['ascending','Lowest value first'],
 ]);
 export const additiveBar=aggregation=>['rows','valid','sum'].includes(aggregation);
+export const barCount=aggregation=>aggregation==='rows'||aggregation==='valid';
 const invalid=message=>{throw new DataError('INVALID_STATISTICAL_REQUEST',message);};
 const limit=message=>{throw new DataError('STATISTICAL_RESOURCE_LIMIT',message);};
 const validId=id=>typeof id==='string'&&id.length<=4096&&Boolean(id.trim());
 const finite=value=>Number.isFinite(value)?value:null;
 
 export function normalizeBarOptions(input,columnId){
- checkFields(input,['layout','columnIds','category','thenBy','series','aggregation','percentile','uncertainty','sort','filter','top','other'],'INVALID_STATISTICAL_REQUEST');
+ checkFields(input,['layout','columnIds','category','thenBy','series','aggregation','percentile','uncertainty','sort','filter','top','other','rankColumn'],'INVALID_STATISTICAL_REQUEST');
  const {layout='category',columnIds=[],category=null,thenBy=null,series=null,aggregation='sum',
-  percentile:p=50,uncertainty='none',sort='source',filter='',top=null,other=false}=input;
+  percentile:p=50,uncertainty='none',sort='source',filter='',top=null,other=false,rankColumn=null}=input;
  const wide=layout==='columns';
  if(!['category','columns'].includes(layout)||!BAR_AGGREGATIONS.some(([key])=>key===aggregation)||
     !Array.isArray(columnIds)||columnIds.length>(wide?BAR_MAX_SERIES:1)||
@@ -36,12 +37,14 @@ export function normalizeBarOptions(input,columnId){
  const roles=[...columnIds,...[category,thenBy,series].filter(Boolean)];
  if(!roles.every(validId)||new Set(roles).size!==roles.length||(columnIds[0]??category)!==columnId)
   invalid('Each role needs a distinct worksheet column.');
+ if(rankColumn!==null&&(!wide||!columnIds.includes(rankColumn)))invalid('Rank by one of the selected value columns.');
  if(!Number.isFinite(p)||p<0||p>100||!['none','ci','sd'].includes(uncertainty)||
     uncertainty!=='none'&&aggregation!=='mean'||!BAR_SORTS.some(([key])=>key===sort)||
     typeof filter!=='string'||filter.length>160||top!==null&&(!Number.isInteger(top)||top<1||top>100)||
     typeof other!=='boolean'||other&&top===null)
   invalid('Choose valid aggregation, uncertainty, filter and category limits.');
- return {layout,columnIds:[...columnIds],category,thenBy,series,aggregation,percentile:p,uncertainty,sort,filter:filter.trim(),top,other};
+ return {layout,columnIds:[...columnIds],category,thenBy,series,aggregation,percentile:p,uncertainty,sort,filter:filter.trim(),top,other,
+  ...(rankColumn?{rankColumn}:{})};
 }
 
 export function barChartColumns(dataset,request){
@@ -55,12 +58,16 @@ export function barChartColumns(dataset,request){
  };
  if(dataset.schemaVersion!==source.datasetSchemaVersion||selection?.end>dataset.rowCount)
   invalid('Choose a valid source revision for the Bar Chart.');
- return {reader,values:options.columnIds.map(id=>get(id,isScatterMeasurement)),
-  categories:[options.category,options.thenBy,options.series].map(id=>get(id,isHistogramCategory))};
+ const values=options.columnIds.map(id=>get(id,isScatterMeasurement));
+ const units=new Set(values.map(item=>item.column.unit??null)),mixedUnits=!barCount(options.aggregation)&&units.size>1;
+ if(options.layout==='columns'&&!options.rankColumn&&mixedUnits&&
+    (options.top!==null||['ascending','descending'].includes(options.sort)))
+  invalid('These value columns have different units. Choose one value column to rank categories.');
+ return {reader,values,units,mixedUnits,categories:[options.category,options.thenBy,options.series].map(id=>get(id,isHistogramCategory))};
 }
 
 export async function computeBarChart(dataset,request,{signal,onProgress}={}){
- const options=request.options,{reader,values,categories}=barChartColumns(dataset,request);
+ const options=request.options,{reader,values,categories,units,mixedUnits}=barChartColumns(dataset,request);
  const [primary,nested,series]=categories,wide=options.layout==='columns',rowCount=options.aggregation==='rows';
  const start=request.selection?.start??0,end=request.selection?.end??dataset.rowCount;
  const buckets=new Map(),seriesKeys=new Map(),outerKeys=new Map();
@@ -91,9 +98,11 @@ export async function computeBarChart(dataset,request,{signal,onProgress}={}){
    const parent=nested?a:'',child=nested?b:primary?a:input?.column.name??'All rows';
    if(query&&![parent,child,s].some(value=>String(value).toLowerCase().includes(query))){excluded.filtered++;continue;}
    const outer=identity(outerKeys,parent,parent);
-   const seriesId=wide&&primary?input.column.id:series?s:parent;
-   const seriesLabel=wide&&primary?input.column.name:series?s:parent||'Values';
+   const columnSeries=wide&&(primary||mixedUnits);
+   const seriesId=columnSeries?input.column.id:series?s:parent;
+   const seriesLabel=columnSeries?input.column.name:series?s:parent||'Values';
    const group=identity(seriesKeys,seriesId,seriesLabel);
+   if(columnSeries&&mixedUnits)group.unit=input.column.unit??null;
    if(seriesKeys.size>BAR_MAX_SERIES)limit('Choose at most 12 displayed series. Filter the worksheet or choose a different series column.');
    const key=JSON.stringify([parent,primary?child:input?.column.id??child]);
    if(!buckets.has(key)){
@@ -103,7 +112,7 @@ export async function computeBarChart(dataset,request,{signal,onProgress}={}){
    const bucket=buckets.get(key);
    if(!bucket.series.has(group.key)){
     if(++cells>6000)limit('Filter the worksheet to fewer category and series combinations.');
-    bucket.series.set(group.key,{group,values:[],rows:0});
+    bucket.series.set(group.key,{columnId:input?.column.id,values:[],rows:0});
    }
    const entry=bucket.series.get(group.key);entry.rows++;
    if(rowCount){included++;continue;}
@@ -143,7 +152,7 @@ export async function computeBarChart(dataset,request,{signal,onProgress}={}){
   if(!parents.has(key))parents.set(key,[]);
   parents.get(key).push(bucket);
   if(options.top!==null||['ascending','descending'].includes(options.sort))
-   bucket.rank=(await summarize([...bucket.series.values()])).value;
+   bucket.rank=(await summarize([...bucket.series.values()].filter(entry=>!options.rankColumn||entry.columnId===options.rankColumn))).value;
  }
  for(const group of parents.values()){
   const rank=(a,b,descending)=>a.rank===null?Number(b.rank!==null):b.rank===null?-1:descending?b.rank-a.rank:a.rank-b.rank;
@@ -175,9 +184,8 @@ export async function computeBarChart(dataset,request,{signal,onProgress}={}){
   result.push({key:bucket.key,label:bucket.label,parent:bucket.parent,entries});
  }
  const label=BAR_AGGREGATIONS.find(([id])=>id===aggregation)[1];
- const units=new Set(values.map(item=>item.column.unit??null));
- return {schemaVersion:1,request,provenance:{selection:request.selection,unit:units.size===1?[...units][0]:null},
+ return {schemaVersion:1,request,provenance:{selection:request.selection,unit:!barCount(aggregation)&&units.size===1?[...units][0]:null},
   observations:{total:(end-start)*inputs.length,included,excluded},warnings:included?[]:['NO_ELIGIBLE_OBSERVATIONS'],
-  result:{categories:result,series:[...seriesKeys.values()],nested:Boolean(nested),measure:aggregation==='percentile'?label+' '+options.percentile:label,
+  result:{categories:result,series:[...seriesKeys.values()],mixedUnits,nested:Boolean(nested),measure:aggregation==='percentile'?label+' '+options.percentile:label,
    categoryLabel:(nested??primary)?.column.name??'Worksheet column',groupLabel:nested?primary.column.name:null}};
 }

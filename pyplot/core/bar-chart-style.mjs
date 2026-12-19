@@ -1,4 +1,3 @@
-import {BAR_MAX_SERIES} from './bar-chart.mjs';
 import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 
@@ -10,15 +9,22 @@ const invalid=()=>{throw new DataError(code,'Choose valid Bar Chart layout, colo
 const hex=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 const between=(value,min,max)=>Number.isFinite(value)&&value>=min&&value<=max;
 const metrics={opacity:[.05,1],spacing:[0,.85],borderWidth:[0,8],groupGap:[0,2],columns:[1,4]};
+const labelContents=[['auto','Value or share from layout'],['value','Value'],['share','Share (%)'],['both','Value and share']];
+const maxSavedOverrides=2000;
 export function normalizeBarStyle(input){
- checkFields(input,['orientation','layout','labels','shared','series','selected','color','borderColor','range','reference',...Object.keys(metrics)],code);
+ checkFields(input,['orientation','layout','labels','shared','series','selected','color','borderColor','range','reference',
+  'showTotals','showAxisTitles','showGroupLabels','labelContent','labelDecimals','labelGrouping',...Object.keys(metrics)],code);
  const {orientation='vertical',layout='group',labels='none',shared=true,series=[],selected=null,color,borderColor,range,reference}=input;
  if(!['vertical','horizontal'].includes(orientation)||!BAR_LAYOUTS.some(([key])=>key===layout)||
     !['none','inside','outside'].includes(labels)||typeof shared!=='boolean'||
     selected!==null&&(typeof selected!=='string'||!/^[0-9a-f]{64}$/.test(selected))||
-    !Array.isArray(series)||series.length>BAR_MAX_SERIES||color!==undefined&&!hex(color)||borderColor!==undefined&&!hex(borderColor)||
+    !Array.isArray(series)||series.length>maxSavedOverrides||color!==undefined&&!hex(color)||borderColor!==undefined&&!hex(borderColor)||
     range!==undefined&&(!Array.isArray(range)||range.length!==2||!range.every(Number.isFinite)||range[0]>=range[1])||
     reference!==undefined&&!Number.isFinite(reference))invalid();
+ for(const key of ['showTotals','showAxisTitles','showGroupLabels','labelGrouping'])
+  if(Object.hasOwn(input,key)&&typeof input[key]!=='boolean')invalid();
+ if(input.labelContent!==undefined&&!labelContents.some(([value])=>value===input.labelContent)||
+    input.labelDecimals!==undefined&&(!Number.isInteger(input.labelDecimals)||!between(input.labelDecimals,0,8)))invalid();
  for(const [name,[min,max]] of Object.entries(metrics))
   if(Object.hasOwn(input,name)&&(!between(input[name],min,max)||name==='columns'&&!Number.isInteger(input[name])))invalid();
  const seen=new Set();
@@ -39,6 +45,13 @@ export function createBarOptions(document,field,form){
  const orientation=add('Bar orientation','orientation','',[['vertical','Vertical'],['horizontal','Horizontal']]);
  const layout=add('Bar layout','layout','',BAR_LAYOUTS);
  const labels=add('Data labels','labels','',[['none','Hide'],['inside','Inside bars'],['outside','At bar ends']]);
+ const labelContent=add('Data label content','labelContent','',labelContents);
+ const labelDecimals=add('Data label decimal places','labelDecimals','number');
+ Object.assign(labelDecimals,{min:0,max:8,step:1,placeholder:'Automatic'});
+ const labelGrouping=add('Thousands separators','labelGrouping','checkbox');
+ const showTotals=add('Show stack totals','showTotals','checkbox');
+ const showAxisTitles=add('Show axis titles','showAxisTitles','checkbox');
+ const showGroupLabels=add('Show nested group labels','showGroupLabels','checkbox');
  const selected=add('Selected group','selected','',[]);
  const shared=add('Share value axis across panels','shared','checkbox');
  const floats=Object.fromEntries([
@@ -55,13 +68,19 @@ export function createBarOptions(document,field,form){
  for(const input of [rangeMin,rangeMax,reference])input.step='any';
  for(const input of [color,borderColor])Object.assign(input,{pattern:'#[a-fA-F0-9]{6}',maxLength:7,placeholder:'Use theme'});
  const groupPanel=document.createElement('div');panel.append(groupPanel);
- let rows=[];
+ let rows=[],retained=[],nested=false;
  function sync(){
   const panels=['grid','single'].includes(layout.value);
   selected.parentElement.hidden=shared.parentElement.hidden=!panels;
   floats.columns.parentElement.hidden=layout.value!=='grid';
+  const stack=['stack','percent'].includes(layout.value);
+  showTotals.parentElement.hidden=!stack;
+  showGroupLabels.parentElement.hidden=!nested;
+  labelContent.parentElement.hidden=labels.value==='none';
+  labelDecimals.parentElement.hidden=labelGrouping.parentElement.hidden=labels.value==='none'&&!(stack&&showTotals.checked);
  }
  layout.addEventListener('change',sync);
+ labels.addEventListener('change',sync);showTotals.addEventListener('change',sync);
  return {
   load(active,style,data){
    mount.hidden=!active;
@@ -69,6 +88,10 @@ export function createBarOptions(document,field,form){
    if(!panel.isConnected)mount.append(panel);
    const saved=style??{};
    orientation.value=saved.orientation??'vertical';layout.value=saved.layout??'group';labels.value=saved.labels??'none';
+   labelContent.value=saved.labelContent??'auto';labelDecimals.value=saved.labelDecimals??'';
+   labelGrouping.checked=saved.labelGrouping??false;showTotals.checked=saved.showTotals??false;
+   showAxisTitles.checked=saved.showAxisTitles??true;showGroupLabels.checked=saved.showGroupLabels??true;
+   nested=data?.result.nested??false;
    shared.checked=saved.shared??true;
    color.value=saved.color??'';borderColor.value=saved.borderColor??'';
    rangeMin.value=saved.range?.[0]??'';rangeMax.value=saved.range?.[1]??'';reference.value=saved.reference??'';
@@ -87,6 +110,8 @@ export function createBarOptions(document,field,form){
     Object.assign(opacity,{min:.05,max:1,step:'any',value:override?.opacity??''});
     return {key,fill,opacity};
    });
+   const editable=new Set(rows.map(row=>row.key));
+   retained=(saved.series??[]).filter(item=>!editable.has(item.key));
    sync();
   },
   capture(){
@@ -94,11 +119,14 @@ export function createBarOptions(document,field,form){
    const numeric=Object.fromEntries(Object.entries(floats).filter(([,input])=>entered(input))
     .map(([key,input])=>[key,input.valueAsNumber]));
    return normalizeBarStyle({orientation:orientation.value,layout:layout.value,labels:labels.value,shared:shared.checked,
+    labelContent:labelContent.value,labelGrouping:labelGrouping.checked,showTotals:showTotals.checked,
+    showAxisTitles:showAxisTitles.checked,showGroupLabels:showGroupLabels.checked,
+    ...(entered(labelDecimals)?{labelDecimals:labelDecimals.valueAsNumber}:{}),
     selected:selected.value||null,...numeric,...(color.value?{color:color.value}:{}),...(borderColor.value?{borderColor:borderColor.value}:{}),
     ...(entered(rangeMin)||entered(rangeMax)?{range:[rangeMin.valueAsNumber,rangeMax.valueAsNumber]}:{}),
     ...(entered(reference)?{reference:reference.valueAsNumber}:{}),
-    series:rows.filter(({fill,opacity})=>fill.value||entered(opacity)).map(({key,fill,opacity})=>({key,
-     ...(fill.value?{color:fill.value}:{}),...(entered(opacity)?{opacity:opacity.valueAsNumber}:{})}))});
+    series:[...retained,...rows.filter(({fill,opacity})=>fill.value||entered(opacity)).map(({key,fill,opacity})=>({key,
+     ...(fill.value?{color:fill.value}:{}),...(entered(opacity)?{opacity:opacity.valueAsNumber}:{})}))]});
   },
  };
 }

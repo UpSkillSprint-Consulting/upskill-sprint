@@ -1,4 +1,4 @@
-import {BAR_AGGREGATIONS,BAR_CHART,BAR_MAX_SERIES,BAR_SORTS} from './bar-chart.mjs';
+import {BAR_AGGREGATIONS,BAR_CHART,BAR_MAX_SERIES,BAR_SORTS,barCount} from './bar-chart.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
@@ -24,6 +24,7 @@ export function createBarChartSetup({document,api,onResult}){
  ]);
  const sort=field('Category order','',BAR_SORTS),filter=field('Filter categories or series','search');
  const top=field('Top N categories per group','number'),other=field('Combine remaining categories as Other','checkbox');
+ const rank=field('Rank categories by','',[]);
  Object.assign(percentile,{min:0,max:100,step:'any',value:50,required:true});
  Object.assign(top,{min:1,max:100,step:1});filter.maxLength=160;
  const run=document.createElement('button'),cancel=document.createElement('button'),status=document.createElement('p');
@@ -43,6 +44,15 @@ export function createBarChartSetup({document,api,onResult}){
   show(category,true);show(thenBy,Boolean(category.value));show(series,!wide);
   show(measurement,!wide&&aggregation.value!=='rows');show(columns,wide);
   show(percentile,aggregation.value==='percentile');show(uncertainty,aggregation.value==='mean');show(other,Boolean(top.value));
+  const previous=rank.value;
+  const chosen=Array.from(columns.selectedOptions,option=>[option.value,option.textContent]);
+  const chosenIds=new Set(chosen.map(([id])=>id));
+  const distinctUnits=new Set((dataset?.columns??[]).filter(column=>chosenIds.has(column.id)).map(column=>column.unit??null));
+  const requiresColumn=distinctUnits.size>1&&!barCount(aggregation.value);
+  options(rank,[['',requiresColumn?'Choose a value column':'Combine selected columns'],...chosen]);
+  rank.value=chosen.some(([id])=>id===previous)?previous:'';
+  rank.required=requiresColumn;
+  show(rank,wide&&(Boolean(top.value)||['ascending','descending'].includes(sort.value)));
   cancel.hidden=!task;run.disabled=!ready||!dataset||Boolean(task);
  }
  function adopt(next){
@@ -76,7 +86,8 @@ export function createBarChartSetup({document,api,onResult}){
     selection:edit?.request.selection??null,options:{layout:layout.value,columnIds,category:group,
      thenBy:group&&thenBy.value||null,series:wide?null:series.value||null,aggregation:agg,
      percentile:agg==='percentile'?percentile.valueAsNumber:50,uncertainty:agg==='mean'?uncertainty.value:'none',
-     sort:sort.value,filter:filter.value,top:top.value?top.valueAsNumber:null,other:Boolean(top.value)&&other.checked}},
+     sort:sort.value,filter:filter.value,top:top.value?top.valueAsNumber:null,other:Boolean(top.value)&&other.checked,
+     ...(!rank.parentElement.hidden&&rank.value?{rankColumn:rank.value}:{})}},
     {signal:controller.signal});
    if(task!==controller||!ready)return;
    if(!data.result.categories.length){status.textContent='No categories match the selected data and filters.';return;}
@@ -97,6 +108,7 @@ export function createBarChartSetup({document,api,onResult}){
     for(const option of columns.options)option.selected=saved.columnIds.includes(option.value);
     percentile.value=saved.percentile;uncertainty.value=saved.uncertainty;sort.value=saved.sort;
     filter.value=saved.filter;top.value=saved.top??'';other.checked=saved.other;
+    sync();rank.value=saved.rankColumn??'';
    }
    sync();
   },

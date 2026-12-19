@@ -56,21 +56,59 @@ export async function checkBarChart(browser,origin){
    const traces=document.querySelector('.pp-bar-figure')?.data;
    return traces?.length===3&&traces.every(trace=>trace.orientation==='h'&&trace.textposition==='outside');
   });
+  const zonesAreSeparate=()=>page.waitForFunction(()=>{
+   const chart=document.querySelector('.pp-bar-figure');
+   const annotations=[...chart.querySelectorAll('.annotation-text')];
+   const title=annotations.find(node=>node.textContent==='Shift / Product');
+   const parent=annotations.find(node=>node.textContent==='Clothing');
+   const tick=[...chart.querySelectorAll('.ytick text')].find(node=>node.textContent==='ActiveWear');
+   if(!title||!parent||!tick)return false;
+   return title.getBoundingClientRect().right<parent.getBoundingClientRect().left&&
+    parent.getBoundingClientRect().right<tick.getBoundingClientRect().left;
+  });
+  await zonesAreSeparate();
   await result.getByRole('button',{name:'Show data summary',exact:true}).click();
   await result.getByRole('table',{name:'Bar Chart summary'}).getByText('Sneakers',{exact:true}).waitFor();
-  await inspector.getByRole('button',{name:'Edit Bar Chart data',exact:true}).click();
+  const apply=()=>inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  const edit=()=>inspector.getByRole('button',{name:'Edit Bar Chart data',exact:true}).click();
+  const calculate=async()=>{
+   await setup.getByRole('button',{name:'Create Bar Chart',exact:true}).click();
+   await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor();
+   await close();
+   if(!(await inspector.isVisible()))await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+   if(!(await inspector.getByLabel('Bar layout',{exact:true}).isVisible()))
+    await inspector.getByText('Bar layout and appearance',{exact:true}).click();
+  };
+  const groupColor=name=>inspector.getByRole('group',{name,exact:true}).getByLabel('Group fill color',{exact:true});
+  await groupColor('Shoes').fill('#227744');
+  await apply();
+  await edit();
+  await setup.getByLabel('Filter categories or series',{exact:true}).fill('Clothing');
+  await calculate();
+  await groupColor('Clothing').fill('#884488');
+  await apply();
+  await edit();
+  await setup.getByLabel('Filter categories or series',{exact:true}).fill('');
+  await calculate();
+  assert.equal(await groupColor('Shoes').inputValue(),'#227744');
+  assert.equal(await groupColor('Clothing').inputValue(),'#884488');
+  await edit();
   await setup.getByLabel('Data layout',{exact:true}).selectOption('columns');
   await setup.getByLabel('Value columns',{exact:true}).selectOption([{label:'Diameter (mm)'},{label:'Last period'}]);
-  await setup.getByRole('button',{name:'Create Bar Chart',exact:true}).click();
-  await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor();
-  await close();
-  if(!(await inspector.isVisible()))await result.getByRole('button',{name:'Graph Options',exact:true}).click();
-  if(!(await inspector.getByLabel('Bar layout',{exact:true}).isVisible()))
-   await inspector.getByText('Bar layout and appearance',{exact:true}).click();
+  await calculate();
   for(const [mode,expected] of [['stack','relative'],['percent','relative'],['grid','group']]){
    await inspector.getByLabel('Bar layout',{exact:true}).selectOption(mode);
-   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+   if(mode==='stack'){
+    await inspector.getByLabel('Show stack totals',{exact:true}).check();
+    await inspector.getByLabel('Data label decimal places',{exact:true}).fill('2');
+    await inspector.getByLabel('Data label content',{exact:true}).selectOption('both');
+   }
+   await apply();
    await page.waitForFunction(expected=>document.querySelector('.pp-bar-figure')?._fullLayout?.barmode===expected,expected);
+   if(mode!=='grid'){
+    await chart.getByText('Total: 24.00',{exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.data.some(trace=>trace.text?.includes('14.00 (58.33%)')));
+   }
   }
   await result.getByLabel('Displayed bar group',{exact:true}).selectOption({label:'Last period'});
   await chart.getByText('Last period · Selected',{exact:true}).waitFor();
@@ -99,6 +137,7 @@ export async function checkBarChart(browser,origin){
   await close();
   await chart.getByText('Last period · Selected',{exact:true}).waitFor();
   await result.getByRole('table',{name:'Bar Chart summary'}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.data.some(trace=>trace.text?.includes('14.00 (58.33%)')));
  }finally{await page.close();}
 }
 
