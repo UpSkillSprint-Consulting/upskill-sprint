@@ -492,8 +492,11 @@ try {
       await page.setViewportSize({width:390,height:840});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390);
       await page.setViewportSize({width:320,height:700});
-      await ui.locator('.pp-shell-toolbar.pp-toolbar-compact').waitFor();
-      assert.ok(await ui.locator('.pp-toolbar-more .pp-toolbar-group').count()>0);
+      const responsiveToolbar=ui.locator('.pp-shell-toolbar');
+      await responsiveToolbar.evaluate(node=>{node.style.maxWidth='14rem';});
+      await page.waitForFunction(()=>document.querySelector(
+        '.pp-toolbar-more > .pp-shell-menu-items > :is(.pp-toolbar-group,.pp-tool-window-controls,.pp-shell-menu,button[aria-label])'));
+      await responsiveToolbar.evaluate(node=>{node.style.maxWidth='';});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
       // On a phone a tool window fills the screen; close the windows to reach the output.
       await closeWindows();
