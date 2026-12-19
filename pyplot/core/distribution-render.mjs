@@ -30,6 +30,7 @@ export function renderDistributionPlot(document,host,data,graph){
   const label=document.createElement('label');
   container.className='pp-distribution-plot';note.className='pp-note';
   label.className='pp-field';label.textContent='Displayed group ';
+  picker.setAttribute('aria-label','Displayed group');
   const addOption=(value,label)=>{
     const option=document.createElement('option');option.value=value;option.textContent=label;picker.append(option);
   };
