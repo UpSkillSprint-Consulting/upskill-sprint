@@ -267,6 +267,7 @@
     "scripts/pyplot-fixtures/profile-browser-check.mjs",
     "scripts/pyplot-fixtures/reference-histogram-browser.mjs",
     "scripts/pyplot-fixtures/renderer-capabilities-browser.mjs",
+    "scripts/pyplot-fixtures/scatter-matrix-browser.mjs",
     "scripts/pyplot-fixtures/scatterplot-browser.mjs",
     "scripts/pyplot-fixtures/theme-presets-browser.mjs",
     "scripts/pyplot-fixtures/transform-browser-check.mjs",

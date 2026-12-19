@@ -25,6 +25,7 @@ const paths = new Map([
   ]],
   ['boxviolin', [['axes','M2 3v18h20'],['box','M4 9h6v7H4z M4 12h6 M7 5v4m0 7v3'],['violin','M16 4c-1 3-4 5-4 8s3 5 4 7c1-2 4-4 4-7s-3-5-4-8z']]],
   ['violin', [['axes','M3 3v18h18'],['violin','M13 3c-1 4-6 5-6 9s5 5 6 8c1-3 6-4 6-8s-5-5-6-9z M13 8v8']]],
+  ['scatter-matrix', [['matrix','M3 3h18v18H3z M12 3v18 M3 12h18'],['points','M5 8h.1 M8 5h.1 M15 6h.1 M18 9h.1 M6 17h.1 M9 14h.1 M15 18h.1 M18 15h.1']]],
   ['correlation-heatmap', [['matrix','M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18'],['diagonal','M5 7l2-2 M11 13l2-2 M17 19l2-2']]],
   ['density', [['axes','M3 3v18h18'],['curve','M5 18c3 0 3-10 6-10 2 0 3 5 5 5s2-4 4-4']]],
   ['boxplot', [['axes','M3 3v18h18'],['box','M9 8h8v8H9z M9 12h8 M13 8V4 M10 4h6 M13 16v3 M10 19h6']]],
