@@ -7,7 +7,7 @@ export const usesScatterFitPresentation=options=>Boolean(options.fitIntervals||o
 
 // Integrate the Student t density using t = sqrt(df) * tan(theta).
 // For larger df, the normal-quantile expansion avoids a long recurrence.
-function critical95(df){
+export function critical95(df){
  if(df>64){
   const z=1.959963984540054,q=z*z;
   return z*(1+(q+1)/(4*df)+(5*q*q+16*q+3)/(96*df**2)+

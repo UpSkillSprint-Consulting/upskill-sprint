@@ -15,6 +15,8 @@ import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
+import {BAR_CHART} from './bar-chart.mjs';
+import {createBarChartSetup} from './bar-chart-setup.mjs';
 import {DISTRIBUTION_PLOTS} from './distribution-plot.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
@@ -113,6 +115,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  }
  const plotSetups=new Map([DENSITY_PLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,CORRELATION_HEATMAP,SCATTER_MATRIX,...Object.keys(DISTRIBUTION_PLOTS)].map(method=>
   [method,plotSetup(method,method===CORRELATION_HEATMAP||method===SCATTER_MATRIX?createCorrelationSetup:createBoxPlotSetup)]));
+ plotSetups.set(BAR_CHART,plotSetup(BAR_CHART,createBarChartSetup));
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
   onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{

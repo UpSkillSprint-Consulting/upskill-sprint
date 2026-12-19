@@ -2,6 +2,106 @@ import assert from 'node:assert/strict';
 import {checkThemePresets} from './theme-presets-browser.mjs';
 import {readFile} from 'node:fs/promises';
 
+export async function checkBarChart(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:920}});
+ page.setDefaultTimeout(20000);
+ try{
+  const input=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+  const rows=[
+   ['Clothing',14,true,'ActiveWear',10],['Clothing',17,true,'Dresses',14],['Clothing',25,false,'Jackets',20],
+   ['Shoes',18,true,'Sandals',15],['Shoes',27,true,'Sneakers',24],['Shoes',13,false,'Boots',15],
+   ['Accessories',25,true,'Jewelry',22],['Accessories',19,false,'Belts',16],['Accessories',23,false,'Bags',19],
+  ];
+  const sample=input.replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Product',type:'text'},{name:'Last period',type:'number'}")
+   .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+  assert.notEqual(input,sample);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body:sample}));
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-bar-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar');
+  const menu=label=>ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+label+'$')});
+  const close=()=>ui.getByRole('button',{name:'Close all windows',exact:true}).press('Enter');
+  await menu('Data').click();
+  await ui.getByRole('link',{name:'Datasets',exact:true}).click();
+  await ui.locator('#dm-sample').click();
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close();
+  const graph=menu('Graph');await graph.click();
+  const family=graph.locator('..').locator('summary').filter({hasText:/^Comparison Analysis$/});
+  await family.click();
+  const command=family.locator('..').getByRole('button',{name:'Bar Chart',exact:true});
+  assert.equal(await command.locator('svg').getAttribute('data-icon'),'bar-chart');
+  await command.click();
+  const setup=ui.locator('#pp-bar-chart');
+  await setup.getByLabel('Group by',{exact:true}).selectOption({label:'Shift'});
+  await setup.getByLabel('Then by',{exact:true}).selectOption({label:'Product'});
+  await setup.getByLabel('Value column',{exact:true}).selectOption({label:'Diameter (mm)'});
+  await setup.getByRole('button',{name:'Create Bar Chart',exact:true}).click();
+  await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor();
+  await close();
+  const result=ui.locator('#pp-result-document'),chart=result.locator('.pp-bar-figure');
+  await chart.getByText('Clothing',{exact:true}).last().waitFor();
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const inspector=ui.getByRole('complementary',{name:'Graph Options'});
+  await inspector.getByText('Bar layout and appearance',{exact:true}).click();
+  await inspector.getByLabel('Bar orientation',{exact:true}).selectOption('horizontal');
+  await inspector.getByLabel('Data labels',{exact:true}).selectOption('outside');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await page.waitForFunction(()=>{
+   const traces=document.querySelector('.pp-bar-figure')?.data;
+   return traces?.length===3&&traces.every(trace=>trace.orientation==='h'&&trace.textposition==='outside');
+  });
+  await result.getByRole('button',{name:'Show data summary',exact:true}).click();
+  await result.getByRole('table',{name:'Bar Chart summary'}).getByText('Sneakers',{exact:true}).waitFor();
+  await inspector.getByRole('button',{name:'Edit Bar Chart data',exact:true}).click();
+  await setup.getByLabel('Data layout',{exact:true}).selectOption('columns');
+  await setup.getByLabel('Value columns',{exact:true}).selectOption([{label:'Diameter (mm)'},{label:'Last period'}]);
+  await setup.getByRole('button',{name:'Create Bar Chart',exact:true}).click();
+  await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor();
+  await close();
+  if(!(await inspector.isVisible()))await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  if(!(await inspector.getByLabel('Bar layout',{exact:true}).isVisible()))
+   await inspector.getByText('Bar layout and appearance',{exact:true}).click();
+  for(const [mode,expected] of [['stack','relative'],['percent','relative'],['grid','group']]){
+   await inspector.getByLabel('Bar layout',{exact:true}).selectOption(mode);
+   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+   await page.waitForFunction(expected=>document.querySelector('.pp-bar-figure')?._fullLayout?.barmode===expected,expected);
+  }
+  await result.getByLabel('Displayed bar group',{exact:true}).selectOption({label:'Last period'});
+  await chart.getByText('Last period · Selected',{exact:true}).waitFor();
+  await result.getByRole('button',{name:'Open selected group'}).click();
+  await result.getByRole('button',{name:'Show all panels'}).waitFor();
+  await result.getByRole('button',{name:'Show all panels'}).click();
+  await chart.getByText('Last period · Selected',{exact:true}).waitFor();
+  const download=async format=>{
+   await result.getByLabel('Export format',{exact:true}).selectOption(format);
+   const [file]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+   return readFile(await file.path());
+  };
+  assert.match((await download('csv')).toString(),/Sneakers/);
+  assert.equal((await download('png')).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await ui.locator('#wp-name').fill('Saved nested bars');
+  await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await enable();
+  await ui.getByText('Actions for Saved nested bars',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close();
+  await chart.getByText('Last period · Selected',{exact:true}).waitFor();
+  await result.getByRole('table',{name:'Bar Chart summary'}).waitFor();
+ }finally{await page.close();}
+}
+
 export async function checkScatterplot(browser,origin){
  const page=await browser.newPage({viewport:{width:1440,height:920}});
  page.setDefaultTimeout(15_000);
@@ -648,9 +748,9 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await plotCommands.locator('summary').count(),0);
   assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
     ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot',
-      'ECDF Plot','Probability Plot','ECDF + Probability Plot']);
+      'ECDF Plot','Probability Plot','ECDF + Probability Plot','Bar Chart']);
   assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','violin','scatter-matrix','correlation-heatmap','density','ecdf','probability','ecdf-probability']);
+    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','violin','scatter-matrix','correlation-heatmap','density','ecdf','probability','ecdf-probability','bar-chart']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
