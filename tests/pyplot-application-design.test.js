@@ -18,6 +18,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
       histogram: ['axes', 'bars'],
       boxviolin: ['axes', 'box', 'violin'],
       violin: ['axes', 'violin'],
+      density: ['axes', 'curve'],
       boxplot: ['axes', 'box'],
       stat: ['sigma'],
       doe: ['cube', 'vertices'],
