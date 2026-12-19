@@ -412,6 +412,7 @@
 .pp-scatter-trio > section { min-width: 0; }
 .pp-scatter-trio > section:last-child { grid-column: 1 / -1; width: min(100%, 44rem); justify-self: center; }
 .pp-scatter-trio .pp-result-plot { width: 100%; }
+.pp-regression-residuals { width: min(100%, 75rem); margin-inline: auto; }
 @media (max-width: 760px) {
   .pp-scatter-trio { grid-template-columns: minmax(0, 1fr); }
 }
