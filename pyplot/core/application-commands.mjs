@@ -14,6 +14,7 @@ export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id:'graph.regression',category:'Graph',label:'Simple Linear Regression',icon:'regression',target:'pp-scatterplot',plotType:'regression',fragment:'plot-regression'}),
   ...Object.entries(DISTRIBUTION_PLOTS).map(([kind,label])=>Object.freeze({id:'graph.'+kind,category:'Graph',label,
     icon:kind,target:'pp-'+kind,plotType:kind,fragment:'plot-'+kind})),
+  Object.freeze({id:'graph.bar-chart',category:'Graph',label:'Bar Chart',icon:'bar-chart',target:'pp-bar-chart',plotType:'bar-chart',fragment:'plot-bar-chart'}),
 ]);
 
 export const PLOT_FAMILIES = Object.freeze([
@@ -24,7 +25,7 @@ export const PLOT_FAMILIES = Object.freeze([
     charts: ['graph.create', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.regression'],
     planned: []},
   {label: 'Comparison Analysis', icon: 'graph',
-    charts: [], planned: ['Bar Chart', 'Grouped Bar Chart', 'Stacked Bar Chart']},
+    charts: ['graph.bar-chart'], planned: []},
   {label: 'Quality Analysis', icon: 'control',
     charts: [], planned: ['Pareto Chart', 'Control Charts', 'Capability Plots']},
   {label: 'PlotFusion', icon: 'scatter-trio',
