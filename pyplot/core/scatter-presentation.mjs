@@ -3,6 +3,8 @@ import {defaultScatterStyle,mergeScatterCategories,scatterSampleIndex,scatterSer
 import {formatScatterX,scatterTimeLayout} from './scatter-axes.mjs';
 import {DEFAULT_FRAME_MS,indexScatterFrames} from './scatter-frames.mjs';
 import {MAX_EPOCH_MS} from './temporal.mjs';
+import {chartHeight,observeChartSize} from './chart-sizing.mjs';
+import {plotlyBounds} from './chart-axis-bounds.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const suffix=index=>index===0?'':String(index+1);
@@ -69,6 +71,7 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  const secondaryFrames=count&&secondary?indexScatterFrames(frames.secondary.membership,count):[];
  const primaryLimit=secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT;
  const plot=element('div');plot.className='pp-result-plot pp-presentation-plot pp-scatter-plot'+(facets?' pp-scatter-facets':'');plot.inert=true;plot.setAttribute('aria-hidden','true');
+ plot.dataset.ppChartFrame='';
  const xLabel=options.horizontalLabel||scatter.xLabel,yLabel=options.verticalLabel||scatter.yLabel;
  const axes=element('p','X: '+xLabel+'. Y: '+yLabel+(secondary?'. Secondary Y: '+secondary.yLabel:'')+'.');
  axes.className='pp-note';
@@ -93,8 +96,9 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  if(count)group.append(controls);
  group.append(plot);host.append(group);
 
- let active=true,ready=false,renderer,timer,observer,playing=false,index=0,ticket=0;
+ let active=true,ready=false,renderer,timer,stopResize,playing=false,index=0,ticket=0;
  let pending=Promise.resolve(),width=0,height=0;
+ let soughtHeight;
  const theme=createPlotlyThemeTemplate(options.presetId,options.overrides);
  const formatting=options.formatting;
  const fontSize=theme.layout.font.size;
@@ -105,17 +109,19 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  const xRange=extent([scatter.alignment.x,...(secondary?[secondary.alignment.x]:[])],Boolean(scatter.dateType));
  const yRange=extent([scatter.alignment.y]),secondRange=secondary?extent([secondary.alignment.y]):null;
  const dateAxis=scatter.dateType?scatterTimeLayout(formatting?.timeAxis,scatter.dateType):{};
+ const bounds=formatting?.axisBounds;
  const base={
   template:theme,title:{text:escape(options.title)},showlegend:options.legend,
   margin:{l:54,r:secondary?54:24,t:facets||options.title?50:18,
    b:facets?Math.max(52,Math.ceil(tickRoom+fontSize*1.5)):52},
   xaxis:{title:{text:escape(xLabel)},showgrid:formatting?.horizontalGrid??options.grid,automargin:true,
    type:'linear',...xRange,...dateAxis,fixedrange:true,rangeslider:{visible:false},
+   ...(scatter.dateType?{}:plotlyBounds(bounds?.x,xRange.range)),
    ...(formatting?.horizontalTickAngle!=null?{tickangle:formatting.horizontalTickAngle}:{})},
   yaxis:{title:{text:escape(yLabel)},showgrid:formatting?.verticalGrid??options.grid,automargin:true,
-   type:'linear',...yRange,fixedrange:true},
+   type:'linear',...plotlyBounds(bounds?.y,yRange.range),fixedrange:true},
   ...(secondary?{yaxis3:{title:{text:escape(secondary.yLabel)},overlaying:'y',side:'right',fixedrange:true,automargin:true,
-   type:'linear',...secondRange}}:{}),
+   type:'linear',...plotlyBounds(bounds?.secondary,secondRange.range)}}:{}),
  };
  function frameTitle(at){
   const type=frames.interval==='exact'?frames.type:'date';
@@ -155,7 +161,10 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
    const columns=facets?Math.min(labels.length,settings.facetColumns,Math.max(1,Math.floor(width/240))):1;
    const rows=Math.ceil(labels.length/columns);
    const panelWidth=(width-base.margin.l-base.margin.r)/columns*(secondary ? .82 : .88);
-   const panelHeight=Math.max(MIN_FACET_PANEL_HEIGHT,Math.round(panelWidth/1.5));
+   soughtHeight=chartHeight(plot);
+   const reserved=(rows-1)*rowGap+base.margin.t+base.margin.b;
+   const panelHeight=soughtHeight?Math.max(MIN_FACET_PANEL_HEIGHT,Math.round((soughtHeight-reserved)/rows)):
+    Math.max(MIN_FACET_PANEL_HEIGHT,Math.round(panelWidth/1.5));
    height=facets?rows*panelHeight+(rows-1)*rowGap+base.margin.t+base.margin.b:plot.clientHeight;
    if(facets)plot.style.height=height+'px';
    const layout={...(facets?facetsLayout(base,labels,columns,Boolean(secondary),theme,rowGap,panelHeight):base),width,height};
@@ -209,11 +218,9 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
   renderer=await loadRenderer();
   if(!active)return;
   await draw();
-  const ResizeObserver=document.defaultView.ResizeObserver;
-  if(active&&ResizeObserver){
-   observer=new ResizeObserver(()=>{if(active&&plot.clientWidth&&plot.clientWidth!==width)draw();});
-   observer.observe(plot);
-  }
+  if(active)stopResize=observeChartSize(plot,()=>{
+   if(active&&plot.clientWidth&&(plot.clientWidth!==width||chartHeight(plot)!==soughtHeight||!facets&&plot.clientHeight!==height))draw();
+  });
  }).catch(()=>{if(active)onError();});
  return {
   async image(format){
@@ -223,6 +230,6 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
    const scale=Math.max(1,640/width,400/height);
    return renderer.toImage(plot,{format,width:Math.round(width*scale),height:Math.round(height*scale)});
   },
-  dispose(){active=false;stop();observer?.disconnect();group.remove();if(ready)renderer.purge(plot);},
+  dispose(){active=false;stop();stopResize?.();group.remove();if(ready)renderer.purge(plot);},
  };
 }

@@ -102,6 +102,37 @@ test('version 3 round trips formatted results and validates chart-only fields wi
  }
 });
 
+test('chart sizing and partial axis bounds survive workspace restore without changing the worksheet',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {CHART_SIZE_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {resizeChartBox}=await import('../pyplot/core/chart-sizing.mjs');
+ const {plotlyBounds}=await import('../pyplot/core/chart-axis-bounds.mjs');
+ const chartSize={width:800,height:450,locked:true};
+ assert.deepEqual(resizeChartBox(chartSize,1100,675,'height'),{width:1200,height:675,locked:true});
+ assert.deepEqual(resizeChartBox(chartSize,4000,675),{width:2400,height:1350,locked:true});
+ assert.deepEqual(plotlyBounds([null,15]),{range:[null,15],autorange:'min'});
+ assert.deepEqual(plotlyBounds([15,null],[0,10]),{range:[15,null],autorange:'max'});
+ const source=createWorkerService();
+ const dataset=source('register',{input:{name:'Measurement',source:{kind:'sample'},columns:[{name:'Value',type:'number'}],rows:[[1],[2],[3]]}});
+ const request={datasetId:dataset.id,version:1,kind:'column',columnIds:[dataset.columns[0].id],bins:2};
+ const formatting={...defaultPlotFormatting(true),chartSize,axisBounds:{y:[0,null]}};
+ const before=await source('statisticalProfile',request);
+ const document={id:'result-1',title:'Sample',kind:'profile',request,policy:'manual',graph:{...graph,formatting}};
+ const results={schemaVersion:CHART_SIZE_WORKSPACE_VERSION,documents:[document],open:[document.id],active:document.id,layout};
+ const capture=override=>source('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:override}});
+ const saved=await capture(results);
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob:saved.blob});
+ assert.deepEqual(restored.configuration.results,results);
+ assert.deepEqual((await target('statisticalProfile',request)).columns,before.columns);
+ await assert.rejects(capture({...results,schemaVersion:31}),{code:'INVALID_RESULT_CONFIGURATION'});
+ for(const invalid of [{axisBounds:{y:[4,3]}},{axisBounds:{probability:[0,101]}},{chartSize:{...chartSize,width:9000}}]){
+  const broken={...document,graph:{...graph,formatting:{...formatting,...invalid}}};
+  await assert.rejects(capture({...results,documents:[broken]}),{code:'INVALID_RESULT_CONFIGURATION'});
+ }
+});
+
 test('version 4 restores a scatterplot from its pinned revision and supports bounded display without changing CSV pairs',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {deserializeWorkspace}=await import('../pyplot/core/workspace-portable.mjs');

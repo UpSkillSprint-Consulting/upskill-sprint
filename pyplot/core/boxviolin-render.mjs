@@ -1,6 +1,7 @@
 import {boxPlotFigure} from './boxplot-render.mjs';
 import {boxViolinDensityRequest} from './boxviolin.mjs';
 import {violinPlotFigure} from './violin-render.mjs';
+import {plotlyBounds} from './chart-axis-bounds.mjs';
 
 export function boxViolinFigure(data,template,escape,formatting){
  const colors=new Map(formatting?.boxViolin?.colors?.map(({key,color})=>[key,color]));
@@ -30,8 +31,9 @@ export function boxViolinLayout(figure,base,options,escape,width){
   const here=axis==='x'?x:y,anchor=axis==='x'?'y':'x';
   const label=(panel===0&&axis==='x'&&bands)?'':custom[axis]||source.labels[axis];
   const range=measurement?options.formatting?.boxViolin?.range:undefined;
+  const bounds=measurement?options.formatting?.axisBounds?.value:undefined;
   return {...base[axis+'axis'],...source.axes[axis],domain:here[panel],anchor:anchor+(panel===1?'2':''),
-   title:{text:escape(label)},...(range?{range:[...range],autorange:false}:{}),...(measurement&&panel===1?{matches:axis}:{})};
+   title:{text:escape(label)},...plotlyBounds(bounds,range),...(measurement&&panel===1?{matches:axis}:{})};
  };
  const shapes=[...base.shapes],annotations=[...base.annotations];
  for(const shape of base.shapes){

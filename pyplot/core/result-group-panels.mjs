@@ -1,10 +1,11 @@
 import {histogramAppearanceFor} from './histogram-appearance.mjs';
 import {histogramFit} from './histogram-group-fit.mjs';
 import {createResultChartView} from './result-chart-view.mjs';
+import {sizeChartGrid} from './chart-sizing.mjs';
 
 export function createGroupPanelView({document,host,selectGroup,openGroup}){
  const charts=[];
- let grid;
+ let grid,stopSizing;
  const panels=new Map();
  return {
   show(series,graph,view,onError,ranges={},onReady){
@@ -64,6 +65,7 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
     charts.push(chart);
     chart.show([group],{...graph,title:group.title??'',legend:false},onError,view.mode==='single'?onReady:undefined,view.sharedAxis?ranges:group.ranges??{});
    }
+   stopSizing=sizeChartGrid(grid);
   },
   select(key){
    for(const [id,{panel,select,badge}] of panels){
@@ -76,6 +78,7 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
   image(format){return charts[0]?.image(format);},
   focus(key){panels.get(key)?.select.focus({preventScroll:true});},
   clear(){
+   stopSizing?.();stopSizing=null;
    for(const chart of charts.splice(0))chart.clear();
    panels.clear();grid?.remove();grid=null;
   },

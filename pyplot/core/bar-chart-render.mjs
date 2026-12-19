@@ -3,6 +3,8 @@ import {normalizeBarStyle} from './bar-chart-style.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {scatterGuideLayout} from './scatter-guides.mjs';
+import {chartHeight,observeChartSize} from './chart-sizing.mjs';
+import {plotlyBounds} from './chart-axis-bounds.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const formatted=value=>Number.isFinite(value)?Number(value.toPrecision(7)).toString():'—';
@@ -119,7 +121,7 @@ function sharedRange(categories){
  return [low<0&&Number.isFinite(low-pad)?low-pad:low,high>0&&Number.isFinite(high+pad)?high+pad:high];
 }
 
-export function barFigure(data,graph,width){
+export function barFigure(data,graph,width,requestedHeight=graph.formatting?.chartSize?.height){
  const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
  const {style,layout:mode,notice,active,selected,uncertainty,stacks,baseline,comparison,baselineValues}=viewFor(data,graph);
  const {categories,nested,categoryLabel,groupLabel,measure,mixedUnits}=data.result;
@@ -130,7 +132,7 @@ export function barFigure(data,graph,width){
  const columns=mode==='grid'?Math.max(1,Math.min(panelSeries.length,style.columns??2,Math.floor(width/(groupLabels&&horizontal?495:330)))):1;
  const rows=Math.ceil(panelSeries.length/columns);
  const perRow=horizontal?Math.max(270,Math.min(2700,categories.length*23+125)):355;
- const height=Math.max(320,rows*perRow+55);
+ const height=requestedHeight?Math.max(requestedHeight,rows*145+80):Math.max(320,rows*perRow+55);
  const tickAngle=horizontal?0:graph.formatting?.horizontalTickAngle??(categories.length>10?45:0);
  const narrow=width<550,categoryChars=horizontal?(narrow?15:22):(narrow||columns>1?12:20);
  const tickSpace=horizontal?(narrow?112:151):tickAngle?categoryChars*7:24;
@@ -177,11 +179,12 @@ export function barFigure(data,graph,width){
   const panelStyle=overrides.get(panel?.key);
   const title=axisTitles?(customValueTitle||valueLabel)+(unit&&(!customValueTitle||mixedUnits)?' ('+unit+')':''):'';
   const range=panel&&!style.shared?panelStyle?.range??(mixedUnits?null:style.range):mixedUnits?null:style.range;
+  const bounds=!mixedUnits&&!(panel&&!style.shared&&panelStyle?.range)?graph.formatting?.axisBounds?.value:undefined;
   const countAxis={type:'linear',title:{text:escape(title)},rangemode:'tozero',automargin:true,zeroline:true,
    showgrid:(horizontal?graph.formatting?.horizontalGrid:graph.formatting?.verticalGrid)??graph.grid,
    ...(horizontal&&graph.formatting?.horizontalTickAngle!=null?{tickangle:graph.formatting.horizontalTickAngle}:{}),
    ...(mode==='percent'||comparison==='percent'?{ticksuffix:'%'}:{}),
-   ...(range||shared?{range:range??shared}:mode==='percent'?{range:[0,totals?115:105]}:{})};
+   ...plotlyBounds(bounds,range??shared??(mode==='percent'?[0,totals?115:105]:null))};
   const categoryAxis={type:'linear',tickmode:'array',tickvals:ticks,ticktext:categories.map(item=>shorten(item.label,categoryChars)),
    range:horizontal?[at-.45,-.65]:[-.65,at-.45],title:{text:axisTitles&&!groupLabels?escape(categoryTitle):'',standoff:12},automargin:true,
    tickangle:tickAngle,
@@ -326,6 +329,7 @@ function barRowViewer(document,frame,data,active,readRows){
 export function renderBarChart(document,host,data,graph,onReady,onError,onViewChange,readRows){
  const frame=document.createElement('div'),plot=document.createElement('div'),note=document.createElement('p'),surface=document.createElement('div');
  frame.className='pp-bar-frame';plot.className='pp-bar-figure';plot.setAttribute('aria-label','Bar Chart');
+ plot.dataset.ppChartFrame='';
  surface.className='pp-bar-surface';surface.append(plot);
  frame.append(note,surface);host.append(frame);
  const {layout,active,selected}=viewFor(data,graph);
@@ -353,16 +357,17 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
   }
  }
  const viewer=readRows?barRowViewer(document,frame,data,layout==='single'?active.filter(group=>group.key===selected):active,readRows):null;
- let disposed=false,renderer,observer,width=0,pending=false,again=false;
+ let disposed=false,renderer,stopResize,width=0,height,pending=false,again=false;
  let clickAttached=false;
  async function draw(){
   if(disposed||!renderer)return;
   if(pending){again=true;return;}
-  const next=Math.max(310,Math.min(1320,frame.clientWidth||800));
-  if(next===width)return;
-  width=next;pending=true;
+  const nextHeight=chartHeight(frame);
+  const next=Math.max(310,Math.min(nextHeight?2400:1320,frame.clientWidth||800));
+  if(next===width&&nextHeight===height)return;
+  width=next;height=nextHeight;pending=true;
   try{
-   const figure=barFigure(data,graph,width);
+   const figure=barFigure(data,graph,width,height);
    note.textContent=figure.notice;note.hidden=!figure.notice;
    await renderer.react(plot,figure.traces,figure.layout,{displayModeBar:false,scrollZoom:false,responsive:false});
    if(!disposed&&panelButtons.length){
@@ -389,11 +394,10 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
  loadPlotly(document).then(library=>{
   if(disposed)return;
   renderer=library;void draw();
-  const Resize=document.defaultView.ResizeObserver;
-  if(Resize){observer=new Resize(()=>void draw());observer.observe(frame);}
+  stopResize=observeChartSize(frame,()=>void draw());
  }).catch(error=>{if(!disposed){note.textContent='The Bar Chart renderer could not load.';onError?.(error);}});
  return {
-  dispose(){disposed=true;viewer?.dispose();observer?.disconnect();if(!pending)renderer?.purge(plot);frame.remove();},
+  dispose(){disposed=true;viewer?.dispose();stopResize?.();if(!pending)renderer?.purge(plot);frame.remove();},
   async image(format){
    if(disposed||pending||!renderer)throw new Error('Wait for the Bar Chart to finish rendering.');
    return renderer.toImage(plot,{format});

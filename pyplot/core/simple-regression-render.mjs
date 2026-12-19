@@ -103,6 +103,8 @@ export function createRegressionDiagnostics({document,host}){
   heading.textContent='Residual diagnostics';
   const target=document.createElement('div');
   target.className='pp-regression-residuals';target.setAttribute('aria-label','Four-in-one residual diagnostics');
+  const chartSize=graph.formatting?.chartSize;
+  if(chartSize)target.style.width='min(100%, '+chartSize.width+'px)';
   host.append(heading,target);
   const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
   const traces=residualSeries(data,graph,template,view);
@@ -115,11 +117,11 @@ export function createRegressionDiagnostics({document,host}){
   const token={};job=token;plot=target;
   let loaded,width=0;
   const render=async()=>{
-   const now=Math.max(302,Math.min(1200,target.clientWidth||800));
+   const now=Math.max(302,Math.min(chartSize?2400:1200,target.clientWidth||800));
    if(now===width||job!==token)return;
    width=now;
    const stacked=width<640,rows=stacked?4:2;
-   const layout={template,width,height:rows*255+40,margin:{l:62,r:32,t:56,b:54},
+   const layout={template,width,height:chartSize?Math.max(rows*150+85,chartSize.height):rows*255+40,margin:{l:62,r:32,t:56,b:54},
     showlegend:graph.legend,barmode:'overlay',annotations:[],shapes:[]};
    for(let i=0;i<4;i++){
     const col=stacked?0:i%2,row=stacked?i:Math.floor(i/2);

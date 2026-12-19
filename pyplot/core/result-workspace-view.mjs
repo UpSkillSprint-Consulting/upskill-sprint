@@ -11,7 +11,9 @@ import {DENSITY_PLOT} from './density-plot.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {barChartCsv,renderBarSummary} from './bar-chart-render.mjs';
 import {createBarOptions} from './bar-chart-style.mjs';
-import {BAR_CHART_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {createChartSizingView} from './chart-sizing-view.mjs';
+import {adjustableAxes,createChartAxisBoundsView} from './chart-axis-bounds.mjs';
 import {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot.mjs';
 import {distributionCsv,distributionSummary} from './distribution-render.mjs';
 import {densityCurveCsv,renderDensitySummary} from './density-render.mjs';
@@ -108,6 +110,27 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const diagnosticsHost=el('section');
   diagnosticsHost.hidden=true;
   const diagnostics=createRegressionDiagnostics({document,host:diagnosticsHost});
+  const sizing=createChartSizingView(document,chartHost,(id,chartSize)=>{
+    const result=documents.get(id);
+    if(id!==active||!result)return;
+    const {chartSize:old,...formatting}=result.graph.formatting??defaultPlotFormatting(result.graph.grid);
+    if(JSON.stringify(old??null)===JSON.stringify(chartSize))return;
+    result.graph={...result.graph,formatting:{...formatting,...(chartSize?{chartSize}:{})}};
+    displayedGraph=result.graph;
+    // The chart keeps its current view, including hover, zoom and selected worksheet rows.
+    const data=cached.get(id);
+    if(data?.result?.regression)diagnostics.show(data,result.graph,groupConfiguration(result,data).view);
+    changed();
+  });
+  const axisEditor=createChartAxisBoundsView(document,(id,updates)=>{
+    const result=documents.get(id);
+    if(id!==active||!result)return;
+    const {axisBounds:old={},...formatting}=result.graph.formatting??defaultPlotFormatting(result.graph.grid);
+    const axisBounds=Object.fromEntries(Object.entries({...old,...updates}).filter(([,bounds])=>bounds!==null));
+    if(JSON.stringify(old)===JSON.stringify(axisBounds))return;
+    result.graph={...result.graph,formatting:{...formatting,...(Object.keys(axisBounds).length?{axisBounds}:{})}};
+    changed();renderChart();
+  });
   body.id='pp-result-data-summary';
   const summaryToggle=button('Show data summary',()=>{
     const result=documents.get(active),data=cached.get(active);
@@ -141,7 +164,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   exportControls.append(exportLabel,exportButton,copyButton,printButton,exportStatus);
   exportFormat.addEventListener('change',updateExports);
   let imageReady=false,exportTask;
-  main.append(chartHost,diagnosticsHost,body);
+  main.append(sizing.controls,axisEditor.panel,sizing.viewport,diagnosticsHost,body);
   const inspector=el('aside');inspector.id='pp-result-inspector';inspector.hidden=true;
   inspector.setAttribute('aria-label','Graph Options');
   const resizeLabel=el('label','Inspector width '),resize=el('input');
@@ -475,7 +498,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         });
       }
       const regressionStyle=regressionOptions.capture();
+      const {chartSize,axisBounds}=result.graph.formatting??{};
       const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),...(densityStyle?{density:densityStyle}:{}),
+        ...(chartSize?{chartSize}:{}),...(axisBounds?{axisBounds}:{}),
         ...(barStyle?{barStyle}:{}),
         ...(regressionStyle?{regressionStyle}:{}),
         ...(distributionStyle?{distribution:distributionStyle}:{}),
@@ -666,6 +691,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const {savedView,scatter,groups,view}=groupConfiguration(result,data);
     if(data===displayedData&&graph===displayedGraph&&savedView===displayedGroupView)return;
     displayedData=data;displayedGraph=graph;displayedGroupView=savedView;chartUnavailable=false;
+    const series=resultSeries(data);
+    sizing.load(series.length?result.id:null,graph.formatting?.chartSize);
+    axisEditor.load(series.length?result.id:null,adjustableAxes(series),graph.formatting?.axisBounds);
     diagnostics.show(data,graph,view);
     imageReady=false;updateExports();
     groupPanels.clear();
@@ -673,7 +701,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       chartUnavailable=true;
       status.textContent=chartErrorMessage(documents.get(active));
     };
-    let series=resultSeries(data);
+    let renderedSeries=series;
     if(scatter&&view&&series.length){
       const paired=series[0];
       if(usesGroupPanels(view.mode)){
@@ -695,22 +723,22 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         paired.fits=[...inherited,...fits];
       }
     }else if(groups.length&&view){
-      series=series.map((item,index)=>{
+      renderedSeries=series.map((item,index)=>{
         const group=groups[index],style=view.styles.find(entry=>entry.key===group.key);
         return {...item,...style,key:group.key,label:group.label,included:group.included,paletteIndex:index,normal:group.normal,
           histogram:{...item.histogram,display:view.mode}};
       });
       if(usesGroupPanels(view.mode)){
         chart.clear();
-        if(!series.length)series=groups.map(group=>({...group,points:[]}));
-        groupPanels.show(series,graph,view,onError);
+        if(!renderedSeries.length)renderedSeries=groups.map(group=>({...group,points:[]}));
+        groupPanels.show(renderedSeries,graph,view,onError);
         return;
       }
     }
     const barRows=result.kind===BAR_CHART?(drilldown,signal)=>api.statisticalComputation({
       ...result.request,options:{...result.request.options,drilldown},
     },{signal}):undefined;
-    chart.show(series,graph,onError,()=>{imageReady=true;updateExports();},{barRows},view=>{
+    chart.show(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},{barRows},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       if(result.kind===BAR_CHART){
@@ -829,6 +857,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     panel.hidden=!active||!visible;
     if(panel.hidden){
       chart.clear();groupPanels.clear();diagnostics.clear();body.replaceChildren();
+      sizing.load(null);
+      axisEditor.load(null,[]);
       imageReady=false;clearExport();
       displayedTable=displayedData=displayedGraph=displayedGroupView=null;
       updateCorrelationSummary=null;
@@ -1082,6 +1112,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>isDistributionPlot(item.kind)))schemaVersion=DISTRIBUTION_WORKSPACE_VERSION;
       if(saved.some(item=>item.request.options?.regression))schemaVersion=SIMPLE_REGRESSION_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===BAR_CHART))schemaVersion=BAR_CHART_WORKSPACE_VERSION;
+      if(saved.some(item=>item.graph.formatting?.chartSize||item.graph.formatting?.axisBounds))schemaVersion=CHART_SIZE_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value)},documents:saved,open,active});
     },
     restore(saved){

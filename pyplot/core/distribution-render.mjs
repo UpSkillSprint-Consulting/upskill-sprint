@@ -2,6 +2,7 @@ import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {DISTRIBUTION_PLOTS,distributionRankPosition} from './distribution-plot.mjs';
 import {distributionDefinition,modelCdf,modelQuantile,probabilityScore,probabilityX} from './distribution-fit.mjs';
 import {FIT_TESTS} from './distribution-diagnostics.mjs';
+import {chartHeight as requestedChartHeight,observeChartSize} from './chart-sizing.mjs';
 
 const NS='http://www.w3.org/2000/svg';
 const percent=value=>Number((value*100).toPrecision(4))+'%';
@@ -234,13 +235,17 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     if(hasProbability&&displayed.some(group=>!group.model))notices.push('Probability axes require a valid distribution fit.');
     if(options.confidence)notices.push(percent(options.confidence)+' simultaneous empirical CDF bands. These bands describe sampling uncertainty in the observations.');
     note.textContent=notices.join(' ');note.hidden=!notices.length;
-    const stacked=combo&&width<760,chartWidth=Math.max(310,Math.min(width||800,1280));
-    const panelWidth=combo&&!stacked?chartWidth/2:chartWidth,panelHeight=330;
+    const requested=requestedChartHeight(container);
+    const stacked=combo&&width<760,chartWidth=Math.max(310,Math.min(width||800,requested?2400:1280));
+    const panelWidth=combo&&!stacked?chartWidth/2:chartWidth;
     const chartTop=graph.title?43:18,legendRows=graph.legend?Math.ceil(displayed.length/(chartWidth>=620?3:1)):0;
+    const panelRows=(stacked?2:1)*(separate?displayed.length:1);
+    const panelHeight=requested?Math.max(185,(requested-chartTop-legendRows*21-12)/Math.max(1,panelRows)):330;
     const groupHeight=panelHeight*(stacked?2:1);
-    const chartHeight=chartTop+legendRows*21+groupHeight*(separate?displayed.length:1)+12;
+    const chartHeight=Math.round(chartTop+legendRows*21+groupHeight*(separate?displayed.length:1)+12);
     chart=make('svg',{width:chartWidth,height:chartHeight,viewBox:'0 0 '+chartWidth+' '+chartHeight,
       role:'img','aria-label':DISTRIBUTION_PLOTS[method],'font-family':layout.font.family,'font-size':layout.font.size,fill:layout.font.color});
+    chart.dataset.ppChartFrame='';
     chart.append(make('rect',{width:chartWidth,height:chartHeight,fill:layout.paper_bgcolor}));
     if(graph.title)chart.append(heading(chartWidth/2,26,graph.title,{'font-size':layout.title.font.size,'text-anchor':'middle','font-weight':'bold'}));
     if(graph.legend)displayed.forEach((group,i)=>{
@@ -292,9 +297,10 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
         return;
       }
       const rawMin=Math.min(...available),rawMax=Math.max(...available);
-      const manual=settings?.range;
-      const [low,high]=span((manual&&Number.isFinite(axisX(manual[0])))?manual[0]:rawMin,
-        (manual&&Number.isFinite(axisX(manual[1])))?manual[1]:rawMax);
+      const bounds=graph.formatting?.axisBounds;
+      const manual=bounds?.x?.map((value,index)=>value??settings?.range?.[index])??settings?.range;
+      const [low,high]=span((manual?.[0]!=null&&Number.isFinite(axisX(manual[0])))?manual[0]:rawMin,
+        (manual?.[1]!=null&&Number.isFinite(axisX(manual[1])))?manual[1]:rawMax);
       const ticksX=Array.from({length:5},(_,i)=>interpolate(axisX(low),axisX(high),i/4));
       const logAxis=probability&&['lognormal','exponential','weibull','loglogistic'].includes(scaleModel.family);
       const measurementAt=value=>logAxis?Math.exp(value)+(scaleModel.parameters.threshold??0):value;
@@ -305,8 +311,14 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
         return;
       }
       const x=raw=>left+(right-left)*fraction(axisX(raw),xa,xb);
-      const minimum=probability?Math.min(.001,.5/(Math.max(...active.map(group=>group.n))+.4)):0,maximum=1-minimum;
-      const y=p=>bottom-(bottom-upper)*fraction(score(between(p,minimum,maximum)),score(minimum),score(maximum));
+      const floor=probability?Math.min(.001,.5/(Math.max(...active.map(group=>group.n))+.4)):0;
+      const minimum=bounds?.probability?.[0]==null?floor:Math.max(floor,bounds.probability[0]/100);
+      const maximum=bounds?.probability?.[1]==null?1-floor:Math.min(1-floor,bounds.probability[1]/100);
+      if(maximum<=minimum){
+        section.append(heading(panelWidth/2,140,'Probability bounds are outside the visible distribution support.',{'text-anchor':'middle'}));
+        return;
+      }
+      const y=p=>bottom-(bottom-upper)*fraction(score(between(p,floor,1-floor)),score(minimum),score(maximum));
       const clip=uid+(probability?'p':'e')+panelIndex,definition=make('clipPath',{id:clip});
       definition.append(make('rect',{x:left,y:upper,width:right-left,height:bottom-upper}));defs.append(definition);
       section.append(make('rect',{x:left,y:upper,width:right-left,height:bottom-upper,fill:layout.plot_bgcolor,
@@ -314,6 +326,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
       const gridX=graph.formatting?.horizontalGrid??graph.grid,gridY=graph.formatting?.verticalGrid??graph.grid;
       const tickLabel=options.percent?percent:number;
       for(const value of probability?probabilityTicks:[0,.25,.5,.75,1]){
+        if(value<minimum||value>maximum)continue;
         const yy=y(value);
         if(gridY)section.append(make('line',{x1:left,x2:right,y1:yy,y2:yy,stroke:layout.yaxis.gridcolor}));
         section.append(heading(left-7,yy+4,tickLabel(value),{'text-anchor':'end'}));
@@ -421,13 +434,13 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
       {layout:'single',groupKey:groups[Number(value)].key});
     redraw();
   });
-  const Resize=document.defaultView.ResizeObserver;
-  const resize=Resize?new Resize(entries=>{
-    const width=entries[0]?.contentRect.width;
-    if(width>0&&Math.floor(width)!==last){last=Math.floor(width);draw(width);}
-  }):null;
-  let last=container.clientWidth;redraw();resize?.observe(container);
-  return {dispose(){resize?.disconnect();container.remove();},async image(format){
+  let last=container.clientWidth,lastHeight=requestedChartHeight(container);
+  const stopResize=observeChartSize(container,()=>{
+    const width=container.clientWidth,height=requestedChartHeight(container);
+    if(width>0&&(width!==last||height!==lastHeight)){last=width;lastHeight=height;draw(width);}
+  });
+  redraw();
+  return {dispose(){stopResize();container.remove();},async image(format){
     const view=document.defaultView,svg=new view.XMLSerializer().serializeToString(chart);
     const src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
     if(format==='svg')return src;

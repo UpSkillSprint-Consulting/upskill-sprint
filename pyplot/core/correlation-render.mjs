@@ -1,6 +1,7 @@
 import {CORRELATION_DEFAULTS,correlationCellState,correlationFilterReasons} from './correlation-format.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {getPalette} from './theme-catalog.mjs';
+import {sizedSvgExport} from './chart-sizing.mjs';
 
 function pText(value,r,cutoff=null,digits=6){
   if(value===null)return '—';
@@ -149,6 +150,7 @@ export function renderCorrelationHeatmap(document,host,data,options){
       svg.append(node('text',{x:x0+fraction*legendWidth,y:y0+26,'text-anchor':anchor,'font-size':labelSize},value));
   }
   scroller.append(svg);
+  scroller.dataset.ppChartFrame='';
   scroller.addEventListener('scroll',()=>{
     const {scrollLeft,scrollTop}=scroller;
     rowHeaders.setAttribute('transform','translate('+scrollLeft+' 0)');
@@ -205,6 +207,9 @@ export function renderCorrelationHeatmap(document,host,data,options){
         output.setAttribute('viewBox','0 0 '+viewWidth+' '+exportHeight);
         output.firstElementChild.setAttribute('height',exportHeight);
       }
+      const imageSize=sizedSvgExport(svg,viewWidth,exportHeight);
+      output.setAttribute('width',imageSize.width);
+      output.setAttribute('height',imageSize.height);
       const content=new view.XMLSerializer().serializeToString(output);
       const source='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(content);
       if(format==='svg')return source;
@@ -212,7 +217,7 @@ export function renderCorrelationHeatmap(document,host,data,options){
       await new Promise((resolve,reject)=>{
         image.onload=resolve;image.onerror=()=>reject(new Error('The heatmap image could not be exported.'));image.src=source;
       });
-      const canvas=document.createElement('canvas');canvas.width=viewWidth;canvas.height=exportHeight;
+      const canvas=document.createElement('canvas');canvas.width=imageSize.width;canvas.height=imageSize.height;
       canvas.getContext('2d').drawImage(image,0,0);
       return canvas.toDataURL(format==='jpeg'?'image/jpeg':'image/png');
     },

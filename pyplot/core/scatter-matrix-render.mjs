@@ -3,6 +3,7 @@ import {MATRIX_DENSITY_CELLS,MATRIX_HISTOGRAM_BINS,matrixDomain,matrixPosition,m
 import {gaussianDensityPoints} from './density-kernel.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {correlationCsv,renderCorrelationSummary} from './correlation-render.mjs';
+import {sizedSvgExport} from './chart-sizing.mjs';
 
 const NS='http://www.w3.org/2000/svg';
 const axisNumber=value=>String(Number(value.toPrecision(4)));
@@ -385,8 +386,10 @@ export function renderScatterMatrix(document,host,data,options){
   const tooltip=document.createElement('div');
   tooltip.className='pp-scatter-matrix-tooltip';tooltip.hidden=true;
   svg.addEventListener('pointermove',event=>{
-    const bounds=svg.getBoundingClientRect(),px=(event.clientX-bounds.left)*width/bounds.width-left;
-    const py=(event.clientY-bounds.top)*height/bounds.height-top;
+    const matrix=svg.getScreenCTM();
+    if(!matrix)return;
+    const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
+    const position=point.matrixTransform(matrix.inverse()),px=position.x-left,py=position.y-top;
     const j=Math.floor(px/stride),i=Math.floor(py/stride);
     const points=i>=0&&j>=0&&i<size&&j<size?hitTests.get(i*size+j):null;
     let nearest=null,distance=64;
@@ -414,6 +417,7 @@ export function renderScatterMatrix(document,host,data,options){
   }
   host.append(notes,...(key?[key]:[]),scroller,tooltip);
   scroller.append(svg);
+  scroller.dataset.ppChartFrame='';
 
   return {
     dispose(){notes.remove();key?.remove();scroller.remove();tooltip.remove();},
@@ -425,13 +429,16 @@ export function renderScatterMatrix(document,host,data,options){
         output.firstElementChild.setAttribute('height',exportHeight);
         variables.forEach(({label},i)=>output.append(text(16,height+20+i*18,names[i]+' — '+label,{'text-anchor':'start'})));
       }
+      const imageSize=sizedSvgExport(svg,width,exportHeight);
+      output.setAttribute('width',imageSize.width);
+      output.setAttribute('height',imageSize.height);
       const source='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new view.XMLSerializer().serializeToString(output));
       if(format==='svg')return source;
       const bitmap=new view.Image();
       await new Promise((resolve,reject)=>{
         bitmap.onload=resolve;bitmap.onerror=()=>reject(new Error('The Scatter Matrix image could not be exported.'));bitmap.src=source;
       });
-      const canvas=document.createElement('canvas');canvas.width=width;canvas.height=exportHeight;
+      const canvas=document.createElement('canvas');canvas.width=imageSize.width;canvas.height=imageSize.height;
       canvas.getContext('2d').drawImage(bitmap,0,0);
       return canvas.toDataURL(format==='jpeg'?'image/jpeg':'image/png');
     },

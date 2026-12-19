@@ -1,4 +1,5 @@
 import {BOX_VIOLIN} from './boxviolin.mjs';
+import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
@@ -204,6 +205,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const timeSlider=Boolean(timeAxis?.slider);
       const selectable=scatter&&style.selection&&style.mode!=='lines';
       plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'')+(boxViolin?' pp-boxviolin-plot':'');
+      plot.dataset.ppChartFrame='';
       plot.setAttribute('aria-hidden','true');
       plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!densityPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
@@ -353,16 +355,31 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
               yshift:-bottom-4,text:escape(options.horizontalLabel),showarrow:false});
           }
         }
+        const bounds=options.formatting?.axisBounds;
+        if(bounds&&!boxViolin){
+          const numericX=Boolean(scatter&&!scatter.dateType||histogram||densityPlot);
+          const valueAxis=boxFigure?.horizontal?'xaxis':'yaxis';
+          if(boxFigure&&!densityPlot){
+            if(bounds.value)Object.assign(layout[valueAxis],plotlyBounds(bounds.value,layout[valueAxis].range));
+          }else{
+            if(numericX&&bounds.x)Object.assign(layout.xaxis,plotlyBounds(bounds.x,layout.xaxis.range));
+            if(bounds.y)Object.assign(layout.yaxis,plotlyBounds(bounds.y,layout.yaxis.range));
+          }
+          // A panel-specific manual range takes priority over the shared graph axes.
+          if(ranges.manual&&ranges.x)Object.assign(layout.xaxis,plotlyBounds(ranges.x));
+          if(ranges.manual&&ranges.y)Object.assign(layout.yaxis,plotlyBounds(ranges.y));
+        }
         if(histogram||boxFigure){layout.hovermode='closest';layout.dragmode=false;}
         const config={staticPlot:!boxFigure&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
         let selection,svgTraces;
         if(scatter){
           const {x}=scatter.alignment;
-          if(style.equalScale&&!scatter.dateType&&!ranges.manual){layout.yaxis.scaleanchor='x';layout.yaxis.scaleratio=1;}
+          if(style.equalScale&&!scatter.dateType&&!ranges.manual&&!bounds?.x&&!bounds?.y){layout.yaxis.scaleanchor='x';layout.yaxis.scaleratio=1;}
           if(hasSecondary){
             const color=template.layout.colorway[1]??template.layout.colorway[0];
             layout.yaxis3={overlaying:'y',anchor:'x',side:'right',type:'linear',tickmode:'auto',fixedrange:true,
-              title:{text:escape(scatter.secondary.yLabel),font:{color}},showgrid:false,zeroline:false,automargin:true,...(ranges.secondary?{range:ranges.secondary}:{})};
+              title:{text:escape(scatter.secondary.yLabel),font:{color}},showgrid:false,zeroline:false,automargin:true,
+              ...plotlyBounds(ranges.manual&&ranges.secondary?ranges.secondary:bounds?.secondary,ranges.secondary)};
           }
           if(timeSlider)layout.dragmode=false;
           if(scatter.hover){layout.hovermode='closest';layout.dragmode=false;}
@@ -411,8 +428,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           imageSource=async format=>{
             await selectionControls?.settled();
             if(!active)throw new Error('The plotted result changed.');
-            const scale=Math.max(1,640/width,400/height);
-            return renderer.toImage(plot,{format,width:Math.round(width*scale),height:Math.round(height*scale)});
+            const sized=Boolean(plot.closest('.pp-chart-canvas[data-pp-sized]'));
+            const w=sized?plot.clientWidth:width,h=sized?plot.clientHeight:height;
+            const scale=sized?1:Math.max(1,640/w,400/h);
+            return renderer.toImage(plot,{format,width:Math.round(w*scale),height:Math.round(h*scale)});
           };
           onReady?.();
         }

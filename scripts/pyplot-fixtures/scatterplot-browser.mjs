@@ -162,13 +162,36 @@ export async function checkBarChart(browser,origin){
   await result.getByRole('button',{name:'Show all panels'}).waitFor();
   await result.getByRole('button',{name:'Show all panels'}).click();
   await chart.getByText('Last period · Selected',{exact:true}).waitFor();
+  await result.getByText('Chart size',{exact:true}).click();
+  await result.getByLabel('Width (px)',{exact:true}).fill('720');
+  await result.getByLabel('Height (px)',{exact:true}).fill('500');
+  await result.getByRole('button',{name:'Apply size',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.layout?.width===720&&
+   document.querySelector('.pp-bar-figure')?.layout?.height===500);
+  const handle=result.getByRole('button',{name:'Resize chart',exact:true});
+  await handle.scrollIntoViewIfNeeded();
+  const grip=await handle.boundingBox();
+  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x+grip.width/2+45,grip.y+grip.height/2+35,{steps:6});
+  await page.mouse.up();
+  await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.layout?.width===765&&
+   document.querySelector('.pp-bar-figure')?.layout?.height===535);
+  await result.getByText('Axis bounds',{exact:true}).click();
+  const bounds=result.locator('.pp-chart-axis-options');
+  await bounds.getByLabel('Value axis minimum',{exact:true}).fill('0');
+  await bounds.getByLabel('Value axis maximum',{exact:true}).fill('38');
+  await bounds.getByRole('button',{name:'Apply axis bounds',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.layout?.xaxis?.range?.[1]===38);
   const download=async format=>{
    await result.getByLabel('Export format',{exact:true}).selectOption(format);
    const [file]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
    return readFile(await file.path());
   };
   assert.match((await download('csv')).toString(),/Sneakers/);
-  assert.equal((await download('png')).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  const png=await download('png');
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[765,535]);
   const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();
   await ui.locator('#wp-name').fill('Saved nested bars');
@@ -184,6 +207,9 @@ export async function checkBarChart(browser,origin){
   await chart.getByText('Last period · Selected',{exact:true}).waitFor();
   await result.getByRole('table',{name:'Bar Chart summary'}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.data.some(trace=>trace.text?.includes('14.00 (58.33%)')));
+  await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.layout?.width===765&&
+   document.querySelector('.pp-bar-figure')?.layout?.height===535&&
+   document.querySelector('.pp-bar-figure')?.layout?.xaxis?.range?.[1]===38);
  }finally{await page.close();}
 }
 
@@ -407,6 +433,40 @@ export async function checkScatterplot(browser,origin){
   await divider.waitFor();
   assert.equal(await divider.getAttribute('aria-valuenow'),initialSplit);
   assert.equal(await tab.getAttribute('id'),id);
+  await result.getByText('Chart size',{exact:true}).click();
+  await result.getByLabel('Width (px)',{exact:true}).fill('640');
+  await result.getByLabel('Aspect ratio',{exact:true}).selectOption({label:'16:9 Wide'});
+  assert.equal(await result.getByLabel('Height (px)',{exact:true}).inputValue(),'360');
+  await result.getByRole('button',{name:'Apply size',exact:true}).click();
+  const waitSize=async(width,height)=>{
+   await page.waitForFunction(([w,h])=>{
+    const layout=document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout;
+    return layout?.width===w&&layout?.height===h;
+   },[width,height]).catch(async error=>{
+    throw new Error('Scatterplot resize: '+JSON.stringify(await result.locator('.pp-result-plot').evaluate(plot=>({
+     layout:[plot._fullLayout?.width,plot._fullLayout?.height],size:[plot.clientWidth,plot.clientHeight],
+     canvas:plot.closest('.pp-chart-canvas')?.getAttribute('style'),
+     controls:document.querySelector('.pp-chart-size-options output')?.textContent,
+    }))),{cause:error});
+   });
+  };
+  await waitSize(640,360);
+  await result.getByLabel('Scale (%)',{exact:true}).fill('125');
+  await result.getByRole('button',{name:'Scale chart',exact:true}).click();
+  await waitSize(800,450);
+  await result.getByText('Axis bounds',{exact:true}).click();
+  await result.getByLabel('Horizontal axis minimum',{exact:true}).fill('0');
+  await result.getByLabel('Horizontal axis maximum',{exact:true}).fill('12');
+  await result.getByLabel('Vertical axis minimum',{exact:true}).fill('1');
+  await result.getByRole('button',{name:'Apply axis bounds',exact:true}).click();
+  await page.waitForFunction(()=>{
+   const layout=document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout;
+   return layout?.xaxis.range.join() === '0,12'&&layout.yaxis.range[0]===1;
+  });
+  await result.getByRole('button',{name:'Clear axis bounds',exact:true}).click();
+  await result.getByRole('button',{name:'Reset to automatic',exact:true}).click();
+  await result.getByText('Axis bounds',{exact:true}).click();
+  await result.getByText('Chart size',{exact:true}).click();
   const showSummary=result.getByRole('button',{name:'Show data summary',exact:true});
   const hideSummary=result.getByRole('button',{name:'Hide data summary',exact:true});
   const summary=result.getByRole('table',{name:'Eligible pairs'});
