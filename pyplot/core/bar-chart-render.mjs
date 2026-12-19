@@ -317,10 +317,12 @@ function barRowViewer(document,frame,data,active,readRows){
 }
 
 export function renderBarChart(document,host,data,graph,onReady,onError,onViewChange,readRows){
- const frame=document.createElement('div'),plot=document.createElement('div'),note=document.createElement('p');
+ const frame=document.createElement('div'),plot=document.createElement('div'),note=document.createElement('p'),surface=document.createElement('div');
  frame.className='pp-bar-frame';plot.className='pp-bar-figure';plot.setAttribute('aria-label','Bar Chart');
- frame.append(note,plot);host.append(frame);
+ surface.className='pp-bar-surface';surface.append(plot);
+ frame.append(note,surface);host.append(frame);
  const {layout,active,selected}=viewFor(data,graph);
+ const panelButtons=[];
  if(onViewChange&&['grid','single'].includes(layout)&&active.length>1){
   const label=document.createElement('label'),picker=document.createElement('select');
   picker.setAttribute('aria-label','Displayed bar group');
@@ -334,12 +336,13 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
   button.addEventListener('click',()=>onViewChange({selected:picker.value,layout:layout==='grid'?'single':'grid'}));
   frame.insertBefore(button,note);
   if(layout==='grid'){
-   const panels=document.createElement('div');panels.className='pp-bar-panel-actions';
    for(const group of active){
-    const open=document.createElement('button');open.type='button';open.textContent='Open '+group.label;
-    open.addEventListener('click',()=>onViewChange({selected:group.key,layout:'single'}));panels.append(open);
+    const open=document.createElement('button');open.type='button';open.textContent='Open';
+    open.className='pp-bar-panel-open';open.hidden=true;
+    open.setAttribute('aria-label','Open '+group.label);
+    open.addEventListener('click',()=>onViewChange({selected:group.key,layout:'single'}));surface.append(open);
+    panelButtons.push(open);
    }
-   frame.insertBefore(panels,note);
   }
  }
  const viewer=readRows?barRowViewer(document,frame,data,layout==='single'?active.filter(group=>group.key===selected):active,readRows):null;
@@ -355,6 +358,16 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
    const figure=barFigure(data,graph,width);
    note.textContent=figure.notice;note.hidden=!figure.notice;
    await renderer.react(plot,figure.traces,figure.layout,{displayModeBar:false,scrollZoom:false,responsive:false});
+   if(!disposed&&panelButtons.length){
+    const full=plot._fullLayout;
+    const {l,t,w,h}=full._size;
+    panelButtons.forEach((button,index)=>{
+     const right=full[axis('xaxis',index)].domain[1],top=full[axis('yaxis',index)].domain[1];
+     button.style.left=l+w*right+'px';
+     button.style.top=t+h*(1-top)+'px';
+     button.hidden=false;
+    });
+   }
    if(!disposed&&viewer&&!clickAttached){
     clickAttached=true;
     plot.on('plotly_click',event=>{

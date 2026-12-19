@@ -414,8 +414,10 @@
 .pp-scatter-trio .pp-result-plot { width: 100%; }
 .pp-bar-frame { width: min(100%, 82rem); margin-inline: auto; overflow-x: auto; }
 .pp-bar-category-list { max-block-size: 19rem; overflow: auto; }
-.pp-bar-category-list li, .pp-bar-panel-actions { margin-block: .25rem; }
-.pp-bar-category-list button, .pp-bar-panel-actions button { margin-inline: .2rem; }
+.pp-bar-category-list li { margin-block: .25rem; }
+.pp-bar-category-list button { margin-inline: .2rem; }
+.pp-bar-surface { position: relative; }
+.pp-bar-panel-open { position: absolute; transform: translate(-100%, calc(-100% - 2px)); }
 .pp-regression-residuals { width: min(100%, 75rem); margin-inline: auto; }
 .pp-ols-report {
   width: min(100%, 75rem);
