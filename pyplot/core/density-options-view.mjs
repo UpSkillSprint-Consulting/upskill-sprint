@@ -13,7 +13,9 @@ export function createDensityOptionsView(document,field,form,axes){
   panel.append(element('summary','Density curves by group'),rows);form.append(panel);
   let groupFields=[];
 
-  function load(active,formatting,groups=[]){
+  function load(active,formatting,groups=[],distribution=false){
+    range.firstElementChild.textContent=distribution?'Measurement axis range':'Density X-axis range';
+    panel.firstElementChild.textContent=distribution?'Distribution plot group styles':'Density curves by group';
     panel.hidden=range.hidden=!active;
     min.disabled=max.disabled=!active;
     min.value=formatting?.range?.[0]??'';max.value=formatting?.range?.[1]??'';
@@ -32,9 +34,10 @@ export function createDensityOptionsView(document,field,form,axes){
       Object.assign(color,{pattern:'#[a-fA-F0-9]{6}',maxLength:7,placeholder:'Use series palette',value:style?.color??''});
       Object.assign(width,{min:.5,max:12,step:'any',placeholder:'Use chart width',value:style?.width??''});
       dash.value=style?.dash??'';
-      fill.checked=style?.fillOpacity!==undefined;
+      fill.parentElement.hidden=rug.parentElement.hidden=distribution;
+      fill.checked=!distribution&&style?.fillOpacity!==undefined;
       Object.assign(opacity,{min:.05,max:1,step:'any',required:true,value:style?.fillOpacity??.18});
-      rug.checked=style?.rug??false;
+      rug.checked=!distribution&&(style?.rug??false);
       const update=()=>{opacity.parentElement.hidden=opacity.disabled=!fill.checked;};
       fill.addEventListener('change',update);update();
       return {key,color,width,dash,fill,opacity,rug};

@@ -28,6 +28,9 @@ const paths = new Map([
   ['scatter-matrix', [['matrix','M3 3h18v18H3z M12 3v18 M3 12h18'],['points','M5 8h.1 M8 5h.1 M15 6h.1 M18 9h.1 M6 17h.1 M9 14h.1 M15 18h.1 M18 15h.1']]],
   ['correlation-heatmap', [['matrix','M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18'],['diagonal','M5 7l2-2 M11 13l2-2 M17 19l2-2']]],
   ['density', [['axes','M3 3v18h18'],['curve','M5 18c3 0 3-10 6-10 2 0 3 5 5 5s2-4 4-4']]],
+  ['ecdf', [['axes','M3 3v18h18'],['steps','M5 18h4v-4h4v-5h4V5h4']]],
+  ['probability', [['axes','M3 3v18h18'],['line','M5 18L20 4'],['points','M7 15h.1 M11 13h.1 M15 8h.1 M18 6h.1']]],
+  ['ecdf-probability', [['axes','M2 4v16h9 M13 4v16h9'],['steps','M3 17h3v-4h2V8h3'],['line','M14 17l7-10'],['points','M16 15h.1 M18 11h.1 M20 10h.1']]],
   ['boxplot', [['axes','M3 3v18h18'],['box','M9 8h8v8H9z M9 12h8 M13 8V4 M10 4h6 M13 16v3 M10 19h6']]],
   ['stat', [['sigma', 'M19 5H6l6 7-6 7h13']]],
   ['doe', [

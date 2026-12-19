@@ -7,6 +7,7 @@ import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from 
 import {CORRELATION_HEATMAP,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
 import {VIOLIN_PLOT,computeViolinPlot,normalizeViolinOptions} from './violin-plot.mjs';
 import {DENSITY_PLOT,computeDensityPlot,normalizeDensityOptions} from './density-plot.mjs';
+import {DISTRIBUTION_PLOTS,computeDistributionPlot,isDistributionPlot,normalizeDistributionOptions} from './distribution-plot.mjs';
 import {BOX_PLOT,computeBoxPlot,normalizeBoxPlotOptions} from './boxplot.mjs';
 import { createStatisticalProfiling, PROFILE_VERSION } from './statistical-profiling.mjs';
 import { checkFields, VALIDATION_VERSION } from './validation-policy.mjs';
@@ -41,6 +42,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [BOX_VIOLIN]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [VIOLIN_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [DENSITY_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
+  ...Object.fromEntries(Object.keys(DISTRIBUTION_PLOTS).map(kind=>[kind,Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance})])),
   summary: Object.freeze({
     version: 1,
     measurement: 'numeric-column',
@@ -246,6 +248,7 @@ export function normalizeStatisticalRequest(input) {
     method===CORRELATION_HEATMAP?normalizeCorrelationOptions(input.options??{},source.columnId):
     method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):
     method===VIOLIN_PLOT?normalizeViolinOptions(input.options??{},source.columnId):
+    isDistributionPlot(method)?normalizeDistributionOptions(input.options??{},source.columnId,method):
     method===DENSITY_PLOT?normalizeDensityOptions(input.options??{},source.columnId):
     method===BOX_VIOLIN?normalizeBoxViolinOptions(input.options??{},source.columnId):normalizeOptions(method,input.options);
   if(options.grouping&&(options.grouping.kind==='columns'?options.grouping.columnIds[0]!==source.columnId:options.grouping.columnId===source.columnId)){
@@ -308,6 +311,7 @@ export function createStatisticalComputation(registry) {
     if(method===BOX_PLOT)return computeBoxPlot(dataset,request,{signal,onProgress});
     if(method===BOX_VIOLIN)return computeBoxViolin(dataset,request,{signal,onProgress});
     if(method===VIOLIN_PLOT)return computeViolinPlot(dataset,request,{signal,onProgress});
+    if(isDistributionPlot(method))return computeDistributionPlot(dataset,request,{signal,onProgress});
     if(method===DENSITY_PLOT)return computeDensityPlot(dataset,request,{signal,onProgress});
     if(options.grouping||options.fit){
       const {unit,selection,observations,result}=await computeHistogramGroups(dataset,request,{signal,onProgress});

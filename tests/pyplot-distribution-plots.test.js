@@ -1,0 +1,214 @@
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const {JSDOM}=require('jsdom');
+
+const fixture=[
+  ['normal',{location:4,scale:2},5,.6914624613],
+  ['lognormal',{location:1,scale:.5},Math.exp(1.25),.6914624613],
+  ['lognormal-3',{location:1,scale:.5,threshold:7},7+Math.exp(1.25),.6914624613],
+  ['gamma',{shape:2,scale:3},3,1-2/Math.E],
+  ['gamma-3',{shape:2,scale:3,threshold:7},10,1-2/Math.E],
+  ['exponential',{scale:2},2,1-1/Math.E],
+  ['exponential-2',{scale:2,threshold:7},9,1-1/Math.E],
+  ['smallest-extreme',{location:4,scale:2},4,1-1/Math.E],
+  ['weibull',{shape:2.5,scale:3},3,1-1/Math.E],
+  ['weibull-3',{shape:2.5,scale:3,threshold:7},10,1-1/Math.E],
+  ['largest-extreme',{location:4,scale:2},4,1/Math.E],
+  ['logistic',{location:4,scale:2},6,1/(1+Math.exp(-1))],
+  ['loglogistic',{shape:3,scale:2},4,8/9],
+  ['loglogistic-3',{shape:3,scale:2,threshold:7},11,8/9],
+];
+
+test('all 14 distribution CDFs and quantiles agree with analytical and independent reference values',async()=>{
+  const {DISTRIBUTIONS,distributionDefinition,modelCdf,modelQuantile,probabilityScore,fitDistribution}=await import('../pyplot/core/distribution-fit.mjs');
+  assert.deepEqual(DISTRIBUTIONS.map(d=>d.id),fixture.map(([id])=>id));
+  for(const [id,parameters,x,expected] of fixture){
+    const {family}=distributionDefinition(id),model={id,family,parameters};
+    assert.ok(Math.abs(modelCdf(model,x)-expected)<2e-7,id+' CDF');
+    assert.ok(Math.abs(modelQuantile(model,expected)-x)<1e-5,id+' quantile');
+    assert.ok(probabilityScore(model,.1)<probabilityScore(model,.9),id+' axis');
+    if(parameters.threshold!==undefined)assert.equal(modelCdf(model,parameters.threshold-1),0,id+' support');
+    const sample=Float64Array.from({length:180},(_,i)=>modelQuantile(model,(i+.5)/180));
+    const fit=await fitDistribution(sample,id);
+    assert.equal(fit.reason,undefined,id+' fit: '+fit.reason);
+    assert.ok(Number.isFinite(fit.aicc),id+' AICc');
+    for(const p of [.1,.5,.9]){
+      const actual=modelCdf({...fit},modelQuantile(model,p));
+      assert.ok(Math.abs(actual-p)<.04,id+' effective fit at p='+p+' got '+actual);
+    }
+  }
+  const constant=Float64Array.of(3,3,3,3,3);
+  assert.match((await fitDistribution(constant,'normal')).reason,/equal/);
+  assert.match((await fitDistribution(Float64Array.of(-3,-1,1,3,5),'weibull')).reason,/positive/);
+});
+
+test('three chart commands share eligible observations, fitted parameters and a restorable source pin',async()=>{
+  const {APPLICATION_COMMANDS,PLOT_FAMILIES}=await import('../pyplot/core/application-commands.mjs');
+  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const {DISTRIBUTION_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+  const {renderDistributionPlot,distributionCsv,distributionSummary}=await import('../pyplot/core/distribution-render.mjs');
+  const methods=['ecdf','probability','ecdf-probability'];
+  for(const method of methods)assert.ok(PLOT_FAMILIES[0].charts.includes('graph.'+method));
+  assert.equal(APPLICATION_COMMANDS.find(command=>command.id==='graph.ecdf-probability').label,'ECDF + Probability Plot');
+  const worker=createWorkerService();
+  const dataset=worker('register',{input:{name:'Observed groups',source:{kind:'sample'},
+    columns:[{name:'Value',type:'number'},{name:'Batch',type:'text'}],
+    rows:[[1,'A'],[2,'A'],[2,'A'],[3,'A'],[4,'A'],[null,'A'],[7,'B'],[8,'B'],[10,'B'],[11,'B'],[12,'B']]}});
+  const [column,category]=dataset.columns;
+  const source={datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:column.id};
+  const config={schemaVersion:1,methodVersion:1,source};
+  const group={layout:'category',columnIds:[column.id],categoryColumnId:category.id};
+  const levels=await worker('statisticalComputation',{...config,method:'ecdf',options:{...group,listGroups:true}});
+  const selection={...group,groupKeys:levels.result.levels.map(level=>level.key)};
+  const settings={...selection,distribution:'normal',confidence:.95,lookup:2,percentile:80,specLimits:{lower:2,upper:3}};
+  const outputs=await Promise.all(methods.map(method=>worker('statisticalComputation',{...config,method,options:settings})));
+  assert.deepEqual(outputs[0].result,outputs[1].result);
+  assert.deepEqual(outputs[1].result,outputs[2].result);
+  const [a,b]=outputs[2].result.groups;
+  assert.deepEqual(a.ecdf,[[1,.2],[2,.6],[3,.8],[4,1]]);
+  assert.equal(a.points[1][2],2);
+  assert.equal(a.lookup.empirical,.6);
+  assert.equal(a.percentile.empirical,3);
+  assert.deepEqual(a.spec,{below:1,above:1});
+  assert.equal(b.lookup.empirical,0);
+  assert.equal(a.model.parameters.location,2.4);
+  assert.equal(outputs[2].observations.excluded.missing,1);
+  const {window}=new JSDOM('<main></main>');
+  const host=window.document.querySelector('main');
+  const {defaultPlotFormatting,normalizeGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const format={...defaultPlotFormatting(true),distribution:{step:{color:'#980010',width:3},marker:{color:'#129092',size:4},
+    fit:{color:'#1050a0',dash:'solid'},band:{color:'#ed9020',opacity:.3},view:{layout:'single',groupKey:a.key}}};
+  const graph=normalizeGraphOptions({...defaultGraphOptions(),legend:true,title:'Group distribution',formatting:format},{distribution:true});
+  for(const [i,expected] of [[0,['ecdf']],[1,['probability']],[2,['ecdf','probability']]]){
+    const changes=[];
+    const chart=renderDistributionPlot(window.document,host,outputs[i],graph,view=>changes.push(view));
+    assert.deepEqual([...host.querySelectorAll('[data-distribution-panel]')].map(panel=>panel.dataset.distributionPanel),expected);
+    const svg=decodeURIComponent((await chart.image('svg')).split(',')[1]);
+    assert.doesNotMatch(svg,/NaN|Infinity/);
+    if(i===2){
+      const picker=host.querySelector('select');
+      assert.equal(picker.value,'0');
+      assert.equal(host.querySelector('[data-distribution-mark="step"]').getAttribute('stroke'),'#980010');
+      assert.equal(host.querySelector('[data-distribution-mark="marker"]').getAttribute('fill'),'#129092');
+      assert.equal(host.querySelector('[data-distribution-mark="fit"]').hasAttribute('stroke-dasharray'),false);
+      assert.equal(host.querySelector('[data-distribution-mark="band"]').getAttribute('fill-opacity'),'0.3');
+      assert.equal(host.querySelectorAll('[data-spec-limit]').length,4);
+      assert.match(host.textContent,/Outside specification.*2 of 5 \(40%\)/);
+      const probe=host.querySelector('input[aria-label="Probe measurement"]');
+      probe.value='2';probe.dispatchEvent(new window.Event('input'));
+      assert.equal(host.querySelectorAll('[data-distribution-cursor][visibility="visible"]').length,2);
+      assert.match(host.querySelector('output').textContent,/observed 60%/);
+      picker.value='panels';picker.dispatchEvent(new window.Event('change'));
+      assert.deepEqual(changes,[{layout:'panels'}]);
+      assert.equal(host.querySelectorAll('[data-distribution-panel="probability"]').length,2);
+      const narrowSvg=host.querySelector('svg');
+      assert.equal(new Set([...narrowSvg.querySelectorAll('clipPath')].map(clip=>clip.id)).size,4);
+    }
+    chart.dispose();
+  }
+  distributionSummary(window.document,outputs[2],host);
+  assert.match(host.textContent,/Anderson–Darling/);
+  assert.match(distributionCsv(outputs[2]).join(''),/selected fit/);
+  window.close();
+
+  const result={id:'combo',title:'ECDF + Probability Plot',kind:'ecdf-probability',request:outputs[2].request,policy:'manual',graph};
+  const results={schemaVersion:DISTRIBUTION_WORKSPACE_VERSION,open:['combo'],active:'combo',
+    layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},documents:[result]};
+  const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results}});
+  const restored=createWorkerService({portableImportsEnabled:true});
+  const native=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+  assert.deepEqual(native.configuration.results,results);
+  assert.deepEqual((await restored('statisticalComputation',result.request)).result,outputs[2].result);
+
+  const known=await worker('statisticalComputation',{...config,method:'probability',
+    options:{...selection,distribution:'weibull-3',historical:{scale:3,shape:2,threshold:2}}});
+  assert.equal(known.result.groups[0].model.historical,true);
+  assert.equal(known.result.groups[0].support,3);
+  assert.equal(known.result.groups[0].ad,null);
+  const {distributionSeries}=await import('../pyplot/core/distribution-plot.mjs');
+  const large=await distributionSeries(Float64Array.from({length:12000},(_,i)=>i),
+    {distribution:'normal',lookup:2999,percentile:50},async()=>{});
+  assert.ok(large.ecdf.length<=1602);
+  const exportData={result:{groups:[{...large,label:'Large group',n:12000}]}};
+  const full=distributionCsv(exportData).join('').split('\r\n');
+  const displayed=distributionCsv(exportData,{full:false}).join('').split('\r\n');
+  assert.equal(full.filter(row=>row.includes('empirical CDF')).length,12000);
+  assert.equal(full.filter(row=>row.includes('probability point')).length,12000);
+  assert.equal(displayed.filter(row=>row.includes('empirical CDF')).length,large.ecdf.length);
+  assert.ok(full.some(row=>row.includes('"empirical CDF",2999,0.25,')));
+  assert.equal(large.lookup.empirical,.25);
+  assert.equal(large.percentile.empirical,5999);
+  assert.ok(Math.abs(large.model.parameters.location-5999.5)<1e-8);
+  const ranked=await distributionSeries(Float64Array.from({length:70},(_,i)=>(i-34.5)/10),
+    {distribution:'auto',lookup:null,percentile:null},async()=>{});
+  assert.equal(ranked.ranking.length,14);
+  assert.ok(ranked.model?.aicc===ranked.ranking[0].aicc);
+  assert.match(ranked.ranking.find(fit=>fit.id==='weibull').reason,/positive/);
+  const progress=[];
+  const comparison=await worker('statisticalComputation',{...config,method:'ecdf-probability',
+    options:{...selection,distribution:'auto',comparisonCandidates:['weibull','normal','gamma']}},
+    undefined,(complete,total)=>progress.push([complete,total]));
+  assert.equal(comparison.result.groups[0].ranking.length,3);
+  assert.ok(progress.some(([step,total])=>step===2&&total===7));
+  assert.deepEqual(progress.at(-1),[7,7]);
+  assert.deepEqual(comparison.request.options.comparisonCandidates,['normal','gamma','weibull']);
+  await assert.rejects(()=>worker('statisticalComputation',{...config,method:'ecdf-probability',
+    options:{...selection,distribution:'auto',comparisonCandidates:['normal','normal']}}),{code:'INVALID_STATISTICAL_REQUEST'});
+  await assert.rejects(()=>worker('statisticalComputation',{...config,method:'ecdf-probability',
+    options:{...selection,distribution:'auto',diagnostics:{level:.95}}}),{code:'INVALID_STATISTICAL_REQUEST'});
+  await assert.rejects(()=>worker('statisticalComputation',{...config,method:'ecdf-probability',
+    options:{...settings,specLimits:{lower:3,upper:2}}}),{code:'INVALID_STATISTICAL_REQUEST'});
+  const previewDom=new JSDOM('<main></main>'),previewHost=previewDom.window.document.querySelector('main');
+  const {distributionDefinition}=await import('../pyplot/core/distribution-fit.mjs');
+  const {document}=previewDom.window;
+  const graphView=renderDistributionPlot(document,previewHost,comparison,graph);
+  const groupModel=comparison.result.groups[0],alternate=groupModel.ranking.find(fit=>fit.id!==groupModel.model.id&&!fit.reason);
+  const picker=previewHost.querySelector('select');picker.value='panels';picker.dispatchEvent(new previewDom.window.Event('change'));
+  const label='Preview '+distributionDefinition(alternate.id).label+' for A';
+  const button=previewHost.querySelector('button[aria-label="'+label+'"]');
+  assert.ok(button);
+  button.click();
+  assert.equal(button.getAttribute('aria-pressed'),'true');
+  assert.ok(distributionCsv(comparison).join('').includes('"previewed fit",,,"'+alternate.id+'"'));
+  assert.equal(previewHost.querySelectorAll('[data-distribution-panel="probability"]').length,2);
+  graphView.dispose();
+  const restyled=renderDistributionPlot(document,previewHost,comparison,{...graph,title:'Restyled'});
+  assert.equal([...previewHost.querySelectorAll('button')].find(element=>element.getAttribute('aria-label')===button.getAttribute('aria-label')).getAttribute('aria-pressed'),'true');
+  restyled.dispose();
+  previewDom.window.close();
+});
+
+test('Anderson–Darling simulation distinguishes close and poor fits and bounds fitted percentiles',async()=>{
+  const {distributionSeries}=await import('../pyplot/core/distribution-plot.mjs');
+  const {modelQuantile,distributionDefinition}=await import('../pyplot/core/distribution-fit.mjs');
+  const model={id:'normal',family:'normal',parameters:{location:10,scale:2}};
+  const values=Float64Array.from({length:72},(_,i)=>modelQuantile(model,(i+.5)/72));
+  const options={distribution:'normal',lookup:null,percentile:90,diagnostics:{level:.95},specLimits:{lower:7,upper:13}};
+  const compute=(sample,changes={})=>distributionSeries(sample,{...options,...changes},async()=>{});
+  const result=await compute(values);
+  assert.ok(result.diagnostics.pValue>.9);
+  assert.equal(result.diagnostics.usable,199);
+  const {low,high,level}=result.diagnostics.interval;
+  assert.equal(level,.95);
+  const truePercentile=modelQuantile(model,.9);
+  assert.ok(low>truePercentile-1&&high<truePercentile+1&&low<truePercentile&&truePercentile<high);
+  assert.deepEqual((await compute(values)).diagnostics,result.diagnostics);
+  const outliers=Float64Array.from(values,(value,i)=>i>60?value+100:value);
+  assert.ok((await compute(outliers)).diagnostics.pValue<=.01);
+  for(const test of ['ks','cvm']){
+    const changes={diagnostics:{level:.95,test}};
+    assert.ok((await compute(values,changes)).diagnostics.pValue>.9,test);
+    assert.ok((await compute(outliers,changes)).diagnostics.pValue<=.01,test);
+  }
+  assert.match((await compute(Float64Array.of(0,1,1,3,4))).diagnostics.reason,/Repeated/);
+  assert.match((await compute(Float64Array.from({length:1300},(_,i)=>i))).diagnostics.reason,/budget/);
+  for(const [id,parameters] of fixture){
+    const modeled={id,family:distributionDefinition(id).family,parameters};
+    const sample=Float64Array.from({length:24},(_,i)=>modelQuantile(modeled,(i+.5)/24));
+    const fit=await compute(sample,{distribution:id,historical:parameters});
+    assert.ok(fit.diagnostics.pValue>.6,id);
+    assert.equal(fit.diagnostics.interval,undefined,id);
+  }
+});
+

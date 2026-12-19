@@ -7,6 +7,8 @@ import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {renderCorrelationHeatmap} from './correlation-render.mjs';
 import {violinPlotFigure} from './violin-render.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
+import {isDistributionPlot} from './distribution-plot.mjs';
+import {renderDistributionPlot} from './distribution-render.mjs';
 import {densityPlotFigure,densityPlotNote} from './density-render.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {boxPlotFigure} from './boxplot-render.mjs';
@@ -33,6 +35,7 @@ const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGroup
 export function resultSeries(data){
   if(data?.request?.method===BOX_VIOLIN)return data.result.boxes.length?[{boxViolin:data}]:[];
   if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
+  if(isDistributionPlot(data?.request?.method))return data.result.groups.length?[{distributionPlot:data}]:[];
   if(data?.request?.method===SCATTER_MATRIX)return [{scatterMatrix:data}];
   if(data?.request?.method===CORRELATION_HEATMAP)return [{correlationHeatmap:data}];
   if(data?.request?.method===DENSITY_PLOT)return data.result.groups.length?[{densityPlot:data}]:[];
@@ -156,12 +159,12 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       if(imageSource!==source)throw new Error('The plotted result changed.');
       return url;
     },
-    show(series,options,onError,onReady,ranges={}){
+    show(series,options,onError,onReady,ranges={},onDistributionView){
       dispose();
       if(!series.length)return;
-      const {scatterMatrix,correlationHeatmap}=series[0];
-      if(scatterMatrix||correlationHeatmap){
-        const chart=scatterMatrix?renderScatterMatrix(document,host,scatterMatrix,options):
+      const {scatterMatrix,correlationHeatmap,distributionPlot}=series[0];
+      if(scatterMatrix||correlationHeatmap||distributionPlot){
+        const chart=distributionPlot?renderDistributionPlot(document,host,distributionPlot,options,onDistributionView):scatterMatrix?renderScatterMatrix(document,host,scatterMatrix,options):
           renderCorrelationHeatmap(document,host,correlationHeatmap,options);
         dispose=()=>{imageSource=null;chart.dispose();};
         imageSource=chart.image;onReady?.();
