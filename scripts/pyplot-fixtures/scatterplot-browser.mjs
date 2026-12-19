@@ -54,8 +54,11 @@ export async function checkSimpleRegression(browser,origin){
   },{ci,pi,fits});
   await waitFits(2,2,2);
   await result.getByRole('button',{name:'Show regression summary',exact:true}).click();
+  const report=result.locator('.pp-ols-report');
+  await report.getByRole('heading',{name:'OLS Regression Results',exact:true}).waitFor();
   await result.getByRole('table',{name:'Analysis of variance'}).first().waitFor();
   assert.equal(await result.getByRole('table',{name:'Analysis of variance'}).count(),2);
+  assert.deepEqual(await report.locator('.pp-ols-model h5').allTextContents(),['Day','Night']);
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=ui.getByRole('complementary',{name:'Graph Options'});
   for(const [value,ci,pi] of [['confidence',2,0],['prediction',0,2],['both',2,2]]){
@@ -106,6 +109,13 @@ export async function checkSimpleRegression(browser,origin){
   await waitFits(2,2,2);
   await diagnostics.getByText('Standardized residual',{exact:true}).first().waitFor();
   await result.getByRole('table',{name:'Analysis of variance'}).first().waitFor();
+  const [summaryImage]=await Promise.all([page.waitForEvent('download'),report.getByRole('button',{name:'Save summary as PNG'}).click()]);
+  assert.equal(summaryImage.suggestedFilename(),'simple-linear-regression-summary.png');
+  const png=await readFile(await summaryImage.path());
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16),2160);
+  assert.ok(png.readUInt32BE(20)>2200,'both group summaries are included in the tall report export');
+  assert.equal(await result.getByLabel('Export format',{exact:true}).locator('option[value="regression-report-png"]').textContent(),'Regression summary PNG');
  }finally{await page.close();}
 }
 

@@ -27,7 +27,9 @@ import {createHistogramAppearanceFields} from './histogram-appearance.mjs';
 import {DENSITY_PLOT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {histogramScaleLabel,usesAdditionalHistogramScale} from './histogram-scale.mjs';
 import {REGRESSION_INTERVALS,SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
-import {createRegressionDiagnostics,regressionResidualCsv,regressionSummaryText,renderRegressionSummary} from './simple-regression-render.mjs';
+import {createRegressionDiagnostics,regressionResidualCsv} from './simple-regression-render.mjs';
+import {regressionSummaryText,renderRegressionSummary} from './simple-regression-report.mjs';
+import {regressionSummaryPng} from './simple-regression-report-png.mjs';
 import {createRegressionOptions} from './simple-regression-style.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
@@ -558,7 +560,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       displayedCsv.remove();
     }
     const regression=Boolean(result?.request.options?.regression);
-    for(const [value,label] of [['regression-report','Regression summary (text)'],['regression-residuals','Residual data CSV'],['regression-diagnostics','Residual diagnostics SVG']]){
+    for(const [value,label] of [['regression-report-png','Regression summary PNG'],['regression-report','Regression summary (text)'],
+      ['regression-residuals','Residual data CSV'],['regression-diagnostics','Residual diagnostics SVG']]){
       const option=exportFormat.querySelector('[value="'+value+'"]');
       if(regression&&!option)exportFormat.add(new document.defaultView.Option(label,value));
       if(!regression&&option){
@@ -612,6 +615,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           downloadScatterFile(document,fileName+'.json',new browser.Blob([content],{type:'application/json'}));
         }else if(format==='regression-report'){
           downloadScatterFile(document,fileName+'-summary.txt',new browser.Blob([regressionSummaryText(data)],{type:'text/plain'}));
+        }else if(format==='regression-report-png'){
+          const report=await regressionSummaryPng(document,data);
+          if(!current())throw new Error('The workspace changed before download.');
+          downloadScatterFile(document,fileName+'-summary.png',report);
         }else if(format==='regression-residuals'){
           const rows=await regressionResidualCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
@@ -780,8 +787,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     body.replaceChildren();
     if(!visibleData)return;
     if(scatter){
-      if(data.result.regression)renderRegressionSummary(document,data,body);
-      renderScatterDetails(document,data,body);
+      if(data.result.regression)renderRegressionSummary(document,data,body,authorize?async button=>{
+        button.disabled=true;
+        try{await exportScatter('regression-report-png');}
+        finally{button.disabled=false;}
+      }:undefined);
+      else renderScatterDetails(document,data,body);
     }
     else if(result.kind===CORRELATION_HEATMAP)updateCorrelationSummary=renderCorrelationSummary(document,data,result.graph,body);
     else if(result.kind===SCATTER_MATRIX)scatterMatrixSummary(document,data,result.graph,body);

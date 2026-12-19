@@ -413,6 +413,64 @@
 .pp-scatter-trio > section:last-child { grid-column: 1 / -1; width: min(100%, 44rem); justify-self: center; }
 .pp-scatter-trio .pp-result-plot { width: 100%; }
 .pp-regression-residuals { width: min(100%, 75rem); margin-inline: auto; }
+.pp-ols-report {
+  width: min(100%, 75rem);
+  margin: 1.25rem auto;
+  border: 1px solid var(--pp-app-border);
+  border-radius: .65rem;
+  overflow: hidden;
+  color: var(--pp-app-text);
+  background: var(--pp-app-surface);
+  font-variant-numeric: tabular-nums;
+}
+.pp-ols-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: .85rem;
+  padding: 1.25rem clamp(1rem, 3vw, 2rem);
+  background: #152e4c;
+  color: #fff;
+}
+.pp-ols-report .pp-ols-header h4 { margin: 0; color: inherit; font: 700 clamp(1.3rem, 3vw, 1.95rem)/1.15 var(--pp-app-font); }
+.pp-ols-header .pp-ols-comparison { margin: .35rem 0; font-weight: 650; }
+.pp-ols-header .pp-ols-context { margin: 0; color: #dbeafa; }
+.pp-ols-report .pp-ols-header button {
+  padding: .5rem .75rem;
+  background: #fff;
+  color: #152e4c;
+  border-color: #fff;
+  font-weight: 650;
+}
+.pp-ols-model { padding: 1rem clamp(1rem, 3vw, 2rem); border-top: 1px solid var(--pp-app-border); }
+.pp-ols-model-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .25rem 1rem;
+  padding: .65rem .85rem;
+  border-radius: .35rem;
+  background: color-mix(in srgb, var(--pp-app-border) 16%, var(--pp-app-surface));
+}
+.pp-ols-report .pp-ols-model-header :is(h5,p) { margin: 0; color: inherit; }
+.pp-ols-report .pp-ols-model-header h5 { font: 700 1.08rem/1.25 var(--pp-app-font); }
+.pp-ols-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .85rem 1.75rem; margin: .9rem 0; }
+.pp-ols-report h6 { margin: 0 0 .35rem; color: inherit; font: 700 .93rem/1.3 var(--pp-app-font); }
+.pp-ols-overview dl { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: .23rem .75rem; margin: 0; }
+.pp-ols-overview dt { font-weight: 400; }
+.pp-ols-overview dd { margin: 0; text-align: end; font-weight: 650; }
+.pp-ols-report .pp-ols-table-scroll { overflow-x: auto; margin: .7rem 0 1rem; }
+.pp-ols-report table { width: 100%; border-collapse: collapse; }
+.pp-ols-report caption { padding: 0 0 .4rem; color: inherit; }
+.pp-ols-report th, .pp-ols-report td { padding: .34rem .65rem; border: 0; border-bottom: 1px solid var(--pp-app-border); }
+.pp-ols-report th:first-child { text-align: start; min-width: 8rem; }
+.pp-ols-report th:not(:first-child), .pp-ols-report td { text-align: end; white-space: nowrap; }
+.pp-ols-report tr:nth-child(even), .pp-ols-report thead { background: color-mix(in srgb, var(--pp-app-border) 12%, var(--pp-app-surface)); }
+.pp-ols-report .pp-ols-footnote { padding: .85rem clamp(1rem, 3vw, 2rem); margin: 0; font-size: .86rem; }
+.pp-ols-model > .pp-ols-footnote { padding-inline: 0; }
+.pp-ols-report footer { border-top: 1px solid var(--pp-app-border); }
 @media (max-width: 760px) {
   .pp-scatter-trio { grid-template-columns: minmax(0, 1fr); }
 }

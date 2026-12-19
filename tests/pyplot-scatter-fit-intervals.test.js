@@ -56,7 +56,8 @@ test('scatter regression display settings round trip and reject incompatible fit
 test('simple regression computes OLS, inference and influence from the pinned rows',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {scatterRequest,normalizeScatterRequest}=await import('../pyplot/core/scatterplot.mjs');
- const {regressionResidualCsv,regressionSummaryText}=await import('../pyplot/core/simple-regression-render.mjs');
+ const {regressionResidualCsv}=await import('../pyplot/core/simple-regression-render.mjs');
+ const {regressionReport,regressionSummaryText}=await import('../pyplot/core/simple-regression-report.mjs');
  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
  const {SIMPLE_REGRESSION_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
  const worker=createWorkerService();
@@ -91,6 +92,11 @@ test('simple regression computes OLS, inference and influence from the pinned ro
  const observation=csv.split('\r\n').find(row=>row.startsWith('4,"A",3,5,')).split(',');
  near(Number(observation[4]),4);near(Number(observation[5]),1);
  assert.match(regressionSummaryText({...result,...metadata}),/90% coefficient confidence intervals/);
+ const report=regressionReport({...result,...metadata});
+ assert.equal(report.models[0].fit.find(([label])=>label==='R²')[1],'0.6');
+ assert.equal(report.models[0].coefficients.rows.length,2);
+ assert.equal(report.models[0].diagnostics.length,8);
+ assert.match(report.models[2].warning,/distinct X/);
  const pooled=await worker('statisticalComputation',{...base,options:{...configuration,linearFit:'all'}});
  assert.equal(pooled.result.fits.length,1);
  assert.equal(pooled.result.fits[0].n,12);
