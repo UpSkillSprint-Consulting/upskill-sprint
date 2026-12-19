@@ -961,9 +961,9 @@ export async function checkScatterplot(browser,origin){
   const fusion=families.filter({hasText:/^PlotFusion$/});
   await fusion.press('Enter');
   const fusionCharts=fusion.locator('..').locator('.pp-chart-family-items');
-  assert.deepEqual(await fusionCharts.getByRole('button').allTextContents(),['ScatterPlot Trio','BoxViolin','Marginal Plot']);
+  assert.deepEqual(await fusionCharts.getByRole('button').allTextContents(),['ScatterPlot Trio','BoxViolin','Marginal Plot','ECDF + Probability Plot']);
   assert.deepEqual(await fusionCharts.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatter-trio','boxviolin','marginal-plot']);
+    ['scatter-trio','boxviolin','marginal-plot','ecdf-probability']);
   const graphMenu=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Graph$/});
   await graphMenu.press('Enter');
   const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');

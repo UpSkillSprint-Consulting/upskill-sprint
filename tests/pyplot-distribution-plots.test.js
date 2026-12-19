@@ -43,14 +43,18 @@ test('all 14 distribution CDFs and quantiles agree with analytical and independe
 });
 
 test('three chart commands share eligible observations, fitted parameters and a restorable source pin',async()=>{
-  const {APPLICATION_COMMANDS,PLOT_FAMILIES}=await import('../pyplot/core/application-commands.mjs');
+  const {PLOT_COMMANDS,PLOT_FAMILIES}=await import('../pyplot/core/application-commands.mjs');
   const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
   const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
   const {DISTRIBUTION_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
   const {renderDistributionPlot,distributionCsv,distributionSummary}=await import('../pyplot/core/distribution-render.mjs');
   const methods=['ecdf','probability','ecdf-probability'];
-  for(const method of methods)assert.ok(PLOT_FAMILIES[0].charts.includes('graph.'+method));
-  assert.equal(APPLICATION_COMMANDS.find(command=>command.id==='graph.ecdf-probability').label,'ECDF + Probability Plot');
+  for(const [method,family] of methods.map((method,index)=>[method,index===2?'PlotFusion':'Distribution Analysis'])){
+    const id='graph.'+method;
+    assert.deepEqual(PLOT_FAMILIES.filter(entry=>entry.charts.includes(id)).map(entry=>entry.label),[family]);
+    assert.equal(PLOT_COMMANDS.filter(command=>command.id===id).length,1);
+  }
+  assert.equal(PLOT_COMMANDS.find(command=>command.id==='graph.ecdf-probability').label,'ECDF + Probability Plot');
   const worker=createWorkerService();
   const dataset=worker('register',{input:{name:'Observed groups',source:{kind:'sample'},
     columns:[{name:'Value',type:'number'},{name:'Batch',type:'text'}],

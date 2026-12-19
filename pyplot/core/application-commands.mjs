@@ -19,7 +19,7 @@ export const PLOT_COMMANDS = Object.freeze([
 
 export const PLOT_FAMILIES = Object.freeze([
   {label: 'Distribution Analysis', icon: 'histogram',
-    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability', 'graph.ecdf-probability'],
+    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability'],
     planned: ['Dot Plot']},
   {label: 'Relationship Analysis', icon: 'scatterplot',
     charts: ['graph.create', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.regression'],
@@ -29,7 +29,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Quality Analysis', icon: 'control',
     charts: [], planned: ['Pareto Chart', 'Control Charts', 'Capability Plots']},
   {label: 'PlotFusion', icon: 'scatter-trio',
-    charts: ['graph.scatter-trio', 'graph.boxviolin', 'graph.marginal'],
+    charts: ['graph.scatter-trio', 'graph.boxviolin', 'graph.marginal', 'graph.ecdf-probability'],
     planned: ['Raincloud Plot', 'Residual360']},
 ].map(({charts, planned, ...family}) => Object.freeze({
   ...family, charts: Object.freeze(charts), planned: Object.freeze(planned),

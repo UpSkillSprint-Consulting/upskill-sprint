@@ -25,15 +25,24 @@ export async function checkDistributionPlots(browser,origin){
     await ui.locator('#dm-sample').click();
     await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
     await close.press('Enter');
+    const toolbarGraph=toolbar.locator('summary').filter({hasText:/^Graph$/});
+    await toolbarGraph.press('Enter');
+    const flatMenu=toolbarGraph.locator('..').locator('.pp-shell-menu-items');
+    assert.equal(await flatMenu.locator('summary').count(),0);
+    for(const name of ['ECDF Plot','Probability Plot','ECDF + Probability Plot'])
+      await flatMenu.getByRole('button',{name,exact:true}).waitFor();
+    await toolbarGraph.press('Escape');
     const result=ui.locator('#pp-result-document');
-    for(const [kind,name,expected] of [
-      ['ecdf','ECDF Plot',['ecdf']],
-      ['probability','Probability Plot',['probability']],
-      ['ecdf-probability','ECDF + Probability Plot',['ecdf','probability']],
+    for(const [kind,name,familyName,expected] of [
+      ['ecdf','ECDF Plot','Distribution Analysis',['ecdf']],
+      ['probability','Probability Plot','Distribution Analysis',['probability']],
+      ['ecdf-probability','ECDF + Probability Plot','PlotFusion',['ecdf','probability']],
     ]){
       const graph=menu('Graph');await graph.click();
-      const family=graph.locator('..').locator('summary').filter({hasText:/^Distribution Analysis$/});
+      const family=graph.locator('..').locator('summary').filter({hasText:new RegExp('^'+familyName+'$')});
       await family.click();
+      if(familyName==='Distribution Analysis')
+        assert.equal(await family.locator('..').getByRole('button',{name:'ECDF + Probability Plot',exact:true}).count(),0);
       await family.locator('..').getByRole('button',{name,exact:true}).click();
       const setup=ui.locator('#pp-'+kind);
       await setup.getByLabel('Measurement 1',{exact:true}).selectOption({label:'Diameter (mm)'});
