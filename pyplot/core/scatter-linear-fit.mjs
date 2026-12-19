@@ -1,4 +1,5 @@
 import {scatterFitIntervals} from './scatter-fit-intervals.mjs';
+import {coefficientSummary} from './simple-regression.mjs';
 
 const statistics=()=>({n:0,x:0,y:0,xx:0,yy:0,xy:0,scaleX:0,scaleY:0,min:Infinity,max:-Infinity,sse:0});
 
@@ -10,7 +11,7 @@ function rescaleSlope(gradient,scaleX,scaleY){
  return Number.isFinite(adjusted)&&adjusted!==0?adjusted:gradient/scaleX*scaleY;
 }
 
-export async function fitScatterLines(alignment,categories,checkpoint,intervalMode){
+export async function fitScatterLines(alignment,categories,checkpoint,intervalMode,regression){
  const {x,y}=alignment;
  const labels=categories?.labels??['All pairs'],groups=labels.map(statistics);
  for(let index=0;index<x.length;index++){
@@ -28,7 +29,7 @@ export async function fitScatterLines(alignment,categories,checkpoint,intervalMo
   group.min=Math.min(group.min,x[index]);group.max=Math.max(group.max,x[index]);
   if(index%2048===2047)await checkpoint('scan');
  }
- if(intervalMode){
+ if(intervalMode||regression){
   const gradients=groups.map(group=>group.xx>0?group.xy/group.xx:0);
   for(let index=0;index<x.length;index++){
    const member=categories?.membership[index]??0,group=groups[member];
@@ -51,6 +52,7 @@ export async function fitScatterLines(alignment,categories,checkpoint,intervalMo
   const correlation=group.yy>0?group.xy/Math.sqrt(group.xx)/Math.sqrt(group.yy):null;
   const rSquared=correlation===null?null:Math.min(1,correlation*correlation);
   return {label,n,ok:true,slope,intercept,rSquared,x:endpoints,y:predictions,
-   ...(intervalMode?scatterFitIntervals(group,gradient,intervalMode):{})};
+   ...(intervalMode?scatterFitIntervals(group,gradient,intervalMode,regression?.level):{}),
+   ...(regression?{ols:coefficientSummary(group,gradient,slope,intercept,rSquared,regression.level)}:{})};
  });
 }

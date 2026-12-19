@@ -56,9 +56,12 @@ export async function computeScatterGroupPanels(dataset,result,options,checkpoin
    }
   }
   const fit=fitsByKey.get(key)??(options.linearFit?{method:'linear'}:options.smoothFit);
-  if(fit?.method==='linear')panel.fits=await fitScatterLines(panel.alignment,null,checkpoint,options.fitIntervals);
+  if(options.regression){
+   const index=options.linearFit==='category'?result.categories.keys.indexOf(key):0;
+   if(result.fits[index])panel.fits=[{...result.fits[index]}];
+  }else if(fit?.method==='linear')panel.fits=await fitScatterLines(panel.alignment,null,checkpoint,options.fitIntervals);
   else if(fit&&fit.method!=='none')panel.fits=await fitScatterSmooth(panel.alignment,null,fit,checkpoint);
-  for(const curve of panel.fits??[])curve.label=labels[index];
+  if(!options.regression)for(const curve of panel.fits??[])curve.label=labels[index];
   panels.push({...panel,key,label:labels[index],pointLimit,...(other?{secondary:{...other,pointLimit}}:{})});
  }
  return panels;

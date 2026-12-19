@@ -46,6 +46,7 @@ export function scatterPanelSeries(scatter,panels,view){
   const color=groupStyle?.lineColor??groupStyle?.color;
   return {...panel,groupPanel:true,groupStyle,paletteIndex:index,title:groupStyle?.title,ranges,
    fits:panel.fits?.map(fit=>({...fit,color})),fitEquation:scatter.fitEquation,fitRSquared:scatter.fitRSquared,scatterTrio:scatter.scatterTrio,
+   regression:scatter.regression,
    included:panel.alignment.x.length+(panel.secondary?.alignment.x.length??0),
    xLabel:scatter.xLabel,yLabel:scatter.yLabel,dateType:scatter.dateType,
    ...(panel.secondary?{secondary:{...panel.secondary,yLabel:scatter.secondary.yLabel}}:{})};

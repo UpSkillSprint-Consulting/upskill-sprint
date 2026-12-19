@@ -3,11 +3,12 @@ import {isScatterCategory} from './scatter-design.mjs';
 import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {PLOT_COMMANDS} from './application-commands.mjs';
-import {SCATTER_FIT_INTERVALS} from './scatter-fit-intervals.mjs';
+import {REGRESSION_INTERVALS,SCATTER_FIT_INTERVALS} from './scatter-fit-intervals.mjs';
 
 export function createScatterplotView({document,api,onResult}){
  const root=document.getElementById('pp-scatterplot'),form=root.querySelector('form');
  const x=form.elements.x,y=form.elements.y,category=form.elements.category,run=form.querySelector('[type=submit]');
+ const runLabel=run.textContent;
  const cancel=form.querySelector('[type=button]'),status=root.querySelector('[role=status]');
  const heading=root.querySelector('#pp-plot-heading');
  let plotType='scatter',layers,regression;
@@ -26,10 +27,12 @@ export function createScatterplotView({document,api,onResult}){
   const fit=field('Regression fit','regression','',[['','None'],['linear','Linear regression']],form);
   const scope=field('Regression scope','regressionScope','',[['all','Across all pairs'],['category','Per category']],form);
   const intervals=field('Regression intervals','regressionIntervals','',SCATTER_FIT_INTERVALS,form);
+  const level=field('Interval confidence level (%)','regressionLevel','number',null,form);
+  Object.assign(level,{min:80,max:99.9,step:'any',value:95,required:true});
   const equation=field('Show regression equation','regressionEquation','checkbox',null,form);
   const rSquared=field('Show R²','regressionRSquared','checkbox',null,form);
-  for(const control of [fit,scope,intervals,equation,rSquared])form.insertBefore(control.parentElement,run);
-  regression={fit,scope,intervals,equation,rSquared};
+  for(const control of [fit,scope,intervals,level,equation,rSquared])form.insertBefore(control.parentElement,run);
+  regression={fit,scope,intervals,level,equation,rSquared};
   layers=[1,2].map(index=>createScatterMarginalsView(document,field,category,{title:'Marginal layer '+index,prefix:'setup'+index,labelPrefix:'Layer '+index+' '}));
   for(const layer of layers){
    layer.panel.className='pp-marginal-setup-layer';
@@ -44,8 +47,11 @@ export function createScatterplotView({document,api,onResult}){
   x.disabled=y.disabled=Boolean(task)||!dataset;
   category.disabled=x.disabled;
   if(regression){
-   const {fit,scope,intervals,equation,rSquared}=regression;
-   fit.disabled=x.disabled;
+   const {fit,scope,intervals,level,equation,rSquared}=regression;
+   const ols=plotType==='regression';
+   fit.parentElement.hidden=ols;
+   fit.disabled=x.disabled||ols;
+   level.parentElement.hidden=!ols;level.disabled=x.disabled||!ols;
    scope.options[1].disabled=!category.value;
    if(!category.value)scope.value='all';
    for(const control of [scope,intervals,equation,rSquared]){
@@ -53,7 +59,7 @@ export function createScatterplotView({document,api,onResult}){
     control.disabled=x.disabled||!fit.value;
    }
   }
-  for(const layer of layers??[])layer.panel.hidden=plotType==='scatter';
+  for(const layer of layers??[])layer.panel.hidden=plotType==='scatter'||plotType==='regression';
   run.disabled=!ready||Boolean(task)||!x.value||!y.value||x.value===y.value;
   cancel.hidden=!task;
  }
@@ -65,21 +71,25 @@ export function createScatterplotView({document,api,onResult}){
  }
  function configure(type){
   if(type!==plotType&&regression){
-   const {fit,scope,intervals,equation,rSquared}=regression;
+   const {fit,scope,intervals,level,equation,rSquared}=regression;
    setups.set(plotType,{fit:fit.value,scope:scope.value,intervals:intervals.value,equation:equation.checked,
-    rSquared:rSquared.checked,layers:layers.map(layer=>layer.capture())});
+    rSquared:rSquared.checked,level:level.value,layers:layers.map(layer=>layer.capture())});
    const saved=setups.get(type);
-   fit.value=saved?.fit??(type==='trio'?'linear':'');
+   fit.value=saved?.fit??(['trio','regression'].includes(type)?'linear':'');
    scope.value=saved?.scope??'all';
-   intervals.value=saved?.intervals??(type==='trio'?'confidence':'');
-   equation.checked=saved?.equation??false;
-   rSquared.checked=saved?.rSquared??false;
+   intervals.replaceChildren(...(type==='regression'?REGRESSION_INTERVALS:SCATTER_FIT_INTERVALS).map(([value,label])=>new document.defaultView.Option(label,value)));
+   intervals.value=saved?.intervals??(['trio','regression'].includes(type)?'confidence':'');
+   level.value=saved?.level??95;
+   equation.checked=saved?.equation??(type==='regression');
+   rSquared.checked=saved?.rSquared??(type==='regression');
    loadLayers(type,saved?.layers);
   }
   plotType=type;
+  if(dataset)fillScatterColumns(document,x,type==='regression'?measurementColumns(dataset):horizontalMeasurements(dataset),x.value);
   if(heading){
    const {label,icon}=PLOT_COMMANDS.find(plot=>plot.plotType===type);
    heading.replaceChildren(createApplicationIcon(document,icon),document.createTextNode(label));
+   run.textContent=type==='regression'?'Fit simple linear regression':runLabel;
   }
   stop();
   if(dataset)form.dispatchEvent(new document.defaultView.Event('change'));
@@ -91,7 +101,7 @@ export function createScatterplotView({document,api,onResult}){
   if(dataset?.id===next?.id&&dataset?.version===next?.version)return;
   stop();dataset=next;
   const columns=next?measurementColumns(next):[];
-  const xColumns=next?horizontalMeasurements(next):[];
+  const xColumns=next?(plotType==='regression'?measurementColumns(next):horizontalMeasurements(next)):[];
   fillScatterColumns(document,x,xColumns,x.value);fillScatterColumns(document,y,columns,y.value);
   fillScatterColumns(document,category,next?.columns.filter(isScatterCategory)??[],category.value);
   category.options[0].textContent='None';
@@ -114,12 +124,13 @@ export function createScatterplotView({document,api,onResult}){
   try{
    let request=scatterRequest(dataset,x.value,y.value,category.value);
    if(regression?.fit.value){
-    const {scope,intervals,equation,rSquared}=regression;
+    const {scope,intervals,level,equation,rSquared}=regression;
     request=normalizeScatterRequest({...request,options:{...request.options,linearFit:scope.value,
      ...(intervals.value?{fitIntervals:intervals.value}:{}),
+     ...(plotType==='regression'?{regression:{level:level.valueAsNumber/100}}:{}),
      ...(equation.checked?{fitEquation:true}:{}),...(rSquared.checked?{fitRSquared:true}:{})}});
    }
-   if(plotType!=='scatter'&&layers)request=normalizeScatterRequest({...request,options:{
+   if((plotType==='marginal'||plotType==='trio')&&layers)request=normalizeScatterRequest({...request,options:{
     ...request.options,...layers[0].capture(),[plotType==='trio'?'scatterTrio':'marginalPlot']:true,outerMarginals:layers[1].capture()
    }});
    const data=await computeScatter(api,request,{signal:controller.signal});

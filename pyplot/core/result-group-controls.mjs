@@ -57,7 +57,7 @@ export function createResultGroupControls({document,onView,onStyle}){
  const apply=node('button','Apply to selected group');apply.type='submit';
  const reset=node('button','Reset selected group');reset.type='button';
  form.append(apply,reset,status);
- let available=false,current,groups=[],scatter=null,dateX=false,secondary=false;
+ let available=false,current,groups=[],scatter=null,dateX=false,secondary=false,regression=false;
  function writeView(){
   if(!groups.length)return;
   onView({mode:mode.value,columns:Number(columns.value),sharedAxis:shared.checked,selected:group.value||null});
@@ -75,7 +75,7 @@ export function createResultGroupControls({document,onView,onStyle}){
    const value=style?.ranges?.[axis]?.[index];
    input.value=value==null?'':axis==='x'&&dateX?formatScatterX(value,'datetime'):String(value);
   });
-  fit.value=style?.fit?.method??'';
+  fit.value=regression?'':style?.fit?.method??'';
   fitSpan.value=(style?.fit?.span??DEFAULT_LOWESS_SPAN)*100;
   fitWindow.value=style?.fit?.window??DEFAULT_AVERAGE_WINDOW;
   fitControls();status.textContent='';
@@ -105,7 +105,7 @@ export function createResultGroupControls({document,onView,onStyle}){
     ranges[axis]=inputs.map(input=>axis==='x'&&dateX?parseScatterTimeBound(input.value):input.valueAsNumber);
    }
    if(Object.keys(ranges).length)style.ranges=ranges;
-   if(fit.value)style.fit={method:fit.value,...(fit.value==='lowess'?{span:fitSpan.valueAsNumber/100}:
+   if(!regression&&fit.value)style.fit={method:fit.value,...(fit.value==='lowess'?{span:fitSpan.valueAsNumber/100}:
     fit.value==='moving-average'?{window:fitWindow.valueAsNumber}:{})};
    applyStyle(style.title||style.color||style.opacity!==null||Object.keys(style).length>3?style:null);
   }catch(error){status.textContent=error.message;}
@@ -124,8 +124,10 @@ export function createResultGroupControls({document,onView,onStyle}){
     [color,scatter?'Group marker and line color':'Group bar color'],[opacity,scatter?'Group opacity':'Group bar opacity']]){
     input.setAttribute('aria-label',label);input.parentElement.firstChild.textContent=label+' ';
    }
-   const axesChanged=dateX!==Boolean(axesType.dateX)||secondary!==Boolean(axesType.secondary);
+   const axesChanged=dateX!==Boolean(axesType.dateX)||secondary!==Boolean(axesType.secondary)||regression!==Boolean(axesType.regression);
    dateX=Boolean(axesType.dateX);secondary=Boolean(axesType.secondary);
+   regression=Boolean(axesType.regression);
+   fit.parentElement.hidden=fit.disabled=regression;
    for(const input of axisInputs.x){input.type=dateX?'text':'number';input.placeholder=dateX?'YYYY-MM-DD or ISO UTC':'Automatic';}
    for(const input of axisInputs.secondary)input.parentElement.hidden=!secondary;
    axes.hidden=!view||!usesGroupPanels(view.mode)||view.sharedAxis;

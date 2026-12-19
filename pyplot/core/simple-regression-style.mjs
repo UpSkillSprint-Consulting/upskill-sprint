@@ -1,0 +1,54 @@
+import {DataError} from './data-error.mjs';
+import {GUIDE_DASHES} from './scatter-guides.mjs';
+import {checkFields} from './validation-policy.mjs';
+
+const code='INVALID_RESULT_CONFIGURATION';
+const limits={lineWidth:[.5,12],confidenceOpacity:[0,1],predictionOpacity:[0,1],bins:[1,80]};
+
+export function normalizeRegressionStyle(input){
+ checkFields(input,['lineColor','lineDash','standardized',...Object.keys(limits)],code);
+ const validNumber=([name,[min,max]])=>input[name]===undefined||
+  Number.isFinite(input[name])&&input[name]>=min&&input[name]<=max&&(name!=='bins'||Number.isInteger(input[name]));
+ if(!Object.entries(limits).every(validNumber)||
+    input.lineColor!==undefined&&(typeof input.lineColor!=='string'||!/^#[a-fA-F0-9]{6}$/.test(input.lineColor))||
+    input.lineDash!==undefined&&!GUIDE_DASHES.includes(input.lineDash)||
+    input.standardized!==undefined&&typeof input.standardized!=='boolean')
+  throw new DataError(code,'Enter valid fit line, interval opacity, and residual histogram settings.');
+ return Object.keys(input).length?{...input}:null;
+}
+
+export function createRegressionOptions(document,field,form){
+ const panel=document.createElement('details'),title=document.createElement('summary');
+ title.textContent='Regression and residual styling';panel.append(title);form.append(panel);
+ const add=(label,name,type='number',options=null)=>field(label,'ols-'+name,type,options,panel);
+ const lineColor=add('Fitted line color','lineColor','text');
+ Object.assign(lineColor,{pattern:'#[A-Fa-f0-9]{6}',maxLength:7,placeholder:'Use series color'});
+ const lineDash=add('Fitted line dash','lineDash','',[['','Use default'],...GUIDE_DASHES.map(dash=>[dash,dash])]);
+ const numbers={
+  lineWidth:add('Fitted line width','lineWidth'),
+  confidenceOpacity:add('Confidence band opacity','confidenceOpacity'),
+  predictionOpacity:add('Prediction band opacity','predictionOpacity'),
+  bins:add('Residual histogram bins','bins'),
+ };
+ for(const [name,input] of Object.entries(numbers)){
+  const [min,max]=limits[name];
+  Object.assign(input,{min,max,step:name==='bins'?1:'any',placeholder:'Automatic'});
+ }
+ const standardized=add('Plot standardized residuals','standardized','checkbox');
+ return {
+  load(visible,style){
+   panel.hidden=!visible;
+   for(const [name,input] of Object.entries({...numbers,lineColor,lineDash})){
+    input.disabled=!visible;input.value=style?.[name]??'';
+   }
+   standardized.disabled=!visible;standardized.checked=style?.standardized??false;
+  },
+  capture(){
+   if(panel.hidden)return null;
+   const values=Object.fromEntries(Object.entries(numbers).filter(([,input])=>input.value!==''||input.validity.badInput)
+    .map(([name,input])=>[name,input.valueAsNumber]));
+   return normalizeRegressionStyle({...values,...(lineColor.value?{lineColor:lineColor.value}:{}),
+    ...(lineDash.value?{lineDash:lineDash.value}:{}),...(standardized.checked?{standardized:true}:{})});
+  },
+ };
+}
