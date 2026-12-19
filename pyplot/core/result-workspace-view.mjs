@@ -28,7 +28,7 @@ import {DENSITY_PLOT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {histogramScaleLabel,usesAdditionalHistogramScale} from './histogram-scale.mjs';
 import {REGRESSION_INTERVALS,SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
 import {createRegressionDiagnostics,regressionResidualCsv} from './simple-regression-render.mjs';
-import {regressionSummaryText,renderRegressionSummary} from './simple-regression-report.mjs';
+import {applyRegressionReportTheme,regressionSummaryText,renderRegressionSummary} from './simple-regression-report.mjs';
 import {regressionSummaryPng} from './simple-regression-report-png.mjs';
 import {createRegressionOptions} from './simple-regression-style.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
@@ -616,7 +616,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         }else if(format==='regression-report'){
           downloadScatterFile(document,fileName+'-summary.txt',new browser.Blob([regressionSummaryText(data)],{type:'text/plain'}));
         }else if(format==='regression-report-png'){
-          const report=await regressionSummaryPng(document,data);
+          const report=await regressionSummaryPng(document,data,graph);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+'-summary.png',report);
         }else if(format==='regression-residuals'){
@@ -780,6 +780,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const visibleData=body.hidden?null:data;
     if(displayedTable===visibleData){
       updateCorrelationSummary?.(result.graph);
+      const report=visibleData?.result?.regression&&body.querySelector('.pp-ols-report');
+      if(report)applyRegressionReportTheme(report,result.graph);
       return;
     }
     displayedTable=visibleData;
@@ -787,7 +789,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     body.replaceChildren();
     if(!visibleData)return;
     if(scatter){
-      if(data.result.regression)renderRegressionSummary(document,data,body,authorize?async button=>{
+      if(data.result?.regression)renderRegressionSummary(document,data,body,result.graph,authorize?async button=>{
         button.disabled=true;
         try{await exportScatter('regression-report-png');}
         finally{button.disabled=false;}

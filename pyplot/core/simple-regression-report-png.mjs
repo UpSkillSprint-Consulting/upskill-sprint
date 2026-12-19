@@ -1,11 +1,11 @@
-import {regressionReport} from './simple-regression-report.mjs';
+import {regressionReport,regressionReportTheme} from './simple-regression-report.mjs';
 
-export async function regressionSummaryPng(document,data){
+export async function regressionSummaryPng(document,data,graph){
  const report=regressionReport(data);
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
  if(!ctx)throw new Error('The browser could not prepare the regression report.');
  const width=1080,pad=34,body=width-2*pad;
- const colors={ink:'#162a42',muted:'#465d75',rule:'#d5e0ec',shade:'#f1f6fb',navy:'#152e4c',pale:'#dbeafa',white:'#ffffff'};
+ const colors=regressionReportTheme(graph);
  let drawing=false;
  function box(x,y,w,h,fill){
   if(!drawing)return;
@@ -30,7 +30,7 @@ export async function regressionSummaryPng(document,data){
   return lines;
  }
  function text(value,x,y,w,{size=16,weight=400,color=colors.ink,align='left'}={}){
-  ctx.font=weight+' '+size+'px "Segoe UI", Arial, sans-serif';
+  ctx.font=weight+' '+size+'px '+colors.family;
   const lines=wrap(value,w),lineHeight=Math.ceil(size*1.29);
   if(drawing){
    ctx.fillStyle=color;ctx.textBaseline='top';ctx.textAlign=align;
@@ -59,16 +59,17 @@ export async function regressionSummaryPng(document,data){
    const header=rowIndex===0;
    let x=pad;
    const blocks=cells.map((cell,index)=>{
-    const w=body*ratios[index],style={size:15,weight:header||index===0?600:400,align:index===0?'left':'right'};
+    const w=body*ratios[index],style={size:15,weight:header||index===0?600:400,align:index===0?'left':'right',
+     color:header||rowIndex%2===0?colors.shadeInk:colors.ink};
     const block={cell,x,w,style};
     x+=w;
     return block;
    });
    const height=Math.max(...blocks.map(({cell,w,style})=>{
-    ctx.font=style.weight+' '+style.size+'px "Segoe UI", Arial, sans-serif';
+    ctx.font=style.weight+' '+style.size+'px '+colors.family;
     return wrap(cell,w-24).length*20;
    }))+14;
-   box(pad,y,body,height,header||rowIndex%2===0?colors.shade:colors.white);
+   box(pad,y,body,height,header||rowIndex%2===0?colors.shade:colors.paper);
    box(pad,y+height-1,body,1,colors.rule);
    for(const {cell,x,w,style} of blocks)text(cell,x+12,y+7,w-24,style);
    y+=height;
@@ -76,11 +77,11 @@ export async function regressionSummaryPng(document,data){
   return y+18;
  }
  function layout(){
-  const title={size:31,weight:700,color:colors.white},subtitle={size:19,weight:600,color:colors.white};
-  const context={size:15,color:colors.pale};
+  const title={size:31,weight:700,color:colors.headerInk},subtitle={size:19,weight:600,color:colors.headerInk};
+  const context={size:15,color:colors.headerInk};
   const headerHeight=pad+textHeight(report.title,body,title)+8+
    textHeight(report.comparison,body,subtitle)+6+textHeight(report.context.join('  ·  '),body,context)+26;
-  box(0,0,width,headerHeight,colors.navy);
+  box(0,0,width,headerHeight,colors.header);
   let y=pad;
   y+=text(report.title,pad,y,body,title)+8;
   y+=text(report.comparison,pad,y,body,subtitle)+6;
@@ -88,12 +89,12 @@ export async function regressionSummaryPng(document,data){
   y=headerHeight+24;
   if(report.exclusions)y+=text(report.exclusions,pad,y,body,{color:colors.muted})+18;
   for(const model of report.models){
-   const groupTitle={size:21,weight:700};
+   const groupTitle={size:21,weight:700,color:colors.shadeInk};
    const groupHeight=textHeight(model.title,body-24,groupTitle)+textHeight(model.observations+' observations',body-24,{size:14})+24;
    box(pad,y,body,groupHeight,colors.shade);
    y+=10;
    y+=text(model.title,pad+12,y,body-24,groupTitle)+3;
-   y+=text(model.observations+' observations',pad+12,y,body-24,{size:14,color:colors.muted})+18;
+   y+=text(model.observations+' observations',pad+12,y,body-24,{size:14,color:colors.shadeInk})+18;
    if(model.warning)y+=text(model.warning,pad,y,body,{size:15,color:colors.muted})+14;
    if(model.model){
     y=pairColumns(['Model setup',model.model],['Model fit',model.fit],y)+14;
@@ -116,7 +117,7 @@ export async function regressionSummaryPng(document,data){
  const scale=Math.min(2,16384/height,Math.sqrt(24000000/(width*height)));
  canvas.width=Math.floor(width*scale);canvas.height=Math.floor(height*scale);
  ctx.scale(scale,scale);drawing=true;
- box(0,0,width,height,colors.white);
+ box(0,0,width,height,colors.paper);
  layout();
  return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
   if(blob)resolve(blob);else reject(new Error('The browser could not encode the regression summary.'));

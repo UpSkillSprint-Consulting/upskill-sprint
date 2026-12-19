@@ -97,7 +97,7 @@ export function createRegressionDiagnostics({document,host}){
  }
  function show(data,graph,view){
   clear();
-  if(!data?.result.regression)return;
+  if(!data?.result?.regression)return;
   host.hidden=false;
   const heading=document.createElement('h4');
   heading.textContent='Residual diagnostics';

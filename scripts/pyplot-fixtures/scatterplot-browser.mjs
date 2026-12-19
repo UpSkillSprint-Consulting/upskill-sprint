@@ -84,6 +84,17 @@ export async function checkSimpleRegression(browser,origin){
   await inspector.getByLabel('Plot standardized residuals',{exact:true}).check();
   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
   await diagnostics.getByText('Standardized residual',{exact:true}).first().waitFor();
+  await inspector.getByLabel('Theme preset',{exact:true}).selectOption('dark-analytics');
+  await inspector.getByLabel('Series palette',{exact:true}).selectOption('earth-tones');
+  await inspector.getByLabel('Plot color',{exact:true}).fill('#183042');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  const reportColors=()=>report.evaluate(node=>[
+   getComputedStyle(node).backgroundColor,
+   getComputedStyle(node.querySelector('.pp-ols-header')).backgroundColor,
+   getComputedStyle(node.querySelector('.pp-ols-model-header')).backgroundColor,
+  ]);
+  const darkColors=['rgb(17, 24, 36)','rgb(88, 110, 56)','rgb(24, 48, 66)'];
+  assert.deepEqual(await reportColors(),darkColors);
   const exportAs=async(value)=>{
    await result.getByLabel('Export format',{exact:true}).selectOption(value);
    const [download]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
@@ -109,12 +120,21 @@ export async function checkSimpleRegression(browser,origin){
   await waitFits(2,2,2);
   await diagnostics.getByText('Standardized residual',{exact:true}).first().waitFor();
   await result.getByRole('table',{name:'Analysis of variance'}).first().waitFor();
+  assert.deepEqual(await reportColors(),darkColors);
   const [summaryImage]=await Promise.all([page.waitForEvent('download'),report.getByRole('button',{name:'Save summary as PNG'}).click()]);
   assert.equal(summaryImage.suggestedFilename(),'simple-linear-regression-summary.png');
   const png=await readFile(await summaryImage.path());
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(png.readUInt32BE(16),2160);
   assert.ok(png.readUInt32BE(20)>2200,'both group summaries are included in the tall report export');
+  const pixels=await page.evaluate(async source=>{
+   const image=new Image();image.src=source;await image.decode();
+   const canvas=document.createElement('canvas');
+   canvas.width=image.width;canvas.height=image.height;
+   const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+   return [1,image.height-2].map(y=>Array.from(ctx.getImageData(1,y,1,1).data));
+  },'data:image/png;base64,'+png.toString('base64'));
+  assert.deepEqual(pixels,[[88,110,56,255],[17,24,36,255]]);
   assert.equal(await result.getByLabel('Export format',{exact:true}).locator('option[value="regression-report-png"]').textContent(),'Regression summary PNG');
  }finally{await page.close();}
 }

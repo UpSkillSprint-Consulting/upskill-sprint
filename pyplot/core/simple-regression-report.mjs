@@ -73,7 +73,7 @@ export function regressionSummaryText(data){
  return [...lines,'',report.assumptions,''].join('\r\n');
 }
 
-export function renderRegressionSummary(document,data,host,onExport){
+export function renderRegressionSummary(document,data,host,graph,onExport){
  const report=regressionReport(data);
  const el=(tag,text,css)=>{
   const node=document.createElement(tag);
@@ -98,6 +98,7 @@ export function renderRegressionSummary(document,data,host,onExport){
   node.append(el('caption',title),head,body);wrap.append(node);return wrap;
  };
  const root=el('article',undefined,'pp-ols-report'),header=el('header',undefined,'pp-ols-header');
+ applyRegressionReportTheme(root,graph);
  const heading=el('div');
  heading.append(el('h4',report.title),el('p',report.comparison,'pp-ols-comparison'),el('p',report.context.join(' · '),'pp-ols-context'));
  header.append(heading);
@@ -122,4 +123,32 @@ export function renderRegressionSummary(document,data,host,onExport){
  }
  root.append(el('footer',report.assumptions,'pp-ols-footnote'));
  host.append(root);
+}
+import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
+
+const rgb=hex=>hex.slice(1).match(/../g).map(channel=>parseInt(channel,16)/255);
+const luminance=hex=>rgb(hex).reduce((sum,c,i)=>sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
+const contrast=(a,b)=>{
+ const x=luminance(a),y=luminance(b);
+ return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+};
+const readable=(color,background)=>contrast(color,background)>=4.5?color:
+ contrast('#000000',background)>=contrast('#ffffff',background)?'#000000':'#ffffff';
+const tint=(base,accent)=>'#'+rgb(base).map((channel,i)=>
+ Math.round((channel*.88+rgb(accent)[i]*.12)*255).toString(16).padStart(2,'0')).join('');
+
+export function regressionReportTheme(graph){
+ const {layout}=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
+ const paper=layout.paper_bgcolor,header=layout.colorway[0];
+ const shade=graph.overrides?.plotColor??tint(layout.plot_bgcolor,header);
+ const text=layout.font.color,headerInk=readable(text,header);
+ return {paper,shade,header,headerInk,ink:readable(text,paper),shadeInk:readable(text,shade),
+  muted:readable(layout.xaxis.tickfont.color,paper),rule:layout.xaxis.gridcolor,family:layout.font.family};
+}
+
+
+export function applyRegressionReportTheme(root,graph){
+ const {family,...colors}=regressionReportTheme(graph);
+ for(const [key,value] of Object.entries(colors))root.style.setProperty('--pp-ols-'+key,value);
+ root.style.fontFamily=family;
 }
