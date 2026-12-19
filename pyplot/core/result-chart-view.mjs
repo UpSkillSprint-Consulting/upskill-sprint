@@ -1,6 +1,10 @@
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
+import {SCATTER_MATRIX} from './scatter-matrix.mjs';
+import {renderScatterMatrix} from './scatter-matrix-render.mjs';
+import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
+import {renderCorrelationHeatmap} from './correlation-render.mjs';
 import {violinPlotFigure} from './violin-render.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
 import {densityPlotFigure,densityPlotNote} from './density-render.mjs';
@@ -29,6 +33,8 @@ const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGroup
 export function resultSeries(data){
   if(data?.request?.method===BOX_VIOLIN)return data.result.boxes.length?[{boxViolin:data}]:[];
   if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
+  if(data?.request?.method===SCATTER_MATRIX)return [{scatterMatrix:data}];
+  if(data?.request?.method===CORRELATION_HEATMAP)return [{correlationHeatmap:data}];
   if(data?.request?.method===DENSITY_PLOT)return data.result.groups.length?[{densityPlot:data}]:[];
   if(data?.request?.method===BOX_PLOT)return data.result.boxes.length?[{boxPlot:data}]:[];
   const alignment=data?.result?.alignment;
@@ -153,6 +159,14 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
     show(series,options,onError,onReady,ranges={}){
       dispose();
       if(!series.length)return;
+      const {scatterMatrix,correlationHeatmap}=series[0];
+      if(scatterMatrix||correlationHeatmap){
+        const chart=scatterMatrix?renderScatterMatrix(document,host,scatterMatrix,options):
+          renderCorrelationHeatmap(document,host,correlationHeatmap,options);
+        dispose=()=>{imageSource=null;chart.dispose();};
+        imageSource=chart.image;onReady?.();
+        return;
+      }
       const scatter=series[0].alignment?series[0]:null;
       const {histogram,boxPlot,violinPlot,boxViolin,densityPlot}=series[0];
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
