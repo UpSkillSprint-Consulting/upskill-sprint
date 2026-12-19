@@ -523,14 +523,23 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function updateExports(){
     const kind=documents.get(active)?.kind;
     const exportable=kind===SCATTERPLOT||worksheetPlots.has(kind);
-    exportFormat.querySelector('[value="csv"]').textContent=[CORRELATION_HEATMAP,SCATTER_MATRIX].includes(kind)?'Correlation pairs CSV':isDistributionPlot(kind)?'Fit and plot data CSV':kind===DENSITY_PLOT?'Curve data CSV':
+    const isDistribution=isDistributionPlot(kind);
+    let displayedCsv=exportFormat.querySelector('[value="displayed-csv"]');
+    if(isDistribution&&!displayedCsv){
+      displayedCsv=new document.defaultView.Option('Displayed points CSV','displayed-csv');
+      exportFormat.querySelector('[value="csv"]').after(displayedCsv);
+    }else if(!isDistribution&&displayedCsv){
+      if(exportFormat.value==='displayed-csv')exportFormat.value='csv';
+      displayedCsv.remove();
+    }
+    exportFormat.querySelector('[value="csv"]').textContent=[CORRELATION_HEATMAP,SCATTER_MATRIX].includes(kind)?'Correlation pairs CSV':isDistribution?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':
       worksheetPlots.has(kind)?'Summary CSV':'Paired data CSV';
     const data=cached.get(active);
     exportControls.hidden=!exportable||!authorize;
     const grid=documents.get(active)?.scatterGroupView?.mode==='grid';
     for(const control of [exportButton,copyButton,printButton])control.title=grid?'Choose Single group or Combined scatter to export an image.':'';
     exportButton.disabled=Boolean(exportTask)||(!imageReady&&['png','svg','jpeg'].includes(exportFormat.value))||
-      (exportFormat.value==='csv'&&!data);
+      (['csv','displayed-csv'].includes(exportFormat.value)&&!data);
     copyButton.hidden=!(document.defaultView.ClipboardItem&&document.defaultView.navigator.clipboard?.write);
     copyButton.disabled=printButton.disabled=Boolean(exportTask)||!imageReady;
   }
@@ -567,11 +576,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         if(format==='json'){
           const content=JSON.stringify({schemaVersion:1,kind:result.kind,request,graph},null,2);
           downloadScatterFile(document,fileName+'.json',new browser.Blob([content],{type:'application/json'}));
-        }else if(format==='csv'){
-          const parts=isDistributionPlot(result.kind)?distributionCsv(data):result.kind===SCATTER_MATRIX?scatterMatrixCsv(data,graph):result.kind===CORRELATION_HEATMAP?correlationCsv(data,graph):
+        }else if(format==='csv'||format==='displayed-csv'){
+          const parts=isDistributionPlot(result.kind)?distributionCsv(data,{full:format==='csv'}):result.kind===SCATTER_MATRIX?scatterMatrixCsv(data,graph):result.kind===CORRELATION_HEATMAP?correlationCsv(data,graph):
             result.kind===DENSITY_PLOT?densityCurveCsv(data):worksheetPlots.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
-          downloadScatterFile(document,fileName+'.csv',new browser.Blob(parts,{type:'text/csv'}));
+          downloadScatterFile(document,fileName+(format==='displayed-csv'?'-displayed':'')+'.csv',new browser.Blob(parts,{type:'text/csv'}));
         }else{
           const url=await resultImage(result,format==='print'?'png':format);
           if(!current())throw new Error('The workspace changed before export.');

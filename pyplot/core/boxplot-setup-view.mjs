@@ -298,7 +298,11 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
     ...(useStackedAxis?{groupedAxis:true}:{}),quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,
     variableWidth:variableWidth.checked,hoverColumns:values(hover)});
-   const data=await api.statisticalComputation(config,{signal:controller.signal});
+   const data=await api.statisticalComputation(config,{signal:controller.signal,
+    ...(distribution&&config.options.distribution==='auto'?{onProgress(completed,total){
+     if(task===controller)status.textContent=completed===0?'Preparing eligible measurements…':
+       'Comparing distributions · '+(completed-1)+' of '+(total-1)+' candidate fits';
+    }}:{})});
    if(task!==controller)return;
    if(!(simple?data.result.groups:data.result.boxes).length){status.textContent='No eligible measurements match the selected groups.';return;}
    const title=isGrouped()?columns[0].selectedOptions[0].textContent:dataset.name;

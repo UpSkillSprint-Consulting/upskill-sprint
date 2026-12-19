@@ -112,6 +112,13 @@ test('three chart commands share eligible observations, fitted parameters and a 
   const large=await distributionSeries(Float64Array.from({length:12000},(_,i)=>i),
     {distribution:'normal',lookup:2999,percentile:50},async()=>{});
   assert.ok(large.ecdf.length<=1602);
+  const exportData={result:{groups:[{...large,label:'Large group',n:12000}]}};
+  const full=distributionCsv(exportData).join('').split('\r\n');
+  const displayed=distributionCsv(exportData,{full:false}).join('').split('\r\n');
+  assert.equal(full.filter(row=>row.includes('empirical CDF')).length,12000);
+  assert.equal(full.filter(row=>row.includes('probability point')).length,12000);
+  assert.equal(displayed.filter(row=>row.includes('empirical CDF')).length,large.ecdf.length);
+  assert.ok(full.some(row=>row.includes('"empirical CDF",2999,0.25,')));
   assert.equal(large.lookup.empirical,.25);
   assert.equal(large.percentile.empirical,5999);
   assert.ok(Math.abs(large.model.parameters.location-5999.5)<1e-8);
@@ -120,5 +127,33 @@ test('three chart commands share eligible observations, fitted parameters and a 
   assert.equal(ranked.ranking.length,14);
   assert.ok(ranked.model?.aicc===ranked.ranking[0].aicc);
   assert.match(ranked.ranking.find(fit=>fit.id==='weibull').reason,/positive/);
+  const progress=[];
+  const comparison=await worker('statisticalComputation',{...config,method:'ecdf-probability',
+    options:{...selection,distribution:'auto',comparisonCandidates:['weibull','normal','gamma']}},
+    undefined,(complete,total)=>progress.push([complete,total]));
+  assert.equal(comparison.result.groups[0].ranking.length,3);
+  assert.ok(progress.some(([step,total])=>step===2&&total===7));
+  assert.deepEqual(progress.at(-1),[7,7]);
+  assert.deepEqual(comparison.request.options.comparisonCandidates,['normal','gamma','weibull']);
+  await assert.rejects(()=>worker('statisticalComputation',{...config,method:'ecdf-probability',
+    options:{...selection,distribution:'auto',comparisonCandidates:['normal','normal']}}),{code:'INVALID_STATISTICAL_REQUEST'});
+  const previewDom=new JSDOM('<main></main>'),previewHost=previewDom.window.document.querySelector('main');
+  const {distributionDefinition}=await import('../pyplot/core/distribution-fit.mjs');
+  const {document}=previewDom.window;
+  const graphView=renderDistributionPlot(document,previewHost,comparison,graph);
+  const groupModel=comparison.result.groups[0],alternate=groupModel.ranking.find(fit=>fit.id!==groupModel.model.id&&!fit.reason);
+  const picker=previewHost.querySelector('select');picker.value='panels';picker.dispatchEvent(new previewDom.window.Event('change'));
+  const label='Preview '+distributionDefinition(alternate.id).label+' for A';
+  const button=previewHost.querySelector('button[aria-label="'+label+'"]');
+  assert.ok(button);
+  button.click();
+  assert.equal(button.getAttribute('aria-pressed'),'true');
+  assert.ok(distributionCsv(comparison).join('').includes('"previewed fit",,,"'+alternate.id+'"'));
+  assert.equal(previewHost.querySelectorAll('[data-distribution-panel="probability"]').length,2);
+  graphView.dispose();
+  const restyled=renderDistributionPlot(document,previewHost,comparison,{...graph,title:'Restyled'});
+  assert.equal([...previewHost.querySelectorAll('button')].find(element=>element.getAttribute('aria-label')===button.getAttribute('aria-label')).getAttribute('aria-pressed'),'true');
+  restyled.dispose();
+  previewDom.window.close();
 });
 

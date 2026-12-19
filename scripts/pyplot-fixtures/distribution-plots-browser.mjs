@@ -41,6 +41,8 @@ export async function checkDistributionPlots(browser,origin){
       assert.equal(await distribution.locator('option').count(),kind==='ecdf'?16:15);
       await distribution.selectOption('weibull');
       if(kind==='ecdf-probability'){
+        await distribution.selectOption('auto');
+        await setup.getByLabel('Distributions to compare',{exact:true}).selectOption(['normal','weibull']);
         await setup.getByLabel('Data layout',{exact:true}).selectOption('category');
         await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Shift'});
         await setup.getByRole('option',{name:'Day',exact:true}).waitFor();
@@ -56,7 +58,13 @@ export async function checkDistributionPlots(browser,origin){
     const groups=result.getByLabel('Displayed group',{exact:true});
     await groups.selectOption('panels');
     assert.equal(await result.locator('[data-distribution-panel="probability"]').count(),2);
-    await groups.selectOption('all');
+    await groups.selectOption('0');
+    await result.getByText('Fit comparison',{exact:true}).click();
+    const candidate=result.getByRole('button',{name:'Preview Normal for Day',exact:true});
+    await candidate.click();
+    assert.equal(await candidate.getAttribute('aria-pressed'),'true');
+    await result.getByText('Previewing Normal for Day.',{exact:true}).waitFor();
+    await result.getByText('Fit comparison',{exact:true}).click();
     await result.getByRole('button',{name:'Show data summary',exact:true}).click();
     await result.getByText(/Percentile 90 · Empirical/).first().waitFor();
     await result.getByRole('button',{name:'Graph Options',exact:true}).click();
@@ -66,6 +74,13 @@ export async function checkDistributionPlots(browser,origin){
     await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
     await result.locator('.pp-distribution-plot svg line[stroke="#ab1458"]').first().waitFor({state:'attached'});
     const format=result.getByRole('combobox',{name:'Export format'});
+    await format.selectOption({label:'Full data CSV'});
+    const [full]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+    assert.equal(full.suggestedFilename(),'ecdf-probability.csv');
+    assert.match(await readFile(await full.path(),'utf8'),/empirical CDF/);
+    await format.selectOption({label:'Displayed points CSV'});
+    const [display]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+    assert.equal(display.suggestedFilename(),'ecdf-probability-displayed.csv');
     await format.selectOption('svg');
     const [svg]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
     assert.match(await readFile(await svg.path(),'utf8'),/data-distribution-panel="probability"/);

@@ -604,6 +604,10 @@
 :is(#pp-boxplot,#pp-violin,#pp-boxviolin) form .pp-field:has(input[type="checkbox"]):not([hidden]) { flex-direction: row; }
 :is(#pp-boxplot,#pp-violin,#pp-boxviolin,#pp-density) form :is(select, input[type="number"]) { max-width: 100%; min-height: 2rem; }
 .pp-boxplot-actions { display: flex; gap: .5rem; margin-top: .75rem; }
+.pp-distribution-fits { margin-block: .5rem; }
+.pp-distribution-fit-rows { max-height: 14rem; overflow: auto; margin-block: .5rem; }
+.pp-distribution-fit-rows table { margin-block-end: .75rem; }
+.pp-distribution-fit-rows button[aria-pressed="true"] { font-weight: 700; }
 .pp-correlation-chart, .pp-scatter-matrix-chart { overflow: auto; max-width: 100%; max-height: min(68vh, 46rem); }
 .pp-scatter-matrix-chart svg { display: block; max-width: none; }
 .pp-scatter-matrix-tooltip { position: fixed; z-index: 100; max-width: min(24rem, 70vw); padding: .4rem .6rem; pointer-events: none;

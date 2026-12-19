@@ -5,6 +5,9 @@ export function createDistributionSetupControls({field,form,method}){
   choices.push(['auto','Compare distributions (AICc)'],...DISTRIBUTIONS.map(({id,label})=>[id,label]));
   const distribution=field('Distribution','',choices);
   distribution.value=method==='ecdf'?'none':'normal';
+  const candidates=field('Distributions to compare','',DISTRIBUTIONS.map(({id,label})=>[id,label]));
+  candidates.multiple=true;candidates.size=6;
+  for(const option of candidates.options)option.selected=true;
   const source=field('Parameter source','',[['fit','Fit from measurements'],['known','Use known parameters']]);
   const parameters=Object.fromEntries(['location','shape','scale','threshold'].map(key=>{
     const input=field(key[0].toUpperCase()+key.slice(1),'number');
@@ -27,6 +30,7 @@ export function createDistributionSetupControls({field,form,method}){
   function update(){
     const model=distributionDefinition(distribution.value),historical=model&&source.value==='known';
     toggle(source,Boolean(model));
+    toggle(candidates,distribution.value==='auto',true);
     for(const [key,input] of Object.entries(parameters))toggle(input,Boolean(historical&&model.parameters.includes(key)),true);
     parameters.location.setAttribute('aria-label',model?.family==='lognormal'?'Location (log scale)':'Location');
     parameters.scale.setAttribute('aria-label',model?.family==='lognormal'?'Scale (log scale)':'Scale');
@@ -41,6 +45,7 @@ export function createDistributionSetupControls({field,form,method}){
     update,
     load(options){
       distribution.value=options.distribution;
+      for(const option of candidates.options)option.selected=options.comparisonCandidates?.includes(option.value)??true;
       source.value=options.historical?'known':'fit';
       for(const [key,input] of Object.entries(parameters))input.value=options.historical?.[key]??'';
       if(ecdfFit)ecdfFit.checked=options.ecdfFit;
@@ -51,7 +56,9 @@ export function createDistributionSetupControls({field,form,method}){
       update();
     },
     capture(){
-      return {distribution:distribution.value,ecdfFit:ecdfFit?.checked??true,probabilityFit:probabilityFit?.checked??true,
+      const selected=[...candidates.selectedOptions].map(option=>option.value);
+      return {distribution:distribution.value,
+        ...(!candidates.disabled&&selected.length!==DISTRIBUTIONS.length?{comparisonCandidates:selected}:{}),ecdfFit:ecdfFit?.checked??true,probabilityFit:probabilityFit?.checked??true,
         ...(!source.disabled&&source.value==='known'?
           {historical:Object.fromEntries(Object.entries(parameters).filter(([,input])=>!input.disabled).map(([key,input])=>[key,input.valueAsNumber]))}:{}),
         percent:units.value==='percent',confidence:confidence.checked?level.valueAsNumber/100:0,

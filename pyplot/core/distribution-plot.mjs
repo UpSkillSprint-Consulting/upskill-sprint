@@ -1,18 +1,20 @@
-import {computeBoxPlot,normalizeBoxPlotOptions} from './boxplot.mjs';
+import {computeBoxPlot,MAX_BOX_GROUPS,normalizeBoxPlotOptions} from './boxplot.mjs';
 import {DataError} from './data-error.mjs';
-import {DISTRIBUTIONS,distributionDefinition,fitDistribution,inDistributionSupport,modelCdf,modelQuantile} from './distribution-fit.mjs';
+import {DISTRIBUTIONS,distributionDefinition,fitPreparedDistribution,prepareDistributionSample,inDistributionSupport,modelCdf,modelQuantile} from './distribution-fit.mjs';
 import {checkFields} from './validation-policy.mjs';
 
 export {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot-kinds.mjs';
 
 const INVALID='INVALID_STATISTICAL_REQUEST';
 const DISPLAY_LIMIT=1600;
+const allCandidates=DISTRIBUTIONS.map(({id})=>id);
+export const distributionRankPosition=(start,end,n)=>((start+1+end)/2-.3)/(n+.4);
 const invalid=message=>{throw new DataError(INVALID,message);};
 
 export function normalizeDistributionOptions(input,firstColumn,method){
   checkFields(input,['layout','columnIds','categoryColumnId','groupKeys','listGroups','distribution','historical',
-    'ecdfFit','probabilityFit','confidence','percent','percentile','lookup'],INVALID);
-  const {distribution=method==='ecdf'?'none':'normal',historical,
+    'ecdfFit','probabilityFit','confidence','percent','percentile','lookup','comparisonCandidates'],INVALID);
+  const {distribution=method==='ecdf'?'none':'normal',historical,comparisonCandidates,
     ecdfFit=true,probabilityFit=true,confidence=0,percent=true,percentile=null,lookup=null,...group}=input;
   const options=normalizeBoxPlotOptions(group,firstColumn);
   const model=distributionDefinition(distribution);
@@ -22,6 +24,11 @@ export function normalizeDistributionOptions(input,firstColumn,method){
      !Number.isFinite(confidence)||confidence!==0&&(confidence<.8||confidence>.999)||
      percentile!==null&&(!Number.isFinite(percentile)||percentile<=0||percentile>=100)||
      lookup!==null&&!Number.isFinite(lookup))invalid('Enter valid display, confidence, and percentile settings.');
+  if(comparisonCandidates!==undefined&&(distribution!=='auto'||!Array.isArray(comparisonCandidates)||
+     !comparisonCandidates.length||comparisonCandidates.length>allCandidates.length||
+     new Set(comparisonCandidates).size!==comparisonCandidates.length||
+     Array.from(comparisonCandidates).some(id=>!distributionDefinition(id))))
+    invalid('Choose at least one distinct distribution to compare.');
   if(historical!==undefined){
     if(!model)invalid('Select one distribution before entering known parameters.');
     checkFields(historical,model.parameters,INVALID);
@@ -32,6 +39,7 @@ export function normalizeDistributionOptions(input,firstColumn,method){
   const {layout,columnIds,categoryColumnId,groupKeys,listGroups}=options;
   return {layout,columnIds,...(layout==='category'?{categoryColumnId,groupKeys}:{}),distribution,
     ...(historical?{historical:Object.fromEntries(model.parameters.map(key=>[key,historical[key]]))}:{}),
+    ...(comparisonCandidates?{comparisonCandidates:allCandidates.filter(id=>comparisonCandidates.includes(id))}:{}),
     ecdfFit,probabilityFit,confidence,percent,percentile,lookup,...(listGroups?{listGroups:true}:{})};
 }
 
@@ -41,31 +49,32 @@ export function distributionGroupingRequest(request){
     ...(layout==='category'?{categoryColumnId,groupKeys}:{}),points:'hidden',listGroups:listGroups??false},request.source.columnId)};
 }
 
-async function fitGroup(values,options,checkpoint){
+async function fitGroup(values,options,checkpoint,candidateComplete){
   const {distribution,historical}=options;
   if(distribution==='none')return {model:null,ranking:[]};
   if(historical){
     const definition=distributionDefinition(distribution);
     return {model:{id:distribution,family:definition.family,parameters:historical,historical:true},ranking:[]};
   }
-  const ids=distribution==='auto'?DISTRIBUTIONS.map(({id})=>id):[distribution];
-  const fits=[];
+  const ids=distribution==='auto'?(options.comparisonCandidates??allCandidates):[distribution];
+  const prepared=await prepareDistributionSample(values,checkpoint),fits=[];
   for(const id of ids){
     await checkpoint();
-    fits.push(await fitDistribution(values,id,checkpoint));
+    fits.push(await fitPreparedDistribution(prepared,id,checkpoint));
+    candidateComplete();
   }
   fits.sort((a,b)=>(a.aicc??Infinity)-(b.aicc??Infinity));
   return {model:fits.find(fit=>!fit.reason)??null,
-    ranking:fits.map(({id,aicc,reason})=>reason?{id,reason}:{id,aicc})};
+    ranking:fits};
 }
 
-export async function distributionSeries(values,options,checkpoint){
+export async function distributionSeries(values,options,checkpoint,candidateComplete=()=>{}){
   // Box Plot evaluation supplies the sorted, eligible measurements for this group.
   const n=values.length,min=values[0],max=values[n-1];
-  const {model,ranking}=await fitGroup(values,options,checkpoint);
+  const {model,ranking}=await fitGroup(values,options,checkpoint,candidateComplete);
   const ecdf=[],points=[];
   const stride=Math.max(1,Math.ceil(n/DISPLAY_LIMIT));
-  let anderson=0,support=0,numericFailure=false,lookupCount=0,next=0;
+  let anderson=0,support=0,numericFailure=false,lookupCount=0,next=0,represented=0;
   for(let start=0;start<n;){
     const x=values[start];
     let end=start+1;
@@ -76,7 +85,8 @@ export async function distributionSeries(values,options,checkpoint){
     if(start===0||end===n||end>next){
       ecdf.push([x,end/n]);
       // Average rank for ties. Position (rank - 0.3)/(n + 0.4) avoids 0 and 1.
-      points.push([x,((start+1+end)/2-.3)/(n+.4),end-start]);
+      points.push([x,distributionRankPosition(start,end,n),end-start]);
+      represented+=end-start;
       next=end+stride-1;
     }
     if(options.lookup!==null&&x<=options.lookup)lookupCount=end;
@@ -95,6 +105,7 @@ export async function distributionSeries(values,options,checkpoint){
   const inverse=p===null?null:values[Math.max(0,Math.ceil(p*n)-1)];
   const fitted=p===null||!model?null:modelQuantile(model,p);
   return {min,max,ecdf,points,model,ranking,support,
+    ...(represented===n?{}:{exportValues:values}),
     ad:model&&!support&&!numericFailure?Math.max(0,-n-anderson/n):null,
     percentile:p===null?null:{empirical:inverse,fitted:Number.isFinite(fitted)?fitted:null},
     lookup:options.lookup===null?null:{empirical:lookupCount/n,fitted:model?modelCdf(model,options.lookup):null}};
@@ -102,7 +113,21 @@ export async function distributionSeries(values,options,checkpoint){
 
 export async function computeDistributionPlot(dataset,request,control){
   const grouping=distributionGroupingRequest(request);
-  const output=await computeBoxPlot(dataset,grouping,control,(values,_,checkpoint)=>distributionSeries(values,request.options,checkpoint));
+  const comparing=request.options.distribution==='auto'&&!request.options.listGroups;
+  const candidates=request.options.comparisonCandidates?.length??allCandidates.length;
+  const expectedGroups=request.options.layout==='category'?request.options.groupKeys.length||MAX_BOX_GROUPS:request.options.columnIds.length;
+  const total=1+candidates*expectedGroups;
+  let completed=0,started=false;
+  const progress=control?.onProgress;
+  const output=await computeBoxPlot(dataset,grouping,comparing?{...control,onProgress(){
+    if(!started)progress?.(0,total);
+  }}:control,async(values,_,checkpoint)=>{
+    if(comparing&&!started){started=true;completed=1;progress?.(completed,total);}
+    return distributionSeries(values,request.options,checkpoint,()=>{
+      if(comparing)progress?.(++completed,total);
+    });
+  });
+  if(comparing)progress?.(total,total);
   if(request.options.listGroups)return {...output,request};
   const {boxes,unit,measurementLabel}=output.result;
   const groups=boxes.map(({primary,n,curve})=>({key:primary.key,label:primary.label,n,...curve}));

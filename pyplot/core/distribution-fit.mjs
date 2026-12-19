@@ -87,28 +87,42 @@ export function probabilityX(model,x){
   return ['lognormal','exponential','weibull','loglogistic'].includes(family)?Math.log(x-threshold):x;
 }
 
-const logPdf=(family,{location=0,scale,shape,threshold=0},x)=>{
-  const y=x-threshold,logScale=Math.log(scale);
-  if(y<=0&&!realLine.has(family))return family==='exponential'&&y===0?-logScale:-Infinity;
-  const z=(y-location)/scale;
+// Parameter-only work is shared by all observations in one likelihood evaluation.
+function logDensity(family,{location=0,scale,shape,threshold=0}){
+  const logScale=Math.log(scale);
   switch(family){
-    case 'normal':return -.5*z*z-logRootTau-logScale;
-    case 'lognormal':return -.5*((Math.log(y)-location)/scale)**2-logRootTau-logScale-Math.log(y);
-    case 'gamma':return (shape-1)*(Math.log(y)-logScale)-y/scale-logGamma(shape)-logScale;
-    case 'exponential':return -y/scale-logScale;
+    case 'normal':return x=>-.5*((x-location)/scale)**2-logRootTau-logScale;
+    case 'lognormal':return x=>{
+      const log=Math.log(x-threshold);
+      return -.5*((log-location)/scale)**2-logRootTau-logScale-log;
+    };
+    case 'gamma':{
+      const normalizer=logGamma(shape)+shape*logScale;
+      return x=>{
+        const y=x-threshold;
+        return (shape-1)*Math.log(y)-y/scale-normalizer;
+      };
+    }
+    case 'exponential':return x=>-(x-threshold)/scale-logScale;
     case 'weibull':{
-      const logRatio=Math.log(y)-logScale;
-      return Math.log(shape)+(shape-1)*logRatio-Math.exp(shape*logRatio)-logScale;
+      const constant=Math.log(shape)-logScale;
+      return x=>{
+        const logRatio=Math.log(x-threshold)-logScale;
+        return constant+(shape-1)*logRatio-Math.exp(shape*logRatio);
+      };
     }
     case 'loglogistic':{
-      const odds=shape*(Math.log(y)-logScale);
-      return Math.log(shape)-Math.log(y)-softplus(odds)-softplus(-odds);
+      const logShape=Math.log(shape);
+      return x=>{
+        const log=Math.log(x-threshold),odds=shape*(log-logScale);
+        return logShape-log-softplus(odds)-softplus(-odds);
+      };
     }
-    case 'smallest-extreme':return z-Math.exp(z)-logScale;
-    case 'largest-extreme':return -z-Math.exp(-z)-logScale;
-    case 'logistic':return -softplus(z)-softplus(-z)-logScale;
+    case 'smallest-extreme':return x=>{const z=(x-location)/scale;return z-Math.exp(z)-logScale;};
+    case 'largest-extreme':return x=>{const z=(x-location)/scale;return -z-Math.exp(-z)-logScale;};
+    case 'logistic':return x=>{const z=(x-location)/scale;return -softplus(z)-softplus(-z)-logScale;};
   }
-};
+}
 
 async function maximize(initial,steps,evaluate,checkpoint){
   const count=initial.length;
@@ -137,14 +151,32 @@ async function maximize(initial,steps,evaluate,checkpoint){
   return null;
 }
 
-async function moments(data,map,checkpoint){
-  let mean=0,m2=0;
+async function moments(data,weights,map,checkpoint){
+  let mean=0,m2=0,seen=0;
   for(let i=0;i<data.length;i++){
-    const x=map(data[i]),delta=x-mean;
-    mean+=delta/(i+1);m2+=delta*(x-mean);
+    const weight=weights[i],x=map(data[i]),delta=x-mean;
+    seen+=weight;mean+=delta*(weight/seen);m2+=weight*delta*(x-mean);
     if(i%2048===2047)await checkpoint();
   }
-  return [mean,Math.sqrt(m2/data.length)];
+  return [mean,Math.sqrt(m2/seen)];
+}
+
+// A single preparation pass serves all candidate fits. Collapsing ties is exact
+// because their likelihood contributions differ only by observation count.
+export async function prepareDistributionSample(values,checkpoint){
+  const n=values.length,min=values[0],max=values[n-1];
+  const magnitude=Math.max(Math.abs(min),Math.abs(max))||1;
+  const packed=new Float64Array(n),counts=new Uint32Array(n);
+  let distinct=0;
+  for(let i=0;i<n;i++){
+    const x=values[i]/magnitude;
+    if(distinct&&x===packed[distinct-1])counts[distinct-1]++;
+    else{packed[distinct]=x;counts[distinct++]=1;}
+    if(i%2048===2047)await checkpoint();
+  }
+  const data=packed.subarray(0,distinct),weights=counts.subarray(0,distinct);
+  const [mean,sd]=await moments(data,weights,x=>x,checkpoint);
+  return {n,min,max,magnitude,data,weights,mean,sd};
 }
 
 function originalParameters(definition,parameters,magnitude){
@@ -158,38 +190,37 @@ function originalParameters(definition,parameters,magnitude){
 }
 
 export async function fitDistribution(values,id,checkpoint=async()=>{}){
+  return fitPreparedDistribution(await prepareDistributionSample(values,checkpoint),id,checkpoint);
+}
+
+export async function fitPreparedDistribution(sample,id,checkpoint){
   const definition=distributionDefinition(id);
   const {family,shifted,positive,parameters:keys}=definition;
-  const n=values.length,min=values[0],max=values[n-1],failure=reason=>({id,reason});
+  const {n,min,max,magnitude,data,weights,mean,sd}=sample;
+  const failure=reason=>({id,reason});
   if(n<=keys.length+1)return failure('Too few observations for this model.');
   if(min===max)return failure('All eligible observations are equal.');
   if(positive&&!shifted&&(family==='exponential'?min<0:min<=0))
     return failure(family==='exponential'?'Requires nonnegative observations.':'Requires positive observations.');
 
-  // Normalize before optimization. Preserve the natural zero for unshifted positive families.
-  const magnitude=Math.max(Math.abs(min),Math.abs(max))||1;
-  const data=new Float64Array(n);
-  for(let i=0;i<n;i++){
-    data[i]=values[i]/magnitude;
-    if(i%2048===2047)await checkpoint();
-  }
-  const low=data[0],width=data[n-1]-low;
+  const low=data[0],width=data[data.length-1]-low;
   if(!(width>0))return failure('The measurement range is below numerical resolution.');
+  if(positive&&!shifted&&family!=='exponential'&&low<=0)return failure('Positive observations are outside the supported numeric range.');
   const evaluate=async parameters=>{
+    const density=logDensity(family,parameters);
     let total=0;
-    for(let i=0;i<n;i++){
-      const value=logPdf(family,parameters,data[i]);
+    for(let i=0;i<data.length;i++){
+      const value=density(data[i]);
       if(!Number.isFinite(value))return -Infinity;
-      total+=value;
+      total+=value*weights[i];
       if(i%2048===2047)await checkpoint();
     }
     return total;
   };
-  const [mean,sd]=await moments(data,x=>x,checkpoint);
   let parameters,logLikelihood;
   if(!shifted&&family==='normal')parameters={location:mean,scale:sd};
   if(!shifted&&family==='lognormal'){
-    const [location,scale]=await moments(data,Math.log,checkpoint);
+    const [location,scale]=await moments(data,weights,Math.log,checkpoint);
     parameters={location,scale};
   }
   if(family==='exponential'){
@@ -205,7 +236,7 @@ export async function fitDistribution(values,id,checkpoint=async()=>{}){
     let winner;
     for(const distance of seeds){
       const gap=distance*width,threshold=shifted?low-gap:0;
-      const [average,spread]=family==='lognormal'?await moments(data,x=>Math.log(x-threshold),checkpoint):[mean,sd];
+      const [average,spread]=family==='lognormal'?await moments(data,weights,x=>Math.log(x-threshold),checkpoint):[mean,sd];
       const scaleSeed=family==='gamma'?sd*sd/(mean-threshold):
         ['weibull','loglogistic'].includes(family)?mean-threshold:spread;
       const shapeSeed=family==='gamma'?((mean-threshold)/sd)**2:1.7;
