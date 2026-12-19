@@ -216,7 +216,7 @@ export function createApplicationShell(document) {
     }
     const format=byId('pp-format-active-result');
     const hasFormat=Boolean(format&&!format.closest('[hidden]'));
-    if(formatCurrent.hidden===hasFormat){formatCurrent.hidden=!hasFormat;fitToolbar();}
+    if(formatCurrent.hidden===hasFormat){formatCurrent.hidden=!hasFormat;scheduleToolbarFit();}
   }
 
   const chrome = node('header', null, 'pp-shell-chrome');
@@ -410,8 +410,21 @@ export function createApplicationShell(document) {
       focused.focus({preventScroll:true});
     }
   }
-  if(document.defaultView.ResizeObserver)new document.defaultView.ResizeObserver(fitToolbar).observe(toolbarElement);
-  new document.defaultView.MutationObserver(fitToolbar).observe(windowControls,{attributes:true,attributeFilter:['hidden']});
+  const toolbarView=document.defaultView;
+  let toolbarFrame=0,observedToolbarWidth=-1;
+  function scheduleToolbarFit(){
+    if(toolbarFrame||!toolbarView.requestAnimationFrame)return;
+    toolbarFrame=toolbarView.requestAnimationFrame(()=>{
+      toolbarFrame=0;
+      fitToolbar();
+    });
+  }
+  if(toolbarView.ResizeObserver)new toolbarView.ResizeObserver(()=>{
+    const width=toolbarElement.clientWidth;
+    if(width===observedToolbarWidth)return;
+    observedToolbarWidth=width;
+    scheduleToolbarFit();
+  }).observe(toolbarElement);
   toolbarElement.addEventListener('keydown',event=>{
     if(!ready||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
        event.target.matches('input, select, textarea')||event.isComposing||event.repeat)return;
@@ -492,7 +505,10 @@ export function createApplicationShell(document) {
   const toolWindows = createToolWindowManager({
     document, layer: windowLayer,
     onFocusFallback: focusResultFallback,
-    onChange: () => { windowControls.hidden = !toolWindows?.openWindows().length; },
+    onChange: () => {
+      const hidden=!toolWindows?.openWindows().length;
+      if(windowControls.hidden!==hidden){windowControls.hidden=hidden;scheduleToolbarFit();}
+    },
   });
   for (const id of tools) {
     const host = node('div', null, 'pp-shell-tool');
