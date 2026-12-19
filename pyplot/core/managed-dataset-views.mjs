@@ -14,6 +14,7 @@ import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
 import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
+import {DENSITY_PLOT} from './density-plot.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
@@ -109,7 +110,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    },
   };
  }
- const plotSetups=new Map([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,CORRELATION_HEATMAP,SCATTER_MATRIX].map(method=>
+ const plotSetups=new Map([DENSITY_PLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,CORRELATION_HEATMAP,SCATTER_MATRIX].map(method=>
   [method,plotSetup(method,method===CORRELATION_HEATMAP||method===SCATTER_MATRIX?createCorrelationSetup:createBoxPlotSetup)]));
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
