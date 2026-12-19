@@ -74,7 +74,7 @@ export async function checkReferenceHistogram(browser,origin) {
     const distribution=choices.locator('summary').filter({hasText:/^Distribution Analysis$/});
     await distribution.press('Enter');
     assert.deepEqual(await distribution.locator('..').locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-      ['histogram','boxplot','violin','density','ecdf','probability','ecdf-probability']);
+      ['histogram','boxplot','violin','density','ecdf','probability']);
     await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
     const setup=ui.getByRole('dialog',{name:'Create Graph',exact:true});
     await setup.getByRole('heading',{name:'Histogram',exact:true}).waitFor();
