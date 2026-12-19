@@ -4,6 +4,8 @@ import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {renderCorrelationHeatmap} from './correlation-render.mjs';
 import {violinPlotFigure} from './violin-render.mjs';
+import {DENSITY_PLOT} from './density-plot.mjs';
+import {densityPlotFigure,densityPlotNote} from './density-render.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {boxPlotFigure} from './boxplot-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
@@ -30,6 +32,7 @@ export function resultSeries(data){
   if(data?.request?.method===BOX_VIOLIN)return data.result.boxes.length?[{boxViolin:data}]:[];
   if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
   if(data?.request?.method===CORRELATION_HEATMAP)return [{correlationHeatmap:data}];
+  if(data?.request?.method===DENSITY_PLOT)return data.result.groups.length?[{densityPlot:data}]:[];
   if(data?.request?.method===BOX_PLOT)return data.result.boxes.length?[{boxPlot:data}]:[];
   const alignment=data?.result?.alignment;
   const secondary=data?.result?.secondary;
@@ -153,14 +156,15 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
     show(series,options,onError,onReady,ranges={}){
       dispose();
       if(!series.length)return;
-      if(series[0].correlationHeatmap){
-        const heatmap=renderCorrelationHeatmap(document,host,series[0].correlationHeatmap,options);
-        dispose=()=>{imageSource=null;heatmap.dispose();};
-        imageSource=heatmap.image;onReady?.();
+      const {correlationHeatmap}=series[0];
+      if(correlationHeatmap){
+        const chart=renderCorrelationHeatmap(document,host,correlationHeatmap,options);
+        dispose=()=>{imageSource=null;chart.dispose();};
+        imageSource=chart.image;onReady?.();
         return;
       }
       const scatter=series[0].alignment?series[0]:null;
-      const {histogram,boxPlot,violinPlot,boxViolin}=series[0];
+      const {histogram,boxPlot,violinPlot,boxViolin,densityPlot}=series[0];
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
       const metric=histogramScaleLabel(histogram?.scale,histogram?.grouped);
       if(scatter?.scatterTrio){
@@ -185,17 +189,20 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       const selectable=scatter&&style.selection&&style.mode!=='lines';
       plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'')+(boxViolin?' pp-boxviolin-plot':'');
       plot.setAttribute('aria-hidden','true');
-      plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
+      plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!densityPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
-      const displayNote=scatter||histogram?document.createElement('p'):null;
-      if(displayNote){displayNote.className='pp-note';displayNote.hidden=true;host.append(displayNote);}
+      const displayNote=scatter||histogram||densityPlot?document.createElement('p'):null;
+      if(displayNote){
+        displayNote.className='pp-note';displayNote.hidden=true;
+        if(densityPlot)host.insertBefore(displayNote,plot);else host.append(displayNote);
+      }
       const intervalNotes=scatter?.fits?.filter(fit=>fit.intervalReason)
         .map(fit=>fit.label+' · '+fit.intervalReason)??[];
       const updateNote=sample=>{if(displayNote){
         displayNote.textContent=[sample,...intervalNotes].filter(Boolean).join(' ');
         displayNote.hidden=!displayNote.textContent;
       }};
-      updateNote();
+      updateNote(densityPlot?densityPlotNote(densityPlot,options.formatting?.density):undefined);
       const limit=scatter?.pointLimit??(scatter?.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT);
       const pointInspector=scatter?.hover?createScatterPointInspector(document,scatter,limit):null;
       if(pointInspector)host.append(pointInspector);
@@ -209,7 +216,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         if(referenceLine||histogramXReference){
           if(referenceLine){
             const note=document.createElement('p');
-            note.textContent=lineLabel+' at '+(boxPlot||violinPlot||boxViolin?'measurement':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
+            note.textContent=lineLabel+' at '+(boxPlot||violinPlot||boxViolin?'measurement':densityPlot?'density':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
               ' '+referenceLine.value+'. Visual guide.';
             guide.append(note);
           }
@@ -235,7 +242,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const boxFigure=boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
+        const boxFigure=densityPlot?densityPlotFigure(densityPlot,template,escape,options.formatting?.density):boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
           violinPlot?violinPlotFigure(violinPlot,template,escape,options.formatting?.violinStyle):
           boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
         const unavailableFits=[];

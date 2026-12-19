@@ -7,15 +7,16 @@ export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.boxviolin', category: 'Graph', label: 'BoxViolin', icon: 'boxviolin', target: 'pp-boxviolin', plotType: 'boxviolin', fragment: 'plot-boxviolin'}),
   Object.freeze({id: 'graph.violin', category: 'Graph', label: 'Violin Plot', icon: 'violin', target: 'pp-violin', plotType: 'violin', fragment: 'plot-violin'}),
   Object.freeze({id: 'graph.correlation-heatmap', category: 'Graph', label: 'Correlation Heatmap', icon: 'correlation-heatmap', target: 'pp-correlation-heatmap', plotType: 'correlation-heatmap', fragment: 'plot-correlation-heatmap'}),
+  Object.freeze({id: 'graph.density', category: 'Graph', label: 'Density Plot', icon: 'density', target: 'pp-density', plotType: 'density', fragment: 'plot-density'}),
 ]);
 
 export const PLOT_FAMILIES = Object.freeze([
   {label: 'Distribution Analysis', icon: 'histogram',
-    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin'],
-    planned: ['Density Plot', 'Dot Plot', 'ECDF Plot', 'Probability Plot']},
+    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density'],
+    planned: ['Dot Plot', 'ECDF Plot', 'Probability Plot']},
   {label: 'Relationship Analysis', icon: 'scatterplot',
     charts: ['graph.create', 'graph.correlation-heatmap'],
-    planned: ['Scatter Matrix', 'Regression Plot']},
+    planned: ['Regression Plot']},
   {label: 'Comparison Analysis', icon: 'graph',
     charts: [], planned: ['Bar Chart', 'Grouped Bar Chart', 'Stacked Bar Chart']},
   {label: 'Quality Analysis', icon: 'control',

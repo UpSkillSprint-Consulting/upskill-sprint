@@ -1,5 +1,6 @@
 import {normalizeBoxViolinFormat} from './boxviolin.mjs';
 import {normalizeCorrelationFormat} from './correlation-format.mjs';
+import {normalizeDensityFormat} from './density-format.mjs';
 import {normalizeBoxPlotStyle} from './boxplot-style.mjs';
 import {DataError} from './data-error.mjs';
 import {DEFAULT_LIMITS} from './dataset.mjs';
@@ -26,7 +27,7 @@ function invalid(){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter plain labels and valid chart settings.');
 }
 
-export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false,violin=false,combined=false,correlation=false}={}){
+export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false,violin=false,combined=false,correlation=false,density=false}={}){
   fields(input,['title','horizontalLabel','verticalLabel','grid','legend','presetId','overrides','formatting']);
   const {title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides,formatting}=input;
   if(![title,horizontalLabel,verticalLabel].every(value=>label(value,120))||
@@ -37,7 +38,7 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
   if(!Object.hasOwn(input,'formatting'))return graph;
 
-  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle','violinStyle','boxViolin','correlation']);
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle','violinStyle','boxViolin','correlation','density']);
   const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
   if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
      ![null,0,45,90].includes(horizontalTickAngle))invalid();
@@ -51,7 +52,7 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   if(referenceLine!==null){
     if(correlation)invalid();
     fields(referenceLine,['value','label']);
-    if(!Number.isFinite(referenceLine.value)||(countAxis&&!box&&!violin&&(referenceLine.value<0||referenceLine.value>MAX_REFERENCE_COUNT))||
+    if(!Number.isFinite(referenceLine.value)||(countAxis&&!box&&!violin&&(referenceLine.value<0||!density&&referenceLine.value>MAX_REFERENCE_COUNT))||
        !label(referenceLine.label,80))invalid();
     line={value:referenceLine.value,label:referenceLine.label.trim()};
   }
@@ -76,6 +77,8 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const boxViolin=Object.hasOwn(formatting,'boxViolin')?normalizeBoxViolinFormat(formatting.boxViolin):null;
   if(Object.hasOwn(formatting,'correlation')&&!correlation)invalid();
   const correlationStyle=Object.hasOwn(formatting,'correlation')?normalizeCorrelationFormat(formatting.correlation):null;
+  if(Object.hasOwn(formatting,'density')&&!density)invalid();
+  const densityStyle=Object.hasOwn(formatting,'density')?normalizeDensityFormat(formatting.density):null;
   if(Object.hasOwn(formatting,'violinStyle')&&!violin)invalid();
   const violinStyle=Object.hasOwn(formatting,'violinStyle')?normalizeBoxPlotStyle(formatting.violinStyle,true):null;
   if(Object.hasOwn(formatting,'boxStyle')&&!box)invalid();
@@ -84,12 +87,12 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const histogramAppearance=Object.hasOwn(formatting,'histogramAppearance')?
     normalizeHistogramAppearance(formatting.histogramAppearance):null;
   if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||histogramXReference||guides.length||
-     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle||violinStyle||boxViolin||correlationStyle){
+     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle||violinStyle||boxViolin||correlationStyle||densityStyle){
     graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line,
       ...(histogramXReference?{histogramXReference}:{}),...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),
       ...(timeAxis?{timeAxis}:{}),...(presentation?{presentation}:{}),...(histogramAppearance?{histogramAppearance}:{}),
       ...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),...(boxViolin?{boxViolin}:{}),
-      ...(correlationStyle?{correlation:correlationStyle}:{})};
+      ...(correlationStyle?{correlation:correlationStyle}:{}),...(densityStyle?{density:densityStyle}:{})};
   }
   return graph;
 }

@@ -256,6 +256,7 @@
     "scripts/pyplot-fixtures/boxviolin-browser.mjs",
     "scripts/pyplot-fixtures/correlation-heatmap-browser.mjs",
     "scripts/pyplot-fixtures/dense-scatter-browser.mjs",
+    "scripts/pyplot-fixtures/density-browser.mjs",
     "scripts/pyplot-fixtures/explorer-benchmark.worker.mjs",
     "scripts/pyplot-fixtures/ingestion-child.mjs",
     "scripts/pyplot-fixtures/ingestion-parent.mjs",

@@ -4,6 +4,9 @@ import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {correlationCsv,renderCorrelationSummary} from './correlation-render.mjs';
 import {createCorrelationOptionsView} from './correlation-format.mjs';
 import {CORRELATION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {DENSITY_PLOT} from './density-plot.mjs';
+import {densityCurveCsv,renderDensitySummary} from './density-render.mjs';
+import {createDensityOptionsView} from './density-options-view.mjs';
 import {BOX_PLOT,usesExpandedBoxPlotGroups} from './boxplot.mjs';
 import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
@@ -15,6 +18,7 @@ import {currentHistogramView,hasAdvancedGroupSettings,hasHistogramGroupAppearanc
 import {createBoxPlotStyleFields} from './boxplot-style.mjs';
 import {BOX_VIOLIN_WORKSPACE_VERSION,BOX_PLOT_WORKSPACE_VERSION,EXPANDED_BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,VIOLIN_PLOT_WORKSPACE_VERSION,supportsDataSummary} from './result-workspace-contract.mjs';
 import {createHistogramAppearanceFields} from './histogram-appearance.mjs';
+import {DENSITY_PLOT_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {histogramScaleLabel,usesAdditionalHistogramScale} from './histogram-scale.mjs';
 import {SCATTER_FIT_INTERVALS,usesScatterFitPresentation} from './scatter-fit-intervals.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
@@ -36,7 +40,7 @@ import {defaultScatterStyle,mergeScatterCategories,SCATTER_SYMBOLS} from './scat
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
 
-const worksheetPlots=new Set([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,CORRELATION_HEATMAP]);
+const worksheetPlots=new Set([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,DENSITY_PLOT,CORRELATION_HEATMAP]);
 
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkNavigatorColor=()=>{},reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
@@ -154,6 +158,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   form.append(histogramAppearance.root);
   const axes=el('details');axes.append(el('summary','Axes and reference line'));form.append(axes);
   const correlationOptions=createCorrelationOptionsView(document,field,form);
+  const densityOptions=createDensityOptionsView(document,field,form,axes);
   const comparisonRange=el('fieldset');comparisonRange.append(el('legend','Shared measurement range'));axes.append(comparisonRange);
   const rangeMin=field('Measurement minimum','comparisonMin','number',null,comparisonRange);
   const rangeMax=field('Measurement maximum','comparisonMax','number',null,comparisonRange);
@@ -306,6 +311,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.lineWidth.parentElement.hidden=scatter||[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,REFERENCE_HISTOGRAM].includes(result.kind);
     editSetup.hidden=scatter;
     const histogram=result.kind===REFERENCE_HISTOGRAM;
+    const density=result.kind===DENSITY_PLOT;
+    fields.lineWidth.parentElement.firstElementChild.textContent=density?'Curve line width':'Bar border width';
     const correlation=result.kind===CORRELATION_HEATMAP;
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=scatter||histogram||correlation;
     fields.lineWidth.parentElement.hidden||=correlation;
@@ -314,9 +321,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     histogramAppearance.root.hidden=!histogram;
     histogramAppearance.load(result.graph.formatting?.histogramAppearance);
     const measurementReference=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind);
-    referenceValue.parentElement.firstElementChild.textContent=measurementReference?'Reference measurement':'Reference count';
+    referenceValue.parentElement.firstElementChild.textContent=measurementReference?'Reference measurement':density?'Reference density':'Reference count';
     referenceValue.min=measurementReference?'':'0';
-    referenceValue.max=measurementReference?'':String(MAX_REFERENCE_COUNT);
+    referenceValue.max=measurementReference||density?'':String(MAX_REFERENCE_COUNT);
     referenceValue.disabled=referenceLabel.disabled=scatter||histogram||correlation;
     if(scatter){
       const options=result.request.options;
@@ -351,7 +358,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }else outerMarginals.panel.remove();
     hover.load(scatter,data,scatter?result.request.options.hover:undefined);
     updateFit();
-    editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':result.kind===BOX_VIOLIN?'Edit BoxViolin settings':result.kind===VIOLIN_PLOT?'Edit Violin Plot settings':correlation?'Edit correlation variables':'Edit profile variables and settings';
+    editSetup.textContent=result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':result.kind===BOX_VIOLIN?'Edit BoxViolin settings':result.kind===VIOLIN_PLOT?'Edit Violin Plot settings':density?'Edit Density Plot settings':correlation?'Edit correlation variables':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     fields.legend.checked=loadedGraph.legend;
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
@@ -371,6 +378,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined);
     const combined=result.kind===BOX_VIOLIN;
     correlationOptions.load(correlation,formatting.correlation);
+    densityOptions.load(density,formatting.density,density?data?.result.groups:undefined);
     comparisonRange.hidden=groupColors.hidden=!combined;
     rangeMin.value=formatting.boxViolin?.range?.[0]??'';
     rangeMax.value=formatting.boxViolin?.range?.[1]??'';
@@ -411,6 +419,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const grid=fields.horizontalGrid.checked;
       const histogram=result.kind===REFERENCE_HISTOGRAM,combined=result.kind===BOX_VIOLIN;
       const correlation=result.kind===CORRELATION_HEATMAP,correlationStyle=correlation?correlationOptions.capture():null;
+      const density=result.kind===DENSITY_PLOT,densityStyle=density?densityOptions.capture():null;
       const box=result.kind===BOX_PLOT||combined,violin=result.kind===VIOLIN_PLOT||combined;
       const appearance=histogram?histogramAppearance.capture():null;
       const boxStyle=box?boxAppearance.capture():null;
@@ -428,7 +437,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           colors:[...colors].map(([key,color])=>({key,color})),
         });
       }
-      const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),
+      const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),...(densityStyle?{density:densityStyle}:{}),
         ...(correlationStyle?{correlation:correlationStyle}:{}),
         ...(scatter||histogram?{guides:referenceGuides.capture()}:{}),
         ...(appearance?{histogramAppearance:appearance}:{}),...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),
@@ -446,7 +455,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       const graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
         verticalLabel:fields.verticalLabel.value,grid,legend:fields.legend.checked,
-        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined,correlation});
+        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined,density,correlation});
       if(scatter){
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;
@@ -506,7 +515,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function updateExports(){
     const kind=documents.get(active)?.kind;
     const exportable=kind===SCATTERPLOT||worksheetPlots.has(kind);
-    exportFormat.querySelector('[value="csv"]').textContent=kind===CORRELATION_HEATMAP?'Correlation pairs CSV':
+    exportFormat.querySelector('[value="csv"]').textContent=kind===CORRELATION_HEATMAP?'Correlation pairs CSV':kind===DENSITY_PLOT?'Curve data CSV':
       worksheetPlots.has(kind)?'Summary CSV':'Paired data CSV';
     const data=cached.get(active);
     exportControls.hidden=!exportable||!authorize;
@@ -521,7 +530,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(active),data=cached.get(active);
     if(!ready||result?.kind!==SCATTERPLOT&&!worksheetPlots.has(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView;
-    const fileName=result.kind===CORRELATION_HEATMAP?'correlation-heatmap':result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=result.kind===DENSITY_PLOT?'density-plot':result.kind===CORRELATION_HEATMAP?'correlation-heatmap':result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
       request===result.request&&graph===result.graph&&groupView===result.scatterGroupView;
@@ -551,7 +560,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           const content=JSON.stringify({schemaVersion:1,kind:result.kind,request,graph},null,2);
           downloadScatterFile(document,fileName+'.json',new browser.Blob([content],{type:'application/json'}));
         }else if(format==='csv'){
-          const parts=result.kind===CORRELATION_HEATMAP?correlationCsv(data,graph):worksheetPlots.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
+          const parts=result.kind===CORRELATION_HEATMAP?correlationCsv(data,graph):
+            result.kind===DENSITY_PLOT?densityCurveCsv(data):worksheetPlots.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+'.csv',new browser.Blob(parts,{type:'text/csv'}));
         }else{
@@ -702,6 +712,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!visibleData)return;
     if(scatter)renderScatterDetails(document,data,body);
     else if(result.kind===CORRELATION_HEATMAP)updateCorrelationSummary=renderCorrelationSummary(document,data,result.graph,body);
+    else if(result.kind===DENSITY_PLOT)renderDensitySummary(document,data,body);
     else if([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind))renderBoxPlotSummary(document,data,body);
     else renderProfile(data,body);
   }
@@ -725,6 +736,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       :result.kind===BOX_VIOLIN?'BoxViolin · Source version '+source.version
       :result.kind===VIOLIN_PLOT?'Violin Plot · Source version '+source.version
       :result.kind===CORRELATION_HEATMAP?'Pearson correlation · Source version '+source.version
+      :result.kind===DENSITY_PLOT?'Density Plot · Source version '+source.version
       :result.kind===BOX_PLOT?'Box Plot · Source version '+source.version:'Exact statistical profile · Source version '+source.version;
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
     const series=resultSeries(data);
@@ -910,7 +922,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
-        policy:existing?.policy??'manual',graph:((kind===VIOLIN_PLOT||kind===BOX_VIOLIN||kind===CORRELATION_HEATMAP)&&!existing||histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&(normalized.options.subgroupColumnId||normalized.options.groupingColumnIds))?
+        policy:existing?.policy??'manual',graph:((kind===VIOLIN_PLOT||kind===BOX_VIOLIN||kind===DENSITY_PLOT||kind===CORRELATION_HEATMAP)&&!existing||histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&(normalized.options.subgroupColumnId||normalized.options.groupingColumnIds))?
           {...(existing?.graph??defaultGraphOptions()),legend:true}:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(existing?.showDataSummary?{showDataSummary:true}:{})});
@@ -951,6 +963,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         schemaVersion=HISTOGRAM_APPEARANCE_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===VIOLIN_PLOT))schemaVersion=VIOLIN_PLOT_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===BOX_VIOLIN))schemaVersion=BOX_VIOLIN_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===DENSITY_PLOT))schemaVersion=DENSITY_PLOT_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===CORRELATION_HEATMAP))schemaVersion=CORRELATION_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value)},documents:saved,open,active});
     },
