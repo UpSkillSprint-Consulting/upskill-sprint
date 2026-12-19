@@ -3,6 +3,7 @@ import {DISTRIBUTION_PLOTS,distributionRankPosition} from './distribution-plot.m
 import {distributionDefinition,modelCdf,modelQuantile,probabilityScore,probabilityX} from './distribution-fit.mjs';
 import {FIT_TESTS} from './distribution-diagnostics.mjs';
 import {chartHeight as requestedChartHeight,observeChartSize} from './chart-sizing.mjs';
+import {adaptiveFormat,chartLabel,legendEntries,numericTicks,svgLegendSpace,tickText} from './adaptive-chart-format.mjs';
 
 const NS='http://www.w3.org/2000/svg';
 const percent=value=>Number((value*100).toPrecision(4))+'%';
@@ -236,25 +237,34 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     if(options.confidence)notices.push(percent(options.confidence)+' simultaneous empirical CDF bands. These bands describe sampling uncertainty in the observations.');
     note.textContent=notices.join(' ');note.hidden=!notices.length;
     const requested=requestedChartHeight(container);
-    const stacked=combo&&width<760,chartWidth=Math.max(310,Math.min(width||800,requested?2400:1280));
-    const panelWidth=combo&&!stacked?chartWidth/2:chartWidth;
-    const chartTop=graph.title?43:18,legendRows=graph.legend?Math.ceil(displayed.length/(chartWidth>=620?3:1)):0;
+    const formatting=adaptiveFormat(graph);
+    const labelsVisible=formatting.labels!=='hide';
+    const chartWidth=Math.max(310,Math.min(width||800,requested?2400:1280));
+    const legend=svgLegendSpace(graph,chartWidth,displayed.length);
+    const plotWidth=Math.max(310,chartWidth-legend.right),canvasWidth=plotWidth+legend.right;
+    const stacked=combo&&plotWidth<760;
+    const panelWidth=combo&&!stacked?plotWidth/2:plotWidth;
+    const chartTop=graph.title?43:18;
     const panelRows=(stacked?2:1)*(separate?displayed.length:1);
-    const panelHeight=requested?Math.max(185,(requested-chartTop-legendRows*21-12)/Math.max(1,panelRows)):330;
+    const panelHeight=requested?Math.max(185,(requested-chartTop-legend.top-legend.bottom-12)/Math.max(1,panelRows)):330;
     const groupHeight=panelHeight*(stacked?2:1);
-    const chartHeight=Math.round(chartTop+legendRows*21+groupHeight*(separate?displayed.length:1)+12);
-    chart=make('svg',{width:chartWidth,height:chartHeight,viewBox:'0 0 '+chartWidth+' '+chartHeight,
+    const chartHeight=Math.round(chartTop+legend.top+legend.bottom+groupHeight*(separate?displayed.length:1)+12);
+    chart=make('svg',{width:canvasWidth,height:chartHeight,viewBox:'0 0 '+canvasWidth+' '+chartHeight,
       role:'img','aria-label':DISTRIBUTION_PLOTS[method],'font-family':layout.font.family,'font-size':layout.font.size,fill:layout.font.color});
     chart.dataset.ppChartFrame='';
-    chart.append(make('rect',{width:chartWidth,height:chartHeight,fill:layout.paper_bgcolor}));
-    if(graph.title)chart.append(heading(chartWidth/2,26,graph.title,{'font-size':layout.title.font.size,'text-anchor':'middle','font-weight':'bold'}));
-    if(graph.legend)displayed.forEach((group,i)=>{
-      const cols=chartWidth>=620?3:1,x=20+i%cols*(chartWidth/cols),y=chartTop+Math.floor(i/cols)*21;
+    chart.append(make('rect',{width:canvasWidth,height:chartHeight,fill:layout.paper_bgcolor}));
+    if(graph.title)chart.append(heading(plotWidth/2,26,graph.title,{'font-size':layout.title.font.size,'text-anchor':'middle','font-weight':'bold'}));
+    if(legend.top||legend.bottom||legend.right)legendEntries(displayed,group=>group.label,formatting.legendOrder).forEach((group,i)=>{
+      const stride=legend.right||plotWidth/legend.columns;
+      const x=legend.right?plotWidth:20+i%legend.columns*stride;
+      const y=(legend.bottom?chartHeight-legend.bottom:chartTop)+Math.floor(i/legend.columns)*21;
+      const label=heading(x+22,y+4,chartLabel(group.label,Math.max(8,Math.floor((stride-30)/7))),{});
+      label.append(make('title',{},group.label));
       chart.append(make('line',{x1:x,x2:x+17,y1:y,y2:y,stroke:colors[group.index],'stroke-width':3}),
-        heading(x+22,y+4,group.label.length>31?group.label.slice(0,30)+'…':group.label,{}));
+        label);
     });
     const defs=make('defs');chart.append(defs);
-    const top=chartTop+legendRows*21;
+    const top=chartTop+legend.top;
     (separate?displayed.map(group=>[group]):[displayed]).forEach((panelGroups,i)=>{
       const row=top+i*groupHeight;
       if(method!=='probability')panel(false,0,row,panelGroups,i);
@@ -265,7 +275,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     chart.addEventListener('pointermove',event=>{
       const bounds=chart.getBoundingClientRect();
       if(!bounds.width||!bounds.height)return;
-      const px=(event.clientX-bounds.left)*chartWidth/bounds.width,py=(event.clientY-bounds.top)*chartHeight/bounds.height;
+      const px=(event.clientX-bounds.left)*canvasWidth/bounds.width,py=(event.clientY-bounds.top)*chartHeight/bounds.height;
       const active=probePanels.find(panel=>panel.contains(px,py));
       if(active)updateProbe(active.measurement(px));
     });
@@ -301,7 +311,6 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
       const manual=bounds?.x?.map((value,index)=>value??settings?.range?.[index])??settings?.range;
       const [low,high]=span((manual?.[0]!=null&&Number.isFinite(axisX(manual[0])))?manual[0]:rawMin,
         (manual?.[1]!=null&&Number.isFinite(axisX(manual[1])))?manual[1]:rawMax);
-      const ticksX=Array.from({length:5},(_,i)=>interpolate(axisX(low),axisX(high),i/4));
       const logAxis=probability&&['lognormal','exponential','weibull','loglogistic'].includes(scaleModel.family);
       const measurementAt=value=>logAxis?Math.exp(value)+(scaleModel.parameters.threshold??0):value;
       const left=68,right=panelWidth-24,upper=40,bottom=panelHeight-58;
@@ -324,17 +333,24 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
       section.append(make('rect',{x:left,y:upper,width:right-left,height:bottom-upper,fill:layout.plot_bgcolor,
         stroke:layout.xaxis.linecolor??layout.font.color}));
       const gridX=graph.formatting?.horizontalGrid??graph.grid,gridY=graph.formatting?.verticalGrid??graph.grid;
-      const tickLabel=options.percent?percent:number;
-      for(const value of probability?probabilityTicks:[0,.25,.5,.75,1]){
+      const yStep=formatting.yStep===undefined?undefined:formatting.yStep/100;
+      const yTicks=probability&&yStep===undefined?probabilityTicks:numericTicks(minimum,maximum,bottom-upper,yStep,true);
+      let previousY=Infinity;
+      for(const value of yTicks){
         if(value<minimum||value>maximum)continue;
         const yy=y(value);
+        if(probability&&yStep===undefined&&previousY-yy<17)continue;
+        previousY=yy;
         if(gridY)section.append(make('line',{x1:left,x2:right,y1:yy,y2:yy,stroke:layout.yaxis.gridcolor}));
-        section.append(heading(left-7,yy+4,tickLabel(value),{'text-anchor':'end'}));
+        if(labelsVisible)section.append(heading(left-7,yy+4,options.percent?
+          tickText(value*100,formatting,v=>percent(v/100).slice(0,-1))+'%':tickText(value,formatting,number),{'text-anchor':'end'}));
       }
-      ticksX.forEach((value,i)=>{
-        const xx=interpolate(left,right,i/4);
+      const ticksX=formatting.xStep===undefined&&logAxis?
+        numericTicks(xa,xb,right-left).map(measurementAt):numericTicks(low,high,right-left,formatting.xStep);
+      ticksX.forEach(value=>{
+        const xx=x(value);
         if(gridX)section.append(make('line',{x1:xx,x2:xx,y1:upper,y2:bottom,stroke:layout.xaxis.gridcolor}));
-        section.append(heading(xx,bottom+18,number(measurementAt(value)),{'text-anchor':'middle','font-size':10}));
+        if(labelsVisible)section.append(heading(xx,bottom+18,tickText(value,formatting,number),{'text-anchor':'middle','font-size':10}));
       });
       const measurement=measurementLabel??'Measurement';
       section.append(heading((left+right)/2,bottom+39,graph.horizontalLabel||(unit?measurement+' ('+unit+')':measurement),{'text-anchor':'middle'}),

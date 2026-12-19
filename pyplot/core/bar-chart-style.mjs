@@ -23,9 +23,9 @@ export function normalizeBarStyle(input){
  checkFields(input,['orientation','layout','labels','shared','series','selected','color','borderColor','range','reference',
   'showTotals','showAxisTitles','showGroupLabels','labelContent','labelDecimals','labelGrouping','guides','hoverFields',
   'baseline','comparison',...Object.keys(metrics)],code);
- const {orientation='vertical',layout='group',labels='none',shared=true,series=[],selected=null,color,borderColor,range,reference}=input;
+ const {orientation='vertical',layout='group',labels='auto',shared=true,series=[],selected=null,color,borderColor,range,reference}=input;
  if(!['vertical','horizontal'].includes(orientation)||!BAR_LAYOUTS.some(([key])=>key===layout)||
-    !['none','inside','outside'].includes(labels)||typeof shared!=='boolean'||
+    !['auto','none','inside','outside'].includes(labels)||typeof shared!=='boolean'||
     selected!==null&&(typeof selected!=='string'||!/^[0-9a-f]{64}$/.test(selected))||
     !Array.isArray(series)||series.length>maxSavedOverrides||color!==undefined&&!hex(color)||borderColor!==undefined&&!hex(borderColor)||
     range!==undefined&&!validRange(range)||
@@ -62,7 +62,7 @@ export function createBarOptions(document,field,form){
  const add=(label,key,type,options=null)=>field(label,'bar-'+key,type,options,panel);
  const orientation=add('Bar orientation','orientation','',[['vertical','Vertical'],['horizontal','Horizontal']]);
  const layout=add('Bar layout','layout','',BAR_LAYOUTS);
- const labels=add('Data labels','labels','',[['none','Hide'],['inside','Inside bars'],['outside','At bar ends']]);
+ const labels=add('Data labels','labels','',[['auto','Auto'],['none','Hide'],['inside','Inside bars'],['outside','At bar ends']]);
  const labelContent=add('Data label content','labelContent','',labelContents);
  const labelDecimals=add('Data label decimal places','labelDecimals','number');
  Object.assign(labelDecimals,{min:0,max:8,step:1,placeholder:'Automatic'});
@@ -140,7 +140,7 @@ export function createBarOptions(document,field,form){
    if(!active){panel.remove();return;}
    if(!panel.isConnected)mount.append(panel);
    const saved=style??{};
-   orientation.value=saved.orientation??'vertical';layout.value=saved.layout??'group';labels.value=saved.labels??'none';
+   orientation.value=saved.orientation??'vertical';layout.value=saved.layout??'group';labels.value=saved.labels??'auto';
    labelContent.value=saved.labelContent??'auto';labelDecimals.value=saved.labelDecimals??'';
    labelGrouping.checked=saved.labelGrouping??false;showTotals.checked=saved.showTotals??false;
    showAxisTitles.checked=saved.showAxisTitles??true;showGroupLabels.checked=saved.showGroupLabels??true;

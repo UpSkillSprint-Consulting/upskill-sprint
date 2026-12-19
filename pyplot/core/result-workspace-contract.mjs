@@ -91,7 +91,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     seen.add(document.id);
     const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter,histogram,box:box||combined,violin:violin||combined,combined,density:density||distribution,
       correlation,scatterMatrix,distribution,bar,regression:scatter&&input.schemaVersion>=SIMPLE_REGRESSION_WORKSPACE_VERSION&&Boolean(document.request?.options?.regression)});
-    if((graph.formatting?.chartSize||graph.formatting?.axisBounds)&&input.schemaVersion<CHART_SIZE_WORKSPACE_VERSION)invalid();
+    if((graph.formatting?.chartSize||graph.formatting?.axisBounds||graph.formatting?.adaptive)&&input.schemaVersion<CHART_SIZE_WORKSPACE_VERSION)invalid();
     if(graph.formatting?.boxStyle&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION)invalid();
     if(input.schemaVersion<HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&(graph.formatting?.histogramAppearance||graph.formatting?.histogramXReference||
       (histogram&&graph.formatting?.guides?.length)))invalid();

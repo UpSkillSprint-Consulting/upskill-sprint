@@ -5,6 +5,7 @@ import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {scatterGuideLayout} from './scatter-guides.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
+import {adaptiveFormat,axisTickStyle,categoryTickLabels,chartLabel,orderPlotlyLegend,plotlyLegendOptions,showChartLegend} from './adaptive-chart-format.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const formatted=value=>Number.isFinite(value)?Number(value.toPrecision(7)).toString():'—';
@@ -126,14 +127,16 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
  const {style,layout:mode,notice,active,selected,uncertainty,stacks,baseline,comparison,baselineValues}=viewFor(data,graph);
  const {categories,nested,categoryLabel,groupLabel,measure,mixedUnits}=data.result;
  const horizontal=style.orientation==='horizontal',panels=['single','grid'].includes(mode),stacked=['stack','percent'].includes(mode);
- const groupLabels=nested&&style.showGroupLabels!==false,axisTitles=style.showAxisTitles!==false;
+ const adaptive=adaptiveFormat(graph),labelMode=adaptive.labels??'auto';
+ const groupLabels=nested&&style.showGroupLabels!==false&&labelMode!=='hide',axisTitles=style.showAxisTitles!==false;
  const totals=stacked&&style.showTotals,format=labelFormat(style);
  const panelSeries=mode==='grid'?active:mode==='single'?active.filter(group=>group.key===selected):[null];
  const columns=mode==='grid'?Math.max(1,Math.min(panelSeries.length,style.columns??2,Math.floor(width/(groupLabels&&horizontal?495:330)))):1;
  const rows=Math.ceil(panelSeries.length/columns);
  const perRow=horizontal?Math.max(270,Math.min(2700,categories.length*23+125)):355;
  const height=requestedHeight?Math.max(requestedHeight,rows*145+80):Math.max(320,rows*perRow+55);
- const tickAngle=horizontal?0:graph.formatting?.horizontalTickAngle??(categories.length>10?45:0);
+ const pitch=width/Math.max(1,categories.length*columns);
+ const tickAngle=horizontal?0:graph.formatting?.horizontalTickAngle??(labelMode==='auto'&&pitch<64?45:0);
  const narrow=width<550,categoryChars=horizontal?(narrow?15:22):(narrow||columns>1?12:20);
  const tickSpace=horizontal?(narrow?112:151):tickAngle?categoryChars*7:24;
  const groupSpace=groupLabels?(horizontal?(narrow?81:112):27):0;
@@ -152,7 +155,8 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
   mode==='percent'?'Percent of category':measure;
  const categoryTitle=(horizontal?graph.verticalLabel:graph.horizontalLabel)||[groupLabel,categoryLabel].filter(Boolean).join(' / ');
  const layout={template,width,height,barmode:stacked?'relative':'group',bargap:style.spacing??.24,
-  showlegend:graph.legend&&!panels&&active.length>1,hovermode:'closest',
+  showlegend:(!panels||adaptive.legend==='show')&&showChartLegend(graph,mode==='single'?panelSeries.length:active.length),
+  legend:plotlyLegendOptions(graph,width,active),hovermode:'closest',
   title:{text:escape(graph.title)},margin:{l:left,r:right,t:graph.title?84:totals&&!horizontal?68:49,b:bottom},
   annotations:[],shapes:[],uniformtext:{minsize:9,mode:'hide'}};
  const ticks=[],parents=[];
@@ -185,7 +189,12 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
    ...(horizontal&&graph.formatting?.horizontalTickAngle!=null?{tickangle:graph.formatting.horizontalTickAngle}:{}),
    ...(mode==='percent'||comparison==='percent'?{ticksuffix:'%'}:{}),
    ...plotlyBounds(bounds,range??shared??(mode==='percent'?[0,totals?115:105]:null))};
-  const categoryAxis={type:'linear',tickmode:'array',tickvals:ticks,ticktext:categories.map(item=>shorten(item.label,categoryChars)),
+  Object.assign(countAxis,axisTickStyle(countAxis,horizontal?width*panelWidth:height*panelHeight,adaptive,!horizontal));
+  if(labelMode==='hide')countAxis.showticklabels=false;
+  const categoryLabels=categoryTickLabels(categories.map(item=>item.label),horizontal?tickSpace:(width-left-right)*panelWidth,
+   {mode:labelMode,vertical:horizontal,angle:tickAngle});
+  const categoryAxis={type:'linear',tickmode:'array',tickvals:ticks,ticktext:categoryLabels.map(label=>label.split('\n').map(escape).join('<br>')),
+   showticklabels:labelMode!=='hide',
    range:horizontal?[at-.45,-.65]:[-.65,at-.45],title:{text:axisTitles&&!groupLabels?escape(categoryTitle):'',standoff:12},automargin:true,
    tickangle:tickAngle,
    showgrid:(horizontal?graph.formatting?.verticalGrid:graph.formatting?.horizontalGrid)??false,zeroline:false};
@@ -207,7 +216,7 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
    layout.annotations.push({xref:horizontal?'paper':x,yref:horizontal?y:'paper',
     x:horizontal?xd[0]:midpoint,y:horizontal?midpoint:yd[0],
     ...(horizontal?{xshift:-tickSpace,xanchor:'right',align:'right'}:{yshift:-(tickSpace+8),yanchor:'top'}),
-    text:'<b>'+shorten(parent.label,narrow?12:17)+'</b>',showarrow:false,font:{size:11}});
+    text:'<b>'+chartLabel(parent.label,narrow?12:17,labelMode).split('\n').map(escape).join('<br>')+'</b>',showarrow:false,font:{size:11}});
   }
   if(totals)categories.forEach((item,i)=>addTotalAnnotations(layout.annotations,{
    info:stacks.get(item.key),tick:ticks[i],horizontal,valueAxis:v,categoryAxis:c,percent:mode==='percent',format,
@@ -253,7 +262,10 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
     const share=format(item.share)+'%';
     return content==='both'?value+' ('+share+')':share;
    });
-   const labels=override?.labels??style.labels;
+   const configuredLabels=override?.labels??style.labels;
+   const barSpace=horizontal?(height-layout.margin.t-bottom)*panelHeight:((width-left-right)*panelWidth);
+   const labelCapacity=barSpace/Math.max(1,categories.length*(stacked||panel?1:active.length));
+   const labels=configuredLabels==='auto'?(labelCapacity>=(horizontal?25:48)&&(!stacked||active.length<=3)?'inside':'none'):configuredLabels;
    traces.push({type:'bar',orientation:horizontal?'h':'v',name:escape(override?.title??group.label),xaxis:x,yaxis:y,
     x:horizontal?values:tick,y:horizontal?tick:values,meta:escape(measure),customdata:tooltip,
     hovertemplate:'%{customdata[0]}<extra>%{fullData.name}</extra>',
@@ -266,7 +278,7 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
    });
   }
  }
- return {traces,layout,notice};
+ return {traces:orderPlotlyLegend(traces,graph),layout,notice};
 }
 
 function barRowViewer(document,frame,data,active,readRows){

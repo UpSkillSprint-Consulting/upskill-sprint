@@ -1,5 +1,6 @@
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
+import {adaptiveFormat,orderPlotlyLegend,plotlyAdaptiveUpdate,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
@@ -370,6 +371,24 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           if(ranges.manual&&ranges.y)Object.assign(layout.yaxis,plotlyBounds(ranges.y));
         }
         if(histogram||boxFigure){layout.hovermode='closest';layout.dragmode=false;}
+        const categoryAxes={};
+        const showPanelLegend=!host.closest('.pp-histogram-panel')||adaptiveFormat(options).legend==='show';
+        const updateFormatting=marks=>{
+          for(const [key,axis] of Object.entries(layout)){
+            if(axis?.tickmode!=='array'||!axis.ticktext||categoryAxes[key])continue;
+            const labels=axis.ticktext.map(label=>String(label).replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'));
+            categoryAxes[key]={values:axis.tickvals,labels,escape};
+          }
+          if(layout.xaxis.type==='category'&&!categoryAxes.xaxis){
+            const labels=[...new Set(series.flatMap(group=>(group.points??[]).map(point=>point.label)))];
+            if(labels.length)categoryAxes.xaxis={values:labels,labels,escape};
+          }
+          orderPlotlyLegend(marks,options);
+          setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(options,layout,marks,width,height,{
+            categories:categoryAxes,legend:showPanelLegend,
+          }));
+          return marks;
+        };
         const config={staticPlot:!boxFigure&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
         let selection,svgTraces;
         if(scatter){
@@ -406,8 +425,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             plot.classList.add('pp-scatter-top-marginal');
             layout.height=height=plot.clientHeight;
           }
+          const overlays=[...fitOverlay.traces,...marginals];
+          updateFormatting([...traces,...overlays]);
           renderer=await renderScatter(plot,traces,layout,config,{
-            extraTraces:[...fitOverlay.traces,...marginals],
+            extraTraces:overlays,
             forceSvg,
             svgTrace:svgTraces,
             onRendered:count=>{
@@ -419,7 +440,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }else{
           renderer=await loadRenderer();
           if(!active)return;
-          await renderer.react(plot,traces,layout,config);
+          await renderer.react(plot,updateFormatting(traces),layout,config);
         }
         finished=true;
         if(!active){renderer.purge(plot);return;}
@@ -444,7 +465,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             const comparisonChanged=boxViolin&&stackBoxViolin(width)!==stackBoxViolin(nextWidth);
             width=nextWidth;height=nextHeight;
             const panels=comparisonChanged?boxViolinLayout(boxFigure,comparisonBase,options,escape,width):{};
-            Promise.resolve(renderer.relayout(plot,{width,height,...panels})).catch(()=>{});
+            const formatting=plotlyAdaptiveUpdate(options,{...layout,...panels},plot.data??traces,width,height,{
+              categories:categoryAxes,legend:showPanelLegend,
+            });
+            Promise.resolve(renderer.relayout(plot,{width,height,...panels,...formatting})).catch(()=>{});
           });
           observer.observe(plot);
         }

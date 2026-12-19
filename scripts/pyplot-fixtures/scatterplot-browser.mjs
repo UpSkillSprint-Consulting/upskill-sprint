@@ -183,6 +183,24 @@ export async function checkBarChart(browser,origin){
   await bounds.getByLabel('Value axis maximum',{exact:true}).fill('38');
   await bounds.getByRole('button',{name:'Apply axis bounds',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.layout?.xaxis?.range?.[1]===38);
+  const adaptivePanel=inspector.getByText('Ticks, labels, and legend',{exact:true});
+  await adaptivePanel.click();
+  const tickInterval=inspector.getByLabel('Horizontal tick interval',{exact:true});
+  const labelDisplay=inspector.getByLabel('Axis label display',{exact:true});
+  const legendVisibility=inspector.getByLabel('Legend visibility',{exact:true});
+  assert.equal(await tickInterval.inputValue(),'');
+  assert.equal(await labelDisplay.inputValue(),'auto');
+  assert.equal(await legendVisibility.inputValue(),'auto');
+  await tickInterval.fill('5');
+  await inspector.getByLabel('Tick decimal places',{exact:true}).fill('1');
+  await labelDisplay.selectOption('hide');
+  await legendVisibility.selectOption('hide');
+  await apply();
+  const manualFormatting=()=>page.waitForFunction(()=>{
+   const layout=document.querySelector('.pp-bar-figure')?.layout;
+   return layout?.xaxis?.dtick===5&&layout.xaxis.tickformat==='.1f'&&layout.yaxis?.showticklabels===false&&layout.showlegend===false;
+  });
+  await manualFormatting();
   const download=async format=>{
    await result.getByLabel('Export format',{exact:true}).selectOption(format);
    const [file]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
@@ -210,6 +228,15 @@ export async function checkBarChart(browser,origin){
   await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.layout?.width===765&&
    document.querySelector('.pp-bar-figure')?.layout?.height===535&&
    document.querySelector('.pp-bar-figure')?.layout?.xaxis?.range?.[1]===38);
+  await manualFormatting();
+  if(!(await inspector.isVisible()))await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const beforeReset=(await download('csv')).toString();
+  await inspector.getByRole('button',{name:'Reset all formatting to Auto',exact:true}).click();
+  await inspector.getByText('Chart formatting is back to Auto.',{exact:true}).waitFor();
+  if(!(await legendVisibility.isVisible()))await adaptivePanel.click();
+  assert.equal(await labelDisplay.inputValue(),'auto');
+  assert.equal(await legendVisibility.inputValue(),'auto');
+  assert.equal((await download('csv')).toString(),beforeReset);
  }finally{await page.close();}
 }
 
@@ -571,7 +598,8 @@ export async function checkScatterplot(browser,origin){
   await checkGuides();
   await checkMarginals();
   await inspector.getByLabel('Group by category').selectOption({label:'Shift'});
-  await inspector.getByLabel('Show legend').check();
+  await inspector.getByText('Ticks, labels, and legend',{exact:true}).click();
+  await inspector.getByLabel('Legend visibility').selectOption('show');
   await inspector.getByLabel('Theme preset').selectOption('ocean-analytics');
   await inspector.getByLabel('Marker size',{exact:true}).fill('15');
   await inspector.locator('summary').filter({hasText:/^Lines and markers$/}).click();

@@ -14,6 +14,7 @@ import {createBarOptions} from './bar-chart-style.mjs';
 import {BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {adjustableAxes,createChartAxisBoundsView} from './chart-axis-bounds.mjs';
+import {createAdaptiveFormatView} from './adaptive-chart-format-view.mjs';
 import {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot.mjs';
 import {distributionCsv,distributionSummary} from './distribution-render.mjs';
 import {densityCurveCsv,renderDensitySummary} from './density-render.mjs';
@@ -188,7 +189,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   field('Chart title','title','text');
   field('Horizontal axis title','horizontalLabel','text');
   field('Vertical axis title','verticalLabel','text');
-  field('Show legend','legend','checkbox');
+  const adaptiveFormatView=createAdaptiveFormatView(document,field,form);
   const boxAppearance=createBoxPlotStyleFields(document,field);
   const violinAppearance=createBoxPlotStyleFields(document,field,true);
   const distributionAppearance=el('div');
@@ -308,6 +309,32 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     for(const key of ['paletteId','fontSize','lineWidth','plotColor','textColor','markerSize'])fields[key].value='';
     saved.value='';
   });
+  const resetFormatting=button('Reset all formatting to Auto',()=>{
+    const result=documents.get(active);
+    if(!result||!ready||graphEdit)return;
+    const {barStyle,correlation,distribution}=result.graph.formatting??{};
+    const graph=defaultGraphOptions();
+    const retained={};
+    if(barStyle){
+      const {layout,selected,baseline,comparison}=barStyle;
+      retained.barStyle={layout,selected,orientation:'vertical',labels:'auto',shared:true,series:[],
+        ...(baseline?{baseline,...(comparison?{comparison}:{})}:{})};
+    }
+    if(correlation){
+      const filters=Object.fromEntries(['adjust','pMax','minAbsR','direction'].filter(key=>Object.hasOwn(correlation,key))
+        .map(key=>[key,correlation[key]]));
+      if(Object.keys(filters).length)retained.correlation=filters;
+    }
+    if(distribution?.view)retained.distribution={view:distribution.view};
+    result.graph=Object.keys(retained).length?{...graph,formatting:{...defaultPlotFormatting(graph.grid),...retained}}:graph;
+    for(const key of ['histogramView','scatterGroupView']){
+      const view=result[key];
+      if(view)result[key]={...view,columns:2,sharedAxis:true,
+        styles:view.styles.filter(style=>style.fit).map(({key,fit})=>({key,fit,title:'',color:null,opacity:null}))};
+    }
+    changed();renderBody();loadForm(result,false);
+    editStatus.textContent='Chart formatting is back to Auto.';
+  });
   const editStatus=el('p');editStatus.setAttribute('role','status');
   const cancelEdit=button('Cancel graph edit',()=>{
     cancelGraphEdit();
@@ -316,7 +343,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   });
   cancelEdit.hidden=true;
   form.append(apply,reset,editSetup);
-  editor.append(editorTitle,groupControls.scopeBar,form,groupControls.form,cancelEdit,editStatus);inspector.append(editor);
+  editor.append(editorTitle,groupControls.scopeBar,form,groupControls.form,resetFormatting,cancelEdit,editStatus);inspector.append(editor);
   groupControls.visibleScope(syncGroupScope);
   layout.append(main,inspector);
   panel.append(heading,provenance,status,controls,groupControls.toolbar,exportControls,layout);
@@ -363,6 +390,16 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const distribution=isDistributionPlot(result.kind),density=result.kind===DENSITY_PLOT||distribution;
     fields.lineWidth.parentElement.firstElementChild.textContent=density||result.kind===SCATTER_MATRIX?'Curve line width':'Bar border width';
     const correlation=result.kind===CORRELATION_HEATMAP,scatterMatrix=result.kind===SCATTER_MATRIX;
+    const series=resultSeries(data);
+    const axesForAdaptive=adjustableAxes(series).map(([axis])=>axis);
+    const bar=result.kind===BAR_CHART;
+    const horizontalValue=axesForAdaptive.includes('value')&&(bar?
+      loadedGraph.formatting?.barStyle?.orientation==='horizontal':data?.request.options.orientation==='horizontal');
+    adaptiveFormatView.load(loadedGraph,{
+      x:scatterMatrix||axesForAdaptive.includes('x')||horizontalValue,
+      y:scatterMatrix||axesForAdaptive.some(axis=>['y','secondary','probability'].includes(axis))||axesForAdaptive.includes('value')&&!horizontalValue,
+      legendOrder:!correlation,probability:distribution,
+    });
     fields.lineWidth.parentElement.hidden||=correlation||result.kind===BAR_CHART;
     fields.paletteId.parentElement.hidden=correlation;
     fields.horizontalTickAngle.parentElement.hidden=correlation||scatterMatrix||distribution;
@@ -411,7 +448,6 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     updateFit();
     editSetup.textContent=result.kind===BAR_CHART?'Edit Bar Chart data':result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':result.kind===BOX_VIOLIN?'Edit BoxViolin settings':result.kind===VIOLIN_PLOT?'Edit Violin Plot settings':distribution?'Edit '+DISTRIBUTION_PLOTS[result.kind]+' settings':density?'Edit Density Plot settings':correlation?'Edit correlation variables':scatterMatrix?'Edit Scatter Matrix variables':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
-    fields.legend.checked=loadedGraph.legend;
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
     regressionOptions.load(Boolean(scatter&&result.request.options.regression),formatting.regressionStyle);
     const fullScatter=scatter&&!result.request.options.regression;
@@ -499,8 +535,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       const regressionStyle=regressionOptions.capture();
       const {chartSize,axisBounds}=result.graph.formatting??{};
+      const adaptive=adaptiveFormatView.capture();
       const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),...(densityStyle?{density:densityStyle}:{}),
         ...(chartSize?{chartSize}:{}),...(axisBounds?{axisBounds}:{}),
+        ...(Object.keys(adaptive).length?{adaptive}:{}),
         ...(barStyle?{barStyle}:{}),
         ...(regressionStyle?{regressionStyle}:{}),
         ...(distributionStyle?{distribution:distributionStyle}:{}),
@@ -520,7 +558,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         editStatus.textContent='Enter a reference value for the line label.';return;
       }
       const graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
-        verticalLabel:fields.verticalLabel.value,grid,legend:fields.legend.checked,
+        verticalLabel:fields.verticalLabel.value,grid,legend:adaptive.legend==='show',
         presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined,density,
         correlation,scatterMatrix,distribution,bar,regression:Boolean(scatter&&result.request.options.regression)});
       if(scatter){
@@ -1062,11 +1100,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):worksheetPlots.has(kind)?normalizeStatisticalRequest(request):structuredClone(request);
       const snapshot=histogram?normalizeHistogramSnapshot(data,normalized):null;
       const id=existing?.id??document.defaultView.crypto.randomUUID();
-      const groupedRegression=kind===SCATTERPLOT&&Boolean(normalized.options.regression&&normalized.options.categoryColumnId);
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
-        policy:existing?.policy??'manual',graph:((groupedRegression||kind===VIOLIN_PLOT||kind===BOX_VIOLIN||kind===DENSITY_PLOT||kind===CORRELATION_HEATMAP||kind===SCATTER_MATRIX||kind===BAR_CHART||isDistributionPlot(kind))&&!existing||histogram&&normalized.options.grouping&&!existing?.request.options?.grouping||kind===BOX_PLOT&&!existing&&(normalized.options.subgroupColumnId||normalized.options.groupingColumnIds))?
-          {...(existing?.graph??defaultGraphOptions()),legend:true}:existing?.graph??defaultGraphOptions(),
+        policy:existing?.policy??'manual',graph:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(existing?.showDataSummary?{showDataSummary:true}:{})});
       cached.set(id,snapshot??data);changed();render();return id;
@@ -1112,7 +1148,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>isDistributionPlot(item.kind)))schemaVersion=DISTRIBUTION_WORKSPACE_VERSION;
       if(saved.some(item=>item.request.options?.regression))schemaVersion=SIMPLE_REGRESSION_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===BAR_CHART))schemaVersion=BAR_CHART_WORKSPACE_VERSION;
-      if(saved.some(item=>item.graph.formatting?.chartSize||item.graph.formatting?.axisBounds))schemaVersion=CHART_SIZE_WORKSPACE_VERSION;
+      if(saved.some(item=>item.graph.formatting?.chartSize||item.graph.formatting?.axisBounds||item.graph.formatting?.adaptive))schemaVersion=CHART_SIZE_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value)},documents:saved,open,active});
     },
     restore(saved){

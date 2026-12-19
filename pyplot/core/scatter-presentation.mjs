@@ -5,6 +5,7 @@ import {DEFAULT_FRAME_MS,indexScatterFrames} from './scatter-frames.mjs';
 import {MAX_EPOCH_MS} from './temporal.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
+import {orderPlotlyLegend,plotlyAdaptiveUpdate,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const suffix=index=>index===0?'':String(index+1);
@@ -190,7 +191,8 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
      }
     }
    }
-   await renderer.react(plot,traces,layout,{staticPlot:true,displayModeBar:false});
+   setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(options,layout,traces,width,height));
+   await renderer.react(plot,orderPlotlyLegend(traces,options),layout,{staticPlot:true,displayModeBar:false});
    if(!active){renderer.purge(plot);return;}
    if(current!==ticket)return;
    const pairs=all.reduce((total,trace)=>total+(trace.pointCount??trace.x.length),0);

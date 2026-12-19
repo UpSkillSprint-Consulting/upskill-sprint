@@ -97,6 +97,10 @@ export async function checkDistributionPlots(browser,origin){
     await inspector.getByText('Distribution plot styles',{exact:true}).click();
     await inspector.getByLabel('Fitted lines color',{exact:true}).fill('#861191');
     await inspector.getByLabel('Probability markers opacity',{exact:true}).fill('0.6');
+    await inspector.getByText('Ticks, labels, and legend',{exact:true}).click();
+    await inspector.getByLabel('Legend visibility',{exact:true}).selectOption('show');
+    await inspector.getByLabel('Legend position',{exact:true}).selectOption('top');
+    await inspector.getByLabel('Horizontal tick interval',{exact:true}).fill('1');
     await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
     await result.locator('.pp-distribution-plot svg line[stroke="#ab1458"]').first().waitFor({state:'attached'});
     await chart.locator('[data-distribution-mark="fit"][stroke="#861191"]').first().waitFor({state:'attached'});
@@ -114,6 +118,7 @@ export async function checkDistributionPlots(browser,origin){
     await result.getByLabel('Probability axis (%) maximum',{exact:true}).fill('95');
     await result.getByRole('button',{name:'Apply axis bounds',exact:true}).click();
     await chart.locator('[data-distribution-panel="probability"]').getByText('95%',{exact:true}).waitFor();
+    await chart.locator('[data-distribution-panel="ecdf"]').getByText('6',{exact:true}).waitFor();
     const format=result.getByRole('combobox',{name:'Export format'});
     await format.selectOption({label:'Full data CSV'});
     const [full]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);

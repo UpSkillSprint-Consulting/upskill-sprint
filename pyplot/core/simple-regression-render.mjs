@@ -2,6 +2,7 @@ import {probabilityScore} from './distribution-fit.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
+import {orderPlotlyLegend,plotlyAdaptiveUpdate,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 
 const normal={family:'normal',parameters:{}};
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -132,12 +133,14 @@ export function createRegressionDiagnostics({document,host}){
     layout[axis('yaxis',i)]={domain:y,anchor:axis('x',i),title:{text:axisLabel(yLabels[i])},fixedrange:true,nticks:5,
      zeroline:i===1||i===3,showgrid:graph.formatting?.verticalGrid??graph.grid};
     if(i===0){
+     layout.yaxis.tickmode='array';
      layout.yaxis.tickvals=probabilityTicks.map(p=>probabilityScore(normal,p));
      layout.yaxis.ticktext=probabilityTicks.map(p=>Math.round(100*p)+'%');
     }
     layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,y:top,yanchor:'bottom',showarrow:false,text:headings[i]});
    }
-   await loaded.react(target,traces,layout,{displayModeBar:false,staticPlot:false,scrollZoom:false});
+   setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(graph,layout,traces,width,layout.height));
+   await loaded.react(target,orderPlotlyLegend(traces,graph),layout,{displayModeBar:false,staticPlot:false,scrollZoom:false});
    if(job!==token)loaded.purge(target);
   };
   const fail=()=>{if(job===token){loaded?.purge(target);target.textContent='Residual plots could not render. The regression summary and residual CSV are still available.';}};
