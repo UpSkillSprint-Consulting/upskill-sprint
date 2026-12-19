@@ -132,6 +132,22 @@ const specs={
 // Shapes at the 5,000,000-cell ceiling: numeric-5M 50,000 x 100 (balanced),
 // tall-5M 500,000 x 10 (row ceiling), wide-5M 2,500 x 2,000 (column ceiling).
 const settle=ms=>new Promise(r=>setTimeout(r,ms));
+
+async function openBenchmarkPage(browser,description){
+ const page=await browser.newPage();
+ const url='http://127.0.0.1:'+port+'/';
+ const options={waitUntil:'domcontentloaded'};
+ try{
+  await page.goto(url,options);
+ }catch(error){
+  if(error.name!=='TimeoutError')throw error;
+  // Retry startup before loading the worker or recording a baseline sample.
+  console.warn(description+': benchmark navigation timed out before measurement; retrying once.');
+  await page.goto(url,options);
+ }
+ return page;
+}
+
 const report={version:7,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,gcMethod:'Playwright page.requestGC before every post-delete PSS sample',memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; post-delete samples follow requested GC; misses short peaks; not a JS heap measurement',engines:[]};
 try{
  for(const name of engines){
@@ -143,7 +159,7 @@ try{
     const host=await engine.launchServer({headless:true,...(name==='chromium'?{args:['--enable-blink-features=ForceEagerMeasureMemory'],...(executablePath?{executablePath}:{})}:{})});
     const browser=await engine.connect(host.wsEndpoint());const pid=host.process().pid;
     try{try{
-     const page=await browser.newPage();await page.goto('http://127.0.0.1:'+port+'/');entry.version=browser.version();
+     const page=await openBenchmarkPage(browser,label+' '+name+' '+c+' #'+t);entry.version=browser.version();
      await page.evaluate(()=>import('/pyplot/core/session.mjs'));await settle(300);
      // Post-delete PSS is a retained-memory signal only after the engine has
      // had an explicit collection opportunity. Without this, WebKit can keep
