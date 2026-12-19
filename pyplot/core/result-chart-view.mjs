@@ -3,7 +3,7 @@ import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {violinPlotFigure} from './violin-render.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
-import {densityPlotFigure} from './density-render.mjs';
+import {densityPlotFigure,densityPlotNote} from './density-render.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {boxPlotFigure} from './boxplot-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
@@ -182,16 +182,17 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!densityPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
       const displayNote=scatter||histogram||densityPlot?document.createElement('p'):null;
-      if(displayNote){displayNote.className='pp-note';displayNote.hidden=true;host.append(displayNote);}
+      if(displayNote){
+        displayNote.className='pp-note';displayNote.hidden=true;
+        if(densityPlot)host.insertBefore(displayNote,plot);else host.append(displayNote);
+      }
       const intervalNotes=scatter?.fits?.filter(fit=>fit.intervalReason)
         .map(fit=>fit.label+' · '+fit.intervalReason)??[];
       const updateNote=sample=>{if(displayNote){
         displayNote.textContent=[sample,...intervalNotes].filter(Boolean).join(' ');
         displayNote.hidden=!displayNote.textContent;
       }};
-      const unavailableDensityGroups=densityPlot?.result.groups.filter(group=>!group.curve).map(group=>group.label);
-      updateNote(unavailableDensityGroups?.length?'Density unavailable for '+unavailableDensityGroups.join(', ')+
-        '. A curve requires varying measurements and a finite density scale.':undefined);
+      updateNote(densityPlot?densityPlotNote(densityPlot,options.formatting?.density):undefined);
       const limit=scatter?.pointLimit??(scatter?.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT);
       const pointInspector=scatter?.hover?createScatterPointInspector(document,scatter,limit):null;
       if(pointInspector)host.append(pointInspector);
@@ -231,7 +232,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const boxFigure=densityPlot?densityPlotFigure(densityPlot,template,escape):boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
+        const boxFigure=densityPlot?densityPlotFigure(densityPlot,template,escape,options.formatting?.density):boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
           violinPlot?violinPlotFigure(violinPlot,template,escape,options.formatting?.violinStyle):
           boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
         const unavailableFits=[];

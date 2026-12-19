@@ -43,9 +43,10 @@ export async function checkDensityPlot(browser,origin){
   };
   const expectCurves=names=>page.waitForFunction(expected=>{
    const plot=document.querySelector('#pp-result-document .js-plotly-plot');
-   return plot?._fullLayout?.yaxis?.title?.text==='Probability density'&&
-    JSON.stringify(plot.data.map(trace=>trace.name))===JSON.stringify(expected)&&
-    plot.data.every(trace=>trace.type==='scatter'&&trace.mode==='lines'&&trace.x.length>300);
+   if(plot?._fullLayout?.yaxis?.title?.text!=='Probability density')return false;
+   const curves=plot.data.filter(trace=>trace.mode==='lines');
+   return JSON.stringify(curves.map(trace=>trace.name))===JSON.stringify(expected)&&
+    curves.every(trace=>trace.type==='scatter'&&trace.x.length>50);
   },names);
   await measurement(1).selectOption({label:'Diameter (mm)'});
   await measurement(2).selectOption({label:'Second diameter'});
@@ -68,8 +69,35 @@ export async function checkDensityPlot(browser,origin){
   await checkThemePresets(inspector);
   await theme.selectOption('arctic-report');
   await inspector.getByLabel('Curve line width',{exact:true}).fill('4');
+  await inspector.getByText('Axes and reference line',{exact:true}).click();
+  await inspector.getByLabel('Density X minimum',{exact:true}).fill('0');
+  await inspector.getByLabel('Density X maximum',{exact:true}).fill('10');
+  await inspector.getByText('Density curves by group',{exact:true}).click();
+  const day=inspector.getByRole('group',{name:'Day',exact:true});
+  await day.getByLabel('Curve color',{exact:true}).fill('#993300');
+  await day.getByLabel('Line width',{exact:true}).fill('3');
+  await day.getByLabel('Line style',{exact:true}).selectOption('dot');
+  await day.getByLabel('Fill under curve',{exact:true}).check();
+  await day.getByLabel('Fill opacity',{exact:true}).fill('0.3');
+  await day.getByLabel('Show rug marks',{exact:true}).check();
   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?.data?.every(trace=>trace.line.width===4));
+  const checkStyle=()=>page.waitForFunction(()=>{
+   const plot=document.querySelector('#pp-result-document .js-plotly-plot');
+   const [day,night,rug]=plot?.data??[];
+   return plot?.layout?.xaxis?.range?.join() === '0,10'&&day?.line.color==='#993300'&&day.line.width===3&&day.line.dash==='dot'&&
+    day.fill==='tozeroy'&&day.fillcolor==='rgba(153,51,0,0.3)'&&night.line.width===4&&rug?.mode==='markers'&&rug.x.length===4;
+  });
+  await checkStyle();
+  await panel.getByText(/Effective bandwidth by group: Day/).waitFor();
+  const format=panel.getByLabel('Export format',{exact:true}),download=panel.getByRole('button',{name:'Download',exact:true});
+  await format.selectOption('csv');
+  const [csv]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  assert.equal(csv.suggestedFilename(),'density-plot.csv');
+  assert.match(await readFile(await csv.path(),'utf8'),/^group,unit,observations,bandwidth,x,density\r\n"Day",/);
+  await format.selectOption('png');
+  const [png]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  assert.equal(png.suggestedFilename(),'density-plot.png');
+  assert.equal((await readFile(await png.path())).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
   await panel.getByRole('table',{name:'Density Plot groups',exact:true}).waitFor();
 
@@ -89,6 +117,7 @@ export async function checkDensityPlot(browser,origin){
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await close.press('Enter');
   await expectCurves(['Day','Night']);
+  await checkStyle();
   await panel.getByRole('table',{name:'Density Plot groups',exact:true}).waitFor();
   await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
   assert.equal(await theme.inputValue(),'arctic-report');

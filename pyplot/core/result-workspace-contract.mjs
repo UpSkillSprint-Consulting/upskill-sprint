@@ -75,7 +75,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
        document.title.length>120||(!histogram&&!scatter&&!box&&!violin&&!combined&&!density&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
-    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter,histogram,box:box||combined,violin:violin||combined,combined});
+    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter,histogram,box:box||combined,violin:violin||combined,combined,density});
     if(graph.formatting?.boxStyle&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION)invalid();
     if(input.schemaVersion<HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&(graph.formatting?.histogramAppearance||graph.formatting?.histogramXReference||
       (histogram&&graph.formatting?.guides?.length)))invalid();

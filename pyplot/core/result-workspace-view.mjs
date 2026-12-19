@@ -1,7 +1,8 @@
 import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
-import {renderDensitySummary} from './density-render.mjs';
+import {densityCurveCsv,renderDensitySummary} from './density-render.mjs';
+import {createDensityOptionsView} from './density-options-view.mjs';
 import {BOX_PLOT,usesExpandedBoxPlotGroups} from './boxplot.mjs';
 import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
@@ -150,6 +151,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     field(label,'histogram-'+label.toLowerCase().replaceAll(' ','-'),type,options,container)});
   form.append(histogramAppearance.root);
   const axes=el('details');axes.append(el('summary','Axes and reference line'));form.append(axes);
+  const densityOptions=createDensityOptionsView(document,field,form,axes);
   const comparisonRange=el('fieldset');comparisonRange.append(el('legend','Shared measurement range'));axes.append(comparisonRange);
   const rangeMin=field('Measurement minimum','comparisonMin','number',null,comparisonRange);
   const rangeMax=field('Measurement maximum','comparisonMax','number',null,comparisonRange);
@@ -310,7 +312,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const measurementReference=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind);
     referenceValue.parentElement.firstElementChild.textContent=measurementReference?'Reference measurement':density?'Reference density':'Reference count';
     referenceValue.min=measurementReference?'':'0';
-    referenceValue.max=measurementReference?'':String(MAX_REFERENCE_COUNT);
+    referenceValue.max=measurementReference||density?'':String(MAX_REFERENCE_COUNT);
     referenceValue.disabled=referenceLabel.disabled=scatter||histogram;
     if(scatter){
       const options=result.request.options;
@@ -364,6 +366,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
     referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined);
     const combined=result.kind===BOX_VIOLIN;
+    densityOptions.load(density,formatting.density,density?data?.result.groups:undefined);
     comparisonRange.hidden=groupColors.hidden=!combined;
     rangeMin.value=formatting.boxViolin?.range?.[0]??'';
     rangeMax.value=formatting.boxViolin?.range?.[1]??'';
@@ -403,6 +406,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     try{
       const grid=fields.horizontalGrid.checked;
       const histogram=result.kind===REFERENCE_HISTOGRAM,combined=result.kind===BOX_VIOLIN;
+      const density=result.kind===DENSITY_PLOT,densityStyle=density?densityOptions.capture():null;
       const box=result.kind===BOX_PLOT||combined,violin=result.kind===VIOLIN_PLOT||combined;
       const appearance=histogram?histogramAppearance.capture():null;
       const boxStyle=box?boxAppearance.capture():null;
@@ -420,7 +424,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           colors:[...colors].map(([key,color])=>({key,color})),
         });
       }
-      const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),
+      const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),...(densityStyle?{density:densityStyle}:{}),
         ...(scatter||histogram?{guides:referenceGuides.capture()}:{}),
         ...(appearance?{histogramAppearance:appearance}:{}),...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),
         verticalGrid:fields.verticalGrid.checked,
@@ -437,7 +441,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       const graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
         verticalLabel:fields.verticalLabel.value,grid,legend:fields.legend.checked,
-        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined});
+        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined,density});
       if(scatter){
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;
@@ -495,7 +499,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function cancel(key){pending.get(key)?.abort();pending.delete(key);}
   const scatterTitle=(data,request)=>(scatterPlotName(request.options)+' · '+data.yColumn.name+' vs '+data.xColumn.name).slice(0,120);
   function updateExports(){
-    const exportable=[SCATTERPLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(documents.get(active)?.kind);
+    const kind=documents.get(active)?.kind;
+    const exportable=kind===SCATTERPLOT||distributionResults.has(kind);
     const data=cached.get(active);
     exportControls.hidden=!exportable||!authorize;
     const grid=documents.get(active)?.scatterGroupView?.mode==='grid';
@@ -507,9 +512,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   async function exportScatter(format){
     const result=documents.get(active),data=cached.get(active);
-    if(!ready||![SCATTERPLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result?.kind)||!authorize||exportTask)return;
+    if(!ready||result?.kind!==SCATTERPLOT&&!distributionResults.has(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView;
-    const fileName=result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=result.kind===DENSITY_PLOT?'density-plot':result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
       request===result.request&&graph===result.graph&&groupView===result.scatterGroupView;
@@ -539,7 +544,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           const content=JSON.stringify({schemaVersion:1,kind:result.kind,request,graph},null,2);
           downloadScatterFile(document,fileName+'.json',new browser.Blob([content],{type:'application/json'}));
         }else if(format==='csv'){
-          const parts=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
+          const parts=result.kind===DENSITY_PLOT?densityCurveCsv(data):distributionResults.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+'.csv',new browser.Blob(parts,{type:'text/csv'}));
         }else{
