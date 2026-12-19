@@ -73,6 +73,93 @@ test('Scatter Matrix preserves full paired statistics, shared bins, and directio
   assert.deepEqual((await restored('statisticalComputation',data.request)).result,data.result);
 });
 
+test('Scatter Matrix sampling preserves alternating bands and group labels report full-data statistics',async()=>{
+  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+  const {renderScatterMatrix,scatterMatrixSummary}=await import('../pyplot/core/scatter-matrix-render.mjs');
+  const worker=createWorkerService();
+  const register=async(name,rows,grouped=false)=>{
+    const columns=[{name:'X',type:'number'},{name:'Y',type:'number'},...(grouped?[{name:'Group',type:'text'}]:[])];
+    const {id,version,schemaVersion,columns:registered}=worker('register',{input:{name,source:{kind:'sample'},columns,rows}});
+    const [x,y,group]=registered.map(({id})=>id);
+    return worker('statisticalComputation',{schemaVersion:1,method:'scatter-matrix',methodVersion:1,
+      source:{datasetId:id,version,datasetSchemaVersion:schemaVersion,columnId:x},
+      options:{columnIds:[x,y],...(grouped?{categoryColumnId:group}:{})}});
+  };
+  const periodic=await register('Alternating bands',Array.from({length:1199},(_,i)=>[i,i%2?100:0]));
+  const pair=periodic.result.pairs[1][0],points=pair.samples[0];
+  assert.equal(pair.n,1199);
+  assert.equal(points.length,600);
+  assert.equal(new Set(points.map(point=>point[2])).size,600);
+  assert.ok(points.filter(([,y])=>y===100).length>240);
+  assert.ok(points.filter(([,y])=>y===0).length>240);
+  assert.deepEqual((await worker('statisticalComputation',periodic.request)).result.pairs[1][0].samples,pair.samples);
+
+  const grouped=await register('Pooled and group directions',Array.from({length:24},(_,i)=>{
+    const group=Math.floor(i/8),offset=i%8;
+    return [group*30+offset,group*30-offset,'Group '+(group+1)];
+  }),true);
+  const comparison=grouped.result.pairs[1][0];
+  assert.ok(comparison.r>.98);
+  assert.ok(comparison.withinGroups.every(({r,n,p,q})=>r<-.999999&&n===8&&p<=q));
+  assert.equal(grouped.result.groupTestedPairs,3);
+  const {window}=new JSDOM('<main></main><aside></aside>');
+  try{
+    const host=window.document.querySelector('main'),summary=window.document.querySelector('aside');
+    const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),scatterMatrix:{correlationScope:'both',significance:'q',showN:true}}};
+    renderScatterMatrix(window.document,host,grouped,graph);
+    assert.match(host.querySelector('[data-correlation-scope="pooled"]').textContent,/Pooled: r = 0\.983/);
+    assert.deepEqual([...host.querySelectorAll('[data-correlation-scope="group"]')].map(node=>node.firstChild.nodeValue.slice(0,19)),
+      ['Group 1: r = -1.000','Group 2: r = -1.000','Group 3: r = -1.000']);
+    assert.match(host.querySelector('p').textContent,/adjusted across 3 within-group tests separately/);
+    scatterMatrixSummary(window.document,grouped,graph,summary);
+    assert.equal(summary.querySelector('details tbody').rows.length,3);
+  }finally{window.close();}
+});
+
+test('Scatter Matrix density stays with the central cluster and fit bands expand only automatic axes',async()=>{
+  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+  const {renderScatterMatrix}=await import('../pyplot/core/scatter-matrix-render.mjs');
+  const worker=createWorkerService();
+  async function analyze(name,rows){
+    const dataset=worker('register',{input:{name,source:{kind:'sample'},columns:['X','Y'].map(name=>({name,type:'number'})),rows}});
+    const ids=dataset.columns.map(({id})=>id);
+    return worker('statisticalComputation',{schemaVersion:1,method:'scatter-matrix',methodVersion:1,options:{columnIds:ids},
+      source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:ids[0]}});
+  }
+  const outlier=await analyze('Central cluster and remote point',[...Array.from({length:99},(_,i)=>[9.5+i/98,i%10]),[10000,5]]);
+  const noisy=await analyze('Noisy fit',[[0,0],[1,1],[2,-1],[3,1],[4,-1],[5,0]]);
+  const {window}=new JSDOM('<main></main>'),document=window.document,host=document.querySelector('main');
+  const render=(data,style)=>{
+    host.replaceChildren();
+    return renderScatterMatrix(document,host,data,{...defaultGraphOptions(),
+      formatting:{...defaultPlotFormatting(true),scatterMatrix:style}});
+  };
+  try{
+    const [x]=outlier.result.variables;
+    render(outlier,{axes:[{id:x.id,min:9,max:11,reference:null}]});
+    const curve=host.querySelector('[data-row="0"][data-column="0"] path[fill="none"]').getAttribute('d');
+    const points=[...curve.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map(([,x,y])=>[Number(x),Number(y)]);
+    assert.ok(points.length>12);
+    const [peak]=points.reduce((a,b)=>a[1]<b[1]?a:b);
+    assert.ok(peak>30&&peak<130,curve);
+    assert.ok(points.every(([x])=>x>=7&&x<=153));
+    assert.ok(outlier.result.density[0][0].base*outlier.result.density[0][0].scale<1);
+    const fit={lower:'fit',intervals:'prediction'};
+    render(noisy,fit);
+    assert.equal(host.querySelector('[data-fit-bands-clipped]'),null);
+    const band=host.querySelector('[data-row="1"][data-column="0"] path[fill-opacity="0.1"]').getAttribute('d');
+    assert.ok([...band.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].every(([,x,y])=>Number(y)>=7&&Number(y)<=153));
+    const y=noisy.result.variables[1].id;
+    render(noisy,{...fit,axes:[{id:y,min:-1,max:1,reference:null}]});
+    assert.ok(host.querySelector('[data-fit-bands-clipped]'));
+    assert.match(host.querySelector('p').textContent,/Fit bands are clipped on 1 panel/);
+    render(noisy,{...fit,includeFitBands:false});
+    assert.ok(host.querySelector('[data-fit-bands-clipped]'));
+  }finally{window.close();}
+});
+
 test('Scatter Matrix uses distinct configuration validation and checks variable limits',async()=>{
   const {normalizeScatterMatrixOptions}=await import('../pyplot/core/scatter-matrix.mjs');
   const {normalizeScatterMatrixFormat}=await import('../pyplot/core/scatter-matrix-format.mjs');

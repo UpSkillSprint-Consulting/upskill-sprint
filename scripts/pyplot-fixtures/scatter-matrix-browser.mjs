@@ -70,11 +70,15 @@ export async function checkScatterMatrix(browser,origin){
     await preset.selectOption('fits');
     await inspector.getByLabel('Fit intervals',{exact:true}).selectOption('both');
     await inspector.getByLabel('Fit scope',{exact:true}).selectOption('group');
+    await inspector.getByLabel('Correlation labels',{exact:true}).selectOption('both');
+    assert.equal(await inspector.getByLabel('Include fit bands in auto range',{exact:true}).isChecked(),true);
     await inspector.getByLabel('Setosa color',{exact:true}).fill('#bb3261');
     await apply.click();
     await expectPanel(1,0,'fit');await expectPanel(0,0,'both');
     assert.ok(await panel(1,0).locator('path[fill-opacity="0.19"]').count());
     assert.ok(await panel(1,0).locator('path[fill="#bb3261"]').count());
+    assert.equal(await panel(0,1).locator('[data-correlation-scope="pooled"]').count(),1);
+    assert.equal(await panel(0,1).locator('[data-correlation-scope="group"]').count(),3);
     await result.getByRole('button',{name:'Show data summary',exact:true}).click();
     assert.equal(await result.getByRole('table',{name:'Pearson correlation pairs'}).locator('tbody tr').count(),6);
     const format=result.getByRole('combobox',{name:'Export format'});

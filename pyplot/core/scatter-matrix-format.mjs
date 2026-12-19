@@ -13,9 +13,9 @@ export const MATRIX_DIAGONAL_TYPES=[
 
 export const MATRIX_DEFAULTS=Object.freeze({
   upper:'correlation',lower:'points',diagonal:'density',cellSize:160,bins:16,smoothing:1,
-  histogramScale:'count',significance:'stars',showR:true,showN:false,decimals:3,ticks:true,
+  histogramScale:'count',significance:'stars',correlationScope:'pooled',showR:true,showN:false,decimals:3,ticks:true,
   marker:'circle',markerSize:4,opacity:.72,densityFill:false,fitScope:'pooled',intervals:'none',
-  fitColor:'',showEquation:false,showR2:false,
+  fitColor:'',showEquation:false,showR2:false,includeFitBands:true,
 });
 const error='INVALID_RESULT_CONFIGURATION';
 const hex=value=>typeof value==='string'&&/^#[a-f\d]{6}$/i.test(value);
@@ -26,15 +26,15 @@ const invalid=()=>{throw new DataError(error,'Enter valid Scatter Matrix display
 export function normalizeScatterMatrixFormat(input){
   checkFields(input,[...Object.keys(MATRIX_DEFAULTS),'colors','axes'],error);
   const settings={...MATRIX_DEFAULTS,...input};
-  const {upper,lower,diagonal,cellSize,bins,smoothing,histogramScale,significance,showR,showN,decimals,ticks,marker,
-    markerSize,opacity,densityFill,fitScope,intervals,fitColor,showEquation,showR2,colors=[],axes=[]}=settings;
+  const {upper,lower,diagonal,cellSize,bins,smoothing,histogramScale,significance,correlationScope,showR,showN,decimals,ticks,marker,
+    markerSize,opacity,densityFill,fitScope,intervals,fitColor,showEquation,showR2,includeFitBands,colors=[],axes=[]}=settings;
   if(!MATRIX_PANEL_TYPES.some(([value])=>value===upper)||!MATRIX_PANEL_TYPES.some(([value])=>value===lower)||
      !MATRIX_DIAGONAL_TYPES.some(([value])=>value===diagonal)||upper==='none'&&lower==='none'&&diagonal==='none'||
      !Number.isInteger(cellSize)||!within(cellSize,100,260)||![8,16,32,64].includes(bins)||!within(smoothing,.25,4)||
      !['count','percent'].includes(histogramScale)||!['none','stars','p','q'].includes(significance)||!Number.isInteger(decimals)||
      !within(decimals,1,5)||!SCATTER_SYMBOLS.includes(marker)||!within(markerSize,2,12)||!within(opacity,.1,1)||
-     !['pooled','group'].includes(fitScope)||!['none','confidence','prediction','both'].includes(intervals)||
-     fitColor!==''&&!hex(fitColor)||[showR,showN,ticks,densityFill,showEquation,showR2].some(value=>typeof value!=='boolean'))invalid();
+     !['pooled','group','both'].includes(correlationScope)||!['pooled','group'].includes(fitScope)||!['none','confidence','prediction','both'].includes(intervals)||
+     fitColor!==''&&!hex(fitColor)||[showR,showN,ticks,densityFill,showEquation,showR2,includeFitBands].some(value=>typeof value!=='boolean'))invalid();
   if(!Array.isArray(colors)||colors.length>12||!Array.isArray(axes)||axes.length>12)invalid();
   const colorKeys=new Set(),axisKeys=new Set();
   for(const entry of colors){
@@ -59,7 +59,8 @@ export function normalizeScatterMatrixFormat(input){
 
 export function createScatterMatrixOptions(document,field,form){
   const panel=document.createElement('details'),heading=document.createElement('summary');
-  heading.textContent='Scatter Matrix panels and style';panel.append(heading);form.append(panel);
+  heading.textContent='Scatter Matrix panels and style';panel.append(heading);
+  const anchor=document.createComment('Scatter Matrix options');form.append(anchor);
   const select=(label,key,options)=>field(label,'matrix-'+key,'',options,panel);
   const number=(label,key,min,max,step)=>Object.assign(field(label,'matrix-'+key,'number',null,panel),{min,max,step});
   const check=(label,key)=>field(label,'matrix-'+key,'checkbox',null,panel);
@@ -79,6 +80,9 @@ export function createScatterMatrixOptions(document,field,form){
     markerSize:number('Marker size','marker-size',2,12,.5),opacity:number('Marker opacity','opacity',.1,1,.01),
     showR:check('Show Pearson r','r'),showN:check('Show eligible pair count','n'),
     decimals:number('Correlation decimals','decimals',1,5,1),
+    correlationScope:select('Correlation labels','correlation-scope',[
+      ['pooled','Pooled'],['group','Per group'],['both','Pooled and per group'],
+    ]),
     significance:select('Correlation significance','significance',[
       ['none','Hide'],['stars','Stars (raw p)'],['p','Two-sided p-value'],['q','Adjusted q-value'],
     ]),
@@ -86,6 +90,7 @@ export function createScatterMatrixOptions(document,field,form){
     intervals:select('Fit intervals','intervals',[
       ['none','None'],['confidence','95% confidence'],['prediction','95% prediction'],['both','Both 95% bands'],
     ]),
+    includeFitBands:check('Include fit bands in auto range','fit-auto-range'),
     fitColor:Object.assign(field('Fit line color','matrix-fit-color','text',null,panel),{pattern:'#[a-fA-F0-9]{6}',placeholder:'Use group or theme color'}),
     showEquation:check('Show regression equation','equation'),showR2:check('Show R²','r-squared'),
   };
@@ -105,17 +110,19 @@ export function createScatterMatrixOptions(document,field,form){
   let axisFields=[],colorFields=[];
   return {
     load(active,overrides,data){
-      panel.hidden=!active;
-      layout.disabled=!active;layout.value='';
+      if(!active){
+        panel.remove();colorFields=[];axisFields=[];
+        return;
+      }
+      if(!panel.isConnected)anchor.after(panel);
+      layout.value='';
       const settings={...MATRIX_DEFAULTS,...overrides};
       for(const [key,control] of Object.entries(controls)){
-        control.disabled=!active;
         if(control.type==='checkbox')control.checked=settings[key];else control.value=settings[key];
       }
       colors.replaceChildren(title('Group colors'));
       axes.replaceChildren(title('Variable ranges and reference lines'));
       colorFields=[];axisFields=[];
-      if(!active)return;
       const groups=data?.result.groups??[];
       colors.hidden=groups.length===0;
       for(const {label,key} of groups){
