@@ -50,6 +50,7 @@ try {
   for (const {engine,channel,name} of selectedBrowsers) {
     const browser = await engine.launch(channel?{channel}:{});
     try {
+      if(process.env.PYPLOT_SHELL_ONLY!=='1'){
       const dedicatedChecks=['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY',
         'PYPLOT_VIOLIN_ONLY','PYPLOT_BOXVIOLIN_ONLY','PYPLOT_CORRELATION_ONLY','PYPLOT_DENSITY_ONLY','PYPLOT_DISTRIBUTION_ONLY'];
       if(process.env.PYPLOT_BAR_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&process.env.PYPLOT_SCATTER_MATRIX_ONLY!=='1'){
@@ -115,6 +116,7 @@ try {
       const renderer=await checkRendererCapabilities(browser,origin);
       console.log(name, 'renderer capability and lazy loading', JSON.stringify(renderer));
       if(process.env.PYPLOT_RENDERER_ONLY==='1')continue;
+      }
       const page = await browser.newPage({viewport:{width:1440,height:920}});
       const errors = [];
       page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
@@ -147,6 +149,14 @@ try {
         if(process.env.PP_DEBUG) console.log(await page.evaluate(() => ({ready:document.readyState, access:document.querySelector('#pyplot-access-status')?.textContent, shell:!!document.querySelector('.pp-shell-chrome'), scripts:[...document.scripts].map(script=>script.src), auth:!!window.UpskillAuth})));
         throw error;
       });
+      await menu('Graph').hover();
+      const families=ui.locator('.pp-shell-menubar .pp-chart-picker');
+      await families.locator('.pp-chart-family > summary').filter({hasText:'Distribution Analysis'}).hover();
+      await families.getByRole('button',{name:'Histogram',exact:true}).waitFor();
+      await page.keyboard.press('Tab');
+      await families.locator('.pp-chart-family[open] > summary').press('Escape');
+      assert.equal(await families.locator('.pp-chart-family[open]').count(),0);
+      await menu('Graph').press('Escape');
       if(process.env.PP_SHELL_SCREENSHOTS && name === 'Chromium') {
         for(const [width,height] of [[1120,640],[1600,900]]) {
           await page.setViewportSize({width,height});
@@ -183,6 +193,15 @@ try {
       const firstId = await worksheets.getByRole('tab').getAttribute('id');
       const rows = page.locator('#pe-body [data-pe-row]');
       await rows.first().waitFor();
+      await closeWindows();
+      await worksheets.getByRole('tab').click({button:'right'});
+      await ui.getByRole('button',{name:'Rename worksheet',exact:true}).click();
+      const renameWorksheet=ui.getByRole('dialog',{name:'Rename dataset',exact:true});
+      await renameWorksheet.waitFor();
+      await page.keyboard.press('Escape');
+      await renameWorksheet.waitFor({state:'hidden'});
+      await closeWindows();
+      await route('Data','Datasets','#pp-dataset-manager');
       const worksheetToolsToggle = ui.getByRole('button', {name: /^(Hide|Show) worksheet tools$/});
       const worksheetTools = page.locator('#pp-worksheet-tools');
       await worksheetToolsToggle.press('Enter');
@@ -293,6 +312,11 @@ try {
       const inspectorWidth=results.getByRole('slider',{name:'Inspector width'});
       await inspectorWidth.press('End');
       assert.equal(await inspectorWidth.inputValue(),'380');
+      await results.getByRole('checkbox',{name:'Preview titles and theme'}).check();
+      await results.getByLabel('Chart title',{exact:true}).fill('Preview only');
+      await page.waitForFunction(()=>document.querySelector('.pp-result-plot')?._fullLayout?.title?.text==='Preview only');
+      await results.getByRole('button',{name:'Discard changes',exact:true}).click();
+      assert.equal(await results.getByLabel('Chart title',{exact:true}).inputValue(),'');
       await results.getByLabel('Chart title',{exact:true}).fill('Qualified measurement result');
       await results.getByLabel('Saved custom theme',{exact:true}).selectOption({label:'Qualification theme'});
       assert.equal(await results.getByLabel('Plot color',{exact:true}).inputValue(),'#f0f1f2');
@@ -301,6 +325,7 @@ try {
       await results.getByRole('button',{name:'Apply graph options'}).click();
       await page.waitForFunction(()=>document.querySelector('.pp-result-plot')?._fullLayout?.plot_bgcolor==='#f0f1f2');
       const originalPlot=await results.locator('.pp-result-plot').elementHandle();
+      await results.locator('summary').filter({hasText:/^More result actions$/}).click();
       await results.getByRole('combobox',{name:'Source refresh'}).selectOption('frozen');
       assert.equal(await originalPlot.evaluate(plot=>plot.isConnected),true);
       await results.getByRole('combobox',{name:'Source refresh'}).selectOption('manual');

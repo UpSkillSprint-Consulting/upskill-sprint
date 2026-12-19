@@ -201,6 +201,7 @@ export async function checkBarChart(browser,origin){
    return layout?.xaxis?.dtick===5&&layout.xaxis.tickformat==='.1f'&&layout.yaxis?.showticklabels===false&&layout.showlegend===false;
   });
   await manualFormatting();
+  await result.locator('summary').filter({hasText:/^Export chart$/}).click();
   const download=async format=>{
    await result.getByLabel('Export format',{exact:true}).selectOption(format);
    const [file]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
@@ -397,6 +398,7 @@ export async function checkSimpleRegression(browser,origin){
   ]);
   const darkColors=['rgb(17, 24, 36)','rgb(88, 110, 56)','rgb(24, 48, 66)'];
   assert.deepEqual(await reportColors(),darkColors);
+  await result.locator('summary').filter({hasText:/^Export chart$/}).click();
   const exportAs=async(value)=>{
    await result.getByLabel('Export format',{exact:true}).selectOption(value);
    const [download]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
@@ -610,16 +612,16 @@ export async function checkScatterplot(browser,origin){
   await page.waitForFunction(()=>document.querySelector('.pp-scatter-plot')?._fullLayout?.xaxis?.type==='linear');
   await inspector.getByText('Axes and reference line',{exact:true}).click();
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
-  await inspector.getByLabel('Marker size',{exact:true}).fill('15');
+  await inspector.getByLabel('Theme marker size',{exact:true}).fill('15');
   const open=inspector.getByRole('button',{name:'Open full graph editor'});
   await open.press('Enter');
   const editor=result.getByRole('dialog',{name:'Graph Options'});
-  assert.equal(await editor.getByLabel('Marker size',{exact:true}).inputValue(),'15');
+  assert.equal(await editor.getByLabel('Theme marker size',{exact:true}).inputValue(),'15');
   await page.keyboard.press('Escape');
   await editor.waitFor({state:'hidden'});
   assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
-  await inspector.getByLabel('Marker size',{exact:true}).fill('15');
+  await inspector.getByLabel('Theme marker size',{exact:true}).fill('15');
   await inspector.getByText('Marginal plots',{exact:true}).click();
   await inspector.getByLabel('Top marginal (X)',{exact:true}).selectOption('histogram');
   await inspector.getByLabel('Right marginal (Y)',{exact:true}).selectOption('histogram');
@@ -680,7 +682,7 @@ export async function checkScatterplot(browser,origin){
   if(!(await inspector.getByLabel('Legend visibility').isVisible()))await inspector.getByText('Ticks, labels, and legend',{exact:true}).click();
   await inspector.getByLabel('Legend visibility').selectOption('show');
   await inspector.getByLabel('Theme preset').selectOption('ocean-analytics');
-  await inspector.getByLabel('Marker size',{exact:true}).fill('15');
+  await inspector.getByLabel('Theme marker size',{exact:true}).fill('15');
   await inspector.locator('summary').filter({hasText:/^Lines and markers$/}).click();
   await inspector.getByLabel('Draw',{exact:true}).selectOption('lines+markers');
   await inspector.getByLabel('Marker shape',{exact:true}).selectOption('diamond');
@@ -907,8 +909,9 @@ export async function checkScatterplot(browser,origin){
   await checkGuides();
   assert.equal(await editedTab.getAttribute('id'),id);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  assert.equal(await editor.getByLabel('Marker size',{exact:true}).inputValue(),'15');
+  assert.equal(await editor.getByLabel('Theme marker size',{exact:true}).inputValue(),'15');
   await page.keyboard.press('Escape');
+  await result.locator('summary').filter({hasText:/^Export chart$/}).click();
   const chooseFormat=result.getByRole('combobox',{name:'Export format'});
   async function exportFile(format,suffix,base='scatterplot'){
    await chooseFormat.selectOption(format);
@@ -1134,7 +1137,7 @@ export async function checkScatterplot(browser,origin){
   const graphMenu=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Graph$/});
   await graphMenu.press('Enter');
   const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
-  assert.equal(await plotCommands.locator('summary').count(),0);
+  assert.equal(await plotCommands.locator('.pp-chart-family').count(),0);
   assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
     ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
       'ECDF Plot','Probability Plot','ECDF + Probability Plot','Bar Chart']);

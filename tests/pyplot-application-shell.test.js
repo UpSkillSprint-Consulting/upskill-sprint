@@ -70,7 +70,7 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   assert.equal((await commands.execute('data.datasets')).enabled, false);
 });
 
-test('welcome Quick Import is the only picker button and sits beside Import data', async t => {
+test('welcome and toolbar Quick Import share one authorized picker', async t => {
   const [{createApplicationShell}] = await modules;
   const {createQuickImport} = await import('../pyplot/core/quick-import.mjs');
   const {window} = new JSDOM(markup);
@@ -98,10 +98,44 @@ test('welcome Quick Import is the only picker button and sits beside Import data
   assert.equal(welcome.hidden, false);
   welcome.click();
   assert.equal(opened, 1);
+  assert.equal(surface.toolbarButton.hidden,false);
+  surface.toolbarButton.click();
+  assert.equal(opened,2);
   quickImport.show('suspended');
   assert.equal(welcome.hidden, true);
   welcome.click();
-  assert.equal(opened, 1);
+  assert.equal(opened, 2);
+});
+
+test('mouse opens menus, touch waits for activation and layouts preserve both workspace panes', async t => {
+  const [{createApplicationShell}] = await modules;
+  const {window}=new JSDOM(markup,{url:'https://pyplot.invalid/pyplot/'});
+  t.after(()=>window.close());
+  const {document}=window;
+  const shell=createApplicationShell(document);
+  document.getElementById('pyplot-member').hidden=false;
+  shell.show('ready');
+  const menu=document.querySelector('.pp-shell-menubar .pp-chart-picker');
+  const family=menu.querySelector('.pp-chart-family');
+  const enter=(target,pointerType)=>target.dispatchEvent(Object.assign(new window.Event('pointerenter'),{pointerType}));
+  const wait=()=>new Promise(resolve=>setTimeout(resolve,140));
+  enter(menu,'touch');await wait();assert.equal(menu.open,false);
+  enter(menu,'mouse');await wait();assert.equal(menu.open,true);
+  assert.equal(document.activeElement,document.body);
+  enter(family,'mouse');await wait();assert.equal(family.open,true);
+  family.firstElementChild.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  assert.equal(family.open,false);
+  assert.equal(document.activeElement,family.firstElementChild);
+  const action=label=>[...document.querySelectorAll('.pp-shell-titlebar button')].find(item=>item.textContent===label);
+  action('Worksheet only').click();
+  assert.equal(shell.resultSurface.captureLayout().resultsCollapsed,true);
+  assert.equal(shell.resultSurface.captureLayout().worksheetCollapsed,false);
+  action('Chart only').click();
+  assert.equal(shell.resultSurface.captureLayout().resultsCollapsed,undefined);
+  assert.equal(shell.resultSurface.captureLayout().worksheetCollapsed,true);
+  action('Standard').click();
+  assert.equal(shell.resultSurface.captureLayout().worksheetCollapsed,false);
+  assert.equal(shell.resultSurface.captureLayout().navigatorCollapsed,false);
 });
 
 test('worksheet selection copies bounded values, preserves text fields and neutralizes formulas', async () => {

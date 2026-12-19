@@ -105,7 +105,7 @@ test('version 3 round trips formatted results and validates chart-only fields wi
 test('chart sizing, axis bounds and adaptive formatting survive restore without changing the worksheet',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
- const {CHART_SIZE_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
  const {resizeChartBox}=await import('../pyplot/core/chart-sizing.mjs');
  const {plotlyBounds}=await import('../pyplot/core/chart-axis-bounds.mjs');
  const chartSize={width:800,height:450,locked:true};
@@ -127,6 +127,13 @@ test('chart sizing, axis bounds and adaptive formatting survive restore without 
  const target=createWorkerService({portableImportsEnabled:true});
  const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob:saved.blob});
  assert.deepEqual(restored.configuration.results,results);
+ const preferences={...results,schemaVersion:INSPECTOR_PREFERENCE_VERSION,layout:{...layout,openInspector:true}};
+ const savedPreferences=await capture(preferences);
+ const withInspector=await createWorkerService({portableImportsEnabled:true})('workspacePersistence',{
+  action:'importPortable',confirmed:true,blob:savedPreferences.blob,
+ });
+ assert.deepEqual(withInspector.configuration.results,preferences);
+ await assert.rejects(capture({...preferences,schemaVersion:CHART_SIZE_WORKSPACE_VERSION}),{code:'INVALID_RESULT_CONFIGURATION'});
  assert.deepEqual((await target('statisticalProfile',request)).columns,before.columns);
  await assert.rejects(capture({...results,schemaVersion:31}),{code:'INVALID_RESULT_CONFIGURATION'});
  for(const invalid of [{axisBounds:{y:[4,3]}},{axisBounds:{probability:[0,101]}},{chartSize:{...chartSize,width:9000}},
@@ -726,7 +733,7 @@ test('manual refresh preserves the previous output on failure and live refresh c
  assert.match(root.textContent,/Synthetic failure/);
  assert.match(root.textContent,/Profile version 1/);
  rejectRefresh=false;
- const policy=root.querySelector('.pp-result-actions select');
+ const policy=root.querySelector('[aria-label="Source refresh"]');
  policy.value='live';policy.dispatchEvent(new window.Event('change'));
  view.datasets({datasets:[{id:'input',version:3}]});
  view.datasets({datasets:[{id:'input',version:4}]});

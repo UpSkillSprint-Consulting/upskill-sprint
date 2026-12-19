@@ -28,7 +28,7 @@ export async function checkDistributionPlots(browser,origin){
     const toolbarGraph=toolbar.locator('summary').filter({hasText:/^Graph$/});
     await toolbarGraph.press('Enter');
     const flatMenu=toolbarGraph.locator('..').locator('.pp-shell-menu-items');
-    assert.equal(await flatMenu.locator('summary').count(),0);
+    assert.equal(await flatMenu.locator('.pp-chart-family').count(),0);
     for(const name of ['ECDF Plot','Probability Plot','ECDF + Probability Plot'])
       await flatMenu.getByRole('button',{name,exact:true}).waitFor();
     await toolbarGraph.press('Escape');
@@ -128,6 +128,7 @@ export async function checkDistributionPlots(browser,origin){
     await result.getByRole('button',{name:'Apply axis bounds',exact:true}).click();
     await chart.locator('[data-distribution-panel="probability"]').getByText('95%',{exact:true}).waitFor();
     await chart.locator('[data-distribution-panel="ecdf"]').getByText('6',{exact:true}).waitFor();
+    await result.locator('summary').filter({hasText:/^Export chart$/}).click();
     const format=result.getByRole('combobox',{name:'Export format'});
     await format.selectOption({label:'Full data CSV'});
     const [full]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);

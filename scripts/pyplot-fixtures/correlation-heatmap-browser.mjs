@@ -73,6 +73,7 @@ export async function checkCorrelationHeatmap(browser,origin){
   assert.equal(await table.locator('tbody tr').count(),1);
   await panel.getByLabel('Show matching pairs only',{exact:true}).uncheck();
   assert.match(await table.locator('tbody tr').nth(1).innerText(),/Filtered/);
+  await panel.locator('summary').filter({hasText:/^Export chart$/}).click();
   const format=panel.getByRole('combobox',{name:'Export format'});
   await format.selectOption('csv');
   const download=panel.getByRole('button',{name:'Download',exact:true});

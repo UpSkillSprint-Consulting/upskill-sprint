@@ -92,6 +92,7 @@ export async function checkScatterMatrix(browser,origin){
     assert.equal(await panel(0,1).locator('[data-correlation-scope="group"]').count(),3);
     await result.getByRole('button',{name:'Show data summary',exact:true}).click();
     assert.equal(await result.getByRole('table',{name:'Pearson correlation pairs'}).locator('tbody tr').count(),6);
+    await result.locator('summary').filter({hasText:/^Export chart$/}).click();
     const format=result.getByRole('combobox',{name:'Export format'});
     await format.selectOption('svg');
     const [svg]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
