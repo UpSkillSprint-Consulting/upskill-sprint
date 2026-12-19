@@ -8,6 +8,7 @@ export const MATRIX_PANEL_TYPES=[
 ];
 export const MATRIX_DIAGONAL_TYPES=[
   ['density','Density curve'],['histogram','Histogram'],['both','Histogram and density'],
+  ['normal','Histogram with normal fit'],
   ['label','Variable name'],['none','Hide'],
 ];
 
@@ -66,7 +67,8 @@ export function createScatterMatrixOptions(document,field,form){
   const check=(label,key)=>field(label,'matrix-'+key,'checkbox',null,panel);
   const layout=select('Matrix layout preset','preset',[
     ['', 'Choose a layout'],['summary','Relationship summary'],['curves','Grouped points and density'],
-    ['histograms','Grouped points and histograms'],['fits','Fits and correlations'],['compact','Lower triangle only'],
+    ['histograms','Grouped points and histograms'],['normal','Grouped histograms with normal fit'],
+    ['fits','Fits and correlations'],['compact','Lower triangle only'],
   ]);
   const controls={
     upper:select('Upper triangle','upper',MATRIX_PANEL_TYPES),lower:select('Lower triangle','lower',MATRIX_PANEL_TYPES),
@@ -99,7 +101,7 @@ export function createScatterMatrixOptions(document,field,form){
   panel.append(colors,axes);
   const presets={
     summary:['correlation','points','density'],curves:['points','points','density'],
-    histograms:['points','points','histogram'],fits:['correlation','fit','both'],compact:['none','points','histogram'],
+    histograms:['points','points','histogram'],normal:['points','points','normal'],fits:['correlation','fit','both'],compact:['none','points','histogram'],
   };
   layout.addEventListener('change',()=>{
     if(!layout.value)return;

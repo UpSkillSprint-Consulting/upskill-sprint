@@ -19,6 +19,10 @@ test('Scatter Matrix preserves full paired statistics, shared bins, and directio
   const data=await worker('statisticalComputation',request);
   const {pairs,groups,histogram}=data.result;
   assert.deepEqual(groups.map(group=>group.label),['A','B']);
+  assert.equal(data.result.normalFits[0][0].mean,499.5);
+  assert.ok(Math.abs(data.result.normalFits[0][0].deviation-Math.sqrt(1000*1001/12))<1e-10);
+  assert.deepEqual(data.result.normalFits[0][1],{mean:1000.5,deviation:Math.SQRT1_2});
+  assert.deepEqual(data.result.normalFits[3],[null,null]);
   assert.equal(pairs[1][0].n,1002);
   assert.equal(pairs[2][0].n,1001);
   assert.equal(pairs[3][0].r,null);
@@ -43,7 +47,7 @@ test('Scatter Matrix preserves full paired statistics, shared bins, and directio
   const {window}=new JSDOM('<main></main>');
   const host=window.document.querySelector('main');
   for(const [upper,lower,diagonal] of [['correlation','points','density'],['points','points','density'],
-    ['points','points','histogram'],['density','fit','both'],['none','points','label']]){
+    ['points','points','histogram'],['points','points','normal'],['density','fit','both'],['none','points','label']]){
     const graph={...defaultGraphOptions(),legend:true,formatting:{...defaultPlotFormatting(true),
       scatterMatrix:{upper,lower,diagonal,intervals:'both',colors:[{key:groups[1].key,color:'#aa4466'}],
         axes:[{id:ids[0],min:5,max:500,reference:38}]}}};
@@ -56,13 +60,19 @@ test('Scatter Matrix preserves full paired statistics, shared bins, and directio
     const svg=decodeURIComponent((await view.image('svg')).split(',')[1]);
     assert.doesNotMatch(svg,/NaN|Infinity/);
     assert.match(svg,/#aa4466/);
+    if(diagonal==='normal'){
+      assert.equal(panel(0,0).querySelectorAll('[data-normal-fit]').length,1); // The manual X range excludes group B.
+      assert.equal(panel(1,1).querySelectorAll('[data-normal-fit]').length,2);
+      assert.equal(panel(3,3).querySelectorAll('[data-normal-fit]').length,0);
+      assert.match(svg,/Normal fit · mean 499.5/);
+    }
     if(lower==='fit')assert.ok(panel(1,0).querySelector('path[fill-opacity="0.19"]'));
     view.dispose();
   }
   assert.match(scatterMatrixCsv(data,defaultGraphOptions()).join(''),/"Measurement X","Measurement Y",1002/);
   window.close();
 
-  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),scatterMatrix:{lower:'fit',intervals:'both'}}};
+  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),scatterMatrix:{lower:'fit',diagonal:'normal',intervals:'both'}}};
   const results={schemaVersion:SCATTER_MATRIX_WORKSPACE_VERSION,open:['matrix'],active:'matrix',
     layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
     documents:[{id:'matrix',kind:'scatter-matrix',title:'Scatter Matrix',request:data.request,policy:'manual',graph}]};

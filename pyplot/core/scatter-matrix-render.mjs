@@ -24,7 +24,34 @@ function matrixMarker(x,y,r,symbol){
   }
 }
 
-function distribution(counts,model,domain,range,settings){
+function normalCurve(fit,domain,range,binCount,observations){
+  if(!fit)return [];
+  const {mean,deviation}=fit;
+  const scale=Math.max(domain.scale,deviation);
+  const meanScaled=mean/scale,deviationScaled=deviation/scale;
+  const z=value=>{
+    const offset=value-mean;
+    return Number.isFinite(offset)?offset/deviation:(value/scale-meanScaled)/deviationScaled;
+  };
+  const low=Math.max(-8,z(range[0])),high=Math.min(8,z(range[1]));
+  if(!(high>low))return [];
+  // Convert the probability density into expected bin height on the selected histogram scale.
+  const relativeWidth=(domain.max-domain.min)/binCount*(domain.scale/scale)/deviationScaled;
+  const peak=(relativeWidth/Math.sqrt(2*Math.PI))*observations;
+  if(!Number.isFinite(peak))return [];
+  const offsets=Array.from({length:161},(_,i)=>low+(high-low)*i/160);
+  if(low<0&&high>0)offsets.push(0);
+  let previous=-Infinity;
+  return offsets.sort((a,b)=>a-b).flatMap(offset=>{
+    const value=mean+offset*deviation;
+    const x=Number.isFinite(value)?value:scale*(meanScaled+offset*deviationScaled);
+    if(!Number.isFinite(x)||x<=previous)return [];
+    previous=x;
+    return [[x,Math.exp(-.5*offset*offset)*peak]];
+  });
+}
+
+function distribution(counts,model,fit,domain,range,settings){
   const n=counts.reduce((sum,count)=>sum+count,0);
   if(!n)return {bins:[],curve:[]};
   const width=MATRIX_HISTOGRAM_BINS/settings.bins;
@@ -35,7 +62,8 @@ function distribution(counts,model,domain,range,settings){
     return {start,end,value:start<range[1]&&end>range[0]?value:0};
   });
   const binWidth=(domain.max-domain.min)/settings.bins;
-  const curve=settings.diagonal==='histogram'?[]:Array.from(gaussianDensityPoints(model,settings.smoothing,{range,pointBudget:320}),
+  const curve=settings.diagonal==='histogram'?[]:settings.diagonal==='normal'?
+    normalCurve(fit,domain,range,settings.bins,n*countScale):Array.from(gaussianDensityPoints(model,settings.smoothing,{range,pointBudget:320}),
     ([x,y])=>[x,settings.diagonal==='density'?y:y*domain.scale*binWidth*(n*countScale)])
     .filter(([,value])=>Number.isFinite(value));
   return {bins,curve};
@@ -124,7 +152,7 @@ export function scatterMatrixSummary(document,data,graph,host){
 }
 
 export function renderScatterMatrix(document,host,data,options){
-  const {variables,pairs,groups,domains,histogram,density,testedPairs,groupTestedPairs,eligibleRows,sourceRows,hoverLabels,hoverRows}=data.result;
+  const {variables,pairs,groups,domains,histogram,density,normalFits,testedPairs,groupTestedPairs,eligibleRows,sourceRows,hoverLabels,hoverRows}=data.result;
   const settings={...MATRIX_DEFAULTS,...options.formatting?.scatterMatrix};
   const layout=createPlotlyThemeTemplate(options.presetId,options.overrides).layout;
   const typography=layout.font.color,paper=layout.paper_bgcolor,background=layout.plot_bgcolor;
@@ -169,6 +197,7 @@ export function renderScatterMatrix(document,host,data,options){
     ' complete observations · '+eligibleRows+' of '+sourceRows+' rows contribute · '+testedPairs+' tested pairs.'+
     (sampling?' Scatter points are sampled by category in large panels. Fits, bins, and correlations use all eligible rows.':'')+
     (settings.significance==='stars'?' * p < .05, ** p < .01, *** p < .001 (raw, two-sided).':'')+
+    (settings.diagonal==='normal'?' Normal fits use each group’s sample mean and standard deviation. A fit requires at least two distinct values.':'')+
     (fitVisible&&settings.intervals!=='none'?' Fit intervals are pointwise 95%.':'')+
     (clipping.size?' Fit bands are clipped on '+clipping.size+' '+(clipping.size===1?'panel':'panels')+' by the current axis ranges.':'')+
     (scope!=='pooled'&&settings.significance==='q'?' Group q-values are adjusted across '+groupTestedPairs+' within-group tests separately from pooled tests.':'')+
@@ -262,7 +291,7 @@ export function renderScatterMatrix(document,host,data,options){
         if(horizontalGrid)plot.append(line(pad,a,pad+extent,a,{stroke:layout.yaxis.gridcolor}));
       }
       if(diagonal){
-        const series=histogram[i].map((counts,group)=>distribution(counts,density[i][group],domains[i],ranges[i],settings));
+        const series=histogram[i].map((counts,group)=>distribution(counts,density[i][group],normalFits?.[i]?.[group],domains[i],ranges[i],settings));
         const showBars=type!=='density',showCurve=type!=='histogram';
         let max=Number.MIN_VALUE;
         for(const {bins,curve} of series){
@@ -282,9 +311,15 @@ export function renderScatterMatrix(document,host,data,options){
           if(!showCurve||!curve.length)return;
           const points=curve.map(([value,density])=>[coord(x(value)),coord(pad+extent-density/max*extent)]);
           const d='M'+points.map(point=>point.join(' ')).join('L');
-          if(settings.densityFill)plot.append(path(d+'L'+points.at(-1)[0]+' '+(pad+extent)+'H'+points[0][0]+'Z',
+          if(settings.densityFill&&type!=='normal')plot.append(path(d+'L'+points.at(-1)[0]+' '+(pad+extent)+'H'+points[0][0]+'Z',
             {fill:colors[group],'fill-opacity':.20}));
-          plot.append(path(d,{fill:'none',stroke:colors[group],'stroke-width':options.overrides?.lineWidth??1.7}));
+          const curvePath=path(d,{fill:'none',stroke:colors[group],'stroke-width':options.overrides?.lineWidth??1.7});
+          if(type==='normal'){
+            curvePath.setAttribute('data-normal-fit','');
+            const {mean,deviation}=normalFits[i][group];
+            curvePath.append(node('title',{},groups[group].label+': Normal fit · mean '+axisNumber(mean)+' · SD '+axisNumber(deviation)));
+          }
+          plot.append(curvePath);
         });
       }else if(type==='density'){
         const bins=MATRIX_DENSITY_CELLS,max=Math.max(1,...pair.tiles);
