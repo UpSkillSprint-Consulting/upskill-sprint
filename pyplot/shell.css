@@ -133,7 +133,7 @@
   width: 100%;
 }
 .pp-toolbar-group { display: flex; gap: var(--pp-app-space-1); }
-.pp-shell-toolbar { flex-wrap: nowrap; }
+.pp-shell-toolbar { max-width: 100%; box-sizing: border-box; }
 .pp-shell-toolbar > * { flex: none; }
 .pp-shell-toolbar.pp-toolbar-compact > button:has(svg) > .pp-toolbar-label,
 .pp-shell-toolbar.pp-toolbar-compact > details > summary:has(svg) > .pp-toolbar-label,
