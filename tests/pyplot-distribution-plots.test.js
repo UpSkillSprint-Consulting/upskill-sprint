@@ -114,6 +114,11 @@ test('three chart commands share eligible observations, fitted parameters and a 
   assert.ok(large.ecdf.length<=1602);
   assert.equal(large.lookup.empirical,.25);
   assert.equal(large.percentile.empirical,5999);
-  assert.equal(large.model.parameters.location,5999.5);
+  assert.ok(Math.abs(large.model.parameters.location-5999.5)<1e-8);
+  const ranked=await distributionSeries(Float64Array.from({length:70},(_,i)=>(i-34.5)/10),
+    {distribution:'auto',lookup:null,percentile:null},async()=>{});
+  assert.equal(ranked.ranking.length,14);
+  assert.ok(ranked.model?.aicc===ranked.ranking[0].aicc);
+  assert.match(ranked.ranking.find(fit=>fit.id==='weibull').reason,/positive/);
 });
 
