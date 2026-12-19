@@ -1,13 +1,16 @@
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
+import {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot.mjs';
+import {createDistributionSetupControls} from './distribution-setup-controls.mjs';
 import {BOX_PLOT,MAX_BOX_GROUPS,MAX_BOX_SUBGROUPS,MAX_BOX_GROUPING_COLUMNS} from './boxplot.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
 export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  const violin=method===VIOLIN_PLOT,combined=method===BOX_VIOLIN,densityPlot=method===DENSITY_PLOT;
- const density=violin||combined,name=densityPlot?'Density Plot':combined?'BoxViolin':violin?'Violin Plot':'Box Plot';
+ const distribution=isDistributionPlot(method),simple=densityPlot||distribution;
+ const density=violin||combined,name=distribution?DISTRIBUTION_PLOTS[method]:densityPlot?'Density Plot':combined?'BoxViolin':violin?'Violin Plot':'Box Plot';
  const root=document.getElementById('pp-'+method);
  if(!root)return {adopt(){},show(){},open(){},willSelect(){}};
  const element=(tag,label)=>{const node=document.createElement(tag);if(label)node.textContent=label;return node;};
@@ -67,10 +70,11 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   points.value='hidden';detail.firstElementChild.textContent='Quartiles and point hover';
   variableWidth.parentElement.firstChild.textContent='Scale width by sample size ';
  }
- if(densityPlot){
+ if(simple){
   for(const input of [summaryMode,points,connect,orientation,groupedAxis])input.parentElement.hidden=true;
   detail.hidden=true;
  }
+ const distributionControls=distribution?createDistributionSetupControls({field,form,method}):null;
  const run=element('button','Create '+name),cancel=element('button','Cancel');
  run.type='submit';cancel.type='button';
  const actions=element('div');actions.className='pp-boxplot-actions';actions.append(run,cancel);
@@ -78,7 +82,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  let ready=false,dataset=null,editing=null,task=null,discovery=null,legacyWide=false,splitPaths=[];
  const values=input=>[...input.selectedOptions].map(option=>option.value).filter(Boolean);
  const isGrouped=()=>layout.value==='category';
- const usesSubgroupPicker=()=>!densityPlot&&(violin||isGrouped()||!grouping[0].value&&(combined||legacyWide));
+ const usesSubgroupPicker=()=>!simple&&(violin||isGrouped()||!grouping[0].value&&(combined||legacyWide));
  const groupingIds=()=>grouping.map(input=>input.value).filter(Boolean);
  const measurementIds=()=>(isGrouped()?columns.slice(0,1):columns).map(input=>input.value).filter(Boolean);
  const choices=filter=>(dataset?.columns??[]).filter(filter).map(column=>[column.id,column.name+(column.unit?' ('+column.unit+')':'')]);
@@ -126,10 +130,10 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   });
   grouping.forEach((input,index)=>{
-   const hidden=violin||densityPlot||grouped||index>0&&!grouping[index-1].value;
+   const hidden=violin||simple||grouped||index>0&&!grouping[index-1].value;
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   });
-  groupedAxis.parentElement.hidden=violin||densityPlot||grouped||!grouping[0].value||orientation.value!=='vertical';
+  groupedAxis.parentElement.hidden=violin||simple||grouped||!grouping[0].value||orientation.value!=='vertical';
   groupedAxis.disabled=groupedAxis.parentElement.hidden||Boolean(task);
   const usePicker=usesSubgroupPicker();
   for(const input of [category,groups,subgroup,subgroupGroups]){
@@ -147,6 +151,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   run.disabled=invalidSplit||!ready||!dataset||!columns[0].value||Boolean(task)||Boolean(discovery)||
    grouped&&(!category.value||!validSelection(groups,MAX_BOX_GROUPS))||usePicker&&subgroup.value&&!validSelection(subgroupGroups,MAX_BOX_SUBGROUPS);
   cancel.hidden=!task;
+  distributionControls?.update();
  }
  function request(options){
   return {schemaVersion:1,method,methodVersion:1,selection:editing?.selection??null,
@@ -231,7 +236,8 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    category.value=options.categoryColumnId??'';syncSubgroupColumn(options.subgroupColumnId??'');
    const oldGrouping=options.layout==='columns'&&!legacyWide&&!density&&options.subgroupColumnId?[options.subgroupColumnId]:[];
    syncGroupingColumns(options.groupingColumnIds??oldGrouping);
-   if(densityPlot)smoothing.value=options.smoothing;
+   if(distribution)distributionControls.load(options);
+   else if(densityPlot)smoothing.value=options.smoothing;
    else{
     for(const [input,key] of [[points,'points'],[orientation,'orientation'],[quartiles,'quartiles'],[whiskers,'whiskers'],[factor,'factor']])input.value=options[key];
     [low.value,high.value]=options.percentiles;
@@ -285,7 +291,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    const presentation=density?{arrangement:arrangement.value,smoothing:smoothing.valueAsNumber,showQuartiles:showQuartiles.checked,...(split?{splitLeft:splitLeft.value}:{})}:null;
    const selectedSubgroups=usesSubgroupPicker()&&subgroup.value&&(split||subgroupKeys.length<subgroupGroups.options.length)?{subgroupKeys}:{};
    const groupSettings={...roles(),...(isGrouped()?{groupKeys:values(groups)}:{})};
-   const config=request(densityPlot?{...groupSettings,smoothing:smoothing.valueAsNumber}:{...groupSettings,...selectedSubgroups,
+   const config=request(distribution?{...groupSettings,...distributionControls.capture()}:densityPlot?{...groupSettings,smoothing:smoothing.valueAsNumber}:{...groupSettings,...selectedSubgroups,
     ...(combined?{violin:{...presentation,showQuartiles:quartileDisplay.value==='quartiles',medianOnly:quartileDisplay.value==='median',
       points:violinPoints.value,widthMode:violinWidth.value}}:presentation??{}),
     summaryMode:summaryMode.value,points:points.value,connectMeans:connect.checked,orientation:orientation.value,
@@ -294,7 +300,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
     variableWidth:variableWidth.checked,hoverColumns:values(hover)});
    const data=await api.statisticalComputation(config,{signal:controller.signal});
    if(task!==controller)return;
-   if(!(densityPlot?data.result.groups:data.result.boxes).length){status.textContent='No eligible measurements match the selected groups.';return;}
+   if(!(simple?data.result.groups:data.result.boxes).length){status.textContent='No eligible measurements match the selected groups.';return;}
    const title=isGrouped()?columns[0].selectedOptions[0].textContent:dataset.name;
    status.textContent=onResult(data.request,data,name+' · '+title,editing?.id)?name+' opened in Results.':'The workspace could not add this result.';
   }catch(error){if(task===controller)status.textContent=error.message;}

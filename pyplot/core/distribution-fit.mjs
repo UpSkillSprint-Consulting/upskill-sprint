@@ -1,0 +1,238 @@
+import {normalCdf} from './scatter-marginal-distributions.mjs';
+import {gammaCdf,logGamma} from './histogram-distribution-fit.mjs';
+
+const families=[
+  ['normal','Normal'],['lognormal','Lognormal'],['lognormal-3','3-parameter Lognormal'],
+  ['gamma','Gamma'],['gamma-3','3-parameter Gamma'],['exponential','Exponential'],
+  ['exponential-2','2-parameter Exponential'],['smallest-extreme','Smallest Extreme Value'],
+  ['weibull','Weibull'],['weibull-3','3-parameter Weibull'],['largest-extreme','Largest Extreme Value'],
+  ['logistic','Logistic'],['loglogistic','Loglogistic'],['loglogistic-3','3-parameter Loglogistic'],
+];
+const hasLocation=new Set(['normal','lognormal','logistic','smallest-extreme','largest-extreme']);
+const hasShape=new Set(['gamma','weibull','loglogistic']);
+const realLine=new Set(['normal','logistic','smallest-extreme','largest-extreme']);
+export const DISTRIBUTIONS=Object.freeze(families.map(([id,label])=>{
+  const family=id.replace(/-[23]$/,'');
+  const shifted=id!==family;
+  const parameters=[...(hasLocation.has(family)?['location']:hasShape.has(family)?['shape']:[]),
+    'scale',...(shifted?['threshold']:[])];
+  return Object.freeze({id,label,family,shifted,positive:!realLine.has(family),parameters:Object.freeze(parameters)});
+}));
+const byId=new Map(DISTRIBUTIONS.map(model=>[model.id,model]));
+export const distributionDefinition=id=>byId.get(id);
+const logRootTau=Math.log(2*Math.PI)/2;
+const logistic=z=>z>=0?1/(1+Math.exp(-z)):Math.exp(z)/(1+Math.exp(z));
+const smallExtreme=z=>-Math.expm1(-Math.exp(z));
+const softplus=z=>Math.max(z,0)+Math.log1p(Math.exp(-Math.abs(z)));
+
+export function modelCdf(model,x){
+  const {family,parameters:{location=0,scale,shape,threshold=0}}=model;
+  const y=x-threshold;
+  if(y<=0&&!realLine.has(family))return 0;
+  const z=(y-location)/scale;
+  switch(family){
+    case 'normal':return normalCdf(z);
+    case 'lognormal':return normalCdf((Math.log(y)-location)/scale);
+    case 'gamma':return gammaCdf(shape,y/scale);
+    case 'exponential':return -Math.expm1(-y/scale);
+    case 'smallest-extreme':return smallExtreme(z);
+    case 'largest-extreme':return Math.exp(-Math.exp(-z));
+    case 'logistic':return logistic(z);
+    case 'weibull':return smallExtreme(shape*(Math.log(y)-Math.log(scale)));
+    case 'loglogistic':return logistic(shape*(Math.log(y)-Math.log(scale)));
+  }
+}
+
+function inverseCdf(cdf,p,low,high){
+  while(cdf(high)<p&&high<1e12)high*=2;
+  for(let j=0;j<48;j++){
+    const mid=(low+high)/2;
+    if(cdf(mid)<p)low=mid;else high=mid;
+  }
+  return (low+high)/2;
+}
+
+export function probabilityScore(model,p){
+  const {family,parameters:{shape}}=model;
+  if(!(p>0&&p<1))return p===0?-Infinity:Infinity;
+  switch(family){
+    case 'normal':case 'lognormal':return inverseCdf(normalCdf,p,-9,9);
+    case 'gamma':return inverseCdf(x=>gammaCdf(shape,x),p,0,Math.max(2,shape*2));
+    case 'largest-extreme':return -Math.log(-Math.log(p));
+    case 'smallest-extreme':case 'exponential':case 'weibull':return Math.log(-Math.log1p(-p));
+    case 'logistic':case 'loglogistic':return Math.log(p)-Math.log1p(-p);
+  }
+}
+
+export function modelQuantile(model,p){
+  const {family,parameters:{location=0,scale,shape,threshold=0}}=model;
+  const score=probabilityScore(model,p);
+  switch(family){
+    case 'normal':case 'logistic':case 'smallest-extreme':case 'largest-extreme':return location+scale*score;
+    case 'lognormal':return threshold+Math.exp(location+scale*score);
+    case 'exponential':return threshold-scale*Math.log1p(-p);
+    case 'gamma':return threshold+scale*score;
+    case 'weibull':case 'loglogistic':return threshold+scale*Math.exp(score/shape);
+  }
+}
+
+export function inDistributionSupport(model,x){
+  const threshold=model.parameters.threshold??0;
+  return !distributionDefinition(model.id).positive||(model.family==='exponential'?x>=threshold:x>threshold);
+}
+
+export function probabilityX(model,x){
+  if(!inDistributionSupport(model,x))return NaN;
+  const {family,parameters:{threshold=0}}=model;
+  return ['lognormal','exponential','weibull','loglogistic'].includes(family)?Math.log(x-threshold):x;
+}
+
+const logPdf=(family,{location=0,scale,shape,threshold=0},x)=>{
+  const y=x-threshold,logScale=Math.log(scale);
+  if(y<=0&&!realLine.has(family))return family==='exponential'&&y===0?-logScale:-Infinity;
+  const z=(y-location)/scale;
+  switch(family){
+    case 'normal':return -.5*z*z-logRootTau-logScale;
+    case 'lognormal':return -.5*((Math.log(y)-location)/scale)**2-logRootTau-logScale-Math.log(y);
+    case 'gamma':return (shape-1)*(Math.log(y)-logScale)-y/scale-logGamma(shape)-logScale;
+    case 'exponential':return -y/scale-logScale;
+    case 'weibull':{
+      const logRatio=Math.log(y)-logScale;
+      return Math.log(shape)+(shape-1)*logRatio-Math.exp(shape*logRatio)-logScale;
+    }
+    case 'loglogistic':{
+      const odds=shape*(Math.log(y)-logScale);
+      return Math.log(shape)-Math.log(y)-softplus(odds)-softplus(-odds);
+    }
+    case 'smallest-extreme':return z-Math.exp(z)-logScale;
+    case 'largest-extreme':return -z-Math.exp(-z)-logScale;
+    case 'logistic':return -softplus(z)-softplus(-z)-logScale;
+  }
+};
+
+async function maximize(initial,steps,evaluate,checkpoint){
+  const count=initial.length;
+  const item=async point=>({point,value:await evaluate(point)});
+  let simplex=[await item(initial)];
+  for(let i=0;i<count;i++)simplex.push(await item(initial.map((x,j)=>x+(i===j?steps[i]:0))));
+  for(let step=0;step<240;step++){
+    simplex.sort((a,b)=>b.value-a.value);
+    const best=simplex[0],worst=simplex[count];
+    if(best.value-worst.value<1e-8&&simplex.every(({point})=>point.every((x,i)=>Math.abs(x-best.point[i])<1e-4)))
+      return best;
+    const center=best.point.map((_,i)=>simplex.slice(0,count).reduce((sum,x)=>sum+x.point[i]/count,0));
+    const candidate=async factor=>item(center.map((x,i)=>x+factor*(x-worst.point[i])));
+    const reflected=await candidate(1);
+    if(reflected.value>best.value){
+      const expanded=await candidate(2);
+      simplex[count]=expanded.value>reflected.value?expanded:reflected;
+    }else if(reflected.value>simplex[count-1].value)simplex[count]=reflected;
+    else{
+      const contracted=await candidate(reflected.value>worst.value?.5:-.5);
+      if(contracted.value>Math.max(worst.value,reflected.value))simplex[count]=contracted;
+      else for(let i=1;i<=count;i++)simplex[i]=await item(best.point.map((x,j)=>(x+simplex[i].point[j])/2));
+    }
+    if(step%8===0)await checkpoint();
+  }
+  return null;
+}
+
+async function moments(data,map,checkpoint){
+  let mean=0,m2=0;
+  for(let i=0;i<data.length;i++){
+    const x=map(data[i]),delta=x-mean;
+    mean+=delta/(i+1);m2+=delta*(x-mean);
+    if(i%2048===2047)await checkpoint();
+  }
+  return [mean,Math.sqrt(m2/data.length)];
+}
+
+function originalParameters(definition,parameters,magnitude){
+  const {location,scale,shape,threshold}=parameters;
+  return {
+    ...(location===undefined?{}:{location:definition.family==='lognormal'?location+Math.log(magnitude):location*magnitude}),
+    scale:definition.family==='lognormal'?scale:scale*magnitude,
+    ...(shape===undefined?{}:{shape}),
+    ...(threshold===undefined?{}:{threshold:threshold*magnitude}),
+  };
+}
+
+export async function fitDistribution(values,id,checkpoint=async()=>{}){
+  const definition=distributionDefinition(id);
+  const {family,shifted,positive,parameters:keys}=definition;
+  const n=values.length,min=values[0],max=values[n-1],failure=reason=>({id,reason});
+  if(n<=keys.length+1)return failure('Too few observations for this model.');
+  if(min===max)return failure('All eligible observations are equal.');
+  if(positive&&!shifted&&(family==='exponential'?min<0:min<=0))
+    return failure(family==='exponential'?'Requires nonnegative observations.':'Requires positive observations.');
+
+  // Normalize before optimization. Preserve the natural zero for unshifted positive families.
+  const magnitude=Math.max(Math.abs(min),Math.abs(max))||1;
+  const data=new Float64Array(n);
+  for(let i=0;i<n;i++){
+    data[i]=values[i]/magnitude;
+    if(i%2048===2047)await checkpoint();
+  }
+  const low=data[0],width=data[n-1]-low;
+  if(!(width>0))return failure('The measurement range is below numerical resolution.');
+  const evaluate=async parameters=>{
+    let total=0;
+    for(let i=0;i<n;i++){
+      const value=logPdf(family,parameters,data[i]);
+      if(!Number.isFinite(value))return -Infinity;
+      total+=value;
+      if(i%2048===2047)await checkpoint();
+    }
+    return total;
+  };
+  const [mean,sd]=await moments(data,x=>x,checkpoint);
+  let parameters,logLikelihood;
+  if(!shifted&&family==='normal')parameters={location:mean,scale:sd};
+  if(!shifted&&family==='lognormal'){
+    const [location,scale]=await moments(data,Math.log,checkpoint);
+    parameters={location,scale};
+  }
+  if(family==='exponential'){
+    // The shifted exponential MLE is attained at the observed minimum.
+    parameters={scale:shifted?mean-low:mean,...(shifted?{threshold:low}:{})};
+  }
+  if(parameters)logLikelihood=await evaluate(parameters);
+  else{
+    // Search shifted families only inside an identifiable range below the data.
+    // A solution against either bound is reported as unstable.
+    const minimumGap=width*1e-5,maximumGap=width*100;
+    const seeds=shifted?[.05,.5,2]:[0];
+    let winner;
+    for(const distance of seeds){
+      const gap=distance*width,threshold=shifted?low-gap:0;
+      const [average,spread]=family==='lognormal'?await moments(data,x=>Math.log(x-threshold),checkpoint):[mean,sd];
+      const scaleSeed=family==='gamma'?sd*sd/(mean-threshold):
+        ['weibull','loglogistic'].includes(family)?mean-threshold:spread;
+      const shapeSeed=family==='gamma'?((mean-threshold)/sd)**2:1.7;
+      const starting=keys.map(key=>key==='location'?average:key==='shape'?Math.log(shapeSeed):
+        key==='scale'?Math.log(scaleSeed):Math.log(gap));
+      const decode=point=>Object.fromEntries(keys.map((key,i)=>[key,key==='location'?point[i]:
+        key==='threshold'?low-Math.exp(point[i]):Math.exp(point[i])]));
+      const guess=await maximize(starting,keys.map(key=>key==='location'?Math.max(spread*.25,1e-8):.4),async point=>{
+        const candidate=decode(point);
+        if(candidate.threshold!==undefined&&!(low-candidate.threshold>=minimumGap&&low-candidate.threshold<=maximumGap) ||
+          candidate.shape!==undefined&&!(candidate.shape>=.0001&&candidate.shape<=1e6) ||
+          !(candidate.scale>0&&Number.isFinite(candidate.scale)))return -Infinity;
+        return evaluate(candidate);
+      },checkpoint);
+      if(guess&&Number.isFinite(guess.value)&&(!winner||guess.value>winner.value))
+        winner={parameters:decode(guess.point),value:guess.value};
+    }
+    if(!winner)return failure('Fit did not converge.');
+    parameters=winner.parameters;logLikelihood=winner.value;
+    if(shifted&&(low-parameters.threshold<minimumGap*1.03||low-parameters.threshold>maximumGap*.97))
+      return failure('Estimated threshold reached the search limit. Try a known threshold or another model.');
+  }
+  if(!(parameters.scale>0&&Number.isFinite(logLikelihood)))return failure('Fit parameters are not numerically stable.');
+  parameters=originalParameters(definition,parameters,magnitude);
+  if(Object.values(parameters).some(value=>!Number.isFinite(value))||!(parameters.scale>0))
+    return failure('Fit parameters are outside the supported numeric range.');
+  const k=keys.length;
+  return {id,family,parameters,aicc:-2*(logLikelihood-n*Math.log(magnitude))+2*k+2*k*(k+1)/(n-k-1)};
+}
+

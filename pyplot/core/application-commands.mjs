@@ -1,3 +1,5 @@
+import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
+
 export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.create', category: 'Graph', label: 'Scatterplot', icon: 'scatterplot', target: 'pp-scatterplot', plotType: 'scatter', key: 's'}),
   Object.freeze({id: 'graph.marginal', category: 'Graph', label: 'Marginal Plot', icon: 'marginal-plot', target: 'pp-scatterplot', plotType: 'marginal', fragment: 'plot-marginal'}),
@@ -9,12 +11,14 @@ export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.scatter-matrix', category: 'Graph', label: 'Scatter Matrix', icon: 'scatter-matrix', target: 'pp-scatter-matrix', plotType: 'scatter-matrix', fragment: 'plot-scatter-matrix'}),
   Object.freeze({id: 'graph.correlation-heatmap', category: 'Graph', label: 'Correlation Heatmap', icon: 'correlation-heatmap', target: 'pp-correlation-heatmap', plotType: 'correlation-heatmap', fragment: 'plot-correlation-heatmap'}),
   Object.freeze({id: 'graph.density', category: 'Graph', label: 'Density Plot', icon: 'density', target: 'pp-density', plotType: 'density', fragment: 'plot-density'}),
+  ...Object.entries(DISTRIBUTION_PLOTS).map(([kind,label])=>Object.freeze({id:'graph.'+kind,category:'Graph',label,
+    icon:kind,target:'pp-'+kind,plotType:kind,fragment:'plot-'+kind})),
 ]);
 
 export const PLOT_FAMILIES = Object.freeze([
   {label: 'Distribution Analysis', icon: 'histogram',
-    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density'],
-    planned: ['Dot Plot', 'ECDF Plot', 'Probability Plot']},
+    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability', 'graph.ecdf-probability'],
+    planned: ['Dot Plot']},
   {label: 'Relationship Analysis', icon: 'scatterplot',
     charts: ['graph.create', 'graph.scatter-matrix', 'graph.correlation-heatmap'],
     planned: ['Regression Plot']},

@@ -25,7 +25,7 @@ function digamma(value){
  return correction+Math.log(value)-inverse/2-square*(1/12-square*(1/120-square/252));
 }
 
-function gammaCdf(shape,x){
+export function gammaCdf(shape,x){
  if(x<=0)return 0;
  if(!Number.isFinite(x))return 1;
  const factor=Math.exp(shape*Math.log(x)-x-logGamma(shape));
