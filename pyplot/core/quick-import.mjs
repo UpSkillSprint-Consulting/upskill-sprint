@@ -181,7 +181,7 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
  }
 }
 
-export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,revealTarget=()=>{},api,policy,canImport,onReview,onImported}){
+export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,revealTarget=()=>{},api,policy,canImport,onReview,onImported}){
  const panel=document.createElement('div');
  panel.className='pp-quick-import';
  const picker=document.createElement('input');
@@ -199,6 +199,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
  function setBusy(busy){
   if(welcomeButton)welcomeButton.disabled=busy;
   if(toolbarButton)toolbarButton.disabled=busy;
+  if(menuButton)menuButton.disabled=busy;
   cancel.hidden=!busy;
  }
  function ask(question,signal){
@@ -325,12 +326,17 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   else say('Finish the current workspace edit before importing.');
  }
  welcomeButton?.addEventListener('click',openPicker);
- function openFromToolbar(){
-  const menu=toolbarButton.closest('details');
-  if(menu){menu.open=false;menu.querySelector('summary').focus();}
+ function openFromToolbar(event){
+  let focus;
+  for(let menu=event.currentTarget.closest('details');menu;menu=menu.parentElement.closest('details')){
+   menu.open=false;
+   focus=menu.firstElementChild;
+  }
+  focus?.focus();
   openPicker();
  }
  toolbarButton?.addEventListener('click',openFromToolbar);
+ menuButton?.addEventListener('click',openFromToolbar);
  picker.addEventListener('change',()=>{const files=Array.from(picker.files);picker.value='';void receive(files);});
  cancel.addEventListener('click',()=>active?.abort());
  const fileDrag=event=>Array.from(event.dataTransfer?.types??[]).includes('Files');
@@ -360,6 +366,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
    ready=next;panel.hidden=!ready;
    if(welcomeButton)welcomeButton.hidden=!ready;
    if(toolbarButton)toolbarButton.hidden=!ready;
+   if(menuButton)menuButton.hidden=!ready;
    if(ready)return;
    active?.abort();active=null;setBusy(false);
    target.classList.remove('pp-quick-import-hover');say('');
@@ -368,6 +375,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
    ready=false;active?.abort();active=null;
    if(welcomeButton){welcomeButton.hidden=true;welcomeButton.removeEventListener('click',openPicker);}
    if(toolbarButton){toolbarButton.hidden=true;toolbarButton.removeEventListener('click',openFromToolbar);}
+   if(menuButton){menuButton.hidden=true;menuButton.removeEventListener('click',openFromToolbar);}
    target.removeEventListener('dragover',dragover);target.removeEventListener('dragleave',leave);target.removeEventListener('drop',drop);
    target.classList.remove('pp-quick-import-hover');panel.remove();
   }

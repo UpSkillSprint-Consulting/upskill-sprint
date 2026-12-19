@@ -120,12 +120,23 @@ test('welcome and toolbar Quick Import share one authorized picker', async t => 
   welcome.click();
   assert.equal(opened, 1);
   assert.equal(surface.toolbarButton.hidden,false);
+  assert.equal(surface.toolbarButton.closest('details'),null);
   surface.toolbarButton.click();
   assert.equal(opened,2);
+  const importOptions=surface.toolbarButton.parentElement.querySelector('.pp-toolbar-group details');
+  assert.ok(importOptions);
+  importOptions.open=true;
+  const menuQuick=[...importOptions.querySelectorAll('button')].find(item=>item.textContent==='Quick Import');
+  assert.equal(menuQuick.hidden,false);
+  menuQuick.click();
+  assert.equal(opened,3);
+  assert.equal(importOptions.open,false);
+  assert.equal(document.activeElement,importOptions.querySelector('summary'));
   quickImport.show('suspended');
   assert.equal(welcome.hidden, true);
+  assert.equal(menuQuick.hidden,true);
   welcome.click();
-  assert.equal(opened, 2);
+  assert.equal(opened, 3);
 });
 
 test('mouse opens menus, touch waits for activation and layouts preserve both workspace panes', async t => {

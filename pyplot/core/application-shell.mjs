@@ -106,6 +106,9 @@ export function createApplicationShell(document) {
       panel.style.translate = `${x}px ${top - measured.top}px`;
     }
     menu.addEventListener('toggle', placePanel);
+    menu.addEventListener('focusout', event => {
+      if(event.relatedTarget&&!menu.contains(event.relatedTarget))menu.open=false;
+    });
     view.addEventListener('resize', placePanel);
     view.addEventListener('scroll', placePanel, {passive:true});
     menu.addEventListener('keydown', event => {
@@ -270,10 +273,14 @@ export function createApplicationShell(document) {
   const toolbarElement = node('div', null, 'pp-shell-toolbar');
   toolbarElement.setAttribute('role', 'group');
   toolbarElement.setAttribute('aria-label', 'Workspace and analysis commands');
-  const quickToolbar = node('button', 'Quick Import', 'pp-shell-quick-import');
-  quickToolbar.type = 'button';
-  quickToolbar.hidden = true;
-  quickToolbar.prepend(createApplicationIcon(document, 'quick-import'));
+  function quickImportTrigger(){
+    const trigger=node('button','Quick Import','pp-shell-quick-import');
+    trigger.type='button';
+    trigger.hidden=true;
+    trigger.prepend(createApplicationIcon(document,'quick-import'));
+    return trigger;
+  }
+  const quickToolbar=quickImportTrigger(),quickMenu=quickImportTrigger();
   const formatCurrent=button('Format active chart',()=>{
     more.open=false;
     byId('pp-format-active-result')?.click();
@@ -290,7 +297,7 @@ export function createApplicationShell(document) {
   for (const args of toolbar) {
     if (args[0] === 'file.import') {
       toolbarElement.append(toolbarGroup(commandButton('file.import','Import'),'Import options',
-        [quickToolbar,commandButton('file.import')]));
+        [quickMenu,commandButton('file.import')]),quickToolbar);
       continue;
     }
     if (args[0] === 'stat.profile') {
@@ -489,10 +496,7 @@ export function createApplicationShell(document) {
   welcomeTitle.prepend(createApplicationIcon(document, 'graph'));
   const newProject = commandButton('file.new', 'New project');
   newProject.classList.add('pp-shell-new-project');
-  const quickImportButton = node('button', 'Quick Import', 'pp-shell-quick-import');
-  quickImportButton.type = 'button';
-  quickImportButton.hidden = true;
-  quickImportButton.prepend(createApplicationIcon(document, 'quick-import'));
+  const quickImportButton=quickImportTrigger();
   welcome.append(welcomeTitle, node('p', 'Data to Insight'),
     commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton,
     plotMenu('Create Graph', {buttonStyle: true}), commandButton('stat.configure', 'Statistical analysis'),
@@ -964,7 +968,7 @@ export function createApplicationShell(document) {
   return Object.freeze({
     recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
-      toolbarButton:quickToolbar,revealTarget:()=>toggle(top,resultsToggle,true)},
+      toolbarButton:quickToolbar,menuButton:quickMenu,revealTarget:()=>toggle(top,resultsToggle,true)},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,linkNavigatorColor,filterNavigator,reveal(show=true,{expand=true}={}){
       if(show){
         if(expand)toggle(top,resultsToggle,true);

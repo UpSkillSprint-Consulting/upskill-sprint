@@ -1189,6 +1189,13 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await night.getAttribute('aria-pressed'),'true');
   assert.equal(await night.evaluate(button=>button===document.activeElement),true);
   await inspector.getByLabel('Apply to',{exact:true}).selectOption('selected');
+  const groupSettingSearch=inspector.getByRole('searchbox',{name:'Find a setting'});
+  await groupSettingSearch.fill('group plot title');
+  await inspector.getByLabel('Group plot title',{exact:true}).waitFor();
+  assert.equal(await inspector.getByLabel('Group marker shape',{exact:true}).isVisible(),false);
+  assert.equal(await inspector.getByRole('button',{name:'Apply graph options',exact:true}).count(),0);
+  await inspector.locator('.pp-inspector-actions').getByRole('button',{name:'Apply to selected group',exact:true}).waitFor();
+  await groupSettingSearch.clear();
   await inspector.getByLabel('Group plot title',{exact:true}).fill('Night inspection');
   await inspector.getByLabel('Group marker and line color',{exact:true}).fill('#1144aa');
   await inspector.getByLabel('Group marker shape',{exact:true}).selectOption('diamond');

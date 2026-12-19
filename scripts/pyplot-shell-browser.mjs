@@ -149,6 +149,12 @@ try {
         if(process.env.PP_DEBUG) console.log(await page.evaluate(() => ({ready:document.readyState, access:document.querySelector('#pyplot-access-status')?.textContent, shell:!!document.querySelector('.pp-shell-chrome'), scripts:[...document.scripts].map(script=>script.src), auth:!!window.UpskillAuth})));
         throw error;
       });
+      const importOptions=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Import options$/});
+      await importOptions.press('End');
+      const importMenu=importOptions.locator('..');
+      await importMenu.getByRole('button',{name:'Import Wizard',exact:false}).waitFor();
+      await page.keyboard.press('Tab');
+      assert.equal(await importMenu.evaluate(node=>node.open),false);
       await menu('Graph').hover();
       const families=ui.locator('.pp-shell-menubar .pp-chart-picker');
       await families.locator('.pp-chart-family > summary').filter({hasText:'Distribution Analysis'}).hover();
@@ -409,6 +415,14 @@ try {
       await context.getByRole('button',{name:'Reset chart size to Auto',exact:true}).click();
       assert.equal(await canvas.getAttribute('data-pp-sized'),null);
       await results.getByRole('button',{name:'Graph Options',exact:true}).click();
+      const settingSearch=results.getByRole('searchbox',{name:'Find a setting'});
+      await settingSearch.fill('export width');
+      await results.getByLabel('Export width (px)',{exact:true}).waitFor();
+      assert.equal(await results.getByLabel('Chart title',{exact:true}).isVisible(),false);
+      await settingSearch.fill('width (px)');
+      await results.getByLabel('Width (px)',{exact:true}).waitFor();
+      await settingSearch.clear();
+      await results.getByLabel('Chart title',{exact:true}).waitFor();
       const inspectorWidth=results.getByRole('slider',{name:'Inspector width'});
       await inspectorWidth.press('End');
       assert.equal(await inspectorWidth.inputValue(),'380');

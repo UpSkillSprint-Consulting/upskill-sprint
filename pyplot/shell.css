@@ -653,8 +653,8 @@
 }
 .pp-inspector-header { top: 0; display: flex; flex-wrap: wrap; gap: var(--pp-app-space-2); }
 .pp-inspector-actions { bottom: 0; border-block-start: 1px solid var(--pp-app-border); }
-.pp-inspector-actions > button { margin-inline-end: var(--pp-app-space-2); }
-.pp-inspector-actions > p:empty { display: none; }
+.pp-inspector-actions button { margin-inline-end: var(--pp-app-space-2); }
+.pp-inspector-actions p:empty { display: none; }
 .pp-plot-setup-footer {
   position: sticky;
   bottom: 0;

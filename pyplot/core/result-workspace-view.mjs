@@ -508,11 +508,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const cancelEdit=button('Cancel graph edit',()=>{
     cancelGraphEdit();
     if(active)loadForm(documents.get(active),false);
-    fields.title.focus();
+    (groupControls.groupOnly()?groupControls.scope:fields.title).focus();
   });
   cancelEdit.hidden=true;
   themeControls.append(reset);
   const footer=el('div');footer.className='pp-inspector-actions';
+  const allGroupActions=el('div');
   apply.setAttribute('form',form.id);
   const discard=button('Discard changes',()=>{
     cancelGraphEdit();
@@ -521,43 +522,57 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const preview=el('input');preview.type='checkbox';
   const previewLabel=el('label','Preview formatting ');previewLabel.append(preview);
   const previewStatus=el('output');previewStatus.setAttribute('role','status');
-  footer.append(apply,discard,cancelEdit,resetFormatting,editStatus);
+  allGroupActions.append(apply,discard,resetFormatting);
+  footer.append(allGroupActions,groupControls.actions,cancelEdit,editStatus);
   const findSetting=el('input');
   findSetting.type='search';findSetting.placeholder='Find a setting';
   findSetting.setAttribute('aria-label','Find a setting');
   const searchMessage=el('p');searchMessage.setAttribute('role','status');
   const openedForSearch=new Set();
-  function resetSearch(){
-    findSetting.value='';
-    for(const item of form.querySelectorAll('.pp-option-filtered'))item.classList.remove('pp-option-filtered');
+  const sizeOptions=disclosure('Size and axis bounds');
+  const exportOptions=disclosure('Export settings');
+  const settingSections=[form,groupControls.form,sizeOptions,exportOptions];
+  function clearSearchMatches(){
+    for(const section of settingSections)
+      for(const item of section.querySelectorAll('.pp-option-filtered'))item.classList.remove('pp-option-filtered');
     for(const section of openedForSearch)section.open=false;
     openedForSearch.clear();
     searchMessage.textContent='';
   }
-  findSetting.addEventListener('input',()=>{
+  function resetSearch(){
+    findSetting.value='';
+    clearSearchMatches();
+  }
+  function filterSettings(){
+    clearSearchMatches();
     const query=findSetting.value.trim().toLowerCase();
-    if(!query){resetSearch();return;}
+    if(!query)return;
     let matches=0;
-    for(const label of form.querySelectorAll('label')){
-      if(label.closest('[hidden]'))continue;
-      const match=label.textContent.toLowerCase().includes(query);
-      label.classList.toggle('pp-option-filtered',!match);
-      if(!match)continue;
-      matches++;
-      for(let parent=label.parentElement;parent!==form;parent=parent.parentElement){
-        if(parent.localName==='details'&&!parent.open){parent.open=true;openedForSearch.add(parent);}
+    for(const section of settingSections){
+      for(const label of section.querySelectorAll('label')){
+        if(label.closest('[hidden]'))continue;
+        const name=[...label.childNodes].filter(node=>!node.matches?.('input,select,textarea'))
+          .map(node=>node.textContent).join(' ');
+        const match=name.toLowerCase().includes(query);
+        label.classList.toggle('pp-option-filtered',!match);
+        if(!match)continue;
+        matches++;
+        for(let parent=label.parentElement;parent!==editor;parent=parent.parentElement){
+          if(parent.localName==='details'&&!parent.open){parent.open=true;openedForSearch.add(parent);}
+        }
       }
     }
     searchMessage.textContent=matches?matches+' matching settings':'No matching settings for this chart';
-  });
-  form.addEventListener('invalid',event=>{
+  }
+  findSetting.addEventListener('input',filterSettings);
+  function showInvalidSetting(event){
     resetSearch();
-    for(let parent=event.target.parentElement;parent!==form;parent=parent.parentElement){
+    for(let parent=event.target.parentElement;parent!==event.currentTarget;parent=parent.parentElement){
       if(parent.localName==='details')parent.open=true;
     }
-  },true);
-  const sizeOptions=disclosure('Size and axis bounds');
-  const exportOptions=disclosure('Export settings');
+  }
+  form.addEventListener('invalid',showInvalidSetting,true);
+  groupControls.form.addEventListener('invalid',showInvalidSetting,true);
   sizeOptions.open=exportOptions.open=true;
   dataGroup.append(editSetup);
   editor.append(editorTitle,findSetting,searchMessage,groupControls.scopeBar,form,groupControls.form,
@@ -1090,6 +1105,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const groupOnly=groupControls.groupOnly();
     form.hidden=groupOnly;
     groupControls.form.hidden=!groupOnly;
+    allGroupActions.hidden=groupOnly;
+    groupControls.actions.hidden=!groupOnly;
+    if(findSetting.value)filterSettings();
   }
   function groupConfiguration(result,data){
     const scatter=result?.kind===SCATTERPLOT;
