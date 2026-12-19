@@ -100,8 +100,10 @@
   inset-block-start: 100%;
   inset-inline-start: 0;
   display: grid;
-  min-width: max-content;
+  box-sizing: border-box;
+  width: max-content;
   max-width: min(280px, 90vw);
+  overflow: auto;
   background: var(--pp-app-surface);
   padding: var(--pp-app-space-1);
   border: 1px solid var(--pp-app-border);
@@ -130,8 +132,20 @@
   box-sizing: border-box;
   width: 100%;
 }
-.pp-import-actions { display: flex; gap: var(--pp-app-space-1); }
-.pp-import-actions > details:not(:has(button:not([hidden]))) { display: none; }
+.pp-toolbar-group { display: flex; gap: var(--pp-app-space-1); }
+.pp-shell-toolbar { flex-wrap: nowrap; }
+.pp-shell-toolbar > * { flex: none; }
+.pp-shell-toolbar.pp-toolbar-compact > button:has(svg) > .pp-toolbar-label,
+.pp-shell-toolbar.pp-toolbar-compact > details > summary:has(svg) > .pp-toolbar-label,
+.pp-shell-toolbar.pp-toolbar-compact > .pp-toolbar-group > button:has(svg) > .pp-toolbar-label,
+.pp-shell-toolbar.pp-toolbar-compact > .pp-toolbar-group > details > summary > .pp-toolbar-label { display: none; }
+.pp-toolbar-more .pp-toolbar-group { display: block; }
+.pp-toolbar-more .pp-shell-menu-items .pp-shell-menu-items {
+  position: static;
+  translate: none !important;
+  max-width: 100%;
+  width: 100%;
+}
 
 .pp-shell-menu-items > :is(a, button:enabled):hover,
 .pp-shell-toolbar button:enabled:hover, .pp-shell-welcome button:enabled:hover {
@@ -189,7 +203,7 @@
 .pp-chart-planned { color: var(--pp-app-muted); justify-content: space-between; }
 .pp-chart-planned > span { font-size: .82em; }
 
-@media (hover: hover) and (min-width: 900px) {
+@media (hover: hover) and (min-width: 900px) and (min-height: 480px) {
   .pp-chart-picker > .pp-shell-menu-items { overflow: visible; }
   .pp-chart-family { position: relative; }
   .pp-chart-family[open] > summary::after { transform: rotate(-45deg); }
@@ -622,6 +636,17 @@
 .pp-inspector-actions { bottom: 0; border-block-start: 1px solid var(--pp-app-border); }
 .pp-inspector-actions > button { margin-inline-end: var(--pp-app-space-2); }
 .pp-inspector-actions > p:empty { display: none; }
+.pp-plot-setup-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pp-app-space-2);
+  padding-block: var(--pp-app-space-2);
+  border-block-start: 1px solid var(--pp-app-border);
+  background: var(--pp-app-surface);
+  z-index: 2;
+}
 .pp-option-filtered { display: none !important; }
 #pp-result-graph-title ~ p[role="status"]:empty { display: none; }
 #pp-result-inspector details > div { padding-block: var(--pp-app-space-1); }

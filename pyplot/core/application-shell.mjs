@@ -18,6 +18,7 @@ const tools = [
   'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart',
   'pp-correlation-heatmap','pp-scatter-matrix',
 ];
+const graphSetupTools = new Set(PLOT_COMMANDS.map(command=>command.target));
 
 export function createApplicationShell(document) {
   const byId = id => document.getElementById(id);
@@ -51,9 +52,11 @@ export function createApplicationShell(document) {
     const command = commandsById.get(id);
     const trigger = button(label ?? command.label, () => {
       const menu = trigger.closest('details.pp-shell-menu');
-      if (menu) {
-        menu.open = false;
-        menu.querySelector('summary').focus();
+      let owner = menu;
+      while (owner) {
+        owner.open = false;
+        owner.querySelector('summary').focus();
+        owner = owner.parentElement.closest('details.pp-shell-menu');
       }
       if (id === 'stat.configure') analysisTrigger = menu?.querySelector('summary') ?? trigger;
       void commands.execute(id).then(({enabled})=>{if(enabled)rememberChart(id);});
@@ -80,19 +83,31 @@ export function createApplicationShell(document) {
       }, 240);
     });
     summary.addEventListener('pointerdown', clear);
-    menu.addEventListener('toggle', () => {
+    function placePanel() {
       if (!menu.open) return;
-      if (family && view.matchMedia?.('(hover: hover) and (min-width: 900px)').matches) {
-        menu.classList.remove('pp-family-flip');
-        menu.classList.toggle('pp-family-flip',panel.getBoundingClientRect().right > view.innerWidth-8);
-        return;
-      }
-      if (!position) return;
+      if(menu.parentElement.closest('.pp-toolbar-more'))return;
+      const flyout = family && view.matchMedia?.('(hover: hover) and (min-width: 900px) and (min-height: 480px)').matches;
+      if (!position && !flyout) return;
+      const width = document.documentElement.clientWidth;
+      const height = view.innerHeight;
+      if (!width || !height) return;
+      menu.classList.remove('pp-family-flip');
       panel.style.translate = '';
-      const {right} = panel.getBoundingClientRect();
-      const shift = Math.min(0, document.documentElement.clientWidth - right - 8);
-      if (shift && document.documentElement.clientWidth) panel.style.translate = shift + 'px';
-    });
+      panel.style.maxHeight = '';
+      if (flyout && panel.getBoundingClientRect().right > width - 8) menu.classList.add('pp-family-flip');
+      const anchor = summary.getBoundingClientRect();
+      const rect = panel.getBoundingClientRect();
+      const above = !flyout && rect.bottom > height - 8 && anchor.top > height - anchor.bottom;
+      const space = flyout ? height - 16 : above ? anchor.top - 8 : height - anchor.bottom - 8;
+      panel.style.maxHeight = Math.max(1,Math.min(rect.height,space)) + 'px';
+      const measured = panel.getBoundingClientRect();
+      const x = Math.max(8 - measured.left, Math.min(0,width - measured.right - 8));
+      const top = above ? anchor.top - measured.height : Math.max(8,Math.min(measured.top,height - measured.height - 8));
+      panel.style.translate = `${x}px ${top - measured.top}px`;
+    }
+    menu.addEventListener('toggle', placePanel);
+    view.addEventListener('resize', placePanel);
+    view.addEventListener('scroll', placePanel, {passive:true});
     menu.addEventListener('keydown', event => {
       if (event.key === 'Escape') clear();
       if (event.defaultPrevented || event.target.closest('details') !== menu || event.target.matches('input, select')) return;
@@ -120,13 +135,17 @@ export function createApplicationShell(document) {
     menus.push(menu);
     menuNavigation(menu, group, () => {
       for (const other of menus) {
-        if (other !== menu && !other.lastElementChild.contains(document.activeElement)) other.open = false;
+        if (other !== menu && !other.contains(menu) && !menu.contains(other) &&
+            !other.lastElementChild.contains(document.activeElement)) other.open = false;
       }
-      if (!menus.some(other => other !== menu && other.open && other.lastElementChild.contains(document.activeElement))) menu.open = true;
+      if (!menus.some(other => other !== menu && !other.contains(menu) && !menu.contains(other) &&
+          other.open && other.lastElementChild.contains(document.activeElement))) menu.open = true;
     }, {position:true});
     menu.addEventListener('toggle', () => {
       if (menu.open) {
-        for (const other of menus) if (other !== menu) other.open = false;
+        for (const other of menus) if (other !== menu && !other.contains(menu) && !menu.contains(other)) other.open = false;
+      } else if (menu.querySelector('.pp-shell-menu[open]')) {
+        for (const nested of menu.querySelectorAll('.pp-shell-menu[open]')) nested.open=false;
       } else if (menu.classList.contains('pp-chart-picker')) {
         for (const family of group.querySelectorAll('details[open]')) family.open = false;
       }
@@ -187,13 +206,17 @@ export function createApplicationShell(document) {
       const {enabled, reason} = commands.capability(id);
       if (trigger.disabled === enabled) trigger.disabled = !enabled;
       if (enabled) {
-        trigger.title = commandsById.get(id).label;
+        const command=commandsById.get(id);
+        trigger.title = command.label + (command.key ? ` (${command.key.toUpperCase()} when navigating commands)` : '');
         trigger.removeAttribute('aria-description');
       } else {
         trigger.title = reason;
         trigger.setAttribute('aria-description', reason);
       }
     }
+    const format=byId('pp-format-active-result');
+    const hasFormat=Boolean(format&&!format.closest('[hidden]'));
+    if(formatCurrent.hidden===hasFormat){formatCurrent.hidden=!hasFormat;fitToolbar();}
   }
 
   const chrome = node('header', null, 'pp-shell-chrome');
@@ -252,12 +275,20 @@ export function createApplicationShell(document) {
   quickToolbar.type = 'button';
   quickToolbar.hidden = true;
   quickToolbar.prepend(createApplicationIcon(document, 'quick-import'));
+  const formatCurrent=button('Format active chart',()=>byId('pp-format-active-result')?.click());
+  formatCurrent.hidden=true;
+  formatCurrent.prepend(createApplicationIcon(document,'graph'));
+  function toolbarGroup(primary,label,entries){
+    const group=node('div',null,'pp-toolbar-group');
+    const options=disclosure(label,entries,{buttonStyle:true});
+    group.append(primary,options);
+    return group;
+  }
   const advancedCommands = [];
   for (const args of toolbar) {
     if (args[0] === 'file.import') {
-      const imports = node('div',null,'pp-import-actions');
-      imports.append(commandButton('file.import','Import'),disclosure('Import options',[quickToolbar],{buttonStyle:true}));
-      toolbarElement.append(imports);
+      toolbarElement.append(toolbarGroup(commandButton('file.import','Import'),'Import options',
+        [quickToolbar,commandButton('file.import')]));
       continue;
     }
     if (args[0] === 'stat.profile') {
@@ -311,12 +342,18 @@ export function createApplicationShell(document) {
         for (const plot of plots) plot.hidden = false;
       });
       toolbarElement.append(graph);
+      toolbarElement.append(toolbarGroup(commandButton(...args),'Stat options',
+        [commandButton('stat.profile'),commandButton('data.prepare-analysis')]));
+      continue;
     }
     if (['stat.doe','stat.control','stat.capability','stat.regression'].includes(args[0])) {
       advancedCommands.push(commandButton(...args));
       continue;
     }
-    toolbarElement.append(commandButton(...args));
+    if(args[0]==='stat.configure'){
+      toolbarElement.append(toolbarGroup(commandButton(...args,'stat'),'Analysis options',
+        [commandButton('stat.configure'),commandButton('data.select-variables')]));
+    }else toolbarElement.append(commandButton(...args));
   }
   const windowControls = node('div',null,'pp-tool-window-controls');
   const cascadeWindows = button('Cascade windows', () => toolWindows.cascade());
@@ -327,7 +364,60 @@ export function createApplicationShell(document) {
   windowControls.hidden = true;
   windowControls.append(cascadeWindows,closeWindows);
   const more = disclosure('More', advancedCommands, {buttonStyle:true});
-  toolbarElement.append(more,windowControls);
+  more.classList.add('pp-toolbar-more');
+  toolbarElement.append(formatCurrent,windowControls,more);
+  const toolbarItems=[...toolbarElement.children].filter(item=>item!==more);
+  const overflow=more.lastElementChild;
+  for(const item of toolbarItems){
+    for(const control of item.matches('button')?[item]:item.matches('details')?[item.firstElementChild]:
+      item.matches('.pp-toolbar-group')?[...item.children].map(child=>child.matches('details')?child.firstElementChild:child):[]){
+      const label=control.textContent;
+      const caption=node('span',label,'pp-toolbar-label');
+      for(const child of [...control.childNodes])if(child.nodeType===3)child.remove();
+      control.append(caption);
+      control.setAttribute('aria-label',label);
+      if(!control.title)control.title=label;
+    }
+  }
+  function fitToolbar(){
+    const width=toolbarElement.clientWidth;
+    if(!width)return;
+    const focused=document.activeElement;
+    const openMenus=[...toolbarElement.querySelectorAll('details[open]')];
+    for(const item of toolbarItems)toolbarElement.insertBefore(item,more);
+    toolbarElement.classList.remove('pp-toolbar-compact');
+    const style=document.defaultView.getComputedStyle(toolbarElement);
+    const number=value=>Number.parseFloat(value)||0;
+    const fits=()=>{
+      const visible=[...toolbarElement.children].filter(item=>!item.hidden);
+      return visible.reduce((total,item)=>total+item.getBoundingClientRect().width,0)+
+        Math.max(0,visible.length-1)*number(style.columnGap)+number(style.paddingLeft)+number(style.paddingRight)<=width;
+    };
+    if(!fits())toolbarElement.classList.add('pp-toolbar-compact');
+    const moved=[];
+    for(const item of [...toolbarItems].reverse()){
+      if(fits())break;
+      if(item.hidden)continue;
+      moved.unshift(item);
+      overflow.insertBefore(item,overflow.firstChild);
+    }
+    if(focused!==document.activeElement&&toolbarElement.contains(focused)){
+      if(moved.some(item=>item.contains(focused)))more.open=true;
+      for(const menu of openMenus)if(menu.contains(focused))menu.open=true;
+      focused.focus({preventScroll:true});
+    }
+  }
+  if(document.defaultView.ResizeObserver)new document.defaultView.ResizeObserver(fitToolbar).observe(toolbarElement);
+  new document.defaultView.MutationObserver(fitToolbar).observe(windowControls,{attributes:true,attributeFilter:['hidden']});
+  toolbarElement.addEventListener('keydown',event=>{
+    if(!ready||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
+       event.target.matches('input, select, textarea')||event.isComposing||event.repeat)return;
+    const command=APPLICATION_COMMANDS.find(item=>item.key===event.key.toLowerCase());
+    if(!command||!commands.capability(command.id).enabled)return;
+    event.preventDefault();
+    for(const menu of menus)menu.open=false;
+    void commands.execute(command.id);
+  });
   chrome.append(titleBar, workspaceNav, toolbarElement);
 
   const split = node('div', null, 'pp-shell-split');
@@ -407,6 +497,17 @@ export function createApplicationShell(document) {
     host.append(byId(id));
     toolWindows.register(host);
   }
+  function styleGraphSetup(target,host){
+    if(!graphSetupTools.has(target.id))return;
+    const form=target.querySelector('button[type=submit]')?.form;
+    const submit=form?.querySelector('button[type=submit]');
+    if(!submit||form.querySelector('.pp-plot-setup-footer'))return;
+    const footer=node('div',null,'pp-plot-setup-footer');
+    const cancel=[...form.querySelectorAll('button[type=button]')].find(control=>/^Cancel(?: calculation)?$/.test(control.textContent.trim()));
+    const close=button('Close setup',()=>toolWindows.close(host));
+    footer.append(submit,...(cancel?[cancel]:[]),close);
+    form.append(footer);
+  }
 
   const configure = button('Open analysis dialog', () => {
     if (analysisDialog.isOpen()) return;
@@ -447,7 +548,7 @@ export function createApplicationShell(document) {
   const appliedView = node('span');appliedView.id='pp-applied-sheet-view';
   appliedView.setAttribute('role','status');
   query.append(clearFilters,appliedView);
-  sheetFilters.append(query);
+  sheetFilters.append(query,byId('pe-rows-prev').parentElement,byId('pe-selection-controls'),byId('pe-rename-column'));
   const profile = byId('pe-profile');
   const validation = byId('pv-panel');
   worksheetTools.append(...worksheetData.children);
@@ -667,7 +768,7 @@ export function createApplicationShell(document) {
     if (analysisDialog.isOpen() && !selector.contains(target)) analysisDialog.dismiss({cancel: true, restoreFocus: false});
     if (worksheet.contains(target)) {
       toggle(worksheet, worksheetToggle, true);
-      if (worksheetTools.contains(target)) setWorksheetToolsExpanded(true);
+      if (worksheetTools.contains(target)||sheetFilters.contains(target)) setWorksheetToolsExpanded(true);
       if (advancedSheetTools.contains(target)) advancedSheetTools.open = true;
       return;
     }
@@ -677,7 +778,10 @@ export function createApplicationShell(document) {
       selectView(host);
     }
     // Configure analysis opens the modal dialog; it does not also open the panel's window.
-    else if (host && target !== configure) toolWindows.open(host, {trigger: document.activeElement, title});
+    else if (host && target !== configure) {
+      styleGraphSetup(target,host);
+      toolWindows.open(host, {trigger: document.activeElement, title});
+    }
     const connectionPanel = target.closest('.pp-shell-status details');
     if (connectionPanel) connectionPanel.open = true;
   }
@@ -870,7 +974,7 @@ export function createApplicationShell(document) {
     reveal,
     canReveal(target) {
       for (let element = target; element && element !== member; element = element.parentElement) {
-        if (element.hidden && element !== worksheet && element !== worksheetTools &&
+        if (element.hidden && element !== worksheet && element !== worksheetTools && element !== sheetFilters &&
             element !== top && !element.classList.contains('pp-shell-tool')) return false;
       }
       return true;

@@ -153,6 +153,11 @@ try {
       const families=ui.locator('.pp-shell-menubar .pp-chart-picker');
       await families.locator('.pp-chart-family > summary').filter({hasText:'Distribution Analysis'}).hover();
       await families.getByRole('button',{name:'Histogram',exact:true}).waitFor();
+      const flyoutBounds=await families.locator('.pp-chart-family[open] .pp-chart-family-items').evaluate(node=>{
+        const rect=node.getBoundingClientRect();
+        return rect.left>=0&&rect.top>=0&&rect.right<=innerWidth&&rect.bottom<=innerHeight;
+      });
+      assert.equal(flyoutBounds,true);
       await page.keyboard.press('Tab');
       await families.locator('.pp-chart-family[open] > summary').press('Escape');
       assert.equal(await families.locator('.pp-chart-family[open]').count(),0);
@@ -313,9 +318,11 @@ try {
       const inspectorWidth=results.getByRole('slider',{name:'Inspector width'});
       await inspectorWidth.press('End');
       assert.equal(await inspectorWidth.inputValue(),'380');
-      await results.getByRole('checkbox',{name:'Preview titles and theme'}).check();
+      await results.getByRole('checkbox',{name:'Preview formatting'}).check();
       await results.getByLabel('Chart title',{exact:true}).fill('Preview only');
       await page.waitForFunction(()=>document.querySelector('.pp-result-plot')?._fullLayout?.title?.text==='Preview only');
+      await results.getByLabel('Choose plot color',{exact:true}).fill('#eaf5ee');
+      await page.waitForFunction(()=>document.querySelector('.pp-result-plot')?._fullLayout?.plot_bgcolor==='#eaf5ee');
       await results.getByRole('button',{name:'Discard changes',exact:true}).click();
       assert.equal(await results.getByLabel('Chart title',{exact:true}).inputValue(),'');
       await results.getByLabel('Chart title',{exact:true}).fill('Qualified measurement result');
@@ -485,6 +492,8 @@ try {
       await page.setViewportSize({width:390,height:840});
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390);
       await page.setViewportSize({width:320,height:700});
+      await ui.locator('.pp-shell-toolbar.pp-toolbar-compact').waitFor();
+      assert.ok(await ui.locator('.pp-toolbar-more .pp-toolbar-group').count()>0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
       // On a phone a tool window fills the screen; close the windows to reach the output.
       await closeWindows();

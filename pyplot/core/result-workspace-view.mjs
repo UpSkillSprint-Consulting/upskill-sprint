@@ -112,6 +112,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     inspect.setAttribute('aria-expanded',String(!inspector.hidden));
     if(!inspector.hidden){loadForm(documents.get(active));(groupControls.groupOnly()?groupControls.scope:fields.title).focus();}
   });
+  inspect.id='pp-format-active-result';
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
     if(!result)return;
@@ -140,14 +141,19 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     changed();render();
   });
   const more=disclosure('More result actions',policyLabel,refresh,retry,rename,duplicate,close,remove);
-  heading.addEventListener('contextmenu',event=>{
+  function openChartActions(event){
+    if(event.target.closest('button, a, input, select, textarea'))return;
     event.preventDefault();
     more.open=true;
     more.firstElementChild.focus();
-  });
+  }
+  heading.addEventListener('contextmenu',openChartActions);
   controls.append(inspect,edit);
   const layout=el('div');layout.className='pp-result-layout';
   const main=el('div'),chartHost=el('div'),body=el('div');
+  chartHost.tabIndex=-1;
+  chartHost.setAttribute('role','region');
+  chartHost.setAttribute('aria-label','Chart canvas');
   const diagnosticsHost=el('section');
   diagnosticsHost.hidden=true;
   const diagnostics=createRegressionDiagnostics({document,host:diagnosticsHost});
@@ -189,7 +195,24 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     else if(main.requestFullscreen)void main.requestFullscreen().catch(()=>{status.textContent='This browser could not maximize the chart.';});
   });
   maximize.hidden=!main.requestFullscreen;
-  heading.addEventListener('dblclick',()=>{if(!maximize.hidden)maximize.click();});
+  function maximizeFromChart(event){
+    if(maximize.hidden||event.shiftKey||event.target.closest('button, a, input, select, textarea'))return;
+    event.preventDefault();event.stopPropagation();maximize.click();
+  }
+  heading.addEventListener('dblclick',maximizeFromChart);
+  chartHost.addEventListener('dblclick',maximizeFromChart,true);
+  chartHost.addEventListener('contextmenu',openChartActions);
+  chartHost.addEventListener('keydown',event=>{
+    if(event.target===chartHost&&(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'))openChartActions(event);
+  });
+  more.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||!more.open)return;
+    event.preventDefault();more.open=false;chartHost.focus({preventScroll:true});
+  });
+  const maximizeAction=button('Maximize or restore chart',()=>maximize.click());
+  const formatAction=button('Format chart',()=>{if(inspector.hidden)inspect.click();else fields.title.focus();});
+  const resetSize=button('Reset chart size to Auto',()=>sizing.reset());
+  more.lastElementChild.prepend(button('Edit chart configuration',()=>edit.click()),formatAction,maximizeAction,resetSize);
   document.addEventListener('fullscreenchange',()=>{
     maximize.textContent=document.fullscreenElement===main?'Restore chart':'Maximize chart';
   });
@@ -256,6 +279,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const generalFields=general.lastElementChild;
   const themeControls=themeSettings.lastElementChild;
   form.append(general,themeSettings);
+  const optionGroup=label=>{
+    const group=disclosure(label);group.open=true;
+    group.className='pp-graph-option-group';
+    form.append(group);return group.lastElementChild;
+  };
+  const axesGroup=optionGroup('Axes'),dataGroup=optionGroup('Data');
+  const statisticsGroup=optionGroup('Statistics'),layoutGroup=optionGroup('Layout'),legendGroup=optionGroup('Legend');
   function field(label,key,type,options,container=form){
     const wrap=el('label'),caption=el('span',label),input=el(options?'select':'input');
     caption.id='pp-result-option-'+key;input.setAttribute('aria-labelledby',caption.id);
@@ -268,26 +298,27 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   field('Horizontal axis title','horizontalLabel','text',null,generalFields);
   field('Vertical axis title','verticalLabel','text',null,generalFields);
   const adaptiveFormatView=createAdaptiveFormatView(document,field,form,{getOwner,
+    sections:{axes:axesGroup,legend:legendGroup,layout:layoutGroup,appearance:themeControls,presets:generalFields},
     listPresets:owner=>themeStore.listFormatting(owner),savePreset:(...args)=>themeStore.saveFormatting(...args)});
   const boxAppearance=createBoxPlotStyleFields(document,field);
   const violinAppearance=createBoxPlotStyleFields(document,field,true);
   const distributionAppearance=el('div');
-  form.append(distributionAppearance);
+  themeControls.append(distributionAppearance);
   const histogramAppearance=createHistogramAppearanceFields(document,{field:(label,type,options,container)=>
     field(label,'histogram-'+label.toLowerCase().replaceAll(' ','-'),type,options,container)});
-  form.append(histogramAppearance.root);
-  const axes=el('details');axes.append(el('summary','Axes and reference line'));form.append(axes);
-  const correlationOptions=createCorrelationOptionsView(document,field,form);
-  const matrixOptions=createScatterMatrixOptions(document,field,form);
-  const densityOptions=createDensityOptionsView(document,field,form,axes);
-  const distributionOptions=createDistributionOptionsView(document,field,form);
-  const barOptions=createBarOptions(document,field,form);
+  themeControls.append(histogramAppearance.root);
+  const axes=el('details');axes.append(el('summary','Axes and reference line'));axesGroup.append(axes);
+  const correlationOptions=createCorrelationOptionsView(document,field,statisticsGroup);
+  const matrixOptions=createScatterMatrixOptions(document,field,layoutGroup);
+  const densityOptions=createDensityOptionsView(document,field,statisticsGroup,axes);
+  const distributionOptions=createDistributionOptionsView(document,field,statisticsGroup);
+  const barOptions=createBarOptions(document,field,layoutGroup);
   const comparisonRange=el('fieldset');comparisonRange.append(el('legend','Shared measurement range'));axes.append(comparisonRange);
   const rangeMin=field('Measurement minimum','comparisonMin','number',null,comparisonRange);
   const rangeMax=field('Measurement maximum','comparisonMax','number',null,comparisonRange);
   rangeMin.step=rangeMax.step='any';
   const groupColors=el('details');groupColors.append(el('summary','Group colors for both panels'));
-  const groupColorRows=el('div');groupColors.append(groupColorRows);form.append(groupColors);
+  const groupColorRows=el('div');groupColors.append(groupColorRows);themeControls.append(groupColors);
   let colorFields=new Map();
   const xMeasurement=field('X measurement','scatterX','',[],axes);
   const yMeasurement=field('Y measurement','scatterY','',[],axes);
@@ -295,12 +326,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const scatterStyles=createScatterStyleView(document,field,category);
   const marginals=createScatterMarginalsView(document,field,category);
   const outerMarginals=createScatterMarginalsView(document,field,category,{title:'Marginal layer 2',prefix:'outer',labelPrefix:'Layer 2 '});
-  form.append(marginals.panel);
+  layoutGroup.append(marginals.panel);
   const equal=field('Equal X and Y scaling','equalScale','checkbox',null,axes);
   const scatterAxes=createScatterAxesView(document,field,axes,xMeasurement,yMeasurement,equal);
-  form.append(scatterAxes.panel);
+  axesGroup.append(scatterAxes.panel);
   const scatterPresentation=createScatterPresentationView(document,field,category);
-  form.append(scatterPresentation.panel);
+  layoutGroup.append(scatterPresentation.panel);
   field('Horizontal axis grid lines','horizontalGrid','checkbox',null,axes);
   field('Vertical axis grid lines','verticalGrid','checkbox',null,axes);
   field('Horizontal tick labels','horizontalTickAngle','',[['','Automatic'],['0','Horizontal'],['45','45°'],['90','Vertical']],axes);
@@ -309,8 +340,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const referenceLabel=field('Reference line label','referenceLabel','text',null,axes);
   referenceLabel.maxLength=80;
   const referenceGuides=createScatterGuidesView(document);
-  form.append(referenceGuides.panel);
-  form.append(scatterStyles.layers,scatterStyles.selection);
+  axesGroup.append(referenceGuides.panel);
+  themeControls.append(scatterStyles.layers,scatterStyles.selection);
   field('Theme preset','presetId','',listThemes().map(theme=>[theme.id,theme.name]),themeControls);
   const saved=field('Saved custom theme','saved','',[['','Choose a saved theme']],themeControls);
   field('Series palette','paletteId','',[['','Use preset'],...listPalettes('categorical').map(palette=>[palette.id,palette.name])],themeControls);
@@ -319,14 +350,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   const markerSize=field('Theme marker size','markerSize','number',null,themeControls);
   markerSize.min='2';markerSize.max='20';markerSize.placeholder='Use preset';
-  const marks=el('details');marks.append(el('summary','Lines and markers'));form.append(marks);
+  const marks=el('details');marks.append(el('summary','Lines and markers'));themeControls.append(marks);
   field('Draw','mode','',[['markers','Markers'],['lines','Lines'],['lines+markers','Lines and markers']],marks);
   field('Marker shape','symbol','',SCATTER_SYMBOLS.map(value=>[value,value.replaceAll('-',' ')]),marks);
   field('Line style','dash','',GUIDE_DASHES.map(value=>[value,value]),marks);
   field('Connect across excluded rows','connectGaps','checkbox',null,marks);
   field('Fill line to zero','fillToZero','checkbox',null,marks);
   const fitPanel=el('details');
-  fitPanel.append(el('summary','Trendlines'));form.append(fitPanel);
+  fitPanel.append(el('summary','Trendlines'));statisticsGroup.append(fitPanel);
   const fit=field('Trendline method','fitMethod','',
     [['','None'],['linear','Linear regression'],['lowess','LOWESS'],['moving-average','Moving average']],fitPanel);
   const fitScope=field('Trendline scope','fitScope','',[['all','Across all pairs'],['category','Per category']],fitPanel);
@@ -355,10 +386,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   category.addEventListener('change',updateFit);
   fit.addEventListener('change',updateFit);
-  const regressionOptions=createRegressionOptions(document,field,form);
+  const regressionOptions=createRegressionOptions(document,field,statisticsGroup);
   const hover=createScatterHoverView(document,field,api,xMeasurement,yMeasurement);
-  form.append(hover.panel);
-  const uncertainty=el('details');uncertainty.append(el('summary','Error bars'));form.append(uncertainty);
+  dataGroup.append(hover.panel);
+  const uncertainty=el('details');uncertainty.append(el('summary','Error bars'));statisticsGroup.append(uncertainty);
   const errorFields={};
   for(const axis of ['x','y']){
     const name=axis.toUpperCase();
@@ -377,11 +408,26 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   for(const [label,name] of [['Plot color','plotColor'],['Text color','textColor']]){
     const input=field(label,name,'text',null,themeControls);input.pattern='#[a-fA-F0-9]{6}';input.placeholder='Use preset';input.maxLength=7;
-    const swatch=el('input');swatch.type='color';
-    swatch.setAttribute('aria-label','Choose '+label.toLowerCase());
-    swatch.addEventListener('click',()=>{swatch.value=/^#[a-f\d]{6}$/i.test(input.value)?input.value:'#000000';});
-    swatch.addEventListener('input',()=>{input.value=swatch.value;});
-    input.parentElement.append(swatch);
+  }
+  const swatches=new WeakMap();
+  function syncColorPickers(container){
+    for(const input of container.querySelectorAll('input[pattern]')){
+      if(!input.pattern.startsWith('#')||!input.parentElement.matches('label'))continue;
+      let swatch=swatches.get(input);
+      if(!swatch){
+        const label=input.parentElement.textContent.trim();
+        swatch=el('input');swatch.type='color';
+        swatch.setAttribute('aria-label','Choose '+label.toLowerCase());
+        const sync=()=>{swatch.value=/^#[a-f\d]{6}$/i.test(input.value)?input.value:'#000000';};
+        input.addEventListener('input',sync);
+        swatch.addEventListener('input',()=>{
+          input.value=swatch.value;input.dispatchEvent(new document.defaultView.Event('input',{bubbles:true}));
+        });
+        input.after(swatch);swatches.set(input,swatch);
+      }
+      swatch.value=/^#[a-f\d]{6}$/i.test(input.value)?input.value:'#000000';
+      swatch.disabled=input.disabled;
+    }
   }
   const apply=el('button','Apply graph options');apply.type='submit';
   const editSetup=button('Edit profile variables and settings',()=>{
@@ -396,7 +442,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const resetFormatting=button('Reset all formatting to Auto',()=>{
     const result=documents.get(active);
     if(!result||!ready||graphEdit)return;
-    previewGraph=null;
+    cancelGraphEdit();
     const {barStyle,correlation,distribution}=result.graph.formatting??{};
     const graph=defaultGraphOptions();
     const retained={};
@@ -435,7 +481,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(active&&visible){loadForm(documents.get(active),false);renderChart();}
   });
   const preview=el('input');preview.type='checkbox';
-  const previewLabel=el('label','Preview titles and theme ');previewLabel.append(preview);
+  const previewLabel=el('label','Preview formatting ');previewLabel.append(preview);
+  const previewStatus=el('output');previewStatus.setAttribute('role','status');
   footer.append(apply,discard,cancelEdit,resetFormatting,editStatus);
   const findSetting=el('input');
   findSetting.type='search';findSetting.placeholder='Find a setting';
@@ -471,8 +518,22 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(parent.localName==='details')parent.open=true;
     }
   },true);
-  editor.append(editorTitle,findSetting,searchMessage,groupControls.scopeBar,form,groupControls.form,editSetup,footer);inspector.append(editor);
-  themeControls.append(previewLabel);
+  const sizeOptions=disclosure('Size and axis bounds');
+  const exportOptions=disclosure('Export settings');
+  sizeOptions.open=exportOptions.open=true;
+  editor.append(editorTitle,findSetting,searchMessage,groupControls.scopeBar,form,groupControls.form,editSetup,
+    sizeOptions,exportOptions,footer);inspector.append(editor);
+  function dockChartSettings(){
+    if(inspector.hidden){
+      main.prepend(sizing.controls,axisEditor.panel);
+      exportControls.insertBefore(imageExport.panel,exportStatus);
+    }else{
+      sizeOptions.lastElementChild.append(sizing.controls,axisEditor.panel);
+      exportOptions.lastElementChild.append(imageExport.panel);
+    }
+  }
+  new document.defaultView.MutationObserver(dockChartSettings).observe(inspector,{attributes:true,attributeFilter:['hidden']});
+  themeControls.append(previewLabel,previewStatus);
   const previewKeys=['title','horizontalLabel','verticalLabel','presetId','paletteId','fontSize','lineWidth','plotColor','textColor','markerSize'];
   function themeOverrides(){
     return Object.fromEntries(previewKeys.slice(4).flatMap(key=>{
@@ -483,17 +544,23 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function updatePreview(){
     const result=documents.get(active);
     if(!result||!ready||!visible||graphEdit)return;
-    if(preview.checked&&previewKeys.every(key=>fields[key].validity.valid)){
-      const {title,horizontalLabel,verticalLabel,presetId}=fields;
-      previewGraph={...result.graph,title:title.value,horizontalLabel:horizontalLabel.value,verticalLabel:verticalLabel.value,
-        presetId:presetId.value,overrides:themeOverrides()};
-    }else previewGraph=null;
+    try{
+      previewGraph=preview.checked?captureGraph(result):null;
+      previewStatus.textContent=previewGraph?'Previewing visual changes. Calculations update when you apply.':'';
+    }catch{
+      previewGraph=null;
+      previewStatus.textContent='Enter valid formatting to preview it.';
+    }
     renderChart();
   }
+  let previewTimer;
+  function queuePreview(){
+    document.defaultView.clearTimeout(previewTimer);
+    if(preview.checked)previewTimer=document.defaultView.setTimeout(updatePreview,120);
+  }
   preview.addEventListener('change',updatePreview);
-  form.addEventListener('input',event=>{
-    if(preview.checked&&(previewKeys.some(key=>fields[key]===event.target)||event.target.type==='color'))updatePreview();
-  });
+  form.addEventListener('input',queuePreview);
+  form.addEventListener('change',queuePreview);
   groupControls.visibleScope(syncGroupScope);
   layout.append(main,inspector);
   panel.append(heading,provenance,status,controls,groupControls.toolbar,layout);
@@ -523,7 +590,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   saved.addEventListener('change',()=>{
     const theme=customThemes.get(saved.value);
-    if(theme){loadedGraph={...loadedGraph,overrides:theme.overrides};themeFields(theme.presetId,theme.overrides);}
+    if(theme){loadedGraph={...loadedGraph,overrides:theme.overrides};themeFields(theme.presetId,theme.overrides);queuePreview();}
   });
   fields.presetId.addEventListener('change',()=>{
     loadedGraph={...loadedGraph,overrides:{}};reset.click();
@@ -646,73 +713,83 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(mounted.length!==panels.length||panels.some((panel,index)=>panel!==mounted[index]))
       distributionAppearance.replaceChildren(...panels);
     themeFields(loadedGraph.presetId,loadedGraph.overrides);editStatus.textContent='';
+    syncColorPickers(editor);
+    for(const section of form.querySelectorAll('.pp-graph-option-group')){
+      section.hidden=[...section.lastElementChild.children].every(child=>child.hidden);
+    }
     if(readThemes){void loadThemes();void adaptiveFormatView.refresh();}
   }
   function cancelGraphEdit(){
     graphEdit?.abort();graphEdit=null;form.inert=false;cancelEdit.hidden=true;
+    document.defaultView.clearTimeout(previewTimer);
     previewGraph=null;preview.checked=false;
+    previewStatus.textContent='';
+  }
+  function captureGraph(result){
+    const scatter=result.kind===SCATTERPLOT;
+    const overrides=themeOverrides();
+    const grid=fields.horizontalGrid.checked;
+    const histogram=result.kind===REFERENCE_HISTOGRAM,combined=result.kind===BOX_VIOLIN;
+    const correlation=result.kind===CORRELATION_HEATMAP,correlationStyle=correlation?correlationOptions.capture():null;
+    const scatterMatrix=result.kind===SCATTER_MATRIX,matrixStyle=scatterMatrix?matrixOptions.capture():null;
+    const distribution=isDistributionPlot(result.kind),density=result.kind===DENSITY_PLOT||distribution;
+    const densityStyle=density?densityOptions.capture():null;
+    const distributionStyle=distribution?distributionOptions.capture(result.graph.formatting?.distribution?.view):null;
+    const bar=result.kind===BAR_CHART,barStyle=bar?barOptions.capture(referenceGuides.capture()):null;
+    const box=result.kind===BOX_PLOT||combined,violin=result.kind===VIOLIN_PLOT||combined;
+    const appearance=histogram?histogramAppearance.capture():null;
+    const boxStyle=box?boxAppearance.capture():null;
+    const violinStyle=violin?violinAppearance.capture():null;
+    let comparison;
+    if(combined){
+      const colors=new Map(result.graph.formatting?.boxViolin?.colors?.map(({key,color})=>[key,color]));
+      for(const [key,input] of colorFields){
+        if(input.value)colors.set(key,input.value);
+        else colors.delete(key);
+      }
+      comparison=normalizeBoxViolinFormat({
+        ...(rangeMin.value||rangeMax.value||rangeMin.validity.badInput||rangeMax.validity.badInput?
+          {range:[rangeMin.valueAsNumber,rangeMax.valueAsNumber]}:{}),
+        colors:[...colors].map(([key,color])=>({key,color})),
+      });
+    }
+    const regressionStyle=regressionOptions.capture();
+    const {chartSize,axisBounds}=result.graph.formatting??{};
+    const adaptive={...Object.fromEntries(Object.entries(adaptiveFormat(result.graph)).filter(([key])=>key.startsWith('export'))),
+      ...adaptiveFormatView.capture()};
+    const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),...(densityStyle?{density:densityStyle}:{}),
+      ...(chartSize?{chartSize}:{}),...(axisBounds?{axisBounds}:{}),
+      ...(Object.keys(adaptive).length?{adaptive}:{}),
+      ...(barStyle?{barStyle}:{}),
+      ...(regressionStyle?{regressionStyle}:{}),
+      ...(distributionStyle?{distribution:distributionStyle}:{}),
+      ...(correlationStyle?{correlation:correlationStyle}:{}),...(matrixStyle?{scatterMatrix:matrixStyle}:{}),
+      ...(scatter||histogram?{guides:referenceGuides.capture()}:{}),
+      ...(appearance?{histogramAppearance:appearance}:{}),...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),
+      verticalGrid:fields.verticalGrid.checked,
+      horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
+      referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
+      ...(scatter?{...scatterAxes.formatting(),...scatterPresentation.formatting(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
+        dash:fields.dash.value,opacity:fields.opacity.value===''?1:fields.opacity.valueAsNumber,
+        markerColor:fields.markerColor.value||null,lineColor:fields.lineColor.value||null,
+        connectGaps:fields.connectGaps.checked,fillToZero:fields.fillToZero.checked,equalScale:equal.checked,
+        ...scatterStyles.capture(),
+        lineWidth:fields.scatterLineWidth.value===''?null:fields.scatterLineWidth.valueAsNumber}}:{})};
+    if(referenceValue.validity.badInput||(!formatting.referenceLine&&referenceLabel.value.trim())){
+      throw Error('Enter a reference value for the line label.');
+    }
+    return normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
+      verticalLabel:fields.verticalLabel.value,grid,legend:adaptive.legend==='show',
+      presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined,density,
+      correlation,scatterMatrix,distribution,bar,regression:Boolean(scatter&&result.request.options.regression)});
   }
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     const result=documents.get(active);
     if(!ready||!result||!loadedGraph||graphEdit)return;
     const scatter=result.kind===SCATTERPLOT;
-    const overrides=themeOverrides();
     try{
-      const grid=fields.horizontalGrid.checked;
-      const histogram=result.kind===REFERENCE_HISTOGRAM,combined=result.kind===BOX_VIOLIN;
-      const correlation=result.kind===CORRELATION_HEATMAP,correlationStyle=correlation?correlationOptions.capture():null;
-      const scatterMatrix=result.kind===SCATTER_MATRIX,matrixStyle=scatterMatrix?matrixOptions.capture():null;
-      const distribution=isDistributionPlot(result.kind),density=result.kind===DENSITY_PLOT||distribution;
-      const densityStyle=density?densityOptions.capture():null;
-      const distributionStyle=distribution?distributionOptions.capture(result.graph.formatting?.distribution?.view):null;
-      const bar=result.kind===BAR_CHART,barStyle=bar?barOptions.capture(referenceGuides.capture()):null;
-      const box=result.kind===BOX_PLOT||combined,violin=result.kind===VIOLIN_PLOT||combined;
-      const appearance=histogram?histogramAppearance.capture():null;
-      const boxStyle=box?boxAppearance.capture():null;
-      const violinStyle=violin?violinAppearance.capture():null;
-      let comparison;
-      if(combined){
-        const colors=new Map(result.graph.formatting?.boxViolin?.colors?.map(({key,color})=>[key,color]));
-        for(const [key,input] of colorFields){
-          if(input.value)colors.set(key,input.value);
-          else colors.delete(key);
-        }
-        comparison=normalizeBoxViolinFormat({
-          ...(rangeMin.value||rangeMax.value||rangeMin.validity.badInput||rangeMax.validity.badInput?
-            {range:[rangeMin.valueAsNumber,rangeMax.valueAsNumber]}:{}),
-          colors:[...colors].map(([key,color])=>({key,color})),
-        });
-      }
-      const regressionStyle=regressionOptions.capture();
-      const {chartSize,axisBounds}=result.graph.formatting??{};
-      const adaptive={...Object.fromEntries(Object.entries(adaptiveFormat(result.graph)).filter(([key])=>key.startsWith('export'))),
-        ...adaptiveFormatView.capture()};
-      const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),...(densityStyle?{density:densityStyle}:{}),
-        ...(chartSize?{chartSize}:{}),...(axisBounds?{axisBounds}:{}),
-        ...(Object.keys(adaptive).length?{adaptive}:{}),
-        ...(barStyle?{barStyle}:{}),
-        ...(regressionStyle?{regressionStyle}:{}),
-        ...(distributionStyle?{distribution:distributionStyle}:{}),
-        ...(correlationStyle?{correlation:correlationStyle}:{}),...(matrixStyle?{scatterMatrix:matrixStyle}:{}),
-        ...(scatter||histogram?{guides:referenceGuides.capture()}:{}),
-        ...(appearance?{histogramAppearance:appearance}:{}),...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),
-        verticalGrid:fields.verticalGrid.checked,
-        horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
-        referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
-        ...(scatter?{...scatterAxes.formatting(),...scatterPresentation.formatting(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
-          dash:fields.dash.value,opacity:fields.opacity.value===''?1:fields.opacity.valueAsNumber,
-          markerColor:fields.markerColor.value||null,lineColor:fields.lineColor.value||null,
-          connectGaps:fields.connectGaps.checked,fillToZero:fields.fillToZero.checked,equalScale:equal.checked,
-          ...scatterStyles.capture(),
-          lineWidth:fields.scatterLineWidth.value===''?null:fields.scatterLineWidth.valueAsNumber}}:{})};
-      if(referenceValue.validity.badInput||(!formatting.referenceLine&&referenceLabel.value.trim())){
-        editStatus.textContent='Enter a reference value for the line label.';return;
-      }
-      const graph=normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
-        verticalLabel:fields.verticalLabel.value,grid,legend:adaptive.legend==='show',
-        presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined,density,
-        correlation,scatterMatrix,distribution,bar,regression:Boolean(scatter&&result.request.options.regression)});
+      const graph=captureGraph(result);
       if(scatter){
         const regression=result.request.options.regression;
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
@@ -910,6 +987,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const series=resultSeries(data);
     sizing.load(series.length?result.id:null,graph.formatting?.chartSize);
     axisEditor.load(series.length?result.id:null,adjustableAxes(series),graph.formatting?.axisBounds);
+    chartHost.tabIndex=series.length?0:-1;
+    sizeOptions.hidden=sizing.controls.hidden&&axisEditor.panel.hidden;
     diagnostics.show(data,graph,view);
     imageReady=false;updateExports();
     groupPanels.clear();
@@ -1101,7 +1180,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
     const series=resultSeries(data);
     maximize.hidden=!series.length||!main.requestFullscreen;
+    maximizeAction.hidden=maximize.hidden;
+    resetSize.hidden=!series.length;
     inspect.hidden=!series.length&&!data?.result?.groups?.length&&!(result.kind===SCATTERPLOT&&data);
+    formatAction.hidden=inspect.hidden;
     if(inspect.hidden)inspector.hidden=true;
     else if(restoreInspector){
       restoreInspector=false;

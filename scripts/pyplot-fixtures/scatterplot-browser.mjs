@@ -183,7 +183,7 @@ export async function checkBarChart(browser,origin){
   await bounds.getByLabel('Value axis maximum',{exact:true}).fill('38');
   await bounds.getByRole('button',{name:'Apply axis bounds',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.pp-bar-figure')?.layout?.xaxis?.range?.[1]===38);
-  const adaptivePanel=inspector.getByText('Ticks, labels, and legend',{exact:true});
+  const adaptivePanel=inspector.getByText('Ticks and labels',{exact:true});
   await adaptivePanel.click();
   const tickInterval=inspector.getByLabel('Horizontal tick interval',{exact:true});
   const labelDisplay=inspector.getByLabel('Axis label display',{exact:true});
@@ -595,7 +595,7 @@ export async function checkScatterplot(browser,origin){
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=result.getByRole('complementary',{name:'Graph Options'});
   await checkThemePresets(inspector);
-  const adaptive=inspector.getByText('Ticks, labels, and legend',{exact:true});
+  const adaptive=inspector.getByText('Ticks and labels',{exact:true});
   await adaptive.click();
   await inspector.getByLabel('Horizontal axis scale',{exact:true}).selectOption('log');
   await inspector.getByLabel('Horizontal axis unit',{exact:true}).fill('mm');
@@ -679,7 +679,7 @@ export async function checkScatterplot(browser,origin){
   await checkGuides();
   await checkMarginals();
   await inspector.getByLabel('Group by category').selectOption({label:'Shift'});
-  if(!(await inspector.getByLabel('Legend visibility').isVisible()))await inspector.getByText('Ticks, labels, and legend',{exact:true}).click();
+  if(!(await inspector.getByLabel('Legend visibility').isVisible()))await inspector.getByText('Ticks and labels',{exact:true}).click();
   await inspector.getByLabel('Legend visibility').selectOption('show');
   await inspector.getByLabel('Theme preset').selectOption('ocean-analytics');
   await inspector.getByLabel('Theme marker size',{exact:true}).fill('15');

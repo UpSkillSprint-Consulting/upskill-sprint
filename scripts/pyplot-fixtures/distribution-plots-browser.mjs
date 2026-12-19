@@ -106,7 +106,7 @@ export async function checkDistributionPlots(browser,origin){
     await inspector.getByText('Distribution plot styles',{exact:true}).click();
     await inspector.getByLabel('Fitted lines color',{exact:true}).fill('#861191');
     await inspector.getByLabel('Probability markers opacity',{exact:true}).fill('0.6');
-    await inspector.getByText('Ticks, labels, and legend',{exact:true}).click();
+    await inspector.getByText('Ticks and labels',{exact:true}).click();
     await inspector.getByLabel('Legend visibility',{exact:true}).selectOption('show');
     await inspector.getByLabel('Legend position',{exact:true}).selectOption('top');
     await inspector.getByLabel('Horizontal tick interval',{exact:true}).fill('1');

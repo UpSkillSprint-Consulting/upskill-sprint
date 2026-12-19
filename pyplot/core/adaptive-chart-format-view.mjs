@@ -1,9 +1,9 @@
 import {adaptiveChoices,adaptiveNumbers,formattingPresets,normalizeAdaptiveFormat} from './adaptive-chart-format.mjs';
 
-export function createAdaptiveFormatView(document,field,form,{listPresets,savePreset,getOwner}){
+export function createAdaptiveFormatView(document,field,form,{listPresets,savePreset,getOwner,sections={}}){
  const panel=document.createElement('details'),heading=document.createElement('summary');
- heading.textContent='Ticks, labels, and legend';panel.append(heading);form.append(panel);
- const select=(label,key)=>field(label,'adaptive-'+key,'',adaptiveChoices[key],panel);
+ heading.textContent='Ticks and labels';panel.append(heading);(sections.axes??form).append(panel);
+ const select=(label,key,container=panel)=>field(label,'adaptive-'+key,'',adaptiveChoices[key],container);
  const number=(label,key,attributes)=>Object.assign(field(label,'adaptive-'+key,'number',null,panel),
   {placeholder:'Auto',...attributes});
  const inputs={
@@ -12,20 +12,21 @@ export function createAdaptiveFormatView(document,field,form,{listPresets,savePr
   decimals:number('Tick decimal places','decimals',{min:0,max:8,step:1}),
   tickFontSize:number('Axis tick font size (px)','tickFontSize',{min:8,max:28,step:1}),
   labels:select('Axis label display','labels'),
-  legend:select('Legend visibility','legend'),
-  legendPosition:select('Legend position','legendPosition'),
-  legendOrder:select('Legend order','legendOrder'),
+  legend:select('Legend visibility','legend',sections.legend),
+  legendPosition:select('Legend position','legendPosition',sections.legend),
+  legendOrder:select('Legend order','legendOrder',sections.legend),
   grouping:select('Axis thousands separators','grouping'),
   xScale:select('Horizontal axis scale','xScale'),
   yScale:select('Vertical axis scale','yScale'),
   xUnit:Object.assign(field('Horizontal axis unit','adaptive-xUnit','text',null,panel),{placeholder:'Auto',maxLength:32}),
   yUnit:Object.assign(field('Vertical axis unit','adaptive-yUnit','text',null,panel),{placeholder:'Auto',maxLength:32}),
  };
- const section=title=>{
+ const section=(title,target=form)=>{
   const details=document.createElement('details'),caption=document.createElement('summary');
-  caption.textContent=title;details.append(caption);form.append(details);return details;
+  caption.textContent=title;details.append(caption);target.append(details);return details;
  };
- const panels=section('Panel layout'),points=section('Dense charts'),presets=section('Formatting presets');
+ const panels=section('Panel layout',sections.layout),points=section('Dense charts',sections.appearance),
+  presets=section('Formatting presets',sections.presets);
  for(const [key,label,container] of [
   ['panelColumns','Grid column limit',panels],['panelGap','Panel spacing (px)',panels],
   ['panelMinWidth','Minimum panel width (px)',panels],['pointSize','Dense point size (px)',points],
