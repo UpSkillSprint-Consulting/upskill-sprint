@@ -91,7 +91,7 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   assert.equal((await commands.execute('data.datasets')).enabled, false);
 });
 
-test('welcome and toolbar Quick Import share one authorized picker', async t => {
+test('welcome Quick Import is the only picker button and sits beside Import data', async t => {
   const [{createApplicationShell}] = await modules;
   const {createQuickImport} = await import('../pyplot/core/quick-import.mjs');
   const {window} = new JSDOM(markup);
@@ -119,24 +119,50 @@ test('welcome and toolbar Quick Import share one authorized picker', async t => 
   assert.equal(welcome.hidden, false);
   welcome.click();
   assert.equal(opened, 1);
+  quickImport.show('suspended');
+  assert.equal(welcome.hidden, true);
+  welcome.click();
+  assert.equal(opened, 1);
+});
+
+test('direct toolbar and menu Quick Import use the same authorized file picker', async t => {
+  const [{createApplicationShell}] = await modules;
+  const {createQuickImport} = await import('../pyplot/core/quick-import.mjs');
+  const {window} = new JSDOM(markup);
+  t.after(() => window.close());
+  const {document} = window;
+  const {quickImportSurface:surface} = createApplicationShell(document);
+  const quickImport = createQuickImport({document,...surface,canImport:() => true});
+  t.after(() => quickImport.dispose());
+  const pickers = document.querySelectorAll('.pp-quick-import input[type=file]');
+  assert.equal(pickers.length, 1);
+  let opened=0;
+  pickers[0].addEventListener('click', () => opened++);
+  assert.equal(surface.toolbarButton.hidden,true);
+  assert.equal(surface.menuButton.hidden,true);
+  surface.toolbarButton.click();
+  surface.menuButton.click();
+  assert.equal(opened,0);
+  quickImport.show('ready');
   assert.equal(surface.toolbarButton.hidden,false);
   assert.equal(surface.toolbarButton.closest('details'),null);
   surface.toolbarButton.click();
-  assert.equal(opened,2);
+  assert.equal(opened,1);
   const importOptions=surface.toolbarButton.parentElement.querySelector('.pp-toolbar-group details');
   assert.ok(importOptions);
   importOptions.open=true;
   const menuQuick=[...importOptions.querySelectorAll('button')].find(item=>item.textContent==='Quick Import');
   assert.equal(menuQuick.hidden,false);
   menuQuick.click();
-  assert.equal(opened,3);
+  assert.equal(opened,2);
   assert.equal(importOptions.open,false);
   assert.equal(document.activeElement,importOptions.querySelector('summary'));
   quickImport.show('suspended');
-  assert.equal(welcome.hidden, true);
+  assert.equal(surface.toolbarButton.hidden,true);
   assert.equal(menuQuick.hidden,true);
-  welcome.click();
-  assert.equal(opened, 3);
+  surface.toolbarButton.click();
+  menuQuick.click();
+  assert.equal(opened,2);
 });
 
 test('mouse opens menus, touch waits for activation and layouts preserve both workspace panes', async t => {
