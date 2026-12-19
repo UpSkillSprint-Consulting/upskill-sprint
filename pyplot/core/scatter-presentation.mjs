@@ -5,7 +5,7 @@ import {DEFAULT_FRAME_MS,indexScatterFrames} from './scatter-frames.mjs';
 import {MAX_EPOCH_MS} from './temporal.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
-import {orderPlotlyLegend,plotlyAdaptiveUpdate,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
+import {adaptiveFormat,axisUnit,orderPlotlyLegend,panelColumns,plotlyAdaptiveUpdate,pointDisplay,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const suffix=index=>index===0?'':String(index+1);
@@ -70,10 +70,10 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  const secondary=scatter.secondary,frames=scatter.frames,count=frames?.times.length??0;
  const primaryFrames=count?indexScatterFrames(frames.primary.membership,count):[];
  const secondaryFrames=count&&secondary?indexScatterFrames(frames.secondary.membership,count):[];
- const primaryLimit=secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT;
+ const cap=secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT,adaptive=adaptiveFormat(options);
  const plot=element('div');plot.className='pp-result-plot pp-presentation-plot pp-scatter-plot'+(facets?' pp-scatter-facets':'');plot.inert=true;plot.setAttribute('aria-hidden','true');
  plot.dataset.ppChartFrame='';
- const xLabel=options.horizontalLabel||scatter.xLabel,yLabel=options.verticalLabel||scatter.yLabel;
+ const xLabel=axisUnit(options.horizontalLabel||scatter.xLabel,adaptive,false),yLabel=axisUnit(options.verticalLabel||scatter.yLabel,adaptive,true);
  const axes=element('p','X: '+xLabel+'. Y: '+yLabel+(secondary?'. Secondary Y: '+secondary.yLabel:'')+'.');
  axes.className='pp-note';
  const description=element('p','Presentation views show the scatter series. Marginals, guides, fits, error bars, custom point hover, point selection, and the X range slider are available in the standard view.');
@@ -106,7 +106,7 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  // Budget separately for the upper panel's tick labels and axis title,
  // and the next panel's title. Wrapped date ticks can occupy two lines.
  const tickRoom=fontSize*(formatting?.horizontalTickAngle===90?9:formatting?.horizontalTickAngle===45?6:3);
- const rowGap=Math.ceil(tickRoom+fontSize*3+40);
+ const rowGap=Math.ceil(tickRoom+fontSize*3+40)+(adaptive.panelGap??0);
  const xRange=extent([scatter.alignment.x,...(secondary?[secondary.alignment.x]:[])],Boolean(scatter.dateType));
  const yRange=extent([scatter.alignment.y]),secondRange=secondary?extent([secondary.alignment.y]):null;
  const dateAxis=scatter.dateType?scatterTimeLayout(formatting?.timeAxis,scatter.dateType):{};
@@ -159,7 +159,7 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
   pending=pending.then(async()=>{
    if(!active||current!==ticket)return;
    width=plot.clientWidth;
-   const columns=facets?Math.min(labels.length,settings.facetColumns,Math.max(1,Math.floor(width/240))):1;
+   const columns=facets?panelColumns(width,labels.length,adaptive,settings.facetColumns,240):1;
    const rows=Math.ceil(labels.length/columns);
    const panelWidth=(width-base.margin.l-base.margin.r)/columns*(secondary ? .82 : .88);
    soughtHeight=chartHeight(plot);
@@ -170,10 +170,12 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
    if(facets)plot.style.height=height+'px';
    const layout={...(facets?facetsLayout(base,labels,columns,Boolean(secondary),theme,rowGap,panelHeight):base),width,height};
    const positions=count?primaryFrames[at]:null,otherPositions=count?secondaryFrames[at]:null;
+   const display=pointDisplay(adaptive,cap,positions?.length??scatter.alignment.x.length,width*height);
+   const primaryLimit=display.limit;
    const sample=facets?sampleFacets(scatter,positions,primaryLimit):positions;
-   const all=[...makeTraces(scatter,theme,style,primaryLimit,sample)];
+   const all=[...makeTraces(scatter,theme,style,primaryLimit,sample,display)];
    if(secondary)all.push(...makeTraces({...secondary,dateType:scatter.dateType,secondaryAxis:true},theme,style,primaryLimit,
-    facets?sampleFacets(secondary,otherPositions,primaryLimit):otherPositions));
+    facets?sampleFacets(secondary,otherPositions,primaryLimit):otherPositions,display));
    const traces=all.map(({pointCount,legendrank,...trace})=>{
     if(!facets)return {...trace,legendrank,type:'scatter'};
     const second=trace.yaxis==='y3',series=second?secondary:scatter;
@@ -189,6 +191,14 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
      if(!traces.some(trace=>(trace.xaxis??'x')===xaxis&&(trace.yaxis??'y')===axis)){
       traces.push({type:'scatter',x:[null],y:[null],xaxis,yaxis:axis,showlegend:false,hoverinfo:'skip'});
      }
+    }
+   }
+   if(facets&&adaptive.panelAxes==='independent'){
+    for(const [key,axis] of Object.entries(layout)){
+     if(!/^[xy]axis\d*$/.test(key))continue;
+     const requested=options.formatting?.axisBounds?.[key[0]];
+     delete axis.range;delete axis.autorange;
+     Object.assign(axis,plotlyBounds(requested));
     }
    }
    setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(options,layout,traces,width,height));

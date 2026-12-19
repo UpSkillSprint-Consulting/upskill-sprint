@@ -1,4 +1,5 @@
 import {sizeChartGrid} from './chart-sizing.mjs';
+import {adaptiveFormat} from './adaptive-chart-format.mjs';
 
 const panels=Object.freeze([
  {title:'Scatter',fit:false,marginals:false},
@@ -54,7 +55,7 @@ export function createScatterTrioView({document,host,scatter,options,ranges,onEr
    marginals:panel.marginals?scatter.marginals:undefined,outerMarginals:panel.marginals?scatter.outerMarginals:undefined}],
    {...options,formatting},onError,()=>{if(current&&++ready===panels.length)onReady?.();},ranges);
  }
- const stopSizing=sizeChartGrid(grid);
+ const stopSizing=sizeChartGrid(grid,adaptiveFormat(options));
  return {
   dispose(){current=false;stopSizing();for(const chart of charts)chart.clear();grid.remove();},
   async image(format){

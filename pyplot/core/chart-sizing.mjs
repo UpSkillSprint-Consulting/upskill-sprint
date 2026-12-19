@@ -65,16 +65,19 @@ export function sizedSvgExport(svg,width,height){
   height:Math.round(bounds.height*height/(viewBox?.height||height))||height};
 }
 
-export function sizeChartGrid(grid){
+export function sizeChartGrid(grid,{panelColumns,panelMinWidth,panelGap}={}){
  grid.dataset.ppChartFrame='';
+ if(panelGap!==undefined)grid.style.gap=panelGap+'px';
  const update=()=>{
   const height=chartHeight(grid);
+  if(grid.classList.contains('pp-scatter-trio')){
+   const minimum=panelMinWidth??310,gap=panelGap??16;
+   grid.classList.toggle('pp-chart-single-column',panelColumns===1||grid.clientWidth<minimum*2+gap);
+  }
   if(!height){
    grid.style.removeProperty('--pp-chart-panel-height');
-   grid.classList.remove('pp-chart-single-column');
    return;
   }
-  if(grid.classList.contains('pp-scatter-trio'))grid.classList.toggle('pp-chart-single-column',grid.clientWidth<620);
   const panels=[...grid.querySelectorAll(':scope > section')];
   const rows=new Set(panels.map(panel=>panel.offsetTop)).size||1;
   const gap=Number.parseFloat(grid.ownerDocument.defaultView.getComputedStyle(grid).rowGap)||0;

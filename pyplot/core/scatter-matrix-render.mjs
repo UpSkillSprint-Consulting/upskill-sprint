@@ -4,7 +4,8 @@ import {gaussianDensityPoints} from './density-kernel.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {correlationCsv,renderCorrelationSummary} from './correlation-render.mjs';
 import {sizedSvgExport} from './chart-sizing.mjs';
-import {adaptiveFormat,legendEntries,numericTicks,svgLabel,svgLegendSpace,tickText} from './adaptive-chart-format.mjs';
+import {adaptiveFormat,legendEntries,numericTicks,pointDisplay,svgLabel,svgLegendSpace,tickText} from './adaptive-chart-format.mjs';
+import {addSvgSeriesKey} from './chart-image-export.mjs';
 
 const NS='http://www.w3.org/2000/svg';
 const axisNumber=value=>String(Number(value.toPrecision(4)));
@@ -211,19 +212,21 @@ export function renderScatterMatrix(document,host,data,options){
     'aria-label':'Scatter Matrix for '+variables.map(({label})=>label).join(', '),
     'font-family':layout.font.family,'font-size':font,fill:typography});
   svg.append(rect(0,0,width,height,{fill:paper}));
+  addSvgSeriesKey(document,svg,groups.map(({label},index)=>[label,colors[index]]));
   if(options.title)svg.append(text(left,24,options.title,{'text-anchor':'start','font-size':layout.title.font.size,'font-weight':'bold'}));
   if(options.horizontalLabel)svg.append(text(left+span/2,options.title?46:22,options.horizontalLabel));
   if(options.verticalLabel)svg.append(text(16,top+span/2,options.verticalLabel,{transform:'rotate(-90 16 '+(top+span/2)+')'}));
 
   if(legend.top||legend.right||legend.bottom){
+    const key=node('g',{'data-chart-legend':''});svg.append(key);
     legendEntries(groups.map((group,index)=>({...group,index})),group=>group.label,formatting.legendOrder).forEach(({label,index},i)=>{
       const stride=legend.right||span/legend.columns;
       const x=legend.right?left+span+22:left+(i%legend.columns)*stride;
       const y=(legend.right?top:legend.bottom?height-legend.bottom:top-26-legend.top)+20*Math.floor(i/legend.columns)+14;
-      svg.append(path(matrixMarker(x+4,y-4,4,settings.marker),{fill:colors[index],stroke:colors[index]}));
+      key.append(path(matrixMarker(x+4,y-4,4,settings.marker),{fill:colors[index],stroke:colors[index]}));
       const limit=Math.max(6,Math.floor((stride-20)/(font*.64)));
       const item=text(x+14,y,shorten(label,limit),{'text-anchor':'start'});
-      item.append(node('title',{},label));svg.append(item);
+      item.append(node('title',{},label));key.append(item);
     });
   }
 
@@ -341,14 +344,16 @@ export function renderScatterMatrix(document,host,data,options){
       }else{
         const markers=[];
         pair.samples.forEach((sample,group)=>{
-          const radius=settings.markerSize/2,color=colors[group];
-          const d=sample.map(([a,b,row])=>{
+          const display=pointDisplay(formatting,sample.length,pair.n,extent*extent);
+          const radius=(display.size??settings.markerSize*display.factor)/2,color=colors[group];
+          const d=Array.from({length:Math.min(sample.length,display.limit)},(_,index)=>{
+            const [a,b,row]=sample[Math.floor(index*sample.length/display.limit)];
             const vx=reverse?b:a,vy=reverse?a:b,sx=x(vx),sy=y(vy);
             if(sx<pad||sx>pad+extent||sy<pad||sy>pad+extent)return '';
             markers.push({x:sx,y:sy,vx,vy,row,group});
             return matrixMarker(sx,sy,radius,settings.marker);
           }).join('');
-          if(d)plot.append(path(d,{fill:color,stroke:color,opacity:settings.opacity,'stroke-width':.45}));
+          if(d)plot.append(path(d,{fill:color,stroke:color,opacity:display.opacity??settings.opacity*display.factor,'stroke-width':.45}));
         });
         hitTests.set(i*size+j,markers);
         if(type==='fit'){
@@ -381,13 +386,15 @@ export function renderScatterMatrix(document,host,data,options){
         if(tickIndices[j].bottom===i){
           for(const value of numericTicks(...ranges[j],extent,formatting.xStep)){
             const pos=pad+matrixPosition(value,axes[j])*extent;
-            panel.append(text(pos,cell+12,tickText(value,formatting,axisNumber),{'font-size':8}));
+            panel.append(text(pos,cell+Math.max(12,formatting.tickFontSize??8),tickText(value,formatting,axisNumber),
+              {'font-size':formatting.tickFontSize??8}));
           }
         }
         if(tickIndices[i].left===j){
           for(const value of numericTicks(...ranges[i],extent,formatting.yStep,true)){
             const pos=pad+matrixPosition(value,axes[i])*extent;
-            panel.append(text(-4,cell-pos+3,tickText(value,formatting,axisNumber),{'text-anchor':'end','font-size':8}));
+            panel.append(text(-4,cell-pos+3,tickText(value,formatting,axisNumber),
+              {'text-anchor':'end','font-size':formatting.tickFontSize??8}));
           }
         }
       }

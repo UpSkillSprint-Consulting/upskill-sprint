@@ -9,7 +9,7 @@ export const SCATTER_MODES=['markers','lines','lines+markers'];
 export const SCATTER_SYMBOLS=['circle','square','diamond','cross','x','triangle-up','triangle-down'];
 export const SCATTER_SVG_LIMIT=10_000;
 export const SCATTER_DUAL_AXIS_LIMIT=SCATTER_SVG_LIMIT/2;
-export const scatterSampleIndex=(index,count,length)=>count===length?index:Math.floor(index*(length-1)/(count-1));
+export const scatterSampleIndex=(index,count,length)=>count===length?index:count===1?0:Math.floor(index*(length-1)/(count-1));
 export const defaultScatterStyle=()=>({mode:'markers',symbol:'circle',markerColor:null,opacity:1,lineColor:null,lineWidth:null,
  dash:'solid',connectGaps:false,fillToZero:false,equalScale:false,seriesOrder:null,selection:null});
 export const defaultSelectionStyle=()=>({

@@ -210,6 +210,29 @@ export async function checkBarChart(browser,origin){
   const png=await download('png');
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[765,535]);
+  const panelOptions=inspector.getByText('Panel layout',{exact:true});
+  await panelOptions.click();
+  await inspector.getByLabel('Grid column limit',{exact:true}).fill('1');
+  await inspector.getByLabel('Panel spacing (px)',{exact:true}).fill('22');
+  await apply();
+  await page.waitForFunction(()=>{
+   const layout=document.querySelector('.pp-bar-figure')?.layout;
+   return layout?.yaxis?.domain?.[0]>layout?.yaxis2?.domain?.[0];
+  });
+  await result.getByText('Image export options',{exact:true}).click();
+  await result.getByLabel('Export width (px)',{exact:true}).fill('600');
+  await result.getByLabel('Export height (px)',{exact:true}).fill('420');
+  await result.getByLabel('Raster resolution multiplier',{exact:true}).fill('2');
+  await result.getByLabel('Export background',{exact:true}).selectOption('white');
+  await result.getByLabel('Export legend',{exact:true}).selectOption('include');
+  await result.getByLabel('Export summary',{exact:true}).selectOption('include');
+  await result.getByRole('button',{name:'Apply image export options',exact:true}).click();
+  const customized=await download('png');
+  assert.deepEqual([customized.readUInt32BE(16),customized.readUInt32BE(20)],[1200,840]);
+  const svg=(await download('svg')).toString();
+  assert.match(svg,/<svg[^>]*width="600" height="420"/);
+  assert.match(svg,/Data summary/);
+  assert.match(svg,/data-chart-legend/);
   const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();
   await ui.locator('#wp-name').fill('Saved nested bars');
@@ -229,7 +252,18 @@ export async function checkBarChart(browser,origin){
    document.querySelector('.pp-bar-figure')?.layout?.height===535&&
    document.querySelector('.pp-bar-figure')?.layout?.xaxis?.range?.[1]===38);
   await manualFormatting();
+  assert.equal(await result.getByLabel('Export width (px)',{exact:true}).inputValue(),'600');
   if(!(await inspector.isVisible()))await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const presetDetails=inspector.getByText('Formatting presets',{exact:true});
+  await presetDetails.click();
+  const preset=inspector.getByLabel('Formatting preset',{exact:true});
+  await preset.selectOption({label:'Report'});
+  await inspector.getByLabel('New preset name',{exact:true}).fill('Team report');
+  await inspector.getByRole('button',{name:'Save formatting preset',exact:true}).click();
+  await inspector.getByText('Formatting preset saved.',{exact:true}).waitFor();
+  await preset.selectOption({label:'Auto'});
+  await preset.selectOption({label:'Team report'});
+  assert.equal(await inspector.getByLabel('Axis thousands separators',{exact:true}).inputValue(),'grouped');
   const beforeReset=(await download('csv')).toString();
   await inspector.getByRole('button',{name:'Reset all formatting to Auto',exact:true}).click();
   await inspector.getByText('Chart formatting is back to Auto.',{exact:true}).waitFor();
@@ -529,6 +563,21 @@ export async function checkScatterplot(browser,origin){
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=result.getByRole('complementary',{name:'Graph Options'});
   await checkThemePresets(inspector);
+  const adaptive=inspector.getByText('Ticks, labels, and legend',{exact:true});
+  await adaptive.click();
+  await inspector.getByLabel('Horizontal axis scale',{exact:true}).selectOption('log');
+  await inspector.getByLabel('Horizontal axis unit',{exact:true}).fill('mm');
+  await inspector.getByText('Dense charts',{exact:true}).click();
+  await inspector.getByLabel('Dense point size (px)',{exact:true}).fill('9');
+  await inspector.getByLabel('Dense point opacity',{exact:true}).fill('0.4');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await page.waitForFunction(()=>{
+   const chart=document.querySelector('.pp-scatter-plot');
+   return chart?._fullLayout?.xaxis?.type==='log'&&chart._fullLayout.xaxis.title.text.includes('(mm)')&&
+    chart._fullData[0].marker.size===9&&chart._fullData[0].marker.opacity===.4;
+  });
+  await inspector.getByRole('button',{name:'Reset all formatting to Auto',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.pp-scatter-plot')?._fullLayout?.xaxis?.type==='linear');
   await inspector.getByText('Axes and reference line',{exact:true}).click();
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
   await inspector.getByLabel('Marker size',{exact:true}).fill('15');
@@ -598,7 +647,7 @@ export async function checkScatterplot(browser,origin){
   await checkGuides();
   await checkMarginals();
   await inspector.getByLabel('Group by category').selectOption({label:'Shift'});
-  await inspector.getByText('Ticks, labels, and legend',{exact:true}).click();
+  if(!(await inspector.getByLabel('Legend visibility').isVisible()))await inspector.getByText('Ticks, labels, and legend',{exact:true}).click();
   await inspector.getByLabel('Legend visibility').selectOption('show');
   await inspector.getByLabel('Theme preset').selectOption('ocean-analytics');
   await inspector.getByLabel('Marker size',{exact:true}).fill('15');

@@ -1,6 +1,6 @@
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
-import {adaptiveFormat,orderPlotlyLegend,plotlyAdaptiveUpdate,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
+import {adaptiveFormat,applyScatterScale,axisUnit,orderPlotlyLegend,plotlyAdaptiveUpdate,pointDisplay,scatterLogAxes,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
@@ -79,7 +79,7 @@ export function resultSeries(data){
   return series;
 }
 
-function scatterTraces(scatter,template,style,limit,selection=null,positions=null){
+function scatterTraces(scatter,template,style,limit,selection=null,positions=null,display={},markerRules){
   const {alignment:{x,y,sourceIndices},categories,errors,hover,dateType,secondaryAxis,groupStyle,groupStyles,paletteIndex}=scatter;
   if(!x.length||positions?.length===0)return [];
   const colors=template.layout.colorway,defaults=template.data.scatter[0];
@@ -87,11 +87,15 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
     const appearance=groupStyles?.find(item=>item.key===categories?.keys[index])??groupStyle;
     const color=colors[((paletteIndex??index)+(secondaryAxis?1:0))%colors.length];
     const mode=appearance?.draw??style.mode;
+    const manualSize=appearance?.markerSize??display.size,manualOpacity=appearance?.opacity!=null?1:
+      display.opacity??(style.opacity===1?undefined:style.opacity);
+    const marker={color:appearance?.markerColor??appearance?.color??style.markerColor??color,
+      opacity:manualOpacity??display.factor??1,size:manualSize??Math.max(2,defaults.marker.size*(display.factor??1)),
+      symbol:appearance?.symbol??(secondaryAxis?'diamond-open':style.symbol)};
+    markerRules?.set(marker,{size:manualSize,opacity:manualOpacity,defaultSize:defaults.marker.size});
     return {mode,name:escape(secondaryAxis&&categories?scatter.yLabel+' · '+name:name),
       legendrank:index+(secondaryAxis?100:0),...(appearance?.opacity!=null?{opacity:appearance.opacity}:{}),
-      marker:{color:appearance?.markerColor??appearance?.color??style.markerColor??color,opacity:appearance?.opacity!=null?1:style.opacity,
-        size:appearance?.markerSize??defaults.marker.size,symbol:appearance?.symbol??(secondaryAxis?'diamond-open':style.symbol),
-      },line:{color:appearance?.lineColor??appearance?.color??style.lineColor??color,width:appearance?.lineWidth??style.lineWidth??defaults.line.width,
+      marker,line:{color:appearance?.lineColor??appearance?.color??style.lineColor??color,width:appearance?.lineWidth??style.lineWidth??defaults.line.width,
         dash:appearance?.dash??(secondaryAxis&&style.dash==='solid'?'dash':style.dash)},
       ...(secondaryAxis?{yaxis:'y3'}:{}),...(mode!=='markers'&&style.fillToZero?{fill:'tozeroy'}:{})};
   };
@@ -121,7 +125,9 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
       group.hovertemplate=lines.join('<br>')+'<extra></extra>';
     }
   }
-  const length=positions?.length??x.length,count=Math.min(limit,length);
+  const length=positions?.length??x.length;
+  const represented=hover?.fields[0]?.values.length??length;
+  const count=Math.min(limit,represented,length);
   let checked=1,segment=0,previous;
   const groupSegments=[];
   const push=(group,source,index)=>{
@@ -135,7 +141,8 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
     }
   };
   for(let index=0;index<count;index++){
-    const point=scatterSampleIndex(index,count,length),source=positions?.[point]??point;
+    const sample=scatterSampleIndex(index,count,represented);
+    const point=scatterSampleIndex(sample,represented,length),source=positions?.[point]??point;
     if(breaks){
       if(positions){if(previous!==undefined&&sourceIndices[source]-sourceIndices[previous]>1)segment++;}
       else for(;checked<=source;checked++)if(sourceIndices[checked]-sourceIndices[checked-1]>1)segment++;
@@ -143,7 +150,7 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
     const member=categories?.membership[source]??0;
     const group=groups[member];
     if(group.pointCount&&groupSegments[member]!==segment)push(group,null);
-    push(group,source,index);group.pointCount++;
+    push(group,source,sample);group.pointCount++;
     groupSegments[member]=segment;
     previous=source;
   }
@@ -195,7 +202,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       }
       if(scatter&&!scatter.groupPanel&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
         const presentation=createScatterPresentation({document,host,scatter,options,loadRenderer,onError,onReady,
-          makeTraces:(data,theme,style,limit,positions)=>scatterTraces({...data,errors:null,hover:null},theme,style,limit,null,positions)});
+          makeTraces:(data,theme,style,limit,positions,display)=>scatterTraces({...data,errors:null,hover:null},theme,style,limit,null,positions,display)});
         dispose=presentation.dispose;imageSource=presentation.image;
         return;
       }
@@ -222,7 +229,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         displayNote.hidden=!displayNote.textContent;
       }};
       updateNote(densityPlot?densityPlotNote(densityPlot,options.formatting?.density):undefined);
-      const limit=scatter?.pointLimit??(scatter?.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT);
+      const adaptive=adaptiveFormat(options);
+      const displayCap=scatter?.pointLimit??(scatter?.secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT);
+      const limit=scatter?pointDisplay(adaptive,displayCap,scatter.alignment.x.length,plot.clientWidth*plot.clientHeight).limit:displayCap;
       const pointInspector=scatter?.hover?createScatterPointInspector(document,scatter,limit):null;
       if(pointInspector)host.append(pointInspector);
       const {horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine,histogramXReference,guides}=
@@ -327,7 +336,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }
         if(boxViolin){
           plot.classList.toggle('pp-boxviolin-bands',Boolean(boxFigure.bands));
-          plot.classList.toggle('pp-boxviolin-stacked',stackBoxViolin(plot.clientWidth));
+          plot.classList.toggle('pp-boxviolin-stacked',stackBoxViolin(plot.clientWidth,adaptive));
         }
         let width=plot.clientWidth,height=plot.clientHeight;
         const layout={template,width,height,barmode:overlay?'overlay':'group',
@@ -372,6 +381,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }
         if(histogram||boxFigure){layout.hovermode='closest';layout.dragmode=false;}
         const categoryAxes={};
+        for(const [axis,vertical] of boxViolin?[]:[[layout.xaxis,false],[layout.yaxis,true]]){
+          if(axis?.title?.text!==undefined)axis.title.text=axisUnit(axis.title.text,adaptive,vertical,escape);
+        }
         const showPanelLegend=!host.closest('.pp-histogram-panel')||adaptiveFormat(options).legend==='show';
         const updateFormatting=marks=>{
           for(const [key,axis] of Object.entries(layout)){
@@ -390,7 +402,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           return marks;
         };
         const config={staticPlot:!boxFigure&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
-        let selection,svgTraces;
+        let selection,svgTraces,resizeMarkers=[];
+        let currentFactor=1,visiblePointCount=0;
         if(scatter){
           const {x}=scatter.alignment;
           if(style.equalScale&&!scatter.dateType&&!ranges.manual&&!bounds?.x&&!bounds?.y){layout.yaxis.scaleanchor='x';layout.yaxis.scaleratio=1;}
@@ -408,12 +421,19 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             layout.dragmode='select';
             if(!scatter.hover)layout.hovermode=false;
           }
-          svgTraces=scatterTraces(scatter,template,style,limit,selection);
+          const {logX,logY}=scatterLogAxes(scatter);
+          const invalidLogX=logX&&!applyScatterScale(layout.xaxis,x,adaptive.xScale);
+          const invalidLogY=logY&&!applyScatterScale(layout.yaxis,scatter.alignment.y,adaptive.yScale);
+          const scaleNote=invalidLogX||invalidLogY?'Log scale needs positive data and axis bounds. The affected axis is linear.':'';
+          const display=pointDisplay(adaptive,limit,x.length,width*height);
+          const markerRules=new WeakMap();
+          if(options.overrides?.markerSize&&!adaptive.pointSize)display.size=options.overrides.markerSize;
+          svgTraces=scatterTraces(scatter,template,style,limit,selection,null,display,markerRules);
           if(hasSecondary)svgTraces.push(...scatterTraces({...scatter.secondary,dateType:scatter.dateType,secondaryAxis:true,groupStyles:scatter.groupStyles,groupStyle:scatter.groupStyle,paletteIndex:scatter.paletteIndex},
-            template,style,limit,selection));
+            template,style,limit,selection,null,display,markerRules));
           const forceSvg=Boolean(scatter.dateType||scatter.secondary||scatter.groupStyles?.some(group=>group.draw&&group.draw!=='markers'));
           const traces=!scatter.groupPanel&&!scatter.pointLimit&&!forceSvg&&style.mode==='markers'&&!scatter.errors&&!scatter.hover&&!selectable&&x.length>SCATTER_SVG_LIMIT?
-            scatterTraces(scatter,template,style,SCATTER_POINT_LIMIT):svgTraces;
+            scatterTraces(scatter,template,style,pointDisplay(adaptive,SCATTER_POINT_LIMIT,x.length,width*height).limit,null,null,display,markerRules):svgTraces;
           const panelColor=scatter.groupPanel?scatter.groupStyle?.markerColor??scatter.groupStyle?.color??template.layout.colorway[scatter.paletteIndex%template.layout.colorway.length]:undefined;
           const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary,style,scatter.outerMarginals,panelColor);
           const fitOverlay=scatterFitOverlay(scatter,template,escape,options.formatting?.regressionStyle);
@@ -432,10 +452,17 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             forceSvg,
             svgTrace:svgTraces,
             onRendered:count=>{
+              visiblePointCount=count;
               const total=x.length+(scatter.secondary?.alignment.x.length??0);
-              if(count<total)updateNote('Showing '+count.toLocaleString()+' of '+
-                total.toLocaleString()+' eligible pairs as an evenly spaced display sample.');
+              updateNote([scaleNote,count<total?'Showing '+count.toLocaleString()+' of '+
+                total.toLocaleString()+' eligible pairs as an evenly spaced display sample.':''].filter(Boolean).join(' '));
             },
+          });
+          currentFactor=display.factor;
+          const rendered=plot.data?.[0]?.type==='scattergl'?traces:svgTraces;
+          resizeMarkers=rendered.flatMap((trace,index)=>{
+            const rule=markerRules.get(trace.marker);
+            return rule&&trace.mode.includes('markers')&&(rule.size===undefined||rule.opacity===undefined)?[{index,...rule}]:[];
           });
         }else{
           renderer=await loadRenderer();
@@ -459,16 +486,26 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         const ResizeObserver=document.defaultView.ResizeObserver;
         if(ResizeObserver&&renderer.relayout){
           observer=new ResizeObserver(()=>{
-            if(boxViolin)plot.classList.toggle('pp-boxviolin-stacked',stackBoxViolin(plot.clientWidth));
+            if(boxViolin)plot.classList.toggle('pp-boxviolin-stacked',stackBoxViolin(plot.clientWidth,adaptive));
             const nextWidth=plot.clientWidth,nextHeight=plot.clientHeight;
             if(!active||!nextWidth||!nextHeight||(nextWidth===width&&nextHeight===height))return;
-            const comparisonChanged=boxViolin&&stackBoxViolin(width)!==stackBoxViolin(nextWidth);
+            const comparisonChanged=boxViolin&&(stackBoxViolin(width,adaptive)!==stackBoxViolin(nextWidth,adaptive)||
+              adaptive.panelGap!==undefined&&width!==nextWidth);
             width=nextWidth;height=nextHeight;
             const panels=comparisonChanged?boxViolinLayout(boxFigure,comparisonBase,options,escape,width):{};
             const formatting=plotlyAdaptiveUpdate(options,{...layout,...panels},plot.data??traces,width,height,{
               categories:categoryAxes,legend:showPanelLegend,
             });
-            Promise.resolve(renderer.relayout(plot,{width,height,...panels,...formatting})).catch(()=>{});
+            const newLayout={width,height,...panels,...formatting};
+            const factor=pointDisplay(adaptive,visiblePointCount,visiblePointCount,width*height).factor;
+            const reflow=resizeMarkers.length&&factor!==currentFactor&&renderer.update?()=>{
+              currentFactor=factor;
+              return renderer.update(plot,{
+                'marker.size':resizeMarkers.map(rule=>rule.size??Math.max(2,rule.defaultSize*factor)),
+                'marker.opacity':resizeMarkers.map(rule=>rule.opacity??factor),
+              },newLayout,resizeMarkers.map(rule=>rule.index));
+            }:()=>renderer.relayout(plot,newLayout);
+            Promise.resolve(reflow()).catch(()=>{});
           });
           observer.observe(plot);
         }

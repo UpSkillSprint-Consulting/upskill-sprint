@@ -116,7 +116,8 @@ test('chart sizing, axis bounds and adaptive formatting survive restore without 
  const source=createWorkerService();
  const dataset=source('register',{input:{name:'Measurement',source:{kind:'sample'},columns:[{name:'Value',type:'number'}],rows:[[1],[2],[3]]}});
  const request={datasetId:dataset.id,version:1,kind:'column',columnIds:[dataset.columns[0].id],bins:2};
- const adaptive={yStep:.5,decimals:1,labels:'wrap',legend:'show',legendPosition:'top',legendOrder:'alphabetical'};
+ const adaptive={yStep:.5,decimals:1,labels:'wrap',legend:'show',legendPosition:'top',legendOrder:'alphabetical',
+  grouping:'grouped',yUnit:'µm',panelColumns:3,panelGap:8,pointOpacity:.6,exportWidth:640,exportScale:2};
  const formatting={...defaultPlotFormatting(true),chartSize,axisBounds:{y:[0,null]},adaptive};
  const before=await source('statisticalProfile',request);
  const document={id:'result-1',title:'Sample',kind:'profile',request,policy:'manual',graph:{...graph,formatting}};
@@ -150,6 +151,25 @@ test('automatic chart ticks and labels adapt to space and manual legend controls
  assert.equal(showChartLegend(graph,2),false);
  assert.equal(legendPosition(graph,900,2),'top');
  assert.deepEqual(orderPlotlyLegend([{name:'Zebra'},{name:'Ant'}],graph).map(trace=>trace.legendrank),[1,0]);
+});
+
+test('chart formatting bounds panel density and image dimensions, and keeps raw values on a log axis',async()=>{
+ const {applyScatterScale,panelColumns,pointDisplay,tickText}=await import('../pyplot/core/adaptive-chart-format.mjs');
+ const {imageDimensions}=await import('../pyplot/core/chart-image-export.mjs');
+ const {scatterSampleIndex}=await import('../pyplot/core/scatter-design.mjs');
+ assert.equal(panelColumns(510,5,{panelColumns:4,panelMinWidth:250,panelGap:12}),1);
+ assert.equal(panelColumns(530,5,{panelColumns:4,panelMinWidth:250,panelGap:12}),2);
+ assert.equal(pointDisplay({},10_000,30_000,30_000).factor,.7);
+ assert.equal(pointDisplay({density:'light'},10_000,30_000,30_000).limit,2500);
+ assert.equal(scatterSampleIndex(0,1,30_000),0);
+ assert.equal(tickText(1000.5,{decimals:2,grouping:'grouped'},String),'1,000.50');
+ const raw=[1,10,100],axis={range:[1,100]};
+ assert.ok(applyScatterScale(axis,raw,'log'));
+ assert.deepEqual(axis.range,[0,2]);
+ assert.deepEqual(raw,[1,10,100]);
+ assert.equal(applyScatterScale({},[-1,1],'log'),false);
+ assert.deepEqual(imageDimensions(800,400,{exportWidth:600,exportScale:2},true),{width:1200,height:600});
+ assert.throws(()=>imageDimensions(800,400,{exportWidth:4800,exportHeight:4800,exportScale:3},true),/smaller/);
 });
 
 test('version 4 restores a scatterplot from its pinned revision and supports bounded display without changing CSV pairs',async()=>{

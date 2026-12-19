@@ -6,38 +6,114 @@ export const adaptiveChoices=Object.freeze({
  legend:[['auto','Auto'],['show','Show'],['hide','Hide']],
  legendPosition:[['auto','Auto'],['top','Top'],['right','Right'],['bottom','Bottom']],
  legendOrder:[['auto','Auto'],['normal','Chart order'],['reversed','Reverse order'],['alphabetical','Alphabetical']],
+ grouping:[['auto','Auto'],['grouped','Thousands separators'],['plain','No separators']],
+ xScale:[['auto','Auto'],['linear','Linear'],['log','Logarithmic']],
+ yScale:[['auto','Auto'],['linear','Linear'],['log','Logarithmic']],
+ panelAxes:[['auto','Auto'],['shared','Shared'],['independent','Independent']],
+ density:[['auto','Auto'],['light','Fewer points'],['full','More points']],
+ exportBackground:[['auto','Auto (chart theme)'],['white','White'],['transparent','Transparent']],
+ exportLegend:[['auto','Auto (as displayed)'],['include','Include legend'],['hide','Exclude legend']],
+ exportSummary:[['auto','Auto (chart only)'],['include','Include summary']],
 });
 const code='INVALID_RESULT_CONFIGURATION';
+export const formattingPresets=Object.freeze({
+ Presentation:{decimals:1,tickFontSize:15,labels:'wrap',legend:'show',legendPosition:'bottom',panelMinWidth:360,panelGap:20},
+ Report:{grouping:'grouped',decimals:2,tickFontSize:11,labels:'wrap',legendPosition:'bottom',panelAxes:'shared',panelGap:14},
+ Compact:{tickFontSize:9,panelMinWidth:250,panelGap:6,density:'light'},
+});
+export const adaptiveNumbers=Object.freeze({
+ decimals:[0,8,1],xStep:[Number.MIN_VALUE,Infinity],yStep:[Number.MIN_VALUE,Infinity],
+ panelColumns:[1,4,1],panelGap:[0,48,1],panelMinWidth:[240,640,1],pointSize:[2,32],pointOpacity:[.05,1],
+ exportWidth:[240,4800,1],exportHeight:[240,4800,1],exportScale:[1,3,1],
+ tickFontSize:[8,28,1],
+});
 
 export function normalizeAdaptiveFormat(input){
- checkFields(input,[...Object.keys(adaptiveChoices),'xStep','yStep','decimals'],code);
+ checkFields(input,[...Object.keys(adaptiveChoices),...Object.keys(adaptiveNumbers),'xUnit','yUnit'],code);
  for(const [key,value] of Object.entries(input)){
   const choices=adaptiveChoices[key];
-  const valid=choices?choices.some(([id])=>id===value):key==='decimals'?
-   Number.isInteger(value)&&value>=0&&value<=8:Number.isFinite(value)&&value>0;
-  if(!valid)throw new DataError(code,'Enter positive tick intervals and choose valid label and legend options.');
+  const range=adaptiveNumbers[key];
+  const valid=choices?choices.some(([id])=>id===value):range?
+   Number.isFinite(value)&&value>=range[0]&&value<=range[1]&&(!range[2]||Number.isInteger(value)):
+   typeof value==='string'&&value.length<=32&&!/[<>\u0000-\u001f]/u.test(value);
+  if(!valid)throw new DataError(code,'Enter valid axis, panel, and point formatting values.');
  }
- return Object.fromEntries(Object.entries(input).filter(([,value])=>value!=='auto'));
+ return Object.fromEntries(Object.entries(input).filter(([key,value])=>value!==''&&!(adaptiveChoices[key]&&value==='auto')));
 }
 
 export const adaptiveFormat=graph=>graph.formatting?.adaptive??{};
+
+export function panelColumns(width,count,settings,defaultColumns=2,minWidth=256){
+ const gap=settings.panelGap??12;
+ return Math.max(1,Math.min(count,settings.panelColumns??defaultColumns,
+  Math.floor((width+gap)/((settings.panelMinWidth??minWidth)+gap))));
+}
+
+export function pointDisplay(settings,cap,available,area){
+ const limit=settings.density==='light'?Math.max(1,Math.floor(cap/4)):cap;
+ const crowded=Math.min(available,limit)>Math.max(500,area/90);
+ const automatic=!settings.density||settings.density==='auto';
+ return {limit,size:settings.pointSize,opacity:settings.pointOpacity,factor:automatic&&crowded?0.7:1};
+}
+
+export function scatterLogAxes(scatter){
+ const plain=Boolean(scatter?.alignment&&!scatter.marginals&&!scatter.outerMarginals&&!scatter.scatterTrio&&
+  !scatter.frames&&!scatter.secondary);
+ return {logX:plain&&!scatter.dateType,logY:plain};
+}
+
+export function applyScatterScale(axis,values,scale){
+ if(scale==='linear'){axis.type='linear';return true;}
+ if(scale!=='log')return true;
+ if(!values.every(value=>value>0)||axis.range?.some(value=>value!==null&&value<=0))return false;
+ axis.type='log';axis.zeroline=false;
+ if(axis.range)axis.range=axis.range.map(value=>value===null?null:Math.log10(value));
+ return true;
+}
+
+export function axisUnit(title,settings,vertical,escape=value=>value){
+ const unit=settings[vertical?'yUnit':'xUnit'];
+ return unit?(title?title+' ('+escape(unit)+')':escape(unit)):title;
+}
 
 export function tickBudget(length,vertical=false){
  return Math.max(2,Math.min(12,Math.floor(length/(vertical?46:84))));
 }
 
 export function axisTickStyle(axis,length,settings,vertical=false){
- if(!axis||axis.type==='category'||axis.tickmode==='array')return {};
- const step=axis.type==='date'?undefined:settings[vertical?'yStep':'xStep'];
+ if(!axis)return {};
+ const font=settings.tickFontSize?{tickfont:{...axis.tickfont,size:settings.tickFontSize}}:{};
+ if(axis.type==='category'||axis.tickmode==='array')return font;
+ const numeric=axis.type!=='date';
+ const step=!numeric||axis.type==='log'?undefined:settings[vertical?'yStep':'xStep'];
  const span=Array.isArray(axis.range)&&axis.range.every(Number.isFinite)?axis.range[1]-axis.range[0]:null;
  const boundedStep=step&&(span===null||span/step<=500)?step:undefined;
  return {
+  ...font,
   ...(boundedStep?{tickmode:'linear',dtick:boundedStep}:{tickmode:'auto',dtick:null,nticks:tickBudget(length,vertical)}),
-  ...(settings.decimals!==undefined&&axis.type!=='date'?{tickformat:'.'+settings.decimals+'f'}:{}),
+  ...(numeric&&(settings.decimals!==undefined||settings.grouping)?
+   {tickformat:(settings.grouping==='grouped'?',':'')+(settings.decimals===undefined?'~g':'.'+settings.decimals+'f')}:{}),
+  ...(numeric&&settings.grouping?{separatethousands:settings.grouping==='grouped'}:{}),
  };
 }
 
+function traceRange(traces,key){
+ const vertical=key.startsWith('y'),dimension=vertical?'y':'x';
+ const axisId=key.replace('axis','');
+ let minimum=Infinity,maximum=-Infinity;
+ for(const trace of traces){
+  if((trace[dimension+'axis']??dimension)!==axisId)continue;
+  for(const value of trace[dimension]??[]){
+   if(!Number.isFinite(value))continue;
+   minimum=Math.min(minimum,value);maximum=Math.max(maximum,value);
+  }
+ }
+ return Number.isFinite(minimum)?[minimum,maximum]:null;
+}
+
 export function tickText(value,settings,fallback){
+ if(settings.grouping==='grouped')return value.toLocaleString('en-US',{useGrouping:true,
+  ...(settings.decimals===undefined?{maximumSignificantDigits:6}:{minimumFractionDigits:settings.decimals,maximumFractionDigits:settings.decimals})});
  return settings.decimals===undefined?fallback(value):value.toFixed(settings.decimals);
 }
 
@@ -155,7 +231,10 @@ export function plotlyAdaptiveUpdate(graph,layout,traces,width,height,{categorie
   const vertical=key.startsWith('y');
   const [start,end]=axis.domain??[0,1];
   const length=(vertical?height:width)*(end-start);
-  const ticks=axisTickStyle(axis,length,settings,vertical);
+  const manualStep=settings[vertical?'yStep':'xStep'];
+  const observed=manualStep&&axis.type!=='date'&&axis.type!=='log'&&!axis.range?.every(Number.isFinite)?traceRange(traces,key):null;
+  const displayedRange=observed?.map((value,index)=>axis.range?.[index]??value);
+  const ticks=axisTickStyle(displayedRange?{...axis,range:displayedRange}:axis,length,settings,vertical);
   const category=categories[key];
   const display={...ticks};
   if(axis.showticklabels!==false){
@@ -165,7 +244,7 @@ export function plotlyAdaptiveUpdate(graph,layout,traces,width,height,{categorie
     const budget=vertical?Math.min(175,width*.29):length;
     display.tickmode='array';
     display.tickvals=category.values;
-    display.ticktext=categoryTickLabels(category.labels,budget,{mode,vertical,angle})
+    display.ticktext=categoryTickLabels(category.labels,budget,{mode,vertical,angle,font:settings.tickFontSize})
       .map(label=>label.split('\n').map(category.escape).join('<br>'));
     if(angle!==null)display.tickangle=angle;
    }

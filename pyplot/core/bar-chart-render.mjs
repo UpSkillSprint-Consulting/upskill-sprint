@@ -5,7 +5,7 @@ import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {scatterGuideLayout} from './scatter-guides.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
-import {adaptiveFormat,axisTickStyle,categoryTickLabels,chartLabel,orderPlotlyLegend,plotlyLegendOptions,showChartLegend} from './adaptive-chart-format.mjs';
+import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickLabels,chartLabel,orderPlotlyLegend,panelColumns,plotlyLegendOptions,showChartLegend} from './adaptive-chart-format.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const formatted=value=>Number.isFinite(value)?Number(value.toPrecision(7)).toString():'—';
@@ -131,7 +131,7 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
  const groupLabels=nested&&style.showGroupLabels!==false&&labelMode!=='hide',axisTitles=style.showAxisTitles!==false;
  const totals=stacked&&style.showTotals,format=labelFormat(style);
  const panelSeries=mode==='grid'?active:mode==='single'?active.filter(group=>group.key===selected):[null];
- const columns=mode==='grid'?Math.max(1,Math.min(panelSeries.length,style.columns??2,Math.floor(width/(groupLabels&&horizontal?495:330)))):1;
+ const columns=mode==='grid'?panelColumns(width,panelSeries.length,adaptive,style.columns??2,groupLabels&&horizontal?495:330):1;
  const rows=Math.ceil(panelSeries.length/columns);
  const perRow=horizontal?Math.max(270,Math.min(2700,categories.length*23+125)):355;
  const height=requestedHeight?Math.max(requestedHeight,rows*145+80):Math.max(320,rows*perRow+55);
@@ -144,11 +144,12 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
  const right=horizontal&&totals?(narrow?102:144):38;
  width=Math.max(width,left+right+160);
  const bottom=horizontal?62:tickSpace+groupSpace+(axisTitles&&groupLabels?40:24);
- const gapX=columns>1?Math.min(.28,(horizontal?tickSpace+groupSpace+24:70)/Math.max(1,width-left-right)):0;
- const gapY=rows>1?Math.min(.7,(rows-1)*(horizontal?66:bottom+22)/Math.max(1,height-bottom-75))/(rows-1):0;
+ const gapX=columns>1?Math.min(.28,((horizontal?tickSpace+groupSpace+24:70)+(adaptive.panelGap??0))/Math.max(1,width-left-right)):0;
+ const gapY=rows>1?Math.min(.7,(rows-1)*((horizontal?66:bottom+22)+(adaptive.panelGap??0))/Math.max(1,height-bottom-75))/(rows-1):0;
  const panelWidth=(1-gapX*(columns-1))/columns,panelHeight=(1-gapY*(rows-1))/Math.max(1,rows);
  const overrides=new Map(style.series.map(item=>[item.key,item]));
- const shared=panels&&style.shared&&!mixedUnits?sharedRange(comparison==='none'?categories:
+ const shareAxes=adaptive.panelAxes?adaptive.panelAxes==='shared':style.shared;
+ const shared=panels&&shareAxes&&!mixedUnits?sharedRange(comparison==='none'?categories:
   categories.map(item=>({entries:item.entries.map(entry=>({value:compareValue(entry.value,baselineValues.get(item.key),comparison)}))}))):null;
  const customValueTitle=horizontal?graph.horizontalLabel:graph.verticalLabel;
  const valueLabel=comparison==='difference'?'Difference from '+baseline.label:comparison==='percent'?'Percent change from '+baseline.label:
@@ -181,20 +182,25 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
    mixedUnits?panel?.unit??'unit not declared':data.provenance.unit;
   const unit=mode==='percent'||comparison==='percent'?null:originalUnit;
   const panelStyle=overrides.get(panel?.key);
-  const title=axisTitles?(customValueTitle||valueLabel)+(unit&&(!customValueTitle||mixedUnits)?' ('+unit+')':''):'';
-  const range=panel&&!style.shared?panelStyle?.range??(mixedUnits?null:style.range):mixedUnits?null:style.range;
-  const bounds=!mixedUnits&&!(panel&&!style.shared&&panelStyle?.range)?graph.formatting?.axisBounds?.value:undefined;
+  const customUnit=adaptive[horizontal?'xUnit':'yUnit'];
+  const title=axisTitles?axisUnit((customValueTitle||valueLabel)+(!customUnit&&unit&&(!customValueTitle||mixedUnits)?' ('+unit+')':''),adaptive,!horizontal):'';
+  const range=panel&&!shareAxes?panelStyle?.range??(mixedUnits?null:style.range):mixedUnits?null:style.range;
+  const bounds=!mixedUnits&&!(panel&&!shareAxes&&panelStyle?.range)?graph.formatting?.axisBounds?.value:undefined;
   const countAxis={type:'linear',title:{text:escape(title)},rangemode:'tozero',automargin:true,zeroline:true,
    showgrid:(horizontal?graph.formatting?.horizontalGrid:graph.formatting?.verticalGrid)??graph.grid,
    ...(horizontal&&graph.formatting?.horizontalTickAngle!=null?{tickangle:graph.formatting.horizontalTickAngle}:{}),
    ...(mode==='percent'||comparison==='percent'?{ticksuffix:'%'}:{}),
    ...plotlyBounds(bounds,range??shared??(mode==='percent'?[0,totals?115:105]:null))};
-  Object.assign(countAxis,axisTickStyle(countAxis,horizontal?width*panelWidth:height*panelHeight,adaptive,!horizontal));
+  const observed=adaptive[horizontal?'xStep':'yStep']?sharedRange(categories):null;
+  const tickRange=countAxis.range?.every(Number.isFinite)?countAxis.range:observed;
+  Object.assign(countAxis,axisTickStyle(tickRange?{...countAxis,range:tickRange}:countAxis,
+   horizontal?width*panelWidth:height*panelHeight,adaptive,!horizontal));
   if(labelMode==='hide')countAxis.showticklabels=false;
   const categoryLabels=categoryTickLabels(categories.map(item=>item.label),horizontal?tickSpace:(width-left-right)*panelWidth,
-   {mode:labelMode,vertical:horizontal,angle:tickAngle});
+   {mode:labelMode,vertical:horizontal,angle:tickAngle,font:adaptive.tickFontSize});
   const categoryAxis={type:'linear',tickmode:'array',tickvals:ticks,ticktext:categoryLabels.map(label=>label.split('\n').map(escape).join('<br>')),
    showticklabels:labelMode!=='hide',
+   ...(adaptive.tickFontSize?{tickfont:{size:adaptive.tickFontSize}}:{}),
    range:horizontal?[at-.45,-.65]:[-.65,at-.45],title:{text:axisTitles&&!groupLabels?escape(categoryTitle):'',standoff:12},automargin:true,
    tickangle:tickAngle,
    showgrid:(horizontal?graph.formatting?.verticalGrid:graph.formatting?.horizontalGrid)??false,zeroline:false};

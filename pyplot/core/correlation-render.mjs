@@ -3,6 +3,7 @@ import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {getPalette} from './theme-catalog.mjs';
 import {sizedSvgExport} from './chart-sizing.mjs';
 import {adaptiveFormat,legendPosition,showChartLegend,svgLabel} from './adaptive-chart-format.mjs';
+import {addSvgSeriesKey} from './chart-image-export.mjs';
 
 function pText(value,r,cutoff=null,digits=6){
   if(value===null)return '—';
@@ -62,7 +63,7 @@ export function renderCorrelationHeatmap(document,host,data,options){
   const template=createPlotlyThemeTemplate(options.presetId,options.overrides).layout;
   const colors=rampFor(settings,template),width=settings.cellSize,length=variables.length;
   const textSize=Math.min(template.font.size,Math.max(9,width/4.2));
-  const labelSize=Math.min(template.font.size,Math.max(9,width/3.6));
+  const labelSize=formatting.tickFontSize??Math.min(template.font.size,Math.max(9,width/3.6));
   const left=Math.min(210,Math.max(104,...variables.map(({label})=>label.length*labelSize*.55+20)));
   const legend=showChartLegend(options,0,{colorScale:true})?legendPosition(options,host.clientWidth||left+width*length,1):null;
   const titleHeight=(options.title?32:0)+(options.horizontalLabel?22:0);
@@ -97,6 +98,7 @@ export function renderCorrelationHeatmap(document,host,data,options){
   const svg=node('svg',{width:viewWidth,height,viewBox:'0 0 '+viewWidth+' '+height,
     role:'img','aria-label':'Pearson correlation matrix','font-family':template.font.family,fill:template.font.color});
   svg.append(node('rect',{x:0,y:0,width:viewWidth,height,fill:template.plot_bgcolor}));
+  addSvgSeriesKey(document,svg,[['r = −1',sampleRamp(colors,-1)],['r = 0',sampleRamp(colors,0)],['r = +1',sampleRamp(colors,1)]]);
   if(options.title)svg.append(node('text',{x:left,y:23,'font-size':template.title.font.size},options.title));
   if(options.horizontalLabel)svg.append(node('text',{x:left+width*length/2,y:options.title?49:21,'font-size':labelSize+1,'text-anchor':'middle'},options.horizontalLabel));
   const cells=node('g',{'data-role':'heatmap-cells'});
@@ -153,15 +155,16 @@ export function renderCorrelationHeatmap(document,host,data,options){
   const corner=node('rect',{x:0,y:0,width:left,height:top,fill:template.plot_bgcolor,visibility:'hidden'});
   svg.append(corner);
   if(legend){
+    const key=node('g',{'data-chart-legend':''});svg.append(key);
     const vertical=legend==='right',lengthPx=Math.min(240,width*length);
     const x0=vertical?left+width*length+15:left,y0=legend==='top'?titleHeight+8:vertical?top:top+width*length+15;
     for(let i=0;i<64;i++){
       const offset=i*lengthPx/64,segment=lengthPx/64+.2;
-      svg.append(node('rect',{x:x0+(vertical?0:offset),y:y0+(vertical?offset:0),width:vertical?10:segment,
+      key.append(node('rect',{x:x0+(vertical?0:offset),y:y0+(vertical?offset:0),width:vertical?10:segment,
         height:vertical?segment:10,fill:sampleRamp(colors,vertical?1-i/63*2:i/63*2-1)}));
     }
     for(const [fraction,value,anchor] of [[0,'−1','start'],[.5,'0','middle'],[1,'+1','end']]){
-      svg.append(node('text',{x:x0+(vertical?17:fraction*lengthPx),y:y0+(vertical?(1-fraction)*lengthPx+4:26),
+      key.append(node('text',{x:x0+(vertical?17:fraction*lengthPx),y:y0+(vertical?(1-fraction)*lengthPx+4:26),
         'text-anchor':vertical?'start':anchor,'font-size':labelSize},value));
     }
   }
