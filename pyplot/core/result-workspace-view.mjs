@@ -43,6 +43,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
   let graphEdit;
   let displayedTable=null,displayedData=null,displayedGraph=null,displayedGroupView=null,chartUnavailable=false;
+  let updateCorrelationSummary=null;
   const el=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
   const button=(text,click)=>{const item=el('button',text);item.type='button';item.addEventListener('click',click);return item;};
   const tablist=el('div');
@@ -691,12 +692,16 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     summaryToggle.setAttribute('aria-expanded',String(expanded));
     body.hidden=hasToggle&&!expanded;
     const visibleData=body.hidden?null:data;
-    if(displayedTable===visibleData)return;
+    if(displayedTable===visibleData){
+      updateCorrelationSummary?.(result.graph);
+      return;
+    }
     displayedTable=visibleData;
+    updateCorrelationSummary=null;
     body.replaceChildren();
     if(!visibleData)return;
     if(scatter)renderScatterDetails(document,data,body);
-    else if(result.kind===CORRELATION_HEATMAP)renderCorrelationSummary(document,data,result.graph,body);
+    else if(result.kind===CORRELATION_HEATMAP)updateCorrelationSummary=renderCorrelationSummary(document,data,result.graph,body);
     else if([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind))renderBoxPlotSummary(document,data,body);
     else renderProfile(data,body);
   }
@@ -706,6 +711,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       chart.clear();groupPanels.clear();body.replaceChildren();
       imageReady=false;clearExport();
       displayedTable=displayedData=displayedGraph=displayedGroupView=null;
+      updateCorrelationSummary=null;
       chartUnavailable=false;
       return;
     }

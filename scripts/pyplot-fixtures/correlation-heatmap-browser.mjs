@@ -42,6 +42,11 @@ export async function checkCorrelationHeatmap(browser,origin){
   const panel=ui.locator('#pp-result-document');
   const cells=panel.locator('[data-role="heatmap-cells"]');
   await cells.locator('[data-row="0"][data-column="1"] > text').getByText('1.00',{exact:true}).waitFor();
+  await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
+  const table=panel.getByRole('table',{name:'Pearson correlation pairs'});
+  await table.waitFor();
+  await panel.getByLabel('Sort pairs',{exact:true}).selectOption({label:'Smallest adjusted q-value'});
+  assert.equal(await panel.getByLabel('Show matching pairs only',{exact:true}).isDisabled(),true);
   await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=ui.getByRole('complementary',{name:'Graph Options'});
   await inspector.getByText('Heatmap display and filters',{exact:true}).click();
@@ -61,10 +66,13 @@ export async function checkCorrelationHeatmap(browser,origin){
    assert.equal(await cells.locator('[data-status="visible"] rect').getAttribute('fill'),'#123456');
   };
   await check();
-  await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
-  const table=panel.getByRole('table',{name:'Pearson correlation pairs'});
-  await table.waitFor();
   assert.equal(await table.locator('tbody tr').count(),3);
+  assert.equal(await panel.getByLabel('Sort pairs',{exact:true}).inputValue(),'4');
+  assert.match(await table.locator('tbody tr').first().innerText(),/Second diameter.*Diameter \(mm\)/s);
+  await panel.getByLabel('Show matching pairs only',{exact:true}).check();
+  assert.equal(await table.locator('tbody tr').count(),1);
+  await panel.getByLabel('Show matching pairs only',{exact:true}).uncheck();
+  assert.match(await table.locator('tbody tr').nth(1).innerText(),/Filtered/);
   const format=panel.getByRole('combobox',{name:'Export format'});
   await format.selectOption('csv');
   const download=panel.getByRole('button',{name:'Download',exact:true});
@@ -91,5 +99,29 @@ export async function checkCorrelationHeatmap(browser,origin){
   await close.press('Enter');
   await check();
   await table.waitFor();
+
+  await page.evaluate(async()=>{
+   const {renderCorrelationHeatmap}=await import('/pyplot/core/correlation-render.mjs');
+   const {defaultGraphOptions,defaultPlotFormatting}=await import('/pyplot/core/plot-formatting.mjs');
+   const variables=Array.from({length:30},(_,i)=>({label:'Process Temperature Sensor '+(i+1)}));
+   const matrix=variables.map(()=>variables.map(()=>({r:1,p:0,q:0,n:10})));
+   const host=document.createElement('section');
+   host.id='correlation-compact-test';host.style.width='360px';
+   document.body.append(host);
+   renderCorrelationHeatmap(document,host,{request:{options:{missing:'pairwise'}},result:{variables,matrix,testedPairs:435}},
+    {...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),
+     correlation:{labelAngle:0,cellSize:36,positiveColor:'#777777'}}});
+  });
+  const compact=page.locator('#correlation-compact-test');
+  await compact.getByText('Variable key (30)',{exact:true}).click();
+  await compact.getByText('V30 — Process Temperature Sensor 30',{exact:true}).waitFor();
+  const scroller=compact.getByRole('region',{name:/Correlation heatmap/});
+  await scroller.evaluate(element=>element.scrollTo(180,240));
+  await page.waitForFunction(()=>{
+   const chart=document.querySelector('#correlation-compact-test');
+   return chart.querySelector('[data-role="heatmap-row-headers"]').getAttribute('transform')==='translate(180 0)'&&
+    chart.querySelector('[data-role="heatmap-column-headers"]').getAttribute('transform')==='translate(0 240)';
+  });
+  assert.equal(await compact.locator('[data-row="8"][data-column="8"] > text').getAttribute('fill'),'#000000');
  }finally{await page.close();}
 }

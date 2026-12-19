@@ -604,7 +604,10 @@
 :is(#pp-boxplot,#pp-violin,#pp-boxviolin) form .pp-field:has(input[type="checkbox"]):not([hidden]) { flex-direction: row; }
 :is(#pp-boxplot,#pp-violin,#pp-boxviolin) form :is(select, input[type="number"]) { max-width: 100%; min-height: 2rem; }
 .pp-boxplot-actions { display: flex; gap: .5rem; margin-top: .75rem; }
-.pp-correlation-chart { overflow: auto; max-width: 100%; }
+.pp-correlation-chart { overflow: auto; max-width: 100%; max-height: min(68vh, 46rem); }
+.pp-correlation-key ul { columns: 14rem; max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
+.pp-correlation-pair-sort { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-block: .5rem; }
+.pp-correlation-pair-sort label { display: flex; gap: .5rem; align-items: center; }
 .pp-correlation-chart svg { display: block; max-width: none; }
 #pp-correlation-heatmap .pp-field { display: grid; gap: .25rem; margin-block: .5rem; }
 #pp-correlation-heatmap li > button { margin: .15rem; }

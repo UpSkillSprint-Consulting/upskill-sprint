@@ -27,6 +27,65 @@ test('Pearson p-values agree with independent Student t reference cases',async()
  assert.equal(pearsonPValue(null,8),null);
 });
 
+test('Heatmap explains precise thresholds, keeps matrix labels readable, and sorts the pair table',async()=>{
+ const {pearsonPValue}=await import('../pyplot/core/correlation-heatmap.mjs');
+ const {CORRELATION_DEFAULTS,correlationCellState}=await import('../pyplot/core/correlation-format.mjs');
+ const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {renderCorrelationHeatmap,renderCorrelationSummary}=await import('../pyplot/core/correlation-render.mjs');
+ const {window}=new JSDOM('<main></main><aside></aside>');
+ try{
+  const document=window.document,host=document.querySelector('main'),summary=document.querySelector('aside');
+  const variables=Array.from({length:30},(_,i)=>({label:'Process Temperature Sensor '+String(i+1).padStart(2,'0')}));
+  const diagonal={r:1,p:null,q:null,n:10000},unavailable={r:null,p:null,q:null,n:0};
+  const matrix=variables.map((_,i)=>variables.map((_,j)=>i===j?diagonal:unavailable));
+  const pair=(i,j,r,n)=>{
+   const p=pearsonPValue(r,n);
+   matrix[i][j]=matrix[j][i]={r,p,q:p,n};
+  };
+  pair(0,1,.0196,10000);
+  pair(0,2,.019601,10000);
+  pair(1,2,-.999,3000);
+  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),
+   correlation:{pMax:.05,showP:true,cellSize:36,labelAngle:0,positiveColor:'#777777'}}};
+  const data={request:{options:{missing:'pairwise'}},result:{variables,matrix,testedPairs:3}};
+  const chart=renderCorrelationHeatmap(document,host,data,graph);
+  const cell=(i,j)=>host.querySelector('[data-row="'+i+'"][data-column="'+j+'"]');
+  assert.equal(cell(0,1).dataset.status,'filtered');
+  assert.match(cell(0,1).querySelector('title').textContent,/p = 0\.0500024.*Filtered: p .* exceeds 0\.05/);
+  assert.equal(cell(0,2).dataset.status,'visible');
+  assert.match(cell(0,2).querySelector('title').textContent,/p = 0\.0499907/);
+  assert.match(cell(1,2).querySelector('title').textContent,/p <1e-320/);
+  const adjusted={...CORRELATION_DEFAULTS,adjust:'bh',pMax:0};
+  assert.equal(correlationCellState(matrix[1][2],1,2,adjusted),'filtered');
+  assert.equal(correlationCellState({r:-1,p:0,q:0,n:10},1,2,adjusted),'visible');
+  assert.equal(cell(0,0).querySelector('text').getAttribute('fill'),'#000000');
+  const headers=[...host.querySelectorAll('[data-role="heatmap-column-headers"] text')];
+  assert.equal(new Set(headers.map(label=>label.firstChild.nodeValue)).size,30);
+  assert.match(host.querySelector('details').textContent,/V30 — Process Temperature Sensor 30/);
+  const exported=decodeURIComponent((await chart.image('svg')).split(',')[1]);
+  assert.match(exported,/Variable key/);
+  assert.match(exported,/V30 — Process Temperature Sensor 30/);
+
+  renderCorrelationSummary(document,data,graph,summary);
+  const sort=summary.querySelector('select'),matching=summary.querySelector('input');
+  const rows=()=>[...summary.querySelectorAll('tbody tr')];
+  const change=control=>control.dispatchEvent(new window.Event('change'));
+  assert.equal(rows().length,435);
+  assert.match(rows()[0].lastElementChild.textContent,/exceeds 0\.05/);
+  for(const option of ['Strongest correlation (|r|)','Smallest p-value','Smallest adjusted q-value']){
+   sort.value=[...sort.options].find(choice=>choice.textContent===option).value;
+   change(sort);
+   assert.equal(rows()[0].cells[3].textContent,'-0.999000');
+   assert.equal(rows().at(-1).cells[3].textContent,'—');
+  }
+  matching.checked=true;change(matching);
+  assert.equal(rows().length,2);
+  assert.equal(summary.querySelector('[role=status]').textContent,'2 of 435 pairs');
+  chart.dispose();
+  assert.equal(host.children.length,0);
+ }finally{window.close();}
+});
+
 test('Correlation Heatmap validates 30 variables, renders combined filters, and restores native workspaces',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {CORRELATION_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');

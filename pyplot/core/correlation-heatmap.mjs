@@ -54,11 +54,11 @@ export function pearsonPValue(r,n){
   // Two-sided Student t tail, using df/(df+t²) = 1-r².
   const a=(n-2)/2,b=.5,y=absolute*absolute,x=(1-absolute)*(1+absolute);
   if(y===0)return 1;
-  const logFactor=logGamma(a+b)-logGamma(a)-logGamma(b)+a*Math.log1p(-y)+b*Math.log(y);
+  const logFactor=logGamma(a+b)-logGamma(a)-logGamma(b)+a*(y<.5?Math.log1p(-y):Math.log(x))+b*Math.log(y);
   const reflect=y<(b+1)/(a+b+2);
   const fraction=reflect?betaFraction(b,a,y):betaFraction(a,b,x);
   if(fraction===null)return null;
-  const tail=Math.exp(logFactor)*fraction/(reflect?b:a);
+  const tail=Math.exp(logFactor+Math.log(fraction)-Math.log(reflect?b:a));
   return Math.min(1,Math.max(0,reflect?1-tail:tail));
 }
 

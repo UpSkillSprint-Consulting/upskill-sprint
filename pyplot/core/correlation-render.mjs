@@ -1,8 +1,14 @@
-import {CORRELATION_DEFAULTS,correlationCellState} from './correlation-format.mjs';
+import {CORRELATION_DEFAULTS,correlationCellState,correlationFilterReasons} from './correlation-format.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {getPalette} from './theme-catalog.mjs';
 
-const pText=value=>value===null?'—':value===0?'0':value<.001?value.toExponential(1):value.toFixed(3);
+function pText(value,r,cutoff=null,digits=6){
+  if(value===null)return '—';
+  if(value===0)return Math.abs(r)===1?'0':'<1e-320';
+  const rounded=Number(value.toPrecision(digits));
+  if(cutoff!==null&&Math.sign(value-cutoff)!==Math.sign(rounded-cutoff))return String(value);
+  return String(rounded);
+}
 const rgb=hex=>[1,3,5].map(index=>parseInt(hex.slice(index,index+2),16));
 const asHex=channels=>'#'+channels.map(value=>Math.round(value).toString(16).padStart(2,'0')).join('');
 const mix=(from,to,t)=>{
@@ -14,7 +20,7 @@ function labelColor(color){
     const fraction=channel/255;
     return fraction<=.04045?fraction/12.92:((fraction+.055)/1.055)**2.4;
   });
-  return .2126*channels[0]+.7152*channels[1]+.0722*channels[2]>.179?'#111111':'#ffffff';
+  return .2126*channels[0]+.7152*channels[1]+.0722*channels[2]>.1791288?'#000000':'#ffffff';
 }
 
 function rampFor(settings,layout){
@@ -32,10 +38,18 @@ function sampleRamp(colors,r){
   return mix(colors[left],colors[Math.min(left+1,colors.length-1)],position-left);
 }
 
-function pairDescription(cell,a,b){
-  const {r,p,q,n,reason}=cell;
-  const details=r===null?(reason==='CONSTANT_VARIABLE'?'Constant variable':n<2?'Fewer than two eligible pairs':'Coefficient unavailable'):'r = '+r.toPrecision(6);
-  return a+' × '+b+': '+details+', p = '+pText(p)+', q = '+pText(q)+', n = '+n;
+function unavailableReason({n,reason}){
+  return reason==='CONSTANT_VARIABLE'?'Constant variable':n<2?'Fewer than two eligible pairs':'Coefficient unavailable';
+}
+
+function pairDescription(cell,a,b,settings,state){
+  const {r,p,q,n}=cell;
+  const details=r===null?unavailableReason(cell):'r = '+r.toPrecision(6);
+  const pValue=pText(p,r,settings.adjust==='raw'?settings.pMax:null);
+  const qValue=pText(q,r,settings.adjust==='bh'?settings.pMax:null);
+  const filter=state==='filtered'?' · Filtered: '+correlationFilterReasons(cell,settings).join('; '):'';
+  const probability=(name,value)=>name+(value.startsWith('<')?' ':' = ')+value;
+  return a+' × '+b+': '+details+', '+probability('p',pValue)+', '+probability('q',qValue)+', n = '+n+filter;
 }
 
 export function renderCorrelationHeatmap(document,host,data,options){
@@ -55,7 +69,12 @@ export function renderCorrelationHeatmap(document,host,data,options){
     if(label!==undefined)element.textContent=label;
     return element;
   };
-  const clean=(value,size)=>value.length>size?value.slice(0,Math.max(size-1,1))+'…':value;
+  const columnBudget=settings.labelAngle?18:Math.max(3,Math.floor((width-5)/(labelSize*.72)));
+  const rowBudget=Math.floor((left-24)/(labelSize*.72));
+  const labelBudget=Math.min(columnBudget,rowBudget);
+  const useKey=new Set(variables.map(({label})=>label)).size!==length||
+    variables.some(({label})=>Array.from(label).length>labelBudget);
+  const names=variables.map(({label},index)=>useKey?'V'+String(index+1).padStart(2,'0'):label);
   const scroller=document.createElement('div');
   scroller.className='pp-correlation-chart';scroller.tabIndex=0;
   scroller.setAttribute('role','region');scroller.setAttribute('aria-label','Correlation heatmap. Open Show data summary for the accessible pair table.');
@@ -74,15 +93,21 @@ export function renderCorrelationHeatmap(document,host,data,options){
   svg.append(node('rect',{x:0,y:0,width:viewWidth,height,fill:template.plot_bgcolor}));
   if(options.title)svg.append(node('text',{x:left,y:23,'font-size':template.title.font.size},options.title));
   if(options.horizontalLabel)svg.append(node('text',{x:left+width*length/2,y:options.title?49:21,'font-size':labelSize+1,'text-anchor':'middle'},options.horizontalLabel));
-  if(options.verticalLabel)svg.append(node('text',{x:14,y:top+width*length/2,transform:'rotate(-90 14 '+(top+width*length/2)+')','font-size':labelSize+1,'text-anchor':'middle'},options.verticalLabel));
   const cells=node('g',{'data-role':'heatmap-cells'});
+  const rowHeaders=node('g',{'data-role':'heatmap-row-headers'});
+  const columnHeaders=node('g',{'data-role':'heatmap-column-headers'});
+  rowHeaders.append(node('rect',{x:0,y:top,width:left,height:width*length,fill:template.plot_bgcolor}));
+  if(options.verticalLabel)rowHeaders.append(node('text',{x:14,y:top+width*length/2,
+    transform:'rotate(-90 14 '+(top+width*length/2)+')','font-size':labelSize+1,'text-anchor':'middle'},options.verticalLabel));
+  columnHeaders.append(node('rect',{x:0,y:0,width:viewWidth,height:top,fill:template.plot_bgcolor}));
   for(const [i,{label}] of variables.entries()){
     const x=left+(i+.5)*width,y=top+(i+.5)*width;
-    const row=node('text',{x:left-7,y,dy:'.35em','text-anchor':'end','font-size':labelSize},clean(label,Math.floor((left-24)/(labelSize*.59))));
+    const row=node('text',{x:left-7,y,dy:'.35em','text-anchor':'end','font-size':labelSize},names[i]);
     const column=node('text',{x,y:top-9,'font-size':labelSize,'text-anchor':settings.labelAngle?'start':'middle',
       ...(settings.labelAngle?{transform:'rotate(-'+settings.labelAngle+' '+x+' '+(top-9)+')'}:{})},
-      clean(label,settings.labelAngle?18:Math.max(3,Math.floor((width-5)/(labelSize*.59)))));
-    row.append(node('title',{},label));column.append(node('title',{},label));svg.append(row,column);
+      names[i]);
+    row.append(node('title',{},label));column.append(node('title',{},label));
+    rowHeaders.append(row);columnHeaders.append(column);
     for(const [j,cell] of matrix[i].entries()){
       const state=correlationCellState(cell,i,j,settings);
       if(state==='hidden')continue;
@@ -90,7 +115,7 @@ export function renderCorrelationHeatmap(document,host,data,options){
       const fill=state==='visible'?sampleRamp(colors,cell.r):
         state==='filtered'?template.plot_bgcolor:mix(template.plot_bgcolor,template.font.color,.13);
       const group=node('g',{'data-status':state,'data-row':i,'data-column':j});
-      group.append(node('title',{},pairDescription(cell,label,variables[j].label)+(state==='filtered'?' (filtered)':'')),
+      group.append(node('title',{},pairDescription(cell,label,variables[j].label,settings,state)),
         node('rect',{x:x0,y:y0,width,height:width,fill}));
       if(horizontalGrid||verticalGrid){
         const bottom=y0+width,right=x0+width;
@@ -102,16 +127,21 @@ export function renderCorrelationHeatmap(document,host,data,options){
       }
       const lines=state==='visible'?[
         ...(settings.showR?[cell.r.toFixed(settings.digits)]:[]),
-        ...(settings.showP&&i!==j?[(settings.adjust==='bh'?'q ':'p ')+pText(settings.adjust==='bh'?cell.q:cell.p)]:[]),
+        ...(settings.showP&&i!==j?[(settings.adjust==='bh'?'q ':'p ')+pText(settings.adjust==='bh'?cell.q:cell.p,cell.r,null,3)]:[]),
       ]:state==='unavailable'?['—']:[];
       for(const [index,line] of lines.entries()){
         group.append(node('text',{x:x0+width/2,y:y0+width/2+(index-(lines.length-1)/2)*textSize*1.22,
-          dy:'.35em','font-size':textSize,'text-anchor':'middle',fill:labelColor(fill),'pointer-events':'none'},line));
+          dy:'.35em','font-size':textSize,'text-anchor':'middle',fill:labelColor(fill),'pointer-events':'none',
+          ...(line.length*textSize*.6>width-4?{textLength:width-4,lengthAdjust:'spacingAndGlyphs'}:{})},line));
       }
       cells.append(group);
     }
   }
-  svg.append(cells);
+  svg.insertBefore(cells,svg.children[1]??null);
+  svg.insertBefore(columnHeaders,cells.nextSibling);
+  svg.append(rowHeaders);
+  const corner=node('rect',{x:0,y:0,width:left,height:top,fill:template.plot_bgcolor,visibility:'hidden'});
+  svg.append(corner);
   if(options.legend){
     const legendWidth=Math.min(240,width*length),x0=left,y0=top+width*length+15;
     for(let i=0;i<64;i++)svg.append(node('rect',{x:x0+i*legendWidth/64,y:y0,width:legendWidth/64+.2,height:10,fill:sampleRamp(colors,i/63*2-1)}));
@@ -119,19 +149,70 @@ export function renderCorrelationHeatmap(document,host,data,options){
       svg.append(node('text',{x:x0+fraction*legendWidth,y:y0+26,'text-anchor':anchor,'font-size':labelSize},value));
   }
   scroller.append(svg);
+  scroller.addEventListener('scroll',()=>{
+    const {scrollLeft,scrollTop}=scroller;
+    rowHeaders.setAttribute('transform','translate('+scrollLeft+' 0)');
+    columnHeaders.setAttribute('transform','translate(0 '+scrollTop+')');
+    if(scrollTop>0){
+      svg.append(columnHeaders,corner);
+      corner.setAttribute('visibility','visible');
+    }else{
+      svg.insertBefore(columnHeaders,cells.nextSibling);
+      corner.setAttribute('visibility','hidden');
+    }
+    corner.setAttribute('transform','translate('+scrollLeft+' '+scrollTop+')');
+  },{passive:true});
+  let key;
+  if(useKey){
+    key=document.createElement('details');
+    key.className='pp-correlation-key';
+    const heading=document.createElement('summary'),list=document.createElement('ul');
+    heading.textContent='Variable key ('+length+')';
+    for(const [i,{label}] of variables.entries()){
+      const item=document.createElement('li');
+      item.textContent=names[i]+' — '+label;
+      list.append(item);
+    }
+    key.append(heading,list);
+    host.insertBefore(key,scroller);
+  }
 
   return {
-    dispose(){description.remove();scroller.remove();},
+    dispose(){description.remove();key?.remove();scroller.remove();},
     async image(format){
       const view=document.defaultView;
-      const content=new view.XMLSerializer().serializeToString(svg);
+      const output=svg.cloneNode(true);
+      output.querySelectorAll('[transform^="translate("]').forEach(element=>element.removeAttribute('transform'));
+      const headers=output.querySelector('[data-role="heatmap-column-headers"]');
+      output.insertBefore(headers,output.querySelector('[data-role="heatmap-cells"]').nextSibling);
+      output.querySelector('rect[visibility]').setAttribute('visibility','hidden');
+      let exportHeight=height;
+      if(useKey){
+        const fontSize=Math.min(14,template.font.size),lineHeight=fontSize+6;
+        const capacity=Math.max(10,Math.floor((viewWidth-48)/fontSize));
+        let y=height+lineHeight;
+        output.append(node('text',{x:16,y,'font-size':fontSize,'font-weight':'bold'},'Variable key'));
+        for(const [i,{label}] of variables.entries()){
+          const characters=Array.from(label);
+          for(let offset=0;offset<characters.length||offset===0;offset+=capacity){
+            y+=lineHeight;
+            output.append(node('text',{x:offset?64:16,y,'font-size':fontSize},
+              (offset?'':names[i]+' — ')+characters.slice(offset,offset+capacity).join('')));
+          }
+        }
+        exportHeight=y+lineHeight;
+        output.setAttribute('height',exportHeight);
+        output.setAttribute('viewBox','0 0 '+viewWidth+' '+exportHeight);
+        output.firstElementChild.setAttribute('height',exportHeight);
+      }
+      const content=new view.XMLSerializer().serializeToString(output);
       const source='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(content);
       if(format==='svg')return source;
       const image=new view.Image();
       await new Promise((resolve,reject)=>{
         image.onload=resolve;image.onerror=()=>reject(new Error('The heatmap image could not be exported.'));image.src=source;
       });
-      const canvas=document.createElement('canvas');canvas.width=viewWidth;canvas.height=height;
+      const canvas=document.createElement('canvas');canvas.width=viewWidth;canvas.height=exportHeight;
       canvas.getContext('2d').drawImage(image,0,0);
       return canvas.toDataURL(format==='jpeg'?'image/jpeg':'image/png');
     },
@@ -139,21 +220,73 @@ export function renderCorrelationHeatmap(document,host,data,options){
 }
 
 export function renderCorrelationSummary(document,data,graph,host){
-  const settings={...CORRELATION_DEFAULTS,...graph.formatting?.correlation};
+  let formatting;
+  let settings;
   const {variables,matrix}=data.result;
+  const controls=document.createElement('div');
+  controls.className='pp-correlation-pair-sort';
+  const sortLabel=document.createElement('label'),sort=document.createElement('select');
+  const sortOptions=[
+    ['Worksheet order',null],
+    ['Strongest correlation (|r|)',cell=>cell.r===null?Infinity:-Math.abs(cell.r)],
+    ['Weakest correlation (|r|)',cell=>cell.r===null?Infinity:Math.abs(cell.r)],
+    ['Smallest p-value',cell=>cell.p??Infinity],
+    ['Smallest adjusted q-value',cell=>cell.q??Infinity],
+    ['Most eligible pairs',cell=>-cell.n],
+  ];
+  for(const [index,[label]] of sortOptions.entries()){
+    const option=document.createElement('option');
+    option.value=String(index);option.textContent=label;sort.append(option);
+  }
+  sort.id='pp-correlation-sort-pairs';
+  sortLabel.htmlFor=sort.id;
+  sortLabel.textContent='Sort pairs';
+  const matchingLabel=document.createElement('label'),matching=document.createElement('input');
+  matching.type='checkbox';matchingLabel.append(matching,'Show matching pairs only');
+  const count=document.createElement('span');
+  count.setAttribute('role','status');
+  controls.append(sortLabel,sort,matchingLabel,count);
+
   const table=document.createElement('table'),caption=table.createCaption(),head=table.createTHead().insertRow(),body=table.createTBody();
   caption.textContent='Pearson correlation pairs';
   for(const label of ['Variable 1','Variable 2','Eligible pairs','Pearson r','Two-sided p','BH q','Display']){
     const cell=document.createElement('th');cell.textContent=label;cell.scope='col';head.append(cell);
   }
+  const pairs=[];
   for(let i=0;i<variables.length;i++)for(let j=0;j<i;j++){
-    const cell=matrix[i][j],{n,r,p,q}=cell;
-    const row=body.insertRow();
-    const state=correlationCellState(cell,i,j,{...settings,triangle:'full'});
-    for(const value of [variables[j].label,variables[i].label,n,r===null?'—':r.toPrecision(6),pText(p),pText(q),state])
-      row.insertCell().textContent=value;
+    const cell=matrix[i][j];
+    pairs.push({cell,a:variables[j].label,b:variables[i].label,i,j});
   }
-  host.append(table);
+  function displayPairs(){
+    const rows=pairs.map(pair=>({...pair,state:correlationCellState(pair.cell,pair.i,pair.j,settings)}))
+      .filter(({state})=>!matching.checked||state==='visible');
+    const rank=sortOptions[Number(sort.value)][1];
+    if(rank)rows.sort((first,second)=>rank(first.cell)-rank(second.cell));
+    body.replaceChildren();
+    for(const {cell,a,b,state} of rows){
+      const {n,r,p,q}=cell;
+      const status=state==='filtered'?'Filtered: '+correlationFilterReasons(cell,settings).join('; '):
+        state==='unavailable'?unavailableReason(cell):'Visible';
+      const row=body.insertRow();
+      for(const value of [a,b,n,r===null?'—':r.toPrecision(6),pText(p,r,settings.adjust==='raw'?settings.pMax:null),
+        pText(q,r,settings.adjust==='bh'?settings.pMax:null),status])row.insertCell().textContent=value;
+    }
+    count.textContent=rows.length+' of '+pairs.length+' pairs';
+  }
+  sort.addEventListener('change',displayPairs);
+  matching.addEventListener('change',displayPairs);
+  function update(nextGraph){
+    const nextFormatting=nextGraph.formatting?.correlation;
+    if(settings&&formatting===nextFormatting)return;
+    formatting=nextFormatting;
+    settings={...CORRELATION_DEFAULTS,...formatting,triangle:'full'};
+    matching.disabled=settings.pMax===null&&settings.minAbsR===null&&settings.direction==='both';
+    if(matching.disabled)matching.checked=false;
+    displayPairs();
+  }
+  update(graph);
+  host.append(controls,table);
+  return update;
 }
 
 export function correlationCsv(data,graph){

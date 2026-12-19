@@ -25,16 +25,27 @@ export function normalizeCorrelationFormat(input){
   return Object.keys(overrides).length?overrides:null;
 }
 
+export function correlationFilterReasons(cell,options){
+  const reasons=[];
+  const adjusted=options.adjust==='bh',p=adjusted?cell.q:cell.p;
+  const measure=adjusted?'q':'p';
+  if(options.pMax!==null){
+    if(p===null)reasons.push(measure+' is unavailable');
+    else if(p>options.pMax)reasons.push(measure+' '+p+' exceeds '+options.pMax);
+    else if(options.pMax===0&&Math.abs(cell.r)<1)reasons.push(measure+' is positive and the cutoff is 0');
+  }
+  if(options.minAbsR!==null&&Math.abs(cell.r)<options.minAbsR)
+    reasons.push('|r| '+Math.abs(cell.r)+' is below '+options.minAbsR);
+  if(options.direction==='positive'&&cell.r<=0)reasons.push('r is zero or negative');
+  if(options.direction==='negative'&&cell.r>=0)reasons.push('r is zero or positive');
+  return reasons;
+}
+
 export function correlationCellState(cell,row,column,options){
   if(row===column&&!options.diagonal||options.triangle==='lower'&&column>row||
      options.triangle==='upper'&&column<row)return 'hidden';
   if(cell.r===null)return 'unavailable';
-  if(row===column)return 'visible';
-  const p=options.adjust==='bh'?cell.q:cell.p;
-  if(options.pMax!==null&&(p===null||p>options.pMax)||
-     options.minAbsR!==null&&Math.abs(cell.r)<options.minAbsR||
-     options.direction==='positive'&&cell.r<=0||options.direction==='negative'&&cell.r>=0)return 'filtered';
-  return 'visible';
+  return row!==column&&correlationFilterReasons(cell,options).length?'filtered':'visible';
 }
 
 export function createCorrelationOptionsView(document,field,form){
