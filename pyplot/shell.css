@@ -29,6 +29,11 @@
   border-block: 1px solid var(--pp-app-border);
 }
 
+.pp-shell-chrome {
+  position: relative;
+  z-index: 10;
+}
+
 .pp-shell-titlebar, .pp-shell-menubar, .pp-shell-toolbar, .pp-shell-status {
   display: flex;
   flex-wrap: wrap;
