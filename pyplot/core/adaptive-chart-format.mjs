@@ -169,11 +169,29 @@ export function svgLabel(element,label,budget,mode){
  return element;
 }
 
-export function categoryTickLabels(labels,length,{mode='auto',font=12,vertical=false,angle=null}={}){
- const pitch=length/Math.max(1,labels.length);
- const step=mode==='auto'&&!vertical&&angle!==90?Math.max(1,Math.ceil(22/Math.max(1,pitch))):1;
- const budget=vertical?Math.max(8,Math.floor(length/(font*.64))):
-  Math.max(5,Math.floor((pitch*step)/(font*.58)));
+const tickFontWidth=font=>font*.62;
+const longestLine=labels=>labels.reduce((longest,label)=>Math.max(longest,...String(label).split('\n')
+ .map(line=>Array.from(line).length)),0);
+
+export function categoryTickAngle(labels,pitch,font=12){
+ if(labels.length<=1)return 0;
+ const needed=longestLine(labels)*tickFontWidth(font),available=pitch-5;
+ if(needed<=available)return 0;
+ return (needed+font)*Math.SQRT1_2<=available?45:90;
+}
+
+export function categoryTickRoom(labels,angle,font=12){
+ const width=longestLine(labels)*tickFontWidth(font);
+ return Math.ceil((angle===90?width:angle===45?(width+font)*Math.SQRT1_2:font)+11);
+}
+
+export function categoryTickLabels(labels,length,{mode='auto',font=12,vertical=false,angle=0,
+ pitch=length/Math.max(1,labels.length)}={}){
+ const minPitch=(angle===90?font:angle===45?font*1.75:font*1.85)+4;
+ const step=mode==='auto'&&!vertical?Math.max(1,Math.ceil(minPitch/Math.max(1,pitch))):1;
+ const available=Math.max(1,pitch*step-5);
+ const labelWidth=vertical?length:angle===90?144:angle===45?available/Math.SQRT1_2-font:available;
+ const budget=Math.max(4,Math.floor(labelWidth/tickFontWidth(font)));
  return labels.map((label,index)=>index%step===0?chartLabel(label,budget,mode):'');
 }
 
@@ -230,7 +248,10 @@ export function plotlyAdaptiveUpdate(graph,layout,traces,width,height,{categorie
   if(!/^[xy]axis\d*$/.test(key)||!axis)continue;
   const vertical=key.startsWith('y');
   const [start,end]=axis.domain??[0,1];
-  const length=(vertical?height:width)*(end-start);
+  const margin=layout.margin??{};
+  const innerWidth=Math.max(1,width-(margin.l??0)-(margin.r??0));
+  const innerHeight=Math.max(1,height-(margin.t??0)-(margin.b??0));
+  const length=(vertical?innerHeight:innerWidth)*(end-start);
   const manualStep=settings[vertical?'yStep':'xStep'];
   const observed=manualStep&&axis.type!=='date'&&axis.type!=='log'&&!axis.range?.every(Number.isFinite)?traceRange(traces,key):null;
   const displayedRange=observed?.map((value,index)=>axis.range?.[index]??value);
@@ -240,13 +261,17 @@ export function plotlyAdaptiveUpdate(graph,layout,traces,width,height,{categorie
   if(axis.showticklabels!==false){
    display.showticklabels=mode!=='hide';
    if(category&&mode!=='hide'){
-    const angle=vertical?null:graph.formatting?.horizontalTickAngle??(mode==='auto'&&length/category.labels.length<64?45:0);
+    const pitch=length/Math.max(1,category.labels.length),font=settings.tickFontSize??layout.template?.layout?.font?.size??12;
+    const angle=vertical?0:graph.formatting?.horizontalTickAngle??categoryTickAngle(category.labels,pitch,font);
     const budget=vertical?Math.min(175,width*.29):length;
     display.tickmode='array';
     display.tickvals=category.values;
-    display.ticktext=categoryTickLabels(category.labels,budget,{mode,vertical,angle,font:settings.tickFontSize})
+    display.ticktext=categoryTickLabels(category.labels,budget,{mode,vertical,angle,font,pitch})
       .map(label=>label.split('\n').map(category.escape).join('<br>'));
-    if(angle!==null)display.tickangle=angle;
+    if(!vertical)display.tickangle=angle;
+   }else if(!vertical&&!category&&mode!=='hide'){
+    display.tickangle=graph.formatting?.horizontalTickAngle??'auto';
+    display.autotickangles=[0,45,90];
    }
   }
   for(const [attribute,value] of Object.entries(display))update[key+'.'+attribute]=value;

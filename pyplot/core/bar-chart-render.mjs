@@ -5,7 +5,7 @@ import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {scatterGuideLayout} from './scatter-guides.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
-import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickLabels,chartLabel,orderPlotlyLegend,panelColumns,plotlyLegendOptions,showChartLegend} from './adaptive-chart-format.mjs';
+import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickAngle,categoryTickLabels,categoryTickRoom,chartLabel,orderPlotlyLegend,panelColumns,plotlyLegendOptions,showChartLegend} from './adaptive-chart-format.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const formatted=value=>Number.isFinite(value)?Number(value.toPrecision(7)).toString():'—';
@@ -135,18 +135,30 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
  const rows=Math.ceil(panelSeries.length/columns);
  const perRow=horizontal?Math.max(270,Math.min(2700,categories.length*23+125)):355;
  const height=requestedHeight?Math.max(requestedHeight,rows*145+80):Math.max(320,rows*perRow+55);
- const pitch=width/Math.max(1,categories.length*columns);
- const tickAngle=horizontal?0:graph.formatting?.horizontalTickAngle??(labelMode==='auto'&&pitch<64?45:0);
- const narrow=width<550,categoryChars=horizontal?(narrow?15:22):(narrow||columns>1?12:20);
- const tickSpace=horizontal?(narrow?112:151):tickAngle?categoryChars*7:24;
+ const narrow=width<550,sideLabels=narrow?112:151;
  const groupSpace=groupLabels?(horizontal?(narrow?81:112):27):0;
- const left=horizontal?tickSpace+groupSpace+(axisTitles&&groupLabels?28:0):totals?112:65;
+ const left=horizontal?sideLabels+groupSpace+(axisTitles&&groupLabels?28:0):totals?112:65;
  const right=horizontal&&totals?(narrow?102:144):38;
  width=Math.max(width,left+right+160);
+ const showlegend=(!panels||adaptive.legend==='show')&&showChartLegend(graph,mode==='single'?panelSeries.length:active.length);
+ const legend=plotlyLegendOptions(graph,width,active);
+ const font=adaptive.tickFontSize??template.layout.font.size;
+ const legendWidth=showlegend&&legend.orientation==='v'?Math.min(width*.3,32+template.layout.font.size*.62*
+  active.reduce((length,series)=>Math.max(length,Array.from(series.label).length),0)):0;
+ const innerWidth=Math.max(160,width-left-Math.max(right,legendWidth));
+ const gapX=columns>1?Math.min(.28,((horizontal?sideLabels+groupSpace+24:70)+(adaptive.panelGap??0))/Math.max(1,width-left-right)):0;
+ const panelWidth=(1-gapX*(columns-1))/columns;
+ const labelData=categories.map(item=>item.label);
+ const availableWidth=innerWidth*panelWidth;
+ const nestedGaps=nested?Math.max(0,new Set(categories.map(item=>item.parent.key)).size-1)*(style.groupGap??.7):0;
+ const pitch=availableWidth/Math.max(1,categories.length+nestedGaps+.1);
+ const tickAngle=horizontal?0:graph.formatting?.horizontalTickAngle??categoryTickAngle(labelData,pitch,font);
+ const categoryLabels=categoryTickLabels(labelData,horizontal?sideLabels:availableWidth,
+  {mode:labelMode,vertical:horizontal,angle:tickAngle,font,pitch});
+ const tickSpace=horizontal?sideLabels:labelMode==='hide'?0:categoryTickRoom(categoryLabels,tickAngle,font);
  const bottom=horizontal?62:tickSpace+groupSpace+(axisTitles&&groupLabels?40:24);
- const gapX=columns>1?Math.min(.28,((horizontal?tickSpace+groupSpace+24:70)+(adaptive.panelGap??0))/Math.max(1,width-left-right)):0;
  const gapY=rows>1?Math.min(.7,(rows-1)*((horizontal?66:bottom+22)+(adaptive.panelGap??0))/Math.max(1,height-bottom-75))/(rows-1):0;
- const panelWidth=(1-gapX*(columns-1))/columns,panelHeight=(1-gapY*(rows-1))/Math.max(1,rows);
+ const panelHeight=(1-gapY*(rows-1))/Math.max(1,rows);
  const overrides=new Map(style.series.map(item=>[item.key,item]));
  const shareAxes=adaptive.panelAxes?adaptive.panelAxes==='shared':style.shared;
  const shared=panels&&shareAxes&&!mixedUnits?sharedRange(comparison==='none'?categories:
@@ -156,8 +168,7 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
   mode==='percent'?'Percent of category':measure;
  const categoryTitle=(horizontal?graph.verticalLabel:graph.horizontalLabel)||[groupLabel,categoryLabel].filter(Boolean).join(' / ');
  const layout={template,width,height,barmode:stacked?'relative':'group',bargap:style.spacing??.24,
-  showlegend:(!panels||adaptive.legend==='show')&&showChartLegend(graph,mode==='single'?panelSeries.length:active.length),
-  legend:plotlyLegendOptions(graph,width,active),hovermode:'closest',
+  showlegend,legend,hovermode:'closest',
   title:{text:escape(graph.title)},margin:{l:left,r:right,t:graph.title?84:totals&&!horizontal?68:49,b:bottom},
   annotations:[],shapes:[],uniformtext:{minsize:9,mode:'hide'}};
  const ticks=[],parents=[];
@@ -188,7 +199,7 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
   const bounds=!mixedUnits&&!(panel&&!shareAxes&&panelStyle?.range)?graph.formatting?.axisBounds?.value:undefined;
   const countAxis={type:'linear',title:{text:escape(title)},rangemode:'tozero',automargin:true,zeroline:true,
    showgrid:(horizontal?graph.formatting?.horizontalGrid:graph.formatting?.verticalGrid)??graph.grid,
-   ...(horizontal&&graph.formatting?.horizontalTickAngle!=null?{tickangle:graph.formatting.horizontalTickAngle}:{}),
+   ...(horizontal?{tickangle:graph.formatting?.horizontalTickAngle??'auto',autotickangles:[0,45,90]}:{}),
    ...(mode==='percent'||comparison==='percent'?{ticksuffix:'%'}:{}),
    ...plotlyBounds(bounds,range??shared??(mode==='percent'?[0,totals?115:105]:null))};
   const observed=adaptive[horizontal?'xStep':'yStep']?sharedRange(categories):null;
@@ -196,8 +207,6 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
   Object.assign(countAxis,axisTickStyle(tickRange?{...countAxis,range:tickRange}:countAxis,
    horizontal?width*panelWidth:height*panelHeight,adaptive,!horizontal));
   if(labelMode==='hide')countAxis.showticklabels=false;
-  const categoryLabels=categoryTickLabels(categories.map(item=>item.label),horizontal?tickSpace:(width-left-right)*panelWidth,
-   {mode:labelMode,vertical:horizontal,angle:tickAngle,font:adaptive.tickFontSize});
   const categoryAxis={type:'linear',tickmode:'array',tickvals:ticks,ticktext:categoryLabels.map(label=>label.split('\n').map(escape).join('<br>')),
    showticklabels:labelMode!=='hide',
    ...(adaptive.tickFontSize?{tickfont:{size:adaptive.tickFontSize}}:{}),

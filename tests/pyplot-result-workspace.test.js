@@ -137,12 +137,16 @@ test('chart sizing, axis bounds and adaptive formatting survive restore without 
 });
 
 test('automatic chart ticks and labels adapt to space and manual legend controls take precedence',async()=>{
- const {categoryTickLabels,numericTicks,legendPosition,showChartLegend,orderPlotlyLegend}=
+ const {categoryTickAngle,categoryTickLabels,categoryTickRoom,numericTicks,legendPosition,showChartLegend,orderPlotlyLegend}=
   await import('../pyplot/core/adaptive-chart-format.mjs');
  assert.ok(numericTicks(0,100,260).length<numericTicks(0,100,900).length);
  assert.deepEqual(numericTicks(-5,5,300,2),[-4,-2,0,2,4]);
  assert.deepEqual(categoryTickLabels(['Long category','Second category'],600),['Long category','Second category']);
  assert.notDeepEqual(categoryTickLabels(['Long category','Second category'],55),['Long category','Second category']);
+ const products=['ActiveWear','Dresses','Sneakers','Accessories'];
+ assert.deepEqual([105,74,42].map(pitch=>categoryTickAngle(products,pitch,12)),[0,45,90]);
+ assert.deepEqual(categoryTickLabels(products,168,{angle:90}),products);
+ assert.ok(categoryTickRoom(products,90)>categoryTickRoom(products,0));
  assert.equal(showChartLegend({},1),false);
  assert.equal(showChartLegend({},2),true);
  assert.equal(legendPosition({},400,2),'bottom');

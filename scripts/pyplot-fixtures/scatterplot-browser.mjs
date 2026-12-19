@@ -271,6 +271,36 @@ export async function checkBarChart(browser,origin){
   assert.equal(await labelDisplay.inputValue(),'auto');
   assert.equal(await legendVisibility.inputValue(),'auto');
   assert.equal((await download('csv')).toString(),beforeReset);
+  const appearance=inspector.getByText('Bar layout and appearance',{exact:true});
+  if(!(await inspector.getByLabel('Bar layout',{exact:true}).isVisible()))await appearance.click();
+  await inspector.getByLabel('Bar layout',{exact:true}).selectOption('group');
+  await inspector.getByLabel('Axis label display',{exact:true}).selectOption('all');
+  await apply();
+  const sizeDetails=result.getByText('Chart size',{exact:true});
+  const width=result.getByLabel('Width (px)',{exact:true});
+  if(!(await width.isVisible()))await sizeDetails.click();
+  const size=async value=>{
+   await width.fill(String(value));
+   await result.getByLabel('Height (px)',{exact:true}).fill('520');
+   await result.getByRole('button',{name:'Apply size',exact:true}).click();
+  };
+  const angleAt=(width,angle)=>page.waitForFunction(({width,angle})=>{
+   const layout=document.querySelector('.pp-bar-figure')?._fullLayout;
+   return layout?.width===width&&layout.xaxis.tickangle===angle&&layout.xaxis.ticktext.includes('ActiveWear');
+  },{width,angle});
+  await size(1050);
+  await angleAt(1050,0);
+  await size(420);
+  await angleAt(420,90);
+  const axes=inspector.getByText('Axes and reference line',{exact:true});
+  const labelAngle=inspector.getByLabel('Horizontal tick labels',{exact:true});
+  if(!(await labelAngle.isVisible()))await axes.click();
+  await labelAngle.selectOption('45');
+  await apply();
+  await angleAt(420,45);
+  await labelAngle.selectOption('');
+  await apply();
+  await angleAt(420,90);
  }finally{await page.close();}
 }
 
