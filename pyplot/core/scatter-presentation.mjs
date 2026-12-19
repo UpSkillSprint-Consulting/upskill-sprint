@@ -3,6 +3,9 @@ import {defaultScatterStyle,mergeScatterCategories,scatterSampleIndex,scatterSer
 import {formatScatterX,scatterTimeLayout} from './scatter-axes.mjs';
 import {DEFAULT_FRAME_MS,indexScatterFrames} from './scatter-frames.mjs';
 import {MAX_EPOCH_MS} from './temporal.mjs';
+import {chartHeight,observeChartSize} from './chart-sizing.mjs';
+import {plotlyBounds} from './chart-axis-bounds.mjs';
+import {adaptiveFormat,axisUnit,orderPlotlyLegend,panelColumns,plotlyAdaptiveUpdate,pointDisplay,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const suffix=index=>index===0?'':String(index+1);
@@ -67,9 +70,10 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  const secondary=scatter.secondary,frames=scatter.frames,count=frames?.times.length??0;
  const primaryFrames=count?indexScatterFrames(frames.primary.membership,count):[];
  const secondaryFrames=count&&secondary?indexScatterFrames(frames.secondary.membership,count):[];
- const primaryLimit=secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT;
+ const cap=secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT,adaptive=adaptiveFormat(options);
  const plot=element('div');plot.className='pp-result-plot pp-presentation-plot pp-scatter-plot'+(facets?' pp-scatter-facets':'');plot.inert=true;plot.setAttribute('aria-hidden','true');
- const xLabel=options.horizontalLabel||scatter.xLabel,yLabel=options.verticalLabel||scatter.yLabel;
+ plot.dataset.ppChartFrame='';
+ const xLabel=axisUnit(options.horizontalLabel||scatter.xLabel,adaptive,false),yLabel=axisUnit(options.verticalLabel||scatter.yLabel,adaptive,true);
  const axes=element('p','X: '+xLabel+'. Y: '+yLabel+(secondary?'. Secondary Y: '+secondary.yLabel:'')+'.');
  axes.className='pp-note';
  const description=element('p','Presentation views show the scatter series. Marginals, guides, fits, error bars, custom point hover, point selection, and the X range slider are available in the standard view.');
@@ -93,29 +97,32 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  if(count)group.append(controls);
  group.append(plot);host.append(group);
 
- let active=true,ready=false,renderer,timer,observer,playing=false,index=0,ticket=0;
+ let active=true,ready=false,renderer,timer,stopResize,playing=false,index=0,ticket=0;
  let pending=Promise.resolve(),width=0,height=0;
+ let soughtHeight;
  const theme=createPlotlyThemeTemplate(options.presetId,options.overrides);
  const formatting=options.formatting;
  const fontSize=theme.layout.font.size;
  // Budget separately for the upper panel's tick labels and axis title,
  // and the next panel's title. Wrapped date ticks can occupy two lines.
  const tickRoom=fontSize*(formatting?.horizontalTickAngle===90?9:formatting?.horizontalTickAngle===45?6:3);
- const rowGap=Math.ceil(tickRoom+fontSize*3+40);
+ const rowGap=Math.ceil(tickRoom+fontSize*3+40)+(adaptive.panelGap??0);
  const xRange=extent([scatter.alignment.x,...(secondary?[secondary.alignment.x]:[])],Boolean(scatter.dateType));
  const yRange=extent([scatter.alignment.y]),secondRange=secondary?extent([secondary.alignment.y]):null;
  const dateAxis=scatter.dateType?scatterTimeLayout(formatting?.timeAxis,scatter.dateType):{};
+ const bounds=formatting?.axisBounds;
  const base={
   template:theme,title:{text:escape(options.title)},showlegend:options.legend,
   margin:{l:54,r:secondary?54:24,t:facets||options.title?50:18,
    b:facets?Math.max(52,Math.ceil(tickRoom+fontSize*1.5)):52},
   xaxis:{title:{text:escape(xLabel)},showgrid:formatting?.horizontalGrid??options.grid,automargin:true,
    type:'linear',...xRange,...dateAxis,fixedrange:true,rangeslider:{visible:false},
+   ...(scatter.dateType?{}:plotlyBounds(bounds?.x,xRange.range)),
    ...(formatting?.horizontalTickAngle!=null?{tickangle:formatting.horizontalTickAngle}:{})},
   yaxis:{title:{text:escape(yLabel)},showgrid:formatting?.verticalGrid??options.grid,automargin:true,
-   type:'linear',...yRange,fixedrange:true},
+   type:'linear',...plotlyBounds(bounds?.y,yRange.range),fixedrange:true},
   ...(secondary?{yaxis3:{title:{text:escape(secondary.yLabel)},overlaying:'y',side:'right',fixedrange:true,automargin:true,
-   type:'linear',...secondRange}}:{}),
+   type:'linear',...plotlyBounds(bounds?.secondary,secondRange.range)}}:{}),
  };
  function frameTitle(at){
   const type=frames.interval==='exact'?frames.type:'date';
@@ -152,18 +159,23 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
   pending=pending.then(async()=>{
    if(!active||current!==ticket)return;
    width=plot.clientWidth;
-   const columns=facets?Math.min(labels.length,settings.facetColumns,Math.max(1,Math.floor(width/240))):1;
+   const columns=facets?panelColumns(width,labels.length,adaptive,settings.facetColumns,240):1;
    const rows=Math.ceil(labels.length/columns);
    const panelWidth=(width-base.margin.l-base.margin.r)/columns*(secondary ? .82 : .88);
-   const panelHeight=Math.max(MIN_FACET_PANEL_HEIGHT,Math.round(panelWidth/1.5));
+   soughtHeight=chartHeight(plot);
+   const reserved=(rows-1)*rowGap+base.margin.t+base.margin.b;
+   const panelHeight=soughtHeight?Math.max(MIN_FACET_PANEL_HEIGHT,Math.round((soughtHeight-reserved)/rows)):
+    Math.max(MIN_FACET_PANEL_HEIGHT,Math.round(panelWidth/1.5));
    height=facets?rows*panelHeight+(rows-1)*rowGap+base.margin.t+base.margin.b:plot.clientHeight;
    if(facets)plot.style.height=height+'px';
    const layout={...(facets?facetsLayout(base,labels,columns,Boolean(secondary),theme,rowGap,panelHeight):base),width,height};
    const positions=count?primaryFrames[at]:null,otherPositions=count?secondaryFrames[at]:null;
+   const display=pointDisplay(adaptive,cap,positions?.length??scatter.alignment.x.length,width*height);
+   const primaryLimit=display.limit;
    const sample=facets?sampleFacets(scatter,positions,primaryLimit):positions;
-   const all=[...makeTraces(scatter,theme,style,primaryLimit,sample)];
+   const all=[...makeTraces(scatter,theme,style,primaryLimit,sample,display)];
    if(secondary)all.push(...makeTraces({...secondary,dateType:scatter.dateType,secondaryAxis:true},theme,style,primaryLimit,
-    facets?sampleFacets(secondary,otherPositions,primaryLimit):otherPositions));
+    facets?sampleFacets(secondary,otherPositions,primaryLimit):otherPositions,display));
    const traces=all.map(({pointCount,legendrank,...trace})=>{
     if(!facets)return {...trace,legendrank,type:'scatter'};
     const second=trace.yaxis==='y3',series=second?secondary:scatter;
@@ -181,7 +193,16 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
      }
     }
    }
-   await renderer.react(plot,traces,layout,{staticPlot:true,displayModeBar:false});
+   if(facets&&adaptive.panelAxes==='independent'){
+    for(const [key,axis] of Object.entries(layout)){
+     if(!/^[xy]axis\d*$/.test(key))continue;
+     const requested=options.formatting?.axisBounds?.[key[0]];
+     delete axis.range;delete axis.autorange;
+     Object.assign(axis,plotlyBounds(requested));
+    }
+   }
+   setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(options,layout,traces,width,height));
+   await renderer.react(plot,orderPlotlyLegend(traces,options),layout,{staticPlot:true,displayModeBar:false});
    if(!active){renderer.purge(plot);return;}
    if(current!==ticket)return;
    const pairs=all.reduce((total,trace)=>total+(trace.pointCount??trace.x.length),0);
@@ -209,11 +230,9 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
   renderer=await loadRenderer();
   if(!active)return;
   await draw();
-  const ResizeObserver=document.defaultView.ResizeObserver;
-  if(active&&ResizeObserver){
-   observer=new ResizeObserver(()=>{if(active&&plot.clientWidth&&plot.clientWidth!==width)draw();});
-   observer.observe(plot);
-  }
+  if(active)stopResize=observeChartSize(plot,()=>{
+   if(active&&plot.clientWidth&&(plot.clientWidth!==width||chartHeight(plot)!==soughtHeight||!facets&&plot.clientHeight!==height))draw();
+  });
  }).catch(()=>{if(active)onError();});
  return {
   async image(format){
@@ -223,6 +242,6 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
    const scale=Math.max(1,640/width,400/height);
    return renderer.toImage(plot,{format,width:Math.round(width*scale),height:Math.round(height*scale)});
   },
-  dispose(){active=false;stop();observer?.disconnect();group.remove();if(ready)renderer.purge(plot);},
+  dispose(){active=false;stop();stopResize?.();group.remove();if(ready)renderer.purge(plot);},
  };
 }

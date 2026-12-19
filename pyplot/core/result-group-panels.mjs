@@ -1,10 +1,13 @@
 import {histogramAppearanceFor} from './histogram-appearance.mjs';
 import {histogramFit} from './histogram-group-fit.mjs';
 import {createResultChartView} from './result-chart-view.mjs';
+import {sizeChartGrid} from './chart-sizing.mjs';
+import {adaptiveFormat} from './adaptive-chart-format.mjs';
+import {groupChartSvg,renderSvgImage} from './chart-image-export.mjs';
 
 export function createGroupPanelView({document,host,selectGroup,openGroup}){
  const charts=[];
- let grid;
+ let grid,stopSizing;
  const panels=new Map();
  return {
   show(series,graph,view,onError,ranges={},onReady){
@@ -20,7 +23,10 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
    const visible=view.mode==='single'?series.filter(item=>item.key===view.selected):series;
    grid=document.createElement('div');
    grid.className='pp-histogram-panel-grid'+(scatter?' pp-scatter-panel-grid':'');
-   grid.style.setProperty('--pp-histogram-columns',String(view.mode==='single'?1:view.columns));
+   const {panelColumns,panelGap,panelMinWidth}=adaptiveFormat(graph);
+   grid.style.setProperty('--pp-histogram-columns',String(view.mode==='single'?1:panelColumns??view.columns));
+   if(panelGap!==undefined)grid.style.setProperty('--pp-panel-gap',panelGap+'px');
+   if(panelMinWidth!==undefined)grid.style.setProperty('--pp-panel-minimum',panelMinWidth+'px');
    if(graph.title){
     const title=document.createElement('h4');
     title.className='pp-histogram-grid-title';
@@ -28,6 +34,8 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
     grid.append(title);
    }
    host.append(grid);
+   let remaining=visible.filter(group=>group.included).length;
+   const ready=()=>{if(--remaining===0)onReady?.();};
    for(const group of visible){
     const panel=document.createElement('section'),heading=document.createElement('h4');
     const select=document.createElement('button'),badge=document.createElement('span');
@@ -61,9 +69,10 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
      const note=document.createElement('p');note.className='pp-note';note.textContent=unavailable;panel.append(note);
     }
     const chart=createResultChartView({document,host:panel});
-    charts.push(chart);
-    chart.show([group],{...graph,title:group.title??'',legend:false},onError,view.mode==='single'?onReady:undefined,view.sharedAxis?ranges:group.ranges??{});
+    charts.push({chart,panel});
+    chart.show([group],{...graph,title:group.title??'',legend:false},onError,ready,view.sharedAxis?ranges:group.ranges??{});
    }
+   stopSizing=sizeChartGrid(grid);
   },
   select(key){
    for(const [id,{panel,select,badge}] of panels){
@@ -73,10 +82,20 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
     badge.hidden=!selected;
    }
   },
-  image(format){return charts[0]?.image(format);},
+  get active(){return Boolean(grid);},
+  async image(format){
+   const current=grid;
+   if(charts.length===1)return charts[0].chart.image(format);
+   if(!charts.length)throw new Error('Wait for the panels to finish rendering.');
+   const entries=[...charts],urls=await Promise.all(entries.map(({chart})=>chart.image('svg')));
+   if(current!==grid)throw new Error('The plotted result changed.');
+   const {url,width,height}=groupChartSvg(document,current,entries.map(entry=>entry.panel),urls);
+   return renderSvgImage(document,url,format,width,height,'white');
+  },
   focus(key){panels.get(key)?.select.focus({preventScroll:true});},
   clear(){
-   for(const chart of charts.splice(0))chart.clear();
+   stopSizing?.();stopSizing=null;
+   for(const {chart} of charts.splice(0))chart.clear();
    panels.clear();grid?.remove();grid=null;
   },
  };

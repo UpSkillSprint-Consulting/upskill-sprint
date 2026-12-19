@@ -102,6 +102,80 @@ test('version 3 round trips formatted results and validates chart-only fields wi
  }
 });
 
+test('chart sizing, axis bounds and adaptive formatting survive restore without changing the worksheet',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {CHART_SIZE_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {resizeChartBox}=await import('../pyplot/core/chart-sizing.mjs');
+ const {plotlyBounds}=await import('../pyplot/core/chart-axis-bounds.mjs');
+ const chartSize={width:800,height:450,locked:true};
+ assert.deepEqual(resizeChartBox(chartSize,1100,675,'height'),{width:1200,height:675,locked:true});
+ assert.deepEqual(resizeChartBox(chartSize,4000,675),{width:2400,height:1350,locked:true});
+ assert.deepEqual(plotlyBounds([null,15]),{range:[null,15],autorange:'min'});
+ assert.deepEqual(plotlyBounds([15,null],[0,10]),{range:[15,null],autorange:'max'});
+ const source=createWorkerService();
+ const dataset=source('register',{input:{name:'Measurement',source:{kind:'sample'},columns:[{name:'Value',type:'number'}],rows:[[1],[2],[3]]}});
+ const request={datasetId:dataset.id,version:1,kind:'column',columnIds:[dataset.columns[0].id],bins:2};
+ const adaptive={yStep:.5,decimals:1,labels:'wrap',legend:'show',legendPosition:'top',legendOrder:'alphabetical',
+  grouping:'grouped',yUnit:'µm',panelColumns:3,panelGap:8,pointOpacity:.6,exportWidth:640,exportScale:2};
+ const formatting={...defaultPlotFormatting(true),chartSize,axisBounds:{y:[0,null]},adaptive};
+ const before=await source('statisticalProfile',request);
+ const document={id:'result-1',title:'Sample',kind:'profile',request,policy:'manual',graph:{...graph,formatting}};
+ const results={schemaVersion:CHART_SIZE_WORKSPACE_VERSION,documents:[document],open:[document.id],active:document.id,layout};
+ const capture=override=>source('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:override}});
+ const saved=await capture(results);
+ const target=createWorkerService({portableImportsEnabled:true});
+ const restored=await target('workspacePersistence',{action:'importPortable',confirmed:true,blob:saved.blob});
+ assert.deepEqual(restored.configuration.results,results);
+ assert.deepEqual((await target('statisticalProfile',request)).columns,before.columns);
+ await assert.rejects(capture({...results,schemaVersion:31}),{code:'INVALID_RESULT_CONFIGURATION'});
+ for(const invalid of [{axisBounds:{y:[4,3]}},{axisBounds:{probability:[0,101]}},{chartSize:{...chartSize,width:9000}},
+  {adaptive:{xStep:-1}},{adaptive:{labels:'unknown'}},{adaptive:{decimals:9}}]){
+  const broken={...document,graph:{...graph,formatting:{...formatting,...invalid}}};
+  await assert.rejects(capture({...results,documents:[broken]}),{code:'INVALID_RESULT_CONFIGURATION'});
+ }
+});
+
+test('automatic chart ticks and labels adapt to space and manual legend controls take precedence',async()=>{
+ const {categoryTickAngle,categoryTickLabels,categoryTickRoom,numericTicks,legendPosition,showChartLegend,orderPlotlyLegend}=
+  await import('../pyplot/core/adaptive-chart-format.mjs');
+ assert.ok(numericTicks(0,100,260).length<numericTicks(0,100,900).length);
+ assert.deepEqual(numericTicks(-5,5,300,2),[-4,-2,0,2,4]);
+ assert.deepEqual(categoryTickLabels(['Long category','Second category'],600),['Long category','Second category']);
+ assert.notDeepEqual(categoryTickLabels(['Long category','Second category'],55),['Long category','Second category']);
+ const products=['ActiveWear','Dresses','Sneakers','Accessories'];
+ assert.deepEqual([105,74,42].map(pitch=>categoryTickAngle(products,pitch,12)),[0,45,90]);
+ assert.deepEqual(categoryTickLabels(products,168,{angle:90}),products);
+ assert.ok(categoryTickRoom(products,90)>categoryTickRoom(products,0));
+ assert.equal(showChartLegend({},1),false);
+ assert.equal(showChartLegend({},2),true);
+ assert.equal(legendPosition({},400,2),'bottom');
+ assert.equal(legendPosition({},900,2),'right');
+ const graph={formatting:{adaptive:{legend:'hide',legendPosition:'top',legendOrder:'alphabetical'}}};
+ assert.equal(showChartLegend(graph,2),false);
+ assert.equal(legendPosition(graph,900,2),'top');
+ assert.deepEqual(orderPlotlyLegend([{name:'Zebra'},{name:'Ant'}],graph).map(trace=>trace.legendrank),[1,0]);
+});
+
+test('chart formatting bounds panel density and image dimensions, and keeps raw values on a log axis',async()=>{
+ const {applyScatterScale,panelColumns,pointDisplay,tickText}=await import('../pyplot/core/adaptive-chart-format.mjs');
+ const {imageDimensions}=await import('../pyplot/core/chart-image-export.mjs');
+ const {scatterSampleIndex}=await import('../pyplot/core/scatter-design.mjs');
+ assert.equal(panelColumns(510,5,{panelColumns:4,panelMinWidth:250,panelGap:12}),1);
+ assert.equal(panelColumns(530,5,{panelColumns:4,panelMinWidth:250,panelGap:12}),2);
+ assert.equal(pointDisplay({},10_000,30_000,30_000).factor,.7);
+ assert.equal(pointDisplay({density:'light'},10_000,30_000,30_000).limit,2500);
+ assert.equal(scatterSampleIndex(0,1,30_000),0);
+ assert.equal(tickText(1000.5,{decimals:2,grouping:'grouped'},String),'1,000.50');
+ const raw=[1,10,100],axis={range:[1,100]};
+ assert.ok(applyScatterScale(axis,raw,'log'));
+ assert.deepEqual(axis.range,[0,2]);
+ assert.deepEqual(raw,[1,10,100]);
+ assert.equal(applyScatterScale({},[-1,1],'log'),false);
+ assert.deepEqual(imageDimensions(800,400,{exportWidth:600,exportScale:2},true),{width:1200,height:600});
+ assert.throws(()=>imageDimensions(800,400,{exportWidth:4800,exportHeight:4800,exportScale:3},true),/smaller/);
+});
+
 test('version 4 restores a scatterplot from its pinned revision and supports bounded display without changing CSV pairs',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {deserializeWorkspace}=await import('../pyplot/core/workspace-portable.mjs');

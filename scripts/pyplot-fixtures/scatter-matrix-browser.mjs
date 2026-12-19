@@ -50,6 +50,14 @@ export async function checkScatterMatrix(browser,origin){
     await expectPanel(0,1,'correlation');
     await expectPanel(1,0,'points');
     await expectPanel(0,0,'density');
+    await result.getByText('Chart size',{exact:true}).click();
+    await result.getByLabel('Width (px)',{exact:true}).fill('680');
+    await result.getByLabel('Height (px)',{exact:true}).fill('480');
+    await result.getByRole('button',{name:'Apply size',exact:true}).click();
+    const size=await result.locator('svg[aria-label^="Scatter Matrix for"]').evaluate(svg=>{
+      const {width,height}=svg.getBoundingClientRect();return [width,height];
+    });
+    assert.deepEqual(size,[680,480]);
     const marker=panel(1,0).locator('path[opacity]').first();
     await marker.evaluate(path=>{
       const [,x,y]=path.getAttribute('d').match(/^M([\d.]+) ([\d.]+)/);
@@ -87,7 +95,9 @@ export async function checkScatterMatrix(browser,origin){
     const format=result.getByRole('combobox',{name:'Export format'});
     await format.selectOption('svg');
     const [svg]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
-    assert.match(await readFile(await svg.path(),'utf8'),/Scatter Matrix for/);
+    const svgText=await readFile(await svg.path(),'utf8');
+    assert.match(svgText,/Scatter Matrix for/);
+    assert.match(svgText,/width="680"/);
     assert.equal(svg.suggestedFilename(),'scatter-matrix.svg');
 
     const enable=async()=>{

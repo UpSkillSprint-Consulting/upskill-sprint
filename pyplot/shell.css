@@ -386,6 +386,52 @@
 .pp-result-workspace :disabled { opacity: .62; }
 .pp-result-layout { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pp-app-space-3); }
 .pp-result-layout > * { min-width: 0; }
+.pp-chart-size-options form, .pp-chart-axis-options form, .pp-image-export-options form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .7rem;
+  margin-block: .45rem;
+}
+.pp-chart-size-options input[type="number"], .pp-chart-axis-options input[type="number"], .pp-image-export-options input[type="number"] {
+  inline-size: 7ch;
+}
+.pp-chart-axis-options form > div { display: flex; flex-wrap: wrap; gap: .45rem; }
+.pp-chart-axis-options fieldset { display: flex; flex-wrap: wrap; gap: .45rem; }
+.pp-chart-viewport { position: relative; }
+.pp-chart-viewport:has(> .pp-chart-canvas[data-pp-sized]) { overflow: auto; }
+.pp-chart-canvas { width: var(--pp-chart-width, 100%); }
+.pp-chart-resize {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-100%, -100%);
+  cursor: nwse-resize;
+  touch-action: none;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  background: var(--pp-app-surface);
+}
+.pp-chart-resize[hidden] { display: none; }
+.pp-chart-canvas[data-pp-sized] .pp-result-plot {
+  width: 100%;
+  height: var(--pp-chart-panel-height, var(--pp-chart-height));
+  min-height: 0;
+  aspect-ratio: auto;
+}
+.pp-chart-canvas[data-pp-sized] .pp-boxviolin-stacked {
+  min-height: 24rem;
+}
+.pp-chart-canvas[data-pp-sized] .pp-boxviolin-stacked.pp-boxviolin-bands {
+  min-height: 32rem;
+}
+.pp-chart-canvas[data-pp-sized] :is(.pp-bar-frame, .pp-scatter-trio) { width: 100%; max-width: none; }
+.pp-chart-canvas[data-pp-sized] .pp-scatter-trio > section:last-child { width: 100%; }
+.pp-chart-canvas .pp-scatter-trio.pp-chart-single-column { grid-template-columns: minmax(0, 1fr); }
+.pp-chart-canvas[data-pp-sized] :is(.pp-correlation-chart, .pp-scatter-matrix-chart) { max-height: none; }
+.pp-chart-canvas[data-pp-sized] :is(.pp-correlation-chart, .pp-scatter-matrix-chart) > svg {
+  width: 100%;
+  height: var(--pp-chart-height);
+}
 .pp-result-plot {
   overflow: hidden;
   width: min(100%, 56rem);
@@ -507,9 +553,9 @@
 .pp-histogram-view-controls select { max-inline-size: 100%; }
 .pp-histogram-panel-grid {
   display: grid;
-  --pp-panel-width: calc((100% - (var(--pp-histogram-columns) - 1) * var(--pp-app-space-3)) / var(--pp-histogram-columns));
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,max(16rem,var(--pp-panel-width))),1fr));
-  gap: var(--pp-app-space-3);
+  --pp-panel-width: calc((100% - (var(--pp-histogram-columns) - 1) * var(--pp-panel-gap, var(--pp-app-space-3))) / var(--pp-histogram-columns));
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,max(var(--pp-panel-minimum, 16rem),var(--pp-panel-width))),1fr));
+  gap: var(--pp-panel-gap, var(--pp-app-space-3));
 }
 .pp-histogram-grid-title { grid-column: 1 / -1; }
 .pp-histogram-panel {

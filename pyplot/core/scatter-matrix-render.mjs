@@ -3,6 +3,9 @@ import {MATRIX_DENSITY_CELLS,MATRIX_HISTOGRAM_BINS,matrixDomain,matrixPosition,m
 import {gaussianDensityPoints} from './density-kernel.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {correlationCsv,renderCorrelationSummary} from './correlation-render.mjs';
+import {sizedSvgExport} from './chart-sizing.mjs';
+import {adaptiveFormat,legendEntries,numericTicks,pointDisplay,svgLabel,svgLegendSpace,tickText} from './adaptive-chart-format.mjs';
+import {addSvgSeriesKey} from './chart-image-export.mjs';
 
 const NS='http://www.w3.org/2000/svg';
 const axisNumber=value=>String(Number(value.toPrecision(4)));
@@ -154,6 +157,8 @@ export function scatterMatrixSummary(document,data,graph,host){
 export function renderScatterMatrix(document,host,data,options){
   const {variables,pairs,groups,domains,histogram,density,normalFits,testedPairs,groupTestedPairs,eligibleRows,sourceRows,hoverLabels,hoverRows}=data.result;
   const settings={...MATRIX_DEFAULTS,...options.formatting?.scatterMatrix};
+  const formatting=adaptiveFormat(options),labelMode=formatting.labels??'auto';
+  const showTicks=settings.ticks&&labelMode!=='hide';
   const layout=createPlotlyThemeTemplate(options.presetId,options.overrides).layout;
   const typography=layout.font.color,paper=layout.paper_bgcolor,background=layout.plot_bgcolor;
   const horizontalGrid=options.formatting?.horizontalGrid??options.grid,verticalGrid=options.formatting?.verticalGrid??options.grid;
@@ -168,12 +173,13 @@ export function renderScatterMatrix(document,host,data,options){
   const font=Math.max(9,Math.min(14,layout.font.size));
   const shorten=(text,limit)=>{const chars=Array.from(text);return chars.length<=limit?text:chars.slice(0,limit-1).join('')+'…';};
   const budget=Math.max(10,Math.floor((cell-14)/(font*.65)));
-  const useKey=new Set(variables.map(({label})=>label)).size!==size||variables.some(({label})=>shorten(label,budget)!==label);
+  const useKey=labelMode==='auto'&&(new Set(variables.map(({label})=>label)).size!==size||
+    variables.some(({label})=>shorten(label,budget)!==label));
   const names=variables.map(({label},index)=>useKey?'V'+(index+1):label);
-  const left=settings.ticks?83:38,showLegend=options.legend&&groups.length>1,legendColumns=2;
-  const legendHeight=showLegend?Math.ceil(colors.length/legendColumns)*20+8:0;
-  const top=45+(options.title?26:0)+(options.horizontalLabel?18:0)+legendHeight;
-  const span=size*stride-gap,width=left+span+35,height=top+span+(settings.ticks?34:14);
+  const left=showTicks?83:38,span=size*stride-gap;
+  const legend=svgLegendSpace(options,host.clientWidth||span,groups.length);
+  const top=45+(options.title?26:0)+(options.horizontalLabel?18:0)+legend.top+(labelMode==='wrap'?font*2:0);
+  const width=left+span+35+legend.right,height=Math.max(top+span+(showTicks?34:14),legend.right?groups.length*21+34:0)+legend.bottom;
   const uid='scatter-matrix-'+(++matrixInstance);
   const node=(tag,attributes={},label)=>{
     const element=document.createElementNS(NS,tag);
@@ -206,30 +212,34 @@ export function renderScatterMatrix(document,host,data,options){
     'aria-label':'Scatter Matrix for '+variables.map(({label})=>label).join(', '),
     'font-family':layout.font.family,'font-size':font,fill:typography});
   svg.append(rect(0,0,width,height,{fill:paper}));
+  addSvgSeriesKey(document,svg,groups.map(({label},index)=>[label,colors[index]]));
   if(options.title)svg.append(text(left,24,options.title,{'text-anchor':'start','font-size':layout.title.font.size,'font-weight':'bold'}));
   if(options.horizontalLabel)svg.append(text(left+span/2,options.title?46:22,options.horizontalLabel));
   if(options.verticalLabel)svg.append(text(16,top+span/2,options.verticalLabel,{transform:'rotate(-90 16 '+(top+span/2)+')'}));
 
-  if(showLegend){
-    groups.forEach(({label},i)=>{
-      const x=left+(i%legendColumns)*span/legendColumns,y=top-36-legendHeight+20*Math.floor(i/legendColumns)+14;
-      svg.append(path(matrixMarker(x+4,y-4,4,settings.marker),{fill:colors[i],stroke:colors[i]}));
-      const limit=Math.floor((span/legendColumns-20)/(font*.64));
+  if(legend.top||legend.right||legend.bottom){
+    const key=node('g',{'data-chart-legend':''});svg.append(key);
+    legendEntries(groups.map((group,index)=>({...group,index})),group=>group.label,formatting.legendOrder).forEach(({label,index},i)=>{
+      const stride=legend.right||span/legend.columns;
+      const x=legend.right?left+span+22:left+(i%legend.columns)*stride;
+      const y=(legend.right?top:legend.bottom?height-legend.bottom:top-26-legend.top)+20*Math.floor(i/legend.columns)+14;
+      key.append(path(matrixMarker(x+4,y-4,4,settings.marker),{fill:colors[index],stroke:colors[index]}));
+      const limit=Math.max(6,Math.floor((stride-20)/(font*.64)));
       const item=text(x+14,y,shorten(label,limit),{'text-anchor':'start'});
-      item.append(node('title',{},label));svg.append(item);
+      item.append(node('title',{},label));key.append(item);
     });
   }
 
   const headers=node('g',{'data-role':'scatter-matrix-headers'});
-  for(let i=0;i<size;i++){
+  for(let i=0;i<size&&labelMode!=='hide';i++){
     const x=left+i*stride,y=top+i*stride;
-    const topLabel=text(x+cell/2,top-8,names[i],{'font-weight':'bold'});
+    const topLabel=svgLabel(text(x+cell/2,top-8,'',{'font-weight':'bold'}),names[i],budget,labelMode);
     topLabel.append(node('title',{},variables[i].label));headers.append(topLabel);
     const rowLabel=text(left-54,y+cell/2,names[i],{transform:'rotate(-90 '+(left-54)+' '+(y+cell/2)+')','font-weight':'bold'});
-    if(settings.ticks){rowLabel.append(node('title',{},variables[i].label));headers.append(rowLabel);}
+    if(showTicks){svgLabel(rowLabel,names[i],budget,labelMode);rowLabel.append(node('title',{},variables[i].label));headers.append(rowLabel);}
     else{
       const label=text(left-11,y+cell/2,names[i],{transform:'rotate(-90 '+(left-11)+' '+(y+cell/2)+')','font-weight':'bold'});
-      label.append(node('title',{},variables[i].label));headers.append(label);
+      svgLabel(label,names[i],budget,labelMode);label.append(node('title',{},variables[i].label));headers.append(label);
     }
   }
   const panels=node('g',{'data-role':'scatter-matrix-panels'}),definitions=node('defs');
@@ -334,14 +344,16 @@ export function renderScatterMatrix(document,host,data,options){
       }else{
         const markers=[];
         pair.samples.forEach((sample,group)=>{
-          const radius=settings.markerSize/2,color=colors[group];
-          const d=sample.map(([a,b,row])=>{
+          const display=pointDisplay(formatting,sample.length,pair.n,extent*extent);
+          const radius=(display.size??settings.markerSize*display.factor)/2,color=colors[group];
+          const d=Array.from({length:Math.min(sample.length,display.limit)},(_,index)=>{
+            const [a,b,row]=sample[Math.floor(index*sample.length/display.limit)];
             const vx=reverse?b:a,vy=reverse?a:b,sx=x(vx),sy=y(vy);
             if(sx<pad||sx>pad+extent||sy<pad||sy>pad+extent)return '';
             markers.push({x:sx,y:sy,vx,vy,row,group});
             return matrixMarker(sx,sy,radius,settings.marker);
           }).join('');
-          if(d)plot.append(path(d,{fill:color,stroke:color,opacity:settings.opacity,'stroke-width':.45}));
+          if(d)plot.append(path(d,{fill:color,stroke:color,opacity:display.opacity??settings.opacity*display.factor,'stroke-width':.45}));
         });
         hitTests.set(i*size+j,markers);
         if(type==='fit'){
@@ -370,12 +382,20 @@ export function renderScatterMatrix(document,host,data,options){
       if(xReference!=null)plot.append(line(x(xReference),pad,x(xReference),pad+extent,{stroke:typography,'stroke-dasharray':'4 3'}));
       if(!diagonal&&yReference!=null)plot.append(line(pad,y(yReference),pad+extent,y(yReference),{stroke:typography,'stroke-dasharray':'4 3'}));
       panel.append(plot);
-      if(settings.ticks){
-        for(const tick of [0,.5,1]){
-          const pos=pad+tick*extent;
-          if(tickIndices[j].bottom===i)panel.append(text(pos,cell+12,axisNumber(matrixValue(tick,axes[j])),{'font-size':8}));
-          if(tickIndices[i].left===j)panel.append(text(-4,cell-pos+3,axisNumber(matrixValue(tick,axes[i])),
-            {'text-anchor':'end','font-size':8}));
+      if(showTicks){
+        if(tickIndices[j].bottom===i){
+          for(const value of numericTicks(...ranges[j],extent,formatting.xStep)){
+            const pos=pad+matrixPosition(value,axes[j])*extent;
+            panel.append(text(pos,cell+Math.max(12,formatting.tickFontSize??8),tickText(value,formatting,axisNumber),
+              {'font-size':formatting.tickFontSize??8}));
+          }
+        }
+        if(tickIndices[i].left===j){
+          for(const value of numericTicks(...ranges[i],extent,formatting.yStep,true)){
+            const pos=pad+matrixPosition(value,axes[i])*extent;
+            panel.append(text(-4,cell-pos+3,tickText(value,formatting,axisNumber),
+              {'text-anchor':'end','font-size':formatting.tickFontSize??8}));
+          }
         }
       }
     }
@@ -385,8 +405,10 @@ export function renderScatterMatrix(document,host,data,options){
   const tooltip=document.createElement('div');
   tooltip.className='pp-scatter-matrix-tooltip';tooltip.hidden=true;
   svg.addEventListener('pointermove',event=>{
-    const bounds=svg.getBoundingClientRect(),px=(event.clientX-bounds.left)*width/bounds.width-left;
-    const py=(event.clientY-bounds.top)*height/bounds.height-top;
+    const matrix=svg.getScreenCTM();
+    if(!matrix)return;
+    const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
+    const position=point.matrixTransform(matrix.inverse()),px=position.x-left,py=position.y-top;
     const j=Math.floor(px/stride),i=Math.floor(py/stride);
     const points=i>=0&&j>=0&&i<size&&j<size?hitTests.get(i*size+j):null;
     let nearest=null,distance=64;
@@ -414,6 +436,7 @@ export function renderScatterMatrix(document,host,data,options){
   }
   host.append(notes,...(key?[key]:[]),scroller,tooltip);
   scroller.append(svg);
+  scroller.dataset.ppChartFrame='';
 
   return {
     dispose(){notes.remove();key?.remove();scroller.remove();tooltip.remove();},
@@ -425,13 +448,16 @@ export function renderScatterMatrix(document,host,data,options){
         output.firstElementChild.setAttribute('height',exportHeight);
         variables.forEach(({label},i)=>output.append(text(16,height+20+i*18,names[i]+' — '+label,{'text-anchor':'start'})));
       }
+      const imageSize=sizedSvgExport(svg,width,exportHeight);
+      output.setAttribute('width',imageSize.width);
+      output.setAttribute('height',imageSize.height);
       const source='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new view.XMLSerializer().serializeToString(output));
       if(format==='svg')return source;
       const bitmap=new view.Image();
       await new Promise((resolve,reject)=>{
         bitmap.onload=resolve;bitmap.onerror=()=>reject(new Error('The Scatter Matrix image could not be exported.'));bitmap.src=source;
       });
-      const canvas=document.createElement('canvas');canvas.width=width;canvas.height=exportHeight;
+      const canvas=document.createElement('canvas');canvas.width=imageSize.width;canvas.height=imageSize.height;
       canvas.getContext('2d').drawImage(bitmap,0,0);
       return canvas.toDataURL(format==='jpeg'?'image/jpeg':'image/png');
     },

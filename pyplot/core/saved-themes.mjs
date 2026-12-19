@@ -1,4 +1,5 @@
 import { getPalette, getTheme } from './theme-catalog.mjs';
+import {normalizeAdaptiveFormat} from './adaptive-chart-format.mjs';
 
 export function validateOverrides(overrides) {
   const result = {};
@@ -54,6 +55,24 @@ export function createSavedThemeStore(openDatabase = () => globalThis.indexedDB.
     }
   }
   return {
+    async listFormatting(owner) {
+      const records=await run('readonly',store=>store.index('owner').getAll(owner));
+      return records.flatMap(({key,formatting,name})=>{
+        if(!formatting||!key.startsWith('\u0000format:')||typeof name!=='string')return [];
+        try{return [{key,name,settings:normalizeAdaptiveFormat(formatting)}];}
+        catch{return [];}
+      });
+    },
+    async saveFormatting(owner,name,settings,isCurrent) {
+      name=name.trim().normalize('NFC');
+      if(!name||name.length>64||/[\u0000-\u001f\u007f]/u.test(name))throw new TypeError('Enter a preset name between 1 and 64 characters.');
+      const key='\u0000format:'+name.toLowerCase(),formatting=normalizeAdaptiveFormat(settings);
+      await run('readwrite',store=>{
+        if(!isCurrent())throw new Error('The formatting session ended.');
+        return store.add({owner,key,name,formatting});
+      });
+      return {key,name};
+    },
     async list(owner) {
       const records = await run('readonly', store => store.index('owner').getAll(owner));
       return records.flatMap(record => {

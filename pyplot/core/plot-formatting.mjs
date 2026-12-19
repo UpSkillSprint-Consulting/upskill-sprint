@@ -16,6 +16,9 @@ import {normalizeScatterStyle} from './scatter-design.mjs';
 import {normalizeTimeAxis} from './scatter-axes.mjs';
 import {normalizeHistogramAppearance} from './histogram-appearance.mjs';
 import {normalizePresentation} from './scatter-frames.mjs';
+import {normalizeChartSize} from './chart-sizing.mjs';
+import {normalizeChartBounds} from './chart-axis-bounds.mjs';
+import {normalizeAdaptiveFormat} from './adaptive-chart-format.mjs';
 
 const GRAPH_FORMATTING_VERSION=1;
 export const MAX_REFERENCE_COUNT=DEFAULT_LIMITS.rows;
@@ -42,7 +45,7 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
   if(!Object.hasOwn(input,'formatting'))return graph;
 
-  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle','violinStyle','boxViolin','correlation','scatterMatrix','density','distribution','barStyle','regressionStyle']);
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle','violinStyle','boxViolin','correlation','scatterMatrix','density','distribution','barStyle','regressionStyle','chartSize','axisBounds','adaptive']);
   const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
   if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
      ![null,0,45,90].includes(horizontalTickAngle))invalid();
@@ -98,14 +101,19 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   if(Object.hasOwn(formatting,'histogramAppearance')&&!histogram)invalid();
   const histogramAppearance=Object.hasOwn(formatting,'histogramAppearance')?
     normalizeHistogramAppearance(formatting.histogramAppearance):null;
+  const chartSize=Object.hasOwn(formatting,'chartSize')?normalizeChartSize(formatting.chartSize):null;
+  const bounds=Object.hasOwn(formatting,'axisBounds')?normalizeChartBounds(formatting.axisBounds):{};
+  const axisBounds=Object.keys(bounds).length?bounds:null;
+  const adaptive=Object.hasOwn(formatting,'adaptive')?normalizeAdaptiveFormat(formatting.adaptive):{};
   if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||histogramXReference||guides.length||
-     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle||violinStyle||boxViolin||correlationStyle||matrixStyle||densityStyle||distributionStyle||barStyle||regressionStyle){
+     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle||violinStyle||boxViolin||correlationStyle||matrixStyle||densityStyle||distributionStyle||barStyle||regressionStyle||chartSize||axisBounds||Object.keys(adaptive).length){
     graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line,
       ...(histogramXReference?{histogramXReference}:{}),...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),
       ...(timeAxis?{timeAxis}:{}),...(presentation?{presentation}:{}),...(histogramAppearance?{histogramAppearance}:{}),
       ...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),...(boxViolin?{boxViolin}:{}),
       ...(correlationStyle?{correlation:correlationStyle}:{}),...(matrixStyle?{scatterMatrix:matrixStyle}:{}),...(densityStyle?{density:densityStyle}:{}),
-      ...(distributionStyle?{distribution:distributionStyle}:{}),...(barStyle?{barStyle}:{}),...(regressionStyle?{regressionStyle}:{})};
+      ...(distributionStyle?{distribution:distributionStyle}:{}),...(barStyle?{barStyle}:{}),...(regressionStyle?{regressionStyle}:{}),
+      ...(chartSize?{chartSize}:{}),...(axisBounds?{axisBounds}:{}),...(Object.keys(adaptive).length?{adaptive}:{})};
   }
   return graph;
 }

@@ -2,13 +2,14 @@ import {scatterSampleIndex} from './scatter-design.mjs';
 import {formatScatterX} from './scatter-axes.mjs';
 import {hoverRows} from './scatter-hover.mjs';
 
-function pointAt(indices,count,row){
+function pointAt(indices,count,represented,row){
  let first=0,last=count;
  while(first<last){
   const middle=Math.floor((first+last)/2);
-  const source=scatterSampleIndex(middle,count,indices.length);
+  const sample=scatterSampleIndex(middle,count,represented);
+  const source=scatterSampleIndex(sample,represented,indices.length);
   const index=indices[source];
-  if(index===row)return {source,sample:middle};
+  if(index===row)return {source,sample};
   if(index<row)first=middle+1;else last=middle;
  }
  return null;
@@ -30,7 +31,8 @@ export function createScatterPointInspector(document,scatter,limit){
   for(const [series,secondary] of [[scatter,false],[scatter.secondary,true]]){
    if(!series?.hover)continue;
    const {alignment:{x,y,sourceIndices},hover}=series;
-   const point=pointAt(sourceIndices,Math.min(sourceIndices.length,limit),row-1);
+   const represented=hover.fields[0]?.values.length??sourceIndices.length;
+   const point=pointAt(sourceIndices,Math.min(represented,limit),represented,row-1);
    if(!point)continue;
    const {source,sample}=point,format=value=>hover.digits===null?formatScatterX(value):value.toFixed(hover.digits);
    const fields=hover.fields.map(field=>[field.name,field.values[sample]]);

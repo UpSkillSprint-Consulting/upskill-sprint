@@ -97,9 +97,28 @@ export async function checkDistributionPlots(browser,origin){
     await inspector.getByText('Distribution plot styles',{exact:true}).click();
     await inspector.getByLabel('Fitted lines color',{exact:true}).fill('#861191');
     await inspector.getByLabel('Probability markers opacity',{exact:true}).fill('0.6');
+    await inspector.getByText('Ticks, labels, and legend',{exact:true}).click();
+    await inspector.getByLabel('Legend visibility',{exact:true}).selectOption('show');
+    await inspector.getByLabel('Legend position',{exact:true}).selectOption('top');
+    await inspector.getByLabel('Horizontal tick interval',{exact:true}).fill('1');
     await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
     await result.locator('.pp-distribution-plot svg line[stroke="#ab1458"]').first().waitFor({state:'attached'});
     await chart.locator('[data-distribution-mark="fit"][stroke="#861191"]').first().waitFor({state:'attached'});
+    await result.getByText('Chart size',{exact:true}).click();
+    await result.getByLabel('Width (px)',{exact:true}).fill('960');
+    await result.getByLabel('Height (px)',{exact:true}).fill('480');
+    await result.getByRole('button',{name:'Apply size',exact:true}).click();
+    const graphSvg=chart.locator('svg[role="img"]');
+    await page.waitForFunction(()=>document.querySelector('.pp-distribution-plot svg[role="img"]')?.getAttribute('height')==='480');
+    assert.equal(await graphSvg.getAttribute('width'),'960');
+    await result.getByText('Axis bounds',{exact:true}).click();
+    await result.getByLabel('Measurement axis minimum',{exact:true}).fill('3');
+    await result.getByLabel('Measurement axis maximum',{exact:true}).fill('8');
+    await result.getByLabel('Probability axis (%) minimum',{exact:true}).fill('5');
+    await result.getByLabel('Probability axis (%) maximum',{exact:true}).fill('95');
+    await result.getByRole('button',{name:'Apply axis bounds',exact:true}).click();
+    await chart.locator('[data-distribution-panel="probability"]').getByText('95%',{exact:true}).waitFor();
+    await chart.locator('[data-distribution-panel="ecdf"]').getByText('6',{exact:true}).waitFor();
     const format=result.getByRole('combobox',{name:'Export format'});
     await format.selectOption({label:'Full data CSV'});
     const [full]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
@@ -110,7 +129,9 @@ export async function checkDistributionPlots(browser,origin){
     assert.equal(display.suggestedFilename(),'ecdf-probability-displayed.csv');
     await format.selectOption('svg');
     const [svg]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
-    assert.match(await readFile(await svg.path(),'utf8'),/data-distribution-panel="probability"/);
+    const svgText=await readFile(await svg.path(),'utf8');
+    assert.match(svgText,/data-distribution-panel="probability"/);
+    assert.match(svgText,/width="960" height="480"/);
     assert.equal(svg.suggestedFilename(),'ecdf-probability.svg');
 
     const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
@@ -126,6 +147,7 @@ export async function checkDistributionPlots(browser,origin){
     await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
     await close.press('Enter');
     await result.locator('[data-distribution-panel="probability"]').waitFor();
+    assert.equal(await graphSvg.getAttribute('height'),'480');
     await result.getByText(/95% simultaneous empirical CDF bands/).waitFor();
     assert.equal(await groups.inputValue(),'0');
     await chart.getByRole('table',{name:'Specification limits'}).waitFor();

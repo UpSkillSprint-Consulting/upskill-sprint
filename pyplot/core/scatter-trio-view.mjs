@@ -1,15 +1,18 @@
+import {sizeChartGrid} from './chart-sizing.mjs';
+import {adaptiveFormat} from './adaptive-chart-format.mjs';
+
 const panels=Object.freeze([
  {title:'Scatter',fit:false,marginals:false},
  {title:'Fitted scatter',fit:true,marginals:false},
  {title:'Fitted scatter with marginals',fit:true,marginals:true},
 ]);
 
-function composeImages(document,images,format){
+function composeImages(document,images,format,geometry){
  const captionHeight=34;
  const width=Math.max(images[0].width,images[1].width);
  const topHeight=Math.max(images[0].height,images[1].height);
- const totalWidth=width*2, height=topHeight+images[2].height+2*captionHeight;
- const positions=[[0,captionHeight],[width,captionHeight],[(totalWidth-images[2].width)/2,topHeight+2*captionHeight]];
+ const totalWidth=geometry?.width??width*2, height=geometry?.height??topHeight+images[2].height+2*captionHeight;
+ const positions=geometry?.positions??[[0,captionHeight],[width,captionHeight],[(totalWidth-images[2].width)/2,topHeight+2*captionHeight]];
  const captions=positions.map(([x,y],i)=>[x+images[i].width/2,y-10,panels[i].title]);
  if(format==='svg'){
   const content=images.map(({src,width,height},i)=>
@@ -52,8 +55,9 @@ export function createScatterTrioView({document,host,scatter,options,ranges,onEr
    marginals:panel.marginals?scatter.marginals:undefined,outerMarginals:panel.marginals?scatter.outerMarginals:undefined}],
    {...options,formatting},onError,()=>{if(current&&++ready===panels.length)onReady?.();},ranges);
  }
+ const stopSizing=sizeChartGrid(grid,adaptiveFormat(options));
  return {
-  dispose(){current=false;for(const chart of charts)chart.clear();grid.remove();},
+  dispose(){current=false;stopSizing();for(const chart of charts)chart.clear();grid.remove();},
   async image(format){
    const urls=await Promise.all(charts.map(chart=>chart.image(format)));
    const images=await Promise.all(urls.map(src=>new Promise((resolve,reject)=>{
@@ -63,7 +67,14 @@ export function createScatterTrioView({document,host,scatter,options,ranges,onEr
     image.src=src;
    })));
    if(!current)throw new Error('The plotted result changed.');
-   return composeImages(document,images,format);
+   const geometry=grid.closest('.pp-chart-canvas[data-pp-sized]')?(()=>{
+    const region=grid.getBoundingClientRect();
+    const positions=[...grid.querySelectorAll('.pp-result-plot')].map(plot=>{
+     const bounds=plot.getBoundingClientRect();return [bounds.left-region.left,bounds.top-region.top];
+    });
+    return {width:Math.round(region.width),height:Math.round(region.height),positions};
+   })():null;
+   return composeImages(document,images,format,geometry);
   },
  };
 }

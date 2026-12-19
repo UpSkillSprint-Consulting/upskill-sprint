@@ -1,6 +1,8 @@
 import {boxPlotFigure} from './boxplot-render.mjs';
 import {boxViolinDensityRequest} from './boxviolin.mjs';
 import {violinPlotFigure} from './violin-render.mjs';
+import {plotlyBounds} from './chart-axis-bounds.mjs';
+import {adaptiveFormat,axisUnit} from './adaptive-chart-format.mjs';
 
 export function boxViolinFigure(data,template,escape,formatting){
  const colors=new Map(formatting?.boxViolin?.colors?.map(({key,color})=>[key,color]));
@@ -16,11 +18,12 @@ export function boxViolinFigure(data,template,escape,formatting){
  })]};
 }
 
-export const stackBoxViolin=width=>width<620;
+export const stackBoxViolin=(width,format={})=>format.panelColumns===1||width<(format.panelMinWidth??310)*2+(format.panelGap??0);
 
 export function boxViolinLayout(figure,base,options,escape,width){
- const stacked=stackBoxViolin(width);
- const x=stacked?[[0,1],[0,1]]:[[0,.45],[.55,1]];
+ const adaptive=adaptiveFormat(options),stacked=stackBoxViolin(width,adaptive);
+ const gutter=.1+(adaptive.panelGap??0)/Math.max(240,width);
+ const x=stacked?[[0,1],[0,1]]:[[0,(1-gutter)/2],[(1+gutter)/2,1]];
  const {horizontal,violin,bands}=figure;
  const y=stacked?(bands?[[.65,1],[0,.36]]:[[.57,1],[0,.43]]):[[0,1],[0,1]];
  const custom={x:options.horizontalLabel,y:options.verticalLabel};
@@ -30,8 +33,10 @@ export function boxViolinLayout(figure,base,options,escape,width){
   const here=axis==='x'?x:y,anchor=axis==='x'?'y':'x';
   const label=(panel===0&&axis==='x'&&bands)?'':custom[axis]||source.labels[axis];
   const range=measurement?options.formatting?.boxViolin?.range:undefined;
+  const bounds=measurement?options.formatting?.axisBounds?.value:undefined;
   return {...base[axis+'axis'],...source.axes[axis],domain:here[panel],anchor:anchor+(panel===1?'2':''),
-   title:{text:escape(label)},...(range?{range:[...range],autorange:false}:{}),...(measurement&&panel===1?{matches:axis}:{})};
+   title:{text:escape(measurement?axisUnit(label,adaptive,axis==='y'):label)},
+   ...plotlyBounds(bounds,range),...(measurement&&panel===1?{matches:axis}:{})};
  };
  const shapes=[...base.shapes],annotations=[...base.annotations];
  for(const shape of base.shapes){

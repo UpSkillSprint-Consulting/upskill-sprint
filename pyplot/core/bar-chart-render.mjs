@@ -3,6 +3,9 @@ import {normalizeBarStyle} from './bar-chart-style.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {scatterGuideLayout} from './scatter-guides.mjs';
+import {chartHeight,observeChartSize} from './chart-sizing.mjs';
+import {plotlyBounds} from './chart-axis-bounds.mjs';
+import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickAngle,categoryTickLabels,categoryTickRoom,chartLabel,orderPlotlyLegend,panelColumns,plotlyLegendOptions,showChartLegend} from './adaptive-chart-format.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const formatted=value=>Number.isFinite(value)?Number(value.toPrecision(7)).toString():'—';
@@ -119,38 +122,53 @@ function sharedRange(categories){
  return [low<0&&Number.isFinite(low-pad)?low-pad:low,high>0&&Number.isFinite(high+pad)?high+pad:high];
 }
 
-export function barFigure(data,graph,width){
+export function barFigure(data,graph,width,requestedHeight=graph.formatting?.chartSize?.height){
  const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
  const {style,layout:mode,notice,active,selected,uncertainty,stacks,baseline,comparison,baselineValues}=viewFor(data,graph);
  const {categories,nested,categoryLabel,groupLabel,measure,mixedUnits}=data.result;
  const horizontal=style.orientation==='horizontal',panels=['single','grid'].includes(mode),stacked=['stack','percent'].includes(mode);
- const groupLabels=nested&&style.showGroupLabels!==false,axisTitles=style.showAxisTitles!==false;
+ const adaptive=adaptiveFormat(graph),labelMode=adaptive.labels??'auto';
+ const groupLabels=nested&&style.showGroupLabels!==false&&labelMode!=='hide',axisTitles=style.showAxisTitles!==false;
  const totals=stacked&&style.showTotals,format=labelFormat(style);
  const panelSeries=mode==='grid'?active:mode==='single'?active.filter(group=>group.key===selected):[null];
- const columns=mode==='grid'?Math.max(1,Math.min(panelSeries.length,style.columns??2,Math.floor(width/(groupLabels&&horizontal?495:330)))):1;
+ const columns=mode==='grid'?panelColumns(width,panelSeries.length,adaptive,style.columns??2,groupLabels&&horizontal?495:330):1;
  const rows=Math.ceil(panelSeries.length/columns);
  const perRow=horizontal?Math.max(270,Math.min(2700,categories.length*23+125)):355;
- const height=Math.max(320,rows*perRow+55);
- const tickAngle=horizontal?0:graph.formatting?.horizontalTickAngle??(categories.length>10?45:0);
- const narrow=width<550,categoryChars=horizontal?(narrow?15:22):(narrow||columns>1?12:20);
- const tickSpace=horizontal?(narrow?112:151):tickAngle?categoryChars*7:24;
+ const height=requestedHeight?Math.max(requestedHeight,rows*145+80):Math.max(320,rows*perRow+55);
+ const narrow=width<550,sideLabels=narrow?112:151;
  const groupSpace=groupLabels?(horizontal?(narrow?81:112):27):0;
- const left=horizontal?tickSpace+groupSpace+(axisTitles&&groupLabels?28:0):totals?112:65;
+ const left=horizontal?sideLabels+groupSpace+(axisTitles&&groupLabels?28:0):totals?112:65;
  const right=horizontal&&totals?(narrow?102:144):38;
  width=Math.max(width,left+right+160);
+ const showlegend=(!panels||adaptive.legend==='show')&&showChartLegend(graph,mode==='single'?panelSeries.length:active.length);
+ const legend=plotlyLegendOptions(graph,width,active);
+ const font=adaptive.tickFontSize??template.layout.font.size;
+ const legendWidth=showlegend&&legend.orientation==='v'?Math.min(width*.3,32+template.layout.font.size*.62*
+  active.reduce((length,series)=>Math.max(length,Array.from(series.label).length),0)):0;
+ const innerWidth=Math.max(160,width-left-Math.max(right,legendWidth));
+ const gapX=columns>1?Math.min(.28,((horizontal?sideLabels+groupSpace+24:70)+(adaptive.panelGap??0))/Math.max(1,width-left-right)):0;
+ const panelWidth=(1-gapX*(columns-1))/columns;
+ const labelData=categories.map(item=>item.label);
+ const availableWidth=innerWidth*panelWidth;
+ const nestedGaps=nested?Math.max(0,new Set(categories.map(item=>item.parent.key)).size-1)*(style.groupGap??.7):0;
+ const pitch=availableWidth/Math.max(1,categories.length+nestedGaps+.1);
+ const tickAngle=horizontal?0:graph.formatting?.horizontalTickAngle??categoryTickAngle(labelData,pitch,font);
+ const categoryLabels=categoryTickLabels(labelData,horizontal?sideLabels:availableWidth,
+  {mode:labelMode,vertical:horizontal,angle:tickAngle,font,pitch});
+ const tickSpace=horizontal?sideLabels:labelMode==='hide'?0:categoryTickRoom(categoryLabels,tickAngle,font);
  const bottom=horizontal?62:tickSpace+groupSpace+(axisTitles&&groupLabels?40:24);
- const gapX=columns>1?Math.min(.28,(horizontal?tickSpace+groupSpace+24:70)/Math.max(1,width-left-right)):0;
- const gapY=rows>1?Math.min(.7,(rows-1)*(horizontal?66:bottom+22)/Math.max(1,height-bottom-75))/(rows-1):0;
- const panelWidth=(1-gapX*(columns-1))/columns,panelHeight=(1-gapY*(rows-1))/Math.max(1,rows);
+ const gapY=rows>1?Math.min(.7,(rows-1)*((horizontal?66:bottom+22)+(adaptive.panelGap??0))/Math.max(1,height-bottom-75))/(rows-1):0;
+ const panelHeight=(1-gapY*(rows-1))/Math.max(1,rows);
  const overrides=new Map(style.series.map(item=>[item.key,item]));
- const shared=panels&&style.shared&&!mixedUnits?sharedRange(comparison==='none'?categories:
+ const shareAxes=adaptive.panelAxes?adaptive.panelAxes==='shared':style.shared;
+ const shared=panels&&shareAxes&&!mixedUnits?sharedRange(comparison==='none'?categories:
   categories.map(item=>({entries:item.entries.map(entry=>({value:compareValue(entry.value,baselineValues.get(item.key),comparison)}))}))):null;
  const customValueTitle=horizontal?graph.horizontalLabel:graph.verticalLabel;
  const valueLabel=comparison==='difference'?'Difference from '+baseline.label:comparison==='percent'?'Percent change from '+baseline.label:
   mode==='percent'?'Percent of category':measure;
  const categoryTitle=(horizontal?graph.verticalLabel:graph.horizontalLabel)||[groupLabel,categoryLabel].filter(Boolean).join(' / ');
  const layout={template,width,height,barmode:stacked?'relative':'group',bargap:style.spacing??.24,
-  showlegend:graph.legend&&!panels&&active.length>1,hovermode:'closest',
+  showlegend,legend,hovermode:'closest',
   title:{text:escape(graph.title)},margin:{l:left,r:right,t:graph.title?84:totals&&!horizontal?68:49,b:bottom},
   annotations:[],shapes:[],uniformtext:{minsize:9,mode:'hide'}};
  const ticks=[],parents=[];
@@ -175,14 +193,23 @@ export function barFigure(data,graph,width){
    mixedUnits?panel?.unit??'unit not declared':data.provenance.unit;
   const unit=mode==='percent'||comparison==='percent'?null:originalUnit;
   const panelStyle=overrides.get(panel?.key);
-  const title=axisTitles?(customValueTitle||valueLabel)+(unit&&(!customValueTitle||mixedUnits)?' ('+unit+')':''):'';
-  const range=panel&&!style.shared?panelStyle?.range??(mixedUnits?null:style.range):mixedUnits?null:style.range;
+  const customUnit=adaptive[horizontal?'xUnit':'yUnit'];
+  const title=axisTitles?axisUnit((customValueTitle||valueLabel)+(!customUnit&&unit&&(!customValueTitle||mixedUnits)?' ('+unit+')':''),adaptive,!horizontal):'';
+  const range=panel&&!shareAxes?panelStyle?.range??(mixedUnits?null:style.range):mixedUnits?null:style.range;
+  const bounds=!mixedUnits&&!(panel&&!shareAxes&&panelStyle?.range)?graph.formatting?.axisBounds?.value:undefined;
   const countAxis={type:'linear',title:{text:escape(title)},rangemode:'tozero',automargin:true,zeroline:true,
    showgrid:(horizontal?graph.formatting?.horizontalGrid:graph.formatting?.verticalGrid)??graph.grid,
-   ...(horizontal&&graph.formatting?.horizontalTickAngle!=null?{tickangle:graph.formatting.horizontalTickAngle}:{}),
+   ...(horizontal?{tickangle:graph.formatting?.horizontalTickAngle??'auto',autotickangles:[0,45,90]}:{}),
    ...(mode==='percent'||comparison==='percent'?{ticksuffix:'%'}:{}),
-   ...(range||shared?{range:range??shared}:mode==='percent'?{range:[0,totals?115:105]}:{})};
-  const categoryAxis={type:'linear',tickmode:'array',tickvals:ticks,ticktext:categories.map(item=>shorten(item.label,categoryChars)),
+   ...plotlyBounds(bounds,range??shared??(mode==='percent'?[0,totals?115:105]:null))};
+  const observed=adaptive[horizontal?'xStep':'yStep']?sharedRange(categories):null;
+  const tickRange=countAxis.range?.every(Number.isFinite)?countAxis.range:observed;
+  Object.assign(countAxis,axisTickStyle(tickRange?{...countAxis,range:tickRange}:countAxis,
+   horizontal?width*panelWidth:height*panelHeight,adaptive,!horizontal));
+  if(labelMode==='hide')countAxis.showticklabels=false;
+  const categoryAxis={type:'linear',tickmode:'array',tickvals:ticks,ticktext:categoryLabels.map(label=>label.split('\n').map(escape).join('<br>')),
+   showticklabels:labelMode!=='hide',
+   ...(adaptive.tickFontSize?{tickfont:{size:adaptive.tickFontSize}}:{}),
    range:horizontal?[at-.45,-.65]:[-.65,at-.45],title:{text:axisTitles&&!groupLabels?escape(categoryTitle):'',standoff:12},automargin:true,
    tickangle:tickAngle,
    showgrid:(horizontal?graph.formatting?.verticalGrid:graph.formatting?.horizontalGrid)??false,zeroline:false};
@@ -204,7 +231,7 @@ export function barFigure(data,graph,width){
    layout.annotations.push({xref:horizontal?'paper':x,yref:horizontal?y:'paper',
     x:horizontal?xd[0]:midpoint,y:horizontal?midpoint:yd[0],
     ...(horizontal?{xshift:-tickSpace,xanchor:'right',align:'right'}:{yshift:-(tickSpace+8),yanchor:'top'}),
-    text:'<b>'+shorten(parent.label,narrow?12:17)+'</b>',showarrow:false,font:{size:11}});
+    text:'<b>'+chartLabel(parent.label,narrow?12:17,labelMode).split('\n').map(escape).join('<br>')+'</b>',showarrow:false,font:{size:11}});
   }
   if(totals)categories.forEach((item,i)=>addTotalAnnotations(layout.annotations,{
    info:stacks.get(item.key),tick:ticks[i],horizontal,valueAxis:v,categoryAxis:c,percent:mode==='percent',format,
@@ -250,7 +277,10 @@ export function barFigure(data,graph,width){
     const share=format(item.share)+'%';
     return content==='both'?value+' ('+share+')':share;
    });
-   const labels=override?.labels??style.labels;
+   const configuredLabels=override?.labels??style.labels;
+   const barSpace=horizontal?(height-layout.margin.t-bottom)*panelHeight:((width-left-right)*panelWidth);
+   const labelCapacity=barSpace/Math.max(1,categories.length*(stacked||panel?1:active.length));
+   const labels=configuredLabels==='auto'?(labelCapacity>=(horizontal?25:48)&&(!stacked||active.length<=3)?'inside':'none'):configuredLabels;
    traces.push({type:'bar',orientation:horizontal?'h':'v',name:escape(override?.title??group.label),xaxis:x,yaxis:y,
     x:horizontal?values:tick,y:horizontal?tick:values,meta:escape(measure),customdata:tooltip,
     hovertemplate:'%{customdata[0]}<extra>%{fullData.name}</extra>',
@@ -263,7 +293,7 @@ export function barFigure(data,graph,width){
    });
   }
  }
- return {traces,layout,notice};
+ return {traces:orderPlotlyLegend(traces,graph),layout,notice};
 }
 
 function barRowViewer(document,frame,data,active,readRows){
@@ -326,6 +356,7 @@ function barRowViewer(document,frame,data,active,readRows){
 export function renderBarChart(document,host,data,graph,onReady,onError,onViewChange,readRows){
  const frame=document.createElement('div'),plot=document.createElement('div'),note=document.createElement('p'),surface=document.createElement('div');
  frame.className='pp-bar-frame';plot.className='pp-bar-figure';plot.setAttribute('aria-label','Bar Chart');
+ plot.dataset.ppChartFrame='';
  surface.className='pp-bar-surface';surface.append(plot);
  frame.append(note,surface);host.append(frame);
  const {layout,active,selected}=viewFor(data,graph);
@@ -353,16 +384,17 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
   }
  }
  const viewer=readRows?barRowViewer(document,frame,data,layout==='single'?active.filter(group=>group.key===selected):active,readRows):null;
- let disposed=false,renderer,observer,width=0,pending=false,again=false;
+ let disposed=false,renderer,stopResize,width=0,height,pending=false,again=false;
  let clickAttached=false;
  async function draw(){
   if(disposed||!renderer)return;
   if(pending){again=true;return;}
-  const next=Math.max(310,Math.min(1320,frame.clientWidth||800));
-  if(next===width)return;
-  width=next;pending=true;
+  const nextHeight=chartHeight(frame);
+  const next=Math.max(310,Math.min(nextHeight?2400:1320,frame.clientWidth||800));
+  if(next===width&&nextHeight===height)return;
+  width=next;height=nextHeight;pending=true;
   try{
-   const figure=barFigure(data,graph,width);
+   const figure=barFigure(data,graph,width,height);
    note.textContent=figure.notice;note.hidden=!figure.notice;
    await renderer.react(plot,figure.traces,figure.layout,{displayModeBar:false,scrollZoom:false,responsive:false});
    if(!disposed&&panelButtons.length){
@@ -389,11 +421,10 @@ export function renderBarChart(document,host,data,graph,onReady,onError,onViewCh
  loadPlotly(document).then(library=>{
   if(disposed)return;
   renderer=library;void draw();
-  const Resize=document.defaultView.ResizeObserver;
-  if(Resize){observer=new Resize(()=>void draw());observer.observe(frame);}
+  stopResize=observeChartSize(frame,()=>void draw());
  }).catch(error=>{if(!disposed){note.textContent='The Bar Chart renderer could not load.';onError?.(error);}});
  return {
-  dispose(){disposed=true;viewer?.dispose();observer?.disconnect();if(!pending)renderer?.purge(plot);frame.remove();},
+  dispose(){disposed=true;viewer?.dispose();stopResize?.();if(!pending)renderer?.purge(plot);frame.remove();},
   async image(format){
    if(disposed||pending||!renderer)throw new Error('Wait for the Bar Chart to finish rendering.');
    return renderer.toImage(plot,{format});
