@@ -1,4 +1,4 @@
-import {raincloudSeries} from './raincloud.mjs';
+import {raincloudCsvRow,raincloudGroups,raincloudSeries} from './raincloud.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 
 const rgba=(color,alpha)=>{
@@ -37,17 +37,25 @@ function area(curve,peak){
  return sum;
 }
 
-export function raincloudFigure(data,template,escape){
- const {boxes,unit,measurementLabel,categoryLabel,stages,paths=[]}=data.result;
+export function raincloudFigure(data,template,escape,{narrow=false}={}){
+ const {boxes,unit,measurementLabel,categoryLabel,stages}=data.result;
  const {raincloud:s,showN,summaryMode,variableWidth}=data.request.options;
+ const perGroup=new Map();
+ const paths=(data.result.paths??[]).filter(path=>{
+  if(!narrow||s.connectorDensity!=='auto')return true;
+  const index=perGroup.get(path.group)??0;
+  perGroup.set(path.group,index+1);
+  return index%2===0;
+ });
  const horizontal=s.orientation==='horizontal';
  const axes=(categories,measurements)=>horizontal?{x:measurements,y:categories}:{x:categories,y:measurements};
  const axis=horizontal?'x':'y';
  const primary=new Map(boxes.map(({primary})=>[primary.key,primary]));
  const categoryKeys=stages.filter(key=>primary.has(key));
- const compareStages=Boolean(data.result.pairing)||['summary','both'].includes(s.connector);
+ const compareStages=s.scope==='complete'||s.connector!=='none';
  const groupKey=item=>item.secondary?.key??(compareStages?'comparison':item.primary.key);
- const groups=[...new Map(boxes.map(item=>[groupKey(item),item.secondary?.label??(compareStages?'All observations':item.primary.label)])).entries()];
+ const groups=raincloudGroups(data);
+ const labelsByGroup=new Map(data.result.groupLabels??[]);
  const palette=template.layout.colorway;
  const colors=new Map(s.groupColors?.map(style=>[style.key,style]));
  const hasSubgroups=boxes.some(box=>box.secondary);
@@ -65,6 +73,7 @@ export function raincloudFigure(data,template,escape){
   for(const point of path.points)if(point)pathLookup.set(identity(point.stage,point.row),index);
  }
  const layers={cloud:[],lines:[],box:[],points:[],summary:[],highlight:[]};
+ const csvEntries=[];
  const locations=new Map(),shown=new Set();
  const extent={low:-.5,high:categoryKeys.length-.5};
  const measurementExtent={low:Infinity,high:-Infinity};
@@ -88,7 +97,8 @@ export function raincloudFigure(data,template,escape){
    legendgroup:'raincloud-'+key,showlegend:false,hoverinfo:'skip',...properties});
  }
  for(const [index,item] of boxes.entries()){
-  const {primary,secondary,box,n,marks,curve}=item,key=groupKey(item);
+  const {primary,secondary,box,n,curve}=item,key=groupKey(item);
+  const marks=narrow&&s.pointDensity==='auto'&&item.marks.length>48?item.marks.filter((_,i)=>i%2===0):item.marks;
   const style={...s,...colors.get(key),...colors.get(primary.key)};
   const i=categoryKeys.indexOf(primary.key),j=groups.findIndex(group=>group[0]===key);
   const stage=i*(s.cloudSide==='outward'||s.pointSide==='inward'?1.4:1);
@@ -141,9 +151,12 @@ export function raincloudFigure(data,template,escape){
   else if(s.summary==='median'&&Number.isFinite(box.median))median();
   if(marks.length)trace('points',key,pos,marks.map(mark=>mark.value),{mode:'markers',name:label,
    ...(showPaths?{customdata:marks.map(mark=>pathLookup.get(identity(primary.key,mark.row))??null)}:{}),
-   marker:{color:style.pointColor??groupColor(key,'pointColor'),size:style.pointSize,opacity:style.pointOpacity,symbol:s.symbol},hoverinfo:undefined,
+   marker:{color:style.pointColor??groupColor(key,'pointColor'),size:narrow&&s.pointDensity==='auto'&&item.marks.length>48?
+    Math.max(2,style.pointSize*.75):style.pointSize,opacity:style.pointOpacity,symbol:s.symbol},hoverinfo:undefined,
    text:marks.map(({row,fields})=>['Source row '+row,...fields.map(([key,value])=>escape(key)+': '+escape(value))].join('<br>')),
    hovertemplate:'%{'+axis+':.6~g}<br>%{text}<extra>'+label+'</extra>'});
+  if(panelFor(key)>=0)for(const mark of marks)csvEntries.push({key,csv:raincloudCsvRow(primary.label,secondary?.label,
+   mark.subject,mark.row,mark.value,'Point')});
  }
  function drawLinks(key,categories,values,text,summary=false){
   const style={...s,...colors.get(key)};
@@ -171,11 +184,13 @@ export function raincloudFigure(data,template,escape){
    const details=escape(path.id)+'<br>'+escape(primary.get(first.stage)?.label??'First')+': '+first.value+
     '<br>'+escape(primary.get(last.stage)?.label??'Last')+': '+last.value+'<br>Change: '+Number((last.value-first.value).toPrecision(6));
    const categories=[],values=[];
-   for(const point of path.points){
+   for(const [i,point] of path.points.entries()){
     const location=point&&locations.get(identity(point.stage,path.group));
     categories.push(location?(location.pointByRow.get(point.row)??location.pointCenter):null);
     values.push(point?.value??null);
     line.text.push(point?details:'');
+    if(point&&(path.points[i-1]||path.points[i+1])&&panelFor(key)>=0)csvEntries.push({key,csv:raincloudCsvRow(primary.get(point.stage)?.label,
+     labelsByGroup.get(path.group),path.id,point.row,point.value,'Connector endpoint')});
    }
    line.categories.push(...categories);line.values.push(...values);
    tracePaths.set(index,{...axes(categories,values),key,details,color:groupColor(key,'connectorColor')});
@@ -183,8 +198,6 @@ export function raincloudFigure(data,template,escape){
   }
   for(const [key,line] of lines){
    drawLinks(key,line.categories,line.values,line.text);
-   trace('highlight',key,[null],[null],{name:'Highlighted subject',mode:'lines+markers',
-    line:{color:groupColor(key,'connectorColor'),width:Math.max(2.5,s.connectorWidth)},marker:{size:s.pointSize+2}});
   }
   for(const pointTrace of layers.points){
    pointTrace.text=pointTrace.text.map((note,i)=>{
@@ -193,10 +206,26 @@ export function raincloudFigure(data,template,escape){
    });
   }
  }
+ if(data.result.pairing)for(const [key] of groups)trace('highlight',key,[null],[null],{
+  name:'Highlighted subject',mode:'lines+markers',connectgaps:false,
+  line:{color:groupColor(key,'connectorColor'),width:Math.max(2.5,s.connectorWidth)},marker:{size:s.pointSize+2}});
  const counts=categoryKeys.map(key=>boxes.reduce((total,item)=>total+(item.primary.key===key?item.n:0),0));
  const stageSpacing=s.cloudSide==='outward'||s.pointSide==='inward'?1.4:1;
  const valueLabel=measurementLabel??'Measurement';
- return {traces:Object.values(layers).flat(),highlightPaths:tracePaths,horizontal,panels:panelKeys.map(key=>groups.find(group=>group[0]===key)[1]),
+ function selectedPath(path){
+  if(!path)return null;
+  const first=path.points.find(Boolean);
+  const key=path.group||locations.get(identity(first?.stage,''))?.key;
+  if(key===undefined||panelFor(key)<0)return null;
+  const centers=path.points.map(point=>{
+   const match=point&&locations.get(identity(point.stage,path.group));
+   return match?(match.pointByRow.get(point.row)??match.pointCenter):null;
+  });
+  return {...axes(centers,path.points.map(point=>point?.value??null)),key};
+ }
+ return {traces:Object.values(layers).flat(),highlightPaths:tracePaths,selectedPath,csvEntries,horizontal,groups,
+  panelKeys,selectedGroup:s.selectedGroup&&groups.some(([key])=>key===s.selectedGroup)?s.selectedGroup:groups[0]?.[0],
+  groupRanges:colors,panels:panelKeys.map(key=>groups.find(group=>group[0]===key)[1]),
   measurementExtent,axes:axes({type:'linear',tickmode:'array',zeroline:false,showgrid:false,
    tickvals:categoryKeys.map((_,i)=>i*stageSpacing),
    ticktext:categoryKeys.map((key,i)=>escape(primary.get(key).label)+(showN?' (n='+counts[i]+')':'')),
@@ -205,12 +234,16 @@ export function raincloudFigure(data,template,escape){
 }
 
 export function raincloudPanels(figure,layout,options,escape,width){
- if(figure.panels.length<2)return {};
  const adaptive=options.formatting?.adaptive??{},gap=(adaptive.panelGap??12)/Math.max(320,width);
+ const measurement=figure.horizontal?'x':'y';
+ const ranges=figure.groupRanges;
+ if(figure.panels.length<2){
+  const manual=figure.panelKeys?.length&&ranges?.get(figure.panelKeys[0])?.range;
+  return manual?{[measurement+'axis']:{...layout[measurement+'axis'],...plotlyBounds(manual)}}:{};
+ }
  const columns=Math.max(1,Math.min(figure.panels.length,adaptive.panelColumns??3,Math.floor(width/(adaptive.panelMinWidth??280))));
  const rows=Math.ceil(figure.panels.length/columns);
  const output={shapes:[],annotations:[]};
- const measurement=figure.horizontal?'x':'y';
  const {low,high}=figure.measurementExtent;
  const padding=(high-low)*.05;
  const sharedRange=Number.isFinite(padding)&&padding>0?[low-padding,high+padding]:undefined;
@@ -224,12 +257,15 @@ export function raincloudPanels(figure,layout,options,escape,width){
   output.annotations.push(...layout.annotations.map(inPanel));
   for(const axis of ['x','y']){
    const shared=axis===measurement&&adaptive.panelAxes!=='independent';
+   const range=axis===measurement&&!shared?ranges?.get(figure.panelKeys[i])?.range:null;
    output[axis+'axis'+suffix]={...layout[axis+'axis'],anchor:(axis==='x'?'y':'x')+suffix,
-    domain:axis==='x'?xdomain:ydomain,...(shared?plotlyBounds(options.formatting?.axisBounds?.value,sharedRange):{})};
+    domain:axis==='x'?xdomain:ydomain,...(shared?plotlyBounds(options.formatting?.axisBounds?.value,sharedRange):range?plotlyBounds(range):{})};
    if(shared&&sharedRange&&!options.formatting?.axisBounds?.value)output[axis+'axis'+suffix].autorange=false;
   }
   output.annotations.push({xref:'paper',yref:'paper',x:(xdomain[0]+xdomain[1])/2,y:ydomain[1],
    yanchor:'bottom',text:escape(name),showarrow:false});
+  if(figure.selectedGroup!==undefined&&figure.panelKeys?.[i]===figure.selectedGroup)output.shapes.push({type:'rect',xref:'paper',yref:'paper',
+   x0:xdomain[0],x1:xdomain[1],y0:ydomain[0],y1:ydomain[1],line:{color:'#477ab8',width:2}});
  });
  return output;
 }

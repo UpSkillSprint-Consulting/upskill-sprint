@@ -70,7 +70,7 @@ export function boxPlotColumns(dataset,request){
  return {measurements,category,subgroup,grouping,hover,unit:measurements[0].column.unit??null};
 }
 
-export async function computeBoxPlot(dataset,request,{signal,onProgress}={},density,prepareRecords){
+export async function computeBoxPlot(dataset,request,{signal,onProgress,pointLimit=MAX_POINTS,recordOnly=false,markSubject}={},density,prepareRecords){
  const {options,selection}=request;
  const {measurements,category,subgroup,grouping,hover,unit}=boxPlotColumns(dataset,request);
  const reader=datasetReader(dataset),start=selection?.start??0,end=selection?.end??dataset.rowCount;
@@ -166,6 +166,7 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={},dens
  await checkpoint();
  if(options.listGroups)return {request,result:{levels,subgroups:grouping.length?[...paths.values()]:[...subgroups.values()]}};
  const extra=await prepareRecords?.({records,reader,checkpoint,excluded});
+ if(recordOnly)return {request,result:extra};
  const boxes=[];
  for(const {primary,secondary,values,rows} of records.values()){
   if(!values.length)continue;
@@ -194,10 +195,12 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={},dens
     if(i%2048===2047)await checkpoint();
    }
    if(meanMode&&box.bounds)box.outside=outside;
-   const shown=Math.min(MAX_POINTS,candidates.length);
+   const limit=typeof pointLimit==='function'?pointLimit(candidates.length,records.size):pointLimit;
+   const shown=Math.min(limit,candidates.length);
    for(let i=0;i<shown;i++){
     const index=candidates[shown===1?0:Math.floor(i*(candidates.length-1)/(shown-1))],row=pointRows[index];
-    marks.push({value:values[index],row:row+1,fields:hover.map(({column,index})=>[column.name,String(reader.value(row,index)??'').slice(0,160)])});
+    marks.push({value:values[index],row:row+1,fields:hover.map(({column,index})=>[column.name,String(reader.value(row,index)??'').slice(0,160)]),
+     ...(markSubject?{subject:markSubject(row,reader)}:{})});
    }
   }
   if(density&&meanMode&&!prepareRecords)typed.sort();

@@ -192,6 +192,23 @@ export function renderBoxPlotSummary(document,data,host){
   const drawn=document.createElement('p');
   drawn.textContent=pairing.drawn+' of '+pairing.eligible+' eligible connector paths prepared for display. '+pairing.missingId+' observations without a subject ID.';
   host.append(drawn,summary);
+  if(data.result.changeSummary?.length){
+   const labels=new Map(data.result.labels),groupLabels=new Map(data.result.groupLabels);
+   const changes=document.createElement('table');
+   changes.createCaption().textContent='Paired changes between consecutive conditions';
+   const headers=changes.createTHead().insertRow();
+   for(const title of ['Subgroup','From','To','Matched subjects','Mean change','Median change']){
+    const th=document.createElement('th');th.scope='col';th.textContent=title;headers.append(th);
+   }
+   const rows=changes.createTBody();
+   for(const change of data.result.changeSummary){
+    const row=rows.insertRow();
+    for(const value of [groupLabels.get(change.group)||'All observations',labels.get(change.from)??'—',
+     labels.get(change.to)??'—',change.n,number.format(change.mean),number.format(change.median)])
+     row.insertCell().textContent=String(value);
+   }
+   host.append(changes);
+  }
  }
 }
 

@@ -1,5 +1,5 @@
 import {BOX_VIOLIN} from './boxviolin.mjs';
-import {RAINCLOUD} from './raincloud.mjs';
+import {RAINCLOUD,RAINCLOUD_CSV_HEADER} from './raincloud.mjs';
 import {raincloudFigure,raincloudPanels} from './raincloud-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {adaptiveFormat,applyScatterScale,axisUnit,orderPlotlyLegend,plotlyAdaptiveUpdate,pointDisplay,scatterLogAxes,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
@@ -163,11 +163,14 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
 }
 
 export function createResultChartView({document,host,loadRenderer=()=>loadPlotly(document)}){
+  let raincloudCsv=null,raincloudHighlight=null;
   let dispose=()=>{};
   let imageSource;
   const selections=new WeakMap();
   return Object.freeze({
-    clear(){dispose();},
+    clear(){dispose();raincloudCsv=raincloudHighlight=null;},
+    displayedRaincloudCsv(){return raincloudCsv?.();},
+    highlightRaincloudSubject(path){raincloudHighlight?.(path);},
     async image(format){
       const source=imageSource;
       if(!source)throw new Error('Wait for the plot to finish rendering.');
@@ -177,6 +180,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
     },
     show(series,options,onError,onReady,ranges={},onDistributionView){
       dispose();
+      raincloudCsv=raincloudHighlight=null;
       if(!series.length)return;
       const {scatterMatrix,correlationHeatmap,distributionPlot,barChart}=series[0];
       if(barChart){
@@ -273,7 +277,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const boxFigure=raincloud?raincloudFigure(raincloud,template,escape):densityPlot?densityPlotFigure(densityPlot,template,escape,options.formatting?.density):boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
+        const isNarrow=width=>width>0&&width<480;
+        let narrowRaincloud=isNarrow(plot.clientWidth);
+        let boxFigure=raincloud?raincloudFigure(raincloud,template,escape,{narrow:narrowRaincloud}):densityPlot?densityPlotFigure(densityPlot,template,escape,options.formatting?.density):boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
           violinPlot?violinPlotFigure(violinPlot,template,escape,options.formatting?.violinStyle):
           boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
         const unavailableFits=[];
@@ -477,7 +483,15 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }
         finished=true;
         if(!active){renderer.purge(plot);return;}
-        if(raincloud&&boxFigure.highlightPaths.size&&plot.on&&renderer.restyle){
+        if(raincloud){
+          raincloudCsv=()=>[RAINCLOUD_CSV_HEADER,...boxFigure.csvEntries.filter(({key})=>
+            plot.data.some(trace=>trace.legendgroup==='raincloud-'+key&&trace.visible!==false&&trace.visible!=='legendonly')).map(item=>item.csv)];
+          plot.on?.('plotly_click',event=>{
+            const group=event.points[0]?.data.legendgroup;
+            if(group?.startsWith('raincloud-'))ranges.onRaincloudSelect?.(group.slice('raincloud-'.length));
+          });
+        }
+        if(raincloud&&plot.on&&renderer.restyle){
           let current=null;
           function highlight(path){
             if(!active||path===current)return;
@@ -492,6 +506,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           }
           plot.on('plotly_hover',event=>highlight(boxFigure.highlightPaths.get(event.points[0]?.customdata)??null));
           plot.on('plotly_unhover',()=>highlight(null));
+          raincloudHighlight=path=>highlight(boxFigure.selectedPath(path));
         }
         if(selection)selectionControls=createScatterSelection({document,plot,traces:svgTraces,selection,renderer,active:()=>active});
         if(renderer.toImage){
@@ -511,6 +526,17 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             if(boxViolin)plot.classList.toggle('pp-boxviolin-stacked',stackBoxViolin(plot.clientWidth,adaptive));
             const nextWidth=plot.clientWidth,nextHeight=plot.clientHeight;
             if(!active||!nextWidth||!nextHeight||(nextWidth===width&&nextHeight===height))return;
+            if(raincloud&&narrowRaincloud!==isNarrow(nextWidth)){
+              narrowRaincloud=isNarrow(nextWidth);
+              width=nextWidth;height=nextHeight;
+              const hidden=new Set(plot.data.filter(trace=>trace.visible==='legendonly').map(trace=>trace.legendgroup));
+              boxFigure=raincloudFigure(raincloud,template,escape,{narrow:narrowRaincloud});
+              const panels=raincloudPanels(boxFigure,raincloudBase,options,escape,width);
+              Object.assign(layout,{...panels,width,height});
+              const marks=boxFigure.traces.map(trace=>hidden.has(trace.legendgroup)?{...trace,visible:'legendonly'}:trace);
+              Promise.resolve(renderer.react(plot,updateFormatting(marks),layout,config)).catch(()=>{});
+              return;
+            }
             const comparisonChanged=boxViolin&&(stackBoxViolin(width,adaptive)!==stackBoxViolin(nextWidth,adaptive)||
               adaptive.panelGap!==undefined&&width!==nextWidth)||raincloud&&boxFigure.panels.length>1&&width!==nextWidth;
             width=nextWidth;height=nextHeight;

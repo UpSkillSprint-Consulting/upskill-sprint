@@ -687,6 +687,9 @@
 }
 .pp-histogram-group-style fieldset[hidden] { display: none; }
 .pp-histogram-view-controls select { max-inline-size: 100%; }
+.pp-raincloud-results :is([role="group"],form) { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pp-raincloud-results button { margin: .15rem; }
+.pp-raincloud-results [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -3px; font-weight: 650; }
 .pp-histogram-panel-grid {
   display: grid;
   --pp-panel-width: calc((100% - (var(--pp-histogram-columns) - 1) * var(--pp-panel-gap, var(--pp-app-space-3))) / var(--pp-histogram-columns));

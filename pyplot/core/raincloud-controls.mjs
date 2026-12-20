@@ -64,6 +64,7 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
  const syncMean=color(box,'meanColor','Mean marker color');
  const points=section('Rain points');
  choice(points,'rain','Point display',[['stacked','Stacked dots'],['jitter','Jitter'],['swarm','Beeswarm'],['outliers','Outliers only'],['hidden','Hidden']]);
+ choice(points,'pointDensity','Point density',[['auto','Auto'],['light','Fewer points'],['full','More points']]);
  choice(points,'pointSide','Point side',[...sides,['center','Over the box']]);
  number(points,'pointSpread','Point spread',0,.45);
  number(points,'pointSize','Point size',1,20);
@@ -72,6 +73,7 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
  const syncPoints=color(points,'pointColor','Point color');
  const pairing=section('Paired and repeated measurements');
  choice(pairing,'connector','Connect',[['none','No lines'],['summary','Group summaries'],['individual','Individual observations'],['both','Both']]);
+ choice(pairing,'connectorDensity','Connector density',[['auto','Auto'],['light','Fewer subjects'],['full','More subjects']]);
  choice(pairing,'location','Group connector statistic',[['mean','Mean'],['median','Median']]);
  choice(pairing,'scope','Summary observations',[['available','All eligible observations'],['complete','Complete subjects only']]);
  const subject=select('Subject ID column',[['','Choose a column']],pairing);
@@ -99,6 +101,17 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
   return [key,input];
  }));
  const resetGroup=node('button','Reset selected group appearance');
+ const axisInputs=['Minimum for selected group','Maximum for selected group'].map(label=>{
+  const input=field(label,'number',null,groupStyle);
+  input.step='any';input.placeholder='Auto';
+  input.addEventListener('change',()=>{
+   if(!group.value)return;
+   const style={...groupColors.get(group.value)},range=axisInputs.map(field=>field.value===''?null:field.valueAsNumber);
+   if(range.some(Number.isFinite))style.range=range;else delete style.range;
+   if(Object.keys(style).length)groupColors.set(group.value,style);else groupColors.delete(group.value);
+  });
+  return input;
+ });
  resetGroup.type='button';
  resetGroup.addEventListener('click',()=>{groupColors.delete(group.value);showGroup();});
  groupStyle.append(resetGroup);
@@ -108,6 +121,10 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
    input.disabled=!group.value;
    input.value=groupColors.get(group.value)?.[key]??'';
   }
+  axisInputs.forEach((input,i)=>{
+   input.disabled=!group.value;
+   input.value=groupColors.get(group.value)?.range?.[i]??'';
+  });
  }
  group.addEventListener('change',()=>{selectedGroup=group.value;showGroup();});
 
@@ -125,7 +142,7 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
  }
  function update(){
   const settings=capture(),requiresId=isGrouped()&&raincloudIndividual(settings);
-  subject.parentElement.hidden=keepSubject||!isGrouped()||!raincloudIndividual(settings)&&!subject.value;
+  subject.parentElement.hidden=keepSubject||!isGrouped();
   subject.required=!keepSubject&&requiresId;
   note.textContent=keepSubject&&requiresId&&!subjectId?'Choose a Subject ID column in Edit Raincloud Plot settings to apply individual connectors or complete pairs.':
    requiresId?'Use the same Subject ID at each condition. Duplicate subject/condition combinations are rejected.':
