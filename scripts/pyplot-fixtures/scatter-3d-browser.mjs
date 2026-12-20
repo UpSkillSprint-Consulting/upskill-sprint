@@ -65,10 +65,19 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
    await orbit.click();
    const surface=frame.getByRole('button',{name:'Stop rotating the 3D plot',exact:true});
    await surface.waitFor();
+   const checkTransparentSurface=async()=>{
+    const paint=await surface.evaluate(element=>{
+     const style=getComputedStyle(element);
+     return [style.backgroundColor,style.backgroundImage,style.color];
+    });
+    assert.deepEqual(paint,['rgba(0, 0, 0, 0)','none','rgba(0, 0, 0, 0)'],'Rotation control must not cover the plot');
+   };
+   await checkTransparentSurface();
    const noDragStart=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.y);
    await surface.hover({position:{x:55,y:30}});
    await surface.hover({position:{x:155,y:44}});
    await page.waitForFunction(y=>document.querySelector('[data-spatial-view="3d"] .js-plotly-plot')._fullLayout.scene.camera.eye.y!==y,noDragStart);
+   await checkTransparentSurface();
    const keyStart=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.z);
    await page.keyboard.press('ArrowUp');
    await page.waitForFunction(z=>document.querySelector('[data-spatial-view="3d"] .js-plotly-plot')._fullLayout.scene.camera.eye.z!==z,keyStart);
