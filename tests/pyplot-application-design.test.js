@@ -13,6 +13,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
     const motifs = {
       graph: ['axes', 'bars'],
       scatterplot: ['axes', 'points'],
+      'scatter-3d': ['axes', 'points'],
       'marginal-plot': ['axes', 'points', 'marginals'],
       'scatter-trio': ['axes', 'points', 'fit'],
       histogram: ['axes', 'bars'],

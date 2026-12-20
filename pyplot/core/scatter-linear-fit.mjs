@@ -11,7 +11,7 @@ function rescaleSlope(gradient,scaleX,scaleY){
  return Number.isFinite(adjusted)&&adjusted!==0?adjusted:gradient/scaleX*scaleY;
 }
 
-export async function fitScatterLines(alignment,categories,checkpoint,intervalMode,regression){
+export async function fitScatterLines(alignment,categories,checkpoint,intervalMode,regression,intervalLevel=regression?.level){
  const {x,y}=alignment;
  const labels=categories?.labels??['All pairs'],groups=labels.map(statistics);
  for(let index=0;index<x.length;index++){
@@ -52,7 +52,7 @@ export async function fitScatterLines(alignment,categories,checkpoint,intervalMo
   const correlation=group.yy>0?group.xy/Math.sqrt(group.xx)/Math.sqrt(group.yy):null;
   const rSquared=correlation===null?null:Math.min(1,correlation*correlation);
   return {label,n,ok:true,slope,intercept,rSquared,x:endpoints,y:predictions,
-   ...(intervalMode?scatterFitIntervals(group,gradient,intervalMode,regression?.level):{}),
+   ...(intervalMode?scatterFitIntervals(group,gradient,intervalMode,intervalLevel):{}),
    ...(regression?{ols:coefficientSummary(group,gradient,slope,intercept,rSquared,regression.level)}:{})};
  });
 }

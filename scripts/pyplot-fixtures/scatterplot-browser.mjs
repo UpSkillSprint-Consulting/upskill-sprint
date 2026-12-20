@@ -1176,10 +1176,10 @@ export async function checkScatterplot(browser,origin){
   const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
   assert.equal(await plotCommands.locator('.pp-chart-family').count(),0);
   assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
-    ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Raincloud Plot','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
+    ['Scatterplot','3D Scatter & Bubble Plot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Raincloud Plot','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
       'ECDF Plot','Probability Plot','ECDF + Probability Plot','Pareto Chart','Bar Chart']);
   assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','raincloud','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','ecdf-probability','pareto','bar-chart']);
+    ['scatterplot','scatter-3d','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','raincloud','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','ecdf-probability','pareto','bar-chart']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});

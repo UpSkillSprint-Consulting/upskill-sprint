@@ -9,6 +9,7 @@ const paths = new Map([
     ['axes', 'M3 3v18h18'],
     ['points', 'M6 16h.1 M8 10h.1 M11 15h.1 M14 8h.1 M17 12h.1 M20 5h.1'],
   ]],
+  ['scatter-3d', [['axes','M3 17l9 5 9-5V7l-9-5-9 5v10l9-5 9 5 M12 2v20'],['points','M7 11h.1 M15 8h.1 M16 15h.1']]],
   ['marginal-plot', [
     ['axes', 'M3 7v14h14'],
     ['points', 'M6 17h.1 M9 13h.1 M11 16h.1 M15 10h.1'],

@@ -2,6 +2,7 @@ import {normalizeBoxViolinFormat} from './boxviolin.mjs';
 import {normalizeScatterMatrixFormat} from './scatter-matrix-format.mjs';
 import {normalizeCorrelationFormat} from './correlation-format.mjs';
 import {normalizeDensityFormat} from './density-format.mjs';
+import {normalizeScatter3dStyle} from './scatter-3d-style.mjs';
 import {normalizeParetoStyle} from './pareto-style.mjs';
 import {normalizeBarStyle} from './bar-chart-style.mjs';
 import {normalizeDistributionFormat} from './distribution-format.mjs';
@@ -35,7 +36,7 @@ function invalid(){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter plain labels and valid chart settings.');
 }
 
-export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false,violin=false,combined=false,correlation=false,scatterMatrix=false,density=false,distribution=false,bar=false,pareto=false,regression=false}={}){
+export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false,violin=false,combined=false,correlation=false,scatterMatrix=false,density=false,distribution=false,bar=false,pareto=false,spatial=false,regression=false}={}){
   fields(input,['title','horizontalLabel','verticalLabel','grid','legend','presetId','overrides','formatting']);
   const {title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides,formatting}=input;
   if(![title,horizontalLabel,verticalLabel].every(value=>label(value,120))||
@@ -46,7 +47,7 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
   if(!Object.hasOwn(input,'formatting'))return graph;
 
-  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle','violinStyle','boxViolin','correlation','scatterMatrix','density','distribution','barStyle','paretoStyle','regressionStyle','chartSize','axisBounds','adaptive']);
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle','violinStyle','boxViolin','correlation','scatterMatrix','density','distribution','barStyle','paretoStyle','scatter3d','regressionStyle','chartSize','axisBounds','adaptive']);
   const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
   if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
      ![null,0,45,90].includes(horizontalTickAngle))invalid();
@@ -93,6 +94,8 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const distributionStyle=Object.hasOwn(formatting,'distribution')?normalizeDistributionFormat(formatting.distribution):null;
   if(Object.hasOwn(formatting,'barStyle')&&!bar)invalid();
   if(Object.hasOwn(formatting,'paretoStyle')&&!pareto)invalid();
+  if(Object.hasOwn(formatting,'scatter3d')&&!spatial)invalid();
+  const scatter3d=Object.hasOwn(formatting,'scatter3d')?normalizeScatter3dStyle(formatting.scatter3d):null;
   const paretoStyle=Object.hasOwn(formatting,'paretoStyle')?normalizeParetoStyle(formatting.paretoStyle):null;
   const barStyle=Object.hasOwn(formatting,'barStyle')?normalizeBarStyle(formatting.barStyle):null;
   if(Object.hasOwn(formatting,'regressionStyle')&&!regression)invalid();
@@ -106,16 +109,17 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
     normalizeHistogramAppearance(formatting.histogramAppearance):null;
   const chartSize=Object.hasOwn(formatting,'chartSize')?normalizeChartSize(formatting.chartSize):null;
   const bounds=Object.hasOwn(formatting,'axisBounds')?normalizeChartBounds(formatting.axisBounds):{};
+  if(bounds.z&&!spatial)invalid();
   const axisBounds=Object.keys(bounds).length?bounds:null;
   const adaptive=Object.hasOwn(formatting,'adaptive')?normalizeAdaptiveFormat(formatting.adaptive):{};
   if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||histogramXReference||guides.length||
-     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle||violinStyle||boxViolin||correlationStyle||matrixStyle||densityStyle||distributionStyle||barStyle||paretoStyle||regressionStyle||chartSize||axisBounds||Object.keys(adaptive).length){
+     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle||violinStyle||boxViolin||correlationStyle||matrixStyle||densityStyle||distributionStyle||barStyle||paretoStyle||scatter3d||regressionStyle||chartSize||axisBounds||Object.keys(adaptive).length){
     graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line,
       ...(histogramXReference?{histogramXReference}:{}),...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),
       ...(timeAxis?{timeAxis}:{}),...(presentation?{presentation}:{}),...(histogramAppearance?{histogramAppearance}:{}),
       ...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),...(boxViolin?{boxViolin}:{}),
       ...(correlationStyle?{correlation:correlationStyle}:{}),...(matrixStyle?{scatterMatrix:matrixStyle}:{}),...(densityStyle?{density:densityStyle}:{}),
-      ...(distributionStyle?{distribution:distributionStyle}:{}),...(barStyle?{barStyle}:{}),...(paretoStyle?{paretoStyle}:{}),...(regressionStyle?{regressionStyle}:{}),
+      ...(distributionStyle?{distribution:distributionStyle}:{}),...(barStyle?{barStyle}:{}),...(paretoStyle?{paretoStyle}:{}),...(scatter3d?{scatter3d}:{}),...(regressionStyle?{regressionStyle}:{}),
       ...(chartSize?{chartSize}:{}),...(axisBounds?{axisBounds}:{}),...(Object.keys(adaptive).length?{adaptive}:{})};
   }
   return graph;
