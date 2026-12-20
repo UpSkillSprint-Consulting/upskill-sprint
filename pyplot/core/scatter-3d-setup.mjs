@@ -43,7 +43,7 @@ export function createScatter3dSetup({document,api,onResult}){
   for(const input of [mode,x,y,size,color,category,fit,hover])row(input,true);
   for(const input of [x,y,z])input.required=!input.disabled;
   size.required=bubble;up.disabled=down.disabled=Boolean(task);
-  run.textContent=edit?'Update plot':bubble?'Create 2D Bubble':'Create 3D plot';
+  if(run.parentElement===form)run.textContent=edit?'Update plot':bubble?'Create 2D Bubble':'Create 3D plot';
   run.disabled=!ready||!dataset||Boolean(task);cancel.hidden=!task;
  }
  function stop(){task?.abort();task=null;sync();}
