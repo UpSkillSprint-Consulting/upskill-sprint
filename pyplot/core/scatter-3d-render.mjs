@@ -67,7 +67,8 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  rowSelect.setAttribute('aria-label','Inspect source row');openRow.type='button';openRow.hidden=!onRow;
  detail.append(node('summary','Inspect a plotted row'),rowSelect,rowRead,openRow,sourceRow);
  const probeStatus=node('output');probeStatus.setAttribute('aria-label','Coordinate probe');probeStatus.hidden=true;
- frame.append(toolbar,status,probeStatus,canvas,detail);host.append(frame);
+ const probeLine=node('div');probeLine.className='pp-spatial-probe';probeLine.append(probeStatus);
+ frame.append(toolbar,status,probeLine,canvas,detail);host.append(frame);
  const orbitHelp=node('p');orbitHelp.setAttribute('role','status');orbitHelp.hidden=true;
  status.after(orbitHelp);
  const pointByRow=new Map(points.map(point=>[point.row,point]));
@@ -222,7 +223,8 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   reading=Number(rowSelect.value)||null;
   selected.clear();if(reading)selected.add(reading);updateSelection();updateProbe(reading);
  });
- openRow.addEventListener('click',async()=>{
+ openRow.addEventListener('click',()=>readRow());
+ async function readRow(reveal=false){
   if(!reading||!onRow)return;
   rowReadTask?.abort();const task=new AbortController(),row=reading;rowReadTask=task;
   sourceRow.textContent='Reading source worksheet row…';
@@ -234,7 +236,8 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    for(const [index,column] of page.columns.entries())list.append(node('dt',column.name),node('dd',String(cells?.[index]?.value??'—')));
    sourceRow.replaceChildren(list);
   }catch(error){if(!disposed&&reading===row&&rowReadTask===task&&!task.signal.aborted)sourceRow.textContent=error.message;}
- });
+  if(reveal&&!disposed&&rowReadTask===task&&reading===row)detail.scrollIntoView({block:'nearest'});
+ }
 
  function visibleRows(){
   const found=new Set();
@@ -339,16 +342,47 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  function attach(slot){
   if(slot.attached)return;
   slot.attached=true;
-  slot.plot.on('plotly_hover',event=>updateProbe(event.points?.[0]?.customdata?.[0]));
-  slot.plot.on('plotly_unhover',()=>updateProbe(null));
+  let hovered=null,pressed=null,probeFrame=0;
+  // Restyling during Plotly's GL render can invalidate its active draw list.
+  function hover(row){
+   hovered=Number.isInteger(row)?row:null;
+   if(!style.probe||probeFrame||hovered===probedRow)return;
+   probeFrame=browser.requestAnimationFrame(()=>{
+    probeFrame=0;
+    if(!disposed&&slots.includes(slot)&&style.probe&&!pointerOrbit&&hovered!==probedRow)updateProbe(hovered);
+   });
+  }
+  slot.plot.on('plotly_hover',event=>hover(event.points?.[0]?.customdata?.[0]));
+  slot.plot.on('plotly_unhover',()=>hover(null));
+  // Plotly may clear hover when the first click redraws the highlight.
+  slot.plot.addEventListener('mousedown',event=>{
+   if(event.detail===1)pressed=hovered;
+  },true);
+  slot.plot.addEventListener('dblclick',event=>{
+   event.preventDefault();
+   const row=pressed;
+   if(disposed||pointerOrbit||!slot.pointRows.has(row)||!visibleRows().has(row))return;
+   selected.clear();selected.add(row);reading=row;detail.open=true;updateSelection();
+   void readRow(true);
+  },true);
   if(!slot.spatial)slot.plot.on('plotly_relayout',patch=>synchronizeZoom(slot,patch));
   slot.plot.on('plotly_click',event=>{
    const row=event.points[0]?.customdata?.[0];
    if(!Number.isInteger(row))return;
-   if(event.event?.shiftKey||event.event?.ctrlKey||event.event?.metaKey){
-    if(selected.has(row))selected.delete(row);else selected.add(row);
-   }else{selected.clear();selected.add(row);}
-   reading=selected.has(row)?row:selected.values().next().value??null;detail.open=true;updateSelection();
+   pressed??=row;
+   const toggle=event.event?.shiftKey||event.event?.ctrlKey||event.event?.metaKey;
+   // Leave Plotly's GL picking callback before restyling its traces.
+   browser.requestAnimationFrame(()=>{
+    if(disposed||!slots.includes(slot)||!slot.pointRows.has(row))return;
+    detail.open=true;
+    if(toggle){
+     if(selected.has(row))selected.delete(row);else selected.add(row);
+    }else{
+     if(reading===row&&selected.size===1)return;
+     selected.clear();selected.add(row);
+    }
+    reading=selected.has(row)?row:selected.values().next().value??null;updateSelection();
+   });
   });
   slot.plot.on('plotly_selected',event=>{
    if(slot.spatial||!event?.points)return;
@@ -445,7 +479,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
      slot.pointRows=new Set(slot.figure.eligible.map(point=>point.row));
      for(const trace of slot.figure.traces)if(hiddenGroups.has(trace.legendgroup))trace.visible='legendonly';
      for(const annotation of slot.figure.layout.annotations??[])if(hiddenGroups.has(annotation.name))annotation.visible=false;
-     await slot.renderer.react(slot.plot,slot.figure.traces,slot.figure.layout,{displayModeBar:false,responsive:false,scrollZoom:true});
+     await slot.renderer.react(slot.plot,slot.figure.traces,slot.figure.layout,{displayModeBar:false,responsive:false,scrollZoom:true,doubleClick:false});
      if(disposed)return;
      attach(slot);
      // A click during Plotly.react must apply to the newly rendered scene.

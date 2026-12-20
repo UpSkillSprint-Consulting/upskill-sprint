@@ -951,6 +951,7 @@
 :is(#pp-correlation-heatmap,#pp-scatter-matrix) .pp-field { display: grid; gap: .25rem; margin-block: .5rem; }
 :is(#pp-correlation-heatmap,#pp-scatter-matrix) li > button { margin: .15rem; }
 .pp-spatial-frame { min-inline-size: 0; }
+.pp-spatial-probe { block-size: 1.5em; white-space: nowrap; overflow: auto; }
 .pp-spatial-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; margin-block-end: .5rem; }
 .pp-spatial-toolbar details > div { display: flex; flex-wrap: wrap; gap: .375rem; margin-block-start: .25rem; }
 .pp-spatial-toolbar label:not([hidden]) { display: inline-flex; align-items: center; gap: .25rem; }

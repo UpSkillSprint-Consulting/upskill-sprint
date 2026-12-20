@@ -106,6 +106,26 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
    await waitForVisibleScene();
    await views.getByRole('combobox',{name:'Camera projection'}).selectOption('orthographic');
    await page.waitForFunction(()=>document.querySelector('.pp-spatial-panel[data-spatial-view="3d"] .js-plotly-plot')?._fullLayout?.scene?.camera?.projection?.type==='orthographic');
+   // Use the same Plotly event boundary as the linked-plane tests below.
+   const positions=await camera.evaluate(async plot=>{
+    const top=()=>plot.getBoundingClientRect().top;
+    const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const mouse=(type,detail)=>plot.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,detail}));
+    const before=top();
+    plot.emit('plotly_hover',{points:[{customdata:[1]}]});
+    await nextFrame();
+    const during=top();
+    mouse('mousedown',1);
+    plot.emit('plotly_unhover',{});
+    await nextFrame();
+    mouse('mousedown',2);mouse('dblclick',2);
+    return [before,during,top()];
+   });
+   assert.equal(new Set(positions).size,1,'The coordinate probe must not shift the plot');
+   await frame.locator('dl').getByText('Day',{exact:true}).waitFor();
+   assert.equal(await frame.getByLabel('Inspect source row').inputValue(),'1');
+   assert.equal(await page.evaluate(()=>Boolean(document.fullscreenElement)),false);
+   await views.getByRole('button',{name:'Clear selection',exact:true}).click();
   }
   await views.getByRole('button',{name:'Linked views',exact:true}).click();
   const xy=frame.locator('[data-spatial-view="xy"] .js-plotly-plot');
