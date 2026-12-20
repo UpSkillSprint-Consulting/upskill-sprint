@@ -1418,11 +1418,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const barRows=[BAR_CHART,PARETO].includes(result.kind)?(drilldown,signal)=>api.statisticalComputation({
       ...result.request,options:{...result.request.options,drilldown},
     },{signal}):undefined;
-    const onSpatialSettings=patch=>{
+    const onSpatialSettings=({editGroup,...patch})=>{
       if(documents.get(active)!==result||result.kind!==SCATTER_3D||previewGraph)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       result.graph={...current,formatting:{...formatting,scatter3d:normalizeScatter3dStyle({...formatting.scatter3d,...patch})}};
-      displayedGraph=result.graph;spatialOptions.updateView(patch);changed();
+      displayedGraph=result.graph;
+      if(editGroup){inspector.hidden=false;loadForm(result,false);}
+      spatialOptions.updateView({...patch,editGroup});changed();
     };
     const onSpatialRow=result.kind===SCATTER_3D?(row,signal)=>{
       const {datasetId,version}=result.request.source;

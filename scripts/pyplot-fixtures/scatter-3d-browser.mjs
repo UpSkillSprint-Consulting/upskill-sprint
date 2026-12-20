@@ -74,6 +74,13 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
   });
   await frame.locator('[data-spatial-view="xz"] .main-svg').first().waitFor();
   await frame.locator('[data-spatial-view="yz"] .main-svg').first().waitFor();
+  await xy.evaluate(plot=>{plot.emit('plotly_relayout',{'xaxis.range[0]':10,'xaxis.range[1]':30});});
+  await page.waitForFunction(()=>document.querySelector('[data-spatial-view="xz"] .js-plotly-plot').layout.xaxis.range.join() === '10,30');
+  await xy.evaluate(plot=>{plot.emit('plotly_hover',{points:[{customdata:[2]}]});});
+  await frame.getByLabel('Coordinate probe',{exact:true}).filter({hasText:/Row 2/}).waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll('.pp-spatial-panel .js-plotly-plot')].every(plot=>
+   plot.data?.find(trace=>trace.meta?.probe)?.x?.length===1));
+  await xy.evaluate(plot=>{plot.emit('plotly_unhover',{});});
   await xy.evaluate(plot=>{plot.emit('plotly_click',{points:[{customdata:[2]}]});});
   await frame.getByText(/Source row 2/).last().waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('.pp-spatial-panel .js-plotly-plot')].every(plot=>
@@ -85,15 +92,29 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
   await inspector.getByText('Scatter & Bubble customization',{exact:true}).click();
   await inspector.getByLabel('Project onto XY wall',{exact:true}).check();
   await inspector.getByLabel('Reference plane Z value',{exact:true}).fill('53');
+  await inspector.getByRole('button',{name:'Add reference line or plane',exact:true}).click();
+  await inspector.getByLabel('Reference value',{exact:true}).fill('20');
+  await inspector.getByLabel('Reference label',{exact:true}).fill('Target');
   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
   if(!fallback){
    await page.waitForFunction(()=>document.querySelector('.pp-spatial-panel[data-spatial-view="3d"] .js-plotly-plot')?.data
     ?.some(trace=>trace.type==='surface')&&document.querySelector('.pp-spatial-panel[data-spatial-view="3d"] .js-plotly-plot').data.some(trace=>trace.meta?.wall==='XY'));
   }
+  await result.getByText('Export chart',{exact:true}).click();
+  await result.getByLabel('Export format',{exact:true}).selectOption('svg');
+  const [svgDownload]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const svg=await readFile(await svgDownload.path(),'utf8');
+  const embedded=[...svg.matchAll(/href="(data:image\/svg\+xml[^"]+)"/gu)];
+  assert.equal(embedded.length,fallback?3:4);
+  assert.ok(embedded.some(([,url])=>decodeURIComponent(url).includes('scatterlayer')));
+  assert.ok(svg.includes('data-chart-paper'));
+  await result.getByText('Export chart',{exact:true}).click();
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   const editor=result.getByRole('complementary',{name:'Edit 3D Scatter & Bubble Plot',exact:true});
   await editor.waitFor();
   assert.equal(await frame.isVisible(),true);
+  await setup.getByText('Tooltip preview',{exact:true}).click();
+  await setup.getByText('Worksheet row 1 example',{exact:true}).waitFor();
   await setup.getByLabel('Plot type',{exact:true}).selectOption('bubble');
   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});

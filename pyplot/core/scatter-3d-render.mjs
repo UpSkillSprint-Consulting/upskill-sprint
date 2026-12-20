@@ -3,7 +3,8 @@ import {loadPlotly,supportsWebGL} from './plotly-renderer.mjs';
 import {adaptiveFormat,panelColumns} from './adaptive-chart-format.mjs';
 import {DEFAULT_3D_CAMERA,normalizeScatter3dCamera,normalizeScatter3dStyle} from './scatter-3d-style.mjs';
 import {scatter3dFigure} from './scatter-3d-figure.mjs';
-import {BUBBLE_NAME,SCATTER_3D_NAME} from './scatter-3d.mjs';
+import {BUBBLE_NAME,SCATTER_3D_NAME,SCATTER_PLANES} from './scatter-3d.mjs';
+import {imageDimensions,svgDataUrl} from './chart-image-export.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 
 const viewNames={ '3d':'3D',xy:'XY',xz:'XZ',yz:'YZ',linked:'Linked views' };
@@ -12,12 +13,12 @@ const csvLine=values=>values.map(barCsvCell).join(',')+'\r\n';
 
 export function scatter3dCsvHeader(data){
  const {columns,hover}=data.result;
- return csvLine(['Source row','Group',...Object.values(columns).map(column=>column.name),...hover]);
+ return csvLine(['Source row','Group',...Object.values(columns).map(column=>column.name),...Object.values(data.result.errors??{}),...hover]);
 }
 export function scatter3dCsvRows(data,points){
  const {columns,groups}=data.result;
  const labels=new Map(groups.map(({key,label})=>[key,label]));
- return points.map(point=>csvLine([point.row,point.groupLabel??labels.get(point.group),...Object.keys(columns).map(key=>point[key]),...point.hover]));
+ return points.map(point=>csvLine([point.row,point.groupLabel??labels.get(point.group),...Object.keys(columns).map(key=>point[key]),...Object.keys(data.result.errors??{}).map(key=>point.errors?.[key]),...point.hover]));
 }
 export function renderScatter3dSummary(document,data,host){
  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
@@ -39,9 +40,10 @@ export function renderScatter3dSummary(document,data,host){
  if(Object.keys(fits).length){
   const caption=node('h4','Linear fits by plane');report.append(caption);
   for(const [plane,fit] of Object.entries(fits)){
-   const model=fit.pooled;
-   report.append(node('p',plane.toUpperCase()+' · '+(model.ok?'Slope '+Number(model.slope.toPrecision(6))+
-    ' · R² '+(model.rSquared==null?'—':Number(model.rSquared.toPrecision(5))):model.reason)));
+   for(const model of [fit.pooled,...fit.groups]){
+    report.append(node('p',[plane.toUpperCase(),model===fit.pooled?'All rows':model.label,'n = '+model.n,
+     model.ok?'Slope '+Number(model.slope.toPrecision(6))+' · R² '+(model.rSquared==null?'—':Number(model.rSquared.toPrecision(5))):model.reason].join(' · ')));
+   }
   }
  }
  host.replaceChildren(report);
@@ -64,10 +66,12 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  const detail=node('details'),rowSelect=node('select'),rowRead=node('p'),openRow=node('button','Read worksheet row'),sourceRow=node('div');
  rowSelect.setAttribute('aria-label','Inspect source row');openRow.type='button';openRow.hidden=!onRow;
  detail.append(node('summary','Inspect a plotted row'),rowSelect,rowRead,openRow,sourceRow);
- frame.append(toolbar,status,canvas,detail);host.append(frame);
+ const probeStatus=node('output');probeStatus.setAttribute('aria-label','Coordinate probe');probeStatus.hidden=true;
+ frame.append(toolbar,status,probeStatus,canvas,detail);host.append(frame);
  const pointByRow=new Map(points.map(point=>[point.row,point]));
  let view=is3d?style.view:'xy',group=groups.find(item=>item.key===style.group)?.key??groups[0]?.key??'';
- const selected=new Set(),hiddenGroups=new Set();
+ const selected=new Set(),hiddenGroups=new Set(),planeRanges={};
+ let probedRow=null;
  let page=0,drag='orbit',fallback=is3d&&!supportsWebGL(document),disposed=false,busy=false,
   queued=false,needsBuild=true,slots=[],width=0,requestedHeight=0,reading=null,rowReadTask=null;
  const options=new Map();
@@ -77,9 +81,18 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  function save(patch){
   Object.assign(style,patch);onSettings?.(patch);
  }
+ function toggle(label,checked,listener){
+  const wrap=node('label'),input=node('input');input.type='checkbox';input.checked=checked;
+  wrap.append(input,document.createTextNode(label));input.addEventListener('change',()=>listener(input.checked));
+  toolbar.append(wrap);return wrap;
+ }
+ const zoomToggle=is3d?toggle('Link plane zoom',style.linkedZoom,linkedZoom=>{
+  save({linkedZoom});if(!linkedZoom)for(const key of Object.keys(planeRanges))delete planeRanges[key];
+ }):null;
+ toggle('Coordinate probe',style.probe,probe=>{save({probe});updateProbe(null);});
  function activate(next){
   if(next===view)return;
-  view=next;save({view});needsBuild=true;void draw();
+  view=next;save({view});updateProbe(null);needsBuild=true;void draw();
  }
  for(const [key,label] of Object.entries(viewNames)){
   if(!is3d&&key!=='xy')continue;
@@ -116,11 +129,8 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   cameraMoves.append(button(label,()=>moveCamera(a,e)));
  const reset=button('Reset view',()=>{
   save({camera:null});
-  for(const slot of slots)if(slot.renderer){
-   const flat=slot.figure.layout;
-   void slot.renderer.relayout(slot.plot,slot.spatial?{'scene.camera':{...DEFAULT_3D_CAMERA,projection:{type:style.projection}}}:
-    {'xaxis.range':flat.xaxis.range,'xaxis.autorange':flat.xaxis.autorange??false,'yaxis.range':flat.yaxis.range,'yaxis.autorange':flat.yaxis.autorange??false});
-  }
+  for(const key of Object.keys(planeRanges))delete planeRanges[key];
+  needsBuild=true;void draw();
  });
  if(is3d)toolbar.append(cameraProjection,cameraMoves);
  toolbar.append(reset);
@@ -139,7 +149,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  toolbar.append(clear);
  rowSelect.addEventListener('change',()=>{
   rowReadTask?.abort();sourceRow.replaceChildren();reading=Number(rowSelect.value)||null;
-  selected.clear();if(reading)selected.add(reading);updateSelection();
+  selected.clear();if(reading)selected.add(reading);updateSelection();updateProbe(reading);
  });
  openRow.addEventListener('click',async()=>{
   if(!reading||!onRow)return;
@@ -181,6 +191,41 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   openRow.disabled=!point;
  }
 
+ function updateProbe(row){
+  probedRow=style.probe&&Number.isInteger(row)?row:null;
+  const point=pointByRow.get(probedRow);
+  probeStatus.hidden=!point||hiddenGroups.has(point.group);
+  probeStatus.textContent=probeStatus.hidden?'':['Row '+point.row,...['x','y','z'].filter(key=>point[key]!==undefined)
+   .map(key=>key.toUpperCase()+' '+Number(point[key].toPrecision(7)))].join(' · ');
+  for(const slot of slots){
+   if(!slot.figure||!slot.renderer||!slot.plot.data)continue;
+   const index=slot.figure.traces.findIndex(trace=>trace.meta?.probe);
+   const shown=!probeStatus.hidden&&slot.pointRows?.has(probedRow)?[point]:[];
+   const data=Object.fromEntries(Object.entries(slot.figure.coordinates(shown)).map(([key,values])=>[key,[values]]));
+   void slot.renderer.restyle(slot.plot,data,[index]).catch(()=>{});
+  }
+ }
+ function synchronizeZoom(slot,patch){
+  if(view!=='linked'||!style.linkedZoom||slot.busy||slot.syncingZoom)return;
+  const keys=SCATTER_PLANES[slot.view];
+  for(const [index,axis] of ['xaxis','yaxis'].entries()){
+   const key=keys[index],reset=patch[axis+'.autorange']===true;
+   const range=patch[axis+'.range']??[patch[axis+'.range[0]'],patch[axis+'.range[1]']];
+   if(!reset&&(!Array.isArray(range)||range.length!==2||!range.every(Number.isFinite)))continue;
+   if(reset)delete planeRanges[key];else planeRanges[key]=range;
+   for(const target of slots){
+    if(target===slot||target.spatial||!target.renderer)continue;
+    const targetIndex=SCATTER_PLANES[target.view].indexOf(key);
+    if(targetIndex===-1)continue;
+    const targetAxis=targetIndex===0?'xaxis':'yaxis';
+    const base=target.figure.resetAxes[key];
+    const update=reset?{[targetAxis+'.range']:base.range,[targetAxis+'.autorange']:base.autorange??false}:
+     {[targetAxis+'.range']:range,[targetAxis+'.autorange']:false};
+    target.syncingZoom=(target.syncingZoom??0)+1;
+    void target.renderer.relayout(target.plot,update).catch(()=>{}).finally(()=>target.syncingZoom--);
+   }
+  }
+ }
  function disposeSlots(old){
   for(const slot of old){if(!slot.busy)slot.renderer?.purge(slot.plot);slot.surface.remove();}
  }
@@ -201,6 +246,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    input.setAttribute('aria-pressed',String(view===key));
    input.disabled=key==='3d'&&fallback;
   }
+  if(zoomToggle)zoomToggle.hidden=view!=='linked';
   cameraMoves.hidden=cameraProjection.hidden=!is3d||fallback||!['3d','linked'].includes(view);
   const grid=style.groupMode==='grid'&&view!=='linked'&&groups.length>pageSize;
   previous.hidden=next.hidden=!grid;previous.disabled=page===0;next.disabled=(page+1)*pageSize>=groups.length;
@@ -210,6 +256,9 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  function attach(slot){
   if(slot.attached)return;
   slot.attached=true;
+  slot.plot.on('plotly_hover',event=>updateProbe(event.points?.[0]?.customdata?.[0]));
+  slot.plot.on('plotly_unhover',()=>updateProbe(null));
+  if(!slot.spatial)slot.plot.on('plotly_relayout',patch=>synchronizeZoom(slot,patch));
   slot.plot.on('plotly_click',event=>{
    const row=event.points[0]?.customdata?.[0];
    if(!Number.isInteger(row))return;
@@ -233,7 +282,11 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
     if(!target.plot.data||!target.renderer)continue;
     const ids=target.plot.data.flatMap((trace,index)=>trace.legendgroup===key?[index]:[]);
     if(ids.length)void target.renderer.restyle(target.plot,{visible:hiddenGroups.has(key)?'legendonly':true},ids)
-     .then(()=>{updateSelection();updateToolbar();}).catch(()=>{});
+     .then(()=>{updateSelection();updateProbe(probedRow);updateToolbar();}).catch(()=>{});
+    if(!target.spatial&&target.figure.layout.annotations?.some(item=>item.name===key)){
+     const annotations=target.figure.layout.annotations.map(item=>({...item,visible:!hiddenGroups.has(item.name)}));
+     void target.renderer.relayout(target.plot,{annotations}).catch(()=>{});
+    }
    }
    return false;
   });
@@ -271,13 +324,13 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
      if(style.groupMode==='grid'&&spec.group){
       const actions=node('div');actions.className='pp-spatial-panel-actions';
       surface.classList.toggle('pp-spatial-panel-selected',spec.group===group);
-      for(const [name,mode] of [['Select','grid'],['Open','single']]){
+      for(const [name,mode] of [['Select','grid'],['Open','single'],['Edit','grid']]){
        const action=button(name,()=>{
-        group=spec.group;save({group,groupMode:mode});groupPicker.value=mode==='single'?group:'';
+        group=spec.group;save({group,groupMode:mode});if(name==='Edit')onSettings?.({editGroup:true,group});groupPicker.value=mode==='single'?group:'';
         needsBuild=true;void draw();
        });
        action.setAttribute('aria-label',name+' '+spec.label);
-       if(mode==='grid')action.setAttribute('aria-pressed',String(spec.group===group));
+       if(name==='Select')action.setAttribute('aria-pressed',String(spec.group===group));
        actions.append(action);
       }
       surface.append(actions);
@@ -294,8 +347,10 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
      if(disposed)return;
      const slotWidth=Math.max(220,slot.surface.clientWidth||Math.floor(w/columns)-8);
      slot.figure=scatter3dFigure(data,graph,{...slot,groupKey:slot.group,style,selected,drag,width:slotWidth,height,
-      compact:current.length>1,legend:current.length===1||slot===current[0]});
+      compact:current.length>1,legend:current.length===1||slot===current[0],planeRanges:view==='linked'&&style.linkedZoom?planeRanges:{}});
+     slot.pointRows=new Set(slot.figure.eligible.map(point=>point.row));
      for(const trace of slot.figure.traces)if(hiddenGroups.has(trace.legendgroup))trace.visible='legendonly';
+     for(const annotation of slot.figure.layout.annotations??[])if(hiddenGroups.has(annotation.name))annotation.visible=false;
      await slot.renderer.react(slot.plot,slot.figure.traces,slot.figure.layout,{displayModeBar:false,responsive:false,scrollZoom:true});
      if(disposed)return;
      attach(slot);
@@ -308,7 +363,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    }
    const visible=visibleRows();
    rowSelect.replaceChildren(new browser.Option('Select a row',''),...[...visible].sort((a,b)=>a-b).map(row=>new browser.Option('Row '+row,String(row))));
-   updateSelection();updateToolbar();onReady?.();
+   updateSelection();updateProbe(probedRow);updateToolbar();onReady?.();
   }catch(error){if(!disposed){status.textContent='The Scatter & Bubble chart could not render.';onError?.(error);}}
   finally{busy=false;if(queued){queued=false;void draw();}}
  }
@@ -325,30 +380,35 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    const columns=Number(canvas.style.getPropertyValue('--pp-spatial-columns'))||1;
    const images=await Promise.all(current.map(async slot=>{
     const {width,height}=slot.figure.layout;
-    const url=await slot.renderer.toImage(slot.plot,{format:'png',width,height});
+    const url=await slot.renderer.toImage(slot.plot,{format:format==='svg'?'svg':'png',width,height});
     return {width,height,url,label:slot.label};
    }));
    if(disposed)throw new Error('The plotted result changed.');
    const cellWidth=Math.max(...images.map(slot=>slot.width)),cellHeight=Math.max(...images.map(slot=>slot.height))+24;
-   const w=cellWidth*columns,h=cellHeight*Math.ceil(images.length/columns);
+   const {width:w,height:h}=imageDimensions(cellWidth*columns,cellHeight*Math.ceil(images.length/columns),{},format!=='svg');
    if(format==='svg'){
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
     svg.setAttribute('xmlns',ns);svg.setAttribute('width',String(w));svg.setAttribute('height',String(h));
+    svg.setAttribute('viewBox','0 0 '+w+' '+h);
+    const theme=current[0].figure.layout.template.layout,paper=document.createElementNS(ns,'rect');
+    paper.setAttribute('data-chart-paper','');paper.setAttribute('width','100%');paper.setAttribute('height','100%');
+    paper.setAttribute('fill',theme.paper_bgcolor);svg.append(paper);
     images.forEach(({url,width,height,label},index)=>{
      const x=index%columns*cellWidth,y=Math.floor(index/columns)*cellHeight;
      const image=document.createElementNS(ns,'image'),text=document.createElementNS(ns,'text');text.textContent=label;
      for(const [key,value] of Object.entries({x,y:y+24,width,height,href:url}))image.setAttribute(key,String(value));
-     text.setAttribute('x',String(x+8));text.setAttribute('y',String(y+17));svg.append(text,image);
+     text.setAttribute('fill',theme.font.color);text.setAttribute('x',String(x+8));text.setAttribute('y',String(y+17));svg.append(text,image);
     });
-    const serialized=new browser.XMLSerializer().serializeToString(svg);
-    return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(serialized);
+    return svgDataUrl(document,svg);
    }
    const target=node('canvas');target.width=w;target.height=h;
-   const ctx=target.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.font='14px sans-serif';
+   const ctx=target.getContext('2d'),theme=current[0].figure.layout.template.layout;
+   if(!ctx)throw new Error('The image canvas is unavailable.');
+   ctx.fillStyle=theme.paper_bgcolor;ctx.fillRect(0,0,w,h);ctx.font='14px sans-serif';
    const loaded=await Promise.all(images.map(({url})=>loadImage(browser,url)));
    images.forEach(({label},index)=>{
     const x=index%columns*cellWidth,y=Math.floor(index/columns)*cellHeight;
-    ctx.fillStyle='#182330';ctx.fillText(label,x+8,y+17);ctx.drawImage(loaded[index],x,y+24);
+    ctx.fillStyle=theme.font.color;ctx.fillText(label,x+8,y+17);ctx.drawImage(loaded[index],x,y+24);
    });
    return target.toDataURL(format==='jpeg'?'image/jpeg':'image/png');
   },

@@ -54,6 +54,54 @@ test('spatial scatter keeps exact source rows, common plane coordinates, full fi
  assert.deepEqual(await target('statisticalComputation',result.request),result);
 });
 
+test('plane eligibility, group fit traces, manual guides, and bubble encodings agree with the chart',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {scatter3dFigure}=await import('../pyplot/core/scatter-3d-figure.mjs');
+ const {scatter3dCsvHeader,scatter3dCsvRows}=await import('../pyplot/core/scatter-3d-render.mjs');
+ const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const worker=createWorkerService();
+ const rows=[[1,2,-1,2,4,.3,'A'],[2,3,2,20,6,.4,'A'],[3,6,3,60,9,.5,'A'],[4,7,4,90,11,.6,'A'],
+  [5,8,5,18,6,.1,'B'],[6,11,12,30,7,.2,'B'],[7,13,15,45,8,.3,'B'],[8,14,18,92,4,.3,'B']];
+ const ds=worker('register',{input:{name:'Spatial audit',source:{kind:'sample'},rows,columns:[
+  ...['X','Y','Z','Size','Color','Error'].map(name=>({name,type:'number'})),{name:'Group',type:'text'},
+ ]}});
+ const [x,y,z,size,color,errorX,category]=ds.columns.map(column=>column.id);
+ const request={schemaVersion:1,method:'scatter-3d',methodVersion:1,
+  source:{datasetId:ds.id,version:ds.version,datasetSchemaVersion:ds.schemaVersion,columnId:x},
+  options:{x,y,z,size,color,category,errorX,fit:'both',confidenceLevel:.9}};
+ const data=await worker('statisticalComputation',request);
+ const [a,b]=data.result.groups;
+ assert.equal(data.result.fits.xy.pooled.intervalLevel,.9);
+ const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),axisBounds:{y:[0,20],z:[1,20]},
+  adaptive:{panelAxes:'independent'},scatter3d:{scaleZ:'log',wallXY:true,guideX:2,fitScope:'group',colorMin:0,colorMax:15,
+   guides:[{axis:'x',value:5,label:'Target',color:'#ab1234'}],
+   groups:[{key:a.key,fitColor:'#123abc',fitBands:'line',bubbleScale:1.3,bounds:{x:[0,5]}},{key:b.key,fitVisible:false}]}}};
+ const xy=scatter3dFigure(data,graph,{view:'xy'});
+ assert.equal(xy.eligible.length,8);
+ const fit=xy.traces.find(trace=>trace.mode==='lines');
+ assert.equal(fit.legendgroup,a.key);
+ assert.equal(fit.line.color,'#123abc');
+ assert.equal(xy.traces.filter(trace=>trace.mode==='lines').length,1);
+ assert.equal(xy.layout.shapes.length,2);
+ const aPoints=xy.traces.find(trace=>trace.legendgroup===a.key&&trace.meta?.rows);
+ assert.equal(aPoints.marker.cmin,0);
+ assert.deepEqual(aPoints.error_x.array,[.3,.4,.5,.6]);
+ const comparison=scatter3dFigure(data,{...graph,formatting:{...graph.formatting,scatter3d:{}}},{view:'xy'}).traces
+  .find(trace=>trace.legendgroup===a.key&&trace.meta?.rows);
+ assert.ok(aPoints.marker.size[0]>comparison.marker.size[0]);
+ const xz=scatter3dFigure(data,graph,{view:'xz',groupKey:a.key,planeRanges:{x:[1,3]}});
+ assert.deepEqual(xz.eligible.map(point=>point.row),[2,3,4]);
+ assert.deepEqual(xz.layout.xaxis.range,[1,3]);
+ assert.deepEqual(xz.resetAxes.x.range,[0,5]);
+ const scene=scatter3dFigure(data,graph,{view:'3d'});
+ const guide=scene.traces.find(trace=>trace.type==='surface');
+ assert.deepEqual(guide.y,[[0,20],[0,20]]);
+ assert.ok(guide.z.flat().every(value=>value>=1&&value<=20.00000001));
+ assert.ok(scene.traces.find(trace=>trace.meta?.wall==='XY').z.every(value=>value===1));
+ assert.match(scatter3dCsvHeader(data),/Error/);
+ assert.match(scatter3dCsvRows(data,[xy.eligible[0]])[0],/,0\.3\r\n$/u);
+});
+
 test('display sampling stays bounded and exact full-row pages use the pinned selection',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const worker=createWorkerService();

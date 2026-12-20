@@ -18,17 +18,19 @@ const invalid=message=>{throw new DataError(code,message);};
 const id=value=>typeof value==='string'&&value.trim()&&value.length<=4096;
 
 export function normalizeScatter3dOptions(input,columnId){
- checkFields(input,['mode','x','y','z','size','color','category','subgroup','hover','fit','rowPage'],code);
- const {mode='3d',x,y,z=null,size=null,color=null,category=null,subgroup=null,hover=[],fit='none',rowPage}=input;
+ checkFields(input,['mode','x','y','z','size','color','category','subgroup','hover','fit','confidenceLevel','errorX','errorY','errorZ','rowPage'],code);
+ const {mode='3d',x,y,z=null,size=null,color=null,category=null,subgroup=null,hover=[],fit='none',confidenceLevel=.95,errorX=null,errorY=null,errorZ=null,rowPage}=input;
  if(!['3d','bubble'].includes(mode)||x!==columnId||!id(x)||!id(y)||x===y||
     (mode==='3d'?(!id(z)||z===x||z===y):z!==null||!id(size)||size===x||size===y)||
-    [size,color,category,subgroup].some(value=>value!==null&&!id(value))||
+    [size,color,category,subgroup,errorX,errorY,errorZ].some(value=>value!==null&&!id(value))||
     subgroup&&(!category||subgroup===category)||
     !Array.isArray(hover)||hover.length>MAX_HOVER_COLUMNS||new Set(hover).size!==hover.length||!Array.from(hover).every(id)||
-    !['none','line','confidence','prediction','both'].includes(fit)||
+    !['none','line','confidence','prediction','both'].includes(fit)||!Number.isFinite(confidenceLevel)||confidenceLevel<.8||confidenceLevel>.999||
+    mode==='bubble'&&errorZ!==null||
     rowPage!==undefined&&(!Number.isSafeInteger(rowPage)||rowPage<0))
   invalid('Choose different coordinate columns, an optional group and subgroup, and a numeric bubble size for 2D Bubble.');
- return {mode,x,y,z,size,color,category,subgroup,hover:[...hover],fit,...(rowPage===undefined?{}:{rowPage})};
+ return {mode,x,y,z,size,color,category,subgroup,hover:[...hover],fit,...(confidenceLevel!==.95?{confidenceLevel}:{}),
+  ...(errorX?{errorX}:{}),...(errorY?{errorY}:{}),...(errorZ?{errorZ}:{}),...(rowPage===undefined?{}:{rowPage})};
 }
 
 export function scatter3dColumns(dataset,request){
@@ -43,7 +45,8 @@ export function scatter3dColumns(dataset,request){
  };
  const numeric=Object.fromEntries(['x','y','z','size','color'].filter(key=>options[key]).map(key=>[key,get(options[key],isScatterMeasurement)]));
  const categorical=[options.category,options.subgroup].filter(Boolean).map(key=>get(key,isHistogramCategory));
- return {reader,numeric,categorical,hover:options.hover.map(key=>get(key,()=>true))};
+ const errors=Object.fromEntries(['errorX','errorY','errorZ'].filter(key=>options[key]).map(key=>[key,get(options[key],isScatterMeasurement)]));
+ return {reader,numeric,categorical,errors,hover:options.hover.map(key=>get(key,()=>true))};
 }
 
 function categoryValue(reader,item,row){
@@ -62,13 +65,13 @@ function addSample(group,point){
 }
 
 export async function computeScatter3d(dataset,request,{signal,onProgress}={}){
- const {options,selection}=request,{reader,numeric,categorical,hover}=scatter3dColumns(dataset,request);
+ const {options,selection}=request,{reader,numeric,categorical,errors,hover}=scatter3dColumns(dataset,request);
  const {rowPage}=options,full=rowPage===undefined,first=selection?.start??0,end=selection?.end??dataset.rowCount;
  const start=full?first:Math.min(end,first+rowPage),stop=full?end:Math.min(end,start+pageSize);
  const axes=options.z?['x','y','z']:['x','y'],fields=Object.entries(numeric);
  const ranges=Object.fromEntries(fields.map(([key])=>[key,[Infinity,-Infinity]]));
  const columns=Object.fromEntries(fields.map(([key,{column}])=>[key,{name:hoverColumnLabel(column)}]));
- const groups=new Map(),groupValues=new Map(),rows=[];
+ const groups=new Map(),groupValues=new Map(),rows=[],positiveMinimum={};
  const fit=full&&options.fit!=='none',fitValues=fit?Object.fromEntries(axes.map(key=>[key,new Float64Array(end-first)])):null;
  const membership=fit&&categorical.length?new Uint8Array(end-first):null;
  let included=0,position=start,last=-Infinity;
@@ -78,7 +81,10 @@ export async function computeScatter3d(dataset,request,{signal,onProgress}={}){
   if(performance.now()-last>=8){onProgress?.(position-start,stop-start);await yieldToEventLoop();last=performance.now();}
   if(signal?.aborted)throw new DataError('ABORTED','Scatter calculation cancelled.');
  }
- const annotate=(point,raw=false)=>({...point,hover:hover.map(item=>{
+ const annotate=(point,raw=false)=>({...point,errors:Object.fromEntries(Object.entries(errors).map(([key,item])=>{
+  const value=item.validate(reader.value(point.row-1,item.index));
+  return [key,value.state==='valid'&&Number.isFinite(value.interpreted)&&value.interpreted>=0?value.interpreted:null];
+ })),hover:hover.map(item=>{
   const value=reader.value(point.row-1,item.index);
   return raw?value:formatHoverValue(value,item.column);
  })});
@@ -105,11 +111,15 @@ export async function computeScatter3d(dataset,request,{signal,onProgress}={}){
   if(!full){rows.push({...annotate(point,true),groupLabel:category.label});continue;}
   if(!groups.has(category.key)){
    if(groups.size>=maxGroups)throw new DataError('STATISTICAL_RESOURCE_LIMIT','Use up to 24 groups. Filter the worksheet or choose fewer grouping columns.');
-   groups.set(category.key,{...category,index:groups.size,count:0,sample:[],ranges:Object.fromEntries(axes.map(key=>[key,[Infinity,-Infinity]]))});
+   groups.set(category.key,{...category,index:groups.size,count:0,sample:[],positiveMinimum:{},ranges:Object.fromEntries(axes.map(key=>[key,[Infinity,-Infinity]]))});
   }
   const group=groups.get(category.key);
   for(const [key,range] of Object.entries(ranges)){
    const value=point[key];range[0]=Math.min(range[0],value);range[1]=Math.max(range[1],value);
+   if(axes.includes(key)&&value>0){
+    positiveMinimum[key]=Math.min(positiveMinimum[key]??Infinity,value);
+    group.positiveMinimum[key]=Math.min(group.positiveMinimum[key]??Infinity,value);
+   }
    if(group.ranges[key]){
     group.ranges[key][0]=Math.min(group.ranges[key][0],value);group.ranges[key][1]=Math.max(group.ranges[key][1],value);
    }
@@ -132,12 +142,12 @@ export async function computeScatter3d(dataset,request,{signal,onProgress}={}){
   for(const [plane,[a,b]] of Object.entries(SCATTER_PLANES)){
    if(!fitValues[b])continue;
    const pairs={x:fitValues[a].subarray(0,included),y:fitValues[b].subarray(0,included)};
-   const intervals=options.fit==='line'?null:options.fit;
-   fits[plane]={pooled:(await fitScatterLines(pairs,null,checkpoint,intervals))[0],
-    groups:fitGroups?await fitScatterLines(pairs,fitGroups,checkpoint,intervals):[]};
+   const intervals=fitGroups||options.fit!=='line'?'both':null;
+   fits[plane]={pooled:(await fitScatterLines(pairs,null,checkpoint,intervals,null,options.confidenceLevel??.95))[0],
+    groups:fitGroups?await fitScatterLines(pairs,fitGroups,checkpoint,intervals,null,options.confidenceLevel??.95):[]};
   }
  }
  return {schemaVersion:1,request,observations:{total:end-first,included,excluded},
-  result:{columns,ranges,points:samples,fits,hover: hover.map(({column})=>hoverColumnLabel(column)),
-   groups:all.map(({key,label,count,ranges})=>({key,label,count,ranges}))}};
+  result:{columns,ranges,positiveMinimum,points:samples,fits,errors:Object.fromEntries(Object.entries(errors).map(([key,{column}])=>[key,hoverColumnLabel(column)])),hover: hover.map(({column})=>hoverColumnLabel(column)),
+   groups:all.map(({key,label,count,ranges,positiveMinimum})=>({key,label,count,ranges,positiveMinimum}))}};
 }
