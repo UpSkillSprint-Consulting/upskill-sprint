@@ -967,7 +967,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     densityOptions.load(density,formatting.density,density?data?.result.groups:undefined,distribution);
     distributionOptions.load(distribution?result.kind:null,formatting.distribution);
     barOptions.load(result.kind===BAR_CHART,formatting.barStyle,result.kind===BAR_CHART?data:null);
-    paretoOptions.load(pareto,formatting.paretoStyle,pareto?data?.result.panels:undefined,Boolean(data?.result.comparison));
+    const paretoData=pareto?data?.result:null;
+    paretoOptions.load(pareto,formatting.paretoStyle,paretoData?.panels,Boolean(paretoData?.comparison));
     comparisonRange.hidden=groupColors.hidden=!combined;
     rangeMin.value=formatting.boxViolin?.range?.[0]??'';
     rangeMax.value=formatting.boxViolin?.range?.[1]??'';
