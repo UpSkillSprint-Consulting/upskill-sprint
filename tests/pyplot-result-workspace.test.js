@@ -638,6 +638,60 @@ test('animation rejects excessive exact frames and accepts a wider calendar inte
  assert.deepEqual(result.result.frames.times,[Date.UTC(2024,0,1)]);
 });
 
+test('every plot and statistical plot command has a shared result editor',async()=>{
+ const {APPLICATION_COMMANDS,PLOT_COMMANDS}=await import('../pyplot/core/application-commands.mjs');
+ const {worksheetPlotSetups}=await import('../pyplot/core/worksheet-plot-setups.mjs');
+ const chartCommands=new Set(PLOT_COMMANDS.map(({id})=>id));
+ const sharedTargets=new Map([
+  ['scatter','pp-scatterplot'],['marginal','pp-scatterplot'],['trio','pp-scatterplot'],
+  ['regression','pp-scatterplot'],['histogram','pp-statistical-profile'],
+ ]);
+ for(const {id,plotType,target,reason} of APPLICATION_COMMANDS){
+  if(reason||!plotType&&!chartCommands.has(id))continue;
+  if(sharedTargets.has(plotType))assert.equal(target,sharedTargets.get(plotType),id);
+  else{
+   assert.equal(typeof worksheetPlotSetups.get(plotType),'function',
+    id+' must register its setup for both creation and docked editing');
+   assert.equal(target,'pp-'+plotType,id);
+  }
+ }
+});
+
+test('a docked plot setup submits the original form and restores the original tool',async t=>{
+ const {dockPlotSetup}=await import('../pyplot/core/docked-plot-setup.mjs');
+ const {window}=new JSDOM('<div id="tool"><section><form><input name="bins" value="7" required>'+
+  '<button type="submit">Update Histogram</button><button type="button">Cancel calculation</button>'+
+  '</form></section></div><div id="body"></div><div id="actions"></div>');
+ t.after(()=>window.close());
+ const {document}=window,root=document.querySelector('section'),form=root.querySelector('form');
+ const submit=form.querySelector('[type=submit]'),cancel=submit.nextElementSibling;
+ const body=document.getElementById('body'),actions=document.getElementById('actions');
+ let submitted,cancelled=0;
+ form.addEventListener('submit',event=>{
+  event.preventDefault();submitted=new window.FormData(form).get('bins');
+ });
+ cancel.addEventListener('click',()=>cancelled++);
+ const restore=dockPlotSetup({document,root,body,actions});
+ assert.equal(body.firstElementChild,root);
+ assert.equal(submit.form,form);
+ assert.equal(submit.textContent,'Apply changes');
+ form.elements.bins.value='';
+ submit.click();
+ assert.equal(submitted,undefined);
+ form.elements.bins.value='12';
+ submit.click();
+ assert.equal(submitted,'12');
+ cancel.click();
+ assert.equal(cancelled,1);
+ restore();
+ assert.equal(document.getElementById('tool').firstElementChild,root);
+ assert.equal(form.querySelector('[type=submit]'),submit);
+ assert.equal(submit.nextElementSibling,cancel);
+ assert.equal(submit.getAttribute('form'),null);
+ assert.equal(form.getAttribute('id'),null);
+ assert.equal(submit.textContent,'Update Histogram');
+});
+
 test('restored histogram snapshots open without recomputing and survive failed edits and refreshes',async t=>{
  const [{createWorkerService},{createResultWorkspaceView}]=await Promise.all([
   import('../pyplot/core/worker-service.mjs'),import('../pyplot/core/result-workspace-view.mjs'),

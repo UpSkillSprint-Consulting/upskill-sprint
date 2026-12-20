@@ -101,6 +101,7 @@ export async function checkBoxViolin(browser,origin){
   await close.press('Enter');
   await check(false);
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await panel.getByRole('complementary',{name:'Edit BoxViolin',exact:true}).getByRole('button',{name:'Apply changes',exact:true}).waitFor();
   assert.equal(await setup.getByLabel('Smoothing multiplier',{exact:true}).inputValue(),'1.8');
   assert.equal(await setup.getByLabel('Violin observation points',{exact:true}).inputValue(),'hidden');
   assert.equal(await setup.getByLabel('Violin summary marks',{exact:true}).inputValue(),'median');

@@ -53,15 +53,35 @@ export async function checkRaincloud(browser,origin){
   }
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.xaxis.ticktext?.includes('Group D'));
   await capture('vertical.png');
+  const editAnalysis=result.getByRole('button',{name:'Edit analysis',exact:true});
+  const editor=result.getByRole('complementary',{name:'Edit Raincloud Plot',exact:true});
+  const applyChanges=editor.getByRole('button',{name:'Apply changes',exact:true});
+  const search=editor.getByRole('searchbox',{name:'Find a setting',exact:true});
+  const bandwidth=setup.getByLabel('Automatic bandwidth multiplier',{exact:true});
+  const resultTab=await result.getAttribute('aria-labelledby');
   async function edit(next){
-   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+   await editAnalysis.click();
+   await applyChanges.waitFor();
    await preset.selectOption(next);
   }
   async function apply(){
-   await setup.getByRole('button',{name:'Update Raincloud Plot',exact:true}).click();
-   await setup.getByText('Raincloud Plot opened in Results.',{exact:true}).waitFor();
-   await close.press('Enter');
+   await applyChanges.click();
+   await editor.waitFor({state:'hidden'});
+   assert.equal(await result.getAttribute('aria-labelledby'),resultTab);
   }
+  await editAnalysis.click();
+  await applyChanges.waitFor();
+  const [plotBounds,editorBounds]=await Promise.all([result.locator('.pp-result-plot').boundingBox(),editor.boundingBox()]);
+  assert.ok(plotBounds.x+plotBounds.width<=editorBounds.x+1&&plotBounds.y<editorBounds.y+editorBounds.height);
+  assert.equal(await ui.getByRole('dialog',{name:'Create Graph',exact:true}).isVisible(),false);
+  await preset.selectOption('horizontal');
+  await editor.getByRole('button',{name:'Discard changes',exact:true}).press('Escape');
+  await editor.waitFor({state:'hidden'});
+  assert.equal(await editAnalysis.evaluate(button=>button===document.activeElement),true);
+  await editAnalysis.click();
+  await applyChanges.waitFor();
+  assert.equal(await preset.inputValue(),'vertical');
+  await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
   await edit('horizontal');
   await apply();
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.yaxis.ticktext?.includes('Group D'));
@@ -78,7 +98,7 @@ export async function checkRaincloud(browser,origin){
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.some(trace=>trace.name==='Mean'&&trace.mode==='lines+markers'));
   await capture('group-means.png');
   await edit('paired');
-  assert.equal(await setup.getByRole('button',{name:'Update Raincloud Plot',exact:true}).isDisabled(),true);
+  assert.equal(await applyChanges.isDisabled(),true);
   await setup.getByLabel('Subject ID column',{exact:true}).selectOption({label:'Subject'});
   await apply();
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.filter(trace=>trace.name==='Subject').length===2);
@@ -129,6 +149,17 @@ export async function checkRaincloud(browser,origin){
   await night.waitFor();
   assert.equal(await night.getAttribute('aria-pressed'),'true');
   if(await inspector.isVisible())await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  await editAnalysis.click();
+  await applyChanges.waitFor();
+  await search.fill('Automatic bandwidth multiplier');
+  await bandwidth.fill('1.45');
+  await apply();
+  assert.equal(await night.getAttribute('aria-pressed'),'true');
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.some(trace=>trace.fillcolor?.endsWith(',0.23)')));
+  await result.getByRole('button',{name:'Open selected panel',exact:true}).press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.yaxis.range.join(',')==='-2,5');
+  await result.getByRole('button',{name:'Back to panel grid',exact:true}).press('Enter');
+  await result.getByRole('table',{name:'Paired changes between consecutive conditions',exact:true}).waitFor();
   const exportMenu=result.getByText('Export chart',{exact:true});
   await exportMenu.click();
   const format=result.getByLabel('Export format',{exact:true});
@@ -162,10 +193,13 @@ export async function checkRaincloud(browser,origin){
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await close.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.filter(trace=>trace.name==='Subject').length===2);
-  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  await setup.getByRole('button',{name:'Update Raincloud Plot',exact:true}).waitFor();
+  await editAnalysis.click();
+  await applyChanges.waitFor();
   await setup.getByLabel('Subject ID column',{exact:true}).locator('option:checked').filter({hasText:/^Subject$/}).waitFor({state:'attached'});
   assert.equal(await preset.inputValue(),'paired');
   assert.equal(await setup.getByLabel('Subject ID column',{exact:true}).locator('option:checked').textContent(),'Subject');
+  await search.fill('Automatic bandwidth multiplier');
+  assert.equal(await bandwidth.inputValue(),'1.45');
+  await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
  }finally{await page.close();}
 }

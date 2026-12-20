@@ -69,11 +69,25 @@ export async function checkBoxPlot(browser,origin){
   assert.ok(dimensions.width<=56*16&&Math.abs(dimensions.width/dimensions.height-1.5)<.02,JSON.stringify(dimensions));
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='markers').length),2);
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  const editor=panel.getByRole('complementary',{name:'Edit Box Plot',exact:true});
+  const applyEdit=editor.getByRole('button',{name:'Apply changes',exact:true});
   const mode=setup.getByLabel('Box summary',{exact:true});
+  await applyEdit.waitFor();
+  const [plotBounds,editorBounds]=await Promise.all([plot.boundingBox(),editor.boundingBox()]);
+  assert.ok(plotBounds.x+plotBounds.width<=editorBounds.x+1&&plotBounds.y<editorBounds.y+editorBounds.height);
+  assert.equal(await ui.getByRole('dialog',{name:'Create Graph',exact:true}).isVisible(),false);
+  await editor.getByRole('searchbox',{name:'Find a setting',exact:true}).fill('Box summary');
+  await mode.waitFor();
+  assert.equal(await setup.getByLabel('Data layout',{exact:true}).isVisible(),false);
   await mode.selectOption('mean-sd');
-  await setup.getByRole('button',{name:'Update Box Plot',exact:true}).click();
-  await setup.getByText('Box Plot opened in Results.',{exact:true}).waitFor();
-  await close.press('Enter');
+  await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
+  await summary.getByRole('columnheader',{name:'Q1',exact:true}).waitFor();
+  await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await applyEdit.waitFor();
+  assert.equal(await mode.inputValue(),'quartiles');
+  await mode.selectOption('mean-sd');
+  await applyEdit.click();
+  await editor.waitFor({state:'hidden'});
   await summary.getByRole('columnheader',{name:'Mean + 3 SD',exact:true}).waitFor();
   await page.waitForFunction(()=>{
    const graph=document.querySelector('#pp-result-document .pp-result-plot');
@@ -82,9 +96,8 @@ export async function checkBoxPlot(browser,origin){
   });
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
   await mode.selectOption('quartiles');
-  await setup.getByRole('button',{name:'Update Box Plot',exact:true}).click();
-  await setup.getByText('Box Plot opened in Results.',{exact:true}).waitFor();
-  await close.press('Enter');
+  await applyEdit.click();
+  await editor.waitFor({state:'hidden'});
   await summary.getByRole('columnheader',{name:'Q1',exact:true}).waitFor();
   setup=await open();
   assert.equal(await setup.getByLabel('Data layout',{exact:true}).inputValue(),'columns');
@@ -105,12 +118,12 @@ export async function checkBoxPlot(browser,origin){
   assert.deepEqual(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='lines'&&trace.name.startsWith('Mean')).map(trace=>trace.y)),
    [[12,14],[15,16],[8,9],[11,10]]);
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  await setup.getByRole('button',{name:'Update Box Plot',exact:true}).waitFor();
+  await applyEdit.waitFor();
   assert.equal(await setup.getByRole('checkbox',{name:'Stacked group labels',exact:true}).isChecked(),true);
   for(const [index,label] of groupingFields.entries()){
    assert.equal(await setup.getByLabel(label,{exact:true}).locator('option:checked').textContent(),selectedColumns[index]);
   }
-  await close.press('Enter');
+  await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
   setup=await open();
   await setup.getByLabel('Data layout').selectOption('category');
   await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Shift'});

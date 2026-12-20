@@ -10,20 +10,9 @@ import {createAnalysisDataView} from './analysis-data-view.mjs';
 import {createWorkspacePersistenceView} from './workspace-persistence-view.mjs';
 import {createResultWorkspaceView} from './result-workspace-view.mjs';
 import {DataError} from './data-error.mjs';
-import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
 import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
-import {BOX_VIOLIN} from './boxviolin.mjs';
-import {RAINCLOUD} from './raincloud.mjs';
-import {VIOLIN_PLOT} from './violin-plot.mjs';
-import {DENSITY_PLOT} from './density-plot.mjs';
-import {BAR_CHART} from './bar-chart.mjs';
-import {createBarChartSetup} from './bar-chart-setup.mjs';
-import {DISTRIBUTION_PLOTS} from './distribution-plot.mjs';
-import {BOX_PLOT} from './boxplot.mjs';
-import {SCATTER_MATRIX} from './scatter-matrix.mjs';
-import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
-import {createCorrelationSetup} from './correlation-setup-view.mjs';
-import {createBoxPlotSetup} from './boxplot-setup-view.mjs';
+import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
+import {worksheetPlotSetups} from './worksheet-plot-setups.mjs';
 import {createScatterplotView} from './scatterplot-view.mjs';
 
 const refreshAfter=new Set(['register','importSource','validationSummary','delete','revise','duplicate']);
@@ -38,6 +27,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  const changed=()=>{if(!applying)persistence.changed();};
  const api=createWorkspaceApi({request:async(operation,args,options)=>{
   if(operation==='manageDatasets'&&args.action==='select'){
+   resultView?.dismissPlotSetup();
    for(const view of [profile,transform,selector,scatterplot,...plotSetups.values()])view.willSelect(args.pin);
   }
   if(operation==='transform'&&args.action==='execute'&&!explorer.canSwitch())
@@ -60,20 +50,30 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  }});
  let resultView;
  const profile=createProfileView({document,api,
-  ...(resultSurface?{onResult:(...args)=>resultView.record(...args),onOpenResult:id=>resultView.select(id)}:{})});
+  ...(resultSurface?{onResult(...args){
+   const id=resultView.record(...args);
+   if(id)resultView.completePlotEdit(id);
+   return id;
+  },onOpenResult:id=>resultView.select(id)}:{})});
  if(resultSurface){
   resultView=createResultWorkspaceView({document,api,...resultSurface,changed,getOwner,authorize,renderProfile:profile.renderResult,
+   async preparePlotEdit(request,id,kind){
+    const setup=plotSetups.get(kind);
+    if(!setup&&kind!==REFERENCE_HISTOGRAM)throw new Error('No setup is registered for this analysis.');
+    const {datasetId,version}=request.source;
+    const source=await api.metadata({datasetId,version});
+    const root=setup?.root??document.getElementById('pp-statistical-profile');
+    return {root,open(){
+     resultSurface.closeSetup(root);
+     if(setup)setup.open(source,request,id);
+     else profile.editResult(source,request,id,kind,{docked:true});
+    },cancel:setup?.cancel??profile.cancelPlotEdit};
+   },
    async editProfile(request,id,kind){
     try{
-     const {datasetId,version}=kind===REFERENCE_HISTOGRAM||plotSetups.has(kind)?request.source:request;
+     const {datasetId,version}=request;
      const source=await api.metadata({datasetId,version});
      if(!resultView.canEdit(id,request))return;
-     if(plotSetups.has(kind)){
-      const setup=plotSetups.get(kind);
-      onReveal(setup.root);
-      setup.open(source,request,id);
-      return;
-     }
      onReveal(document.getElementById('pp-statistical-profile'));
      profile.editResult(source,request,id,kind);
     }catch(error){
@@ -98,13 +98,14 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
     if(!view){
      view=create({document,api,method,onResult(config,data,title,key){
       const resultId=resultView?.record(config,data,title,key,method);
-      if(resultId)resultView.select(resultId);
+      if(resultId&&!resultView.completePlotEdit(resultId))resultView.select(resultId);
       return resultId;
      }});
      view.show('ready');
     }
     view.open(dataset,request,id);
    },
+   cancel(){view?.willSelect();},
    adopt(dataset){view?.adopt(dataset);},
    willSelect(pin){view?.willSelect(pin);},
    show(state){
@@ -114,9 +115,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    },
   };
  }
- const plotSetups=new Map([DENSITY_PLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,RAINCLOUD,CORRELATION_HEATMAP,SCATTER_MATRIX,...Object.keys(DISTRIBUTION_PLOTS)].map(method=>
-  [method,plotSetup(method,method===CORRELATION_HEATMAP||method===SCATTER_MATRIX?createCorrelationSetup:createBoxPlotSetup)]));
- plotSetups.set(BAR_CHART,plotSetup(BAR_CHART,createBarChartSetup));
+ const plotSetups=new Map([...worksheetPlotSetups].map(([method,create])=>[method,plotSetup(method,create)]));
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
   onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{
@@ -179,6 +178,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  return Object.freeze({api,operations,cancelAnalysis:selector.cancel,
   prepareCommand(command){
    const {id,plotType}=command;
+   if(plotType||id==='stat.profile')resultView?.dismissPlotSetup();
    if(plotType==='histogram')profile.openGraph(command);
    else if(plotSetups.has(plotType))plotSetups.get(plotType).open(activeDataset);
    else if(plotType)scatterplot.configure(plotType);

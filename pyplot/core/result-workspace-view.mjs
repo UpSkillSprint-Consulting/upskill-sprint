@@ -31,6 +31,9 @@ import {BOX_PLOT,usesExpandedBoxPlotGroups} from './boxplot.mjs';
 import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
+import {dockPlotSetup} from './docked-plot-setup.mjs';
+import {APPLICATION_COMMANDS} from './application-commands.mjs';
+import {worksheetPlotSetups} from './worksheet-plot-setups.mjs';
 import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
@@ -64,12 +67,15 @@ import {defaultScatterStyle,mergeScatterCategories,SCATTER_SYMBOLS} from './scat
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
 
-const worksheetPlots=new Set([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,RAINCLOUD,DENSITY_PLOT,CORRELATION_HEATMAP,SCATTER_MATRIX,BAR_CHART,...Object.keys(DISTRIBUTION_PLOTS)]);
+function plotEditorName(kind){
+  const plotType=kind===REFERENCE_HISTOGRAM?'histogram':kind;
+  return APPLICATION_COMMANDS.find(command=>command.plotType===plotType)?.label??'analysis';
+}
 
-export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkNavigatorColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner,authorize}){
+export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkNavigatorColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
-  let graphEdit,previewGraph,restoreInspector=false;
+  let graphEdit,previewGraph,analysisEditor,restoreInspector=false;
   let displayedTable=null,displayedData=null,displayedGraph=null,displayedGroupView=null,chartUnavailable=false;
   let updateCorrelationSummary=null;
   const el=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
@@ -107,6 +113,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     cancel(result.id);result.policy=policy.value;changed();render();queueLive();
   });
   const inspect=button('Graph Options',()=>{
+    if(analysisEditor){
+      closeAnalysisEditor({showInspector:true});
+      fields.title.focus();
+      return;
+    }
     if(!inspector.hidden){
       const hadPreview=Boolean(previewGraph);
       cancelGraphEdit();hover.suspend();
@@ -120,9 +131,22 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
     if(!result)return;
-    if(result.kind===REFERENCE_HISTOGRAM||worksheetPlots.has(result.kind)){void editProfile(result.request,result.id,result.kind);return;}
+    if(result.kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(result.kind)){
+      if(preparePlotEdit)void openPlotEditor(result);
+      else void editProfile(result.request,result.id,result.kind);
+      return;
+    }
+    if(result.kind===SCATTERPLOT){
+      if(cached.has(active))openAnalysisEditor(result);
+      else status.textContent='Load the chart before editing this analysis.';
+      return;
+    }
+    if(result.kind!=='profile'){
+      status.textContent='No setup is registered for this analysis.';
+      return;
+    }
     loadForm(result);
-    if(resultSeries(cached.get(active)).length||result.kind===SCATTERPLOT&&cached.has(active)){inspector.hidden=false;dialog.show(edit);}
+    if(resultSeries(cached.get(active)).length){inspector.hidden=false;dialog.show(edit);}
     else void editProfile(result.request,result.id);
   });
   inspect.setAttribute('aria-controls','pp-result-inspector');
@@ -251,7 +275,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     else{more.open=false;more.firstElementChild.focus({preventScroll:true});}
   });
   const maximizeAction=button('Maximize or restore chart',()=>maximize.click());
-  const formatAction=button('Format chart',()=>{if(inspector.hidden)inspect.click();else fields.title.focus();});
+  const formatAction=button('Format chart',()=>{if(inspector.hidden||analysisEditor)inspect.click();else fields.title.focus();});
   const resetSize=button('Reset chart size to Auto',()=>sizing.reset());
   chartActions.prepend(button('Edit chart configuration',()=>edit.click()),formatAction,maximizeAction,resetSize);
   document.addEventListener('fullscreenchange',()=>{
@@ -327,6 +351,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   resize.addEventListener('change',changed);
   const editor=el('section');editor.tabIndex=-1;
   const editorTitle=el('h3','Graph Options');editorTitle.id='pp-result-graph-title';
+  const closeAnalysis=button('Close editor',()=>closeAnalysisEditor());
+  const editorHeading=el('div');editorHeading.className='pp-analysis-editor-heading';
+  editorHeading.append(editorTitle,closeAnalysis);
+  closeAnalysis.hidden=true;
   const form=el('form'),fields={};
   form.id='pp-result-graph-options';
   const general=disclosure('Chart titles');
@@ -503,7 +531,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const apply=el('button','Apply graph options');apply.type='submit';
   const editSetup=button('Edit profile variables and settings',()=>{
     const result=documents.get(active);
-    if(result){dialog.dismiss({cancel:true,restoreFocus:false});void editProfile(result.request,result.id,result.kind);}
+    if(!result)return;
+    dialog.dismiss({cancel:true,restoreFocus:false});
+    if(preparePlotEdit&&(result.kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(result.kind)))void openPlotEditor(result);
+    else if(result.kind==='profile')void editProfile(result.request,result.id,result.kind);
   });
   const reset=button('Reset theme to preset',()=>{
     loadedGraph={...loadedGraph,overrides:{}};
@@ -549,6 +580,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const allGroupActions=el('div');
   apply.setAttribute('form',form.id);
   const discard=button('Discard changes',()=>{
+    if(analysisEditor){closeAnalysisEditor();return;}
     cancelGraphEdit();
     if(active&&visible){loadForm(documents.get(active),false);renderChart();}
   });
@@ -564,13 +596,19 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const openedForSearch=new Set();
   const sizeOptions=disclosure('Size and axis bounds');
   const exportOptions=disclosure('Export settings');
+  const setupBody=el('div');setupBody.className='pp-analysis-setup';
+  setupBody.hidden=true;
+  const setupStatus=el('p');setupStatus.setAttribute('role','status');
+  const setupSearchStatus=el('p');setupSearchStatus.setAttribute('role','status');
+  setupBody.append(setupStatus,setupSearchStatus);
   const settingSections=[form,groupControls.form,sizeOptions,exportOptions];
   function clearSearchMatches(){
-    for(const section of settingSections)
+    for(const section of [...settingSections,setupBody])
       for(const item of section.querySelectorAll('.pp-option-filtered'))item.classList.remove('pp-option-filtered');
     for(const section of openedForSearch)section.open=false;
     openedForSearch.clear();
     searchMessage.textContent='';
+    setupSearchStatus.textContent='';
   }
   function resetSearch(){
     findSetting.value='';
@@ -581,7 +619,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const query=findSetting.value.trim().toLowerCase();
     if(!query)return;
     let matches=0;
-    for(const section of settingSections){
+    const setupMode=Boolean(analysisEditor?.plotSetup);
+    for(const section of setupMode?[setupBody]:settingSections){
       for(const label of section.querySelectorAll('label')){
         if(label.closest('[hidden]'))continue;
         const name=[...label.childNodes].filter(node=>!node.matches?.('input,select,textarea'))
@@ -595,7 +634,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         }
       }
     }
-    searchMessage.textContent=matches?matches+' matching settings':'No matching settings for this chart';
+    const message=setupMode?setupSearchStatus:searchMessage;
+    message.textContent=matches?matches+' matching settings':'No matching settings for this chart';
   }
   findSetting.addEventListener('input',filterSettings);
   function showInvalidSetting(event){
@@ -606,10 +646,142 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   form.addEventListener('invalid',showInvalidSetting,true);
   groupControls.form.addEventListener('invalid',showInvalidSetting,true);
+  setupBody.addEventListener('invalid',showInvalidSetting,true);
   sizeOptions.open=exportOptions.open=true;
   dataGroup.append(editSetup);
-  editor.append(editorTitle,findSetting,searchMessage,groupControls.scopeBar,form,groupControls.form,
-    sizeOptions,exportOptions,footer);inspector.append(editor);
+  const editorNav=el('nav');editorNav.className='pp-analysis-editor-nav';
+  editorNav.setAttribute('aria-label','Analysis settings');editorNav.hidden=true;
+  const editorBody=el('div');editorBody.className='pp-analysis-editor-body';
+  const setupActions=el('div');setupActions.className='pp-analysis-setup-actions';setupActions.hidden=true;
+  const discardSetup=button('Discard changes',()=>closeAnalysisEditor());
+  const formatSetup=button('Open Graph Options',()=>inspect.click());
+  footer.append(setupActions);
+  const dataSection=dataGroup.parentElement;
+  const statisticsSection=statisticsGroup.parentElement;
+  for(const [label,section] of [
+    ['Data',dataSection],['Statistics',statisticsSection],['Layout',layoutGroup.parentElement],
+    ['Style',general],['Axes',axesGroup.parentElement],['Legend',legendGroup.parentElement],['Export',exportOptions],
+  ]){
+    editorNav.append(button(label,()=>{
+      resetSearch();
+      if(form.contains(section)&&groupControls.groupOnly()){
+        groupControls.allGroups();syncGroupScope();
+      }
+      section.open=true;
+      section.firstElementChild.focus();
+      section.scrollIntoView({block:'nearest'});
+    }));
+  }
+  const editorHeader=el('div');editorHeader.className='pp-analysis-editor-header';
+  editorHeader.append(editorHeading,findSetting,editorNav);
+  editorBody.append(searchMessage,groupControls.scopeBar,form,groupControls.form,sizeOptions,exportOptions,setupBody);
+  editor.append(editorHeader,editorBody,footer);inspector.append(editor);
+  editor.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&analysisEditor&&!event.defaultPrevented){
+      event.preventDefault();
+      closeAnalysisEditor();
+    }
+  });
+
+  function openAnalysisEditor(result){
+    if(analysisEditor){editor.focus({preventScroll:true});return;}
+    startAnalysisEditor('Edit '+scatterPlotName(result.request.options),result);
+  }
+
+  function startAnalysisEditor(title,result,plotSetup=false){
+    const hadPreview=Boolean(previewGraph);
+    cancelGraphEdit();
+    const inspectorWasOpen=!inspector.hidden;
+    const disclosures=new Map();
+    if(plotSetup){
+      resetSearch();
+      setupStatus.textContent='Loading plot settings…';
+      setupBody.hidden=setupActions.hidden=false;
+      setupActions.append(discardSetup,formatSetup);
+      editor.dataset.ppSetupEditor='';
+    }else{
+      loadForm(result);
+      for(const section of editor.querySelectorAll('details'))disclosures.set(section,section.open);
+      groupControls.allGroups();syncGroupScope();
+      form.prepend(dataSection);
+      for(const section of disclosures.keys())section.open=section===dataSection;
+    }
+    analysisEditor={inspectorWasOpen,disclosures,plotSetup};
+    layout.classList.add('pp-analysis-editing');
+    editorTitle.textContent=title;
+    editor.setAttribute('aria-labelledby',editorTitle.id);
+    closeAnalysis.hidden=false;
+    editorNav.hidden=Boolean(plotSetup);
+    edit.setAttribute('aria-controls',inspector.id);
+    edit.setAttribute('aria-expanded','true');
+    if(!plotSetup)apply.textContent='Apply changes';
+    inspector.hidden=false;
+    inspector.removeAttribute('aria-label');
+    inspector.setAttribute('aria-labelledby',editorTitle.id);
+    inspect.setAttribute('aria-expanded','false');
+    dockChartSettings();
+    if(hadPreview)renderChart();
+    editorBody.scrollTop=0;
+    const resultsPane=root.closest('.pp-shell-results');
+    if(resultsPane&&document.defaultView.matchMedia('(min-width: 751px)').matches){
+      resultsPane.scrollTop+=layout.getBoundingClientRect().top-resultsPane.getBoundingClientRect().top;
+      editor.focus({preventScroll:true});
+    }else editor.focus();
+    return analysisEditor;
+  }
+
+  async function openPlotEditor(result){
+    if(analysisEditor){editor.focus({preventScroll:true});return;}
+    const kind=result.kind;
+    const session=startAnalysisEditor('Edit '+plotEditorName(kind),result,true);
+    try{
+      const setup=await preparePlotEdit(result.request,result.id,kind);
+      if(analysisEditor!==session)return;
+      session.stopSetup=setup.cancel;
+      setup.open();
+      session.restoreSetup=dockPlotSetup({document,root:setup.root,body:setupBody,actions:setupActions});
+      filterSettings();
+      setupActions.append(discardSetup,formatSetup);
+      setupStatus.textContent='';
+      editorBody.scrollTop=0;
+    }catch(error){
+      if(analysisEditor===session)setupStatus.textContent=error.message??'Plot settings are unavailable.';
+    }
+  }
+
+  function exitAnalysisEditor(showInspector=analysisEditor?.inspectorWasOpen){
+    if(!analysisEditor)return;
+    resetSearch();
+    analysisEditor.stopSetup?.();
+    analysisEditor.restoreSetup?.();
+    delete editor.dataset.ppSetupEditor;
+    setupBody.hidden=setupActions.hidden=true;
+    setupStatus.textContent='';
+    for(const [section,wasOpen] of analysisEditor.disclosures)section.open=wasOpen;
+    statisticsSection.before(dataSection);
+    analysisEditor=null;
+    layout.classList.remove('pp-analysis-editing');
+    editorTitle.textContent='Graph Options';
+    editor.removeAttribute('aria-labelledby');
+    closeAnalysis.hidden=editorNav.hidden=true;
+    edit.removeAttribute('aria-controls');
+    edit.removeAttribute('aria-expanded');
+    apply.textContent='Apply graph options';
+    inspector.removeAttribute('aria-labelledby');
+    inspector.setAttribute('aria-label','Graph Options');
+    inspector.hidden=!showInspector;
+    inspect.setAttribute('aria-expanded',String(!inspector.hidden));
+    inspector.scrollTop=0;
+    dockChartSettings();
+  }
+
+  function closeAnalysisEditor({showInspector}={}){
+    cancelGraphEdit();
+    exitAnalysisEditor(showInspector);
+    if(active&&visible){loadForm(documents.get(active),false);renderChart();}
+    queueLive();
+    edit.focus();
+  }
   function dockChartSettings(){
     if(inspector.hidden){
       main.prepend(sizing.controls,axisEditor.panel);
@@ -758,7 +930,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }else outerMarginals.panel.remove();
     hover.load(scatter,data,scatter?result.request.options.hover:undefined);
     updateFit();
-    editSetup.textContent=result.kind===RAINCLOUD?'Edit Raincloud Plot settings':result.kind===BAR_CHART?'Edit Bar Chart data':result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':result.kind===BOX_VIOLIN?'Edit BoxViolin settings':result.kind===VIOLIN_PLOT?'Edit Violin Plot settings':distribution?'Edit '+DISTRIBUTION_PLOTS[result.kind]+' settings':density?'Edit Density Plot settings':correlation?'Edit correlation variables':scatterMatrix?'Edit Scatter Matrix variables':'Edit profile variables and settings';
+    editSetup.textContent=result.kind===BAR_CHART?'Edit Bar Chart data':result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':
+      correlation?'Edit correlation variables':scatterMatrix?'Edit Scatter Matrix variables':
+      worksheetPlotSetups.has(result.kind)?'Edit '+plotEditorName(result.kind)+' settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
     regressionOptions.load(Boolean(scatter&&result.request.options.regression),formatting.regressionStyle);
@@ -952,10 +1126,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       previewGraph=null;preview.checked=false;
       result.graph=graph;
-      const modal=dialog.isOpen();
+      const modal=dialog.isOpen(),docked=Boolean(analysisEditor);
+      exitAnalysisEditor();
       changed();dialog.dismiss();render();
       loadForm(result,false);
-      if(!modal)apply.focus();
+      if(docked){status.textContent='Analysis changes applied.';edit.focus();}
+      else if(!modal)apply.focus();
       editStatus.textContent='Graph options applied.';
     }catch(error){editStatus.textContent=error.message||'Enter plain labels and valid chart settings.';}
   });
@@ -964,7 +1140,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const scatterTitle=(data,request)=>(scatterPlotName(request.options)+' · '+data.yColumn.name+' vs '+data.xColumn.name).slice(0,120);
   function updateExports(){
     const result=documents.get(active),kind=result?.kind;
-    const exportable=kind===SCATTERPLOT||kind===REFERENCE_HISTOGRAM||worksheetPlots.has(kind);
+    const exportable=kind===SCATTERPLOT||kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(kind);
     const isDistribution=isDistributionPlot(kind);
     let displayedCsv=exportFormat.querySelector('[value="displayed-csv"]');
     const raincloud=kind===RAINCLOUD;
@@ -992,7 +1168,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
     }
     exportFormat.querySelector('[value="csv"]').textContent=[CORRELATION_HEATMAP,SCATTER_MATRIX].includes(kind)?'Correlation pairs CSV':isDistribution?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':
-      worksheetPlots.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':'Paired data CSV';
+      worksheetPlotSetups.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':'Paired data CSV';
     const data=cached.get(active);
     exportMenu.hidden=!exportable||!authorize;
     imageExport.load(result?.id,result?adaptiveFormat(result.graph):{});
@@ -1005,7 +1181,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   async function exportScatter(format){
     const result=documents.get(active),data=cached.get(active);
-    if(!ready||result?.kind!==SCATTERPLOT&&result?.kind!==REFERENCE_HISTOGRAM&&!worksheetPlots.has(result?.kind)||!authorize||exportTask)return;
+    if(!ready||result?.kind!==SCATTERPLOT&&result?.kind!==REFERENCE_HISTOGRAM&&!worksheetPlotSetups.has(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView;
     const fileName=result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':result.kind===CORRELATION_HEATMAP?'correlation-heatmap':result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
@@ -1059,7 +1235,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         }else if(format==='csv'||format==='displayed-csv'){
           const parts=isDistributionPlot(result.kind)?distributionCsv(data,{full:format==='csv'}):result.kind===SCATTER_MATRIX?scatterMatrixCsv(data,graph):result.kind===CORRELATION_HEATMAP?correlationCsv(data,graph):
             result.kind===DENSITY_PLOT?densityCurveCsv(data):result.kind===BAR_CHART?barChartCsv(data,graph):
-            result.kind===REFERENCE_HISTOGRAM?histogramExportCsv(resultSeries(data)):worksheetPlots.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
+            result.kind===REFERENCE_HISTOGRAM?histogramExportCsv(resultSeries(data)):worksheetPlotSetups.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+(format==='displayed-csv'?'-displayed':'')+'.csv',new browser.Blob(parts,{type:'text/csv'}));
         }else{
@@ -1301,6 +1477,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function renderBody(){
     panel.hidden=!active||!visible;
     if(panel.hidden){
+      if(analysisEditor){cancelGraphEdit();exitAnalysisEditor(false);}
       chart.clear();groupPanels.clear();diagnostics.clear();body.replaceChildren();
       raincloudResults.load(null);
       sizing.load(null);
@@ -1341,7 +1518,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       inspector.hidden=false;
       loadForm(result);
     }
-    inspect.setAttribute('aria-expanded',String(!inspector.hidden));
+    inspect.setAttribute('aria-expanded',String(!inspector.hidden&&!analysisEditor));
     policy.value=result.policy;
     const sourcePresent=latest.has(source.datasetId);
     refresh.disabled=!sourcePresent||!stale(result)||pending.has(active)||result.policy==='frozen';
@@ -1410,6 +1587,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!ready||!documents.has(key))return;
     restoreInspector=false;
     cancelGraphEdit();
+    exitAnalysisEditor(false);
     clearExport();
     dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;groupControls.allGroups();hover.suspend();
     if(!open.includes(key))open.push(key);
@@ -1423,9 +1601,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(index<0)return;
     cancel(key);open.splice(index,1);
     const kind=documents.get(key)?.kind;
-    if(kind===SCATTERPLOT||worksheetPlots.has(kind))cached.delete(key);
+    if(kind===SCATTERPLOT||worksheetPlotSetups.has(kind))cached.delete(key);
     if(active===key){
       cancelGraphEdit();
+      exitAnalysisEditor(false);
       hover.suspend();
       clearExport();
       active=open[Math.min(index,open.length-1)]??null;
@@ -1439,12 +1618,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   async function refreshResult(key,useLatest){
     const result=documents.get(key);
-    if(!ready||!result||pending.has(key)||active===key&&graphEdit)return;
+    if(!ready||!result||pending.has(key)||active===key&&(graphEdit||analysisEditor?.plotSetup&&useLatest))return;
     const source=resultSource(result),version=useLatest?latest.get(source.datasetId):source.version;
     if(!version||!latest.has(source.datasetId))return;
     const histogram=result.kind===REFERENCE_HISTOGRAM;
     const scatter=result.kind===SCATTERPLOT;
-    const distribution=worksheetPlots.has(result.kind);
+    const distribution=worksheetPlotSetups.has(result.kind);
     const request=histogram||scatter||distribution?{...result.request,source:{...source,version}}:{...result.request,version};
     const controller=new AbortController();pending.set(key,controller);
     if(active===key)renderBody();
@@ -1491,6 +1670,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   function resetWorkspace(){
     cancelGraphEdit();
+    exitAnalysisEditor(false);
     hover.suspend();hover.load(false,null,undefined);
     clearExport();
     for(const key of pending.keys())cancel(key);
@@ -1504,7 +1684,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   return {
     show(allowed){ready=allowed;if(!allowed)resetWorkspace();},
-    visible(show){visible=show;if(!show){cancelGraphEdit();dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;hover.suspend();}renderBody();},
+    visible(show){visible=show;if(!show){cancelGraphEdit();exitAnalysisEditor(false);dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;hover.suspend();}renderBody();},
     datasets(workspace){
       latest.clear();
       for(const item of workspace?.datasets??[])latest.set(item.id,item.version);
@@ -1525,7 +1705,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(key&&(!existing||existing.kind!==kind))return null;
       if(!existing&&documents.size>=MAX_RESULTS)return null;
       const histogram=kind===REFERENCE_HISTOGRAM;
-      const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):worksheetPlots.has(kind)?normalizeStatisticalRequest(request):structuredClone(request);
+      const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):worksheetPlotSetups.has(kind)?normalizeStatisticalRequest(request):structuredClone(request);
       const snapshot=histogram?normalizeHistogramSnapshot(data,normalized):null;
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
@@ -1536,6 +1716,18 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       cached.set(id,snapshot??data);changed();render();return id;
     },
     select,
+    dismissPlotSetup(){
+      if(analysisEditor?.plotSetup)closeAnalysisEditor();
+    },
+    completePlotEdit(id){
+      if(id!==active||!analysisEditor?.plotSetup)return false;
+      exitAnalysisEditor();
+      if(!inspector.hidden)loadForm(documents.get(id),false);
+      status.textContent='Analysis changes applied.';
+      edit.focus();
+      queueLive();
+      return true;
+    },
     canEdit(id,request){return ready&&documents.get(id)?.request===request;},
     references(datasetId){return [...documents.values()].some(item=>resultSource(item).datasetId===datasetId);},
     capture(layout){

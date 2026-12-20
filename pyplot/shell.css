@@ -667,7 +667,7 @@
   z-index: 2;
 }
 .pp-option-filtered { display: none !important; }
-#pp-result-graph-title ~ p[role="status"]:empty { display: none; }
+.pp-analysis-editor-body > p[role="status"]:empty { display: none; }
 #pp-result-inspector details > div { padding-block: var(--pp-app-space-1); }
 #pp-result-inspector form, .pp-result-workspace dialog form { display: grid; gap: .4rem; }
 #pp-result-inspector label, .pp-result-workspace dialog label { display: block; }
@@ -749,6 +749,84 @@
 @media (max-width: 900px) {
   .pp-result-layout { grid-template-columns: minmax(0, 1fr); }
   #pp-result-inspector { width: auto; border-inline-start: 0; border-block-start: 1px solid var(--pp-app-border); padding-inline-start: 0; }
+}
+
+#pp-result-document:has(.pp-analysis-editing) { container: pp-analysis / inline-size; }
+.pp-result-layout.pp-analysis-editing { grid-template-columns: minmax(0, 1fr); }
+.pp-analysis-editing #pp-result-inspector {
+  grid-row: 1;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 1px solid var(--pp-app-border);
+  border-radius: .5rem;
+  background: var(--pp-app-surface);
+}
+.pp-analysis-editing #pp-result-inspector > :not(section) { display: none; }
+.pp-analysis-editing #pp-result-inspector > section {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: max(16rem, 65dvh);
+}
+.pp-analysis-editing :is(.pp-analysis-editor-header, .pp-analysis-editor-body, .pp-inspector-actions) {
+  min-width: 0;
+  padding: .75rem 1rem;
+}
+.pp-analysis-editing .pp-analysis-editor-header { border-bottom: 1px solid var(--pp-app-border); }
+.pp-analysis-editing .pp-analysis-editor-heading, .pp-analysis-editing .pp-analysis-editor-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.pp-analysis-editing .pp-analysis-editor-heading { justify-content: space-between; margin-bottom: .5rem; }
+.pp-analysis-editing .pp-analysis-editor-heading h3 { margin: 0; }
+.pp-analysis-editing .pp-analysis-editor-header input { width: 100%; margin-bottom: .5rem; }
+.pp-analysis-editing .pp-analysis-editor-body { overflow: auto; scrollbar-gutter: stable; }
+.pp-analysis-editing [data-pp-setup-editor] :is(.pp-analysis-editor-body > :not(.pp-analysis-setup),
+  .pp-inspector-actions > :not(.pp-analysis-setup-actions),
+  .pp-analysis-setup > p:empty, .pp-analysis-setup .pp-wizard > h2,
+  .pp-analysis-setup .pp-plot-setup-footer,
+  .pp-analysis-setup #sp-kind, .pp-analysis-setup label:has(> #sp-kind),
+  .pp-analysis-setup a[href="#pp-dataset-manager"]) { display: none; }
+.pp-analysis-editing .pp-analysis-setup .pp-wizard { margin: 0; border: 0; padding: 0; max-width: none; }
+.pp-analysis-editing .pp-analysis-setup :is(fieldset, .pp-field, .pp-explorer-controls) { min-width: 0; }
+.pp-analysis-editing .pp-analysis-setup label { max-width: 100%; }
+.pp-analysis-editing .pp-analysis-setup-actions { align-items: center; }
+.pp-analysis-editing #pp-result-graph-options details { padding-block: .35rem; }
+.pp-analysis-editing #pp-result-graph-options summary { font-weight: 600; }
+.pp-analysis-editing #pp-result-graph-options label > :is(select, input:not([type=checkbox], [type=radio], [type=color])) {
+  width: 100%;
+  min-width: 0;
+}
+.pp-analysis-editing #pp-result-graph-options > details:first-child > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .4rem .75rem;
+}
+.pp-analysis-editing .pp-inspector-actions { position: static; }
+.pp-analysis-editing .pp-inspector-actions > div:not([hidden]) { display: flex; flex-wrap: wrap; gap: .35rem; }
+.pp-analysis-editing .pp-inspector-actions button { margin: 0; }
+.pp-analysis-editing .pp-inspector-actions [type=submit] {
+  background: var(--pp-app-accent);
+  color: var(--pp-app-on-accent);
+}
+@media (min-width: 751px) {
+  .pp-shell-results:has(.pp-analysis-editing) { container-type: size; }
+  .pp-analysis-editing #pp-result-inspector > section {
+    max-height: max(16rem, min(65dvh, calc(100cqh - .25rem)));
+  }
+  @container pp-analysis (min-width: 46rem) {
+    .pp-result-layout.pp-analysis-editing { grid-template-columns: minmax(0, 1fr) minmax(22rem, 39%); }
+    .pp-analysis-editing #pp-result-inspector { grid-column: 2; }
+    .pp-analysis-editing #pp-result-graph-options > details:first-child > div {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pp-analysis-editing #pp-result-graph-options > details:first-child > div > :not(:nth-child(-n+2)) {
+      grid-column: 1 / -1;
+    }
+  }
 }
 
 /* Tool windows: floating, movable, resizable panels over the workspace. */
