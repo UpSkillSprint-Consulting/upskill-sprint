@@ -265,7 +265,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   });
   maximize.hidden=!main.requestFullscreen;
   function maximizeFromChart(event){
-    if(maximize.hidden||event.shiftKey||event.target.closest('button, a, input, select, textarea'))return;
+    if(documents.get(active)?.kind===SCATTER_3D||maximize.hidden||event.shiftKey||event.target.closest('button, a, input, select, textarea'))return;
     event.preventDefault();event.stopPropagation();maximize.click();
   }
   heading.addEventListener('dblclick',maximizeFromChart);
@@ -1601,7 +1601,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
     const series=resultSeries(data);
     maximize.hidden=!series.length||!main.requestFullscreen;
-    maximizeAction.hidden=maximize.hidden;
+    maximizeAction.hidden=maximize.hidden||result.kind===SCATTER_3D;
     resetSize.hidden=!series.length;
     inspect.hidden=!series.length&&!data?.result?.groups?.length&&!(result.kind===SCATTERPLOT&&data);
     formatAction.hidden=inspect.hidden;

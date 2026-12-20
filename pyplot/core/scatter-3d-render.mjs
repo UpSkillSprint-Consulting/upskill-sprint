@@ -67,7 +67,8 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  rowSelect.setAttribute('aria-label','Inspect source row');openRow.type='button';openRow.hidden=!onRow;
  detail.append(node('summary','Inspect a plotted row'),rowSelect,rowRead,openRow,sourceRow);
  const probeStatus=node('output');probeStatus.setAttribute('aria-label','Coordinate probe');probeStatus.hidden=true;
- frame.append(toolbar,status,probeStatus,canvas,detail);host.append(frame);
+ const probeLine=node('div');probeLine.className='pp-spatial-probe';probeLine.append(probeStatus);
+ frame.append(toolbar,status,probeLine,canvas,detail);host.append(frame);
  const orbitHelp=node('p');orbitHelp.setAttribute('role','status');orbitHelp.hidden=true;
  status.after(orbitHelp);
  const pointByRow=new Map(points.map(point=>[point.row,point]));
@@ -118,11 +119,25 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   save({projection:cameraProjection.value});
   for(const slot of slots)if(slot.spatial)void slot.renderer?.relayout(slot.plot,{'scene.camera.projection.type':style.projection});
  });
- const cameraMoves=node('details');
- cameraMoves.append(node('summary','Rotate or tilt'));
+ const results=frame.closest('.pp-shell-results');
+ // Scroll only the results pane, keeping the controls and the plot together.
+ function revealScene(){
+  if(!results||disposed||document.fullscreenElement)return;
+  const pane=results.getBoundingClientRect(),controls=toolbar.getBoundingClientRect();
+  const plot=canvas.getBoundingClientRect();
+  if(controls.top<pane.top||plot.bottom>pane.bottom){
+   results.scrollTop+=controls.top-pane.top-6;
+  }
+ }
+ const cameraMoves=node('details'),steps=node('div');
+ cameraMoves.addEventListener('toggle',()=>{if(cameraMoves.open)revealScene();});
+ cameraMoves.append(node('summary','Rotate or tilt'),steps);
  const orbitButton=button('Rotate without dragging',()=>{
   setPointerOrbit(!pointerOrbit);
-  if(pointerOrbit)slots.find(slot=>slot.orbitSurface)?.orbitSurface.focus({preventScroll:true});
+  if(pointerOrbit){
+   revealScene();
+   slots.find(slot=>slot.orbitSurface)?.orbitSurface.focus({preventScroll:true});
+  }
  });
  function moveCamera(azimuthDelta,elevationDelta,preview=false){
   const current=style.camera??DEFAULT_3D_CAMERA,{eye}=current;
@@ -130,13 +145,18 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   const elevation=Math.max(-1.52,Math.min(1.52,Math.atan2(eye.z,Math.hypot(eye.x,eye.y))+elevationDelta));
   const camera={...current,eye:{x:r*Math.cos(elevation)*Math.cos(azimuth),y:r*Math.cos(elevation)*Math.sin(azimuth),z:r*Math.sin(elevation)}};
   if(preview)style.camera=camera;else save({camera});
-  for(const slot of slots)if(slot.spatial&&slot.renderer&&!slot.busy){
+  for(const slot of slots)if(slot.spatial){
+   if(slot.busy){slot.pendingCamera=camera;continue;}
+   if(!slot.renderer)continue;
    void slot.renderer.relayout(slot.plot,{'scene.camera':{...camera,projection:{type:style.projection}}}).catch(()=>{});
   }
  }
  const directions={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowUp:[0,.18],ArrowDown:[0,-.18]};
  for(const [label,key] of [['Rotate left','ArrowLeft'],['Rotate right','ArrowRight'],['Tilt up','ArrowUp'],['Tilt down','ArrowDown']])
-  cameraMoves.append(button(label,()=>moveCamera(...directions[key],pointerOrbit)));
+  steps.append(button(label,()=>{
+   revealScene();
+   moveCamera(...directions[key],pointerOrbit);
+  }));
  function setPointerOrbit(enabled){
   if(enabled===pointerOrbit)return;
   pointerOrbit=enabled;pointerPosition=null;
@@ -188,20 +208,23 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  groupPicker.replaceChildren(new browser.Option('All groups',''),...groups.map(({key,label})=>new browser.Option(label,key)));
  groupPicker.value=style.groupMode==='single'?group:'';
  groupPicker.addEventListener('change',()=>{
+  setPointerOrbit(false);
   group=groupPicker.value||group;
+  if(groupPicker.value)hiddenGroups.delete(group);
   save({group,groupMode:groupPicker.value?'single':'all'});page=0;needsBuild=true;void draw();
  });
  if(groups.length>1)toolbar.append(groupPicker);
  const previous=button('Previous groups',()=>{page--;needsBuild=true;void draw();});
  const next=button('Next groups',()=>{page++;needsBuild=true;void draw();});
  toolbar.append(previous,next);
- const clear=button('Clear selection',()=>{selected.clear();reading=null;updateSelection();});
+ const clear=button('Clear selection',()=>{selected.clear();reading=null;updateSelection();updateProbe(null);});
  toolbar.append(clear);
  rowSelect.addEventListener('change',()=>{
-  rowReadTask?.abort();sourceRow.replaceChildren();reading=Number(rowSelect.value)||null;
+  reading=Number(rowSelect.value)||null;
   selected.clear();if(reading)selected.add(reading);updateSelection();updateProbe(reading);
  });
- openRow.addEventListener('click',async()=>{
+ openRow.addEventListener('click',()=>readRow());
+ async function readRow(reveal=false){
   if(!reading||!onRow)return;
   rowReadTask?.abort();const task=new AbortController(),row=reading;rowReadTask=task;
   sourceRow.textContent='Reading source worksheet row…';
@@ -213,7 +236,8 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    for(const [index,column] of page.columns.entries())list.append(node('dt',column.name),node('dd',String(cells?.[index]?.value??'—')));
    sourceRow.replaceChildren(list);
   }catch(error){if(!disposed&&reading===row&&rowReadTask===task&&!task.signal.aborted)sourceRow.textContent=error.message;}
- });
+  if(reveal&&!disposed&&rowReadTask===task&&reading===row)detail.scrollIntoView({block:'nearest'});
+ }
 
  function visibleRows(){
   const found=new Set();
@@ -223,7 +247,18 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   }
   return found;
  }
+ function syncVisibleRows(){
+  const visible=visibleRows();
+  for(const row of selected)if(!visible.has(row))selected.delete(row);
+  if(!visible.has(reading))reading=selected.values().next().value??null;
+  rowSelect.replaceChildren(new browser.Option('Select a row',''),...[...visible].sort((a,b)=>a-b).map(row=>new browser.Option('Row '+row,String(row))));
+  updateSelection();updateProbe(visible.has(probedRow)?probedRow:null);updateToolbar();
+ }
+ let displayedRow=null;
  function updateSelection(){
+  if(displayedRow!==reading){
+   rowReadTask?.abort();rowReadTask=null;sourceRow.replaceChildren();displayedRow=reading;
+  }
   for(const slot of slots){
    if(!slot.figure||!slot.renderer||!slot.plot.data)continue;
    const coordinates=slot.figure.coordinates(slot.figure.eligible.filter(point=>selected.has(point.row)&&!hiddenGroups.has(point.group)));
@@ -307,16 +342,47 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  function attach(slot){
   if(slot.attached)return;
   slot.attached=true;
-  slot.plot.on('plotly_hover',event=>updateProbe(event.points?.[0]?.customdata?.[0]));
-  slot.plot.on('plotly_unhover',()=>updateProbe(null));
+  let hovered=null,pressed=null,probeFrame=0;
+  // Restyling during Plotly's GL render can invalidate its active draw list.
+  function hover(row){
+   hovered=Number.isInteger(row)?row:null;
+   if(!style.probe||probeFrame||hovered===probedRow)return;
+   probeFrame=browser.requestAnimationFrame(()=>{
+    probeFrame=0;
+    if(!disposed&&slots.includes(slot)&&style.probe&&!pointerOrbit&&hovered!==probedRow)updateProbe(hovered);
+   });
+  }
+  slot.plot.on('plotly_hover',event=>hover(event.points?.[0]?.customdata?.[0]));
+  slot.plot.on('plotly_unhover',()=>hover(null));
+  // Plotly may clear hover when the first click redraws the highlight.
+  slot.plot.addEventListener('mousedown',event=>{
+   if(event.detail===1)pressed=hovered;
+  },true);
+  slot.plot.addEventListener('dblclick',event=>{
+   event.preventDefault();
+   const row=pressed;
+   if(disposed||pointerOrbit||!slot.pointRows.has(row)||!visibleRows().has(row))return;
+   selected.clear();selected.add(row);reading=row;detail.open=true;updateSelection();
+   void readRow(true);
+  },true);
   if(!slot.spatial)slot.plot.on('plotly_relayout',patch=>synchronizeZoom(slot,patch));
   slot.plot.on('plotly_click',event=>{
    const row=event.points[0]?.customdata?.[0];
    if(!Number.isInteger(row))return;
-   if(event.event?.shiftKey||event.event?.ctrlKey||event.event?.metaKey){
-    if(selected.has(row))selected.delete(row);else selected.add(row);
-   }else{selected.clear();selected.add(row);}
-   rowReadTask?.abort();sourceRow.replaceChildren();reading=row;detail.open=true;updateSelection();
+   pressed??=row;
+   const toggle=event.event?.shiftKey||event.event?.ctrlKey||event.event?.metaKey;
+   // Leave Plotly's GL picking callback before restyling its traces.
+   browser.requestAnimationFrame(()=>{
+    if(disposed||!slots.includes(slot)||!slot.pointRows.has(row))return;
+    detail.open=true;
+    if(toggle){
+     if(selected.has(row))selected.delete(row);else selected.add(row);
+    }else{
+     if(reading===row&&selected.size===1)return;
+     selected.clear();selected.add(row);
+    }
+    reading=selected.has(row)?row:selected.values().next().value??null;updateSelection();
+   });
   });
   slot.plot.on('plotly_selected',event=>{
    if(slot.spatial||!event?.points)return;
@@ -333,7 +399,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
     if(!target.plot.data||!target.renderer)continue;
     const ids=target.plot.data.flatMap((trace,index)=>trace.legendgroup===key?[index]:[]);
     if(ids.length)void target.renderer.restyle(target.plot,{visible:hiddenGroups.has(key)?'legendonly':true},ids)
-     .then(()=>{updateSelection();updateProbe(probedRow);updateToolbar();}).catch(()=>{});
+     .then(()=>{if(!disposed)syncVisibleRows();}).catch(()=>{});
     if(!target.spatial&&target.figure.layout.annotations?.some(item=>item.name===key)){
      const annotations=target.figure.layout.annotations.map(item=>({...item,visible:!hiddenGroups.has(item.name)}));
      void target.renderer.relayout(target.plot,{annotations}).catch(()=>{});
@@ -357,15 +423,22 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  async function draw(){
   if(disposed)return;
   if(busy){queued=true;return;}
-  const w=Math.max(230,Math.min(2400,canvas.clientWidth||frame.clientWidth||700)),h=chartHeight(frame);
-  if(w===width&&h===requestedHeight&&!needsBuild)return;
-  busy=true;width=w;requestedHeight=h;
+  const w=Math.max(230,Math.min(2400,canvas.clientWidth||frame.clientWidth||700));
+  // Reserve space for the expanded camera tools without changing explicit chart sizes.
+  const fitScene=results&&view==='3d'&&!fallback&&style.groupMode!=='grid'&&!document.fullscreenElement;
+  const h=chartHeight(frame);
+  const sceneHeight=fitScene&&!h?Math.max(255,results.clientHeight-132):null;
+  const targetHeight=h??sceneHeight;
+  if(w===width&&targetHeight===requestedHeight&&!needsBuild)return;
+  busy=true;width=w;requestedHeight=targetHeight;
   try{
    const specs=renderSpecs();
    const columns=specs.length===1?1:panelColumns(w,specs.length,adaptiveFormat(graph),2,340);
    canvas.style.setProperty('--pp-spatial-columns',columns);
    canvas.style.gap=(adaptiveFormat(graph).panelGap??12)+'px';
-   const height=Math.max(255,h?Math.round((h-22)/Math.ceil(specs.length/columns)):specs.length>1?360:Math.min(720,Math.max(350,w*.68)));
+   const autoHeight=specs.length>1?360:Math.min(sceneHeight??720,720,Math.max(350,w*.68));
+   const height=h?Math.max(255,Math.round((h-22)/Math.ceil(specs.length/columns))):autoHeight;
+   const reveal=needsBuild&&fitScene;
    if(needsBuild){
     needsBuild=false;disposeSlots(slots);
     slots=specs.map(spec=>{
@@ -406,9 +479,16 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
      slot.pointRows=new Set(slot.figure.eligible.map(point=>point.row));
      for(const trace of slot.figure.traces)if(hiddenGroups.has(trace.legendgroup))trace.visible='legendonly';
      for(const annotation of slot.figure.layout.annotations??[])if(hiddenGroups.has(annotation.name))annotation.visible=false;
-     await slot.renderer.react(slot.plot,slot.figure.traces,slot.figure.layout,{displayModeBar:false,responsive:false,scrollZoom:true});
+     await slot.renderer.react(slot.plot,slot.figure.traces,slot.figure.layout,{displayModeBar:false,responsive:false,scrollZoom:true,doubleClick:false});
      if(disposed)return;
      attach(slot);
+     // A click during Plotly.react must apply to the newly rendered scene.
+     if(slot.pendingCamera){
+      const camera=slot.pendingCamera;
+      slot.pendingCamera=null;
+      slot.busy=false;
+      await slot.renderer.relayout(slot.plot,{'scene.camera':{...camera,projection:{type:style.projection}}});
+     }
     }catch(error){
      if(!slot.spatial||fallback)throw error;
      fallback=true;if(view==='3d')view='xy';needsBuild=true;queued=true;return;
@@ -416,18 +496,19 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
      slot.busy=false;if(disposed)slot.renderer?.purge(slot.plot);
     }
    }
-   const visible=visibleRows();
-   rowSelect.replaceChildren(new browser.Option('Select a row',''),...[...visible].sort((a,b)=>a-b).map(row=>new browser.Option('Row '+row,String(row))));
-   updateSelection();updateProbe(probedRow);updateToolbar();onReady?.();
+   syncVisibleRows();
+   if(reveal)revealScene();
+   onReady?.();
   }catch(error){if(!disposed){status.textContent='The Scatter & Bubble chart could not render.';onError?.(error);}}
   finally{busy=false;if(queued){queued=false;void draw();}}
  }
  const stopResize=observeChartSize(canvas,()=>void draw());
+ const stopPaneResize=is3d&&results?observeChartSize(results,()=>void draw()):null;
  if(fallback&&view==='3d')view='xy';
  void draw();
  return {
   rows(selectedOnly=false){const visible=visibleRows();return points.filter(point=>visible.has(point.row)&&(!selectedOnly||selected.has(point.row)));},
-  dispose(){disposed=true;if(orbitFrame)browser.cancelAnimationFrame(orbitFrame);rowReadTask?.abort();stopResize();disposeSlots(slots);frame.remove();},
+  dispose(){disposed=true;if(orbitFrame)browser.cancelAnimationFrame(orbitFrame);rowReadTask?.abort();stopResize();stopPaneResize?.();disposeSlots(slots);frame.remove();},
   async image(format){
    if(disposed||busy||!slots.length||slots.some(slot=>!slot.renderer))throw new Error('Wait for the plot to finish rendering.');
    const current=[...slots];

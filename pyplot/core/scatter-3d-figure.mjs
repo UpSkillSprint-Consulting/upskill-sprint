@@ -107,6 +107,19 @@ export function scatter3dFigure(data,graph,{view='3d',style:rawStyle=graph.forma
   layout.scene={xaxis:axis('x',false),yaxis:axis('y',false),zaxis:axis('z',true),
    aspectmode:style.aspect,aspectratio:{x:style.xRatio,y:style.yRatio,z:style.zRatio},dragmode:drag,
    camera:{...(style.camera??DEFAULT_3D_CAMERA),projection:{type:style.projection}},uirevision:'scatter3d-camera'};
+  if(height<360){
+   // Long axis titles get cropped inside Plotly's short WebGL viewport.
+   const labels=['x','y','z'].map(key=>{
+    const axis=layout.scene[key+'axis'],letter=key.toUpperCase();
+    if(axis.tickmode==='auto')axis.nticks=Math.min(axis.nticks,4);
+    const label=letter+' · '+axis.title.text;
+    axis.title.text='';axis.tickprefix=letter+' ';
+    return label;
+   });
+   layout.margin.b=32;
+   layout.annotations=[{xref:'paper',yref:'paper',x:.5,y:0,yshift:-12,xanchor:'center',yanchor:'top',
+    text:labels.join('     |     '),showarrow:false}];
+  }
  }else{
   layout.xaxis=axis(plane[0],false);layout.yaxis=axis(plane[1],true);layout.dragmode=drag==='pan'?'pan':drag==='zoom'?'zoom':'lasso';
  }

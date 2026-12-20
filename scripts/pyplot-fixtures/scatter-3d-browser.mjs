@@ -62,25 +62,70 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
    assert.equal(bundles.length,1);
    const camera=frame.locator('[data-spatial-view="3d"] .js-plotly-plot');
    const orbit=views.getByRole('button',{name:'Rotate without dragging',exact:true});
+   const waitForVisibleScene=()=>page.waitForFunction(()=>{
+    const plot=document.querySelector('[data-spatial-view="3d"] .js-plotly-plot');
+    if(!plot?._fullLayout?.scene)return false;
+    const bounds=plot.getBoundingClientRect();
+    return plot.contains(document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2));
+   });
+   await waitForVisibleScene();
    await orbit.click();
    const surface=frame.getByRole('button',{name:'Stop rotating the 3D plot',exact:true});
    await surface.waitFor();
+   const checkTransparentSurface=async()=>{
+    const paint=await surface.evaluate(element=>{
+     const style=getComputedStyle(element);
+     return [style.backgroundColor,style.backgroundImage,style.color];
+    });
+    assert.deepEqual(paint,['rgba(0, 0, 0, 0)','none','rgba(0, 0, 0, 0)'],'Rotation control must not cover the plot');
+   };
+   await checkTransparentSurface();
    const noDragStart=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.y);
    await surface.hover({position:{x:55,y:30}});
    await surface.hover({position:{x:155,y:44}});
    await page.waitForFunction(y=>document.querySelector('[data-spatial-view="3d"] .js-plotly-plot')._fullLayout.scene.camera.eye.y!==y,noDragStart);
+   await checkTransparentSurface();
    const keyStart=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.z);
    await page.keyboard.press('ArrowUp');
    await page.waitForFunction(z=>document.querySelector('[data-spatial-view="3d"] .js-plotly-plot')._fullLayout.scene.camera.eye.z!==z,keyStart);
    await page.keyboard.press('Escape');
    await orbit.waitFor();
    assert.equal(await surface.isVisible(),false);
-   const start=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.y);
    await views.getByText('Rotate or tilt',{exact:true}).click();
-   await views.getByRole('button',{name:'Rotate right',exact:true}).click();
-   await page.waitForFunction(y=>document.querySelector('[data-spatial-view="3d"] .js-plotly-plot')?._fullLayout?.scene?.camera?.eye?.y!==y,start);
+   for(const [name,axis,sign] of [['Rotate left','y',-1],['Rotate right','y',1],['Tilt up','z',1],['Tilt down','z',-1]]){
+    const start=await camera.evaluate((plot,key)=>plot._fullLayout.scene.camera.eye[key],axis);
+    await views.getByRole('button',{name,exact:true}).click();
+    await page.waitForFunction(({axis,start,sign})=>{
+     const plot=document.querySelector('[data-spatial-view="3d"] .js-plotly-plot');
+     const bounds=plot.getBoundingClientRect();
+     const center=document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+     return plot.contains(center)&&(plot._fullLayout.scene.camera.eye[axis]-start)*sign>0.01;
+    },{axis,start,sign});
+   }
+   await views.getByRole('button',{name:'Reset view',exact:true}).click();
+   await waitForVisibleScene();
    await views.getByRole('combobox',{name:'Camera projection'}).selectOption('orthographic');
    await page.waitForFunction(()=>document.querySelector('.pp-spatial-panel[data-spatial-view="3d"] .js-plotly-plot')?._fullLayout?.scene?.camera?.projection?.type==='orthographic');
+   // Use the same Plotly event boundary as the linked-plane tests below.
+   const positions=await camera.evaluate(async plot=>{
+    const top=()=>plot.getBoundingClientRect().top;
+    const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const mouse=(type,detail)=>plot.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,detail}));
+    const before=top();
+    plot.emit('plotly_hover',{points:[{customdata:[1]}]});
+    await nextFrame();
+    const during=top();
+    mouse('mousedown',1);
+    plot.emit('plotly_unhover',{});
+    await nextFrame();
+    mouse('mousedown',2);mouse('dblclick',2);
+    return [before,during,top()];
+   });
+   assert.equal(new Set(positions).size,1,'The coordinate probe must not shift the plot');
+   await frame.locator('dl').getByText('Day',{exact:true}).waitFor();
+   assert.equal(await frame.getByLabel('Inspect source row').inputValue(),'1');
+   assert.equal(await page.evaluate(()=>Boolean(document.fullscreenElement)),false);
+   await views.getByRole('button',{name:'Clear selection',exact:true}).click();
   }
   await views.getByRole('button',{name:'Linked views',exact:true}).click();
   const xy=frame.locator('[data-spatial-view="xy"] .js-plotly-plot');
@@ -102,6 +147,21 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
    plot.data?.find(trace=>trace.meta?.highlight)?.x?.length===1));
   await frame.getByRole('button',{name:'Read worksheet row',exact:true}).click();
   await frame.locator('dl').getByText('Night',{exact:true}).waitFor();
+  const picker=frame.getByLabel('Inspect source row');
+  const clear=views.getByRole('button',{name:'Clear selection',exact:true});
+  await clear.click();
+  assert.equal(await frame.locator('dl').count(),0);
+  assert.equal(await picker.inputValue(),'');
+  await picker.selectOption('1');
+  assert.equal(await frame.locator('output').isVisible(),true);
+  const group=views.getByLabel('Scatter & Bubble group');
+  await group.selectOption({label:'Night'});
+  await picker.locator('option[value="1"]').waitFor({state:'detached'});
+  assert.equal(await clear.isDisabled(),true);
+  assert.equal(await frame.locator('output').isVisible(),false);
+  assert.equal(await frame.getByRole('button',{name:'Read worksheet row',exact:true}).isDisabled(),true);
+  await group.selectOption({label:'All groups'});
+  await picker.locator('option[value="1"]').waitFor({state:'attached'});
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=ui.getByRole('complementary',{name:'Graph Options'});
   await inspector.getByText('Scatter & Bubble customization',{exact:true}).click();
