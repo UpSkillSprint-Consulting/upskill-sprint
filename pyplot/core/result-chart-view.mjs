@@ -166,12 +166,13 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
 }
 
 export function createResultChartView({document,host,loadRenderer=()=>loadPlotly(document)}){
-  let raincloudCsv=null,raincloudHighlight=null;
+  let raincloudCsv=null,raincloudHighlight=null,paretoCsv=null;
   let dispose=()=>{};
   let imageSource;
   const selections=new WeakMap();
   return Object.freeze({
-    clear(){dispose();raincloudCsv=raincloudHighlight=null;},
+    clear(){dispose();raincloudCsv=raincloudHighlight=paretoCsv=null;},
+    displayedParetoCsv(){return paretoCsv?.();},
     displayedRaincloudCsv(){return raincloudCsv?.();},
     highlightRaincloudSubject(path){raincloudHighlight?.(path);},
     async image(format){
@@ -183,12 +184,13 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
     },
     show(series,options,onError,onReady,ranges={},onDistributionView){
       dispose();
-      raincloudCsv=raincloudHighlight=null;
+      raincloudCsv=raincloudHighlight=paretoCsv=null;
       if(!series.length)return;
       const {scatterMatrix,correlationHeatmap,distributionPlot,barChart,pareto}=series[0];
       if(pareto){
         const chart=renderPareto(document,host,pareto,options,onReady,onError,onDistributionView,ranges.barRows);
-        imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
+        paretoCsv=chart.displayedCsv;
+        imageSource=chart.image;dispose=()=>{imageSource=null;paretoCsv=null;chart.dispose();};
         return;
       }
       if(barChart){

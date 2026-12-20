@@ -143,7 +143,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     }
     if(box||violin||combined||raincloud||density||correlation||scatterMatrix||distribution||bar||pareto){
       const request=normalizeStatisticalRequest(document.request);
-      if(request.method!==document.kind||request.options.listGroups||request.options.categoryCatalog||request.options.drilldown||request.options.raincloudRead||
+      if(request.method!==document.kind||request.options.listGroups||request.options.categoryCatalog||request.options.drilldown||request.options.rowPage!==undefined||request.options.raincloudRead||
          !correlation&&!scatterMatrix&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION&&usesExpandedBoxPlotGroups(request.options))invalid();
       validateBox(distribution?distributionGroupingRequest(request):density?densityGroupingRequest(request):request);
       return {...document,request,graph};

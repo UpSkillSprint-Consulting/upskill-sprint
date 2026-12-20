@@ -5,7 +5,7 @@ export function createScatterGuidesView(document){
   const panel=node('details',''),rows=node('div','');
   panel.className='pp-scatter-guides';
   let histogramMetric;
-  let valueAxisOnly=false;
+  let valueAxisOnly=false,paretoAxes=false;
   const heading=node('summary','Reference lines and target bands');
   const addLine=button('Add reference line',()=>add({kind:'line',axis:histogramMetric?'x':'y',label:'',color:null,width:2,dash:'dash'},true));
   const addBand=button('Add target band',()=>add({kind:'band',axis:'y',label:'',color:null,opacity:.2},true));
@@ -31,11 +31,13 @@ export function createScatterGuidesView(document){
           const option=node('option',text);option.value=value;input.append(option);
         }
       }else Object.assign(input,settings);
+      input.setAttribute('aria-label',name.trim());
       input.value=guide[key]??'';
       label.append(input);fieldset.append(label);inputs[key]=input;
     }
     const coordinate={type:'number',step:'any',required:true};
     field('axis','Axis ',{options:valueAxisOnly?[['y','Value axis']]:
+      paretoAxes?[['y','Bar value axis'],['x','Cumulative share (%)']]:
       [['x','X (vertical guide)'],['y',histogramMetric?'Y (horizontal, '+histogramMetric+')':'Y (horizontal guide)']]});
     if(valueAxisOnly)inputs.axis.parentElement.hidden=true;
     if(kind==='band'){
@@ -60,15 +62,17 @@ export function createScatterGuidesView(document){
   }
   return {
     panel,
-    load(scatter,formatting,metric,bar=false,measurement=false){
+    load(scatter,formatting,metric,bar=false,measurement=false,pareto=false){
+      paretoAxes=pareto;
       histogramMetric=metric;
       valueAxisOnly=bar||measurement;
-      panel.hidden=!scatter&&!histogramMetric&&!valueAxisOnly;
+      panel.hidden=!scatter&&!histogramMetric&&!valueAxisOnly&&!paretoAxes;
       addBand.hidden=Boolean(histogramMetric);
       heading.textContent=histogramMetric?'Reference lines':'Reference lines and target bands';
       entries.length=0;rows.replaceChildren();
       if(!panel.hidden){
         if(bar)formatting=formatting.barStyle??{};
+        if(paretoAxes)formatting=formatting.paretoStyle??{};
         for(const guide of formatting.guides??[])add(guide);
         if(bar&&formatting.reference!==undefined&&!formatting.guides?.length)
           add({value:formatting.reference,label:'',kind:'line',axis:'y',color:null,width:1,dash:'dash'});

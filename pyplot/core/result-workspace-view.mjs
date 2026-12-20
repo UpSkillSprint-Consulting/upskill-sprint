@@ -4,7 +4,7 @@ import {createRaincloudResultControls} from './raincloud-result-controls.mjs';
 import {createRaincloudControls} from './raincloud-controls.mjs';
 import {PARETO,PARETO_NAME} from './pareto.mjs';
 import {createParetoOptions} from './pareto-style.mjs';
-import {paretoCsv,renderParetoSummary} from './pareto-render.mjs';
+import {paretoCsv,paretoRowsCsv,paretoRowsHeader,renderParetoSummary} from './pareto-render.mjs';
 import {PARETO_WORKSPACE_VERSION,RAINCLOUD_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
@@ -960,14 +960,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceValue.value=scatter||histogram?'':formatting.referenceLine?.value??'';
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
     referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined,
-      result.kind===BAR_CHART,result.kind===RAINCLOUD);
+      result.kind===BAR_CHART,result.kind===RAINCLOUD,pareto);
     const combined=result.kind===BOX_VIOLIN;
     correlationOptions.load(correlation,formatting.correlation);
     matrixOptions.load(scatterMatrix,formatting.scatterMatrix,data);
     densityOptions.load(density,formatting.density,density?data?.result.groups:undefined,distribution);
     distributionOptions.load(distribution?result.kind:null,formatting.distribution);
     barOptions.load(result.kind===BAR_CHART,formatting.barStyle,result.kind===BAR_CHART?data:null);
-    paretoOptions.load(pareto,formatting.paretoStyle,pareto?data?.result.panels:undefined);
+    paretoOptions.load(pareto,formatting.paretoStyle,pareto?data?.result.panels:undefined,Boolean(data?.result.comparison));
     comparisonRange.hidden=groupColors.hidden=!combined;
     rangeMin.value=formatting.boxViolin?.range?.[0]??'';
     rangeMax.value=formatting.boxViolin?.range?.[1]??'';
@@ -1013,7 +1013,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const densityStyle=density?densityOptions.capture():null;
     const distributionStyle=distribution?distributionOptions.capture(result.graph.formatting?.distribution?.view):null;
     const bar=result.kind===BAR_CHART,barStyle=bar?barOptions.capture(referenceGuides.capture()):null;
-    const pareto=result.kind===PARETO,paretoStyle=pareto?paretoOptions.capture():null;
+    const pareto=result.kind===PARETO,paretoStyle=pareto?paretoOptions.capture(referenceGuides.capture()):null;
     const box=result.kind===BOX_PLOT||combined,violin=result.kind===VIOLIN_PLOT||combined;
     const appearance=histogram?histogramAppearance.capture():null;
     const boxStyle=box?boxAppearance.capture():null;
@@ -1168,6 +1168,15 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(exportFormat.value==='displayed-csv')exportFormat.value='csv';
       displayedCsv.remove();
     }
+    const pareto=kind===PARETO;
+    for(const [value,label] of [['pareto-displayed-csv','Displayed bars CSV'],['pareto-rows-csv','Contributing worksheet rows CSV']]){
+      const option=exportFormat.querySelector('[value="'+value+'"]');
+      if(pareto&&!option)exportFormat.add(new document.defaultView.Option(label,value));
+      if(!pareto&&option){
+        if(exportFormat.value===value)exportFormat.value='csv';
+        option.remove();
+      }
+    }
     const regression=Boolean(result?.request.options?.regression);
     for(const [value,label] of [['regression-report-png','Regression summary PNG'],['regression-report','Regression summary (text)'],
       ['regression-residuals','Residual data CSV'],['regression-diagnostics','Residual diagnostics SVG']]){
@@ -1178,14 +1187,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         option.remove();
       }
     }
-    exportFormat.querySelector('[value="csv"]').textContent=[CORRELATION_HEATMAP,SCATTER_MATRIX].includes(kind)?'Correlation pairs CSV':isDistribution?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':
+    exportFormat.querySelector('[value="csv"]').textContent=[CORRELATION_HEATMAP,SCATTER_MATRIX].includes(kind)?'Correlation pairs CSV':isDistribution?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':pareto?'Full category ranking CSV':
       worksheetPlotSetups.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':'Paired data CSV';
     const data=cached.get(active);
     exportMenu.hidden=!exportable||!authorize;
     imageExport.load(result?.id,result?adaptiveFormat(result.graph):{});
     imageExport.panel.hidden=!['png','svg','jpeg'].includes(exportFormat.value);
-    exportButton.disabled=Boolean(exportTask||previewGraph)||(!imageReady&&['png','svg','jpeg'].includes(exportFormat.value))||
-      ((['csv','displayed-csv','raincloud-full-csv'].includes(exportFormat.value)||exportFormat.value.startsWith('regression-'))&&!data)
+    exportButton.disabled=Boolean(exportTask||previewGraph)||(!imageReady&&['png','svg','jpeg','pareto-displayed-csv'].includes(exportFormat.value))||
+      ((['csv','displayed-csv','raincloud-full-csv','pareto-rows-csv'].includes(exportFormat.value)||exportFormat.value.startsWith('regression-'))&&!data)
       ||raincloud&&exportFormat.value==='displayed-csv'&&!imageReady;
     copyButton.hidden=!(document.defaultView.ClipboardItem&&document.defaultView.navigator.clipboard?.write);
     copyButton.disabled=printButton.disabled=Boolean(exportTask||previewGraph)||!imageReady;
@@ -1243,6 +1252,20 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
             chart.displayedRaincloudCsv();
           if(!current()||!parts)throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+(full?'-full':'-displayed')+'.csv',new browser.Blob(parts,{type:'text/csv'}));
+        }else if(result.kind===PARETO&&format==='pareto-rows-csv'){
+          const parts=[paretoRowsHeader];
+          let rowPage=0;
+          do{
+            if(!current())throw new Error('The workspace changed before download.');
+            const {result:page}=await api.statisticalComputation({...request,options:{...request.options,rowPage}});
+            parts.push(...paretoRowsCsv(page.rows));rowPage=page.next;
+          }while(rowPage!==null);
+          if(!current())throw new Error('The workspace changed before download.');
+          downloadScatterFile(document,fileName+'-contributing-rows.csv',new browser.Blob(parts,{type:'text/csv'}));
+        }else if(result.kind===PARETO&&format==='pareto-displayed-csv'){
+          const parts=chart.displayedParetoCsv();
+          if(!current()||!parts)throw new Error('Wait for the Pareto chart to finish rendering.');
+          downloadScatterFile(document,fileName+'-displayed.csv',new browser.Blob(parts,{type:'text/csv'}));
         }else if(format==='csv'||format==='displayed-csv'){
           const parts=isDistributionPlot(result.kind)?distributionCsv(data,{full:format==='csv'}):result.kind===SCATTER_MATRIX?scatterMatrixCsv(data,graph):result.kind===CORRELATION_HEATMAP?correlationCsv(data,graph):
             result.kind===PARETO?paretoCsv(data):result.kind===DENSITY_PLOT?densityCurveCsv(data):result.kind===BAR_CHART?barChartCsv(data,graph):
@@ -1371,7 +1394,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(result.kind===PARETO){
         result.graph={...current,formatting:{...formatting,paretoStyle:{...formatting.paretoStyle,...view}}};
         changed();renderBody();
-        if(!inspector.hidden)paretoOptions.load(true,result.graph.formatting.paretoStyle,data.result.panels);
+        if(!inspector.hidden){
+          paretoOptions.load(true,result.graph.formatting.paretoStyle,data.result.panels,Boolean(data.result.comparison));
+          if(view.group)paretoOptions.selectGroup();
+        }
         chartHost.querySelector('select')?.focus({preventScroll:true});
         return;
       }

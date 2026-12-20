@@ -26,6 +26,12 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
  const sort=field('Category order','',BAR_SORTS),filter=field('Filter categories or series','search');
  const top=field('Top N categories per group','number'),other=field('Combine remaining categories as Other','checkbox');
  const rank=field('Rank categories by','',[]);
+ const compare=pareto?{
+  enabled:field('Compare Current vs Prior','checkbox'),column:field('Period column','',[]),
+  current:field('Current period value','text'),prior:field('Prior period value','text'),
+  rank:field('Rank by period','',[['current','Current'],['prior','Prior']]),
+ }:null;
+ if(compare){compare.current.value='Current';compare.prior.value='Prior';}
  const picker=document.createElement('details'),pickerTitle=document.createElement('summary');
  pickerTitle.textContent=pareto?'Choose categories':'Choose and order categories';picker.append(pickerTitle);form.append(picker);
  const pickerStatus=document.createElement('p'),categoryList=document.createElement('ol');
@@ -39,6 +45,7 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
  const includeAll=pickerButton('Select all categories',()=>{excluded.clear();drawCategories();});
  const excludeAll=pickerButton('Clear category selections',()=>{for(const item of catalog)excluded.add(item.key);drawCategories();});
  const resetOrder=pickerButton('Reset category order',()=>{manual=[];drawCategories();});
+ resetOrder.hidden=pareto;
  picker.append(pickerStatus,categoryList);
  Object.assign(percentile,{min:0,max:100,step:'any',value:50,required:true});
  Object.assign(top,{min:1,max:100,step:1});filter.maxLength=160;
@@ -59,8 +66,13 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
   show(category,true);show(thenBy,Boolean(category.value));show(series,!wide);
   show(measurement,!wide&&aggregation.value!=='rows');show(columns,wide);
   if(pareto){
-   show(category,!wide);show(thenBy,!wide);show(series,false);show(sort,false);show(other,false);show(top,!wide);
+   show(thenBy,!wide);show(series,false);show(sort,false);show(other,false);
    thenBy.required=!wide;
+   show(compare.enabled,true);
+   for(const input of [compare.column,compare.current,compare.prior,compare.rank]){
+    show(input,compare.enabled.checked);
+    input.required=compare.enabled.checked;
+   }
   }
   show(percentile,aggregation.value==='percentile');show(uncertainty,aggregation.value==='mean');show(other,!pareto&&Boolean(top.value));
   const previous=rank.value;
@@ -84,7 +96,7 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
   if(next?.id===dataset?.id&&next?.version===dataset?.version)return;
   stop();dataset=next;
   const mappings=predicate=>(next?.columns??[]).filter(predicate).map(({id,name})=>[id,name]);
-  for(const input of [category,thenBy,series,measurement]){
+  for(const input of [category,thenBy,series,measurement,...(compare?[compare.column]:[])]){
    const value=input.value;
    options(input,[['',input===measurement?'Choose a column':'None'],...mappings(input===measurement?isScatterMeasurement:isHistogramCategory)]);
    input.value=Array.from(input.options).some(option=>option.value===value)?value:'';
@@ -98,7 +110,7 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
  function stop(){task?.abort();task=null;sync();}
  function query(extra={}){
   const wide=layout.value==='columns',agg=aggregation.value;
-  const group=pareto?(wide?null:category.value||thenBy.value||null):category.value||null;
+  const group=pareto?(category.value||(!wide?thenBy.value:null)||null):category.value||null;
   const nested=pareto?(wide||!category.value?null:thenBy.value||null):group&&thenBy.value||null;
   const columnIds=wide?Array.from(columns.selectedOptions,option=>option.value):agg==='rows'?[]:[measurement.value].filter(Boolean);
   return {schemaVersion:1,method,methodVersion:1,
@@ -106,7 +118,9 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
    selection:editing?.request.selection??null,options:{layout:layout.value,columnIds,category:group,
     thenBy:nested,series:wide||pareto?null:series.value||null,aggregation:agg,
     percentile:agg==='percentile'?percentile.valueAsNumber:50,uncertainty:agg==='mean'?uncertainty.value:'none',
-    sort:sort.value,filter:filter.value,top:(!pareto||!wide)&&top.value?top.valueAsNumber:null,other:(!pareto||!wide)&&Boolean(top.value)&&(pareto||other.checked),
+    sort:sort.value,filter:filter.value,top:top.value?top.valueAsNumber:null,other:Boolean(top.value)&&(pareto||other.checked),
+    ...(compare?.enabled.checked?{comparison:{columnId:compare.column.value,current:compare.current.value,
+     prior:compare.prior.value,rank:compare.rank.value}}:{}),
     ...(!rank.parentElement.hidden&&rank.value?{rankColumn:rank.value}:{}),
     excludedCategories:[...excluded],categoryOrder:manual,...extra}};
  }
@@ -175,12 +189,17 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
    run.textContent=(editing?'Update ':'Create ')+name;
    if(request){
     const saved=request.options;
-    layout.value=saved.layout;category.value=pareto&&!saved.thenBy?'':saved.category??'';
-    thenBy.value=(pareto?saved.thenBy??saved.category:saved.thenBy)??'';series.value=saved.series??'';
+    layout.value=saved.layout;category.value=pareto&&saved.layout!=='columns'&&!saved.thenBy?'':saved.category??'';
+    thenBy.value=(pareto&&saved.layout!=='columns'?saved.thenBy??saved.category:saved.thenBy)??'';series.value=saved.series??'';
     aggregation.value=saved.aggregation;measurement.value=saved.columnIds[0]??'';
     for(const option of columns.options)option.selected=saved.columnIds.includes(option.value);
     percentile.value=saved.percentile;uncertainty.value=saved.uncertainty;sort.value=saved.sort;
     filter.value=saved.filter;top.value=saved.top??'';other.checked=saved.other;
+    if(compare){
+     compare.enabled.checked=Boolean(saved.comparison);compare.column.value=saved.comparison?.columnId??'';
+     compare.current.value=saved.comparison?.current??'Current';compare.prior.value=saved.comparison?.prior??'Prior';
+     compare.rank.value=saved.comparison?.rank??'current';
+    }
     sync();rank.value=saved.rankColumn??'';
     excluded=new Set(saved.excludedCategories);manual=[...(saved.categoryOrder??[])];
    }

@@ -312,7 +312,7 @@ export function barRowViewer(document,frame,data,active,readRows){
   choices.set(key,{category:item.key,series:entry.key});
   picker.append(new document.defaultView.Option([item.parent.label,item.label,groups.get(entry.key)].filter(Boolean).join(' / '),key));
  }
- let task;
+ let task,period;
  async function load(offset){
   const target=choices.get(picker.value);
   if(!target)return;
@@ -320,17 +320,19 @@ export function barRowViewer(document,frame,data,active,readRows){
   const controller=new AbortController();task=controller;
   status.textContent='Loading source worksheet rows…';output.replaceChildren();
   try{
-   const {result:{drilldown}}=await readRows({...target,offset},controller.signal);
+   const {result:{drilldown}}=await readRows({...target,offset,...(period?{period}:{})},controller.signal);
    if(task!==controller)return;
-   const {rows,total,column}=drilldown;
+   const {rows,total,column,showSourceColumn,showPeriod}=drilldown;
    status.textContent=rows.length?'Showing '+(offset+1)+'–'+(offset+rows.length)+' of '+total+' source rows.':'No source rows on this page.';
    const table=el('table'),head=el('thead'),heading=el('tr'),body=el('tbody');
-   for(const name of ['Source row',...(column?[column,'Value status']:[])]){
+   for(const name of ['Source row',...(showPeriod?['Period']:[]),...(showSourceColumn?['Source column']:[]),...(column?[column,'Value status']:[])]){
     const th=el('th',name);th.scope='col';heading.append(th);
    }
    head.append(heading);table.append(el('caption',drilldown.label),head,body);
    for(const item of rows){
     const row=el('tr');row.append(el('td',String(item.row)));
+    if(showPeriod)row.append(el('td',item.period));
+    if(showSourceColumn)row.append(el('td',item.column));
     if(column)row.append(el('td',formatted(item.value)),el('td',item.state));
     body.append(row);
    }
@@ -340,14 +342,14 @@ export function barRowViewer(document,frame,data,active,readRows){
    output.append(table,previous,next);
   }catch(error){if(task===controller)status.textContent=error.message;}
  }
- const show=button('Show source rows',()=>void load(0));show.disabled=!choices.size;
- picker.addEventListener('change',()=>{task?.abort();task=null;output.replaceChildren();status.textContent='';});
+ const show=button('Show source rows',()=>{period=undefined;void load(0);});show.disabled=!choices.size;
+ picker.addEventListener('change',()=>{task?.abort();task=null;period=undefined;output.replaceChildren();status.textContent='';});
  status.setAttribute('role','status');controls.append(label,show,status,output);frame.append(controls);
  return {
-  select(category,series){
+  select(category,series,selectedPeriod){
    const key=category+'|'+series;
    if(!choices.has(key))return;
-   picker.value=key;controls.open=true;void load(0);
+   picker.value=key;period=selectedPeriod;controls.open=true;void load(0);
   },
   dispose(){task?.abort();task=null;},
  };
