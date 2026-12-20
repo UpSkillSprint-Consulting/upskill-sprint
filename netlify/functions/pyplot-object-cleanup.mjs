@@ -13,7 +13,7 @@ export default async function cleanup(){
   return response;
  };
  const paths=await (await call('/rest/v1/rpc/pyplot_orphan_parts','POST',{})).json();
- if(!Array.isArray(paths)||paths.length>500||paths.some(path=>!/^([a-f0-9-]{36}\/){2}\d{1,3}$/.test(path)))
+ if(!Array.isArray(paths)||paths.length>500||paths.some(path=>!/^([a-f0-9-]{36}\/){3}\d{1,3}$/.test(path)))
   throw Error('Invalid cleanup manifest');
  if(paths.length)await call('/storage/v1/object/pyplot-private','DELETE',{prefixes:paths});
 }

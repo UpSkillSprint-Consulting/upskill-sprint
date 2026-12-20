@@ -10,7 +10,7 @@ const PAGE_PARTS=16;
 const QUALIFICATION_PROJECT_REF='xueafdbavcbnkwcfwinp';
 const QUALIFICATION_PROJECT_ORIGIN='https://'+QUALIFICATION_PROJECT_REF+'.supabase.co';
 const QUALIFICATION_DRAFT_HOST=/^[0-9a-f]{24}--upskillsprint-stagging\.netlify\.app$/;
-const STATUS=new Set(['ready','staged','validated','disabled','denied','not-found','conflict','incomplete','invalid','corrupt','limit','validation-required']);
+const STATUS=new Set(['ready','deleted','staged','validated','disabled','denied','not-found','conflict','incomplete','invalid','corrupt','limit','validation-required']);
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{
  'Cache-Control':'private, no-store','Vary':'Authorization','X-Content-Type-Options':'nosniff',...headers
 }});
@@ -59,6 +59,7 @@ async function identifiers(req){
      !uuid(value.workspaceId)||!uuid(value.revision))return null;
   const {workspaceId,revision,operation,part,body,digest}=value;
   if(Object.keys(value).length===2&&length<=512)return {workspaceId,revision};
+  if(operation==='delete'&&Object.keys(value).length===3&&length<=512)return {workspaceId,revision,operation};
   if(!Number.isInteger(part)||part<0||part>=640)return null;
   if(operation==='read'&&Object.keys(value).length===4)return value;
   if(operation==='append'&&Object.keys(value).length===6&&typeof digest==='string'&&DIGEST.test(digest)&&
@@ -117,6 +118,32 @@ export function createHandler({getSettings=settings,request=fetch}={}){
     return result;
    }
    const owned=(operation,input)=>rpc('pyplot_workspace_cloud',{operation,input},token,config.key);
+   const serviceHeaders={apikey:config.serviceKey,...(config.draftSecret?{}:{Authorization:'Bearer '+config.serviceKey})};
+   if(input.operation==='delete'){
+    const result=await owned('delete',{workspaceId:target.workspaceId,expectedRevision:target.revision});
+    if(result.status!=='deleted')return status(result.status);
+    // SQL has committed. Failed or interrupted Storage requests are retried by
+    // the orphan sweep, including writes that raced the metadata transaction.
+    const prefix=user.user.id+'/'+target.workspaceId+'/';
+    const paths=result.paths;
+    let pending=true;
+    if(Array.isArray(paths)&&paths.every(path=>typeof path==='string'&&path.startsWith(prefix)&&
+       /^[a-f0-9-]{36}\/\d{1,3}$/.test(path.slice(prefix.length)))){
+     try{
+      pending=paths.length>2500;
+      for(let i=0;i<Math.min(paths.length,2500);i+=500){
+       const prefixes=paths.slice(i,i+500);
+       const response=await fetchPrivate(config.url+'/storage/v1/object/pyplot-private',{
+        method:'DELETE',headers:{...serviceHeaders,'Content-Type':'application/json'},body:JSON.stringify({prefixes})
+       });
+       if(!response.ok){pending=true;break;}
+       const removed=new Set((await response.json()).map(item=>item.name));
+       if(prefixes.some(path=>!removed.has(path)))pending=true;
+      }
+     }catch{pending=true;}
+    }
+    return json({status:'deleted',cleanupPending:pending});
+   }
    const reading=input.operation==='read';
    const stage=await owned(reading?'object-read':'validate-read',target);
    if(reading&&stage.status!=='ready')return status(stage.status);
@@ -148,8 +175,8 @@ export function createHandler({getSettings=settings,request=fetch}={}){
    }else if(input.operation)return status('denied');
    function partSize(part){return Math.min(CLOUD_WORKSPACE_CHUNK_BYTES,stage.bytes-part*CLOUD_WORKSPACE_CHUNK_BYTES);}
    function object(part,body){
-    const path=user.user.id+'/'+stage.stageId+'/'+part;
-    const headers={apikey:config.serviceKey,...(config.draftSecret?{}:{Authorization:'Bearer '+config.serviceKey})};
+    const path=user.user.id+'/'+target.workspaceId+'/'+stage.stageId+'/'+part;
+    const headers={...serviceHeaders};
     if(body)headers['Content-Type']='application/octet-stream';
     return fetchPrivate(config.url+'/storage/v1/object/pyplot-private/'+path,{headers,method:body?'POST':'GET',body});
    }

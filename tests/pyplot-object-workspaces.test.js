@@ -27,9 +27,22 @@ test('private Storage revisions enforce account quotas, validation and ownership
  assert.equal((await rpc('premium','commit',target)).status,'validation-required');
  await rpc('premium','abort',target);
  const objects=new Map();
+ let failDelete=false;
+ async function removeParts(init){
+  if(failDelete)return new Response(null,{status:503});
+  const {prefixes}=JSON.parse(init.body);
+  const removed=[];
+  for(const name of prefixes){
+   assert.ok(objects.delete(name));
+   await db.query("delete from storage.objects where bucket_id='pyplot-private' and name=$1",[name]);
+   removed.push({name});
+  }
+  return Response.json(removed);
+ }
  const beforeFetch=async({url,init})=>{
   if(!url.includes('/storage/v1/object/'))return;
   assert.equal(init.headers.Authorization,'Bearer local.service.token');
+  if(init.method==='DELETE')return removeParts(init);
   const key=url.split('/pyplot-private/')[1];
   assert.ok(key.startsWith(accounts.premium+'/'));
   if(init.method==='POST'){
@@ -55,17 +68,46 @@ test('private Storage revisions enforce account quotas, validation and ownership
  const interrupted={workspaceId,revision:partial.revision};
  assert.equal((await upload(interrupted)).data.status,'incomplete');
  assert.equal((await store.describe(workspaceId)).revision,revision);
- await rpc('premium','abort',interrupted);
+ // Leave an in-progress upload in Storage when the user deletes the workspace.
+ const bytes=Buffer.from(await blob.arrayBuffer());
+ const piece={...interrupted,operation:'append',part:0,body:bytes.toString('hex'),
+  digest:require('node:crypto').createHash('sha256').update(bytes).digest('hex')};
+ assert.equal((await upload(piece)).data.status,'staged');
  assert.equal((await cloudHistory(db,accounts.premium,workspaceId)).revisions.length,3);
  assert.equal((await rpc('owner','object-read',{workspaceId,revision})).status,'not-found');
  assert.equal((await db.query('select * from pyplot_workspace_private.payloads')).rows.length,0);
  assert.deepEqual(await (await store.read(workspaceId)).blob.arrayBuffer(),await blob.arrayBuffer());
  assert.equal((await db.query('select public.pyplot_orphan_parts()')).rows.length,1);
- const key=Array.from(objects.keys()).at(-1);
+ const key=Array.from(objects.keys()).at(-2);
  const original=objects.get(key);
  objects.set(key,Buffer.alloc(original.length));
  await assert.rejects(store.read(workspaceId),{code:'WORKSPACE_CORRUPT'});
  objects.set(key,original);
+ const other=await store.save({workspaceId:crypto.randomUUID(),name:'Keep me',blob,expectedRevision:null});
+ assert.equal((await publishCloudFixture(db,'owner',{operation:'delete',workspaceId,revision},{beforeFetch})).data.status,'not-found');
+ await assert.rejects(store.delete(workspaceId,first.revision),{code:'WORKSPACE_CONFLICT'});
+ assert.equal(objects.size,6);
  assert.equal(await store.delete(workspaceId,revision),'deleted');
- assert.equal((await db.query('select public.pyplot_orphan_parts()')).rows.length,4);
+ assert.equal(objects.size,1);
+ assert.equal((await db.query('select public.pyplot_orphan_parts()')).rows.length,0);
+ assert.equal((await db.query('select * from pyplot_workspace_private.revisions where owner_id=$1 and workspace_id=$2',
+   [accounts.premium,workspaceId])).rows.length,0);
+ assert.equal((await upload(piece)).data.status,'denied');
+ assert.equal((await store.read(other.workspaceId)).revision,other.revision);
+ assert.equal((await cloudHistory(db,accounts.premium,workspaceId)).status,'not-found');
+ failDelete=true;
+ assert.equal(await store.delete(other.workspaceId,other.revision),'cleanup-pending');
+ assert.equal((await rpc('premium','begin',{...reserve(50000000),workspaceId:crypto.randomUUID()})).status,'staged');
+ assert.equal(objects.size,1);
+ failDelete=false;
+ const {default:cleanup}=await import('../netlify/functions/pyplot-object-cleanup.mjs');
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+  if(url.endsWith('/pyplot_orphan_parts'))return Response.json((await db.query('select public.pyplot_orphan_parts() as path')).rows.map(row=>row.path));
+  assert.equal(init.method,'DELETE');
+  return removeParts(init);
+ });
+ const env={PYPLOT_OBJECT_CLEANUP_ENABLED:'true',SUPABASE_URL:'https://supabase.example.test',SUPABASE_SERVICE_ROLE_KEY:'test-only'};
+ globalThis.Netlify={env:{get:key=>env[key]}};
+ try{await cleanup();}finally{delete globalThis.Netlify;}
+ assert.equal(objects.size,0);
 });

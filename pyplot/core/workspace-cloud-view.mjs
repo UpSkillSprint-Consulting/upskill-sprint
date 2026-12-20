@@ -212,12 +212,17 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
    },{returnFocus:source,progress:true})},source);
  }
  function remove(row,source){
-  ask({title:'Delete this cloud workspace?',message:'This removes the cloud copy and its retained revisions. Browser-local and exported copies remain available.',button:'Delete cloud workspace',
+  ask({title:'Delete this cloud workspace?',message:'This permanently removes all saved versions and pending uploads for this cloud workspace and frees its quota. Browser-local and exported copies remain available.',button:'Delete cloud workspace',
    run:()=>perform('Deleting cloud workspace…',async(store,opts,current,committed)=>{
-    await store.delete(row.workspaceId,row.revision,opts);
+    const result=await store.delete(row.workspaceId,row.revision,opts);
     if(!current())return;
     committed();if(selected?.workspaceId===row.workspaceId){selected=null;onDetach();}
-    say('Cloud workspace deleted.');await refresh(store,opts,current);
+    el('revisions').replaceChildren();el('history').hidden=true;
+    if(pending?.entry.workspaceId===row.workspaceId){
+     pending=null;conflict=false;
+    }
+    say(result==='cleanup-pending'?'Workspace deleted and quota released. Cloud file cleanup is pending.':'Cloud workspace deleted.');
+    await refresh(store,opts,current);
   },{returnFocus:el('refresh')})},source);
  }
 

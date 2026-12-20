@@ -121,7 +121,7 @@ export function createWorkspaceCloudStorage({
  }
  async function request(operation,input,signal,upload=false){
   check(signal,upload);
-  const publishing=operation==='commit';
+  const publishing=operation==='commit'||(objectParts&&operation==='delete');
   const transport=publishing?'publisher':'gateway';
   const now=Date.now(),hold=rateLimits.get(transport)??0;
   if(hold>now)rateLimited(hold,now);
@@ -133,7 +133,8 @@ export function createWorkspaceCloudStorage({
    response=await new Promise((resolve,reject)=>{
     interrupt=()=>reject(controller.signal.reason);
     controller.signal.addEventListener('abort',interrupt,{once:true});
-    const pending=objectParts&&['append','read'].includes(operation)?publish({operation,...input},{signal:controller.signal}):
+    const pending=objectParts&&operation==='delete'?publish({operation,workspaceId:input.workspaceId,revision:input.expectedRevision},{signal:controller.signal}):
+     objectParts&&['append','read'].includes(operation)?publish({operation,...input},{signal:controller.signal}):
      publishing?publish(input,{signal:controller.signal}):operation==='history'?
      client.rpc(HISTORY_RPC,{workspace:input.workspaceId}):client.rpc(RPC,{operation,input});
     Promise.resolve(typeof pending?.abortSignal==='function'?pending.abortSignal(controller.signal):pending).then(resolve,reject);
@@ -248,7 +249,8 @@ export function createWorkspaceCloudStorage({
   describe,read,save,
   async delete(workspaceId,expectedRevision,{signal}={}){
    if(!goodId(expectedRevision))fail('INVALID_WORKSPACE_REQUEST','Choose a specific expected revision to delete');
-   return expect(await request('delete',{...target(workspaceId),expectedRevision},signal),['deleted','not-found']).status;
+   const result=expect(await request('delete',{...target(workspaceId),expectedRevision},signal),['deleted','not-found']);
+   return result.cleanupPending?'cleanup-pending':result.status;
   },
   async discardStage(workspaceId,transactionId,{signal}={}){
    return expect(await request('abort',target(workspaceId,transactionId),signal),['aborted']).status;

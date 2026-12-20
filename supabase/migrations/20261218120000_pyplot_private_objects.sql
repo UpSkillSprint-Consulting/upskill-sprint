@@ -54,6 +54,20 @@ begin
   quota:=pyplot_workspace_private.allowance(actor,clock_timestamp());
   if quota=0 then return '{"status":"denied"}'; end if;
  end if;
+ if operation='delete' then
+  -- The owner lock and revision check run before any paths are released.
+  answer:=pyplot_workspace_private.pyplot_workspace_cloud(operation,input);
+  if answer->>'status'<>'deleted' then return answer; end if;
+  -- Include already-pruned history and abandoned uploads awaiting the sweep.
+  return answer||jsonb_build_object('paths',coalesce((
+   select jsonb_agg(parts.name) from (
+    select o.name from storage.objects o
+    where o.bucket_id='pyplot-private'
+     and starts_with(o.name,actor::text||'/'||(input->>'workspaceId')::uuid::text||'/')
+    order by o.name limit 2501
+   ) parts
+  ),'[]'::jsonb));
+ end if;
  if operation='begin' then
   -- Use a subtransaction so a rejected reservation never consumes space.
   begin
@@ -121,7 +135,7 @@ begin
  return query select o.name from storage.objects o where o.bucket_id='pyplot-private'
  and o.created_at<now()-interval '5 minutes'
  and not exists(select 1 from pyplot_workspace_private.revisions r where r.object_backed
-  and r.owner_id::text=split_part(o.name,'/',1) and r.stage_id::text=split_part(o.name,'/',2))
+  and r.owner_id::text=split_part(o.name,'/',1) and r.workspace_id::text=split_part(o.name,'/',2) and r.stage_id::text=split_part(o.name,'/',3))
  order by o.created_at limit 500;
 end;
 $$;
