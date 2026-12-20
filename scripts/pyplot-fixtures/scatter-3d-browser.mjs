@@ -54,12 +54,27 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
   if(fallback){
    await frame.getByRole('status').filter({hasText:'3D rendering is unavailable'}).waitFor();
    assert.equal(bundles.length,0);
+   assert.equal(await views.getByRole('button',{name:'Rotate without dragging',exact:true}).count(),0);
   }else{
    await page.waitForFunction(()=>document.querySelector('.pp-spatial-panel[data-spatial-view="3d"] .js-plotly-plot')?.data?.some(trace=>trace.type==='scatter3d'))
     .catch(async error=>{throw new Error('3D scene unavailable. '+(await frame.getByRole('status').allTextContents()).join(' ')+
      ' Bundle requests '+bundles.length,{cause:error});});
    assert.equal(bundles.length,1);
    const camera=frame.locator('[data-spatial-view="3d"] .js-plotly-plot');
+   const orbit=views.getByRole('button',{name:'Rotate without dragging',exact:true});
+   await orbit.click();
+   const surface=frame.getByRole('button',{name:'Stop rotating the 3D plot',exact:true});
+   await surface.waitFor();
+   const noDragStart=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.y);
+   await surface.hover({position:{x:55,y:30}});
+   await surface.hover({position:{x:155,y:44}});
+   await page.waitForFunction(y=>document.querySelector('[data-spatial-view="3d"] .js-plotly-plot')._fullLayout.scene.camera.eye.y!==y,noDragStart);
+   const keyStart=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.z);
+   await page.keyboard.press('ArrowUp');
+   await page.waitForFunction(z=>document.querySelector('[data-spatial-view="3d"] .js-plotly-plot')._fullLayout.scene.camera.eye.z!==z,keyStart);
+   await page.keyboard.press('Escape');
+   await orbit.waitFor();
+   assert.equal(await surface.isVisible(),false);
    const start=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.y);
    await views.getByText('Rotate or tilt',{exact:true}).click();
    await views.getByRole('button',{name:'Rotate right',exact:true}).click();

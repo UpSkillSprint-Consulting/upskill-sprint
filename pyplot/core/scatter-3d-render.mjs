@@ -68,6 +68,8 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  detail.append(node('summary','Inspect a plotted row'),rowSelect,rowRead,openRow,sourceRow);
  const probeStatus=node('output');probeStatus.setAttribute('aria-label','Coordinate probe');probeStatus.hidden=true;
  frame.append(toolbar,status,probeStatus,canvas,detail);host.append(frame);
+ const orbitHelp=node('p');orbitHelp.setAttribute('role','status');orbitHelp.hidden=true;
+ status.after(orbitHelp);
  const pointByRow=new Map(points.map(point=>[point.row,point]));
  let view=is3d?style.view:'xy',group=groups.find(item=>item.key===style.group)?.key??groups[0]?.key??'';
  const selected=new Set(),hiddenGroups=new Set(),planeRanges={};
@@ -75,6 +77,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  let page=0,drag='orbit',fallback=is3d&&!supportsWebGL(document),disposed=false,busy=false,
   queued=false,needsBuild=true,slots=[],width=0,requestedHeight=0,reading=null,rowReadTask=null;
  const options=new Map();
+ let pointerOrbit=false,orbitStartCamera=null,pointerPosition=null,orbitFrame=0,orbitDelta=[0,0];
  function button(label,listener){
   const el=node('button',label);el.type='button';el.addEventListener('click',listener);return el;
  }
@@ -92,7 +95,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  toggle('Coordinate probe',style.probe,probe=>{save({probe});updateProbe(null);});
  function activate(next){
   if(next===view)return;
-  view=next;save({view});updateProbe(null);needsBuild=true;void draw();
+  setPointerOrbit(false);view=next;save({view});updateProbe(null);needsBuild=true;void draw();
  }
  for(const [key,label] of Object.entries(viewNames)){
   if(!is3d&&key!=='xy')continue;
@@ -102,7 +105,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  const mode=node('select');mode.setAttribute('aria-label','Chart drag action');
  mode.append(...[['orbit','Rotate in 3D / select in planes'],['pan','Pan'],['zoom','Zoom']].map(([value,label])=>new browser.Option(label,value)));
  mode.addEventListener('change',()=>{
-  drag=mode.value;
+  setPointerOrbit(false);drag=mode.value;
   for(const slot of slots){
    void slot.renderer?.relayout(slot.plot,slot.spatial?{'scene.dragmode':drag}:{dragmode:drag==='orbit'?'lasso':drag});
   }
@@ -117,22 +120,69 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  });
  const cameraMoves=node('details');
  cameraMoves.append(node('summary','Rotate or tilt'));
- function moveCamera(azimuthDelta,elevationDelta){
+ const orbitButton=button('Rotate without dragging',()=>{
+  setPointerOrbit(!pointerOrbit);
+  if(pointerOrbit)slots.find(slot=>slot.orbitSurface)?.orbitSurface.focus({preventScroll:true});
+ });
+ function moveCamera(azimuthDelta,elevationDelta,preview=false){
   const current=style.camera??DEFAULT_3D_CAMERA,{eye}=current;
   const r=Math.hypot(eye.x,eye.y,eye.z),azimuth=Math.atan2(eye.y,eye.x)+azimuthDelta;
   const elevation=Math.max(-1.52,Math.min(1.52,Math.atan2(eye.z,Math.hypot(eye.x,eye.y))+elevationDelta));
   const camera={...current,eye:{x:r*Math.cos(elevation)*Math.cos(azimuth),y:r*Math.cos(elevation)*Math.sin(azimuth),z:r*Math.sin(elevation)}};
-  save({camera});
-  for(const slot of slots)if(slot.spatial&&slot.renderer)void slot.renderer.relayout(slot.plot,{'scene.camera':{...camera,projection:{type:style.projection}}});
+  if(preview)style.camera=camera;else save({camera});
+  for(const slot of slots)if(slot.spatial&&slot.renderer&&!slot.busy){
+   void slot.renderer.relayout(slot.plot,{'scene.camera':{...camera,projection:{type:style.projection}}}).catch(()=>{});
+  }
  }
- for(const [label,a,e] of [['Rotate left',-.22,0],['Rotate right',.22,0],['Tilt up',0,.18],['Tilt down',0,-.18]])
-  cameraMoves.append(button(label,()=>moveCamera(a,e)));
+ const directions={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowUp:[0,.18],ArrowDown:[0,-.18]};
+ for(const [label,key] of [['Rotate left','ArrowLeft'],['Rotate right','ArrowRight'],['Tilt up','ArrowUp'],['Tilt down','ArrowDown']])
+  cameraMoves.append(button(label,()=>moveCamera(...directions[key],pointerOrbit)));
+ function setPointerOrbit(enabled){
+  if(enabled===pointerOrbit)return;
+  pointerOrbit=enabled;pointerPosition=null;
+  if(orbitFrame){browser.cancelAnimationFrame(orbitFrame);orbitFrame=0;}
+  orbitDelta=[0,0];
+  if(enabled){orbitStartCamera=style.camera;updateProbe(null);}
+  else if(style.camera!==orbitStartCamera)save({camera:style.camera});
+  orbitButton.setAttribute('aria-pressed',String(enabled));
+  orbitButton.textContent=enabled?'Stop rotation':'Rotate without dragging';
+  orbitHelp.hidden=!enabled;
+  orbitHelp.textContent=enabled?'Move the pointer inside the 3D plot to rotate. Click the plot or press Esc to stop. Arrow keys rotate the focused plot.':'';
+  for(const slot of slots)if(slot.orbitSurface)slot.orbitSurface.hidden=!enabled;
+ }
+ function createOrbitSurface(){
+  const area=button('Stop rotating the 3D plot',()=>{setPointerOrbit(false);orbitButton.focus();});
+  area.className='pp-spatial-orbit-surface';area.hidden=!pointerOrbit;
+  area.addEventListener('pointerleave',()=>{pointerPosition=null;});
+  area.addEventListener('pointermove',event=>{
+   if(!pointerOrbit||event.pointerType==='touch')return;
+   const current=[event.clientX,event.clientY],previous=pointerPosition;
+   pointerPosition=current;
+   if(!previous)return;
+   orbitDelta[0]+=(previous[0]-current[0])*.008;
+   orbitDelta[1]+=(current[1]-previous[1])*.008;
+   if(!orbitFrame)orbitFrame=browser.requestAnimationFrame(()=>{
+    orbitFrame=0;
+    const [azimuth,elevation]=orbitDelta;orbitDelta=[0,0];
+    if(pointerOrbit&&(azimuth||elevation))moveCamera(azimuth,elevation,true);
+   });
+  });
+  area.addEventListener('keydown',event=>{
+   const delta=directions[event.key];
+   if(delta){event.preventDefault();moveCamera(...delta,true);}
+  });
+  return area;
+ }
+ frame.addEventListener('keydown',event=>{
+  if(pointerOrbit&&event.key==='Escape'){event.preventDefault();event.stopPropagation();setPointerOrbit(false);orbitButton.focus();}
+ });
  const reset=button('Reset view',()=>{
-  save({camera:null});
+  setPointerOrbit(false);save({camera:null});
   for(const key of Object.keys(planeRanges))delete planeRanges[key];
   needsBuild=true;void draw();
  });
- if(is3d)toolbar.append(cameraProjection,cameraMoves);
+ orbitButton.setAttribute('aria-pressed','false');
+ if(is3d)toolbar.append(cameraProjection,orbitButton,cameraMoves);
  toolbar.append(reset);
  const groupPicker=node('select');groupPicker.setAttribute('aria-label','Scatter & Bubble group');
  groupPicker.replaceChildren(new browser.Option('All groups',''),...groups.map(({key,label})=>new browser.Option(label,key)));
@@ -247,7 +297,8 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    input.disabled=key==='3d'&&fallback;
   }
   if(zoomToggle)zoomToggle.hidden=view!=='linked';
-  cameraMoves.hidden=cameraProjection.hidden=!is3d||fallback||!['3d','linked'].includes(view);
+  cameraMoves.hidden=cameraProjection.hidden=orbitButton.hidden=!is3d||fallback||!['3d','linked'].includes(view);
+  if(orbitButton.hidden)setPointerOrbit(false);
   const grid=style.groupMode==='grid'&&view!=='linked'&&groups.length>pageSize;
   previous.hidden=next.hidden=!grid;previous.disabled=page===0;next.disabled=(page+1)*pageSize>=groups.length;
   status.textContent=(fallback?'3D rendering is unavailable here. Flat and linked plane views are available. ':'')+
@@ -292,7 +343,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   });
   if(slot.spatial){
    slot.plot.on('plotly_relayout',patch=>{
-    if(disposed||slot.busy||!Object.keys(patch).some(key=>key.startsWith('scene.camera')))return;
+    if(disposed||slot.busy||pointerOrbit||!Object.keys(patch).some(key=>key.startsWith('scene.camera')))return;
     const {eye,center,up}=slot.plot._fullLayout?.scene?.camera??{};
     if(!eye)return;
     try{save({camera:normalizeScatter3dCamera({eye,center,up})});}catch{}
@@ -335,8 +386,12 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
       }
       surface.append(actions);
      }
-     surface.append(plot);canvas.append(surface);
-     return {...spec,surface,plot,spatial:spec.view==='3d',busy:false};
+     const spatial=spec.view==='3d',viewport=node('div');
+     viewport.className='pp-spatial-viewport';viewport.append(plot);
+     const orbitSurface=spatial?createOrbitSurface():null;
+     if(orbitSurface)viewport.append(orbitSurface);
+     surface.append(viewport);canvas.append(surface);
+     return {...spec,surface,plot,spatial,orbitSurface,busy:false};
     });
    }
    const current=slots;
@@ -372,7 +427,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  void draw();
  return {
   rows(selectedOnly=false){const visible=visibleRows();return points.filter(point=>visible.has(point.row)&&(!selectedOnly||selected.has(point.row)));},
-  dispose(){disposed=true;rowReadTask?.abort();stopResize();disposeSlots(slots);frame.remove();},
+  dispose(){disposed=true;if(orbitFrame)browser.cancelAnimationFrame(orbitFrame);rowReadTask?.abort();stopResize();disposeSlots(slots);frame.remove();},
   async image(format){
    if(disposed||busy||!slots.length||slots.some(slot=>!slot.renderer))throw new Error('Wait for the plot to finish rendering.');
    const current=[...slots];
