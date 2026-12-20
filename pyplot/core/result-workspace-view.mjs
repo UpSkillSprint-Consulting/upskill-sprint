@@ -65,7 +65,7 @@ const worksheetPlots=new Set([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,DENSITY_PLOT,CORRE
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkNavigatorColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
-  let graphEdit,previewGraph,restoreInspector=false;
+  let graphEdit,previewGraph,analysisEditor,restoreInspector=false;
   let displayedTable=null,displayedData=null,displayedGraph=null,displayedGroupView=null,chartUnavailable=false;
   let updateCorrelationSummary=null;
   const el=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
@@ -103,6 +103,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     cancel(result.id);result.policy=policy.value;changed();render();queueLive();
   });
   const inspect=button('Graph Options',()=>{
+    if(analysisEditor){
+      closeAnalysisEditor({showInspector:true});
+      fields.title.focus();
+      return;
+    }
     if(!inspector.hidden){
       const hadPreview=Boolean(previewGraph);
       cancelGraphEdit();hover.suspend();
@@ -117,8 +122,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(active);
     if(!result)return;
     if(result.kind===REFERENCE_HISTOGRAM||worksheetPlots.has(result.kind)){void editProfile(result.request,result.id,result.kind);return;}
+    if(result.kind===SCATTERPLOT&&cached.has(active)){openAnalysisEditor(result);return;}
     loadForm(result);
-    if(resultSeries(cached.get(active)).length||result.kind===SCATTERPLOT&&cached.has(active)){inspector.hidden=false;dialog.show(edit);}
+    if(resultSeries(cached.get(active)).length){inspector.hidden=false;dialog.show(edit);}
     else void editProfile(result.request,result.id);
   });
   inspect.setAttribute('aria-controls','pp-result-inspector');
@@ -247,7 +253,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     else{more.open=false;more.firstElementChild.focus({preventScroll:true});}
   });
   const maximizeAction=button('Maximize or restore chart',()=>maximize.click());
-  const formatAction=button('Format chart',()=>{if(inspector.hidden)inspect.click();else fields.title.focus();});
+  const formatAction=button('Format chart',()=>{if(inspector.hidden||analysisEditor)inspect.click();else fields.title.focus();});
   const resetSize=button('Reset chart size to Auto',()=>sizing.reset());
   chartActions.prepend(button('Edit chart configuration',()=>edit.click()),formatAction,maximizeAction,resetSize);
   document.addEventListener('fullscreenchange',()=>{
@@ -308,6 +314,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   resize.addEventListener('change',changed);
   const editor=el('section');editor.tabIndex=-1;
   const editorTitle=el('h3','Graph Options');editorTitle.id='pp-result-graph-title';
+  const closeAnalysis=button('Close editor',()=>closeAnalysisEditor());
+  const editorHeading=el('div');editorHeading.className='pp-analysis-editor-heading';
+  editorHeading.append(editorTitle,closeAnalysis);
+  closeAnalysis.hidden=true;
   const form=el('form'),fields={};
   form.id='pp-result-graph-options';
   const general=disclosure('Chart titles');
@@ -516,6 +526,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const allGroupActions=el('div');
   apply.setAttribute('form',form.id);
   const discard=button('Discard changes',()=>{
+    if(analysisEditor){closeAnalysisEditor();return;}
     cancelGraphEdit();
     if(active&&visible){loadForm(documents.get(active),false);renderChart();}
   });
@@ -575,8 +586,94 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   groupControls.form.addEventListener('invalid',showInvalidSetting,true);
   sizeOptions.open=exportOptions.open=true;
   dataGroup.append(editSetup);
-  editor.append(editorTitle,findSetting,searchMessage,groupControls.scopeBar,form,groupControls.form,
-    sizeOptions,exportOptions,footer);inspector.append(editor);
+  const editorNav=el('nav');editorNav.className='pp-analysis-editor-nav';
+  editorNav.setAttribute('aria-label','Analysis settings');editorNav.hidden=true;
+  const editorBody=el('div');editorBody.className='pp-analysis-editor-body';
+  const dataSection=dataGroup.parentElement;
+  const statisticsSection=statisticsGroup.parentElement;
+  for(const [label,section] of [
+    ['Data',dataSection],['Statistics',statisticsSection],['Layout',layoutGroup.parentElement],
+    ['Style',general],['Axes',axesGroup.parentElement],['Legend',legendGroup.parentElement],['Export',exportOptions],
+  ]){
+    editorNav.append(button(label,()=>{
+      resetSearch();
+      if(form.contains(section)&&groupControls.groupOnly()){
+        groupControls.allGroups();syncGroupScope();
+      }
+      section.open=true;
+      section.firstElementChild.focus();
+      section.scrollIntoView({block:'nearest'});
+    }));
+  }
+  const editorHeader=el('div');editorHeader.className='pp-analysis-editor-header';
+  editorHeader.append(editorHeading,findSetting,editorNav);
+  editorBody.append(searchMessage,groupControls.scopeBar,form,groupControls.form,sizeOptions,exportOptions);
+  editor.append(editorHeader,editorBody,footer);inspector.append(editor);
+  editor.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&analysisEditor&&!event.defaultPrevented){
+      event.preventDefault();
+      closeAnalysisEditor();
+    }
+  });
+
+  function openAnalysisEditor(result){
+    if(analysisEditor){editor.focus({preventScroll:true});return;}
+    const hadPreview=Boolean(previewGraph);
+    cancelGraphEdit();
+    loadForm(result);
+    analysisEditor={inspectorWasOpen:!inspector.hidden,
+      disclosures:new Map([...editor.querySelectorAll('details')].map(section=>[section,section.open]))};
+    groupControls.allGroups();syncGroupScope();
+    form.prepend(dataSection);
+    for(const section of analysisEditor.disclosures.keys())section.open=section===dataSection;
+    layout.classList.add('pp-analysis-editing');
+    editorTitle.textContent='Edit '+scatterPlotName(result.request.options);
+    editor.setAttribute('aria-labelledby',editorTitle.id);
+    closeAnalysis.hidden=editorNav.hidden=false;
+    edit.setAttribute('aria-controls',inspector.id);
+    edit.setAttribute('aria-expanded','true');
+    apply.textContent='Apply changes';
+    inspector.hidden=false;
+    inspector.removeAttribute('aria-label');
+    inspector.setAttribute('aria-labelledby',editorTitle.id);
+    inspect.setAttribute('aria-expanded','false');
+    dockChartSettings();
+    if(hadPreview)renderChart();
+    editorBody.scrollTop=0;
+    const resultsPane=root.closest('.pp-shell-results');
+    if(resultsPane&&document.defaultView.matchMedia('(min-width: 751px)').matches){
+      resultsPane.scrollTop+=layout.getBoundingClientRect().top-resultsPane.getBoundingClientRect().top;
+      editor.focus({preventScroll:true});
+    }else editor.focus();
+  }
+
+  function exitAnalysisEditor(showInspector=analysisEditor?.inspectorWasOpen){
+    if(!analysisEditor)return;
+    resetSearch();
+    for(const [section,wasOpen] of analysisEditor.disclosures)section.open=wasOpen;
+    statisticsSection.before(dataSection);
+    analysisEditor=null;
+    layout.classList.remove('pp-analysis-editing');
+    editorTitle.textContent='Graph Options';
+    editor.removeAttribute('aria-labelledby');
+    closeAnalysis.hidden=editorNav.hidden=true;
+    edit.removeAttribute('aria-controls');
+    edit.removeAttribute('aria-expanded');
+    apply.textContent='Apply graph options';
+    inspector.removeAttribute('aria-labelledby');
+    inspector.setAttribute('aria-label','Graph Options');
+    inspector.hidden=!showInspector;
+    inspect.setAttribute('aria-expanded',String(!inspector.hidden));
+    inspector.scrollTop=0;
+    dockChartSettings();
+  }
+
+  function closeAnalysisEditor({showInspector}={}){
+    cancelGraphEdit();
+    exitAnalysisEditor(showInspector);
+    if(active&&visible){loadForm(documents.get(active),false);renderChart();}
+    edit.focus();
+  }
   function dockChartSettings(){
     if(inspector.hidden){
       main.prepend(sizing.controls,axisEditor.panel);
@@ -894,10 +991,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
       previewGraph=null;preview.checked=false;
       result.graph=graph;
-      const modal=dialog.isOpen();
+      const modal=dialog.isOpen(),docked=Boolean(analysisEditor);
+      exitAnalysisEditor();
       changed();dialog.dismiss();render();
       loadForm(result,false);
-      if(!modal)apply.focus();
+      if(docked){status.textContent='Analysis changes applied.';edit.focus();}
+      else if(!modal)apply.focus();
       editStatus.textContent='Graph options applied.';
     }catch(error){editStatus.textContent=error.message||'Enter plain labels and valid chart settings.';}
   });
@@ -1210,6 +1309,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function renderBody(){
     panel.hidden=!active||!visible;
     if(panel.hidden){
+      if(analysisEditor){cancelGraphEdit();exitAnalysisEditor(false);}
       chart.clear();groupPanels.clear();diagnostics.clear();body.replaceChildren();
       sizing.load(null);
       axisEditor.load(null,[]);
@@ -1247,7 +1347,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       inspector.hidden=false;
       loadForm(result);
     }
-    inspect.setAttribute('aria-expanded',String(!inspector.hidden));
+    inspect.setAttribute('aria-expanded',String(!inspector.hidden&&!analysisEditor));
     policy.value=result.policy;
     const sourcePresent=latest.has(source.datasetId);
     refresh.disabled=!sourcePresent||!stale(result)||pending.has(active)||result.policy==='frozen';
@@ -1316,6 +1416,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!ready||!documents.has(key))return;
     restoreInspector=false;
     cancelGraphEdit();
+    exitAnalysisEditor(false);
     clearExport();
     dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;groupControls.allGroups();hover.suspend();
     if(!open.includes(key))open.push(key);
@@ -1332,6 +1433,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(kind===SCATTERPLOT||worksheetPlots.has(kind))cached.delete(key);
     if(active===key){
       cancelGraphEdit();
+      exitAnalysisEditor(false);
       hover.suspend();
       clearExport();
       active=open[Math.min(index,open.length-1)]??null;
@@ -1397,6 +1499,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   function resetWorkspace(){
     cancelGraphEdit();
+    exitAnalysisEditor(false);
     hover.suspend();hover.load(false,null,undefined);
     clearExport();
     for(const key of pending.keys())cancel(key);
@@ -1410,7 +1513,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   return {
     show(allowed){ready=allowed;if(!allowed)resetWorkspace();},
-    visible(show){visible=show;if(!show){cancelGraphEdit();dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;hover.suspend();}renderBody();},
+    visible(show){visible=show;if(!show){cancelGraphEdit();exitAnalysisEditor(false);dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;hover.suspend();}renderBody();},
     datasets(workspace){
       latest.clear();
       for(const item of workspace?.datasets??[])latest.set(item.id,item.version);
