@@ -84,10 +84,17 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
    await page.keyboard.press('Escape');
    await orbit.waitFor();
    assert.equal(await surface.isVisible(),false);
-   const start=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.y);
    await views.getByText('Rotate or tilt',{exact:true}).click();
-   await views.getByRole('button',{name:'Rotate right',exact:true}).click();
-   await page.waitForFunction(y=>document.querySelector('[data-spatial-view="3d"] .js-plotly-plot')?._fullLayout?.scene?.camera?.eye?.y!==y,start);
+   for(const [name,axis,sign] of [['Rotate left','y',-1],['Rotate right','y',1],['Tilt up','z',1],['Tilt down','z',-1]]){
+    const start=await camera.evaluate((plot,key)=>plot._fullLayout.scene.camera.eye[key],axis);
+    await views.getByRole('button',{name,exact:true}).click();
+    await page.waitForFunction(({axis,start,sign})=>{
+     const plot=document.querySelector('[data-spatial-view="3d"] .js-plotly-plot');
+     const bounds=plot.getBoundingClientRect();
+     const center=document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+     return plot.contains(center)&&(plot._fullLayout.scene.camera.eye[axis]-start)*sign>0.01;
+    },{axis,start,sign});
+   }
    await views.getByRole('combobox',{name:'Camera projection'}).selectOption('orthographic');
    await page.waitForFunction(()=>document.querySelector('.pp-spatial-panel[data-spatial-view="3d"] .js-plotly-plot')?._fullLayout?.scene?.camera?.projection?.type==='orthographic');
   }

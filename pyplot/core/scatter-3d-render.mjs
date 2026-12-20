@@ -118,11 +118,25 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   save({projection:cameraProjection.value});
   for(const slot of slots)if(slot.spatial)void slot.renderer?.relayout(slot.plot,{'scene.camera.projection.type':style.projection});
  });
+ const results=frame.closest('.pp-shell-results');
+ // Scroll only the results pane, keeping the controls and the plot together.
+ function revealScene(){
+  if(!results||disposed||document.fullscreenElement)return;
+  const pane=results.getBoundingClientRect(),controls=toolbar.getBoundingClientRect();
+  const plot=canvas.getBoundingClientRect();
+  if(controls.top<pane.top||plot.bottom>pane.bottom){
+   results.scrollTop+=controls.top-pane.top-6;
+  }
+ }
  const cameraMoves=node('details');
+ cameraMoves.addEventListener('toggle',()=>{if(cameraMoves.open)revealScene();});
  cameraMoves.append(node('summary','Rotate or tilt'));
  const orbitButton=button('Rotate without dragging',()=>{
   setPointerOrbit(!pointerOrbit);
-  if(pointerOrbit)slots.find(slot=>slot.orbitSurface)?.orbitSurface.focus({preventScroll:true});
+  if(pointerOrbit){
+   revealScene();
+   slots.find(slot=>slot.orbitSurface)?.orbitSurface.focus({preventScroll:true});
+  }
  });
  function moveCamera(azimuthDelta,elevationDelta,preview=false){
   const current=style.camera??DEFAULT_3D_CAMERA,{eye}=current;
@@ -130,13 +144,18 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   const elevation=Math.max(-1.52,Math.min(1.52,Math.atan2(eye.z,Math.hypot(eye.x,eye.y))+elevationDelta));
   const camera={...current,eye:{x:r*Math.cos(elevation)*Math.cos(azimuth),y:r*Math.cos(elevation)*Math.sin(azimuth),z:r*Math.sin(elevation)}};
   if(preview)style.camera=camera;else save({camera});
-  for(const slot of slots)if(slot.spatial&&slot.renderer&&!slot.busy){
+  for(const slot of slots)if(slot.spatial){
+   if(slot.busy){slot.pendingCamera=camera;continue;}
+   if(!slot.renderer)continue;
    void slot.renderer.relayout(slot.plot,{'scene.camera':{...camera,projection:{type:style.projection}}}).catch(()=>{});
   }
  }
  const directions={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowUp:[0,.18],ArrowDown:[0,-.18]};
  for(const [label,key] of [['Rotate left','ArrowLeft'],['Rotate right','ArrowRight'],['Tilt up','ArrowUp'],['Tilt down','ArrowDown']])
-  cameraMoves.append(button(label,()=>moveCamera(...directions[key],pointerOrbit)));
+  cameraMoves.append(button(label,()=>{
+   revealScene();
+   moveCamera(...directions[key],pointerOrbit);
+  }));
  function setPointerOrbit(enabled){
   if(enabled===pointerOrbit)return;
   pointerOrbit=enabled;pointerPosition=null;
@@ -357,15 +376,21 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  async function draw(){
   if(disposed)return;
   if(busy){queued=true;return;}
-  const w=Math.max(230,Math.min(2400,canvas.clientWidth||frame.clientWidth||700)),h=chartHeight(frame);
-  if(w===width&&h===requestedHeight&&!needsBuild)return;
-  busy=true;width=w;requestedHeight=h;
+  const w=Math.max(230,Math.min(2400,canvas.clientWidth||frame.clientWidth||700));
+  // Reserve space for the expanded camera tools without changing explicit chart sizes.
+  const fitScene=results&&view==='3d'&&!fallback&&style.groupMode!=='grid'&&!document.fullscreenElement;
+  const h=chartHeight(frame);
+  const sceneHeight=fitScene&&!h?Math.max(255,results.clientHeight-132):null;
+  const targetHeight=h??sceneHeight;
+  if(w===width&&targetHeight===requestedHeight&&!needsBuild)return;
+  busy=true;width=w;requestedHeight=targetHeight;
   try{
    const specs=renderSpecs();
    const columns=specs.length===1?1:panelColumns(w,specs.length,adaptiveFormat(graph),2,340);
    canvas.style.setProperty('--pp-spatial-columns',columns);
    canvas.style.gap=(adaptiveFormat(graph).panelGap??12)+'px';
-   const height=Math.max(255,h?Math.round((h-22)/Math.ceil(specs.length/columns)):specs.length>1?360:Math.min(720,Math.max(350,w*.68)));
+   const autoHeight=specs.length>1?360:Math.min(sceneHeight??720,720,Math.max(350,w*.68));
+   const height=h?Math.max(255,Math.round((h-22)/Math.ceil(specs.length/columns))):autoHeight;
    if(needsBuild){
     needsBuild=false;disposeSlots(slots);
     slots=specs.map(spec=>{
@@ -409,6 +434,13 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
      await slot.renderer.react(slot.plot,slot.figure.traces,slot.figure.layout,{displayModeBar:false,responsive:false,scrollZoom:true});
      if(disposed)return;
      attach(slot);
+     // A click during Plotly.react must apply to the newly rendered scene.
+     if(slot.pendingCamera){
+      const camera=slot.pendingCamera;
+      slot.pendingCamera=null;
+      slot.busy=false;
+      await slot.renderer.relayout(slot.plot,{'scene.camera':{...camera,projection:{type:style.projection}}});
+     }
     }catch(error){
      if(!slot.spatial||fallback)throw error;
      fallback=true;if(view==='3d')view='xy';needsBuild=true;queued=true;return;
@@ -423,11 +455,12 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   finally{busy=false;if(queued){queued=false;void draw();}}
  }
  const stopResize=observeChartSize(canvas,()=>void draw());
+ const stopPaneResize=is3d&&results?observeChartSize(results,()=>void draw()):null;
  if(fallback&&view==='3d')view='xy';
  void draw();
  return {
   rows(selectedOnly=false){const visible=visibleRows();return points.filter(point=>visible.has(point.row)&&(!selectedOnly||selected.has(point.row)));},
-  dispose(){disposed=true;if(orbitFrame)browser.cancelAnimationFrame(orbitFrame);rowReadTask?.abort();stopResize();disposeSlots(slots);frame.remove();},
+  dispose(){disposed=true;if(orbitFrame)browser.cancelAnimationFrame(orbitFrame);rowReadTask?.abort();stopResize();stopPaneResize?.();disposeSlots(slots);frame.remove();},
   async image(format){
    if(disposed||busy||!slots.length||slots.some(slot=>!slot.renderer))throw new Error('Wait for the plot to finish rendering.');
    const current=[...slots];
