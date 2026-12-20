@@ -40,7 +40,11 @@ export async function stagePublicSite(source = root, destination = join(root, 'p
       count++;
     }
   }
-  if (process.env.PYPLOT_CLOUD_PILOT_BUILD_ENABLED === 'true') {
+  const members=process.env.PYPLOT_MEMBER_RELEASE_ENABLED==='true';
+  const objects=process.env.PYPLOT_OBJECT_BUILD_ENABLED==='true';
+  if(members||objects)await writeFile(join(destination,'pyplot','core','workspace-release.mjs'),
+    'export const MEMBER_WORKSPACES='+members+';\nexport const OBJECT_WORKSPACES='+objects+';\n');
+  if (objects || process.env.PYPLOT_CLOUD_PILOT_BUILD_ENABLED === 'true') {
     await writeFile(join(destination, 'pyplot', 'core', 'workspace-cloud-config.mjs'),
       'export const CLOUD_WORKSPACES_ENABLED=true;\n');
   }

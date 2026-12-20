@@ -12,7 +12,8 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
  let enabled=false,consent=false,retain=false,selected=null,restoring=null,pending=null,conflict=false,retryAt=0,retryTimer;
  const online=()=>win.navigator.onLine!==false;
  const say=message=>{el('status').textContent=message;};
- const hasConsent=()=>enabled&&consent;
+ const eligible=()=>!('role' in cloud)||['administrator','premium'].includes(cloud.role);
+ const hasConsent=()=>eligible()&&enabled&&consent;
  const button=(name,action,{key,upload=false,local=false}={})=>{
   const control=label('button',name);control.type='button';control.dataset.cloudAction='';
   control.dataset.wpFocus=key;
@@ -28,11 +29,14 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
   const consentNeeded=!hasConsent()?'Allow workspace uploads to this account first.':'';
   const pendingUpload=pending?'Retry or discard the pending upload first.':'';
   const upload=contact||consentNeeded||pendingUpload;
-  el('enable').hidden=!isReady()||enabled;
+  el('enable').hidden=!isReady()||enabled||!eligible();
+  const allowance=el('allowance');
+  if(allowance)allowance.textContent=cloud.role==='premium'?'50 MB per account, including revision history and pending uploads.':
+   '512 MiB per administrator, including revision history and pending uploads.';
   setWorkspaceControlDisabled(el('enable'),contact);
-  if(note)note.textContent=online()?'Portable imports are disabled. Cloud workspaces require a separate connection and explicit upload consent.':
+  if(note)note.textContent=!eligible()?'Open a .ppw file to transfer your workspace between browser profiles.':online()?'Open .ppw files locally. Cloud uploads require separate consent.':
    'Offline. Reconnect before using cloud workspaces.';
-  el().hidden=!enabled;
+  el().hidden=!enabled||!eligible();
   el('consent').checked=consent;
   setWorkspaceControlDisabled(el('consent'),wait);
   if(!isLocal())retain=false;

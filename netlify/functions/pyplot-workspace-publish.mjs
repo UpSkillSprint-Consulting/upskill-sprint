@@ -51,13 +51,19 @@ async function identifiers(req){
    const {done,value}=await reader.read();
    if(done)break;
    length+=value.byteLength;
-   if(length>512){await reader.cancel();return null;}
+   if(length>2*CLOUD_WORKSPACE_CHUNK_BYTES+512){await reader.cancel();return null;}
    chunks.push(Buffer.from(value));
   }
   const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).length!==2||
+  if(!value||Object.getPrototypeOf(value)!==Object.prototype||
      !uuid(value.workspaceId)||!uuid(value.revision))return null;
-  return {workspaceId:value.workspaceId,revision:value.revision};
+  const {workspaceId,revision,operation,part,body,digest}=value;
+  if(Object.keys(value).length===2&&length<=512)return {workspaceId,revision};
+  if(!Number.isInteger(part)||part<0||part>=640)return null;
+  if(operation==='read'&&Object.keys(value).length===4)return value;
+  if(operation==='append'&&Object.keys(value).length===6&&typeof digest==='string'&&DIGEST.test(digest)&&
+    typeof body==='string'&&body.length<=2*CLOUD_WORKSPACE_CHUNK_BYTES&&/^[a-f0-9]+$/.test(body))return value;
+  return null;
  }catch{return null;}
  finally{reader.releaseLock();}
 }
@@ -86,8 +92,9 @@ export function createHandler({getSettings=settings,request=fetch}={}){
    if(!config)return status('disabled');
    const token=bearerToken(req);
    if(!looksLikeJwt(token))return json({status:'denied'},401);
-   const target=await identifiers(req);
-   if(!target)return status('invalid');
+   const input=await identifiers(req);
+   if(!input)return status('invalid');
+   const target={workspaceId:input.workspaceId,revision:input.revision};
    const signal=AbortSignal.any([req.signal,AbortSignal.timeout(80_000)]);
    const fetchPrivate=async (url,init)=>{
     const response=await request(url,{...init,cache:'no-store',redirect:'error',signal});
@@ -110,7 +117,49 @@ export function createHandler({getSettings=settings,request=fetch}={}){
     return result;
    }
    const owned=(operation,input)=>rpc('pyplot_workspace_cloud',{operation,input},token,config.key);
-   const stage=await owned('validate-read',target);
+   const reading=input.operation==='read';
+   const stage=await owned(reading?'object-read':'validate-read',target);
+   if(reading&&stage.status!=='ready')return status(stage.status);
+   if(reading&&!stage.objects)return json(await owned('read',{...target,part:input.part}));
+   if(!input.operation&&stage.status==='ready')return json(stage);
+   if(stage.objects){
+    if(!uuid(stage.stageId)||!Number.isInteger(stage.bytes)||stage.bytes<47||stage.bytes>CLOUD_WORKSPACE_BYTES)
+     return status('corrupt');
+    if(input.operation){
+     if(!reading&&stage.status!=='staged')return status('conflict');
+     const size=partSize(input.part);
+     if(size<=0)return status('invalid');
+     if(reading){
+      const bytes=await download(input.part);
+      return bytes?json({status:'ready',part:input.part,body:bytes.toString('hex'),digest:hash(bytes).toString('hex')}):status('corrupt');
+     }
+     if(input.body.length!==size*2)return status('invalid');
+     const bytes=Buffer.from(input.body,'hex');
+     if(hash(bytes).toString('hex')!==input.digest)return status('corrupt');
+     const response=await object(input.part,bytes);
+     if(!response.ok){
+      // Never overwrite a validated part, including during concurrent retries.
+      if(![400,409].includes(response.status))throw Error('Storage unavailable');
+      const existing=await download(input.part);
+      if(!existing?.equals(bytes))return status('conflict');
+     }
+     return status('staged');
+    }
+   }else if(input.operation)return status('denied');
+   function partSize(part){return Math.min(CLOUD_WORKSPACE_CHUNK_BYTES,stage.bytes-part*CLOUD_WORKSPACE_CHUNK_BYTES);}
+   function object(part,body){
+    const path=user.user.id+'/'+stage.stageId+'/'+part;
+    const headers={apikey:config.serviceKey,...(config.draftSecret?{}:{Authorization:'Bearer '+config.serviceKey})};
+    if(body)headers['Content-Type']='application/octet-stream';
+    return fetchPrivate(config.url+'/storage/v1/object/pyplot-private/'+path,{headers,method:body?'POST':'GET',body});
+   }
+   async function download(part){
+    const response=await object(part);
+    if(!response.ok)return null;
+    const bytes=Buffer.from(await response.arrayBuffer());
+    return bytes.length===partSize(part)?bytes:null;
+   }
+
    if(stage.status!=='staged')return json(stage.status==='ready'?stage:{status:stage.status});
    if(!uuid(stage.stageId)||!DIGEST.test(stage.digest)||!Number.isInteger(stage.bytes)||
       stage.bytes<47||stage.bytes>CLOUD_WORKSPACE_BYTES)return status('corrupt');
@@ -123,6 +172,14 @@ export function createHandler({getSettings=settings,request=fetch}={}){
    }
    const chunks=[];let chain=Buffer.alloc(32);
    for(let offset=0;offset<Math.ceil(stage.bytes/CLOUD_WORKSPACE_CHUNK_BYTES);offset+=PAGE_PARTS){
+    if(stage.objects){
+     const count=Math.min(PAGE_PARTS,Math.ceil(stage.bytes/CLOUD_WORKSPACE_CHUNK_BYTES)-offset);
+     const batch=await Promise.all(Array.from({length:count},(_,i)=>download(offset+i)));
+     if(batch.some(part=>!part))return await reconcile('incomplete');
+     for(const part of batch)chain=hash(Buffer.concat([chain,hash(part)]));
+     chunks.push(...batch);
+     continue;
+    }
     const page=await service('pyplot_workspace_cloud_stage',{...staged,part_offset:offset});
     if(page.status==='not-found')return await reconcile(page.status);
     if(page.status!=='staged')return status(page.status);

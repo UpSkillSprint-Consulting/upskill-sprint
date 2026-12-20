@@ -288,7 +288,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     if(action==='inspectPortable')return {status:'validated',mode:prepared.mode,dependencies:prepared.dependencies,
      datasetCount:prepared.datasetGraph?.datasets.length??0,fingerprint:prepared.fingerprint};
     if(prepared.datasetGraph)replace(staged);
-    return report(staged,configuration);
+    return replaced(action,report(staged,configuration));
    }
   }
  }});

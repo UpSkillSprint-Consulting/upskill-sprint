@@ -98,7 +98,7 @@ export function createWorkspaceCloudPublisher({getAccessToken,request=fetch}={})
  * isCurrent must only return true for the active verified account generation.
  */
 export function createWorkspaceCloudStorage({
- client,publish,enabled=false,isCurrent=()=>false,hasCloudConsent=()=>false,rateLimits=new Map()
+ client,publish,objectParts=false,enabled=false,isCurrent=()=>false,hasCloudConsent=()=>false,rateLimits=new Map()
 }={}){
  function check(signal,upload=false){
   if(enabled!==true)fail('CLOUD_PERSISTENCE_DISABLED','Cloud workspaces are disabled');
@@ -133,7 +133,8 @@ export function createWorkspaceCloudStorage({
    response=await new Promise((resolve,reject)=>{
     interrupt=()=>reject(controller.signal.reason);
     controller.signal.addEventListener('abort',interrupt,{once:true});
-    const pending=publishing?publish(input,{signal:controller.signal}):operation==='history'?
+    const pending=objectParts&&['append','read'].includes(operation)?publish({operation,...input},{signal:controller.signal}):
+     publishing?publish(input,{signal:controller.signal}):operation==='history'?
      client.rpc(HISTORY_RPC,{workspace:input.workspaceId}):client.rpc(RPC,{operation,input});
     Promise.resolve(typeof pending?.abortSignal==='function'?pending.abortSignal(controller.signal):pending).then(resolve,reject);
    });

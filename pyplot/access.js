@@ -1,4 +1,4 @@
-/* Administrator-only development workspace. Static client assets are public. */
+/* Administrator-only by default. Static client assets are public. */
 import {WorkspaceSession} from './core/session.mjs';
 import {bindWorkspace} from './core/workspace-binding.mjs';
 import {createAccessView} from './core/access-view.mjs';
@@ -10,6 +10,7 @@ import {createApplicationShell} from './core/application-shell.mjs';
 import {bindApplicationCommands} from './core/application-commands.mjs';
 import {createWorkspaceOperationView} from './core/workspace-operation-view.mjs';
 import {DatasetWorkerClient} from './core/worker-client.mjs';
+import {OBJECT_WORKSPACES} from './core/workspace-release.mjs';
 import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
 import {PREVIEW_IMPORT_SOURCE_POLICY,fileImportProject} from './core/csv-preview-config.mjs';
 import {createQuickImport} from './core/quick-import.mjs';
@@ -17,6 +18,7 @@ import {createWorkspaceCloudPublisher,createWorkspaceCloudStorage} from './core/
 let binding,session,wizardView;
 let cloudEpoch,cloudRateLimits;
 const cloud=CLOUD_WORKSPACES_ENABLED?{
+ get role(){return session?.role;},
  createStore(isCurrent,hasCloudConsent){
   const auth=window.UpskillAuth,client=auth.getClient(),owner=auth.getUser()?.id;
   const epoch=session?.epoch;
@@ -27,7 +29,7 @@ const cloud=CLOUD_WORKSPACES_ENABLED?{
    const {data}=await client.auth.getSession();
    return allowed()&&data?.session?.user?.id===owner?data.session.access_token:null;
   }});
-  return createWorkspaceCloudStorage({client,publish,enabled:true,isCurrent:allowed,hasCloudConsent,rateLimits:cloudRateLimits});
+  return createWorkspaceCloudStorage({client,publish,objectParts:OBJECT_WORKSPACES,enabled:true,isCurrent:allowed,hasCloudConsent,rateLimits:cloudRateLimits});
  }
 }:undefined;
 const shell=createApplicationShell(document);
