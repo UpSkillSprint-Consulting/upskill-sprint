@@ -89,6 +89,7 @@ export async function checkDensityPlot(browser,origin){
   });
   await checkStyle();
   await panel.getByText(/Effective bandwidth by group: Day/).waitFor();
+  await panel.locator('summary').filter({hasText:/^Export chart$/}).click();
   const format=panel.getByRole('combobox',{name:'Export format'}),download=panel.getByRole('button',{name:'Download',exact:true});
   await format.selectOption('csv');
   const [csv]=await Promise.all([page.waitForEvent('download'),download.click()]);

@@ -165,6 +165,7 @@ export function createBarChartSetup({document,api,onResult}){
   open(next,request,id){
    stop();catalogTask?.abort();catalogTask=null;catalog=[];excluded.clear();manual=[];drawCategories();
    picker.open=false;adopt(next);editing=request?{request,id}:null;
+   run.textContent=editing?'Update Bar Chart':'Create Bar Chart';
    if(request){
     const saved=request.options;
     layout.value=saved.layout;category.value=saved.category??'';thenBy.value=saved.thenBy??'';series.value=saved.series??'';

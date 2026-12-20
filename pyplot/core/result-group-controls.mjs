@@ -24,6 +24,7 @@ export function createResultGroupControls({document,onView,onStyle}){
  const scopeBar=node('div');scopeBar.className='pp-histogram-view-controls';scopeBar.hidden=true;
  const scope=field(scopeBar,'Apply to',null,[['all','All groups'],['selected','Selected group']]);
  const form=node('form');form.className='pp-histogram-group-style';form.hidden=true;
+ form.id='pp-result-group-style';
  const groupHeading=node('p'),status=node('p');status.setAttribute('role','status');form.append(groupHeading);
  const title=field(form,'Group plot title','text');title.maxLength=120;
  const color=field(form,'Group bar color','text');color.maxLength=7;color.pattern='#[A-Fa-f0-9]{6}';color.placeholder='Use series palette';
@@ -54,9 +55,10 @@ export function createResultGroupControls({document,onView,onStyle}){
   fitWindow.disabled=fitWindow.parentElement.hidden=fit.value!=='moving-average';
  }
  fit.addEventListener('change',fitControls);
- const apply=node('button','Apply to selected group');apply.type='submit';
+ const actions=node('div');actions.hidden=true;
+ const apply=node('button','Apply to selected group');apply.type='submit';apply.setAttribute('form',form.id);
  const reset=node('button','Reset selected group');reset.type='button';
- form.append(apply,reset,status);
+ actions.append(apply,reset,status);
  let available=false,current,groups=[],scatter=null,dateX=false,secondary=false,regression=false;
  function writeView(){
   if(!groups.length)return;
@@ -112,7 +114,7 @@ export function createResultGroupControls({document,onView,onStyle}){
  });
  reset.addEventListener('click',()=>applyStyle(null));
  return {
-  toolbar,scopeBar,scope,form,
+  toolbar,scopeBar,scope,form,actions,
   show(next,view,isScatter=false,axesType={}){
    if(scatter!==isScatter){
     scatter=isScatter;

@@ -30,6 +30,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  const worksheet=managed&&copy&&rangeStatus;
  const rename=document.getElementById('pe-rename-column');
  const columnName=document.getElementById('pe-column-name');
+ const appliedView=document.getElementById('pp-applied-sheet-view');
  const cache=new Map();
  const currentKey=()=>({datasetId:current.id,version:current.version});
  const chooseColumn=()=>current?.columns.find(c=>c.id===el.column.value);
@@ -77,6 +78,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   el.refresh.disabled=el.sample.disabled=busy;
   el.cancel.hidden=!busy||!cancellable;
   el.query.querySelector('button[type="submit"]').disabled=busy;
+  const clearView=document.getElementById('pp-clear-worksheet-view');
+  if(clearView)clearView.disabled=busy;
   for(const form of [el.edit,el.override])form.querySelector('button[type="submit"]').disabled=busy||readOnly;
   el['dataset-profile'].disabled=el['column-profile'].disabled=el.cell.disabled=el.discard.disabled=busy;
   el.scroll.setAttribute('aria-busy',String(busy));
@@ -126,6 +129,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
   el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
   el.profile.textContent=el['edit-label'].textContent='';el.search.value=el.filter.value=el.sort.value='';
+  if(appliedView)appliedView.textContent='';
   el.kind.value='text';el.type.value='unknown';
   el.work.hidden=!current;el.edit.hidden=el.cell.hidden=true;el.value.value='';el.scroll.scrollTop=0;
   el.pin.textContent=current?current.name+' · v'+current.version+(readOnly?' · Historical version (read-only)':''):'';
@@ -228,6 +232,66 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  }
  if(worksheet&&structure){
   const form=structure.querySelector('form'),{axis,action,position,destination,columnName}=form.elements;
+  const menu=node('div');menu.className='pp-worksheet-context';
+  menu.setAttribute('popover','auto');
+  menu.hidden=true;
+  menu.addEventListener('toggle',event=>{if(event.newState==='closed')menu.hidden=true;});
+  menu.setAttribute('role','group');
+  let context;
+  function chooseContext(){
+   if(!context||!current||active||readOnly||!canLeave()||context.dataset!==current.id||context.version!==current.version)return false;
+   root.dispatchEvent(new document.defaultView.Event('pp-show-worksheet-tools'));
+   if(context.column&&el.column.value!==context.column){
+    el.column.value=context.column;
+    el.column.dispatchEvent(new document.defaultView.Event('change'));
+   }
+   menu.hidePopover();
+   return true;
+  }
+  const editStructure=node('button','Edit rows or columns'),renameColumn=node('button','Rename column');
+  editStructure.type=renameColumn.type='button';
+  editStructure.addEventListener('click',()=>{
+   if(!chooseContext())return;
+   axis.value=context.column?'column':'row';
+   action.value='move';
+   updateStructureControls();
+   if(position.disabled){action.value='insert';updateStructureControls();}
+   position.value=String(context.index+1);
+   structure.open=true;
+   position.focus();
+  });
+  renameColumn.addEventListener('click',()=>{
+   if(chooseContext())document.getElementById('pe-column-name').focus();
+  });
+  menu.append(editStructure,renameColumn);
+  root.append(menu);
+  function openWorksheetContext(event){
+   const row=event.target.closest('th[scope="row"]')?.querySelector('[data-pe-row]');
+   const cell=event.type==='keydown'?event.target.closest('[data-pe-column]'):null;
+   const column=event.target.closest('[data-pe-column-id]')?.dataset.peColumnId??
+    (cell?tile?.columns[Number(cell.dataset.peColumn)]?.id:undefined);
+   if(!ready||!current||readOnly||active||!menu.showPopover||(!row&&!column)||!canLeave())return;
+   event.preventDefault();
+   context={dataset:current.id,version:current.version,column,trigger:row??cell??el.scroll,
+    index:column?current.columns.findIndex(item=>item.id===column):Number(row.dataset.peRow)};
+   renameColumn.hidden=!column;
+   menu.setAttribute('aria-label',column?'Column actions':'Row actions');
+   const rect=event.target.getBoundingClientRect();
+   menu.style.left=Math.max(4,Math.min(event.clientX||rect.left,document.defaultView.innerWidth-210))+'px';
+   menu.style.top=Math.max(4,Math.min(event.clientY||rect.bottom,document.defaultView.innerHeight-110))+'px';
+   menu.hidden=false;menu.showPopover();
+   editStructure.focus();
+  }
+  el.table.addEventListener('contextmenu',openWorksheetContext);
+  el.table.addEventListener('keydown',event=>{
+   if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openWorksheetContext(event);
+  });
+  menu.addEventListener('keydown',event=>{
+   if(event.key!=='Escape')return;
+   event.preventDefault();
+   menu.hidePopover();
+   context?.trigger.focus({preventScroll:true});
+  });
   for(const control of [axis,action])control.addEventListener('change',()=>{position.value='';destination.value='';updateStructureControls();});
   form.addEventListener('submit',event=>{
    event.preventDefault();
@@ -318,7 +382,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const header=node('tr'),rowHeader=node('th','Source row');rowHeader.scope='col';header.append(rowHeader);
    for(const [i,col] of page.columns.entries()){
     const th=node('th',col.name);
-    if(worksheet){const index=node('span','C'+(page.columnOffset+i+1));index.className='pp-worksheet-column-index';th.prepend(index);}
+    if(worksheet){const index=node('span','C'+(page.columnOffset+i+1));index.className='pp-worksheet-column-index';th.prepend(index);th.dataset.peColumnId=col.id;}
     th.scope='col';th.title=col.name;th.setAttribute('aria-colindex',String(page.columnOffset+i+2));header.append(th);
    }
    el.head.replaceChildren(header);
@@ -499,6 +563,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   const columnId=el.column.value,search=el.search.value;
   view={search,...(el.filter.value?{filter:{columnId,state:el.filter.value}}:{}),
    ...(el.sort.value?{sort:{columnId,direction:el.sort.value}}:{})};
+  if(appliedView)appliedView.textContent=[search.trim()&&'Search active',view.filter&&'Filtered',view.sort&&'Sorted'].filter(Boolean).join(' · ');
   clearRange();cache.clear();selected=null;draft=null;wanted=null;tile=null;
   el.edit.hidden=el.cell.hidden=true;el.value.value='';
   el.profile.textContent='';el.body.replaceChildren();el.head.replaceChildren();

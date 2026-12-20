@@ -189,6 +189,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    if(entry){editingAnalysis=id;return selector.edit(entry.specification);}
   },
   selectDataset(id,version){manager.select({id,version},'explorer');},
+  renameWorksheet(id,version,trigger){return manager.select({id,version},null,false,trigger);},
   canQuickImport:explorer.canSwitch,
   plotImportedDataset(dataset){
    scatterplot.adopt(dataset);

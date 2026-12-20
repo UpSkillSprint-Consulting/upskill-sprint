@@ -28,7 +28,7 @@ export async function checkDistributionPlots(browser,origin){
     const toolbarGraph=toolbar.locator('summary').filter({hasText:/^Graph$/});
     await toolbarGraph.press('Enter');
     const flatMenu=toolbarGraph.locator('..').locator('.pp-shell-menu-items');
-    assert.equal(await flatMenu.locator('summary').count(),0);
+    assert.equal(await flatMenu.locator('.pp-chart-family').count(),0);
     for(const name of ['ECDF Plot','Probability Plot','ECDF + Probability Plot'])
       await flatMenu.getByRole('button',{name,exact:true}).waitFor();
     await toolbarGraph.press('Escape');
@@ -102,11 +102,11 @@ export async function checkDistributionPlots(browser,origin){
     await result.getByRole('button',{name:'Graph Options',exact:true}).click();
     const inspector=ui.getByRole('complementary',{name:'Graph Options'});
     await inspector.getByText('Distribution plot group styles',{exact:true}).click();
-    await inspector.getByRole('group',{name:'Day',exact:true}).getByLabel('Curve color').fill('#ab1458');
+    await inspector.getByRole('group',{name:'Day',exact:true}).getByLabel('Curve color',{exact:true}).fill('#ab1458');
     await inspector.getByText('Distribution plot styles',{exact:true}).click();
     await inspector.getByLabel('Fitted lines color',{exact:true}).fill('#861191');
     await inspector.getByLabel('Probability markers opacity',{exact:true}).fill('0.6');
-    await inspector.getByText('Ticks, labels, and legend',{exact:true}).click();
+    await inspector.getByText('Ticks and labels',{exact:true}).click();
     await inspector.getByLabel('Legend visibility',{exact:true}).selectOption('show');
     await inspector.getByLabel('Legend position',{exact:true}).selectOption('top');
     await inspector.getByLabel('Horizontal tick interval',{exact:true}).fill('1');
@@ -128,6 +128,7 @@ export async function checkDistributionPlots(browser,origin){
     await result.getByRole('button',{name:'Apply axis bounds',exact:true}).click();
     await chart.locator('[data-distribution-panel="probability"]').getByText('95%',{exact:true}).waitFor();
     await chart.locator('[data-distribution-panel="ecdf"]').getByText('6',{exact:true}).waitFor();
+    await result.locator('summary').filter({hasText:/^Export chart$/}).click();
     const format=result.getByRole('combobox',{name:'Export format'});
     await format.selectOption({label:'Full data CSV'});
     const [full]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);

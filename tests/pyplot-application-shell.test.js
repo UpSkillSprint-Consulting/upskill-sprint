@@ -25,7 +25,7 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   let authorized = true;
   const commands = bindApplicationCommands({document,
     getState: () => state, authorize: async () => () => authorized,
-    reveal: shell.reveal, canReveal: shell.canReveal,
+    reveal: shell.reveal, canReveal: shell.canReveal, onExecuted: shell.recordCommand,
   });
   t.after(() => commands.dispose());
   shell.attach(commands, (id, version) => calls.push({id, version}), () => {});
@@ -42,6 +42,24 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   authorized = true;
   assert.equal((await commands.execute('data.datasets')).enabled, true);
   assert.equal(document.activeElement, manager);
+
+  for(const id of ['pp-scatterplot','pp-statistical-profile','pp-density'])element(id).hidden=false;
+  await commands.execute('graph.create');
+  const stopSetup=element('pp-scatterplot').querySelector('[data-pp-stop-setup]');
+  let setupStops=0;
+  stopSetup.hidden=false;
+  stopSetup.addEventListener('click',()=>setupStops++);
+  shell.windows.close(element('pp-scatterplot').closest('.pp-tool-window'));
+  assert.equal(setupStops,1);
+  await commands.execute('graph.histogram');
+  authorized=false;
+  await commands.execute('graph.density');
+  authorized=true;
+  const graphList=document.querySelector('.pp-flat-chart-menu select');
+  graphList.value='recent';
+  graphList.dispatchEvent(new window.Event('change'));
+  const recent=()=>[...graphList.parentElement.querySelectorAll(':scope > button:not([hidden])')].map(button=>button.textContent);
+  assert.deepEqual(recent(),['Histogram','Scatterplot']);
 
   const datasets = [
     {id:'218261e2-example', name:'Readings', version:3},
@@ -67,6 +85,9 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   state = 'denied';
   shell.show(state);
   assert.equal(document.querySelector('[role=tab]'), null);
+  graphList.value='recent';
+  graphList.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(recent(),[]);
   assert.equal((await commands.execute('data.datasets')).enabled, false);
 });
 
@@ -102,6 +123,77 @@ test('welcome Quick Import is the only picker button and sits beside Import data
   assert.equal(welcome.hidden, true);
   welcome.click();
   assert.equal(opened, 1);
+});
+
+test('direct toolbar and menu Quick Import use the same authorized file picker', async t => {
+  const [{createApplicationShell}] = await modules;
+  const {createQuickImport} = await import('../pyplot/core/quick-import.mjs');
+  const {window} = new JSDOM(markup);
+  t.after(() => window.close());
+  const {document} = window;
+  const {quickImportSurface:surface} = createApplicationShell(document);
+  const quickImport = createQuickImport({document,...surface,canImport:() => true});
+  t.after(() => quickImport.dispose());
+  const pickers = document.querySelectorAll('.pp-quick-import input[type=file]');
+  assert.equal(pickers.length, 1);
+  let opened=0;
+  pickers[0].addEventListener('click', () => opened++);
+  assert.equal(surface.toolbarButton.hidden,true);
+  assert.equal(surface.menuButton.hidden,true);
+  surface.toolbarButton.click();
+  surface.menuButton.click();
+  assert.equal(opened,0);
+  quickImport.show('ready');
+  assert.equal(surface.toolbarButton.hidden,false);
+  assert.equal(surface.toolbarButton.closest('details'),null);
+  surface.toolbarButton.click();
+  assert.equal(opened,1);
+  const importOptions=surface.toolbarButton.parentElement.querySelector('.pp-toolbar-group details');
+  assert.ok(importOptions);
+  importOptions.open=true;
+  const menuQuick=[...importOptions.querySelectorAll('button')].find(item=>item.textContent==='Quick Import');
+  assert.equal(menuQuick.hidden,false);
+  menuQuick.click();
+  assert.equal(opened,2);
+  assert.equal(importOptions.open,false);
+  assert.equal(document.activeElement,importOptions.querySelector('summary'));
+  quickImport.show('suspended');
+  assert.equal(surface.toolbarButton.hidden,true);
+  assert.equal(menuQuick.hidden,true);
+  surface.toolbarButton.click();
+  menuQuick.click();
+  assert.equal(opened,2);
+});
+
+test('mouse opens menus, touch waits for activation and layouts preserve both workspace panes', async t => {
+  const [{createApplicationShell}] = await modules;
+  const {window}=new JSDOM(markup,{url:'https://pyplot.invalid/pyplot/'});
+  t.after(()=>window.close());
+  const {document}=window;
+  const shell=createApplicationShell(document);
+  document.getElementById('pyplot-member').hidden=false;
+  shell.show('ready');
+  const menu=document.querySelector('.pp-shell-menubar .pp-chart-picker');
+  const family=menu.querySelector('.pp-chart-family');
+  const enter=(target,pointerType)=>target.dispatchEvent(Object.assign(new window.Event('pointerenter'),{pointerType}));
+  const wait=()=>new Promise(resolve=>setTimeout(resolve,140));
+  enter(menu,'touch');await wait();assert.equal(menu.open,false);
+  enter(menu,'mouse');await wait();assert.equal(menu.open,true);
+  assert.equal(document.activeElement,document.body);
+  enter(family,'mouse');await wait();assert.equal(family.open,true);
+  family.firstElementChild.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  assert.equal(family.open,false);
+  assert.equal(document.activeElement,family.firstElementChild);
+  const action=label=>[...document.querySelectorAll('.pp-shell-titlebar button')].find(item=>item.textContent===label);
+  action('Worksheet only').click();
+  assert.equal(shell.resultSurface.captureLayout().resultsCollapsed,true);
+  assert.equal(shell.resultSurface.captureLayout().worksheetCollapsed,false);
+  action('Chart only').click();
+  assert.equal(shell.resultSurface.captureLayout().resultsCollapsed,undefined);
+  assert.equal(shell.resultSurface.captureLayout().worksheetCollapsed,true);
+  action('Standard').click();
+  assert.equal(shell.resultSurface.captureLayout().worksheetCollapsed,false);
+  assert.equal(shell.resultSurface.captureLayout().navigatorCollapsed,false);
 });
 
 test('worksheet selection copies bounded values, preserves text fields and neutralizes formulas', async () => {

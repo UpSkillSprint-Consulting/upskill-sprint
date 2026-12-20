@@ -429,6 +429,10 @@ try{
    await explore.waitForFunction(()=>document.querySelector('#pe-dataset').selectedOptions[0]?.textContent.endsWith('v2')&&document.querySelector('#pe-caption').textContent.includes('of 4'));
    assert.match(await e.locator('#pe-body').textContent(),/<b>Literal<\/b>/);
    assert.equal(await e.locator('#pe-body b').count(),0);
+   const validationTools=e.locator('#pp-worksheet-advanced');
+   if(await validationTools.count()&&await validationTools.getAttribute('open')===null){
+    await validationTools.locator(':scope > summary').click();
+   }
    await e.getByLabel('Selected column’s declared type').selectOption('mixed');
    await e.getByRole('button',{name:'Infer types'}).click();
    await explore.waitForFunction(()=>document.querySelector('#pv-summary').textContent.includes('Inference only'));

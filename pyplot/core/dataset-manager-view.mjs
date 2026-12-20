@@ -48,7 +48,7 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
   el.name.disabled=el.source.disabled=busy;
  }
  function finishQueue(){
-  if(desired){const planned=desired;desired=null;select(planned.pin,planned.focus,planned.focusDetails);return;}
+  if(desired){const planned=desired;desired=null;select(planned.pin,planned.focus,planned.focusDetails,planned.renameTrigger);return;}
   if(refreshQueued){refreshQueued=false;refresh();}
  }
  function run(task,{message='Checking workspace…',restoreDialog=false}={}){
@@ -60,7 +60,7 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
   if(el.dialog.open)el['dialog-status'].textContent=message;
   else say(message);
   if(!el.dialog.open&&root.contains(from)&&from.disabled&&!el.cancel.hidden)el.cancel.focus({preventScroll:true});
-  Promise.resolve().then(()=>task(controller.signal,current)).catch(error=>{
+  return Promise.resolve().then(()=>task(controller.signal,current)).catch(error=>{
    if(!current())return;
    const text=error?.code==='ABORTED'?'Dataset operation cancelled.':error?.message??'Dataset operation failed.';
    if(el.dialog.open)el['dialog-status'].textContent=text;
@@ -197,12 +197,13 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
   }else if(focus)document.getElementById(focus==='validation'?'pv-panel':'pp-explorer').focus();
   return true;
  }
- function select(pin,focus=null,focusDetails=false){
+ function select(pin,focus=null,focusDetails=false,renameTrigger=null){
   if(!ready||!pin)return;
   if(!explorer.canSwitch()){say('Save or discard the current Data Explorer edit first.');return;}
-  if(active){desired={pin,focus,focusDetails};return;}
+  if(active){desired={pin,focus,focusDetails,renameTrigger};return;}
   if(!same(detail?.dataset,pin)){columns=0;history=0;}
-  run(async(signal,current)=>{
+  let selectedForRename=false;
+  return run(async(signal,current)=>{
    await request('select',{pin},signal);
    if(!current())return;
    refreshQueued=true;
@@ -217,7 +218,10 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
    if(!presented||!current()||desired)return;
    refreshQueued=false;
    say('Dataset selection updated.');
+   selectedForRename=Boolean(renameTrigger)&&same(detail?.dataset,pin);
    if(focusDetails)el['detail-title'].focus({preventScroll:true});
+  }).then(()=>{
+   if(ready&&!active&&selectedForRename&&same(detail?.dataset,pin)&&!el.rename.disabled)begin('rename',renameTrigger);
   });
  }
  function refresh(){
@@ -261,12 +265,12 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
   if(impact.transitiveCount>impact.directs.length)line(el.affected,impact.transitiveCount+' linked datasets including indirect dependents.');
   if(impact.consumerCount)line(el.affected,impact.consumerCount+' registered consumers rely on this dataset.');
  }
- function begin(kind){
+ function begin(kind,trigger=document.activeElement){
   if(!detail||active)return;
   if(!explorer.canSwitch()){say('Save or discard the current Data Explorer edit first.');return;}
   const dataset=detail.dataset,pin=pinOf(dataset);
   action={kind,pin,expectedVersion:dataset.latestVersion};
-  dialogTrigger=document.activeElement;
+  dialogTrigger=trigger;
   el['dialog-title'].textContent={rename:'Rename dataset',duplicate:'Duplicate dataset',replace:'Create linked replacement',delete:'Delete dataset'}[kind];
   el.confirm.textContent={rename:'Save name',duplicate:'Create duplicate',replace:'Review replacement',delete:'Delete dataset and versions'}[kind];
   el['name-wrap'].hidden=kind==='delete';el['source-wrap'].hidden=kind!=='replace';

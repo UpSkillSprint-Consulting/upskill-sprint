@@ -65,7 +65,8 @@ const byId = new Map(APPLICATION_COMMANDS.map(command => [command.id, command]))
 const byAnchor = new Map(APPLICATION_COMMANDS.filter(command => command.key || command.fragment).map(command => ['#' + (command.fragment ?? command.target), command]));
 const byKey = new Map(APPLICATION_COMMANDS.filter(command => command.key).map(command => [command.key, command]));
 
-export function bindApplicationCommands({ document, getState, authorize, reveal = () => {}, canReveal = () => false, prepare = () => {} }) {
+export function bindApplicationCommands({ document, getState, authorize, reveal = () => {}, canReveal = () => false,
+  prepare = () => {}, onExecuted = () => {} }) {
   const workspace = document.getElementById('pyplot-member');
   const navigation = workspace.querySelector('nav[aria-label="PyPlot workspace"]');
   const status = document.getElementById('pp-command-status');
@@ -119,6 +120,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();
+      onExecuted(id);
       return availability;
     }
     const hash = '#' + (command.fragment ?? target.id);
@@ -127,6 +129,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const focus = target.localName === 'details' ? target.querySelector('summary') : target;
     focus.focus({ preventScroll: true });
     target.scrollIntoView({ block: 'start' });
+    onExecuted(id);
     return availability;
   }
 
