@@ -2,8 +2,9 @@ import {BAR_AGGREGATIONS,BAR_CHART,BAR_MAX_SERIES,BAR_SORTS,barCount} from './ba
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
-export function createBarChartSetup({document,api,onResult}){
- const root=document.getElementById('pp-'+BAR_CHART),form=document.createElement('form');
+export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,name='Bar Chart'}={}){
+ const pareto=method!==BAR_CHART;
+ const root=document.getElementById('pp-'+method),form=document.createElement('form');
  const Option=document.defaultView.Option;
  function field(label,type,choices){
   const wrap=document.createElement('label'),input=document.createElement(choices?'select':'input');
@@ -14,11 +15,11 @@ export function createBarChartSetup({document,api,onResult}){
   return input;
  }
  const layout=field('Data layout','',[['category','Category and value columns'],['columns','Groups in separate columns']]);
- const category=field('Group by','',[]),thenBy=field('Then by','',[]),series=field('Series (optional)','',[]);
+ const category=field(pareto?'Separate chart for each group (optional)':'Group by','',[]),thenBy=field(pareto?'Defect category':'Then by','',[]),series=field('Series (optional)','',[]);
  const measurement=field('Value column','',[]),columns=field('Value columns','',[]);
  columns.multiple=true;columns.size=6;
- const aggregation=field('Summarize by','',BAR_AGGREGATIONS);
- aggregation.value='sum';
+ const aggregation=field('Summarize by','',pareto?[['rows','Count rows'],['sum','Sum nonnegative values']]:BAR_AGGREGATIONS);
+ aggregation.value=pareto?'rows':'sum';
  const percentile=field('Percentile (%)','number'),uncertainty=field('Mean error bars','',[
   ['none','None'],['ci','95% confidence interval'],['sd','One standard deviation'],
  ]);
@@ -26,7 +27,7 @@ export function createBarChartSetup({document,api,onResult}){
  const top=field('Top N categories per group','number'),other=field('Combine remaining categories as Other','checkbox');
  const rank=field('Rank categories by','',[]);
  const picker=document.createElement('details'),pickerTitle=document.createElement('summary');
- pickerTitle.textContent='Choose and order categories';picker.append(pickerTitle);form.append(picker);
+ pickerTitle.textContent=pareto?'Choose categories':'Choose and order categories';picker.append(pickerTitle);form.append(picker);
  const pickerStatus=document.createElement('p'),categoryList=document.createElement('ol');
  categoryList.className='pp-bar-category-list';
  pickerStatus.setAttribute('role','status');
@@ -42,7 +43,7 @@ export function createBarChartSetup({document,api,onResult}){
  Object.assign(percentile,{min:0,max:100,step:'any',value:50,required:true});
  Object.assign(top,{min:1,max:100,step:1});filter.maxLength=160;
  const run=document.createElement('button'),cancel=document.createElement('button'),status=document.createElement('p');
- run.type='submit';run.textContent='Create Bar Chart';
+ run.type='submit';run.textContent='Create '+name;
  cancel.type='button';cancel.textContent='Cancel calculation';
  status.setAttribute('role','status');form.append(run,cancel,status);root.append(form);
  let dataset,task,editing,ready=false,catalogTask,catalog=[],excluded=new Set(),manual=[],categorySource='';
@@ -57,7 +58,11 @@ export function createBarChartSetup({document,api,onResult}){
   if(wide&&counts)aggregation.value='sum';
   show(category,true);show(thenBy,Boolean(category.value));show(series,!wide);
   show(measurement,!wide&&aggregation.value!=='rows');show(columns,wide);
-  show(percentile,aggregation.value==='percentile');show(uncertainty,aggregation.value==='mean');show(other,Boolean(top.value));
+  if(pareto){
+   show(category,!wide);show(thenBy,!wide);show(series,false);show(sort,false);show(other,false);show(top,!wide);
+   thenBy.required=!wide;
+  }
+  show(percentile,aggregation.value==='percentile');show(uncertainty,aggregation.value==='mean');show(other,!pareto&&Boolean(top.value));
   const previous=rank.value;
   const chosen=Array.from(columns.selectedOptions,option=>[option.value,option.textContent]);
   const chosenIds=new Set(chosen.map(([id])=>id));
@@ -66,7 +71,7 @@ export function createBarChartSetup({document,api,onResult}){
   options(rank,[['',requiresColumn?'Choose a value column':'Combine selected columns'],...chosen]);
   rank.value=chosen.some(([id])=>id===previous)?previous:'';
   rank.required=requiresColumn;
-  show(rank,wide&&(Boolean(top.value)||['ascending','descending'].includes(sort.value)));
+  show(rank,!pareto&&wide&&(Boolean(top.value)||['ascending','descending'].includes(sort.value)));
   cancel.hidden=!task;run.disabled=!ready||!dataset||Boolean(task||catalogTask);
   const sourceKey=JSON.stringify([dataset?.id,dataset?.version,layout.value,category.value,thenBy.value,...(wide&&!category.value?chosenIds:[])]);
   if(categorySource!==sourceKey){
@@ -92,14 +97,16 @@ export function createBarChartSetup({document,api,onResult}){
  }
  function stop(){task?.abort();task=null;sync();}
  function query(extra={}){
-  const wide=layout.value==='columns',agg=aggregation.value,group=category.value||null;
+  const wide=layout.value==='columns',agg=aggregation.value;
+  const group=pareto?(wide?null:category.value||thenBy.value||null):category.value||null;
+  const nested=pareto?(wide||!category.value?null:thenBy.value||null):group&&thenBy.value||null;
   const columnIds=wide?Array.from(columns.selectedOptions,option=>option.value):agg==='rows'?[]:[measurement.value].filter(Boolean);
-  return {schemaVersion:1,method:BAR_CHART,methodVersion:1,
+  return {schemaVersion:1,method,methodVersion:1,
    source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:columnIds[0]??group},
    selection:editing?.request.selection??null,options:{layout:layout.value,columnIds,category:group,
-    thenBy:group&&thenBy.value||null,series:wide?null:series.value||null,aggregation:agg,
+    thenBy:nested,series:wide||pareto?null:series.value||null,aggregation:agg,
     percentile:agg==='percentile'?percentile.valueAsNumber:50,uncertainty:agg==='mean'?uncertainty.value:'none',
-    sort:sort.value,filter:filter.value,top:top.value?top.valueAsNumber:null,other:Boolean(top.value)&&other.checked,
+    sort:sort.value,filter:filter.value,top:(!pareto||!wide)&&top.value?top.valueAsNumber:null,other:(!pareto||!wide)&&Boolean(top.value)&&(pareto||other.checked),
     ...(!rank.parentElement.hidden&&rank.value?{rankColumn:rank.value}:{}),
     excludedCategories:[...excluded],categoryOrder:manual,...extra}};
  }
@@ -114,7 +121,7 @@ export function createBarChartSetup({document,api,onResult}){
    check.type='checkbox';check.checked=!excluded.has(item.key);
    check.addEventListener('change',()=>{if(check.checked)excluded.delete(item.key);else excluded.add(item.key);});
    label.append(check,document.createTextNode(' '+name));row.append(label);
-   for(const [step,direction] of [[-1,'up'],[1,'down']]){
+   for(const [step,direction] of pareto?[]:[[-1,'up'],[1,'down']]){
     const button=document.createElement('button');button.type='button';button.textContent='Move '+direction;
     button.setAttribute('aria-label','Move '+name+' '+direction);button.disabled=!items[index+step];
     if(focus?.key===item.key&&(!nextFocus||focus.step===step)&&!button.disabled)nextFocus=button;
@@ -138,7 +145,7 @@ export function createBarChartSetup({document,api,onResult}){
    const response=await api.statisticalComputation(query({categoryCatalog:true}),{signal:controller.signal});
    if(catalogTask!==controller)return;
    catalog=response.result.categoryCatalog;drawCategories();
-   pickerStatus.textContent=catalog.length+' categories. Order applies within each group.';
+   pickerStatus.textContent=catalog.length+(pareto?' categories. Bars are ranked by value.':' categories. Order applies within each group.');
   }catch(error){if(catalogTask===controller)pickerStatus.textContent=error.message;}
   finally{if(catalogTask===controller){catalogTask=null;sync();}}
  }
@@ -153,9 +160,9 @@ export function createBarChartSetup({document,api,onResult}){
   try{
    const data=await api.statisticalComputation(request,{signal:controller.signal});
    if(task!==controller||!ready)return;
-   if(!data.result.categories.length){status.textContent='No categories match the selected data and filters.';return;}
-   status.textContent=onResult(data.request,data,('Bar Chart · '+source.name).slice(0,120),edit?.id)?
-    'Bar Chart opened in Results.':'The workspace could not add this result.';
+   if(!data.result.categories.length){status.textContent=pareto?'Pareto needs at least one positive category total.':'No categories match the selected data and filters.';return;}
+   status.textContent=onResult(data.request,data,(name+' · '+source.name).slice(0,120),edit?.id)?
+    name+' opened in Results.':'The workspace could not add this result.';
   }catch(error){if(task===controller)status.textContent=error.message;}
   finally{if(task===controller){task=null;sync();}}
  });
@@ -165,10 +172,11 @@ export function createBarChartSetup({document,api,onResult}){
   open(next,request,id){
    stop();catalogTask?.abort();catalogTask=null;catalog=[];excluded.clear();manual=[];drawCategories();
    picker.open=false;adopt(next);editing=request?{request,id}:null;
-   run.textContent=editing?'Update Bar Chart':'Create Bar Chart';
+   run.textContent=(editing?'Update ':'Create ')+name;
    if(request){
     const saved=request.options;
-    layout.value=saved.layout;category.value=saved.category??'';thenBy.value=saved.thenBy??'';series.value=saved.series??'';
+    layout.value=saved.layout;category.value=pareto&&!saved.thenBy?'':saved.category??'';
+    thenBy.value=(pareto?saved.thenBy??saved.category:saved.thenBy)??'';series.value=saved.series??'';
     aggregation.value=saved.aggregation;measurement.value=saved.columnIds[0]??'';
     for(const option of columns.options)option.selected=saved.columnIds.includes(option.value);
     percentile.value=saved.percentile;uncertainty.value=saved.uncertainty;sort.value=saved.sort;

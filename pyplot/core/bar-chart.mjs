@@ -83,7 +83,7 @@ export function barChartColumns(dataset,request){
  return {reader,values,units,mixedUnits,categories:[options.category,options.thenBy,options.series].map(id=>get(id,isHistogramCategory))};
 }
 
-export async function computeBarChart(dataset,request,{signal,onProgress}={}){
+export async function computeBarChart(dataset,request,{signal,onProgress}={},{nonnegative=false}={}){
  const options=request.options,{reader,values,categories,units,mixedUnits}=barChartColumns(dataset,request);
  const [primary,nested,series]=categories,wide=options.layout==='columns',rowCount=options.aggregation==='rows';
  const start=request.selection?.start??0,end=request.selection?.end??dataset.rowCount;
@@ -135,10 +135,12 @@ export async function computeBarChart(dataset,request,{signal,onProgress}={}){
     bucket.series.set(group.key,{columnId:input?.column.id,values:[],rows:0,sourceRows:traceRows?[]:null});
    }
    const entry=bucket.series.get(group.key);entry.rows++;
-   entry.sourceRows?.push(position);
+   if(!nonnegative||rowCount)entry.sourceRows?.push(position);
    if(rowCount){included++;continue;}
    const observation=input.validate(reader.value(position,input.index));
    if(observation.state==='valid'&&Number.isFinite(observation.interpreted)){
+    if(nonnegative&&observation.interpreted<0)invalid('Pareto weights must be nonnegative. Filter negative values or choose Count rows.');
+    if(nonnegative)entry.sourceRows?.push(position);
     entry.values.push(observation.interpreted);included++;
    }else excluded[observation.state==='valid'?'invalid':observation.state]++;
   }

@@ -10,7 +10,7 @@ import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickAngle,categoryTickLabe
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const formatted=value=>Number.isFinite(value)?Number(value.toPrecision(7)).toString():'—';
 const axis=(name,index)=>name+(index?index+1:'');
-const csv=value=>{
+export const barCsvCell=value=>{
  if(typeof value!=='string')return value??'';
  const safe=/^[\s]*[=+@-]|^[\t\r\n]/.test(value)?"'"+value:value;
  return '"'+safe.replaceAll('"','""')+'"';
@@ -296,7 +296,7 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
  return {traces:orderPlotlyLegend(traces,graph),layout,notice};
 }
 
-function barRowViewer(document,frame,data,active,readRows){
+export function barRowViewer(document,frame,data,active,readRows){
  const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
  const controls=el('details'),picker=el('select'),output=el('div'),status=el('p');
  const button=(label,click)=>{
@@ -451,7 +451,7 @@ function barTable(data,graph){
 }
 export function barChartCsv(data,graph){
  const {headers,rows}=barTable(data,graph);
- return [headers.map(csv).join(',')+'\r\n',...rows.map(row=>row.map(csv).join(',')+'\r\n')];
+ return [headers.map(barCsvCell).join(',')+'\r\n',...rows.map(row=>row.map(barCsvCell).join(',')+'\r\n')];
 }
 export function renderBarSummary(document,data,graph,host){
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
