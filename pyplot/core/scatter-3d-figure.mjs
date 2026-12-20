@@ -156,7 +156,9 @@ export function scatter3dFigure(data,graph,{view='3d',style:rawStyle=graph.forma
   const symbol=configured==='auto'?(groups.length>1?scatter3dSymbols[(index*2)%scatter3dSymbols.length]:'circle'):configured;
   if(spatial)for(const [plane,key] of [['XY','z'],['XZ','y'],['YZ','x']]){
    if(!style['wall'+plane]||!points.length)continue;
-   const wall=points.map(point=>({...point,[key]:positive(key)?ranges[key][0]:10**limits(key)[0]}));
+   const boundary=layout.scene[key+'axis'].range?.[0]??limits(key)[0];
+   const coordinate=positive(key)?boundary:10**boundary;
+   const wall=points.map(point=>({...point,[key]:coordinate}));
    traces.push({type,mode:'markers',...coordinates(wall),legendgroup:group.key,showlegend:false,hoverinfo:'skip',
     name:plane+' projection',meta:{wall:plane},marker:{size:3,color:style.wallColor||fill,opacity:style.wallOpacity}});
   }

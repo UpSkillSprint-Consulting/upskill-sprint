@@ -72,7 +72,7 @@ export function normalizeScatter3dStyle(input){
 export function createScatter3dStyleView(document,field,parent){
  const node=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
  const root=node('details'),controls=node('div'),shared=node('div'),groupHost=node('div');
- root.append(node('summary','Scatter & Bubble customization'),controls,shared,groupHost);parent.append(root);
+ root.append(node('summary','Scatter & Bubble customization'),controls,shared,groupHost);
  const labels={view:'Initial view',projection:'3D camera projection',aspect:'3D axis proportions',xRatio:'X proportion',yRatio:'Y proportion',
   zRatio:'Z proportion',scaleX:'X axis scale',scaleY:'Y axis scale',scaleZ:'Z axis scale',zTitle:'Z axis title',symbol:'Marker shape',
   pointSize:'Point diameter (px)',minSize:'Minimum bubble diameter (px)',maxSize:'Maximum bubble diameter (px)',sizeScale:'Bubble scale',
@@ -124,8 +124,8 @@ export function createScatter3dStyleView(document,field,parent){
  }
  return {
   load(data,style){
-   root.hidden=!data;
-   if(!data)return;
+   if(!data){root.remove();return;}
+   if(root.parentElement!==parent)parent.append(root);
    const options=normalizeScatter3dStyle(style??{}),is3d=data.request.options.mode==='3d';
    settings={is3d};camera=options.camera;
    const visibleGroups=data.result.groups;

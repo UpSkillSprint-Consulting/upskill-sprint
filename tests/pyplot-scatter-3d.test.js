@@ -30,7 +30,9 @@ test('spatial scatter keeps exact source rows, common plane coordinates, full fi
  const scene=scatter3dFigure(result,graph,{view:'3d',selected:new Set([4])});
  assert.equal(scene.layout.scene.camera.projection.type,'orthographic');
  assert.deepEqual(scene.layout.scene.zaxis.range,[7,13]);
- assert.equal(scene.traces.filter(trace=>trace.meta?.wall==='XY').length,2);
+ const wallTraces=scene.traces.filter(trace=>trace.meta?.wall==='XY');
+ assert.equal(wallTraces.length,2);
+ assert.ok(wallTraces.every(trace=>trace.z.every(value=>value===7)));
  assert.equal(scene.traces.find(trace=>trace.type==='surface').z[0][0],9);
  const plane=scatter3dFigure(result,graph,{view:'xz',groupKey:a.key,selected:new Set([2])});
  const marks=plane.traces.find(trace=>trace.meta?.rows);
