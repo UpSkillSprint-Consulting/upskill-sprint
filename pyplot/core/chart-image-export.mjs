@@ -56,8 +56,8 @@ async function parseChart(document,url){
  return svg;
 }
 
-async function editLayers(document,svg,settings){
- if(settings.exportLegend==='hide')svg.querySelectorAll(legendSelector).forEach(node=>node.remove());
+async function editLayers(document,svg,settings,{keepColorScale=false}={}){
+ if(settings.exportLegend==='hide')svg.querySelectorAll(keepColorScale?'.legend,[data-chart-legend]':legendSelector).forEach(node=>node.remove());
  if(settings.exportBackground){
   const fill=settings.exportBackground==='transparent'?'none':'#ffffff';
   svg.style.background='none';
@@ -70,7 +70,7 @@ async function editLayers(document,svg,settings){
   const url=image.getAttribute('href');
   if(!url?.startsWith('data:image/svg+xml'))continue;
   const child=await parseChart(document,url);
-  await editLayers(document,child,settings);
+  await editLayers(document,child,settings,{keepColorScale});
   image.setAttribute('href',svgDataUrl(document,child));
  }
 }
@@ -103,7 +103,7 @@ export function renderSvgImage(document,source,format,width,height,background){
  });
 }
 
-export async function customizeChartImage(document,source,format,settings,summary=[],entries=[]){
+export async function customizeChartImage(document,source,format,settings,summary=[],entries=[],{keepColorScale=false}={}){
  const chart=await parseChart(document,source);
  if(settings.exportLegend||settings.exportBackground)await editLayers(document,chart,settings);
  const {width,height}=dimensions(chart),logicalWidth=Math.max(width,summary.length?600:0);
@@ -115,7 +115,7 @@ export async function customizeChartImage(document,source,format,settings,summar
  const displayed=lines.slice(0,100);
  if(lines.length>100)displayed.push('Additional rows are available in the data export.');
  const legendEntries=settings.exportLegend==='include'?orderLegendEntries(entries,([label])=>label,settings.legendOrder):[];
- if(legendEntries.length)await editLayers(document,chart,{exportLegend:'hide'});
+ if(legendEntries.length)await editLayers(document,chart,{exportLegend:'hide'},{keepColorScale});
  const legendColumns=Math.max(1,Math.floor(logicalWidth/165));
  const legendHeight=legendEntries.length?18+Math.ceil(legendEntries.length/legendColumns)*20:0;
  const logicalHeight=height+legendHeight+(displayed.length?44+displayed.length*19:0);

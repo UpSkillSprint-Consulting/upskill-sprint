@@ -1334,7 +1334,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
     }
     const legend=settings.exportLegend==='include'?chartLegendEntries(chartHost):[];
-    return customizeChartImage(document,await renderer.image('svg'),format,settings,summary,legend);
+    return customizeChartImage(document,await renderer.image('svg'),format,settings,summary,legend,{keepColorScale:result.kind===SCATTER_3D});
   }
   function clearExport(){
     exportTask=null;exportStatus.textContent='';printView.clear();updateExports();

@@ -102,6 +102,32 @@ test('plane eligibility, group fit traces, manual guides, and bubble encodings a
  assert.match(scatter3dCsvRows(data,[xy.eligible[0]])[0],/,0\.3\r\n$/u);
 });
 
+test('composite exports preserve the continuous color key when including a group legend',async()=>{
+ const {JSDOM}=require('jsdom');
+ const {customizeChartImage,svgDataUrl}=await import('../pyplot/core/chart-image-export.mjs');
+ const {window}=new JSDOM();
+ window.fetch=fetch;
+ const {document}=window,parser=new window.DOMParser();
+ const parse=text=>parser.parseFromString(text,'image/svg+xml');
+ const panel=parse('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="240"><g class="legend"/><g class="colorbar"/></svg>').documentElement;
+ const composite=parse('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="480"><rect data-chart-paper=""/><image/></svg>').documentElement;
+ composite.querySelector('image').setAttribute('href',svgDataUrl(document,panel));
+ const source=svgDataUrl(document,composite);
+ const include=await customizeChartImage(document,source,'svg',{exportLegend:'include',exportBackground:'transparent'},
+  [],[['Day','#123abc']],{keepColorScale:true});
+ const exported=parse(await fetch(include).then(response=>response.text()));
+ const child=parse(await fetch(exported.querySelector('image').getAttribute('href')).then(response=>response.text()));
+ assert.ok(exported.querySelector('[data-chart-legend]'));
+ assert.equal(exported.querySelector('[data-chart-paper]').getAttribute('fill'),'none');
+ assert.equal(child.querySelector('.legend'),null);
+ assert.ok(child.querySelector('.colorbar'));
+ const hide=await customizeChartImage(document,source,'svg',{exportLegend:'hide'},[],[],{keepColorScale:true});
+ const hidden=parse(await fetch(hide).then(response=>response.text()));
+ const hiddenChild=parse(await fetch(hidden.querySelector('image').getAttribute('href')).then(response=>response.text()));
+ assert.equal(hiddenChild.querySelector('.colorbar'),null);
+ window.close();
+});
+
 test('display sampling stays bounded and exact full-row pages use the pinned selection',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const worker=createWorkerService();
