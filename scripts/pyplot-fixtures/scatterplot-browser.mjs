@@ -80,10 +80,10 @@ export async function checkBarChart(browser,origin){
   await result.getByRole('table',{name:'Bar Chart summary'}).getByText('Sneakers',{exact:true}).waitFor();
   const apply=()=>inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
   const edit=()=>inspector.getByRole('button',{name:'Edit Bar Chart data',exact:true}).click();
+  const editor=result.getByRole('complementary',{name:'Edit Bar Chart',exact:true});
   const calculate=async()=>{
-   await setup.getByRole('button',{name:'Update Bar Chart',exact:true}).click();
-   await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor();
-   await close();
+   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+   await editor.waitFor({state:'hidden'});
    if(!(await inspector.isVisible()))await result.getByRole('button',{name:'Graph Options',exact:true}).click();
    if(!(await inspector.getByLabel('Bar layout',{exact:true}).isVisible()))
     await inspector.getByText('Bar layout and appearance',{exact:true}).click();

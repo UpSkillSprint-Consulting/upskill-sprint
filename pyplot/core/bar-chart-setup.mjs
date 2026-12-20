@@ -160,7 +160,7 @@ export function createBarChartSetup({document,api,onResult}){
   finally{if(task===controller){task=null;sync();}}
  });
  return {
-  adopt,willSelect(){stop();},
+  adopt,willSelect(){stop();catalogTask?.abort();catalogTask=null;sync();},
   show(state){ready=state==='ready';root.hidden=!ready;if(!ready){editing=null;stop();adopt(null);}sync();},
   open(next,request,id){
    stop();catalogTask?.abort();catalogTask=null;catalog=[];excluded.clear();manual=[];drawCategories();

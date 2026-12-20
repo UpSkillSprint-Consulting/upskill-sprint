@@ -61,7 +61,9 @@ export async function checkDensityPlot(browser,origin){
   await groups.locator('option').filter({hasText:'Night'}).waitFor({state:'attached'});
   await groups.selectOption([{label:'Day'},{label:'Night'}]);
   await smoothing.fill('1.75');
-  await create('Update');
+  const editor=panel.getByRole('complementary',{name:'Edit Density Plot',exact:true});
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
   await expectCurves(['Day','Night']);
   await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=ui.getByRole('complementary',{name:'Graph Options'});
@@ -123,6 +125,7 @@ export async function checkDensityPlot(browser,origin){
   await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
   assert.equal(await theme.inputValue(),'arctic-report');
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).waitFor();
   assert.equal(await smoothing.inputValue(),'1.75');
   assert.equal(await setup.getByLabel('Data layout',{exact:true}).inputValue(),'category');
  }finally{await page.close();}

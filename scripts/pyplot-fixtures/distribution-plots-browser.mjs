@@ -73,6 +73,21 @@ export async function checkDistributionPlots(browser,origin){
         await result.getByText(/Anderson–Darling simulation p =/).waitFor();
         await result.locator('[data-fitted-percentile-interval]').waitFor();
       }
+      await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+      const editor=result.getByRole('complementary',{name:'Edit '+name,exact:true});
+      const applyEdit=editor.getByRole('button',{name:'Apply changes',exact:true});
+      await applyEdit.waitFor();
+      assert.equal(await distribution.inputValue(),kind==='ecdf-probability'?'auto':'weibull');
+      if(kind==='ecdf-probability')assert.equal(await setup.getByLabel('Lower specification limit',{exact:true}).inputValue(),'3.5');
+      else await distribution.selectOption('normal');
+      await editor.getByRole('button',{name:'Discard changes',exact:true}).press('Escape');
+      await editor.waitFor({state:'hidden'});
+      if(kind!=='ecdf-probability'){
+        await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+        await applyEdit.waitFor();
+        assert.equal(await distribution.inputValue(),'weibull');
+        await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
+      }
     }
     const groups=result.getByLabel('Displayed group',{exact:true});
     await groups.selectOption('panels');

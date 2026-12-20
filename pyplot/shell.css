@@ -781,6 +781,16 @@
 .pp-analysis-editing .pp-analysis-editor-heading h3 { margin: 0; }
 .pp-analysis-editing .pp-analysis-editor-header input { width: 100%; margin-bottom: .5rem; }
 .pp-analysis-editing .pp-analysis-editor-body { overflow: auto; scrollbar-gutter: stable; }
+.pp-analysis-editing [data-pp-setup-editor] :is(.pp-analysis-editor-body > :not(.pp-analysis-setup),
+  .pp-inspector-actions > :not(.pp-analysis-setup-actions),
+  .pp-analysis-setup > p:empty, .pp-analysis-setup .pp-wizard > h2,
+  .pp-analysis-setup .pp-plot-setup-footer,
+  .pp-analysis-setup #sp-kind, .pp-analysis-setup label:has(> #sp-kind),
+  .pp-analysis-setup a[href="#pp-dataset-manager"]) { display: none; }
+.pp-analysis-editing .pp-analysis-setup .pp-wizard { margin: 0; border: 0; padding: 0; max-width: none; }
+.pp-analysis-editing .pp-analysis-setup :is(fieldset, .pp-field, .pp-explorer-controls) { min-width: 0; }
+.pp-analysis-editing .pp-analysis-setup label { max-width: 100%; }
+.pp-analysis-editing .pp-analysis-setup-actions { align-items: center; }
 .pp-analysis-editing #pp-result-graph-options details { padding-block: .35rem; }
 .pp-analysis-editing #pp-result-graph-options summary { font-weight: 600; }
 .pp-analysis-editing #pp-result-graph-options label > :is(select, input:not([type=checkbox], [type=radio], [type=color])) {

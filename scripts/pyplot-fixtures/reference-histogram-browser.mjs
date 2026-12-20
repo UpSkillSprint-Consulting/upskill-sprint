@@ -45,12 +45,19 @@ export async function checkReferenceHistogram(browser,origin) {
     const intervals=panel.getByRole('table',{name:'Histogram intervals'});
     const showSummary=result=>result.getByRole('button',{name:'Show data summary',exact:true});
     const hideSummary=result=>result.getByRole('button',{name:'Hide data summary',exact:true});
+    const histogramEditor=ui.getByRole('complementary',{name:'Edit Histogram',exact:true});
     async function runHistogram() {
       await ui.getByRole('button',{name:/^(Run histogram|Create graph)$/}).click();
       const state=page.locator('#sp-state');
       const open=ui.getByRole('button',{name:'Open result document',exact:true});
       await open.click().catch(async error=>{
         throw new Error('Reference histogram status: '+await state.textContent(),{cause:error});
+      });
+    }
+    async function applyHistogramEdit() {
+      await histogramEditor.getByRole('button',{name:'Apply changes',exact:true}).click();
+      await histogramEditor.waitFor({state:'hidden'}).catch(async error=>{
+        throw new Error('Reference histogram edit: '+await page.locator('#sp-state').textContent(),{cause:error});
       });
     }
     async function waitForResult(binCount) {
@@ -197,11 +204,10 @@ export async function checkReferenceHistogram(browser,origin) {
     await checkFormatting(false);
 
     await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
-    await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
+    await histogramEditor.getByText('Apply changes to update this histogram.',{exact:true}).waitFor();
     assert.equal(await page.locator('#sp-bins').inputValue(),'2');
     await page.locator('#sp-bins').fill('3');
-    await runHistogram();
-    await closeTools();
+    await applyHistogramEdit();
     await waitForResult(3);
     assert.equal(await tab.getAttribute('id'),resultId);
     await checkFormatting(false);
@@ -345,7 +351,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await layoutControl.selectOption('single');
     await checkManualFit();
     await grouped.getByRole('button',{name:'Edit analysis',exact:true}).click();
-    await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
+    await histogramEditor.getByText('Apply changes to update this histogram.',{exact:true}).waitFor();
     const editHistogram=page.locator('#pp-statistical-profile');
     assert.equal(await editHistogram.getByLabel('Data layout',{exact:true}).inputValue(),'columns');
     assert.equal(await editHistogram.getByLabel('Histogram scale',{exact:true}).inputValue(),'percent');
@@ -356,8 +362,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await editHistogram.getByLabel('Group column').selectOption({label:'Shift'});
     await editHistogram.getByLabel('Histogram scale',{exact:true}).selectOption('count');
     await editHistogram.getByLabel('Bar arrangement').selectOption('side-by-side');
-    await runHistogram();
-    await closeTools();
+    await applyHistogramEdit();
     const byShift=ui.getByRole('tabpanel',{name:/Diameter.*histogram by Shift/});
     await byShift.getByLabel('Group layout',{exact:true}).selectOption('side-by-side');
     await showSummary(byShift).click();
@@ -400,13 +405,12 @@ export async function checkReferenceHistogram(browser,origin) {
         trace.mode==='lines'&&trace.line.dash==='solid'&&trace.x.length>200),name);
     await waitForFit('Histogram Weibull fit');
     await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
-    await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
+    await histogramEditor.getByText('Apply changes to update this histogram.',{exact:true}).waitFor();
     assert.equal(await fitControl.inputValue(),'auto');
     await fitControl.selectOption('normal');
     const scaleControl=page.getByLabel('Histogram scale',{exact:true});
     await scaleControl.selectOption('proportion');
-    await runHistogram();
-    await closeTools();
+    await applyHistogramEdit();
     await waitForFit('Histogram Normal fit');
     const waitForScale=label=>page.waitForFunction(expected=>
       document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout?.yaxis.title.text===expected,label);
@@ -414,11 +418,10 @@ export async function checkReferenceHistogram(browser,origin) {
     const scaledPlot=panel.locator('.js-plotly-plot');
     assert.ok(await scaledPlot.evaluate(({data:[bars]})=>Math.abs(bars.y.reduce((sum,value)=>sum+value,0)-1)<1e-12));
     await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
-    await page.getByText('Run histogram to update this result.',{exact:true}).waitFor();
+    await histogramEditor.getByText('Apply changes to update this histogram.',{exact:true}).waitFor();
     assert.equal(await scaleControl.inputValue(),'proportion');
     await scaleControl.selectOption('density');
-    await runHistogram();
-    await closeTools();
+    await applyHistogramEdit();
     await waitForScale('Probability Density');
     assert.ok(await scaledPlot.evaluate(({data:[bars]})=>
       Math.abs(bars.y.reduce((sum,value,i)=>sum+value*bars.width[i],0)-1)<1e-12));

@@ -118,5 +118,16 @@ export async function checkScatterMatrix(browser,origin){
     await close.press('Enter');
     await expectPanel(1,0,'fit');
     assert.ok(await panel(1,0).locator('path[fill-opacity="0.19"]').count());
+    await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+    const editor=result.getByRole('complementary',{name:'Edit Scatter Matrix',exact:true});
+    const applyEdit=editor.getByRole('button',{name:'Apply changes',exact:true});
+    await applyEdit.waitFor();
+    assert.equal(await setup.getByRole('group',{name:'Available numeric variables'})
+      .getByRole('checkbox',{name:'Petal Width (cm)',exact:true}).isChecked(),true);
+    assert.equal(await setup.getByRole('combobox',{name:/^Group by/}).locator('option:checked').textContent(),'Shift');
+    await applyEdit.click();
+    await editor.waitFor({state:'hidden'});
+    await expectPanel(1,0,'fit');
+    assert.ok(await panel(1,0).locator('path[fill="#bb3261"]').count());
   }finally{await page.close();}
 }
