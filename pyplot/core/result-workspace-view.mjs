@@ -72,7 +72,7 @@ function plotEditorName(kind){
   return APPLICATION_COMMANDS.find(command=>command.plotType===plotType)?.label??'analysis';
 }
 
-export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkNavigatorColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize}){
+export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
   let graphEdit,previewGraph,analysisEditor,restoreInspector=false;
@@ -1536,12 +1536,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     for(const result of documents.values()){
       const {datasetId}=resultSource(result);
       const nav=button(result.title,()=>select(result.id));nav.dataset.result=result.id;
-      linkNavigatorColor(datasetId,nav);
+      linkWorksheetColor(datasetId,nav);
       if(active===result.id)nav.setAttribute('aria-current','true');
       navigator.append(nav);
       if(graphNavigator&&(result.kind===SCATTERPLOT||resultSeries(cached.get(result.id)).length)){
         const graph=button(result.title,()=>select(result.id));graph.dataset.result=result.id;
-        linkNavigatorColor(datasetId,graph);
+        linkWorksheetColor(datasetId,graph);
         if(active===result.id)graph.setAttribute('aria-current','true');
         graphNavigator.append(graph);
       }
@@ -1559,6 +1559,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       tab.id='pp-result-tab-'+key;tab.dataset.result=key;tab.setAttribute('role','tab');
       tab.setAttribute('aria-selected',String(active===key));tab.setAttribute('aria-controls',panel.id);
       tab.tabIndex=active===key?0:-1;
+      linkWorksheetColor(resultSource(result).datasetId,tab);
       const item=el('div');item.className='pp-result-tab-item';item.setAttribute('role','presentation');
       const dismiss=button('×',()=>closeTab(key));
       dismiss.setAttribute('aria-label','Close '+result.title+' tab');

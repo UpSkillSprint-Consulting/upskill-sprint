@@ -835,18 +835,18 @@ export function createApplicationShell(document) {
       tab.style.removeProperty('--pp-worksheet-tab-color');
     }
   }
-  function linkNavigatorColor(id, item) {
+  function linkWorksheetColor(id, item) {
     item.dataset.worksheetSource = id;
     syncTabColor(id, item);
   }
-  function syncNavigatorColors(id) {
-    for (const item of navigator.querySelectorAll('[data-worksheet-source]')) {
+  function syncLinkedWorksheetColors(id) {
+    for (const item of member.querySelectorAll('[data-worksheet-source]')) {
       if (id === undefined || item.dataset.worksheetSource === id) syncTabColor(item.dataset.worksheetSource, item);
     }
   }
   function syncWorksheetColor(id) {
     syncTabColor(id, entries.get(id).tab);
-    syncNavigatorColors(id);
+    syncLinkedWorksheetColors(id);
   }
   function syncTabColorControl() {
     const id = currentDataset?.id;
@@ -881,7 +881,7 @@ export function createApplicationShell(document) {
       entry.tab.setAttribute('aria-selected', String(active));
       entry.tab.tabIndex = active || (!currentDataset && dataset === datasets[0]) ? 0 : -1;
       syncTabColor(dataset.id, entry.tab);
-      linkNavigatorColor(dataset.id, entry.item);
+      linkWorksheetColor(dataset.id, entry.item);
       if (active) {
         entry.item.setAttribute('aria-current', 'true');
         explorer.setAttribute('aria-labelledby', entry.tab.id);
@@ -899,7 +899,7 @@ export function createApplicationShell(document) {
       entry.tab.remove();
       entries.delete(id);
       worksheetTabColors.delete(id);
-      syncNavigatorColors(id);
+      syncLinkedWorksheetColors(id);
       if (restoreFocus) (entries.get(currentDataset?.id)?.tab ?? navToggle).focus();
     }
     if (!entries.has(currentDataset?.id)) explorer.setAttribute('aria-labelledby', 'pp-explorer-title');
@@ -950,7 +950,7 @@ export function createApplicationShell(document) {
         analysisEntries.set(id,row);
       }
       row.firstElementChild.textContent = (index+1) + '. ' + label;
-      linkNavigatorColor(configuration.specification?.datasetPin?.datasetId ?? '', row.firstElementChild);
+      linkWorksheetColor(configuration.specification?.datasetPin?.datasetId ?? '', row.firstElementChild);
     }
     for (const [id,row] of analysisEntries) {
       if (remaining.has(id)) continue;
@@ -969,7 +969,7 @@ export function createApplicationShell(document) {
     recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
       toolbarButton:quickToolbar,menuButton:quickMenu,revealTarget:()=>toggle(top,resultsToggle,true)},
-    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,linkNavigatorColor,filterNavigator,
+    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     reveal(show=true,{expand=true}={}){
       if(show){
@@ -994,7 +994,7 @@ export function createApplicationShell(document) {
       worksheetTabColors.clear();
       for (const {datasetId, color} of layout?.worksheetTabColors ?? []) worksheetTabColors.set(datasetId, color);
       for (const [id, {tab}] of entries) syncTabColor(id, tab);
-      syncNavigatorColors();
+      syncLinkedWorksheetColors();
       syncTabColorControl();
       restoringLayout=false;
     }},

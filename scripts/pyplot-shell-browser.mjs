@@ -563,6 +563,15 @@ try {
       assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
       assert.equal(await navigatorItems.locator('xpath=self::*[@aria-current="true"]').first()
         .evaluate(item=>getComputedStyle(item).backgroundColor),'rgb(15, 118, 110)');
+      const overviewTab=results.getByRole('tab',{name:/Dataset overview/});
+      assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
+      assert.equal(await overviewTab.getAttribute('data-tab-color'),'teal');
+      await chartTab.click();
+      assert.equal(await chartTab.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(15, 118, 110)');
+      await tabColor.selectOption('');
+      assert.equal(await chartTab.getAttribute('data-tab-color'),null);
+      assert.equal(await overviewTab.getAttribute('data-tab-color'),null);
+      await tabColor.selectOption('teal');
       const secondId=await secondWorksheet.getAttribute('id');
       await firstWorksheet.press('ArrowRight');
       assert.equal(await secondWorksheet.evaluate(tab=>document.activeElement===tab),true);
@@ -571,6 +580,7 @@ try {
       assert.equal(await tabColor.inputValue(),'');
       await tabColor.selectOption('purple');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),'purple');
+      assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
       await tabColor.selectOption('');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),null);
       const secondDataset=await secondWorksheet.getAttribute('data-id');
@@ -603,6 +613,7 @@ try {
       assert.equal(await restoreInspector.isChecked(),true);
       assert.equal(await firstWorksheet.getAttribute('data-tab-color'),'teal');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),'purple');
+      assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
       assert.ok(await navigatorItems.count());
       assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
       assert.equal(await tabColor.inputValue(),'teal');
