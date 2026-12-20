@@ -8,6 +8,7 @@ import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from 
 import {CORRELATION_HEATMAP,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
 import {VIOLIN_PLOT,computeViolinPlot,normalizeViolinOptions} from './violin-plot.mjs';
 import {DENSITY_PLOT,computeDensityPlot,normalizeDensityOptions} from './density-plot.mjs';
+import {SCATTER_3D,computeScatter3d,normalizeScatter3dOptions} from './scatter-3d.mjs';
 import {PARETO,computePareto,normalizeParetoOptions} from './pareto.mjs';
 import {BAR_CHART,computeBarChart,normalizeBarOptions} from './bar-chart.mjs';
 import {DISTRIBUTION_PLOTS,computeDistributionPlot,isDistributionPlot,normalizeDistributionOptions} from './distribution-plot.mjs';
@@ -47,6 +48,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [RAINCLOUD]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [VIOLIN_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [DENSITY_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
+  [SCATTER_3D]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [PARETO]:Object.freeze({version:1,measurement:'categorical-aggregate',referenceTolerance}),
   [BAR_CHART]:Object.freeze({version:1,measurement:'categorical-aggregate',referenceTolerance}),
   ...Object.fromEntries(Object.keys(DISTRIBUTION_PLOTS).map(kind=>[kind,Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance})])),
@@ -264,6 +266,7 @@ export function normalizeStatisticalRequest(input) {
     method===VIOLIN_PLOT?normalizeViolinOptions(input.options??{},source.columnId):
     isDistributionPlot(method)?normalizeDistributionOptions(input.options??{},source.columnId,method):
     method===DENSITY_PLOT?normalizeDensityOptions(input.options??{},source.columnId):
+    method===SCATTER_3D?normalizeScatter3dOptions(input.options??{},source.columnId):
     method===PARETO?normalizeParetoOptions(input.options??{},source.columnId):
     method===BAR_CHART?normalizeBarOptions(input.options??{},source.columnId):
     method===BOX_VIOLIN?normalizeBoxViolinOptions(input.options??{},source.columnId):
@@ -331,6 +334,7 @@ export function createStatisticalComputation(registry) {
     if(method===VIOLIN_PLOT)return computeViolinPlot(dataset,request,{signal,onProgress});
     if(isDistributionPlot(method))return computeDistributionPlot(dataset,request,{signal,onProgress});
     if(method===DENSITY_PLOT)return computeDensityPlot(dataset,request,{signal,onProgress});
+    if(method===SCATTER_3D)return computeScatter3d(dataset,request,{signal,onProgress});
     if(method===PARETO)return computePareto(dataset,request,{signal,onProgress});
     if(method===BAR_CHART)return computeBarChart(dataset,request,{signal,onProgress});
     if(options.grouping||options.fit){

@@ -7,6 +7,13 @@ export const PLOTLY_CAPABILITIES = Object.freeze({
     qualifiedTraces: Object.freeze(['bar', 'scatter']),
     imageFormats: Object.freeze({ png: 'raster', svg: 'vector' }),
   }),
+  spatial: Object.freeze({
+    asset: new URL('../../vendor/plotly-gl3d-3.3.1.min.js', import.meta.url).href,
+    version,
+    bundledTraces: Object.freeze(['scatter', 'scatter3d', 'surface', 'mesh3d', 'cone', 'streamtube', 'volume', 'isosurface']),
+    qualifiedTraces: Object.freeze(['scatter3d', 'surface']),
+    imageFormats: Object.freeze({ png: 'raster', svg: 'embedded-raster' }),
+  }),
   webgl: Object.freeze({
     asset: new URL('../../vendor/plotly-gl2d-3.3.1.min.js', import.meta.url).href,
     version,
@@ -18,8 +25,8 @@ export const PLOTLY_CAPABILITIES = Object.freeze({
 const denseMarkerThreshold = 10_000;
 const requests = new WeakMap();
 
-export function loadPlotly(document, { webgl = false } = {}) {
-  const variant = webgl ? 'webgl' : 'basic';
+export function loadPlotly(document, { webgl = false, spatial = false } = {}) {
+  const variant = spatial ? 'spatial' : webgl ? 'webgl' : 'basic';
   const bundle = PLOTLY_CAPABILITIES[variant];
   let cache = requests.get(document);
   if (!cache) {
@@ -51,7 +58,7 @@ export function loadPlotly(document, { webgl = false } = {}) {
 }
 
 const webglSupport = new WeakMap();
-function supportsWebGL(document) {
+export function supportsWebGL(document) {
   if (!webglSupport.has(document)) {
     let context;
     try {

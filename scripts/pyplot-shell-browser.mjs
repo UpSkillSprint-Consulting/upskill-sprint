@@ -6,6 +6,7 @@ import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
 import {checkDenseScatter} from './pyplot-fixtures/dense-scatter-browser.mjs';
 import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities-browser.mjs';
 import {checkBoxViolin} from './pyplot-fixtures/boxviolin-browser.mjs';
+import {checkScatter3d} from './pyplot-fixtures/scatter-3d-browser.mjs';
 import {checkPareto} from './pyplot-fixtures/pareto-browser.mjs';
 import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
 import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
@@ -24,7 +25,7 @@ const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (process.env.PP_DEBUG) console.log('GET',path);
   if ((!/^\/pyplot\/(?:[a-z0-9-]+\/)*[a-z0-9.-]*$/i.test(path) &&
-       !['/style.css','/site-nav.css','/theme.js','/site-nav.js','/site-sections.js','/vendor/plotly-basic-3.3.1.min.js', '/vendor/plotly-gl2d-3.3.1.min.js'].includes(path)) || path.includes('..')) {
+       !['/style.css','/site-nav.css','/theme.js','/site-nav.js','/site-sections.js','/vendor/plotly-basic-3.3.1.min.js', '/vendor/plotly-gl2d-3.3.1.min.js','/vendor/plotly-gl3d-3.3.1.min.js'].includes(path)) || path.includes('..')) {
     response.writeHead(404).end();
     return;
   }
@@ -53,6 +54,11 @@ try {
     const browser = await engine.launch(channel?{channel}:{});
     try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
+      if(process.env.PYPLOT_SPATIAL_ONLY==='1'){
+        await checkScatter3d(browser,origin,{fallback:name!=='Chromium'});
+        console.log(name,'Scatter & Bubble linked views, row lookup, settings and CSV passed');
+        continue;
+      }
       if(process.env.PYPLOT_PARETO_ONLY==='1'){
         await checkPareto(browser,origin);
         console.log(name,'Pareto Chart setup, styling, row lookup and docked editing passed');
@@ -69,6 +75,8 @@ try {
       if(process.env.PYPLOT_BAR_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&process.env.PYPLOT_SCATTER_MATRIX_ONLY!=='1'){
         await checkBarChart(browser,origin);
         await checkPareto(browser,origin);
+        await checkScatter3d(browser,origin,{fallback:name!=='Chromium'});
+        console.log(name,'Scatter & Bubble linked views, row lookup, settings and CSV passed');
         console.log(name,'Bar Chart nested groups, layouts, aggregation, exports and restore passed');
         if(process.env.PYPLOT_BAR_ONLY==='1')continue;
       }

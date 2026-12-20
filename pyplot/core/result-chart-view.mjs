@@ -11,6 +11,8 @@ import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {renderCorrelationHeatmap} from './correlation-render.mjs';
 import {violinPlotFigure} from './violin-render.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
+import {SCATTER_3D} from './scatter-3d.mjs';
+import {renderScatter3d} from './scatter-3d-render.mjs';
 import {PARETO} from './pareto.mjs';
 import {renderPareto} from './pareto-render.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
@@ -41,6 +43,7 @@ import {createScatterTrioView} from './scatter-trio-view.mjs';
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGrouping:false});
 export function resultSeries(data){
+  if(data?.request?.method===SCATTER_3D)return data.result.points.length?[{spatial:data}]:[];
   if(data?.request?.method===PARETO)return data.result.panels.length?[{pareto:data}]:[];
   if(data?.request?.method===BAR_CHART)return data.result.categories.length?[{barChart:data}]:[];
   if(data?.request?.method===BOX_VIOLIN)return data.result.boxes.length?[{boxViolin:data}]:[];
@@ -166,12 +169,13 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
 }
 
 export function createResultChartView({document,host,loadRenderer=()=>loadPlotly(document)}){
-  let raincloudCsv=null,raincloudHighlight=null,paretoCsv=null;
+  let raincloudCsv=null,raincloudHighlight=null,paretoCsv=null,spatialRows=null;
   let dispose=()=>{};
   let imageSource;
   const selections=new WeakMap();
   return Object.freeze({
-    clear(){dispose();raincloudCsv=raincloudHighlight=paretoCsv=null;},
+    clear(){dispose();raincloudCsv=raincloudHighlight=paretoCsv=spatialRows=null;},
+    spatialRows(selected){return spatialRows?.(selected);},
     displayedParetoCsv(){return paretoCsv?.();},
     displayedRaincloudCsv(){return raincloudCsv?.();},
     highlightRaincloudSubject(path){raincloudHighlight?.(path);},
@@ -184,9 +188,15 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
     },
     show(series,options,onError,onReady,ranges={},onDistributionView){
       dispose();
-      raincloudCsv=raincloudHighlight=paretoCsv=null;
+      raincloudCsv=raincloudHighlight=paretoCsv=spatialRows=null;
       if(!series.length)return;
-      const {scatterMatrix,correlationHeatmap,distributionPlot,barChart,pareto}=series[0];
+      const {scatterMatrix,correlationHeatmap,distributionPlot,barChart,pareto,spatial}=series[0];
+      if(spatial){
+        const chart=renderScatter3d(document,host,spatial,options,onReady,onError,ranges.onSpatialSettings,ranges.onSpatialRow);
+        imageSource=chart.image;spatialRows=chart.rows;
+        dispose=()=>{imageSource=null;spatialRows=null;chart.dispose();};
+        return;
+      }
       if(pareto){
         const chart=renderPareto(document,host,pareto,options,onReady,onError,onDistributionView,ranges.barRows);
         paretoCsv=chart.displayedCsv;

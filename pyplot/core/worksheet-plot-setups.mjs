@@ -9,6 +9,8 @@ import {DENSITY_PLOT} from './density-plot.mjs';
 import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
 import {PARETO,PARETO_NAME} from './pareto.mjs';
 import {RAINCLOUD} from './raincloud.mjs';
+import {SCATTER_3D} from './scatter-3d.mjs';
+import {createScatter3dSetup} from './scatter-3d-setup.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 
@@ -22,6 +24,7 @@ export const worksheetPlotSetups=new Map([
  [DENSITY_PLOT,createBoxPlotSetup],
  [RAINCLOUD,createBoxPlotSetup],
  [SCATTER_MATRIX,createCorrelationSetup],
+ [SCATTER_3D,createScatter3dSetup],
  [VIOLIN_PLOT,createBoxPlotSetup],
  ...Object.keys(DISTRIBUTION_PLOTS).map(kind=>[kind,createBoxPlotSetup]),
 ]);

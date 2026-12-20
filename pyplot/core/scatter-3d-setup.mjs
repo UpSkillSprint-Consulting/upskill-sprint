@@ -1,0 +1,101 @@
+import {SCATTER_3D,SCATTER_3D_NAME,BUBBLE_NAME} from './scatter-3d.mjs';
+import {isHistogramCategory} from './histogram-groups.mjs';
+import {isScatterMeasurement} from './scatter-design.mjs';
+import {MAX_HOVER_COLUMNS} from './scatter-hover.mjs';
+
+export function createScatter3dSetup({document,api,onResult}){
+ const root=document.getElementById('pp-'+SCATTER_3D),form=document.createElement('form');
+ const {Option}=document.defaultView;
+ function field(label,values=[]){
+  const wrap=document.createElement('label'),select=document.createElement('select');
+  wrap.className='pp-field';wrap.append(document.createTextNode(label+' '),select);
+  select.setAttribute('aria-label',label);
+  select.replaceChildren(...values.map(([value,text])=>new Option(text,value)));
+  form.append(wrap);return select;
+ }
+ const mode=field('Plot type',[['3d',SCATTER_3D_NAME],['bubble',BUBBLE_NAME]]);
+ const x=field('X measurement'),y=field('Y measurement'),z=field('Z measurement');
+ const size=field('Bubble size'),color=field('Continuous color'),category=field('Group by'),subgroup=field('Then by');
+ const fit=field('Fit in flat views',[['none','None'],['line','Linear fit'],['confidence','Fit and 95% CI'],
+  ['prediction','Fit and 95% PI'],['both','Fit, 95% CI and PI']]);
+ const hover=field('Tooltip columns');hover.multiple=true;hover.size=5;
+ const run=document.createElement('button'),cancel=document.createElement('button'),status=document.createElement('p');
+ const up=document.createElement('button'),down=document.createElement('button');
+ for(const [button,label,direction] of [[up,'Move selected tooltip columns up',-1],[down,'Move selected tooltip columns down',1]]){
+  button.type='button';button.textContent=label;
+  button.addEventListener('click',()=>{
+   const choices=[...hover.options];
+   const indices=direction<0?choices.keys():[...choices.keys()].reverse();
+   for(const index of indices){
+    const item=choices[index],adjacent=choices[index+direction];
+    if(item.selected&&adjacent&&!adjacent.selected)[choices[index],choices[index+direction]]=[adjacent,item];
+   }
+   hover.replaceChildren(...choices);hover.focus();
+  });
+ }
+ run.type='submit';cancel.type='button';cancel.textContent='Cancel calculation';status.setAttribute('role','status');
+ form.append(up,down,run,cancel,status);root.append(form);
+ let dataset,edit,task,ready=false;
+ function row(input,visible){input.parentElement.hidden=!visible;input.disabled=!visible||Boolean(task);}
+ function sync(){
+  const bubble=mode.value==='bubble';
+  row(z,!bubble);row(subgroup,Boolean(category.value));
+  for(const input of [mode,x,y,size,color,category,fit,hover])row(input,true);
+  for(const input of [x,y,z])input.required=!input.disabled;
+  size.required=bubble;up.disabled=down.disabled=Boolean(task);
+  run.textContent=edit?'Update plot':bubble?'Create 2D Bubble':'Create 3D plot';
+  run.disabled=!ready||!dataset||Boolean(task);cancel.hidden=!task;
+ }
+ function stop(){task?.abort();task=null;sync();}
+ function adopt(next){
+  if(dataset?.id===next?.id&&dataset?.version===next?.version)return;
+  stop();dataset=next;
+  const columns=next?.columns??[],measurements=columns.filter(isScatterMeasurement);
+  for(const [input,available,index] of [[x,measurements,0],[y,measurements,1],[z,measurements,2],[size,measurements],
+   [color,measurements],[category,columns.filter(isHistogramCategory)],[subgroup,columns.filter(isHistogramCategory)]]){
+   const value=input.value;
+   input.replaceChildren(new Option(index===undefined?'None':'Choose a column',''),...available.map(({id,name})=>new Option(name,id)));
+   input.value=available.some(item=>item.id===value)?value:available[index]?.id??'';
+  }
+  hover.replaceChildren(...columns.map(({id,name})=>new Option(name,id)));
+  status.textContent=next?next.name+' · Source version '+next.version:'Choose a worksheet first.';
+  sync();
+ }
+ form.addEventListener('change',sync);
+ cancel.addEventListener('click',()=>{stop();status.textContent='Calculation cancelled.';run.focus();});
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();if(run.disabled)return;
+  const hoverIds=[...hover.selectedOptions].map(option=>option.value);
+  if(hoverIds.length>MAX_HOVER_COLUMNS){status.textContent='Choose up to eight tooltip columns.';return;}
+  const options={mode:mode.value,x:x.value,y:y.value,z:mode.value==='3d'?z.value:null,size:size.value||null,color:color.value||null,
+   category:category.value||null,subgroup:category.value&&subgroup.value||null,hover:hoverIds,fit:fit.value};
+  const request={schemaVersion:1,method:SCATTER_3D,methodVersion:1,source:{datasetId:dataset.id,version:dataset.version,
+   datasetSchemaVersion:dataset.schemaVersion,columnId:x.value},selection:edit?.request.selection??null,options};
+  const controller=new AbortController(),editId=edit?.id,name=dataset.name;
+  task=controller;sync();status.textContent='Preparing linked views…';
+  try{
+   const data=await api.statisticalComputation(request,{signal:controller.signal});
+   if(task!==controller||!ready)return;
+   if(!data.result.points.length){status.textContent='No worksheet rows have eligible coordinates and encodings.';return;}
+   const label=options.mode==='bubble'?BUBBLE_NAME:SCATTER_3D_NAME;
+   status.textContent=onResult(data.request,data,(label+' · '+name).slice(0,120),editId)?label+' opened in Results.':'The workspace could not add this result.';
+  }catch(error){if(task===controller)status.textContent=error.message;}
+  finally{if(task===controller){task=null;sync();}}
+ });
+ return {
+  adopt,willSelect:stop,
+  show(state){ready=state==='ready';root.hidden=!ready;if(!ready){edit=null;stop();adopt(null);}sync();},
+  open(next,request,id){
+   stop();adopt(next);edit=request?{request,id}:null;
+   if(request){
+    const options=request.options;
+    for(const [key,input] of Object.entries({mode,x,y,z,size,color,category,subgroup,fit}))input.value=options[key]??'';
+    const saved=new Set(options.hover),byId=new Map([...hover.options].map(item=>[item.value,item]));
+    const ordered=[...options.hover.map(key=>byId.get(key)).filter(Boolean),...[...hover.options].filter(item=>!saved.has(item.value))];
+    hover.replaceChildren(...ordered);
+    for(const item of ordered)item.selected=saved.has(item.value);
+   }
+   sync();
+  },
+ };
+}

@@ -2,6 +2,7 @@ import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
 
 export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.create', category: 'Graph', label: 'Scatterplot', icon: 'scatterplot', target: 'pp-scatterplot', plotType: 'scatter', key: 's'}),
+  Object.freeze({id:'graph.scatter-3d',category:'Graph',label:'3D Scatter & Bubble Plot',icon:'scatter-3d',target:'pp-scatter-3d',plotType:'scatter-3d',fragment:'plot-scatter-3d'}),
   Object.freeze({id: 'graph.marginal', category: 'Graph', label: 'Marginal Plot', icon: 'marginal-plot', target: 'pp-scatterplot', plotType: 'marginal', fragment: 'plot-marginal'}),
   Object.freeze({id: 'graph.scatter-trio', category: 'Graph', label: 'ScatterPlot Trio', icon: 'scatter-trio', target: 'pp-scatterplot', plotType: 'trio', fragment: 'plot-scatter-trio'}),
   Object.freeze({id: 'graph.histogram', category: 'Graph', label: 'Histogram', icon: 'histogram', target: 'pp-statistical-profile', plotType: 'histogram', fragment: 'plot-histogram'}),
@@ -24,7 +25,7 @@ export const PLOT_FAMILIES = Object.freeze([
     charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability'],
     planned: ['Dot Plot']},
   {label: 'Relationship Analysis', icon: 'scatterplot',
-    charts: ['graph.create', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.regression'],
+    charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.regression'],
     planned: []},
   {label: 'Comparison Analysis', icon: 'graph',
     charts: ['graph.bar-chart'], planned: []},

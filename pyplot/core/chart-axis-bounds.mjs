@@ -1,7 +1,7 @@
 import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 
-const axes=['x','y','secondary','value','probability'];
+const axes=['x','y','z','secondary','value','probability'];
 const code='INVALID_RESULT_CONFIGURATION';
 
 export function normalizeChartBounds(input){
@@ -29,6 +29,7 @@ export function plotlyBounds(bounds,fallback){
 export function adjustableAxes(series){
  const plot=series[0];
  if(!plot||plot.correlationHeatmap||plot.scatterMatrix)return [];
+ if(plot.spatial)return [['x','X axis'],['y','Y axis'],...(plot.spatial.request.options.mode==='3d'?[['z','Z axis']]:[])];
  if(plot.pareto)return [['value','Bar value axis'],['probability','Cumulative axis (%)']];
  if(plot.barChart)return plot.barChart.result.mixedUnits?[]:[['value','Value axis']];
  if(plot.boxPlot||plot.violinPlot||plot.boxViolin||plot.raincloud)return [['value','Measurement axis']];
