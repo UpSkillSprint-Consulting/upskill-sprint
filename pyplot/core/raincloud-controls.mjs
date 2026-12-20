@@ -109,7 +109,7 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
    input.value=groupColors.get(group.value)?.[key]??'';
   }
  }
- group.addEventListener('change',showGroup);
+ group.addEventListener('change',()=>{selectedGroup=group.value;showGroup();});
 
  function capture(){
   const result={preset:preset.value};
@@ -119,7 +119,7 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
   }
   const id=keepSubject?subjectId:subject.value;
   if(isGrouped()&&id)result.subjectColumnId=id;
-  if(group.value)result.selectedGroup=group.value;
+  if(selectedGroup)result.selectedGroup=selectedGroup;
   if(groupColors.size)result.groupColors=[...groupColors].map(([key,style])=>({key,...style}));
   return result;
  }
@@ -150,7 +150,8 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
  }
  let selectedGroup='';
  preset.addEventListener('change',()=>{
-  load({...raincloudPreset(preset.value),subjectColumnId:keepSubject?subjectId:subject.value});
+  const {subjectColumnId,selectedGroup,groupColors}=capture();
+  load({...raincloudPreset(preset.value),subjectColumnId,selectedGroup,groupColors});
   pairing.open=['means','paired'].includes(preset.value);
  });
  load(raincloudPreset('vertical'));
@@ -161,7 +162,7 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
   group.replaceChildren(...[['','Choose a group'],...entries].map(([id,label])=>new document.defaultView.Option(label,id)));
   group.value=entries.some(([id])=>id===current)?current:'';
   showGroup();
- },adopt(columns,selected=subject.value){
+ },adopt(columns,selected=subject.value||subjectId){
   subject.replaceChildren(...[['','Choose a column'],...columns].map(([value,label])=>new document.defaultView.Option(label,value)));
   subject.value=selected;
  }};

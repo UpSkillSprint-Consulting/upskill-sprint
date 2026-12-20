@@ -90,9 +90,21 @@ export async function checkRaincloud(browser,origin){
   const inspector=result.getByRole('complementary',{name:'Graph Options'});
   await inspector.getByRole('searchbox',{name:'Find a setting'}).fill('cloud fill opacity');
   await inspector.getByLabel('Cloud fill opacity',{exact:true}).fill('.23');
+  await inspector.getByRole('searchbox',{name:'Find a setting'}).clear();
+  await inspector.getByText('Reference lines and target bands',{exact:true}).click();
+  await inspector.getByRole('button',{name:'Add reference line',exact:true}).click();
+  await inspector.getByLabel('Position',{exact:true}).fill('-1');
+  await inspector.getByRole('button',{name:'Add target band',exact:true}).click();
+  await inspector.getByLabel('From',{exact:true}).fill('2');
+  await inspector.getByLabel('To',{exact:true}).fill('3');
   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
   await inspector.getByText('Graph options applied.',{exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.some(trace=>trace.fillcolor?.endsWith(',0.23)')));
+  await page.waitForFunction(()=>{
+   const shapes=document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.shapes;
+   return shapes?.some(shape=>shape.type==='line'&&shape.yref==='y'&&shape.y0===-1)&&
+    shapes.some(shape=>shape.type==='rect'&&shape.yref==='y'&&shape.y0===2&&shape.y1===3);
+  });
   if(await inspector.isVisible())await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
   const exportMenu=result.getByText('Export chart',{exact:true});
   await exportMenu.click();
@@ -122,6 +134,8 @@ export async function checkRaincloud(browser,origin){
   await close.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.filter(trace=>trace.name==='Subject').length===2);
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await setup.getByRole('button',{name:'Update Raincloud Plot',exact:true}).waitFor();
+  await setup.getByLabel('Subject ID column',{exact:true}).locator('option:checked').filter({hasText:/^Subject$/}).waitFor({state:'attached'});
   assert.equal(await preset.inputValue(),'paired');
   assert.equal(await setup.getByLabel('Subject ID column',{exact:true}).locator('option:checked').textContent(),'Subject');
  }finally{await page.close();}

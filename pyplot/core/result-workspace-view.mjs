@@ -697,7 +697,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       y:scatterMatrix||axesForAdaptive.some(axis=>['y','secondary','probability'].includes(axis))||axesForAdaptive.includes('value')&&!horizontalValue,
       legendOrder:!correlation,probability:distribution,...scatterLogAxes(series[0]),
       panelLayout:bar||distribution||[BOX_VIOLIN,RAINCLOUD].includes(result.kind)||Boolean(series[0]?.scatterTrio)||Boolean(groupConfiguration(result,data).view),
-      sharedAxes:bar||Boolean(groupConfiguration(result,data).view),pointChart:scatterMatrix||result.kind===SCATTERPLOT,
+      sharedAxes:bar||result.kind===RAINCLOUD||Boolean(groupConfiguration(result,data).view),pointChart:scatterMatrix||result.kind===SCATTERPLOT,
     });
     fields.lineWidth.parentElement.hidden||=correlation||result.kind===BAR_CHART;
     fields.paletteId.parentElement.hidden=correlation;
@@ -708,7 +708,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceValue.parentElement.firstElementChild.textContent=measurementReference?'Reference measurement':density?'Reference density':'Reference count';
     referenceValue.min=measurementReference?'':'0';
     referenceValue.max=measurementReference||density?'':String(MAX_REFERENCE_COUNT);
-    referenceValue.disabled=referenceLabel.disabled=scatter||histogram||correlation||scatterMatrix||distribution||result.kind===BAR_CHART;
+    referenceValue.disabled=referenceLabel.disabled=scatter||histogram||correlation||scatterMatrix||distribution||[BAR_CHART,RAINCLOUD].includes(result.kind);
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=referenceValue.disabled;
     if(scatter){
       const options=result.request.options;
@@ -763,7 +763,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.horizontalTickAngle.value=formatting.horizontalTickAngle??'';
     referenceValue.value=scatter||histogram?'':formatting.referenceLine?.value??'';
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
-    referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined,result.kind===BAR_CHART);
+    referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel(result.request.options.scale??'count'):undefined,
+      result.kind===BAR_CHART,result.kind===RAINCLOUD);
     const combined=result.kind===BOX_VIOLIN;
     correlationOptions.load(correlation,formatting.correlation);
     matrixOptions.load(scatterMatrix,formatting.scatterMatrix,data);
@@ -843,18 +844,18 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       ...(regressionStyle?{regressionStyle}:{}),
       ...(distributionStyle?{distribution:distributionStyle}:{}),
       ...(correlationStyle?{correlation:correlationStyle}:{}),...(matrixStyle?{scatterMatrix:matrixStyle}:{}),
-      ...(scatter||histogram?{guides:referenceGuides.capture()}:{}),
+      ...(scatter||histogram||result.kind===RAINCLOUD?{guides:referenceGuides.capture()}:{}),
       ...(appearance?{histogramAppearance:appearance}:{}),...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),
       verticalGrid:fields.verticalGrid.checked,
       horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
-      referenceLine:referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
+      referenceLine:result.kind===RAINCLOUD||referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
       ...(scatter?{...scatterAxes.formatting(),...scatterPresentation.formatting(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
         dash:fields.dash.value,opacity:fields.opacity.value===''?1:fields.opacity.valueAsNumber,
         markerColor:fields.markerColor.value||null,lineColor:fields.lineColor.value||null,
         connectGaps:fields.connectGaps.checked,fillToZero:fields.fillToZero.checked,equalScale:equal.checked,
         ...scatterStyles.capture(),
         lineWidth:fields.scatterLineWidth.value===''?null:fields.scatterLineWidth.valueAsNumber}}:{})};
-    if(referenceValue.validity.badInput||(!formatting.referenceLine&&referenceLabel.value.trim())){
+    if(!referenceValue.disabled&&(referenceValue.validity.badInput||(!formatting.referenceLine&&referenceLabel.value.trim()))){
       throw Error('Enter a reference value for the line label.');
     }
     return normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,

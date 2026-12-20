@@ -60,10 +60,10 @@ export function createScatterGuidesView(document){
   }
   return {
     panel,
-    load(scatter,formatting,metric,bar=false){
+    load(scatter,formatting,metric,bar=false,measurement=false){
       histogramMetric=metric;
-      valueAxisOnly=bar;
-      panel.hidden=!scatter&&!histogramMetric&&!bar;
+      valueAxisOnly=bar||measurement;
+      panel.hidden=!scatter&&!histogramMetric&&!valueAxisOnly;
       addBand.hidden=Boolean(histogramMetric);
       heading.textContent=histogramMetric?'Reference lines':'Reference lines and target bands';
       entries.length=0;rows.replaceChildren();

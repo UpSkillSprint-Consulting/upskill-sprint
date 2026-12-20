@@ -209,7 +209,7 @@ export function raincloudPanels(figure,layout,options,escape,width){
  const adaptive=options.formatting?.adaptive??{},gap=(adaptive.panelGap??12)/Math.max(320,width);
  const columns=Math.max(1,Math.min(figure.panels.length,adaptive.panelColumns??3,Math.floor(width/(adaptive.panelMinWidth??280))));
  const rows=Math.ceil(figure.panels.length/columns);
- const output={annotations:[...layout.annotations]};
+ const output={shapes:[],annotations:[]};
  const measurement=figure.horizontal?'x':'y';
  const {low,high}=figure.measurementExtent;
  const padding=(high-low)*.05;
@@ -218,10 +218,15 @@ export function raincloudPanels(figure,layout,options,escape,width){
   const suffix=i?String(i+1):'',x=i%columns,y=Math.floor(i/columns);
   const xdomain=[x/columns+gap/2,(x+1)/columns-gap/2];
   const ydomain=[1-(y+1)/rows+.06/rows,1-y/rows-.12/rows];
+  const panelRef=(ref,other)=>ref==='paper'?other+suffix+' domain':ref?.replace(/^([xy])/,axis=>axis+suffix);
+  const inPanel=item=>({...item,xref:panelRef(item.xref,'x'),yref:panelRef(item.yref,'y')});
+  output.shapes.push(...layout.shapes.map(inPanel));
+  output.annotations.push(...layout.annotations.map(inPanel));
   for(const axis of ['x','y']){
    const shared=axis===measurement&&adaptive.panelAxes!=='independent';
    output[axis+'axis'+suffix]={...layout[axis+'axis'],anchor:(axis==='x'?'y':'x')+suffix,
     domain:axis==='x'?xdomain:ydomain,...(shared?plotlyBounds(options.formatting?.axisBounds?.value,sharedRange):{})};
+   if(shared&&sharedRange&&!options.formatting?.axisBounds?.value)output[axis+'axis'+suffix].autorange=false;
   }
   output.annotations.push({xref:'paper',yref:'paper',x:(xdomain[0]+xdomain[1])/2,y:ydomain[1],
    yanchor:'bottom',text:escape(name),showarrow:false});

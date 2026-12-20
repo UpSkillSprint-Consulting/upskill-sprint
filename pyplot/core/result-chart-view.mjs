@@ -322,7 +322,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           traces.sort((a,b)=>Number(a.type==='scatter')-Number(b.type==='scatter'));
           if(unavailableFits.length)updateNote('Fit unavailable for '+unavailableFits.join(', ')+'. Choose a distribution fit with eligible measurements.');
         }
-        const guideLayout=guides?.length?scatterGuideLayout(guides,template.layout.font.color,escape):{shapes:[],annotations:[]};
+        const measurementGuides=raincloud?guides?.map(guide=>({...guide,axis:boxFigure.horizontal?'x':'y'})):guides;
+        const guideLayout=measurementGuides?.length?scatterGuideLayout(measurementGuides,template.layout.font.color,escape):{shapes:[],annotations:[]};
         const line={color:template.layout.font.color,dash:'dash',width:2};
         const vertical=histogramXReference??(boxFigure?.horizontal?referenceLine:null);
         if(referenceLine&&!boxFigure?.horizontal){

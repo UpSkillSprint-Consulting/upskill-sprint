@@ -65,3 +65,21 @@ test('Raincloud supports wide paired data and both reference layouts, with dupli
  await assert.rejects(run({layout:'category',categoryColumnId,raincloud:{preset:'paired',subjectColumnId}}),/Duplicate Subject ID/);
  await assert.rejects(run({layout:'category',categoryColumnId,raincloud:{preset:'paired'}}),/Subject ID/);
 });
+
+test('Raincloud panel grids share measurement bounds and repeat reference guides',async()=>{
+ const {raincloudPanels}=await import('../pyplot/core/raincloud-render.mjs');
+ const figure={panels:['Control','Treatment'],horizontal:true,measurementExtent:{low:-2,high:8}};
+ const base={xaxis:{type:'linear'},yaxis:{range:[1,-1]},
+  shapes:[{type:'line',xref:'x',yref:'y domain',x0:-1,x1:-1}],
+  annotations:[{xref:'x',yref:'y domain',x:-1,y:1,text:'Minimum'}]};
+ const grid=raincloudPanels(figure,base,{formatting:{adaptive:{panelAxes:'shared'}}},String,800);
+ assert.deepEqual(grid.xaxis.range,[-2.5,8.5]);
+ assert.deepEqual(grid.xaxis2.range,grid.xaxis.range);
+ assert.equal(grid.xaxis2.autorange,false);
+ assert.deepEqual(grid.shapes.map(({xref,yref})=>[xref,yref]),[['x','y domain'],['x2','y2 domain']]);
+ assert.equal(grid.annotations.find(annotation=>annotation.xref==='x2').text,'Minimum');
+ const independent=raincloudPanels(figure,base,{formatting:{adaptive:{panelAxes:'independent'}}},String,450);
+ assert.equal(independent.xaxis2.range,undefined);
+ assert.deepEqual(independent.xaxis2.domain,independent.xaxis.domain);
+ assert.ok(independent.yaxis2.domain[1]<independent.yaxis.domain[0]);
+});
