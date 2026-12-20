@@ -11,7 +11,7 @@ export const RAINCLOUD_PRESETS=Object.freeze({
 const defaults={
  orientation:'vertical',cloudSide:'positive',pointSide:'negative',cloudArrangement:'overlay',cloudWidth:.34,
  boxWidth:.105,pointSpread:.14,gap:.055,boxOffset:0,cloudOffset:0,pointOffset:0,cloudOpacity:.44,pointOpacity:.65,pointSize:5,
- boxOpacity:.3,boxLineWidth:1.5,cloudLineWidth:1.3,connectorWidth:1.25,connectorOpacity:.28,
+ boxOpacity:.3,boxLineWidth:1.5,cloudLineWidth:1.3,connectorWidth:1.25,connectorOpacity:.28,meanSize:8,meanSymbol:'diamond',
  connectorDash:'solid',connector:'none',location:'mean',summary:'box',rain:'stacked',cloud:true,
  widthMode:'maximum',smoothing:1,scope:'available',symbol:'circle',layoutMode:'combined',trimDensity:false,
 };
@@ -28,14 +28,16 @@ const choices={
  cloudArrangement:['overlay','separate'],connector:['none','summary','individual','both'],
  location:['mean','median'],summary:['box','median','mean','hidden'],
  rain:['stacked','jitter','swarm','outliers','hidden'],symbol:['circle','diamond','square','cross'],
+ meanSymbol:['circle','diamond','square','cross'],
  connectorDash:['solid','dash','dot','dashdot'],widthMode:['maximum','area','sample-size'],
  scope:['available','complete'],layoutMode:['combined','grid','single'],
 };
 const limits={cloudWidth:[.05,.75],boxWidth:[.02,.4],pointSpread:[0,.45],gap:[0,.3],
  boxOffset:[-.45,.45],cloudOffset:[-.45,.45],pointOffset:[-.45,.45],cloudOpacity:[0,1],
  pointOpacity:[0,1],pointSize:[1,20],boxOpacity:[0,1],boxLineWidth:[.5,8],cloudLineWidth:[0,8],
- connectorWidth:[.5,8],connectorOpacity:[0,1],smoothing:[.25,4],bandwidth:[Number.MIN_VALUE,Number.MAX_VALUE]};
-const colors=['cloudColor','boxColor','pointColor','connectorColor'];
+ connectorWidth:[.5,8],connectorOpacity:[0,1],whiskerWidth:[.5,8],medianWidth:[.5,8],meanSize:[1,20],
+ smoothing:[.25,4],bandwidth:[Number.MIN_VALUE,Number.MAX_VALUE]};
+const colors=['cloudColor','boxColor','pointColor','connectorColor','whiskerColor','medianColor','meanColor'];
 export const RAINCLOUD_GROUP_NUMBERS=Object.freeze(Object.fromEntries(
  ['cloudWidth','cloudOpacity','cloudLineWidth','boxWidth','boxOpacity','boxLineWidth','pointOpacity','pointSize',
   'connectorWidth','connectorOpacity'].map(key=>[key,limits[key]])));
@@ -54,7 +56,7 @@ export function normalizeRaincloudOptions(input,firstColumn){
  for(const [key,values] of Object.entries(choices))if(!values.includes(settings[key]))invalid('Choose a supported '+key+' setting.');
  for(const [key,[min,max]] of Object.entries(limits)){
   const value=settings[key];
-  if(key==='bandwidth'&&value===undefined)continue;
+  if(['bandwidth','whiskerWidth','medianWidth'].includes(key)&&value===undefined)continue;
   if(!Number.isFinite(value)||value<min||value>max)invalid('Enter a valid '+key+' setting.');
  }
  for(const key of colors)if(settings[key]!==undefined&&!/^#[a-f0-9]{6}$/i.test(settings[key]))invalid('Enter a six-digit color.');

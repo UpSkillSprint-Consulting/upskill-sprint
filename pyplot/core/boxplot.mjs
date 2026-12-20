@@ -3,7 +3,7 @@ import {datasetReader} from './dataset.mjs';
 import {histogramCategoryKey,isHistogramCategory} from './histogram-groups.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
-import {numericProfile} from './profile-numeric.mjs';
+import {numericProfile,percentile} from './profile-numeric.mjs';
 import {boxPlot} from './scatter-marginal-statistics.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {createObservationValidator} from './validation-values.mjs';
@@ -177,6 +177,10 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={},dens
    const low=mean-3*sampleStdDev,high=mean+3*sampleStdDev;
    const bounds=Number.isFinite(sampleStdDev)&&Number.isFinite(low)&&Number.isFinite(high)?[low,high]:null;
    box={mean,sampleStdDev,bounds,outside:null};
+   if(prepareRecords){
+    typed.sort();
+    box.median=percentile(typed,.5);
+   }
   }else ({box}=await boxPlot(typed,options,checkpoint));
   const marks=[],candidates=[];
   const lower=meanMode?box.bounds?.[0]:box.lowerWhisker,upper=meanMode?box.bounds?.[1]:box.upperWhisker;
@@ -196,7 +200,7 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={},dens
     marks.push({value:values[index],row:row+1,fields:hover.map(({column,index})=>[column.name,String(reader.value(row,index)??'').slice(0,160)])});
    }
   }
-  if(density&&meanMode)typed.sort();
+  if(density&&meanMode&&!prepareRecords)typed.sort();
   const curve=density?await density(typed,options,checkpoint):undefined;
   boxes.push({primary,secondary,n:values.length,box,marks,...(density?{curve}:{})});
  }

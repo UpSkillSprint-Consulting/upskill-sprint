@@ -1,5 +1,6 @@
 import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.mjs';
 import {RAINCLOUD} from './raincloud.mjs';
+import {createRaincloudControls} from './raincloud-controls.mjs';
 import {RAINCLOUD_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
@@ -326,6 +327,20 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   };
   const axesGroup=optionGroup('Axes'),dataGroup=optionGroup('Data');
   const statisticsGroup=optionGroup('Statistics'),layoutGroup=optionGroup('Layout'),legendGroup=optionGroup('Legend');
+  const raincloudSection=el('div');
+  raincloudSection.hidden=true;
+  themeControls.append(raincloudSection);
+  const raincloudControls=createRaincloudControls({document,form:raincloudSection,keepSubject:true,
+    isGrouped:()=>documents.get(active)?.request.options?.layout==='category',
+    field(label,type,options,container){
+      const wrapper=el('label',label+' '),input=el(options?'select':'input');
+      input.setAttribute('aria-label',label);
+      if(options)for(const [value,name] of options)input.append(new document.defaultView.Option(name,value));
+      else input.type=type;
+      wrapper.append(input);container.append(wrapper);return input;
+    },
+  });
+  raincloudSection.addEventListener('change',raincloudControls.update);
   function field(label,key,type,options,container=form){
     const wrap=el('label'),caption=el('span',label),input=el(options?'select':'input');
     caption.id='pp-result-option-'+key;input.setAttribute('aria-labelledby',caption.id);
@@ -452,7 +467,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const swatches=new WeakMap();
   function syncColorPickers(container){
     for(const input of container.querySelectorAll('input[pattern]')){
-      if(!input.pattern.startsWith('#')||!input.parentElement.matches('label'))continue;
+      if(!input.pattern.startsWith('#')||input.hasAttribute('data-color-picker-managed')||!input.parentElement.matches('label'))continue;
       let swatch=swatches.get(input);
       if(!swatch){
         const label=input.parentElement.textContent.trim();
@@ -656,6 +671,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     showGroupControls(result,cached.get(result.id));
     loadedGraph=result.graph;
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
+    raincloudSection.hidden=result.kind!==RAINCLOUD;
+    if(!raincloudSection.hidden){
+      const groups=new Map((data?.result.boxes??[]).map(box=>{
+        const group=box.secondary??box.primary;return [group.key,group.label];
+      }));
+      raincloudControls.groups([...groups]);
+      raincloudControls.load(result.request.options.raincloud);
+    }
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
       category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=fitPanel.hidden=!scatter;
     fields.lineWidth.parentElement.hidden=scatter||[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,RAINCLOUD,REFERENCE_HISTOGRAM].includes(result.kind);
@@ -892,6 +915,25 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
             }
           }catch(error){if(graphEdit===controller)editStatus.textContent=error.message;return;}
           finally{if(graphEdit===controller)cancelGraphEdit();}
+        }
+      }
+      if(result.kind===RAINCLOUD){
+        if(raincloudControls.update()){
+          editStatus.textContent='Choose a Subject ID column in Edit Raincloud Plot settings before applying.';
+          return;
+        }
+        const previous=result.request;
+        const request=normalizeStatisticalRequest({...previous,options:{...previous.options,raincloud:raincloudControls.capture()}});
+        if(JSON.stringify(request)!==JSON.stringify(previous)){
+          const controller=new AbortController();
+          cancel(result.id);graphEdit=controller;form.inert=true;cancelEdit.hidden=false;cancelEdit.focus();
+          editStatus.textContent='Updating raincloud layers…';
+          try{
+            const data=await api.statisticalComputation(request,{signal:controller.signal});
+            if(graphEdit!==controller||!ready||active!==result.id||result.request!==previous)return;
+            if(!data.result.boxes.length){editStatus.textContent='No eligible measurements match these raincloud settings.';return;}
+            result.request=data.request;cached.set(result.id,data);
+          }finally{if(graphEdit===controller)cancelGraphEdit();}
         }
       }
       previewGraph=null;preview.checked=false;

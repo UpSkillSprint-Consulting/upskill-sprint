@@ -122,19 +122,23 @@ export function raincloudFigure(data,template,escape){
   const boxColor=style.boxColor??groupColor(key,'boxColor'),left=boxCenter-width/2,right=boxCenter+width/2;
   const meanSd=summaryMode==='mean-sd';
   const bounds=meanSd?box.bounds:[box.q1,box.q3];
-  const marker=(value,name)=>trace('summary',key,[boxCenter],[value],{mode:'markers',name:label,marker:{symbol:'diamond',size:8,color:boxColor},
+  const marker=(value,name)=>trace('summary',key,[boxCenter],[value],{mode:'markers',name:label,marker:{symbol:s.meanSymbol,size:s.meanSize,color:s.meanColor??boxColor},
    hoverinfo:undefined,hovertemplate:name+': %{'+axis+':.6~g}<extra>'+label+'</extra>'});
+  const median=()=>trace('box',key,[left,right],[box.median,box.median],
+   {mode:'lines',name:label,line:{color:s.medianColor??boxColor,width:s.medianWidth??style.boxLineWidth}});
   if(s.summary==='box'&&bounds){
    const [low,high]=bounds;
    trace('box',key,[left,right,right,left,left],[low,low,high,high,low],{mode:'lines',name:label,
     fill:'toself',fillcolor:rgba(boxColor,style.boxOpacity),line:{color:boxColor,width:style.boxLineWidth}});
-   if(!meanSd)trace('box',key,[boxCenter,boxCenter,null,boxCenter,boxCenter,null,left,right,null,left,right,null,left,right],
-    [box.lowerWhisker,low,null,high,box.upperWhisker,null,box.median,box.median,null,
-     box.lowerWhisker,box.lowerWhisker,null,box.upperWhisker,box.upperWhisker],{mode:'lines',line:{color:boxColor,width:style.boxLineWidth}});
+   if(!meanSd){
+    trace('box',key,[boxCenter,boxCenter,null,boxCenter,boxCenter,null,left,right,null,left,right],
+     [box.lowerWhisker,low,null,high,box.upperWhisker,null,box.lowerWhisker,box.lowerWhisker,null,box.upperWhisker,box.upperWhisker],
+     {mode:'lines',line:{color:s.whiskerColor??boxColor,width:s.whiskerWidth??style.boxLineWidth}});
+    median();
+   }
    if(s.meanMarker)marker(box.mean,'Mean');
   }else if(s.summary==='box'&&s.meanMarker||s.summary==='mean')marker(box.mean,'Mean');
-  else if(s.summary==='median'&&Number.isFinite(box.median))trace('box',key,[left,right],[box.median,box.median],
-   {mode:'lines',name:label,line:{color:boxColor,width:style.boxLineWidth}});
+  else if(s.summary==='median'&&Number.isFinite(box.median))median();
   if(marks.length)trace('points',key,pos,marks.map(mark=>mark.value),{mode:'markers',name:label,
    ...(showPaths?{customdata:marks.map(mark=>pathLookup.get(identity(primary.key,mark.row))??null)}:{}),
    marker:{color:style.pointColor??groupColor(key,'pointColor'),size:style.pointSize,opacity:style.pointOpacity,symbol:s.symbol},hoverinfo:undefined,

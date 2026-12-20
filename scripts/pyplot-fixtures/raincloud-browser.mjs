@@ -11,10 +11,11 @@ export async function checkRaincloud(browser,origin){
    const rows=Array.from({length:52},(_,i)=>{
     const shift=i%2?'Night':'Day',condition=i%4<2?'Pre':'Post',subject='Subject '+Math.floor(i/4);
     const value=(i%12<4?1.5:3)+(condition==='Post'?.4:0)+Math.sin(i)*.25;
-    return [shift,value,true,condition,subject,value+(i%2?-.3:.5)];
+    const category=['Group A','Group B','Group C','Group D'][i%4];
+    return [shift,value,true,condition,subject,value+(i%2?-.3:.5),category];
    });
    const body=(await response.text()).replace("{name:'Passed',type:'boolean'}",
-    "{name:'Passed',type:'boolean'},{name:'Condition',type:'text'},{name:'Subject',type:'text'},{name:'Follow-up (mm)',type:'number'}")
+    "{name:'Passed',type:'boolean'},{name:'Condition',type:'text'},{name:'Subject',type:'text'},{name:'Follow-up (mm)',type:'number'},{name:'Category',type:'text'}")
     .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
    await route.fulfill({response,body});
   });
@@ -41,8 +42,7 @@ export async function checkRaincloud(browser,origin){
   const setup=ui.locator('#pp-raincloud');
   await setup.getByLabel('Data layout',{exact:true}).selectOption('category');
   await setup.getByLabel('Measurement 1',{exact:true}).selectOption({label:'Diameter (mm)'});
-  await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Condition'});
-  await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Shift'});
+  await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Category'});
   const preset=setup.getByLabel('Raincloud preset',{exact:true});
   await setup.getByRole('button',{name:'Create Raincloud Plot',exact:true}).click();
   await close.press('Enter');
@@ -51,7 +51,7 @@ export async function checkRaincloud(browser,origin){
    await layout.press('Enter');
    await layout.locator('..').getByRole('button',{name:'Chart only',exact:true}).press('Enter');
   }
-  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.xaxis.ticktext?.includes('Post'));
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.xaxis.ticktext?.includes('Group D'));
   await capture('vertical.png');
   async function edit(next){
    await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
@@ -64,7 +64,7 @@ export async function checkRaincloud(browser,origin){
   }
   await edit('horizontal');
   await apply();
-  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.yaxis.ticktext?.includes('Post'));
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.yaxis.ticktext?.includes('Group D'));
   assert.ok(await page.evaluate(()=>{
    const traces=document.querySelector('#pp-result-document .pp-result-plot').data;
    const cloud=traces.find(trace=>trace.hoveron==='fills');
@@ -72,6 +72,8 @@ export async function checkRaincloud(browser,origin){
   }));
   await capture('horizontal.png');
   await edit('means');
+  await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Condition'});
+  await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Shift'});
   await apply();
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.some(trace=>trace.name==='Mean'&&trace.mode==='lines+markers'));
   await capture('group-means.png');
@@ -84,6 +86,14 @@ export async function checkRaincloud(browser,origin){
   await result.getByRole('button',{name:'Show data summary',exact:true}).click();
   await result.getByRole('table',{name:'Raincloud Plot statistics',exact:true}).waitFor();
   await result.getByText(/26 of 26 eligible connector paths/).waitFor();
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const inspector=result.getByRole('complementary',{name:'Graph Options'});
+  await inspector.getByRole('searchbox',{name:'Find a setting'}).fill('cloud fill opacity');
+  await inspector.getByLabel('Cloud fill opacity',{exact:true}).fill('.23');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await inspector.getByText('Graph options applied.',{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.some(trace=>trace.fillcolor?.endsWith(',0.23)')));
+  if(await inspector.isVisible())await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
   const exportMenu=result.getByText('Export chart',{exact:true});
   await exportMenu.click();
   const format=result.getByLabel('Export format',{exact:true});

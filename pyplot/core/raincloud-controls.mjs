@@ -1,6 +1,6 @@
 import {RAINCLOUD_PRESETS,RAINCLOUD_GROUP_NUMBERS,raincloudIndividual,raincloudPreset} from './raincloud.mjs';
 
-export function createRaincloudControls({document,form,field,isGrouped}){
+export function createRaincloudControls({document,form,field,isGrouped,keepSubject=false}){
  const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el;};
  const select=(label,options,host)=>field(label,'',options,host);
  const preset=select('Raincloud preset',Object.entries(RAINCLOUD_PRESETS),form);
@@ -19,6 +19,7 @@ export function createRaincloudControls({document,form,field,isGrouped}){
  function color(host,key,label){
   const input=field(label,'text',null,host);
   Object.assign(input,{pattern:'#[0-9a-fA-F]{6}',maxLength:7,placeholder:'Use group color'});
+  input.dataset.colorPickerManaged='';
   const picker=field(label+' picker','color',null,host);
   const sync=()=>{picker.value=/^#[0-9a-f]{6}$/i.test(input.value)?input.value:'#000000';};
   input.addEventListener('input',sync);
@@ -54,6 +55,13 @@ export function createRaincloudControls({document,form,field,isGrouped}){
  number(box,'boxOpacity','Box fill opacity',0,1);
  number(box,'boxLineWidth','Box outline width',.5,8);
  const syncBox=color(box,'boxColor','Box color');
+ number(box,'whiskerWidth','Whisker width',.5,8);
+ const syncWhisker=color(box,'whiskerColor','Whisker color');
+ number(box,'medianWidth','Median line width',.5,8);
+ const syncMedian=color(box,'medianColor','Median line color');
+ number(box,'meanSize','Mean marker size',1,20);
+ choice(box,'meanSymbol','Mean marker shape',[['circle','Circle'],['square','Square'],['diamond','Diamond'],['cross','Cross']]);
+ const syncMean=color(box,'meanColor','Mean marker color');
  const points=section('Rain points');
  choice(points,'rain','Point display',[['stacked','Stacked dots'],['jitter','Jitter'],['swarm','Beeswarm'],['outliers','Outliers only'],['hidden','Hidden']]);
  choice(points,'pointSide','Point side',[...sides,['center','Over the box']]);
@@ -67,6 +75,7 @@ export function createRaincloudControls({document,form,field,isGrouped}){
  choice(pairing,'location','Group connector statistic',[['mean','Mean'],['median','Median']]);
  choice(pairing,'scope','Summary observations',[['available','All eligible observations'],['complete','Complete subjects only']]);
  const subject=select('Subject ID column',[['','Choose a column']],pairing);
+ let subjectId='';
  const note=node('p');pairing.append(note);
  number(pairing,'connectorWidth','Connector width',.5,8);
  number(pairing,'connectorOpacity','Connector opacity',0,1);
@@ -108,18 +117,20 @@ export function createRaincloudControls({document,form,field,isGrouped}){
    if(input.type==='checkbox')result[key]=input.checked;
    else if(input.value!=='')result[key]=input.type==='number'?input.valueAsNumber:input.value;
   }
-  if(isGrouped()&&subject.value)result.subjectColumnId=subject.value;
+  const id=keepSubject?subjectId:subject.value;
+  if(isGrouped()&&id)result.subjectColumnId=id;
   if(group.value)result.selectedGroup=group.value;
   if(groupColors.size)result.groupColors=[...groupColors].map(([key,style])=>({key,...style}));
   return result;
  }
  function update(){
   const settings=capture(),requiresId=isGrouped()&&raincloudIndividual(settings);
-  subject.parentElement.hidden=!isGrouped()||!raincloudIndividual(settings)&&!subject.value;
-  subject.required=requiresId;
-  note.textContent=requiresId?'Use the same Subject ID at each condition. Duplicate subject/condition combinations are rejected.':
+  subject.parentElement.hidden=keepSubject||!isGrouped()||!raincloudIndividual(settings)&&!subject.value;
+  subject.required=!keepSubject&&requiresId;
+  note.textContent=keepSubject&&requiresId&&!subjectId?'Choose a Subject ID column in Edit Raincloud Plot settings to apply individual connectors or complete pairs.':
+   requiresId?'Use the same Subject ID at each condition. Duplicate subject/condition combinations are rejected.':
    'Separate measurement columns pair observations from the same worksheet row.';
-  return requiresId&&!subject.value;
+  return requiresId&&!(keepSubject?subjectId:subject.value);
  }
  function load(settings){
   preset.value=settings.preset;
@@ -128,17 +139,18 @@ export function createRaincloudControls({document,form,field,isGrouped}){
    else input.value=settings[key]??'';
   }
   subject.value=settings.subjectColumnId??'';
+  subjectId=settings.subjectColumnId??'';
   groupColors.clear();
   for(const {key,...style} of settings.groupColors??[])groupColors.set(key,style);
   selectedGroup=settings.selectedGroup??'';
   if([...group.options].some(option=>option.value===selectedGroup))group.value=selectedGroup;
   showGroup();
-  for(const sync of [syncCloud,syncBox,syncPoints,syncConnector])sync();
+  for(const sync of [syncCloud,syncBox,syncWhisker,syncMedian,syncMean,syncPoints,syncConnector])sync();
   update();
  }
  let selectedGroup='';
  preset.addEventListener('change',()=>{
-  load({...raincloudPreset(preset.value),subjectColumnId:subject.value});
+  load({...raincloudPreset(preset.value),subjectColumnId:keepSubject?subjectId:subject.value});
   pairing.open=['means','paired'].includes(preset.value);
  });
  load(raincloudPreset('vertical'));
