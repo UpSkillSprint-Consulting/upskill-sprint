@@ -40,3 +40,19 @@ test('app launch preserves server responses and only falls back on connection fa
   assert.equal(offline.headers.get('Cache-Control'), 'no-store');
   assert.match(await offline.text(), /Try again/);
 });
+
+test('register the launch worker only for top-level browsers with install prompt support', () => {
+  const script = readFileSync(require.resolve('../register-app.js'), 'utf8');
+  const calls = [];
+  const navigator = { serviceWorker: { register: async path => calls.push(path) } };
+  const window = { isSecureContext: true };
+  window.top = window;
+  vm.runInNewContext(script, { navigator, window });
+  assert.deepEqual(calls, []);
+  window.onbeforeinstallprompt = null;
+  vm.runInNewContext(script, { navigator, window });
+  assert.deepEqual(calls, ['/app-worker.js']);
+  window.top = {};
+  vm.runInNewContext(script, { navigator, window });
+  assert.equal(calls.length, 1);
+});
