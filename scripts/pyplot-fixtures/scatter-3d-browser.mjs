@@ -62,6 +62,13 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
    assert.equal(bundles.length,1);
    const camera=frame.locator('[data-spatial-view="3d"] .js-plotly-plot');
    const orbit=views.getByRole('button',{name:'Rotate without dragging',exact:true});
+   const waitForVisibleScene=()=>page.waitForFunction(()=>{
+    const plot=document.querySelector('[data-spatial-view="3d"] .js-plotly-plot');
+    if(!plot?._fullLayout?.scene)return false;
+    const bounds=plot.getBoundingClientRect();
+    return plot.contains(document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2));
+   });
+   await waitForVisibleScene();
    await orbit.click();
    const surface=frame.getByRole('button',{name:'Stop rotating the 3D plot',exact:true});
    await surface.waitFor();
@@ -95,6 +102,8 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
      return plot.contains(center)&&(plot._fullLayout.scene.camera.eye[axis]-start)*sign>0.01;
     },{axis,start,sign});
    }
+   await views.getByRole('button',{name:'Reset view',exact:true}).click();
+   await waitForVisibleScene();
    await views.getByRole('combobox',{name:'Camera projection'}).selectOption('orthographic');
    await page.waitForFunction(()=>document.querySelector('.pp-spatial-panel[data-spatial-view="3d"] .js-plotly-plot')?._fullLayout?.scene?.camera?.projection?.type==='orthographic');
   }
@@ -118,6 +127,21 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
    plot.data?.find(trace=>trace.meta?.highlight)?.x?.length===1));
   await frame.getByRole('button',{name:'Read worksheet row',exact:true}).click();
   await frame.locator('dl').getByText('Night',{exact:true}).waitFor();
+  const picker=frame.getByLabel('Inspect source row');
+  const clear=views.getByRole('button',{name:'Clear selection',exact:true});
+  await clear.click();
+  assert.equal(await frame.locator('dl').count(),0);
+  assert.equal(await picker.inputValue(),'');
+  await picker.selectOption('1');
+  assert.equal(await frame.locator('output').isVisible(),true);
+  const group=views.getByLabel('Scatter & Bubble group');
+  await group.selectOption({label:'Night'});
+  await picker.locator('option[value="1"]').waitFor({state:'detached'});
+  assert.equal(await clear.isDisabled(),true);
+  assert.equal(await frame.locator('output').isVisible(),false);
+  assert.equal(await frame.getByRole('button',{name:'Read worksheet row',exact:true}).isDisabled(),true);
+  await group.selectOption({label:'All groups'});
+  await picker.locator('option[value="1"]').waitFor({state:'attached'});
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=ui.getByRole('complementary',{name:'Graph Options'});
   await inspector.getByText('Scatter & Bubble customization',{exact:true}).click();

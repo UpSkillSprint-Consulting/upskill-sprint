@@ -128,9 +128,9 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    results.scrollTop+=controls.top-pane.top-6;
   }
  }
- const cameraMoves=node('details');
+ const cameraMoves=node('details'),steps=node('div');
  cameraMoves.addEventListener('toggle',()=>{if(cameraMoves.open)revealScene();});
- cameraMoves.append(node('summary','Rotate or tilt'));
+ cameraMoves.append(node('summary','Rotate or tilt'),steps);
  const orbitButton=button('Rotate without dragging',()=>{
   setPointerOrbit(!pointerOrbit);
   if(pointerOrbit){
@@ -152,7 +152,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  }
  const directions={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowUp:[0,.18],ArrowDown:[0,-.18]};
  for(const [label,key] of [['Rotate left','ArrowLeft'],['Rotate right','ArrowRight'],['Tilt up','ArrowUp'],['Tilt down','ArrowDown']])
-  cameraMoves.append(button(label,()=>{
+  steps.append(button(label,()=>{
    revealScene();
    moveCamera(...directions[key],pointerOrbit);
   }));
@@ -207,17 +207,19 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  groupPicker.replaceChildren(new browser.Option('All groups',''),...groups.map(({key,label})=>new browser.Option(label,key)));
  groupPicker.value=style.groupMode==='single'?group:'';
  groupPicker.addEventListener('change',()=>{
+  setPointerOrbit(false);
   group=groupPicker.value||group;
+  if(groupPicker.value)hiddenGroups.delete(group);
   save({group,groupMode:groupPicker.value?'single':'all'});page=0;needsBuild=true;void draw();
  });
  if(groups.length>1)toolbar.append(groupPicker);
  const previous=button('Previous groups',()=>{page--;needsBuild=true;void draw();});
  const next=button('Next groups',()=>{page++;needsBuild=true;void draw();});
  toolbar.append(previous,next);
- const clear=button('Clear selection',()=>{selected.clear();reading=null;updateSelection();});
+ const clear=button('Clear selection',()=>{selected.clear();reading=null;updateSelection();updateProbe(null);});
  toolbar.append(clear);
  rowSelect.addEventListener('change',()=>{
-  rowReadTask?.abort();sourceRow.replaceChildren();reading=Number(rowSelect.value)||null;
+  reading=Number(rowSelect.value)||null;
   selected.clear();if(reading)selected.add(reading);updateSelection();updateProbe(reading);
  });
  openRow.addEventListener('click',async()=>{
@@ -242,7 +244,18 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   }
   return found;
  }
+ function syncVisibleRows(){
+  const visible=visibleRows();
+  for(const row of selected)if(!visible.has(row))selected.delete(row);
+  if(!visible.has(reading))reading=selected.values().next().value??null;
+  rowSelect.replaceChildren(new browser.Option('Select a row',''),...[...visible].sort((a,b)=>a-b).map(row=>new browser.Option('Row '+row,String(row))));
+  updateSelection();updateProbe(visible.has(probedRow)?probedRow:null);updateToolbar();
+ }
+ let displayedRow=null;
  function updateSelection(){
+  if(displayedRow!==reading){
+   rowReadTask?.abort();rowReadTask=null;sourceRow.replaceChildren();displayedRow=reading;
+  }
   for(const slot of slots){
    if(!slot.figure||!slot.renderer||!slot.plot.data)continue;
    const coordinates=slot.figure.coordinates(slot.figure.eligible.filter(point=>selected.has(point.row)&&!hiddenGroups.has(point.group)));
@@ -335,7 +348,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    if(event.event?.shiftKey||event.event?.ctrlKey||event.event?.metaKey){
     if(selected.has(row))selected.delete(row);else selected.add(row);
    }else{selected.clear();selected.add(row);}
-   rowReadTask?.abort();sourceRow.replaceChildren();reading=row;detail.open=true;updateSelection();
+   reading=selected.has(row)?row:selected.values().next().value??null;detail.open=true;updateSelection();
   });
   slot.plot.on('plotly_selected',event=>{
    if(slot.spatial||!event?.points)return;
@@ -352,7 +365,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
     if(!target.plot.data||!target.renderer)continue;
     const ids=target.plot.data.flatMap((trace,index)=>trace.legendgroup===key?[index]:[]);
     if(ids.length)void target.renderer.restyle(target.plot,{visible:hiddenGroups.has(key)?'legendonly':true},ids)
-     .then(()=>{updateSelection();updateProbe(probedRow);updateToolbar();}).catch(()=>{});
+     .then(()=>{if(!disposed)syncVisibleRows();}).catch(()=>{});
     if(!target.spatial&&target.figure.layout.annotations?.some(item=>item.name===key)){
      const annotations=target.figure.layout.annotations.map(item=>({...item,visible:!hiddenGroups.has(item.name)}));
      void target.renderer.relayout(target.plot,{annotations}).catch(()=>{});
@@ -391,6 +404,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    canvas.style.gap=(adaptiveFormat(graph).panelGap??12)+'px';
    const autoHeight=specs.length>1?360:Math.min(sceneHeight??720,720,Math.max(350,w*.68));
    const height=h?Math.max(255,Math.round((h-22)/Math.ceil(specs.length/columns))):autoHeight;
+   const reveal=needsBuild&&fitScene;
    if(needsBuild){
     needsBuild=false;disposeSlots(slots);
     slots=specs.map(spec=>{
@@ -448,9 +462,9 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
      slot.busy=false;if(disposed)slot.renderer?.purge(slot.plot);
     }
    }
-   const visible=visibleRows();
-   rowSelect.replaceChildren(new browser.Option('Select a row',''),...[...visible].sort((a,b)=>a-b).map(row=>new browser.Option('Row '+row,String(row))));
-   updateSelection();updateProbe(probedRow);updateToolbar();onReady?.();
+   syncVisibleRows();
+   if(reveal)revealScene();
+   onReady?.();
   }catch(error){if(!disposed){status.textContent='The Scatter & Bubble chart could not render.';onError?.(error);}}
   finally{busy=false;if(queued){queued=false;void draw();}}
  }
