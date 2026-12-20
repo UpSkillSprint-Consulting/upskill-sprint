@@ -263,6 +263,7 @@
     "scripts/pyplot-fixtures/ingestion-parent.mjs",
     "scripts/pyplot-fixtures/live-import.worker.mjs",
     "scripts/pyplot-fixtures/manager-browser-check.mjs",
+    "scripts/pyplot-fixtures/pareto-browser.mjs",
     "scripts/pyplot-fixtures/preparation-child.mjs",
     "scripts/pyplot-fixtures/preparation-parent.mjs",
     "scripts/pyplot-fixtures/profile-browser-check.mjs",

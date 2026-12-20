@@ -7,6 +7,7 @@ import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {createCorrelationSetup} from './correlation-setup-view.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
 import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
+import {PARETO,PARETO_NAME} from './pareto.mjs';
 import {RAINCLOUD} from './raincloud.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
@@ -14,6 +15,7 @@ import {VIOLIN_PLOT} from './violin-plot.mjs';
 // A worksheet computation uses the same setup factory for creation and docked editing.
 export const worksheetPlotSetups=new Map([
  [BAR_CHART,createBarChartSetup],
+ [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],
  [BOX_PLOT,createBoxPlotSetup],
  [BOX_VIOLIN,createBoxPlotSetup],
  [CORRELATION_HEATMAP,createCorrelationSetup],

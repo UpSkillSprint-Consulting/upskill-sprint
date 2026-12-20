@@ -10,7 +10,7 @@ import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickAngle,categoryTickLabe
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const formatted=value=>Number.isFinite(value)?Number(value.toPrecision(7)).toString():'—';
 const axis=(name,index)=>name+(index?index+1:'');
-const csv=value=>{
+export const barCsvCell=value=>{
  if(typeof value!=='string')return value??'';
  const safe=/^[\s]*[=+@-]|^[\t\r\n]/.test(value)?"'"+value:value;
  return '"'+safe.replaceAll('"','""')+'"';
@@ -296,7 +296,7 @@ export function barFigure(data,graph,width,requestedHeight=graph.formatting?.cha
  return {traces:orderPlotlyLegend(traces,graph),layout,notice};
 }
 
-function barRowViewer(document,frame,data,active,readRows){
+export function barRowViewer(document,frame,data,active,readRows){
  const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
  const controls=el('details'),picker=el('select'),output=el('div'),status=el('p');
  const button=(label,click)=>{
@@ -312,7 +312,7 @@ function barRowViewer(document,frame,data,active,readRows){
   choices.set(key,{category:item.key,series:entry.key});
   picker.append(new document.defaultView.Option([item.parent.label,item.label,groups.get(entry.key)].filter(Boolean).join(' / '),key));
  }
- let task;
+ let task,period;
  async function load(offset){
   const target=choices.get(picker.value);
   if(!target)return;
@@ -320,17 +320,19 @@ function barRowViewer(document,frame,data,active,readRows){
   const controller=new AbortController();task=controller;
   status.textContent='Loading source worksheet rows…';output.replaceChildren();
   try{
-   const {result:{drilldown}}=await readRows({...target,offset},controller.signal);
+   const {result:{drilldown}}=await readRows({...target,offset,...(period?{period}:{})},controller.signal);
    if(task!==controller)return;
-   const {rows,total,column}=drilldown;
+   const {rows,total,column,showSourceColumn,showPeriod}=drilldown;
    status.textContent=rows.length?'Showing '+(offset+1)+'–'+(offset+rows.length)+' of '+total+' source rows.':'No source rows on this page.';
    const table=el('table'),head=el('thead'),heading=el('tr'),body=el('tbody');
-   for(const name of ['Source row',...(column?[column,'Value status']:[])]){
+   for(const name of ['Source row',...(showPeriod?['Period']:[]),...(showSourceColumn?['Source column']:[]),...(column?[column,'Value status']:[])]){
     const th=el('th',name);th.scope='col';heading.append(th);
    }
    head.append(heading);table.append(el('caption',drilldown.label),head,body);
    for(const item of rows){
     const row=el('tr');row.append(el('td',String(item.row)));
+    if(showPeriod)row.append(el('td',item.period));
+    if(showSourceColumn)row.append(el('td',item.column));
     if(column)row.append(el('td',formatted(item.value)),el('td',item.state));
     body.append(row);
    }
@@ -340,14 +342,14 @@ function barRowViewer(document,frame,data,active,readRows){
    output.append(table,previous,next);
   }catch(error){if(task===controller)status.textContent=error.message;}
  }
- const show=button('Show source rows',()=>void load(0));show.disabled=!choices.size;
- picker.addEventListener('change',()=>{task?.abort();task=null;output.replaceChildren();status.textContent='';});
+ const show=button('Show source rows',()=>{period=undefined;void load(0);});show.disabled=!choices.size;
+ picker.addEventListener('change',()=>{task?.abort();task=null;period=undefined;output.replaceChildren();status.textContent='';});
  status.setAttribute('role','status');controls.append(label,show,status,output);frame.append(controls);
  return {
-  select(category,series){
+  select(category,series,selectedPeriod){
    const key=category+'|'+series;
    if(!choices.has(key))return;
-   picker.value=key;controls.open=true;void load(0);
+   picker.value=key;period=selectedPeriod;controls.open=true;void load(0);
   },
   dispose(){task?.abort();task=null;},
  };
@@ -451,7 +453,7 @@ function barTable(data,graph){
 }
 export function barChartCsv(data,graph){
  const {headers,rows}=barTable(data,graph);
- return [headers.map(csv).join(',')+'\r\n',...rows.map(row=>row.map(csv).join(',')+'\r\n')];
+ return [headers.map(barCsvCell).join(',')+'\r\n',...rows.map(row=>row.map(barCsvCell).join(',')+'\r\n')];
 }
 export function renderBarSummary(document,data,graph,host){
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};

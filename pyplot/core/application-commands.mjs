@@ -15,6 +15,7 @@ export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id:'graph.regression',category:'Graph',label:'Simple Linear Regression',icon:'regression',target:'pp-scatterplot',plotType:'regression',fragment:'plot-regression'}),
   ...Object.entries(DISTRIBUTION_PLOTS).map(([kind,label])=>Object.freeze({id:'graph.'+kind,category:'Graph',label,
     icon:kind,target:'pp-'+kind,plotType:kind,fragment:'plot-'+kind})),
+  Object.freeze({id:'graph.pareto',category:'Graph',label:'Pareto Chart',icon:'pareto',target:'pp-pareto',plotType:'pareto',fragment:'plot-pareto'}),
   Object.freeze({id:'graph.bar-chart',category:'Graph',label:'Bar Chart',icon:'bar-chart',target:'pp-bar-chart',plotType:'bar-chart',fragment:'plot-bar-chart'}),
 ]);
 
@@ -28,7 +29,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Comparison Analysis', icon: 'graph',
     charts: ['graph.bar-chart'], planned: []},
   {label: 'Quality Analysis', icon: 'control',
-    charts: [], planned: ['Pareto Chart', 'Control Charts', 'Capability Plots']},
+    charts: ['graph.pareto'], planned: ['Control Charts', 'Capability Plots']},
   {label: 'PlotFusion', icon: 'scatter-trio',
     charts: ['graph.scatter-trio', 'graph.boxviolin', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud'],
     planned: ['Residual360']},

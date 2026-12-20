@@ -1161,7 +1161,7 @@ export async function checkScatterplot(browser,origin){
   const quality=families.filter({hasText:/^Quality Analysis$/});
   await quality.press('Enter');
   await quality.locator('..').getByText('Control Charts',{exact:false}).waitFor();
-  assert.equal(await quality.locator('..').getByRole('button').count(),0);
+  assert.deepEqual(await quality.locator('..').getByRole('button').allTextContents(),['Pareto Chart']);
   await quality.press('Escape');
   assert.equal(await quality.locator('..').getAttribute('open'),null);
   assert.equal(await quality.evaluate(node=>node===document.activeElement),true);
@@ -1177,9 +1177,9 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await plotCommands.locator('.pp-chart-family').count(),0);
   assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
     ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Raincloud Plot','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
-      'ECDF Plot','Probability Plot','ECDF + Probability Plot','Bar Chart']);
+      'ECDF Plot','Probability Plot','ECDF + Probability Plot','Pareto Chart','Bar Chart']);
   assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','raincloud','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','ecdf-probability','bar-chart']);
+    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','raincloud','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','ecdf-probability','pareto','bar-chart']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
