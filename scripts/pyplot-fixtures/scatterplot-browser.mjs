@@ -80,10 +80,10 @@ export async function checkBarChart(browser,origin){
   await result.getByRole('table',{name:'Bar Chart summary'}).getByText('Sneakers',{exact:true}).waitFor();
   const apply=()=>inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
   const edit=()=>inspector.getByRole('button',{name:'Edit Bar Chart data',exact:true}).click();
+  const editor=result.getByRole('complementary',{name:'Edit Bar Chart',exact:true});
   const calculate=async()=>{
-   await setup.getByRole('button',{name:'Update Bar Chart',exact:true}).click();
-   await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor();
-   await close();
+   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+   await editor.waitFor({state:'hidden'});
    if(!(await inspector.isVisible()))await result.getByRole('button',{name:'Graph Options',exact:true}).click();
    if(!(await inspector.getByLabel('Bar layout',{exact:true}).isVisible()))
     await inspector.getByText('Bar layout and appearance',{exact:true}).click();
@@ -908,9 +908,41 @@ export async function checkScatterplot(browser,origin){
   await selectRow(2);
   await checkGuides();
   assert.equal(await editedTab.getAttribute('id'),id);
-  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  assert.equal(await editor.getByLabel('Theme marker size',{exact:true}).inputValue(),'15');
+  const editAnalysis=result.getByRole('button',{name:'Edit analysis',exact:true});
+  const analysisEditor=result.getByRole('complementary',{name:'Edit Scatterplot',exact:true});
+  const analysisSections=analysisEditor.getByRole('navigation',{name:'Analysis settings'});
+  const jumpTo=name=>analysisSections.getByRole('button',{name,exact:true}).click();
+  await editAnalysis.click();
+  await analysisEditor.getByLabel('X measurement',{exact:true}).waitFor();
+  assert.equal(await analysisEditor.getByLabel('Trendline method',{exact:true}).isVisible(),false);
+  assert.equal(await editor.isVisible(),false);
+  const chartSurface=result.locator('.pp-result-plot:visible').first();
+  const [plotBox,editorBox]=await Promise.all([chartSurface.boundingBox(),analysisEditor.boundingBox()]);
+  assert.ok(plotBox.x+plotBox.width<=editorBox.x+1,'The chart and editor must not overlap');
+  assert.ok(plotBox.y<editorBox.y+editorBox.height,'The chart should remain beside the editor');
+  const search=analysisEditor.getByRole('searchbox',{name:'Find a setting'});
+  await search.fill('theme marker size');
+  assert.equal(await analysisEditor.getByLabel('Theme marker size',{exact:true}).inputValue(),'15');
+  const applyChanges=analysisEditor.getByRole('button',{name:'Apply changes',exact:true});
+  const beforeScroll=await applyChanges.boundingBox();
+  const resultsBounds=await resultsPane.boundingBox();
+  assert.ok(beforeScroll.y+beforeScroll.height<=resultsBounds.y+resultsBounds.height,'Apply should be visible above the worksheet');
+  await analysisEditor.locator('.pp-analysis-editor-body').evaluate(body=>{body.scrollTop=body.scrollHeight;});
+  assert.equal((await applyChanges.boundingBox()).y,beforeScroll.y);
+  await analysisEditor.getByLabel('Theme marker size',{exact:true}).fill('19');
   await page.keyboard.press('Escape');
+  await analysisEditor.waitFor({state:'hidden'});
+  assert.equal(await editAnalysis.evaluate(button=>button===document.activeElement),true);
+  await page.setViewportSize({width:620,height:780});
+  await editAnalysis.click();
+  await analysisEditor.getByLabel('X measurement',{exact:true}).waitFor();
+  await page.waitForFunction(()=>{
+   const x=document.querySelector('[aria-labelledby="pp-result-option-scatterX"]')?.getBoundingClientRect();
+   const y=document.querySelector('[aria-labelledby="pp-result-option-scatterY"]')?.getBoundingClientRect();
+   return x?.height&&y?.height&&y.top>=x.bottom;
+  });
+  await analysisEditor.getByRole('button',{name:'Discard changes',exact:true}).click();
+  await page.setViewportSize({width:1440,height:920});
   await result.locator('summary').filter({hasText:/^Export chart$/}).click();
   const chooseFormat=result.getByRole('combobox',{name:'Export format'});
   async function exportFile(format,suffix,base='scatterplot'){
@@ -973,17 +1005,19 @@ export async function checkScatterplot(browser,origin){
    });
    assert.deepEqual(violations,[]);
   }
-  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  if(!(await editor.getByLabel('X measurement').isVisible()))await editor.getByText('Axes and reference line',{exact:true}).click();
-  await editor.getByLabel('X measurement').selectOption({label:'Visit'});
-  await editor.getByLabel('Secondary Y measurement').selectOption({label:'Pressure'});
-  await editor.getByText('Time axis',{exact:true}).click();
-  await editor.getByLabel('Hide weekends').check();
-  await editor.getByLabel('Dates to hide (YYYY-MM-DD, comma-separated)',{exact:true}).fill('2024-01-03');
-  await editor.getByLabel('Show range slider').check();
-  await editor.getByLabel('Visible range start (UTC)').fill('2024-01-01');
-  await editor.getByLabel('Visible range end (UTC)').fill('2024-01-09');
-  await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await editAnalysis.click();
+  await analysisEditor.getByLabel('X measurement').selectOption({label:'Visit'});
+  await jumpTo('Axes');
+  await analysisEditor.getByText('Axes and reference line',{exact:true}).click();
+  await analysisEditor.getByLabel('Secondary Y measurement').selectOption({label:'Pressure'});
+  await analysisEditor.getByText('Time axis',{exact:true}).click();
+  await analysisEditor.getByLabel('Hide weekends').check();
+  await analysisEditor.getByLabel('Dates to hide (YYYY-MM-DD, comma-separated)',{exact:true}).fill('2024-01-03');
+  await analysisEditor.getByLabel('Show range slider').check();
+  await analysisEditor.getByLabel('Visible range start (UTC)').fill('2024-01-01');
+  await analysisEditor.getByLabel('Visible range end (UTC)').fill('2024-01-09');
+  await applyChanges.press('Enter');
+  await analysisEditor.waitFor({state:'hidden'});
   const assertAxes=async()=>{
    await result.getByRole('table',{name:'Secondary Y pairs'}).getByRole('cell',{name:'2024-01-08'}).waitFor();
    await result.locator('.pp-result-plot .rangeslider-container').waitFor();
@@ -1037,11 +1071,12 @@ export async function checkScatterplot(browser,origin){
    });
    assert.deepEqual(violations,[]);
   }
-  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  if(!(await editor.getByLabel('Facet by category').isVisible()))await editor.getByText('Facets and animation',{exact:true}).click();
-  await editor.getByLabel('Facet by category').check();
-  await editor.getByLabel('Panels per row').fill('2');
-  await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await editAnalysis.click();
+  await jumpTo('Layout');
+  await analysisEditor.getByText('Facets and animation',{exact:true}).click();
+  await analysisEditor.getByLabel('Facet by category').check();
+  await analysisEditor.getByLabel('Panels per row').fill('2');
+  await applyChanges.press('Enter');
   const checkFacets=async()=>{
    const panels=result.getByRole('list',{name:'Facet panels'});
    await panels.getByText('Night',{exact:true}).waitFor();
@@ -1064,11 +1099,13 @@ export async function checkScatterplot(browser,origin){
    assert.ok(gap!==null&&gap>=8,'Expected at least 8px between the lower facet title and the upper X-axis titles, received '+gap);
   };
   await checkFacets();
-  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  await editor.getByLabel('Animation time column').selectOption({label:'Visit'});
-  await editor.getByLabel('Frame interval (UTC)').selectOption('day');
-  await editor.getByLabel('Milliseconds per frame').fill('500');
-  await editor.getByRole('button',{name:'Apply graph options'}).press('Enter');
+  await editAnalysis.click();
+  await jumpTo('Layout');
+  await analysisEditor.getByText('Facets and animation',{exact:true}).click();
+  await analysisEditor.getByLabel('Animation time column').selectOption({label:'Visit'});
+  await analysisEditor.getByLabel('Frame interval (UTC)').selectOption('day');
+  await analysisEditor.getByLabel('Milliseconds per frame').fill('500');
+  await applyChanges.press('Enter');
   const animation=result.getByRole('group',{name:'Time animation'});
   await animation.getByText(/Frame 1 of 4 · 2024-01-01/).waitFor();
   await checkFacets();
@@ -1131,18 +1168,18 @@ export async function checkScatterplot(browser,origin){
   const fusion=families.filter({hasText:/^PlotFusion$/});
   await fusion.press('Enter');
   const fusionCharts=fusion.locator('..').locator('.pp-chart-family-items');
-  assert.deepEqual(await fusionCharts.getByRole('button').allTextContents(),['ScatterPlot Trio','BoxViolin','Marginal Plot','ECDF + Probability Plot']);
+  assert.deepEqual(await fusionCharts.getByRole('button').allTextContents(),['ScatterPlot Trio','BoxViolin','Marginal Plot','ECDF + Probability Plot','Raincloud Plot']);
   assert.deepEqual(await fusionCharts.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatter-trio','boxviolin','marginal-plot','ecdf-probability']);
+    ['scatter-trio','boxviolin','marginal-plot','ecdf-probability','raincloud']);
   const graphMenu=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Graph$/});
   await graphMenu.press('Enter');
   const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
   assert.equal(await plotCommands.locator('.pp-chart-family').count(),0);
   assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
-    ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
+    ['Scatterplot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Raincloud Plot','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
       'ECDF Plot','Probability Plot','ECDF + Probability Plot','Bar Chart']);
   assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','ecdf-probability','bar-chart']);
+    ['scatterplot','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','raincloud','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','ecdf-probability','bar-chart']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});

@@ -6,6 +6,7 @@ import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
 import {checkDenseScatter} from './pyplot-fixtures/dense-scatter-browser.mjs';
 import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities-browser.mjs';
 import {checkBoxViolin} from './pyplot-fixtures/boxviolin-browser.mjs';
+import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
 import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
 import {checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
 import {checkDistributionPlots} from './pyplot-fixtures/distribution-plots-browser.mjs';
@@ -53,6 +54,12 @@ try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
       const dedicatedChecks=['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY',
         'PYPLOT_VIOLIN_ONLY','PYPLOT_BOXVIOLIN_ONLY','PYPLOT_CORRELATION_ONLY','PYPLOT_DENSITY_ONLY','PYPLOT_DISTRIBUTION_ONLY'];
+      if(process.env.PYPLOT_RAINCLOUD_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&
+        !['PYPLOT_SCATTER_MATRIX_ONLY','PYPLOT_BAR_ONLY','PYPLOT_REGRESSION_ONLY'].some(flag=>process.env[flag]==='1')){
+        await checkRaincloud(browser,origin);
+        console.log(name,'Raincloud Plot reference presets, grouped fits and subject pairing passed');
+        if(process.env.PYPLOT_RAINCLOUD_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_BAR_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&process.env.PYPLOT_SCATTER_MATRIX_ONLY!=='1'){
         await checkBarChart(browser,origin);
         console.log(name,'Bar Chart nested groups, layouts, aggregation, exports and restore passed');

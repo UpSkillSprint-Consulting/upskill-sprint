@@ -62,6 +62,9 @@ export async function checkViolinPlot(browser,origin){
   assert.equal(traces.filter(trace=>trace.hover.includes('%{hovertext}')).length,2);
   assert.ok(!traces.some(trace=>trace.hover.startsWith('Median:')));
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  const editor=panel.getByRole('complementary',{name:'Edit Violin Plot',exact:true});
+  const applyEdit=editor.getByRole('button',{name:'Apply changes',exact:true});
+  await applyEdit.waitFor();
   assert.equal(await smoothing.inputValue(),'1.8');
   assert.equal(await arrangement.inputValue(),'split');
   await setup.getByLabel('Data layout',{exact:true}).selectOption('category');
@@ -69,7 +72,8 @@ export async function checkViolinPlot(browser,origin){
   await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Passed'});
   await arrangement.selectOption('side-by-side');
   await quartiles.check();
-  await create('Update Violin Plot');
+  await applyEdit.click();
+  await editor.waitFor({state:'hidden'});
   await page.waitForFunction(()=>{
    const node=document.querySelector('#pp-result-document .js-plotly-plot');
    return node?.data?.filter(trace=>trace.fill==='toself').length===4&&

@@ -100,6 +100,16 @@ export async function checkCorrelationHeatmap(browser,origin){
   await close.press('Enter');
   await check();
   await table.waitFor();
+  await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  const editor=panel.getByRole('complementary',{name:'Edit Correlation Heatmap',exact:true});
+  const applyEdit=editor.getByRole('button',{name:'Apply changes',exact:true});
+  await applyEdit.waitFor();
+  const missing=setup.getByRole('combobox',{name:/^Missing observations/});
+  assert.equal(await missing.inputValue(),'pairwise');
+  await missing.selectOption('listwise');
+  await applyEdit.click();
+  await editor.waitFor({state:'hidden'});
+  await check();
 
   await page.evaluate(async()=>{
    const {renderCorrelationHeatmap}=await import('/pyplot/core/correlation-render.mjs');

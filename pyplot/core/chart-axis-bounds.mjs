@@ -30,7 +30,7 @@ export function adjustableAxes(series){
  const plot=series[0];
  if(!plot||plot.correlationHeatmap||plot.scatterMatrix)return [];
  if(plot.barChart)return plot.barChart.result.mixedUnits?[]:[['value','Value axis']];
- if(plot.boxPlot||plot.violinPlot||plot.boxViolin)return [['value','Measurement axis']];
+ if(plot.boxPlot||plot.violinPlot||plot.boxViolin||plot.raincloud)return [['value','Measurement axis']];
  if(plot.distributionPlot)return [['x','Measurement axis'],['probability','Probability axis (%)']];
  if(plot.alignment)return [
   ...(plot.dateType?[]:[['x','Horizontal axis']]),['y','Vertical axis'],

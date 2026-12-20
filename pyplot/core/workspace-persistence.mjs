@@ -2,6 +2,7 @@ import {DataError} from './data-error.mjs';
 import {normalizeResultWorkspace,resultSource} from './result-workspace-contract.mjs';
 import {validateHistogramSource} from './reference-histogram.mjs';
 import {boxPlotColumns} from './boxplot.mjs';
+import {RAINCLOUD,raincloudSubjectColumn} from './raincloud.mjs';
 import {SCATTER_MATRIX,scatterMatrixColumns} from './scatter-matrix.mjs';
 import {CORRELATION_HEATMAP,correlationColumns} from './correlation-heatmap.mjs';
 import {BAR_CHART,barChartColumns} from './bar-chart.mjs';
@@ -103,6 +104,7 @@ function validateConfiguration(input,registry){
   request=>validateScatterSource(request,registry.get(request.source.datasetId,request.source.version)),
   request=>{
     const dataset=registry.get(request.source.datasetId,request.source.version);
+    if(request.method===RAINCLOUD)raincloudSubjectColumn(dataset,request);
     return request.method===SCATTER_MATRIX?scatterMatrixColumns(dataset,request):
       request.method===CORRELATION_HEATMAP?correlationColumns(dataset,request):
       request.method===BAR_CHART?barChartColumns(dataset,request):boxPlotColumns(dataset,request);

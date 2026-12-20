@@ -1,4 +1,6 @@
 import {BOX_VIOLIN} from './boxviolin.mjs';
+import {RAINCLOUD} from './raincloud.mjs';
+import {createRaincloudControls} from './raincloud-controls.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
 import {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot.mjs';
@@ -8,9 +10,9 @@ import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
 export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
- const violin=method===VIOLIN_PLOT,combined=method===BOX_VIOLIN,densityPlot=method===DENSITY_PLOT;
+ const violin=method===VIOLIN_PLOT,combined=method===BOX_VIOLIN,densityPlot=method===DENSITY_PLOT,raincloud=method===RAINCLOUD;
  const distribution=isDistributionPlot(method),simple=densityPlot||distribution;
- const density=violin||combined,name=distribution?DISTRIBUTION_PLOTS[method]:densityPlot?'Density Plot':combined?'BoxViolin':violin?'Violin Plot':'Box Plot';
+ const density=violin||combined,name=distribution?DISTRIBUTION_PLOTS[method]:densityPlot?'Density Plot':raincloud?'Raincloud Plot':combined?'BoxViolin':violin?'Violin Plot':'Box Plot';
  const root=document.getElementById('pp-'+method);
  if(!root)return {adopt(){},show(){},open(){},willSelect(){}};
  const element=(tag,label)=>{const node=document.createElement(tag);if(label)node.textContent=label;return node;};
@@ -36,6 +38,45 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  const subgroupGroups=field('Subgroups (choose up to '+MAX_BOX_SUBGROUPS+')','',[]);
  groups.multiple=subgroupGroups.multiple=true;
  groups.size=8;subgroupGroups.size=4;
+ const order=raincloud?element('fieldset'):null;
+ if(order){
+  order.append(element('legend','Select and order categories'),element('div'));
+  const categoryOrder=element('select');categoryOrder.setAttribute('aria-label','Category to reorder');order.append(categoryOrder);
+  for(const [label,step] of [['Move category earlier',-1],['Move category later',1]]){
+   const move=element('button',label);move.type='button';
+   move.addEventListener('click',()=>{
+    const options=[...groups.options],i=options.findIndex(option=>option.value===categoryOrder.value);
+    if(i<0||!options[i+step])return;
+    if(step<0)options[i+step].before(options[i]);else options[i+step].after(options[i]);
+    syncCategoryOrder();
+   });
+   order.append(move);
+  }
+  form.append(order);
+ }
+ function syncCategoryOrder(){
+  if(!order)return;
+  order.hidden=layout.value!=='category'||!groups.options.length;
+  const checkboxes=order.querySelector('div'),options=[...groups.options];
+  if(options.length!==checkboxes.children.length||options.some((option,index)=>option.value!==checkboxes.children[index]?.dataset.key)){
+   checkboxes.replaceChildren(...options.map(option=>{
+    const label=element('label',option.textContent+' '),input=element('input');input.type='checkbox';
+    label.dataset.key=option.value;input.checked=option.selected;
+    input.addEventListener('change',()=>{
+     option.selected=input.checked;
+     groups.dispatchEvent(new document.defaultView.Event('change',{bubbles:true}));
+    });
+    label.prepend(input);return label;
+   }));
+  }
+  for(const [index,option] of options.entries()){
+   const input=checkboxes.children[index].firstElementChild;
+   input.checked=option.selected;input.disabled=Boolean(task)||Boolean(discovery);
+  }
+  const select=order.querySelector('select'),current=select.value;
+  populate(select,[...groups.selectedOptions].map(option=>[option.value,option.textContent]));
+  if([...select.options].some(option=>option.value===current))select.value=current;
+ }
  const violinOptions=combined?element('fieldset'):form;
  if(combined){violinOptions.append(element('legend','Violin panel'));form.append(violinOptions);}
  const arrangement=density?field('Violin arrangement','',[['side-by-side','Side by side'],['split','Split halves (two groups)']],violinOptions):null;
@@ -65,6 +106,18 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  const showN=field('Show sample sizes','checkbox',null,detail),variableWidth=field('Size boxes by sample size','checkbox',null,detail);
  const hover=field('Worksheet fields in point hover (up to eight)','',[],detail);
  hover.multiple=true;hover.size=4;
+ if(raincloud){
+  for(const [label,step] of [['Move selected hover field earlier',-1],['Move selected hover field later',1]]){
+   const move=element('button',label);move.type='button';
+   move.addEventListener('click',()=>{
+    const selected=[...hover.selectedOptions],option=step<0?selected[0]:selected.at(-1);
+    const target=step<0?option?.previousElementSibling:option?.nextElementSibling;
+    if(!target)return;
+    if(step<0)target.before(option);else target.after(option);
+   });
+   detail.append(move);
+  }
+ }
  if(violin){
   for(const input of [summaryMode,connect,groupedAxis])input.parentElement.hidden=true;
   points.value='hidden';detail.firstElementChild.textContent='Quartiles and point hover';
@@ -75,6 +128,8 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   detail.hidden=true;
  }
  const distributionControls=distribution?createDistributionSetupControls({field,form,method}):null;
+ const rainControls=raincloud?createRaincloudControls({document,form,field,isGrouped:()=>layout.value==='category'}):null;
+ if(raincloud)for(const input of [points,orientation,connect,groupedAxis])input.parentElement.hidden=true;
  const run=element('button','Create '+name),cancel=element('button','Cancel');
  run.type='submit';cancel.type='button';
  const actions=element('div');actions.className='pp-boxplot-actions';actions.append(run,cancel);
@@ -82,7 +137,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  let ready=false,dataset=null,editing=null,task=null,discovery=null,legacyWide=false,splitPaths=[];
  const values=input=>[...input.selectedOptions].map(option=>option.value).filter(Boolean);
  const isGrouped=()=>layout.value==='category';
- const usesSubgroupPicker=()=>!simple&&(violin||isGrouped()||!grouping[0].value&&(combined||legacyWide));
+ const usesSubgroupPicker=()=>!simple&&(violin||isGrouped()||!grouping[0].value&&(combined||raincloud||legacyWide));
  const groupingIds=()=>grouping.map(input=>input.value).filter(Boolean);
  const measurementIds=()=>(isGrouped()?columns.slice(0,1):columns).map(input=>input.value).filter(Boolean);
  const choices=filter=>(dataset?.columns??[]).filter(filter).map(column=>[column.id,column.name+(column.unit?' ('+column.unit+')':'')]);
@@ -124,6 +179,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  }
  function update(){
   const grouped=isGrouped();
+  syncCategoryOrder();
   const lastColumn=columns.findLastIndex(input=>input.value);
   columns.forEach((input,index)=>{
    const hidden=index>0&&(grouped||index>=Math.max(3,lastColumn+2));
@@ -133,12 +189,18 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    const hidden=violin||simple||grouped||index>0&&!grouping[index-1].value;
    input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
   });
-  groupedAxis.parentElement.hidden=violin||simple||grouped||!grouping[0].value||orientation.value!=='vertical';
+  groupedAxis.parentElement.hidden=raincloud||violin||simple||grouped||!grouping[0].value||orientation.value!=='vertical';
   groupedAxis.disabled=groupedAxis.parentElement.hidden||Boolean(task);
   const usePicker=usesSubgroupPicker();
+  if(rainControls){
+   const levels=usePicker&&subgroup.value?subgroupGroups:isGrouped()?groups:null;
+   const selected=levels?[...levels.selectedOptions]:columns.map(input=>input.selectedOptions[0]).filter(option=>option?.value);
+   rainControls.groups(!levels&&grouping[0].value?splitPaths.map(({key,label})=>[key,label]):
+    selected.map(option=>[option.value,option.textContent]));
+  }
   for(const input of [category,groups,subgroup,subgroupGroups]){
    const hidden=(input===category||input===groups)?!grouped:!usePicker||input===subgroupGroups&&!subgroup.value;
-   input.parentElement.hidden=hidden;input.disabled=hidden||Boolean(task);
+   input.parentElement.hidden=hidden||raincloud&&input===groups;input.disabled=hidden||Boolean(task);
   }
   const meanMode=summaryMode.value==='mean-sd';
   points.options[0].textContent=meanMode?'Outside ±3 SD only':'Outliers only';
@@ -148,7 +210,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   }
   const validSelection=(input,max)=>values(input).length>0&&values(input).length<=max;
   const invalidSplit=updateSplit();
-  run.disabled=invalidSplit||!ready||!dataset||!columns[0].value||Boolean(task)||Boolean(discovery)||
+  run.disabled=Boolean(rainControls?.update())||invalidSplit||!ready||!dataset||!columns[0].value||Boolean(task)||Boolean(discovery)||
    grouped&&(!category.value||!validSelection(groups,MAX_BOX_GROUPS))||usePicker&&subgroup.value&&!validSelection(subgroupGroups,MAX_BOX_SUBGROUPS);
   cancel.hidden=!task;
   distributionControls?.update();
@@ -162,6 +224,10 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   ...(!isGrouped()&&grouping[0].value?{groupingColumnIds:groupingIds()}: {})});
  function selectLevels(input,levels,selected,limit){
   populate(input,levels.map(({key,label})=>[key,label]));
+  if(raincloud&&input===groups&&selected.length){
+   const byId=new Map([...input.options].map(option=>[option.value,option]));
+   input.prepend(...selected.map(key=>byId.get(key)).filter(Boolean));
+  }
   const defaults=new Set(selected.length?selected:levels.length<=limit?levels.map(item=>item.key):[]);
   for(const option of input.options)option.selected=defaults.has(option.value);
  }
@@ -181,7 +247,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   if(refreshCategories)groups.replaceChildren();
   subgroupGroups.replaceChildren();syncSubgroupColumn();syncGroupingColumns();
   const grouped=isGrouped();
-  const findPaths=combined&&!grouped&&grouping[0].value&&arrangement.value==='split';
+  const findPaths=!grouped&&grouping[0].value&&(raincloud||combined&&arrangement.value==='split');
   if(!dataset||!columns[0].value||grouped&&!category.value||!grouped&&!findPaths&&(!usesSubgroupPicker()||!subgroup.value)){
    status.textContent=dataset?dataset.name+' · Source version '+dataset.version:'Choose a worksheet first.';
    update();return;
@@ -221,6 +287,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    if([...input.options].some(option=>option.value===current))input.value=current;
   }
   populate(hover,choices(()=>true));
+  rainControls?.adopt(choices(()=>true));
   status.textContent=next?next.name+' · Source version '+next.version:'Choose a worksheet first.';
   void discover();
  }
@@ -242,6 +309,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
     for(const [input,key] of [[points,'points'],[orientation,'orientation'],[quartiles,'quartiles'],[whiskers,'whiskers'],[factor,'factor']])input.value=options[key];
     [low.value,high.value]=options.percentiles;
    }
+   if(raincloud)rainControls.load(options.raincloud);
    groupedAxis.checked=options.groupedAxis===true;
    summaryMode.value=options.summaryMode??'quartiles';
    if(density){
@@ -254,6 +322,10 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
     }
    }
    connect.checked=options.connectMeans;showN.checked=options.showN;variableWidth.checked=options.variableWidth;
+   if(raincloud&&options.hoverColumns?.length){
+    const fields=new Map([...hover.options].map(option=>[option.value,option]));
+    hover.prepend(...options.hoverColumns.map(id=>fields.get(id)).filter(Boolean));
+   }
    for(const option of hover.options)option.selected=options.hoverColumns?.includes(option.value)??false;
    void discover({selected:options.groupKeys,selectedSubgroups:options.subgroupKeys})
     .then(()=>{if(density&&editing?.id===id&&(combined?options.violin:options).splitLeft)
@@ -297,7 +369,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
     summaryMode:summaryMode.value,points:points.value,connectMeans:connect.checked,orientation:orientation.value,
     ...(useStackedAxis?{groupedAxis:true}:{}),quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,
-    variableWidth:variableWidth.checked,hoverColumns:values(hover)});
+    variableWidth:variableWidth.checked,hoverColumns:values(hover),...(raincloud?{raincloud:rainControls.capture()}:{})});
    const data=await api.statisticalComputation(config,{signal:controller.signal,
     ...(distribution&&config.options.distribution==='auto'?{onProgress(completed,total){
      if(task===controller)status.textContent=completed===0?'Preparing eligible measurements…':

@@ -333,7 +333,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   histogramSetup?.update(histogram,active);
   first.closest('label').hidden=multipleColumns;
   run.disabled=active||!valid||(kind.value==='pair'&&!query.second)||Boolean(!histogram&&query.second&&query.first===query.second);
-  run.textContent=graphMode?'Create graph':histogram?'Run histogram':'Run profile';
+  run.textContent=editing?.docked?'Apply changes':graphMode?'Create graph':histogram?'Run histogram':'Run profile';
   overview.disabled=active||!dataset||histogram;
   overview.hidden=graphMode;
   kind.closest('label').hidden=graphMode;
@@ -521,7 +521,12 @@ export function createProfileView({document,api,onResult,onOpenResult}){
    if(!graphMode)return;
    graphMode=false;kind.value='column';changeKind();
   },
-  editResult(source,request,id,resultKind='profile'){
+  cancelPlotEdit(){
+   editing=null;
+   stop();
+   updateControls();
+  },
+  editResult(source,request,id,resultKind='profile',{docked=false}={}){
    graphMode=false;adopt(source);
    if(resultKind===REFERENCE_HISTOGRAM){
     kind.value=REFERENCE_HISTOGRAM;
@@ -529,8 +534,8 @@ export function createProfileView({document,api,onResult,onOpenResult}){
     histogramSetup?.load(request.options);
     bins.value=request.options.bins??'';selectOptions();configure();
     settings.open=true;
-    editing={id,kind:resultKind,selection:request.selection};
-    state.textContent='Run histogram to update this result.';
+    editing={id,kind:resultKind,selection:request.selection,docked};
+    state.textContent=docked?'Apply changes to update this histogram.':'Run histogram to update this result.';
     if(histogramSetup)histogramSetup.focus(first);else first.focus();
     return;
    }

@@ -16,7 +16,7 @@ const tools = [
   'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
   'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
   'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart',
-  'pp-correlation-heatmap','pp-scatter-matrix',
+  'pp-correlation-heatmap','pp-scatter-matrix','pp-raincloud',
 ];
 const graphSetupTools = new Set(PLOT_COMMANDS.map(command=>command.target));
 
@@ -969,7 +969,9 @@ export function createApplicationShell(document) {
     recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
       toolbarButton:quickToolbar,menuButton:quickMenu,revealTarget:()=>toggle(top,resultsToggle,true)},
-    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,linkNavigatorColor,filterNavigator,reveal(show=true,{expand=true}={}){
+    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,linkNavigatorColor,filterNavigator,
+    closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
+    reveal(show=true,{expand=true}={}){
       if(show){
         if(expand)toggle(top,resultsToggle,true);
         selectView(resultHost);
