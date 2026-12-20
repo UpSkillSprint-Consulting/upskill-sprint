@@ -13,6 +13,7 @@ import {DataError} from './data-error.mjs';
 import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
 import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
+import {RAINCLOUD} from './raincloud.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
@@ -113,7 +114,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    },
   };
  }
- const plotSetups=new Map([DENSITY_PLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,CORRELATION_HEATMAP,SCATTER_MATRIX,...Object.keys(DISTRIBUTION_PLOTS)].map(method=>
+ const plotSetups=new Map([DENSITY_PLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,RAINCLOUD,CORRELATION_HEATMAP,SCATTER_MATRIX,...Object.keys(DISTRIBUTION_PLOTS)].map(method=>
   [method,plotSetup(method,method===CORRELATION_HEATMAP||method===SCATTER_MATRIX?createCorrelationSetup:createBoxPlotSetup)]));
  plotSetups.set(BAR_CHART,plotSetup(BAR_CHART,createBarChartSetup));
  const transform=createTransformView({document,api});

@@ -1,4 +1,6 @@
 import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.mjs';
+import {RAINCLOUD} from './raincloud.mjs';
+import {RAINCLOUD_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {createScatterMatrixOptions} from './scatter-matrix-format.mjs';
@@ -60,7 +62,7 @@ import {defaultScatterStyle,mergeScatterCategories,SCATTER_SYMBOLS} from './scat
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
 
-const worksheetPlots=new Set([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,DENSITY_PLOT,CORRELATION_HEATMAP,SCATTER_MATRIX,BAR_CHART,...Object.keys(DISTRIBUTION_PLOTS)]);
+const worksheetPlots=new Set([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,RAINCLOUD,DENSITY_PLOT,CORRELATION_HEATMAP,SCATTER_MATRIX,BAR_CHART,...Object.keys(DISTRIBUTION_PLOTS)]);
 
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkNavigatorColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
@@ -656,7 +658,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
       category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=fitPanel.hidden=!scatter;
-    fields.lineWidth.parentElement.hidden=scatter||[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,REFERENCE_HISTOGRAM].includes(result.kind);
+    fields.lineWidth.parentElement.hidden=scatter||[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,RAINCLOUD,REFERENCE_HISTOGRAM].includes(result.kind);
     editSetup.hidden=scatter;
     const histogram=result.kind===REFERENCE_HISTOGRAM;
     const distribution=isDistributionPlot(result.kind),density=result.kind===DENSITY_PLOT||distribution;
@@ -671,7 +673,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       x:scatterMatrix||axesForAdaptive.includes('x')||horizontalValue,
       y:scatterMatrix||axesForAdaptive.some(axis=>['y','secondary','probability'].includes(axis))||axesForAdaptive.includes('value')&&!horizontalValue,
       legendOrder:!correlation,probability:distribution,...scatterLogAxes(series[0]),
-      panelLayout:bar||distribution||result.kind===BOX_VIOLIN||Boolean(series[0]?.scatterTrio)||Boolean(groupConfiguration(result,data).view),
+      panelLayout:bar||distribution||[BOX_VIOLIN,RAINCLOUD].includes(result.kind)||Boolean(series[0]?.scatterTrio)||Boolean(groupConfiguration(result,data).view),
       sharedAxes:bar||Boolean(groupConfiguration(result,data).view),pointChart:scatterMatrix||result.kind===SCATTERPLOT,
     });
     fields.lineWidth.parentElement.hidden||=correlation||result.kind===BAR_CHART;
@@ -679,7 +681,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.horizontalTickAngle.parentElement.hidden=correlation||scatterMatrix||distribution;
     histogramAppearance.root.hidden=!histogram;
     histogramAppearance.load(result.graph.formatting?.histogramAppearance);
-    const measurementReference=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind);
+    const measurementReference=[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,RAINCLOUD].includes(result.kind);
     referenceValue.parentElement.firstElementChild.textContent=measurementReference?'Reference measurement':density?'Reference density':'Reference count';
     referenceValue.min=measurementReference?'':'0';
     referenceValue.max=measurementReference||density?'':String(MAX_REFERENCE_COUNT);
@@ -720,7 +722,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }else outerMarginals.panel.remove();
     hover.load(scatter,data,scatter?result.request.options.hover:undefined);
     updateFit();
-    editSetup.textContent=result.kind===BAR_CHART?'Edit Bar Chart data':result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':result.kind===BOX_VIOLIN?'Edit BoxViolin settings':result.kind===VIOLIN_PLOT?'Edit Violin Plot settings':distribution?'Edit '+DISTRIBUTION_PLOTS[result.kind]+' settings':density?'Edit Density Plot settings':correlation?'Edit correlation variables':scatterMatrix?'Edit Scatter Matrix variables':'Edit profile variables and settings';
+    editSetup.textContent=result.kind===RAINCLOUD?'Edit Raincloud Plot settings':result.kind===BAR_CHART?'Edit Bar Chart data':result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':result.kind===BOX_VIOLIN?'Edit BoxViolin settings':result.kind===VIOLIN_PLOT?'Edit Violin Plot settings':distribution?'Edit '+DISTRIBUTION_PLOTS[result.kind]+' settings':density?'Edit Density Plot settings':correlation?'Edit correlation variables':scatterMatrix?'Edit Scatter Matrix variables':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
     regressionOptions.load(Boolean(scatter&&result.request.options.regression),formatting.regressionStyle);
@@ -834,7 +836,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     return normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
       verticalLabel:fields.verticalLabel.value,grid,legend:adaptive.legend==='show',
-      presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter,histogram,box,violin,combined,density,
+      presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter&&result.kind!==RAINCLOUD,histogram,box,violin,combined,density,
       correlation,scatterMatrix,distribution,bar,regression:Boolean(scatter&&result.request.options.regression)});
   }
   form.addEventListener('submit',async event=>{
@@ -941,7 +943,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(active),data=cached.get(active);
     if(!ready||result?.kind!==SCATTERPLOT&&result?.kind!==REFERENCE_HISTOGRAM&&!worksheetPlots.has(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView;
-    const fileName=request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':result.kind===CORRELATION_HEATMAP?'correlation-heatmap':result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':result.kind===CORRELATION_HEATMAP?'correlation-heatmap':result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
       request===result.request&&graph===result.graph&&groupView===result.scatterGroupView;
@@ -1204,7 +1206,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const update=graph=>renderBarSummary(document,data,graph,target);
       update(result.graph);return update;
     }
-    else if([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN].includes(result.kind))renderBoxPlotSummary(document,data,target);
+    else if([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,RAINCLOUD].includes(result.kind))renderBoxPlotSummary(document,data,target);
     else renderProfile(data,target);
   }
   function renderBody(){
@@ -1227,6 +1229,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     provenance.textContent=result.kind===SCATTERPLOT?scatterPlotName(result.request.options)+' · Paired measurements · Source version '+source.version:result.kind===REFERENCE_HISTOGRAM
       ?'Reference histogram · Method version '+result.request.methodVersion+' · Source version '+source.version
       :result.kind===BOX_VIOLIN?'BoxViolin · Source version '+source.version
+      :result.kind===RAINCLOUD?'Raincloud Plot · Source version '+source.version
       :result.kind===VIOLIN_PLOT?'Violin Plot · Source version '+source.version
       :result.kind===CORRELATION_HEATMAP?'Pearson correlation · Source version '+source.version
       :result.kind===SCATTER_MATRIX?'Scatter Matrix · Source version '+source.version
@@ -1484,6 +1487,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===BAR_CHART))schemaVersion=BAR_CHART_WORKSPACE_VERSION;
       if(saved.some(item=>item.graph.formatting?.chartSize||item.graph.formatting?.axisBounds||item.graph.formatting?.adaptive))schemaVersion=CHART_SIZE_WORKSPACE_VERSION;
       if(keepInspector.checked)schemaVersion=INSPECTOR_PREFERENCE_VERSION;
+      if(saved.some(item=>item.kind===RAINCLOUD))schemaVersion=RAINCLOUD_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{})},documents:saved,open,active});
     },

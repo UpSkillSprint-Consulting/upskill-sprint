@@ -7,6 +7,7 @@ export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.histogram', category: 'Graph', label: 'Histogram', icon: 'histogram', target: 'pp-statistical-profile', plotType: 'histogram', fragment: 'plot-histogram'}),
   Object.freeze({id: 'graph.boxplot', category: 'Graph', label: 'Box Plot', icon: 'boxplot', target: 'pp-boxplot', plotType: 'boxplot', fragment: 'plot-boxplot'}),
   Object.freeze({id: 'graph.boxviolin', category: 'Graph', label: 'BoxViolin', icon: 'boxviolin', target: 'pp-boxviolin', plotType: 'boxviolin', fragment: 'plot-boxviolin'}),
+  Object.freeze({id: 'graph.raincloud', category: 'Graph', label: 'Raincloud Plot', icon: 'raincloud', target: 'pp-raincloud', plotType: 'raincloud', fragment: 'plot-raincloud'}),
   Object.freeze({id: 'graph.violin', category: 'Graph', label: 'Violin Plot', icon: 'violin', target: 'pp-violin', plotType: 'violin', fragment: 'plot-violin'}),
   Object.freeze({id: 'graph.scatter-matrix', category: 'Graph', label: 'Scatter Matrix', icon: 'scatter-matrix', target: 'pp-scatter-matrix', plotType: 'scatter-matrix', fragment: 'plot-scatter-matrix'}),
   Object.freeze({id: 'graph.correlation-heatmap', category: 'Graph', label: 'Correlation Heatmap', icon: 'correlation-heatmap', target: 'pp-correlation-heatmap', plotType: 'correlation-heatmap', fragment: 'plot-correlation-heatmap'}),
@@ -29,8 +30,8 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Quality Analysis', icon: 'control',
     charts: [], planned: ['Pareto Chart', 'Control Charts', 'Capability Plots']},
   {label: 'PlotFusion', icon: 'scatter-trio',
-    charts: ['graph.scatter-trio', 'graph.boxviolin', 'graph.marginal', 'graph.ecdf-probability'],
-    planned: ['Raincloud Plot', 'Residual360']},
+    charts: ['graph.scatter-trio', 'graph.boxviolin', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud'],
+    planned: ['Residual360']},
 ].map(({charts, planned, ...family}) => Object.freeze({
   ...family, charts: Object.freeze(charts), planned: Object.freeze(planned),
 })));

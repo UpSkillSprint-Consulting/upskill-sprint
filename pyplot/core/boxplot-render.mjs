@@ -152,10 +152,11 @@ export function boxPlotFigure(data,template,escape,style={},colors){
 export function renderBoxPlotSummary(document,data,host){
  const table=document.createElement('table');
  table.createCaption().textContent=isViolin(data)?'Violin Plot statistics':
-  data.request.method==='boxviolin'?'BoxViolin statistics':'Box Plot statistics';
+  data.request.method==='raincloud'?'Raincloud Plot statistics':data.request.method==='boxviolin'?'BoxViolin statistics':'Box Plot statistics';
  const headers=table.createTHead().insertRow();
  const meanMode=isMeanMode(data),fields=meanMode?meanFields:isViolin(data)?quartileFields.slice(0,5):quartileFields;
- for(const label of ['Group',...fields.map(([label])=>label)]){
+ const raincloud=data.request.method==='raincloud';
+ for(const label of ['Group',...fields.map(([label])=>label),...(raincloud?['Bandwidth','Points shown']:[])]){
   const cell=document.createElement('th');cell.scope='col';cell.textContent=label;headers.append(cell);
  }
  const body=table.createTBody(),number=new Intl.NumberFormat(undefined,{maximumSignificantDigits:7});
@@ -164,6 +165,10 @@ export function renderBoxPlotSummary(document,data,host){
   for(const [,,read] of fields){
    const value=read(item);
    row.insertCell().textContent=Number.isFinite(value)?number.format(value):'Unavailable';
+  }
+  if(raincloud){
+   row.insertCell().textContent=Number.isFinite(item.curve?.bandwidth)?number.format(item.curve.bandwidth):'Unavailable';
+   row.insertCell().textContent=String(item.marks.length);
   }
  }
  const details=document.createElement('p');
@@ -175,6 +180,19 @@ export function renderBoxPlotSummary(document,data,host){
   (meanMode?' The interval uses the sample standard deviation. Groups with fewer than two observations show the mean only.':'')+
   (sampled?' A sample of observation points is drawn in large groups. Box statistics use all eligible measurements.':'');
  host.append(table,details);
+ const pairing=data.result.pairing;
+ if(pairing){
+  const labels=new Map(data.result.boxes.map(({secondary})=>[secondary?.key??'',secondary?.label??'All groups']));
+  const summary=document.createElement('ul');
+  for(const count of pairing.counts){
+   const row=document.createElement('li');
+   row.textContent=(labels.get(count.group)??'Group')+' · '+count.complete+' complete subjects, '+count.incomplete+' incomplete';
+   summary.append(row);
+  }
+  const drawn=document.createElement('p');
+  drawn.textContent=pairing.drawn+' of '+pairing.eligible+' eligible connector paths prepared for display. '+pairing.missingId+' observations without a subject ID.';
+  host.append(drawn,summary);
+ }
 }
 
 
@@ -184,7 +202,9 @@ export function boxPlotCsv(data){
   return '"'+safe.replaceAll('"','""')+'"';
  };
  const fields=isMeanMode(data)?meanFields:isViolin(data)?quartileFields.slice(0,5):quartileFields;
- return [['group','subgroup',...fields.map(([,key])=>key)].join(',')+'\r\n',
-  ...data.result.boxes.map(item=>[text(item.primary.label),text(item.secondary?.label??''),...fields.map(([,,read])=>read(item))]
+ const raincloud=data.request.method==='raincloud';
+ return [['group','subgroup',...fields.map(([,key])=>key),...(raincloud?['bandwidth','displayed_points']:[])].join(',')+'\r\n',
+  ...data.result.boxes.map(item=>[text(item.primary.label),text(item.secondary?.label??''),...fields.map(([,,read])=>read(item)),
+    ...(raincloud?[item.curve?.bandwidth??'',item.marks.length]:[])]
    .join(',')+'\r\n')];
 }

@@ -70,7 +70,7 @@ export function boxPlotColumns(dataset,request){
  return {measurements,category,subgroup,grouping,hover,unit:measurements[0].column.unit??null};
 }
 
-export async function computeBoxPlot(dataset,request,{signal,onProgress}={},density){
+export async function computeBoxPlot(dataset,request,{signal,onProgress}={},density,prepareRecords){
  const {options,selection}=request;
  const {measurements,category,subgroup,grouping,hover,unit}=boxPlotColumns(dataset,request);
  const reader=datasetReader(dataset),start=selection?.start??0,end=selection?.end??dataset.rowCount;
@@ -160,11 +160,12 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={},dens
    if(state!=='valid'||!Number.isFinite(value)){excluded[state==='valid'?'compatibleText':state]++;continue;}
    const entry=record??measurement.record??addRecord(measurement.primary,secondary);
    entry.values.push(value);
-   if(options.points!=='hidden')entry.rows.push(row);
+   if(prepareRecords||options.points!=='hidden')entry.rows.push(row);
   }
  }
  await checkpoint();
  if(options.listGroups)return {request,result:{levels,subgroups:grouping.length?[...paths.values()]:[...subgroups.values()]}};
+ const extra=await prepareRecords?.({records,reader,checkpoint,excluded});
  const boxes=[];
  for(const {primary,secondary,values,rows} of records.values()){
   if(!values.length)continue;
@@ -179,26 +180,28 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress}={},dens
   }else ({box}=await boxPlot(typed,options,checkpoint));
   const marks=[],candidates=[];
   const lower=meanMode?box.bounds?.[0]:box.lowerWhisker,upper=meanMode?box.bounds?.[1]:box.upperWhisker;
-  if(rows.length||meanMode&&box.bounds){
+  const pointRows=options.points==='hidden'?[]:rows;
+  if(pointRows.length||meanMode&&box.bounds){
    let outside=0;
    for(let i=0;i<values.length;i++){
     const beyond=values[i]<lower||values[i]>upper;
     if(beyond)outside++;
-    if(rows.length&&(options.points!=='outliers'||beyond))candidates.push(i);
+    if(pointRows.length&&(options.points!=='outliers'||beyond))candidates.push(i);
     if(i%2048===2047)await checkpoint();
    }
    if(meanMode&&box.bounds)box.outside=outside;
    const shown=Math.min(MAX_POINTS,candidates.length);
    for(let i=0;i<shown;i++){
-    const index=candidates[shown===1?0:Math.floor(i*(candidates.length-1)/(shown-1))],row=rows[index];
+    const index=candidates[shown===1?0:Math.floor(i*(candidates.length-1)/(shown-1))],row=pointRows[index];
     marks.push({value:values[index],row:row+1,fields:hover.map(({column,index})=>[column.name,String(reader.value(row,index)??'').slice(0,160)])});
    }
   }
+  if(density&&meanMode)typed.sort();
   const curve=density?await density(typed,options,checkpoint):undefined;
   boxes.push({primary,secondary,n:values.length,box,marks,...(density?{curve}:{})});
  }
  const primaryOrder=category?(selected.size?options.groupKeys:levels.map(item=>item.key)):measurements.map(({column})=>column.id);
  boxes.sort((a,b)=>primaryOrder.indexOf(a.primary.key)-primaryOrder.indexOf(b.primary.key));
  const included=boxes.reduce((total,box)=>total+box.n,0);
- return {request,result:{boxes,unit,measurementLabel:measurements.length===1?measurements[0].column.name:null,categoryLabel:category?.column.name??null},observations:{included,excluded}};
+ return {request,result:{boxes,unit,measurementLabel:measurements.length===1?measurements[0].column.name:null,categoryLabel:category?.column.name??null,...extra},observations:{included,excluded}};
 }

@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+
+export async function checkRaincloud(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:960}});
+ page.setDefaultTimeout(15000);
+ try{
+  await page.route('**/pyplot/core/workspace-navigation.mjs',async route=>{
+   const response=await route.fetch();
+   const rows=Array.from({length:52},(_,i)=>{
+    const shift=i%2?'Night':'Day',condition=i%4<2?'Pre':'Post',subject='Subject '+Math.floor(i/4);
+    const value=(i%12<4?1.5:3)+(condition==='Post'?.4:0)+Math.sin(i)*.25;
+    return [shift,value,true,condition,subject,value+(i%2?-.3:.5)];
+   });
+   const body=(await response.text()).replace("{name:'Passed',type:'boolean'}",
+    "{name:'Passed',type:'boolean'},{name:'Condition',type:'text'},{name:'Subject',type:'text'},{name:'Follow-up (mm)',type:'number'}")
+    .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+   await route.fulfill({response,body});
+  });
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-raincloud-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:fn=>fn(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const capture=name=>process.env.PYPLOT_RAINCLOUD_SCREENSHOTS
+   ?page.locator('#pp-result-document .pp-result-plot').screenshot({path:join(process.env.PYPLOT_RAINCLOUD_SCREENSHOTS,name)})
+   :undefined;
+  const ui=page.locator('#pyplot-member'),result=ui.locator('#pp-result-document');
+  const menu=name=>ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+name+'$')});
+  const close=ui.getByRole('button',{name:'Close all windows',exact:true});
+  await menu('Data').press('Enter');
+  await ui.getByRole('link',{name:'Datasets',exact:true}).press('Enter');
+  await page.locator('#dm-sample').click();
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close.press('Enter');
+  await menu('Graph').press('Enter');
+  await menu('PlotFusion').press('Enter');
+  await ui.getByRole('button',{name:'Raincloud Plot',exact:true}).press('Enter');
+  const setup=ui.locator('#pp-raincloud');
+  await setup.getByLabel('Data layout',{exact:true}).selectOption('category');
+  await setup.getByLabel('Measurement 1',{exact:true}).selectOption({label:'Diameter (mm)'});
+  await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Condition'});
+  await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Shift'});
+  const preset=setup.getByLabel('Raincloud preset',{exact:true});
+  await setup.getByRole('button',{name:'Create Raincloud Plot',exact:true}).click();
+  await close.press('Enter');
+  if(process.env.PYPLOT_RAINCLOUD_SCREENSHOTS){
+   const layout=ui.locator('.pp-shell-titlebar summary').filter({hasText:/^Layout$/});
+   await layout.press('Enter');
+   await layout.locator('..').getByRole('button',{name:'Chart only',exact:true}).press('Enter');
+  }
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.xaxis.ticktext?.includes('Post'));
+  await capture('vertical.png');
+  async function edit(next){
+   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+   await preset.selectOption(next);
+  }
+  async function apply(){
+   await setup.getByRole('button',{name:'Update Raincloud Plot',exact:true}).click();
+   await setup.getByText('Raincloud Plot opened in Results.',{exact:true}).waitFor();
+   await close.press('Enter');
+  }
+  await edit('horizontal');
+  await apply();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?._fullLayout?.yaxis.ticktext?.includes('Post'));
+  assert.ok(await page.evaluate(()=>{
+   const traces=document.querySelector('#pp-result-document .pp-result-plot').data;
+   const cloud=traces.find(trace=>trace.hoveron==='fills');
+   return cloud.y.some(y=>y<cloud.y[0]);
+  }));
+  await capture('horizontal.png');
+  await edit('means');
+  await apply();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.some(trace=>trace.name==='Mean'&&trace.mode==='lines+markers'));
+  await capture('group-means.png');
+  await edit('paired');
+  assert.equal(await setup.getByRole('button',{name:'Update Raincloud Plot',exact:true}).isDisabled(),true);
+  await setup.getByLabel('Subject ID column',{exact:true}).selectOption({label:'Subject'});
+  await apply();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.filter(trace=>trace.name==='Subject').length===2);
+  await capture('individual-pairs.png');
+  await result.getByRole('button',{name:'Show data summary',exact:true}).click();
+  await result.getByRole('table',{name:'Raincloud Plot statistics',exact:true}).waitFor();
+  await result.getByText(/26 of 26 eligible connector paths/).waitFor();
+  const exportMenu=result.getByText('Export chart',{exact:true});
+  await exportMenu.click();
+  const format=result.getByLabel('Export format',{exact:true});
+  await format.selectOption('csv');
+  const [csv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  assert.match(await readFile(await csv.path(),'utf8'),/bandwidth,displayed_points/);
+  await format.selectOption('png');
+  const [png]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  assert.equal((await readFile(await png.path())).subarray(1,4).toString(),'PNG');
+  const toolbar=ui.locator('.pp-shell-toolbar');
+  const workspace='Raincloud repeated measurements';
+  const enable=async()=>{
+   await ui.locator('#wp-consent-check').check();
+   await ui.locator('#wp-enable').click();
+  };
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await ui.locator('#wp-name').fill(workspace);
+  await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await enable();
+  await ui.getByText('Actions for '+workspace,{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.filter(trace=>trace.name==='Subject').length===2);
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  assert.equal(await preset.inputValue(),'paired');
+  assert.equal(await setup.getByLabel('Subject ID column',{exact:true}).locator('option:checked').textContent(),'Subject');
+ }finally{await page.close();}
+}

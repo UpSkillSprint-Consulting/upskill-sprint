@@ -1,4 +1,6 @@
 import {BOX_VIOLIN} from './boxviolin.mjs';
+import {RAINCLOUD} from './raincloud.mjs';
+import {raincloudFigure,raincloudPanels} from './raincloud-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {adaptiveFormat,applyScatterScale,axisUnit,orderPlotlyLegend,plotlyAdaptiveUpdate,pointDisplay,scatterLogAxes,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render.mjs';
@@ -39,6 +41,7 @@ const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGroup
 export function resultSeries(data){
   if(data?.request?.method===BAR_CHART)return data.result.categories.length?[{barChart:data}]:[];
   if(data?.request?.method===BOX_VIOLIN)return data.result.boxes.length?[{boxViolin:data}]:[];
+  if(data?.request?.method===RAINCLOUD)return data.result.boxes.length?[{raincloud:data}]:[];
   if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
   if(isDistributionPlot(data?.request?.method))return data.result.groups.length?[{distributionPlot:data}]:[];
   if(data?.request?.method===SCATTER_MATRIX)return [{scatterMatrix:data}];
@@ -189,7 +192,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         return;
       }
       const scatter=series[0].alignment?series[0]:null;
-      const {histogram,boxPlot,violinPlot,boxViolin,densityPlot}=series[0];
+      const {histogram,boxPlot,violinPlot,boxViolin,densityPlot,raincloud}=series[0];
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
       const metric=histogramScaleLabel(histogram?.scale,histogram?.grouped);
       if(scatter?.scatterTrio){
@@ -215,7 +218,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'')+(boxViolin?' pp-boxviolin-plot':'');
       plot.dataset.ppChartFrame='';
       plot.setAttribute('aria-hidden','true');
-      plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!densityPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
+      plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!raincloud&&!densityPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
       const displayNote=scatter||histogram||densityPlot?document.createElement('p'):null;
       if(displayNote){
@@ -244,7 +247,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         if(referenceLine||histogramXReference){
           if(referenceLine){
             const note=document.createElement('p');
-            note.textContent=lineLabel+' at '+(boxPlot||violinPlot||boxViolin?'measurement':densityPlot?'density':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
+            note.textContent=lineLabel+' at '+(boxPlot||violinPlot||boxViolin||raincloud?'measurement':densityPlot?'density':scatter?'Y':percent?'percent':histogram?.scale?metric.toLowerCase():'count')+
               ' '+referenceLine.value+'. Visual guide.';
             guide.append(note);
           }
@@ -270,7 +273,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       void Promise.resolve().then(async()=>{
         if(!active)return;
         const template=createPlotlyThemeTemplate(options.presetId,options.overrides);
-        const boxFigure=densityPlot?densityPlotFigure(densityPlot,template,escape,options.formatting?.density):boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
+        const boxFigure=raincloud?raincloudFigure(raincloud,template,escape):densityPlot?densityPlotFigure(densityPlot,template,escape,options.formatting?.density):boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
           violinPlot?violinPlotFigure(violinPlot,template,escape,options.formatting?.violinStyle):
           boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
         const unavailableFits=[];
@@ -384,6 +387,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         for(const [axis,vertical] of boxViolin?[]:[[layout.xaxis,false],[layout.yaxis,true]]){
           if(axis?.title?.text!==undefined)axis.title.text=axisUnit(axis.title.text,adaptive,vertical,escape);
         }
+        const raincloudBase=raincloud?structuredClone(layout):null;
+        if(raincloudBase)Object.assign(layout,raincloudPanels(boxFigure,raincloudBase,options,escape,width));
         const showPanelLegend=!host.closest('.pp-histogram-panel')||adaptiveFormat(options).legend==='show';
         const updateFormatting=marks=>{
           for(const [key,axis] of Object.entries(layout)){
@@ -471,6 +476,22 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }
         finished=true;
         if(!active){renderer.purge(plot);return;}
+        if(raincloud&&boxFigure.highlightPaths.size&&plot.on&&renderer.restyle){
+          let current=null;
+          function highlight(path){
+            if(!active||path===current)return;
+            if(current){
+              const index=plot.data.findIndex(trace=>trace.name==='Highlighted subject'&&trace.legendgroup==='raincloud-'+current.key);
+              if(index>=0)void renderer.restyle(plot,{x:[[null]],y:[[null]]},[index]);
+            }
+            current=path;
+            if(!path)return;
+            const index=plot.data.findIndex(trace=>trace.name==='Highlighted subject'&&trace.legendgroup==='raincloud-'+path.key);
+            if(index>=0)void renderer.restyle(plot,{x:[path.x],y:[path.y]},[index]);
+          }
+          plot.on('plotly_hover',event=>highlight(boxFigure.highlightPaths.get(event.points[0]?.customdata)??null));
+          plot.on('plotly_unhover',()=>highlight(null));
+        }
         if(selection)selectionControls=createScatterSelection({document,plot,traces:svgTraces,selection,renderer,active:()=>active});
         if(renderer.toImage){
           imageSource=async format=>{
@@ -490,9 +511,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             const nextWidth=plot.clientWidth,nextHeight=plot.clientHeight;
             if(!active||!nextWidth||!nextHeight||(nextWidth===width&&nextHeight===height))return;
             const comparisonChanged=boxViolin&&(stackBoxViolin(width,adaptive)!==stackBoxViolin(nextWidth,adaptive)||
-              adaptive.panelGap!==undefined&&width!==nextWidth);
+              adaptive.panelGap!==undefined&&width!==nextWidth)||raincloud&&boxFigure.panels.length>1&&width!==nextWidth;
             width=nextWidth;height=nextHeight;
-            const panels=comparisonChanged?boxViolinLayout(boxFigure,comparisonBase,options,escape,width):{};
+            const panels=comparisonChanged?(raincloud?raincloudPanels(boxFigure,raincloudBase,options,escape,width):
+              boxViolinLayout(boxFigure,comparisonBase,options,escape,width)):{};
             const next={...layout,...panels};
             const formatting=plotlyAdaptiveUpdate(options,next,plot.data??traces,width,height,{
               categories:categoryAxes,legend:showPanelLegend,
