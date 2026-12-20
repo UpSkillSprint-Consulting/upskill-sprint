@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 // Include generated pages as well as static entry points, leaving fragments alone.
 const site = fileURLToPath(new URL('../public-site/', import.meta.url));
-const link = '<link rel="manifest" href="/app.webmanifest">';
+const link = '<link rel="manifest" href="/app.webmanifest">\n' +
+  '<script defer src="/register-app.js"></script>';
 let count = 0;
 for (const file of await readdir(site, { recursive: true })) {
   if (!file.endsWith('.html')) continue;
