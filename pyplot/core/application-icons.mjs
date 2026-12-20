@@ -25,6 +25,7 @@ const paths = new Map([
   ]],
   ['bar-chart', [['axes','M3 3v18h18'],['bars','M6 5h12v3H6z M6 10h8v3H6z M6 15h15v3H6z']]],
   ['boxviolin', [['axes','M2 3v18h20'],['box','M4 9h6v7H4z M4 12h6 M7 5v4m0 7v3'],['violin','M16 4c-1 3-4 5-4 8s3 5 4 7c1-2 4-4 4-7s-3-5-4-8z']]],
+  ['raincloud', [['cloud','M3 10c2 0 4-6 8-6 4 0 5 5 9 6H3z'],['box','M8 13h8v4H8z M3 15h5m8 0h5m-9-2v4'],['points','M6 20h.1m4 1h.1m4-1h.1m4 1h.1']]],
   ['violin', [['axes','M3 3v18h18'],['violin','M13 3c-1 4-6 5-6 9s5 5 6 8c1-3 6-4 6-8s-5-5-6-9z M13 8v8']]],
   ['scatter-matrix', [['matrix','M3 3h18v18H3z M12 3v18 M3 12h18'],['points','M5 8h.1 M8 5h.1 M15 6h.1 M18 9h.1 M6 17h.1 M9 14h.1 M15 18h.1 M18 15h.1']]],
   ['correlation-heatmap', [['matrix','M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18'],['diagonal','M5 7l2-2 M11 13l2-2 M17 19l2-2']]],

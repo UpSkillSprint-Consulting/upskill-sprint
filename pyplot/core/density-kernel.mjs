@@ -19,7 +19,7 @@ function denormalize(value,{origin,scale}){
   return Number.isFinite(x)?x:scale*(value+origin/scale);
 }
 
-export async function prepareGaussianDensity(values,minimumSmoothing,checkpoint,bandLimit=Infinity){
+export async function prepareGaussianDensity(values,minimumSmoothing,checkpoint,bandLimit=Infinity,manualBandwidth){
   const n=values.length,low=values[0],high=values[n-1];
   if(n<2||low===high)return null;
   const origin=values[Math.floor(n/2)],scale=Math.max(Math.abs(low),Math.abs(high));
@@ -36,7 +36,8 @@ export async function prepareGaussianDensity(values,minimumSmoothing,checkpoint,
   const deviation=Math.sqrt(m2/(n-1));
   const quartileSpread=(normalize(percentile(values,.75),model)-normalize(percentile(values,.25),model))/1.349;
   const spread=quartileSpread>0?Math.min(deviation,quartileSpread):deviation;
-  const base=1.06*spread*n**(-.2),h=base*minimumSmoothing;
+  const base=manualBandwidth===undefined?1.06*spread*n**(-.2):manualBandwidth/scale/minimumSmoothing;
+  const h=base*minimumSmoothing;
   const bandwidth=h*scale;
   if(!(bandwidth>0)||!Number.isFinite(bandwidth)||!Number.isFinite(1/(bandwidth*NORMALIZER)))return null;
   const bands=[];
@@ -100,11 +101,11 @@ export function* gaussianDensityPoints(model,smoothing,{range,pointBudget=POINT_
   }
 }
 
-export async function gaussianDensity(values,smoothing,checkpoint){
-  const model=await prepareGaussianDensity(values,smoothing,checkpoint);
+export async function gaussianDensity(values,smoothing,checkpoint,{bandwidth:manualBandwidth,pointBudget,bandLimit,range}={}){
+  const model=await prepareGaussianDensity(values,smoothing,checkpoint,bandLimit,manualBandwidth);
   if(!model)return {bandwidth:null,curve:null};
   const bandwidth=model.base*smoothing*model.scale,curve=[];
-  for(const point of gaussianDensityPoints(model,smoothing)){
+  for(const point of gaussianDensityPoints(model,smoothing,{pointBudget,range})){
     curve.push(point);
     if(curve.length%512===0)await checkpoint();
   }

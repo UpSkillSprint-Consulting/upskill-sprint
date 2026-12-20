@@ -266,6 +266,7 @@
     "scripts/pyplot-fixtures/preparation-child.mjs",
     "scripts/pyplot-fixtures/preparation-parent.mjs",
     "scripts/pyplot-fixtures/profile-browser-check.mjs",
+    "scripts/pyplot-fixtures/raincloud-browser.mjs",
     "scripts/pyplot-fixtures/reference-histogram-browser.mjs",
     "scripts/pyplot-fixtures/renderer-capabilities-browser.mjs",
     "scripts/pyplot-fixtures/scatter-matrix-browser.mjs",
