@@ -638,6 +638,25 @@ test('animation rejects excessive exact frames and accepts a wider calendar inte
  assert.deepEqual(result.result.frames.times,[Date.UTC(2024,0,1)]);
 });
 
+test('every plot and statistical plot command has a shared result editor',async()=>{
+ const {APPLICATION_COMMANDS,PLOT_COMMANDS}=await import('../pyplot/core/application-commands.mjs');
+ const {worksheetPlotSetups}=await import('../pyplot/core/worksheet-plot-setups.mjs');
+ const chartCommands=new Set(PLOT_COMMANDS.map(({id})=>id));
+ const sharedTargets=new Map([
+  ['scatter','pp-scatterplot'],['marginal','pp-scatterplot'],['trio','pp-scatterplot'],
+  ['regression','pp-scatterplot'],['histogram','pp-statistical-profile'],
+ ]);
+ for(const {id,plotType,target,reason} of APPLICATION_COMMANDS){
+  if(reason||!plotType&&!chartCommands.has(id))continue;
+  if(sharedTargets.has(plotType))assert.equal(target,sharedTargets.get(plotType),id);
+  else{
+   assert.equal(typeof worksheetPlotSetups.get(plotType),'function',
+    id+' must register its setup for both creation and docked editing');
+   assert.equal(target,'pp-'+plotType,id);
+  }
+ }
+});
+
 test('a docked plot setup submits the original form and restores the original tool',async t=>{
  const {dockPlotSetup}=await import('../pyplot/core/docked-plot-setup.mjs');
  const {window}=new JSDOM('<div id="tool"><section><form><input name="bins" value="7" required>'+

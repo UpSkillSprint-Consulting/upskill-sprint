@@ -28,7 +28,8 @@ import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
 import {dockPlotSetup} from './docked-plot-setup.mjs';
-import {PLOT_COMMANDS} from './application-commands.mjs';
+import {APPLICATION_COMMANDS} from './application-commands.mjs';
+import {worksheetPlotSetups} from './worksheet-plot-setups.mjs';
 import {createResultGroupControls} from './result-group-controls.mjs';
 import {createGroupPanelView} from './result-group-panels.mjs';
 import {requestedGroupFits} from './result-group-fits.mjs';
@@ -62,7 +63,10 @@ import {defaultScatterStyle,mergeScatterCategories,SCATTER_SYMBOLS} from './scat
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
 
-const worksheetPlots=new Set([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,DENSITY_PLOT,CORRELATION_HEATMAP,SCATTER_MATRIX,BAR_CHART,...Object.keys(DISTRIBUTION_PLOTS)]);
+function plotEditorName(kind){
+  const plotType=kind===REFERENCE_HISTOGRAM?'histogram':kind;
+  return APPLICATION_COMMANDS.find(command=>command.plotType===plotType)?.label??'analysis';
+}
 
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkNavigatorColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
@@ -123,12 +127,20 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
     if(!result)return;
-    if(result.kind===REFERENCE_HISTOGRAM||worksheetPlots.has(result.kind)){
+    if(result.kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(result.kind)){
       if(preparePlotEdit)void openPlotEditor(result);
       else void editProfile(result.request,result.id,result.kind);
       return;
     }
-    if(result.kind===SCATTERPLOT&&cached.has(active)){openAnalysisEditor(result);return;}
+    if(result.kind===SCATTERPLOT){
+      if(cached.has(active))openAnalysisEditor(result);
+      else status.textContent='Load the chart before editing this analysis.';
+      return;
+    }
+    if(result.kind!=='profile'){
+      status.textContent='No setup is registered for this analysis.';
+      return;
+    }
     loadForm(result);
     if(resultSeries(cached.get(active)).length){inspector.hidden=false;dialog.show(edit);}
     else void editProfile(result.request,result.id);
@@ -488,8 +500,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(active);
     if(!result)return;
     dialog.dismiss({cancel:true,restoreFocus:false});
-    if(preparePlotEdit&&(result.kind===REFERENCE_HISTOGRAM||worksheetPlots.has(result.kind)))void openPlotEditor(result);
-    else void editProfile(result.request,result.id,result.kind);
+    if(preparePlotEdit&&(result.kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(result.kind)))void openPlotEditor(result);
+    else if(result.kind==='profile')void editProfile(result.request,result.id,result.kind);
   });
   const reset=button('Reset theme to preset',()=>{
     loadedGraph={...loadedGraph,overrides:{}};
@@ -688,9 +700,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   async function openPlotEditor(result){
     if(analysisEditor){editor.focus({preventScroll:true});return;}
     const kind=result.kind;
-    const plotType=kind===REFERENCE_HISTOGRAM?'histogram':kind;
-    const name=PLOT_COMMANDS.find(command=>command.plotType===plotType)?.label??'analysis';
-    const session=startAnalysisEditor('Edit '+name,result,true);
+    const session=startAnalysisEditor('Edit '+plotEditorName(kind),result,true);
     try{
       const setup=await preparePlotEdit(result.request,result.id,kind);
       if(analysisEditor!==session)return;
@@ -882,7 +892,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }else outerMarginals.panel.remove();
     hover.load(scatter,data,scatter?result.request.options.hover:undefined);
     updateFit();
-    editSetup.textContent=result.kind===BAR_CHART?'Edit Bar Chart data':result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':result.kind===BOX_PLOT?'Edit Box Plot settings':result.kind===BOX_VIOLIN?'Edit BoxViolin settings':result.kind===VIOLIN_PLOT?'Edit Violin Plot settings':distribution?'Edit '+DISTRIBUTION_PLOTS[result.kind]+' settings':density?'Edit Density Plot settings':correlation?'Edit correlation variables':scatterMatrix?'Edit Scatter Matrix variables':'Edit profile variables and settings';
+    editSetup.textContent=result.kind===BAR_CHART?'Edit Bar Chart data':result.kind===REFERENCE_HISTOGRAM?'Edit histogram settings':
+      correlation?'Edit correlation variables':scatterMatrix?'Edit Scatter Matrix variables':
+      worksheetPlotSetups.has(result.kind)?'Edit '+plotEditorName(result.kind)+' settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
     regressionOptions.load(Boolean(scatter&&result.request.options.regression),formatting.regressionStyle);
@@ -1070,7 +1082,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const scatterTitle=(data,request)=>(scatterPlotName(request.options)+' · '+data.yColumn.name+' vs '+data.xColumn.name).slice(0,120);
   function updateExports(){
     const result=documents.get(active),kind=result?.kind;
-    const exportable=kind===SCATTERPLOT||kind===REFERENCE_HISTOGRAM||worksheetPlots.has(kind);
+    const exportable=kind===SCATTERPLOT||kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(kind);
     const isDistribution=isDistributionPlot(kind);
     let displayedCsv=exportFormat.querySelector('[value="displayed-csv"]');
     if(isDistribution&&!displayedCsv){
@@ -1091,7 +1103,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
     }
     exportFormat.querySelector('[value="csv"]').textContent=[CORRELATION_HEATMAP,SCATTER_MATRIX].includes(kind)?'Correlation pairs CSV':isDistribution?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':
-      worksheetPlots.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':'Paired data CSV';
+      worksheetPlotSetups.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':'Paired data CSV';
     const data=cached.get(active);
     exportMenu.hidden=!exportable||!authorize;
     imageExport.load(result?.id,result?adaptiveFormat(result.graph):{});
@@ -1103,7 +1115,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   async function exportScatter(format){
     const result=documents.get(active),data=cached.get(active);
-    if(!ready||result?.kind!==SCATTERPLOT&&result?.kind!==REFERENCE_HISTOGRAM&&!worksheetPlots.has(result?.kind)||!authorize||exportTask)return;
+    if(!ready||result?.kind!==SCATTERPLOT&&result?.kind!==REFERENCE_HISTOGRAM&&!worksheetPlotSetups.has(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView;
     const fileName=request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':result.kind===CORRELATION_HEATMAP?'correlation-heatmap':result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
@@ -1151,7 +1163,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         }else if(format==='csv'||format==='displayed-csv'){
           const parts=isDistributionPlot(result.kind)?distributionCsv(data,{full:format==='csv'}):result.kind===SCATTER_MATRIX?scatterMatrixCsv(data,graph):result.kind===CORRELATION_HEATMAP?correlationCsv(data,graph):
             result.kind===DENSITY_PLOT?densityCurveCsv(data):result.kind===BAR_CHART?barChartCsv(data,graph):
-            result.kind===REFERENCE_HISTOGRAM?histogramExportCsv(resultSeries(data)):worksheetPlots.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
+            result.kind===REFERENCE_HISTOGRAM?histogramExportCsv(resultSeries(data)):worksheetPlotSetups.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+(format==='displayed-csv'?'-displayed':'')+'.csv',new browser.Blob(parts,{type:'text/csv'}));
         }else{
@@ -1495,7 +1507,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(index<0)return;
     cancel(key);open.splice(index,1);
     const kind=documents.get(key)?.kind;
-    if(kind===SCATTERPLOT||worksheetPlots.has(kind))cached.delete(key);
+    if(kind===SCATTERPLOT||worksheetPlotSetups.has(kind))cached.delete(key);
     if(active===key){
       cancelGraphEdit();
       exitAnalysisEditor(false);
@@ -1517,7 +1529,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!version||!latest.has(source.datasetId))return;
     const histogram=result.kind===REFERENCE_HISTOGRAM;
     const scatter=result.kind===SCATTERPLOT;
-    const distribution=worksheetPlots.has(result.kind);
+    const distribution=worksheetPlotSetups.has(result.kind);
     const request=histogram||scatter||distribution?{...result.request,source:{...source,version}}:{...result.request,version};
     const controller=new AbortController();pending.set(key,controller);
     if(active===key)renderBody();
@@ -1599,7 +1611,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(key&&(!existing||existing.kind!==kind))return null;
       if(!existing&&documents.size>=MAX_RESULTS)return null;
       const histogram=kind===REFERENCE_HISTOGRAM;
-      const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):worksheetPlots.has(kind)?normalizeStatisticalRequest(request):structuredClone(request);
+      const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):worksheetPlotSetups.has(kind)?normalizeStatisticalRequest(request):structuredClone(request);
       const snapshot=histogram?normalizeHistogramSnapshot(data,normalized):null;
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);

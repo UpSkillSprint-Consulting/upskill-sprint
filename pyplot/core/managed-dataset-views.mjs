@@ -11,17 +11,8 @@ import {createWorkspacePersistenceView} from './workspace-persistence-view.mjs';
 import {createResultWorkspaceView} from './result-workspace-view.mjs';
 import {DataError} from './data-error.mjs';
 import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
-import {BOX_VIOLIN} from './boxviolin.mjs';
-import {VIOLIN_PLOT} from './violin-plot.mjs';
-import {DENSITY_PLOT} from './density-plot.mjs';
-import {BAR_CHART} from './bar-chart.mjs';
-import {createBarChartSetup} from './bar-chart-setup.mjs';
-import {DISTRIBUTION_PLOTS} from './distribution-plot.mjs';
-import {BOX_PLOT} from './boxplot.mjs';
-import {SCATTER_MATRIX} from './scatter-matrix.mjs';
-import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
-import {createCorrelationSetup} from './correlation-setup-view.mjs';
-import {createBoxPlotSetup} from './boxplot-setup-view.mjs';
+import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
+import {worksheetPlotSetups} from './worksheet-plot-setups.mjs';
 import {createScatterplotView} from './scatterplot-view.mjs';
 
 const refreshAfter=new Set(['register','importSource','validationSummary','delete','revise','duplicate']);
@@ -67,9 +58,10 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  if(resultSurface){
   resultView=createResultWorkspaceView({document,api,...resultSurface,changed,getOwner,authorize,renderProfile:profile.renderResult,
    async preparePlotEdit(request,id,kind){
+    const setup=plotSetups.get(kind);
+    if(!setup&&kind!==REFERENCE_HISTOGRAM)throw new Error('No setup is registered for this analysis.');
     const {datasetId,version}=request.source;
     const source=await api.metadata({datasetId,version});
-    const setup=plotSetups.get(kind);
     const root=setup?.root??document.getElementById('pp-statistical-profile');
     return {root,open(){
      resultSurface.closeSetup(root);
@@ -123,9 +115,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    },
   };
  }
- const plotSetups=new Map([DENSITY_PLOT,BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,CORRELATION_HEATMAP,SCATTER_MATRIX,...Object.keys(DISTRIBUTION_PLOTS)].map(method=>
-  [method,plotSetup(method,method===CORRELATION_HEATMAP||method===SCATTER_MATRIX?createCorrelationSetup:createBoxPlotSetup)]));
- plotSetups.set(BAR_CHART,plotSetup(BAR_CHART,createBarChartSetup));
+ const plotSetups=new Map([...worksheetPlotSetups].map(([method,create])=>[method,plotSetup(method,create)]));
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
   onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{

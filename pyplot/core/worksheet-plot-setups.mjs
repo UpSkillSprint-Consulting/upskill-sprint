@@ -1,0 +1,23 @@
+import {BAR_CHART} from './bar-chart.mjs';
+import {createBarChartSetup} from './bar-chart-setup.mjs';
+import {BOX_PLOT} from './boxplot.mjs';
+import {createBoxPlotSetup} from './boxplot-setup-view.mjs';
+import {BOX_VIOLIN} from './boxviolin.mjs';
+import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
+import {createCorrelationSetup} from './correlation-setup-view.mjs';
+import {DENSITY_PLOT} from './density-plot.mjs';
+import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
+import {SCATTER_MATRIX} from './scatter-matrix.mjs';
+import {VIOLIN_PLOT} from './violin-plot.mjs';
+
+// A worksheet computation uses the same setup factory for creation and docked editing.
+export const worksheetPlotSetups=new Map([
+ [BAR_CHART,createBarChartSetup],
+ [BOX_PLOT,createBoxPlotSetup],
+ [BOX_VIOLIN,createBoxPlotSetup],
+ [CORRELATION_HEATMAP,createCorrelationSetup],
+ [DENSITY_PLOT,createBoxPlotSetup],
+ [SCATTER_MATRIX,createCorrelationSetup],
+ [VIOLIN_PLOT,createBoxPlotSetup],
+ ...Object.keys(DISTRIBUTION_PLOTS).map(kind=>[kind,createBoxPlotSetup]),
+]);
