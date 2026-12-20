@@ -1,6 +1,6 @@
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {loadPlotly,supportsWebGL} from './plotly-renderer.mjs';
-import {panelColumns} from './adaptive-chart-format.mjs';
+import {adaptiveFormat,panelColumns} from './adaptive-chart-format.mjs';
 import {DEFAULT_3D_CAMERA,normalizeScatter3dCamera,normalizeScatter3dStyle} from './scatter-3d-style.mjs';
 import {scatter3dFigure} from './scatter-3d-figure.mjs';
 import {BUBBLE_NAME,SCATTER_3D_NAME} from './scatter-3d.mjs';
@@ -150,7 +150,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
    if(disposed||reading!==row||rowReadTask!==task)return;
    const cells=page.rows[0]?.values;
    const list=node('dl');
-   for(const [index,column] of page.columns.entries())list.append(node('dt',column.name),node('dd',String(cells?.[index]?.value??cells?.[index]??'—')));
+   for(const [index,column] of page.columns.entries())list.append(node('dt',column.name),node('dd',String(cells?.[index]?.value??'—')));
    sourceRow.replaceChildren(list);
   }catch(error){if(!disposed&&reading===row&&rowReadTask===task&&!task.signal.aborted)sourceRow.textContent=error.message;}
  });

@@ -59,6 +59,11 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
     .catch(async error=>{throw new Error('3D scene unavailable. '+(await frame.getByRole('status').allTextContents()).join(' ')+
      ' Bundle requests '+bundles.length,{cause:error});});
    assert.equal(bundles.length,1);
+   const camera=frame.locator('[data-spatial-view="3d"] .js-plotly-plot');
+   const start=await camera.evaluate(plot=>plot._fullLayout.scene.camera.eye.y);
+   await views.getByText('Rotate or tilt',{exact:true}).click();
+   await views.getByRole('button',{name:'Rotate right',exact:true}).click();
+   await page.waitForFunction(y=>document.querySelector('[data-spatial-view="3d"] .js-plotly-plot')?._fullLayout?.scene?.camera?.eye?.y!==y,start);
    await views.getByRole('combobox',{name:'Camera projection'}).selectOption('orthographic');
    await page.waitForFunction(()=>document.querySelector('.pp-spatial-panel[data-spatial-view="3d"] .js-plotly-plot')?._fullLayout?.scene?.camera?.projection?.type==='orthographic');
   }
