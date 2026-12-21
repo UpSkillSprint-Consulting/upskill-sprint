@@ -966,6 +966,13 @@ test('all roadmap marginal plots produce finite, bounded traces on the shared me
    assert.equal(trace.x.length,trace.y.length,type);
    assert.ok(trace.x.length<=1026&&[...trace.x,...trace.y].every(value=>value===null||Number.isFinite(value)),type);
   }
+  if(marginal.fit){
+   layout.xaxis.range=[-2,16];layout.yaxis.range=[0,20];
+   const extended=addMarginalHistograms(layout,{top:marginal,right:marginal},['#112233','#334455']);
+   const topFit=extended.find(trace=>trace.name.startsWith('Top')&&trace.name.endsWith('fit'));
+   const rightFit=extended.find(trace=>trace.name.startsWith('Right')&&trace.name.endsWith('fit'));
+   assert.deepEqual([topFit.x[0],topFit.x.at(-1),rightFit.y[0],rightFit.y.at(-1)],[-2,16,0,20]);
+  }
   if(type==='box'||type==='raincloud'){
    assert.ok(Math.abs(marginal.box.mean-46/9)<1e-12);
    assert.equal(traces.filter(trace=>trace.name.endsWith('box mean')&&trace.marker.symbol==='diamond').length,2);

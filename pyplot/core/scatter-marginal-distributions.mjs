@@ -10,8 +10,7 @@ export async function marginalDistribution(values,kind,checkpoint,smoothing=1){
  const min=low/scale,max=high/scale,span=max-min;
  if(!(span>0))return null;
  const n=values.length;
- if(kind==='uniform')return {scale,pdf:value=>value>=min&&value<=max?1/span:0,
-  cdf:value=>Math.max(0,Math.min(1,(value-min)/span))};
+ if(kind==='uniform')return marginalModel({kind,scale,min,max});
  const counts=new Uint32Array(GRID);
  let mean=0,m2=0;
  for(let i=0;i<n;i++){
@@ -25,12 +24,32 @@ export async function marginalDistribution(values,kind,checkpoint,smoothing=1){
  if(kind==='logistic'){
   const spread=deviation*Math.sqrt(3)/Math.PI;
   if(!(spread>0))return null;
-  const cdf=value=>1/(1+Math.exp((mean-value)/spread));
-  return {scale,cdf,pdf(value){const probability=cdf(value);return probability*(1-probability)/spread;}};
+  return marginalModel({kind,scale,mean,spread});
  }
  const width=span/GRID,bandwidth=Math.max(width,1.06*deviation*n**-.2*smoothing);
  const centers=Array.from(counts,(weight,i)=>({weight,center:min+(i+.5)*width})).filter(bin=>bin.weight);
- return {scale,pdf:value=>centers.reduce((sum,{center,weight})=>sum+(weight/n)*Math.exp(-.5*((value-center)/bandwidth)**2),0)/(bandwidth*GAUSSIAN),
+ return marginalModel({kind,scale,centers,n,bandwidth});
+}
+
+export function marginalModel(parameters){
+ const {kind,scale}=parameters;
+ if(kind==='uniform'){
+  const {min,max}=parameters,span=max-min;
+  return {parameters,scale,pdf:value=>value>=min&&value<=max?1/span:0,
+   cdf:value=>Math.max(0,Math.min(1,(value-min)/span))};
+ }
+ if(kind==='normal'){
+  const {mean,spread}=parameters;
+  const z=value=>(value-mean)/spread;
+  return {parameters,scale,pdf:value=>Math.exp(-.5*z(value)**2)/(spread*GAUSSIAN),cdf:value=>normalCdf(z(value))};
+ }
+ if(kind==='logistic'){
+  const {mean,spread}=parameters;
+  const cdf=value=>1/(1+Math.exp((mean-value)/spread));
+  return {parameters,scale,cdf,pdf(value){const probability=cdf(value);return probability*(1-probability)/spread;}};
+ }
+ const {centers,n,bandwidth}=parameters;
+ return {parameters,scale,pdf:value=>centers.reduce((sum,{center,weight})=>sum+(weight/n)*Math.exp(-.5*((value-center)/bandwidth)**2),0)/(bandwidth*GAUSSIAN),
   cdf:value=>centers.reduce((sum,{center,weight})=>sum+(weight/n)*normalCdf((value-center)/bandwidth),0)};
 }
 
@@ -45,11 +64,24 @@ export function distributionCurve(model,min,max,histogram=null,n=0){
  if(!model)return null;
  const {scale,pdf,cdf}=model;
  const mode=histogram?.mode??(histogram?'count':'density'),cumulative=mode.startsWith('cumulative');
- const first=cumulative?cdf(min/scale):0,mass=cumulative?cdf(max/scale)-first:1;
+ const first=cumulative?cdf((histogram.bins[0]?.lower??min)/scale):0;
+ const mass=cumulative?cdf((histogram.bins.at(-1)?.upper??max)/scale)-first:1;
  if(!(mass>0))return null;
  let bin=0;
- const curve=Array.from({length:STEPS+1},(_,i)=>{
-  const fraction=i/STEPS,value=min*(1-fraction)+max*fraction,z=value/scale;
+ const sample=(from,to)=>Array.from({length:STEPS+1},(_,i)=>{
+  const fraction=i/STEPS;
+  return from*(1-fraction)+to*fraction;
+ });
+ const samples=sample(min,max);
+ if(histogram){
+  const originalMin=histogram.bins[0].lower,originalMax=histogram.bins.at(-1).upper;
+  const visibleMin=Math.max(min,originalMin),visibleMax=Math.min(max,originalMax);
+  if((min<originalMin||max>originalMax)&&visibleMin<visibleMax)samples.push(...sample(visibleMin,visibleMax));
+ }
+ const modeValue=model.parameters?.mean*scale;
+ if(modeValue>min&&modeValue<max)samples.push(modeValue);
+ const curve=[...new Set(samples)].sort((a,b)=>a-b).map(value=>{
+  const z=value/scale;
   if(cumulative){
    const probability=Math.min(1,Math.max(0,(cdf(z)-first)/mass));
    return [value,probability*(mode==='cumulative-count'?n:1)];

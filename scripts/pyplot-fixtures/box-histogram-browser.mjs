@@ -124,6 +124,25 @@ export async function checkBoxHistogram(browser,origin){
     });
   },{count,vertical});
   await checkBounds(1);
+  await measurementMin.fill('-5');
+  await bounds.getByLabel('Measurement axis maximum',{exact:true}).fill('6');
+  await bounds.getByLabel('Histogram scale maximum',{exact:true}).fill('10');
+  await button(bounds,'Apply axis bounds').press('Enter');
+  await page.waitForFunction(()=>{
+    const chart=document.querySelector('#pp-result-document .js-plotly-plot');
+    const fits=chart?.data?.filter(trace=>trace.type==='scatter'&&trace.yaxis==='y2');
+    return fits?.length===2&&chart._fullLayout.xaxis.range.join()==='-5,6'&&chart._fullLayout.xaxis2.range.join()==='-5,6'&&
+      chart._fullLayout.yaxis2.range[1]>Math.max(...fits.flatMap(trace=>trace.y))&&
+      fits.every(trace=>Math.abs(trace.x[0]+5)<1e-10&&Math.abs(trace.x.at(-1)-6)<1e-10);
+  });
+  await display.selectOption('bars');await apply();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout?.yaxis2.range.join()==='0,10');
+  await display.selectOption('both');await apply();
+  await measurementMin.fill('-1.5');
+  await bounds.getByLabel('Measurement axis maximum',{exact:true}).fill('2');
+  await bounds.getByLabel('Histogram scale maximum',{exact:true}).fill('35');
+  await button(bounds,'Apply axis bounds').press('Enter');
+  await checkBounds(1);
   const layout=panel.getByLabel('Group layout',{exact:true});
   await layout.selectOption('grid');await verify(2);await checkBounds(2);
   assert.equal(await panel.locator('.pp-histogram-panel[data-selected="true"]').count(),1);

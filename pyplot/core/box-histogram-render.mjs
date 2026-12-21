@@ -1,8 +1,7 @@
 import {axisUnit,adaptiveFormat} from './adaptive-chart-format.mjs';
-import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {boxPlotFigure} from './boxplot-render.mjs';
 import {histogramAppearanceFor} from './histogram-appearance.mjs';
-import {histogramFit} from './histogram-group-fit.mjs';
+import {histogramAxes,histogramFit,histogramFitExtent,showHistogramFit} from './histogram-group-fit.mjs';
 import {histogramBarHeight,histogramBinWidth,histogramScaleLabel} from './histogram-scale.mjs';
 import {histogramDistributionName} from './histogram-distribution-fit.mjs';
 
@@ -28,6 +27,7 @@ export function boxHistogramFigure(data,template,escape,options,ranges){
  const measure=box.horizontal?'x':'y',quantity=box.horizontal?'y':'x';
  const xy=(values,heights)=>({[measure]:values,[quantity]:heights,xaxis:'x2',yaxis:'y2'});
  const bars=[],fits=[];
+ const {measurement:valueRange,quantity:quantityRange}=histogramAxes(options.formatting,ranges,true);
  const adjacent=display==='side-by-side'&&series.length>1;
  for(const [index,group] of series.entries()){
   const appearance=histogramAppearanceFor(group,options);
@@ -45,14 +45,11 @@ export function boxHistogramFigure(data,template,escape,options,ranges){
    customdata:group.points.map(({lower,upper})=>[lower,upper]),
    hovertemplate:'%{customdata[0]:.8~g} to %{customdata[1]:.8~g}<br>%{'+quantity+':.6~g}<extra>'+name+'</extra>',
   });
-  const fit=appearance.layers==='bars'?null:histogramFit(group,group.points,scale);
+  const fit=appearance.layers==='bars'?null:histogramFit(group,group.points,scale,valueRange.range);
   if(fit)fits.push({...xy(fit.x,fit.values),type:'scatter',mode:'lines',name:name+' · '+escape(fit.label),legendgroup,showlegend:false,
    line:{color:appearance.fitColor??group.color,width:appearance.fitWidth??2.5,dash:appearance.fitDash??'solid',simplify:false}});
  }
- const bounds=options.formatting?.axisBounds;
- const measurementBounds=bounds?.value??options.formatting?.boxViolin?.range;
- const valueRange=plotlyBounds((ranges.manual?ranges.x:undefined)??measurementBounds,ranges.manual?undefined:ranges.x);
- const histogramRange=plotlyBounds((ranges.manual?ranges.y:undefined)??bounds?.y,ranges.manual?undefined:ranges.y);
+ const histogramRange=showHistogramFit(quantityRange,ranges.fitExtent??histogramFitExtent(fits.map(trace=>({values:trace[quantity]}))));
  return {...box,traces:[...box.traces,...bars,...fits],valueRange,histogramRange,scale,measure,quantity,
   boxShare:data.request.options.histogram.boxShare/100,histogramTitle:data.request.options.histogram.panelTitle};
 }

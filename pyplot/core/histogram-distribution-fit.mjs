@@ -203,15 +203,18 @@ function densityModel(method,[a,b]){
 // Show the PDF or scale it to expected values per full-width bin.
 // Include the exact mode and sample its neighborhood separately so a narrow
 // peak is visible even when other groups make the shared X range very wide.
-export function histogramDensityCurve(method,density,bins,multiplier,probabilityDensity=false){
+export function histogramDensityCurve(method,density,bins,multiplier,probabilityDensity=false,window){
  if(!density||!bins.length)return null;
  const {magnitude,parameters}=density,model=densityModel(method,parameters);
  if(!model)return null;
- const min=bins[0].lower/magnitude,max=bins.at(-1).upper/magnitude;
- const span=max-min,binWidth=span/bins.length;
+ const originalMin=bins[0].lower/magnitude,originalMax=bins.at(-1).upper/magnitude;
+ const nativeSpan=originalMax-originalMin,binWidth=nativeSpan/bins.length;
  if(!(binWidth>0&&Number.isFinite(binWidth)&&multiplier>0))return null;
+ const min=window?.[0]==null?originalMin:window[0]/magnitude;
+ const max=window?.[1]==null?originalMax:window[1]/magnitude;
+ if(!Number.isFinite(min)||!Number.isFinite(max)||min>=max)return null;
  const resolution=256;
- const start=model.positive?Math.max(min,model.singular?Math.min(span,model.spread)/resolution:0):min;
+ const start=model.positive?Math.max(min,model.singular?Math.min(nativeSpan,model.spread)/resolution:0):min;
  if(start>max)return null;
  const nodes=new Set([start,max]);
  function sample(lower,upper,steps){

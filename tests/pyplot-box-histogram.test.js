@@ -44,11 +44,20 @@ test('Box Plot + Histogram bins the same observations used for the boxes and res
  assert.ok(figure.traces.some(trace=>trace.name==='Day'&&trace.fill==='toself'&&trace.line.color==='#225588'));
  assert.ok(figure.traces.some(trace=>trace.name==='Day'&&trace.type==='bar'&&trace.marker.color==='#225588'));
  assert.ok(figure.traces.some(trace=>trace.xaxis==='x2'&&trace.line?.width===3));
- const manualGraph={...graph,formatting:{...graph.formatting,axisBounds:{value:[-2,3],y:[0,40]}}};
- const manualLayout=boxHistogramLayout(boxHistogramFigure(data,template,String,manualGraph,{}),base,manualGraph,String);
- assert.deepEqual(manualLayout.xaxis.range,[-2,3]);
- assert.deepEqual(manualLayout.xaxis2.range,[-2,3]);
- assert.deepEqual(manualLayout.yaxis2.range,[0,40]);
+ const manualGraph={...graph,formatting:{...graph.formatting,axisBounds:{value:[-9,9],y:[0,10]}}};
+ const manualFigure=boxHistogramFigure(data,template,String,manualGraph,{});
+ const manualLayout=boxHistogramLayout(manualFigure,base,manualGraph,String);
+ assert.deepEqual(manualLayout.xaxis.range,[-9,9]);
+ assert.deepEqual(manualLayout.xaxis2.range,[-9,9]);
+ const fitted=manualFigure.traces.filter(trace=>trace.type==='scatter'&&trace.xaxis==='x2');
+ assert.ok(fitted.every(trace=>Math.abs(trace.x[0]+9)<1e-12&&Math.abs(trace.x.at(-1)-9)<1e-12));
+ assert.equal(manualLayout.yaxis2.range[0],0);
+ assert.ok(manualLayout.yaxis2.range[1]>Math.max(...fitted.flatMap(trace=>trace.y)));
+ assert.deepEqual(fitted.map(trace=>Math.max(...trace.y)),
+  figure.traces.filter(trace=>trace.type==='scatter'&&trace.xaxis==='x2').map(trace=>Math.max(...trace.y)));
+ const barsOnly={...manualGraph,formatting:{...manualGraph.formatting,histogramAppearance:{layers:'bars'}}};
+ const barsLayout=boxHistogramLayout(boxHistogramFigure(data,template,String,barsOnly,{}),base,barsOnly,String);
+ assert.deepEqual(barsLayout.yaxis2.range,[0,10]);
 
  const vertical=await compute({...grouped,orientation:'vertical'});
  const verticalFigure=boxHistogramFigure(vertical,template,String,graph,{});
