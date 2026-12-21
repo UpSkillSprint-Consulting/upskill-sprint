@@ -93,6 +93,36 @@ export async function checkReferenceHistogram(browser,origin) {
     await probability.locator('.main-svg').first().waitFor();
     await probability.getByRole('button',{name:'Show data summary',exact:true}).click();
     await probability.getByRole('table',{name:/Specification limits/}).waitFor();
+    await probability.getByLabel('Chart title').fill('Saved probability comparison');
+    await probability.getByLabel('Chart title').press('Tab');
+    await probability.getByText('Chart formatting and export options',{exact:true}).click();
+    await probability.getByLabel('Theoretical line width').fill('4');
+    await probability.getByLabel('Theoretical line width').press('Tab');
+    await probability.getByLabel('Export width (px)').fill('1200');
+    await probability.getByLabel('Export width (px)').press('Tab');
+    await probability.getByRole('button',{name:'Save chart to Results',exact:true}).click();
+    const probabilityTab=ui.getByRole('tab',{name:'Saved probability comparison',exact:true});
+    await probabilityTab.waitFor();
+    const savedProbability=ui.getByRole('region',{name:'Saved Probability Distributions'});
+    await savedProbability.locator('.main-svg').first().waitFor();
+    assert.equal(await savedProbability.getByLabel('Chart title').inputValue(),'Saved probability comparison');
+    assert.equal(await savedProbability.getByLabel('Theoretical line width').inputValue(),'4');
+    assert.equal(await savedProbability.getByLabel('Export width (px)').inputValue(),'1200');
+    await savedProbability.getByRole('table',{name:/Specification limits/}).waitFor();
+    await ui.getByRole('button',{name:'Close Saved probability comparison tab',exact:true}).click();
+    await probabilityTab.waitFor({state:'hidden'});
+    const openProbability=async()=>{
+      await ui.getByRole('button',{name:'Saved probability comparison',exact:true}).filter({visible:true}).first().click();
+      await probabilityTab.waitFor();
+      await savedProbability.getByRole('table',{name:/Specification limits/}).waitFor();
+      assert.equal(await savedProbability.getByLabel('Empirical confidence level').inputValue(),'95');
+      assert.equal(await savedProbability.getByLabel('Lower specification limit').inputValue(),'-1');
+      assert.equal(await savedProbability.getByLabel('Theoretical line width').inputValue(),'4');
+      assert.equal(await savedProbability.getByLabel('Export width (px)').inputValue(),'1200');
+      await ui.getByRole('button',{name:'Close Saved probability comparison tab',exact:true}).click();
+      await probabilityTab.waitFor({state:'hidden'});
+    };
+    await openProbability();
     await closeTools();
     await graph.press('Enter');
     await distribution.press('Enter');
@@ -207,6 +237,9 @@ export async function checkReferenceHistogram(browser,origin) {
     await waitForResult(2);
     assert.equal(await tab.getAttribute('id'),resultId);
     assert.equal(await intervals.locator('tbody').innerText(),original);
+    await openProbability();
+    await tab.click();
+    await waitForResult(2);
     await checkFormatting();
 
     if(!(await inspector.isVisible()))await graphOptions.click();
