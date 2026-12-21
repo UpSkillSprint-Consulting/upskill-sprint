@@ -181,7 +181,7 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   assert.throws(()=>normalizeResultWorkspace({...snapshot,documents:[{...snapshot.documents[0],request:{...saved,
    settings:{...saved.settings,groupLayout:'invalid'}}}]}));
   view.show('closed');
-  assert.equal(await view.restore(restored.documents[0].request,dataset),true);
+  assert.equal(await view.restore(restored.documents[0].request,dataset),true,view.root.querySelector('[role=status]').textContent);
   assert.deepEqual(view.capture(),saved);
   assert.deepEqual(requests.at(-1),{datasetId:'sheet',version:2,offset:0,limit:1000,columnIds:['measure','group']});
   assert.equal(view.root.querySelector('table').parentElement.hidden,false);
@@ -192,5 +192,19 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   assert.equal(chart.layout.title.text,'Shift comparison');
   view.show('closed');assert.equal(view.root.hidden,true);
   assert.equal(view.root.querySelector('table'),null);
+
+  // Reopen an independent theoretical chart in the same view without a worksheet.
+  const theoretical={...saved,source:null,settings:{...saved.settings,mode:'compare',measure:'',group:'',activeGroup:'',
+   groupLayout:'overlay',operation:'quantile',argumentsInput:'0.5',curve:'pdf',fit:false},
+   models:[{...saved.models[0],family:'normal',parameters:['5','2'],color:'#135792'},
+    {...saved.models[1],family:'weibull',parameters:['2','3'],color:'#924613'}],groupColors:[]};
+  const independent={...snapshot,documents:[{...snapshot.documents[0],request:theoretical}]};
+  const normalized=normalizeResultWorkspace(JSON.parse(JSON.stringify(independent)));
+  const priorReads=requests.length;
+  assert.equal(await view.restore(normalized.documents[0].request,null),true,view.root.querySelector('[role=status]').textContent);
+  assert.equal(requests.length,priorReads);
+  assert.deepEqual(view.capture(),theoretical);
+  assert.deepEqual(charts.at(-1).traces.filter(trace=>trace.showlegend!==false).map(trace=>trace.name),['Normal A','Weibull B']);
+  view.show('closed');
  }finally{window.close();}
 });
