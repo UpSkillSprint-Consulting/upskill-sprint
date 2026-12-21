@@ -1,5 +1,5 @@
 import {DESCRIPTIVE_FIELDS, DESCRIPTIVE_GRAPHS, DESCRIPTIVE_METRICS, DEFAULT_DESCRIPTIVE_METRICS,
-  MAX_DESCRIPTIVE_LEVELS, MAX_DESCRIPTIVE_VARIABLES} from './descriptive-statistics.mjs';
+  MAX_DESCRIPTIVE_LEVELS, MAX_DESCRIPTIVE_ROWS, MAX_DESCRIPTIVE_VARIABLES} from './descriptive-statistics.mjs';
 
 export function createDescriptiveSetup({document, host, search, measurement, changed}) {
   if (!host) return null;
@@ -26,7 +26,9 @@ export function createDescriptiveSetup({document, host, search, measurement, cha
   const guidance=make('p','Select up to 12 numerical measurements. Use Search variables to narrow this list.');
   guidance.className='pp-note';
   const groupHint=make('p','Choose up to four nested grouping columns in order. Leave Group by blank for one summary per measurement.');
+  const limitHint=make('p');
   groupHint.className='pp-note';
+  limitHint.className='pp-note';
   const groupInputs=Array.from({length:MAX_DESCRIPTIVE_LEVELS},(_,index)=>{
     const name=index===0?'Group by (A)':`Then by (${'ABCD'[index]})`;
     const label=make('label',name);
@@ -68,7 +70,7 @@ export function createDescriptiveSetup({document, host, search, measurement, cha
     graphInputs.set(key,input);
     graphSettings.append(label);
   }
-  host.append(section('Measurements',guidance,variables),section('Subgrouping',groupHint,grouping),
+  host.append(section('Measurements',guidance,variables),section('Subgrouping',groupHint,limitHint,grouping),
     stats,section('Graphs (optional)',graphSettings));
   let dataset=null, selected=new Set(), groups=[], nameCounts=new Map();
   const columnText=column=>column.name+(column.unit?` (${column.unit})`:'')+
@@ -90,6 +92,9 @@ export function createDescriptiveSetup({document, host, search, measurement, cha
     else if (matching.length>60) variables.append(make('p','Showing the first 60 matches and selected measurements.'));
   }
   function showGroups() {
+    const count=selected.size;
+    limitHint.textContent=count?`With ${count} selected, this report supports up to ${Math.floor(MAX_DESCRIPTIVE_ROWS/count)} observed subgroup combinations.`:
+      `Reports support up to ${MAX_DESCRIPTIVE_ROWS} rows across variables and subgroups.`;
     for (const [index,input] of groupInputs.entries()) {
       input.replaceChildren(new document.defaultView.Option(index?'No further subgroup':'No grouping',''));
       const previous=groups.slice(0,index);

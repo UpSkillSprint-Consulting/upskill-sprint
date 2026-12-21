@@ -138,6 +138,13 @@
 .pp-desc-options select{display:block;max-inline-size:100%}
 #sp-descriptive fieldset,#sp-descriptive details{margin-block:.65rem;min-inline-size:0}
 #sp-descriptive .pp-sp-check{font-weight:normal}
+.pp-desc-svg{display:block;width:min(100%,44rem);height:auto;margin-block:.5rem;overflow:visible}
+.pp-desc-svg text{fill:var(--pp-ink);font-size:12px}
+.pp-desc-axis,.pp-desc-median{stroke:var(--pp-ink)}
+.pp-desc-grid{stroke:var(--pp-border);opacity:.35}
+.pp-desc-bar{fill:var(--pp-accent);stroke:var(--pp-surface,var(--pp-app-surface));stroke-width:.8px}
+.pp-desc-quartiles{fill:var(--pp-soft);stroke:var(--pp-accent);stroke-width:2px}
+.pp-desc-median{stroke-width:2px}
 .pp-statistical-profile details{margin-block:12px}
 .pp-statistical-profile summary{cursor:pointer;font-weight:650}
 .pp-sp-result-block{margin-block:20px;border-block-start:1px solid var(--pp-border);padding-block-start:16px}

@@ -517,10 +517,12 @@ export function createApplicationShell(document) {
   });
   for (const id of tools) {
     const host = node('div', null, 'pp-shell-tool');
+    const target = byId(id);
     host.hidden = true;
-    host.append(byId(id));
+    host.append(target);
     toolWindows.register(host,{onClose:()=>{
       host.querySelector('[data-pp-stop-setup]:not([hidden]):not(:disabled)')?.click();
+      if(host.contains(target))target.dispatchEvent(new document.defaultView.Event('pp-tool-close'));
     }});
   }
   function styleGraphSetup(target,host){

@@ -11,6 +11,8 @@ import {DESCRIPTIVE_STATISTICS, MAX_DESCRIPTIVE_VARIABLES, describeColumns, norm
 
 export const PROFILE_VERSION=1;
 const MAX_RESULT_UNITS=128000,MAX_CACHE_UNITS=384000,MAX_ENTRIES=8;
+// A descriptive report has up to 200 rows with four bounded labels and compact shared chart scales.
+const MAX_DESCRIPTIVE_RESULT_UNITS=2400000;
 const DEFAULT_PERCENTILES=[.01,.05,.1,.25,.5,.75,.9,.95,.99];
 const DEFAULT_POLICY=normalizeValidationPolicy();
 const SCAN_CHUNK=2048;
@@ -269,7 +271,9 @@ export function createStatisticalProfiling(registry){
    work.finish();
    result.durationMs=performance.now()-started;
    const units=JSON.stringify(result).length;
-   if(units>MAX_RESULT_UNITS)fail('OUTPUT_LIMIT','Statistical profile exceeds the bounded response budget');
+   const limit=kind===DESCRIPTIVE_STATISTICS?MAX_DESCRIPTIVE_RESULT_UNITS:MAX_RESULT_UNITS;
+   if(units>limit)fail('OUTPUT_LIMIT','This profile contains too much output. Choose fewer variables or grouping levels.');
+   if(units>MAX_CACHE_UNITS)return {...result,cached:false};
    while(cache.size>=MAX_ENTRIES||cacheUnits+units>MAX_CACHE_UNITS)erase(cache.keys().next().value);
    cache.set(key,{result,units});cacheUnits+=units;
    return {...result,cached:false};

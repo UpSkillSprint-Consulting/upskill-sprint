@@ -1,11 +1,12 @@
 import {DataError} from './data-error.mjs';
-import {numericProfile, successiveDifferenceVariance} from './profile-numeric.mjs';
+import {histogramCounts,histogramEdges,numericProfile,successiveDifferenceVariance} from './profile-numeric.mjs';
 import {tupleKey} from './profile-discrete.mjs';
+import {formatExplorerValue} from './explorer-values.mjs';
 
 export const DESCRIPTIVE_STATISTICS = 'descriptive';
 export const MAX_DESCRIPTIVE_VARIABLES = 12;
 export const MAX_DESCRIPTIVE_LEVELS = 4;
-const MAX_SUMMARY_ROWS = 200;
+export const MAX_DESCRIPTIVE_ROWS = 200;
 
 export const DESCRIPTIVE_METRICS = [
   ['Center and spread', [
@@ -53,12 +54,29 @@ function compareLevels(a,b) {
   return 0;
 }
 
+function formatGroupLabels(groups,levels,reader) {
+  const columns=levels.map(level=>reader.storedType(level.index)??level.column.type);
+  const colliding=columns.map((type,index)=>{
+    const seen=new Map();
+    return groups.some(({labels})=>{
+      const value=labels[index];
+      const display=formatExplorerValue(value,type);
+      if(seen.has(display)&&!Object.is(seen.get(display),value))return true;
+      seen.set(display,value);
+      return false;
+    });
+  });
+  for(const group of groups)group.display=group.labels.map((value,index)=>
+    colliding[index]&&typeof value==='string'?JSON.stringify(value):formatExplorerValue(value,columns[index]));
+}
+
 export async function describeColumns({start,end,options}, reader, measures, levels, work) {
   const {metrics,graphs,ratioScale}=options;
+  const histogram=graphs.includes('histogram'),box=graphs.includes('box');
   const grouped=new Map(), excludedGroups={missing:0,invalid:0,unresolved:0,censored:0};
   const addGroup=(key,labels)=>{
-    if (grouped.size>=Math.floor(MAX_SUMMARY_ROWS/measures.length)) {
-      throw new DataError('OUTPUT_LIMIT','This selection exceeds 200 variable and subgroup combinations. Use fewer variables or grouping levels.');
+    if (grouped.size>=Math.floor(MAX_DESCRIPTIVE_ROWS/measures.length)) {
+      throw new DataError('OUTPUT_LIMIT','This selection exceeds '+MAX_DESCRIPTIVE_ROWS+' variable and subgroup combinations. Use fewer variables or grouping levels.');
     }
     const group={labels,rows:[]};
     grouped.set(key,group);
@@ -79,12 +97,13 @@ export async function describeColumns({start,end,options}, reader, measures, lev
     if ((row-start+1)%2048===0) await work.check();
   }
   const groups=[...grouped.values()].sort(compareLevels);
+  formatGroupLabels(groups,levels,reader);
   work.advance(Object.values(excludedGroups).reduce((sum,count)=>sum+count,0)*measures.length);
   const distribution=graphs.length>0||metrics.some(metric=>ranked.has(metric));
-  const rows=[];
+  const rows=[],scales=Object.create(null);
   for (const {index,column,validate} of measures) {
-    let eligibleTotal=0;
-    const measureRows=[];
+    let eligibleTotal=0,minimum=Infinity,maximum=-Infinity;
+    const measureRows=[],histogramValues=[];
     for (const group of groups) {
       const values=new Float64Array(group.rows.length);
       let eligible=0,missing=0;
@@ -98,7 +117,8 @@ export async function describeColumns({start,end,options}, reader, measures, lev
       work.advance(group.rows.length%2048);
       const data=values.subarray(0,eligible);
       const mssd=metrics.includes('mssd')?await successiveDifferenceVariance(data,work.check):null;
-      const profile=await numericProfile(data,{percentiles:[],ratioScale,detail:distribution?'distribution':'summary'},work.check);
+      const profile=await numericProfile(data,{percentiles:[],ratioScale,includeHistogram:false,
+        detail:distribution?'distribution':'summary'},work.check);
       const trim=Math.round(eligible*.05);
       const trimmed=metrics.includes('trimmedMean')&&trim
         ? (await numericProfile(data.subarray(trim,eligible-trim),{detail:'summary'},work.check)).metrics.mean : profile.metrics.mean;
@@ -107,11 +127,30 @@ export async function describeColumns({start,end,options}, reader, measures, lev
         q1:profile.box?.q1??unavailable('NO_OBSERVATIONS'),q3:profile.box?.q3??unavailable('NO_OBSERVATIONS'),
         mode:profile.modes?.count?profile.modes:unavailable(eligible?'NO_REPEATED_VALUES':'NO_OBSERVATIONS')};
       eligibleTotal+=eligible;
-      measureRows.push({variable:column.name,unit:column.unit,labels:group.labels,eligible,
+      if(eligible&&graphs.length){
+        minimum=Math.min(minimum,profile.metrics.min.value);
+        maximum=Math.max(maximum,profile.metrics.max.value);
+      }
+      if(histogram)histogramValues.push(data);
+      measureRows.push({measurementId:column.id,variable:column.name,unit:column.unit,labels:group.display,eligible,
         excluded:total-eligible-missing, metrics:Object.fromEntries(metrics.map(key=>[key,selected[key]])),
-        ...(graphs.includes('histogram')?{histogram:profile.histogram}:{}),
-        ...(graphs.includes('box')?{box:profile.box}:{})});
+        ...(box?{box:profile.box}:{})});
       await work.check();
+    }
+    if(graphs.length&&eligibleTotal){
+      const scale={domain:[minimum,maximum]};
+      scales[column.id]=scale;
+      if(histogram){
+        scale.edges=histogramEdges(minimum,maximum,eligibleTotal,null);
+        scale.countMax=0;
+        for(const [index,data] of histogramValues.entries()){
+          if(!data.length)continue;
+          const counts=(await histogramCounts(data,scale.edges,work.check)).map(bin=>bin.count);
+          measureRows[index].histogram=counts;
+          scale.countMax=Math.max(scale.countMax,...counts);
+          await work.check();
+        }
+      }
     }
     let cumulative=0;
     for (const row of measureRows) {
@@ -122,5 +161,5 @@ export async function describeColumns({start,end,options}, reader, measures, lev
       rows.push(row);
     }
   }
-  return {levels:levels.map(({column})=>column.name),metrics,graphs,excludedGroups,rows};
+  return {levels:levels.map(({column})=>column.name),metrics,graphs,excludedGroups,rows,scales};
 }

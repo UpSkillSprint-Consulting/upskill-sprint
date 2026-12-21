@@ -4,8 +4,10 @@ import {histogramDistributionName} from './histogram-distribution-fit.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {formatExplorerValue} from './explorer-values.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest} from './reference-histogram.mjs';
-import {DESCRIPTIVE_FIELDS,DESCRIPTIVE_STATISTICS} from './descriptive-statistics.mjs';
+import {DESCRIPTIVE_STATISTICS} from './descriptive-statistics.mjs';
 import {createDescriptiveSetup} from './descriptive-statistics-setup.mjs';
+import {buildDescriptivePlot,descriptiveHeaders,descriptiveSummaryCsv,descriptiveVariableLabel} from './descriptive-statistics-render.mjs';
+import {downloadScatterFile} from './scatterplot-export.mjs';
 
 const VARIABLE_LIMIT=60;
 const STATES=['valid','missing','invalid','censored','unresolved'];
@@ -67,7 +69,7 @@ const METRIC_GROUPS=[
  ['Distribution',['min','max','populationSkewness','sampleSkewness','populationExcessKurtosis','sampleExcessKurtosis']]
 ];
 
-export function createProfileView({document,api,onResult,onOpenResult}){
+export function createProfileView({document,api,onResult,onOpenResult,authorize}){
  const root=document.getElementById('pp-statistical-profile');
  const find=name=>document.getElementById('sp-'+name);
  const context=find('context'),state=find('state'),progress=find('progress'),controls=find('controls'),form=find('form');
@@ -132,7 +134,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
     [row.label,formatted(row.count),total?ratioText(fractions?.[row.label.toLowerCase()]??row.count/total):'No observations'])));
   return figure;
  }
- function showHistogram(profile,container){
+ function showHistogram(profile,container,graphic){
   const {bins:intervals,method}=profile.histogram??{};
   if(!intervals?.length)return;
   const rows=intervals.map((bin,index)=>{
@@ -140,13 +142,13 @@ export function createProfileView({document,api,onResult,onOpenResult}){
    return {label:range,count:bin.count,cells:[range,index===intervals.length-1?'Both endpoints':'Lower endpoint',formatted(bin.count)]};
   });
   const figure=node('figure');
-  const heading=method==='sturges'?'Histogram · Sturges':method==='fixed-count'?'Histogram · fixed bin count':
+  const heading=method==='shared-sturges'?'Histogram · shared Sturges bins':method==='sturges'?'Histogram · Sturges':method==='fixed-count'?'Histogram · fixed bin count':
    method==='constant'?'Histogram · constant values':'Histogram';
-  figure.append(node('figcaption',heading),bars(rows,true),
+  figure.append(node('figcaption',heading),graphic??bars(rows,true),
    disclosure('View histogram intervals and counts',table('Histogram intervals',['Range','Endpoint inclusion','Frequency'],rows.map(row=>row.cells))));
   container.append(figure);
  }
- function showBox(profile,container){
+ function showBox(profile,container,graphic){
   const box=profile.box;
   if(!box||!Number.isFinite(box.lowerWhisker)||!Number.isFinite(box.upperWhisker))return;
   const figure=node('figure'),chart=node('div');
@@ -166,7 +168,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
    ['Third quartile',box.q3],['Upper whisker',box.upperWhisker],['Lower Tukey fence',{value:box.lowerFence,reason:box.lowerFenceReason}],
    ['Upper Tukey fence',{value:box.upperFence,reason:box.upperFenceReason}],['Observations below fence',box.below],
    ['Observations above fence',box.above]];
-  figure.append(node('figcaption','Box plot · Tukey whiskers'),chart,
+  figure.append(node('figcaption','Box plot · Tukey whiskers'),graphic??chart,
    disclosure('View box plot statistics',table('Box plot statistics',['Statistic','Result'],rows.map(([key,value])=>[key,displayMetric(value)]))),
    node('p','Tukey flags identify unusually distant observations. Flagged values remain eligible for other statistics.'));
   container.append(figure);
@@ -260,8 +262,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
     'Covariance describes how the measurements vary together and uses the product of their units. Correlation is unitless.'));
  }
  function renderDescriptive(data,results){
-  const {levels,metrics,graphs,excludedGroups,rows}=data;
-  const names=new Map(DESCRIPTIVE_FIELDS);
+  const {metrics,graphs,excludedGroups,rows,scales}=data;
   const decimal=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
   const metricText=(key,entry)=>{
    if(key==='mode'&&entry?.values)return entry.values.map(value=>decimal.format(value)).join(', ')+
@@ -271,7 +272,6 @@ export function createProfileView({document,api,onResult,onOpenResult}){
    const value=typeof entry==='number'?entry:entry?.value;
    return Number.isFinite(value)?decimal.format(value)+(['percent','cumulativePercent','coefficientOfVariation'].includes(key)?'%':''):'Unavailable';
   };
-  const variable=row=>row.variable+(row.unit?' ('+row.unit+')':'');
   const details=[];
   const groupExcluded=Object.values(excludedGroups).reduce((total,value)=>total+value,0);
   const measurementExcluded=rows.reduce((total,row)=>total+row.excluded,0);
@@ -280,8 +280,23 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   results.append(node('h3','Descriptive statistics'));
   if(details.length)results.append(node('p',details.join(' ')));
   if(!rows.length){results.append(node('p','No source rows have eligible grouping values.'));return;}
-  results.append(table('Descriptive statistics by variable',['Variable',...levels,...metrics.map(key=>names.get(key))],
-   rows.map(row=>[variable(row),...row.labels.map(String),...metrics.map(key=>metricText(key,row.metrics[key]))])));
+  if(authorize){
+   const download=node('button','Summary CSV'),status=node('p');
+   download.type='button';status.setAttribute('role','status');
+   download.addEventListener('click',async()=>{
+    download.disabled=true;
+    try{
+     const current=await authorize();
+     if(!current()||!download.isConnected||download.closest('[hidden]'))return;
+     const csv=new document.defaultView.Blob([descriptiveSummaryCsv(data)],{type:'text/csv;charset=utf-8'});
+     downloadScatterFile(document,'descriptive-statistics.csv',csv);
+    }catch(error){status.textContent=error.message??'The summary could not be exported.';}
+    finally{download.disabled=false;}
+   });
+   results.append(download,status);
+  }
+  results.append(table('Descriptive statistics by variable',descriptiveHeaders(data),
+   rows.map(row=>[descriptiveVariableLabel(row),...row.labels,...metrics.map(key=>metricText(key,row.metrics[key]))])));
   const notes=['Quartiles use Type 7. N eligible counts valid stored measurements. N nonmissing also counts values excluded by validation.'];
   if(metrics.some(key=>['percent','cumulativePercent','cumulativeN'].includes(key)))
    notes.push('Percentages use the eligible measurements for each variable. Cumulative values follow the displayed subgroup order.');
@@ -291,12 +306,25 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   if(graphs.length){
    const figures=node('div');
    for(const row of rows){
+    if(!row.histogram&&!row.box)continue;
     const charts=node('div');
-    if(row.histogram)showHistogram(row,charts);
-    if(row.box)showBox(row,charts);
-    if(charts.childElementCount)figures.append(disclosure([variable(row),...row.labels].join(' · '),charts));
+    const group=disclosure([descriptiveVariableLabel(row),...row.labels].join(' · '),charts);
+    group.addEventListener('toggle',()=>{
+     charts.replaceChildren();
+     if(!group.open)return;
+     const scale=scales[row.measurementId];
+     if(row.histogram){
+      const bins=row.histogram.map((count,index)=>({lower:scale.edges[index],upper:scale.edges[index+1],count}));
+      showHistogram({histogram:{bins,method:'shared-sturges'}},charts,buildDescriptivePlot(document,row,scale,'histogram'));
+     }
+     if(row.box)showBox(row,charts,buildDescriptivePlot(document,row,scale,'box'));
+    });
+    figures.append(group);
    }
-   if(figures.childElementCount)results.append(disclosure('Graphs by variable and subgroup',figures));
+   if(figures.childElementCount){
+    figures.prepend(node('p','Subgroups of the same variable share the measurement axis. Histograms also share bin edges and the count axis.'));
+    results.append(disclosure('Graphs by variable and subgroup',figures));
+   }
   }
  }
  function render(data,results=find('results')){
@@ -411,6 +439,12 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   updateControls();
   if(restore&&task.trigger.isConnected&&!task.trigger.disabled)task.trigger.focus();
  }
+ function cancelEdit(){
+  editing=null;
+  stop();
+  updateControls();
+ }
+ root.addEventListener('pp-tool-close',cancelEdit);
  function selectOptions(){
   if(kind.value===DESCRIPTIVE_STATISTICS){
    choices.textContent='';
@@ -579,14 +613,10 @@ export function createProfileView({document,api,onResult,onOpenResult}){
    changeKind();
   },
   openStat(){
-   if(!graphMode)return;
-   graphMode=false;kind.value='column';changeKind();
+   cancelEdit();
+   if(graphMode){graphMode=false;kind.value='column';changeKind();}
   },
-  cancelPlotEdit(){
-   editing=null;
-   stop();
-   updateControls();
-  },
+  cancelPlotEdit:cancelEdit,
   editResult(source,request,id,resultKind='profile',{docked=false}={}){
    graphMode=false;adopt(source);
    if(resultKind===REFERENCE_HISTOGRAM){

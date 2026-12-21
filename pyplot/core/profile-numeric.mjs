@@ -128,7 +128,7 @@ export async function histogramCounts(sorted,edges,checkpoint){
   return bins;
 }
 
-async function distribution(sorted, requested, positions, checkpoint) {
+async function distribution(sorted, requested, positions, checkpoint, includeHistogram) {
   const n = sorted.length;
   const q1 = percentile(sorted, .25), median = percentile(sorted, .50), q3 = percentile(sorted, .75);
   const scale = exponentScale(Math.max(Math.abs(q1), Math.abs(q3)));
@@ -196,7 +196,7 @@ async function distribution(sorted, requested, positions, checkpoint) {
     await checkpoint('sort');
     mad = scaled(percentile(deviations, .5), devScale);
   }
-  return {box, duplicates, modes, empirical, histogram: await histogramOf(sorted, requested, checkpoint),
+  return {box, duplicates, modes, empirical, histogram: includeHistogram?await histogramOf(sorted, requested, checkpoint):null,
     quantiles: positions.map(p => ({p, value: percentile(sorted, p)})),
     medians: {median: scalar(median), iqr: scalar(q3 - q1), medianAbsoluteDeviation: mad}};
 }
@@ -210,7 +210,7 @@ const STATISTICS = [
 ];
 
 export async function numericProfile(values, {
-  percentiles = DEFAULT_PERCENTILES, bins = null, ratioScale = false, detail = 'full'
+  percentiles = DEFAULT_PERCENTILES, bins = null, ratioScale = false, detail = 'full', includeHistogram = true
 } = {}, checkpoint = DEFAULT_CHECKPOINT) {
   const n = values.length;
   const metrics = {count: scalar(n), zeroCount: scalar(0), positiveCount: scalar(0), negativeCount: scalar(0)};
@@ -305,7 +305,7 @@ export async function numericProfile(values, {
   await checkpoint('sort');
   values.sort();
   await checkpoint('sort');
-  const {medians, ...distributionResult} = await distribution(values, bins, percentiles, checkpoint);
+  const {medians, ...distributionResult} = await distribution(values, bins, percentiles, checkpoint, includeHistogram);
   Object.assign(metrics, medians);
   return {metrics, ...distributionResult, ...flags};
 }

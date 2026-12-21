@@ -54,7 +54,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   return result;
  }});
  let resultView;
- const profile=createProfileView({document,api,
+ const profile=createProfileView({document,api,authorize,
   ...(resultSurface?{onResult(...args){
    const id=resultView.record(...args);
    if(id)resultView.completePlotEdit(id);

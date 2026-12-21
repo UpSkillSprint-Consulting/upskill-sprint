@@ -53,7 +53,10 @@ test('four ordered grouping levels preserve eligibility, worksheet order, and in
   assert.equal(rows[1].metrics.q1,4);
   assert.equal(rows[1].metrics.q3,7);
   assert.equal(rows[1].box.median,5);
-  assert.equal(rows[1].histogram.bins.reduce((sum,bin)=>sum+bin.count,0),3);
+  assert.equal(rows[1].histogram.reduce((sum,count)=>sum+count,0),3);
+  assert.deepEqual(result.descriptive.scales[ids[0]].domain,[1,9]);
+  assert.equal(rows[0].histogram.length,rows[1].histogram.length);
+  assert.equal(result.descriptive.scales[ids[0]].countMax,2);
   assert.equal((await profiles.run(request)).cached,true);
   const pooled=await profiles.run({...request,groupIds:[]});
   assert.equal(pooled.descriptive.rows[0].metrics.eligible,6);
@@ -63,6 +66,44 @@ test('four ordered grouping levels preserve eligibility, worksheet order, and in
     {groupIds:[ids[0]]},{columnIds:[ids[2]]},{metrics:[]},{graphs:['unsupported']}]) {
     assert.throws(()=>validate({...request,...options}),{name:'DataError'});
   }
+});
+
+test('the advertised 200 combinations fit with every statistic and both plots selected',async()=>{
+  const [{DatasetRegistry},{createStatisticalProfiling}]=await modules;
+  const {DESCRIPTIVE_FIELDS,MAX_DESCRIPTIVE_ROWS}=await import('../pyplot/core/descriptive-statistics.mjs');
+  const registry=new DatasetRegistry();
+  const profiles=createStatisticalProfiling(registry);
+  const run=count=>{
+    const dataset=registry.register({name:'Large report',source:{kind:'sample'},
+      columns:[{name:'Measurement',type:'number'},...['A','B','C','D'].map(name=>({name,type:'text'}))],
+      rows:Array.from({length:count*8},(_,index)=>[index%8+Math.floor(index/8),
+        'N'.repeat(256),'L'.repeat(256),'D'.repeat(256),('Lot '+Math.floor(index/8)).padEnd(256,'x')])});
+    return profiles.run({datasetId:dataset.id,version:dataset.version,kind:'descriptive',columnIds:[dataset.columns[0].id],
+      groupIds:dataset.columns.slice(1).map(column=>column.id),metrics:DESCRIPTIVE_FIELDS.map(([key])=>key),graphs:['histogram','box']});
+  };
+  const {descriptive}=await run(MAX_DESCRIPTIVE_ROWS);
+  assert.equal(descriptive.rows.length,MAX_DESCRIPTIVE_ROWS);
+  assert.ok(descriptive.rows.every(row=>row.histogram.reduce((sum,count)=>sum+count,0)===8&&row.box));
+  await assert.rejects(run(MAX_DESCRIPTIVE_ROWS+1),{code:'OUTPUT_LIMIT'});
+});
+
+test('worksheet labels distinguish typed categories and summary CSV preserves numeric precision safely',async()=>{
+  const [{DatasetRegistry},{createStatisticalProfiling}]=await modules;
+  const {descriptiveSummaryCsv}=await import('../pyplot/core/descriptive-statistics-render.mjs');
+  const registry=new DatasetRegistry();
+  const dataset=registry.register({name:'Categories',source:{kind:'sample'},columns:[
+    {name:'Diameter',type:'number',unit:'mm'},{name:'Date',type:'date'},{name:'Code',type:'mixed'},{name:'Tag',type:'text'}],
+    rows:[[-1.234567,20000,1,'=1+1'],[2.345678,20000,'1','=1+1']]});
+  const profiles=createStatisticalProfiling(registry);
+  const ids=dataset.columns.map(column=>column.id);
+  const {descriptive}=await profiles.run({datasetId:dataset.id,version:dataset.version,kind:'descriptive',
+    columnIds:ids.slice(0,1),groupIds:ids.slice(1),metrics:['mean','missing']});
+  assert.deepEqual(descriptive.rows.map(row=>row.labels),[
+    ['2024-10-04','1','=1+1'],['2024-10-04','"1"','=1+1']]);
+  const csv=descriptiveSummaryCsv(descriptive);
+  assert.match(csv,/"Variable","Date","Code","Tag","Mean","N missing"/);
+  assert.match(csv,/"Diameter \(mm\)","2024-10-04","1","'=1\+1",-1\.234567,0/);
+  assert.match(csv,/"2024-10-04","""1""","'=1\+1",2\.345678,0/);
 });
 
 test('workspace persistence keeps the descriptive request and its four grouping levels pinned',async()=>{
@@ -115,7 +156,24 @@ test('Statistical Profile displays configured columns and graphs and restores th
   const output=document.querySelector('#sp-results');
   assert.deepEqual([...output.querySelectorAll('thead th')].slice(0,5).map(cell=>cell.textContent),
     ['Variable','Site','Line','Shift','Lot']);
+  assert.equal(output.querySelectorAll('svg').length,0);
+  const groups=[...output.querySelectorAll('details > summary')].filter(node=>node.textContent.startsWith('Diameter'));
+  for(const label of groups){
+    label.parentElement.open=true;
+    label.parentElement.dispatchEvent(new window.Event('toggle'));
+  }
   assert.match(output.textContent,/Histogram/);
   assert.match(output.textContent,/Box plot/);
   assert.match(output.textContent,/source rows excluded/);
+  const charts=groups.map(label=>[...label.parentElement.querySelectorAll('svg')].map(svg=>[...svg.querySelectorAll('text')].map(node=>node.textContent)));
+  assert.deepEqual(charts[0],charts[1]);
+  assert.ok(charts[0][0].includes('Frequency (count)'));
+  assert.ok(charts[0][1].includes('Diameter'));
+
+  view.editResult(dataset,request,'previous-result');
+  document.querySelector('#pp-statistical-profile').dispatchEvent(new window.Event('pp-tool-close'));
+  view.openStat();
+  const newSubmission=next();
+  document.querySelector('#sp-form').dispatchEvent(new window.Event('submit',{cancelable:true}));
+  assert.equal((await newSubmission).editing,undefined);
 });
