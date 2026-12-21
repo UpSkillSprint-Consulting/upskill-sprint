@@ -18,7 +18,7 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
      return [...(layers==='fit'?[]:group.points.map(point=>point.count)),
       ...(layers==='bars'?[]:histogramFit(group,group.points,group.histogram?.scale)?.values??[])];
     }));
-    ranges={y:[0,highest>0?highest*1.08:1]};
+    ranges={...ranges,y:[0,highest>0?highest*1.08:1]};
    }
    const visible=view.mode==='single'?series.filter(item=>item.key===view.selected):series;
    grid=document.createElement('div');

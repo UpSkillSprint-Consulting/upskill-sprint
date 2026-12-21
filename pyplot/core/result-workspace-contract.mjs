@@ -1,6 +1,7 @@
 import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
 import {PROBABILITY_DISTRIBUTIONS,PROBABILITY_WORKSPACE_VERSION,normalizeProbabilityResult} from './probability-result-contract.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
+import {BOX_HISTOGRAM} from './box-histogram.mjs';
 import {SCATTER_3D} from './scatter-3d.mjs';
 import {PARETO} from './pareto.mjs';
 import {RAINCLOUD} from './raincloud.mjs';
@@ -59,13 +60,14 @@ export const RAINCLOUD_WORKSPACE_VERSION=34;
 export const PARETO_WORKSPACE_VERSION=35;
 export const SCATTER_3D_WORKSPACE_VERSION=36;
 export const DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION=38;
+export const BOX_HISTOGRAM_WORKSPACE_VERSION=39;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
 const id=value=>typeof value==='string'&&/^[a-z0-9-]{1,64}$/i.test(value);
 const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
 
-export const supportsDataSummary=kind=>kind===SCATTERPLOT||kind===REFERENCE_HISTOGRAM||kind===BOX_PLOT||kind===VIOLIN_PLOT||kind===BOX_VIOLIN||kind===RAINCLOUD||kind===CORRELATION_HEATMAP||kind===SCATTER_MATRIX||kind===DENSITY_PLOT||kind===BAR_CHART||kind===PARETO||kind===SCATTER_3D||isDistributionPlot(kind);
+export const supportsDataSummary=kind=>kind===SCATTERPLOT||kind===REFERENCE_HISTOGRAM||kind===BOX_PLOT||kind===VIOLIN_PLOT||kind===BOX_VIOLIN||kind===BOX_HISTOGRAM||kind===RAINCLOUD||kind===CORRELATION_HEATMAP||kind===SCATTER_MATRIX||kind===DENSITY_PLOT||kind===BAR_CHART||kind===PARETO||kind===SCATTER_3D||isDistributionPlot(kind);
 
 export function resultSource(result) {
   return result.kind==='profile'?result.request:result.request.source??{};
@@ -73,7 +75,7 @@ export function resultSource(result) {
 
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{},validateBox=()=>{},validateProbability=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
-  if(![DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,PROBABILITY_WORKSPACE_VERSION,SCATTER_3D_WORKSPACE_VERSION,PARETO_WORKSPACE_VERSION,RAINCLOUD_WORKSPACE_VERSION,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
+  if(![BOX_HISTOGRAM_WORKSPACE_VERSION,DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,PROBABILITY_WORKSPACE_VERSION,SCATTER_3D_WORKSPACE_VERSION,PARETO_WORKSPACE_VERSION,RAINCLOUD_WORKSPACE_VERSION,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
        MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,BOX_PLOT_WORKSPACE_VERSION,EXPANDED_BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,VIOLIN_PLOT_WORKSPACE_VERSION,BOX_VIOLIN_WORKSPACE_VERSION,DENSITY_PLOT_WORKSPACE_VERSION,CORRELATION_WORKSPACE_VERSION,SCATTER_MATRIX_WORKSPACE_VERSION,DISTRIBUTION_WORKSPACE_VERSION,SIMPLE_REGRESSION_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
@@ -84,6 +86,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     const box=input.schemaVersion>=BOX_PLOT_WORKSPACE_VERSION&&document?.kind===BOX_PLOT;
     const violin=input.schemaVersion>=VIOLIN_PLOT_WORKSPACE_VERSION&&document?.kind===VIOLIN_PLOT;
     const combined=input.schemaVersion>=BOX_VIOLIN_WORKSPACE_VERSION&&document?.kind===BOX_VIOLIN;
+    const boxHistogram=input.schemaVersion>=BOX_HISTOGRAM_WORKSPACE_VERSION&&document?.kind===BOX_HISTOGRAM;
     const raincloud=input.schemaVersion>=RAINCLOUD_WORKSPACE_VERSION&&document?.kind===RAINCLOUD;
     const correlation=input.schemaVersion>=CORRELATION_WORKSPACE_VERSION&&document?.kind===CORRELATION_HEATMAP;
     const scatterMatrix=input.schemaVersion>=SCATTER_MATRIX_WORKSPACE_VERSION&&document?.kind===SCATTER_MATRIX;
@@ -94,17 +97,18 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     const pareto=input.schemaVersion>=PARETO_WORKSPACE_VERSION&&document?.kind===PARETO;
     const spatial=input.schemaVersion>=SCATTER_3D_WORKSPACE_VERSION&&document?.kind===SCATTER_3D;
     const probability=input.schemaVersion>=PROBABILITY_WORKSPACE_VERSION&&document?.kind===PROBABILITY_DISTRIBUTIONS;
-    const allowsSummary=spatial||pareto||box||violin||combined||raincloud||density||correlation||scatterMatrix||distribution||bar||(scatter&&input.schemaVersion>=RESULT_VIEW_PREFERENCES_VERSION)||
+    const allowsSummary=spatial||pareto||box||violin||combined||boxHistogram||raincloud||density||correlation||scatterMatrix||distribution||bar||(scatter&&input.schemaVersion>=RESULT_VIEW_PREFERENCES_VERSION)||
       (histogram&&input.schemaVersion>=HISTOGRAM_SUMMARY_WORKSPACE_VERSION);
-    const allowsHistogramView=histogram&&input.schemaVersion>=HISTOGRAM_PANELS_WORKSPACE_VERSION;
+    const allowsHistogramView=boxHistogram||histogram&&input.schemaVersion>=HISTOGRAM_PANELS_WORKSPACE_VERSION;
     const allowsScatterGroupView=scatter&&input.schemaVersion>=SCATTER_PANELS_WORKSPACE_VERSION;
     fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[]),
       ...(allowsSummary?['showDataSummary']:[]),...(allowsHistogramView?['histogramView']:[]),...(allowsScatterGroupView?['scatterGroupView']:[])]);
     if(allowsSummary&&Object.hasOwn(document,'showDataSummary')&&typeof document.showDataSummary!=='boolean')invalid();
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
-       document.title.length>120||(!histogram&&!scatter&&!box&&!violin&&!combined&&!raincloud&&!density&&!correlation&&!scatterMatrix&&!distribution&&!bar&&!pareto&&!spatial&&!probability&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
+       document.title.length>120||(!histogram&&!scatter&&!box&&!violin&&!combined&&!boxHistogram&&!raincloud&&!density&&!correlation&&!scatterMatrix&&!distribution&&!bar&&!pareto&&!spatial&&!probability&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
-    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter&&!raincloud,histogram,box:box||combined,violin:violin||combined,combined,density:density||distribution,
+    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter&&!raincloud&&!boxHistogram,histogram:histogram||boxHistogram,box:box||combined||boxHistogram,
+      violin:violin||combined,combined:combined||boxHistogram,density:density||distribution,
       correlation,scatterMatrix,distribution,bar,pareto,spatial,regression:scatter&&input.schemaVersion>=SIMPLE_REGRESSION_WORKSPACE_VERSION&&Boolean(document.request?.options?.regression)});
     if((graph.formatting?.chartSize||graph.formatting?.axisBounds||graph.formatting?.adaptive)&&input.schemaVersion<CHART_SIZE_WORKSPACE_VERSION)invalid();
     if(graph.formatting?.boxStyle&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION)invalid();
@@ -154,12 +158,13 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       validateScatter(request);
       return {...document,request,graph,...(scatterGroupView?{scatterGroupView}:{})};
     }
-    if(box||violin||combined||raincloud||density||correlation||scatterMatrix||distribution||bar||pareto||spatial){
+    if(box||violin||combined||boxHistogram||raincloud||density||correlation||scatterMatrix||distribution||bar||pareto||spatial){
       const request=normalizeStatisticalRequest(document.request);
       if(request.method!==document.kind||request.options.listGroups||request.options.categoryCatalog||request.options.drilldown||request.options.rowPage!==undefined||request.options.raincloudRead||
          !correlation&&!scatterMatrix&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION&&usesExpandedBoxPlotGroups(request.options))invalid();
       validateBox(distribution?distributionGroupingRequest(request):density?densityGroupingRequest(request):request);
-      return {...document,request,graph};
+      const histogramView=boxHistogram&&document.histogramView?normalizeGroupView(document.histogramView):null;
+      return {...document,request,graph,...(histogramView?{histogramView}:{})};
     }
     validateRequest(document.request);
     return {...structuredClone(document),graph};

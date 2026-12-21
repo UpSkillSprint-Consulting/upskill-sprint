@@ -1,4 +1,7 @@
 import {BOX_VIOLIN} from './boxviolin.mjs';
+import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME} from './box-histogram.mjs';
+import {HISTOGRAM_FIT_CHOICES} from './histogram-distribution-fit.mjs';
+import {HISTOGRAM_SCALES} from './histogram-scale.mjs';
 import {RAINCLOUD} from './raincloud.mjs';
 import {createRaincloudControls} from './raincloud-controls.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
@@ -12,7 +15,8 @@ import {isScatterMeasurement} from './scatter-design.mjs';
 export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  const violin=method===VIOLIN_PLOT,combined=method===BOX_VIOLIN,densityPlot=method===DENSITY_PLOT,raincloud=method===RAINCLOUD;
  const distribution=isDistributionPlot(method),simple=densityPlot||distribution;
- const density=violin||combined,name=distribution?DISTRIBUTION_PLOTS[method]:densityPlot?'Density Plot':raincloud?'Raincloud Plot':combined?'BoxViolin':violin?'Violin Plot':'Box Plot';
+ const boxHistogram=method===BOX_HISTOGRAM;
+ const density=violin||combined,name=boxHistogram?BOX_HISTOGRAM_NAME:distribution?DISTRIBUTION_PLOTS[method]:densityPlot?'Density Plot':raincloud?'Raincloud Plot':combined?'BoxViolin':violin?'Violin Plot':'Box Plot';
  const root=document.getElementById('pp-'+method);
  if(!root)return {adopt(){},show(){},open(){},willSelect(){}};
  const element=(tag,label)=>{const node=document.createElement(tag);if(label)node.textContent=label;return node;};
@@ -95,6 +99,20 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  const points=field(combined?'Box observation points':'Observation points','',[['outliers','Outliers only'],['inside','Over the boxes'],['outside','Beside the boxes'],['hidden','Hide all observations']]);
  const connect=field('Connect means by subgroup','checkbox');
  const orientation=field('Orientation','',[['vertical','Vertical'],['horizontal','Horizontal']]);
+ if(boxHistogram)orientation.value='horizontal';
+ const histogramOptions=boxHistogram?element('fieldset'):null;
+ let histogramBins,histogramScale,histogramDisplay,histogramFit,histogramTitle,boxShare;
+ if(histogramOptions){
+  histogramOptions.append(element('legend','Histogram panel'));form.append(histogramOptions);
+  histogramBins=field('Histogram bins','number',null,histogramOptions);
+  Object.assign(histogramBins,{min:1,max:80,step:1,placeholder:'Automatic'});
+  histogramScale=field('Histogram scale','',HISTOGRAM_SCALES,histogramOptions);
+  histogramDisplay=field('Bar arrangement','',[['overlay','Overlay'],['side-by-side','Side by side']],histogramOptions);
+  histogramFit=field('Distribution fit','',HISTOGRAM_FIT_CHOICES,histogramOptions);
+  histogramTitle=field('Histogram panel title','text',null,histogramOptions);histogramTitle.maxLength=80;
+  boxShare=field('Box panel size (%)','number',null,histogramOptions);
+  Object.assign(boxShare,{min:15,max:55,step:1,value:24,required:true});
+ }
  const groupedAxis=field('Stacked group labels','checkbox');
  const detail=element('details');detail.append(element('summary','Box statistics and point hover'));form.append(detail);
  const quartiles=field('Quartile method','',[['linear','Linear interpolation (Type 7)'],['inclusive','Median of halves, include median'],['exclusive','Median of halves, exclude median']],detail);
@@ -137,7 +155,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  let ready=false,dataset=null,editing=null,task=null,discovery=null,legacyWide=false,splitPaths=[];
  const values=input=>[...input.selectedOptions].map(option=>option.value).filter(Boolean);
  const isGrouped=()=>layout.value==='category';
- const usesSubgroupPicker=()=>!simple&&(violin||isGrouped()||!grouping[0].value&&(combined||raincloud||legacyWide));
+ const usesSubgroupPicker=()=>!simple&&(violin||isGrouped()||!grouping[0].value&&(combined||boxHistogram||raincloud||legacyWide));
  const groupingIds=()=>grouping.map(input=>input.value).filter(Boolean);
  const measurementIds=()=>(isGrouped()?columns.slice(0,1):columns).map(input=>input.value).filter(Boolean);
  const choices=filter=>(dataset?.columns??[]).filter(filter).map(column=>[column.id,column.name+(column.unit?' ('+column.unit+')':'')]);
@@ -301,7 +319,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    layout.value=options.layout;
    columns.forEach((input,i)=>{input.value=options.columnIds[i]??'';});
    category.value=options.categoryColumnId??'';syncSubgroupColumn(options.subgroupColumnId??'');
-   const oldGrouping=options.layout==='columns'&&!legacyWide&&!density&&options.subgroupColumnId?[options.subgroupColumnId]:[];
+   const oldGrouping=options.layout==='columns'&&!legacyWide&&!density&&!boxHistogram&&options.subgroupColumnId?[options.subgroupColumnId]:[];
    syncGroupingColumns(options.groupingColumnIds??oldGrouping);
    if(distribution)distributionControls.load(options);
    else if(densityPlot)smoothing.value=options.smoothing;
@@ -310,6 +328,11 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
     [low.value,high.value]=options.percentiles;
    }
    if(raincloud)rainControls.load(options.raincloud);
+   if(boxHistogram){
+    histogramBins.value=options.histogram.bins??'';histogramScale.value=options.histogram.scale??'count';
+    histogramDisplay.value=options.histogram.display;histogramFit.value=options.histogram.fit??'none';
+    histogramTitle.value=options.histogram.panelTitle;boxShare.value=options.histogram.boxShare;
+   }
    groupedAxis.checked=options.groupedAxis===true;
    summaryMode.value=options.summaryMode??'quartiles';
    if(density){
@@ -366,6 +389,9 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
    const config=request(distribution?{...groupSettings,...distributionControls.capture()}:densityPlot?{...groupSettings,smoothing:smoothing.valueAsNumber}:{...groupSettings,...selectedSubgroups,
     ...(combined?{violin:{...presentation,showQuartiles:quartileDisplay.value==='quartiles',medianOnly:quartileDisplay.value==='median',
       points:violinPoints.value,widthMode:violinWidth.value}}:presentation??{}),
+    ...(boxHistogram?{histogram:{bins:histogramBins.value?histogramBins.valueAsNumber:null,
+     scale:histogramScale.value,display:histogramDisplay.value,fit:histogramFit.value,
+     panelTitle:histogramTitle.value,boxShare:boxShare.valueAsNumber}}:{}),
     summaryMode:summaryMode.value,points:points.value,connectMeans:connect.checked,orientation:orientation.value,
     ...(useStackedAxis?{groupedAxis:true}:{}),quartiles:quartiles.value,whiskers:whiskers.value,
     factor:factor.valueAsNumber,percentiles:[low.valueAsNumber,high.valueAsNumber],showN:showN.checked,

@@ -32,6 +32,7 @@ export function adjustableAxes(series){
  if(plot.spatial)return [['x','X axis'],['y','Y axis'],...(plot.spatial.request.options.mode==='3d'?[['z','Z axis']]:[])];
  if(plot.pareto)return [['value','Bar value axis'],['probability','Cumulative axis (%)']];
  if(plot.barChart)return plot.barChart.result.mixedUnits?[]:[['value','Value axis']];
+ if(plot.boxHistogram)return [['value','Measurement axis'],['y','Histogram scale']];
  if(plot.boxPlot||plot.violinPlot||plot.boxViolin||plot.raincloud)return [['value','Measurement axis']];
  if(plot.distributionPlot)return [['x','Measurement axis'],['probability','Probability axis (%)']];
  if(plot.alignment)return [

@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+
+export async function checkBoxHistogram(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:920}});
+ page.setDefaultTimeout(18000);
+ try{
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',async route=>{
+   const response=await route.fetch();
+   const rows=[-3,-2,-1.5,-1,-.7,-.4,-.1,.2,.4,.7,1.1,1.5,2,3].flatMap(value=>[['Day',value,true],['Night',value+.7,true]]);
+   const source=await response.text();
+   const body=source.replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+   assert.notEqual(body,source);
+   await route.fulfill({response,body});
+  });
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-box-histogram-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar'),panel=ui.locator('#pp-result-document');
+  const menu=name=>ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+name+'$')});
+  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+  const close=async()=>{const trigger=button(ui,'Close all windows');if(await trigger.isVisible())await trigger.press('Enter');};
+  await menu('Data').click();
+  await ui.getByRole('link',{name:'Datasets',exact:true}).click();
+  await page.locator('#dm-sample').click();
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close();
+  await menu('Graph').press('Enter');
+  await menu('PlotFusion').press('Enter');
+  await button(ui,'Box Plot + Histogram').press('Enter');
+  const setup=ui.locator('#pp-box-histogram');
+  await setup.getByLabel('Data layout',{exact:true}).selectOption('category');
+  await setup.getByLabel('Measurement 1',{exact:true}).selectOption({label:'Diameter (mm)'});
+  await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Shift'});
+  await setup.getByLabel('Histogram bins',{exact:true}).fill('10');
+  await setup.getByLabel('Distribution fit',{exact:true}).selectOption('normal');
+  await setup.getByLabel('Histogram scale',{exact:true}).selectOption('percent');
+  await button(setup,'Create Box Plot + Histogram').click();
+  await setup.getByText('Box Plot + Histogram opened in Results.',{exact:true}).waitFor();
+  await close();
+  const sheet=button(ui,'Worksheet');
+  if(await ui.locator('#'+await sheet.getAttribute('aria-controls')).isVisible())await sheet.click();
+  const plot=panel.locator('.js-plotly-plot');
+  const verify=async(count)=>page.waitForFunction(count=>{
+   const plots=[...document.querySelectorAll('#pp-result-document .js-plotly-plot')];
+   return plots.length===count&&plots.every(plot=>plot._fullLayout?.xaxis2?.matches==='x'&&
+    plot._fullLayout.yaxis.domain[0]>plot._fullLayout.yaxis2.domain[1]&&
+    plot.data.some(trace=>trace.fill==='toself')&&plot.data.some(trace=>trace.type==='bar'&&trace.xaxis==='x2')&&
+    plot.data.some(trace=>trace.type==='scatter'&&trace.xaxis==='x2'));
+  },count);
+  await verify(1);
+  assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.type==='bar').length),2);
+  if(process.env.PP_SHELL_SCREENSHOTS){
+    const viewport=page.viewportSize();
+    await page.setViewportSize({...viewport,height:Math.max(viewport.height,1250)});
+    await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/box-histogram.png'});
+    await page.setViewportSize(viewport);
+  }
+  await button(panel,'Show data summary').click();
+  await panel.getByRole('table',{name:'Histogram fit rankings',exact:true}).waitFor();
+  await panel.getByRole('table',{name:'Histogram bins',exact:true}).waitFor();
+  await button(panel,'Hide data summary').click();
+  await panel.getByText('Export chart',{exact:true}).click();
+  await panel.getByLabel('Export format',{exact:true}).selectOption('box-histogram-bins');
+  const [download]=await Promise.all([page.waitForEvent('download'),button(panel,'Download').click()]);
+  assert.equal(download.suggestedFilename(),'box-histogram-bins.csv');
+  await panel.getByText('Export chart',{exact:true}).click();
+  const layout=panel.getByLabel('Group layout',{exact:true});
+  await layout.selectOption('grid');await verify(2);
+  assert.equal(await panel.locator('.pp-histogram-panel[data-selected="true"]').count(),1);
+  await panel.getByRole('button',{name:'Open Night in Single group',exact:true}).click();
+  await verify(1);
+  assert.equal(await layout.inputValue(),'single');
+  await button(panel,'Graph Options').click();
+  const inspector=ui.getByRole('complementary',{name:'Graph Options',exact:true});
+  await inspector.getByLabel('Apply to',{exact:true}).selectOption('selected');
+  await inspector.getByLabel('Group color for both panels',{exact:true}).fill('#65429a');
+  await button(inspector,'Apply to selected group').click();
+  await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?.data
+   .some(trace=>trace.type==='bar'&&trace.marker.color==='#65429a'));
+  const workspace='Box histogram browser check';
+  const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
+  await button(toolbar,'Open').click();await ui.locator('#wp-name').fill(workspace);await enable();
+  await button(toolbar,'Save').click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await button(toolbar,'New').click();await enable();
+  await ui.getByText('Actions for '+workspace,{exact:true}).click();
+  await button(ui.locator('#wp-rows'),'Open').click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close();
+  await verify(1);
+  assert.equal(await layout.inputValue(),'single');
+  assert.equal(await plot.evaluate(node=>node.data.find(trace=>trace.type==='bar').marker.color),'#65429a');
+  await button(panel,'Edit analysis').click();
+  await setup.getByLabel('Histogram bins',{exact:true}).waitFor();
+  assert.equal(await setup.getByLabel('Histogram bins',{exact:true}).inputValue(),'10');
+  assert.equal(await setup.getByLabel('Histogram scale',{exact:true}).inputValue(),'percent');
+  assert.ok(await plot.isVisible());
+ }finally{await page.close();}
+}

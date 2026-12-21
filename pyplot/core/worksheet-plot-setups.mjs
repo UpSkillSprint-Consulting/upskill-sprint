@@ -3,6 +3,7 @@ import {createBarChartSetup} from './bar-chart-setup.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {createBoxPlotSetup} from './boxplot-setup-view.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
+import {BOX_HISTOGRAM} from './box-histogram.mjs';
 import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {createCorrelationSetup} from './correlation-setup-view.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
@@ -20,6 +21,7 @@ export const worksheetPlotSetups=new Map([
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],
  [BOX_PLOT,createBoxPlotSetup],
  [BOX_VIOLIN,createBoxPlotSetup],
+ [BOX_HISTOGRAM,createBoxPlotSetup],
  [CORRELATION_HEATMAP,createCorrelationSetup],
  [DENSITY_PLOT,createBoxPlotSetup],
  [RAINCLOUD,createBoxPlotSetup],
