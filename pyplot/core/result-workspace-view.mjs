@@ -1010,7 +1010,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceValue.value=scatter||histogram?'':formatting.referenceLine?.value??'';
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
     referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel((boxHistogram?result.request.options.histogram:result.request.options).scale??'count'):undefined,
-      result.kind===BAR_CHART,result.kind===RAINCLOUD,pareto);
+      result.kind===BAR_CHART,result.kind===RAINCLOUD,pareto,boxHistogram);
     const combined=result.kind===BOX_VIOLIN||boxHistogram;
     correlationOptions.load(correlation,formatting.correlation);
     matrixOptions.load(scatterMatrix,formatting.scatterMatrix,data);
@@ -1112,7 +1112,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     return normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
       verticalLabel:fields.verticalLabel.value,grid,legend:adaptive.legend==='show',
-      presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter&&result.kind!==RAINCLOUD&&!boxHistogram,histogram,box,violin,combined,density,
+      presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter&&result.kind!==RAINCLOUD&&!boxHistogram,histogram,measurementZones:boxHistogram,box,violin,combined,density,
       correlation,scatterMatrix,distribution,bar,pareto,spatial,regression:Boolean(scatter&&result.request.options.regression)});
   }
   form.addEventListener('submit',async event=>{

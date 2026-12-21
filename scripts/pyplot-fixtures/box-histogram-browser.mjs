@@ -68,14 +68,43 @@ export async function checkBoxHistogram(browser,origin){
   const [download]=await Promise.all([page.waitForEvent('download'),button(panel,'Download').click()]);
   assert.equal(download.suggestedFilename(),'box-histogram-bins.csv');
   await panel.getByText('Export chart',{exact:true}).click();
+  await button(panel,'Graph Options').click();
+  const inspector=ui.getByRole('complementary',{name:'Graph Options',exact:true});
+  await inspector.getByText('Reference lines and zones',{exact:true}).click();
+  await button(inspector,'Add zone').click();
+  const zone=inspector.getByRole('group',{name:'Zone 1',exact:true});
+  await zone.getByLabel('From',{exact:true}).fill('-1');
+  await zone.getByLabel('To',{exact:true}).fill('1');
+  await zone.getByLabel('Label',{exact:true}).fill('Target range');
+  await zone.getByLabel('Color',{exact:true}).fill('#43794c');
+  await zone.getByLabel('Fill opacity',{exact:true}).fill('.3');
+  const apply=()=>button(inspector,'Apply graph options').click();
+  const checkZone=(vertical=false)=>page.waitForFunction(vertical=>{
+    const plot=document.querySelector('#pp-result-document .js-plotly-plot');
+    const bands=plot?.layout?.shapes?.filter(shape=>shape.type==='rect'&&shape.fillcolor==='#43794c');
+    if(bands?.length!==2)return false;
+    const axis=vertical?'y':'x';
+    return bands.every(band=>band[axis+'0']===-1&&band[axis+'1']===1&&band.opacity===.3)&&
+      [axis,axis+'2'].every(id=>bands.some(band=>band[axis+'ref']===id));
+  },vertical);
+  await apply();
+  await checkZone();
+  const display=inspector.getByLabel('Histogram display',{exact:true});
+  await display.selectOption('bars');
+  await apply();
+  await page.waitForFunction(()=>{
+    const traces=document.querySelector('#pp-result-document .js-plotly-plot')?.data;
+    return traces?.some(trace=>trace.type==='bar')&&!traces.some(trace=>trace.type==='scatter'&&trace.xaxis==='x2');
+  });
+  await display.selectOption('both');
+  await apply();
+  await verify(1);
   const layout=panel.getByLabel('Group layout',{exact:true});
   await layout.selectOption('grid');await verify(2);
   assert.equal(await panel.locator('.pp-histogram-panel[data-selected="true"]').count(),1);
   await panel.getByRole('button',{name:'Open Night in Single group',exact:true}).click();
   await verify(1);
   assert.equal(await layout.inputValue(),'single');
-  await button(panel,'Graph Options').click();
-  const inspector=ui.getByRole('complementary',{name:'Graph Options',exact:true});
   await inspector.getByLabel('Apply to',{exact:true}).selectOption('selected');
   await inspector.getByLabel('Group color for both panels',{exact:true}).fill('#65429a');
   await button(inspector,'Apply to selected group').click();
@@ -93,11 +122,17 @@ export async function checkBoxHistogram(browser,origin){
   await close();
   await verify(1);
   assert.equal(await layout.inputValue(),'single');
+  await checkZone();
   assert.equal(await plot.evaluate(node=>node.data.find(trace=>trace.type==='bar').marker.color),'#65429a');
   await button(panel,'Edit analysis').click();
   await setup.getByLabel('Histogram bins',{exact:true}).waitFor();
   assert.equal(await setup.getByLabel('Histogram bins',{exact:true}).inputValue(),'10');
   assert.equal(await setup.getByLabel('Histogram scale',{exact:true}).inputValue(),'percent');
   assert.ok(await plot.isVisible());
+  await setup.getByLabel('Distribution fit',{exact:true}).selectOption({label:'No fit'});
+  await setup.getByLabel('Orientation',{exact:true}).selectOption('vertical');
+  await button(panel.getByRole('complementary',{name:'Edit Box Plot + Histogram',exact:true}),'Apply changes').click();
+  await checkZone(true);
+  assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.type==='scatter'&&trace.yaxis==='y2').length),0);
  }finally{await page.close();}
 }

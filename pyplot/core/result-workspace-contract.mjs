@@ -107,7 +107,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
        document.title.length>120||(!histogram&&!scatter&&!box&&!violin&&!combined&&!boxHistogram&&!raincloud&&!density&&!correlation&&!scatterMatrix&&!distribution&&!bar&&!pareto&&!spatial&&!probability&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
-    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter&&!raincloud&&!boxHistogram,histogram:histogram||boxHistogram,box:box||combined||boxHistogram,
+    const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter&&!raincloud&&!boxHistogram,histogram:histogram||boxHistogram,measurementZones:boxHistogram,box:box||combined||boxHistogram,
       violin:violin||combined,combined:combined||boxHistogram,density:density||distribution,
       correlation,scatterMatrix,distribution,bar,pareto,spatial,regression:scatter&&input.schemaVersion>=SIMPLE_REGRESSION_WORKSPACE_VERSION&&Boolean(document.request?.options?.regression)});
     if((graph.formatting?.chartSize||graph.formatting?.axisBounds||graph.formatting?.adaptive)&&input.schemaVersion<CHART_SIZE_WORKSPACE_VERSION)invalid();

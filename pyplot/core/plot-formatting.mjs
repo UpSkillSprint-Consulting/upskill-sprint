@@ -36,7 +36,7 @@ function invalid(){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter plain labels and valid chart settings.');
 }
 
-export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false,violin=false,combined=false,correlation=false,scatterMatrix=false,density=false,distribution=false,bar=false,pareto=false,spatial=false,regression=false}={}){
+export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false,measurementZones=false,violin=false,combined=false,correlation=false,scatterMatrix=false,density=false,distribution=false,bar=false,pareto=false,spatial=false,regression=false}={}){
   fields(input,['title','horizontalLabel','verticalLabel','grid','legend','presetId','overrides','formatting']);
   const {title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides,formatting}=input;
   if(![title,horizontalLabel,verticalLabel].every(value=>label(value,120))||
@@ -56,7 +56,8 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   if(Object.hasOwn(formatting,'guides')){
     if(countAxis&&!histogram||referenceLine!==null||Object.hasOwn(formatting,'histogramXReference'))invalid();
     guides=normalizeScatterGuides(formatting.guides);
-    if(histogram&&guides.some(guide=>guide.kind!=='line'||(guide.axis==='y'&&(guide.value<0||guide.value>MAX_REFERENCE_COUNT))))invalid();
+    if(histogram&&guides.some(guide=>guide.kind==='band'?(!measurementZones||guide.axis!=='x'):
+      guide.axis==='y'&&(guide.value<0||guide.value>MAX_REFERENCE_COUNT)))invalid();
   }
   if(referenceLine!==null){
     if(correlation||scatterMatrix)invalid();

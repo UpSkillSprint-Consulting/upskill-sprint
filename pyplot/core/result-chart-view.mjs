@@ -287,7 +287,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }else{
           guide.setAttribute('aria-label','Chart reference lines and target bands');
           for(const item of guides){
-            const entry=document.createElement('li');entry.textContent=describeScatterGuide(item);guide.append(entry);
+            const entry=document.createElement('li');
+            entry.textContent=boxHistogram&&item.kind==='band'?
+              (item.label||'Zone')+' from '+item.from+' to '+item.to+' on the measurement axis.':describeScatterGuide(item);
+            guide.append(entry);
           }
         }
         host.append(guide);
@@ -353,7 +356,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           traces.sort((a,b)=>Number(a.type==='scatter')-Number(b.type==='scatter'));
           if(unavailableFits.length)updateNote('Fit unavailable for '+unavailableFits.join(', ')+'. Choose a distribution fit with eligible measurements.');
         }
-        const measurementGuides=raincloud?guides?.map(guide=>({...guide,axis:boxFigure.horizontal?'x':'y'})):guides;
+        const measurementGuides=raincloud||boxHistogram?guides?.map(guide=>
+          raincloud||guide.kind==='band'?{...guide,axis:boxFigure.horizontal?'x':'y'}:guide):guides;
         const guideLayout=measurementGuides?.length?scatterGuideLayout(measurementGuides,template.layout.font.color,escape):{shapes:[],annotations:[]};
         const line={color:template.layout.font.color,dash:'dash',width:2};
         const vertical=histogramXReference??(boxFigure?.horizontal?referenceLine:null);

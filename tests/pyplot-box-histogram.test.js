@@ -31,6 +31,7 @@ test('Box Plot + Histogram bins the same observations used for the boxes and res
  await assert.rejects(()=>compute({...grouped,histogram:{...histogram,bins:81}}),{code:'INVALID_STATISTICAL_REQUEST'});
  const first=data.result.groups[0];
  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),boxStyle:{panelTitle:'Box summaries'},
+  guides:[{kind:'band',axis:'x',label:'Target',color:'#43794c',from:-1,to:1,opacity:.3}],
   boxViolin:{range:[-5,8],colors:[{key:first.boxKey,color:'#225588'}]},histogramAppearance:{fitWidth:3}}};
  const template=createPlotlyThemeTemplate(graph.presetId,{});
  const figure=boxHistogramFigure(data,template,String,graph,{});

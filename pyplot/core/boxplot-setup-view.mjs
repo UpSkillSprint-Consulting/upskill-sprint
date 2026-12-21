@@ -108,7 +108,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   Object.assign(histogramBins,{min:1,max:80,step:1,placeholder:'Automatic'});
   histogramScale=field('Histogram scale','',HISTOGRAM_SCALES,histogramOptions);
   histogramDisplay=field('Bar arrangement','',[['overlay','Overlay'],['side-by-side','Side by side']],histogramOptions);
-  histogramFit=field('Distribution fit','',HISTOGRAM_FIT_CHOICES,histogramOptions);
+  histogramFit=field('Distribution fit','',HISTOGRAM_FIT_CHOICES.map(([value,label])=>[value,value==='none'?'No fit':label]),histogramOptions);
   histogramTitle=field('Histogram panel title','text',null,histogramOptions);histogramTitle.maxLength=80;
   boxShare=field('Box panel size (%)','number',null,histogramOptions);
   Object.assign(boxShare,{min:15,max:55,step:1,value:24,required:true});
