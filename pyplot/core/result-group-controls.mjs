@@ -122,13 +122,20 @@ export function createResultGroupControls({document,onView,onStyle}){
     fit.replaceChildren(new Option('Use shared fit',''),...(scatter?
      [['none','None'],['linear','Linear regression'],['lowess','LOWESS'],['moving-average','Moving average']]:[['none','None'],['normal','Normal fit']]).map(([value,name])=>new Option(name,value)));
    }
-   for(const [input,label] of [[shared,scatter?'Shared axes':'Shared vertical scale'],
-    [color,scatter?'Group marker and line color':'Group bar color'],[opacity,scatter?'Group opacity':'Group bar opacity']]){
+   for(const [input,label] of [[shared,scatter||axesType.boxHistogram?'Shared axes':'Shared vertical scale'],
+    [color,axesType.boxHistogram?'Group color for both panels':scatter?'Group marker and line color':'Group bar color'],
+    [opacity,scatter?'Group opacity':'Group bar opacity']]){
     input.setAttribute('aria-label',label);input.parentElement.firstChild.textContent=label+' ';
    }
    const axesChanged=dateX!==Boolean(axesType.dateX)||secondary!==Boolean(axesType.secondary)||regression!==Boolean(axesType.regression);
    dateX=Boolean(axesType.dateX);secondary=Boolean(axesType.secondary);
    regression=Boolean(axesType.regression);
+   for(const [axis,title] of [['x',axesType.boxHistogram?'measurement':'X'],['y',axesType.boxHistogram?'histogram scale':'Y']]){
+    axisInputs[axis].forEach((input,index)=>{
+     const label='Group '+title+(index===0?' minimum':' maximum');
+     input.setAttribute('aria-label',label);input.parentElement.firstChild.textContent=label+' ';
+    });
+   }
    fit.parentElement.hidden=fit.disabled=regression;
    for(const input of axisInputs.x){input.type=dateX?'text':'number';input.placeholder=dateX?'YYYY-MM-DD or ISO UTC':'Automatic';}
    for(const input of axisInputs.secondary)input.parentElement.hidden=!secondary;

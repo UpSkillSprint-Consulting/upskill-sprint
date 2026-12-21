@@ -3,6 +3,7 @@ import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
 import {computeHistogramGroups,normalizeHistogramOptions} from './histogram-groups.mjs';
 import {BOX_VIOLIN,computeBoxViolin,normalizeBoxViolinOptions} from './boxviolin.mjs';
+import {BOX_HISTOGRAM,computeBoxHistogram,normalizeBoxHistogramOptions} from './box-histogram.mjs';
 import {RAINCLOUD,computeRaincloud,normalizeRaincloudOptions} from './raincloud.mjs';
 import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from './scatter-matrix.mjs';
 import {CORRELATION_HEATMAP,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
@@ -45,6 +46,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [CORRELATION_HEATMAP]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [BOX_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [BOX_VIOLIN]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
+  [BOX_HISTOGRAM]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [RAINCLOUD]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [VIOLIN_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [DENSITY_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
@@ -270,6 +272,7 @@ export function normalizeStatisticalRequest(input) {
     method===PARETO?normalizeParetoOptions(input.options??{},source.columnId):
     method===BAR_CHART?normalizeBarOptions(input.options??{},source.columnId):
     method===BOX_VIOLIN?normalizeBoxViolinOptions(input.options??{},source.columnId):
+    method===BOX_HISTOGRAM?normalizeBoxHistogramOptions(input.options??{},source.columnId):
     method===RAINCLOUD?normalizeRaincloudOptions(input.options??{},source.columnId):normalizeOptions(method,input.options);
   if(options.grouping&&(options.grouping.kind==='columns'?options.grouping.columnIds[0]!==source.columnId:options.grouping.columnId===source.columnId)){
     invalidRequest('Choose separate group and value columns, or pin the first selected measurement column.');
@@ -330,6 +333,7 @@ export function createStatisticalComputation(registry) {
     if(method===CORRELATION_HEATMAP)return computeCorrelationHeatmap(dataset,request,{signal,onProgress});
     if(method===BOX_PLOT)return computeBoxPlot(dataset,request,{signal,onProgress});
     if(method===BOX_VIOLIN)return computeBoxViolin(dataset,request,{signal,onProgress});
+    if(method===BOX_HISTOGRAM)return computeBoxHistogram(dataset,request,{signal,onProgress});
     if(method===RAINCLOUD)return computeRaincloud(dataset,request,{signal,onProgress});
     if(method===VIOLIN_PLOT)return computeViolinPlot(dataset,request,{signal,onProgress});
     if(isDistributionPlot(method))return computeDistributionPlot(dataset,request,{signal,onProgress});

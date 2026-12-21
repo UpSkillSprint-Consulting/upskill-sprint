@@ -586,13 +586,12 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   theme.value=DEFAULT_THEME_ID;pickedTheme=null;renderThemePicker();groupColors.clear();canvas.style.width='';chartSize=null;
   sizing.load(output?'probability':null);update();saveFormatting();redraw();
  });
- if(browser.ResizeObserver){
+ if(browser.requestAnimationFrame){
   let lastWidth;
-  const resize=new browser.ResizeObserver(()=>{
+  observeChartSize(canvas,()=>{
    const currentWidth=canvas.clientWidth;
    if(currentWidth&&currentWidth!==lastWidth){lastWidth=currentWidth;redraw();}
   });
-  resize.observe(canvas);
  }
  if(browser.requestAnimationFrame)observeChartSize(plot,()=>{
   const next=explicitChartHeight(plot);

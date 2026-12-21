@@ -5,10 +5,10 @@ export function createScatterGuidesView(document){
   const panel=node('details',''),rows=node('div','');
   panel.className='pp-scatter-guides';
   let histogramMetric;
-  let valueAxisOnly=false,paretoAxes=false;
+  let valueAxisOnly=false,paretoAxes=false,measurementZones=false;
   const heading=node('summary','Reference lines and target bands');
   const addLine=button('Add reference line',()=>add({kind:'line',axis:histogramMetric?'x':'y',label:'',color:null,width:2,dash:'dash'},true));
-  const addBand=button('Add target band',()=>add({kind:'band',axis:'y',label:'',color:null,opacity:.2},true));
+  const addBand=button('Add target band',()=>add({kind:'band',axis:measurementZones?'x':'y',label:'',color:null,opacity:.2},true));
   panel.append(heading,rows,addLine,addBand);
   const entries=[];
 
@@ -17,7 +17,7 @@ export function createScatterGuidesView(document){
   }
   function update(){
     addLine.disabled=addBand.disabled=entries.length>=MAX_SCATTER_GUIDES;
-    entries.forEach((entry,index)=>{entry.legend.textContent=(entry.kind==='band'?'Target band ':'Reference line ')+(index+1);});
+    entries.forEach((entry,index)=>{entry.legend.textContent=(entry.kind==='band'?(measurementZones?'Zone ':'Target band '):'Reference line ')+(index+1);});
   }
   function add(guide,focus=false){
     const {kind}=guide;
@@ -36,10 +36,11 @@ export function createScatterGuidesView(document){
       label.append(input);fieldset.append(label);inputs[key]=input;
     }
     const coordinate={type:'number',step:'any',required:true};
-    field('axis','Axis ',{options:valueAxisOnly?[['y','Value axis']]:
+    const isZone=kind==='band'&&measurementZones;
+    field('axis','Axis ',{options:isZone?[['x','Measurement axis']]:valueAxisOnly?[['y','Value axis']]:
       paretoAxes?[['y','Bar value axis'],['x','Cumulative share (%)']]:
       [['x','X (vertical guide)'],['y',histogramMetric?'Y (horizontal, '+histogramMetric+')':'Y (horizontal guide)']]});
-    if(valueAxisOnly)inputs.axis.parentElement.hidden=true;
+    if(valueAxisOnly||isZone)inputs.axis.parentElement.hidden=true;
     if(kind==='band'){
       field('from','From ',coordinate);
       field('to','To ',coordinate);
@@ -52,7 +53,7 @@ export function createScatterGuidesView(document){
     field('label','Label ',{type:'text',maxLength:80});
     field('color','Color ',{type:'text',pattern:'#[a-fA-F0-9]{6}',maxLength:7,placeholder:'Use theme'});
     const entry={kind,legend,inputs};
-    fieldset.append(button(histogramMetric?'Remove reference line':'Remove guide',()=>{
+    fieldset.append(button(isZone?'Remove zone':histogramMetric?'Remove reference line':'Remove guide',()=>{
       const index=entries.indexOf(entry);
       entries.splice(index,1);fieldset.remove();update();
       (entries[index]?.inputs.axis??entries.at(-1)?.inputs.axis??addLine).focus();
@@ -62,13 +63,15 @@ export function createScatterGuidesView(document){
   }
   return {
     panel,
-    load(scatter,formatting,metric,bar=false,measurement=false,pareto=false){
+    load(scatter,formatting,metric,bar=false,measurement=false,pareto=false,zones=false){
       paretoAxes=pareto;
+      measurementZones=zones;
       histogramMetric=metric;
       valueAxisOnly=bar||measurement;
       panel.hidden=!scatter&&!histogramMetric&&!valueAxisOnly&&!paretoAxes;
-      addBand.hidden=Boolean(histogramMetric);
-      heading.textContent=histogramMetric?'Reference lines':'Reference lines and target bands';
+      addBand.hidden=Boolean(histogramMetric)&&!measurementZones;
+      addBand.textContent=measurementZones?'Add zone':'Add target band';
+      heading.textContent=measurementZones?'Reference lines and zones':histogramMetric?'Reference lines':'Reference lines and target bands';
       entries.length=0;rows.replaceChildren();
       if(!panel.hidden){
         if(bar)formatting=formatting.barStyle??{};

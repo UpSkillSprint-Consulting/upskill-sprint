@@ -59,7 +59,7 @@ export function histogramGroupColumns(dataset,request){
  return {values,category,unit};
 }
 
-function binIndex(edges,value){
+export function binIndex(edges,value){
  let lower=0,upper=edges.length-1;
  while(upper-lower>1){
   const mid=(lower+upper)>>>1;

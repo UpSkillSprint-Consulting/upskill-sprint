@@ -6,6 +6,7 @@ import {deserializeWorkspace} from '../pyplot/core/workspace-portable.mjs';
 import {checkDenseScatter} from './pyplot-fixtures/dense-scatter-browser.mjs';
 import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities-browser.mjs';
 import {checkBoxViolin} from './pyplot-fixtures/boxviolin-browser.mjs';
+import {checkBoxHistogram} from './pyplot-fixtures/box-histogram-browser.mjs';
 import {checkScatter3d} from './pyplot-fixtures/scatter-3d-browser.mjs';
 import {checkPareto} from './pyplot-fixtures/pareto-browser.mjs';
 import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
@@ -54,6 +55,11 @@ try {
     const browser = await engine.launch(channel?{channel}:{});
     try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
+      if(process.env.PYPLOT_BOX_HISTOGRAM_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkBoxHistogram(browser,origin);
+        console.log(name,'Box Plot + Histogram shared axis, grouping, styling and restore passed');
+        if(process.env.PYPLOT_BOX_HISTOGRAM_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_SPATIAL_ONLY==='1'){
         await checkScatter3d(browser,origin,{fallback:name!=='Chromium'});
         console.log(name,'Scatter & Bubble linked views, row lookup, settings and CSV passed');

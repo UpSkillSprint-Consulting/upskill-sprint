@@ -1,4 +1,7 @@
+import {observeChartSize} from './chart-sizing.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
+import {BOX_HISTOGRAM} from './box-histogram.mjs';
+import {boxHistogramFigure,boxHistogramLayout} from './box-histogram-render.mjs';
 import {RAINCLOUD,RAINCLOUD_CSV_HEADER} from './raincloud.mjs';
 import {raincloudFigure,raincloudPanels} from './raincloud-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
@@ -47,6 +50,7 @@ export function resultSeries(data){
   if(data?.request?.method===PARETO)return data.result.panels.length?[{pareto:data}]:[];
   if(data?.request?.method===BAR_CHART)return data.result.categories.length?[{barChart:data}]:[];
   if(data?.request?.method===BOX_VIOLIN)return data.result.boxes.length?[{boxViolin:data}]:[];
+  if(data?.request?.method===BOX_HISTOGRAM)return data.result.boxes.length?[{boxHistogram:data}]:[];
   if(data?.request?.method===RAINCLOUD)return data.result.boxes.length?[{raincloud:data}]:[];
   if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
   if(isDistributionPlot(data?.request?.method))return data.result.groups.length?[{distributionPlot:data}]:[];
@@ -216,7 +220,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         return;
       }
       const scatter=series[0].alignment?series[0]:null;
-      const {histogram,boxPlot,violinPlot,boxViolin,densityPlot,raincloud}=series[0];
+      const {histogram,boxPlot,violinPlot,boxViolin,boxHistogram,densityPlot,raincloud}=series[0];
       const overlay=histogram?.display==='overlay',percent=histogram?.scale==='percent';
       const metric=histogramScaleLabel(histogram?.scale,histogram?.grouped);
       if(scatter?.scatterTrio){
@@ -242,7 +246,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'')+(boxViolin?' pp-boxviolin-plot':'');
       plot.dataset.ppChartFrame='';
       plot.setAttribute('aria-hidden','true');
-      plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!raincloud&&!densityPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
+      plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!boxHistogram&&!raincloud&&!densityPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
       const displayNote=scatter||histogram||densityPlot?document.createElement('p'):null;
       if(displayNote){
@@ -283,15 +287,18 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }else{
           guide.setAttribute('aria-label','Chart reference lines and target bands');
           for(const item of guides){
-            const entry=document.createElement('li');entry.textContent=describeScatterGuide(item);guide.append(entry);
+            const entry=document.createElement('li');
+            entry.textContent=boxHistogram&&item.kind==='band'?
+              (item.label||'Zone')+' from '+item.from+' to '+item.to+' on the measurement axis.':describeScatterGuide(item);
+            guide.append(entry);
           }
         }
         host.append(guide);
       }
-      let active=true,renderer,observer,finished=false,selectionControls;
+      let active=true,renderer,stopObservingSize,finished=false,selectionControls;
       dispose=()=>{
         if(!active)return;
-        active=false;imageSource=null;observer?.disconnect();selectionControls?.dispose();plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
+        active=false;imageSource=null;stopObservingSize?.();selectionControls?.dispose();plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
         if(finished)renderer?.purge(plot);
       };
       void Promise.resolve().then(async()=>{
@@ -300,6 +307,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         const isNarrow=width=>width>0&&width<480;
         let narrowRaincloud=isNarrow(plot.clientWidth);
         let boxFigure=raincloud?raincloudFigure(raincloud,template,escape,{narrow:narrowRaincloud}):densityPlot?densityPlotFigure(densityPlot,template,escape,options.formatting?.density):boxViolin?boxViolinFigure(boxViolin,template,escape,options.formatting):
+          boxHistogram?boxHistogramFigure(boxHistogram,template,escape,options,ranges):
           violinPlot?violinPlotFigure(violinPlot,template,escape,options.formatting?.violinStyle):
           boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
         const unavailableFits=[];
@@ -348,7 +356,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           traces.sort((a,b)=>Number(a.type==='scatter')-Number(b.type==='scatter'));
           if(unavailableFits.length)updateNote('Fit unavailable for '+unavailableFits.join(', ')+'. Choose a distribution fit with eligible measurements.');
         }
-        const measurementGuides=raincloud?guides?.map(guide=>({...guide,axis:boxFigure.horizontal?'x':'y'})):guides;
+        const measurementGuides=raincloud||boxHistogram?guides?.map(guide=>
+          raincloud||guide.kind==='band'?{...guide,axis:boxFigure.horizontal?'x':'y'}:guide):guides;
         const guideLayout=measurementGuides?.length?scatterGuideLayout(measurementGuides,template.layout.font.color,escape):{shapes:[],annotations:[]};
         const line={color:template.layout.font.color,dash:'dash',width:2};
         const vertical=histogramXReference??(boxFigure?.horizontal?referenceLine:null);
@@ -378,6 +387,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           ...guideLayout};
         const comparisonBase=boxViolin?structuredClone(layout):null;
         if(comparisonBase)Object.assign(layout,boxViolinLayout(boxFigure,comparisonBase,options,escape,width));
+        else if(boxHistogram)Object.assign(layout,boxHistogramLayout(boxFigure,layout,options,escape));
         else if(boxFigure){
           for(const axis of ['x','y']){
             const key=axis+'axis';
@@ -396,7 +406,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           }
         }
         const bounds=options.formatting?.axisBounds;
-        if(bounds&&!boxViolin){
+        if(bounds&&!boxViolin&&!boxHistogram){
           const numericX=Boolean(scatter&&!scatter.dateType||histogram||densityPlot);
           const valueAxis=boxFigure?.horizontal?'xaxis':'yaxis';
           if(boxFigure&&!densityPlot){
@@ -411,7 +421,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }
         if(histogram||boxFigure){layout.hovermode='closest';layout.dragmode=false;}
         const categoryAxes={};
-        for(const [axis,vertical] of boxViolin?[]:[[layout.xaxis,false],[layout.yaxis,true]]){
+        for(const [axis,vertical] of boxViolin||boxHistogram?[]:[[layout.xaxis,false],[layout.yaxis,true]]){
           if(axis?.title?.text!==undefined)axis.title.text=axisUnit(axis.title.text,adaptive,vertical,escape);
         }
         const raincloudBase=raincloud?structuredClone(layout):null;
@@ -540,9 +550,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           };
           onReady?.();
         }
-        const ResizeObserver=document.defaultView.ResizeObserver;
-        if(ResizeObserver&&renderer.relayout){
-          observer=new ResizeObserver(()=>{
+        if(document.defaultView.requestAnimationFrame&&renderer.relayout){
+          stopObservingSize=observeChartSize(plot,()=>{
             if(boxViolin)plot.classList.toggle('pp-boxviolin-stacked',stackBoxViolin(plot.clientWidth,adaptive));
             const nextWidth=plot.clientWidth,nextHeight=plot.clientHeight;
             if(!active||!nextWidth||!nextHeight||(nextWidth===width&&nextHeight===height))return;
@@ -583,7 +592,6 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             }:()=>renderer.relayout(plot,newLayout);
             Promise.resolve(reflow()).catch(()=>{});
           });
-          observer.observe(plot);
         }
       }).catch(()=>{
         renderer?.purge(plot);finished=false;plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
