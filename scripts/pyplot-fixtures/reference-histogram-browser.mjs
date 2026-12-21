@@ -120,6 +120,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await page.mouse.move(handle.x+handle.width/2+20,handle.y+handle.height/2+10,{steps:4});
     await page.mouse.up();
     await size.getByText('Chart size 640 × 440 px.',{exact:true}).waitFor();
+    await plot.locator('svg.main-svg[width="640"][height="440"]').first().waitFor();
     await probability.getByLabel('Analysis mode').selectOption('observed');
     await probability.getByLabel('Measurement or calculation column').selectOption({label:'Diameter (mm)'});
     await probability.getByLabel('Lower specification limit').fill('-1');

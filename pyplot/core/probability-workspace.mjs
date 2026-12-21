@@ -421,7 +421,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    legend:legendMode.value==='auto'?undefined:legendMode.value,
    legendPosition:legendPosition.value==='auto'?undefined:legendPosition.value,legendOrder:legendOrder.value};
   const graph={formatting:{adaptive}};
-  const available=canvas.clientWidth||680,chartWidth=Math.min(available,numeric(width)??available);
+  const manualWidth=Number.parseInt(canvas.style.getPropertyValue('--pp-chart-width'),10)||chartSize?.width;
+  const available=canvas.clientWidth||680,chartWidth=manualWidth??Math.min(available,numeric(width)??available);
   const manualHeight=explicitChartHeight(plot)??chartSize?.height;
   const chartHeight=manualHeight??numeric(height)??(ratio.value==='auto'?410:Math.max(260,Math.round(chartWidth/Number(ratio.value))));
   const xaxis={title:{text:'Value'},...(range?{range}:{})};
@@ -443,7 +444,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    type:'line',xref:x,yref:y+' domain',x0:value,x1:value,y0:0,y1:1,
    line:{dash:index===bands.length?'dash':'dot',color:template.layout.font?.color??'#555'},
   }));
-  const layout={template,height:chartHeight,...(numeric(width)?{width:chartWidth}:{}),
+  const fixedWidth=manualWidth!==undefined||numeric(width)!==undefined;
+  const layout={template,height:chartHeight,autosize:!fixedWidth,...(fixedWidth?{width:chartWidth}:{}),
    margin:{l:63,r:18,t:label.value.trim()?54:35,b:58},
    title:{text:plotText(label.value.trim())},xaxis,yaxis,barmode:'overlay',shapes:guides('x','y')};
   let rendered;
