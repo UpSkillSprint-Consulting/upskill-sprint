@@ -81,7 +81,7 @@ export async function checkReferenceHistogram(browser,origin) {
     const distribution=choices.locator('summary').filter({hasText:/^Distribution Analysis$/});
     await distribution.press('Enter');
     assert.deepEqual(await distribution.locator('..').locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-      ['histogram','boxplot','violin','density','ecdf','probability','probability-distributions']);
+      ['histogram','boxplot','violin','density','ecdf','probability','probability-distributions','distribution-fit-comparison']);
     await page.evaluate(async()=>{
       const {createSavedThemeStore}=await import('/pyplot/core/saved-themes.mjs');
       const store=createSavedThemeStore();

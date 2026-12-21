@@ -179,6 +179,53 @@ export async function checkDistributionPlots(browser,origin){
     await chart.locator('[data-distribution-mark="fit"][stroke="#861191"]').first().waitFor({state:'attached'});
     await chart.locator('[data-distribution-mark="marker"][opacity="0.6"]').first().waitFor({state:'attached'});
     await result.locator('.pp-distribution-plot svg line[stroke="#ab1458"]').first().waitFor({state:'attached'});
+    const graph=menu('Graph');await graph.click();
+    const family=graph.locator('..').locator('summary').filter({hasText:/^Distribution Analysis$/});
+    await family.click();
+    await family.locator('..').getByRole('button',{name:'Distribution Fit Comparison',exact:true}).click();
+    const comparisonSetup=ui.locator('#pp-distribution-fit-comparison');
+    await comparisonSetup.getByLabel('Measurement 1',{exact:true}).selectOption({label:'Diameter (mm)'});
+    await comparisonSetup.getByRole('button',{name:'Create Distribution Fit Comparison',exact:true}).click();
+    await comparisonSetup.getByText('Distribution Fit Comparison opened in Results.',{exact:true}).waitFor();
+    await close.press('Enter');
+    const ranked=result.getByRole('table',{name:/^Fits for/});
+    await ranked.waitFor();
+    assert.equal(await ranked.locator('tbody tr').count(),30);
+    const band=result.locator('[data-distribution-panel="probability"] polygon[data-distribution-mark="band"]');
+    await band.first().waitFor();
+    assert.equal(await band.count(),4);
+    await result.getByText(/95% simultaneous empirical CDF bands/).waitFor();
+    await result.getByRole('combobox',{name:'Probability panels'}).selectOption('all');
+    assert.ok(await band.count()>4);
+    await ranked.getByRole('button',{name:/^Preview Normal for/}).click();
+    assert.equal(await band.count(),1);
+    assert.ok(await ranked.getByRole('columnheader',{name:'p-value',exact:true}).count());
+    const scores=await ranked.locator('tbody tr').evaluateAll(rows=>rows.map(row=>row.cells[6].textContent));
+    assert.ok(scores.some(value=>/^(?:<)?(?:0(?:\.\d+)?|1)$/.test(value)));
+    await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+    await toolbar.getByRole('button',{name:'New',exact:true}).click();
+    await enable();
+    await ui.getByText('Actions for Distribution example',{exact:true}).click();
+    await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await close.press('Enter');
+    await band.first().waitFor();
+    assert.equal(await result.getByRole('combobox',{name:'Probability panels'}).inputValue(),'selected');
+    assert.equal(await band.count(),1);
+    await result.locator('[data-distribution-panel]').getByText('Normal',{exact:true}).waitFor();
+    await result.getByRole('combobox',{name:'Probability panels'}).selectOption('top');
+    assert.equal(await band.count(),4);
+    if(process.env.PYPLOT_FIT_COMPARISON_SCREENSHOT){
+      await page.setViewportSize({width:1720,height:1150});
+      const worksheet=ui.getByRole('button',{name:'Worksheet',exact:true});
+      const pane=await worksheet.getAttribute('aria-controls');
+      if(await page.locator('#'+pane).isVisible())await worksheet.click();
+      const comparison=result.locator('.pp-fit-comparison');
+      const ranking=comparison.locator('.pp-distribution-fit-rows');
+      await ranking.evaluate(element=>{element.scrollLeft=0;element.scrollTop=0;});
+      await comparison.screenshot({path:process.env.PYPLOT_FIT_COMPARISON_SCREENSHOT});
+    }
   }finally{await page.close();}
 }
 
