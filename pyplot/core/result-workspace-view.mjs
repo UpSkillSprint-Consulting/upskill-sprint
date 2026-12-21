@@ -253,9 +253,17 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(id!==active||!result)return;
     const {axisBounds:old={},...formatting}=result.graph.formatting??defaultPlotFormatting(result.graph.grid);
     const axisBounds=Object.fromEntries(Object.entries({...old,...updates}).filter(([,bounds])=>bounds!==null));
-    if(JSON.stringify(old)===JSON.stringify(axisBounds))return;
+    const legacy=result.kind===BOX_HISTOGRAM&&Object.hasOwn(updates,'value')&&formatting.boxViolin?.range;
+    if(!legacy&&JSON.stringify(old)===JSON.stringify(axisBounds))return;
+    if(legacy){
+      const colors=formatting.boxViolin.colors;
+      if(colors?.length)formatting.boxViolin={colors};
+      else delete formatting.boxViolin;
+    }
     result.graph={...result.graph,formatting:{...formatting,...(Object.keys(axisBounds).length?{axisBounds}:{})}};
-    changed();renderChart();
+    changed();
+    if(previewGraph)updatePreview();
+    else renderChart();
   });
   body.id='pp-result-data-summary';
   const summaryToggle=button('Show data summary',()=>{
@@ -1022,7 +1030,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const paretoData=pareto?data?.result:null;
     paretoOptions.load(pareto,formatting.paretoStyle,paretoData?.panels,Boolean(paretoData?.comparison));
     spatialOptions.load(spatial?data:null,formatting.scatter3d);
-    comparisonRange.hidden=groupColors.hidden=!combined;
+    comparisonRange.hidden=result.kind!==BOX_VIOLIN;
+    groupColors.hidden=!combined;
     rangeMin.value=formatting.boxViolin?.range?.[0]??'';
     rangeMax.value=formatting.boxViolin?.range?.[1]??'';
     const previousColors=new Map(formatting.boxViolin?.colors?.map(({key,color})=>[key,color]));
@@ -1081,9 +1090,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         if(input.value)colors.set(key,input.value);
         else colors.delete(key);
       }
+      const comparisonLimits=boxHistogram?result.graph.formatting?.boxViolin?.range:
+        rangeMin.value||rangeMax.value||rangeMin.validity.badInput||rangeMax.validity.badInput?
+          [rangeMin.valueAsNumber,rangeMax.valueAsNumber]:undefined;
       comparison=normalizeBoxViolinFormat({
-        ...(rangeMin.value||rangeMax.value||rangeMin.validity.badInput||rangeMax.validity.badInput?
-          {range:[rangeMin.valueAsNumber,rangeMax.valueAsNumber]}:{}),
+        ...(comparisonLimits?{range:comparisonLimits}:{}),
         colors:[...colors].map(([key,color])=>({key,color})),
       });
     }
@@ -1450,7 +1461,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     displayedData=data;displayedGraph=savedGraph;displayedGroupView=savedView;chartUnavailable=false;
     const series=resultSeries(data);
     sizing.load(series.length?result.id:null,graph.formatting?.chartSize);
-    axisEditor.load(series.length?result.id:null,adjustableAxes(series),graph.formatting?.axisBounds);
+    const legacyRange=result.kind===BOX_HISTOGRAM?graph.formatting?.boxViolin?.range:undefined;
+    axisEditor.load(series.length?result.id:null,adjustableAxes(series),
+      legacyRange?{value:legacyRange,...graph.formatting.axisBounds}:graph.formatting?.axisBounds);
     chartHost.tabIndex=series.length?0:-1;
     sizeOptions.hidden=sizing.controls.hidden&&axisEditor.panel.hidden;
     diagnostics.show(data,graph,view);

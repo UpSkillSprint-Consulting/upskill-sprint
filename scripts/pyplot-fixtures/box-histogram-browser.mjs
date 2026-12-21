@@ -100,8 +100,32 @@ export async function checkBoxHistogram(browser,origin){
   await display.selectOption('both');
   await apply();
   await verify(1);
+
+  const bounds=inspector.locator('.pp-chart-axis-options');
+  await bounds.evaluate(node=>{node.closest('details').open=true;node.parentElement.closest('details').open=true;});
+  await inspector.getByLabel('Preview formatting',{exact:true}).check();
+  const measurementMin=bounds.getByLabel('Measurement axis minimum',{exact:true});
+  await measurementMin.fill('-1.5');
+  await inspector.getByLabel('Preview formatting',{exact:true}).uncheck();
+  await inspector.getByLabel('Preview formatting',{exact:true}).check();
+  assert.equal(await measurementMin.inputValue(),'-1.5');
+  await bounds.getByLabel('Measurement axis maximum',{exact:true}).fill('2');
+  await bounds.getByLabel('Histogram scale minimum',{exact:true}).fill('0');
+  await bounds.getByLabel('Histogram scale maximum',{exact:true}).fill('35');
+  await button(bounds,'Apply axis bounds').press('Enter');
+  await inspector.getByLabel('Preview formatting',{exact:true}).uncheck();
+  const checkBounds=(count,vertical=false)=>page.waitForFunction(({count,vertical})=>{
+    const plots=[...document.querySelectorAll('#pp-result-document .js-plotly-plot')];
+    return plots.length===count&&plots.every(plot=>{
+      const measure=vertical?'yaxis':'xaxis',scale=vertical?'xaxis2':'yaxis2';
+      const rendered=plot._fullLayout;
+      return rendered?.[measure]?.range?.join() === '-1.5,2'&&rendered[measure+'2']?.range?.join() === '-1.5,2'&&
+       rendered[scale]?.range?.join() === '0,35';
+    });
+  },{count,vertical});
+  await checkBounds(1);
   const layout=panel.getByLabel('Group layout',{exact:true});
-  await layout.selectOption('grid');await verify(2);
+  await layout.selectOption('grid');await verify(2);await checkBounds(2);
   assert.equal(await panel.locator('.pp-histogram-panel[data-selected="true"]').count(),1);
   await panel.getByRole('button',{name:'Open Night in Single group',exact:true}).click();
   await verify(1);
@@ -124,6 +148,7 @@ export async function checkBoxHistogram(browser,origin){
   await verify(1);
   assert.equal(await layout.inputValue(),'single');
   await checkZone();
+  await checkBounds(1);
   assert.equal(await plot.evaluate(node=>node.data.find(trace=>trace.type==='bar').marker.color),'#65429a');
   await button(panel,'Edit analysis').click();
   await setup.getByLabel('Histogram bins',{exact:true}).waitFor();
@@ -134,6 +159,15 @@ export async function checkBoxHistogram(browser,origin){
   await setup.getByLabel('Orientation',{exact:true}).selectOption('vertical');
   await button(panel.getByRole('complementary',{name:'Edit Box Plot + Histogram',exact:true}),'Apply changes').click();
   await checkZone(true);
+  await checkBounds(1,true);
+  const restoredBounds=panel.locator('.pp-chart-axis-options');
+  await restoredBounds.evaluate(node=>{node.open=true;});
+  await button(restoredBounds,'Clear axis bounds').click();
+  await page.waitForFunction(()=>{
+    const layout=document.querySelector('#pp-result-document .js-plotly-plot')?._fullLayout;
+    return layout?.yaxis?.range?.[0]<-1.5&&layout.yaxis2.range[1]>2&&layout.xaxis2.range[1]!==35;
+  });
+  assert.equal(await restoredBounds.getByLabel('Measurement axis minimum',{exact:true}).inputValue(),'');
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.type==='scatter'&&trace.yaxis==='y2').length),0);
  }finally{await page.close();}
 }
