@@ -346,8 +346,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const probabilityHost=el('section');probabilityHost.hidden=true;probabilityHost.setAttribute('aria-label','Saved Probability Distributions');
   main.append(probabilityHost);
   let probabilityView,probabilityKey=null,probabilityRequest=null,probabilityTicket=0;
-  function dismissProbability(){
+  function dismissProbability(flush=false){
     if(probabilityKey!==null){
+      if(flush)probabilityView?.capture();
       probabilityTicket++;probabilityView?.show('closed');probabilityKey=null;probabilityRequest=null;
     }
     probabilityHost.hidden=true;probabilityHost.remove();
@@ -358,7 +359,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     probabilityKey=result.id;probabilityRequest=request;
     if(!probabilityView)probabilityView=createProbabilityWorkspace({document,api,authorize,host:probabilityHost,onChange(next){
       const saved=documents.get(probabilityKey);
-      if(!ready||active!==probabilityKey||!saved||saved.kind!==PROBABILITY_DISTRIBUTIONS)return;
+      if(!ready||!saved||saved.kind!==PROBABILITY_DISTRIBUTIONS)return;
       saved.request=normalizeProbabilityResult(next);probabilityRequest=saved.request;changed();
     }});
     probabilityView.show('closed');probabilityHost.hidden=false;
@@ -1607,7 +1608,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function renderBody(){
     panel.hidden=!active||!visible;
     if(panel.hidden){
-      dismissProbability();
+      dismissProbability(true);
       if(analysisEditor){cancelGraphEdit();exitAnalysisEditor(false);}
       chart.clear();groupPanels.clear();diagnostics.clear();body.replaceChildren();
       raincloudResults.load(null);
@@ -1622,7 +1623,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(active),data=cached.get(active);
     if(result.kind===PROBABILITY_DISTRIBUTIONS){
       const source=resultSource(result);
-      if(!probabilityHost.hidden&&probabilityKey!==result.id)dismissProbability();
+      if(!probabilityHost.hidden&&probabilityKey!==result.id)dismissProbability(true);
       chart.clear();groupPanels.clear();diagnostics.clear();raincloudResults.load(null);
       sizing.load(null);axisEditor.load(null,[]);sizing.viewport.hidden=true;body.hidden=true;
       body.replaceChildren();displayedTable=displayedData=displayedGraph=displayedGroupView=null;
@@ -1639,7 +1640,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       probabilityHost.hidden=false;openProbability(result);
       return;
     }
-    dismissProbability();sizing.viewport.hidden=false;policyLabel.hidden=false;refresh.hidden=false;
+    dismissProbability(true);sizing.viewport.hidden=false;policyLabel.hidden=false;refresh.hidden=false;
     raincloudResults.load(result.kind===RAINCLOUD?data:null);
     showGroupControls(result,data);
     updateExports();
@@ -1893,6 +1894,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     canEdit(id,request){return ready&&documents.get(id)?.request===request;},
     references(datasetId){return [...documents.values()].some(item=>resultSource(item).datasetId===datasetId);},
     capture(layout){
+      if(probabilityKey!==null)probabilityView?.capture();
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===BOX_PLOT&&(item.graph.formatting?.boxStyle||usesExpandedBoxPlotGroups(item.request.options))))
