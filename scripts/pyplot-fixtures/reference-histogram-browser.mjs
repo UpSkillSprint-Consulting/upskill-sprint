@@ -82,6 +82,20 @@ export async function checkReferenceHistogram(browser,origin) {
     await distribution.press('Enter');
     assert.deepEqual(await distribution.locator('..').locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
       ['histogram','boxplot','violin','density','ecdf','probability','probability-distributions']);
+    await choices.getByRole('button',{name:'Probability Distributions',exact:true}).press('Enter');
+    const probability=page.locator('#pp-probability-distributions');
+    await probability.getByLabel('Analysis mode').selectOption('observed');
+    await probability.getByLabel('Measurement or calculation column').selectOption({label:'Diameter (mm)'});
+    await probability.getByLabel('Lower specification limit').fill('-1');
+    await probability.getByLabel('Upper specification limit').fill('10');
+    await probability.getByLabel('Empirical confidence level').selectOption('95');
+    await probability.getByRole('button',{name:'Analyze distributions',exact:true}).click();
+    await probability.locator('.main-svg').first().waitFor();
+    await probability.getByRole('button',{name:'Show data summary',exact:true}).click();
+    await probability.getByRole('table',{name:/Specification limits/}).waitFor();
+    await closeTools();
+    await graph.press('Enter');
+    await distribution.press('Enter');
     await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
     const setup=ui.getByRole('dialog',{name:'Create Graph',exact:true});
     await setup.getByRole('heading',{name:'Histogram',exact:true}).waitFor();
