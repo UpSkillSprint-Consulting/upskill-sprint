@@ -34,6 +34,7 @@ const paths = new Map([
   ['density', [['axes','M3 3v18h18'],['curve','M5 18c3 0 3-10 6-10 2 0 3 5 5 5s2-4 4-4']]],
   ['ecdf', [['axes','M3 3v18h18'],['steps','M5 18h4v-4h4v-5h4V5h4']]],
   ['probability', [['axes','M3 3v18h18'],['line','M5 18L20 4'],['points','M7 15h.1 M11 13h.1 M15 8h.1 M18 6h.1']]],
+  ['probability-distributions', [['axes','M3 3v18h18'],['line','M5 18C9 18 8 7 13 7s4 11 8 11'],['steps','M16 17v3m2-2v2']]],
   ['ecdf-probability', [['axes','M2 4v16h9 M13 4v16h9'],['steps','M3 17h3v-4h2V8h3'],['line','M14 17l7-10'],['points','M16 15h.1 M18 11h.1 M20 10h.1']]],
   ['boxplot', [['axes','M3 3v18h18'],['box','M9 8h8v8H9z M9 12h8 M13 8V4 M10 4h6 M13 16v3 M10 19h6']]],
   ['stat', [['sigma', 'M19 5H6l6 7-6 7h13']]],
