@@ -28,8 +28,10 @@ export function createDescriptiveSetup({document, host, search, measurement, cha
   const groupHint=make('p','Choose up to four nested grouping columns in order. Leave Group by blank for one summary per measurement.');
   groupHint.className='pp-note';
   const groupInputs=Array.from({length:MAX_DESCRIPTIVE_LEVELS},(_,index)=>{
-    const label=make('label',index===0?'Group by (A)':`Then by (${'ABCD'[index]})`);
+    const name=index===0?'Group by (A)':`Then by (${'ABCD'[index]})`;
+    const label=make('label',name);
     const input=make('select');
+    input.setAttribute('aria-label',name);
     label.append(input);
     grouping.append(label);
     return input;
