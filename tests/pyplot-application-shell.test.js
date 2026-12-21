@@ -21,6 +21,7 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   const shell = createApplicationShell(document);
   const element = id => document.getElementById(id);
   const calls = [];
+  const deletionReviews = [];
   let state = 'ready';
   let authorized = true;
   const commands = bindApplicationCommands({document,
@@ -28,7 +29,8 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
     reveal: shell.reveal, canReveal: shell.canReveal, onExecuted: shell.recordCommand,
   });
   t.after(() => commands.dispose());
-  shell.attach(commands, (id, version) => calls.push({id, version}), () => {});
+  shell.attach(commands, (id, version) => calls.push({id, version}), () => {}, undefined, undefined, undefined,
+    (id, trigger) => { deletionReviews.push({id, trigger}); });
   element('pyplot-member').hidden = false;
   for (const id of ['pp-dataset-manager', 'pp-explorer', 'pe-work']) element(id).hidden = false;
   shell.show('ready');
@@ -71,6 +73,15 @@ test('shell routes authorized tools, retains worksheet identity and clears accou
   tab.click();
   element('pp-worksheet-tab-' + datasets[1].id).click();
   assert.deepEqual(calls, [{id:datasets[0].id, version:2}, {id:datasets[1].id, version:2}]);
+  const deleteSecond = document.querySelector('[aria-label="Delete worksheet Readings · b598f412"]');
+  deleteSecond.click();
+  assert.deepEqual(deletionReviews, [{id:datasets[1].id, trigger:deleteSecond}]);
+  assert.equal(calls.length, 2);
+  tab.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  assert.equal(document.activeElement, element('pp-worksheet-tab-' + datasets[1].id));
+  deleteSecond.focus();
+  shell.setDatasets({datasets:[datasets[0]], active:{id:datasets[0].id, version:2}});
+  assert.equal(document.activeElement,tab);
 
   datasets[0] = {...datasets[0], name:'Renamed'};
   shell.setDatasets({datasets, active:{id:datasets[0].id, version:3}});

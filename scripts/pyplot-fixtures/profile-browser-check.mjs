@@ -139,8 +139,9 @@ export async function checkStatisticalProfile(browser,address,errors){
 
   await manager.getByText('Dataset actions',{exact:true}).click();
   await manager.getByRole('button',{name:'Rename dataset',exact:true}).click();
-  await manager.getByRole('dialog').getByLabel('Dataset name').fill('Revised profile fixture');
-  await manager.getByRole('button',{name:'Save name',exact:true}).click();
+  const rename=page.getByRole('dialog',{name:'Rename dataset',exact:true});
+  await rename.getByLabel('Dataset name').fill('Revised profile fixture');
+  await rename.getByRole('button',{name:'Save name',exact:true}).click();
   await contains('sp-context','Revised profile fixture · v2');
   assert.equal(await results.textContent(),'');
   await manager.getByText('Version history',{exact:true}).click();

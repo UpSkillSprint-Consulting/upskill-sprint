@@ -265,14 +265,15 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
   if(impact.transitiveCount>impact.directs.length)line(el.affected,impact.transitiveCount+' linked datasets including indirect dependents.');
   if(impact.consumerCount)line(el.affected,impact.consumerCount+' registered consumers rely on this dataset.');
  }
- function begin(kind,trigger=document.activeElement){
-  if(!detail||active)return;
+ function begin(kind,trigger=document.activeElement,targetWorksheet){
+  const dataset=targetWorksheet??detail?.dataset;
+  if(!ready||!dataset||active||el.dialog.open)return;
   if(!explorer.canSwitch()){say('Save or discard the current Data Explorer edit first.');return;}
-  const dataset=detail.dataset,pin=pinOf(dataset);
+  const pin=pinOf(dataset);
   action={kind,pin,expectedVersion:dataset.latestVersion};
   dialogTrigger=trigger;
-  el['dialog-title'].textContent={rename:'Rename dataset',duplicate:'Duplicate dataset',replace:'Create linked replacement',delete:'Delete dataset'}[kind];
-  el.confirm.textContent={rename:'Save name',duplicate:'Create duplicate',replace:'Review replacement',delete:'Delete dataset and versions'}[kind];
+  el['dialog-title'].textContent={rename:'Rename dataset',duplicate:'Duplicate dataset',replace:'Create linked replacement',delete:targetWorksheet?'Delete worksheet':'Delete dataset'}[kind];
+  el.confirm.textContent={rename:'Save name',duplicate:'Create duplicate',replace:'Review replacement',delete:targetWorksheet?'Delete worksheet and versions':'Delete dataset and versions'}[kind];
   el['name-wrap'].hidden=kind==='delete';el['source-wrap'].hidden=kind!=='replace';
   el.name.required=kind!=='delete';
   const suffix=kind==='duplicate'?' copy':kind==='replace'?' replacement':'';
@@ -297,7 +298,8 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
    action.preview=impact;describeImpact(impact);
    el.impact.textContent='Delete '+label+' and '+impact.versions+' retained version(s). '+
     integer(impact.resources.logicalCells)+' logical cells are associated with this dataset. '+
-    (impact.canDelete?'This action is permanent in this workspace.':'Remove its dependent datasets or consumers first.')+
+    (impact.canDelete?'This action is permanent in this workspace.':impact.blockedBySavedResults?
+     'Remove this worksheet’s saved results before deleting it.':'Remove its dependent datasets or consumers first.')+
     (impact.active?' The workspace selects the earliest remaining dataset.':'');
    el['dialog-status'].textContent='';controls();
   },{restoreDialog:true});
@@ -361,6 +363,14 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
  return Object.freeze({
   refresh,
   select,
+  reviewWorksheetDeletion(id,trigger){
+   const worksheet=workspace?.datasets.find(dataset=>dataset.id===id);
+   if(!ready||!worksheet)return 'This worksheet is no longer available.';
+   if(active||el.dialog.open)return 'Wait for the current dataset operation to finish.';
+   if(!explorer.canSwitch())return 'Save or discard the current worksheet edit before deleting a worksheet.';
+   begin('delete',trigger,worksheet);
+   return '';
+  },
   show(state){
    const allowed=state==='ready';
    if(ready===allowed)return;
