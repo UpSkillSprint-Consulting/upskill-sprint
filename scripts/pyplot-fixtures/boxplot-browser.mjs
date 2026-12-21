@@ -131,6 +131,7 @@ export async function checkBoxPlot(browser,origin){
   await setup.getByLabel('Connect means by subgroup').check();
   await setup.getByLabel('Observation points').selectOption('outside');
   await create(setup,4);
+  await plot.locator(".legend").filter({hasText:/^Passed/}).waitFor();
   assert.deepEqual(await plot.evaluate(node=>node.data.filter(trace=>trace.mode==='lines'&&trace.x.length===2).map(trace=>trace.y)),
    [[8,11],[12,15]]);
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.hovertext?.[0]?.startsWith('Source row')).length),4);

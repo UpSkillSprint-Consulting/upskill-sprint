@@ -103,7 +103,7 @@ export function renderSvgImage(document,source,format,width,height,background){
  });
 }
 
-export async function customizeChartImage(document,source,format,settings,summary=[],entries=[],{keepColorScale=false}={}){
+export async function customizeChartImage(document,source,format,settings,summary=[],entries=[],{keepColorScale=false,legendTitle}={}){
  const chart=await parseChart(document,source);
  if(settings.exportLegend||settings.exportBackground)await editLayers(document,chart,settings);
  const {width,height}=dimensions(chart),logicalWidth=Math.max(width,summary.length?600:0);
@@ -117,7 +117,8 @@ export async function customizeChartImage(document,source,format,settings,summar
  const legendEntries=settings.exportLegend==='include'?orderLegendEntries(entries,([label])=>label,settings.legendOrder):[];
  if(legendEntries.length)await editLayers(document,chart,{exportLegend:'hide'},{keepColorScale});
  const legendColumns=Math.max(1,Math.floor(logicalWidth/165));
- const legendHeight=legendEntries.length?18+Math.ceil(legendEntries.length/legendColumns)*20:0;
+ const legendTitleHeight=legendEntries.length&&legendTitle?20:0;
+ const legendHeight=legendEntries.length?18+legendTitleHeight+Math.ceil(legendEntries.length/legendColumns)*20:0;
  const logicalHeight=height+legendHeight+(displayed.length?44+displayed.length*19:0);
  const output=imageDimensions(logicalWidth,logicalHeight,settings,format!=='svg');
  const svg=svgElement(document,'svg',{...output,viewBox:'0 0 '+logicalWidth+' '+logicalHeight});
@@ -127,8 +128,13 @@ export async function customizeChartImage(document,source,format,settings,summar
  fitted.setAttribute('x',(logicalWidth-width)/2);svg.append(fitted);
  if(legendEntries.length){
   const key=svgElement(document,'g',{'data-chart-legend':''});svg.append(key);
+  if(legendTitleHeight){
+   const heading=svgElement(document,'text',{x:18,y:height+17,fill:'#17263d','font-family':'sans-serif','font-size':12,'font-weight':'bold'});
+   heading.textContent=legendTitle;
+   key.append(heading);
+  }
   for(const [index,[label,color]] of legendEntries.entries()){
-   const x=18+(index%legendColumns)*((logicalWidth-36)/legendColumns),y=height+17+Math.floor(index/legendColumns)*20;
+   const x=18+(index%legendColumns)*((logicalWidth-36)/legendColumns),y=height+17+legendTitleHeight+Math.floor(index/legendColumns)*20;
    const marker=svgElement(document,'rect',{x,y:y-9,width:12,height:12,fill:color});
    const title=svgElement(document,'text',{x:x+18,y,fill:'#17263d','font-family':'sans-serif','font-size':12});
    const limit=Math.max(10,Math.floor(((logicalWidth-36)/legendColumns-24)/7));

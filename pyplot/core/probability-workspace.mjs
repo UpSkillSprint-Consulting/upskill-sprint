@@ -534,7 +534,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    ...probeSeries.map(({index})=>[empirical[index].label,empirical[index]]),
   ].map(([name,model])=>name+' '+format(100*model.cdf(probeValue))+'%').join(' · ');
   layout.showlegend=showChartLegend(graph,entries.length);
-  layout.legend=plotlyLegendOptions(graph,chartWidth,entries);
+  layout.legend=plotlyLegendOptions({...graph,legendTitle:data.legendTitle},chartWidth,entries);
   return {layout,traces:orderPlotlyLegend(rendered,graph),wide};
  }
  function download(name,content,mime='text/csv'){
@@ -669,7 +669,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
      data.message,...data.specRows.map(row=>row[0]+' · Observed outside '+(Number.isFinite(row[5])?format(row[5])+'%':'—')+
       ' · Theoretical outside '+(Number.isFinite(row[6])?format(row[6])+'%':'—')),
     ]:[];
-    const href=styled?await customizeChartImage(document,raw,type,settings,summaryLines,chartLegendEntries(plot)):raw;
+    const href=styled?await customizeChartImage(document,raw,type,settings,summaryLines,chartLegendEntries(plot),{legendTitle:data.legendTitle}):raw;
     if(output!==data)return;
     const link=element('a');link.href=href;link.download='probability-distributions.'+type;link.click();
    }catch(error){if(output===data)status.textContent=error.message;}
@@ -768,6 +768,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    restoreGroup=null;
    groupColor.value=groupColors.get(activeGroup.selectedOptions[0]?.textContent)??'';
    const data={models,empirical,metric:chosenChart(models,empirical),op,args:args.length?args:[0],cutoff,rows,
+    legendTitle:hasEmpirical&&groupBy?source?.columns.find(column=>column.id===groupBy)?.name:undefined,
     hasRowNumbers:useQuery,source:hasEmpirical||useQuery||controls.some(control=>control.family.value==='custom-discrete'&&control.origin.value==='worksheet')?source:null,confidence:level,spec:{lower,upper:limit},specRows};
    data.message=rows.length.toLocaleString()+(rows.length===1?' calculation.':' calculations.')+
     (data.metric==='cdf'&&curve.value==='pdf'?' CDF used to keep series comparable.':'')+

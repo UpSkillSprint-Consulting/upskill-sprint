@@ -315,10 +315,17 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     addSvgSeriesKey(document,chart,(ranked?selected:displayed).map(group=>[group.label,colors[group.index]]));
     if(graph.title)chart.append(heading(plotWidth/2,26,graph.title,{'font-size':layout.title.font.size,'text-anchor':'middle','font-weight':'bold'}));
     const key=make('g',{'data-chart-legend':''});chart.append(key);
+    const legendY=legend.bottom?chartHeight-legend.bottom+10:chartTop;
+    if(legend.titleHeight){
+      const x=legend.right?plotWidth:20;
+      const label=heading(x,legendY+4,chartLabel(graph.legendTitle,Math.max(8,Math.floor(((legend.right||plotWidth)-20)/7))),
+       {'font-weight':'bold'});
+      label.append(make('title',{},graph.legendTitle));key.append(label);
+    }
     if(legend.top||legend.bottom||legend.right)legendEntries(ranked?selected:displayed,group=>group.label,formatting.legendOrder).forEach((group,i)=>{
       const stride=legend.right||plotWidth/legend.columns;
       const x=legend.right?plotWidth:20+i%legend.columns*stride;
-      const y=(legend.bottom?chartHeight-legend.bottom:chartTop)+Math.floor(i/legend.columns)*21;
+      const y=legendY+legend.titleHeight+Math.floor(i/legend.columns)*21;
       const label=heading(x+22,y+4,chartLabel(group.label,Math.max(8,Math.floor((stride-30)/7))),{});
       label.append(make('title',{},group.label));
       key.append(make('line',{x1:x,x2:x+17,y1:y,y2:y,stroke:colors[group.index],'stroke-width':3}),

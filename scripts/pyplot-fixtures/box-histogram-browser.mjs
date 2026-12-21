@@ -52,6 +52,7 @@ export async function checkBoxHistogram(browser,origin){
     plot.data.some(trace=>trace.type==='scatter'&&trace.xaxis==='x2'));
   },count);
   await verify(1);
+  await plot.locator(".legend").filter({hasText:/^Shift/}).waitFor();
   assert.equal(await plot.evaluate(node=>node.data.filter(trace=>trace.type==='bar').length),2);
   if(process.env.PP_SHELL_SCREENSHOTS){
     const viewport=page.viewportSize();

@@ -214,18 +214,20 @@ export function legendEntries(items,label,order){
 }
 
 export function svgLegendSpace(graph,width,count){
- if(!showChartLegend(graph,count)||!count)return {columns:1,top:0,right:0,bottom:0};
+ if(!showChartLegend(graph,count)||!count)return {columns:1,top:0,right:0,bottom:0,titleHeight:0};
  const position=legendPosition(graph,width,count);
  const columns=position==='right'?1:Math.max(1,Math.floor(width/170));
- const height=Math.ceil(count/columns)*21+8;
- return {columns,top:position==='top'?height:0,right:position==='right'?150:0,bottom:position==='bottom'?height:0};
+ const titleHeight=graph.legendTitle?21:0;
+ const height=Math.ceil(count/columns)*21+8+titleHeight;
+ return {columns,top:position==='top'?height:0,right:position==='right'?150:0,bottom:position==='bottom'?height:0,titleHeight};
 }
 
 export function plotlyLegendOptions(graph,width,entries){
  const settings=adaptiveFormat(graph),position=legendPosition(graph,width,entries.length);
  const coordinates=position==='right'?{orientation:'v',x:1.02,xanchor:'left',y:1,yanchor:'top'}:
   {orientation:'h',x:0,xanchor:'left',y:position==='top'?1.02:-.18,yanchor:position==='top'?'bottom':'top'};
- return {...coordinates,traceorder:settings.legendOrder==='reversed'?'reversed':'normal'};
+ const title=graph.legendTitle?.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ return {...coordinates,traceorder:settings.legendOrder==='reversed'?'reversed':'normal',...(title?{title:{text:title}}:{})};
 }
 
 export function orderPlotlyLegend(traces,graph){

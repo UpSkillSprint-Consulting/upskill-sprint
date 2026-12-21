@@ -32,6 +32,7 @@ import {createChartSizingView} from './chart-sizing-view.mjs';
 import {adjustableAxes,createChartAxisBoundsView} from './chart-axis-bounds.mjs';
 import {createAdaptiveFormatView} from './adaptive-chart-format-view.mjs';
 import {adaptiveFormat,scatterLogAxes} from './adaptive-chart-format.mjs';
+import {legendSourceColumns,legendSourceTitle} from './chart-legend-source.mjs';
 import {createImageExportView} from './chart-image-export-view.mjs';
 import {chartLegendEntries,customizeChartImage,hasImageOptions} from './chart-image-export.mjs';
 import {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot.mjs';
@@ -86,6 +87,7 @@ function plotEditorName(kind){
 
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
+  const legendMetadata=new WeakMap();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
   let graphEdit,previewGraph,analysisEditor,restoreInspector=false;
   let displayedTable=null,displayedData=null,displayedGraph=null,displayedGroupView=null,chartUnavailable=false;
@@ -243,7 +245,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     displayedGraph=result.graph;
     // The chart keeps its current view, including hover, zoom and selected worksheet rows.
     const data=cached.get(id);
-    if(data?.result?.regression)diagnostics.show(data,result.graph,groupConfiguration(result,data).view);
+    if(data?.result?.regression)diagnostics.show(data,{...result.graph,legendTitle:chartLegendTitle(result,data)},groupConfiguration(result,data).view);
     changed();
   });
   const axisEditor=createChartAxisBoundsView(document,(id,updates)=>{
@@ -1377,10 +1379,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const settings=adaptiveFormat(result.graph);
     const renderer=groupPanels.active?groupPanels:chart;
     if(!hasImageOptions(settings))return renderer.image(format);
-    const summary=[];
+    const summary=[],data=cached.get(result.id);
     if(settings.exportSummary==='include'){
       const report=el('div');
-      const data=cached.get(result.id);
       if(data)populateSummary(result,data,report);
       for(const child of report.querySelectorAll('h2,h3,h4,p,caption,tr')){
         if(summary.length>110)break;
@@ -1389,7 +1390,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
     }
     const legend=settings.exportLegend==='include'?chartLegendEntries(chartHost):[];
-    return customizeChartImage(document,await renderer.image('svg'),format,settings,summary,legend,{keepColorScale:result.kind===SCATTER_3D});
+    return customizeChartImage(document,await renderer.image('svg'),format,settings,summary,legend,{keepColorScale:result.kind===SCATTER_3D,legendTitle:chartLegendTitle(result,data)});
   }
   function clearExport(){
     exportTask=null;exportStatus.textContent='';printView.clear();updateExports();
@@ -1417,13 +1418,36 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       raincloudResults.root.querySelector('[data-raincloud-panel="'+document.defaultView.CSS.escape(key)+'"]')?.focus({preventScroll:true});
     }
   }
+  function chartLegendTitle(result,data){
+    const {kind,request:{options}}=result;
+    const known=legendSourceTitle(kind,options,data?.columns);
+    if(known||!data||!api.metadata||!legendSourceColumns(kind,options).length)return known;
+    const {datasetId,version}=resultSource(result);
+    if(!datasetId)return '';
+    if(!legendMetadata.has(data)){
+      legendMetadata.set(data,null);
+      api.metadata({datasetId,version}).then(metadata=>legendSourceTitle(kind,options,metadata.columns))
+        .catch(()=>'').then(title=>{
+          legendMetadata.set(data,title);
+          if(ready&&documents.get(active)===result&&cached.get(active)===data)renderChart();
+        });
+    }
+    return legendMetadata.get(data);
+  }
   function renderChart(){
-    const data=cached.get(active),result=documents.get(active),graph=previewGraph??result.graph;
+    const data=cached.get(active),result=documents.get(active),savedGraph=previewGraph??result.graph;
     const {savedView,scatter,groups,view:originalView}=groupConfiguration(result,data);
-    const {panelAxes}=adaptiveFormat(graph);
+    const {panelAxes}=adaptiveFormat(savedGraph);
     const view=originalView&&panelAxes?{...originalView,sharedAxis:panelAxes==='shared'}:originalView;
-    if(data===displayedData&&graph===displayedGraph&&savedView===displayedGroupView)return;
-    displayedData=data;displayedGraph=graph;displayedGroupView=savedView;chartUnavailable=false;
+    if(data===displayedData&&savedGraph===displayedGraph&&savedView===displayedGroupView)return;
+    const legendTitle=chartLegendTitle(result,data);
+    if(legendTitle===null){
+      displayedGraph=null;
+      chart.clear();groupPanels.clear();imageReady=false;updateExports();
+      return;
+    }
+    const graph={...savedGraph,legendTitle};
+    displayedData=data;displayedGraph=savedGraph;displayedGroupView=savedView;chartUnavailable=false;
     const series=resultSeries(data);
     sizing.load(series.length?result.id:null,graph.formatting?.chartSize);
     axisEditor.load(series.length?result.id:null,adjustableAxes(series),graph.formatting?.axisBounds);
