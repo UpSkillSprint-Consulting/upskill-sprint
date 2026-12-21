@@ -326,19 +326,19 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   const range=Number.isFinite(lo)||Number.isFinite(hi)?[Number.isFinite(lo)?lo:null,Number.isFinite(hi)?hi:null]:null;
   const minY=numeric(yMin),maxY=numeric(yMax);
   if(minY!==undefined&&maxY!==undefined&&minY>=maxY)throw new RangeError('Chart Y minimum must be less than the maximum.');
-  const format={xStep:numeric(xStep)||undefined,yStep:numeric(yStep)||undefined,decimals:numeric(decimals),
+  const adaptive={xStep:numeric(xStep)||undefined,yStep:numeric(yStep)||undefined,decimals:numeric(decimals),
    legend:legendMode.value==='auto'?undefined:legendMode.value,
    legendPosition:legendPosition.value==='auto'?undefined:legendPosition.value,legendOrder:legendOrder.value};
-  const graph={formatting:{adaptive:format}};
+  const graph={formatting:{adaptive}};
   const available=canvas.clientWidth||680,chartWidth=Math.min(available,numeric(width)??available);
   const chartHeight=numeric(height)??(ratio.value==='auto'?410:Math.max(260,Math.round(chartWidth/Number(ratio.value))));
   const xaxis={title:{text:'Value'},...(range?{range}:{})};
   const yaxis={title:{text:metric==='cdf'?'Cumulative probability':'Density or probability mass'},rangemode:'tozero',
    ...(metric==='cdf'?{range:[0,1],tickformat:'.0%'}:{})};
   if(minY!==undefined||maxY!==undefined)yaxis.range=[minY??null,maxY??null];
-  Object.assign(xaxis,axisTickStyle(xaxis,chartWidth,format));
-  Object.assign(yaxis,axisTickStyle(yaxis,chartHeight,format,true));
-  if(metric==='cdf'&&format.decimals!==undefined)yaxis.tickformat='.'+format.decimals+'%';
+  Object.assign(xaxis,axisTickStyle(xaxis,chartWidth,adaptive));
+  Object.assign(yaxis,axisTickStyle(yaxis,chartHeight,adaptive,true));
+  if(metric==='cdf'&&adaptive.decimals!==undefined)yaxis.tickformat='.'+adaptive.decimals+'%';
   const chosen=Number(activeGroup.value);
   const singles=groupLayout.value==='single'&&observedTraces.length;
   const grid=groupLayout.value==='grid'&&observedTraces.length>1;
