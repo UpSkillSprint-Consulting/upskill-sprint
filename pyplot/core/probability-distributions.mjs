@@ -7,10 +7,25 @@ const keep=value=>Math.abs(value)<1e-300?(value<0?-1e-300:1e-300):value;
 const logBeta=(a,b)=>logGamma(a)+logGamma(b)-logGamma(a+b);
 const choose=(n,k)=>logGamma(n+1)-logGamma(k+1)-logGamma(n-k+1);
 
+function gammaLower(a,x){
+ if(x<=0)return 0;
+ if(x===Infinity)return 1;
+ if(x>=a+1)return clamp(1-gammaUpper(a,x));
+ const direct=gammaCdf(a,x);
+ if(Number.isFinite(direct))return direct;
+ let term=1,sum=1;
+ for(let i=1;i<=65536;i++){
+  term*=x/(a+i);
+  sum+=term;
+  if(term<=sum*1e-15)return clamp(Math.exp(a*Math.log(x)-x-logGamma(a+1))*sum);
+ }
+ throw new RangeError('The gamma tail did not converge for these parameters.');
+}
+
 function gammaUpper(a,x){
  if(x<=0)return 1;
  if(x===Infinity)return 0;
- if(x<a+1)return 1-gammaCdf(a,x);
+ if(x<a+1)return 1-gammaLower(a,x);
  let b=x+1-a,c=1e300,d=1/keep(b),h=d;
  for(let i=1;i<=4096;i++){
   const term=i*(a-i);
@@ -49,7 +64,7 @@ function positiveGamma(shape,scale,threshold){
  const z=x=>(x-threshold)/scale;
  return continuous(x=>x<threshold?0:x===threshold?(shape<1?Infinity:shape===1?1/scale:0):
   Math.exp((shape-1)*Math.log(z(x))-z(x)-logGamma(shape))/scale,
-  x=>z(x)>shape+1?1-gammaUpper(shape,z(x)):gammaCdf(shape,z(x)),x=>gammaUpper(shape,z(x)),threshold);
+  x=>gammaLower(shape,z(x)),x=>gammaUpper(shape,z(x)),threshold);
 }
 function positiveWeibull(shape,scale,threshold){
  const z=x=>(x-threshold)/scale;
@@ -184,7 +199,7 @@ const table=[
   const n=b-a+1;return discrete(()=>1/n,k=>(k-a+1)/n,k=>(b-k)/n,a,b);
  }],
  ['poisson','Poisson',[{label:'Mean rate',value:4,min:0,max:1e7}],a=>a===0?finiteMass([[0,1]]):
-  discrete(k=>Math.exp(k*Math.log(a)-a-logGamma(k+1)),k=>gammaUpper(k+1,a),k=>gammaCdf(k+1,a),0)],
+  discrete(k=>Math.exp(k*Math.log(a)-a-logGamma(k+1)),k=>gammaUpper(k+1,a),k=>gammaLower(k+1,a),0)],
  ['custom-discrete','Custom Discrete',[],(_,{weights})=>finiteMass(weights)],
 ];
 function ordered(a,b){
@@ -223,7 +238,12 @@ export function probabilityQuantile(model,p){
  if(!Number.isFinite(p)||p<0||p>1)throw new RangeError('Enter a probability between 0 and 1.');
  if(p===0)return model.low;
  if(p===1)return model.high;
- const below=x=>p>.5?model.sf(x)>1-p:model.cdf(x)<p;
+ const useSurvival=!model.discrete&&p>.5;
+ const below=x=>{
+  const value=useSurvival?model.sf(x):model.cdf(x);
+  if(!Number.isFinite(value))throw new RangeError('The cumulative probability could not be evaluated.');
+  return useSurvival?value>1-p:value<p;
+ };
  if(model.points){
   let low=0,high=model.points.length-1;
   while(low<high){const mid=Math.floor((low+high)/2);if(below(model.points[mid]))low=mid+1;else high=mid;}
@@ -271,4 +291,27 @@ export function empiricalDistributions(values,groups){
    pdf:x=>n?(boundary(points,x,true)-boundary(points,x,false))/n:NaN,
    cdf:x=>n?boundary(points,x,true)/n:NaN,sf:x=>n?(n-boundary(points,x,true))/n:NaN};
  });
+}
+
+let lastConfidence,lastCritical;
+
+export function empiricalConfidenceInterval(successes,n,level=.95){
+ if(!Number.isSafeInteger(n)||n<=0||!Number.isSafeInteger(successes)||successes<0||successes>n)return null;
+ if(!(level>0&&level<1))throw new RangeError('Enter a confidence level between 0 and 100%.');
+ if(level!==lastConfidence){
+  lastCritical=probabilityQuantile(normal(0,1),(1+level)/2);
+  lastConfidence=level;
+ }
+ const z=lastCritical,p=successes/n;
+ const weight=z*z/n,center=(p+weight/2)/(1+weight);
+ const radius=z*Math.sqrt(p*(1-p)/n+weight/(4*n))/(1+weight);
+ return [successes===0?0:clamp(center-radius),successes===n?1:clamp(center+radius)];
+}
+
+export function specificationTails(model,lower,upper){
+ const below=lower===null?0:model.points&&model.n!==undefined?
+  boundary(model.points,lower,false)/model.n:
+  clamp(model.cdf(lower)-(model.discrete?model.pdf(lower):0));
+ const above=upper===null?0:model.sf(upper);
+ return {below,above,outside:clamp(below+above)};
 }
