@@ -50,12 +50,10 @@ export function boxHistogramFigure(data,template,escape,options,ranges){
    line:{color:appearance.fitColor??group.color,width:appearance.fitWidth??2.5,dash:appearance.fitDash??'solid',simplify:false}});
  }
  const bounds=options.formatting?.axisBounds;
- const shared=options.formatting?.boxViolin?.range;
- const independent=ranges.manual?ranges.x:undefined;
- const valueRange=independent?plotlyBounds(independent):shared?plotlyBounds(shared):
-  bounds?.value?plotlyBounds(bounds.value):ranges.x?plotlyBounds(ranges.x):{};
- return {...box,traces:[...box.traces,...bars,...fits],valueRange,
-  histogramRange:plotlyBounds(ranges.manual?ranges.y??bounds?.y:bounds?.y??ranges.y),scale,measure,quantity,
+ const measurementBounds=bounds?.value??options.formatting?.boxViolin?.range;
+ const valueRange=plotlyBounds((ranges.manual?ranges.x:undefined)??measurementBounds,ranges.manual?undefined:ranges.x);
+ const histogramRange=plotlyBounds((ranges.manual?ranges.y:undefined)??bounds?.y,ranges.manual?undefined:ranges.y);
+ return {...box,traces:[...box.traces,...bars,...fits],valueRange,histogramRange,scale,measure,quantity,
   boxShare:data.request.options.histogram.boxShare/100,histogramTitle:data.request.options.histogram.panelTitle};
 }
 

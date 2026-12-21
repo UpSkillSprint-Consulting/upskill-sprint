@@ -77,8 +77,11 @@ export function createChartAxisBoundsView(document,onChange){
   if(chartId)onChange(chartId,Object.fromEntries(currentAxes.map(axis=>[axis,null])));
   status.textContent='Axis bounds cleared.';
  });
+ // The bounds form can be docked inside Graph Options. Its edits only apply through its own controls.
+ for(const type of ['input','change'])form.addEventListener(type,event=>event.stopPropagation());
  form.addEventListener('submit',event=>{
   event.preventDefault();
+  event.stopPropagation();
   if(!chartId)return;
   try{
    const entered=Object.fromEntries(axisFields.map(([axis,inputs])=>[axis,inputs.map(input=>input.value===''?null:input.valueAsNumber)]));
