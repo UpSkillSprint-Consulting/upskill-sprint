@@ -134,6 +134,7 @@
   </section>
   <section id="wp-cloud" aria-labelledby="wp-cloud-title" hidden>
     <h3 id="wp-cloud-title">Cloud workspaces</h3>
+    <p id="wp-cloud-allowance"></p>
     <p id="wp-cloud-note">Cloud copies may contain raw observations and settings. Allow uploads only for data you are authorized to store in this account.</p>
     <label><input id="wp-cloud-consent" type="checkbox" aria-describedby="wp-cloud-note"> Allow workspace uploads to this account</label>
     <label id="wp-cloud-retain-label" hidden><input id="wp-cloud-retain" type="checkbox"> Keep a pending upload in this browser for recovery</label>
@@ -162,7 +163,8 @@
       <label><input id="wp-export-compatible" type="checkbox"> Compatible copy for older PyPlot builds</label>
       <button id="wp-export" type="button">Export workspace</button>
     </div>
-    <p id="wp-portable-note" class="pp-note">Portable imports and cloud saving are disabled in this preview.</p>
+    <label>Open a workspace file <input type="file" id="wp-import" accept=".ppw"></label>
+    <p id="wp-portable-note" class="pp-note">Export a complete .ppw file to open it on another device or browser profile. Local saves stay in this browser profile and account.</p>
   </section>
   <dialog id="wp-dialog" aria-labelledby="wp-dialog-title" aria-describedby="wp-dialog-note">
     <form id="wp-dialog-form">

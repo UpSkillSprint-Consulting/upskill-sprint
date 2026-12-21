@@ -215,11 +215,11 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await focused('export');
   const gate=await page.evaluate(()=>window.workspaceFixture.api.workspacePersistence({action:'inspectPortable',blob:new Blob(['wrong'])})
    .then(()=>null,error=>error.code));
-  assert.equal(gate,'IMPORTS_DISABLED');
+  assert.equal(gate,'INVALID_WORKSPACE_FILE');
   const file=Array.from(await readFile(await exported.path()));
   const portable=await page.evaluate(async({file,first})=>{
    const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
-   const client=new DatasetWorkerClient({workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs',{type:'module'})});
+   const client=new DatasetWorkerClient();
    const options={workspaceOwner:'portable-browser-fixture'};
    const call=(action,args)=>client.request('workspacePersistence',{action,...args},options);
    try{

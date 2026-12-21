@@ -1,3 +1,4 @@
+import {MEMBER_WORKSPACES} from './workspace-release.mjs';
 import {DataError} from './dataset.mjs';
 import {DatasetWorkerClient} from './worker-client.mjs';
 import {requiresWorkspaceCommitCheck} from './workspace-operations.mjs';
@@ -16,6 +17,8 @@ function transientException(error){
   (error instanceof Error&&/^(network(?: error)?|failed to fetch|load failed)$/i.test(error.message));
 }
 export class WorkspaceSession {
+ #role=null;
+ get role(){return this.#state==='ready'?this.#role:null;}
  #worker=null; #identity=null; #observedUser=null; #verification=0; #epoch=0; #closed=false;
  #cancelCheck=null; #checking=null; #verify; #factory; #notify; #timeout; #state='idle'; #grace; #deadline=null; #expiryTimer=null;
  constructor({verify,workerFactory=options=>new DatasetWorkerClient(options),onState=()=>{},timeoutMs=8000,suspensionMs=120000}={}) {
@@ -113,7 +116,10 @@ export class WorkspaceSession {
   if(!result||result.error||typeof result.data!=='string'){
    this.#verificationFailed(user,transientVerificationFailure(result));return;
   }
-  if(result.data!=='administrator'){this.#revoke();this.#publish('denied');return;}
+  if(result.data!=='administrator'&&!(MEMBER_WORKSPACES&&['registered','special','premium'].includes(result.data))){
+   this.#revoke();this.#publish('denied');return;
+  }
+  this.#role=result.data;
   if(this.#state==='worker-lost'&&this.#identity===user.id)return;
   this.#clearSuspension();
   try{
