@@ -192,9 +192,9 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   selectDataset(id,version){manager.select({id,version},'explorer');},
   renameWorksheet(id,version,trigger){return manager.select({id,version},null,false,trigger);},
   canQuickImport:explorer.canSwitch,
-  plotImportedDataset(dataset){
-   scatterplot.adopt(dataset);
-   const target=document.getElementById('pp-scatterplot');
+  revealImportedWorksheet(){
+   // The dataset manager already refreshes the active sheet after import.
+   const target=document.getElementById('pp-explorer');
    onReveal(target);
    target.focus();
   },
