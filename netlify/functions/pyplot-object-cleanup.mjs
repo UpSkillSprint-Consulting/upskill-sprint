@@ -3,9 +3,9 @@ export const config={schedule:'*/15 * * * *'};
 export default async function cleanup(){
  const env=name=>globalThis.Netlify?.env.get(name)??process.env[name];
  if(env('PYPLOT_OBJECT_CLEANUP_ENABLED')!=='true')return;
- const origin=new URL(env('SUPABASE_URL')),key=env('SUPABASE_SERVICE_ROLE_KEY');
+ const origin=new URL(env('SUPABASE_URL')),key=env('SUPABASE_SERVICE_ROLE_KEY')?.trim();
  if(origin.protocol!=='https:'||!key)throw Error('Missing Storage configuration');
- const headers={apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'};
+ const headers={apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),'Content-Type':'application/json'};
  const call=async(path,method,data)=>{
   const response=await fetch(origin.origin+path,{method,headers,redirect:'error',
    signal:AbortSignal.timeout(12000),body:JSON.stringify(data)});
