@@ -1,6 +1,7 @@
 import {DISTRIBUTION_CATALOG,createProbabilityModel,probabilityQuantile,probabilityRegion,empiricalDistributions,empiricalConfidenceInterval,specificationTails} from './probability-distributions.mjs';
 import {adaptiveChoices,axisTickStyle,plotlyLegendOptions,showChartLegend,panelColumns,orderPlotlyLegend} from './adaptive-chart-format.mjs';
 import {customizeChartImage,chartLegendEntries,hasImageOptions,imageDimensions} from './chart-image-export.mjs';
+import {normalizeProbabilityResult,probabilityFormattingKeys} from './probability-result-contract.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {DEFAULT_THEME_ID,listThemes} from './theme-catalog.mjs';
@@ -22,8 +23,8 @@ function selectedNumbers(sorted,count=401){
  return Array.from({length:count},(_,i)=>sorted[Math.round(i*(sorted.length-1)/(count-1))]);
 }
 
-export function createProbabilityWorkspace({document,api,authorize}){
- const root=document.getElementById('pp-probability-distributions'),browser=document.defaultView;
+export function createProbabilityWorkspace({document,api,authorize,host,onRecord,onChange}){
+ const root=host??document.getElementById('pp-probability-distributions'),browser=document.defaultView;
  const element=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el;};
  const option=(value,label)=>new browser.Option(label,value);
  const form=element('form'),fields=element('fieldset'),primary=element('fieldset'),secondary=element('fieldset');
@@ -111,7 +112,14 @@ export function createProbabilityWorkspace({document,api,authorize}){
    values.parentElement.hidden=weights.parentElement.hidden=!visible||origin.value!=='worksheet';
   }
   family.addEventListener('change',update);origin.addEventListener('change',show);update();
-  return {family,origin,custom,values,weights,color,update,show,parameters:()=>inputs.map(control=>control.valueAsNumber)};
+  return {family,origin,custom,values,weights,color,update,show,parameters:()=>inputs.map(control=>control.valueAsNumber),
+   capture(){return {family:family.value,origin:origin.value,custom:custom.value,values:values.value,weights:weights.value,
+    color:color.value,parameters:inputs.map(control=>control.value)};},
+   restore(saved){
+    family.value=saved.family;update();origin.value=saved.origin;custom.value=saved.custom;
+    values.value=saved.values;weights.value=saved.weights;color.value=saved.color;
+    inputs.forEach((control,index)=>{control.value=saved.parameters[index];});show();
+   }};
  };
  const first=modelControls(primary),second=modelControls(secondary);
  const run=element('button','Analyze distributions');run.type='submit';
@@ -132,31 +140,70 @@ export function createProbabilityWorkspace({document,api,authorize}){
  const summaryToggle=element('button','Show data summary');summaryToggle.type='button';summaryToggle.hidden=true;
  summaryToggle.setAttribute('aria-expanded','false');
  summary.hidden=true;
- summaryToggle.addEventListener('click',()=>{
-  summary.hidden=!summary.hidden;
-  summaryToggle.textContent=summary.hidden?'Show data summary':'Hide data summary';
-  summaryToggle.setAttribute('aria-expanded',String(!summary.hidden));
- });
+ function showSummary(show){
+  summary.hidden=!show;
+  summaryToggle.textContent=show?'Hide data summary':'Show data summary';
+  summaryToggle.setAttribute('aria-expanded',String(show));
+ }
+ summaryToggle.addEventListener('click',()=>{showSummary(summary.hidden);saveFormatting();});
  form.append(fields,primary,secondary,worksheet,spec,formatting,run,cancel);
  result.append(status,canvas,summaryToggle,actions,summary,simulation);dashboard.append(form,result);root.append(dashboard);
  const groupColors=new Map();
  const numeric=control=>Number.isFinite(control.valueAsNumber)?control.valueAsNumber:undefined;
  let dataset=null,ready=false,revision=0,renderer,output=null,running=false,drawQueue=Promise.resolve();
+ let committed=null,restoreGroup=null,restoring=false,completion;
+ const controlsByKey={mode,operation,curve,query,argumentsInput,upper,fit,measure,group,theme,xMin,xMax,width,height,label,
+  specLower,specUpper,confidence,groupLayout,activeGroup,sharedAxes,legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,
+  decimals,ratio,observedWidth,modelWidth,probe,shading,exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary,sampleSize,seed};
+ const settings=()=>Object.fromEntries(Object.entries(controlsByKey).map(([key,control])=>
+  [key,control.type==='checkbox'?control.checked:control.value]));
+ function capture(){
+  const models=[first.capture(),second.capture()],values=settings();
+  const needsSource=Boolean(values.measure||values.group||models.some(model=>model.values||model.weights));
+  return normalizeProbabilityResult({settings:values,models,source:needsSource&&dataset?{datasetId:dataset.id,version:dataset.version}:null,
+   groupColors:[...groupColors],showSummary:!summary.hidden,formattingOpen:formatting.open,canvasWidth:canvas.style.width});
+ }
+ function saveFormatting(){
+  if(!committed||running||restoring)return;
+  try{
+   const values=settings();
+   const next=normalizeProbabilityResult({...committed,
+    settings:{...committed.settings,...Object.fromEntries(probabilityFormattingKeys.map(key=>[key,values[key]]))},
+    models:committed.models.map((model,index)=>({...model,color:[first,second][index].color.value})),
+    groupColors:[...groupColors],showSummary:!summary.hidden,formattingOpen:formatting.open,canvasWidth:canvas.style.width});
+   if(JSON.stringify(next)!==JSON.stringify(committed)){committed=next;onChange?.(next);}
+  }catch(error){status.textContent=error.message;}
+ }
+ function restoreSettings(request,source){
+  const saved=normalizeProbabilityResult(request);
+  adopt(source);
+  for(const [key,value] of Object.entries(saved.settings)){
+   if(key==='activeGroup')continue;
+   const control=controlsByKey[key];
+   if(control.type==='checkbox')control.checked=value;else control.value=value;
+  }
+  [first,second].forEach((control,index)=>control.restore(saved.models[index]));
+  groupColors.clear();for(const [name,color] of saved.groupColors)groupColors.set(name,color);
+  restoreGroup=saved.settings.activeGroup;
+  showSummary(saved.showSummary);formatting.open=saved.formattingOpen;canvas.style.width=saved.canvasWidth;
+  update();
+ }
  const observed=()=>['empirical','observed'].includes(mode.value);
  const theoretical=()=>mode.value!=='empirical';
  const pair=()=>['compare','vary'].includes(mode.value);
  function hasColumnQuery(){return query.value==='column'&&!observed()&&mode.value!=='region';}
  function update(){
+  for(const control of form.querySelectorAll('input,select,textarea'))control.disabled=running;
   spec.hidden=!observed();
   [groupLayout,activeGroup,sharedAxes,groupColor,observedWidth].forEach(control=>{control.parentElement.hidden=!observed();});
   primary.hidden=!theoretical();secondary.hidden=!pair();
-  second.family.disabled=mode.value==='vary';
+  second.family.disabled=running||mode.value==='vary';
   if(mode.value==='vary'&&second.family.value!==first.family.value){second.family.value=first.family.value;second.update();}
   first.show();second.show();
   const region=['between','outside'].includes(operation.value);
   const useQuery=hasColumnQuery();
   const canFit=mode.value==='observed'&&Boolean(distributionDefinition(first.family.value));
-  fit.parentElement.hidden=!canFit;fit.disabled=!canFit;
+  fit.parentElement.hidden=!canFit;fit.disabled=running||!canFit;
   query.parentElement.hidden=observed()||mode.value==='region';upper.parentElement.hidden=!region;
   worksheet.hidden=!useQuery&&!observed();group.parentElement.hidden=!observed();
   argumentsInput.parentElement.hidden=useQuery;
@@ -177,7 +224,7 @@ export function createProbabilityWorkspace({document,api,authorize}){
   if(columns.some(column=>column.id===prior))control.value=prior;
  }
  function clear(){
-  revision++;running=false;output=null;renderer?.purge(plot);plot.replaceChildren();
+  revision++;running=false;output=null;committed=null;restoring=false;restoreGroup=null;renderer?.purge(plot);plot.replaceChildren();
   actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;probeReadout.textContent='';status.textContent='';update();
  }
  cancel.addEventListener('click',clear);
@@ -348,13 +395,16 @@ export function createProbabilityWorkspace({document,api,authorize}){
    try{
     const chart=figure(data);
     await renderer.react(plot,chart.traces,chart.layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage']});
-    if(output===data)report(data,chart);
+    if(output===data){report(data,chart);saveFormatting();}
    }catch(error){if(output===data)status.textContent=error.message;}
   });
  }
  function report(data,chart){
   status.textContent=data.message+(chart.wide?' Wide discrete support uses a sampled cumulative curve. Narrow X bounds to show individual masses.':'');
  }
+ for(const control of [exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary,sampleSize,seed])
+  control.addEventListener('change',saveFormatting);
+ formatting.addEventListener('toggle',saveFormatting);
  const visual=[theme,xMin,xMax,width,height,label,first.color,second.color,groupLayout,activeGroup,sharedAxes,
   legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,decimals,ratio,observedWidth,modelWidth,groupColor,shading,probe];
  for(const control of visual)control.addEventListener('change',()=>{
@@ -416,6 +466,13 @@ export function createProbabilityWorkspace({document,api,authorize}){
    const safe=value=>typeof value==='string'&&/^\s*[=+@-]/u.test(value)?"'"+value:value;
    download(name,[headers,...values].map(row=>row.map(value=>csvCell(safe(value))).join(',')).join('\r\n'));
   };
+  if(onRecord)action('Save chart to Results',async()=>{
+   await drawQueue.catch(()=>{});
+   if(output!==data||!committed)return;
+   saveFormatting();
+   const id=onRecord(committed);
+   if(!id)status.textContent='This project already has the maximum number of saved results.';
+  });
   action('Full data CSV',()=>csv('probability-distributions.csv',headers,rows));
   action('Displayed calculations CSV',()=>csv('probability-distributions-displayed.csv',headers,rows.slice(0,200)));
   if(data.specRows.length)action('Specification limits CSV',()=>csv('probability-specification-limits.csv',specHeaders,data.specRows));
@@ -454,8 +511,12 @@ export function createProbabilityWorkspace({document,api,authorize}){
    }catch(error){if(output===data)status.textContent=error.message;}
   });
  }
- form.addEventListener('submit',async event=>{
+ form.addEventListener('submit',event=>{
   event.preventDefault();if(!ready||running)return;
+  completion=calculate();
+ });
+ async function calculate(){
+  if(!ready||running)return false;
   const token=++revision;
   const current=()=>ready&&token===revision;
   const op=operation.value,useQuery=hasColumnQuery(),source=dataset,hasEmpirical=observed(),hasTheoretical=theoretical();
@@ -530,11 +591,13 @@ export function createProbabilityWorkspace({document,api,authorize}){
    const previous=activeGroup.selectedOptions[0]?.textContent;
    activeGroup.replaceChildren(...empirical.flatMap((series,index)=>series.n?[option(String(index),series.label)]:[]));
    const match=Array.from(activeGroup.options).find(item=>item.textContent===previous);
-   if(match)activeGroup.value=match.value;
+   if(restoreGroup!==null&&Array.from(activeGroup.options).some(item=>item.value===restoreGroup))activeGroup.value=restoreGroup;
+   else if(match)activeGroup.value=match.value;
    else if(empirical.length>1&&activeGroup.options.length>1)activeGroup.selectedIndex=1;
+   restoreGroup=null;
    groupColor.value=groupColors.get(activeGroup.selectedOptions[0]?.textContent)??'';
    const data={models,empirical,metric:chosenChart(models,empirical),op,args:args.length?args:[0],cutoff,rows,
-    hasRowNumbers:useQuery,source:hasEmpirical||useQuery?source:null,confidence:level,spec:{lower,upper:limit},specRows};
+    hasRowNumbers:useQuery,source:hasEmpirical||useQuery||controls.some(control=>control.family.value==='custom-discrete'&&control.origin.value==='worksheet')?source:null,confidence:level,spec:{lower,upper:limit},specRows};
    data.message=rows.length.toLocaleString()+' calculations.'+
     (data.metric==='cdf'&&curve.value==='pdf'?' CDF used to keep series comparable.':'')+
     (fitted?' Distribution A is fitted to these same observations. Differences are descriptive.':'')+
@@ -547,13 +610,16 @@ export function createProbabilityWorkspace({document,api,authorize}){
     renderer=engine;
     await renderer.react(plot,chart.traces,chart.layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage']});
     if(!current()||!allowed()){renderer.purge(plot);return;}
+    committed=capture();
     output=data;makeTable(data);
     report(data,chart);
+    if(!restoring)onChange?.(committed);
    });
    await drawQueue;
-  }catch(error){if(current())status.textContent=error.message||'Could not analyze these distributions.';}
+   return current()&&output!==null;
+  }catch(error){if(current())status.textContent=error.message||'Could not analyze these distributions.';return false;}
   finally{if(current()){running=false;update();}}
- });
+ }
  makeSample.addEventListener('click',async()=>{
   const data=output;
   if(!ready||!data?.models.length||running)return;
@@ -581,5 +647,14 @@ export function createProbabilityWorkspace({document,api,authorize}){
  });
  update();
  return {root,adopt,willSelect:clear,show(state){ready=state==='ready';if(!ready){clear();adopt(null);}root.hidden=!ready;update();},
-  open(next){adopt(next);update();}};
+  open(next){adopt(next);update();},
+  edit(){form.hidden=false;mode.focus();},
+  format(){form.hidden=false;formatting.open=true;theme.focus();},
+  capture:()=>committed&&structuredClone(committed),
+  async restore(request,source,{publish=false}={}){
+   clear();ready=true;root.hidden=false;restoreSettings(request,source);restoring=!publish;
+   const task=calculate();completion=task;
+   try{return await task;}
+   finally{if(completion===task)restoring=false;}
+  }};
 }
