@@ -14,6 +14,7 @@ import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
 import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
 import {worksheetPlotSetups} from './worksheet-plot-setups.mjs';
 import {createScatterplotView} from './scatterplot-view.mjs';
+import {PROBABILITY_DISTRIBUTIONS} from './probability-result-contract.mjs';
 import {createProbabilityWorkspace} from './probability-workspace.mjs';
 
 const refreshAfter=new Set(['register','importSource','validationSummary','delete','revise','duplicate']);
@@ -117,7 +118,12 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   };
  }
  const plotSetups=new Map([...worksheetPlotSetups].map(([method,create])=>[method,plotSetup(method,create)]));
- const probabilityWorkspace=createProbabilityWorkspace({document,api,authorize});
+ const probabilityWorkspace=createProbabilityWorkspace({document,api,authorize,...(resultView?{onRecord(request){
+  const title=request.settings.label.trim()||'Probability Distributions';
+  const id=resultView.record(request,null,title,null,PROBABILITY_DISTRIBUTIONS);
+  if(id){resultSurface.closeSetup(probabilityWorkspace.root);resultView.select(id);}
+  return id;
+ }}:{})});
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
   onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{
