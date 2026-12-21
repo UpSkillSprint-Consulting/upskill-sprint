@@ -35,9 +35,10 @@ function settings(req){
   const origin=new URL(req.url);
   if(url.origin!==QUALIFICATION_PROJECT_ORIGIN||origin.protocol!=='https:'||origin.port||!QUALIFICATION_DRAFT_HOST.test(origin.hostname)||!/^sb_secret_[A-Za-z0-9_-]+$/.test(draftKey))
    throw Error('Cloud publisher configuration is unavailable');
-  return {url:url.origin,key,serviceKey:draftKey,draftSecret:true};
+  return {url:url.origin,key,serviceKey:draftKey,apiKeyOnly:true};
  }
- const serviceKey=env('SUPABASE_SERVICE_ROLE_KEY');
+ const serviceKey=env('SUPABASE_SERVICE_ROLE_KEY')?.trim();
+ if(/^sb_secret_[A-Za-z0-9_-]+$/.test(serviceKey))return {url:url.origin,key,serviceKey,apiKeyOnly:true};
  if(!looksLikeJwt(serviceKey))throw Error('Cloud publisher configuration is unavailable');
  return {url:url.origin,key,serviceKey};
 }
@@ -118,7 +119,7 @@ export function createHandler({getSettings=settings,request=fetch}={}){
     return result;
    }
    const owned=(operation,input)=>rpc('pyplot_workspace_cloud',{operation,input},token,config.key);
-   const serviceHeaders={apikey:config.serviceKey,...(config.draftSecret?{}:{Authorization:'Bearer '+config.serviceKey})};
+   const serviceHeaders={apikey:config.serviceKey,...(config.apiKeyOnly?{}:{Authorization:'Bearer '+config.serviceKey})};
    if(input.operation==='delete'){
     const result=await owned('delete',{workspaceId:target.workspaceId,expectedRevision:target.revision});
     if(result.status!=='deleted')return status(result.status);
@@ -191,7 +192,7 @@ export function createHandler({getSettings=settings,request=fetch}={}){
    if(!uuid(stage.stageId)||!DIGEST.test(stage.digest)||!Number.isInteger(stage.bytes)||
       stage.bytes<47||stage.bytes>CLOUD_WORKSPACE_BYTES)return status('corrupt');
 
-   const service=(name,input)=>rpc(name,input,config.draftSecret?null:config.serviceKey,config.serviceKey);
+   const service=(name,input)=>rpc(name,input,config.apiKeyOnly?null:config.serviceKey,config.serviceKey);
    const staged={actor:user.user.id,workspace:target.workspaceId,revision:target.revision,stage:stage.stageId};
    async function reconcile(failure){
     const existing=await owned('describe',target);

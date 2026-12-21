@@ -111,3 +111,34 @@ test('private Storage revisions enforce account quotas, validation and ownership
  try{await cleanup();}finally{delete globalThis.Netlify;}
  assert.equal(objects.size,0);
 });
+
+test('production publisher and sweep use modern secrets only as apikey and retain legacy JWT support',async t=>{
+ const {createHandler}=await import('../netlify/functions/pyplot-workspace-publish.mjs');
+ const {default:cleanup}=await import('../netlify/functions/pyplot-object-cleanup.mjs');
+ const env={PYPLOT_OBJECT_CLEANUP_ENABLED:'true',PYPLOT_CLOUD_PUBLISH_ENABLED:'true',
+  SUPABASE_URL:'https://supabase.example.test',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test'};
+ globalThis.Netlify={env:{get:key=>env[key]}};
+ t.after(()=>{delete globalThis.Netlify;});
+ const id=crypto.randomUUID(),workspaceId=crypto.randomUUID(),revision=crypto.randomUUID();
+ const path=[id,workspaceId,crypto.randomUUID(),0].join('/');
+ const calls=[];
+ const request=async(url,{headers})=>{
+  calls.push([headers.apikey,headers.Authorization]);
+  if(url.endsWith('/user'))return Response.json({id});
+  if(url.endsWith('/pyplot_workspace_cloud'))return Response.json({status:'deleted',paths:[path]});
+  if(url.endsWith('/pyplot_orphan_parts'))return Response.json([path]);
+  return Response.json([{name:path}]);
+ };
+ t.mock.method(globalThis,'fetch',request);
+ for(const secret of ['sb_secret_example','legacy.test.key']){
+  env.SUPABASE_SERVICE_ROLE_KEY=secret;
+  calls.length=0;
+  const result=await createHandler({request})(new Request('https://example.test/publish',{
+   method:'POST',headers:{Authorization:'Bearer test.user.token'},body:JSON.stringify({operation:'delete',workspaceId,revision})}));
+  assert.deepEqual(await result.json(),{status:'deleted',cleanupPending:false});
+  await cleanup();
+  const user=[env.SUPABASE_PUBLISHABLE_KEY,'Bearer test.user.token'];
+  const service=[secret,secret.startsWith('sb_secret_')?undefined:'Bearer '+secret];
+  assert.deepEqual(calls,[user,user,service,service,service]);
+ }
+});
