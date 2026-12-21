@@ -1,11 +1,13 @@
+import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
 import {DISTRIBUTIONS,distributionDefinition} from './distribution-fit.mjs';
 import {FIT_TESTS} from './distribution-diagnostics.mjs';
 
 export function createDistributionSetupControls({field,form,method}){
+  const comparison=method===DISTRIBUTION_FIT_COMPARISON;
   const choices=method==='ecdf'?[['none','No fitted distribution']]:[];
   choices.push(['auto','Compare distributions (AICc)'],...DISTRIBUTIONS.map(({id,label})=>[id,label]));
   const distribution=field('Distribution','',choices);
-  distribution.value=method==='ecdf'?'none':'normal';
+  distribution.value=method==='ecdf'?'none':comparison?'auto':'normal';
   const candidates=field('Distributions to compare','',DISTRIBUTIONS.map(({id,label})=>[id,label]));
   candidates.multiple=true;candidates.size=6;
   for(const option of candidates.options)option.selected=true;
@@ -14,7 +16,7 @@ export function createDistributionSetupControls({field,form,method}){
     const input=field(key[0].toUpperCase()+key.slice(1),'number');
     input.step='any';return [key,input];
   }));
-  const ecdfFit=method!=='probability'?field('Show fitted CDF','checkbox'):null;
+  const ecdfFit=method!=='probability'&&!comparison?field('Show fitted CDF','checkbox'):null;
   const probabilityFit=method!=='ecdf'?field('Show fitted probability line','checkbox'):null;
   if(ecdfFit)ecdfFit.checked=true;
   if(probabilityFit)probabilityFit.checked=true;
@@ -31,6 +33,9 @@ export function createDistributionSetupControls({field,form,method}){
   const fitTest=field('Goodness-of-fit test','',Object.entries(FIT_TESTS));
   const diagnosticLevel=field('Fitted percentile interval confidence (%)','number');
   Object.assign(diagnosticLevel,{min:80,max:95,step:'any',value:95});
+  const comparisonTests=comparison?field('Goodness-of-fit p-values','',[
+    ['top','Top four fits in each class'],['all','All ranked fits (slower)'],['off','Off'],
+  ]):null;
   const diagnosticNote=form.ownerDocument.createElement('p');
   diagnostics.parentElement.after(diagnosticNote);
   function toggle(input,visible,required=false){
@@ -38,20 +43,24 @@ export function createDistributionSetupControls({field,form,method}){
   }
   function update(){
     const model=distributionDefinition(distribution.value),historical=model&&source.value==='known';
+    toggle(distribution,!comparison);
     toggle(source,Boolean(model));
-    toggle(candidates,distribution.value==='auto',true);
+    toggle(candidates,!comparison&&distribution.value==='auto',true);
     for(const [key,input] of Object.entries(parameters))toggle(input,Boolean(historical&&model.parameters.includes(key)),true);
     parameters.location.setAttribute('aria-label',model?.family==='lognormal'?'Location (log scale)':'Location');
     parameters.scale.setAttribute('aria-label',model?.family==='lognormal'?'Scale (log scale)':'Scale');
     parameters.location.parentElement.firstChild.textContent=model?.family==='lognormal'?'Location (log scale) ':'Location ';
     parameters.scale.parentElement.firstChild.textContent=model?.family==='lognormal'?'Scale (log scale) ':'Scale ';
     if(ecdfFit)toggle(ecdfFit,distribution.value!=='none');
-    toggle(level,confidence.checked,true);
+    toggle(confidence,!comparison);
+    toggle(level,!comparison&&confidence.checked,true);
     toggle(diagnostics,Boolean(model));
     toggle(fitTest,Boolean(model&&diagnostics.checked));
     toggle(diagnosticLevel,Boolean(model&&!historical&&diagnostics.checked&&percentile.value!==''));
     diagnosticNote.hidden=!model&&distribution.value!=='auto';
-    diagnosticNote.textContent=distribution.value==='auto'?'Select one distribution to run a calibrated goodness-of-fit test.':
+    diagnosticNote.textContent=comparison?
+      'All candidates are evaluated. Probability panels use a shaded 95% empirical confidence band. P-values use simulation and refitting where available.':
+      distribution.value==='auto'?'Select one distribution to run a calibrated goodness-of-fit test.':
       'Uses parametric simulation. Enter a percentile guide to also estimate a fitted percentile interval when fitting from measurements.';
   }
   form.addEventListener('change',update);
@@ -72,6 +81,7 @@ export function createDistributionSetupControls({field,form,method}){
       lower.value=options.specLimits?.lower??'';upper.value=options.specLimits?.upper??'';
       diagnostics.checked=Boolean(options.diagnostics);diagnosticLevel.value=100*(options.diagnostics?.level??.95);
       fitTest.value=options.diagnostics?.test??'ad';
+      if(comparisonTests)comparisonTests.value=options.comparisonTests??'top';
       update();
     },
     capture(){
@@ -81,7 +91,8 @@ export function createDistributionSetupControls({field,form,method}){
         ...(!candidates.disabled&&selected.length!==DISTRIBUTIONS.length?{comparisonCandidates:selected}:{}),ecdfFit:ecdfFit?.checked??true,probabilityFit:probabilityFit?.checked??true,
         ...(!source.disabled&&source.value==='known'?
           {historical:Object.fromEntries(Object.entries(parameters).filter(([,input])=>!input.disabled).map(([key,input])=>[key,input.valueAsNumber]))}:{}),
-        percent:units.value==='percent',confidence:confidence.checked?level.valueAsNumber/100:0,
+        percent:units.value==='percent',confidence:comparison ? .95 : confidence.checked?level.valueAsNumber/100:0,
+        ...(comparisonTests?{comparisonTests:comparisonTests.value}:{}),
         percentile:percentile.value===''?null:percentile.valueAsNumber,lookup:lookup.value===''?null:lookup.valueAsNumber,
         ...(Object.keys(specLimits).length?{specLimits}:{}),
         ...(!diagnostics.disabled&&diagnostics.checked?{diagnostics:{test:fitTest.value,level:diagnosticLevel.disabled ? .95 : diagnosticLevel.valueAsNumber/100}}:{})};

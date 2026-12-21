@@ -1,3 +1,4 @@
+import {fitComparisonCandidates} from './distribution-fit-candidates.mjs';
 import {DataError} from './data-error.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {checkFields} from './validation-policy.mjs';
@@ -29,11 +30,25 @@ export function normalizeDistributionFormat(input){
   }
   if(Object.hasOwn(input,'view')){
     const {view}=input;
-    checkFields(view,['layout','groupKey'],code);
-    const {layout,groupKey}=view;
+    checkFields(view,['layout','groupKey','candidateMode','previewFits'],code);
+    const {layout,groupKey,candidateMode,previewFits}=view;
     if(!['overlay','panels','single'].includes(layout)||
        (layout==='single'?(typeof groupKey!=='string'||!groupKey.trim()||groupKey.length>4096):groupKey!==undefined))invalid();
     output.view=layout==='single'?{layout,groupKey}:{layout};
+    if(candidateMode!==undefined){
+      if(!['top','discrete','selected','all'].includes(candidateMode))invalid();
+      output.view.candidateMode=candidateMode;
+    }
+    if(previewFits!==undefined){
+      if(!Array.isArray(previewFits)||previewFits.length>10)invalid();
+      const groups=new Set();
+      output.view.previewFits=Array.from(previewFits,entry=>{
+        checkFields(entry,['groupKey','id'],code);
+        if(typeof entry.groupKey!=='string'||!entry.groupKey.trim()||entry.groupKey.length>4096||
+           groups.has(entry.groupKey)||!fitComparisonCandidates.includes(entry.id))invalid();
+        groups.add(entry.groupKey);return {groupKey:entry.groupKey,id:entry.id};
+      });
+    }
   }
   return Object.keys(output).length?output:null;
 }

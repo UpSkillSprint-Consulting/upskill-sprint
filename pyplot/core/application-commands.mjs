@@ -22,7 +22,7 @@ export const PLOT_COMMANDS = Object.freeze([
 
 export const PLOT_FAMILIES = Object.freeze([
   {label: 'Distribution Analysis', icon: 'histogram',
-    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability', 'graph.probability-distributions'],
+    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability', 'graph.probability-distributions', 'graph.distribution-fit-comparison'],
     planned: ['Dot Plot']},
   {label: 'Relationship Analysis', icon: 'scatterplot',
     charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.regression'],
