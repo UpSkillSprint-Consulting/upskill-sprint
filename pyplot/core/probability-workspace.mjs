@@ -164,7 +164,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    groupColors:[...groupColors],showSummary:!summary.hidden,formattingOpen:formatting.open,canvasWidth:canvas.style.width});
  }
  function saveFormatting(){
-  if(!committed||running||restoring)return;
+  if(!committed||!output||running||restoring)return;
   try{
    const values=settings();
    const next=normalizeProbabilityResult({...committed,
@@ -415,7 +415,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    if(color&&!/^#[0-9a-f]{6}$/i.test(color)){status.textContent='Enter a six-digit hex color or leave it blank for Auto.';return;}
    if(color)groupColors.set(key,color);else groupColors.delete(key);
   }
-  redraw();
+  saveFormatting();redraw();
  });
  reset.addEventListener('click',()=>{
   for(const control of [...visual,exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary]){
@@ -423,7 +423,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    if(control.tagName==='SELECT')control.selectedIndex=0;
    else control.value=control.type==='color'?(control===first.color?'#126d8a':'#a04924'):'';
   }
-  theme.value=DEFAULT_THEME_ID;groupColors.clear();canvas.style.width='';redraw();
+  theme.value=DEFAULT_THEME_ID;groupColors.clear();canvas.style.width='';saveFormatting();redraw();
  });
  if(browser.ResizeObserver){
   let lastWidth;
@@ -650,7 +650,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   open(next){adopt(next);update();},
   edit(){form.hidden=false;mode.focus();},
   format(){form.hidden=false;formatting.open=true;theme.focus();},
-  capture:()=>committed&&structuredClone(committed),
+  capture(){saveFormatting();return committed&&structuredClone(committed);},
   async restore(request,source,{publish=false}={}){
    clear();ready=true;root.hidden=false;restoreSettings(request,source);restoring=!publish;
    const task=calculate();completion=task;
