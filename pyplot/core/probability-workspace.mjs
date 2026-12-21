@@ -1,13 +1,15 @@
 import {DISTRIBUTION_CATALOG,createProbabilityModel,probabilityQuantile,probabilityRegion,empiricalDistributions,empiricalConfidenceInterval,specificationTails} from './probability-distributions.mjs';
 import {adaptiveChoices,axisTickStyle,plotlyLegendOptions,showChartLegend,panelColumns,orderPlotlyLegend} from './adaptive-chart-format.mjs';
 import {customizeChartImage,chartLegendEntries,hasImageOptions,imageDimensions} from './chart-image-export.mjs';
-import {normalizeProbabilityResult,probabilityFormattingKeys} from './probability-result-contract.mjs';
+import {MAX_PROBABILITY_DISPLAY_DECIMALS,normalizeProbabilityResult,probabilityFormattingKeys} from './probability-result-contract.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {DEFAULT_THEME_ID,listThemes} from './theme-catalog.mjs';
 import {distributionDefinition,fitDistribution} from './distribution-fit.mjs';
 
-const format=value=>Number.isFinite(value)?Number(value.toPrecision(8)).toString():value===Infinity?'∞':value===-Infinity?'−∞':'Unavailable';
+const displayNumber=new Intl.NumberFormat('en-US',{maximumFractionDigits:MAX_PROBABILITY_DISPLAY_DECIMALS,useGrouping:false});
+const format=value=>Number.isFinite(value)?displayNumber.format(value).replace(/^-0$/,'0'):value===Infinity?'∞':value===-Infinity?'−∞':'Unavailable';
+const displayCell=value=>typeof value==='number'?format(value):String(value??'—');
 const plotText=value=>String(value).replace(/[&<>]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[char]);
 const catalog=new Map(DISTRIBUTION_CATALOG.map(entry=>[entry.id,entry]));
 const isNumeric=column=>['number','integer'].includes(column.type);
@@ -73,7 +75,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
  const yMax=input(formatting,'Chart Y maximum','number');yMax.step='any';
  const xStep=input(formatting,'X tick interval','number');xStep.step='any';xStep.min='0';
  const yStep=input(formatting,'Y tick interval','number');yStep.step='any';yStep.min='0';
- const decimals=input(formatting,'Tick decimal places','number');decimals.min=0;decimals.max=8;
+ const decimals=input(formatting,'Tick decimal places','number');decimals.min=0;decimals.max=MAX_PROBABILITY_DISPLAY_DECIMALS;
  const ratio=select(formatting,'Aspect ratio',[['auto','Auto'],['1','1:1'],['1.5','3:2'],['1.7777777778','16:9']]);
  const observedWidth=input(formatting,'Observed line width','number');observedWidth.min=1;observedWidth.max=8;
  const modelWidth=input(formatting,'Theoretical line width','number');modelWidth.min=1;modelWidth.max=8;
@@ -150,6 +152,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
  result.append(status,canvas,summaryToggle,actions,summary,simulation);dashboard.append(form,result);root.append(dashboard);
  const groupColors=new Map();
  const numeric=control=>Number.isFinite(control.valueAsNumber)?control.valueAsNumber:undefined;
+ const tickPlaces=()=>Math.max(0,Math.min(Math.trunc(numeric(decimals)??MAX_PROBABILITY_DISPLAY_DECIMALS),MAX_PROBABILITY_DISPLAY_DECIMALS));
  let dataset=null,ready=false,revision=0,renderer,output=null,running=false,drawQueue=Promise.resolve();
  let committed=null,restoreGroup=null,restoring=false,completion;
  const controlsByKey={mode,operation,curve,query,argumentsInput,upper,fit,measure,group,theme,xMin,xMax,width,height,label,
@@ -283,6 +286,9 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   const {models,empirical,op,args,cutoff}=data;
   const wide=data.metric==='pdf'&&models.some(model=>model.discrete&&massCount(model,...chartRange(model))>701);
   const metric=wide?'cdf':data.metric;
+  const places=tickPlaces();
+  const xFormat='.'+places+'~f',yFormat='.'+places+(metric==='cdf'?'~%':'~f');
+  const hovertemplate='Value: %{x:'+xFormat+'}<br>'+(metric==='cdf'?'Cumulative probability':'Density or mass')+': %{y:'+yFormat+'}';
   const template=createPlotlyThemeTemplate(theme.value||undefined);
   const palettes=template.layout.colorway;
   const colors=[first.color.value,second.color.value];
@@ -302,13 +308,13 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    x.sort((a,b)=>a-b);
    const y=x.map(value=>model[metric](value)).map(value=>Number.isFinite(value)?value:null);
    const name=plotText(model.label)+' '+(index===0?'A':'B'),color=colors[index];
-   traces.push(model.discrete&&metric==='pdf'?{type:'bar',x,y,name,marker:{color},opacity:.72}:
-    {type:'scatter',mode:'lines',x,y,name,line:{color,width:numeric(modelWidth),shape:model.discrete?(wide?'linear':'hv'):'linear'}});
+   traces.push(model.discrete&&metric==='pdf'?{type:'bar',x,y,name,hovertemplate,marker:{color},opacity:.72}:
+    {type:'scatter',mode:'lines',x,y,name,hovertemplate,line:{color,width:numeric(modelWidth),shape:model.discrete?(wide?'linear':'hv'):'linear'}});
    if(metric==='pdf'&&['left','right','between','outside','quantile'].includes(op)){
     const low=op==='quantile'?probabilityQuantile(model,args[0]):args[0];
     const inRegion=value=>op==='left'||op==='quantile'?value<=low:op==='right'?value>low:op==='between'?value>low&&value<=cutoff:value<=low||value>cutoff;
     const region=y.map((value,i)=>inRegion(x[i])?value:null);
-    if(model.discrete)traces.push({type:'bar',x,y:region,showlegend:false,opacity:numeric(shading)??.8,marker:{color}});
+    if(model.discrete)traces.push({type:'bar',x,y:region,showlegend:false,hoverinfo:'skip',opacity:numeric(shading)??.8,marker:{color}});
     else traces.push({type:'scatter',mode:'lines',x,y:region,fill:'tozeroy',connectgaps:false,opacity:numeric(shading)??.32,
      showlegend:false,hoverinfo:'skip',line:{color,width:0}});
    }
@@ -320,13 +326,13 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    if(Number.isFinite(args[0])&&op!=='quantile')x.push(args[0]);
    if(Number.isFinite(cutoff)&&['between','outside'].includes(op))x.push(cutoff);
    x.sort((a,b)=>a-b);
-   observedTraces.push({index,trace:{type:'scatter',mode:'lines',x,y:x.map(series.cdf),name:plotText(series.label)+' (observed)',
+   observedTraces.push({index,trace:{type:'scatter',mode:'lines',x,y:x.map(series.cdf),hovertemplate,name:plotText(series.label)+' (observed)',
     line:{shape:'hv',width:numeric(observedWidth),color:groupColors.get(series.label)??palettes[(index+2)%palettes.length],dash:index===0?'dash':'solid'}}});
   }
   const range=Number.isFinite(lo)||Number.isFinite(hi)?[Number.isFinite(lo)?lo:null,Number.isFinite(hi)?hi:null]:null;
   const minY=numeric(yMin),maxY=numeric(yMax);
   if(minY!==undefined&&maxY!==undefined&&minY>=maxY)throw new RangeError('Chart Y minimum must be less than the maximum.');
-  const adaptive={xStep:numeric(xStep)||undefined,yStep:numeric(yStep)||undefined,decimals:numeric(decimals),
+  const adaptive={xStep:numeric(xStep)||undefined,yStep:numeric(yStep)||undefined,decimals:places,
    legend:legendMode.value==='auto'?undefined:legendMode.value,
    legendPosition:legendPosition.value==='auto'?undefined:legendPosition.value,legendOrder:legendOrder.value};
   const graph={formatting:{adaptive}};
@@ -334,11 +340,12 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   const chartHeight=numeric(height)??(ratio.value==='auto'?410:Math.max(260,Math.round(chartWidth/Number(ratio.value))));
   const xaxis={title:{text:'Value'},...(range?{range}:{})};
   const yaxis={title:{text:metric==='cdf'?'Cumulative probability':'Density or probability mass'},rangemode:'tozero',
-   ...(metric==='cdf'?{range:[0,1],tickformat:'.0%'}:{})};
+   ...(metric==='cdf'?{range:[0,1]}:{})};
   if(minY!==undefined||maxY!==undefined)yaxis.range=[minY??null,maxY??null];
   Object.assign(xaxis,axisTickStyle(xaxis,chartWidth,adaptive));
   Object.assign(yaxis,axisTickStyle(yaxis,chartHeight,adaptive,true));
-  if(metric==='cdf'&&adaptive.decimals!==undefined)yaxis.tickformat='.'+adaptive.decimals+'%';
+  xaxis.tickformat=xFormat;
+  yaxis.tickformat=yFormat;
   const chosen=Number(activeGroup.value);
   const singles=groupLayout.value==='single'&&observedTraces.length;
   const grid=groupLayout.value==='grid'&&observedTraces.length>1;
@@ -408,6 +415,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
  const visual=[theme,xMin,xMax,width,height,label,first.color,second.color,groupLayout,activeGroup,sharedAxes,
   legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,decimals,ratio,observedWidth,modelWidth,groupColor,shading,probe];
  for(const control of visual)control.addEventListener('change',()=>{
+  if(control===decimals&&decimals.value!=='')decimals.value=String(tickPlaces());
   const key=output?.empirical[Number(activeGroup.value)]?.label;
   if(control===activeGroup)groupColor.value=groupColors.get(key)??'';
   if(control===groupColor&&key){
@@ -441,7 +449,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   for(const name of headers){const th=element('th',name);th.scope='col';line.append(th);}
   const rows=data.rows;
   for(const row of rows.slice(0,200)){
-   const tr=element('tr');for(const value of row)tr.append(element('td',String(value??'—')));body.append(tr);
+   const tr=element('tr');for(const value of row)tr.append(element('td',displayCell(value)));body.append(tr);
   }
   summary.replaceChildren(table);
   if(rows.length>200)summary.prepend(element('p','Showing 200 of '+rows.length.toLocaleString()+' calculations. Download Full data CSV for all rows.'));
@@ -454,7 +462,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    head.append(header);
    for(const title of specHeaders){const th=element('th',title);th.scope='col';header.append(th);}
    for(const row of data.specRows){
-    const tr=element('tr');for(const value of row)tr.append(element('td',typeof value==='number'?format(value):String(value??'—')));body.append(tr);
+    const tr=element('tr');for(const value of row)tr.append(element('td',displayCell(value)));body.append(tr);
    }
    summary.append(specs);
   }

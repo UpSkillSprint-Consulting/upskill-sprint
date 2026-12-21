@@ -141,7 +141,11 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   assert.ok(charts[0].traces.some(trace=>trace.name==='Night (observed)'&&trace.line.shape==='hv'));
   const specs=[...view.root.querySelectorAll('table')].find(item=>item.caption.textContent.startsWith('Specification limits'));
   assert.equal(specs.tBodies[0].rows[0].cells[4].textContent,'2');
-  near(Number(specs.tBodies[0].rows[0].cells[8].textContent),20.7659601,1e-5);
+  assert.equal(specs.tBodies[0].rows[0].cells[8].textContent,'20.77');
+  assert.equal(night.cells[7].textContent,'0.79');
+  assert.equal(charts[0].layout.xaxis.tickformat,'.2~f');
+  assert.equal(charts[0].layout.yaxis.tickformat,'.2~%');
+  assert.match(charts[0].traces[0].hovertemplate,/%\{y:\.2~%\}/);
   assert.ok(view.root.querySelector('table').parentElement.hidden);
   change('Observed group layout','grid');
   for(let i=0;i<30&&charts.length<2;i++)await new Promise(resolve=>setTimeout(resolve,10));
@@ -178,6 +182,8 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   const restored=normalizeResultWorkspace(JSON.parse(JSON.stringify(snapshot)),undefined,undefined,undefined,undefined,
    request=>validateProbabilityResultSource(request,dataset));
   assert.deepEqual(restored.documents[0].request,saved);
+  const legacy={...saved,settings:{...saved.settings,decimals:'8'}};
+  assert.equal(normalizeResultWorkspace({...snapshot,documents:[{...snapshot.documents[0],request:legacy}]}).documents[0].request.settings.decimals,'2');
   assert.throws(()=>normalizeResultWorkspace({...snapshot,documents:[{...snapshot.documents[0],request:{...saved,
    settings:{...saved.settings,groupLayout:'invalid'}}}]}));
   view.show('closed');

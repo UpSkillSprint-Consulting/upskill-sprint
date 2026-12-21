@@ -93,6 +93,13 @@ export async function checkReferenceHistogram(browser,origin) {
     await probability.locator('.main-svg').first().waitFor();
     await probability.getByRole('button',{name:'Show data summary',exact:true}).click();
     await probability.getByRole('table',{name:/Specification limits/}).waitFor();
+    const displayed=await probability.locator('table tbody td').allTextContents();
+    assert.ok(displayed.some(value=>/^-?\d+\.\d{2}$/.test(value)));
+    assert.ok(displayed.every(value=>!/^-?\d+\.\d{3,}$/.test(value)));
+    const [preciseCsv]=await Promise.all([
+      page.waitForEvent('download'),probability.getByRole('button',{name:'Specification limits CSV',exact:true}).click(),
+    ]);
+    assert.match(await readFile(await preciseCsv.path(),'utf8'),/"\d+\.\d{3,}"/);
     await probability.getByLabel('Chart title').fill('Saved probability comparison');
     await probability.getByLabel('Chart title').press('Tab');
     await probability.getByText('Chart formatting and export options',{exact:true}).click();

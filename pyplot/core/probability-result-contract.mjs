@@ -6,6 +6,7 @@ import {DataError} from './data-error.mjs';
 
 export const PROBABILITY_DISTRIBUTIONS='probability-distributions';
 export const PROBABILITY_WORKSPACE_VERSION=37;
+export const MAX_PROBABILITY_DISPLAY_DECIMALS=2;
 const code='INVALID_RESULT_CONFIGURATION';
 const fail=()=>{throw new DataError(code,'Saved Probability Distributions settings are invalid.');};
 const fields=(value,keys)=>checkFields(value,keys,code);
@@ -80,7 +81,9 @@ export function normalizeProbabilityResult(input){
   if(!Array.isArray(entry)||entry.length!==2||!validText(entry[0],4096)||!color(entry[1])||seen.has(entry[0]))fail();
   seen.add(entry[0]);
  }
- return {source:source?{...source}:null,settings:{...settings},models:normalizedModels,groupColors:structuredClone(groupColors),showSummary,formattingOpen,canvasWidth};
+ // Older saved charts can request more than two decimals. Restore them with the current display limit.
+ const decimals=settings.decimals===''?'':String(Math.min(Number(settings.decimals),MAX_PROBABILITY_DISPLAY_DECIMALS));
+ return {source:source?{...source}:null,settings:{...settings,decimals},models:normalizedModels,groupColors:structuredClone(groupColors),showSummary,formattingOpen,canvasWidth};
 }
 export function validateProbabilityResultSource(request,dataset){
  if(!request.source)return;
