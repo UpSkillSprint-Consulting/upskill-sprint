@@ -81,7 +81,78 @@ export async function checkReferenceHistogram(browser,origin) {
     const distribution=choices.locator('summary').filter({hasText:/^Distribution Analysis$/});
     await distribution.press('Enter');
     assert.deepEqual(await distribution.locator('..').locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-      ['histogram','boxplot','violin','density','ecdf','probability']);
+      ['histogram','boxplot','violin','density','ecdf','probability','probability-distributions']);
+    await page.evaluate(async()=>{
+      const {createSavedThemeStore}=await import('/pyplot/core/saved-themes.mjs');
+      const store=createSavedThemeStore();
+      await store.save('synthetic-reference-histogram-admin','Probability qualification theme','matplotlib-classic',
+        {plotColor:'#efe3cc',textColor:'#334455',fontSize:17,lineWidth:5},()=>true);
+      await store.save('another-admin','Another administrator theme','matplotlib-classic',{fontSize:22},()=>true);
+    });
+    await choices.getByRole('button',{name:'Probability Distributions',exact:true}).press('Enter');
+    const probability=page.locator('#pp-probability-distributions');
+    const themePicker=probability.getByLabel('Saved custom theme');
+    await themePicker.selectOption({label:'Probability qualification theme'});
+    assert.equal(await themePicker.locator('option').filter({hasText:'Another administrator theme'}).count(),0);
+    await probability.getByLabel('Analysis mode').selectOption('observed');
+    await probability.getByLabel('Measurement or calculation column').selectOption({label:'Diameter (mm)'});
+    await probability.getByLabel('Lower specification limit').fill('-1');
+    await probability.getByLabel('Upper specification limit').fill('10');
+    await probability.getByLabel('Empirical confidence level').selectOption('95');
+    await probability.getByRole('button',{name:'Analyze distributions',exact:true}).click();
+    await probability.locator('.main-svg').first().waitFor();
+    await probability.getByRole('button',{name:'Show data summary',exact:true}).click();
+    await probability.getByRole('table',{name:/Specification limits/}).waitFor();
+    const displayed=await probability.locator('table tbody td').allTextContents();
+    assert.ok(displayed.some(value=>/^-?\d+\.\d{2}$/.test(value)));
+    assert.ok(displayed.every(value=>!/^-?\d+\.\d{3,}$/.test(value)));
+    const [preciseCsv]=await Promise.all([
+      page.waitForEvent('download'),probability.getByRole('button',{name:'Specification limits CSV',exact:true}).click(),
+    ]);
+    assert.match(await readFile(await preciseCsv.path(),'utf8'),/"\d+\.\d{3,}"/);
+    await probability.getByLabel('Chart title').fill('Saved probability comparison');
+    await probability.getByLabel('Chart title').press('Tab');
+    await probability.getByText('Chart formatting and export options',{exact:true}).click();
+    await probability.getByLabel('Theoretical line width').fill('4');
+    await probability.getByLabel('Theoretical line width').press('Tab');
+    await probability.getByLabel('Export width (px)').fill('1200');
+    await probability.getByLabel('Export width (px)').press('Tab');
+    await probability.getByRole('button',{name:'Save chart to Results',exact:true}).click();
+    const probabilityTab=ui.getByRole('tab',{name:'Saved probability comparison',exact:true});
+    await probabilityTab.waitFor();
+    const savedProbability=ui.getByRole('region',{name:'Saved Probability Distributions'});
+    await savedProbability.locator('.main-svg').first().waitFor();
+    assert.equal(await savedProbability.getByLabel('Chart title').inputValue(),'Saved probability comparison');
+    assert.equal(await savedProbability.getByLabel('Theoretical line width').inputValue(),'4');
+    assert.equal(await savedProbability.getByLabel('Export width (px)').inputValue(),'1200');
+    await savedProbability.getByRole('table',{name:/Specification limits/}).waitFor();
+    await ui.getByRole('button',{name:'Close Saved probability comparison tab',exact:true}).click();
+    await probabilityTab.waitFor({state:'hidden'});
+    const verifyProbability=async()=>{
+      await savedProbability.getByLabel('Saved custom theme').locator('option:checked').filter({hasText:'Probability qualification theme'}).waitFor({state:'attached'});
+      await savedProbability.locator('[aria-label="Probability distribution chart"] .main-svg').first().waitFor();
+      const style=await savedProbability.locator('.js-plotly-plot').evaluate(plot=>({
+        plotColor:plot._fullLayout.plot_bgcolor,textColor:plot._fullLayout.font.color,fontSize:plot._fullLayout.font.size,
+      }));
+      assert.deepEqual(style,{plotColor:'#efe3cc',textColor:'#334455',fontSize:17});
+      await probabilityTab.waitFor();
+      await savedProbability.getByRole('table',{name:/Specification limits/}).waitFor();
+      assert.equal(await savedProbability.getByLabel('Empirical confidence level').inputValue(),'95');
+      assert.equal(await savedProbability.getByLabel('Lower specification limit').inputValue(),'-1');
+      assert.equal(await savedProbability.getByLabel('Theoretical line width').inputValue(),'4');
+      assert.equal(await savedProbability.getByLabel('Export width (px)').inputValue(),'1200');
+    };
+    const openProbability=async(keepOpen=false)=>{
+      await ui.getByRole('button',{name:'Saved probability comparison',exact:true}).filter({visible:true}).first().click();
+      await verifyProbability();
+      if(keepOpen)return;
+      await ui.getByRole('button',{name:'Close Saved probability comparison tab',exact:true}).click();
+      await probabilityTab.waitFor({state:'hidden'});
+    };
+    await openProbability();
+    await closeTools();
+    await graph.press('Enter');
+    await distribution.press('Enter');
     await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
     const setup=ui.getByRole('dialog',{name:'Create Graph',exact:true});
     await setup.getByRole('heading',{name:'Histogram',exact:true}).waitFor();
@@ -193,7 +264,24 @@ export async function checkReferenceHistogram(browser,origin) {
     await waitForResult(2);
     assert.equal(await tab.getAttribute('id'),resultId);
     assert.equal(await intervals.locator('tbody').innerText(),original);
+    await openProbability();
+    await tab.click();
+    await waitForResult(2);
     await checkFormatting();
+
+    await openProbability(true);
+    await save();
+    await toolbar.getByRole('button',{name:'New',exact:true}).click();
+    await probabilityTab.waitFor({state:'hidden'});
+    await enableLocal();
+    await ui.getByText('Actions for '+name,{exact:true}).click();
+    await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await closeTools();
+    await verifyProbability();
+    assert.equal(await probabilityTab.getAttribute('aria-selected'),'true');
+    await tab.click();
+    await waitForResult(2);
 
     if(!(await inspector.isVisible()))await graphOptions.click();
     const addGuide=inspector.getByRole('button',{name:'Add reference line',exact:true});

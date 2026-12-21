@@ -14,6 +14,8 @@ import {SCATTERPLOT,scatterPlotName} from './scatterplot.mjs';
 import {REFERENCE_HISTOGRAM} from './reference-histogram.mjs';
 import {worksheetPlotSetups} from './worksheet-plot-setups.mjs';
 import {createScatterplotView} from './scatterplot-view.mjs';
+import {PROBABILITY_DISTRIBUTIONS} from './probability-result-contract.mjs';
+import {createProbabilityWorkspace} from './probability-workspace.mjs';
 
 const refreshAfter=new Set(['register','importSource','validationSummary','delete','revise','duplicate']);
 const changedOperations=new Set(['register','importSource','delete','revise','duplicate','activate','explorerEdit','explorerEditBatch','explorerEditStructure','explorerReplayEdit','explorerOverride']);
@@ -28,7 +30,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  const api=createWorkspaceApi({request:async(operation,args,options)=>{
   if(operation==='manageDatasets'&&args.action==='select'){
    resultView?.dismissPlotSetup();
-   for(const view of [profile,transform,selector,scatterplot,...plotSetups.values()])view.willSelect(args.pin);
+   for(const view of [profile,transform,selector,scatterplot,probabilityWorkspace,...plotSetups.values()])view.willSelect(args.pin);
   }
   if(operation==='transform'&&args.action==='execute'&&!explorer.canSwitch())
    throw new DataError('UNSAVED_EXPLORER_EDIT','Save or discard the current Data Explorer edit before creating a derived dataset.');
@@ -116,6 +118,12 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   };
  }
  const plotSetups=new Map([...worksheetPlotSetups].map(([method,create])=>[method,plotSetup(method,create)]));
+ const probabilityWorkspace=createProbabilityWorkspace({document,api,authorize,getOwner,...(resultView?{onRecord(request){
+  const title=request.settings.label.trim()||'Probability Distributions';
+  const id=resultView.record(request,null,title,null,PROBABILITY_DISTRIBUTIONS);
+  if(id){resultSurface.closeSetup(probabilityWorkspace.root);resultView.select(id);}
+  return id;
+ }}:{})});
  const transform=createTransformView({document,api});
  const selector=createVariableSelectorView({document,api,canConfirm:()=>applying||editingAnalysis!==null||analyses.length<MAX_SAVED_ANALYSES,
   onCancel:()=>{editingAnalysis=null;onAnalysisDismiss();},onConfirm:(specification,details)=>{
@@ -135,15 +143,16 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  const explorer=createExplorerView({document,api,managed:true,onChanged:()=>manager.refresh(),onConfigurationChanged:changed,
   onDataset:(dataset,options)=>{
    activeDataset=dataset;profile.adopt(dataset,options);transform.adopt(dataset,options);selector.adopt(dataset,options);scatterplot.adopt(dataset);
+   probabilityWorkspace.adopt(dataset);
    for(const view of plotSetups.values())view.adopt(dataset);
   }});
  const manager=createDatasetManagerView({document,api,explorer,onReveal,onWorkspaceChange(workspace){onWorkspaceChange?.(workspace);resultView?.datasets(workspace);}});
- const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,...plotSetups.values()];
+ const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,...plotSetups.values()];
  const persistence=createWorkspacePersistenceView({
   document,api,cloud,onNameChange:onWorkspaceName,onSaveState,canReplace:explorer.canSwitch,
   setReplacing(replacing){
    for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
-    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot',...Array.from(plotSetups.values(),view=>view.root.id)]){
+    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot',probabilityWorkspace.root.id,...Array.from(plotSetups.values(),view=>view.root.id)]){
     const view=document.getElementById(id);
     if(view)view.inert=replacing;
    }
@@ -179,7 +188,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   prepareCommand(command){
    const {id,plotType}=command;
    if(plotType||id==='stat.profile')resultView?.dismissPlotSetup();
-   if(plotType==='histogram')profile.openGraph(command);
+   if(id==='graph.probability-distributions'||id==='calc.probability-distributions')probabilityWorkspace.open(activeDataset);
+   else if(plotType==='histogram')profile.openGraph(command);
    else if(plotSetups.has(plotType))plotSetups.get(plotType).open(activeDataset);
    else if(plotType)scatterplot.configure(plotType);
    else if(id==='stat.profile')profile.openStat();

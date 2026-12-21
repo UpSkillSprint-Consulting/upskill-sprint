@@ -22,7 +22,7 @@ export const PLOT_COMMANDS = Object.freeze([
 
 export const PLOT_FAMILIES = Object.freeze([
   {label: 'Distribution Analysis', icon: 'histogram',
-    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability'],
+    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability', 'graph.probability-distributions'],
     planned: ['Dot Plot']},
   {label: 'Relationship Analysis', icon: 'scatterplot',
     charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.regression'],
@@ -59,6 +59,8 @@ const commands = [
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', control: 'pe-undo' },
   { id: 'edit.redo', category: 'Edit', label: 'Redo', icon: 'redo', control: 'pe-redo' },
+  {id:'graph.probability-distributions',category:'Graph',label:'Probability Distributions',icon:'probability-distributions',target:'pp-probability-distributions',fragment:'probability-distributions'},
+  {id:'calc.probability-distributions',category:'Calc',label:'Probability Distributions',icon:'probability-distributions',target:'pp-probability-distributions'},
   ...PLOT_COMMANDS,
   { id: 'assistant.open', category: 'Assistant', label: 'Assistant', reason: 'The Assistant requires separate authorization and qualification.' },
 ];

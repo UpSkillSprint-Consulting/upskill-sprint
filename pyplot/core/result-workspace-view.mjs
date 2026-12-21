@@ -1,3 +1,5 @@
+import {PROBABILITY_DISTRIBUTIONS,PROBABILITY_WORKSPACE_VERSION,normalizeProbabilityResult} from './probability-result-contract.mjs';
+import {createProbabilityWorkspace} from './probability-workspace.mjs';
 import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.mjs';
 import {RAINCLOUD,raincloudGroups} from './raincloud.mjs';
 import {createRaincloudResultControls} from './raincloud-result-controls.mjs';
@@ -119,6 +121,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     cancel(result.id);result.policy=policy.value;changed();render();queueLive();
   });
   const inspect=button('Graph Options',()=>{
+    if(documents.get(active)?.kind===PROBABILITY_DISTRIBUTIONS){probabilityView?.format();return;}
     if(analysisEditor){
       closeAnalysisEditor({showInspector:true});
       fields.title.focus();
@@ -137,6 +140,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
     if(!result)return;
+    if(result.kind===PROBABILITY_DISTRIBUTIONS){probabilityView?.edit();return;}
     if(result.kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(result.kind)){
       if(preparePlotEdit)void openPlotEditor(result);
       else void editProfile(result.request,result.id,result.kind);
@@ -339,6 +343,43 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   exportFormat.addEventListener('change',updateExports);
   let imageReady=false,exportTask;
   main.append(sizing.controls,axisEditor.panel,raincloudResults.root,sizing.viewport,diagnosticsHost,body);
+  const probabilityHost=el('section');probabilityHost.hidden=true;probabilityHost.setAttribute('aria-label','Saved Probability Distributions');
+  main.append(probabilityHost);
+  let probabilityView,probabilityKey=null,probabilityRequest=null,probabilityTicket=0,capturingProbability=false;
+  function dismissProbability(flush=false){
+    if(probabilityKey!==null){
+      if(flush)probabilityView?.capture();
+      probabilityTicket++;probabilityView?.show('closed');probabilityKey=null;probabilityRequest=null;
+    }
+    probabilityHost.hidden=true;probabilityHost.remove();
+  }
+  function openProbability(result,{publish=false,request=result.request}={}){
+    if(probabilityKey===result.id&&probabilityRequest===request&&!publish)return;
+    const ticket=++probabilityTicket;
+    probabilityKey=result.id;probabilityRequest=request;
+    if(!probabilityView)probabilityView=createProbabilityWorkspace({document,api,authorize,getOwner,host:probabilityHost,onChange(next){
+      const saved=documents.get(probabilityKey);
+      if(!ready||!saved||saved.kind!==PROBABILITY_DISTRIBUTIONS)return;
+      saved.request=normalizeProbabilityResult(next);probabilityRequest=saved.request;if(!capturingProbability)changed();
+    }});
+    probabilityView.show('closed');probabilityHost.hidden=false;
+    status.textContent='Preparing saved probability distribution…';
+    void (async()=>{
+      try{
+        const allowed=await authorize();
+        if(ticket!==probabilityTicket||active!==result.id)return;
+        if(!allowed())throw new Error('Authorization changed. Retry loading this result.');
+        const source=request.source?await api.metadata({datasetId:request.source.datasetId,version:request.source.version}):null;
+        if(ticket!==probabilityTicket||active!==result.id)return;
+        const loaded=await probabilityView.restore(request,source,{publish});
+        if(ticket!==probabilityTicket||active!==result.id)return;
+        status.textContent=loaded?'':'The saved distribution could not be loaded. Check the analysis settings and retry.';
+        retry.hidden=Boolean(loaded);
+      }catch(error){
+        if(ticket===probabilityTicket&&active===result.id){status.textContent=error.message??'The saved distribution could not be loaded.';retry.hidden=false;}
+      }
+    })();
+  }
   const inspector=el('aside');inspector.id='pp-result-inspector';inspector.hidden=true;
   inspector.setAttribute('aria-label','Graph Options');
   const resizeLabel=el('label','Inspector width '),resize=el('input');
@@ -1568,6 +1609,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function renderBody(){
     panel.hidden=!active||!visible;
     if(panel.hidden){
+      dismissProbability(true);
       if(analysisEditor){cancelGraphEdit();exitAnalysisEditor(false);}
       chart.clear();groupPanels.clear();diagnostics.clear();body.replaceChildren();
       raincloudResults.load(null);
@@ -1580,6 +1622,26 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       return;
     }
     const result=documents.get(active),data=cached.get(active);
+    if(result.kind===PROBABILITY_DISTRIBUTIONS){
+      const source=resultSource(result);
+      if(!probabilityHost.hidden&&probabilityKey!==result.id)dismissProbability(true);
+      chart.clear();groupPanels.clear();diagnostics.clear();raincloudResults.load(null);
+      sizing.load(null);axisEditor.load(null,[]);sizing.viewport.hidden=true;body.hidden=true;
+      body.replaceChildren();displayedTable=displayedData=displayedGraph=displayedGroupView=null;
+      inspector.hidden=true;summaryToggle.hidden=true;exportMenu.hidden=true;maximize.hidden=!main.requestFullscreen;
+      maximizeAction.hidden=maximize.hidden;resetSize.hidden=true;inspect.hidden=false;formatAction.hidden=false;
+      groupControls.show([],null,false);
+      heading.textContent=result.title;provenance.textContent='Probability Distributions'+(source.datasetId?' · Source version '+source.version:' · Theoretical distribution');
+      panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
+      policyLabel.hidden=!source.datasetId;policy.value=result.policy;
+      refresh.hidden=!source.datasetId;refresh.disabled=!stale(result)||result.policy==='frozen';
+      retry.hidden=true;
+      if(stale(result))status.textContent='A newer dataset version is available.';
+      if(!probabilityHost.isConnected)main.append(probabilityHost);
+      probabilityHost.hidden=false;openProbability(result);
+      return;
+    }
+    dismissProbability(true);sizing.viewport.hidden=false;policyLabel.hidden=false;refresh.hidden=false;
     raincloudResults.load(result.kind===RAINCLOUD?data:null);
     showGroupControls(result,data);
     updateExports();
@@ -1629,12 +1691,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     for(const result of documents.values()){
       const {datasetId}=resultSource(result);
       const nav=button(result.title,()=>select(result.id));nav.dataset.result=result.id;
-      linkWorksheetColor(datasetId,nav);
+      if(datasetId)linkWorksheetColor(datasetId,nav);
       if(active===result.id)nav.setAttribute('aria-current','true');
       navigator.append(nav);
-      if(graphNavigator&&(result.kind===SCATTERPLOT||resultSeries(cached.get(result.id)).length)){
+      if(graphNavigator&&(result.kind===PROBABILITY_DISTRIBUTIONS||result.kind===SCATTERPLOT||resultSeries(cached.get(result.id)).length)){
         const graph=button(result.title,()=>select(result.id));graph.dataset.result=result.id;
-        linkWorksheetColor(datasetId,graph);
+        if(datasetId)linkWorksheetColor(datasetId,graph);
         if(active===result.id)graph.setAttribute('aria-current','true');
         graphNavigator.append(graph);
       }
@@ -1652,7 +1714,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       tab.id='pp-result-tab-'+key;tab.dataset.result=key;tab.setAttribute('role','tab');
       tab.setAttribute('aria-selected',String(active===key));tab.setAttribute('aria-controls',panel.id);
       tab.tabIndex=active===key?0:-1;
-      linkWorksheetColor(resultSource(result).datasetId,tab);
+      if(resultSource(result).datasetId)linkWorksheetColor(resultSource(result).datasetId,tab);
       const item=el('div');item.className='pp-result-tab-item';item.setAttribute('role','presentation');
       const dismiss=button('×',()=>closeTab(key));
       dismiss.setAttribute('aria-label','Close '+result.title+' tab');
@@ -1714,6 +1776,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(key);
     if(!ready||!result||pending.has(key)||active===key&&(graphEdit||analysisEditor?.plotSetup&&useLatest))return;
     const source=resultSource(result),version=useLatest?latest.get(source.datasetId):source.version;
+    if(result.kind===PROBABILITY_DISTRIBUTIONS){
+      if(active!==key)return;
+      if(useLatest&&source.datasetId&&version&&version!==source.version){
+        openProbability(result,{publish:true,request:{...result.request,source:{...source,version}}});
+      }else if(!useLatest&&probabilityKey!==key){openProbability(result);}
+      else if(!useLatest&&!probabilityHost.hidden&&retry.hidden===false){probabilityRequest=null;openProbability(result);}
+      return;
+    }
     if(!version||!latest.has(source.datasetId))return;
     const histogram=result.kind===REFERENCE_HISTOGRAM;
     const scatter=result.kind===SCATTERPLOT;
@@ -1768,7 +1838,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     hover.suspend();hover.load(false,null,undefined);
     clearExport();
     for(const key of pending.keys())cancel(key);
-    documents.clear();cached.clear();latest.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
+    dismissProbability();documents.clear();cached.clear();latest.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
     keepInspector.checked=false;restoreInspector=false;
     resize.value='272';layout.style.removeProperty('--pp-result-inspector-width');
     customThemes.clear();saved.replaceChildren(new document.defaultView.Option('Choose a saved theme',''));
@@ -1783,7 +1853,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       latest.clear();
       for(const item of workspace?.datasets??[])latest.set(item.id,item.version);
       for(const [key,result] of documents){
-        if(!latest.has(resultSource(result).datasetId)){
+        if(resultSource(result).datasetId&&!latest.has(resultSource(result).datasetId)){
           if(!workspace)continue;
           cancel(key);cached.delete(key);documents.delete(key);open=open.filter(id=>id!==key);if(active===key)active=null;
           changed();
@@ -1799,7 +1869,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(key&&(!existing||existing.kind!==kind))return null;
       if(!existing&&documents.size>=MAX_RESULTS)return null;
       const histogram=kind===REFERENCE_HISTOGRAM;
-      const normalized=histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):worksheetPlotSetups.has(kind)?normalizeStatisticalRequest(request):structuredClone(request);
+      const normalized=kind===PROBABILITY_DISTRIBUTIONS?normalizeProbabilityResult(request):histogram?normalizeHistogramRequest(request):kind===SCATTERPLOT?normalizeScatterRequest(request):worksheetPlotSetups.has(kind)?normalizeStatisticalRequest(request):structuredClone(request);
       const snapshot=histogram?normalizeHistogramSnapshot(data,normalized):null;
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
@@ -1825,6 +1895,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     canEdit(id,request){return ready&&documents.get(id)?.request===request;},
     references(datasetId){return [...documents.values()].some(item=>resultSource(item).datasetId===datasetId);},
     capture(layout){
+      capturingProbability=true;
+      try{if(probabilityKey!==null)probabilityView?.capture();}finally{capturingProbability=false;}
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===BOX_PLOT&&(item.graph.formatting?.boxStyle||usesExpandedBoxPlotGroups(item.request.options))))
@@ -1867,6 +1939,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===RAINCLOUD))schemaVersion=RAINCLOUD_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===PARETO))schemaVersion=PARETO_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===SCATTER_3D))schemaVersion=SCATTER_3D_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===PROBABILITY_DISTRIBUTIONS))schemaVersion=PROBABILITY_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{})},documents:saved,open,active});
     },

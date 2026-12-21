@@ -16,7 +16,7 @@ const tools = [
   'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
   'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
   'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart', 'pp-pareto', 'pp-scatter-3d',
-  'pp-correlation-heatmap','pp-scatter-matrix','pp-raincloud',
+  'pp-correlation-heatmap','pp-scatter-matrix','pp-raincloud','pp-probability-distributions',
 ];
 const graphSetupTools = new Set(PLOT_COMMANDS.map(command=>command.target));
 

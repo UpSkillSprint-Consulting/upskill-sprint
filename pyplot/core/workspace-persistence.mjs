@@ -1,3 +1,4 @@
+import {validateProbabilityResultSource} from './probability-result-contract.mjs';
 import {DataError} from './data-error.mjs';
 import {normalizeResultWorkspace,resultSource} from './result-workspace-contract.mjs';
 import {validateHistogramSource} from './reference-histogram.mjs';
@@ -111,7 +112,7 @@ function validateConfiguration(input,registry){
       request.method===CORRELATION_HEATMAP?correlationColumns(dataset,request):
       request.method===SCATTER_3D?scatter3dColumns(dataset,request):
       request.method===PARETO?paretoColumns(dataset,request):request.method===BAR_CHART?barChartColumns(dataset,request):boxPlotColumns(dataset,request);
-  });
+  },request=>validateProbabilityResultSource(request,request.source?registry.get(request.source.datasetId,request.source.version):null));
  if(config.analyses!=null)validated.analyses=savedAnalyses(config.analyses,registry);
  return validated;
 }
@@ -119,7 +120,7 @@ const refs=configuration=>[...new Map(configurationFamilyEntries
  .filter(([family])=>configuration[family])
  .map(([family,{pin}])=>pin(configuration[family]))
  .concat((configuration.analyses??[]).map(({specification})=>specification.datasetPin))
- .concat((configuration.results?.documents??[]).map(resultSource).map(({datasetId,version})=>({datasetId,version})))
+ .concat((configuration.results?.documents??[]).map(resultSource).filter(source=>source.datasetId).map(({datasetId,version})=>({datasetId,version})))
  .map(pin=>[JSON.stringify(pin),pin])).values()];
 const metadata=registry=>registry.list().map(({id,version,name,rowCount,columnCount,source})=>({id,version,name,rowCount,columnCount,source}));
 export async function validateWorkspaceSnapshot(blob,{stage=()=>new DatasetRegistry(),registry,signal,onProgress,requiredMode}={}){
