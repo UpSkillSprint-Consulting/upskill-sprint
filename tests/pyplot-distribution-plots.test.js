@@ -216,3 +216,71 @@ test('Anderson–Darling simulation distinguishes close and poor fits and bounds
   }
 });
 
+
+test('Distribution Fit Comparison ranks common likelihood families separately and shades the 95% band',async()=>{
+  const {PLOT_COMMANDS,PLOT_FAMILIES}=await import('../pyplot/core/application-commands.mjs');
+  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const {renderDistributionPlot,distributionCsv}=await import('../pyplot/core/distribution-render.mjs');
+  const {DISTRIBUTION_FIT_COMPARISON:method}=await import('../pyplot/core/distribution-plot-kinds.mjs');
+  const {candidateComparisonSets}=await import('../pyplot/core/distribution-fit-candidates.mjs');
+  assert.ok(PLOT_COMMANDS.some(command=>command.plotType===method));
+  assert.ok(PLOT_FAMILIES.find(family=>family.label==='Distribution Analysis').charts.includes('graph.'+method));
+  const worker=createWorkerService();
+  const dataset=worker('register',{input:{name:'Observed counts',source:{kind:'sample'},
+    columns:[{name:'Count',type:'number'}],rows:[1,1,1,2,2,2,3,3,4,5,6,9,null].map(value=>[value])}});
+  const source={datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:dataset.columns[0].id};
+  const data=await worker('statisticalComputation',{schemaVersion:1,methodVersion:1,method,source,options:{}});
+  assert.equal(data.request.options.confidence,.95);
+  const [group]=data.result.groups;
+  assert.equal(group.n,12);
+  assert.equal(group.ranking.length,30);
+  const [continuous,discrete]=candidateComparisonSets(group.ranking);
+  for(const candidates of [continuous,discrete]){
+    assert.ok(candidates.length>=3);
+    assert.ok(candidates.every((candidate,index)=>index===0||candidate.aicc>=candidates[index-1].aicc));
+  }
+  assert.ok(discrete.some(item=>item.id==='poisson'));
+  assert.equal(discrete[0].goodnessOfFit.test,'ks');
+  assert.ok(discrete[0].goodnessOfFit.pValue>0&&discrete[0].goodnessOfFit.pValue<=1);
+  assert.match(continuous[0].goodnessOfFit.reason,/Repeated measurements/);
+  assert.match(group.ranking.find(item=>item.id==='bernoulli').reason,/support/);
+  assert.match(group.ranking.find(item=>item.id==='custom-discrete').reason,/user-supplied/);
+  assert.ok(continuous.some(item=>Number.isFinite(item.ad)));
+  assert.match(distributionCsv(data).join(''),/poisson/);
+
+  const {window}=new JSDOM('<main></main>');
+  try{
+    const host=window.document.querySelector('main');
+    renderDistributionPlot(window.document,host,data,defaultGraphOptions());
+    const panels=()=>[...host.querySelectorAll('[data-distribution-panel="probability"]')];
+    assert.equal(panels().length,4);
+    assert.ok(panels().every(panel=>panel.querySelector('polygon[data-distribution-mark="band"][fill-opacity]')));
+    assert.ok(panels().every(panel=>panel.querySelector('polyline[data-distribution-mark="fit"]:not([stroke-dasharray])')));
+    assert.equal(host.querySelectorAll('tbody tr').length,30);
+    const picker=host.querySelector('[aria-label="Probability panels"]');
+    picker.value='discrete';picker.dispatchEvent(new window.Event('change'));
+    assert.equal(panels().length,Math.min(4,discrete.length));
+    assert.ok(panels().some(panel=>panel.textContent.includes('Poisson')));
+  }finally{window.close();}
+});
+
+test('additional numerical candidates recover known distribution curves or discrete parameters',async()=>{
+  const {createProbabilityModel,probabilityQuantile}=await import('../pyplot/core/probability-distributions.mjs');
+  const {prepareDistributionSample}=await import('../pyplot/core/distribution-fit.mjs');
+  const {fitAdditionalCandidate,candidateCdf}=await import('../pyplot/core/distribution-fit-candidates.mjs');
+  const checkpoint=async()=>{};
+  for(const [id,parameters] of [['beta',[2,4]],['chi-square',[5]],['student-t',[5]],['f',[6,10]],['cauchy',[1,2]],
+    ['triangular',[0,1,4]],['binomial',[12,.4]],['negative-binomial',[5,.5]]]){
+    const expected=createProbabilityModel(id,parameters);
+    const values=Float64Array.from({length:240},(_,i)=>probabilityQuantile(expected,(i+.5)/240));
+    const fit=await fitAdditionalCandidate(await prepareDistributionSample(values,checkpoint),id,checkpoint);
+    assert.equal(fit.reason,undefined,id);
+    assert.ok(Number.isFinite(fit.aicc),id);
+    for(const p of [.15,.5,.85]){
+      const x=probabilityQuantile(expected,p);
+      assert.ok(Math.abs(candidateCdf(fit,x)-expected.cdf(x))<.025,id+' · '+p);
+    }
+    if(expected.discrete)assert.equal(fit.parameters.values[0],parameters[0],id);
+  }
+});

@@ -28,6 +28,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
       ecdf: ['axes', 'steps'],
       probability: ['axes', 'line', 'points'],
       'probability-distributions': ['axes', 'line', 'steps'],
+      'distribution-fit-comparison': ['grid', 'fit', 'points'],
       'ecdf-probability': ['axes', 'steps', 'line', 'points'],
       boxplot: ['axes', 'box'],
       stat: ['sigma'],

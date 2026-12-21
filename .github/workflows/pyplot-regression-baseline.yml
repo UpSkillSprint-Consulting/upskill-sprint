@@ -36,6 +36,7 @@ jobs:
       - name: Run baseline and candidate on separate worktrees
         shell: bash
         env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
         run: |
           set -euo pipefail
@@ -43,11 +44,15 @@ jobs:
           out="$RUNNER_TEMP/pyplot-regression"
           git fetch origin main
           latest=$(git rev-parse origin/main)
-          baseline=$(git rev-parse "$BASE_SHA")
+          target=$(git rev-parse "$BASE_SHA")
           candidate=$(git rev-parse HEAD)
-          printf 'baseline=%s\ncandidate=%s\ncurrent_main=%s\n' "$baseline" "$candidate" "$latest" | tee "$out/revisions.txt"
-          if [[ "$baseline" != "$latest" ]]; then echo "PR baseline is stale; update branch and rerun" >&2; exit 1; fi
-          git merge-base --is-ancestor "$baseline" "$candidate" || { echo "Candidate does not integrate main" >&2; exit 1; }
+          baseline=$latest
+          printf 'baseline=%s\ncandidate=%s\ncurrent_main=%s\npr_base=%s\n' "$baseline" "$candidate" "$latest" "$target" | tee "$out/revisions.txt"
+          if [[ "$BASE_REF" == main && "$target" != "$latest" ]]; then
+            echo "PR baseline is stale; update branch and rerun" >&2; exit 1
+          fi
+          git merge-base --is-ancestor "$baseline" "$target" || { echo "PR base does not integrate current main" >&2; exit 1; }
+          git merge-base --is-ancestor "$target" "$candidate" || { echo "Candidate does not integrate its PR base" >&2; exit 1; }
           git worktree add --detach "$RUNNER_TEMP/pyplot-base" "$baseline"
           node --check scripts/pyplot-test-event-reporter.mjs
           cp scripts/pyplot-test-event-reporter.mjs "$out/reporter.mjs"

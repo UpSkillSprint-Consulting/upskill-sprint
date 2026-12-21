@@ -1,3 +1,4 @@
+import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
 import {PROBABILITY_DISTRIBUTIONS,PROBABILITY_WORKSPACE_VERSION,normalizeProbabilityResult} from './probability-result-contract.mjs';
 import {createProbabilityWorkspace} from './probability-workspace.mjs';
 import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.mjs';
@@ -18,7 +19,7 @@ import {scatterMatrixCsv,scatterMatrixSummary} from './scatter-matrix-render.mjs
 import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {correlationCsv,renderCorrelationSummary} from './correlation-render.mjs';
 import {createCorrelationOptionsView} from './correlation-format.mjs';
-import {CORRELATION_WORKSPACE_VERSION,SCATTER_MATRIX_WORKSPACE_VERSION,DISTRIBUTION_WORKSPACE_VERSION,SIMPLE_REGRESSION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,CORRELATION_WORKSPACE_VERSION,SCATTER_MATRIX_WORKSPACE_VERSION,DISTRIBUTION_WORKSPACE_VERSION,SIMPLE_REGRESSION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {barChartCsv,renderBarSummary} from './bar-chart-render.mjs';
@@ -1940,6 +1941,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===PARETO))schemaVersion=PARETO_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===SCATTER_3D))schemaVersion=SCATTER_3D_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===PROBABILITY_DISTRIBUTIONS))schemaVersion=PROBABILITY_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===DISTRIBUTION_FIT_COMPARISON))schemaVersion=DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{})},documents:saved,open,active});
     },

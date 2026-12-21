@@ -1,6 +1,8 @@
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {DISTRIBUTION_PLOTS,distributionRankPosition} from './distribution-plot.mjs';
-import {distributionDefinition,modelCdf,modelQuantile,probabilityScore,probabilityX} from './distribution-fit.mjs';
+import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
+import {candidateCdf as modelCdf,candidateQuantile as modelQuantile,candidateScore as probabilityScore,candidateX as probabilityX,
+  candidateComparisonSets,fitCandidateName} from './distribution-fit-candidates.mjs';
 import {FIT_TESTS} from './distribution-diagnostics.mjs';
 import {chartHeight as requestedChartHeight,observeChartSize} from './chart-sizing.mjs';
 import {adaptiveFormat,axisUnit,chartLabel,legendEntries,numericTicks,panelColumns,svgLegendSpace,tickText} from './adaptive-chart-format.mjs';
@@ -9,7 +11,9 @@ import {addSvgSeriesKey} from './chart-image-export.mjs';
 const NS='http://www.w3.org/2000/svg';
 const percent=value=>Number((value*100).toPrecision(4))+'%';
 const number=value=>Number.isFinite(value)?String(Number(value.toPrecision(6))):'—';
-const modelName=id=>distributionDefinition(id)?.label??'No fit';
+const shortNumber=new Intl.NumberFormat('en-US',{maximumFractionDigits:2,useGrouping:false});
+const compact=value=>Number.isFinite(value)?shortNumber.format(value).replace(/^-0$/,'0'):'—';
+const modelName=id=>fitCandidateName(id)??'No fit';
 const probabilityTicks=[.001,.01,.05,.1,.25,.5,.75,.9,.95,.99,.999];
 const signature=model=>model?[model.id,model.parameters.threshold,model.family==='gamma'?model.parameters.shape:null].join(':'):null;
 const between=(x,min,max)=>Math.min(max,Math.max(min,x));
@@ -27,7 +31,7 @@ const comparisonViews=new WeakMap();
 
 function comparisonState(data){
   let state=comparisonViews.get(data);
-  if(!state){state={preview:new Map(),display:null,open:false};comparisonViews.set(data,state);}
+  if(!state){state={preview:new Map(),display:null,open:false,candidateView:'top'};comparisonViews.set(data,state);}
   return state;
 }
 
@@ -75,8 +79,11 @@ function fitComparisonPanel(document,data,state,redraw){
   const node=(tag,value)=>{const item=document.createElement(tag);if(value!==undefined)item.textContent=value;return item;};
   const details=node('details'),status=node('p'),rows=node('div'),buttons=[];
   details.className='pp-distribution-fits';
-  details.open=state.open;
-  details.append(node('summary','Fit comparison'),node('p','Preview a candidate in the chart. ΔAICc measures distance from the lowest AICc in each group.'));
+  const ranked=data.request.method===DISTRIBUTION_FIT_COMPARISON,cellNumber=ranked?compact:number;
+  details.open=state.open||ranked;
+  details.append(node('summary',ranked?'Distribution rankings':'Fit comparison'),node('p',ranked?
+    'Lower AICc ranks higher. Continuous densities and discrete probabilities are ranked separately. Anderson–Darling measures continuous fit. P-values are estimated by simulation with refitting. Discrete candidates use the Kolmogorov–Smirnov statistic.':
+    'Preview a candidate in the chart. ΔAICc measures distance from the lowest AICc in each group.'));
   status.setAttribute('role','status');
   rows.className='pp-distribution-fit-rows';
   rows.tabIndex=0;rows.setAttribute('role','region');rows.setAttribute('aria-label','Candidate distribution fits');
@@ -84,7 +91,8 @@ function fitComparisonPanel(document,data,state,redraw){
   for(const group of data.result.groups){
     const table=node('table'),head=node('thead'),body=node('tbody'),heading=node('tr');
     const best=group.ranking.find(candidate=>Number.isFinite(candidate.aicc))?.aicc;
-    for(const title of ['Distribution','AICc','ΔAICc','Fit status','Preview']){
+    const sets=ranked?candidateComparisonSets(group.ranking):null;
+    for(const title of [...(ranked?['Rank','Type']:[]),'Distribution','AICc','ΔAICc',...(ranked?['Anderson–Darling','p-value']:[]),'Fit status','Preview']){
       const th=node('th',title);th.scope='col';heading.append(th);
     }
     head.append(heading);
@@ -98,14 +106,23 @@ function fitComparisonPanel(document,data,state,redraw){
         buttons.push({button,group,id:candidate.id});
         button.addEventListener('click',()=>{
           state.preview.set(group.key,candidate.id);
+          if(ranked)state.candidateView='selected';
           updateButtons();
           status.textContent='Previewing '+modelName(candidate.id)+' for '+group.label+'.';
           redraw();
         });
         action.append(button);
       }
-      row.append(name,node('td',number(candidate.aicc)),node('td',number(candidate.aicc-best)),
-        node('td',candidate.reason??(candidate.aicc===best?'Lowest AICc':'Fitted')),action);
+      const family=sets?.[candidate.discrete?1:0];
+      const rank=family?family.indexOf(candidate)+1:0;
+      const lowest=ranked?family[0]?.aicc:best;
+      if(ranked)row.append(node('td',rank?String(rank):'—'),node('td',rank?(candidate.discrete?'Discrete':'Continuous'):'—'));
+      const diagnostic=candidate.goodnessOfFit;
+      const pValue=node('td',diagnostic?.pValue==null?'—':(diagnostic.pValue<.01?'<0.01':compact(diagnostic.pValue))+(diagnostic.test==='ks'?' (KS)':''));
+      if(diagnostic)pValue.title=diagnosticsText(diagnostic,diagnostic.test??'ad');
+      row.append(name,node('td',cellNumber(candidate.aicc)),node('td',cellNumber(candidate.aicc-lowest)),
+        ...(ranked?[node('td',cellNumber(candidate.ad)),pValue]:[]),
+        node('td',candidate.reason??(candidate.aicc===lowest?'Lowest AICc':'Fitted')+(diagnostic?.reason?' · '+diagnostic.reason:'')),action);
       body.append(row);
     }
     table.append(node('caption','Fits for '+group.label),head,body);
@@ -121,6 +138,7 @@ function fitComparisonPanel(document,data,state,redraw){
 
 export function renderDistributionPlot(document,host,data,graph,onViewChange){
   const {method,options}=data.request,{groups,unit,measurementLabel}=data.result;
+  const ranked=method===DISTRIBUTION_FIT_COMPARISON;
   const combo=method==='ecdf-probability',hasProbability=method!=='ecdf';
   const layout=createPlotlyThemeTemplate(graph.presetId,graph.overrides).layout;
   const settings=graph.formatting?.density;
@@ -128,8 +146,13 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
   const styles=new Map(settings?.groups?.map(style=>[style.key,style]));
   const colors=groups.map(({key},i)=>styles.get(key)?.color??layout.colorway[i%layout.colorway.length]);
   const state=comparisonState(data);
+  if(ranked&&state.display===null&&groups.length>1)state.display='0';
   const saved=distributionStyle?.view;
   if(saved){
+    if(ranked){
+      state.candidateView=saved.candidateMode??'top';
+      state.preview=new Map(saved.previewFits?.map(({groupKey,id})=>[groupKey,id]));
+    }
     const index=groups.findIndex(group=>group.key===saved.groupKey);
     state.display=saved.layout==='single'?(index<0?null:String(index)):saved.layout==='panels'?'panels':'all';
   }
@@ -153,7 +176,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
   function syncGroupPicker(){
     allComparable=new Set(groups.map(group=>signature(displayModel(group,state))).filter(Boolean)).size<=1;
     picker.replaceChildren();
-    if(!hasProbability||allComparable)addOption('all','All groups (overlay)');
+    if(ranked||!hasProbability||allComparable)addOption('all','All groups (overlay)');
     if(groups.length>1)addOption('panels','All groups (separate panels)');
     groups.forEach((group,i)=>addOption(String(i),group.label));
     if([...picker.options].some(option=>option.value===state.display))picker.value=state.display;
@@ -164,11 +187,32 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
   }
   syncGroupPicker();
   label.append(picker);label.hidden=groups.length<2;
-  const comparison=fitComparisonPanel(document,data,state,()=>{syncGroupPicker();redraw();});
-  container.append(label,probeLabel,probeStatus,note);
-  if(comparison)container.append(comparison);
-  container.append(evidence);
-  host.append(container);
+  const candidatePicker=document.createElement('select'),candidateLabel=document.createElement('label');
+  candidateLabel.className='pp-field';candidateLabel.textContent='Probability panels ';
+  candidatePicker.setAttribute('aria-label','Probability panels');
+  for(const [value,text] of [['top','Top four continuous fits'],['discrete','Top four discrete fits'],['selected','Previewed fit'],['all','All ranked fits']]){
+    const item=document.createElement('option');item.value=value;item.textContent=text;candidatePicker.append(item);
+  }
+  candidatePicker.value=state.candidateView;
+  candidateLabel.append(candidatePicker);
+  candidatePicker.addEventListener('change',()=>{state.candidateView=candidatePicker.value;persistView();redraw();});
+  const comparison=fitComparisonPanel(document,data,state,()=>{candidatePicker.value=state.candidateView;syncGroupPicker();if(ranked)persistView();redraw();});
+  const chartSlot=ranked?document.createElement('div'):null;
+  if(chartSlot){
+    container.classList.add('pp-fit-comparison');
+    const settingsBar=document.createElement('div');
+    settingsBar.className='pp-fit-comparison-controls';
+    settingsBar.append(label,candidateLabel,probeLabel,probeStatus,note);
+    chartSlot.className='pp-fit-comparison-panels';
+    container.append(settingsBar,chartSlot,comparison,evidence);
+  }else{
+    container.append(label,probeLabel,probeStatus,note);
+    if(comparison)container.append(comparison);
+    container.append(evidence);
+  }
+  const frame=ranked?document.createElement('div'):container;
+  if(ranked){frame.className='pp-fit-comparison-frame';frame.append(container);}
+  host.append(frame);
   const uid='pp-distribution-'+(++sequence);
   const make=(tag,attrs={},content)=>{
     const node=document.createElementNS(NS,tag);
@@ -220,28 +264,37 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
   function draw(width){
     chart?.remove();
     probePanels=[];
-    const separate=picker.value==='panels';
-    const displayed=groups.map((group,i)=>{
+    const separate=ranked||picker.value==='panels';
+    const selected=groups.map((group,i)=>{
       const model=displayModel(group,state);
       return {...group,index:i,model,support:model===group.model?group.support:0};
-    }).filter(({index})=>separate||picker.value==='all'||String(index)===picker.value);
-    visibleGroups=displayed;
+    }).filter(({index})=>picker.value==='panels'||picker.value==='all'||String(index)===picker.value);
+    const displayed=ranked?selected.flatMap(group=>{
+      const [continuous,discrete]=candidateComparisonSets(group.ranking);
+      const list=state.candidateView==='all'?[...continuous,...discrete]:
+        state.candidateView==='selected'?[group.model].filter(Boolean):
+        state.candidateView==='discrete'?discrete.slice(0,4):(continuous.length?continuous:discrete).slice(0,4);
+      return list.map(model=>({...group,model,panelTitle:modelName(model.id)+(groups.length>1?' · '+group.label:'')}));
+    }):selected;
+    visibleGroups=ranked?selected:displayed;
     showEvidence(displayed);
     const notices=[];
-    if(hasProbability&&!allComparable)notices.push('These fits use different probability axes. Choose one group or separate panels.');
+    if(!ranked&&hasProbability&&!allComparable)notices.push('These fits use different probability axes. Choose one group or separate panels.');
     if(displayed.some(group=>group.points.reduce((sum,point)=>sum+point[2],0)<group.n))
       notices.push('Large groups display selected ranks. Fits, lookups, and ranks use all eligible observations.');
     if(displayed.some(group=>group.support))notices.push('Some values are outside the historical distribution support and cannot appear on its probability axes.');
     if(hasProbability&&displayed.some(group=>group.model&&group.points.some(([x])=>!Number.isFinite(probabilityX(group.model,x)))))
       notices.push('The probability panels omit observations outside their transformed axes.');
     if(hasProbability&&displayed.some(group=>!group.model))notices.push('Probability axes require a valid distribution fit.');
+    if(ranked&&!displayed.length)notices.push('No fitted models are available for this panel selection. See the ranking table for details.');
     if(options.confidence)notices.push(percent(options.confidence)+' simultaneous empirical CDF bands. These bands describe sampling uncertainty in the observations.');
     note.textContent=notices.join(' ');note.hidden=!notices.length;
     const requested=requestedChartHeight(container);
-    const formatting=adaptiveFormat(graph);
+    const adaptive=adaptiveFormat(graph);
+    const formatting=ranked?{...adaptive,decimals:Math.min(2,adaptive.decimals??2)}:adaptive;
     const labelsVisible=formatting.labels!=='hide';
-    const chartWidth=Math.max(310,Math.min(width||800,requested?2400:1280));
-    const legend=svgLegendSpace(graph,chartWidth,displayed.length);
+    const chartWidth=Math.max(310,Math.min(chartSlot?.clientWidth||width||800,requested?2400:1280));
+    const legend=svgLegendSpace(graph,chartWidth,ranked?selected.length:displayed.length);
     const plotWidth=Math.max(310,chartWidth-legend.right),canvasWidth=plotWidth+legend.right;
     const gap=formatting.panelGap??12;
     const columns=separate?panelColumns(plotWidth,displayed.length,formatting,2,combo?430:310):1;
@@ -259,10 +312,10 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
       role:'img','aria-label':DISTRIBUTION_PLOTS[method],'font-family':layout.font.family,'font-size':layout.font.size,fill:layout.font.color});
     chart.dataset.ppChartFrame='';
     chart.append(make('rect',{width:canvasWidth,height:chartHeight,fill:layout.paper_bgcolor}));
-    addSvgSeriesKey(document,chart,displayed.map(group=>[group.label,colors[group.index]]));
+    addSvgSeriesKey(document,chart,(ranked?selected:displayed).map(group=>[group.label,colors[group.index]]));
     if(graph.title)chart.append(heading(plotWidth/2,26,graph.title,{'font-size':layout.title.font.size,'text-anchor':'middle','font-weight':'bold'}));
     const key=make('g',{'data-chart-legend':''});chart.append(key);
-    if(legend.top||legend.bottom||legend.right)legendEntries(displayed,group=>group.label,formatting.legendOrder).forEach((group,i)=>{
+    if(legend.top||legend.bottom||legend.right)legendEntries(ranked?selected:displayed,group=>group.label,formatting.legendOrder).forEach((group,i)=>{
       const stride=legend.right||plotWidth/legend.columns;
       const x=legend.right?plotWidth:20+i%legend.columns*stride;
       const y=(legend.bottom?chartHeight-legend.bottom:chartTop)+Math.floor(i/legend.columns)*21;
@@ -275,10 +328,11 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     const top=chartTop+legend.top;
     (separate?displayed.map(group=>[group]):[displayed]).forEach((panelGroups,i)=>{
       const row=top+Math.floor(i/columns)*(groupHeight+gap),column=(i%columns)*(columnWidth+gap);
-      if(method!=='probability')panel(false,column,row,panelGroups,i);
+      if(!ranked&&method!=='probability')panel(false,column,row,panelGroups,i);
       if(hasProbability)panel(true,column+(combo&&!stacked?panelWidth:0),row+(stacked?panelHeight:0),panelGroups,i);
     });
-    container.insertBefore(chart,evidence);
+    if(chartSlot)chartSlot.append(chart);
+    else container.insertBefore(chart,evidence);
     updateProbe(probe);
     chart.addEventListener('pointermove',event=>{
       const bounds=chart.getBoundingClientRect();
@@ -292,7 +346,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     function panel(probability,offsetX,offsetY,panelGroups,panelIndex){
       const section=make('g',{transform:'translate('+offsetX+' '+offsetY+')','data-distribution-panel':probability?'probability':'ecdf'});
       const typeTitle=probability?'Probability Plot':'ECDF Plot';
-      const panelTitle=separate?typeTitle+' · '+panelGroups[0].label.slice(0,32):typeTitle;
+      const panelTitle=ranked?panelGroups[0].panelTitle:separate?typeTitle+' · '+panelGroups[0].label.slice(0,32):typeTitle;
       section.append(heading(panelWidth/2,22,panelTitle,{'text-anchor':'middle','font-weight':'bold'}));
       chart.append(section);
       const scores=new Map();
@@ -395,7 +449,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
             if(!Number.isFinite(axisX(value)))continue;
             const point=make('circle',{'data-distribution-mark':'marker',cx:x(value),cy:y(p),
               r:marker?.size??graph.overrides?.markerSize??2.8,fill:marker?.color??color,opacity:marker?.opacity??.78});
-            point.append(make('title',{},group.label+' · '+number(value)+' · rank probability '+percent(p)+' · '+ties+' observation(s)'));
+            point.append(make('title',{},group.label+' · '+(ranked?compact(value):number(value))+' · rank probability '+(ranked?compact(p*100)+'%':percent(p))+' · '+ties+' observation(s)'));
             marks.append(point);
           }
         }else{
@@ -408,11 +462,11 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
         }
         if(group.model&&(probability?options.probabilityFit:options.ecdfFit)){
           const fitted=Array.from({length:161},(_,i)=>{
-            const p=probability?interpolate(minimum,maximum,i/160):null;
-            const raw=probability?modelQuantile(group.model,p):interpolate(low,high,i/160);
+            const p=probability&&!group.model.discrete?interpolate(minimum,maximum,i/160):null;
+            const raw=p!==null?modelQuantile(group.model,p):interpolate(low,high,i/160);
             return [x(raw),y(p??modelCdf(group.model,raw))];
           }).filter(([a,b])=>Number.isFinite(a)&&Number.isFinite(b));
-          if(fitted.length>1)line(fitted,fit?.color??color,fit?.width??stroke,dashPattern(fit?.dash,'7 4'),'fit');
+          if(fitted.length>1)line(fitted,fit?.color??color,fit?.width??stroke,dashPattern(fit?.dash,ranked?undefined:'7 4'),'fit');
         }
         if(options.percentile!==null&&group.percentile){
           const p=options.percentile/100,raw=group.percentile.empirical;
@@ -454,12 +508,19 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     }
   }
   const redraw=()=>draw(container.clientWidth||800);
-  picker.addEventListener('change',()=>{
+  function persistView(){
     const value=picker.value;
-    state.display=value;
-    onViewChange?.(value==='all'?{layout:'overlay'}:value==='panels'?{layout:'panels'}:
-      {layout:'single',groupKey:groups[Number(value)].key});
-    redraw();
+    if(!value)return;
+    const view=value==='all'?{layout:'overlay'}:value==='panels'?{layout:'panels'}:
+      {layout:'single',groupKey:groups[Number(value)].key};
+    if(ranked){
+      view.candidateMode=state.candidateView;
+      view.previewFits=[...state.preview].map(([groupKey,id])=>({groupKey,id}));
+    }
+    onViewChange?.(view);
+  }
+  picker.addEventListener('change',()=>{
+    state.display=picker.value;persistView();redraw();
   });
   let last=container.clientWidth,lastHeight=requestedChartHeight(container);
   const stopResize=observeChartSize(container,()=>{
@@ -467,7 +528,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     if(width>0&&(width!==last||height!==lastHeight)){last=width;lastHeight=height;draw(width);}
   });
   redraw();
-  return {dispose(){stopResize();container.remove();},async image(format){
+  return {dispose(){stopResize();frame.remove();},async image(format){
     const view=document.defaultView,svg=new view.XMLSerializer().serializeToString(chart);
     const src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
     if(format==='svg')return src;
@@ -485,7 +546,7 @@ const csvCell=value=>{
 };
 
 export function distributionCsv(data,{full=true}={}){
-  const parts=[],columns=['group','series','measurement','probability','distribution','parameters','AICc','Anderson–Darling','observations','reason'];
+  const parts=[],columns=['group','series','measurement','probability','distribution','parameters','AICc','Anderson–Darling','observations','reason',...(data.request?.method===DISTRIBUTION_FIT_COMPARISON?['goodness-of-fit test','p-value','p-value status']:[])];
   let chunk=columns.join(',')+'\r\n';
   function append(row){
     chunk+=Array.from({length:columns.length},(_,i)=>csvCell(row[i])).join(',')+'\r\n';
@@ -512,7 +573,7 @@ export function distributionCsv(data,{full=true}={}){
     }
     if(group.model)append([group.label,'selected fit',null,null,group.model.id,JSON.stringify(group.model.parameters),group.model.aicc,group.ad,group.n]);
     if(preview&&preview!==group.model)append([group.label,'previewed fit',null,null,preview.id,JSON.stringify(preview.parameters),preview.aicc,null,group.n]);
-    for(const fit of group.ranking)append([group.label,'candidate',null,null,fit.id,fit.parameters?JSON.stringify(fit.parameters):null,fit.aicc,null,group.n,fit.reason]);
+    for(const fit of group.ranking)append([group.label,'candidate',null,null,fit.id,fit.parameters?JSON.stringify(fit.parameters):null,fit.aicc,fit.ad,group.n,fit.reason,fit.goodnessOfFit?.test,fit.goodnessOfFit?.pValue,fit.goodnessOfFit?.reason]);
   }
   if(chunk)parts.push(chunk);
   return parts;
@@ -521,7 +582,9 @@ export function distributionCsv(data,{full=true}={}){
 export function distributionSummary(document,data,host){
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
   const {options}=data.request;
-  const note=node('p',options.diagnostics?
+  const note=node('p',data.request.method===DISTRIBUTION_FIT_COMPARISON?
+    'See Distribution rankings for AICc, Anderson–Darling, and simulation p-values. Compare ranks within each likelihood class.':
+    options.diagnostics?
     'The Anderson–Darling statistic measures fit discrepancy. The simulated test assumes independent observations from the specified continuous family.':
     'AICc compares fitted candidates using the same observations. Enable fitted diagnostics to test a specific distribution.');
   const exclusions=Object.entries(data.observations?.excluded??{}).filter(([,count])=>count>0);
@@ -531,7 +594,7 @@ export function distributionSummary(document,data,host){
     const {model,ranking,n}=group;
     host.append(node('h4',group.label),node('p',n+' eligible observations · '+(model?modelName(model.id):'No model fitted')));
     if(model){
-      const parameters=Object.entries(model.parameters).map(([key,value])=>key+' '+number(value)).join(' · ');
+      const parameters=Object.entries(model.parameters).map(([key,value])=>key+' '+(Array.isArray(value)?value.map(number).join(', '):number(value))).join(' · ');
       host.append(node('p',parameters+(model.historical?' · Known parameters':'')+(group.ad===null?'':' · Anderson–Darling '+number(group.ad))));
     }
     if(group.percentile)host.append(node('p','Percentile '+options.percentile+' · Empirical '+number(group.percentile.empirical)+' · Fitted '+number(group.percentile.fitted)));

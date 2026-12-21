@@ -967,3 +967,14 @@
 .pp-spatial-frame dd { margin: 0; overflow-wrap: anywhere; }
 .pp-spatial-panel-selected { outline: 2px solid currentColor; outline-offset: -2px; }
 .pp-spatial-panel-actions { display: flex; flex-wrap: wrap; gap: .25rem; padding: .2rem .5rem; }
+
+.pp-fit-comparison-frame { container-type: inline-size; }
+.pp-fit-comparison-controls { margin-block-end: .5rem; }
+.pp-fit-comparison-panels { min-width: 0; overflow-x: auto; }
+.pp-fit-comparison-panels svg { display: block; max-width: 100%; height: auto; }
+.pp-fit-comparison .pp-distribution-fit-rows { max-height: 42rem; }
+@container (min-width: 990px) {
+  .pp-fit-comparison { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 33%); gap: .75rem; align-items: start; }
+  .pp-fit-comparison-controls { grid-column: 1 / -1; }
+  .pp-fit-comparison .pp-distribution-fits { min-width: 0; margin: 0; }
+}
