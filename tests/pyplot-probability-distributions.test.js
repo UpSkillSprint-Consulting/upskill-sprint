@@ -120,7 +120,9 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
  }});
  const change=(label,value)=>{
   const input=[...view.root.querySelectorAll('label')].find(node=>node.firstChild.textContent.trim()===label).querySelector('select,input');
-  input.value=value;input.dispatchEvent(new window.Event('change',{bubbles:true}));
+  if(input.type==='checkbox')input.checked=value;
+  else input.value=value;
+  input.dispatchEvent(new window.Event('change',{bubbles:true}));
  };
  try{
   view.show('ready');view.adopt({id:'sheet',version:2,rowCount:4,columns:cols});
@@ -158,18 +160,22 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   change('Selected observed group','2');
   change('Selected observed group color','#123456');
   change('Chart X minimum','-3');change('Chart X maximum','7');change('Chart Y minimum','0');change('Chart Y maximum','1');
-  change('Chart width (px, optional)','600');change('Chart height (px, optional)','400');
+  const size=view.root.querySelector('.pp-chart-size-options');
+  size.querySelector('summary').click();
+  change('Width (px)','600');change('Height (px)','400');change('Lock aspect ratio',true);
+  size.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
   change('Tick decimal places','2');change('Chart title','Shift comparison');
   change('Theoretical line width','4');change('Observed line width','3');change('Legend position','top');
   change('Probe cumulative probability at X','0.5');change('Export width (px)','1200');
   change('PNG resolution','2');change('Export summary','include');
-  view.root.querySelector('details').open=true;
+  view.format();
   [...view.root.querySelectorAll('button')].find(node=>node.textContent==='Show data summary').click();
   for(let i=0;i<30&&view.capture()?.settings.label!=='Shift comparison';i++)await new Promise(resolve=>setTimeout(resolve,10));
   const saved=view.capture();assert.ok(saved);
   assert.equal(saved.settings.activeGroup,'2');
   assert.deepEqual(saved.groupColors,[['Night','#123456']]);
   assert.equal(saved.settings.exportWidth,'1200');
+  assert.deepEqual(saved.chartSize,{width:600,height:400,locked:true});
   assert.equal(saved.showSummary,true);
   assert.deepEqual(saved.source,{datasetId:'sheet',version:2});
   const {normalizeResultWorkspace}=await import('../pyplot/core/result-workspace-contract.mjs');
@@ -183,7 +189,11 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
    request=>validateProbabilityResultSource(request,dataset));
   assert.deepEqual(restored.documents[0].request,saved);
   const legacy={...saved,settings:{...saved.settings,decimals:'8'}};
-  assert.equal(normalizeResultWorkspace({...snapshot,documents:[{...snapshot.documents[0],request:legacy}]}).documents[0].request.settings.decimals,'2');
+  delete legacy.settings.showAreas;delete legacy.settings.showAreaLabels;
+  const legacySettings=normalizeResultWorkspace({...snapshot,documents:[{...snapshot.documents[0],request:legacy}]}).documents[0].request.settings;
+  assert.equal(legacySettings.decimals,'2');
+  assert.equal(legacySettings.showAreas,true);
+  assert.equal(legacySettings.showAreaLabels,false);
   assert.throws(()=>normalizeResultWorkspace({...snapshot,documents:[{...snapshot.documents[0],request:{...saved,
    settings:{...saved.settings,groupLayout:'invalid'}}}]}));
   view.show('closed');
@@ -221,6 +231,16 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
    'Travel theme (saved with chart)');
   assert.deepEqual(view.capture(),theoretical);
   assert.deepEqual(charts.at(-1).traces.filter(trace=>trace.showlegend!==false).map(trace=>trace.name),['Normal A','Weibull B']);
+  assert.ok(charts.at(-1).traces.some(trace=>trace.fill==='tozeroy'));
+  change('Show shaded probability areas',false);
+  change('Show probability labels on chart',true);
+  const annotated=view.capture();
+  assert.equal(annotated.settings.showAreas,false);
+  assert.equal(annotated.settings.showAreaLabels,true);
+  assert.equal(await view.restore(annotated,null),true);
+  assert.ok(charts.at(-1).traces.every(trace=>trace.fill!=='tozeroy'));
+  assert.match(charts.at(-1).layout.annotations.at(-1).text,/Normal A: 50%/);
+  assert.equal(charts.at(-1).layout.height,400);
   view.show('closed');
  }finally{window.close();}
 });
