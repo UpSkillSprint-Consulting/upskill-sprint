@@ -126,6 +126,13 @@
 .pp-statistical-profile select{max-width:min(22rem,100%)}
 .pp-statistical-profile input[type="search"],.pp-statistical-profile input[type="number"]{max-width:100%;padding:8px;border:1px solid var(--pp-border);border-radius:6px;background:var(--pp-surface);color:var(--pp-ink);font:inherit}
 .pp-statistical-profile .pp-sp-check{display:flex;align-items:center;gap:8px}
+.pp-statistical-profile:not(.pp-wizard){
+  --pp-accent:var(--pp-app-accent);
+  --pp-border:var(--pp-app-border);
+  --pp-ink:var(--pp-app-text);
+  --pp-muted:var(--pp-app-muted);
+  --pp-soft:var(--pp-app-subtle);
+}
 .pp-sp-check input{accent-color:var(--pp-accent)}
 .pp-desc-options{display:flex;flex-wrap:wrap;align-items:end;gap:.6rem 1.25rem}
 .pp-desc-options select{display:block;max-inline-size:100%}
