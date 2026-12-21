@@ -560,6 +560,8 @@ export function createApplicationShell(document) {
   const tabs = node('div', null, 'pp-shell-tabs');
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', 'Worksheets');
+  const sheetActionStatus = node('div');
+  sheetActionStatus.setAttribute('role', 'status');
   const explorer = byId('pp-explorer');
   const gridScroll = byId('pe-scroll');
   const worksheetData = byId('pe-work');
@@ -631,6 +633,7 @@ export function createApplicationShell(document) {
   menuColor.setAttribute('aria-label','Worksheet tab color');
   let contextTab;
   let renameWorksheet=()=>{};
+  let reviewWorksheetDeletion=()=>{};
   const renameTab=button('Rename worksheet',async()=>{
     const tab=contextTab,entry=entries.get(tab?.dataset.id);
     if(!entry)return;
@@ -674,7 +677,7 @@ export function createApplicationShell(document) {
   const sheetTabs = node('div', null, 'pp-sheet-tabs');
   sheetTabs.append(tabs, addWorksheet);
   worksheetData.prepend(sheetFilters);
-  worksheet.append(worksheetHeader, sheetTabs, explorer);
+  worksheet.append(worksheetHeader, sheetTabs, sheetActionStatus, explorer);
   explorer.addEventListener('pp-show-worksheet-tools',()=>{
     if(ready)setWorksheetToolsExpanded(true);
   });
@@ -868,15 +871,25 @@ export function createApplicationShell(document) {
         tab.dataset.id = dataset.id;
         tab.setAttribute('role', 'tab');
         tab.setAttribute('aria-controls', explorer.id);
+        const tabItem = node('div', null, 'pp-worksheet-tab-item');
+        tabItem.setAttribute('role', 'presentation');
+        const remove = button('×', () => {
+          if (!ready || !entries.has(dataset.id)) return;
+          sheetActionStatus.textContent = reviewWorksheetDeletion(dataset.id, remove) ?? '';
+        });
+        remove.className = 'pp-worksheet-tab-delete';
+        tabItem.append(tab, remove);
         row.append(item);
         worksheetList.append(row);
-        tabs.append(tab);
-        entry = {row, item, tab};
+        tabs.append(tabItem);
+        entry = {row, item, tab, tabItem, remove};
         entries.set(dataset.id, entry);
       }
       entry.version = dataset.version;
       const label = dataset.name + (names.get(dataset.name) > 1 ? ' · ' + dataset.id.slice(0, 8) : '');
       entry.item.textContent = entry.tab.textContent = label;
+      entry.remove.title = 'Delete worksheet ' + label;
+      entry.remove.setAttribute('aria-label', entry.remove.title);
       const active = currentDataset?.id === dataset.id;
       entry.tab.setAttribute('aria-selected', String(active));
       entry.tab.tabIndex = active || (!currentDataset && dataset === datasets[0]) ? 0 : -1;
@@ -894,13 +907,13 @@ export function createApplicationShell(document) {
     const ids = new Set(datasets.map(dataset => dataset.id));
     for (const [id, entry] of entries) {
       if (ids.has(id)) continue;
-      const restoreFocus = entry.row.contains(document.activeElement) || entry.tab === document.activeElement;
+      const restoreFocus = entry.row.contains(document.activeElement) || entry.tabItem.contains(document.activeElement);
       entry.row.remove();
-      entry.tab.remove();
+      entry.tabItem.remove();
       entries.delete(id);
       worksheetTabColors.delete(id);
       syncLinkedWorksheetColors(id);
-      if (restoreFocus) (entries.get(currentDataset?.id)?.tab ?? navToggle).focus();
+      if (restoreFocus) (entries.get(currentDataset?.id)?.tab ?? (addWorksheet.disabled ? worksheetToggle : addWorksheet)).focus();
     }
     if (!entries.has(currentDataset?.id)) explorer.setAttribute('aria-labelledby', 'pp-explorer-title');
     emptyWorksheets.hidden = Boolean(datasets.length);
@@ -920,7 +933,7 @@ export function createApplicationShell(document) {
     filterNavigator();
   }
   tabs.addEventListener('keydown', event => {
-    const items = [...tabs.children];
+    const items = [...tabs.querySelectorAll('[role="tab"]')];
     const from = items.indexOf(event.target);
     if (from < 0) return;
     const offsets = {ArrowLeft: (from + items.length - 1) % items.length, ArrowRight: (from + 1) % items.length, Home: 0, End: items.length - 1};
@@ -998,13 +1011,14 @@ export function createApplicationShell(document) {
       syncTabColorControl();
       restoringLayout=false;
     }},
-    attach(registry, selectDataset, cancelConfiguration, newConfiguration = () => {}, openConfiguration = () => {}, rename = () => {}) {
+    attach(registry, selectDataset, cancelConfiguration, newConfiguration = () => {}, openConfiguration = () => {}, rename = () => {}, reviewDeletion = () => {}) {
       commands = registry;
       chooseDataset = selectDataset;
       cancelAnalysis = cancelConfiguration;
       startAnalysis = newConfiguration;
       editAnalysis = openConfiguration;
       renameWorksheet = rename;
+      reviewWorksheetDeletion = reviewDeletion;
     },
     closeAnalysis(restoreFocus = true) { analysisDialog.dismiss({restoreFocus}); },
     windows: toolWindows,
@@ -1026,6 +1040,7 @@ export function createApplicationShell(document) {
       if (!ready) {
         recentCharts=[];
         navigatorSearch.value='';
+        sheetActionStatus.textContent='';
         tabMenu.open=false;
         analysisDialog.dismiss({restoreFocus: false});
         toolWindows.closeAll({restoreFocus: false});

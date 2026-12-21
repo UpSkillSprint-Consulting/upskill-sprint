@@ -20,7 +20,9 @@ export async function checkDatasetManager(browser,address,errors){
    window.managerTest={api:views.api,revoke:()=>{role='premium';window.dispatchEvent(new Event('focus'));}};
   });
   const manager=page.locator('#pp-dataset-manager');
+  const dialog=page.locator('#dm-dialog');
   const button=name=>manager.getByRole('button',{name,exact:true});
+  const dialogButton=name=>dialog.getByRole('button',{name,exact:true});
   const act=async(id,description)=>page.waitForFunction(({id,description})=>
    document.getElementById(id).textContent.includes(description),{id,description});
   await manager.getByText('No datasets are registered in this workspace.').waitFor({timeout:10000}).catch(async error=>{
@@ -49,8 +51,8 @@ export async function checkDatasetManager(browser,address,errors){
   await explorer.getByRole('button',{name:'Discard edit',exact:true}).click();
   await manager.getByText('Dataset actions',{exact:true}).click();
   await button('Rename dataset').click();
-  await manager.getByRole('dialog').getByLabel('Dataset name').fill('Quality measurements');
-  await button('Save name').click();
+  await dialog.getByLabel('Dataset name').fill('Quality measurements');
+  await dialogButton('Save name').click();
   await act('dm-pin','v2');
   await act('pe-pin','Quality measurements · v2');
   await manager.getByText('Version history',{exact:true}).click();
@@ -73,29 +75,29 @@ export async function checkDatasetManager(browser,address,errors){
   await page.waitForFunction(()=>document.getElementById('dm-details').getAttribute('aria-busy')==='false');
   await button('Duplicate selected version').focus();
   await page.keyboard.press('Enter');
-  await manager.getByRole('dialog').getByLabel('Dataset name').fill('Review copy');
-  await button('Create duplicate').click();
+  await dialog.getByLabel('Dataset name').fill('Review copy');
+  await dialogButton('Create duplicate').click();
   await act('dm-pin','v1');
   await act('dm-detail-title','Review copy');
   await button('Quality measurements').click();
   await act('dm-pin','v2');
   await button('Review deletion').click();
   await act('dm-impact','Remove its dependent datasets');
-  assert.equal(await button('Delete dataset and versions').isDisabled(),true);
+  assert.equal(await dialogButton('Delete dataset and versions').isDisabled(),true);
   await page.keyboard.press('Escape');
-  await manager.getByRole('dialog').waitFor({state:'hidden'});
+  await dialog.waitFor({state:'hidden'});
   await button('Create linked replacement').click();
-  await manager.getByLabel('Registered replacement source').selectOption(ids[0]);
-  await button('Review replacement').click();
+  await dialog.getByLabel('Registered replacement source').selectOption(ids[0]);
+  await dialogButton('Review replacement').click();
   await act('dm-impact','protected from deletion');
-  await button('Confirm linked replacement').click();
+  await dialogButton('Confirm linked replacement').click();
   await act('dm-caption','4 of 4');
   await act('dm-detail-title','replacement');
   const successor=await page.evaluate(async()=>(await window.managerTest.api.manageDatasets({action:'list'})).active);
   await page.locator('#dm-actions').evaluate(details=>details.open=true);
   await button('Review deletion').click();
   await act('dm-impact','permanent');
-  await button('Delete dataset and versions').click();
+  await dialogButton('Delete dataset and versions').click();
   await act('dm-caption','3 of 3');
   assert.equal(await page.evaluate(async id=>(await window.managerTest.api.manageDatasets({action:'list'})).datasets.some(d=>d.id===id),successor.id),false);
   await page.evaluate(()=>{

@@ -375,6 +375,9 @@
   font-weight: 600;
 }
 .pp-shell-tabs button { flex: none; max-width: 25ch; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.pp-worksheet-tab-item { display: inline-flex; flex: none; gap: .125rem; }
+.pp-shell-tabs .pp-worksheet-tab-delete { min-inline-size: 1.75rem; padding-inline: .25rem; font-size: 1rem; line-height: 1; }
+.pp-shell-tabs .pp-worksheet-tab-delete:hover { color: var(--pp-app-limit); border-color: var(--pp-app-limit); }
 .pp-shell-worksheet #pp-explorer {
   margin-block: var(--pp-app-space-1) 0;
   padding: 0;
