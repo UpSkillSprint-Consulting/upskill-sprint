@@ -127,6 +127,10 @@
 .pp-statistical-profile input[type="search"],.pp-statistical-profile input[type="number"]{max-width:100%;padding:8px;border:1px solid var(--pp-border);border-radius:6px;background:var(--pp-surface);color:var(--pp-ink);font:inherit}
 .pp-statistical-profile .pp-sp-check{display:flex;align-items:center;gap:8px}
 .pp-sp-check input{accent-color:var(--pp-accent)}
+.pp-desc-options{display:flex;flex-wrap:wrap;align-items:end;gap:.6rem 1.25rem}
+.pp-desc-options select{display:block;max-inline-size:100%}
+#sp-descriptive fieldset,#sp-descriptive details{margin-block:.65rem;min-inline-size:0}
+#sp-descriptive .pp-sp-check{font-weight:normal}
 .pp-statistical-profile details{margin-block:12px}
 .pp-statistical-profile summary{cursor:pointer;font-weight:650}
 .pp-sp-result-block{margin-block:20px;border-block-start:1px solid var(--pp-border);padding-block-start:16px}

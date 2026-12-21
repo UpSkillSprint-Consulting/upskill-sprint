@@ -68,6 +68,23 @@ export function percentile(sorted, probability) {
     blend(sorted[lower], sorted[lower + 1], index - lower);
 }
 
+// Half the mean squared difference between successive eligible observations.
+export async function successiveDifferenceVariance(values, checkpoint = DEFAULT_CHECKPOINT) {
+  if (values.length < 2) return absent('INSUFFICIENT_OBSERVATIONS');
+  let largest = 0;
+  for (let index = 0; index < values.length; index++) {
+    largest = Math.max(largest, Math.abs(values[index]));
+    if (index % SLICE === SLICE - 1) await checkpoint('scan');
+  }
+  const scale = exponentScale(largest), total = accumulator();
+  for (let index = 1; index < values.length; index++) {
+    const difference = values[index] / scale - values[index - 1] / scale;
+    total.add(difference * difference);
+    if (index % SLICE === SLICE - 1) await checkpoint('scan');
+  }
+  return squared(Math.sqrt(total.result() / (2 * (values.length - 1))), scale);
+}
+
 export async function numericHistogram(values, bins, checkpoint) {
   if (!values.length) return {histogram: null, nearConstant: false};
   await checkpoint('sort');

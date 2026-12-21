@@ -7,6 +7,7 @@ import {numericHistogram,numericProfile} from './profile-numeric.mjs';
 import {createFrequencyCounter,temporalProfile,tupleKey} from './profile-discrete.mjs';
 import {pairStatistics} from './profile-paired.mjs';
 import {DAY_MS} from './temporal.mjs';
+import {DESCRIPTIVE_STATISTICS, MAX_DESCRIPTIVE_VARIABLES, describeColumns, normalizeDescriptiveOptions} from './descriptive-statistics.mjs';
 
 export const PROFILE_VERSION=1;
 const MAX_RESULT_UNITS=128000,MAX_CACHE_UNITS=384000,MAX_ENTRIES=8;
@@ -16,7 +17,7 @@ const SCAN_CHUNK=2048;
 const states=['valid','missing','invalid','censored','unresolved'];
 const exclusionOrder=['censored','missing','invalid','unresolved'];
 const temporal=['date','time','datetime','duration'];
-const kinds=['overview','column','pair','duplicates'];
+const kinds=['overview','column','pair','duplicates',DESCRIPTIVE_STATISTICS];
 const empty=()=>({valid:0,missing:0,invalid:0,censored:0,unresolved:0});
 const fail=(code,message)=>{throw new DataError(code,message);};
 const requestFields=(input,keys)=>checkFields(input,keys,'INVALID_PROFILE_REQUEST');
@@ -25,8 +26,9 @@ const bounded=(value,min,max)=>Number.isSafeInteger(value)&&value>=min&&value<=m
 const abort=signal=>{if(signal?.aborted)fail('ABORTED','Statistical profile cancelled');};
 
 function normalize(args,registry){
+ const descriptive=args?.kind===DESCRIPTIVE_STATISTICS;
  requestFields(args,['datasetId','version','schemaVersion','validationVersion','kind','columnIds','percentiles',
-  'bins','ratioScale','detail','selection']);
+  'bins','ratioScale','detail','selection',...(descriptive?['groupIds','metrics','graphs']:[])]);
  if(typeof args.datasetId!=='string'||!args.datasetId||args.datasetId.length>4096||!bounded(args.version,1,Number.MAX_SAFE_INTEGER))
   fail('INVALID_PROFILE_REQUEST','Pin a dataset and version');
  const dataset=registry.get(args.datasetId,args.version);
@@ -37,11 +39,14 @@ function normalize(args,registry){
  if(!kinds.includes(kind))fail('INVALID_PROFILE_REQUEST','Choose a supported profile kind');
  const lookup=new Map(dataset.columns.map((column,index)=>[column.id,index]));
  const ids=args.columnIds??[];
- if(!Array.isArray(ids)||ids.length>4||new Set(ids).size!==ids.length||
+ if(!Array.isArray(ids)||ids.length>(descriptive?MAX_DESCRIPTIVE_VARIABLES:4)||new Set(ids).size!==ids.length||
     Array.from(ids).some(id=>typeof id!=='string'||!lookup.has(id))||
     (kind==='overview'?ids.length!==0:!ids.length)||kind==='pair'&&ids.length!==2)
   fail('INVALID_PROFILE_REQUEST','Select distinct existing columns for this profile');
  const indices=kind==='overview'?dataset.columns.map((_,i)=>i):ids.map(id=>lookup.get(id));
+ const descriptiveOptions=descriptive?normalizeDescriptiveOptions(args,lookup,ids):{};
+ if(descriptive&&indices.some(index=>!measurementColumn(dataset.columns[index])))
+  fail('INVALID_PROFILE_TYPE','Choose numeric measurement variables for descriptive statistics.');
  const percentiles=args.percentiles??DEFAULT_PERCENTILES;
  if(!Array.isArray(percentiles)||percentiles.length>24||Array.from(percentiles).some(p=>typeof p!=='number'||!Number.isFinite(p)||p<0||p>1))
   fail('INVALID_PROFILE_REQUEST','Choose at most 24 percentile probabilities between zero and one');
@@ -53,7 +58,7 @@ function normalize(args,registry){
  const start=selection.start??0,end=selection.end??dataset.rowCount;
  if(!bounded(start,0,dataset.rowCount)||!bounded(end,start,dataset.rowCount))
   fail('INVALID_PROFILE_REQUEST','Selection must be a valid source-row interval');
- return {dataset,kind,indices,options:{percentiles:[...new Set(percentiles)].sort((a,b)=>a-b),bins,detail,ratioScale},start,end};
+ return {dataset,kind,indices,options:{percentiles:[...new Set(percentiles)].sort((a,b)=>a-b),bins,detail,ratioScale,...descriptiveOptions},start,end};
 }
 
 export function validateStatisticalProfileRequest(request,registry){normalize(request,registry);}
@@ -74,6 +79,10 @@ function task(total,signal,onProgress){
   advance(count){done+=count;report();},
   finish(){abort(signal);report(true);}
  };
+}
+
+function measurementColumn(column){
+ return ['number','integer'].includes(column.type)&&!column.roles.some(role=>['identifier','nominal','ordinal'].includes(role));
 }
 
 function columnAt(dataset,reader,index){
@@ -246,7 +255,11 @@ export function createStatisticalProfiling(registry){
     method:{quantiles:'Hyndman–Fan type 7',eligibility:'Phase 1.5 validation and stored numeric measurements',
      duplicates:'exact scalar and tuple identity within a bounded workspace',statistics:'sample and population',
      pairing:'aligned complete pairs, average ranks for ties',detail:options.detail}};
-   if(kind==='pair'||kind==='duplicates')result[kind]=await jointProfile(context,reader,work);
+   if(kind===DESCRIPTIVE_STATISTICS){
+    const describe=index=>({index,...columnAt(dataset,reader,index)});
+    result.descriptive=await describeColumns(context,reader,indices.map(describe),options.groupIndices.map(describe),work);
+   }
+   else if(kind==='pair'||kind==='duplicates')result[kind]=await jointProfile(context,reader,work);
    else{
     const columns=[];
     for(const index of indices)columns.push(await summarizeColumn(context,reader,index,work,kind==='overview',histogramOnly));

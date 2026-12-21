@@ -4,6 +4,8 @@ import {histogramDistributionName} from './histogram-distribution-fit.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {formatExplorerValue} from './explorer-values.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest} from './reference-histogram.mjs';
+import {DESCRIPTIVE_FIELDS,DESCRIPTIVE_STATISTICS} from './descriptive-statistics.mjs';
+import {createDescriptiveSetup} from './descriptive-statistics-setup.mjs';
 
 const VARIABLE_LIMIT=60;
 const STATES=['valid','missing','invalid','censored','unresolved'];
@@ -76,6 +78,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  const run=find('run'),cancel=find('cancel'),overview=find('overview'),results=find('results');
  let dataset=null,ready=false,pending=null,query={first:'',second:''},editing=null,resultId=null;
  const histogramSetup=graphHeading?createHistogramSetup({document,form,search,changed:configure}):null;
+ const descriptiveSetup=createDescriptiveSetup({document,host:find('descriptive'),search,measurement,changed:configure});
  const openResult=onOpenResult?document.createElement('button'):null;
  if(openResult){
   kind.append(new document.defaultView.Option('Reference histogram',REFERENCE_HISTOGRAM));
@@ -256,8 +259,49 @@ export function createProfileView({document,api,onResult,onOpenResult}){
    node('p','Pairs use two eligible measurements from the same source row. Rows with either measurement missing or excluded are left out. '+
     'Covariance describes how the measurements vary together and uses the product of their units. Correlation is unitless.'));
  }
+ function renderDescriptive(data,results){
+  const {levels,metrics,graphs,excludedGroups,rows}=data;
+  const names=new Map(DESCRIPTIVE_FIELDS);
+  const decimal=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
+  const metricText=(key,entry)=>{
+   if(key==='mode'&&entry?.values)return entry.values.map(value=>decimal.format(value)).join(', ')+
+    (entry.truncated?' …':'')+' (frequency '+entry.count+')';
+   if(entry?.reason==='NO_REPEATED_VALUES')return 'No repeated values';
+   if(entry?.reason)return reason(entry.reason);
+   const value=typeof entry==='number'?entry:entry?.value;
+   return Number.isFinite(value)?decimal.format(value)+(['percent','cumulativePercent','coefficientOfVariation'].includes(key)?'%':''):'Unavailable';
+  };
+  const variable=row=>row.variable+(row.unit?' ('+row.unit+')':'');
+  const details=[];
+  const groupExcluded=Object.values(excludedGroups).reduce((total,value)=>total+value,0);
+  const measurementExcluded=rows.reduce((total,row)=>total+row.excluded,0);
+  if(groupExcluded)details.push(groupExcluded+' source rows excluded because a grouping value was missing or invalid.');
+  if(measurementExcluded)details.push(measurementExcluded+' measurement cells excluded by validation or numeric type.');
+  results.append(node('h3','Descriptive statistics'));
+  if(details.length)results.append(node('p',details.join(' ')));
+  if(!rows.length){results.append(node('p','No source rows have eligible grouping values.'));return;}
+  results.append(table('Descriptive statistics by variable',['Variable',...levels,...metrics.map(key=>names.get(key))],
+   rows.map(row=>[variable(row),...row.labels.map(String),...metrics.map(key=>metricText(key,row.metrics[key]))])));
+  const notes=['Quartiles use Type 7. N eligible counts valid stored measurements. N nonmissing also counts values excluded by validation.'];
+  if(metrics.some(key=>['percent','cumulativePercent','cumulativeN'].includes(key)))
+   notes.push('Percentages use the eligible measurements for each variable. Cumulative values follow the displayed subgroup order.');
+  if(metrics.includes('mssd'))notes.push('MSSD is half the mean squared difference between successive eligible measurements within each subgroup, in worksheet order.');
+  if(metrics.includes('trimmedMean'))notes.push('The trimmed mean removes the nearest whole number of observations to 5% from each end.');
+  const note=node('p',notes.join(' '));note.className='pp-note';results.append(note);
+  if(graphs.length){
+   const figures=node('div');
+   for(const row of rows){
+    const charts=node('div');
+    if(row.histogram)showHistogram(row,charts);
+    if(row.box)showBox(row,charts);
+    if(charts.childElementCount)figures.append(disclosure([variable(row),...row.labels].join(' · '),charts));
+   }
+   if(figures.childElementCount)results.append(disclosure('Graphs by variable and subgroup',figures));
+  }
+ }
  function render(data,results=find('results')){
   results.replaceChildren();
+  if(data.descriptive){renderDescriptive(data.descriptive,results);return;}
   if(data.request?.method==='histogram'){
    const {total,included,excluded}=data.observations;
    const {profileVersion,validationVersion,selection}=data.provenance;
@@ -328,19 +372,24 @@ export function createProfileView({document,api,onResult,onOpenResult}){
  function updateControls(){
   const active=Boolean(pending);
   const histogram=kind.value===REFERENCE_HISTOGRAM;
+  const descriptive=kind.value===DESCRIPTIVE_STATISTICS;
+  const descriptiveConfig=descriptive?descriptiveSetup.capture():null;
   const multipleColumns=histogram&&histogramSetup?.mode()==='columns';
-  const valid=histogram&&histogramSetup?histogramSetup.ready(query.first):!!query.first;
+  const valid=descriptive?descriptiveConfig.columnIds.length>0&&descriptiveConfig.metrics.length>0:
+   histogram&&histogramSetup?histogramSetup.ready(query.first):!!query.first;
   histogramSetup?.update(histogram,active);
-  first.closest('label').hidden=multipleColumns;
-  run.disabled=active||!valid||(kind.value==='pair'&&!query.second)||Boolean(!histogram&&query.second&&query.first===query.second);
-  run.textContent=editing?.docked?'Apply changes':graphMode?'Create graph':histogram?'Run histogram':'Run profile';
+  descriptiveSetup?.update(descriptive);
+  first.closest('label').hidden=multipleColumns||descriptive;
+  run.disabled=active||!valid||(kind.value==='pair'&&!query.second)||Boolean(!histogram&&!descriptive&&query.second&&query.first===query.second);
+  run.textContent=editing?.docked?'Apply changes':graphMode?'Create graph':histogram?'Run histogram':
+   descriptive?'Run descriptive statistics':'Run profile';
   overview.disabled=active||!dataset||histogram;
   overview.hidden=graphMode;
   kind.closest('label').hidden=graphMode;
   settingsTitle.textContent=graphMode?'Histogram settings':'Profile settings';
   if(graphHeading)graphHeading.hidden=!graphMode;
   if(ratioHelp)ratioHelp.hidden=histogram;
-  second.closest('label').hidden=histogram;
+  second.closest('label').hidden=histogram||descriptive;
   cancel.hidden=!active;progress.hidden=!active;
   results.setAttribute('aria-busy',String(active));
   const columnProfile=kind.value==='column';
@@ -363,6 +412,12 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   if(restore&&task.trigger.isConnected&&!task.trigger.disabled)task.trigger.focus();
  }
  function selectOptions(){
+  if(kind.value===DESCRIPTIVE_STATISTICS){
+   choices.textContent='';
+   descriptiveSetup.showVariables();
+   updateControls();
+   return;
+  }
   const columns=(dataset?.columns??[]).filter(column=>
    !['pair',REFERENCE_HISTOGRAM].includes(kind.value)||measurement(column));
   const filter=search.value.trim().toLocaleLowerCase();
@@ -393,7 +448,10 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   stop('Profile cancelled because the selection changed.');
   results.replaceChildren();
   const histogram=kind.value===REFERENCE_HISTOGRAM;
-  if(dataset&&histogramSetup&&histogram&&histogramSetup.mode()!=='single'){
+  if(dataset&&kind.value===DESCRIPTIVE_STATISTICS){
+   const {columnIds,metrics}=descriptiveSetup.capture();
+   state.textContent=!columnIds.length?'Choose measurements to summarize.':!metrics.length?'Select at least one statistic.':'';
+  }else if(dataset&&histogramSetup&&histogram&&histogramSetup.mode()!=='single'){
    state.textContent=histogramSetup.ready(query.first)?'Create a histogram with shared bins for all groups.':
     'Select the measurement and group columns.';
   }else if(dataset)state.textContent=query.first&&query.first===query.second?'Choose two different variables.':
@@ -422,6 +480,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   if(type==='column')Object.assign(params,{detail:detail.value,ratioScale:!ratio.disabled&&ratio.checked,
    percentiles:percentiles.disabled?[]:percentiles.value==='quartiles'?[0.25,0.5,0.75]:STANDARD_PERCENTILES,
    bins:!bins.disabled&&bins.value?Number(bins.value):null});
+  if(type===DESCRIPTIVE_STATISTICS)Object.assign(params,descriptiveSetup.capture());
   const task={controller:new AbortController(),trigger};
   const editKey=editing?.id,source=histogram?params.source:params;
   if(openResult)openResult.hidden=true;
@@ -449,8 +508,9 @@ export function createProfileView({document,api,onResult,onOpenResult}){
     histogramTitle=grouping?.kind==='columns'?'Grouped histogram':valueName+' histogram';
     if(grouping?.kind==='category')histogramTitle+=' by '+dataset.columns.find(column=>column.id===grouping.columnId).name;
    }
-   const title=dataset.name+' · '+(histogram?histogramTitle:
-    type==='overview'?'Dataset overview':type==='pair'?'Relationship profile':data.columns.map(column=>column.name).join(', ')||'Profile');
+   const title=type===DESCRIPTIVE_STATISTICS?'Descriptive statistics · '+dataset.name:
+    dataset.name+' · '+(histogram?histogramTitle:type==='overview'?'Dataset overview':
+     type==='pair'?'Relationship profile':data.columns.map(column=>column.name).join(', ')||'Profile');
    resultId=onResult?.(params,data,title,editKey,histogram?REFERENCE_HISTOGRAM:'profile');
    render(data);
    if(openResult)openResult.hidden=!resultId;
@@ -498,6 +558,7 @@ export function createProfileView({document,api,onResult,onOpenResult}){
   stop();results.replaceChildren();
   dataset=next;
   histogramSetup?.adopt(next);
+  descriptiveSetup?.adopt(next);
   controls.hidden=!next;
   if(!next){
    query={first:'',second:''};search.value='';selectOptions();
@@ -537,6 +598,14 @@ export function createProfileView({document,api,onResult,onOpenResult}){
     editing={id,kind:resultKind,selection:request.selection,docked};
     state.textContent=docked?'Apply changes to update this histogram.':'Run histogram to update this result.';
     if(histogramSetup)histogramSetup.focus(first);else first.focus();
+    return;
+   }
+   if(request.kind===DESCRIPTIVE_STATISTICS){
+    kind.value=DESCRIPTIVE_STATISTICS;
+    search.value='';
+    descriptiveSetup.load(request);
+    selectOptions();configure();editing={id,kind:resultKind};
+    descriptiveSetup.focus();
     return;
    }
    kind.value=request.kind==='pair'?'pair':'column';
