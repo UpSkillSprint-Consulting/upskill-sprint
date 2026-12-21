@@ -345,7 +345,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   main.append(sizing.controls,axisEditor.panel,raincloudResults.root,sizing.viewport,diagnosticsHost,body);
   const probabilityHost=el('section');probabilityHost.hidden=true;probabilityHost.setAttribute('aria-label','Saved Probability Distributions');
   main.append(probabilityHost);
-  let probabilityView,probabilityKey=null,probabilityRequest=null,probabilityTicket=0;
+  let probabilityView,probabilityKey=null,probabilityRequest=null,probabilityTicket=0,capturingProbability=false;
   function dismissProbability(flush=false){
     if(probabilityKey!==null){
       if(flush)probabilityView?.capture();
@@ -360,7 +360,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!probabilityView)probabilityView=createProbabilityWorkspace({document,api,authorize,host:probabilityHost,onChange(next){
       const saved=documents.get(probabilityKey);
       if(!ready||!saved||saved.kind!==PROBABILITY_DISTRIBUTIONS)return;
-      saved.request=normalizeProbabilityResult(next);probabilityRequest=saved.request;changed();
+      saved.request=normalizeProbabilityResult(next);probabilityRequest=saved.request;if(!capturingProbability)changed();
     }});
     probabilityView.show('closed');probabilityHost.hidden=false;
     status.textContent='Preparing saved probability distribution…';
@@ -1894,7 +1894,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     canEdit(id,request){return ready&&documents.get(id)?.request===request;},
     references(datasetId){return [...documents.values()].some(item=>resultSource(item).datasetId===datasetId);},
     capture(layout){
-      if(probabilityKey!==null)probabilityView?.capture();
+      capturingProbability=true;
+      try{if(probabilityKey!==null)probabilityView?.capture();}finally{capturingProbability=false;}
       const saved=[...documents.values()];
       let schemaVersion=RESULT_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===BOX_PLOT&&(item.graph.formatting?.boxStyle||usesExpandedBoxPlotGroups(item.request.options))))
