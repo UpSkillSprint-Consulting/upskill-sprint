@@ -59,6 +59,11 @@ export function normalizeProbabilityResult(input){
   if(typeof value!=='string'||(value!==''&&(!Number.isFinite(n)||n<min||n>max)))fail();
  }
  for(const [key,max] of Object.entries(strings))if(!validText(settings[key],max))fail();
+ for(const [low,high] of [['xMin','xMax'],['yMin','yMax']]){
+  if(settings[low]!==''&&settings[high]!==''&&Number(settings[low])>=Number(settings[high]))fail();
+ }
+ for(const key of ['width','height','decimals','exportWidth','exportHeight','sampleSize','seed'])
+  if(settings[key]!==''&&!Number.isInteger(Number(settings[key])))fail();
  if(typeof settings.fit!=='boolean'||!Array.isArray(models)||models.length!==2||
     !Array.isArray(groupColors)||groupColors.length>101||typeof showSummary!=='boolean'||typeof formattingOpen!=='boolean'||
     typeof canvasWidth!=='string'||canvasWidth.length>32||(canvasWidth!==''&&!/^\d+(?:\.\d+)?px$/.test(canvasWidth))||
