@@ -350,7 +350,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(probabilityKey!==null){
       probabilityTicket++;probabilityView?.show('closed');probabilityKey=null;probabilityRequest=null;
     }
-    probabilityHost.hidden=true;
+    probabilityHost.hidden=true;probabilityHost.remove();
   }
   function openProbability(result,{publish=false,request=result.request}={}){
     if(probabilityKey===result.id&&probabilityRequest===request&&!publish)return;
@@ -1635,6 +1635,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       refresh.hidden=!source.datasetId;refresh.disabled=!stale(result)||result.policy==='frozen';
       retry.hidden=true;
       if(stale(result))status.textContent='A newer dataset version is available.';
+      if(!probabilityHost.isConnected)main.append(probabilityHost);
       probabilityHost.hidden=false;openProbability(result);
       return;
     }
