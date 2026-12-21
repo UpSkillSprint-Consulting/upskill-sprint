@@ -38,6 +38,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   if(deletionId&&resultView?.references(deletionId))
    throw new DataError('DEPENDENT_RESULTS','Remove this dataset’s saved result documents before deleting it.');
   const result=await operations.request(operation,args,options);
+  if(operation==='manageDatasets'&&args.action==='deletePreview'&&resultView?.references(args.pin.id))
+   return {...result,canDelete:false,blockedBySavedResults:true};
   const deleted=deletionId;
   if(deleted){
    selector.invalidate(deleted);
@@ -201,6 +203,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   },
   selectDataset(id,version){manager.select({id,version},'explorer');},
   renameWorksheet(id,version,trigger){return manager.select({id,version},null,false,trigger);},
+  reviewWorksheetDeletion:manager.reviewWorksheetDeletion,
   canQuickImport:explorer.canSwitch,
   revealImportedWorksheet(){
    // The dataset manager already refreshes the active sheet after import.
