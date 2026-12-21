@@ -111,7 +111,8 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
  window.Plotly={version:'3.3.1',react:async(_plot,traces,layout)=>charts.push({traces,layout}),purge(){}};
  document.head.append=(...items)=>{original(...items);for(const item of items)if(item.tagName==='SCRIPT')queueMicrotask(()=>item.onload());};
  const cols=[{id:'measure',name:'Strength',type:'number'},{id:'group',name:'Shift',type:'text'}];
- const view=createProbabilityWorkspace({document,authorize:async()=>()=>true,api:{
+ const savedRequests=[];
+ const view=createProbabilityWorkspace({document,authorize:async()=>()=>true,onChange:request=>savedRequests.push(request),api:{
   async range(request){
    requests.push(request);
    return {datasetId:'sheet',version:2,offset:0,columns:[{column:cols[0],values:[-1,0,1,null]},{column:cols[1],values:['Day','Day','Night','Night']}]};
@@ -150,6 +151,45 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   change('Observed group layout','single');
   for(let i=0;i<30&&charts.length===chartCount;i++)await new Promise(resolve=>setTimeout(resolve,10));
   assert.deepEqual(charts.at(-1).traces.map(trace=>trace.name),['Normal A','Day (observed)']);
+  change('Selected observed group','2');
+  change('Selected observed group color','#123456');
+  change('Chart X minimum','-3');change('Chart X maximum','7');change('Chart Y minimum','0');change('Chart Y maximum','1');
+  change('Chart width (px, optional)','600');change('Chart height (px, optional)','400');
+  change('Tick decimal places','2');change('Chart title','Shift comparison');
+  change('Theoretical line width','4');change('Observed line width','3');change('Legend position','top');
+  change('Probe cumulative probability at X','0.5');change('Export width (px)','1200');
+  change('PNG resolution','2');change('Export summary','include');
+  view.root.querySelector('details').open=true;
+  [...view.root.querySelectorAll('button')].find(node=>node.textContent==='Show data summary').click();
+  for(let i=0;i<30&&view.capture()?.settings.label!=='Shift comparison';i++)await new Promise(resolve=>setTimeout(resolve,10));
+  const saved=view.capture();assert.ok(saved);
+  assert.equal(saved.settings.activeGroup,'2');
+  assert.deepEqual(saved.groupColors,[['Night','#123456']]);
+  assert.equal(saved.settings.exportWidth,'1200');
+  assert.equal(saved.showSummary,true);
+  assert.deepEqual(saved.source,{datasetId:'sheet',version:2});
+  const {normalizeResultWorkspace}=await import('../pyplot/core/result-workspace-contract.mjs');
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const {PROBABILITY_WORKSPACE_VERSION,PROBABILITY_DISTRIBUTIONS,validateProbabilityResultSource}=await import('../pyplot/core/probability-result-contract.mjs');
+  const snapshot={schemaVersion:PROBABILITY_WORKSPACE_VERSION,documents:[{id:'probability-1',title:'Shift comparison',
+   kind:PROBABILITY_DISTRIBUTIONS,request:saved,policy:'manual',graph:defaultGraphOptions()}],open:['probability-1'],active:'probability-1',
+   layout:{navigator:20,results:60,navigatorCollapsed:false,worksheetCollapsed:false}};
+  const dataset={id:'sheet',version:2,rowCount:4,columns:cols};
+  const restored=normalizeResultWorkspace(JSON.parse(JSON.stringify(snapshot)),undefined,undefined,undefined,undefined,
+   request=>validateProbabilityResultSource(request,dataset));
+  assert.deepEqual(restored.documents[0].request,saved);
+  assert.throws(()=>normalizeResultWorkspace({...snapshot,documents:[{...snapshot.documents[0],request:{...saved,
+   settings:{...saved.settings,groupLayout:'invalid'}}}]}));
+  view.show('closed');
+  assert.equal(await view.restore(restored.documents[0].request,dataset),true);
+  assert.deepEqual(view.capture(),saved);
+  assert.deepEqual(requests.at(-1),{datasetId:'sheet',version:2,offset:0,limit:1000,columnIds:['measure','group']});
+  assert.equal(view.root.querySelector('table').parentElement.hidden,false);
+  const chart=charts.at(-1);
+  assert.deepEqual(chart.traces.map(trace=>trace.name),['Normal A','Night (observed)']);
+  assert.equal(chart.traces[1].line.color,'#123456');
+  assert.deepEqual(chart.layout.xaxis.range,[-3,7]);
+  assert.equal(chart.layout.title.text,'Shift comparison');
   view.show('closed');assert.equal(view.root.hidden,true);
   assert.equal(view.root.querySelector('table'),null);
  }finally{window.close();}
