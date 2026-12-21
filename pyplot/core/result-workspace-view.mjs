@@ -367,9 +367,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     void (async()=>{
       try{
         const allowed=await authorize();
-        if(ticket!==probabilityTicket||active!==result.id||!allowed())return;
+        if(ticket!==probabilityTicket||active!==result.id)return;
+        if(!allowed())throw new Error('Authorization changed. Retry loading this result.');
         const source=request.source?await api.metadata({datasetId:request.source.datasetId,version:request.source.version}):null;
-        if(ticket!==probabilityTicket||active!==result.id||!allowed())return;
+        if(ticket!==probabilityTicket||active!==result.id)return;
         const loaded=await probabilityView.restore(request,source,{publish});
         if(ticket!==probabilityTicket||active!==result.id)return;
         status.textContent=loaded?'':'The saved distribution could not be loaded. Check the analysis settings and retry.';

@@ -530,10 +530,17 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   running=true;output=null;actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;status.textContent='Calculating…';update();
   try{
    if(lower!==null&&limit!==null&&lower>limit)throw new RangeError('Lower specification limit cannot exceed the upper limit.');
-   const allowed=await authorize();
-   if(!current()||!allowed())return;
+   let allowed=await authorize();
+   const permitted=async()=>{
+    if(!current())return false;
+    if(!allowed())allowed=await authorize();
+    if(!current())return false;
+    if(!allowed())throw new Error('Authorization changed. Retry the calculation.');
+    return true;
+   };
+   if(!await permitted())return;
    const columns=hasEmpirical||useQuery?await readColumns([measurement,...(hasEmpirical&&groupBy?[groupBy]:[])],current):[];
-   if(!current()||!allowed())return;
+   if(!await permitted())return;
    const empirical=hasEmpirical?empiricalDistributions(columns[0],columns[1]):[];
    const models=[];
    let fitted=false;
@@ -542,15 +549,15 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
     if(fitWorksheet&&modelIndex===0){
      status.textContent='Fitting distribution A to the selected measurement column…';
      const model=await fitDistribution(empirical[0].points,id,async()=>{
-      if(!current()||!allowed())throw new Error('Calculation cancelled.');
+      if(!await permitted())throw new Error('Calculation cancelled.');
       await new Promise(resolve=>browser.setTimeout(resolve,0));
      });
-     if(!current()||!allowed())return;
+     if(!await permitted())return;
      if(!model.parameters)throw new RangeError(model.reason||'The selected distribution did not fit this worksheet.');
      values=distributionDefinition(id).parameters.map(key=>model.parameters[key]);fitted=true;
     }
     const weights=await weightsFrom(control,current);
-    if(!current()||!allowed())return;
+    if(!await permitted())return;
     models.push(createProbabilityModel(id,values,weights));
    }
    const inputs=useQuery?columns[0].slice(0,limits.worksheet):parseNumbers(manualInput);
@@ -562,7 +569,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    for(const [i,value] of inputs.entries()){
     if(i&&i%4000===0){
      await new Promise(resolve=>browser.setTimeout(resolve,0));
-     if(!current()||!allowed())return;
+     if(!await permitted())return;
     }
     const baseline=models[0]?quantify(models[0],value):NaN;
     for(const [index,model] of series.entries()){
@@ -604,12 +611,12 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
     (scheme==='observed'&&op==='pdf'&&!models[0].discrete?' Observed point mass and theoretical density use different units.':'');
    const chart=figure(data);
    const engine=await loadPlotly(document);
-   if(!current()||!allowed())return;
+   if(!await permitted())return;
    drawQueue=drawQueue.catch(()=>{}).then(async()=>{
-    if(!current()||!allowed())return;
+    if(!await permitted())return;
     renderer=engine;
     await renderer.react(plot,chart.traces,chart.layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage']});
-    if(!current()||!allowed()){renderer.purge(plot);return;}
+    if(!await permitted()){renderer.purge(plot);return;}
     committed=capture();
     output=data;makeTable(data);
     report(data,chart);

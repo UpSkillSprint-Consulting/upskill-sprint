@@ -111,14 +111,18 @@ export async function checkReferenceHistogram(browser,origin) {
     await savedProbability.getByRole('table',{name:/Specification limits/}).waitFor();
     await ui.getByRole('button',{name:'Close Saved probability comparison tab',exact:true}).click();
     await probabilityTab.waitFor({state:'hidden'});
-    const openProbability=async()=>{
-      await ui.getByRole('button',{name:'Saved probability comparison',exact:true}).filter({visible:true}).first().click();
+    const verifyProbability=async()=>{
       await probabilityTab.waitFor();
       await savedProbability.getByRole('table',{name:/Specification limits/}).waitFor();
       assert.equal(await savedProbability.getByLabel('Empirical confidence level').inputValue(),'95');
       assert.equal(await savedProbability.getByLabel('Lower specification limit').inputValue(),'-1');
       assert.equal(await savedProbability.getByLabel('Theoretical line width').inputValue(),'4');
       assert.equal(await savedProbability.getByLabel('Export width (px)').inputValue(),'1200');
+    };
+    const openProbability=async(keepOpen=false)=>{
+      await ui.getByRole('button',{name:'Saved probability comparison',exact:true}).filter({visible:true}).first().click();
+      await verifyProbability();
+      if(keepOpen)return;
       await ui.getByRole('button',{name:'Close Saved probability comparison tab',exact:true}).click();
       await probabilityTab.waitFor({state:'hidden'});
     };
@@ -241,6 +245,20 @@ export async function checkReferenceHistogram(browser,origin) {
     await tab.click();
     await waitForResult(2);
     await checkFormatting();
+
+    await openProbability(true);
+    await save();
+    await toolbar.getByRole('button',{name:'New',exact:true}).click();
+    await probabilityTab.waitFor({state:'hidden'});
+    await enableLocal();
+    await ui.getByText('Actions for '+name,{exact:true}).click();
+    await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await closeTools();
+    await verifyProbability();
+    assert.equal(await probabilityTab.getAttribute('aria-selected'),'true');
+    await tab.click();
+    await waitForResult(2);
 
     if(!(await inspector.isVisible()))await graphOptions.click();
     const addGuide=inspector.getByRole('button',{name:'Add reference line',exact:true});
