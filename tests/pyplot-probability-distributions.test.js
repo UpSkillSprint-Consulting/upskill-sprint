@@ -66,11 +66,40 @@ test('empirical probabilities use eligible denominators, count ties, and retain 
  near(probabilityRegion(all,'between',1,2),.5);
 });
 
+test('large Poisson tails and exact empirical and discrete jump boundaries',async()=>{
+ const {createProbabilityModel,probabilityQuantile,empiricalDistributions}=await core;
+ const poisson=createProbabilityModel('poisson',[1e7]);
+ near(poisson.cdf(1e7),.5000841,2e-7);
+ near(poisson.cdf(1e7)+poisson.sf(1e7),1);
+ assert.equal(probabilityQuantile(poisson,.5),1e7);
+ const [observed]=empiricalDistributions([...Array(9).fill(0),1]);
+ const custom=createProbabilityModel('custom-discrete',[],[[0,.9],[1,.1]]);
+ for(const model of [observed,custom]){
+  assert.equal(probabilityQuantile(model,.9),0);
+  assert.equal(probabilityQuantile(model,.9000001),1);
+ }
+});
+
+test('specification limits count endpoints as in spec and Wilson intervals handle small groups',async()=>{
+ const {createProbabilityModel,specificationTails,empiricalConfidenceInterval,empiricalDistributions}=await core;
+ const distribution=createProbabilityModel('binomial',[4,.5]);
+ const result=specificationTails(distribution,1,3);
+ near(result.below,.0625);near(result.above,.0625);near(result.outside,.125);
+ const [observed]=empiricalDistributions([-5,-1,0,1,5]);
+ near(specificationTails(observed,-1,1).outside,.4);
+ near(specificationTails(observed,null,1).outside,.2);
+ const interval=empiricalConfidenceInterval(9,10);
+ near(interval[0],.5958499732);near(interval[1],.9821237869);
+ assert.equal(empiricalConfidenceInterval(0,5)[0],0);
+ assert.equal(empiricalConfidenceInterval(5,5)[1],1);
+ assert.equal(empiricalConfidenceInterval(0,0),null);
+});
+
 test('production commands open the same admin-gated probability tool without graph-setup routing',async()=>{
  const {APPLICATION_COMMANDS,PLOT_FAMILIES}=await import('../pyplot/core/application-commands.mjs');
  const probability=APPLICATION_COMMANDS.filter(command=>command.target==='pp-probability-distributions');
  assert.deepEqual(probability.map(item=>item.category),['Graph','Calc']);
- assert.ok(probability.every(item=>!item.plotType));
+ assert.ok(probability.every(item=>!item.plotType&&item.icon==='probability-distributions'));
  assert.ok(PLOT_FAMILIES.find(item=>item.label==='Distribution Analysis').charts.includes(probability[0].id));
 });
 
@@ -95,6 +124,7 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
  try{
   view.show('ready');view.adopt({id:'sheet',version:2,rowCount:4,columns:cols});
   change('Analysis mode','observed');change('Measurement or calculation column','measure');change('Group by','group');
+  change('Lower specification limit','-0.5');change('Upper specification limit','0.5');change('Empirical confidence level','95');
   view.root.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
   for(let i=0;i<30&&!view.root.querySelector('table');i++)await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(requests.length,1);
@@ -108,6 +138,18 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   assert.equal(night.cells[4].textContent,'1');
   assert.equal(night.cells[5].textContent,'-0.5');
   assert.ok(charts[0].traces.some(trace=>trace.name==='Night (observed)'&&trace.line.shape==='hv'));
+  const specs=[...view.root.querySelectorAll('table')].find(item=>item.caption.textContent.startsWith('Specification limits'));
+  assert.equal(specs.tBodies[0].rows[0].cells[4].textContent,'2');
+  near(Number(specs.tBodies[0].rows[0].cells[8].textContent),20.7659601,1e-5);
+  assert.ok(view.root.querySelector('table').parentElement.hidden);
+  change('Observed group layout','grid');
+  for(let i=0;i<30&&charts.length<2;i++)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(charts.at(-1).layout.annotations.length,2);
+  assert.ok(charts.at(-1).layout.shapes.some(shape=>shape.type==='rect'));
+  const chartCount=charts.length;
+  change('Observed group layout','single');
+  for(let i=0;i<30&&charts.length===chartCount;i++)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.deepEqual(charts.at(-1).traces.map(trace=>trace.name),['Normal A','Day (observed)']);
   view.show('closed');assert.equal(view.root.hidden,true);
   assert.equal(view.root.querySelector('table'),null);
  }finally{window.close();}
