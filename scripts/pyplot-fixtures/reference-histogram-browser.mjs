@@ -82,8 +82,18 @@ export async function checkReferenceHistogram(browser,origin) {
     await distribution.press('Enter');
     assert.deepEqual(await distribution.locator('..').locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
       ['histogram','boxplot','violin','density','ecdf','probability','probability-distributions']);
+    await page.evaluate(async()=>{
+      const {createSavedThemeStore}=await import('/pyplot/core/saved-themes.mjs');
+      const store=createSavedThemeStore();
+      await store.save('synthetic-reference-histogram-admin','Probability qualification theme','matplotlib-classic',
+        {plotColor:'#efe3cc',textColor:'#334455',fontSize:17,lineWidth:5},()=>true);
+      await store.save('another-admin','Another administrator theme','matplotlib-classic',{fontSize:22},()=>true);
+    });
     await choices.getByRole('button',{name:'Probability Distributions',exact:true}).press('Enter');
     const probability=page.locator('#pp-probability-distributions');
+    const themePicker=probability.getByLabel('Saved custom theme');
+    await themePicker.selectOption({label:'Probability qualification theme'});
+    assert.equal(await themePicker.locator('option').filter({hasText:'Another administrator theme'}).count(),0);
     await probability.getByLabel('Analysis mode').selectOption('observed');
     await probability.getByLabel('Measurement or calculation column').selectOption({label:'Diameter (mm)'});
     await probability.getByLabel('Lower specification limit').fill('-1');
@@ -119,6 +129,12 @@ export async function checkReferenceHistogram(browser,origin) {
     await ui.getByRole('button',{name:'Close Saved probability comparison tab',exact:true}).click();
     await probabilityTab.waitFor({state:'hidden'});
     const verifyProbability=async()=>{
+      await savedProbability.getByLabel('Saved custom theme').locator('option:checked').filter({hasText:'Probability qualification theme'}).waitFor({state:'attached'});
+      await savedProbability.locator('[aria-label="Probability distribution chart"] .main-svg').first().waitFor();
+      const style=await savedProbability.locator('.js-plotly-plot').evaluate(plot=>({
+        plotColor:plot._fullLayout.plot_bgcolor,textColor:plot._fullLayout.font.color,fontSize:plot._fullLayout.font.size,
+      }));
+      assert.deepEqual(style,{plotColor:'#efe3cc',textColor:'#334455',fontSize:17});
       await probabilityTab.waitFor();
       await savedProbability.getByRole('table',{name:/Specification limits/}).waitFor();
       assert.equal(await savedProbability.getByLabel('Empirical confidence level').inputValue(),'95');

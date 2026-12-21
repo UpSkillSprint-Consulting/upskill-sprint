@@ -204,11 +204,21 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
    groupLayout:'overlay',operation:'quantile',argumentsInput:'0.5',curve:'pdf',fit:false},
    models:[{...saved.models[0],family:'normal',parameters:['5','2'],color:'#135792'},
     {...saved.models[1],family:'weibull',parameters:['2','3'],color:'#924613'}],groupColors:[]};
+  theoretical.customTheme={name:'Travel theme',presetId:theoretical.settings.theme,
+   overrides:{plotColor:'#efe3cc',textColor:'#334455',fontSize:17,lineWidth:5}};
+  theoretical.settings.modelWidth='';
   const independent={...snapshot,documents:[{...snapshot.documents[0],request:theoretical}]};
   const normalized=normalizeResultWorkspace(JSON.parse(JSON.stringify(independent)));
   const priorReads=requests.length;
   assert.equal(await view.restore(normalized.documents[0].request,null),true,view.root.querySelector('[role=status]').textContent);
   assert.equal(requests.length,priorReads);
+  const custom=charts.at(-1);
+  assert.equal(custom.layout.template.layout.plot_bgcolor,'#efe3cc');
+  assert.equal(custom.layout.template.layout.font.color,'#334455');
+  assert.equal(custom.layout.template.layout.font.size,17);
+  assert.equal(custom.traces[0].line.width,5);
+  assert.equal([...view.root.querySelectorAll('option')].find(node=>node.value==='chart'&&node.selected)?.textContent,
+   'Travel theme (saved with chart)');
   assert.deepEqual(view.capture(),theoretical);
   assert.deepEqual(charts.at(-1).traces.filter(trace=>trace.showlegend!==false).map(trace=>trace.name),['Normal A','Weibull B']);
   view.show('closed');

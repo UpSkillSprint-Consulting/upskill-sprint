@@ -2,6 +2,7 @@ import {DISTRIBUTION_CATALOG} from './probability-distributions.mjs';
 import {adaptiveChoices} from './adaptive-chart-format.mjs';
 import {listThemes} from './theme-catalog.mjs';
 import {checkFields} from './validation-policy.mjs';
+import {validateOverrides} from './saved-themes.mjs';
 import {DataError} from './data-error.mjs';
 
 export const PROBABILITY_DISTRIBUTIONS='probability-distributions';
@@ -45,8 +46,8 @@ function model(input){
  return structuredClone(input);
 }
 export function normalizeProbabilityResult(input){
- fields(input,['source','settings','models','groupColors','showSummary','formattingOpen','canvasWidth']);
- const {source,settings,models,groupColors,showSummary,formattingOpen,canvasWidth}=input;
+ fields(input,['source','settings','models','groupColors','showSummary','formattingOpen','canvasWidth','customTheme']);
+ const {source,settings,models,groupColors,showSummary,formattingOpen,canvasWidth,customTheme}=input;
  if(source!==null){
   fields(source,['datasetId','version']);
   if(typeof source.datasetId!=='string'||!source.datasetId||source.datasetId.length>128||
@@ -81,9 +82,19 @@ export function normalizeProbabilityResult(input){
   if(!Array.isArray(entry)||entry.length!==2||!validText(entry[0],4096)||!color(entry[1])||seen.has(entry[0]))fail();
   seen.add(entry[0]);
  }
+ let theme;
+ if(customTheme!=null){
+  fields(customTheme,['name','presetId','overrides']);
+  const {name,presetId,overrides}=customTheme;
+  if(!validText(name,64)||!name.trim()||/[\u0000-\u001f\u007f]/u.test(name)||presetId!==settings.theme)fail();
+  fields(overrides,['plotColor','textColor','fontSize','lineWidth','markerSize','paletteId']);
+  const validated=validateOverrides(overrides);
+  if(Object.keys(validated).length!==Object.keys(overrides).length)fail();
+  theme={name,presetId,overrides:validated};
+ }
  // Older saved charts can request more than two decimals. Restore them with the current display limit.
  const decimals=settings.decimals===''?'':String(Math.min(Number(settings.decimals),MAX_PROBABILITY_DISPLAY_DECIMALS));
- return {source:source?{...source}:null,settings:{...settings,decimals},models:normalizedModels,groupColors:structuredClone(groupColors),showSummary,formattingOpen,canvasWidth};
+ return {source:source?{...source}:null,settings:{...settings,decimals},models:normalizedModels,groupColors:structuredClone(groupColors),showSummary,formattingOpen,canvasWidth,...(theme?{customTheme:theme}:{})};
 }
 export function validateProbabilityResultSource(request,dataset){
  if(!request.source)return;

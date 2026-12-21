@@ -118,7 +118,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   };
  }
  const plotSetups=new Map([...worksheetPlotSetups].map(([method,create])=>[method,plotSetup(method,create)]));
- const probabilityWorkspace=createProbabilityWorkspace({document,api,authorize,...(resultView?{onRecord(request){
+ const probabilityWorkspace=createProbabilityWorkspace({document,api,authorize,getOwner,...(resultView?{onRecord(request){
   const title=request.settings.label.trim()||'Probability Distributions';
   const id=resultView.record(request,null,title,null,PROBABILITY_DISTRIBUTIONS);
   if(id){resultSurface.closeSetup(probabilityWorkspace.root);resultView.select(id);}

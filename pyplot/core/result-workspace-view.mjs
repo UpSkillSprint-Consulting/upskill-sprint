@@ -357,7 +357,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(probabilityKey===result.id&&probabilityRequest===request&&!publish)return;
     const ticket=++probabilityTicket;
     probabilityKey=result.id;probabilityRequest=request;
-    if(!probabilityView)probabilityView=createProbabilityWorkspace({document,api,authorize,host:probabilityHost,onChange(next){
+    if(!probabilityView)probabilityView=createProbabilityWorkspace({document,api,authorize,getOwner,host:probabilityHost,onChange(next){
       const saved=documents.get(probabilityKey);
       if(!ready||!saved||saved.kind!==PROBABILITY_DISTRIBUTIONS)return;
       saved.request=normalizeProbabilityResult(next);probabilityRequest=saved.request;if(!capturingProbability)changed();

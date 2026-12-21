@@ -2,6 +2,7 @@ import {DISTRIBUTION_CATALOG,createProbabilityModel,probabilityQuantile,probabil
 import {adaptiveChoices,axisTickStyle,plotlyLegendOptions,showChartLegend,panelColumns,orderPlotlyLegend} from './adaptive-chart-format.mjs';
 import {customizeChartImage,chartLegendEntries,hasImageOptions,imageDimensions} from './chart-image-export.mjs';
 import {MAX_PROBABILITY_DISPLAY_DECIMALS,normalizeProbabilityResult,probabilityFormattingKeys} from './probability-result-contract.mjs';
+import {createSavedThemeStore} from './saved-themes.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {DEFAULT_THEME_ID,listThemes} from './theme-catalog.mjs';
@@ -25,7 +26,7 @@ function selectedNumbers(sorted,count=401){
  return Array.from({length:count},(_,i)=>sorted[Math.round(i*(sorted.length-1)/(count-1))]);
 }
 
-export function createProbabilityWorkspace({document,api,authorize,host,onRecord,onChange}){
+export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>null,host,onRecord,onChange}){
  const root=host??document.getElementById('pp-probability-distributions'),browser=document.defaultView;
  const element=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el;};
  const option=(value,label)=>new browser.Option(label,value);
@@ -55,6 +56,8 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
  const measure=select(worksheet,'Measurement or calculation column',[]);
  const group=select(worksheet,'Group by',[]);
  const theme=select(fields,'Theme',listThemes().map(item=>[item.id,item.label??item.name??item.id]));theme.value=DEFAULT_THEME_ID;
+ const savedTheme=select(fields,'Saved custom theme',[['','Choose a saved theme']]);
+ const themeStatus=element('output');themeStatus.setAttribute('aria-live','polite');fields.append(themeStatus);
  const xMin=input(fields,'Chart X minimum','number');xMin.step='any';
  const xMax=input(fields,'Chart X maximum','number');xMax.step='any';
  const width=input(fields,'Chart width (px, optional)','number');width.min=300;width.max=2800;
@@ -150,11 +153,47 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
  summaryToggle.addEventListener('click',()=>{showSummary(summary.hidden);saveFormatting();});
  form.append(fields,primary,secondary,worksheet,spec,formatting,run,cancel);
  result.append(status,canvas,summaryToggle,actions,summary,simulation);dashboard.append(form,result);root.append(dashboard);
- const groupColors=new Map();
+ const groupColors=new Map(),modelColors=['#126d8a','#a04924'];
  const numeric=control=>Number.isFinite(control.valueAsNumber)?control.valueAsNumber:undefined;
  const tickPlaces=()=>Math.max(0,Math.min(Math.trunc(numeric(decimals)??MAX_PROBABILITY_DISPLAY_DECIMALS),MAX_PROBABILITY_DISPLAY_DECIMALS));
  let dataset=null,ready=false,revision=0,renderer,output=null,running=false,drawQueue=Promise.resolve();
  let committed=null,restoreGroup=null,restoring=false,completion;
+ const themeStore=createSavedThemeStore(()=>browser.indexedDB.open('pyplot-saved-themes',1));
+ let pickedTheme=null,listedThemes=[],themeTicket=0;
+ function renderThemePicker(){
+  savedTheme.replaceChildren(option('','Choose a saved theme'),...listedThemes.map(item=>option('local:'+item.key,item.name)));
+  if(!pickedTheme)return;
+  const match=listedThemes.find(item=>item.name===pickedTheme.name&&item.presetId===pickedTheme.presetId&&
+   [...new Set([...Object.keys(item.overrides),...Object.keys(pickedTheme.overrides)])]
+    .every(key=>item.overrides[key]===pickedTheme.overrides[key]));
+  if(match)savedTheme.value='local:'+match.key;
+  else{
+   savedTheme.append(option('chart',pickedTheme.name+' (saved with chart)'));
+   savedTheme.value='chart';
+  }
+ }
+ async function loadThemes(){
+  const ticket=++themeTicket,owner=getOwner();
+  if(!ready||!owner)return;
+  themeStatus.textContent='';
+  try{
+   const allowed=await authorize();
+   if(ticket!==themeTicket||!ready||owner!==getOwner()||!allowed())return;
+   const available=await themeStore.list(owner);
+   if(ticket!==themeTicket||!ready||owner!==getOwner())return;
+   listedThemes=available;renderThemePicker();
+  }catch{
+   if(ticket===themeTicket&&ready&&owner===getOwner())themeStatus.textContent='Saved themes are unavailable in this browser.';
+  }
+ }
+ savedTheme.addEventListener('change',()=>{
+  if(savedTheme.value==='chart')return;
+  const selected=listedThemes.find(item=>'local:'+item.key===savedTheme.value);
+  pickedTheme=selected?{name:selected.name,presetId:selected.presetId,overrides:selected.overrides}:null;
+  if(pickedTheme)theme.value=pickedTheme.presetId;
+  renderThemePicker();saveFormatting();redraw();
+ });
+ theme.addEventListener('change',()=>{pickedTheme=null;renderThemePicker();});
  const controlsByKey={mode,operation,curve,query,argumentsInput,upper,fit,measure,group,theme,xMin,xMax,width,height,label,
   specLower,specUpper,confidence,groupLayout,activeGroup,sharedAxes,legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,
   decimals,ratio,observedWidth,modelWidth,probe,shading,exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary,sampleSize,seed};
@@ -164,7 +203,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   const models=[first.capture(),second.capture()],values=settings();
   const needsSource=Boolean(values.measure||values.group||models.some(model=>model.values||model.weights));
   return normalizeProbabilityResult({settings:values,models,source:needsSource&&dataset?{datasetId:dataset.id,version:dataset.version}:null,
-   groupColors:[...groupColors],showSummary:!summary.hidden,formattingOpen:formatting.open,canvasWidth:canvas.style.width});
+   groupColors:[...groupColors],showSummary:!summary.hidden,formattingOpen:formatting.open,canvasWidth:canvas.style.width,customTheme:pickedTheme});
  }
  function saveFormatting(){
   if(!committed||!output||running||restoring)return;
@@ -173,7 +212,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    const next=normalizeProbabilityResult({...committed,
     settings:{...committed.settings,...Object.fromEntries(probabilityFormattingKeys.map(key=>[key,values[key]]))},
     models:committed.models.map((model,index)=>({...model,color:[first,second][index].color.value})),
-    groupColors:[...groupColors],showSummary:!summary.hidden,formattingOpen:formatting.open,canvasWidth:canvas.style.width});
+    groupColors:[...groupColors],showSummary:!summary.hidden,formattingOpen:formatting.open,canvasWidth:canvas.style.width,customTheme:pickedTheme});
    if(JSON.stringify(next)!==JSON.stringify(committed)){committed=next;onChange?.(next);}
   }catch(error){status.textContent=error.message;}
  }
@@ -186,6 +225,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    if(control.type==='checkbox')control.checked=value;else control.value=value;
   }
   [first,second].forEach((control,index)=>control.restore(saved.models[index]));
+  pickedTheme=saved.customTheme??null;renderThemePicker();
   groupColors.clear();for(const [name,color] of saved.groupColors)groupColors.set(name,color);
   restoreGroup=saved.settings.activeGroup;
   showSummary(saved.showSummary);formatting.open=saved.formattingOpen;canvas.style.width=saved.canvasWidth;
@@ -289,9 +329,11 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   const places=tickPlaces();
   const xFormat='.'+places+'~f',yFormat='.'+places+(metric==='cdf'?'~%':'~f');
   const hovertemplate='Value: %{x:'+xFormat+'}<br>'+(metric==='cdf'?'Cumulative probability':'Density or mass')+': %{y:'+yFormat+'}';
-  const template=createPlotlyThemeTemplate(theme.value||undefined);
+  const overrides=pickedTheme?.overrides??{};
+  const template=createPlotlyThemeTemplate(theme.value||undefined,overrides);
   const palettes=template.layout.colorway;
-  const colors=[first.color.value,second.color.value];
+  const colors=[first.color.value,second.color.value].map((color,index)=>
+   overrides.paletteId&&color===modelColors[index]?palettes[index]:color);
   const traces=[];
   const lo=xMin.valueAsNumber,hi=xMax.valueAsNumber;
   if(Number.isFinite(lo)&&Number.isFinite(hi)&&lo>=hi)throw new RangeError('Chart X minimum must be less than the maximum.');
@@ -309,7 +351,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    const y=x.map(value=>model[metric](value)).map(value=>Number.isFinite(value)?value:null);
    const name=plotText(model.label)+' '+(index===0?'A':'B'),color=colors[index];
    traces.push(model.discrete&&metric==='pdf'?{type:'bar',x,y,name,hovertemplate,marker:{color},opacity:.72}:
-    {type:'scatter',mode:'lines',x,y,name,hovertemplate,line:{color,width:numeric(modelWidth),shape:model.discrete?(wide?'linear':'hv'):'linear'}});
+    {type:'scatter',mode:'lines',x,y,name,hovertemplate,line:{color,width:numeric(modelWidth)??overrides.lineWidth,shape:model.discrete?(wide?'linear':'hv'):'linear'}});
    if(metric==='pdf'&&['left','right','between','outside','quantile'].includes(op)){
     const low=op==='quantile'?probabilityQuantile(model,args[0]):args[0];
     const inRegion=value=>op==='left'||op==='quantile'?value<=low:op==='right'?value>low:op==='between'?value>low&&value<=cutoff:value<=low||value>cutoff;
@@ -327,7 +369,7 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
    if(Number.isFinite(cutoff)&&['between','outside'].includes(op))x.push(cutoff);
    x.sort((a,b)=>a-b);
    observedTraces.push({index,trace:{type:'scatter',mode:'lines',x,y:x.map(series.cdf),hovertemplate,name:plotText(series.label)+' (observed)',
-    line:{shape:'hv',width:numeric(observedWidth),color:groupColors.get(series.label)??palettes[(index+2)%palettes.length],dash:index===0?'dash':'solid'}}});
+    line:{shape:'hv',width:numeric(observedWidth)??overrides.lineWidth,color:groupColors.get(series.label)??palettes[(index+2)%palettes.length],dash:index===0?'dash':'solid'}}});
   }
   const range=Number.isFinite(lo)||Number.isFinite(hi)?[Number.isFinite(lo)?lo:null,Number.isFinite(hi)?hi:null]:null;
   const minY=numeric(yMin),maxY=numeric(yMax);
@@ -429,9 +471,9 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   for(const control of [...visual,exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary]){
    if(control===activeGroup)continue;
    if(control.tagName==='SELECT')control.selectedIndex=0;
-   else control.value=control.type==='color'?(control===first.color?'#126d8a':'#a04924'):'';
+   else control.value=control.type==='color'?modelColors[control===first.color?0:1]:'';
   }
-  theme.value=DEFAULT_THEME_ID;groupColors.clear();canvas.style.width='';saveFormatting();redraw();
+  theme.value=DEFAULT_THEME_ID;pickedTheme=null;renderThemePicker();groupColors.clear();canvas.style.width='';saveFormatting();redraw();
  });
  if(browser.ResizeObserver){
   let lastWidth;
@@ -661,15 +703,15 @@ export function createProbabilityWorkspace({document,api,authorize,host,onRecord
   finally{if(revision===token){running=false;update();}}
  });
  update();
- return {root,adopt,willSelect:clear,show(state){ready=state==='ready';if(!ready){clear();adopt(null);}root.hidden=!ready;update();},
-  open(next){adopt(next);update();},
+ return {root,adopt,willSelect:clear,show(state){ready=state==='ready';if(!ready){themeTicket++;listedThemes=[];pickedTheme=null;renderThemePicker();clear();adopt(null);}root.hidden=!ready;update();},
+  open(next){adopt(next);update();void loadThemes();},
   edit(){form.hidden=false;mode.focus();},
-  format(){form.hidden=false;formatting.open=true;theme.focus();},
+  format(){form.hidden=false;formatting.open=true;void loadThemes();theme.focus();},
   capture(){saveFormatting();return committed&&structuredClone(committed);},
   async restore(request,source,{publish=false}={}){
    clear();ready=true;root.hidden=false;restoreSettings(request,source);restoring=!publish;
    const task=calculate();completion=task;
    try{return await task;}
-   finally{if(completion===task)restoring=false;}
+   finally{if(completion===task){restoring=false;void loadThemes();}}
   }};
 }
