@@ -1,3 +1,4 @@
+import {observeChartSize} from './chart-sizing.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {BOX_HISTOGRAM} from './box-histogram.mjs';
 import {boxHistogramFigure,boxHistogramLayout} from './box-histogram-render.mjs';
@@ -291,10 +292,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }
         host.append(guide);
       }
-      let active=true,renderer,observer,finished=false,selectionControls;
+      let active=true,renderer,stopObservingSize,finished=false,selectionControls;
       dispose=()=>{
         if(!active)return;
-        active=false;imageSource=null;observer?.disconnect();selectionControls?.dispose();plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
+        active=false;imageSource=null;stopObservingSize?.();selectionControls?.dispose();plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
         if(finished)renderer?.purge(plot);
       };
       void Promise.resolve().then(async()=>{
@@ -545,9 +546,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           };
           onReady?.();
         }
-        const ResizeObserver=document.defaultView.ResizeObserver;
-        if(ResizeObserver&&renderer.relayout){
-          observer=new ResizeObserver(()=>{
+        if(document.defaultView.requestAnimationFrame&&renderer.relayout){
+          stopObservingSize=observeChartSize(plot,()=>{
             if(boxViolin)plot.classList.toggle('pp-boxviolin-stacked',stackBoxViolin(plot.clientWidth,adaptive));
             const nextWidth=plot.clientWidth,nextHeight=plot.clientHeight;
             if(!active||!nextWidth||!nextHeight||(nextWidth===width&&nextHeight===height))return;
@@ -588,7 +588,6 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             }:()=>renderer.relayout(plot,newLayout);
             Promise.resolve(reflow()).catch(()=>{});
           });
-          observer.observe(plot);
         }
       }).catch(()=>{
         renderer?.purge(plot);finished=false;plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
