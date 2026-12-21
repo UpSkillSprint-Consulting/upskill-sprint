@@ -518,6 +518,83 @@
   background: var(--pp-app-surface);
 }
 .pp-chart-resize[hidden] { display: none; }
+
+.pp-probability-workspace { container: probability-workspace / inline-size; }
+.pp-probability-dashboard {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+  max-inline-size: 106rem;
+  padding: .5rem;
+}
+.pp-probability-dashboard > * { min-inline-size: 0; }
+.pp-probability-dashboard > form {
+  display: grid;
+  gap: .65rem;
+}
+.pp-probability-dashboard details {
+  border: 1px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+  background: var(--pp-app-surface);
+}
+.pp-probability-dashboard details > summary {
+  cursor: pointer;
+  padding: .55rem .75rem;
+  font-weight: 650;
+}
+.pp-probability-dashboard details[open] > summary { background: var(--pp-app-subtle); }
+.pp-probability-dashboard details > :not(summary) { margin: .65rem .75rem; }
+.pp-probability-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .6rem .75rem;
+  min-inline-size: 0;
+  margin-inline: 0;
+  padding: .65rem;
+  border: 1px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+}
+.pp-probability-controls legend { padding-inline: .25rem; font-weight: 650; }
+.pp-probability-controls .pp-field:not([hidden]) {
+  display: grid;
+  align-content: start;
+  gap: .25rem;
+  min-inline-size: 0;
+}
+.pp-probability-controls .pp-field:has(input[type="checkbox"]):not([hidden]) {
+  grid-column: 1 / -1;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+}
+.pp-probability-controls .pp-field:has(input[type="checkbox"]) input { grid-area: 1 / 1; }
+.pp-probability-controls :is(select, textarea, input:not([type="checkbox"], [type="color"])) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.pp-probability-controls > :is(p, output, .pp-probability-parameters),
+.pp-probability-controls > .pp-field:has(textarea) { grid-column: 1 / -1; }
+.pp-probability-controls > :is(p, output):empty { display: none; }
+.pp-probability-parameters { padding: 0; border: 0; }
+.pp-probability-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .45rem; }
+.pp-probability-actions > div:empty { display: none; }
+.pp-probability-actions > details[open] { flex-basis: 100%; }
+.pp-probability-actions button[type="submit"] {
+  background: var(--pp-app-accent);
+  color: var(--pp-app-on-accent);
+}
+.pp-probability-result { display: grid; gap: .65rem; }
+.pp-probability-result > [role="status"] { margin: 0; color: var(--pp-app-muted); }
+.pp-probability-result > [role="status"]:empty { display: none; }
+.pp-probability-result .pp-chart-viewport { min-inline-size: 0; overflow: auto; }
+.pp-probability-summary { overflow: auto; }
+.pp-probability-summary table { border-collapse: collapse; min-inline-size: 100%; }
+.pp-probability-summary :is(th, td) { padding: .45rem .65rem; border-bottom: 1px solid var(--pp-app-border); }
+.pp-probability-summary caption { text-align: start; font-weight: 650; padding-block: .5rem; }
+@container probability-workspace (min-width: 54rem) {
+  .pp-probability-dashboard { grid-template-columns: minmax(21rem, 28%) minmax(0, 1fr); }
+}
 .pp-chart-canvas[data-pp-sized] .pp-result-plot {
   width: 100%;
   height: var(--pp-chart-panel-height, var(--pp-chart-height));

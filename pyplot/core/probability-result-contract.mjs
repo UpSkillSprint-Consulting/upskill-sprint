@@ -4,6 +4,7 @@ import {listThemes} from './theme-catalog.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {validateOverrides} from './saved-themes.mjs';
 import {DataError} from './data-error.mjs';
+import {normalizeChartSize} from './chart-sizing.mjs';
 
 export const PROBABILITY_DISTRIBUTIONS='probability-distributions';
 export const PROBABILITY_WORKSPACE_VERSION=37;
@@ -31,8 +32,9 @@ const numbers={
  exportWidth:[240,4800],exportHeight:[240,4800],sampleSize:[1,10000],seed:[0,4294967295],
 };
 const strings={argumentsInput:500000,label:120,measure:128,group:128,activeGroup:4};
+const areaDefaults={showAreas:true,showAreaLabels:false};
 export const probabilityAnalysisKeys=Object.freeze(['mode','operation','curve','query','argumentsInput','upper','fit','measure','group','specLower','specUpper','confidence']);
-export const probabilityFormattingKeys=Object.freeze([...Object.keys(choices),...Object.keys(numbers),...Object.keys(strings)]
+export const probabilityFormattingKeys=Object.freeze([...Object.keys(choices),...Object.keys(numbers),...Object.keys(strings),...Object.keys(areaDefaults)]
  .filter(key=>!probabilityAnalysisKeys.includes(key)));
 const color=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 const validText=(value,max)=>typeof value==='string'&&value.length<=max&&!value.includes('\u0000');
@@ -46,15 +48,21 @@ function model(input){
  return structuredClone(input);
 }
 export function normalizeProbabilityResult(input){
- fields(input,['source','settings','models','groupColors','showSummary','formattingOpen','canvasWidth','customTheme']);
- const {source,settings,models,groupColors,showSummary,formattingOpen,canvasWidth,customTheme}=input;
+ fields(input,['source','settings','models','groupColors','showSummary','formattingOpen','canvasWidth','customTheme','chartSize']);
+ const {source,settings,models,groupColors,showSummary,formattingOpen,canvasWidth,customTheme,chartSize}=input;
  if(source!==null){
   fields(source,['datasetId','version']);
   if(typeof source.datasetId!=='string'||!source.datasetId||source.datasetId.length>128||
      !Number.isSafeInteger(source.version)||source.version<1)fail();
  }
- const keys=[...Object.keys(choices),...Object.keys(numbers),...Object.keys(strings),'fit'];
+ const keys=[...Object.keys(choices),...Object.keys(numbers),...Object.keys(strings),...Object.keys(areaDefaults),'fit'];
  fields(settings,keys);
+ const areas={...areaDefaults};
+ for(const key of Object.keys(areas)){
+  if(!Object.hasOwn(settings,key))continue;
+  if(typeof settings[key]!=='boolean')fail();
+  areas[key]=settings[key];
+ }
  for(const [key,options] of Object.entries(choices))if(!options.includes(settings[key]))fail();
  for(const [key,[min,max]] of Object.entries(numbers)){
   const value=settings[key],n=Number(value);
@@ -94,7 +102,8 @@ export function normalizeProbabilityResult(input){
  }
  // Older saved charts can request more than two decimals. Restore them with the current display limit.
  const decimals=settings.decimals===''?'':String(Math.min(Number(settings.decimals),MAX_PROBABILITY_DISPLAY_DECIMALS));
- return {source:source?{...source}:null,settings:{...settings,decimals},models:normalizedModels,groupColors:structuredClone(groupColors),showSummary,formattingOpen,canvasWidth,...(theme?{customTheme:theme}:{})};
+ return {source:source?{...source}:null,settings:{...settings,...areas,decimals},models:normalizedModels,groupColors:structuredClone(groupColors),showSummary,formattingOpen,canvasWidth,
+  ...(theme?{customTheme:theme}:{}),...(chartSize==null?{}:{chartSize:normalizeChartSize(chartSize)})};
 }
 export function validateProbabilityResultSource(request,dataset){
  if(!request.source)return;
