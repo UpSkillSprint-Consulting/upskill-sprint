@@ -52,10 +52,10 @@ export function createChartAxisBoundsView(document,onChange){
  const reset=node('button','Clear axis bounds');reset.type='button';
  panel.append(node('summary','Axis bounds'),form);
  form.append(controls,submit,reset,status);
- let chartId,axisFields=[],currentAxes=[];
+ let chartId,axisFields=[],currentAxes=[],committedValues=[];
  function load(id,axes,bounds={}){
   const rebuild=chartId!==id||axes.map(([key])=>key).join()!==currentAxes.join();
-  chartId=id;currentAxes=axes.map(([key])=>key);panel.hidden=!id||!axes.length;status.textContent='';
+  chartId=id;currentAxes=axes.map(([key])=>key);panel.hidden=!id||!axes.length;
   if(rebuild){
    controls.replaceChildren();
    axisFields=axes.map(([axis,name])=>{
@@ -70,7 +70,17 @@ export function createChartAxisBoundsView(document,onChange){
     return [axis,inputs];
    });
   }
-  for(const [axis,inputs] of axisFields)inputs.forEach((input,index)=>{input.value=bounds[axis]?.[index]??'';});
+  const values=axes.flatMap(([axis])=>bounds[axis]??[null,null]);
+  // A formatting preview can redraw the chart while axis values are being entered.
+  // Only replace the draft when the selected chart or the saved bounds changed.
+  if(rebuild||values.some((value,index)=>value!==committedValues[index])){
+   status.textContent='';
+   axisFields.forEach(([,inputs],index)=>{
+    inputs[0].value=values[index*2]??'';
+    inputs[1].value=values[index*2+1]??'';
+   });
+  }
+  committedValues=values;
  }
  reset.addEventListener('click',()=>{
   for(const [,inputs] of axisFields)for(const input of inputs)input.value='';

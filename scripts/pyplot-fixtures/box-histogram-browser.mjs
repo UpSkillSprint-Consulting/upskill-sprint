@@ -103,7 +103,11 @@ export async function checkBoxHistogram(browser,origin){
   const bounds=inspector.locator('.pp-chart-axis-options');
   await bounds.evaluate(node=>{node.closest('details').open=true;node.parentElement.closest('details').open=true;});
   await inspector.getByLabel('Preview formatting',{exact:true}).check();
-  await bounds.getByLabel('Measurement axis minimum',{exact:true}).fill('-1.5');
+  const measurementMin=bounds.getByLabel('Measurement axis minimum',{exact:true});
+  await measurementMin.fill('-1.5');
+  await inspector.getByLabel('Preview formatting',{exact:true}).uncheck();
+  await inspector.getByLabel('Preview formatting',{exact:true}).check();
+  assert.equal(await measurementMin.inputValue(),'-1.5');
   await bounds.getByLabel('Measurement axis maximum',{exact:true}).fill('2');
   await bounds.getByLabel('Histogram scale minimum',{exact:true}).fill('0');
   await bounds.getByLabel('Histogram scale maximum',{exact:true}).fill('35');
