@@ -32,9 +32,10 @@ const numbers={
  exportWidth:[240,4800],exportHeight:[240,4800],sampleSize:[1,10000],seed:[0,4294967295],
 };
 const strings={argumentsInput:500000,label:120,measure:128,group:128,activeGroup:4};
-const areaDefaults={showAreas:true,showAreaLabels:false};
+export const PROBABILITY_AREA_COLORS=Object.freeze({lowerAreaColor:'#2459bb',middleAreaColor:'#16745e',upperAreaColor:'#ad4828'});
+const areaDefaults={showAreas:true,showAreaLabels:false,showAllAreas:false};
 export const probabilityAnalysisKeys=Object.freeze(['mode','operation','curve','query','argumentsInput','upper','fit','measure','group','specLower','specUpper','confidence']);
-export const probabilityFormattingKeys=Object.freeze([...Object.keys(choices),...Object.keys(numbers),...Object.keys(strings),...Object.keys(areaDefaults)]
+export const probabilityFormattingKeys=Object.freeze([...Object.keys(choices),...Object.keys(numbers),...Object.keys(strings),...Object.keys(areaDefaults),...Object.keys(PROBABILITY_AREA_COLORS)]
  .filter(key=>!probabilityAnalysisKeys.includes(key)));
 const color=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 const validText=(value,max)=>typeof value==='string'&&value.length<=max&&!value.includes('\u0000');
@@ -55,13 +56,17 @@ export function normalizeProbabilityResult(input){
   if(typeof source.datasetId!=='string'||!source.datasetId||source.datasetId.length>128||
      !Number.isSafeInteger(source.version)||source.version<1)fail();
  }
- const keys=[...Object.keys(choices),...Object.keys(numbers),...Object.keys(strings),...Object.keys(areaDefaults),'fit'];
+ const keys=[...Object.keys(choices),...Object.keys(numbers),...Object.keys(strings),...Object.keys(areaDefaults),...Object.keys(PROBABILITY_AREA_COLORS),'fit'];
  fields(settings,keys);
  const areas={...areaDefaults};
  for(const key of Object.keys(areas)){
   if(!Object.hasOwn(settings,key))continue;
   if(typeof settings[key]!=='boolean')fail();
   areas[key]=settings[key];
+ }
+ for(const [key,fallback] of Object.entries(PROBABILITY_AREA_COLORS)){
+  if(Object.hasOwn(settings,key)&&!color(settings[key]))fail();
+  areas[key]=settings[key]??fallback;
  }
  for(const [key,options] of Object.entries(choices))if(!options.includes(settings[key]))fail();
  for(const [key,[min,max]] of Object.entries(numbers)){

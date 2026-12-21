@@ -104,6 +104,24 @@ export async function checkReferenceHistogram(browser,origin) {
     await plot.locator('.js-fill').first().waitFor({state:'detached'});
     await probability.getByLabel('Show probability labels on chart').check();
     await plot.getByText(/Normal A: 15.87%/).waitFor();
+    await probability.getByLabel('Calculation',{exact:true}).selectOption('outside');
+    await probability.getByLabel('Input values',{exact:true}).fill('-1');
+    await probability.getByLabel('Upper cutoff',{exact:true}).fill('1');
+    await probability.getByLabel('Show shaded probability areas').check();
+    await probability.getByRole('button',{name:'Analyze distributions',exact:true}).click();
+    await plot.getByText(/Normal A: 31.73%/).waitFor();
+    await plot.locator('.js-fill').nth(1).waitFor();
+    assert.equal(await plot.locator('.js-fill').count(),2);
+    const tailBounds=await plot.evaluate(chart=>chart.data.filter(trace=>trace.fill==='tozeroy')
+      .map(trace=>[trace.x[0],trace.x.at(-1)]));
+    assert.deepEqual([tailBounds[0][1],tailBounds[1][0]],[-1,1]);
+    await probability.getByLabel('Show all three regions').check();
+    await probability.getByLabel('Middle region color').fill('#006061');
+    await plot.getByText('Normal A · Middle: 68.27%',{exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('#pp-probability-distributions .js-plotly-plot')?.data
+      .filter(trace=>trace.fill==='tozeroy')[1]?.fillcolor==='rgba(0,96,97,0.32)');
+    assert.equal(await plot.locator('.js-fill').count(),3);
+    assert.equal(await plot.evaluate(chart=>chart.layout.annotations.find(item=>item.text.endsWith('Middle: 68.27%')).font.color),'#006061');
     const resize=probability.getByRole('button',{name:'Resize chart',exact:true});
     await resize.waitFor();
     await resize.press('Enter');
@@ -122,6 +140,8 @@ export async function checkReferenceHistogram(browser,origin) {
     await size.getByText('Chart size 640 × 440 px.',{exact:true}).waitFor();
     await plot.locator('svg.main-svg[width="640"][height="440"]').first().waitFor();
     await probability.getByLabel('Analysis mode').selectOption('observed');
+    await probability.getByLabel('Calculation',{exact:true}).selectOption('right');
+    await probability.getByLabel('Input values',{exact:true}).fill('1');
     await probability.getByLabel('Measurement or calculation column').selectOption({label:'Diameter (mm)'});
     await probability.getByLabel('Lower specification limit').fill('-1');
     await probability.getByLabel('Upper specification limit').fill('10');
