@@ -1,5 +1,5 @@
 import {histogramAppearanceFor} from './histogram-appearance.mjs';
-import {histogramFit} from './histogram-group-fit.mjs';
+import {histogramAxes,histogramFit,histogramFitExtent} from './histogram-group-fit.mjs';
 import {createResultChartView} from './result-chart-view.mjs';
 import {sizeChartGrid} from './chart-sizing.mjs';
 import {adaptiveFormat} from './adaptive-chart-format.mjs';
@@ -13,12 +13,19 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
   show(series,graph,view,onError,ranges={},onReady){
    const scatter=Boolean(series[0]?.alignment);
    if(!scatter&&view.sharedAxis){
-    const highest=Math.max(0,...series.flatMap(group=>{
-     const {layers}=histogramAppearanceFor(group,graph);
-     return [...(layers==='fit'?[]:group.points.map(point=>point.count)),
-      ...(layers==='bars'?[]:histogramFit(group,group.points,group.histogram?.scale)?.values??[])];
-    }));
-    ranges={...ranges,y:[0,highest>0?highest*1.08:1]};
+    const fits=[];
+    let highestBar=0;
+    const window=histogramAxes(graph.formatting,ranges,Boolean(series[0]?.boxHistogram)).measurement.range;
+    for(const group of series){
+      const {layers}=histogramAppearanceFor(group,graph);
+      if(layers!=='fit')for(const point of group.points)highestBar=Math.max(highestBar,point.count);
+      const fit=layers==='bars'?null:histogramFit(group,group.points,group.histogram?.scale,window);
+      if(fit)fits.push(fit);
+    }
+    const fitExtent=histogramFitExtent(fits);
+    const highest=Math.max(highestBar,fitExtent?.[1]??0);
+    const padded=highest*1.08;
+    ranges={...ranges,y:[0,highest>0?(Number.isFinite(padded)?padded:highest):1],fitExtent};
    }
    const visible=view.mode==='single'?series.filter(item=>item.key===view.selected):series;
    grid=document.createElement('div');

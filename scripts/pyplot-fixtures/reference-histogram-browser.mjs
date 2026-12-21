@@ -594,6 +594,21 @@ export async function checkReferenceHistogram(browser,origin) {
       return data?.length===1&&data[0].type==='scatter'&&data[0].line.color==='#dd5577';
     });
     await waitForScale('Probability Density');
+    const fitLimits=await scaledPlot.evaluate(({data:[fit]})=>[
+      Math.floor(fit.x[0])-1,Math.ceil(fit.x.at(-1))+1,Math.max(...fit.y)/2,
+    ]);
+    const axisBounds=inspector.locator('.pp-chart-axis-options');
+    await axisBounds.evaluate(node=>{node.open=true;node.parentElement.closest('details').open=true;});
+    for(const [label,value] of [['Horizontal axis minimum',fitLimits[0]],['Horizontal axis maximum',fitLimits[1]],
+     ['Vertical axis maximum',fitLimits[2]]])await axisBounds.getByLabel(label,{exact:true}).fill(String(value));
+    await axisBounds.getByRole('button',{name:'Apply axis bounds',exact:true}).press('Enter');
+    await page.waitForFunction(([min,max,limit])=>{
+      const chart=document.querySelector('#pp-result-document .js-plotly-plot');
+      const fit=chart?.data?.[0];
+      return fit?.type==='scatter'&&Math.abs(fit.x[0]-min)<1e-9&&Math.abs(fit.x.at(-1)-max)<1e-9&&
+        chart._fullLayout.xaxis.range.join()===[min,max].join()&&
+        chart._fullLayout.yaxis.range[1]>limit&&chart._fullLayout.yaxis.range[1]>Math.max(...fit.y);
+    },fitLimits);
     assert.deepEqual(pageErrors,[]);
   } finally {
     await page.close();

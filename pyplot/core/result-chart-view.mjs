@@ -38,7 +38,7 @@ import {scatterTimeLayout} from './scatter-axes.mjs';
 import {hoverRows} from './scatter-hover.mjs';
 import {createScatterPointInspector} from './scatter-point-inspector.mjs';
 import {histogramAppearanceFor} from './histogram-appearance.mjs';
-import {histogramFit} from './histogram-group-fit.mjs';
+import {histogramAxes,histogramFit,histogramFitExtent,showHistogramFit} from './histogram-group-fit.mjs';
 import {histogramBarHeight,histogramBinWidth,histogramScaleLabel} from './histogram-scale.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
 import {createScatterTrioView} from './scatter-trio-view.mjs';
@@ -310,7 +310,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           boxHistogram?boxHistogramFigure(boxHistogram,template,escape,options,ranges):
           violinPlot?violinPlotFigure(violinPlot,template,escape,options.formatting?.violinStyle):
           boxPlot&&boxPlotFigure(boxPlot,template,escape,options.formatting?.boxStyle);
-        const unavailableFits=[];
+        const unavailableFits=[],visibleHistogramFits=[];
+        const histogramRanges=histogram&&!boxHistogram?histogramAxes(options.formatting,ranges):null;
         const traces=scatter?[]:boxFigure?boxFigure.traces:series.flatMap((group,index)=>{
           const {name,points,color,opacity,paletteIndex}=group;
           const appearance=histogram?histogramAppearanceFor(group,options):{};
@@ -339,10 +340,11 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             bars.hovertemplate='Bin %{customdata}<br>'+height+
               '<extra>'+escape(name)+'</extra>';
           }
-          const fit=appearance.layers==='bars'?null:histogramFit(group,points,histogram?.scale);
+          const fit=appearance.layers==='bars'?null:histogramFit(group,points,histogram?.scale,histogramRanges?.measurement.range);
           const marks=appearance.layers==='fit'?[]:[bars];
           if(!fit&&appearance.layers==='fit')unavailableFits.push(name);
           if(fit){
+            visibleHistogramFits.push(fit);
             const automatic=series.length>1?palette[(palettePosition+1)%palette.length]:template.layout.font.color;
             const fitColor=appearance.fitColor??[automatic,template.layout.font.color,'#172536','#ffffff'].find(candidate=>
               ![fill,template.layout.plot_bgcolor].some(background=>candidate.toLowerCase()===background.toLowerCase()));
@@ -406,7 +408,11 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           }
         }
         const bounds=options.formatting?.axisBounds;
-        if(bounds&&!boxViolin&&!boxHistogram){
+        if(histogramRanges){
+          Object.assign(layout.xaxis,histogramRanges.measurement);
+          Object.assign(layout.yaxis,showHistogramFit(histogramRanges.quantity,
+            ranges.fitExtent??histogramFitExtent(visibleHistogramFits)));
+        }else if(bounds&&!boxViolin&&!boxHistogram){
           const numericX=Boolean(scatter&&!scatter.dateType||histogram||densityPlot);
           const valueAxis=boxFigure?.horizontal?'xaxis':'yaxis';
           if(boxFigure&&!densityPlot){

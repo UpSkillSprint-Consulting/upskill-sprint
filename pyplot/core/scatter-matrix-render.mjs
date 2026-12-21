@@ -44,14 +44,15 @@ function normalCurve(fit,domain,range,binCount,observations){
   if(!Number.isFinite(peak))return [];
   const offsets=Array.from({length:161},(_,i)=>low+(high-low)*i/160);
   if(low<0&&high>0)offsets.push(0);
-  let previous=-Infinity;
-  return offsets.sort((a,b)=>a-b).flatMap(offset=>{
+  let previous=range[0];
+  const interior=offsets.sort((a,b)=>a-b).flatMap(offset=>{
     const value=mean+offset*deviation;
     const x=Number.isFinite(value)?value:scale*(meanScaled+offset*deviationScaled);
-    if(!Number.isFinite(x)||x<=previous)return [];
+    if(!Number.isFinite(x)||x<=previous||x>=range[1])return [];
     previous=x;
     return [[x,Math.exp(-.5*offset*offset)*peak]];
   });
+  return [[range[0],Math.exp(-.5*z(range[0])**2)*peak],...interior,[range[1],Math.exp(-.5*z(range[1])**2)*peak]];
 }
 
 function distribution(counts,model,fit,domain,range,settings){
@@ -313,7 +314,10 @@ export function renderScatterMatrix(document,host,data,options){
         let max=Number.MIN_VALUE;
         for(const {bins,curve} of series){
           if(showBars)for(const {value} of bins)max=Math.max(max,value);
-          if(showCurve)for(const [,height] of curve)max=Math.max(max,height);
+          if(showCurve)for(const [,height] of curve){
+            const padded=height*1.05;
+            max=Math.max(max,Number.isFinite(padded)?padded:height);
+          }
         }
         series.forEach(({bins},group)=>{
           if(!showBars)return;

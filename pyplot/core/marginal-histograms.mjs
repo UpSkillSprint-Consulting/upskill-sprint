@@ -1,3 +1,4 @@
+import {distributionCurve,marginalModel} from './scatter-marginal-distributions.mjs';
 import {isHistogramMarginal,marginalMeasure} from './scatter-marginal-options.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -109,9 +110,15 @@ export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=fals
    }
   }
   if(values.length)trace(values,counts,{...(cumulative?{}:{fill:'toself'}),line,opacity:total>1 ? .45 : .75,name:name+' histogram'});
-  if(marginal.fit)drawCurve(marginal.fit.curve,{
-   name:name+' '+(marginal.fit.distribution??'normal')+' fit',
-   line:{color:total>1?color:layout.template.layout.font.color,width:2,...(total>1?{dash:'dot'}:{})},
-  });
+  if(marginal.fit){
+   const {model,count,curve,distribution}=marginal.fit;
+   const range=(horizontal?layout.xaxis:layout.yaxis).range;
+   const min=range?.[0]??curve[0][0],max=range?.[1]??curve.at(-1)[0];
+   const visible=model&&range&&min<max?distributionCurve(marginalModel(model),min,max,marginal,count):curve;
+   if(visible)drawCurve(visible,{
+    name:name+' '+(distribution??'normal')+' fit',
+    line:{color:total>1?color:layout.template.layout.font.color,width:2,...(total>1?{dash:'dot'}:{})},
+   });
+  }
  }
 }

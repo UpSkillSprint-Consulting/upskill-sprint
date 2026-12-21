@@ -1,10 +1,9 @@
 import {histogramCounts,numericHistogram,numericProfile,percentile} from './profile-numeric.mjs';
 import {isHistogramMarginal,marginalEdges} from './scatter-marginal-options.mjs';
 
-import {distributionCurve,empiricalMarginal,marginalDistribution,marginalMarks,normalCdf} from './scatter-marginal-distributions.mjs';
+import {distributionCurve,empiricalMarginal,marginalDistribution,marginalMarks,marginalModel} from './scatter-marginal-distributions.mjs';
 
 const MARK_LIMIT=250;
-const normalConstant=Math.sqrt(2*Math.PI);
 
 const sample=(values,offset,length)=>{
  const count=Math.min(length,MARK_LIMIT);
@@ -78,26 +77,10 @@ async function normalFit(histogram,values,checkpoint){
  const {lower:min,upper:firstUpper}=histogram.bins[0],max=histogram.bins.at(-1).upper;
  if(!Number.isFinite(mean)||!Number.isFinite(deviation)||deviation<=0||firstUpper===min)return null;
  const scale=Math.max(Math.abs(min),Math.abs(max),Math.abs(mean),deviation),relativeDeviation=deviation/scale;
- const getZ=value=>(value/scale-mean/scale)/relativeDeviation;
  if(!relativeDeviation)return null;
- const mode=histogram.mode??'count',cumulative=mode.startsWith('cumulative');
- const first=normalCdf(getZ(min)),last=normalCdf(getZ(max)),mass=last-first;
- if(cumulative&&!(mass>0))return null;
- let binIndex=0;
- const curve=Array.from({length:81},(_,index)=>{
-  const fraction=index/80,value=min*(1-fraction)+max*fraction,z=getZ(value);
-  if(cumulative){
-   const proportion=(normalCdf(z)-first)/mass;
-   return [value,Math.min(1,Math.max(0,proportion))*(mode==='cumulative-count'?values.length:1)];
-  }
-  const densityTerm=Math.exp(-.5*z*z)/normalConstant;
-  if(mode==='density')return [value,densityTerm/deviation];
-  while(binIndex<histogram.bins.length-1&&value>=histogram.bins[binIndex].upper)binIndex++;
-  const {lower,upper}=histogram.bins[binIndex];
-  return [value,densityTerm*values.length*((upper/scale-lower/scale)/relativeDeviation)];
- });
- if(curve.some(([value,height])=>!Number.isFinite(value)||!Number.isFinite(height)))return null;
- return {mean,deviation,curve};
+ const model={kind:'normal',scale,mean:mean/scale,spread:relativeDeviation};
+ const curve=distributionCurve(marginalModel(model),min,max,histogram,values.length);
+ return curve?{mean,deviation,curve,model,count:values.length}:null;
 }
 
 export async function computeScatterMarginal(values,type,checkpoint,bins=null,details={},sharedEdges){
@@ -126,9 +109,9 @@ export async function computeScatterMarginal(values,type,checkpoint,bins=null,de
  if(type==='histogram')return histogram;
  if(type==='normal')return {...histogram,type,fit:await normalFit(histogram,values,checkpoint)};
  const distribution=type==='histogram-kde'?'kde':details.distribution??'logistic';
- const curve=histogram.bins.length&&distributionCurve(await marginalDistribution(values,distribution,checkpoint),
-  histogram.bins[0].lower,histogram.bins.at(-1).upper,histogram,values.length);
- return {...histogram,type,fit:curve?{distribution,curve}:null};
+ const model=histogram.bins.length?await marginalDistribution(values,distribution,checkpoint):null;
+ const curve=model&&distributionCurve(model,histogram.bins[0].lower,histogram.bins.at(-1).upper,histogram,values.length);
+ return {...histogram,type,fit:curve?{distribution,curve,model:model.parameters,count:values.length}:null};
 }
 
 export async function computeGroupedScatterMarginal(values,categories,type,checkpoint,bins,details){
