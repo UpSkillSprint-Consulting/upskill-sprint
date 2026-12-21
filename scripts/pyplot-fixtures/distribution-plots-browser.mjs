@@ -91,6 +91,7 @@ export async function checkDistributionPlots(browser,origin){
     }
     const groups=result.getByLabel('Displayed group',{exact:true});
     await groups.selectOption('panels');
+    await result.locator('[data-chart-legend] text[font-weight=bold] > title').filter({hasText:/^Shift$/}).waitFor({state:'attached'});
     assert.equal(await result.locator('[data-distribution-panel="probability"]').count(),2);
     await groups.selectOption('0');
     const chart=result.locator('.pp-distribution-plot');

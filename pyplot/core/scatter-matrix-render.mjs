@@ -179,7 +179,7 @@ export function renderScatterMatrix(document,host,data,options){
   const left=showTicks?83:38,span=size*stride-gap;
   const legend=svgLegendSpace(options,host.clientWidth||span,groups.length);
   const top=45+(options.title?26:0)+(options.horizontalLabel?18:0)+legend.top+(labelMode==='wrap'?font*2:0);
-  const width=left+span+35+legend.right,height=Math.max(top+span+(showTicks?34:14),legend.right?groups.length*21+34:0)+legend.bottom;
+  const width=left+span+35+legend.right,height=Math.max(top+span+(showTicks?34:14),legend.right?groups.length*21+34+legend.titleHeight:0)+legend.bottom;
   const uid='scatter-matrix-'+(++matrixInstance);
   const node=(tag,attributes={},label)=>{
     const element=document.createElementNS(NS,tag);
@@ -219,10 +219,17 @@ export function renderScatterMatrix(document,host,data,options){
 
   if(legend.top||legend.right||legend.bottom){
     const key=node('g',{'data-chart-legend':''});svg.append(key);
+    const legendX=legend.right?left+span+22:left;
+    const legendY=legend.right?top:legend.bottom?height-legend.bottom:top-26-legend.top;
+    if(legend.titleHeight){
+      const label=text(legendX,legendY+14,shorten(options.legendTitle,Math.max(8,Math.floor((legend.right||span)/(font*.64))-2)),
+        {'text-anchor':'start','font-weight':'bold'});
+      label.append(node('title',{},options.legendTitle));key.append(label);
+    }
     legendEntries(groups.map((group,index)=>({...group,index})),group=>group.label,formatting.legendOrder).forEach(({label,index},i)=>{
       const stride=legend.right||span/legend.columns;
       const x=legend.right?left+span+22:left+(i%legend.columns)*stride;
-      const y=(legend.right?top:legend.bottom?height-legend.bottom:top-26-legend.top)+20*Math.floor(i/legend.columns)+14;
+      const y=legendY+legend.titleHeight+20*Math.floor(i/legend.columns)+14;
       key.append(path(matrixMarker(x+4,y-4,4,settings.marker),{fill:colors[index],stroke:colors[index]}));
       const limit=Math.max(6,Math.floor((stride-20)/(font*.64)));
       const item=text(x+14,y,shorten(label,limit),{'text-anchor':'start'});

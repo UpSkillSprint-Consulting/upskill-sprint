@@ -1131,3 +1131,22 @@ test('scatter group panels keep row identity, uncertainty, tooltips and both mar
  const restored=await createWorkerService({portableImportsEnabled:true})('workspacePersistence',{action:'importPortable',confirmed:true,blob});
  assert.deepEqual(restored.configuration.results,saved);
 });
+
+
+test('legend titles use the worksheet columns that define the grouped series',async()=>{
+ const {legendSourceTitle}=await import('../pyplot/core/chart-legend-source.mjs');
+ const {plotlyLegendOptions,svgLegendSpace}=await import('../pyplot/core/adaptive-chart-format.mjs');
+ const columns=[{id:'c1',name:'Shift'},{id:'c2',name:'Product & Grade'},{id:'c3',name:'Operator <A>'}];
+ assert.equal(legendSourceTitle('box-histogram',{categoryColumnId:'c1'},columns),'Shift');
+ assert.equal(legendSourceTitle('box-plot',{categoryColumnId:'c1',subgroupColumnId:'c2'},columns),'Product & Grade');
+ assert.equal(legendSourceTitle('box-plot',{groupingColumnIds:['c1','c3']},columns),'Shift › Operator <A>');
+ assert.equal(legendSourceTitle('scatter-3d',{category:'c1',subgroup:'c2'},columns),'Shift › Product & Grade');
+ assert.equal(legendSourceTitle('bar-chart',{category:'c1',thenBy:'c2',series:'c3'},columns),'Operator <A>');
+ assert.equal(legendSourceTitle('pareto',{category:'c1',comparison:{columnId:'c2'}},columns),'Product & Grade');
+ assert.equal(legendSourceTitle('reference-histogram',{grouping:{kind:'category',columnId:'c1'}},columns),'Shift');
+ assert.equal(legendSourceTitle('density-plot',{layout:'columns',columnIds:['c1','c2']},columns),'Worksheet columns');
+ assert.equal(legendSourceTitle('scatterplot',{categoryColumnId:'unknown'},columns),'');
+ const graph={legendTitle:'Product & Grade › Operator <A>'};
+ assert.equal(plotlyLegendOptions(graph,700,[{name:'Day'}]).title.text,'Product &amp; Grade › Operator &lt;A&gt;');
+ assert.equal(svgLegendSpace(graph,600,3).bottom-svgLegendSpace({},600,3).bottom,21);
+});

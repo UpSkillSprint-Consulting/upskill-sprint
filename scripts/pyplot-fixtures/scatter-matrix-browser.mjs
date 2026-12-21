@@ -54,6 +54,7 @@ export async function checkScatterMatrix(browser,origin){
     await result.getByLabel('Width (px)',{exact:true}).fill('680');
     await result.getByLabel('Height (px)',{exact:true}).fill('480');
     await result.getByRole('button',{name:'Apply size',exact:true}).click();
+    await result.locator('[data-chart-legend] text[font-weight=bold] > title').filter({hasText:/^Shift$/}).waitFor({state:'attached'});
     const size=await result.locator('svg[aria-label^="Scatter Matrix for"]').evaluate(svg=>{
       const {width,height}=svg.getBoundingClientRect();return [width,height];
     });
@@ -98,6 +99,7 @@ export async function checkScatterMatrix(browser,origin){
     const [svg]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
     const svgText=await readFile(await svg.path(),'utf8');
     assert.match(svgText,/Scatter Matrix for/);
+    assert.match(svgText,/<title>Shift<\/title>/);
     assert.match(svgText,/width="680"/);
     assert.equal(svg.suggestedFilename(),'scatter-matrix.svg');
 
