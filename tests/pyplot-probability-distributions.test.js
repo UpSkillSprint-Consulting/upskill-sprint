@@ -239,8 +239,34 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   assert.equal(annotated.settings.showAreaLabels,true);
   assert.equal(await view.restore(annotated,null),true);
   assert.ok(charts.at(-1).traces.every(trace=>trace.fill!=='tozeroy'));
-  assert.match(charts.at(-1).layout.annotations.at(-1).text,/Normal A: 50%/);
+  assert.ok(charts.at(-1).layout.annotations.some(annotation=>/Normal A: 50%/.test(annotation.text)));
   assert.equal(charts.at(-1).layout.height,400);
+  const outside={...theoretical,settings:{...theoretical.settings,mode:'single',operation:'outside',argumentsInput:'-4',
+   upper:'4',xMin:'',xMax:'',showAreaLabels:true},models:[{...theoretical.models[0],parameters:['0','1']},theoretical.models[1]]};
+  assert.equal(await view.restore(outside,null),true);
+  const tails=charts.at(-1).traces.filter(trace=>trace.fill==='tozeroy');
+  assert.equal(tails.length,2);
+  assert.ok(tails[0].x[0]<-4&&tails[1].x.at(-1)>4);
+  assert.deepEqual([tails[0].x.at(-1),tails[1].x[0]],[-4,4]);
+  assert.ok(tails[0].y.at(-1)>0&&tails[1].y[0]>0);
+  const colored={...outside,settings:{...outside.settings,argumentsInput:'-1',upper:'1',showAllAreas:true,
+   lowerAreaColor:'#682da1',middleAreaColor:'#006061',upperAreaColor:'#9a4217'}};
+  assert.equal(await view.restore(colored,null),true);
+  const fills=charts.at(-1).traces.filter(trace=>trace.fill==='tozeroy');
+  assert.deepEqual(fills.map(trace=>trace.fillcolor),['rgba(104,45,161,0.32)','rgba(0,96,97,0.32)','rgba(154,66,23,0.32)']);
+  assert.deepEqual(charts.at(-1).layout.annotations.slice(1).map(({text,font})=>[text,font.color]),[
+   ['Normal A · Lower tail: 15.87%','#682da1'],['Normal A · Middle: 68.27%','#006061'],['Normal A · Upper tail: 15.87%','#9a4217'],
+  ]);
+  assert.deepEqual(view.capture(),colored);
+  const clipped={...outside,settings:{...outside.settings,xMin:'-5',xMax:'3'}};
+  assert.equal(await view.restore(clipped,null),true);
+  assert.equal(charts.at(-1).traces.filter(trace=>trace.fill==='tozeroy').length,1);
+  assert.deepEqual(charts.at(-1).layout.xaxis.range,[-5,3]);
+  const discrete={...outside,settings:{...outside.settings,argumentsInput:'1',upper:'3'},
+   models:[{...outside.models[0],family:'binomial',parameters:['4','0.5']},outside.models[1]]};
+  assert.equal(await view.restore(discrete,null),true);
+  assert.deepEqual(charts.at(-1).traces.filter(trace=>trace.showlegend===false).map(trace=>trace.x),[[0,1],[4]]);
+  assert.ok(charts.at(-1).layout.annotations.some(annotation=>annotation.text==='Binomial A: 37.5% outside'));
   view.show('closed');
  }finally{window.close();}
 });

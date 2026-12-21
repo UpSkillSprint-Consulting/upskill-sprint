@@ -1,7 +1,7 @@
 import {DISTRIBUTION_CATALOG,createProbabilityModel,probabilityQuantile,probabilityRegion,empiricalDistributions,empiricalConfidenceInterval,specificationTails} from './probability-distributions.mjs';
 import {adaptiveChoices,axisTickStyle,plotlyLegendOptions,showChartLegend,panelColumns,orderPlotlyLegend} from './adaptive-chart-format.mjs';
 import {customizeChartImage,chartLegendEntries,hasImageOptions,imageDimensions} from './chart-image-export.mjs';
-import {MAX_PROBABILITY_DISPLAY_DECIMALS,normalizeProbabilityResult,probabilityFormattingKeys} from './probability-result-contract.mjs';
+import {MAX_PROBABILITY_DISPLAY_DECIMALS,normalizeProbabilityResult,probabilityFormattingKeys,PROBABILITY_AREA_COLORS} from './probability-result-contract.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
@@ -14,6 +14,12 @@ const displayNumber=new Intl.NumberFormat('en-US',{maximumFractionDigits:MAX_PRO
 const format=value=>Number.isFinite(value)?displayNumber.format(value).replace(/^-0$/,'0'):value===Infinity?'∞':value===-Infinity?'−∞':'Unavailable';
 const displayCell=value=>typeof value==='number'?format(value):String(value??'—');
 const plotText=value=>String(value).replace(/[&<>]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[char]);
+const colorChannels=color=>[1,3,5].map(offset=>Number.parseInt(color.slice(offset,offset+2),16));
+function areaLabelBackground(color){
+ const [r,g,b]=colorChannels(color).map(value=>value/255)
+  .map(channel=>channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4);
+ return .2126*r+.7152*g+.0722*b>.179?'#000000':'#ffffff';
+}
 const catalog=new Map(DISTRIBUTION_CATALOG.map(entry=>[entry.id,entry]));
 const isNumeric=column=>['number','integer'].includes(column.type);
 const limits={worksheet:500000,listed:10000};
@@ -85,6 +91,11 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const regions=section(formatting,'Probability areas');
  const showAreas=input(regions,'Show shaded probability areas','checkbox');showAreas.checked=true;
  const showAreaLabels=input(regions,'Show probability labels on chart','checkbox');
+ const showAllAreas=input(regions,'Show all three regions','checkbox');
+ const lowerAreaColor=input(regions,'Lower tail color','color',PROBABILITY_AREA_COLORS.lowerAreaColor);
+ const middleAreaColor=input(regions,'Middle region color','color',PROBABILITY_AREA_COLORS.middleAreaColor);
+ const upperAreaColor=input(regions,'Upper tail color','color',PROBABILITY_AREA_COLORS.upperAreaColor);
+ const areaColors={lowerAreaColor,middleAreaColor,upperAreaColor};
  const shading=input(regions,'Region shading opacity','number');shading.min=0;shading.max=1;shading.step='any';
  const groups=section(formatting,'Observed groups');
  const groupLayout=select(groups,'Observed group layout',[['overlay','Overlay'],['grid','Panel grid'],['single','Single group']]);
@@ -235,7 +246,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  theme.addEventListener('change',()=>{pickedTheme=null;renderThemePicker();});
  const controlsByKey={mode,operation,curve,query,argumentsInput,upper,fit,measure,group,theme,xMin,xMax,width,height,label,
   specLower,specUpper,confidence,groupLayout,activeGroup,sharedAxes,legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,
-  decimals,ratio,observedWidth,modelWidth,probe,showAreas,showAreaLabels,shading,exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary,sampleSize,seed};
+  decimals,ratio,observedWidth,modelWidth,probe,showAreas,showAreaLabels,showAllAreas,...areaColors,shading,
+  exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary,sampleSize,seed};
  const settings=()=>Object.fromEntries(Object.entries(controlsByKey).map(([key,control])=>
   [key,control.type==='checkbox'?control.checked:control.value]));
  function capture(){
@@ -285,6 +297,11 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   if(mode.value==='vary'&&second.family.value!==first.family.value){second.family.value=first.family.value;second.update();}
   first.show();second.show();
   const region=['between','outside'].includes(operation.value);
+  const allRegions=region&&showAllAreas.checked;
+  showAllAreas.parentElement.hidden=!region;
+  lowerAreaColor.parentElement.hidden=!allRegions&&!['left','quantile','outside'].includes(operation.value);
+  middleAreaColor.parentElement.hidden=!allRegions&&operation.value!=='between';
+  upperAreaColor.parentElement.hidden=!allRegions&&!['right','outside'].includes(operation.value);
   const useQuery=hasColumnQuery();
   const canFit=mode.value==='observed'&&Boolean(distributionDefinition(first.family.value));
   fit.parentElement.hidden=!canFit;fit.disabled=running||!canFit;
@@ -351,11 +368,16 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    return pair;
   });
  }
- function chartRange(model){
+ function chartRange(model,outside=[]){
   const start=numeric(xMin)??(Number.isFinite(model.low)&&(!model.discrete||Number.isFinite(model.high))?
    model.low:probabilityQuantile(model,.002));
   const end=numeric(xMax)??(Number.isFinite(model.high)?model.high:probabilityQuantile(model,.998));
-  return [start,end];
+  if(!outside.length||model.discrete)return [start,end];
+  const pad=(end-start)*.05;
+  return [
+   numeric(xMin)??Math.max(model.low,Math.min(start,outside[0]-pad)),
+   numeric(xMax)??Math.min(model.high,Math.max(end,outside[1]+pad)),
+  ];
  }
  function massCount(model,a,b){
   return model.points?model.points.filter(value=>value>=a&&value<=b).length:Math.floor(b)-Math.ceil(a)+1;
@@ -367,6 +389,9 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  }
  function figure(data){
   const {models,empirical,op,args,cutoff}=data;
+  const split=['between','outside'].includes(op);
+  const allRegions=split&&showAllAreas.checked;
+  const outside=op==='outside'||allRegions?[args[0],cutoff]:[];
   const wide=data.metric==='pdf'&&models.some(model=>model.discrete&&massCount(model,...chartRange(model))>701);
   const metric=wide?'cdf':data.metric;
   const places=tickPlaces();
@@ -377,31 +402,58 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const palettes=template.layout.colorway;
   const colors=[first.color.value,second.color.value].map((color,index)=>
    overrides.paletteId&&color===modelColors[index]?palettes[index]:color);
-  const traces=[];
+  const traces=[],areaLabels=[];
   const lo=xMin.valueAsNumber,hi=xMax.valueAsNumber;
   if(Number.isFinite(lo)&&Number.isFinite(hi)&&lo>=hi)throw new RangeError('Chart X minimum must be less than the maximum.');
   for(const [index,model] of models.entries()){
-   const [start,end]=chartRange(model);
+   const [start,end]=chartRange(model,outside);
    const a=Number.isFinite(start)?start:0,b=Number.isFinite(end)&&end>start?end:a+1;
    const lattice=model.discrete&&!model.points;
    const width=lattice?Math.floor(b)-Math.ceil(a)+1:0;
-   const x=model.points?selectedNumbers(model.points.filter(value=>value>=a&&value<=b)):
+   let x=model.points?selectedNumbers(model.points.filter(value=>value>=a&&value<=b)):
     lattice?(width>0?Array.from({length:Math.min(width,701)},(_,j)=>Math.ceil(a)+Math.round(j*(width-1)/Math.max(1,Math.min(width,701)-1))):[]):
      Array.from({length:401},(_,j)=>a+(b-a)*j/400);
    const cutoffValues=op==='quantile'?[probabilityQuantile(model,args[0])]:[args[0],...(['between','outside'].includes(op)?[cutoff]:[])];
-   if(!model.discrete||metric==='cdf')for(const v of cutoffValues)if(Number.isFinite(v)&&v>=a&&v<=b)x.push(v);
-   x.sort((a,b)=>a-b);
+   if(!model.discrete||metric==='cdf'){
+    for(const v of cutoffValues)if(Number.isFinite(v)&&v>=a&&v<=b)x.push(v);
+   }
+   if(outside.length&&!model.discrete){
+    const [centerStart,centerEnd]=chartRange(model);
+    // Keep the original density resolution when a distant cutoff expands the automatic range.
+    if(Number.isFinite(centerStart)&&Number.isFinite(centerEnd)&&(a<centerStart||b>centerEnd)){
+     for(let i=0;i<=400;i++)x.push(centerStart+(centerEnd-centerStart)*i/400);
+    }
+   }
+   x=[...new Set(x)].sort((left,right)=>left-right);
    const y=x.map(value=>model[metric](value)).map(value=>Number.isFinite(value)?value:null);
    const name=plotText(model.label)+' '+(index===0?'A':'B'),color=colors[index];
    traces.push(model.discrete&&metric==='pdf'?{type:'bar',x,y,name,hovertemplate,marker:{color},opacity:.72}:
     {type:'scatter',mode:'lines',x,y,name,hovertemplate,line:{color,width:numeric(modelWidth)??overrides.lineWidth,shape:model.discrete?(wide?'linear':'hv'):'linear'}});
-   if(showAreas.checked&&metric==='pdf'&&areaOperations.includes(op)){
-    const low=op==='quantile'?probabilityQuantile(model,args[0]):args[0];
-    const inRegion=value=>op==='left'||op==='quantile'?value<=low:op==='right'?value>low:op==='between'?value>low&&value<=cutoff:value<=low||value>cutoff;
-    const region=y.map((value,i)=>inRegion(x[i])?value:null);
-    if(model.discrete)traces.push({type:'bar',x,y:region,showlegend:false,hoverinfo:'skip',opacity:numeric(shading)??.8,marker:{color}});
-    else traces.push({type:'scatter',mode:'lines',x,y:region,fill:'tozeroy',connectgaps:false,opacity:numeric(shading)??.32,
-     showlegend:false,hoverinfo:'skip',line:{color,width:0}});
+   if(areaOperations.includes(op)){
+    const low=op==='quantile'?probabilityQuantile(model,args[0]):args[0],high=split?cutoff:low;
+    const lower={label:'Lower tail',from:-Infinity,to:low,color:lowerAreaColor.value,probability:()=>model.cdf(low)};
+    const middle={label:'Middle',from:low,to:high,color:middleAreaColor.value,probability:()=>probabilityRegion(model,'between',low,high)};
+    const upper={label:'Upper tail',from:high,to:Infinity,color:upperAreaColor.value,probability:()=>model.sf(high)};
+    const visibleAreas=allRegions?[lower,middle,upper]:op==='outside'?[lower,upper]:[op==='between'?middle:op==='right'?upper:lower];
+    if(showAreaLabels.checked&&op==='outside')
+     areaLabels.push({text:name+': '+format(100*probabilityRegion(model,op,low,high))+'% outside'});
+    for(const area of visibleAreas){
+     if(showAreaLabels.checked){
+      const prefix=visibleAreas.length===1?name:name+' · '+area.label;
+      areaLabels.push({text:prefix+': '+format(100*area.probability())+'%',color:area.color});
+     }
+     if(!showAreas.checked||metric!=='pdf')continue;
+     const regionX=[],regionY=[];
+     // A continuous endpoint has zero mass, but the fill still needs its exact boundary.
+     for(const [i,value] of x.entries()){
+      if((model.discrete?value>area.from:value>=area.from)&&value<=area.to){regionX.push(value);regionY.push(y[i]);}
+     }
+     if(model.discrete&&regionX.length)traces.push({type:'bar',x:regionX,y:regionY,showlegend:false,hoverinfo:'skip',
+      opacity:numeric(shading)??.8,marker:{color:area.color}});
+     if(!model.discrete&&regionX.length>1)traces.push({type:'scatter',mode:'lines',x:regionX,y:regionY,fill:'tozeroy',
+      fillcolor:'rgba('+[...colorChannels(area.color),numeric(shading)??.32].join(',')+')',
+      showlegend:false,hoverinfo:'skip',line:{width:0}});
+    }
    }
   }
   const observedTraces=[];
@@ -467,14 +519,13 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     return [...traces,trace].map(item=>({...item,xaxis:x,yaxis:y,showlegend:i===0&&item!==trace?item.showlegend:false}));
    });
   }else rendered=[...traces,...visible.map(item=>item.trace)];
-  if(showAreaLabels.checked&&areaOperations.includes(op)&&models.length){
-   const labels=models.map((model,index)=>{
-    const value=op==='quantile'?model.cdf(probabilityQuantile(model,args[0])):probabilityRegion(model,op,args[0],cutoff);
-    return plotText(model.label)+' '+(index?'B':'A')+': '+format(100*value)+'%';
-   });
-   (layout.annotations??=[]).push({xref:'paper',yref:'paper',x:1,y:1,xanchor:'right',yanchor:'top',
-    xshift:-6,yshift:-6,align:'right',showarrow:false,text:labels.join('<br>'),
-    bgcolor:overrides.plotColor??template.layout.plot_bgcolor,borderpad:5});
+  if(areaLabels.length){
+   const fontSize=template.layout.font?.size??12;
+   (layout.annotations??=[]).push(...areaLabels.map(({text,color},index)=>({
+    xref:'paper',yref:'paper',x:1,y:1,xanchor:'right',yanchor:'top',xshift:-6,yshift:-6-index*Math.ceil(fontSize*1.5),
+    align:'right',showarrow:false,text,font:{size:fontSize,...(color?{color}:{})},
+    bgcolor:color?areaLabelBackground(color):overrides.plotColor??template.layout.plot_bgcolor,borderpad:3,
+   })));
   }
   const entries=rendered.filter(trace=>trace.showlegend!==false);
   const probeSeries=groups.length?groups:visible;
@@ -510,7 +561,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   control.addEventListener('change',saveFormatting);
  formatting.addEventListener('toggle',saveFormatting);
  const visual=[theme,xMin,xMax,width,height,label,first.color,second.color,groupLayout,activeGroup,sharedAxes,
-  legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,decimals,ratio,observedWidth,modelWidth,groupColor,showAreas,showAreaLabels,shading,probe];
+  legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,decimals,ratio,observedWidth,modelWidth,groupColor,showAreas,showAreaLabels,
+  showAllAreas,...Object.values(areaColors),shading,probe];
  for(const control of visual)control.addEventListener('change',()=>{
   if(control===decimals&&decimals.value!=='')decimals.value=String(tickPlaces());
   const key=output?.empirical[Number(activeGroup.value)]?.label;
@@ -527,8 +579,10 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    if(control===activeGroup)continue;
    if(control.tagName==='SELECT')control.selectedIndex=0;
    else if(control.type==='checkbox')control.checked=control===showAreas;
-   else control.value=control.type==='color'?modelColors[control===first.color?0:1]:'';
+   else if(control===first.color||control===second.color)control.value=modelColors[control===first.color?0:1];
+   else if(control.type!=='color')control.value='';
   }
+  for(const [key,control] of Object.entries(areaColors))control.value=PROBABILITY_AREA_COLORS[key];
   theme.value=DEFAULT_THEME_ID;pickedTheme=null;renderThemePicker();groupColors.clear();canvas.style.width='';chartSize=null;
   sizing.load(output?'probability':null);update();saveFormatting();redraw();
  });
