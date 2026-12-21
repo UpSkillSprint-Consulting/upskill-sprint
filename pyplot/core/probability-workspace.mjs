@@ -77,6 +77,8 @@ export function createProbabilityWorkspace({document,api,authorize}){
  const observedWidth=input(formatting,'Observed line width','number');observedWidth.min=1;observedWidth.max=8;
  const modelWidth=input(formatting,'Theoretical line width','number');modelWidth.min=1;modelWidth.max=8;
  const groupColor=input(formatting,'Selected observed group color','text');groupColor.placeholder='#126d8a or blank for Auto';
+ const probe=input(formatting,'Probe cumulative probability at X','number');probe.step='any';
+ const probeReadout=element('output');probeReadout.setAttribute('aria-live','polite');formatting.append(probeReadout);
  const shading=input(formatting,'Region shading opacity','number');shading.min=0;shading.max=1;shading.step='any';
  const exportWidth=input(formatting,'Export width (px)','number');exportWidth.min=240;exportWidth.max=4800;
  const exportHeight=input(formatting,'Export height (px)','number');exportHeight.min=240;exportHeight.max=4800;
@@ -176,7 +178,7 @@ export function createProbabilityWorkspace({document,api,authorize}){
  }
  function clear(){
   revision++;running=false;output=null;renderer?.purge(plot);plot.replaceChildren();
-  actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;status.textContent='';update();
+  actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;probeReadout.textContent='';status.textContent='';update();
  }
  cancel.addEventListener('click',clear);
  function adopt(next){
@@ -217,7 +219,8 @@ export function createProbabilityWorkspace({document,api,authorize}){
   });
  }
  function chartRange(model){
-  const start=numeric(xMin)??(Number.isFinite(model.low)?model.low:probabilityQuantile(model,.002));
+  const start=numeric(xMin)??(Number.isFinite(model.low)&&(!model.discrete||Number.isFinite(model.high))?
+   model.low:probabilityQuantile(model,.002));
   const end=numeric(xMax)??(Number.isFinite(model.high)?model.high:probabilityQuantile(model,.998));
   return [start,end];
  }
@@ -295,7 +298,11 @@ export function createProbabilityWorkspace({document,api,authorize}){
   const visible=singles?observedTraces.filter(item=>item.index===chosen):observedTraces;
   const groups=grid?(visible.length>1?visible.filter(item=>item.index!==0):visible):[];
   const bands=[data.spec?.lower,data.spec?.upper].filter(Number.isFinite);
-  const guides=(x,y)=>bands.map(value=>({type:'line',xref:x,yref:y+' domain',x0:value,x1:value,y0:0,y1:1,line:{dash:'dot',color:template.layout.font?.color??'#555'}}));
+  const probeValue=numeric(probe);
+  const guides=(x,y)=>[...bands,...(probeValue===undefined?[]:[probeValue])].map((value,index)=>({
+   type:'line',xref:x,yref:y+' domain',x0:value,x1:value,y0:0,y1:1,
+   line:{dash:index===bands.length?'dash':'dot',color:template.layout.font?.color??'#555'},
+  }));
   const layout={template,height:chartHeight,...(numeric(width)?{width:chartWidth}:{}),
    margin:{l:63,r:18,t:label.value.trim()?54:35,b:58},
    title:{text:plotText(label.value.trim())},xaxis,yaxis,barmode:'overlay',shapes:guides('x','y')};
@@ -319,6 +326,11 @@ export function createProbabilityWorkspace({document,api,authorize}){
    });
   }else rendered=[...traces,...visible.map(item=>item.trace)];
   const entries=rendered.filter(trace=>trace.showlegend!==false);
+  const probeSeries=groups.length?groups:visible;
+  probeReadout.textContent=probeValue===undefined?'':[
+   ...models.map((model,i)=>[model.label+(i?' B':' A'),model]),
+   ...probeSeries.map(({index})=>[empirical[index].label,empirical[index]]),
+  ].map(([name,model])=>name+' '+format(100*model.cdf(probeValue))+'%').join(' · ');
   layout.showlegend=showChartLegend(graph,entries.length);
   layout.legend=plotlyLegendOptions(graph,chartWidth,entries);
   return {layout,traces:orderPlotlyLegend(rendered,graph),wide};
@@ -344,7 +356,7 @@ export function createProbabilityWorkspace({document,api,authorize}){
   status.textContent=data.message+(chart.wide?' Wide discrete support uses a sampled cumulative curve. Narrow X bounds to show individual masses.':'');
  }
  const visual=[theme,xMin,xMax,width,height,label,first.color,second.color,groupLayout,activeGroup,sharedAxes,
-  legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,decimals,ratio,observedWidth,modelWidth,groupColor,shading];
+  legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,decimals,ratio,observedWidth,modelWidth,groupColor,shading,probe];
  for(const control of visual)control.addEventListener('change',()=>{
   const key=output?.empirical[Number(activeGroup.value)]?.label;
   if(control===activeGroup)groupColor.value=groupColors.get(key)??'';
@@ -454,7 +466,7 @@ export function createProbabilityWorkspace({document,api,authorize}){
   const scheme=mode.value,level=hasEmpirical?Number(confidence.value)/100||0:0;
   const lower=hasEmpirical?numeric(specLower)??null:null;
   const limit=hasEmpirical?numeric(specUpper)??null:null;
-  running=true;output=null;actions.replaceChildren();summary.replaceChildren();status.textContent='Calculating…';update();
+  running=true;output=null;actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;status.textContent='Calculating…';update();
   try{
    if(lower!==null&&limit!==null&&lower>limit)throw new RangeError('Lower specification limit cannot exceed the upper limit.');
    const allowed=await authorize();
