@@ -21,6 +21,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  let ready=false,generation=0,active=null,wanted=null,datasets=[],current=null,view={},tile=null,columnOffset=0,selected=null,draft=null,readOnly=false,restored=null;
  let range=null,anchor=null;
  let visibleHeader=null;
+ let requestedRow=null;
  const copy=document.getElementById('pe-copy');
  const rangeStatus=document.getElementById('pe-selection');
  const cut=document.getElementById('pe-cut'),paste=document.getElementById('pe-paste');
@@ -124,7 +125,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   });
  }
  function choose(dataset,columnId){
-  clearRange();current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;cache.clear();
+  clearRange();current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;requestedRow=null;cache.clear();
   onDataset(current,{historical:readOnly});
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
   el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
@@ -391,6 +392,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(el.table.getAttribute('aria-rowcount')!==String(page.total+1))el.table.setAttribute('aria-rowcount',String(page.total+1));
   if(el.table.getAttribute('aria-colcount')!==String(current.columnCount+1))el.table.setAttribute('aria-colcount',String(current.columnCount+1));
   const width=page.columns.length+1;
+  const requested=page.rows.find(row=>row.index===requestedRow);
+  if(requested){selected=requested;requestedRow=null;}
   const rows=document.createDocumentFragment();
   rows.append(spacer(page.offset*ROW_HEIGHT,width));
   let focusRow;
@@ -428,11 +431,12 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     tr.append(td);
    }
    rows.append(tr);
-   if(activeRowIndex===row.index)focusRow=pick;
+   if((requested?.index??activeRowIndex)===row.index)focusRow=pick;
   }
   rows.append(spacer(Math.max(0,page.total-page.offset-page.rows.length)*ROW_HEIGHT,width));
   el.body.replaceChildren(rows);
   focusRow?.focus({preventScroll:true});
+  if(requested)focusRow?.scrollIntoView?.({block:'nearest'});
   el.caption.textContent=page.rows.length
    ?'Rows '+(page.offset+1)+'–'+(page.offset+page.rows.length)+' of '+page.total+' · columns '+(columnOffset+1)+'–'+(columnOffset+page.columns.length)+' of '+current.columnCount
    :'No rows match this view.';
@@ -489,13 +493,15 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(active){wanted=offset;return;}
   const key=columnOffset+':'+offset,stored=cache.get(key);
   if(stored){showTile(stored);return;}
+  const query=view;
   run(async(signal,isCurrent)=>{
-   const page=await api.explorerPage({...currentKey(),query:view,offset,columnOffset},{signal});
-   if(!isCurrent())return;
+   const page=await api.explorerPage({...currentKey(),query,offset,columnOffset},{signal});
+   if(!isCurrent()||query!==view)return;
    cache.set(key,page);
    if(cache.size>3)cache.delete(cache.keys().next().value);
    showTile(page);
   },{onError:cancelled=>{
+   if(query!==view)return;
    wanted=null;
    if(!tile)el.caption.textContent=cancelled?'View cancelled. Apply the view to try again.':'Rows could not be loaded. Apply the view to try again.';
   }});
@@ -632,6 +638,20 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  setBusy(false);
  return Object.freeze({
   canSwitch:canLeave,
+  jumpToRow(rowIndex,columnId){
+   const index=current?.columns.findIndex(column=>column.id===columnId);
+   if(!ready||index==null||index<0||rowIndex<0||rowIndex>=current.rowCount||!canLeave())return;
+   clearRange();view={};cache.clear();tile=null;selected=null;draft=null;requestedRow=rowIndex;
+   el.search.value=el.filter.value=el.sort.value='';
+   if(appliedView)appliedView.textContent='';
+   el.column.value=columnId;
+   el.type.value=chooseColumn().type;
+   validation.columnChanged(chooseColumn());
+   columnOffset=Math.floor(index/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
+   el.scroll.scrollLeft=0;
+   changeWindow(Math.floor(rowIndex/STEP)*STEP);
+   onConfigurationChanged();
+  },
   getWorkspaceState(){
    return current?{datasetPin:currentKey(),query:structuredClone(view),columnId:chooseColumn()?.id,columnOffset}:null;
   },

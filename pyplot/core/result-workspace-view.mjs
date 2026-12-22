@@ -89,7 +89,7 @@ function plotEditorName(kind){
   return APPLICATION_COMMANDS.find(command=>command.plotType===plotType)?.label??'analysis';
 }
 
-export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize}){
+export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
   const legendMetadata=new WeakMap();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
@@ -1551,7 +1551,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const {datasetId,version}=result.request.source;
       return api.explorerPage({datasetId,version,offset:row-1,limit:1},{signal});
     }:undefined;
-    chart.show(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},{barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow},view=>{
+    chart.show(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},
+      {barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       if(result.kind===PARETO){

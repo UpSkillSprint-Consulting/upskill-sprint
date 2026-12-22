@@ -1,6 +1,6 @@
-import {CAPABILITY_DEFAULTS} from './capability-format.mjs';
-import {chartHeight,observeChartSize} from './chart-sizing.mjs';
-import {modelDensity,DISTRIBUTIONS} from './distribution-fit.mjs';
+import {CAPABILITY_DEFAULTS,capabilityStroke} from './capability-format.mjs';
+import {observeChartSize} from './chart-sizing.mjs';
+import {modelDensity,modelQuantile,DISTRIBUTIONS} from './distribution-fit.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {matrixDomain,matrixValue,matrixPosition} from './scatter-matrix.mjs';
 import {adaptiveFormat,legendPosition,numericTicks,showChartLegend,tickText} from './adaptive-chart-format.mjs';
@@ -70,16 +70,16 @@ export function capabilityCsv({result,request}){
   return [rows.map(row=>row.map(csv).join(',')).join('\r\n')+'\r\n'];
 }
 
-export function renderCapability(document,host,data,options){
+export function renderCapability(document,host,data,options,onWorksheetRow){
   const {result,request}=data;
   const settings={...CAPABILITY_DEFAULTS,...options.formatting?.capability};
   const adaptive=adaptiveFormat(options);
   const {mode,indexMethod}=request.options;
   const theme=createPlotlyThemeTemplate(options.presetId,options.overrides).layout;
-  const position=legendPosition(options,host.clientWidth||1000,2);
   const font=Math.max(10,Math.min(22,theme.font.size));
   const colors={bars:settings.barColor||theme.colorway[0],overall:settings.overallColor||theme.colorway[1],
-    potential:settings.potentialColor||theme.colorway[2],spec:settings.specColor||'#bb4351',target:settings.targetColor||'#258462'};
+    potential:settings.potentialColor||theme.colorway[2],spec:settings.specColor||'#bb4351',target:settings.targetColor||'#258462',
+    scenario:settings.scenarioColor||'#8c519e',scenarioTarget:settings.scenarioTargetColor||'#246d8a'};
   const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
   const s=(tag,attrs={},value)=>{
     const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -90,17 +90,14 @@ export function renderCapability(document,host,data,options){
   const text=(x,y,value,attrs={})=>s('text',{x,y,...attrs},value);
   const line=(x1,y1,x2,y2,attrs={})=>s('line',{x1,y1,x2,y2,...attrs});
   const rect=(x,y,width,height,attrs={})=>s('rect',{x,y,width,height,...attrs});
-  const width=1000,lineHeight=font+10,margin=28;
+  const lineHeight=font+10,margin=28;
   const frame=el('div');frame.className='pp-capability-chart';frame.dataset.ppChartFrame='';
   const title=options.title||'Process Capability · '+result.measurement;
-  const svg=s('svg',{width,role:'group','aria-label':title,'font-family':theme.font.family,'font-size':font,fill:theme.font.color});
-  const paper=rect(0,0,width,0,{fill:theme.paper_bgcolor});svg.append(paper);
-  svg.append(text(margin,32,title,{'font-size':font+7,'font-weight':700}));
+  const svg=s('svg',{role:'group','aria-label':title,'font-family':theme.font.family,'font-size':font,fill:theme.font.color});
   const description=mode==='nonnormal'?'Nonnormal · '+(indexMethod==='iso'?'ISO percentile':'Z-score')+' method':
     mode==='between-within'?'Normal · Between/Within':'Normal';
-  svg.append(text(margin,56,description+' · '+result.excluded+' ineligible rows · '+result.otherPeriod+' rows outside selected periods'));
-  let nextY=82;
   const drilldowns=[];
+  let width,compact,position;
   const drill=el('details'),drillSummary=el('summary','Inspect worksheet rows');
   const rowActions=el('div'),rowStatus=el('p'),rowTable=el('table'),pager=el('div');
   rowStatus.setAttribute('role','status');
@@ -112,19 +109,54 @@ export function renderCapability(document,host,data,options){
   function drawTable(x,y,title,rows,columns,heading){
     svg.append(text(x,y,title,{'font-weight':700,'font-size':font+1}));
     let rowY=y+lineHeight;
+    if(compact&&heading&&heading.length>4){
+      for(const row of rows){
+        svg.append(text(x,rowY,row.slice(0,2).map(value=>typeof value==='string'?value:number(value)).join(' · '),{'font-weight':650}));
+        rowY+=lineHeight;
+        for(let i=2;i<heading.length;i++){
+          svg.append(text(x+12,rowY,heading[i]),text(width-margin,rowY,typeof row[i]==='string'?row[i]:number(row[i]),{'text-anchor':'end'}));
+          rowY+=lineHeight;
+        }
+        rowY+=8;
+      }
+      return rowY;
+    }
+    const offsets=compact&&heading?heading.map((_,i)=>i*(width-2*margin)/heading.length):columns;
+    const cell=(value,maxWidth)=>{
+      const caption=typeof value==='string'?value:number(value);
+      const count=Math.max(5,Math.floor(maxWidth/(font*.65)));
+      return caption.length>count?caption.slice(0,count-1)+'…':caption;
+    };
     if(heading){
-      heading.forEach((label,i)=>svg.append(text(x+columns[i],rowY,label,{'font-size':Math.max(9,font-2),'font-weight':650})));
-      rowY+=lineHeight;
+      const headingFont=Math.max(9,font-2);
+      heading.forEach((label,i)=>{
+        const words=label.split(' ');
+        let row=0,caption='';
+        const space=(offsets[i+1]??(width-x-margin))-offsets[i]-5;
+        for(const word of words){
+          if(caption&&(caption.length+1+word.length)*headingFont*.57>space){
+            svg.append(text(x+offsets[i],rowY+row++*headingFont,caption,{'font-size':headingFont,'font-weight':650}));caption='';
+          }
+          caption+=(caption?' ':'')+word;
+        }
+        svg.append(text(x+offsets[i],rowY+row*headingFont,caption,{'font-size':headingFont,'font-weight':650}));
+      });
+      rowY+=lineHeight+(compact?2*headingFont:0);
     }
     rows.forEach(row=>{
-      svg.append(line(x,rowY+4,x+(columns.at(-1)??0)+96,rowY+4,{stroke:theme.xaxis.gridcolor}));
-      row.forEach((value,i)=>svg.append(text(x+columns[i],rowY,typeof value==='string'?value:number(value))));
+      svg.append(line(x,rowY+4,Math.min(width-margin,x+(offsets.at(-1)??0)+96),rowY+4,{stroke:theme.xaxis.gridcolor}));
+      row.forEach((value,i)=>{
+        const caption=compact?cell(value,(offsets[i+1]??(width-x-margin))-offsets[i]-4):typeof value==='string'?value:number(value);
+        const item=text(x+offsets[i],rowY,caption);
+        if(caption!==value&&typeof value==='string')item.append(s('title',{},value));
+        svg.append(item);
+      });
       rowY+=lineHeight;
     });
     return rowY;
   }
   function drawGauge(x,y,caption,value,target){
-    const w=290,upper=Math.max(target*1.5,value??0,1);
+    const w=compact?width-2*margin:290,upper=Math.max(target*1.5,value??0,1);
     const end=x+w*(target/upper);
     svg.append(text(x,y,caption+'  '+number(value),{'font-weight':650}),
       rect(x,y+8,end-x,12,{fill:colors.spec,'fill-opacity':.35}),
@@ -137,13 +169,11 @@ export function renderCapability(document,host,data,options){
     }
   }
 
-  function histogram(period,x0,panelTop,w,h){
-    const fitCount=['overall','potential'].filter(key=>settings[key]&&period.models[key]).length;
-    const showLegend=showChartLegend(options,fitCount)&&fitCount>0;
-    if(showLegend&&position==='right')w-=160;
-    if(showLegend&&position==='top')panelTop+=22;
+  const shared=settings.comparisonAxes==='shared'&&result.periods.length>1;
+  const sharedN=Math.max(...result.periods.map(period=>period.n));
+  function histogramData(period){
     let low=Infinity,high=-Infinity;
-    for(const source of result.periods)for(const value of source.values){low=Math.min(low,value);high=Math.max(high,value);}
+    for(const source of shared?result.periods:[period])for(const value of source.values){low=Math.min(low,value);high=Math.max(high,value);}
     const specifications=[period.approved.spec,...(settings.scenarioGuides&&period.scenario?[period.scenario.spec]:[])];
     for(const spec of specifications)for(const value of Object.values(spec))
       if(value!==null){low=Math.min(low,value);high=Math.max(high,value);}
@@ -153,11 +183,10 @@ export function renderCapability(document,host,data,options){
     let min=xBounds[0]??matrixValue(0,domain),max=xBounds[1]??matrixValue(1,domain);
     if(max<=min){const gap=Math.max(Math.abs(min),Math.abs(max),1)*.05;if(xBounds[0]!=null)max=min+gap;else min=max-gap;}
     const view=matrixDomain(min,max);
-    const x=value=>x0+w*matrixPosition(value,view);
-    const bins=settings.bins||Math.min(80,Math.max(5,Math.ceil(Math.log2(period.n||1)+1)));
+    const bins=settings.bins||Math.min(80,Math.max(5,Math.ceil(Math.log2((shared?sharedN:period.n)||1)+1)));
+    const binIndex=value=>Math.max(0,Math.min(bins-1,Math.floor(matrixPosition(value,view)*bins)));
     const counts=new Uint32Array(bins);
-    for(const value of period.values)if(value>=min&&value<=max)
-      counts[Math.max(0,Math.min(bins-1,Math.floor(matrixPosition(value,view)*bins)))]++;
+    for(const value of period.values)if(value>=min&&value<=max)counts[binIndex(value)]++;
     const histogramWidth=max/bins-min/bins;
     const barFactor=settings.scale==='count'?1:settings.scale==='percent'?100/(period.n||1):1/(period.n||1)/histogramWidth;
     const curveFactor=settings.scale==='count'?histogramWidth*period.n:settings.scale==='percent'?100*histogramWidth:1;
@@ -173,14 +202,25 @@ export function renderCapability(document,host,data,options){
     }
     let peak=settings.bars?Math.max(...counts)*barFactor:0;
     for(const {points} of curves)for(const [,value] of points)peak=Math.max(peak,value??0);
+    return {min,max,view,bins,counts,binIndex,barFactor,curves,peak};
+  }
+  const histograms=result.periods.map(histogramData);
+  const sharedPeak=Math.max(...histograms.map(item=>item.peak));
+  function histogram(period,{min,max,view,bins,counts,binIndex,barFactor,curves,peak},x0,panelTop,w,h){
+    const x=value=>x0+w*matrixPosition(value,view);
+    const showLegend=showChartLegend(options,curves.length)&&curves.length>0;
+    if(showLegend&&position==='right')w-=160;
+    if(showLegend&&position==='top')panelTop+=22;
     const yBounds=options.formatting?.axisBounds?.y??[];
     const yMin=yBounds[0]??0;
-    const yMax=yBounds[1]??Math.max(Number.isFinite(peak)?peak*1.08:0,yMin+Number.EPSILON,peak?0:1);
+    if(shared)peak=sharedPeak;
+    const yMax=yBounds[1]??Math.max(Number.isFinite(peak)?peak*1.08:0,yMin+Math.max(1,Math.abs(yMin))*.01,peak?0:1);
     const bottom=panelTop+h;
     const y=value=>bottom-h*Math.max(-100,Math.min(100,(value-yMin)/(yMax-yMin||1)));
     const id=clipId(),clip=s('clipPath',{id});clip.append(rect(x0,panelTop,w,h));
     svg.append(clip,rect(x0,panelTop,w,h,{fill:theme.plot_bgcolor,stroke:theme.xaxis.gridcolor}));
-    const chart=s('g',{'clip-path':'url(#'+id+')'});svg.append(chart);
+    const chart=s('g',{'clip-path':'url(#'+id+')','data-capability-histogram':period.key,
+      'data-bin-count':bins,'data-x-min':min,'data-x-max':max,'data-y-min':yMin,'data-y-max':yMax});svg.append(chart);
     for(const value of numericTicks(min,max,w,adaptive.xStep)){
       if(options.formatting?.verticalGrid??options.grid)chart.append(line(x(value),panelTop,x(value),bottom,{stroke:theme.xaxis.gridcolor}));
       if(adaptive.labels!=='hide')svg.append(text(x(value),bottom+18,tickText(value,adaptive,number),{'text-anchor':'middle','font-size':adaptive.tickFontSize??font-1}));
@@ -193,11 +233,10 @@ export function renderCapability(document,host,data,options){
       if(!count)return;
       const start=matrixValue(index/bins,view),end=matrixValue((index+1)/bins,view);
       const caption=number(start)+' to '+number(end)+' · '+count+' rows';
-      const drillId=register(period,caption,value=>value>=min&&value<=max&&
-        Math.max(0,Math.min(bins-1,Math.floor(matrixPosition(value,view)*bins)))===index);
+      const drillId=register(period,caption,value=>value>=min&&value<=max&&binIndex(value)===index);
       const barY=y(count*barFactor);
       const bar=rect(x(start)+.5,barY,Math.max(0,w/bins-1),Math.max(0,bottom-barY),
-        {fill:colors.bars,'fill-opacity':.55,stroke:colors.bars,tabindex:0,role:'button','aria-label':caption,'data-capability-drill':drillId});
+        {fill:colors.bars,'fill-opacity':settings.barOpacity,stroke:colors.bars,tabindex:0,role:'button','aria-label':caption,'data-capability-drill':drillId});
       bar.append(s('title',{},caption));chart.append(bar);
     });
     const {lsl,usl,target}=period.approved.spec;
@@ -206,7 +245,7 @@ export function renderCapability(document,host,data,options){
       for(const tail of [lsl===null?[]:points.filter(([value])=>value<lsl),usl===null?[]:points.filter(([value])=>value>usl)]){
         const selected=tail.filter(([,value])=>value!==null);
         if(selected.length>1)chart.append(s('polygon',{points:[[x(selected[0][0]),bottom],...selected.map(([v,p])=>[x(v),y(p)]),
-          [x(selected.at(-1)[0]),bottom]].map(pair=>pair.join(',')).join(' '),fill:colors.spec,'fill-opacity':.22}));
+          [x(selected.at(-1)[0]),bottom]].map(pair=>pair.join(',')).join(' '),fill:colors.spec,'fill-opacity':settings.tailOpacity}));
       }
     }
     for(const {key,points} of curves){
@@ -215,20 +254,19 @@ export function renderCapability(document,host,data,options){
         if(density===null){draw=false;continue;}
         path+=(draw?' L':' M')+x(value)+' '+y(density);draw=true;
       }
-      chart.append(s('path',{d:path,fill:'none',stroke:colors[key],'stroke-width':settings.lineWidth,
-        ...(key==='potential'?{'stroke-dasharray':'6 4'}:{})}));
+      chart.append(s('path',{d:path,fill:'none',stroke:colors[key],...capabilityStroke(settings,key)}));
     }
     for(const [key,value,label,color] of [['lsl',lsl,'LSL',colors.spec],['target',target,'Target',colors.target],['usl',usl,'USL',colors.spec]]){
       if(!settings[key]||value===null||value<min||value>max)continue;
-      chart.append(line(x(value),panelTop,x(value),bottom,{stroke:color,'stroke-width':1.5,'stroke-dasharray':'5 3'}));
+      chart.append(line(x(value),panelTop,x(value),bottom,{stroke:color,...capabilityStroke(settings,'spec')}));
       svg.append(text(x(value),panelTop-6,label,{'text-anchor':'middle',fill:color}));
     }
     if(settings.scenarioGuides&&period.scenario){
       for(const [key,label] of [['lsl','What-if LSL'],['target','What-if target'],['usl','What-if USL']]){
         const value=period.scenario.spec[key];
         if(value===null||value<min||value>max||value===period.approved.spec[key]&&settings[key])continue;
-        const color=key==='target'?colors.target:colors.spec;
-        const guide=line(x(value),panelTop,x(value),bottom,{stroke:color,'stroke-width':1.5,'stroke-dasharray':'1 4'});
+        const color=key==='target'?colors.scenarioTarget:colors.scenario;
+        const guide=line(x(value),panelTop,x(value),bottom,{stroke:color,...capabilityStroke(settings,'scenario')});
         guide.append(s('title',{},label+' · '+number(value)));chart.append(guide);
       }
     }
@@ -237,57 +275,81 @@ export function renderCapability(document,host,data,options){
       {transform:'rotate(-90 '+(x0-48)+' '+(panelTop+h/2)+')','text-anchor':'middle'}));
     if(showLegend){
       const legend=s('g',{'data-chart-legend':''});svg.append(legend);
-      if(adaptive.legendOrder==='reverse')curves.reverse();
-      curves.forEach(({key},i)=>{
-        const lx=position==='right'?x0+w+12:x0+i*180;
-        const ly=position==='right'?panelTop+12+i*20:position==='top'?panelTop-23:bottom+58;
-        legend.append(line(lx,ly,lx+20,ly,{stroke:colors[key],'stroke-width':settings.lineWidth,
-          ...(key==='potential'?{'stroke-dasharray':'6 4'}:{})}),
+      const ordered=adaptive.legendOrder==='reverse'?[...curves].reverse():curves;
+      ordered.forEach(({key},i)=>{
+        const stackedLegend=width<540;
+        const lx=position==='right'?x0+w+12:stackedLegend?x0:x0+i*180;
+        const ly=position==='right'?panelTop+12+i*20:position==='top'?panelTop-23:bottom+58+(stackedLegend?i*18:0);
+        legend.append(line(lx,ly,lx+20,ly,{stroke:colors[key],...capabilityStroke(settings,key)}),
           text(lx+26,ly+4,key==='overall'?'Overall · '+modelName(period.models.overall):indexName(mode)));
       });
     }
   }
 
-  for(const period of result.periods){
-    svg.append(text(margin,nextY,periodLabel(period),{'font-weight':700,'font-size':font+3}));
-    nextY+=28;
-    if(settings.layout==='dashboard'){
-      const gauges=[];
-      if(settings.pGauge)gauges.push(['Ppk',period.approved.overall?.centered,settings.benchmark]);
-      if(settings.cGauge&&mode!=='nonnormal')gauges.push(['Cpk',period.approved.potential?.centered,settings.benchmark]);
-      if(settings.zGauge)gauges.push(['Overall Z.Bench',period.approved.overall?.zBench,3*settings.benchmark]);
-      gauges.forEach(([label,value,target],i)=>drawGauge(margin+i*325,nextY,label,value,target));
-      if(gauges.length)nextY+=58;
-    }
-    const report=reportRows(period,mode);
-    const plotWidth=settings.process||settings.indices?635:870;
-    histogram(period,86,nextY+12,plotWidth,300);
-    let cardEnd=nextY+4;
-    if(settings.process)cardEnd=drawTable(756,cardEnd,'Process data',report.process,[0,134])+9;
-    if(settings.indices)cardEnd=drawTable(756,cardEnd,'Capability indices',report.indices,[0,134])+9;
-    nextY=Math.max(cardEnd,nextY+390);
-    if(settings.performance)nextY=drawTable(margin,nextY,'Defect performance',
-      mode==='nonnormal'?report.performance.map(row=>row.slice(0,4)):report.performance,
-      [0,150,320,490,700],['Region','Observed count','Observed PPM','Expected overall PPM',...(mode==='nonnormal'?[]:['Expected '+indexName(mode)+' PPM'])]);
-    if(settings.confidence&&period.approved.observed.interval){
-      const [low,high]=period.approved.observed.interval;
-      svg.append(text(margin,nextY,'Observed defects · 95% Wilson interval '+number(ppm(low))+'–'+number(ppm(high))+
-        ' PPM (assumes independent observations)'));nextY+=lineHeight;
-    }
-    if(settings.confidence&&period.spreadIntervals){
-      for(const [name,interval] of [['Pp',period.spreadIntervals.pp],['Pooled Cp',period.spreadIntervals.cp]]){
-        if(!interval)continue;
-        svg.append(text(margin,nextY,name+' · 95% chi-square interval '+interval.map(number).join('–')+' (normal variance model)'));
-        nextY+=lineHeight;
+  function diagnosticData(period){
+    if(!period.n||!settings.stability&&!(settings.probability&&mode==='nonnormal'))return {};
+    const sorted=Float64Array.from(period.values).sort();
+    const median=sorted[(sorted.length-1)>>1]/2+sorted[sorted.length>>1]/2;
+    const run=[];
+    if(settings.stability){
+      const stride=Math.ceil(period.n/400);
+      for(let start=0;start<period.n;start+=stride){
+        let low=start,high=start;
+        for(let i=start+1;i<Math.min(start+stride,period.n);i++){
+          if(period.values[i]<period.values[low])low=i;
+          if(period.values[i]>period.values[high])high=i;
+        }
+        for(const i of low===high?[low]:[Math.min(low,high),Math.max(low,high)])run.push([period.rows[i],period.values[i]]);
       }
     }
-    if(settings.targetTest&&period.targetTest){
-      svg.append(text(margin,nextY,'Mean versus target · difference '+number(period.targetTest.difference)+
-        (period.targetTest.p===null?'':' · two-sided t-test p = '+number(period.targetTest.p)+' (assumes independent observations)')));
-      nextY+=lineHeight;
+    const model=period.models.overall,qq=[];
+    if(settings.probability&&mode==='nonnormal'&&model&&period.n>1){
+      const size=Math.min(320,period.n);
+      for(let i=0;i<size;i++){
+        const rank=Math.round(i*(period.n-1)/(size-1));
+        const expected=modelQuantile(model,(rank+.5)/period.n);
+        if(Number.isFinite(expected))qq.push([expected,sorted[rank]]);
+      }
     }
-    for(const warning of period.warnings){svg.append(text(margin,nextY,warning));nextY+=lineHeight;}
-    nextY+=26;
+    return {median,run,qq};
+  }
+  const diagnostics=result.periods.map(diagnosticData);
+  function diagnosticPlot(y,caption,points,xLabel,yLabel,equal,center,connect){
+    svg.append(text(margin,y,caption,{'font-size':font+1,'font-weight':700}));
+    if(!points?.length){
+      svg.append(text(margin,y+lineHeight,'Unavailable for these observations.'));
+      return y+lineHeight*2;
+    }
+    const x0=74,top=y+16,w=width-x0-margin,h=165,bottom=top+h;
+    const xs=points.map(([x])=>x),ys=points.map(([,value])=>value);
+    const xDomain=equal?matrixDomain(Math.min(...xs,...ys),Math.max(...xs,...ys)):matrixDomain(xs[0],xs.at(-1));
+    const yDomain=equal?xDomain:matrixDomain(Math.min(...ys),Math.max(...ys));
+    const px=value=>x0+w*matrixPosition(value,xDomain),py=value=>bottom-h*matrixPosition(value,yDomain);
+    svg.append(rect(x0,top,w,h,{fill:theme.plot_bgcolor,stroke:theme.xaxis.gridcolor}));
+    for(const value of numericTicks(matrixValue(0,xDomain),matrixValue(1,xDomain),w)){
+      if(!equal&&!Number.isInteger(value))continue;
+      svg.append(text(px(value),bottom+16,number(value),{'text-anchor':'middle','font-size':font-1}));
+    }
+    for(const value of numericTicks(matrixValue(0,yDomain),matrixValue(1,yDomain),h,null,true))
+      svg.append(text(x0-6,py(value)+3,number(value),{'text-anchor':'end','font-size':font-1}));
+    if(equal||Number.isFinite(center)){
+      const start=matrixValue(0,xDomain),end=matrixValue(1,xDomain);
+      svg.append(line(px(start),py(equal?start:center),px(end),py(equal?end:center),
+        {stroke:theme.font.color,'stroke-dasharray':'5 4'}));
+    }
+    if(connect){
+      const path=points.map(([x,value],i)=>(i&&x===points[i-1][0]+1?'L':'M')+px(x)+' '+py(value)).join(' ');
+      svg.append(s('path',{d:path,fill:'none',stroke:colors.overall}));
+    }
+    for(const [x,value] of points){
+      const point=s('circle',{cx:px(x),cy:py(value),r:2.5,fill:colors.overall});
+      point.append(s('title',{},xLabel+' '+number(x)+' · '+yLabel+' '+number(value)));svg.append(point);
+    }
+    svg.append(text(x0+w/2,bottom+35,xLabel,{'text-anchor':'middle'}),
+      text(18,top+h/2,yLabel,{'text-anchor':'middle',transform:'rotate(-90 18 '+(top+h/2)+')'}));
+    return bottom+62;
+  }
+  for(const period of result.periods){
     for(const [label,entry] of [['Approved',period.approved],['What-if',period.scenario]]){
       if(!entry)continue;
       const {lsl,usl}=entry.spec;
@@ -299,16 +361,82 @@ export function renderCapability(document,host,data,options){
       }
     }
   }
-  const comparisonTitle=[result.periods.length>1?'Prior vs. Current':'',request.options.scenario?'What-if':''].filter(Boolean).join(' and ');
-  if(settings.comparison&&comparisonTitle)
-    nextY=drawTable(margin,nextY,comparisonTitle,comparisonRows(result.periods),
-      [0,160,264,334,405,475,541,621,768],['Period','Specifications','LSL','USL','Target','Ppk','Cpk','Observed PPM','Expected overall PPM']);
-  if(settings.comparison&&result.periods.length===2)
-    nextY=drawTable(margin,nextY+12,'Process center and variation',processComparison(result.periods,mode),
-      [0,190,360,530],['Period','Mean','Overall SD',indexName(mode)+' SD']);
-  const height=nextY+20;
-  paper.setAttribute('height',height);
-  svg.setAttribute('height',height);svg.setAttribute('viewBox','0 0 '+width+' '+height);
+  const defectDrills=drilldowns.length;
+  function drawReport(){
+    const paper=rect(0,0,width,0,{fill:theme.paper_bgcolor});
+    svg.replaceChildren(paper);
+    drilldowns.length=defectDrills;
+    function reportText(value,y,size,bold=false){
+      const count=Math.max(20,Math.floor((width-2*margin)/(size*.6)));
+      const chunks=[];
+      for(const part of value.split(' ')){
+        if(chunks.length&&chunks.at(-1).length+part.length+1<=count)chunks[chunks.length-1]+=' '+part;
+        else for(let i=0;i<part.length;i+=count)chunks.push(part.slice(i,i+count));
+      }
+      for(const [i,chunk] of chunks.entries())
+        svg.append(text(margin,y+i*(size+4),chunk,{'font-size':size,...(bold?{'font-weight':700}:{})}));
+      return y+chunks.length*(size+4);
+    }
+    const headerEnd=reportText(title,32,font+7,true);
+    let nextY=reportText(description+' · '+result.excluded+' ineligible rows · '+result.otherPeriod+' rows outside selected periods',
+      headerEnd,font)+12;
+    for(const [index,period] of result.periods.entries()){
+      svg.append(text(margin,nextY,periodLabel(period),{'font-weight':700,'font-size':font+3}));
+      nextY+=28;
+      if(settings.layout==='dashboard'){
+        const gauges=[];
+        if(settings.pGauge)gauges.push(['Ppk',period.approved.overall?.centered,settings.benchmark]);
+        if(settings.cGauge&&mode!=='nonnormal')gauges.push(['Cpk',period.approved.potential?.centered,settings.benchmark]);
+        if(settings.zGauge)gauges.push(['Overall Z.Bench',period.approved.overall?.zBench,3*settings.benchmark]);
+        gauges.forEach(([label,value,target],i)=>drawGauge(compact?margin:margin+i*325,compact?nextY+i*58:nextY,label,value,target));
+        if(gauges.length)nextY+=58*(compact?gauges.length:1);
+      }
+      const report=reportRows(period,mode);
+      const plotWidth=compact?width-102:settings.process||settings.indices?635:870;
+      histogram(period,histograms[index],compact?74:86,nextY+12,plotWidth,compact?230:300);
+      let cardEnd=nextY+(compact?340:4);
+      const cardX=compact?margin:756,cardColumns=[0,compact?Math.floor(width*.53):134];
+      if(settings.process)cardEnd=drawTable(cardX,cardEnd,'Process data',report.process,cardColumns)+9;
+      if(settings.indices)cardEnd=drawTable(cardX,cardEnd,'Capability indices',report.indices,cardColumns)+9;
+      nextY=Math.max(cardEnd,nextY+(compact?340:390));
+      if(settings.performance)nextY=drawTable(margin,nextY,'Defect performance',
+        mode==='nonnormal'?report.performance.map(row=>row.slice(0,4)):report.performance,
+        [0,150,320,490,700],['Region','Observed count','Observed PPM','Expected overall PPM',...(mode==='nonnormal'?[]:['Expected '+indexName(mode)+' PPM'])]);
+      if(settings.confidence&&period.approved.observed.interval){
+        const [low,high]=period.approved.observed.interval;
+        nextY=reportText('Observed defects · 95% Wilson interval '+number(ppm(low))+'–'+number(ppm(high))+
+          ' PPM (assumes independent observations)',nextY,font);
+      }
+      if(settings.confidence&&period.spreadIntervals){
+        for(const [name,interval] of [['Pp',period.spreadIntervals.pp],['Pooled Cp',period.spreadIntervals.cp]]){
+          if(!interval)continue;
+          nextY=reportText(name+' · 95% chi-square interval '+interval.map(number).join('–')+' (normal variance model)',nextY,font);
+        }
+      }
+      if(settings.targetTest&&period.targetTest){
+        nextY=reportText('Mean versus target · difference '+number(period.targetTest.difference)+
+          (period.targetTest.p===null?'':' · two-sided t-test p = '+number(period.targetTest.p)+' (assumes independent observations)'),nextY,font);
+      }
+      for(const warning of period.warnings)nextY=reportText(warning,nextY,font);
+      nextY+=26;
+      const {run,median,qq}=diagnostics[index];
+      if(settings.stability)nextY=diagnosticPlot(nextY,'Process stability · run chart (median guide)',run,
+        'Source row',result.measurement,false,median,true);
+      if(settings.probability&&mode==='nonnormal')nextY=diagnosticPlot(nextY,'Probability plot (Q–Q) · '+modelName(period.models.overall),
+        qq,'Fitted quantile','Observed quantile',true);
+    }
+    const comparisonTitle=[result.periods.length>1?'Prior vs. Current':'',request.options.scenario?'What-if':''].filter(Boolean).join(' and ');
+    if(settings.comparison&&comparisonTitle)
+      nextY=drawTable(margin,nextY,comparisonTitle,comparisonRows(result.periods),
+        [0,160,264,334,405,475,541,621,768],['Period','Specifications','LSL','USL','Target','Ppk','Cpk','Observed PPM','Expected overall PPM']);
+    if(settings.comparison&&result.periods.length===2)
+      nextY=drawTable(margin,nextY+12,'Process center and variation',processComparison(result.periods,mode),
+        [0,190,360,530],['Period','Mean','Overall SD',indexName(mode)+' SD']);
+    const height=nextY+20;
+    paper.setAttribute('height',height);
+    svg.setAttribute('width',width);svg.setAttribute('height',height);svg.setAttribute('viewBox','0 0 '+width+' '+height);
+    svg.dataset.capabilityLayout=compact?'stacked':'wide';
+  }
   frame.append(svg);
   const root=el('section');root.className='pp-capability-result';root.append(frame,drill);
   if(mode==='nonnormal'&&settings.fitDetails){
@@ -330,7 +458,13 @@ export function renderCapability(document,host,data,options){
     for(const label of ['Source row',result.measurement]){const cell=el('th',label);cell.scope='col';header.append(cell);}
     const body=rowTable.createTBody();
     for(const [row,value] of rows.slice(page*50,page*50+50)){
-      const item=body.insertRow();item.insertCell().textContent=row;item.insertCell().textContent=String(value);
+      const item=body.insertRow(),source=item.insertCell();item.insertCell().textContent=String(value);
+      if(onWorksheetRow){
+        const button=el('button',String(row));button.type='button';
+        button.setAttribute('aria-label','Go to worksheet row '+row);
+        button.addEventListener('click',()=>onWorksheetRow(request.source,row));
+        source.append(button);
+      }else source.textContent=row;
     }
     pager.querySelector('button').disabled=page===0;
     pager.querySelector('button:last-child').disabled=(page+1)*50>=rows.length;
@@ -354,9 +488,13 @@ export function renderCapability(document,host,data,options){
   }
   svg.addEventListener('click',drillEvent);svg.addEventListener('keydown',drillEvent);
   const resize=()=>{
-    const manualHeight=chartHeight(frame),available=host.clientWidth||width;
-    const scale=Math.max(.48,Math.min(available/width,manualHeight?manualHeight/Math.min(height,800):1));
-    svg.setAttribute('width',Math.round(width*scale));svg.setAttribute('height',Math.round(height*scale));
+    const available=Math.max(360,Math.min(1000,Math.floor(host.clientWidth||1000)));
+    if(available===width)return;
+    width=available;compact=width<980;
+    position=legendPosition(options,width,2);
+    if(width<540)position='bottom';
+    else if(compact&&position==='right')position='top';
+    drawReport();
   };
   const stop=observeChartSize(host,resize);resize();
   return {

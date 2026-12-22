@@ -255,6 +255,7 @@
     "scripts/pyplot-fixtures/box-histogram-browser.mjs",
     "scripts/pyplot-fixtures/boxplot-browser.mjs",
     "scripts/pyplot-fixtures/boxviolin-browser.mjs",
+    "scripts/pyplot-fixtures/capability-browser.mjs",
     "scripts/pyplot-fixtures/correlation-heatmap-browser.mjs",
     "scripts/pyplot-fixtures/dense-scatter-browser.mjs",
     "scripts/pyplot-fixtures/density-browser.mjs",

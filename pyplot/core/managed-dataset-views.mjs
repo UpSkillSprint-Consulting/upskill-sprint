@@ -66,6 +66,9 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   },onOpenResult:id=>resultView.select(id)}:{})});
  if(resultSurface){
   resultView=createResultWorkspaceView({document,api,...resultSurface,changed,getOwner,authorize,renderProfile:profile.renderResult,
+   jumpToWorksheetRow({datasetId,version,columnId},row){
+    manager.select({id:datasetId,version},'explorer',false,null,()=>explorer.jumpToRow(row-1,columnId));
+   },
    async preparePlotEdit(request,id,kind){
     const setup=plotSetups.get(kind);
     if(!setup&&kind!==REFERENCE_HISTOGRAM)throw new Error('No setup is registered for this analysis.');

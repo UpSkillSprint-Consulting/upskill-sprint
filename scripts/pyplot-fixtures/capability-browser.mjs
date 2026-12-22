@@ -6,7 +6,7 @@ export async function checkCapability(browser,origin){
   page.setDefaultTimeout(20000);
   try{
     const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
-    const rows=Array.from({length:24},(_,i)=>[i<12?'Prior':'Current',
+    const rows=Array.from({length:29},(_,i)=>[i<12?'Prior':'Current',
       7+i*.53+((i*5)%7)/7,i%3>0,'Batch '+Math.floor((i%12)/4)]);
     const body=source.replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Batch',type:'text'}")
       .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
@@ -47,29 +47,53 @@ export async function checkCapability(browser,origin){
     await close.press('Enter');
     const result=ui.locator('#pp-result-document'),chart=result.locator('.pp-capability-chart');
     await chart.getByText('Prior vs. Current and What-if',{exact:true}).waitFor();
+    const bounds=()=>chart.locator('[data-capability-histogram]').evaluateAll(panels=>panels.map(({dataset})=>
+      [dataset.binCount,dataset.xMin,dataset.xMax,dataset.yMin,dataset.yMax]));
+    let ranges=await bounds();
+    assert.equal(ranges.length,2);
+    assert.deepEqual(ranges[0],ranges[1]);
     const bar=chart.locator('[data-capability-drill]').first();
     await bar.press('Enter');
     await result.locator('.pp-capability-result table').getByRole('columnheader',{name:'Source row'}).waitFor();
     const drill=result.getByRole('button',{name:'Prior · Prior · Approved · Below LSL',exact:true});
     await drill.click();
     assert.equal(await result.locator('.pp-capability-result table tbody tr').first().locator('td').first().textContent(),'1');
+    await result.getByRole('button',{name:'Go to worksheet row 1',exact:true}).click();
+    const worksheetRow=ui.locator('#pe-body button[data-pe-row="0"][aria-pressed="true"]');
+    await worksheetRow.waitFor();
     const openGraph=()=>result.getByRole('button',{name:'Graph Options',exact:true}).click();
     const inspector=ui.getByRole('complementary',{name:'Graph Options'});
     await openGraph();
     await inspector.getByText('Capability report and styling',{exact:true}).click();
     await inspector.getByLabel('Report layout',{exact:true}).selectOption('dashboard');
+    await inspector.getByLabel('Prior vs. Current axes and bins',{exact:true}).selectOption('independent');
+    await inspector.getByLabel('Histogram scale',{exact:true}).selectOption('percent');
     await inspector.getByLabel('Show Histogram bars',{exact:true}).uncheck();
+    await inspector.getByLabel('Show Process stability (run chart)',{exact:true}).check();
+    await inspector.getByLabel('Show Selected-fit probability plot',{exact:true}).check();
     await inspector.getByLabel('Overall fit color',{exact:true}).fill('#ac3048');
+    await inspector.getByLabel('Overall fit width',{exact:true}).fill('3.7');
+    await inspector.getByLabel('Overall fit dash',{exact:true}).selectOption('dot');
+    await inspector.getByLabel('Show What-if limits and target',{exact:true}).check();
+    await inspector.getByLabel('What-if specification color',{exact:true}).fill('#703590');
+    await inspector.getByLabel('Show Shade out-of-spec tails',{exact:true}).check();
+    await inspector.getByLabel('Tail shading opacity',{exact:true}).fill('0.4');
     await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
     await chart.locator('text').filter({hasText:/^Ppk\s+[\d−-]/}).first().waitFor();
     assert.equal(await chart.locator('[data-capability-drill]').count(),0);
-    assert.ok(await chart.locator('path[stroke="#ac3048"]').count());
+    await chart.locator('path[stroke="#ac3048"][stroke-width="3.7"][stroke-dasharray="1 4"]').first().waitFor();
+    await chart.locator('line[stroke="#703590"]').first().waitFor({state:'attached'});
+    await chart.locator('polygon[fill-opacity="0.4"]').first().waitFor({state:'attached'});
+    await chart.getByText('Process stability · run chart (median guide)',{exact:true}).first().waitFor();
+    ranges=await bounds();
+    assert.notDeepEqual(ranges[0],ranges[1]);
     await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
     await result.getByText('Chart size',{exact:true}).click();
     await result.getByLabel('Width (px)',{exact:true}).fill('800');
     await result.getByLabel('Height (px)',{exact:true}).fill('670');
     await result.getByRole('button',{name:'Apply size',exact:true}).click();
     assert.deepEqual(await chart.evaluate(n=>[n.offsetWidth,n.offsetHeight]),[800,670]);
+    await chart.locator('svg[data-capability-layout="stacked"]').waitFor();
 
     async function editMethod(mode){
       await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
@@ -84,10 +108,12 @@ export async function checkCapability(browser,origin){
     }
     await editMethod('nonnormal');
     await chart.getByText(/Nonnormal · Z-score method/).waitFor();
+    await chart.getByText('Probability plot (Q–Q) · Weibull',{exact:true}).first().waitFor();
     await result.getByText('Distribution fit ranking (AICc)',{exact:true}).click();
     await result.getByText(/^Weibull · AICc/).first().waitFor();
     await editMethod('between-within');
     await chart.getByText(/Normal · Between\/Within/).waitFor();
+    ranges=await bounds();
     await result.getByText('Export chart',{exact:true}).click();
     const format=result.getByRole('combobox',{name:'Export format'});
     await format.selectOption('svg');
@@ -111,7 +137,9 @@ export async function checkCapability(browser,origin){
     await chart.getByText(/Normal · Between\/Within/).waitFor();
     await chart.getByText('Prior vs. Current and What-if',{exact:true}).waitFor();
     assert.equal(await chart.locator('[data-capability-drill]').count(),0);
-    assert.ok(await chart.locator('path[stroke="#ac3048"]').count());
+    await chart.locator('path[stroke="#ac3048"][stroke-width="3.7"][stroke-dasharray="1 4"]').first().waitFor();
+    await chart.getByText('Process stability · run chart (median guide)',{exact:true}).first().waitFor();
+    assert.deepEqual(await bounds(),ranges);
     assert.deepEqual(await chart.evaluate(n=>[n.offsetWidth,n.offsetHeight]),[800,670]);
   }finally{await page.close();}
 }
