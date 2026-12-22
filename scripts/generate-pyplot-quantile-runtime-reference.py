@@ -54,6 +54,20 @@ def reference_fixture():
             "trainLoss": mean_loss(response[training] - model.predict(predictor[training]), quantile),
             "holdoutLoss": mean_loss(response[holdout] - model.predict(predictor[holdout]), quantile),
         })
+    x = predictor[:, 0]
+    treatment = (np.arange(len(rows)) % 3 == 1).astype(float)
+    signal = ((np.arange(len(rows)) * 19) % 41 - 20) / 8
+    design = np.column_stack([np.ones(len(rows)), x, x*x, treatment, x*treatment, signal])
+    multivariable_response = response + .2*x*x + 2*treatment - x*treatment + .3*signal
+    multivariable = []
+    for quantile in QUANTILES:
+        model = QuantileRegressor(quantile=quantile, alpha=0, fit_intercept=False, solver="highs")
+        model.fit(design[training], multivariable_response[training])
+        multivariable.append({
+            "q": quantile,
+            "trainingLoss": mean_loss(multivariable_response[training] - model.predict(design[training]), quantile),
+            "holdoutLoss": mean_loss(multivariable_response[holdout] - model.predict(design[holdout]), quantile),
+        })
     evidence_bytes = rows.astype("<f8").tobytes()
     evidence_bytes += np.asarray(training + holdout, dtype="<u4").tobytes()
     return {
@@ -66,6 +80,7 @@ def reference_fixture():
         "holdout": len(holdout),
         "inputSha256": sha256(evidence_bytes).hexdigest(),
         "models": models,
+        "multivariable": multivariable,
     }
 
 

@@ -7,17 +7,20 @@ import {benchmarkRevision} from './pyplot-benchmark-revision.mjs';
 
 const server=createServer(async(request,response)=>{
  const route=new URL(request.url,'http://localhost').pathname;
+ const csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'";
  if(route==='/'){
-  response.writeHead(200,{'Content-Type':'text/html'}).end('<!doctype html><title>Quantile worker qualification</title>');
+  response.writeHead(200,{'Content-Type':'text/html','Content-Security-Policy':csp}).end('<!doctype html><title>Quantile worker qualification</title>');
   return;
  }
- if(!/^\/pyplot\/core\/(?:ingest\/)?[a-z0-9.-]+\.mjs$/.test(route)||route.includes('..')){
+ const solver=/^\/vendor\/highs-1\.15\.4\/highs\.(mjs|wasm)$/.test(route);
+ if((!solver&&!/^\/pyplot\/core\/(?:ingest\/)?[a-z0-9.-]+\.mjs$/.test(route))||route.includes('..')){
   response.writeHead(404).end();
   return;
  }
  try{
   const source=await readFile(new URL('..'+route,import.meta.url));
-  response.writeHead(200,{'Content-Type':'text/javascript'}).end(source);
+  response.writeHead(200,{'Content-Type':route.endsWith('.wasm')?'application/wasm':'text/javascript',
+   'Content-Security-Policy':csp}).end(source);
  }catch{response.writeHead(404).end();}
 });
 
@@ -90,8 +93,39 @@ try{
     return output;
    });
    assert.deepEqual(externalRequests,[]);
+   const multivariable=await page.evaluate(async()=>{
+    const {runMultivariableQuantiles}=await import('/pyplot/core/quantile-multivariable-client.mjs');
+    const counts=[336,2000],measurements=[];
+    for(const n of counts){
+     const rows=Array.from({length:n},(_,i)=>{
+      const x=(i*37%401-200)/37,group=i%3===1?1:0,other=(i*19%71-35)/64;
+      return [1,x,x*x,group,x*group,other,...(n===2000?
+       Array.from({length:10},(_,j)=>Math.sin((j+1)*(i+1)*.119)):[])];
+     });
+     const terms=rows[0].length;
+     const design=Array.from({length:terms},(_,j)=>Float64Array.from(rows,row=>row[j]));
+     const response=Float64Array.from(rows,(row,i)=>4+.6*row[1]+.1*row[2]+row[3]+.4*row[4]+row[5]+Math.sin(i*1.91));
+     const request={design,response,quantiles:[.05,.1,.25,.5,.75,.9,.95]};
+     const start=performance.now(),first=await runMultivariableQuantiles(request),end=performance.now();
+     const second=await runMultivariableQuantiles(request),done=performance.now();
+     if(first.rows!==n||first.models.length!==7||first.models.some(model=>model.reason)||
+      JSON.stringify(first)!==JSON.stringify(second))throw Error('The multivariable worker returned an unexpected fit.');
+     const cancel=new AbortController();
+     let running=false;
+     try{
+      await runMultivariableQuantiles(request,{signal:cancel.signal,onProgress(){running=true;cancel.abort();}});
+      throw Error('The multivariable worker ignored cancellation.');
+     }catch(error){if(error.code!=='ABORTED'||!running)throw error;}
+     if(JSON.stringify(first)!==JSON.stringify(await runMultivariableQuantiles(request)))
+      throw Error('The local adapter did not recover after cancellation.');
+     measurements.push({rows:n,terms,quantiles:7,firstMs:Math.round(end-start),repeatMs:Math.round(done-end),
+      identicalFits:true,workerCancellationVerified:true});
+    }
+    return measurements;
+   });
+   assert.deepEqual(externalRequests,[]);
    results.push({engine:engine.name(),channel:engine===chromium?channel??'bundled':'bundled',
-    version:browser.version(),externalRequests:externalRequests.length,cases});
+    version:browser.version(),externalRequests:externalRequests.length,cases,multivariable});
   }finally{await browser.close();}
  }
 }finally{server.close();}
