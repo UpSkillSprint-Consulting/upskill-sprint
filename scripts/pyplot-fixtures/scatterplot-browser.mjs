@@ -661,9 +661,15 @@ export async function checkQuantileModel(browser,origin){
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
   await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body:sample}));
   await page.addInitScript(()=>{
-   const user={id:'synthetic-quantile-model-admin'};
-   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
-    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+   let user={id:'synthetic-quantile-model-admin'};
+   const listeners=new Set();
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange(listener){
+    listeners.add(listener);listener(user);return ()=>listeners.delete(listener);
+   },getClient:()=>({rpc:async()=>({data:user?'administrator':'none'})})};
+   window.revokeQuantileAccount=()=>{
+    user=null;
+    for(const listener of [...listeners])listener(user);
+   };
    window.quantileFitRequests=0;
    const post=Worker.prototype.postMessage;
    Worker.prototype.postMessage=function(message,...args){
@@ -737,7 +743,10 @@ export async function checkQuantileModel(browser,origin){
   await field(dockSetup,'Resamples').fill('699');
   await field(dockSetup,'Bootstrap seed').fill('1234');
   await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
-  await models.getByRole('columnheader',{name:'CI lower',exact:true}).waitFor();
+  await models.getByRole('columnheader',{name:'CI lower',exact:true}).waitFor({timeout:30000}).catch(async error=>{
+   const notices=await dockSetup.getByRole('status').allTextContents();
+   throw new Error('Quantile bootstrap did not finish: '+notices.join(' '),{cause:error});
+  });
   await result.getByText(/90% Bonferroni across 8 coefficients.*Seed 1234/).waitFor();
   assert.equal(await models.getByRole('cell',{name:'Available',exact:true}).count(),8);
   const validationAction=result.getByRole('button',{name:'Validation options',exact:true});
@@ -838,6 +847,7 @@ export async function checkQuantileModel(browser,origin){
   await waitForDashboardFont(18);
   await fan.getByRole('button',{name:'Style panel',exact:true}).click();
   await field(dashboard,'Panel title').fill('Operating envelope');
+  await field(dashboard,'Horizontal axis title').fill('Diameter <mm>');
   await field(dashboard,'Dashboard grid lines').selectOption('true');
   await field(dashboard,'Horizontal minimum').fill('1');
   await field(dashboard,'Horizontal maximum').fill('13');
@@ -848,6 +858,8 @@ export async function checkQuantileModel(browser,origin){
   });
   await waitForPanelStyles();
   await fan.getByText('Operating envelope',{exact:true}).waitFor();
+  await fan.getByText('Chart data',{exact:true}).click();
+  await fan.getByRole('columnheader',{name:'Diameter <mm>',exact:true}).waitFor();
   await dashboard.getByText('Dashboard templates',{exact:true}).click();
   await field(dashboard,'New template name').fill('Review layout');
   await dashboard.getByRole('button',{name:'Save dashboard template',exact:true}).click();
@@ -961,6 +973,35 @@ export async function checkQuantileModel(browser,origin){
   await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
   await models.getByRole('columnheader',{name:'CI lower',exact:true}).waitFor({state:'detached'});
   assert.equal(await predictions.textContent(),savedPredictions);
+  const fitCount=await page.evaluate(()=>window.quantileFitRequests);
+  const tablist=ui.locator('.pp-shell-results .pp-shell-tabs');
+  const originalTabId=await tablist.getByRole('tab',{selected:true}).getAttribute('id');
+  const originalTab=tablist.locator('[id="'+originalTabId+'"]');
+  await result.getByText('More result actions',{exact:true}).click();
+  await result.getByRole('button',{name:'Duplicate result',exact:true}).press('Enter');
+  const copyTab=tablist.getByRole('tab',{name:/\(copy\)/});
+  await copyTab.waitFor();
+  assert.equal(await copyTab.getAttribute('aria-selected'),'true');
+  await waitForPanelStyles();
+  await field(dashboard,'Dashboard columns').selectOption('2');
+  await originalTab.click();
+  assert.equal(await originalTab.getAttribute('aria-selected'),'true');
+  assert.equal(await field(dashboard,'Dashboard columns').inputValue(),'3');
+  await copyTab.click();
+  assert.equal(await copyTab.getAttribute('aria-selected'),'true');
+  assert.equal(await field(dashboard,'Dashboard columns').inputValue(),'2');
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitCount);
+  await page.setViewportSize({width:520,height:850});
+  await page.waitForFunction(()=>{
+   const grid=document.querySelector('.pp-quantile-dashboard-grid');
+   return grid?.clientWidth>0&&getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length===1;
+  });
+  await page.setViewportSize({width:1440,height:920});
+  await page.evaluate(()=>window.revokeQuantileAccount());
+  await ui.waitFor({state:'hidden'});
+  assert.equal(await dashboard.count(),0);
+  assert.equal(await models.count(),0);
+  assert.equal(await tablist.getByRole('tab').count(),0);
  }finally{await page.close();}
 }
 

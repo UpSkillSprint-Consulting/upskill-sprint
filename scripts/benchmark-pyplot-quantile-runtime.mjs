@@ -108,8 +108,14 @@ try{
      const request={design,response,quantiles:[.05,.1,.25,.5,.75,.9,.95]};
      const start=performance.now(),first=await runMultivariableQuantiles(request),end=performance.now();
      const second=await runMultivariableQuantiles(request),done=performance.now();
-     if(first.rows!==n||first.models.length!==7||first.models.some(model=>model.reason)||
-      JSON.stringify(first)!==JSON.stringify(second))throw Error('The multivariable worker returned an unexpected fit.');
+     const issue=fit=>fit.models.filter(model=>model.reason)
+      .map(({q,solverStatus,reason})=>'q='+q+' (status '+solverStatus+'): '+reason).join('; ');
+     if(first.rows!==n||first.models.length!==7||issue(first)||issue(second)||
+      JSON.stringify(first)!==JSON.stringify(second)){
+      throw Error('Multivariable benchmark failed at '+n+' rows × '+terms+' terms. First: '+
+       (issue(first)||first.rows+' rows, '+first.models.length+' quantiles')+'. Repeat: '+
+       (issue(second)||second.rows+' rows, '+second.models.length+' quantiles')+'.');
+     }
      const cancel=new AbortController();
      let running=false;
      try{

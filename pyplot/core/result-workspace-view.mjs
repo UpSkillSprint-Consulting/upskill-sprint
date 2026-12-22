@@ -103,7 +103,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const legendMetadata=new WeakMap();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
   let graphEdit,previewGraph,analysisEditor,restoreInspector=false;
-  let displayedTable=null,displayedData=null,displayedGraph=null,displayedGroupView=null,chartUnavailable=false;
+  let displayedTable=null,displayedSummaryId=null,displayedData=null,displayedGraph=null,displayedGroupView=null,chartUnavailable=false;
   let quantileDashboard=null;
   let quantileTemplates=[];
   let updateCorrelationSummary=null;
@@ -1755,13 +1755,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     summaryToggle.setAttribute('aria-expanded',String(expanded));
     body.hidden=hasToggle&&!expanded;
     const visibleData=body.hidden?null:data;
-    if(displayedTable===visibleData){
+    if(displayedSummaryId===result.id&&displayedTable===visibleData){
       updateCorrelationSummary?.(result.graph);
       const report=visibleData?.result?.regression&&body.querySelector('.pp-ols-report');
       if(report)applyRegressionReportTheme(report,result.graph);
       return;
     }
-    displayedTable=visibleData;
+    displayedTable=visibleData;displayedSummaryId=result.id;
     updateCorrelationSummary=null;
     clearQuantileDashboard();
     body.replaceChildren();
@@ -1858,7 +1858,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       sizing.load(null);
       axisEditor.load(null,[]);
       imageReady=false;clearExport();
-      displayedTable=displayedData=displayedGraph=displayedGroupView=null;
+      displayedTable=displayedSummaryId=displayedData=displayedGraph=displayedGroupView=null;
       updateCorrelationSummary=null;
       chartUnavailable=false;
       return;
@@ -1869,7 +1869,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(!probabilityHost.hidden&&probabilityKey!==result.id)dismissProbability(true);
       chart.clear();groupPanels.clear();diagnostics.clear();raincloudResults.load(null);
       sizing.load(null);axisEditor.load(null,[]);sizing.viewport.hidden=true;body.hidden=true;
-      clearQuantileDashboard();body.replaceChildren();displayedTable=displayedData=displayedGraph=displayedGroupView=null;
+      clearQuantileDashboard();body.replaceChildren();displayedTable=displayedSummaryId=displayedData=displayedGraph=displayedGroupView=null;
       inspector.hidden=true;summaryToggle.hidden=true;exportMenu.hidden=true;maximize.hidden=!main.requestFullscreen;
       maximizeAction.hidden=maximize.hidden;resetSize.hidden=true;inspect.hidden=false;formatAction.hidden=false;
       groupControls.show([],null,false);
