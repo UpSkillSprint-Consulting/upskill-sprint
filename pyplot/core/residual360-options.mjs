@@ -41,7 +41,7 @@ export function createResidual360Options(document,field,form){
  const el=(tag,label)=>{const node=document.createElement(tag);if(label)node.textContent=label;return node;};
  const root=el('details');
  root.append(el('summary','Residual360 panels and axes'));
- form.append(root);
+ root.hidden=true;
  const add=(label,key,type,items,parent=root)=>field(label,'residual360-'+key,type,items,parent);
  const preset=add('Dashboard layout','layout','',[
   ['4','Residual360 Classic · Four-in-one'],['6','Residual360 Pro · Six panels'],
@@ -91,6 +91,8 @@ export function createResidual360Options(document,field,form){
  return {
   load(visible,style={}){
    root.hidden=!visible;
+   if(visible&&!root.parentNode)form.append(root);
+   if(!visible)root.remove();
    custom=style.custom??false;
    for(const input of root.querySelectorAll('input,select'))input.disabled=!visible;
    for(const [id,input] of checks)input.checked=(style.panels??ids).includes(id);
