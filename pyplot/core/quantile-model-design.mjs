@@ -8,10 +8,11 @@ import {checkFields} from './validation-policy.mjs';
 import {normalizeQuantileBootstrap} from './quantile-bootstrap.mjs';
 import {normalizeQuantileValidation} from './quantile-holdout.mjs';
 import {evaluateQuantileModel,quantileValidationColumn} from './quantile-model-validation.mjs';
+import {encodeQuantilePredictors,QUANTILE_TRANSFORMS as continuous} from './quantile-predictor-encoding.mjs';
+import {normalizeQuantileScenarios,scenarioProfiles,scoreQuantileGrid} from './quantile-scenarios.mjs';
 
 const code='INVALID_QUANTILE_DESIGN';
 const fail=message=>{throw new DataError(code,message);};
-const continuous=Object.freeze({identity:value=>value,log:Math.log,sqrt:Math.sqrt});
 const roleKeys=['response','continuousPredictor','categoricalPredictor'];
 const validLevel=value=>typeof value==='string'||typeof value==='boolean'||Number.isFinite(value);
 export const MULTIVARIABLE_QUANTILE_METHOD='regression.quantile.multivariable';
@@ -36,7 +37,7 @@ export function validateQuantileModelSource(registry,request){
 }
 
 export function normalizeQuantileModelOptions(input,responseId){
- checkFields(input,['numeric','factors','terms','quantiles','inference','validation'],code);
+ checkFields(input,['numeric','factors','terms','quantiles','inference','validation','scenarios'],code);
  const {numeric=[],factors=[],terms={},quantiles=DEFAULT_REGRESSION_QUANTILES}=input;
  if(!Array.isArray(numeric)||!Array.isArray(factors)||numeric.length+factors.length<1||
     numeric.length+factors.length>LIMITS.maxTerms||Array.from([...numeric,...factors]).some(id=>
@@ -52,7 +53,8 @@ export function normalizeQuantileModelOptions(input,responseId){
  return {numeric:[...numeric],factors:[...factors],quantiles:[...quantiles].sort((a,b)=>a-b),
   terms:{intercept:model.intercept,continuous:model.numeric,categorical:{...model.references},interactions:model.pairs},
   ...(input.inference===undefined?{}:{inference:normalizeQuantileBootstrap(input.inference)}),
-  ...(validation?{validation}:{})};
+  ...(validation?{validation}:{}),
+  ...(input.scenarios===undefined?{}:{scenarios:normalizeQuantileScenarios(input.scenarios,numeric,factors)})};
 }
 
 function normalizeTerms(input,numbers,factors){
@@ -176,27 +178,6 @@ export async function prepareQuantileModelDesign(registry,input,{signal,onProgre
  return {...modelLineage(raw),...await fitQuantileDesign(raw,allPositions(raw),executionCheckpoint(signal))};
 }
 
-// Project one new row in a fitted model's coordinate system.
-export function encodeQuantilePredictors(terms,metadata,read){
- const projected=new Map();
- for(const [id,coding] of Object.entries(metadata)){
-  const value=read(id);
-  if(coding.levels){
-   if(!coding.levels.includes(value))return {reason:'Unseen categorical level',columnId:id};
-   projected.set(id,value);
-  }else{
-   const transformed=Number.isFinite(value)?continuous[coding.transform](value):NaN;
-   const basis=coding.standardize?(transformed/coding.magnitude-coding.center)/coding.scale:transformed;
-   if(!Number.isFinite(basis))return {reason:'Outside the fitted transformation domain',columnId:id};
-   projected.set(id,basis);
-  }
- }
- const evaluate=term=>term.kind==='intercept'?1:term.kind==='interaction'?evaluate(term.left)*evaluate(term.right):
-  term.kind==='indicator'?Number(projected.get(term.columnId)===term.level):projected.get(term.columnId)**term.degree;
- const values=terms.map(evaluate);
- return values.every(Number.isFinite)?{values}:{reason:'Encoded predictor exceeds numerical precision'};
-}
-
 export async function computeQuantileModel(registry,request,{signal,onProgress,run=runMultivariableQuantiles}={}){
  const {source,selection,options}=request;
  const rowSelection=selection?{mode:'range',offset:selection.start,count:selection.end-selection.start}:undefined;
@@ -216,6 +197,13 @@ export async function computeQuantileModel(registry,request,{signal,onProgress,r
   throw new DataError('QUANTILE_SOLVER_ERROR',fit.models[0].reason);
  const columns=Object.fromEntries(dataset.columns.filter(column=>[source.columnId,...options.numeric,...options.factors,options.validation?.columnId]
   .includes(column.id)).map(({id,name})=>[id,name]));
- return {schemaVersion:1,request,observations:counts,result:{...lineage,terms,metadata,columns,fit,
-  ...(inference?{inference}:{}),...(validation?{validation}:{})}};
+ const numericDomain=Object.fromEntries(raw.numbers.map(id=>{
+  const values=raw.values.get(id);
+  return [id,{min:Math.min(...values),max:Math.max(...values)}];
+ }));
+ const profiles=scenarioProfiles(raw.numbers,raw.values);
+ const result={...lineage,terms,metadata,numericDomain,profiles,columns,fit,
+  ...(inference?{inference}:{}),...(validation?{validation}:{})};
+ if(options.scenarios)result.scenarios=scoreQuantileGrid(result,options.scenarios);
+ return {schemaVersion:1,request,observations:counts,result};
 }

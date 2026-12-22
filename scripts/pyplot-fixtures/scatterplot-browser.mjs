@@ -664,6 +664,13 @@ export async function checkQuantileModel(browser,origin){
    const user={id:'synthetic-quantile-model-admin'};
    window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
     getClient:()=>({rpc:async()=>({data:'administrator'})})};
+   window.quantileFitRequests=0;
+   const post=Worker.prototype.postMessage;
+   Worker.prototype.postMessage=function(message,...args){
+    if(message?.operation==='statisticalComputation'&&message.args?.method==='regression.quantile.multivariable')
+     window.quantileFitRequests++;
+    return post.call(this,message,...args);
+   };
   });
   await page.goto(origin+'/pyplot/');
   const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar');
@@ -753,10 +760,41 @@ export async function checkQuantileModel(browser,origin){
   const savedMembership=await membership.textContent();
   const saved=await models.textContent();
   assert.equal(await models.locator('tbody tr').count(),8);
+  const fitsBeforeScenarios=await page.evaluate(()=>window.quantileFitRequests);
+  assert.ok(fitsBeforeScenarios>0);
+  await result.getByRole('button',{name:'Prediction options',exact:true}).click();
+  const predictions=result.getByRole('table',{name:'Scenario predictions',exact:true});
+  await field(result,'Vary predictor').selectOption({label:'Diameter (mm)'});
+  await field(result,'Grid values').selectOption('count');
+  await field(result,'Grid minimum').fill('0');
+  await field(result,'Grid maximum').fill('14');
+  await field(result,'Grid points').fill('45');
+  await field(result,'Hold Shift').selectOption('custom');
+  await field(result,'Shift scenario level').selectOption({label:'Day'});
+  await field(result,'Prediction range').selectOption('upper');
+  await field(result,'Nominal coverage (%)').fill('80');
+  await result.getByRole('button',{name:'Apply scenarios',exact:true}).click();
+  await predictions.getByText(/Numeric predictors exceed the fitted data range/).first().waitFor();
+  await result.getByText(/80% upper limit from fitted conditional quantiles/).waitFor();
+  await field(result,'Allow numeric extrapolation').check();
+  await field(result,'Prediction range').selectOption('central');
+  await field(result,'Nominal coverage (%)').fill('60');
+  await result.getByRole('button',{name:'Apply scenarios',exact:true}).click();
+  await result.getByText(/45 of 45 scenarios scored/).waitFor();
+  assert.equal(await models.textContent(),saved);
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitsBeforeScenarios);
+  const savedPredictions=await predictions.textContent();
+  await result.getByRole('button',{name:'Next scenarios',exact:true}).click();
+  assert.equal(await predictions.locator('tbody tr').count(),5);
   const exportMenu=result.locator('summary').filter({hasText:/^Export chart$/});
   if(await exportMenu.locator('..').getAttribute('open')===null)await exportMenu.click();
   const [csv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
   assert.match(await readFile(await csv.path(),'utf8'),/Mean pinball loss.*CI lower.*CI upper.*Rank-deficient draws/);
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-scenarios-csv');
+  const [scenarioCsv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const exported=await readFile(await scenarioCsv.path(),'utf8');
+  assert.match(exported,/Source version.*Diameter \(mm\).*Quantile.*Nominal coverage.*Lower limit.*Upper limit/);
+  assert.equal(exported.trimEnd().split(/\r?\n/).length,91);
   const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();
   await ui.locator('#wp-name').fill('Saved multivariable quantiles');
@@ -772,6 +810,12 @@ export async function checkQuantileModel(browser,origin){
   await models.waitFor();
   assert.equal(await models.textContent(),saved);
   assert.equal(await pooled.textContent(),savedMetrics);
+  assert.equal(await predictions.textContent(),savedPredictions);
+  assert.equal(await field(result,'Grid points').inputValue(),'45');
+  assert.equal(await field(result,'Prediction range').inputValue(),'central');
+  assert.equal(await field(result,'Nominal coverage (%)').inputValue(),'60');
+  assert.equal(await field(result,'Allow numeric extrapolation').isChecked(),true);
+  assert.equal(await field(result,'Shift scenario level').locator('option:checked').textContent(),'Day');
   await detail.click();
   assert.equal(await membership.textContent(),savedMembership);
   await validationAction.click();
@@ -795,6 +839,7 @@ export async function checkQuantileModel(browser,origin){
   await inferenceMethod.selectOption('none');
   await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
   await models.getByRole('columnheader',{name:'CI lower',exact:true}).waitFor({state:'detached'});
+  assert.equal(await predictions.textContent(),savedPredictions);
  }finally{await page.close();}
 }
 

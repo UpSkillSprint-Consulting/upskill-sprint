@@ -5,7 +5,9 @@ import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.m
 import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME,boxHistogramGroup} from './box-histogram.mjs';
 import {boxHistogramSeries,boxHistogramSummary} from './box-histogram-render.mjs';
 import {BOX_HISTOGRAM_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
-import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {scoreQuantileGrid} from './quantile-scenarios.mjs';
+import {quantileScenarioCsv,renderQuantileScenarioPanel} from './quantile-scenario-view.mjs';
 import {QUANTILE_MODEL,QUANTILE_MODEL_NAME} from './quantile-model-design.mjs';
 import {quantileModelReportCsv,renderQuantileModelReport} from './quantile-model-report.mjs';
 import {parseRegressionQuantiles} from './quantile-regression.mjs';
@@ -183,6 +185,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(result?.kind===QUANTILE_MODEL&&preparePlotEdit)void openPlotEditor(result,'[aria-label="Validation method"]');
   });
   editValidation.hidden=true;
+  const editScenarios=button('Prediction options',()=>{
+    const editor=body.querySelector('[data-quantile-scenario-editor]');
+    if(editor){editor.open=true;editor.querySelector('summary').focus();}
+  });
+  editScenarios.hidden=true;
   inspect.setAttribute('aria-controls','pp-result-inspector');
   const duplicate=button('Duplicate result',()=>{
     const result=documents.get(active);
@@ -245,7 +252,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   });
   document.defaultView.addEventListener('resize',()=>closeChartActions(chartActions.contains(document.activeElement)));
   heading.addEventListener('contextmenu',openChartActions);
-  controls.append(inspect,edit,editInference,editValidation);
+  controls.append(inspect,edit,editInference,editValidation,editScenarios);
   const layout=el('div');layout.className='pp-result-layout';
   const main=el('div'),chartHost=el('div'),body=el('div');
   chartHost.tabIndex=-1;
@@ -1316,6 +1323,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     exportFormat.querySelector('[value="csv"]').textContent=[CORRELATION_HEATMAP,SCATTER_MATRIX].includes(kind)?'Correlation pairs CSV':isDistribution?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':pareto?'Full category ranking CSV':spatial?'Full eligible rows CSV':
       worksheetPlotSetups.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':residual360?'Residual data CSV':'Paired data CSV';
     const data=cached.get(active);
+    const scenariosCsv=exportFormat.querySelector('[value="quantile-scenarios-csv"]');
+    if(modelOnly&&data?.result?.scenarios&&!scenariosCsv)
+      exportFormat.add(new document.defaultView.Option('Scenario predictions CSV','quantile-scenarios-csv'));
+    if((!modelOnly||!data?.result?.scenarios)&&scenariosCsv){
+      if(exportFormat.value===scenariosCsv.value)exportFormat.value='csv';
+      scenariosCsv.remove();
+    }
     exportMenu.hidden=!exportable||!authorize;
     imageExport.load(result?.id,result?adaptiveFormat(result.graph):{});
     imageExport.panel.hidden=!['png','svg','jpeg'].includes(exportFormat.value);
@@ -1409,6 +1423,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           const parts=chart.displayedParetoCsv();
           if(!current()||!parts)throw new Error('Wait for the Pareto chart to finish rendering.');
           downloadScatterFile(document,fileName+'-displayed.csv',new browser.Blob(parts,{type:'text/csv'}));
+        }else if(result.kind===QUANTILE_MODEL&&format==='quantile-scenarios-csv'&&data?.result.scenarios){
+          if(!current())throw new Error('The workspace changed before download.');
+          downloadScatterFile(document,'quantile-scenario-predictions.csv',new browser.Blob(quantileScenarioCsv(data),{type:'text/csv'}));
         }else if(request.options?.quantileRegression&&format==='quantile-regression-csv'){
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,'quantile-regression-models.csv',new browser.Blob(quantileRegressionCsv(data),{type:'text/csv'}));
@@ -1737,7 +1754,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         renderScatterDetails(document,data,target);
       }
     }
-    else if(result.kind===QUANTILE_MODEL)renderQuantileModelReport(document,data,target);
+    else if(result.kind===QUANTILE_MODEL){
+      if(target===body){
+        const add=(parent,tag,value)=>{const node=el(tag,value);parent.append(node);return node;};
+        renderQuantileScenarioPanel(document,data,target,add,settings=>applyQuantileScenarios(result,data,settings));
+      }
+      renderQuantileModelReport(document,data,target);
+    }
     else if(result.kind===CORRELATION_HEATMAP)return renderCorrelationSummary(document,data,result.graph,target);
     else if(result.kind===SCATTER_MATRIX)scatterMatrixSummary(document,data,result.graph,target);
     else if(isDistributionPlot(result.kind))distributionSummary(document,data,target);
@@ -1757,8 +1780,28 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     else if([BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,RAINCLOUD].includes(result.kind))renderBoxPlotSummary(document,data,target);
     else renderProfile(data,target);
   }
+  function applyQuantileScenarios(result,data,settings){
+    const current=documents.get(active);
+    if(current?.id!==result.id||cached.get(active)!==data||pending.has(active)||analysisEditor)
+      throw new Error('Finish the active analysis edit or reload the result before changing predictions.');
+    const options={...current.request.options};
+    if(settings===undefined)delete options.scenarios;else options.scenarios=settings;
+    const request=normalizeStatisticalRequest({...current.request,options});
+    const {scenarios:previous,...fitted}=data.result;
+    const scenarios=request.options.scenarios?scoreQuantileGrid(fitted,request.options.scenarios):undefined;
+    const updated={...current,request};
+    const updatedData={...data,request,result:{...fitted,...(scenarios?{scenarios}:{})}};
+    documents.set(active,updated);
+    cached.set(active,updatedData);
+    changed();
+    render();
+    const editor=body.querySelector('[data-quantile-scenario-editor]');
+    if(editor){editor.open=true;editor.querySelector('summary').focus();}
+  }
+
   function renderBody(){
     editInference.hidden=editValidation.hidden=documents.get(active)?.kind!==QUANTILE_MODEL||!preparePlotEdit;
+    editScenarios.hidden=documents.get(active)?.kind!==QUANTILE_MODEL||!cached.get(active);
     panel.hidden=!active||!visible;
     if(panel.hidden){
       dismissProbability(true);
@@ -2108,6 +2151,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===QUANTILE_MODEL))schemaVersion=QUANTILE_MODEL_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===QUANTILE_MODEL&&item.request.options.inference))schemaVersion=QUANTILE_INFERENCE_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===QUANTILE_MODEL&&item.request.options.validation))schemaVersion=QUANTILE_VALIDATION_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===QUANTILE_MODEL&&item.request.options.scenarios))schemaVersion=QUANTILE_SCENARIO_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{})},documents:saved,open,active});
     },
