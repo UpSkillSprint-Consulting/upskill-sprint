@@ -3,6 +3,7 @@ import {createExplorerView} from './explorer-view.mjs';
 import {createDatasetManagerView} from './dataset-manager-view.mjs';
 import {createWorkspaceOperationManager} from './workspace-operation-manager.mjs';
 import {createProfileView} from './profile-view.mjs';
+import {DESCRIPTIVE_STATISTICS} from './descriptive-statistics.mjs';
 import {createTransformView} from './transform-view.mjs';
 import {createVariableSelectorView} from './variable-selector-view.mjs';
 import {MAX_SAVED_ANALYSES} from './analysis-configuration.mjs';
@@ -53,10 +54,14 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   return result;
  }});
  let resultView;
- const profile=createProfileView({document,api,
+ const profile=createProfileView({document,api,authorize,
   ...(resultSurface?{onResult(...args){
    const id=resultView.record(...args);
    if(id)resultView.completePlotEdit(id);
+   if(id&&args[0].kind===DESCRIPTIVE_STATISTICS){
+    resultSurface.closeSetup(document.getElementById('pp-statistical-profile'));
+    resultView.select(id);
+   }
    return id;
   },onOpenResult:id=>resultView.select(id)}:{})});
  if(resultSurface){

@@ -68,6 +68,23 @@ export function percentile(sorted, probability) {
     blend(sorted[lower], sorted[lower + 1], index - lower);
 }
 
+// Half the mean squared difference between successive eligible observations.
+export async function successiveDifferenceVariance(values, checkpoint = DEFAULT_CHECKPOINT) {
+  if (values.length < 2) return absent('INSUFFICIENT_OBSERVATIONS');
+  let largest = 0;
+  for (let index = 0; index < values.length; index++) {
+    largest = Math.max(largest, Math.abs(values[index]));
+    if (index % SLICE === SLICE - 1) await checkpoint('scan');
+  }
+  const scale = exponentScale(largest), total = accumulator();
+  for (let index = 1; index < values.length; index++) {
+    const difference = values[index] / scale - values[index - 1] / scale;
+    total.add(difference * difference);
+    if (index % SLICE === SLICE - 1) await checkpoint('scan');
+  }
+  return squared(Math.sqrt(total.result() / (2 * (values.length - 1))), scale);
+}
+
 export async function numericHistogram(values, bins, checkpoint) {
   if (!values.length) return {histogram: null, nearConstant: false};
   await checkpoint('sort');
@@ -111,7 +128,7 @@ export async function histogramCounts(sorted,edges,checkpoint){
   return bins;
 }
 
-async function distribution(sorted, requested, positions, checkpoint) {
+async function distribution(sorted, requested, positions, checkpoint, includeHistogram) {
   const n = sorted.length;
   const q1 = percentile(sorted, .25), median = percentile(sorted, .50), q3 = percentile(sorted, .75);
   const scale = exponentScale(Math.max(Math.abs(q1), Math.abs(q3)));
@@ -179,7 +196,7 @@ async function distribution(sorted, requested, positions, checkpoint) {
     await checkpoint('sort');
     mad = scaled(percentile(deviations, .5), devScale);
   }
-  return {box, duplicates, modes, empirical, histogram: await histogramOf(sorted, requested, checkpoint),
+  return {box, duplicates, modes, empirical, histogram: includeHistogram?await histogramOf(sorted, requested, checkpoint):null,
     quantiles: positions.map(p => ({p, value: percentile(sorted, p)})),
     medians: {median: scalar(median), iqr: scalar(q3 - q1), medianAbsoluteDeviation: mad}};
 }
@@ -193,7 +210,7 @@ const STATISTICS = [
 ];
 
 export async function numericProfile(values, {
-  percentiles = DEFAULT_PERCENTILES, bins = null, ratioScale = false, detail = 'full'
+  percentiles = DEFAULT_PERCENTILES, bins = null, ratioScale = false, detail = 'full', includeHistogram = true
 } = {}, checkpoint = DEFAULT_CHECKPOINT) {
   const n = values.length;
   const metrics = {count: scalar(n), zeroCount: scalar(0), positiveCount: scalar(0), negativeCount: scalar(0)};
@@ -288,7 +305,7 @@ export async function numericProfile(values, {
   await checkpoint('sort');
   values.sort();
   await checkpoint('sort');
-  const {medians, ...distributionResult} = await distribution(values, bins, percentiles, checkpoint);
+  const {medians, ...distributionResult} = await distribution(values, bins, percentiles, checkpoint, includeHistogram);
   Object.assign(metrics, medians);
   return {metrics, ...distributionResult, ...flags};
 }
