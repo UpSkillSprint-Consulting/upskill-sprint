@@ -1,5 +1,5 @@
 import {CAPABILITY_DEFAULTS,capabilityStroke} from './capability-format.mjs';
-import {CAPABILITY_ANALYSIS_DEFAULTS} from './capability.mjs';
+import {CAPABILITY_ANALYSIS_DEFAULTS,CAPABILITY_STAGES,CAPABILITY_PARAMETER_LABELS} from './capability.mjs';
 import {observeChartSize} from './chart-sizing.mjs';
 import {modelDensity,modelQuantile,DISTRIBUTIONS} from './distribution-fit.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
@@ -14,15 +14,28 @@ const periodLabel=period=>period.key==='all'?'All observations':(period.key==='p
 const indexName=mode=>mode==='between-within'?'Between/Within':'Within';
 const clipId=()=> 'pp-capability-'+crypto.randomUUID();
 
-function reportRows(period,mode,unit){
+function overallLabels(options){
+  if(options.indexNaming!=='aiag-vda')return {potential:'Pp',centered:'Ppk',lower:'PPL',upper:'PPU',zBench:'Overall Z.Bench'};
+  const [stem,z]=options.processStage==='machine'?['Pm','Zm']:options.processStage==='capability'?['Cp','CZp']:['Pp','Zp'];
+  const suffix=options.indexMethod==='iso'?'.G':'.Z';
+  return {potential:stem+suffix,centered:stem+'k'+suffix,lower:stem+'L'+suffix,upper:stem+'U'+suffix,
+    zBench:z+'.Bench',zLower:z+'.LSL',zUpper:z+'.USL'};
+}
+
+function parameterReport(model){
+  return Object.entries(model?.parameters??{}).map(([key,value])=>[CAPABILITY_PARAMETER_LABELS[key]??key,value]);
+}
+
+function reportRows(period,mode,unit,labels,parameterSource){
   const {approved:{spec,observed,overall,potential},n,variation}=period;
   const count=amount=>amount===null||!n?null:defectValue(amount/n,unit);
   const process=[['Observations',n],['Mean',period.mean],['LSL',spec.lsl],['Target',spec.target],['USL',spec.usl],
-    ['Overall SD',period.overall],...(mode==='nonnormal'?[['Fit',modelName(period.models.overall)]]:
+    ['Overall SD',period.overall],...(mode==='nonnormal'?[['Fit',modelName(period.models.overall)],
+      ['Parameter source',parameterSource==='Historical worksheet column'?'Worksheet column':parameterSource],...parameterReport(period.models.overall)]:
       [['Within SD',variation.within],...(mode==='between-within'?[['Subgroups',variation.subgroups],
         ['Between SD',variation.between],['Between/Within SD',variation.combined]]:[])])];
-  const indices=[['Pp',overall?.potential],['Ppk',overall?.centered],['PPL',overall?.lower],['PPU',overall?.upper],
-    ['Overall Z.Bench',overall?.zBench],...(spec.target!==null&&mode!=='nonnormal'?[['Cpm',overall?.cpm]]:[])];
+  const indices=Object.entries(labels).map(([key,label])=>[label,overall?.[key]]);
+  if(spec.target!==null&&mode!=='nonnormal')indices.push(['Cpm',overall?.cpm]);
   if(mode!=='nonnormal')indices.push(['Cp',potential?.potential],['Cpk',potential?.centered],['CPL',potential?.lower],
     ['CPU',potential?.upper],[indexName(mode)+' Z.Bench',potential?.zBench]);
   const performance=['below','above','total'].map((key,i)=>[['Below LSL','Above USL','Total'][i],
@@ -30,13 +43,14 @@ function reportRows(period,mode,unit){
   return {process,indices,performance};
 }
 
-const comparisonHeadings=unit=>['Period','Specifications','LSL','USL','Target','Ppk','Cpk','Observed '+unit,'Expected overall '+unit];
-function comparisonRows(periods,unit){
+const comparisonHeadings=(unit,labels,mode)=>['Period','Specifications','LSL','USL','Target',labels.centered,
+  ...(mode==='nonnormal'?[]:['Cpk']),'Observed '+unit,'Expected overall '+unit];
+function comparisonRows(periods,unit,mode){
   const rows=[];
   for(const period of periods)for(const [name,evaluation] of [['Approved',period.approved],['What-if',period.scenario]]){
     if(!evaluation)continue;
     const {spec,observed,overall,potential}=evaluation;
-    rows.push([periodLabel(period),name,spec.lsl,spec.usl,spec.target,overall?.centered??null,potential?.centered??null,
+    rows.push([periodLabel(period),name,spec.lsl,spec.usl,spec.target,overall?.centered??null,...(mode==='nonnormal'?[]:[potential?.centered??null]),
       period.n?defectValue(observed.total/period.n,unit):null,defectValue(overall?.expected?.total,unit)]);
   }
   const prior=rows.find(row=>row[0].startsWith('Prior ·')&&row[1]==='Approved');
@@ -44,6 +58,57 @@ function comparisonRows(periods,unit){
   if(prior&&current)rows.push(['Current − Prior','Approved',null,null,null,...current.slice(5).map((value,i)=>
     value!==null&&prior[i+5]!==null?value-prior[i+5]:null)]);
   return rows;
+}
+
+function fitSourceLabel(options){
+  return {manual:'Fixed parameters',historical:'Historical constants',column:'Historical worksheet column'}[options.fitParameters?.source]??'Estimated from sample';
+}
+
+export const CAPABILITY_STORAGE_GROUPS=Object.freeze({
+  process:'Process data and specification limits',fit:'Fit parameters and diagnostics',indices:'Overall capability indices',
+  defects:'Observed and expected defects',confidence:'Confidence bounds for observed defects',
+});
+
+export function capabilityWorksheet({result,request},graph,sections){
+  const settings={...CAPABILITY_DEFAULTS,...graph.formatting?.capability};
+  const unit=settings.defectUnits==='percent'?'%':'PPM',options=request.options;
+  const labels=overallLabels(options),fields=[
+    ['Period','text',periodLabel],['Specifications','text',(_period,_evaluation,name)=>name],
+  ];
+  if(sections.includes('process'))fields.push(
+    ['Measurement','text',()=>result.measurement],['Observations','number',period=>period.n],
+    ['Mean','number',period=>period.mean],['Overall SD','number',period=>period.overall],
+    ['LSL','number',(_period,entry)=>entry.spec.lsl],['Target','number',(_period,entry)=>entry.spec.target],
+    ['USL','number',(_period,entry)=>entry.spec.usl],['Tolerance K × σ','number',()=>options.sigmaMultiple],
+  );
+  if(sections.includes('fit')){
+    fields.push(['Distribution','text',period=>modelName(period.models.overall)],
+      ['Parameter source','text',()=>fitSourceLabel(options)]);
+    const keys=new Set(result.periods.flatMap(period=>Object.keys(period.models.overall?.parameters??{})));
+    for(const [key,label] of Object.entries(CAPABILITY_PARAMETER_LABELS))
+      if(keys.has(key))fields.push([label,'number',period=>period.models.overall?.parameters[key]]);
+    fields.push(['Anderson–Darling','number',period=>period.models.overall?.ad],
+      ['Bootstrap p-value','number',period=>period.diagnostics?.pValue]);
+  }
+  if(sections.includes('indices'))for(const [key,label] of Object.entries(labels))
+    fields.push([label,'number',(_period,entry)=>entry.overall?.[key]]);
+  if(sections.includes('defects'))for(const [key,region] of [['below','Below LSL'],['above','Above USL'],['total','Total']]){
+    fields.push([region+' observed count','number',(_period,entry)=>entry.observed[key]],
+      [region+' observed ('+unit+')','number',(period,entry)=>period.n&&entry.observed[key]!=null?defectValue(entry.observed[key]/period.n,unit):null],
+      [region+' expected ('+unit+')','number',(_period,entry)=>defectValue(entry.overall?.expected?.[key],unit)]);
+  }
+  if(sections.includes('confidence'))fields.push(
+    ['Confidence level (%)','number',()=>options.confidenceLevel],['Confidence interval type','text',()=>options.confidenceSide],
+    ['Observed lower bound ('+unit+')','number',(_period,entry)=>defectValue(entry.observed.interval?.[0],unit)],
+    ['Observed upper bound ('+unit+')','number',(_period,entry)=>defectValue(entry.observed.interval?.[1],unit)],
+  );
+  const rows=result.periods.flatMap(period=>[['Approved',period.approved],['What-if',period.scenario]].filter(([,entry])=>entry)
+    .map(([name,entry])=>fields.map(([,type,value])=>{
+      const cell=value(period,entry,name);
+      return (type==='number'?Number.isFinite(cell):typeof cell==='string')?cell:null;
+    })));
+  return {name:'Capability statistics',columns:fields.map(([name,type])=>({name,type})),rows,
+    source:{kind:'derived',parentDatasetId:request.source.datasetId,parentVersion:request.source.version}};
 }
 
 function processComparison(periods,mode){
@@ -71,14 +136,15 @@ export function capabilityCsv({result,request},graph){
   const settings={...CAPABILITY_DEFAULTS,...graph?.formatting?.capability};
   const unit=settings.defectUnits==='percent'?'%':'PPM';
   const {mode,sigmaMultiple,confidenceLevel,confidenceSide}={...CAPABILITY_ANALYSIS_DEFAULTS,...request.options};
+  const labels=overallLabels(request.options);
   const rows=[['Period','Section','Statistic','Value','Observed '+unit,'Expected overall '+unit,'Expected potential '+unit]];
   for(const period of result.periods){
-    const label=periodLabel(period),report=reportRows(period,mode,unit);
+    const label=periodLabel(period),report=reportRows(period,mode,unit,labels,fitSourceLabel(request.options));
     rows.push([label,'Capability','Tolerance K × σ',sigmaMultiple],
       ...report.process.map(row=>[label,'Process',...row]),...report.indices.map(row=>[label,'Capability',...row]),
       ...report.performance.map(row=>[label,'Performance '+unit,...row]));
   }
-  rows.push([],comparisonHeadings(unit),...comparisonRows(result.periods,unit));
+  rows.push([],comparisonHeadings(unit,labels,mode),...comparisonRows(result.periods,unit,mode));
   if(result.periods.length===2)rows.push([],['Period','Mean','Overall SD',indexName(request.options.mode)+' SD'],
     ...processComparison(result.periods,request.options.mode));
   if(settings.confidence)rows.push([],['Period','Statistic','Method','Level (%)','Interval type','Lower bound','Upper bound','Unit'],
@@ -87,11 +153,12 @@ export function capabilityCsv({result,request},graph){
   return [rows.map(row=>row.map(csv).join(',')).join('\r\n')+'\r\n'];
 }
 
-export function renderCapability(document,host,data,options,onWorksheetRow){
+export function renderCapability(document,host,data,options,onWorksheetRow,onStore){
   const {result,request}=data;
   const settings={...CAPABILITY_DEFAULTS,...options.formatting?.capability};
   const adaptive=adaptiveFormat(options);
   const {mode,indexMethod,sigmaMultiple,confidenceLevel,confidenceSide}={...CAPABILITY_ANALYSIS_DEFAULTS,...request.options};
+  const labels=overallLabels(request.options);
   const unit=settings.defectUnits==='percent'?'%':'PPM';
   const acrossColumns=Boolean(result.measurementColumns);
   const theme=createPlotlyThemeTemplate(options.presetId,options.overrides).layout;
@@ -412,7 +479,8 @@ export function renderCapability(document,host,data,options,onWorksheetRow){
     }
     const headerEnd=reportText(title,32,font+7,true);
     const observation=acrossColumns?'measurements':'rows';
-    let nextY=reportText(description+' · '+number(sigmaMultiple)+' × σ tolerance · '+result.excluded+' ineligible '+observation+
+    const stage=request.options.indexNaming==='aiag-vda'?' · AIAG/VDA '+CAPABILITY_STAGES[request.options.processStage]:'';
+    let nextY=reportText(description+stage+' · '+number(sigmaMultiple)+' × σ tolerance · '+result.excluded+' ineligible '+observation+
       ' · '+result.otherPeriod+' '+observation+' outside selected periods',headerEnd,font);
     if(acrossColumns)nextY=reportText('Subgroup columns · '+result.measurementColumns.map(({name})=>name).join(', '),nextY,font);
     nextY+=12;
@@ -421,13 +489,13 @@ export function renderCapability(document,host,data,options,onWorksheetRow){
       nextY+=28;
       if(settings.layout==='dashboard'){
         const gauges=[];
-        if(settings.pGauge)gauges.push(['Ppk',period.approved.overall?.centered,settings.benchmark]);
+        if(settings.pGauge)gauges.push([labels.centered,period.approved.overall?.centered,settings.benchmark]);
         if(settings.cGauge&&mode!=='nonnormal')gauges.push(['Cpk',period.approved.potential?.centered,settings.benchmark]);
-        if(settings.zGauge)gauges.push(['Overall Z.Bench',period.approved.overall?.zBench,sigmaMultiple/2*settings.benchmark]);
+        if(settings.zGauge)gauges.push([labels.zBench,period.approved.overall?.zBench,sigmaMultiple/2*settings.benchmark]);
         gauges.forEach(([label,value,target],i)=>drawGauge(compact?margin:margin+i*325,compact?nextY+i*58:nextY,label,value,target));
         if(gauges.length)nextY+=58*(compact?gauges.length:1);
       }
-      const report=reportRows(period,mode,unit);
+      const report=reportRows(period,mode,unit,labels,fitSourceLabel(request.options));
       const plotWidth=compact?width-102:settings.process||settings.indices?635:870;
       histogram(period,histograms[index],compact?74:86,nextY+12,plotWidth,compact?230:300);
       let cardEnd=nextY+(compact?340:4);
@@ -461,8 +529,8 @@ export function renderCapability(document,host,data,options,onWorksheetRow){
     }
     const comparisonTitle=[result.periods.length>1?'Prior vs. Current':'',request.options.scenario?'What-if':''].filter(Boolean).join(' and ');
     if(settings.comparison&&comparisonTitle)
-      nextY=drawTable(margin,nextY,comparisonTitle,comparisonRows(result.periods,unit),
-        [0,160,264,334,405,475,541,621,768],comparisonHeadings(unit));
+      nextY=drawTable(margin,nextY,comparisonTitle,comparisonRows(result.periods,unit,mode),
+        mode==='nonnormal'?[0,160,264,334,405,475,621,768]:[0,160,264,334,405,475,541,621,768],comparisonHeadings(unit,labels,mode));
     if(settings.comparison&&result.periods.length===2&&unit==='%')
       nextY=reportText('Current − Prior defect changes are in percentage points.',nextY,font);
     if(settings.comparison&&result.periods.length===2)
@@ -476,15 +544,36 @@ export function renderCapability(document,host,data,options,onWorksheetRow){
   frame.append(svg);
   const root=el('section');root.className='pp-capability-result';root.append(frame,drill);
   if(mode==='nonnormal'&&settings.fitDetails){
-    const fitReport=el('details');fitReport.append(el('summary','Distribution fit ranking (AICc)'));
+    const fitReport=el('details');
+    fitReport.append(el('summary',request.options.fitParameters?'Distribution fit details':'Distribution fit ranking (AICc)'));
     for(const period of result.periods){
       const fitList=el('ol');
-      for(const fit of period.rankings)fitList.append(el('li',modelName(fit)+' · '+(fit.reason??('AICc '+number(fit.aicc)+' · AD '+number(fit.ad)))));
+      for(const fit of period.rankings)fitList.append(el('li',modelName(fit)+' · '+(fit.reason??
+        (fit.historical?'Specified parameters':'AICc '+number(fit.aicc))+' · AD '+number(fit.ad))));
       fitReport.append(el('h4',periodLabel(period)),fitList);
       if(period.diagnostics)fitReport.append(el('p',period.diagnostics.reason??
         'Selected fit · bootstrap Anderson–Darling p = '+number(period.diagnostics.pValue)));
     }
     root.append(fitReport);
+  }
+  if(mode==='nonnormal'&&onStore){
+    const storage=el('details'),submit=el('button','Save capability statistics to worksheet'),status=el('p');
+    storage.append(el('summary','Worksheet storage'));submit.type='button';status.setAttribute('role','status');
+    const choices=Object.entries(CAPABILITY_STORAGE_GROUPS).map(([key,name])=>{
+      const entry=el('div'),label=el('label'),checkbox=el('input');
+      checkbox.type='checkbox';checkbox.checked=key!=='confidence';
+      label.append(checkbox,document.createTextNode(' '+name));entry.append(label);storage.append(entry);
+      return [key,checkbox];
+    });
+    submit.addEventListener('click',async()=>{
+      const selected=choices.filter(([,control])=>control.checked).map(([key])=>key);
+      if(!selected.length){status.textContent='Select at least one group of statistics.';return;}
+      submit.disabled=true;status.textContent='Saving capability statistics…';
+      try{await onStore(selected);status.textContent='Capability statistics saved to a new worksheet.';}
+      catch(error){status.textContent=error.message;}
+      finally{submit.disabled=false;}
+    });
+    storage.append(submit,status);root.append(storage);
   }
   host.append(root);
   let rows=[],page=0;

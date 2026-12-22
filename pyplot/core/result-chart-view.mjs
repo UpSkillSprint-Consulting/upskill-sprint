@@ -199,7 +199,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       if(!series.length)return;
       const {scatterMatrix,correlationHeatmap,distributionPlot,barChart,pareto,spatial,capability}=series[0];
       if(capability){
-        const chart=renderCapability(document,host,capability,options,ranges.jumpToWorksheetRow);
+        const chart=renderCapability(document,host,capability,options,ranges.jumpToWorksheetRow,ranges.storeCapability);
         imageSource=chart.image;
         dispose=()=>{imageSource=null;chart.dispose();};
         onReady?.();

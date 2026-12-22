@@ -8,7 +8,7 @@ import {BOX_HISTOGRAM_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {CAPABILITY_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {CAPABILITY} from './capability.mjs';
 import {createCapabilityOptions} from './capability-format.mjs';
-import {capabilityCsv} from './capability-render.mjs';
+import {capabilityCsv,capabilityWorksheet} from './capability-render.mjs';
 import {RAINCLOUD,raincloudGroups} from './raincloud.mjs';
 import {createRaincloudResultControls} from './raincloud-result-controls.mjs';
 import {createRaincloudControls} from './raincloud-controls.mjs';
@@ -359,7 +359,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   more.className='pp-result-disclosure';
   controls.append(exportMenu,more);
   exportFormat.addEventListener('change',updateExports);
-  let imageReady=false,exportTask;
+  let imageReady=false,exportTask,capabilityStorageBusy=false;
   main.append(sizing.controls,axisEditor.panel,raincloudResults.root,sizing.viewport,diagnosticsHost,body);
   const probabilityHost=el('section');probabilityHost.hidden=true;probabilityHost.setAttribute('aria-label','Saved Probability Distributions');
   main.append(probabilityHost);
@@ -1551,8 +1551,19 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const {datasetId,version}=result.request.source;
       return api.explorerPage({datasetId,version,offset:row-1,limit:1},{signal});
     }:undefined;
+    const storeCapability=result.kind===CAPABILITY&&authorize?async sections=>{
+      if(capabilityStorageBusy)throw new Error('Capability statistics are already being saved.');
+      capabilityStorageBusy=true;
+      const chosenGraph=result.graph;
+      try{
+        const current=await authorize();
+        if(!current()||!ready||documents.get(active)!==result||cached.get(active)!==data||chosenGraph!==result.graph||previewGraph)
+          throw new Error('Open the current Capability Analysis report before storing statistics.');
+        await api.register(capabilityWorksheet(data,chosenGraph,sections),{registrationKey:document.defaultView.crypto.randomUUID()});
+      }finally{capabilityStorageBusy=false;}
+    }:undefined;
     chart.show(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},
-      {barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow},view=>{
+      {barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       if(result.kind===PARETO){

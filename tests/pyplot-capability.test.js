@@ -112,6 +112,69 @@ test('confidence level and sidedness determine Wilson and chi-square bounds',asy
   await assert.rejects(()=>result('upper',100),{code:'INVALID_STATISTICAL_REQUEST'});
 });
 
+test('nonnormal parameter overrides preserve fixed values and estimate the remaining parameters',async()=>{
+  const {run}=await fixture([[1,'A','P'],[2,'A','P'],[3,'A','P'],[4,'A','P'],[5,'A','P']]);
+  const options={mode:'nonnormal',distribution:'exponential-2',specifications:{lsl:1,usl:5}};
+  const manual=(await run({...options,fitParameters:{source:'manual',values:{threshold:.5}}})).result.periods[0];
+  assert.equal(manual.models.overall.parameters.threshold,.5);
+  near(manual.models.overall.parameters.scale,2.5);
+  near(manual.approved.overall.expected.above,Math.exp(-4.5/2.5));
+  const numerical=(await run({...options,distribution:'weibull',fitParameters:{source:'manual',values:{shape:2}}})).result.periods[0];
+  assert.equal(numerical.models.overall.parameters.shape,2);
+  assert.ok(Math.abs(numerical.models.overall.parameters.scale-Math.sqrt(11))<1e-4);
+  assert.ok(Number.isFinite(numerical.models.overall.aicc));
+  const fixed=(await run({...options,fitParameters:{source:'historical',values:{scale:2,threshold:0}},diagnostics:true})).result.periods[0];
+  assert.equal(fixed.models.overall.historical,true);
+  assert.equal(fixed.models.overall.aicc,undefined);
+  near(fixed.approved.overall.expected.above,Math.exp(-2.5));
+  assert.ok(fixed.diagnostics.pValue>0&&fixed.diagnostics.pValue<=1);
+  const invalid=(await run({...options,fitParameters:{source:'manual',values:{threshold:1.1}}})).result.periods[0];
+  assert.equal(invalid.models.overall,null);
+  assert.match(invalid.warnings[0],/threshold excludes observations/);
+  await assert.rejects(()=>run({...options,fitParameters:{source:'historical',values:{threshold:0}}}),{code:'INVALID_STATISTICAL_REQUEST'});
+  await assert.rejects(()=>run({...options,distribution:'auto',fitParameters:{source:'manual',values:{threshold:0}}}),{code:'INVALID_STATISTICAL_REQUEST'});
+});
+
+test('historical worksheet parameters restore from the pinned revision and AIAG/VDA names flow into storage',async()=>{
+  const {worker,run,replicates:[historical],period,createWorkerService}=await fixture(
+    [[1,'A','P',2],[2,'A','P',3],[3,'A','P',null],[4,'A','P',null],[5,'A','C',null],[6,'A','C',null]],
+    [{name:'Historical estimates',type:'number'}]);
+  const options={mode:'nonnormal',distribution:'weibull',indexMethod:'iso',indexNaming:'aiag-vda',processStage:'machine',
+    fitParameters:{source:'column',columnId:historical},specifications:{lsl:1,usl:7},scenario:{lsl:.5,usl:8},
+    periodColumnId:period,prior:'P',current:'C'};
+  const data=await run(options);
+  for(const period of data.result.periods)assert.deepEqual(period.models.overall.parameters,{shape:2,scale:3});
+  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+  const {CAPABILITY_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+  const {capabilityCsv,capabilityWorksheet}=await import('../pyplot/core/capability-render.mjs');
+  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),capability:{defectUnits:'percent'}}};
+  const results={schemaVersion:CAPABILITY_WORKSPACE_VERSION,open:['capability'],active:'capability',
+    layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},documents:[
+      {id:'capability',kind:'capability',title:'Capability',request:data.request,policy:'manual',graph},
+    ]};
+  const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results}});
+  const restored=createWorkerService({portableImportsEnabled:true});
+  const archive=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+  const reopened=await restored('statisticalComputation',archive.configuration.results.documents[0].request);
+  assert.deepEqual(reopened,data);
+  const stored=capabilityWorksheet(reopened,graph,['fit','indices','defects']);
+  assert.equal(stored.rows.length,4);
+  const names=stored.columns.map(({name})=>name);
+  assert.equal(stored.rows[0][names.indexOf('Shape')],2);
+  assert.equal(stored.rows[0][names.indexOf('Scale')],3);
+  assert.equal(stored.rows[1][names.indexOf('Specifications')],'What-if');
+  assert.ok(names.includes('Pmk.G')&&names.includes('Zm.LSL')&&names.includes('Total expected (%)'));
+  assert.ok(!names.includes('Mean'));
+  assert.match(capabilityCsv(data,graph).join(''),/"Pmk.G"/);
+  const worksheet=await worker('register',{input:stored,registrationKey:'test_capability_statistics'});
+  assert.equal(worksheet.rowCount,4);
+  assert.equal(worksheet.source.parentDatasetId,data.request.source.datasetId);
+  for(const [processStage,expected] of [['performance','Ppk.Z'],['capability','Cpk.Z']]){
+    const named=await run({...options,indexMethod:'z',processStage});
+    assert.ok(capabilityWorksheet(named,graph,['indices']).columns.some(({name})=>name===expected));
+  }
+});
+
 test('measurements across columns form one subgroup per row and retain exact cell provenance',async()=>{
   const {run,measurement,period,replicates}=await fixture([[7,'A','P',9,null],[10,'A','P',12,14],[2,'B','C',4,20]],
     [{name:'Repeat',type:'number'},{name:'Third',type:'number'}]);

@@ -64,7 +64,7 @@ export async function distributionDiagnostics(values,model,ad,{percentile,level,
     for(let i=0;i<sample.length;i++)sample[i]=draw();
     sample.sort();
     if(!Number.isFinite(sample[0])||!Number.isFinite(sample.at(-1)))continue;
-    const refit=model.historical?model:await fitDistribution(sample,model.id,checkpoint);
+    const refit=model.historical?model:await fitDistribution(sample,model.id,checkpoint,model.fixed);
     if(refit.reason)continue;
     const statistic=testStatistic(sample,refit,test);
     if(!Number.isFinite(statistic))continue;

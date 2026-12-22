@@ -1,6 +1,6 @@
 import {datasetReader} from './dataset.mjs';
 import {DataError} from './data-error.mjs';
-import {DISTRIBUTIONS,fitPreparedDistribution,modelCdf,modelQuantile,modelSurvival,prepareDistributionSample} from './distribution-fit.mjs';
+import {DISTRIBUTIONS,distributionDefinition,fitPreparedDistribution,modelCdf,modelQuantile,modelSurvival,prepareDistributionSample} from './distribution-fit.mjs';
 import {describeCandidate} from './distribution-fit-candidates.mjs';
 import {distributionDiagnostics} from './distribution-diagnostics.mjs';
 import {empiricalConfidenceInterval} from './probability-distributions.mjs';
@@ -15,6 +15,10 @@ import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 export const CAPABILITY='capability';
 export const CAPABILITY_NAME='Capability Analysis';
 export const CAPABILITY_ANALYSIS_DEFAULTS=Object.freeze({sigmaMultiple:6,confidenceLevel:95,confidenceSide:'two-sided'});
+export const CAPABILITY_STAGES=Object.freeze({
+  performance:'Process performance',capability:'Process capability',machine:'Machine performance',
+});
+export const CAPABILITY_PARAMETER_LABELS=Object.freeze({location:'Location',shape:'Shape',scale:'Scale',threshold:'Threshold'});
 const code='INVALID_STATISTICAL_REQUEST';
 const fail=message=>{throw new DataError(code,message);};
 const finite=value=>Number.isFinite(value)?value:null;
@@ -31,14 +35,39 @@ function specifications(input){
   return {lsl,usl,target};
 }
 
+function parameterValues(input,definition,complete){
+  checkFields(input,definition.parameters,code);
+  const entries=Object.entries(input);
+  if(!entries.length||complete&&entries.length!==definition.parameters.length||
+    entries.some(([key,value])=>!Number.isFinite(value)||['shape','scale'].includes(key)&&value<=0))
+    fail(complete?'Enter all finite historical parameters. Shape and scale must be positive.':
+      'Enter at least one finite fixed parameter. Shape and scale must be positive.');
+  return Object.fromEntries(entries);
+}
+
+function normalizeFitParameters(input,mode,distribution){
+  if(input==null)return null;
+  const definition=distributionDefinition(distribution);
+  if(mode!=='nonnormal'||!definition)fail('Choose a specific nonnormal distribution before entering fit parameters.');
+  checkFields(input,['source','values','columnId'],code);
+  if(input.source==='column'){
+    if(input.values!==undefined||typeof input.columnId!=='string'||!input.columnId.trim()||input.columnId.length>4096)
+      fail('Choose a numeric historical parameter column.');
+    return {source:'column',columnId:input.columnId};
+  }
+  if(!['manual','historical'].includes(input.source)||input.columnId!==undefined||!input.values)
+    fail('Choose a valid fit parameter source.');
+  return {source:input.source,values:parameterValues(input.values,definition,input.source==='historical')};
+}
+
 export function normalizeCapabilityOptions(input,columnId){
   checkFields(input,['mode','specifications','scenario','subgroupColumnId','subgroupSize','periodColumnId',
     'prior','current','distribution','indexMethod','diagnostics','additionalMeasurementIds','sigmaMultiple',
-    'confidenceLevel','confidenceSide'],code);
+    'confidenceLevel','confidenceSide','fitParameters','indexNaming','processStage'],code);
   const {mode='normal',scenario=null,subgroupColumnId=null,subgroupSize=null,periodColumnId=null,
     prior=null,current=null,distribution='auto',indexMethod='z',diagnostics=false,additionalMeasurementIds=[],
     sigmaMultiple=CAPABILITY_ANALYSIS_DEFAULTS.sigmaMultiple,confidenceLevel=CAPABILITY_ANALYSIS_DEFAULTS.confidenceLevel,
-    confidenceSide=CAPABILITY_ANALYSIS_DEFAULTS.confidenceSide}=input;
+    confidenceSide=CAPABILITY_ANALYSIS_DEFAULTS.confidenceSide,indexNaming='six-sigma',processStage='performance'}=input;
   if(!Array.isArray(additionalMeasurementIds))fail('Choose numeric worksheet columns for subgroups across columns.');
   const wide=additionalMeasurementIds.length>0;
   const ids=[...additionalMeasurementIds,...[subgroupColumnId,periodColumnId].filter(id=>id!==null)];
@@ -56,9 +85,15 @@ export function normalizeCapabilityOptions(input,columnId){
   if(!Number.isFinite(confidenceLevel)||confidenceLevel<50||confidenceLevel>99.99||
     !['two-sided','lower','upper'].includes(confidenceSide))
     fail('Choose a confidence level from 50% to 99.99% and an interval direction.');
+  if(!['six-sigma','aiag-vda'].includes(indexNaming)||!Object.hasOwn(CAPABILITY_STAGES,processStage)||
+    indexNaming==='aiag-vda'&&mode!=='nonnormal')fail('Choose a valid nonnormal capability naming convention and process stage.');
+  const fitParameters=normalizeFitParameters(input.fitParameters,mode,distribution);
+  if(fitParameters?.source==='column'&&[columnId,...ids].includes(fitParameters.columnId))
+    fail('Use a separate worksheet column for historical fit parameters.');
   return {mode,specifications:specifications(input.specifications??{}),scenario:scenario===null?null:specifications(scenario),
     subgroupColumnId,subgroupSize,periodColumnId,prior,current,distribution,indexMethod,diagnostics,
-    additionalMeasurementIds:[...additionalMeasurementIds],sigmaMultiple,confidenceLevel,confidenceSide};
+    additionalMeasurementIds:[...additionalMeasurementIds],sigmaMultiple,confidenceLevel,confidenceSide,
+    ...(fitParameters?{fitParameters}:{}),...(indexNaming==='aiag-vda'?{indexNaming,processStage}:{})};
 }
 
 export function capabilityColumns(dataset,request){
@@ -75,6 +110,7 @@ export function capabilityColumns(dataset,request){
   if(new Set(measurements.map(({column})=>column.unit).filter(Boolean)).size>1)
     fail('Subgroup measurement columns must use the same units.');
   return {measurements,
+    historical:role(request.options.fitParameters?.columnId??null,isScatterMeasurement),
     subgroup:role(request.options.subgroupColumnId,isScatterCategory),period:role(request.options.periodColumnId,isScatterCategory)};
 }
 
@@ -154,6 +190,8 @@ function indices(model,spec,method,k){
   const centered=both?lower===null||upper===null?null:Math.min(lower,upper):lower??upper;
   return {potential,centered,lower,upper,expected:tails,
     zBench:tails?finite(-zQuantile(tails.total)):null,
+    zLower:tails?.below==null?null:finite(-zQuantile(tails.below)),
+    zUpper:tails?.above==null?null:finite(-zQuantile(tails.above)),
     cpm:normal&&both&&target!==null?finite((usl-lsl)/(k*Math.hypot(model.parameters.scale,center-target))):null};
 }
 
@@ -169,13 +207,26 @@ function evaluateSpec(spec,values,models,method,{sigmaMultiple,confidenceLevel,c
 }
 
 export async function computeCapability(dataset,request,{signal,onProgress}={}){
-  const {measurements,subgroup,period}=capabilityColumns(dataset,request),reader=datasetReader(dataset);
+  const {measurements,subgroup,period,historical}=capabilityColumns(dataset,request),reader=datasetReader(dataset);
   const wide=measurements.length>1;
   const opts=request.options,start=request.selection?.start??0,end=request.selection?.end??reader.rowCount;
   const periods=period?[['prior',opts.prior],['current',opts.current]]:[['all',null]];
   const strata=new Map(periods.map(([key,label])=>[key,{key,label,values:[],rows:[],measurementIndices:[],groups:new Map()}]));
   const validate=({column,index})=>createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index));
   const validMeasurements=measurements.map(validate),validPeriod=period?validate(period):null,validSubgroup=subgroup?validate(subgroup):null;
+  let fixed=opts.fitParameters?.values;
+  if(historical){
+    const definition=distributionDefinition(opts.distribution),valid=validate(historical);
+    const keys=definition.parameters;
+    if(reader.rowCount<keys.length)fail('The historical column must contain all required fit parameters.');
+    const entries=keys.map((key,index)=>{
+      const value=reader.value(index,historical.index);
+      if(!Number.isFinite(value)||valid(value).state!=='valid')
+        fail('Enter a valid '+key+' in source row '+(index+1)+' of the historical parameter column.');
+      return [key,value];
+    });
+    fixed=parameterValues(Object.fromEntries(entries),definition,true);
+  }
   let excluded=0,otherPeriod=0,last=-Infinity;
   async function checkpoint(){
     if(signal?.aborted)throw new DataError('ABORTED','Capability Analysis cancelled.');
@@ -227,11 +278,12 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
       const ids=opts.distribution==='auto'?DISTRIBUTIONS.map(({id})=>id):[opts.distribution];
       for(const id of ids){
         await checkpoint();
-        rankings.push(await describeCandidate(sorted,await fitPreparedDistribution(prepared,id,checkpoint),checkpoint));
+        rankings.push(await describeCandidate(sorted,await fitPreparedDistribution(prepared,id,checkpoint,fixed),checkpoint));
       }
       rankings.sort((a,b)=>(a.aicc??Infinity)-(b.aicc??Infinity));
-      models.overall=rankings.find(model=>Number.isFinite(model.aicc))??null;
-      if(!models.overall)warnings.push('No eligible distribution could be fitted.');
+      models.overall=rankings.find(model=>!model.reason&&(model.historical||Number.isFinite(model.aicc)))??null;
+      if(!models.overall)warnings.push(opts.fitParameters&&rankings[0]?.reason?
+        rankings[0].reason:'No eligible distribution could be fitted.');
       else if(opts.diagnostics)diagnostics=await distributionDiagnostics(sorted,models.overall,models.overall.ad??null,
         {level:.95,test:'ad'},checkpoint);
     }

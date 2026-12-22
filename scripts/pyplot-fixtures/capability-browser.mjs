@@ -8,10 +8,10 @@ export async function checkCapability(browser,origin){
     const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
     const rows=Array.from({length:29},(_,i)=>{
       const diameter=7+i*.53+((i*5)%7)/7;
-      return [i<12?'Prior':'Current',diameter,i%3>0,'Batch '+Math.floor((i%12)/4),diameter-.25];
+      return [i<12?'Prior':'Current',diameter,i%3>0,'Batch '+Math.floor((i%12)/4),diameter-.25,[2,12][i]??null];
     });
     const body=source.replace("{name:'Passed',type:'boolean'}",
-      "{name:'Passed',type:'boolean'},{name:'Batch',type:'text'},{name:'Repeat diameter',type:'number'}")
+      "{name:'Passed',type:'boolean'},{name:'Batch',type:'text'},{name:'Repeat diameter',type:'number'},{name:'Historical estimates',type:'number'}")
       .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
     assert.notEqual(body,source);
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
@@ -178,5 +178,37 @@ export async function checkCapability(browser,origin){
     assert.equal(await setup.getByLabel('Tolerance K × σ',{exact:true}).inputValue(),'5');
     assert.equal(await setup.getByLabel('Confidence level (%)',{exact:true}).inputValue(),'90');
     assert.equal(await setup.getByLabel('Confidence interval type',{exact:true}).inputValue(),'upper');
+    const apply=editor.getByRole('button',{name:'Apply changes',exact:true});
+    await setup.getByLabel('Analysis method',{exact:true}).selectOption('nonnormal');
+    await setup.getByLabel('Distribution',{exact:true}).selectOption('weibull');
+    await setup.getByLabel('Fit parameter source',{exact:true}).selectOption('manual');
+    await setup.getByLabel('Shape parameter',{exact:true}).fill('2');
+    await setup.getByLabel('Capability index naming',{exact:true}).selectOption('aiag-vda');
+    await setup.getByLabel('Process stage',{exact:true}).selectOption('capability');
+    await apply.click();
+    await editor.waitFor({state:'hidden'});
+    await chart.getByText('Fixed parameters',{exact:true}).first().waitFor();
+    await chart.getByText('Cpk.Z',{exact:true}).first().waitFor();
+    await edit.click();
+    assert.equal(await setup.getByLabel('Shape parameter',{exact:true}).inputValue(),'2');
+    await setup.getByLabel('Fit parameter source',{exact:true}).selectOption('column');
+    await setup.getByLabel('Historical parameter column',{exact:true}).selectOption({label:'Historical estimates'});
+    await setup.getByLabel('Nonnormal index method',{exact:true}).selectOption('iso');
+    await setup.getByLabel('Process stage',{exact:true}).selectOption('machine');
+    await apply.click();
+    await editor.waitFor({state:'hidden'});
+    await chart.getByText('Worksheet column',{exact:true}).first().waitFor();
+    await chart.getByText('Pmk.G',{exact:true}).first().waitFor();
+    await result.getByText('Worksheet storage',{exact:true}).click();
+    await result.getByLabel('Process data and specification limits',{exact:true}).uncheck();
+    await result.getByLabel('Observed and expected defects',{exact:true}).uncheck();
+    await result.getByRole('button',{name:'Save capability statistics to worksheet',exact:true}).click();
+    const worksheet=ui.getByRole('tab',{name:'Capability statistics',exact:true});
+    await worksheet.waitFor();
+    await worksheet.click();
+    const stored=ui.locator('#pe-table');
+    await stored.getByRole('columnheader',{name:/Pmk.G/}).waitFor();
+    await stored.getByRole('columnheader',{name:/Scale/}).waitFor();
+    assert.equal(await stored.getByRole('columnheader',{name:/Overall SD/}).count(),0);
   }finally{await page.close();}
 }
