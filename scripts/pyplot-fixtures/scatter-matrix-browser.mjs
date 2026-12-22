@@ -51,14 +51,33 @@ export async function checkScatterMatrix(browser,origin){
     await expectPanel(1,0,'points');
     await expectPanel(0,0,'density');
     await result.getByText('Chart size',{exact:true}).click();
-    await result.getByLabel('Width (px)',{exact:true}).fill('680');
-    await result.getByLabel('Height (px)',{exact:true}).fill('480');
+    const chart=result.getByRole('region',{name:'Scatter Matrix chart'});
+    const matrix=chart.locator('svg');
+    const chartWidth=result.getByLabel('Width (px)',{exact:true});
+    const chartHeight=result.getByLabel('Height (px)',{exact:true});
+    const plotCell=panel(1,0).locator(':scope > rect');
+    await chartWidth.fill('620');
+    await chartHeight.fill('440');
     await result.getByRole('button',{name:'Apply size',exact:true}).click();
     await result.locator('[data-chart-legend] text[font-weight=bold] > title').filter({hasText:/^Shift$/}).waitFor({state:'attached'});
-    const size=await result.locator('svg[aria-label^="Scatter Matrix for"]').evaluate(svg=>{
-      const {width,height}=svg.getBoundingClientRect();return [width,height];
-    });
-    assert.deepEqual(size,[680,480]);
+    assert.deepEqual(await chart.evaluate(region=>[region.offsetWidth,region.offsetHeight]),[620,440]);
+    const originalWidth=(await plotCell.boundingBox()).width;
+    await result.getByLabel('Lock aspect ratio',{exact:true}).check();
+    const resize=result.getByRole('button',{name:'Resize chart'});
+    await resize.scrollIntoViewIfNeeded();
+    const corner=await resize.boundingBox();
+    await page.mouse.move(corner.x+corner.width/2,corner.y+corner.height/2);
+    await page.mouse.down();
+    await page.mouse.move(corner.x+corner.width/2+155,corner.y+corner.height/2+110,{steps:5});
+    await page.mouse.up();
+    assert.deepEqual(await chart.evaluate(region=>[region.offsetWidth,region.offsetHeight]),[775,550]);
+    await page.waitForFunction(({cell,originalWidth})=>cell.getBoundingClientRect().width>originalWidth*1.15,
+      {cell:await plotCell.elementHandle(),originalWidth});
+    const panelSize=await plotCell.boundingBox();
+    assert.ok(Math.abs(panelSize.width-panelSize.height)<1,'Resize preserves square panels');
+    await result.getByLabel('Scale (%)',{exact:true}).fill('110');
+    await result.getByRole('button',{name:'Scale chart',exact:true}).click();
+    assert.deepEqual(await chart.evaluate(region=>[region.offsetWidth,region.offsetHeight]),[853,605]);
     const marker=panel(1,0).locator('path[opacity]').first();
     await marker.evaluate(path=>{
       const [,x,y]=path.getAttribute('d').match(/^M([\d.]+) ([\d.]+)/);
@@ -100,7 +119,7 @@ export async function checkScatterMatrix(browser,origin){
     const svgText=await readFile(await svg.path(),'utf8');
     assert.match(svgText,/Scatter Matrix for/);
     assert.match(svgText,/<title>Shift<\/title>/);
-    assert.match(svgText,/width="680"/);
+    assert.equal(Number(svgText.match(/<svg[^>]*\swidth="(\d+)"/)[1]),Math.round((await matrix.boundingBox()).width));
     assert.equal(svg.suggestedFilename(),'scatter-matrix.svg');
 
     const enable=async()=>{
@@ -119,6 +138,9 @@ export async function checkScatterMatrix(browser,origin){
     await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
     await close.press('Enter');
     await expectPanel(1,0,'fit');
+    assert.equal(await chartWidth.inputValue(),'853');
+    assert.equal(await chartHeight.inputValue(),'605');
+    assert.equal(await result.getByLabel('Lock aspect ratio',{exact:true}).isChecked(),true);
     assert.ok(await panel(1,0).locator('path[fill-opacity="0.19"]').count());
     await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
     const editor=result.getByRole('complementary',{name:'Edit Scatter Matrix',exact:true});
@@ -131,5 +153,7 @@ export async function checkScatterMatrix(browser,origin){
     await editor.waitFor({state:'hidden'});
     await expectPanel(1,0,'fit');
     assert.ok(await panel(1,0).locator('path[fill="#bb3261"]').count());
+    await result.getByRole('button',{name:'Reset to automatic',exact:true}).click();
+    assert.equal(await chart.evaluate(region=>region.closest('.pp-chart-canvas').hasAttribute('data-pp-sized')),false);
   }finally{await page.close();}
 }

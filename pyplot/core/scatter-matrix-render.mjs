@@ -3,7 +3,7 @@ import {MATRIX_DENSITY_CELLS,MATRIX_HISTOGRAM_BINS,matrixDomain,matrixPosition,m
 import {gaussianDensityPoints} from './density-kernel.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {correlationCsv,renderCorrelationSummary} from './correlation-render.mjs';
-import {sizedSvgExport} from './chart-sizing.mjs';
+import {sizeMatrixSvg} from './chart-sizing.mjs';
 import {adaptiveFormat,legendEntries,numericTicks,pointDisplay,svgLabel,svgLegendSpace,tickText} from './adaptive-chart-format.mjs';
 import {addSvgSeriesKey} from './chart-image-export.mjs';
 
@@ -447,10 +447,10 @@ export function renderScatterMatrix(document,host,data,options){
   }
   host.append(notes,...(key?[key]:[]),scroller,tooltip);
   scroller.append(svg);
-  scroller.dataset.ppChartFrame='';
+  const sizing=sizeMatrixSvg(host,scroller,svg,{width,height,minScale:100/cell});
 
   return {
-    dispose(){notes.remove();key?.remove();scroller.remove();tooltip.remove();},
+    dispose(){sizing.dispose();notes.remove();key?.remove();scroller.remove();tooltip.remove();},
     async image(format){
       const output=svg.cloneNode(true),view=document.defaultView;
       const exportHeight=height+keyHeight;
@@ -459,7 +459,7 @@ export function renderScatterMatrix(document,host,data,options){
         output.firstElementChild.setAttribute('height',exportHeight);
         variables.forEach(({label},i)=>output.append(text(16,height+20+i*18,names[i]+' — '+label,{'text-anchor':'start'})));
       }
-      const imageSize=sizedSvgExport(svg,width,exportHeight);
+      const imageSize=sizing.imageSize(keyHeight);
       output.setAttribute('width',imageSize.width);
       output.setAttribute('height',imageSize.height);
       const source='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new view.XMLSerializer().serializeToString(output));

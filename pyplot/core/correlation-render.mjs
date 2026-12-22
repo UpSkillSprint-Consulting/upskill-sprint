@@ -1,7 +1,7 @@
 import {CORRELATION_DEFAULTS,correlationCellState,correlationFilterReasons} from './correlation-format.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {getPalette} from './theme-catalog.mjs';
-import {chartHeight,observeChartSize} from './chart-sizing.mjs';
+import {sizeMatrixSvg} from './chart-sizing.mjs';
 import {adaptiveFormat,legendPosition,showChartLegend,svgLabel} from './adaptive-chart-format.mjs';
 import {addSvgSeriesKey} from './chart-image-export.mjs';
 
@@ -191,7 +191,6 @@ export function renderCorrelationHeatmap(document,host,data,options){
     }
   }
   scroller.append(svg);
-  scroller.dataset.ppChartFrame='';
   let scale=1;
   const positionHeaders=()=>{
     // Scroll offsets use CSS pixels while the SVG headers use viewBox units.
@@ -210,22 +209,12 @@ export function renderCorrelationHeatmap(document,host,data,options){
     corner.setAttribute('transform','translate('+scrollLeft+' '+columnOffset+')');
   };
   scroller.addEventListener('scroll',positionHeaders,{passive:true});
-  const resize=()=>{
-    if(!host.clientWidth)return;
-    const manualHeight=chartHeight(scroller);
-    const availableWidth=manualHeight?host.clientWidth:Math.min(host.clientWidth,896);
-    const availableHeight=manualHeight??600;
-    const fit=Math.min(availableWidth/viewWidth,availableHeight/height);
-    // Keep dense matrices legible and scrollable when the entire grid cannot fit.
-    scale=Math.max(36/width,manualHeight?fit:Math.min(2,fit));
-    svg.setAttribute('width',viewWidth*scale);
-    svg.setAttribute('height',height*scale);
+  const sizing=sizeMatrixSvg(host,scroller,svg,{width:viewWidth,height,minScale:36/width,onResize(nextScale){
+    scale=nextScale;
     positionHeaders();
-  };
-  const stopResize=observeChartSize(host,resize);
-  resize();
+  }});
   return {
-    dispose(){stopResize();description.remove();scroller.remove();},
+    dispose(){sizing.dispose();description.remove();scroller.remove();},
     async image(format){
       const view=document.defaultView;
       const output=svg.cloneNode(true);
@@ -233,7 +222,7 @@ export function renderCorrelationHeatmap(document,host,data,options){
       const headers=output.querySelector('[data-role="heatmap-column-headers"]');
       output.insertBefore(headers,output.querySelector('[data-role="heatmap-cells"]').nextSibling);
       output.querySelector('rect[visibility]').setAttribute('visibility','hidden');
-      const imageSize={width:Math.round(viewWidth*scale),height:Math.round(height*scale)};
+      const imageSize=sizing.imageSize();
       output.setAttribute('width',imageSize.width);
       output.setAttribute('height',imageSize.height);
       const content=new view.XMLSerializer().serializeToString(output);
