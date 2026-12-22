@@ -9,6 +9,15 @@ export function scatterFitLabel(fit,{fitEquation,fitRSquared}){
 }
 
 export function scatterFitOverlay(scatter,template,escape,style){
+ if(scatter.quantileRegression){
+  const traces=scatter.quantileRegression.models.flatMap((model,index)=>model.reason?[]:[{
+   type:'scatter',mode:'lines',name:'τ = '+model.q,x:model.x,y:model.y,
+   line:{color:style?.lineColor??template.layout.colorway[(index+1)%template.layout.colorway.length],
+    width:style?.lineWidth??2,dash:style?.dash??'solid'},
+   hovertemplate:'X %{x:.6g}<br>Fitted quantile %{y:.6g}<extra>%{fullData.name}</extra>',
+  }]);
+  return {traces,annotation:null};
+ }
  const bands=[],lines=[],labels=[];
  const fits=scatter.fits??[];
  for(const [index,fit] of fits.entries()){

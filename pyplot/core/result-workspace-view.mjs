@@ -5,7 +5,9 @@ import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.m
 import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME,boxHistogramGroup} from './box-histogram.mjs';
 import {boxHistogramSeries,boxHistogramSummary} from './box-histogram-render.mjs';
 import {BOX_HISTOGRAM_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
-import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {parseRegressionQuantiles} from './quantile-regression.mjs';
+import {quantileRegressionCsv,renderQuantileRegression} from './quantile-regression-report.mjs';
 import {CAPABILITY} from './capability.mjs';
 import {createCapabilityOptions} from './capability-format.mjs';
 import {capabilityCsv,capabilityWorksheet} from './capability-render.mjs';
@@ -492,6 +494,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const xMeasurement=field('X measurement','scatterX','',[],dataGroup);
   const yMeasurement=field('Y measurement','scatterY','',[],dataGroup);
   const category=field('Group by category','category','',[],dataGroup);
+  const quantileValues=field('Quantiles','quantileRegressionValues','text',null,dataGroup);
+  quantileValues.maxLength=300;
   const scatterStyles=createScatterStyleView(document,field,category);
   const marginals=createScatterMarginalsView(document,field,category);
   const outerMarginals=createScatterMarginalsView(document,field,category,{title:'Marginal layer 2',prefix:'outer',labelPrefix:'Layer 2 '});
@@ -934,6 +938,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     showGroupControls(result,cached.get(result.id));
     loadedGraph=result.graph;
     const scatter=result.kind===SCATTERPLOT,data=cached.get(result.id);
+    const quantile=scatter?result.request.options.quantileRegression:null;
     raincloudSection.hidden=result.kind!==RAINCLOUD;
     if(!raincloudSection.hidden){
       raincloudControls.groups(data?raincloudGroups(data):[]);
@@ -941,6 +946,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     xMeasurement.parentElement.hidden=yMeasurement.parentElement.hidden=markerSize.parentElement.hidden=
       category.parentElement.hidden=equal.parentElement.hidden=marks.hidden=uncertainty.hidden=fitPanel.hidden=!scatter;
+    quantileValues.parentElement.hidden=!quantile;
+    quantileValues.value=quantile?.quantiles.join(', ')??'';
+    if(quantile)category.parentElement.hidden=uncertainty.hidden=fitPanel.hidden=true;
     fields.lineWidth.parentElement.hidden=scatter||[BOX_PLOT,VIOLIN_PLOT,BOX_VIOLIN,BOX_HISTOGRAM,RAINCLOUD,REFERENCE_HISTOGRAM].includes(result.kind);
     editSetup.hidden=scatter;
     const boxHistogram=result.kind===BOX_HISTOGRAM,histogram=result.kind===REFERENCE_HISTOGRAM||boxHistogram;
@@ -994,10 +1002,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         minus.value=options.errors?.[axis]?.minus??'';
         minus.disabled=!plus.value;
       }
-      fillScatterColumns(document,xMeasurement,(options.regression?data?.columns:data?.xColumns)??data?.columns??[],result.request.source.xColumnId);
+      fillScatterColumns(document,xMeasurement,(options.regression||quantile?data?.columns:data?.xColumns)??data?.columns??[],result.request.source.xColumnId);
       fillScatterColumns(document,yMeasurement,data?.columns??[],result.request.source.yColumnId);
     }
-    marginals.load(scatter,scatter?result.request.options:undefined);
+    marginals.load(scatter&&!quantile,scatter?result.request.options:undefined);
     const layered=scatter&&hasMarginalLayers(result.request.options);
     marginals.panel.querySelector('summary').textContent=layered?'Marginal layer 1':'Marginal plots';
     if(layered){
@@ -1014,7 +1022,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const residual360=result.request.options?.regression?.dashboard==='residual360';
     for(const key of ['horizontalLabel','verticalLabel'])fields[key].parentElement.hidden=residual360;
     regressionOptions.load(Boolean(scatter&&result.request.options.regression),formatting.regressionStyle,residual360);
-    const fullScatter=scatter&&!result.request.options.regression;
+    const fullScatter=scatter&&!result.request.options.regression&&!quantile;
     scatterAxes.load(fullScatter,scatter?data:null,scatter?result.request.options:null,formatting.timeAxis);
     scatterPresentation.load(fullScatter,scatter?data:null,scatter?result.request.options:null,formatting.presentation);
     const style=formatting.scatterStyle??defaultScatterStyle();
@@ -1147,8 +1155,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatter=result.kind===SCATTERPLOT;
     try{
       const graph=captureGraph(result);
-      if(scatter){
+      if(scatter&&(!result.request.options.quantileRegression||analysisEditor)){
         const regression=result.request.options.regression;
+        const quantile=result.request.options.quantileRegression;
         if(!xMeasurement.value||!yMeasurement.value||xMeasurement.value===yMeasurement.value){
           editStatus.textContent='Choose different X and Y measurements.';return;
         }
@@ -1158,7 +1167,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           ...(fitEquation.checked?{fitEquation:true}:{}),...(fitRSquared.checked?{fitRSquared:true}:{})}:fit.value?{smoothFit:{
           method:fit.value,scope:fitScope.value,...(fit.value==='lowess'?{span:fitSpan.valueAsNumber/100}:{window:fitWindow.valueAsNumber}),
         }}:{};
-        const request=normalizeScatterRequest({...result.request,options:{...marginals.capture(),...scatterAxes.requestOptions(),
+        const request=normalizeScatterRequest({...result.request,options:quantile?{
+          quantileRegression:parseRegressionQuantiles(quantileValues.value),...hover.capture(),
+        }:{...marginals.capture(),...scatterAxes.requestOptions(),
           ...(hasMarginalLayers(result.request.options)?{
             [result.request.options.scatterTrio?'scatterTrio':'marginalPlot']:true,outerMarginals:outerMarginals.capture(),
           }:{}),
@@ -1262,6 +1273,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }
     }
     const regression=Boolean(result?.request.options?.regression),residual360=result?.request.options?.regression?.dashboard==='residual360';
+    const quantile=Boolean(result?.request.options?.quantileRegression);
+    const quantileCsv=exportFormat.querySelector('[value="quantile-regression-csv"]');
+    if(quantile&&!quantileCsv)exportFormat.add(new document.defaultView.Option('Quantile model CSV','quantile-regression-csv'));
+    if(!quantile&&quantileCsv){
+      if(exportFormat.value===quantileCsv.value)exportFormat.value='csv';
+      quantileCsv.remove();
+    }
     const comboCsv=exportFormat.querySelector('[value="box-histogram-bins"]');
     if(kind===BOX_HISTOGRAM&&!comboCsv)exportFormat.add(new document.defaultView.Option('Histogram bins CSV','box-histogram-bins'));
     if(kind!==BOX_HISTOGRAM&&comboCsv){
@@ -1285,7 +1303,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     imageExport.load(result?.id,result?adaptiveFormat(result.graph):{});
     imageExport.panel.hidden=!['png','svg','jpeg'].includes(exportFormat.value);
     exportButton.disabled=Boolean(exportTask||previewGraph)||(!imageReady&&['png','svg','jpeg','pareto-displayed-csv','spatial-visible-csv','spatial-selected-csv'].includes(exportFormat.value))||
-      ((['csv','displayed-csv','raincloud-full-csv','pareto-rows-csv','box-histogram-bins'].includes(exportFormat.value)||exportFormat.value.startsWith('regression-'))&&!data)
+      ((['csv','displayed-csv','raincloud-full-csv','pareto-rows-csv','box-histogram-bins','quantile-regression-csv'].includes(exportFormat.value)||exportFormat.value.startsWith('regression-'))&&!data)
       ||raincloud&&exportFormat.value==='displayed-csv'&&!imageReady;
     copyButton.hidden=!(document.defaultView.ClipboardItem&&document.defaultView.navigator.clipboard?.write);
     copyButton.disabled=printButton.disabled=Boolean(exportTask||previewGraph)||!imageReady;
@@ -1374,6 +1392,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           const parts=chart.displayedParetoCsv();
           if(!current()||!parts)throw new Error('Wait for the Pareto chart to finish rendering.');
           downloadScatterFile(document,fileName+'-displayed.csv',new browser.Blob(parts,{type:'text/csv'}));
+        }else if(request.options?.quantileRegression&&format==='quantile-regression-csv'){
+          if(!current())throw new Error('The workspace changed before download.');
+          downloadScatterFile(document,'quantile-regression-models.csv',new browser.Blob(quantileRegressionCsv(data),{type:'text/csv'}));
         }else if(result.kind===BOX_HISTOGRAM&&format==='box-histogram-bins'){
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,BOX_HISTOGRAM+'-bins.csv',new browser.Blob(histogramExportCsv(boxHistogramSeries(data)),{type:'text/csv'}));
@@ -1694,7 +1715,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function populateSummary(result,data,target,downloadReport){
     if(result.kind===SCATTERPLOT){
       if(data.result?.regression)renderRegressionSummary(document,data,target,result.graph,downloadReport);
-      else renderScatterDetails(document,data,target);
+      else{
+        if(data.result?.quantileRegression)renderQuantileRegression(document,data,target);
+        renderScatterDetails(document,data,target);
+      }
     }
     else if(result.kind===CORRELATION_HEATMAP)return renderCorrelationSummary(document,data,result.graph,target);
     else if(result.kind===SCATTER_MATRIX)scatterMatrixSummary(document,data,result.graph,target);
@@ -2060,6 +2084,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===BOX_HISTOGRAM))schemaVersion=BOX_HISTOGRAM_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===CAPABILITY))schemaVersion=CAPABILITY_WORKSPACE_VERSION;
       if(saved.some(item=>item.request.options?.regression?.dashboard==='residual360'))schemaVersion=RESIDUAL360_WORKSPACE_VERSION;
+      if(saved.some(item=>item.request.options?.quantileRegression))schemaVersion=QUANTILE_REGRESSION_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{})},documents:saved,open,active});
     },

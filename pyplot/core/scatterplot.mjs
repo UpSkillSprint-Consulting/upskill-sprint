@@ -8,7 +8,7 @@ import {hoverColumnIds} from './scatter-hover.mjs';
 export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 
 export const SCATTERPLOT='scatterplot';
-export const scatterPlotName=options=>options?.regression?.dashboard==='residual360'?'Residual360':options?.regression?'Simple Linear Regression':options?.scatterTrio?'ScatterPlot Trio':options?.marginalPlot?'Marginal Plot':'Scatterplot';
+export const scatterPlotName=options=>options?.quantileRegression?'Quantile Regression Plot':options?.regression?.dashboard==='residual360'?'Residual360':options?.regression?'Simple Linear Regression':options?.scatterTrio?'ScatterPlot Trio':options?.marginalPlot?'Marginal Plot':'Scatterplot';
 export const hasMarginalLayers=options=>Boolean(options?.marginalPlot||options?.scatterTrio);
 export const SCATTER_POINT_LIMIT=100_000;
 export const usesScatterDesign=request=>Boolean(request.options.categoryColumnId||request.options.marginalTypes||
@@ -64,6 +64,9 @@ export async function computeScatter(api,request,{groupPanels=false,groupFits=[]
  const result=await api.statisticalComputation(computation,options);
  if(JSON.stringify(result.request)!==JSON.stringify(computation))
   throw new DataError('INVALID_RESULT_CONFIGURATION','The scatterplot returned a different measurement request.');
+ const models=result.result.quantileRegression?.models;
+ if(models&&!models.some(model=>!model.reason))
+  throw new DataError('INVALID_RESULT_CONFIGURATION',models[0].reason);
  const {xColumnId,yColumnId}=request.source;
  return {...result,columns,xColumns:horizontalMeasurements(dataset),worksheetColumns:dataset.columns,
   categoryColumns:dataset.columns.filter(isScatterCategory),xColumn:dataset.columns.find(column=>column.id===xColumnId),
