@@ -18,7 +18,7 @@ import {checkDensityPlot} from './pyplot-fixtures/density-browser.mjs';
 import {checkViolinPlot} from './pyplot-fixtures/violin-browser.mjs';
 import {checkBoxPlot} from './pyplot-fixtures/boxplot-browser.mjs';
 import {checkReferenceHistogram} from './pyplot-fixtures/reference-histogram-browser.mjs';
-import {checkBarChart,checkScatterplot,checkSimpleRegression} from './pyplot-fixtures/scatterplot-browser.mjs';
+import {checkBarChart,checkQuantileRegression,checkScatterplot,checkSimpleRegression} from './pyplot-fixtures/scatterplot-browser.mjs';
 import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-browser.mjs';
 
 const repo = new URL('../', import.meta.url);
@@ -56,6 +56,11 @@ try {
     const browser = await engine.launch(channel?{channel}:{});
     try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
+      if(process.env.PYPLOT_QUANTILE_REGRESSION_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkQuantileRegression(browser,origin);
+        console.log(name,'quantile regression fitting, edit, export and restore passed');
+        if(process.env.PYPLOT_QUANTILE_REGRESSION_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_CAPABILITY_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkCapability(browser,origin);
         console.log(name,'Capability Analysis methods, reports, source rows and workspace restore passed');

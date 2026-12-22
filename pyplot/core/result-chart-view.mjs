@@ -66,6 +66,7 @@ export function resultSeries(data){
   const secondary=data?.result?.secondary;
   if(alignment)return alignment.x.length||secondary?.alignment.x.length?[{alignment,marginals:data.result.marginals,outerMarginals:data.result.outerMarginals,categories:data.result.categories,
     fits:data.result.fits,fitEquation:data.request?.options.fitEquation,fitRSquared:data.request?.options.fitRSquared,
+    quantileRegression:data.result.quantileRegression,
     scatterTrio:data.request?.options.scatterTrio,regression:data.request?.options.regression,
     groupedRegression:data.request?.options.regression&&data.request.options.linearFit==='category',
     errors:data.result.errors,hover:data.result.hover,frames:data.result.frames,
@@ -494,7 +495,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           }
           const {logX,logY}=scatterLogAxes(scatter);
           const invalidLogX=logX&&!applyScatterScale(layout.xaxis,x,adaptive.xScale);
-          const invalidLogY=logY&&!applyScatterScale(layout.yaxis,scatter.alignment.y,adaptive.yScale);
+          const canLogFittedQuantiles=!scatter.quantileRegression?.models.some(model=>model.y?.some(value=>value<=0));
+          const invalidLogY=logY&&(!applyScatterScale(layout.yaxis,scatter.alignment.y,
+            adaptive.yScale==='log'&&!canLogFittedQuantiles?'linear':adaptive.yScale)||
+            adaptive.yScale==='log'&&!canLogFittedQuantiles);
           const scaleNote=invalidLogX||invalidLogY?'Log scale needs positive data and axis bounds. The affected axis is linear.':'';
           const display=pointDisplay(adaptive,limit,x.length,width*height);
           const markerRules=new WeakMap();
@@ -507,7 +511,8 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             scatterTraces(scatter,template,style,pointDisplay(adaptive,SCATTER_POINT_LIMIT,x.length,width*height).limit,null,null,display,markerRules):svgTraces;
           const panelColor=scatter.groupPanel?scatter.groupStyle?.markerColor??scatter.groupStyle?.color??template.layout.colorway[scatter.paletteIndex%template.layout.colorway.length]:undefined;
           const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary,style,scatter.outerMarginals,panelColor);
-          const fitOverlay=scatterFitOverlay(scatter,template,escape,options.formatting?.regressionStyle);
+          const fitOverlay=scatterFitOverlay(scatter,template,escape,
+            scatter.quantileRegression?style:options.formatting?.regressionStyle);
           if(fitOverlay.annotation){
             fitOverlay.annotation.y=layout.yaxis.domain?.[1]??1;
             layout.annotations=[...(layout.annotations??[]),fitOverlay.annotation];

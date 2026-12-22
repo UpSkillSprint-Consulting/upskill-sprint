@@ -61,6 +61,10 @@ const paths = new Map([
     ['fit', 'M6 18 20 5'],
     ['points', 'M7 15h.1 M10 17h.1 M11 10h.1 M15 12h.1 M17 6h.1 M20 8h.1'],
   ]],
+  ['quantile-regression', [
+    ['axes', 'M3 3v18h18'],
+    ['fits', 'M6 18l14-7M6 15l14-7M6 12l14-7'],
+  ]],
   ['new', [['document', 'M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9zm0 0v6h6'], ['plus', 'M8 15h8m-4-4v8']]],
   ['open', [['folder', 'M3 17V6h6l3 3h8v3M3 19l3-7h15l-2 7z']]],
   ['save', [['disk', 'M4 3h13l4 4v14H3V4z M8 3v6h8V3 M7 21v-8h10v8']]],

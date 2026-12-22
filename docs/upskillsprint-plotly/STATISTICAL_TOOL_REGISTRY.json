@@ -3,6 +3,21 @@
   "baseline": "3ebb93c301c62efbc8585160ec9e125c59538179",
   "tools": [
     {
+      "id": "graph.quantile-regression",
+      "phase": "3",
+      "family": "regression",
+      "method": "regression.quantile.linear",
+      "configurationVersion": 1,
+      "entry": "statisticalComputation",
+      "roles": "One pinned numeric predictor and one numeric response, complete eligible pairs",
+      "status": "implemented",
+      "requires": ["phase-2B"],
+      "schema": "docs/upskillsprint-plotly/QUANTILE360_QR01_QR03.md",
+      "fixture": "tests/pyplot-quantile-regression.test.js",
+      "renderer": "Shared scatterplot with conditional quantile lines",
+      "evidence": ["statisticalComputationContract", "statisticalReferenceHarness"]
+    },
+    {
       "id": "statistical-profile",
       "phase": "1",
       "entry": "statisticalProfile",

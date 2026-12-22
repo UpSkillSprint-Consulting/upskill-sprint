@@ -558,6 +558,94 @@ export async function checkSimpleRegression(browser,origin){
  }finally{await page.close();}
 }
 
+export async function checkQuantileRegression(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:920}});
+ page.setDefaultTimeout(20000);
+ try{
+  const template=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+  const rows=Array.from({length:36},(_,i)=>['All',i+1,true,2+i*1.5+Math.sin(i)*(.5+i/8)]);
+  const sample=template.replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Pressure',type:'number'}")
+   .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+  assert.notEqual(template,sample);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body:sample}));
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-quantile-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar');
+  const menu=label=>ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+label+'$')});
+  const close=()=>ui.getByRole('button',{name:'Close all windows',exact:true}).press('Enter');
+  await menu('Data').click();
+  await ui.getByRole('link',{name:'Datasets',exact:true}).click();
+  await ui.locator('#dm-sample').click();
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close();
+  const graph=menu('Graph');
+  await graph.click();
+  const family=graph.locator('..').locator('summary').filter({hasText:/^Relationship Analysis$/});
+  await family.click();
+  await family.locator('..').getByRole('button',{name:'Quantile Regression Plot',exact:true}).click();
+  const setup=ui.locator('#pp-scatterplot');
+  await setup.locator('select[name="x"]').selectOption({label:'Diameter (mm)'});
+  await setup.locator('select[name="y"]').selectOption({label:'Pressure'});
+  await setup.getByLabel('Quantiles',{exact:true}).fill('.1, .5, .9');
+  await setup.getByRole('button',{name:'Fit quantile regression',exact:true}).click();
+  await setup.getByText('Quantile Regression Plot opened in Results.',{exact:true}).waitFor();
+  await close();
+  const result=ui.locator('#pp-result-document');
+  const expected=['τ = 0.1','τ = 0.5','τ = 0.9'];
+  const waitForFits=names=>page.waitForFunction(names=>{
+   const traces=document.querySelector('#pp-result-document .pp-result-plot')?.data??[];
+   return JSON.stringify(traces.filter(trace=>trace.name?.startsWith('τ = ')).map(trace=>trace.name))===JSON.stringify(names);
+  },names);
+  await waitForFits(expected);
+  await result.getByRole('button',{name:'Show data summary',exact:true}).click();
+  const models=result.getByRole('table',{name:'Quantile regression estimates'});
+  await models.waitFor();
+  assert.equal(await models.locator('tbody tr').count(),3);
+  const edit=result.getByRole('button',{name:'Edit analysis',exact:true});
+  const dock=result.getByRole('complementary',{name:'Edit Quantile Regression Plot',exact:true});
+  await edit.click();
+  await dock.getByLabel('Quantiles',{exact:true}).fill('.2, .8');
+  await dock.press('Escape');
+  await waitForFits(expected);
+  await edit.click();
+  await dock.getByLabel('Quantiles',{exact:true}).fill('.25, .5, .75');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  const changed=['τ = 0.25','τ = 0.5','τ = 0.75'];
+  await waitForFits(changed);
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const inspector=ui.getByRole('complementary',{name:'Graph Options'});
+  const chartTitle=inspector.getByLabel('Chart title',{exact:true});
+  if(!await chartTitle.isVisible())await inspector.getByText('General',{exact:true}).click();
+  await chartTitle.fill('Conditional pressure quantiles');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await waitForFits(changed);
+  const exportMenu=result.locator('summary').filter({hasText:/^Export chart$/});
+  if(await exportMenu.locator('..').getAttribute('open')===null)await exportMenu.click();
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-regression-csv');
+  const [csv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  assert.match(await readFile(await csv.path(),'utf8'),/regression\.quantile\.linear/);
+  const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await ui.locator('#wp-name').fill('Saved quantile regression');
+  await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await enable();
+  await ui.getByText('Actions for Saved quantile regression',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close();
+  await waitForFits(changed);
+  await result.getByText('Conditional pressure quantiles',{exact:true}).waitFor();
+ }finally{await page.close();}
+}
+
 export async function checkScatterplot(browser,origin){
  const page=await browser.newPage({viewport:{width:1440,height:920}});
  page.setDefaultTimeout(15_000);
@@ -1291,10 +1379,10 @@ export async function checkScatterplot(browser,origin){
   const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
   assert.equal(await plotCommands.locator('.pp-chart-family').count(),0);
   assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
-    ['Scatterplot','3D Scatter & Bubble Plot','Marginal Plot','Residual360','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Box Plot + Histogram','Raincloud Plot','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
+    ['Scatterplot','3D Scatter & Bubble Plot','Marginal Plot','Residual360','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Box Plot + Histogram','Raincloud Plot','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression','Quantile Regression Plot',
       'ECDF Plot','Probability Plot','Distribution Fit Comparison','ECDF + Probability Plot','Pareto Chart','Bar Chart']);
   assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatterplot','scatter-3d','marginal-plot','residual360','scatter-trio','histogram','boxplot','boxviolin','box-histogram','raincloud','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','distribution-fit-comparison','ecdf-probability','pareto','bar-chart']);
+    ['scatterplot','scatter-3d','marginal-plot','residual360','scatter-trio','histogram','boxplot','boxviolin','box-histogram','raincloud','violin','scatter-matrix','correlation-heatmap','density','regression','quantile-regression','ecdf','probability','distribution-fit-comparison','ecdf-probability','pareto','bar-chart']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});

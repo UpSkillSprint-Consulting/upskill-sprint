@@ -23,6 +23,7 @@ import {groupScatterRows,projectScatterErrors,projectScatterHover,SCATTER_DUAL_A
 import { computeScatterMarginal, computeGroupedScatterMarginal } from './scatter-marginal-statistics.mjs';
 import { fitScatterLines } from './scatter-linear-fit.mjs';
 import {regressionResiduals} from './simple-regression.mjs';
+import {fitQuantileRegression,normalizeQuantileRegression} from './quantile-regression.mjs';
 import {fitScatterSmooth,normalizeSmoothFit} from './scatter-smooth-fit.mjs';
 import {isHistogramMarginal,MARGINAL_CHOICES,MAX_MARGINAL_BINS,normalizeMarginalDetails} from './scatter-marginal-options.mjs';
 import {MAX_HOVER_COLUMNS,hoverColumnIds} from './scatter-hover.mjs';
@@ -126,7 +127,7 @@ function normalizeHover(hover){
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins','grouping','scale','display','fit'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','fitIntervals','fitEquation','fitRSquared','smoothFit',
-      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','scatterTrio','outerMarginals','groupPanels','groupFits','regression'] : [];
+      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','scatterTrio','outerMarginals','groupPanels','groupFits','regression','quantileRegression'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
@@ -171,6 +172,11 @@ function normalizeOptions(method, options = {}) {
     }
     const smoothFit=Object.hasOwn(options,'smoothFit')?normalizeSmoothFit(options.smoothFit,categoryColumnId):null;
     if(linearFit&&smoothFit)invalidRequest('Choose one trendline method.');
+    const quantileRegression=Object.hasOwn(options,'quantileRegression')?normalizeQuantileRegression(options.quantileRegression):null;
+    if(quantileRegression&&(dateX||categoryColumnId||linearFit||smoothFit||secondaryYColumnId||
+       animation||marginals.top||marginals.right||marginalPlot||scatterTrio||Object.keys(uncertainty).length)){
+      invalidRequest('Quantile regression requires one numeric predictor and one response, without grouping or other fit layers.');
+    }
     if(Object.hasOwn(options,'regression')){
       checkFields(regression,['level','dashboard'], 'INVALID_STATISTICAL_REQUEST');
       if(regression.dashboard!==undefined&&regression.dashboard!=='residual360'||!Number.isFinite(regression.level)||regression.level<.8||regression.level>.999||!linearFit||dateX||
@@ -206,6 +212,7 @@ function normalizeOptions(method, options = {}) {
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(fitIntervals?{fitIntervals}:{}),
       ...(regression?{regression:{level:regression.level,...(regression.dashboard?{dashboard:regression.dashboard}:{})}}:{}),
+      ...(quantileRegression?{quantileRegression}:{}),
       ...(fitEquation?{fitEquation:true}:{}),...(fitRSquared?{fitRSquared:true}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
       ...(tooltip?{hover:tooltip}:{}),
@@ -387,7 +394,7 @@ export function createStatisticalComputation(registry) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
       const result = { alignment };
       if (options.marginals||options.outerMarginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover||
-          options.secondaryYColumnId||options.animation) {
+          options.secondaryYColumnId||options.animation||options.quantileRegression) {
         let lastYield = performance.now();
         const checkpoint = async stage => {
           if (stage === 'sort' || performance.now() - lastYield >= 8) {
@@ -397,6 +404,7 @@ export function createStatisticalComputation(registry) {
           if (signal?.aborted) throw new DataError('ABORTED', 'Statistical computation cancelled.');
         };
         if(options.categoryColumnId)result.categories=await groupScatterRows(dataset,options.categoryColumnId,alignment.sourceIndices,checkpoint);
+        if(options.quantileRegression)result.quantileRegression=await fitQuantileRegression(alignment,options.quantileRegression,checkpoint);
         if(options.linearFit){
           const groups=options.linearFit==='category'?result.categories:null;
           result.fits=await fitScatterLines(alignment,groups,checkpoint,options.fitIntervals,options.regression);

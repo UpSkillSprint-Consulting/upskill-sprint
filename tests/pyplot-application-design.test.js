@@ -38,6 +38,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
       control: ['limit', 'limit', 'centerline', 'observations', 'points'],
       capability: ['axis', 'curve', 'limit', 'limit'],
       regression: ['axes', 'fit', 'points'],
+      'quantile-regression': ['axes', 'fits'],
       new: ['document', 'plus'],
       open: ['folder'],
       save: ['disk'],

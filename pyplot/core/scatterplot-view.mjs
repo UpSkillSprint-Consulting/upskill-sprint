@@ -4,8 +4,11 @@ import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {PLOT_COMMANDS} from './application-commands.mjs';
 import {REGRESSION_INTERVALS,SCATTER_FIT_INTERVALS} from './scatter-fit-intervals.mjs';
+import {DEFAULT_REGRESSION_QUANTILES,parseRegressionQuantiles} from './quantile-regression.mjs';
 
+const QUANTILE_PLOT='quantile-regression';
 const isRegression=type=>type==='regression'||type==='residual360';
+const numericPredictor=type=>isRegression(type)||type===QUANTILE_PLOT;
 
 export function createScatterplotView({document,api,onResult}){
  const root=document.getElementById('pp-scatterplot'),form=root.querySelector('form');
@@ -13,7 +16,7 @@ export function createScatterplotView({document,api,onResult}){
  const runLabel=run.textContent;
  const cancel=form.querySelector('[type=button]'),status=root.querySelector('[role=status]');
  const heading=root.querySelector('#pp-plot-heading');
- let plotType='scatter',layers,regression;
+ let plotType='scatter',layers,regression,quantiles,quantileHint;
  const setups=new Map();
  if(heading){
   function field(label,key,type,options,panel){
@@ -35,6 +38,12 @@ export function createScatterplotView({document,api,onResult}){
   const rSquared=field('Show R²','regressionRSquared','checkbox',null,form);
   for(const control of [fit,scope,intervals,level,equation,rSquared])form.insertBefore(control.parentElement,run);
   regression={fit,scope,intervals,level,equation,rSquared};
+  quantiles=field('Quantiles','quantiles','text',null,form);
+  Object.assign(quantiles,{value:DEFAULT_REGRESSION_QUANTILES.join(', '),maxLength:300});
+  quantileHint=document.createElement('p');
+  quantileHint.textContent='Enter decimals between 0 and 1, separated by commas or spaces. Fits use all eligible pairs, up to 10,000 rows and 70,000 row–quantile combinations.';
+  form.insertBefore(quantiles.parentElement,run);
+  form.insertBefore(quantileHint,run);
   layers=[1,2].map(index=>createScatterMarginalsView(document,field,category,{title:'Marginal layer '+index,prefix:'setup'+index,labelPrefix:'Layer '+index+' '}));
   for(const layer of layers){
    layer.panel.className='pp-marginal-setup-layer';
@@ -47,21 +56,27 @@ export function createScatterplotView({document,api,onResult}){
 
  function controls(){
   x.disabled=y.disabled=Boolean(task)||!dataset;
-  category.disabled=x.disabled;
+  const quantile=plotType===QUANTILE_PLOT;
+  category.parentElement.hidden=quantile;
+  category.disabled=x.disabled||quantile;
+  if(quantiles){
+   quantiles.parentElement.hidden=quantileHint.hidden=!quantile;
+   quantiles.disabled=x.disabled||!quantile;
+  }
   if(regression){
    const {fit,scope,intervals,level,equation,rSquared}=regression;
    const ols=isRegression(plotType);
-   fit.parentElement.hidden=ols;
-   fit.disabled=x.disabled||ols;
+   fit.parentElement.hidden=ols||quantile;
+   fit.disabled=x.disabled||ols||quantile;
    level.parentElement.hidden=!ols||plotType==='residual360';level.disabled=x.disabled||!ols;
    scope.options[1].disabled=!category.value;
    if(!category.value)scope.value='all';
    for(const control of [scope,intervals,equation,rSquared]){
-    control.parentElement.hidden=!fit.value||plotType==='residual360'&&control!==scope;
+    control.parentElement.hidden=quantile||!fit.value||plotType==='residual360'&&control!==scope;
     control.disabled=x.disabled||!fit.value;
    }
   }
-  for(const layer of layers??[])layer.panel.hidden=plotType==='scatter'||isRegression(plotType);
+  for(const layer of layers??[])layer.panel.hidden=plotType==='scatter'||numericPredictor(plotType);
   run.disabled=!ready||Boolean(task)||!x.value||!y.value||x.value===y.value;
   cancel.hidden=!task;
  }
@@ -87,11 +102,11 @@ export function createScatterplotView({document,api,onResult}){
    loadLayers(type,saved?.layers);
   }
   plotType=type;
-  if(dataset)fillScatterColumns(document,x,isRegression(type)?measurementColumns(dataset):horizontalMeasurements(dataset),x.value);
+  if(dataset)fillScatterColumns(document,x,numericPredictor(type)?measurementColumns(dataset):horizontalMeasurements(dataset),x.value);
   if(heading){
    const {label,icon}=PLOT_COMMANDS.find(plot=>plot.plotType===type);
    heading.replaceChildren(createApplicationIcon(document,icon),document.createTextNode(label));
-   run.textContent=type==='residual360'?'Create Residual360':type==='regression'?'Fit simple linear regression':runLabel;
+   run.textContent=type===QUANTILE_PLOT?'Fit quantile regression':type==='residual360'?'Create Residual360':type==='regression'?'Fit simple linear regression':runLabel;
   }
   stop();
   if(dataset)form.dispatchEvent(new document.defaultView.Event('change'));
@@ -103,7 +118,7 @@ export function createScatterplotView({document,api,onResult}){
   if(dataset?.id===next?.id&&dataset?.version===next?.version)return;
   stop();dataset=next;
   const columns=next?measurementColumns(next):[];
-  const xColumns=next?(isRegression(plotType)?measurementColumns(next):horizontalMeasurements(next)):[];
+  const xColumns=next?(numericPredictor(plotType)?measurementColumns(next):horizontalMeasurements(next)):[];
   fillScatterColumns(document,x,xColumns,x.value);fillScatterColumns(document,y,columns,y.value);
   fillScatterColumns(document,category,next?.columns.filter(isScatterCategory)??[],category.value);
   category.options[0].textContent='None';
@@ -124,8 +139,10 @@ export function createScatterplotView({document,api,onResult}){
   const controller=new AbortController();task=controller;controls();
   status.textContent='Aligning paired observations…';
   try{
-   let request=scatterRequest(dataset,x.value,y.value,category.value);
-   if(regression?.fit.value){
+   const quantile=plotType===QUANTILE_PLOT;
+   let request=scatterRequest(dataset,x.value,y.value,quantile?null:category.value);
+   if(quantile)request=normalizeScatterRequest({...request,options:{quantileRegression:parseRegressionQuantiles(quantiles.value)}});
+   else if(regression?.fit.value){
     const {scope,intervals,level,equation,rSquared}=regression;
     request=normalizeScatterRequest({...request,options:{...request.options,linearFit:scope.value,
      ...(intervals.value?{fitIntervals:intervals.value}:{}),
