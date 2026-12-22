@@ -44,3 +44,62 @@ test('QR07 scores test predictions against a training-only empirical quantile an
  assert.equal(zero.baselineLoss,0);
  assert.throws(()=>scoreQuantileHoldout(.5,vector([4]),vector([4,4]),vector([4])),{code:'INVALID_QUANTILE_HOLDOUT'});
 });
+
+test('QR07 repeated, grouped and rolling folds keep test membership and order isolated',async()=>{
+ const {planQuantileValidation}=await import('../pyplot/core/quantile-holdout.mjs');
+ const kfold={kind:'kfold',folds:3,repeats:2,seed:67};
+ const repeated=planQuantileValidation(rows,kfold);
+ assert.deepEqual(repeated,planQuantileValidation(rows,kfold));
+ assert.equal(repeated.length,6);
+ for(const repeat of [1,2]){
+  const folds=repeated.filter(split=>split.repeat===repeat);
+  assert.deepEqual(folds.flatMap(split=>split.test).sort(),rows.map(row=>row.rowId).sort());
+  assert.ok(folds.every(split=>split.test.every(id=>!split.train.includes(id))));
+ }
+ const groups=planQuantileValidation(rows,{kind:'group-kfold',columnId:'g',folds:3});
+ const byId=new Map(rows.map(row=>[row.rowId,row]));
+ for(const {train,test} of groups){
+  const held=new Set(test.map(id=>byId.get(id).group));
+  assert.ok(train.every(id=>!held.has(byId.get(id).group)));
+ }
+ const rolling=planQuantileValidation(rows,{kind:'rolling',columnId:'time',folds:2,gap:1});
+ assert.deepEqual(rolling.map(split=>split.test),[['r5','r6','r7','r8'],['r9','r10','r11','r12']]);
+ for(const {train,test,gap} of rolling){
+  const boundary=Math.min(...test.map(id=>byId.get(id).time));
+  assert.ok(train.every(id=>byId.get(id).time<boundary-1));
+  assert.ok(gap.every(id=>byId.get(id).time===boundary-1));
+ }
+});
+
+test('QR07 learns scaling, categorical levels and baseline from training rows before scoring held-out data',async()=>{
+ const {DatasetRegistry}=await import('../pyplot/core/dataset.mjs');
+ const {createStatisticalComputation}=await import('../pyplot/core/statistical-computation.mjs');
+ const {fitMultivariableQuantiles}=await import('../pyplot/core/quantile-multivariable-adapter.mjs');
+ async function evaluate(extreme){
+  const registry=new DatasetRegistry();
+  const sheet=registry.register({name:'Study',source:{kind:'sample'},
+   columns:[{name:'Response',type:'number'},{name:'Predictor',type:'number'},{name:'Batch',type:'text'}],
+   rows:[[1,1,'A'],[7,2,'B'],[5,3,'A'],[11,4,'B'],[9,5,'A'],[15,6,'B'],[19,10,'A'],[30,extreme,'New']]});
+  const [y,x,g]=sheet.columns.map(column=>column.id);
+  const fits=[];
+  const compute=createStatisticalComputation(registry,{runQuantileModel:input=>{
+   fits.push(input.design.map(column=>[...column]));
+   return fitMultivariableQuantiles(input);
+  }});
+  const {result}=await compute({schemaVersion:1,method:'regression.quantile.multivariable',methodVersion:1,
+   source:{datasetId:sheet.id,version:sheet.version,datasetSchemaVersion:sheet.schemaVersion,columnId:y},
+   options:{numeric:[x],factors:[g],quantiles:[.5],terms:{continuous:{[x]:{standardize:true}}},
+    validation:{kind:'explicit',testRows:[7,8]}}});
+  return {fits,result,g};
+ }
+ const original=await evaluate(100),changed=await evaluate(10000);
+ assert.deepEqual(original.fits[0],changed.fits[0]);
+ assert.notDeepEqual(original.fits[1],changed.fits[1]);
+ const [fold]=original.result.validation.folds;
+ assert.deepEqual(fold.membership,{train:[1,2,3,4,5,6],test:[7,8],gap:[]});
+ assert.deepEqual(fold.excluded,[{row:8,reason:'Unseen categorical level',columnId:original.g}]);
+ assert.equal(fold.metrics[0].baseline,7);
+ assert.equal(fold.metrics[0].baselineLoss,6);
+ assert.ok(fold.metrics[0].meanLoss<1e-8);
+ assert.equal(original.result.validation.pooled[0].observations,1);
+});
