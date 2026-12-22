@@ -613,10 +613,10 @@
 .pp-chart-canvas[data-pp-sized] :is(.pp-bar-frame, .pp-scatter-trio) { width: 100%; max-width: none; }
 .pp-chart-canvas[data-pp-sized] .pp-scatter-trio > section:last-child { width: 100%; }
 .pp-chart-canvas .pp-scatter-trio.pp-chart-single-column { grid-template-columns: minmax(0, 1fr); }
-.pp-chart-canvas[data-pp-sized] :is(.pp-correlation-chart, .pp-scatter-matrix-chart) { max-height: none; }
-.pp-chart-canvas[data-pp-sized] :is(.pp-correlation-chart, .pp-scatter-matrix-chart) > svg {
+.pp-chart-canvas[data-pp-sized] :is(.pp-correlation-chart, .pp-scatter-matrix-chart) {
   width: 100%;
   height: var(--pp-chart-height);
+  max-height: none;
 }
 .pp-result-plot {
   overflow: hidden;
@@ -1020,14 +1020,19 @@
 .pp-distribution-fit-rows { max-height: 14rem; overflow: auto; margin-block: .5rem; }
 .pp-distribution-fit-rows table { margin-block-end: .75rem; }
 .pp-distribution-fit-rows button[aria-pressed="true"] { font-weight: 700; }
-.pp-correlation-chart, .pp-scatter-matrix-chart { overflow: auto; max-width: 100%; max-height: min(68vh, 46rem); }
-.pp-scatter-matrix-chart svg { display: block; max-width: none; }
+.pp-correlation-chart, .pp-scatter-matrix-chart {
+  overflow: auto;
+  width: fit-content;
+  margin-inline: auto;
+  max-width: 100%;
+  max-height: min(68vh, 46rem);
+}
+:is(.pp-correlation-chart, .pp-scatter-matrix-chart) > svg { display: block; max-width: none; margin-inline: auto; }
 .pp-scatter-matrix-tooltip { position: fixed; z-index: 100; max-width: min(24rem, 70vw); padding: .4rem .6rem; pointer-events: none;
   background: var(--pp-app-surface, #172337); color: var(--pp-app-text, #ffffff); border: 1px solid currentColor; border-radius: .25rem; }
 .pp-correlation-key ul { columns: 14rem; max-height: 12rem; overflow: auto; overflow-wrap: anywhere; }
 .pp-correlation-pair-sort { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-block: .5rem; }
 .pp-correlation-pair-sort label { display: flex; gap: .5rem; align-items: center; }
-.pp-correlation-chart svg { display: block; max-width: none; }
 :is(#pp-correlation-heatmap,#pp-scatter-matrix) .pp-field { display: grid; gap: .25rem; margin-block: .5rem; }
 :is(#pp-correlation-heatmap,#pp-scatter-matrix) li > button { margin: .15rem; }
 .pp-spatial-frame { min-inline-size: 0; }

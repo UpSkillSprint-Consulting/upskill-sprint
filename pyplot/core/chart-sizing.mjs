@@ -57,12 +57,25 @@ export function observeChartSize(target,redraw){
  };
 }
 
-export function sizedSvgExport(svg,width,height){
- if(!svg.closest('.pp-chart-canvas[data-pp-sized]'))return {width,height};
- const bounds=svg.getBoundingClientRect(),viewBox=svg.viewBox?.baseVal;
- // Reserve equivalent space for an exported variable key below the resized grid.
- return {width:Math.round(bounds.width)||width,
-  height:Math.round(bounds.height*height/(viewBox?.height||height))||height};
+export function sizeMatrixSvg(host,frame,svg,{width,height,minScale,onResize}){
+ frame.dataset.ppChartFrame='';
+ let scale=1;
+ const update=()=>{
+  if(!host.clientWidth)return;
+  const manualHeight=chartHeight(frame);
+  const availableWidth=manualHeight?host.clientWidth:Math.min(host.clientWidth,896);
+  const fit=Math.min(availableWidth/width,(manualHeight??600)/height);
+  // Keep labels and marks legible. Large matrices remain scrollable.
+  scale=Math.max(minScale,manualHeight?fit:Math.min(2,fit));
+  svg.setAttribute('width',width*scale);
+  svg.setAttribute('height',height*scale);
+  onResize?.(scale);
+ };
+ const dispose=observeChartSize(host,update);
+ update();
+ return {dispose,imageSize(extraHeight=0){
+  return {width:Math.round(width*scale),height:Math.round((height+extraHeight)*scale)};
+ }};
 }
 
 export function sizeChartGrid(grid,{panelColumns,panelMinWidth,panelGap}={}){

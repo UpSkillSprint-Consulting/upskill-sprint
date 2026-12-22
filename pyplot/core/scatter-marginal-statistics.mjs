@@ -5,15 +5,21 @@ import {distributionCurve,empiricalMarginal,marginalDistribution,marginalMarks,m
 
 const MARK_LIMIT=250;
 
-const sample=(values,offset,length)=>{
- const count=Math.min(length,MARK_LIMIT);
- return Array.from({length:count},(_,index)=>values[offset+(count===length?index:Math.floor(index*(length-1)/(count-1)))]);
+const sample=(values,offset,length,limit=MARK_LIMIT)=>{
+ const count=Math.min(length,limit);
+ return Array.from({length:count},(_,index)=>values[offset+(count===1?0:count===length?index:Math.floor(index*(length-1)/(count-1)))]);
 };
 
 export async function boxPlot(values,{quartiles='linear',showOutliers,showPoints,whiskers='iqr',factor=1.5,percentiles=[5,95]},checkpoint){
  await checkpoint('sort');
  values.sort();
  await checkpoint('sort');
+ const box=await summarizeSortedBox(values,{quartiles,showOutliers,showPoints,whiskers,factor,percentiles},checkpoint);
+ box.mean=(await numericProfile(values,{detail:'summary'},checkpoint)).metrics.mean.value;
+ return {type:'box',box};
+}
+
+export async function summarizeSortedBox(values,{quartiles='linear',showOutliers,showPoints,outlierLimit,whiskers='iqr',factor=1.5,percentiles=[5,95]},checkpoint){
  const n=values.length,median=percentile(values,.5);
  let q1=percentile(values,.25),q3=percentile(values,.75);
  if(quartiles!=='linear'&&n>1){
@@ -30,10 +36,9 @@ export async function boxPlot(values,{quartiles='linear',showOutliers,showPoints
  const box={q1,median,q3,lowerWhisker:whiskers==='percentile'?lower:Math.min(q1,values[below]??q1),
   upperWhisker:whiskers==='percentile'?upper:Math.max(q3,values[n-1-above]??q3),below,above};
  if(quartiles!=='linear')box.quartiles=quartiles;
- if(showOutliers)box.outliers=[...sample(values,0,below),...sample(values,n-above,above)];
+ if(showOutliers)box.outliers=[...sample(values,0,below,outlierLimit),...sample(values,n-above,above,outlierLimit)];
  if(showPoints)box.points=sample(values,0,n);
- box.mean=(await numericProfile(values,{detail:'summary'},checkpoint)).metrics.mean.value;
- return {type:'box',box};
+ return box;
 }
 
 async function histogramOnRange(values,range,count,checkpoint,sharedEdges){

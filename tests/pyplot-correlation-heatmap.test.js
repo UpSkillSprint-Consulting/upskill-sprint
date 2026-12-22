@@ -60,11 +60,10 @@ test('Heatmap explains precise thresholds, keeps matrix labels readable, and sor
   assert.equal(correlationCellState({r:-1,p:0,q:0,n:10},1,2,adjusted),'visible');
   assert.equal(cell(0,0).querySelector('text').getAttribute('fill'),'#000000');
   const headers=[...host.querySelectorAll('[data-role="heatmap-column-headers"] text')];
-  assert.equal(new Set(headers.map(label=>label.firstChild.nodeValue)).size,30);
-  assert.match(host.querySelector('details').textContent,/V30 — Process Temperature Sensor 30/);
+  assert.deepEqual(headers.map(label=>label.firstChild.nodeValue),variables.map(({label})=>label));
+  assert.equal(host.querySelector('details'),null);
   const exported=decodeURIComponent((await chart.image('svg')).split(',')[1]);
-  assert.match(exported,/Variable key/);
-  assert.match(exported,/V30 — Process Temperature Sensor 30/);
+  assert.match(exported,/>Process Temperature Sensor 30<title>/);
 
   renderCorrelationSummary(document,data,graph,summary);
   const sort=summary.querySelector('select'),matching=summary.querySelector('input');
@@ -83,6 +82,26 @@ test('Heatmap explains precise thresholds, keeps matrix labels readable, and sor
   assert.equal(summary.querySelector('[role=status]').textContent,'2 of 435 pairs');
   chart.dispose();
   assert.equal(host.children.length,0);
+
+  for(const triangle of ['full','upper','lower']){
+   const view=renderCorrelationHeatmap(document,host,data,{...graph,horizontalLabel:'Process variables',
+    formatting:{...graph.formatting,correlation:{...graph.formatting.correlation,triangle,labelAngle:45}}});
+   const labels=host.querySelector('[data-role="heatmap-column-headers"]');
+   const tick=labels.querySelector('text:has(title)');
+   const first=cell(0,0).querySelector('rect');
+   const last=cell(29,29).querySelector('rect');
+   const firstY=Number(first.getAttribute('y'));
+   const lastBottom=Number(last.getAttribute('y'))+Number(last.getAttribute('height'));
+   if(triangle==='lower'){
+    assert.ok(Number(tick.getAttribute('y'))>lastBottom);
+    assert.equal(tick.getAttribute('text-anchor'),'end');
+    assert.ok(Number(labels.querySelector('text').getAttribute('y'))>Number(tick.getAttribute('y')));
+   }else{
+    assert.ok(Number(tick.getAttribute('y'))<firstY);
+    assert.equal(tick.getAttribute('text-anchor'),'start');
+   }
+   view.dispose();
+  }
  }finally{window.close();}
 });
 

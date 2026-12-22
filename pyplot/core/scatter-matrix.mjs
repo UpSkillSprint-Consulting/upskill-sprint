@@ -1,6 +1,6 @@
 import {datasetReader} from './dataset.mjs';
 import {DataError} from './data-error.mjs';
-import {prepareGaussianDensity} from './density-kernel.mjs';
+import {densityRug,prepareGaussianDensity} from './density-kernel.mjs';
 import {assignCorrelationQValues,correlationColumns,normalizeCorrelationOptions,pearsonPValue} from './correlation-heatmap.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {pearsonCorrelation} from './profile-paired.mjs';
@@ -8,6 +8,8 @@ import {numericProfile} from './profile-numeric.mjs';
 import {groupScatterRows,isScatterCategory} from './scatter-design.mjs';
 import {formatHoverValue,hoverColumnLabel} from './scatter-hover.mjs';
 import {fitScatterLines} from './scatter-linear-fit.mjs';
+import {summarizeSortedBox} from './scatter-marginal-statistics.mjs';
+import {empiricalMarginal} from './scatter-marginal-distributions.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 
 export const SCATTER_MATRIX='scatter-matrix';
@@ -16,6 +18,7 @@ export const MATRIX_HISTOGRAM_BINS=64;
 export const MATRIX_DENSITY_CELLS=12;
 export const MATRIX_POINT_LIMIT=600;
 export const MATRIX_HOVER_LIMIT=4;
+export const MATRIX_ECDF_LIMIT=160;
 
 export function normalizeScatterMatrixOptions(input,firstColumn){
   const {categoryColumnId=null,hoverColumnIds=[],...correlation}=input;
@@ -149,7 +152,7 @@ export async function computeScatterMatrix(dataset,request,{signal,onProgress}={
   }
   progress++;
 
-  const density=[],normalFits=[];
+  const density=[],normalFits=[],boxes=[],ecdf=[],rugs=[];
   for(let i=0;i<size;i++){
     const series=histogram[i].map(bins=>new Float64Array(bins.reduce((sum,count)=>sum+count,0)));
     const write=groups.map(()=>0);
@@ -158,15 +161,19 @@ export async function computeScatterMatrix(dataset,request,{signal,onProgress}={
       const value=values[i][row],group=categories?.membership[row]??0;
       if(Number.isFinite(value))series[group][write[group]++]=value;
     }
-    const models=[],fits=[];
+    const models=[],fits=[],summaries=[];
     for(const group of series){
       group.sort();
       models.push(await prepareGaussianDensity(group,.25,checkpoint,2048));
       const {metrics}=await numericProfile(group,{detail:'summary'},checkpoint);
       const mean=metrics.mean.value,deviation=metrics.sampleStdDev.value;
       fits.push(Number.isFinite(mean)&&Number.isFinite(deviation)&&deviation>0?{mean,deviation}:null);
+      summaries.push(group.length?await summarizeSortedBox(group,{showOutliers:true,outlierLimit:40},checkpoint):null);
     }
-    density.push(models);normalFits.push(fits);progress++;
+    density.push(models);normalFits.push(fits);boxes.push(summaries);
+    ecdf.push(series.map(group=>group.length?empiricalMarginal(group,MATRIX_ECDF_LIMIT):[]));
+    rugs.push(series.map(densityRug));
+    progress++;
     await checkpoint();
   }
   const x=new Float64Array(eligible),y=new Float64Array(eligible),index=new Uint32Array(eligible),membership=new Uint8Array(eligible),tileIndex=new Uint8Array(eligible);
@@ -227,5 +234,6 @@ export async function computeScatterMatrix(dataset,request,{signal,onProgress}={
   }
   await checkpoint();onProgress?.(total,total);
   return {request,result:{variables:columns.map(({column})=>({id:column.id,label:column.name})),
-    sourceRows:rowCount,eligibleRows:eligible,groups,domains,histogram,density,normalFits,pairs,testedPairs:tested.length,groupTestedPairs:groupTests.length,hoverLabels,hoverRows}};
+    sourceRows:rowCount,eligibleRows:eligible,groups,domains,histogram,density,normalFits,boxes,ecdf,rugs,
+    pairs,testedPairs:tested.length,groupTestedPairs:groupTests.length,hoverLabels,hoverRows}};
 }
