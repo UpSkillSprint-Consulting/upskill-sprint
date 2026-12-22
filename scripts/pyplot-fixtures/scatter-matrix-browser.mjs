@@ -61,6 +61,10 @@ export async function checkScatterMatrix(browser,origin){
     await result.getByRole('button',{name:'Apply size',exact:true}).click();
     await result.locator('[data-chart-legend] text[font-weight=bold] > title').filter({hasText:/^Shift$/}).waitFor({state:'attached'});
     assert.deepEqual(await chart.evaluate(region=>[region.offsetWidth,region.offsetHeight]),[620,440]);
+    await page.waitForFunction(svg=>{
+      const {width,height}=svg.viewBox.baseVal;
+      return Math.abs(svg.width.baseVal.value-width*Math.max(100/160,Math.min(620/width,440/height)))<.1;
+    },await matrix.elementHandle());
     const originalWidth=(await plotCell.boundingBox()).width;
     await result.getByLabel('Lock aspect ratio',{exact:true}).check();
     const resize=result.getByRole('button',{name:'Resize chart'});

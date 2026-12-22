@@ -57,7 +57,11 @@ export async function checkCorrelationHeatmap(browser,origin){
   await height.fill('320');
   await panel.getByRole('button',{name:'Apply size',exact:true}).click();
   const chart=panel.getByRole('region',{name:/Correlation heatmap/});
-  await page.waitForFunction(element=>element.clientWidth===420&&element.clientHeight===320,await chart.elementHandle());
+  await page.waitForFunction(({frame,graphic})=>{
+   const {width,height}=graphic.viewBox.baseVal;
+   return frame.clientWidth===420&&frame.clientHeight===320&&
+    Math.abs(graphic.width.baseVal.value-width*Math.max(36/54,Math.min(420/width,320/height)))<.1;
+  },{frame:await chart.elementHandle(),graphic:await svg.elementHandle()});
   const manualCellWidth=(await cell.boundingBox()).width;
   await panel.getByLabel('Lock aspect ratio',{exact:true}).check();
   const handle=panel.getByRole('button',{name:'Resize chart'});
@@ -68,7 +72,8 @@ export async function checkCorrelationHeatmap(browser,origin){
   await page.mouse.move(corner.x+corner.width/2+84,corner.y+corner.height/2+64,{steps:5});
   await page.mouse.up();
   await page.waitForFunction(element=>element.clientWidth===504&&element.clientHeight===384,await chart.elementHandle());
-  assert.ok((await cell.boundingBox()).width>manualCellWidth,'The drag enlarges the rendered cells');
+  await page.waitForFunction(({element,manualCellWidth})=>element.getBoundingClientRect().width>manualCellWidth,
+   {element:await cell.elementHandle(),manualCellWidth});
   await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
   const table=panel.getByRole('table',{name:'Pearson correlation pairs'});
   await table.waitFor();
