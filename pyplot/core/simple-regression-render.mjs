@@ -180,7 +180,7 @@ export function createRegressionDiagnostics({document,host}){
    width=now;
    const adaptive=adaptiveFormat(graph);
    const columns=dashboard?panelColumns(width,panels.length,{...adaptive,...(settings.columns?{panelColumns:settings.columns}:{})},
-    width>=1120?3:2,320):width<640?1:2;
+    panels.length>4&&width>=1120?3:2,320):width<640?1:2;
    const rows=Math.ceil(panels.length/columns);
    const layout={template,width,height:chartSize?Math.max(rows*180+85,chartSize.height):rows*255+40,margin:{l:62,r:32,t:56,b:54},
     showlegend:graph.legend,barmode:'overlay',annotations:[],shapes:[]};
@@ -227,9 +227,9 @@ export function createRegressionDiagnostics({document,host}){
     }
     const title=id==='probability'&&mode!=='probability'?(mode==='qq'?'Residual Q–Q plot':'Residual P–P plot'):
      dashboard?heading:headings[i];
-    layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,y:top,yanchor:'bottom',showarrow:false,text:escape(panel.title||title)});
+    layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,xanchor:'center',y:top,yanchor:'bottom',showarrow:false,text:escape(panel.title||title)});
     if(dashboard&&!traces.some(trace=>trace.xaxis===axis('x',i)&&trace.x.some(Number.isFinite))){
-     layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,y:(y[0]+y[1])/2,showarrow:false,
+     layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,xanchor:'center',y:(y[0]+y[1])/2,showarrow:false,
       text:'Unavailable for this fit'});
     }
    }

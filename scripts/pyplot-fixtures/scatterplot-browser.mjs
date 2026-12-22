@@ -475,6 +475,7 @@ export async function checkSimpleRegression(browser,origin){
    await dashboardPreset.selectOption(String(count));
    await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
    await panelCount(count);
+   if(count===4)assert.equal(await dashboard.evaluate(node=>node.layout.xaxis3.domain[0]),0);
   }
   await dashboardPreset.selectOption('');
   await inspector.getByLabel('Residuals vs. predictor',{exact:true}).uncheck();
