@@ -78,3 +78,33 @@ test('QR05 rejects incompatible roles and invalid term declarations and preserve
  controller.abort();
  await assert.rejects(prepare(request,{signal:controller.signal}),{code:'ABORTED'});
 });
+
+test('QR05 workspace capture retains only the model recipe and validates the pinned worksheet schema',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {deserializeWorkspace}=await import('../pyplot/core/workspace-portable.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const service=createWorkerService();
+ const sheet=service('register',{input:{name:'Press readings',source:{kind:'sample'},
+  columns:[{name:'Pressure',type:'number'},{name:'Diameter',type:'number'}],
+  rows:Array.from({length:8},(_,i)=>[3*i+2,i+1])}});
+ const [response,predictor]=sheet.columns;
+ const request={schemaVersion:1,method:'regression.quantile.multivariable',methodVersion:1,
+  source:{datasetId:sheet.id,version:sheet.version,datasetSchemaVersion:sheet.schemaVersion,columnId:response.id},
+  selection:{start:1,end:8},options:{numeric:[predictor.id],quantiles:[.25,.75],
+   terms:{continuous:{[predictor.id]:{transform:'sqrt',standardize:true,degree:2}}}}};
+ const result={id:'model-1',kind:'quantile-model',title:'Pressure quantiles',policy:'frozen',request,
+  graph:defaultGraphOptions()};
+ const capture=(saved=result,schemaVersion=43)=>service('workspacePersistence',{action:'capture',confirmed:true,
+  configuration:{results:{schemaVersion,documents:[saved],open:[saved.id],active:saved.id,
+   layout:{navigator:20,results:55,navigatorCollapsed:false,worksheetCollapsed:false}}}});
+ const {blob}=await capture();
+ const saved=(await deserializeWorkspace(blob)).configuration.results.documents[0];
+ assert.deepEqual(saved.request.source,request.source);
+ assert.deepEqual(saved.request.selection,request.selection);
+ assert.deepEqual(saved.request.options.terms.continuous,request.options.terms.continuous);
+ assert.deepEqual(saved.request.options.quantiles,request.options.quantiles);
+ assert.deepEqual(Object.keys(saved).sort(),['graph','id','kind','policy','request','title']);
+ await assert.rejects(capture(result,42),{code:'INVALID_RESULT_CONFIGURATION'});
+ await assert.rejects(capture({...result,request:{...request,source:{...request.source,datasetSchemaVersion:sheet.schemaVersion+1}}}),
+  {code:'INVALID_QUANTILE_DESIGN'});
+});

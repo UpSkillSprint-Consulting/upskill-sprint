@@ -1,0 +1,161 @@
+import {isScatterCategory,isScatterMeasurement} from './scatter-design.mjs';
+import {DEFAULT_REGRESSION_QUANTILES,parseRegressionQuantiles} from './quantile-regression.mjs';
+import {MULTIVARIABLE_QUANTILE_METHOD,QUANTILE_MODEL,QUANTILE_MODEL_NAME,normalizeQuantileModelOptions} from './quantile-model-design.mjs';
+
+export function createQuantileModelSetup({document,api,onResult}){
+ const root=document.getElementById('pp-'+QUANTILE_MODEL),Option=document.defaultView.Option;
+ const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
+ const form=el('form'),status=el('p');
+ status.setAttribute('role','status');
+ const group=(parent,title)=>{const box=el('fieldset');box.append(el('legend',title));parent.append(box);return box;};
+ function field(parent,label,type,choices){
+  const wrapper=el('label',label+' '),input=el(choices?'select':'input');
+  wrapper.className='pp-field';
+  input.setAttribute('aria-label',label);
+  if(choices)input.append(...choices.map(([value,title])=>new Option(title,value)));
+  else input.type=type;
+  wrapper.append(input);parent.append(wrapper);return input;
+ }
+ const data=group(form,'Worksheet roles');
+ const response=field(data,'Response','',[]),roles=el('div');
+ data.append(roles);
+ const model=group(form,'Model terms');
+ const intercept=field(model,'Include intercept','checkbox');
+ const quantiles=field(model,'Quantiles','text');
+ quantiles.maxLength=300;
+ const terms=el('div');model.append(terms);
+ const interactions=group(form,'Interactions');
+ const pairs=el('div'),add=el('button','Add interaction');
+ add.type='button';
+ interactions.append(pairs,add);
+ const range=group(form,'Source rows');
+ const first=field(range,'First worksheet row','number'),last=field(range,'Last worksheet row','number');
+ first.min=last.min=1;
+ first.placeholder=last.placeholder='All rows';
+ const run=el('button','Fit Quantile Regression'),cancel=el('button','Cancel calculation');
+ run.type='submit';cancel.type='button';cancel.hidden=true;
+ form.append(run,cancel,status);
+ root.append(form);
+ let ready=false,dataset,editing,task,roleRows=[],pairRows=[],nextPair=1;
+ const selected=()=>roleRows.filter(({role})=>role.value);
+ const choices=()=>[['','Choose predictor'],...selected().map(({column})=>[column.id,column.name])];
+ const fillPair=(control,value)=>{control.replaceChildren(...choices().map(([id,name])=>new Option(name,id)));control.value=value;};
+ function sync(){
+  const busy=Boolean(task);
+  for(const row of roleRows){
+   const own=row.column.id===response.value;
+   if(own)row.role.value='';
+   row.role.disabled=busy||own;
+   row.panel.hidden=!row.role.value;
+   for(const [key,input] of Object.entries(row.fields)){
+    const show=row.role.value&&(key==='reference'?row.role.value==='factor':row.role.value==='numeric');
+    input.parentElement.hidden=!show;input.disabled=busy||!show;
+   }
+  }
+  for(const {controls,remove} of pairRows){
+   for(const control of controls){
+    fillPair(control,control.value);
+    control.disabled=busy;
+   }
+   remove.disabled=busy;
+  }
+  for(const input of [response,first,last,quantiles,intercept])input.disabled=busy||!dataset;
+  add.disabled=busy||selected().length<2||pairRows.length>=16;
+  run.disabled=!ready||!dataset||busy||!response.value||!selected().length;
+  cancel.hidden=!busy;
+ }
+ function addPair(values=[]){
+  const row=el('div'),index=nextPair++;
+  const controls=['first','second'].map((label,i)=>{
+   const input=field(row,'Interaction '+index+' '+label+' predictor','',[]);
+   fillPair(input,values[i]??'');return input;
+  });
+  const remove=el('button','Remove interaction '+index);
+  remove.type='button';row.append(remove);pairs.append(row);
+  const entry={controls,remove};pairRows.push(entry);
+  remove.addEventListener('click',()=>{pairRows=pairRows.filter(item=>item!==entry);row.remove();sync();add.focus();});
+ }
+ function stop(){task?.abort();task=null;sync();}
+ function load(request){
+  const options=request?.options;
+  const columns=dataset?.columns??[];
+  const numeric=columns.filter(isScatterMeasurement);
+  response.replaceChildren(new Option('Choose response',''),...numeric.map(({id,name})=>new Option(name,id)));
+  response.value=request?.source.columnId??'';
+  roles.replaceChildren();terms.replaceChildren();pairs.replaceChildren();pairRows=[];nextPair=1;
+  roleRows=columns.filter(column=>isScatterMeasurement(column)||isScatterCategory(column)).map(column=>{
+   const {id,name}=column;
+   const role=field(roles,name+' role','',[
+    ['','Unused'],...(isScatterMeasurement(column)?[['numeric','Numeric predictor']]:[]),
+    ...(isScatterCategory(column)?[['factor','Categorical predictor']]:[]),
+   ]);
+   role.value=options?.numeric.includes(id)?'numeric':options?.factors.includes(id)?'factor':'';
+   const panel=group(terms,name);
+   const fields={
+    transform:field(panel,name+' transformation','',[['identity','Identity'],['log','Natural log'],['sqrt','Square root']]),
+    standardize:field(panel,'Standardize '+name,'checkbox'),
+    degree:field(panel,name+' polynomial degree','',[[1,'1'],[2,'2'],[3,'3']]),
+    reference:field(panel,name+' reference level','text'),
+   };
+   const setting=options?.terms.continuous[id];
+   fields.transform.value=setting?.transform??'identity';fields.standardize.checked=setting?.standardize??false;
+   fields.degree.value=setting?.degree??1;fields.reference.value=options?.terms.categorical[id]??'';
+   fields.reference.placeholder='First observed level';
+   return {column,role,panel,fields};
+  });
+  intercept.checked=options?.terms.intercept??true;
+  quantiles.value=(options?.quantiles??DEFAULT_REGRESSION_QUANTILES).join(', ');
+  first.value=request?.selection?request.selection.start+1:'';
+  last.value=request?.selection?.end??'';
+  for(const pair of options?.terms.interactions??[])addPair(pair);
+  status.textContent='';
+  run.textContent=request?'Update Quantile Regression':'Fit Quantile Regression';
+  sync();
+ }
+ const adopt=source=>{
+  if(dataset?.id===source?.id&&dataset?.version===source?.version)return;
+  stop();dataset=source;editing=null;load();
+ };
+ add.addEventListener('click',()=>{addPair();sync();pairRows.at(-1).controls[0].focus();});
+ form.addEventListener('change',event=>{
+  if(event.target===response||roleRows.some(row=>row.role===event.target))sync();
+ });
+ cancel.addEventListener('click',()=>{stop();status.textContent='Calculation cancelled.';run.focus();});
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(run.disabled)return;
+  const source=dataset,edit=editing;
+  try{
+   const active=selected(),numeric=active.filter(row=>row.role.value==='numeric'),factors=active.filter(row=>row.role.value==='factor');
+   const continuous=Object.fromEntries(numeric.map(({column,fields})=>[column.id,{
+    transform:fields.transform.value,standardize:fields.standardize.checked,degree:Number(fields.degree.value),
+   }]));
+   const categorical=Object.fromEntries(factors.filter(row=>row.fields.reference.value!=='').map(({column,fields})=>{
+    const value=fields.reference.value;
+    return [column.id,column.type==='boolean'?value==='true'?true:value==='false'?false:value:
+     ['number','integer'].includes(column.type)?Number(value):value];
+   }));
+   const options=normalizeQuantileModelOptions({numeric:numeric.map(row=>row.column.id),factors:factors.map(row=>row.column.id),
+    quantiles:parseRegressionQuantiles(quantiles.value).quantiles,terms:{intercept:intercept.checked,continuous,categorical,
+     interactions:pairRows.map(row=>row.controls.map(control=>control.value))}},response.value);
+   const selection=first.value||last.value?{start:first.value?first.valueAsNumber-1:0,end:last.value?last.valueAsNumber:source.rowCount}:null;
+   if(selection&&(!Number.isInteger(selection.start)||!Number.isInteger(selection.end)||
+      selection.start<0||selection.end<=selection.start||selection.end>source.rowCount))
+    throw new Error('Enter an inclusive worksheet row range within the selected source.');
+   const controller=new AbortController();
+   task=controller;sync();status.textContent='Fitting conditional quantiles…';
+   try{
+    const result=await api.statisticalComputation({schemaVersion:1,method:MULTIVARIABLE_QUANTILE_METHOD,methodVersion:1,
+     source:{datasetId:source.id,version:source.version,datasetSchemaVersion:source.schemaVersion,columnId:response.value},
+     selection,options},{signal:controller.signal});
+    if(task!==controller)return;
+    const title=(QUANTILE_MODEL_NAME+' · '+result.result.columns[result.request.source.columnId]).slice(0,120);
+    status.textContent=onResult(result.request,result,title,edit?.id)?
+     'Quantile Regression opened in Results.':'The workspace could not add this result.';
+   }catch(error){if(task===controller)status.textContent=error.message;}
+   finally{if(task===controller){task=null;sync();}}
+  }catch(error){status.textContent=error.message;}
+ });
+ return {adopt,open(source,request,id){stop();dataset=source;editing=request?{id}:null;load(request);},
+  willSelect(){stop();},show(state){ready=state==='ready';root.hidden=!ready;if(!ready)adopt(null);sync();}};
+}

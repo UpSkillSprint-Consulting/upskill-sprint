@@ -18,22 +18,23 @@ import {checkDensityPlot} from './pyplot-fixtures/density-browser.mjs';
 import {checkViolinPlot} from './pyplot-fixtures/violin-browser.mjs';
 import {checkBoxPlot} from './pyplot-fixtures/boxplot-browser.mjs';
 import {checkReferenceHistogram} from './pyplot-fixtures/reference-histogram-browser.mjs';
-import {checkBarChart,checkQuantileRegression,checkScatterplot,checkSimpleRegression} from './pyplot-fixtures/scatterplot-browser.mjs';
+import {checkBarChart,checkQuantileModel,checkQuantileRegression,checkScatterplot,checkSimpleRegression} from './pyplot-fixtures/scatterplot-browser.mjs';
 import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-browser.mjs';
 
 const repo = new URL('../', import.meta.url);
-const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript' };
+const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm' };
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (process.env.PP_DEBUG) console.log('GET',path);
   if ((!/^\/pyplot\/(?:[a-z0-9-]+\/)*[a-z0-9.-]*$/i.test(path) &&
+       !/^\/vendor\/highs-1\.15\.4\/highs\.(?:mjs|wasm)$/.test(path) &&
        !['/style.css','/site-nav.css','/theme.js','/site-nav.js','/site-sections.js','/vendor/plotly-basic-3.3.1.min.js', '/vendor/plotly-gl2d-3.3.1.min.js','/vendor/plotly-gl3d-3.3.1.min.js'].includes(path)) || path.includes('..')) {
     response.writeHead(404).end();
     return;
   }
   try {
     const file = path === '/pyplot/' ? 'pyplot/index.html' : path.slice(1);
-    let body = await readFile(new URL(file, repo), 'utf8');
+    let body = await readFile(new URL(file, repo), file.endsWith('.wasm') ? null : 'utf8');
     if (file.endsWith('.html')) body = body.replace(/<script(?! type="module")[^>]*><\/script>/g, '');
     if (file.endsWith('.css')) body = body.replace(/@import[^;]*;/g, '');
     response.writeHead(200, { 'Content-Type': types[file.split('.').at(-1)] }).end(body);
@@ -58,6 +59,7 @@ try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
       if(process.env.PYPLOT_QUANTILE_REGRESSION_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkQuantileRegression(browser,origin);
+        await checkQuantileModel(browser,origin);
         console.log(name,'quantile regression fitting, edit, export and restore passed');
         if(process.env.PYPLOT_QUANTILE_REGRESSION_ONLY==='1')continue;
       }

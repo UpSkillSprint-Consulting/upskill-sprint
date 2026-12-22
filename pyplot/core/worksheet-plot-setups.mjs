@@ -16,10 +16,13 @@ import {SCATTER_3D} from './scatter-3d.mjs';
 import {createScatter3dSetup} from './scatter-3d-setup.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
+import {QUANTILE_MODEL} from './quantile-model-design.mjs';
+import {createQuantileModelSetup} from './quantile-model-setup.mjs';
 
 // A worksheet computation uses the same setup factory for creation and docked editing.
 export const worksheetPlotSetups=new Map([
  [CAPABILITY,createCapabilitySetup],
+ [QUANTILE_MODEL,createQuantileModelSetup],
  [BAR_CHART,createBarChartSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],
  [BOX_PLOT,createBoxPlotSetup],
