@@ -6,7 +6,7 @@ import {formatExplorerValue} from './explorer-values.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest} from './reference-histogram.mjs';
 import {DESCRIPTIVE_STATISTICS} from './descriptive-statistics.mjs';
 import {createDescriptiveSetup} from './descriptive-statistics-setup.mjs';
-import {buildDescriptivePlot,descriptiveHeaders,descriptiveSummaryCsv,descriptiveTableGroups,descriptiveVariableLabel} from './descriptive-statistics-render.mjs';
+import {buildDescriptivePlot,descriptiveGroupSpans,descriptiveHeaders,descriptiveSummaryCsv,descriptiveVariableLabel} from './descriptive-statistics-render.mjs';
 import {downloadScatterFile} from './scatterplot-export.mjs';
 
 const VARIABLE_LIMIT=60;
@@ -290,7 +290,12 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   const measurementExcluded=rows.reduce((total,row)=>total+row.excluded,0);
   if(groupExcluded)details.push(groupExcluded+' source rows excluded because a grouping value was missing or invalid.');
   if(measurementExcluded)details.push(measurementExcluded+' measurement cells excluded by validation or numeric type.');
-  const singleVariable=rows.length>0&&rows.every(row=>row.measurementId===rows[0].measurementId);
+  const byMeasurement=new Map();
+  for(const row of rows){
+   if(!byMeasurement.has(row.measurementId))byMeasurement.set(row.measurementId,[]);
+   byMeasurement.get(row.measurementId).push(row);
+  }
+  const singleVariable=byMeasurement.size===1;
   results.append(node('h3','Descriptive statistics'+(singleVariable?' · '+descriptiveVariableLabel(rows[0]):'')));
   if(details.length)results.append(node('p',details.join(' ')));
   if(!rows.length){results.append(node('p','No source rows have eligible grouping values.'));return;}
@@ -309,12 +314,12 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
    });
    results.append(download,status);
   }
-  const grouped=descriptiveTableGroups(rows);
-  const headers=descriptiveHeaders(data);
-  if(singleVariable)headers.shift();
-  results.append(table('Descriptive statistics by variable',headers,
-   grouped.rows.map(row=>[...(singleVariable?[]:[descriptiveVariableLabel(row)]),...row.labels,...metrics.map(key=>metricText(key,row.metrics[key]))]),
-   {groupSpans:grouped.spans,rowHeader:!singleVariable}));
+  const headers=descriptiveHeaders(data).slice(1);
+  for(const measurementRows of byMeasurement.values()){
+   const title=singleVariable?'Descriptive statistics by variable':descriptiveVariableLabel(measurementRows[0]);
+   const cells=measurementRows.map(row=>[...row.labels,...metrics.map(key=>metricText(key,row.metrics[key]))]);
+   results.append(table(title,headers,cells,{groupSpans:descriptiveGroupSpans(measurementRows),rowHeader:false}));
+  }
   const notes=['Quartiles use Type 7. N eligible counts valid stored measurements. N nonmissing also counts values excluded by validation.'];
   if(metrics.some(key=>['percent','cumulativePercent','cumulativeN'].includes(key)))
    notes.push('Percentages use the eligible measurements for each variable. Cumulative values follow the displayed subgroup order.');

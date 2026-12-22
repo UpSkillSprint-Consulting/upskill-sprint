@@ -87,23 +87,23 @@ test('the advertised 200 five-level combinations fit with every statistic and bo
   await assert.rejects(run(MAX_DESCRIPTIVE_ROWS+1),{code:'OUTPUT_LIMIT'});
 });
 
-test('the report merges five nested labels within parent blocks and retains repeated labels in CSV',async t=>{
+test('each measurement has its own nested grouping with two or more variables',async t=>{
   const [{DatasetRegistry},{createStatisticalProfiling},{createProfileView}]=await modules;
   const {descriptiveSummaryCsv}=await import('../pyplot/core/descriptive-statistics-render.mjs');
   const registry=new DatasetRegistry();
   const dataset=registry.register({name:'Nested groups',source:{kind:'sample'},columns:[
-    {name:'Diameter',type:'number'},{name:'Length',type:'number'},
+    {name:'Diameter',type:'number'},{name:'Length',type:'number'},{name:'Weight',type:'number',unit:'g'},
     ...['Plant','Line','Shift','Lot','Operator'].map(name=>({name,type:'text'})),
   ],rows:[
-    [1,10,'Plant A','Line 1','Day','Lot 1','Operator 1'],
-    [2,20,'Plant A','Line 1','Day','Lot 1','Operator 2'],
-    [3,30,'Plant A','Line 1','Night','Lot 1','Operator 1'],
-    [4,40,'Plant A','Line 2','Day','Lot 1','Operator 1'],
-    [5,50,'Plant B','Line 1','Day','Lot 1','Operator 1'],
+    [1,10,100,'Plant A','Line 1','Day','Lot 1','Operator 1'],
+    [2,20,200,'Plant A','Line 1','Day','Lot 1','Operator 2'],
+    [3,30,300,'Plant A','Line 1','Night','Lot 1','Operator 1'],
+    [4,40,400,'Plant A','Line 2','Day','Lot 1','Operator 1'],
+    [5,50,500,'Plant B','Line 1','Day','Lot 1','Operator 1'],
   ]});
   const ids=dataset.columns.map(column=>column.id);
   const request={datasetId:dataset.id,version:dataset.version,kind:'descriptive',columnIds:ids.slice(0,2),
-    groupIds:ids.slice(2),metrics:['mean']};
+    groupIds:ids.slice(3),metrics:['mean']};
   const profiles=createStatisticalProfiling(registry);
   const result=await profiles.run(request);
   const {window}=new JSDOM(readFileSync('pyplot/index.html','utf8'));
@@ -114,19 +114,22 @@ test('the report merges five nested labels within parent blocks and retains repe
   view.adopt({...dataset,columnCount:dataset.columns.length});
   view.editResult({...dataset,columnCount:dataset.columns.length},request,'nested-result');
   assert.deepEqual([...document.querySelectorAll('#sp-descriptive select')].map(input=>input.value),request.groupIds);
-  view.renderResult(result);
-  const table=document.querySelector('#sp-results table');
-  const rows=[...table.tBodies[0].rows];
   const merged=row=>[...row.cells].filter(cell=>cell.rowSpan>1).map(cell=>[cell.textContent,cell.rowSpan]);
-  assert.equal(rows.length,10);
-  assert.deepEqual(merged(rows[0]),[['Plant A',8],['Line 1',6],['Day',4],['Lot 1',4],['Operator 1',2]]);
-  assert.deepEqual(merged(rows[1]),[]);
-  assert.deepEqual(merged(rows[2]),[['Operator 2',2]]);
-  assert.deepEqual(merged(rows[4]),[['Night',2],['Lot 1',2],['Operator 1',2]]);
-  assert.deepEqual(merged(rows[6]),[['Line 2',2],['Day',2],['Lot 1',2],['Operator 1',2]]);
-  assert.deepEqual(merged(rows[8]),[['Plant B',2],['Line 1',2],['Day',2],['Lot 1',2],['Operator 1',2]]);
-  assert.deepEqual([...rows[1].cells].map(cell=>cell.textContent),['Length','10']);
   assert.equal(descriptiveSummaryCsv(result.descriptive).split('"Plant A","Line 1","Day","Lot 1",').length-1,4);
+
+  for(const count of [2,3]){
+    view.renderResult(await profiles.run({...request,columnIds:ids.slice(0,count)}));
+    const measurementTables=[...document.querySelectorAll('#sp-results table')];
+    assert.deepEqual(measurementTables.map(table=>table.caption.textContent),['Diameter','Length','Weight (g)'].slice(0,count));
+    for(const [index,measurement] of measurementTables.entries()){
+      const rows=measurement.tBodies[0].rows;
+      assert.deepEqual([...measurement.tHead.rows[0].cells].map(cell=>cell.textContent),['Plant','Line','Shift','Lot','Operator','Mean']);
+      assert.equal(rows.length,5);
+      assert.deepEqual(merged(rows[0]),[['Plant A',4],['Line 1',3],['Day',2],['Lot 1',2]]);
+      assert.equal(rows[4].cells[0].textContent,'Plant B');
+      assert.equal(rows[0].lastElementChild.textContent,String(10**index));
+    }
+  }
 
   view.renderResult(await profiles.run({...request,columnIds:[ids[0]]}));
   const single=document.querySelector('#sp-results');
@@ -204,8 +207,8 @@ test('Statistical Profile displays configured columns and graphs and restores th
   assert.deepEqual(config.groupIds,request.groupIds);
   view.renderResult(result);
   const output=document.querySelector('#sp-results');
-  assert.deepEqual([...output.querySelectorAll('thead th')].slice(0,5).map(cell=>cell.textContent),
-    ['Variable','Site','Line','Shift','Lot']);
+  assert.deepEqual([...output.querySelectorAll('thead th')].slice(0,4).map(cell=>cell.textContent),
+    ['Site','Line','Shift','Lot']);
   assert.equal(output.querySelectorAll('svg').length,0);
   const groups=[...output.querySelectorAll('details > summary')].filter(node=>node.textContent.startsWith('Diameter'));
   for(const label of groups){
