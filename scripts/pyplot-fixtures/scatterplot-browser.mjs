@@ -822,6 +822,21 @@ export async function checkQuantileModel(browser,origin){
   await dashboard.locator('[data-quantile-panel="interval-coverage"]').getByRole('button',{name:'Close panel',exact:true}).click();
   assert.equal(await cards.count(),14);
   const savedPanelOrder=await cards.evaluateAll(nodes=>nodes.map(node=>node.dataset.quantilePanel));
+  await dashboard.getByText('Dashboard appearance',{exact:true}).click();
+  await field(dashboard,'Dashboard theme').selectOption('dark-analytics');
+  await field(dashboard,'Dashboard font size').fill('18');
+  await dashboard.getByRole('button',{name:'Preview appearance',exact:true}).click();
+  const waitForDashboardFont=size=>page.waitForFunction(size=>
+   document.querySelector('[data-quantile-panel="fan"] .pp-quantile-panel-plot')?.layout?.font?.size===size,size);
+  await waitForDashboardFont(18);
+  await dashboard.getByRole('button',{name:'Discard appearance changes',exact:true}).click();
+  assert.equal(await field(dashboard,'Dashboard theme').inputValue(),'');
+  await field(dashboard,'Dashboard theme').selectOption('dark-analytics');
+  await field(dashboard,'Dashboard font size').fill('18');
+  await field(dashboard,'Dashboard grid lines').selectOption('false');
+  await dashboard.getByRole('button',{name:'Apply appearance',exact:true}).click();
+  await waitForDashboardFont(18);
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitsBeforeScenarios);
   await dashboard.getByText('Quantile360 reports',{exact:true}).click();
   const observationReport=dashboard.getByRole('table',{name:'Quantile360 observation predictions',exact:true});
   await field(dashboard,'Filter by worksheet row').fill('3');
@@ -851,6 +866,10 @@ export async function checkQuantileModel(browser,origin){
   assert.equal(await field(dashboard,'Diagnostic sample').inputValue(),'test');
   assert.equal(await field(dashboard,'Dashboard range coverage (%)').inputValue(),'60');
   assert.equal(await field(dashboard,'Report decimal places').inputValue(),'4');
+  assert.equal(await field(dashboard,'Dashboard theme').inputValue(),'dark-analytics');
+  assert.equal(await field(dashboard,'Dashboard font size').inputValue(),'18');
+  assert.equal(await field(dashboard,'Dashboard grid lines').inputValue(),'false');
+  await waitForDashboardFont(18);
   assert.equal(await field(dashboard,'Filter by worksheet row').inputValue(),'3');
   assert.equal(await observationReport.locator('tbody tr').count(),2);
   assert.equal(await pooled.textContent(),savedMetrics);

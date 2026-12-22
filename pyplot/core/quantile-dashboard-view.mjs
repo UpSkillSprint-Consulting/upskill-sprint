@@ -3,7 +3,8 @@ import {QUANTILE_PANELS,QUANTILE_PRESETS,normalizeQuantileDashboard} from './qua
 import {quantilePanelFigure} from './quantile-dashboard-traces.mjs';
 import {quantileTermLabel} from './quantile-model-report.mjs';
 import {downloadScatterFile} from './scatterplot-export.mjs';
-import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
+import {normalizeQuantileAppearance,quantileAppearanceStyle} from './quantile-dashboard-appearance.mjs';
+import {listPalettes,listThemes} from './theme-catalog.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {renderQuantileDashboardReports} from './quantile-dashboard-reports.mjs';
 
@@ -32,7 +33,8 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   const input=add(wrapper,choices?'select':'input','');input.setAttribute('aria-label',label);
   if(choices)for(const [key,name] of choices)add(input,'option',name).value=key;
   else input.type='number';
-  input.value=value;input.addEventListener('change',()=>commit(input));
+  input.value=value;
+  if(commit)input.addEventListener('change',()=>commit(input));
   return input;
  }
  const preset=field(toolbar,'Dashboard preset',[['','Custom'],...Object.keys(QUANTILE_PRESETS).map(id=>[id,id])],'',input=>{
@@ -70,6 +72,55 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   check.addEventListener('change',()=>commit({panels:check.checked?[...settings.panels,id]:settings.panels.filter(panel=>panel!==id)}));
   return {id,check};
  });
+ const appearance=add(root,'details','');add(appearance,'summary','Dashboard appearance');
+ const styleForm=add(appearance,'form','');styleForm.className=toolbar.className;
+ appearance.open=Boolean(settings.appearance);
+ const themeChoices=[['','Inherited theme'],...listThemes().map(({id,name})=>[id,name])];
+ const paletteChoices=[['','Auto'],...listPalettes('categorical').map(({id,name})=>[id,name])];
+ const visibilityChoices=[['','Auto'],['true','Show'],['false','Hide']];
+ const styleInputs={
+  presetId:field(styleForm,'Dashboard theme',themeChoices,''),
+  paletteId:field(styleForm,'Dashboard palette',paletteChoices,''),
+  fontSize:field(styleForm,'Dashboard font size',null,''),
+  lineWidth:field(styleForm,'Dashboard line width',null,''),
+  markerSize:field(styleForm,'Dashboard marker size',null,''),
+  grid:field(styleForm,'Dashboard grid lines',visibilityChoices,''),
+  legend:field(styleForm,'Dashboard legend',visibilityChoices,''),
+ };
+ for(const [key,min,max] of [['fontSize',8,28],['lineWidth',.5,8],['markerSize',2,18]]){
+  Object.assign(styleInputs[key],{min,max,step:'any',placeholder:'Auto'});
+ }
+ const styleStatus=add(appearance,'p','');styleStatus.setAttribute('role','status');
+ let previewing=false,appearancePreview;
+ function loadAppearance(){
+  for(const [key,input] of Object.entries(styleInputs))input.value=settings.appearance?.[key]??'';
+ }
+ function readAppearance(){
+  return normalizeQuantileAppearance(Object.fromEntries(Object.entries(styleInputs).filter(([,input])=>input.value!=='')
+   .map(([key,input])=>[key,input.type==='number'?input.valueAsNumber:
+    key==='legend'||key==='grid'?input.value==='true':input.value])));
+ }
+ button(styleForm,'Preview appearance',()=>{
+  if(!styleForm.reportValidity())return;
+  appearancePreview=readAppearance();previewing=true;draw();
+  styleStatus.textContent='Appearance preview. Apply to save these settings.';
+ });
+ const applyAppearance=add(styleForm,'button','Apply appearance');applyAppearance.type='submit';
+ styleForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  const style=readAppearance();previewing=false;commit({appearance:style});loadAppearance();
+  styleStatus.textContent='Dashboard appearance applied.';
+ });
+ button(styleForm,'Discard appearance changes',()=>{
+  loadAppearance();
+  if(previewing){previewing=false;draw();}
+  styleStatus.textContent='Saved dashboard appearance restored.';
+ });
+ button(styleForm,'Reset appearance to Auto',()=>{
+  previewing=false;commit({appearance:undefined});loadAppearance();
+  styleStatus.textContent='Dashboard appearance uses the inherited theme.';
+ });
+ loadAppearance();
  const info=add(root,'p','');info.setAttribute('role','status');
  const grid=add(root,'div','');grid.className='pp-quantile-dashboard-grid';
  const reports=add(root,'div','');
@@ -99,15 +150,15 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   if(from==='preset')preset.focus();
  }
  function configFigure(figure){
-  const {layout}=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
-  for(const series of figure.traces){
+  const {layout,traces}=quantileAppearanceStyle(graph,previewing?appearancePreview:settings.appearance,figure.traces);
+  for(const series of traces){
    series.name=escape(series.name);
    for(const key of ['x','y','text'])if(series[key])series[key]=series[key].map(value=>typeof value==='string'?escape(value):value);
   }
   const styled=axis=>({...axis,title:{text:escape(axis.title.text)},...(axis.tickformat?{}:{tickformat:'.'+settings.precision+'~f'})});
-  return {...layout,autosize:true,height:expanded?475:302,margin:{l:52,r:16,t:12,b:68},
+  return {traces,layout:{...layout,autosize:true,height:expanded?475:302,margin:{l:52,r:16,t:12,b:68},
    xaxis:{...layout.xaxis,...styled(figure.xaxis)},yaxis:{...layout.yaxis,...styled(figure.yaxis)},
-   legend:{...layout.legend,orientation:'h',y:-.25},shapes:figure.shapes};
+   legend:{...layout.legend,orientation:'h',y:-.25},shapes:figure.shapes}};
  }
  async function exportPanel(id,plot,format,ticket,copy=false){
   if(!authorize||!alive(ticket)||!plot.data)return;
@@ -196,7 +247,8 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
     renderer=await loadPlotly(document);
     for(const {plot,figure,exports} of pending){
      if(!alive(ticket))return;
-     await renderer.react(plot,figure.traces,configFigure(figure),{
+     const styled=configFigure(figure);
+     await renderer.react(plot,styled.traces,styled.layout,{
       responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage','sendDataToCloud'],
      });
      if(!alive(ticket)){renderer.purge(plot);return;}

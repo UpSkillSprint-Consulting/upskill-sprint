@@ -139,4 +139,11 @@ test('QR05 workspace capture retains only the model recipe and validates the pin
  const dashboardRestore=(await deserializeWorkspace(version47.blob)).configuration.results;
  assert.equal(dashboardRestore.schemaVersion,47);
  assert.deepEqual(dashboardRestore.documents[0].quantileDashboard,quantileDashboard);
+ const appearance={presetId:'dark-analytics',paletteId:'tableau-inspired',fontSize:14,grid:false};
+ const withAppearance={...withDashboard,quantileDashboard:{...quantileDashboard,appearance}};
+ await assert.rejects(capture(withAppearance,47),{code:'INVALID_RESULT_CONFIGURATION'});
+ const version48=await capture(withAppearance,48);
+ const appearanceRestore=(await deserializeWorkspace(version48.blob)).configuration.results;
+ assert.equal(appearanceRestore.schemaVersion,48);
+ assert.deepEqual(appearanceRestore.documents[0].quantileDashboard.appearance,appearance);
 });

@@ -5,7 +5,7 @@ import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.m
 import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME,boxHistogramGroup} from './box-histogram.mjs';
 import {boxHistogramSeries,boxHistogramSummary} from './box-histogram-render.mjs';
 import {BOX_HISTOGRAM_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
-import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {normalizeQuantileDashboard} from './quantile-dashboard-options.mjs';
 import {renderQuantileDashboard} from './quantile-dashboard-view.mjs';
 import {dashboardObservationsCsv,dashboardSummaryCsv} from './quantile-dashboard-reports.mjs';
@@ -2194,6 +2194,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===QUANTILE_MODEL&&item.request.options.validation))schemaVersion=QUANTILE_VALIDATION_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===QUANTILE_MODEL&&item.request.options.scenarios))schemaVersion=QUANTILE_SCENARIO_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===QUANTILE_MODEL&&item.quantileDashboard))schemaVersion=QUANTILE_DASHBOARD_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===QUANTILE_MODEL&&item.quantileDashboard?.appearance))schemaVersion=QUANTILE_APPEARANCE_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{})},documents:saved,open,active});
     },

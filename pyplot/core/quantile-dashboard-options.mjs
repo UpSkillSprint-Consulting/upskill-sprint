@@ -1,5 +1,6 @@
 import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
+import {normalizeQuantileAppearance} from './quantile-dashboard-appearance.mjs';
 
 export const QUANTILE_PANELS=Object.freeze({
  fan:'Conditional quantile fan',
@@ -30,7 +31,7 @@ export const QUANTILE_PRESETS=Object.freeze({
 export function normalizeQuantileDashboard(input={}){
  const code='INVALID_QUANTILE_DASHBOARD';
  checkFields(input,['open','panels','columns','sample','termIndex','quantile','scenarioId','predictor','stratum','bins','minimum','coverage','ols',
-  'precision','reportOpen','reportRow','reportStatus','reportSort'],code);
+  'precision','reportOpen','reportRow','reportStatus','reportSort','appearance'],code);
  const {open=false,panels=QUANTILE_PRESETS.Fit,columns=0,sample='fitted',termIndex,quantile,scenarioId,predictor,stratum,
   bins=6,minimum=3,coverage=.8,ols=false,precision=2,reportOpen=false,reportRow='',reportStatus='all',reportSort='source'}=input;
  const key=value=>value===undefined||typeof value==='string'&&value.length>0&&value.length<=128;
@@ -44,7 +45,9 @@ export function normalizeQuantileDashboard(input={}){
     typeof reportOpen!=='boolean'||typeof reportRow!=='string'||!/^[0-9]{0,12}$/.test(reportRow)||
     !['all','scored','unavailable'].includes(reportStatus)||!['source','error'].includes(reportSort))
   throw new DataError(code,'Choose a supported dashboard layout and panel settings.');
+ const appearance=normalizeQuantileAppearance(input.appearance);
  return {open,panels:[...panels],columns,sample,bins,minimum,coverage,ols,precision,reportOpen,reportRow,reportStatus,reportSort,
+  ...(appearance?{appearance}:{}),
   ...(termIndex===undefined?{}:{termIndex}),...(quantile===undefined?{}:{quantile}),
   ...(scenarioId===undefined?{}:{scenarioId}),...(predictor===undefined?{}:{predictor}),...(stratum===undefined?{}:{stratum})};
 }
