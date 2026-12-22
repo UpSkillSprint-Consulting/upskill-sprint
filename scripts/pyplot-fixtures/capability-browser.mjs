@@ -6,9 +6,12 @@ export async function checkCapability(browser,origin){
   page.setDefaultTimeout(20000);
   try{
     const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
-    const rows=Array.from({length:29},(_,i)=>[i<12?'Prior':'Current',
-      7+i*.53+((i*5)%7)/7,i%3>0,'Batch '+Math.floor((i%12)/4)]);
-    const body=source.replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Batch',type:'text'}")
+    const rows=Array.from({length:29},(_,i)=>{
+      const diameter=7+i*.53+((i*5)%7)/7;
+      return [i<12?'Prior':'Current',diameter,i%3>0,'Batch '+Math.floor((i%12)/4),diameter-.25];
+    });
+    const body=source.replace("{name:'Passed',type:'boolean'}",
+      "{name:'Passed',type:'boolean'},{name:'Batch',type:'text'},{name:'Repeat diameter',type:'number'}")
       .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
     assert.notEqual(body,source);
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
@@ -67,8 +70,10 @@ export async function checkCapability(browser,origin){
     await inspector.getByText('Capability report and styling',{exact:true}).click();
     await inspector.getByLabel('Report layout',{exact:true}).selectOption('dashboard');
     await inspector.getByLabel('Prior vs. Current axes and bins',{exact:true}).selectOption('independent');
-    await inspector.getByLabel('Histogram scale',{exact:true}).selectOption('percent');
+    await inspector.getByLabel('Capability histogram scale',{exact:true}).selectOption('percent');
+    await inspector.getByLabel('Defect performance units',{exact:true}).selectOption('percent');
     await inspector.getByLabel('Show Histogram bars',{exact:true}).uncheck();
+    await inspector.getByLabel('Show Confidence intervals',{exact:true}).check();
     await inspector.getByLabel('Show Process stability (run chart)',{exact:true}).check();
     await inspector.getByLabel('Show Selected-fit probability plot',{exact:true}).check();
     await inspector.getByLabel('Overall fit color',{exact:true}).fill('#ac3048');
@@ -113,6 +118,26 @@ export async function checkCapability(browser,origin){
     await result.getByText(/^Weibull · AICc/).first().waitFor();
     await editMethod('between-within');
     await chart.getByText(/Normal · Between\/Within/).waitFor();
+    const edit=result.getByRole('button',{name:'Edit analysis',exact:true});
+    const editor=result.getByRole('complementary',{name:'Edit Capability Analysis',exact:true});
+    await edit.click();
+    await editor.getByRole('button',{name:'Apply changes',exact:true}).waitFor();
+    await setup.getByLabel('Data layout',{exact:true}).selectOption('wide');
+    const columnPicker=setup.getByLabel('Subgroup measurement columns',{exact:true});
+    await columnPicker.selectOption([{label:'Diameter (mm)'},{label:'Repeat diameter'}]);
+    await setup.getByLabel('Tolerance K × σ',{exact:true}).fill('5');
+    await setup.getByLabel('Confidence level (%)',{exact:true}).fill('90');
+    await setup.getByLabel('Confidence interval type',{exact:true}).selectOption('upper');
+    await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+    await editor.waitFor({state:'hidden'});
+    await chart.getByText(/90% Wilson upper bound/).first().waitFor();
+    await chart.getByText('Process stability · subgroup means (median guide)',{exact:true}).first().waitFor();
+    await chart.getByText('Observed %',{exact:true}).first().waitFor();
+    const drillSummary=result.getByText('Inspect worksheet rows',{exact:true});
+    if(!await drillSummary.evaluate(summary=>summary.parentElement.open))await drillSummary.click();
+    await drill.click();
+    await result.getByRole('button',{name:'Go to worksheet row 1 · Repeat diameter',exact:true}).click();
+    await ui.locator('#pe-column option:checked').filter({hasText:'Repeat diameter'}).waitFor({state:'attached'});
     ranges=await bounds();
     await result.getByText('Export chart',{exact:true}).click();
     const format=result.getByRole('combobox',{name:'Export format'});
@@ -120,6 +145,9 @@ export async function checkCapability(browser,origin){
     const [file]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
     assert.equal(file.suggestedFilename(),'capability-analysis.svg');
     assert.match(await readFile(await file.path(),'utf8'),/Between\/Within/);
+    await format.selectOption('csv');
+    const [csv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+    assert.match(await readFile(await csv.path(),'utf8'),/"Wilson",90,"upper",,/);
 
     const enable=async()=>{
       await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();
@@ -138,8 +166,17 @@ export async function checkCapability(browser,origin){
     await chart.getByText('Prior vs. Current and What-if',{exact:true}).waitFor();
     assert.equal(await chart.locator('[data-capability-drill]').count(),0);
     await chart.locator('path[stroke="#ac3048"][stroke-width="3.7"][stroke-dasharray="1 4"]').first().waitFor();
-    await chart.getByText('Process stability · run chart (median guide)',{exact:true}).first().waitFor();
+    await chart.getByText('Process stability · subgroup means (median guide)',{exact:true}).first().waitFor();
+    await chart.getByText(/90% Wilson upper bound/).first().waitFor();
     assert.deepEqual(await bounds(),ranges);
     assert.deepEqual(await chart.evaluate(n=>[n.offsetWidth,n.offsetHeight]),[800,670]);
+    await edit.click();
+    await editor.getByRole('button',{name:'Apply changes',exact:true}).waitFor();
+    assert.equal(await setup.getByLabel('Data layout',{exact:true}).inputValue(),'wide');
+    assert.deepEqual(await columnPicker.evaluate(select=>[...select.selectedOptions].map(option=>option.text)),
+      ['Diameter (mm)','Repeat diameter']);
+    assert.equal(await setup.getByLabel('Tolerance K × σ',{exact:true}).inputValue(),'5');
+    assert.equal(await setup.getByLabel('Confidence level (%)',{exact:true}).inputValue(),'90');
+    assert.equal(await setup.getByLabel('Confidence interval type',{exact:true}).inputValue(),'upper');
   }finally{await page.close();}
 }

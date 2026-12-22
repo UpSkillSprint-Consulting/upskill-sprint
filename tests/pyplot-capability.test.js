@@ -2,17 +2,17 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {JSDOM}=require('jsdom');
 
-async function fixture(rows){
+async function fixture(rows,extraColumns=[]){
   const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
   const worker=createWorkerService();
   const dataset=worker('register',{input:{name:'Capability reference',source:{kind:'sample'},columns:[
-    {name:'Diameter',type:'number'},{name:'Batch',type:'text'},{name:'Period',type:'text'},
+    {name:'Diameter',type:'number'},{name:'Batch',type:'text'},{name:'Period',type:'text'},...extraColumns,
   ],rows}});
-  const [measurement,subgroup,period]=dataset.columns.map(({id})=>id);
+  const [measurement,subgroup,period,...replicates]=dataset.columns.map(({id})=>id);
   const run=options=>worker('statisticalComputation',{schemaVersion:1,method:'capability',methodVersion:1,
     source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:measurement},
     options:{specifications:{lsl:7,usl:15,target:11},...options}});
-  return {worker,run,subgroup,period,createWorkerService};
+  return {worker,run,measurement,subgroup,period,replicates,createWorkerService};
 }
 
 const near=(value,reference)=>assert.ok(Math.abs(value-reference)<1e-8,value+' should match '+reference);
@@ -68,6 +68,88 @@ test('nonnormal capability computes exponential tail PPM directly and supports b
   const {result}=await constant.run({mode:'nonnormal'});
   assert.equal(result.periods[0].models.overall,null);
   assert.match(result.periods[0].warnings[0],/No eligible distribution/);
+});
+
+test('custom tolerance rescales normal and nonnormal indices while preserving fitted defect rates',async()=>{
+  const {run}=await fixture([[1,'A','P'],[2,'A','P'],[3,'A','P'],[4,'A','P'],[5,'A','P']]);
+  const specifications={lsl:1,usl:8,target:4};
+  for(const options of [{mode:'normal'},{mode:'nonnormal',distribution:'exponential',indexMethod:'z'}]){
+    const initial=(await run({...options,specifications})).result.periods[0].approved;
+    const custom=(await run({...options,specifications,sigmaMultiple:8})).result.periods[0].approved;
+    near(custom.overall.centered,initial.overall.centered*.75);
+    assert.deepEqual(custom.overall.expected,initial.overall.expected);
+    assert.equal(custom.overall.zBench,initial.overall.zBench);
+    if(options.mode==='normal'){
+      near(custom.overall.potential,initial.overall.potential*.75);
+      near(custom.overall.cpm,initial.overall.cpm*.75);
+      near(custom.potential.potential,initial.potential.potential*.75);
+    }
+  }
+  const iso=(await run({mode:'nonnormal',distribution:'exponential',indexMethod:'iso',specifications,sigmaMultiple:4})).result.periods[0].approved;
+  const tail=.0227501319481792;
+  near(iso.overall.potential,7/(3*(Math.log1p(-tail)-Math.log(tail))));
+  await assert.rejects(()=>run({sigmaMultiple:0}),{code:'INVALID_STATISTICAL_REQUEST'});
+});
+
+test('confidence level and sidedness determine Wilson and chi-square bounds',async()=>{
+  const {run}=await fixture([[8,'A','P'],[10,'A','P'],[15,'A','P']]);
+  const specifications={lsl:7,usl:14};
+  const result=async(confidenceSide,confidenceLevel=90)=>(await run({specifications,confidenceLevel,confidenceSide})).result.periods[0];
+  const lower=await result('lower'),upper=await result('upper'),twoSided=await result('two-sided');
+  const p=1/3,z=1.2815515655446004,weight=z*z/3;
+  const center=(p+weight/2)/(1+weight),radius=z*Math.sqrt(p*(1-p)/3+weight/12)/(1+weight);
+  near(lower.approved.observed.interval[0],center-radius);
+  near(upper.approved.observed.interval[1],center+radius);
+  assert.equal(lower.approved.observed.interval[1],null);
+  assert.equal(upper.approved.observed.interval[0],null);
+  const index=twoSided.approved.overall.potential;
+  near(lower.spreadIntervals.pp[0],index*Math.sqrt(-Math.log(.9)));
+  near(upper.spreadIntervals.pp[1],index*Math.sqrt(-Math.log(.1)));
+  assert.equal(lower.spreadIntervals.pp[1],null);
+  assert.equal(upper.spreadIntervals.pp[0],null);
+  assert.ok(twoSided.approved.observed.interval[0]<lower.approved.observed.interval[0]);
+  assert.ok((await result('upper',99)).approved.observed.interval[1]>upper.approved.observed.interval[1]);
+  await assert.rejects(()=>result('upper',100),{code:'INVALID_STATISTICAL_REQUEST'});
+});
+
+test('measurements across columns form one subgroup per row and retain exact cell provenance',async()=>{
+  const {run,measurement,period,replicates}=await fixture([[7,'A','P',9,null],[10,'A','P',12,14],[2,'B','C',4,20]],
+    [{name:'Repeat',type:'number'},{name:'Third',type:'number'}]);
+  const options={mode:'between-within',additionalMeasurementIds:replicates,periodColumnId:period,prior:'P',current:'C',
+    specifications:{lsl:8,usl:13}};
+  const data=await run(options);
+  const [prior,current]=data.result.periods;
+  assert.equal(data.result.excluded,1);
+  assert.deepEqual([...prior.values],[7,9,10,12,14]);
+  assert.deepEqual([...prior.rows],[1,1,2,2,2]);
+  assert.deepEqual([...prior.measurementIndices],[0,1,0,1,2]);
+  assert.deepEqual(data.result.measurementColumns.map(column=>column.id),[measurement,...replicates]);
+  near(prior.variation.within,Math.sqrt(10/3));
+  near(prior.variation.combined,Math.sqrt(10/3+(19.2-10/3)/2.4));
+  assert.equal(current.approved.observed.below,2);
+  assert.equal(current.approved.observed.above,1);
+  const nonnormal=await run({...options,mode:'nonnormal',distribution:'weibull'});
+  assert.equal(nonnormal.result.periods[0].models.overall.id,'weibull');
+  await assert.rejects(()=>run({...options,additionalMeasurementIds:[measurement]}),{code:'INVALID_STATISTICAL_REQUEST'});
+  await assert.rejects(()=>run({...options,subgroupSize:2}),{code:'INVALID_STATISTICAL_REQUEST'});
+  const {renderCapability,capabilityCsv}=await import('../pyplot/core/capability-render.mjs');
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const graph={...defaultGraphOptions(),formatting:{capability:{defectUnits:'percent',confidence:true}}};
+  const csv=capabilityCsv(data,graph).join('');
+  assert.match(csv,/"Observed %"/);
+  assert.match(csv,/"Prior · P","Performance %","Total",2,40,/);
+  assert.match(csv,/"Prior · P","Approved observed defects","Wilson",95,"two-sided"/);
+  const {window}=new JSDOM('<main></main>');
+  const jumped=[];
+  try{
+    const host=window.document.querySelector('main');
+    const chart=renderCapability(window.document,host,data,graph,(source,row)=>jumped.push([source.columnId,row]));
+    [...host.querySelectorAll('button')].find(button=>button.textContent==='Prior · P · Approved · Above USL').click();
+    host.querySelector('tbody button').click();
+    assert.deepEqual(jumped,[[replicates[1],2]]);
+    assert.match(host.querySelector('tbody').textContent,/Third14/);
+    chart.dispose();
+  }finally{window.close();}
 });
 
 test('saved capability restores the report choice, limits, scenario and comparison with printable SVG and source-row drill-down',async()=>{

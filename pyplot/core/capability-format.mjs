@@ -7,7 +7,7 @@ export const CAPABILITY_VISIBILITY={
   scenarioGuides:'What-if limits and target',
   tails:'Shade out-of-spec tails',process:'Process data',indices:'Capability indices',
   performance:'Defect performance',comparison:'Comparison table',pGauge:'Ppk gauge',
-  cGauge:'Cpk gauge',zGauge:'Z.Bench gauge',targetTest:'Mean versus target',confidence:'95% confidence intervals',
+  cGauge:'Cpk gauge',zGauge:'Z.Bench gauge',targetTest:'Mean versus target',confidence:'Confidence intervals',
   fitDetails:'Distribution fit ranking',stability:'Process stability (run chart)',probability:'Selected-fit probability plot',
 };
 const colorLabels={barColor:'Bar color',overallColor:'Overall fit color',potentialColor:'Within fit color',specColor:'Approved specification color',
@@ -22,6 +22,7 @@ export function capabilityStroke(settings,key){
 export const CAPABILITY_DEFAULTS=Object.freeze({layout:'report',bins:0,scale:'count',lineWidth:2,benchmark:1.33,
   comparisonAxes:'shared',overallWidth:null,potentialWidth:null,specWidth:1.5,scenarioWidth:1.5,
   overallDash:'solid',potentialDash:'dash',specDash:'dash',scenarioDash:'dot',barOpacity:.55,tailOpacity:.22,
+  defectUnits:'ppm',
   ...Object.fromEntries(Object.keys(colorLabels).map(key=>[key,''])),
   ...Object.fromEntries(Object.keys(CAPABILITY_VISIBILITY).map(key=>[key,!['tails','targetTest','confidence','scenarioGuides','stability','probability'].includes(key)]))});
 const code='INVALID_RESULT_CONFIGURATION';
@@ -30,7 +31,7 @@ export function normalizeCapabilityFormat(input){
   checkFields(input,Object.keys(CAPABILITY_DEFAULTS),code);
   const settings={...CAPABILITY_DEFAULTS,...input};
   if(!['report','dashboard'].includes(settings.layout)||!['count','percent','density'].includes(settings.scale)||
-    !['shared','independent'].includes(settings.comparisonAxes)||
+    !['shared','independent'].includes(settings.comparisonAxes)||!['ppm','percent'].includes(settings.defectUnits)||
     Object.keys(strokes).some(key=>{
       const width=settings[key+'Width'];
       return (width!==null||key==='spec'||key==='scenario')&&(!Number.isFinite(width)||width<.5||width>8)||
@@ -54,7 +55,8 @@ export function createCapabilityOptions(document,field,form){
     layout:input('Report layout','layout','',[['report','Capability Report'],['dashboard','Capability Dashboard']]),
     comparisonAxes:input('Prior vs. Current axes and bins','comparisonAxes','',[['shared','Shared (default)'],['independent','Independent']]),
     bins:Object.assign(input('Histogram bins (0 for Auto)','bins','number'),{min:0,max:80,step:1}),
-    scale:input('Histogram scale','scale','',[['count','Count'],['percent','Percentage'],['density','Probability density']]),
+    scale:input('Capability histogram scale','scale','',[['count','Count'],['percent','Percentage'],['density','Probability density']]),
+    defectUnits:input('Defect performance units','defectUnits','',[['ppm','Parts per million (PPM)'],['percent','Percentage']]),
     benchmark:Object.assign(input('Capability gauge benchmark','benchmark','number'),{min:.01,max:9,step:'any'}),
   };
   const scaleHelp=document.createElement('small');

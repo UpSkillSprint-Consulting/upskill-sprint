@@ -14,6 +14,7 @@ import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 
 export const CAPABILITY='capability';
 export const CAPABILITY_NAME='Capability Analysis';
+export const CAPABILITY_ANALYSIS_DEFAULTS=Object.freeze({sigmaMultiple:6,confidenceLevel:95,confidenceSide:'two-sided'});
 const code='INVALID_STATISTICAL_REQUEST';
 const fail=message=>{throw new DataError(code,message);};
 const finite=value=>Number.isFinite(value)?value:null;
@@ -32,32 +33,48 @@ function specifications(input){
 
 export function normalizeCapabilityOptions(input,columnId){
   checkFields(input,['mode','specifications','scenario','subgroupColumnId','subgroupSize','periodColumnId',
-    'prior','current','distribution','indexMethod','diagnostics'],code);
+    'prior','current','distribution','indexMethod','diagnostics','additionalMeasurementIds','sigmaMultiple',
+    'confidenceLevel','confidenceSide'],code);
   const {mode='normal',scenario=null,subgroupColumnId=null,subgroupSize=null,periodColumnId=null,
-    prior=null,current=null,distribution='auto',indexMethod='z',diagnostics=false}=input;
-  const ids=[subgroupColumnId,periodColumnId].filter(id=>id!==null);
+    prior=null,current=null,distribution='auto',indexMethod='z',diagnostics=false,additionalMeasurementIds=[],
+    sigmaMultiple=CAPABILITY_ANALYSIS_DEFAULTS.sigmaMultiple,confidenceLevel=CAPABILITY_ANALYSIS_DEFAULTS.confidenceLevel,
+    confidenceSide=CAPABILITY_ANALYSIS_DEFAULTS.confidenceSide}=input;
+  if(!Array.isArray(additionalMeasurementIds))fail('Choose numeric worksheet columns for subgroups across columns.');
+  const wide=additionalMeasurementIds.length>0;
+  const ids=[...additionalMeasurementIds,...[subgroupColumnId,periodColumnId].filter(id=>id!==null)];
   const periodValue=value=>typeof value==='boolean'||Number.isFinite(value)||typeof value==='string'&&value.length>0&&value.length<=4096;
   if(!['normal','nonnormal','between-within'].includes(mode)||!['z','iso'].includes(indexMethod)||typeof diagnostics!=='boolean'||
     distribution!=='auto'&&!DISTRIBUTIONS.some(model=>model.id===distribution)||
     ids.some(id=>typeof id!=='string'||!id.trim()||id.length>4096||id===columnId)||new Set(ids).size!==ids.length||
     subgroupSize!==null&&(!Number.isInteger(subgroupSize)||subgroupSize<2||subgroupSize>10000)||
-    subgroupColumnId!==null&&subgroupSize!==null||mode==='between-within'&&subgroupSize===null&&subgroupColumnId===null||
+    subgroupColumnId!==null&&subgroupSize!==null||wide&&(subgroupColumnId!==null||subgroupSize!==null)||
+    mode==='between-within'&&!wide&&subgroupSize===null&&subgroupColumnId===null||
     (periodColumnId===null?prior!==null||current!==null:!periodValue(prior)||!periodValue(current)||prior===current))
     fail('Choose valid analysis options, distinct comparison periods, and a subgroup definition for Between/Within.');
+  if(!Number.isFinite(sigmaMultiple)||sigmaMultiple<.1||sigmaMultiple>16)
+    fail('Enter a sigma multiple from 0.1 to 16.');
+  if(!Number.isFinite(confidenceLevel)||confidenceLevel<50||confidenceLevel>99.99||
+    !['two-sided','lower','upper'].includes(confidenceSide))
+    fail('Choose a confidence level from 50% to 99.99% and an interval direction.');
   return {mode,specifications:specifications(input.specifications??{}),scenario:scenario===null?null:specifications(scenario),
-    subgroupColumnId,subgroupSize,periodColumnId,prior,current,distribution,indexMethod,diagnostics};
+    subgroupColumnId,subgroupSize,periodColumnId,prior,current,distribution,indexMethod,diagnostics,
+    additionalMeasurementIds:[...additionalMeasurementIds],sigmaMultiple,confidenceLevel,confidenceSide};
 }
 
 export function capabilityColumns(dataset,request){
+  const positions=new Map(dataset.columns.map(({id},index)=>[id,index]));
   const role=(id,accept)=>{
     if(id===null)return null;
-    const index=dataset.columns.findIndex(column=>column.id===id),column=dataset.columns[index];
+    const index=positions.get(id),column=dataset.columns[index];
     if(!column||!accept(column))fail('Capability columns must be compatible with the saved worksheet revision.');
     return {index,column};
   };
   if(dataset.schemaVersion!==request.source.datasetSchemaVersion||request.selection?.end>dataset.rowCount)
     fail('Capability Analysis requires the saved worksheet revision.');
-  return {measurement:role(request.source.columnId,isScatterMeasurement),
+  const measurements=[request.source.columnId,...(request.options.additionalMeasurementIds??[])].map(id=>role(id,isScatterMeasurement));
+  if(new Set(measurements.map(({column})=>column.unit).filter(Boolean)).size>1)
+    fail('Subgroup measurement columns must use the same units.');
+  return {measurements,
     subgroup:role(request.options.subgroupColumnId,isScatterCategory),period:role(request.options.periodColumnId,isScatterCategory)};
 }
 
@@ -95,7 +112,7 @@ function zQuantile(p){
   return (p<.5?-1:1)*(low+high)/2;
 }
 
-function normalSpreadInterval(index,df){
+function normalSpreadInterval(index,df,level,side){
   if(index===null||!Number.isFinite(index)||df<1)return null;
   function factor(probability){
     let low=0,high=2*df+128;
@@ -105,7 +122,8 @@ function normalSpreadInterval(index,df){
     }
     return Math.sqrt((low+high)/2/df);
   }
-  return [finite(index*factor(.025)),finite(index*factor(.975))];
+  const tail=(1-level)/(side==='two-sided'?2:1);
+  return [side==='upper'?null:finite(index*factor(tail)),side==='lower'?null:finite(index*factor(1-tail))];
 }
 function expected(model,lsl,usl){
   if(!model)return null;
@@ -115,47 +133,49 @@ function expected(model,lsl,usl){
   return {below,above,total:(below??0)+(above??0)};
 }
 
-function indices(model,spec,method){
+function indices(model,spec,method,k){
   if(!model)return null;
   const {lsl,usl,target}=spec;
   const tails=expected(model,lsl,usl);
   const normal=method==='normal';
   const center=normal?model.parameters.location:modelQuantile(model,.5);
-  const halfSpread=normal?3*model.parameters.scale:null;
-  const low=normal?center-3*model.parameters.scale:modelQuantile(model,.00135);
-  const high=normal?center+3*model.parameters.scale:modelQuantile(model,.99865);
+  const halfSpread=normal?k/2*model.parameters.scale:null;
+  const isoTail=method==='iso'?(k===6?.00135:gammaCdf(.5,k*k/8,true)/2):null;
+  const low=isoTail===null?null:modelQuantile(model,isoTail);
+  const high=isoTail===null?null:modelQuantile(model,1-isoTail);
   const side=(limit,tail,distance,spread)=>limit===null?null:finite(method==='z'?
-    tail===null?NaN:-zQuantile(tail)/3:distance/spread);
+    tail===null?NaN:-zQuantile(tail)/(k/2):distance/spread);
   const lower=side(lsl,tails?.below??null,center-lsl,halfSpread??center-low);
   const upper=side(usl,tails?.above??null,usl-center,halfSpread??high-center);
   const both=lsl!==null&&usl!==null;
   const potential=both?(method==='z'?
-    finite(tails?(-zQuantile(tails.below)-zQuantile(tails.above))/6:NaN):
+    finite(tails?(-zQuantile(tails.below)-zQuantile(tails.above))/k:NaN):
     finite((usl-lsl)/(normal?2*halfSpread:high-low))):null;
   const centered=both?lower===null||upper===null?null:Math.min(lower,upper):lower??upper;
   return {potential,centered,lower,upper,expected:tails,
     zBench:tails?finite(-zQuantile(tails.total)):null,
-    cpm:normal&&both&&target!==null?finite((usl-lsl)/(6*Math.hypot(model.parameters.scale,center-target))):null};
+    cpm:normal&&both&&target!==null?finite((usl-lsl)/(k*Math.hypot(model.parameters.scale,center-target))):null};
 }
 
-function evaluateSpec(spec,values,models,method){
+function evaluateSpec(spec,values,models,method,{sigmaMultiple,confidenceLevel,confidenceSide}){
   let below=0,above=0;
   for(const value of values){
     if(spec.lsl!==null&&value<spec.lsl)below++;
     if(spec.usl!==null&&value>spec.usl)above++;
   }
   return {spec,observed:{below:spec.lsl===null?null:below,above:spec.usl===null?null:above,total:below+above,
-    interval:values.length?empiricalConfidenceInterval(below+above,values.length):null},
-    overall:indices(models.overall,spec,method),potential:indices(models.potential,spec,'normal')};
+    interval:values.length?empiricalConfidenceInterval(below+above,values.length,confidenceLevel/100,confidenceSide):null},
+    overall:indices(models.overall,spec,method,sigmaMultiple),potential:indices(models.potential,spec,'normal',sigmaMultiple)};
 }
 
 export async function computeCapability(dataset,request,{signal,onProgress}={}){
-  const {measurement,subgroup,period}=capabilityColumns(dataset,request),reader=datasetReader(dataset);
+  const {measurements,subgroup,period}=capabilityColumns(dataset,request),reader=datasetReader(dataset);
+  const wide=measurements.length>1;
   const opts=request.options,start=request.selection?.start??0,end=request.selection?.end??reader.rowCount;
   const periods=period?[['prior',opts.prior],['current',opts.current]]:[['all',null]];
-  const strata=new Map(periods.map(([key,label])=>[key,{key,label,values:[],rows:[],groups:new Map()}]));
+  const strata=new Map(periods.map(([key,label])=>[key,{key,label,values:[],rows:[],measurementIndices:[],groups:new Map()}]));
   const validate=({column,index})=>createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index));
-  const validMeasurement=validate(measurement),validPeriod=period?validate(period):null,validSubgroup=subgroup?validate(subgroup):null;
+  const validMeasurements=measurements.map(validate),validPeriod=period?validate(period):null,validSubgroup=subgroup?validate(subgroup):null;
   let excluded=0,otherPeriod=0,last=-Infinity;
   async function checkpoint(){
     if(signal?.aborted)throw new DataError('ABORTED','Capability Analysis cancelled.');
@@ -167,25 +187,31 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
   }
   for(let row=start;row<end;row++){
     if((row-start)%1024===0){onProgress?.(row-start,end-start);await checkpoint();}
-    const value=reader.value(row,measurement.index);
     const periodValue=period?reader.value(row,period.index):null;
-    const groupValue=subgroup?reader.value(row,subgroup.index):opts.subgroupSize?Math.floor((row-start)/opts.subgroupSize):null;
-    if(!Number.isFinite(value)||validMeasurement(value).state!=='valid'||
-       period&&(missing(periodValue)||validPeriod(periodValue).state!=='valid')||
-       subgroup&&(missing(groupValue)||validSubgroup(groupValue).state!=='valid')){excluded++;continue;}
+    const groupValue=wide?row:subgroup?reader.value(row,subgroup.index):opts.subgroupSize?Math.floor((row-start)/opts.subgroupSize):null;
+    if(period&&(missing(periodValue)||validPeriod(periodValue).state!=='valid')||
+       subgroup&&(missing(groupValue)||validSubgroup(groupValue).state!=='valid')){
+      excluded+=measurements.length;continue;
+    }
     const stratum=strata.get(period?periodValue===opts.prior?'prior':periodValue===opts.current?'current':'other':'all');
-    if(!stratum){otherPeriod++;continue;}
-    stratum.values.push(value);stratum.rows.push(row+1);
-    if(groupValue!==null){
-      if(!stratum.groups.has(groupValue))stratum.groups.set(groupValue,[]);
-      stratum.groups.get(groupValue).push(value);
+    for(const [i,measurement] of measurements.entries()){
+      const value=reader.value(row,measurement.index);
+      if(!Number.isFinite(value)||validMeasurements[i](value).state!=='valid'){excluded++;continue;}
+      if(!stratum){otherPeriod++;continue;}
+      stratum.values.push(value);stratum.rows.push(row+1);
+      if(wide)stratum.measurementIndices.push(i);
+      if(groupValue!==null&&opts.mode!=='nonnormal'){
+        if(!stratum.groups.has(groupValue))stratum.groups.set(groupValue,[]);
+        stratum.groups.get(groupValue).push(value);
+      }
     }
   }
   const results=[];
-  for(const {key,label,values,rows,groups} of strata.values()){
+  for(const {key,label,values,rows,groups,measurementIndices} of strata.values()){
     const {n,mean,m2}=moments(values,0);
     const overall=n>1&&m2!==null?finite(Math.sqrt(m2/(n-1))):null;
-    const variation=groups.size?subgroupSigma(groups,n,mean):{within:null,between:null,combined:null,subgroups:0};
+    const variation=groups.size&&opts.mode!=='nonnormal'?subgroupSigma(groups,n,mean):
+      {within:null,between:null,combined:null,subgroups:groups.size};
     if(!groups.size&&opts.mode==='normal'){
       let sum=0,count=0;
       for(let i=1;i<n;i++)if(rows[i]===rows[i-1]+1){sum+=Math.abs(values[i]-values[i-1]);count++;}
@@ -218,17 +244,22 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
       p:opts.mode==='normal'&&!groups.size&&overall>0?studentTail((mean-target)/(overall/Math.sqrt(n)),n-1):null,
     }:null;
     const method=opts.mode==='nonnormal'?opts.indexMethod:'normal';
-    const approved=evaluateSpec(opts.specifications,values,models,method);
+    const approved=evaluateSpec(opts.specifications,values,models,method,opts);
+    const level=opts.confidenceLevel/100;
     const spreadIntervals=opts.mode==='nonnormal'?null:{
-      pp:normalSpreadInterval(approved.overall?.potential,n-1),
-      cp:opts.mode==='normal'&&groups.size?normalSpreadInterval(approved.potential?.potential,n-groups.size):null,
+      pp:normalSpreadInterval(approved.overall?.potential,n-1,level,opts.confidenceSide),
+      cp:opts.mode==='normal'&&groups.size?normalSpreadInterval(approved.potential?.potential,n-groups.size,level,opts.confidenceSide):null,
     };
     results.push({key,label,n,mean,overall,variation,models,rankings,diagnostics,warnings,targetTest,spreadIntervals,
       values:Float64Array.from(values),rows:Uint32Array.from(rows),
+      ...(wide?{measurementIndices:Uint32Array.from(measurementIndices)}:{}),
       approved,
-      scenario:opts.scenario?evaluateSpec(opts.scenario,values,models,method):null});
+      scenario:opts.scenario?evaluateSpec(opts.scenario,values,models,method,opts):null});
   }
   onProgress?.(end-start,end-start);
-  return {schemaVersion:1,request,result:{measurement:measurement.column.name,unit:measurement.column.unit??null,
+  const primary=measurements[0].column;
+  return {schemaVersion:1,request,result:{measurement:wide?'Subgroup measurements':primary.name,
+    unit:measurements.every(({column})=>column.unit===primary.unit)?primary.unit??null:null,
+    ...(wide?{measurementColumns:measurements.map(({column:{id,name}})=>({id,name}))}:{}),
     periodColumn:period?.column.name??null,excluded,otherPeriod,periods:results}};
 }
