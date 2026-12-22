@@ -1,0 +1,3 @@
+# Preserve the pinned upstream distribution bytes in every checkout.
+highs.mjs -text
+highs.wasm -text

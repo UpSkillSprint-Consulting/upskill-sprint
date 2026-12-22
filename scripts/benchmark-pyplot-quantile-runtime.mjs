@@ -123,9 +123,35 @@ try{
     }
     return measurements;
    });
+   const worksheetModel=await page.evaluate(async()=>{
+    const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+    const client=new DatasetWorkerClient({workerFactory:()=>new Worker('/pyplot/core/dataset.worker.mjs',{type:'module'})});
+    try{
+     const rows=Array.from({length:16},(_,i)=>{
+      const x=(i>>1)+1,active=i%2;
+      return [2+x*1.5+active*.6+x*active*.25,x,active?'B':'A'];
+     });
+     rows.splice(3,0,[17,null,'B']);
+     const sheet=await client.request('register',{input:{name:'QR05 connected worker fixture',source:{kind:'sample'},
+      columns:[{name:'Response',type:'number'},{name:'Predictor',type:'number'},{name:'Treatment',type:'text'}],rows}});
+     const [y,x,group]=sheet.columns.map(column=>column.id);
+     const fit=await client.request('statisticalComputation',{
+      schemaVersion:1,method:'regression.quantile.multivariable',methodVersion:1,
+      source:{datasetId:sheet.id,version:sheet.version,datasetSchemaVersion:sheet.schemaVersion,columnId:y},
+      options:{numeric:[x],factors:[group],terms:{interactions:[[x,group]]},quantiles:[.25,.5,.75]},
+     });
+     const expected=[2,1.5,.6,.25];
+     if(fit.observations.excluded!==1||fit.result.rowIds.length!==16||fit.result.sourceIndices.includes(3)||
+      fit.result.fit.models.length!==3||fit.result.fit.models.some(model=>model.reason||
+       model.coefficients.some((value,i)=>Math.abs(value-expected[i])>1e-8))){
+      throw Error('The pinned worksheet model did not match its exact synthetic coefficients.');
+     }
+     return {eligibleRows:16,excludedRows:1,terms:fit.result.terms.length,quantiles:3};
+    }finally{client.close();}
+   });
    assert.deepEqual(externalRequests,[]);
    results.push({engine:engine.name(),channel:engine===chromium?channel??'bundled':'bundled',
-    version:browser.version(),externalRequests:externalRequests.length,cases,multivariable});
+    version:browser.version(),externalRequests:externalRequests.length,cases,multivariable,worksheetModel});
   }finally{await browser.close();}
  }
 }finally{server.close();}
