@@ -86,6 +86,10 @@ export async function checkCorrelationHeatmap(browser,origin){
    assert.equal(await cells.locator('[data-status="visible"]').count(),1);
    assert.equal(await cells.locator('[data-status="filtered"]').count(),2);
    assert.equal(await cells.locator('[data-status="visible"] rect').getAttribute('fill'),'#123456');
+   const labels=svg.locator('[data-role="heatmap-column-headers"] text');
+   const lastRow=svg.locator('[data-row="2"][data-column="0"] rect');
+   const bounds=await lastRow.boundingBox();
+   assert.ok((await labels.first().boundingBox()).y>=bounds.y+bounds.height,'Column labels appear under the lower triangle');
   };
   await check();
   assert.equal(await table.locator('tbody tr').count(),3);

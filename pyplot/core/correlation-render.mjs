@@ -66,10 +66,16 @@ export function renderCorrelationHeatmap(document,host,data,options){
   const labelSize=formatting.tickFontSize??Math.min(template.font.size,Math.max(9,width/3.6));
   const left=Math.min(210,Math.max(104,...variables.map(({label})=>label.length*labelSize*.55+20)));
   const legend=showChartLegend(options,0,{colorScale:true})?legendPosition(options,host.clientWidth||left+width*length,1):null;
-  const titleHeight=(options.title?32:0)+(options.horizontalLabel?22:0);
-  const top=(settings.labelAngle===0?38:settings.labelAngle===45?120:155)+titleHeight+
-    (legend==='top'?40:0)+(labelMode==='wrap'?labelSize*2:0);
-  const height=top+width*length+(legend==='bottom'?58:18),viewWidth=left+width*length+(legend==='right'?76:22);
+  const lower=settings.triangle==='lower';
+  const titleHeight=(options.title?32:0)+(!lower&&options.horizontalLabel?22:0);
+  const labelBand=(settings.labelAngle===0?38:settings.labelAngle===45?120:155)+
+    (labelMode==='wrap'?labelSize*2:0);
+  const top=(lower?18:labelBand)+titleHeight+(legend==='top'?40:0);
+  const matrixBottom=top+width*length;
+  const columnY=lower?matrixBottom:0;
+  const columnHeight=lower?labelBand+(options.horizontalLabel?22:0):top;
+  const columnEnd=lower?columnY+columnHeight:matrixBottom;
+  const height=columnEnd+(legend==='bottom'?58:18),viewWidth=left+width*length+(legend==='right'?76:22);
   const node=(tag,attrs={},label)=>{
     const element=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const [key,value] of Object.entries(attrs))element.setAttribute(key,value);
@@ -100,19 +106,24 @@ export function renderCorrelationHeatmap(document,host,data,options){
   svg.append(node('rect',{x:0,y:0,width:viewWidth,height,fill:template.plot_bgcolor}));
   addSvgSeriesKey(document,svg,[['r = −1',sampleRamp(colors,-1)],['r = 0',sampleRamp(colors,0)],['r = +1',sampleRamp(colors,1)]]);
   if(options.title)svg.append(node('text',{x:left,y:23,'font-size':template.title.font.size},options.title));
-  if(options.horizontalLabel)svg.append(node('text',{x:left+width*length/2,y:options.title?49:21,'font-size':labelSize+1,'text-anchor':'middle'},options.horizontalLabel));
   const cells=node('g',{'data-role':'heatmap-cells'});
   const rowHeaders=node('g',{'data-role':'heatmap-row-headers'});
   const columnHeaders=node('g',{'data-role':'heatmap-column-headers'});
+  columnHeaders.append(node('rect',{x:0,y:columnY,width:viewWidth,height:columnHeight,fill:template.plot_bgcolor}));
+  if(options.horizontalLabel){
+    const title=node('text',{x:left+width*length/2,y:lower?columnEnd-6:options.title?49:21,
+      'font-size':labelSize+1,'text-anchor':'middle'},options.horizontalLabel);
+    (lower?columnHeaders:svg).append(title);
+  }
   rowHeaders.append(node('rect',{x:0,y:top,width:left,height:width*length,fill:template.plot_bgcolor}));
   if(options.verticalLabel)rowHeaders.append(node('text',{x:14,y:top+width*length/2,
     transform:'rotate(-90 14 '+(top+width*length/2)+')','font-size':labelSize+1,'text-anchor':'middle'},options.verticalLabel));
-  columnHeaders.append(node('rect',{x:0,y:0,width:viewWidth,height:top,fill:template.plot_bgcolor}));
+  const columnTextY=lower?matrixBottom+labelSize+6+(labelMode==='wrap'?labelSize*2:0):top-9;
   for(const [i,{label}] of variables.entries()){
     const x=left+(i+.5)*width,y=top+(i+.5)*width;
     const row=node('text',{x:left-7,y,dy:'.35em','text-anchor':'end','font-size':labelSize},names[i]);
-    const column=node('text',{x,y:top-9,'font-size':labelSize,'text-anchor':settings.labelAngle?'start':'middle',
-      ...(settings.labelAngle?{transform:'rotate(-'+settings.labelAngle+' '+x+' '+(top-9)+')'}:{})},
+    const column=node('text',{x,y:columnTextY,'font-size':labelSize,'text-anchor':settings.labelAngle?(lower?'end':'start'):'middle',
+      ...(settings.labelAngle?{transform:'rotate(-'+settings.labelAngle+' '+x+' '+columnTextY+')'}:{})},
       names[i]);
     if(labelMode!=='hide'){
       svgLabel(row,names[i],rowBudget,labelMode);
@@ -152,12 +163,12 @@ export function renderCorrelationHeatmap(document,host,data,options){
   svg.insertBefore(cells,svg.children[1]??null);
   svg.insertBefore(columnHeaders,cells.nextSibling);
   svg.append(rowHeaders);
-  const corner=node('rect',{x:0,y:0,width:left,height:top,fill:template.plot_bgcolor,visibility:'hidden'});
+  const corner=node('rect',{x:0,y:columnY,width:left,height:columnHeight,fill:template.plot_bgcolor,visibility:'hidden'});
   svg.append(corner);
   if(legend){
     const key=node('g',{'data-chart-legend':''});svg.append(key);
     const vertical=legend==='right',lengthPx=Math.min(240,width*length);
-    const x0=vertical?left+width*length+15:left,y0=legend==='top'?titleHeight+8:vertical?top:top+width*length+15;
+    const x0=vertical?left+width*length+15:left,y0=legend==='top'?titleHeight+8:vertical?top:columnEnd+15;
     for(let i=0;i<64;i++){
       const offset=i*lengthPx/64,segment=lengthPx/64+.2;
       key.append(node('rect',{x:x0+(vertical?0:offset),y:y0+(vertical?offset:0),width:vertical?10:segment,
@@ -175,15 +186,17 @@ export function renderCorrelationHeatmap(document,host,data,options){
     // Scroll offsets use CSS pixels while the SVG headers use viewBox units.
     const scrollLeft=scroller.scrollLeft/scale,scrollTop=scroller.scrollTop/scale;
     rowHeaders.setAttribute('transform','translate('+scrollLeft+' 0)');
-    columnHeaders.setAttribute('transform','translate(0 '+scrollTop+')');
-    if(scrollTop>0){
+    const viewportHeight=scroller.clientHeight/scale;
+    const columnOffset=lower?(viewportHeight>columnHeight?Math.min(0,scrollTop+viewportHeight-columnEnd):0):scrollTop;
+    columnHeaders.setAttribute('transform','translate(0 '+columnOffset+')');
+    if(columnOffset!==0){
       svg.append(columnHeaders,corner);
       corner.setAttribute('visibility','visible');
     }else{
       svg.insertBefore(columnHeaders,cells.nextSibling);
       corner.setAttribute('visibility','hidden');
     }
-    corner.setAttribute('transform','translate('+scrollLeft+' '+scrollTop+')');
+    corner.setAttribute('transform','translate('+scrollLeft+' '+columnOffset+')');
   };
   scroller.addEventListener('scroll',positionHeaders,{passive:true});
   const resize=()=>{
