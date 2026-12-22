@@ -18,6 +18,21 @@
       "evidence": ["statisticalComputationContract", "statisticalReferenceHarness"]
     },
     {
+      "id": "stat.quantile-regression",
+      "phase": "9",
+      "family": "regression",
+      "method": "regression.quantile.multivariable",
+      "configurationVersion": 1,
+      "entry": "statisticalComputation",
+      "roles": "Pinned numeric response, numeric and categorical predictors, complete eligible rows",
+      "status": "implemented",
+      "requires": ["phase-2B"],
+      "schema": "docs/upskillsprint-plotly/QUANTILE360_QR05_DESIGN.md",
+      "fixture": "tests/pyplot-quantile-model-design.test.js",
+      "renderer": "Shared Results tab with coefficient report",
+      "evidence": ["statisticalComputationContract", "statisticalReferenceHarness"]
+    },
+    {
       "id": "statistical-profile",
       "phase": "1",
       "entry": "statisticalProfile",

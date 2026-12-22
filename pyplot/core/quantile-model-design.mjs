@@ -12,6 +12,24 @@ const continuous=Object.freeze({identity:value=>value,log:Math.log,sqrt:Math.sqr
 const roleKeys=['response','continuousPredictor','categoricalPredictor'];
 const validLevel=value=>typeof value==='string'||typeof value==='boolean'||Number.isFinite(value);
 export const MULTIVARIABLE_QUANTILE_METHOD='regression.quantile.multivariable';
+export const QUANTILE_MODEL='quantile-model';
+export const QUANTILE_MODEL_NAME='Quantile Regression';
+
+const worksheetSelection=request=>{
+ const {source,options}=request;
+ return {schemaVersion:1,analysisSchemaVersion:1,analysisId:'regression',
+  datasetPin:{datasetId:source.datasetId,version:source.version},
+  roles:{response:[source.columnId],continuousPredictor:options.numeric,categoricalPredictor:options.factors}};
+};
+
+export function validateQuantileModelSource(registry,request){
+ const {source,selection}=request;
+ const dataset=registry.get(source.datasetId,source.version);
+ if(dataset.schemaVersion!==source.datasetSchemaVersion||selection?.end>dataset.rowCount)
+  fail('The model source revision, schema or row range is unavailable.');
+ const plan=compileAnalysisPlan(registry,{providerSchemaVersion:PROVIDER_VERSION,selection:worksheetSelection(request)});
+ if(plan.errors.length)fail(plan.errors[0].message);
+}
 
 export function normalizeQuantileModelOptions(input,responseId){
  checkFields(input,['numeric','factors','terms','quantiles'],code);
@@ -138,11 +156,14 @@ export async function prepareQuantileModelDesign(registry,input,{signal,onProgre
 export async function computeQuantileModel(registry,request,{signal,onProgress,run=runMultivariableQuantiles}={}){
  const {source,selection,options}=request;
  const rowSelection=selection?{mode:'range',offset:selection.start,count:selection.end-selection.start}:undefined;
- const prepared=await prepareQuantileModelDesign(registry,{selection:{schemaVersion:1,analysisSchemaVersion:1,
-  analysisId:'regression',datasetPin:{datasetId:source.datasetId,version:source.version},
-  roles:{response:[source.columnId],continuousPredictor:options.numeric,categoricalPredictor:options.factors}},
+ const prepared=await prepareQuantileModelDesign(registry,{selection:worksheetSelection(request),
   rowSelection,terms:options.terms},{signal,onProgress});
  const {design,response,counts,...lineage}=prepared;
  const fit=await run({design,response,quantiles:options.quantiles},{signal});
- return {schemaVersion:1,request,observations:counts,result:{...lineage,fit}};
+ if(fit.models.every(model=>model.reason))
+  throw new DataError('QUANTILE_SOLVER_ERROR',fit.models[0].reason);
+ const dataset=registry.get(source.datasetId,source.version);
+ const columns=Object.fromEntries(dataset.columns.filter(column=>[source.columnId,...options.numeric,...options.factors]
+  .includes(column.id)).map(({id,name})=>[id,name]));
+ return {schemaVersion:1,request,observations:counts,result:{...lineage,columns,fit}};
 }

@@ -1,6 +1,6 @@
 # Quantile360 QR05 worksheet model
 
-This opening QR05 package starts from verified QR04 commit `562dc8d2` in PR #541. It adds a worker method, `regression.quantile.multivariable` version 1, with no menu or saved-result schema changes.
+QR05 builds on the qualified QR04 solver from PR #541. Open **Stat → Regression → Quantile Regression** to configure the typed worksheet model. The setup and Results editor use worker method `regression.quantile.multivariable` version 1.
 
 | Setting | Behavior |
 | --- | --- |
@@ -15,4 +15,4 @@ The statistical worker hands the response and design to the qualified HiGHS chil
 
 Tests cover a missing predictor, stable source identity, ordered feature expansion, an exact known-coefficient fit, scaling, duplicate interactions, unknown reference levels, forbidden roles, request normalization and a mismatched schema pin. The browser benchmark exercises the authorized statistical worker contract with a nested solver worker in Chromium and WebKit.
 
-QR05 still needs the shared Stat model builder, configuration and result tabs, save/reopen qualification, and any separately qualified weighted or additional term options. QR06 inference and later packages follow that work.
+The Results report shows estimates, solver status, mean pinball loss, row exclusions and predictor coding. Its coefficient CSV retains numerical precision. Workspace schema 43 stores the model recipe, including the worksheet revision and row selection. Reopening recomputes the report from the pinned data. QR06 covers inference.
