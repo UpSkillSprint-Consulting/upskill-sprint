@@ -196,8 +196,8 @@ export function renderCorrelationHeatmap(document,host,data,options){
     // Scroll offsets use CSS pixels while the SVG headers use viewBox units.
     const scrollLeft=scroller.scrollLeft/scale,scrollTop=scroller.scrollTop/scale;
     rowHeaders.setAttribute('transform','translate('+scrollLeft+' 0)');
-    const viewportHeight=scroller.clientHeight/scale;
-    const columnOffset=lower?(viewportHeight>columnHeight?Math.min(0,scrollTop+viewportHeight-columnEnd):0):scrollTop;
+    // Lower-triangle labels belong after the final row, including in a short scrolling frame.
+    const columnOffset=lower?0:scrollTop;
     columnHeaders.setAttribute('transform','translate(0 '+columnOffset+')');
     if(columnOffset!==0){
       svg.append(columnHeaders,corner);

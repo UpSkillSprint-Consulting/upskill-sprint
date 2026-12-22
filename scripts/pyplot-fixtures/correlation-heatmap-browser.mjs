@@ -91,10 +91,14 @@ export async function checkCorrelationHeatmap(browser,origin){
    assert.equal(await cells.locator('[data-status="visible"]').count(),1);
    assert.equal(await cells.locator('[data-status="filtered"]').count(),2);
    assert.equal(await cells.locator('[data-status="visible"] rect').getAttribute('fill'),'#123456');
-   const labels=svg.locator('[data-role="heatmap-column-headers"] text');
+   const headers=svg.locator('[data-role="heatmap-column-headers"]');
+   const labels=headers.locator('text');
    const lastRow=svg.locator('[data-row="2"][data-column="0"] rect');
-   const bounds=await lastRow.boundingBox();
-   assert.ok((await labels.first().boundingBox()).y>=bounds.y+bounds.height,'Column labels appear under the lower triangle');
+   assert.equal(await headers.getAttribute('transform'),'translate(0 0)');
+   const bottom=await lastRow.evaluate(rect=>Number(rect.getAttribute('y'))+Number(rect.getAttribute('height')));
+   for(const label of await labels.all()){
+    assert.ok(Number(await label.getAttribute('y'))>bottom,'Column label baselines follow the last row');
+   }
   };
   await check();
   assert.equal(await table.locator('tbody tr').count(),3);
@@ -157,24 +161,33 @@ export async function checkCorrelationHeatmap(browser,origin){
    const {defaultGraphOptions,defaultPlotFormatting}=await import('/pyplot/core/plot-formatting.mjs');
    const variables=Array.from({length:30},(_,i)=>({label:'Process Temperature Sensor '+(i+1)}));
    const matrix=variables.map(()=>variables.map(()=>({r:1,p:0,q:0,n:10})));
-   const host=document.createElement('section');
-   host.id='correlation-compact-test';host.style.width='360px';
-   document.body.append(host);
-   renderCorrelationHeatmap(document,host,{request:{options:{missing:'pairwise'}},result:{variables,matrix,testedPairs:435}},
-    {...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),
-     correlation:{labelAngle:0,cellSize:36,positiveColor:'#777777'}}});
+   for(const triangle of ['full','lower']){
+    const host=document.createElement('section');
+    host.id='correlation-compact-'+triangle;host.style.width='360px';
+    document.body.append(host);
+    renderCorrelationHeatmap(document,host,{request:{options:{missing:'pairwise'}},result:{variables,matrix,testedPairs:435}},
+     {...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),
+      correlation:{triangle,labelAngle:0,cellSize:36,positiveColor:'#777777'}}});
+   }
   });
-  const compact=page.locator('#correlation-compact-test');
+  const compact=page.locator('#correlation-compact-full');
   const denseLabels=compact.locator('[data-role="heatmap-column-headers"] text');
   assert.equal(await denseLabels.count(),30);
   assert.equal(await denseLabels.last().evaluate(node=>node.firstChild.nodeValue),'Process Temperature Sensor 30');
   const scroller=compact.getByRole('region',{name:/Correlation heatmap/});
   await scroller.evaluate(element=>element.scrollTo(180,240));
   await page.waitForFunction(()=>{
-   const chart=document.querySelector('#correlation-compact-test');
+   const chart=document.querySelector('#correlation-compact-full');
    return chart.querySelector('[data-role="heatmap-row-headers"]').getAttribute('transform')==='translate(180 0)'&&
     chart.querySelector('[data-role="heatmap-column-headers"]').getAttribute('transform')==='translate(0 240)';
   });
   assert.equal(await compact.locator('[data-row="8"][data-column="8"] > text').getAttribute('fill'),'#000000');
+  const lower=page.locator('#correlation-compact-lower');
+  await lower.getByRole('region',{name:/Correlation heatmap/}).evaluate(element=>element.scrollTo(180,240));
+  await page.waitForFunction(()=>{
+   const chart=document.querySelector('#correlation-compact-lower');
+   return chart.querySelector('[data-role="heatmap-row-headers"]').getAttribute('transform')==='translate(180 0)'&&
+    chart.querySelector('[data-role="heatmap-column-headers"]').getAttribute('transform')==='translate(0 0)';
+  });
  }finally{await page.close();}
 }
