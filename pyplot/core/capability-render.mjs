@@ -2,6 +2,7 @@ import {CAPABILITY_DEFAULTS,capabilityStroke} from './capability-format.mjs';
 import {CAPABILITY_ANALYSIS_DEFAULTS,CAPABILITY_STAGES,CAPABILITY_PARAMETER_LABELS,CAPABILITY_INDEX_INTERVAL_METHOD} from './capability.mjs';
 import {observeChartSize} from './chart-sizing.mjs';
 import {modelDensity,modelQuantile,distributionDefinition,DISTRIBUTIONS} from './distribution-fit.mjs';
+import {weibullPercentileBand} from './capability-weibull-band.mjs';
 import {betaQuantile} from './probability-distributions.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {matrixDomain,matrixValue,matrixPosition} from './scatter-matrix.mjs';
@@ -15,7 +16,8 @@ const periodLabel=period=>period.key==='all'?'All observations':(period.key==='p
 const indexName=mode=>mode==='between-within'?'Between/Within':'Within';
 const clipId=()=> 'pp-capability-'+crypto.randomUUID();
 const qqTail=.025;
-const qqBandLabel='95% pointwise confidence band';
+const referenceBandLabel='95% pointwise reference band';
+const fittedBandLabel='95% confidence band for fitted Weibull percentiles';
 
 function qqRowMargin(rows){
   let sumSquares=0;
@@ -478,16 +480,25 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     let band=null;
     if(settings.probability&&mode==='nonnormal'&&model&&period.n>1){
       const size=Math.min(320,period.n);
-      const rowMargin=settings.probabilityBand&&acrossColumns?qqRowMargin(period.rows):0;
-      if(settings.probabilityBand)band={points:[],grouped:rowMargin>0};
+      if(settings.probabilityBand){
+        const wantsFitted=settings.probabilityBandType==='fitted'||
+          settings.probabilityBandType==='auto'&&model.id==='weibull'&&!model.historical;
+        const percentileBand=wantsFitted?weibullPercentileBand(model,period.values,period.rows):null;
+        const rowMargin=!wantsFitted&&acrossColumns?qqRowMargin(period.rows):0;
+        band={points:[],label:wantsFitted?fittedBandLabel:referenceBandLabel,
+          type:wantsFitted?'fitted':'reference',reason:percentileBand?.reason,
+          note:wantsFitted?(percentileBand.clustered?'Pointwise · accounts for dependence within rows':'Pointwise · accounts for fitted parameter uncertainty'):
+            (rowMargin?'Fixed model · allows dependence within rows':'Fixed model · assumes independent observations'),
+          limits:wantsFitted?percentileBand.limits:(_probability,rank)=>qqLimits(model,rank,period.n,rowMargin)};
+      }
       for(let i=0;i<size;i++){
         const rank=Math.round(i*(period.n-1)/(size-1));
-        const expected=modelQuantile(model,(rank+.5)/period.n);
+        const probability=(rank+.5)/period.n,expected=modelQuantile(model,probability);
         if(!Number.isFinite(expected))continue;
         qq.push([expected,sorted[rank]]);
-        if(band){
+        if(band?.limits){
           try{
-            const limits=qqLimits(model,rank,period.n,rowMargin);
+            const limits=band.limits(probability,rank);
             if(Number.isNaN(limits.lo)||Number.isNaN(limits.hi)||limits.lo>limits.hi)band=null;
             else band.points.push({x:expected,...limits});
           }catch(error){
@@ -527,9 +538,8 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
       clip.append(rect(x0,top,w,h));
       svg.append(clip);
       const envelope=s('polygon',{points:vertices.map(pair=>pair.join(',')).join(' '),fill:colors.overall,
-        'clip-path':'url(#'+id+')','fill-opacity':.20,'data-capability-qq-band':'95','aria-label':qqBandLabel});
-      envelope.append(s('title',{},qqBandLabel+' for the fitted model'+
-        (band.grouped?' · allows dependence within worksheet rows':'')));
+        'clip-path':'url(#'+id+')','fill-opacity':.20,'data-capability-qq-band':'95','data-qq-band-type':band.type,'aria-label':band.label});
+      envelope.append(s('title',{},band.label+' · '+band.note));
       svg.append(envelope);
     }
     for(const value of numericTicks(matrixValue(0,xDomain),matrixValue(1,xDomain),w)){
@@ -555,11 +565,16 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
       text(18,top+h/2,yLabel,{'text-anchor':'middle',transform:'rotate(-90 18 '+(top+h/2)+')'}));
     if(qq&&settings.probabilityBand){
       const visible=band?.points.length>1;
-      svg.append(text(x0,bottom+53,visible?qqBandLabel:'95% confidence band unavailable',{'font-size':font-1}));
-      if(visible)svg.append(text(x0,bottom+67,band.grouped?'Fixed model · allows dependence within rows':
-        'Fixed model · assumes independent observations',{'font-size':font-1}));
-      if(clippedBand)svg.append(text(x0,bottom+81,'Shading extends beyond the displayed range',{'font-size':font-1}));
-      return bottom+(clippedBand?101:visible?87:73);
+      const note=visible?band.note:band?.reason;
+      const caption=visible?band.label:'95% band unavailable';
+      const fontSize=font-1;
+      const budget=Math.max(18,Math.floor(w/(fontSize*.62)));
+      const lines=[...chartLabel(caption,budget,'wrap').split('\n'),
+        ...(note?chartLabel(note,budget,'wrap').split('\n'):[])];
+      if(clippedBand)lines.push(...chartLabel('Shading extends beyond the displayed range',budget,'wrap').split('\n'));
+      for(const [i,value] of lines.entries())svg.append(text(x0,bottom+53+i*(fontSize+4),value,{'font-size':fontSize}));
+      return bottom+66+(lines.length-1)*(fontSize+4);
+
     }
     return bottom+62;
   }

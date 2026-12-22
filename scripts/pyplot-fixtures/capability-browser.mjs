@@ -131,8 +131,9 @@ export async function checkCapability(browser,origin){
     await applyGraph.click();
     await qqBands.first().waitFor({state:'detached'});
     await bandToggle.check();
+    await inspector.getByLabel('Q–Q band type',{exact:true}).selectOption('reference');
     await applyGraph.click();
-    await qqBands.first().waitFor();
+    await qqBands.and(chart.locator('[data-qq-band-type="reference"]')).first().waitFor();
     await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
     await result.getByText('Distribution fit ranking (AICc)',{exact:true}).click();
     await result.getByText(/^Weibull · AICc/).first().waitFor();
@@ -217,6 +218,13 @@ export async function checkCapability(browser,origin){
     const fittedBound=chart.getByText(/^Approved Cpk.Z · 90% Percentile bootstrap lower bound/).first();
     await fittedBound.waitFor();
     const boundBeforeSave=await fittedBound.textContent();
+    await openGraph();
+    const bandType=inspector.getByLabel('Q–Q band type',{exact:true});
+    if(!await bandType.isVisible())await inspector.getByText('Capability report and styling',{exact:true}).click();
+    await bandType.selectOption('fitted');
+    await applyGraph.click();
+    await qqBands.and(chart.locator('[data-qq-band-type="fitted"]')).first().waitFor();
+    await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
     await toolbar.getByRole('button',{name:'Save',exact:true}).click();
     await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
     await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
@@ -228,7 +236,7 @@ export async function checkCapability(browser,origin){
     assert.equal(await fittedBound.textContent(),boundBeforeSave);
     assert.equal(await qqBands.count(),2);
     assert.match(await chart.locator('svg').first().getAttribute('aria-label'),/Process Capability · Weibull · Subgroup measurements/);
-    await chart.getByText('Fixed model · allows dependence within rows',{exact:true}).first().waitFor();
+    await chart.getByText('Pointwise · accounts for dependence within rows',{exact:true}).first().waitFor();
     await edit.click();
     await apply.waitFor();
     assert.ok(await fitIntervals.isChecked());

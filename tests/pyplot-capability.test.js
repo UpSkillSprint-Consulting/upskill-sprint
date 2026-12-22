@@ -273,6 +273,17 @@ test('probability plot exports a finite 95% envelope and a distribution heading'
   }finally{window.close();}
 });
 
+test('Weibull fitted percentile limits propagate only estimated parameters',async()=>{
+  const {weibullPercentileBand}=await import('../pyplot/core/capability-weibull-band.mjs');
+  const values=[1,2,3,4,5],rows=[1,2,3,4,5],shape=2,scale=Math.sqrt(11);
+  const model={id:'weibull',parameters:{scale,shape},fixed:{shape}};
+  const probability=.5,expected=scale*Math.sqrt(Math.log(2)),margin=1.959963984540054/(shape*Math.sqrt(values.length));
+  const {limits}=weibullPercentileBand(model,values,rows),{lo,hi}=limits(probability);
+  near(lo,expected*Math.exp(-margin));
+  near(hi,expected*Math.exp(margin));
+  assert.match(weibullPercentileBand({...model,historical:true},values,rows).reason,/both fixed/);
+});
+
 test('grouped Weibull Q–Q band clips support limits without compressing the points',async()=>{
   const measures=[[98.5,99.2,99.7],[98.8,99.6,100.2],[99.7,100.2,100.7],[100,100.5,101],
     [100.4,100.9,101.3],[101,101.4,102.4],[99.6,100.1,100.6],[98.9,99.4,99.8]];
@@ -285,7 +296,8 @@ test('grouped Weibull Q–Q band clips support limits without compressing the po
   const {window}=new JSDOM('<main></main>');
   try{
     const host=window.document.querySelector('main');
-    const chart=renderCapability(window.document,host,data,{...defaultGraphOptions(),formatting:{capability:{probability:true}}});
+    const graph={...defaultGraphOptions(),formatting:{capability:{probability:true,probabilityBandType:'reference'}}};
+    const chart=renderCapability(window.document,host,data,graph);
     const svg=host.querySelector('svg');
     const points=[...svg.querySelectorAll('circle')].filter(point=>point.textContent.startsWith('Fitted quantile'));
     const plottedY=points.map(point=>Number(point.getAttribute('cy')));
@@ -293,7 +305,14 @@ test('grouped Weibull Q–Q band clips support limits without compressing the po
     assert.ok(Math.max(...plottedY)-Math.min(...plottedY)>50,'Q–Q points should use the plot height');
     assert.match(svg.querySelector('[data-capability-qq-band]').getAttribute('clip-path'),/^url\(#/);
     assert.match(svg.textContent,/Shading extends beyond the displayed range/);
+    const reference=svg.querySelector('[data-qq-band-type="reference"]').getAttribute('points');
     chart.dispose();
+    graph.formatting.capability.probabilityBandType='fitted';
+    const fitted=renderCapability(window.document,host,data,graph);
+    assert.match(host.textContent,/95% confidence band for fitted Weibull percentiles/);
+    assert.match(host.textContent,/accounts for dependence within rows/);
+    assert.notEqual(host.querySelector('[data-qq-band-type="fitted"]').getAttribute('points'),reference);
+    fitted.dispose();
   }finally{window.close();}
 });
 

@@ -24,7 +24,7 @@ export function capabilityStroke(settings,key){
 export const CAPABILITY_DEFAULTS=Object.freeze({layout:'report',bins:0,scale:'count',lineWidth:2,benchmark:1.33,
   comparisonAxes:'shared',overallWidth:null,potentialWidth:null,specWidth:1.5,scenarioWidth:1.5,
   overallDash:'solid',potentialDash:'dash',specDash:'dash',scenarioDash:'dot',barOpacity:.55,tailOpacity:.22,
-  defectUnits:'ppm',
+  defectUnits:'ppm',probabilityBandType:'auto',
   ...Object.fromEntries(Object.keys(colorLabels).map(key=>[key,''])),
   ...Object.fromEntries(Object.keys(CAPABILITY_VISIBILITY).map(key=>[key,!['tails','targetTest','confidence','scenarioGuides','stability','probability'].includes(key)]))});
 const code='INVALID_RESULT_CONFIGURATION';
@@ -33,7 +33,8 @@ export function normalizeCapabilityFormat(input){
   checkFields(input,Object.keys(CAPABILITY_DEFAULTS),code);
   const settings={...CAPABILITY_DEFAULTS,...input};
   if(!['report','dashboard'].includes(settings.layout)||!['count','percent','density'].includes(settings.scale)||
-    !['shared','independent'].includes(settings.comparisonAxes)||!['ppm','percent'].includes(settings.defectUnits)||
+    !['shared','independent'].includes(settings.comparisonAxes)||
+    !['auto','fitted','reference'].includes(settings.probabilityBandType)||!['ppm','percent'].includes(settings.defectUnits)||
     Object.keys(strokes).some(key=>{
       const width=settings[key+'Width'];
       return (width!==null||key==='spec'||key==='scenario')&&(!Number.isFinite(width)||width<.5||width>8)||
@@ -77,6 +78,11 @@ export function createCapabilityOptions(document,field,form){
   for(const [key,label] of Object.entries(colorLabels))
     controls[key]=Object.assign(input(label,key,'text'),{pattern:'#[a-fA-F0-9]{6}',placeholder:'Use theme'});
   for(const [key,label] of Object.entries(CAPABILITY_VISIBILITY))controls[key]=input('Show '+label,key,'checkbox');
+  controls.probabilityBandType=input('Q–Q band type','probabilityBandType','',[
+    ['auto','Auto (fitted for Weibull)'],
+    ['fitted','Fitted Weibull percentiles'],
+    ['reference','Reference for observed points'],
+  ]);
   return {
     load(active,overrides){
       if(!active){panel.remove();return;}
