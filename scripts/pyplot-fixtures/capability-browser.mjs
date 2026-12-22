@@ -107,13 +107,18 @@ export async function checkCapability(browser,origin){
       await apply.waitFor();
       await setup.getByLabel('Analysis method',{exact:true}).selectOption(mode);
       if(mode==='between-within')await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Batch'});
-      if(mode==='nonnormal')await setup.getByLabel('Distribution',{exact:true}).selectOption('weibull');
+      if(mode==='nonnormal'){
+        await setup.getByLabel('Distribution',{exact:true}).selectOption('weibull');
+        assert.equal(await setup.getByLabel('Fit parameter source',{exact:true}).inputValue(),'estimate');
+      }
       await apply.click();
       await editor.waitFor({state:'hidden'});
     }
     await editMethod('nonnormal');
     await chart.getByText(/Nonnormal · Z-score method/).waitFor();
     await chart.getByText('Probability plot (Q–Q) · Weibull',{exact:true}).first().waitFor();
+    const fitLegend=chart.locator('[data-capability-fit-legend="overall"]');
+    await fitLegend.and(chart.locator('[aria-label="Weibull · Estimated from sample"]')).first().waitFor();
     const qqBands=chart.locator('polygon[data-capability-qq-band="95"]');
     await qqBands.first().waitFor();
     assert.equal(await qqBands.count(),2);
@@ -207,6 +212,7 @@ export async function checkCapability(browser,origin){
     await apply.click();
     await editor.waitFor({state:'hidden'});
     await chart.getByText('Fixed parameters',{exact:true}).first().waitFor();
+    await fitLegend.and(chart.locator('[aria-label="Weibull · Fixed and estimated parameters"]')).first().waitFor();
     await chart.getByText('Cpk.Z',{exact:true}).first().waitFor();
     const fittedBound=chart.getByText(/^Approved Cpk.Z · 90% Percentile bootstrap lower bound/).first();
     await fittedBound.waitFor();
@@ -237,6 +243,7 @@ export async function checkCapability(browser,origin){
     await apply.click();
     await editor.waitFor({state:'hidden'});
     await chart.getByText('Worksheet column',{exact:true}).first().waitFor();
+    await fitLegend.and(chart.locator('[aria-label="Weibull · Historical worksheet column"]')).first().waitFor();
     await chart.getByText('Pmk.G',{exact:true}).first().waitFor();
     await chart.getByText(/All fit parameters are fixed/).first().waitFor();
     await result.getByText('Worksheet storage',{exact:true}).click();

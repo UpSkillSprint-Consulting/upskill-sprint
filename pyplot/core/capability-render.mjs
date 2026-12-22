@@ -5,7 +5,7 @@ import {modelDensity,modelQuantile,distributionDefinition,DISTRIBUTIONS} from '.
 import {betaQuantile} from './probability-distributions.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {matrixDomain,matrixValue,matrixPosition} from './scatter-matrix.mjs';
-import {adaptiveFormat,legendPosition,numericTicks,showChartLegend,tickText} from './adaptive-chart-format.mjs';
+import {adaptiveFormat,chartLabel,legendEntries,legendPosition,numericTicks,showChartLegend,tickText} from './adaptive-chart-format.mjs';
 import {imageDimensions,renderSvgImage,svgDataUrl} from './chart-image-export.mjs';
 
 const number=value=>Number.isFinite(value)?Math.abs(value)>0&&Math.abs(value)<.01?value.toExponential(2):String(Number(value.toFixed(2))):'—';
@@ -92,6 +92,15 @@ function comparisonRows(periods,unit,mode){
 
 function fitSourceLabel(options){
   return {manual:'Fixed parameters',historical:'Historical constants',column:'Historical worksheet column'}[options.fitParameters?.source]??'Estimated from sample';
+}
+
+function curveLegendLabel(period,key,options){
+  if(key==='potential')return indexName(options.mode);
+  const model=period.models.overall,name=modelName(model);
+  if(options.mode!=='nonnormal')return 'Overall · '+name;
+  const source=options.fitParameters?.source==='manual'&&!model.historical?
+    'Fixed and estimated parameters':fitSourceLabel(options);
+  return name+' · '+source;
 }
 
 export const CAPABILITY_STORAGE_GROUPS=Object.freeze({
@@ -340,9 +349,18 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
   const sharedPeak=Math.max(...histograms.map(item=>item.peak));
   function histogram(period,{min,max,view,bins,counts,binIndex,barFactor,curves,peak},x0,panelTop,w,h){
     const x=value=>x0+w*matrixPosition(value,view);
-    const showLegend=showChartLegend(options,curves.length)&&curves.length>0;
-    if(showLegend&&position==='right')w-=160;
-    if(showLegend&&position==='top')panelTop+=22;
+    const showLegend=curves.length>0&&showChartLegend(options,mode==='nonnormal'?2:curves.length);
+    const entries=showLegend?legendEntries(curves.map(({key})=>({key,label:curveLegendLabel(period,key,request.options)})),
+      entry=>entry.label,adaptive.legendOrder):[];
+    const legendFont=font-1;
+    const sideWidth=mode==='nonnormal'?Math.max(160,...entries.map(({label})=>42+label.length*legendFont*.62)):160;
+    const placement=position==='right'&&w-sideWidth<240?'bottom':position;
+    if(showLegend&&placement==='right')w-=sideWidth;
+    const stacked=width<540;
+    const entryWidth=placement==='right'?sideWidth-12:stacked||entries.length<2?w:Math.floor(w/entries.length);
+    const legendLines=entries.map(({label})=>chartLabel(label,Math.max(12,Math.floor((entryWidth-30)/(legendFont*.62))),'wrap').split('\n'));
+    const rowStep=legendFont+5;
+    if(showLegend&&placement==='top')panelTop+=22+rowStep*(Math.max(...legendLines.map(lines=>lines.length))-1);
     const yBounds=options.formatting?.axisBounds?.y??[];
     const yMin=yBounds[0]??0;
     if(shared)peak=sharedPeak;
@@ -405,17 +423,24 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     svg.append(text(x0+w/2,bottom+40,options.horizontalLabel||result.measurement+(result.unit?' ('+result.unit+')':''),{'text-anchor':'middle'}));
     svg.append(text(x0-48,panelTop+h/2,options.verticalLabel||{count:'Count',percent:'Percentage',density:'Density'}[settings.scale],
       {transform:'rotate(-90 '+(x0-48)+' '+(panelTop+h/2)+')','text-anchor':'middle'}));
+    let foot=bottom+40;
     if(showLegend){
       const legend=s('g',{'data-chart-legend':''});svg.append(legend);
-      const ordered=adaptive.legendOrder==='reverse'?[...curves].reverse():curves;
-      ordered.forEach(({key},i)=>{
-        const stackedLegend=width<540;
-        const lx=position==='right'?x0+w+12:stackedLegend?x0:x0+i*180;
-        const ly=position==='right'?panelTop+12+i*20:position==='top'?panelTop-23:bottom+58+(stackedLegend?i*18:0);
-        legend.append(line(lx,ly,lx+20,ly,{stroke:colors[key],...capabilityStroke(settings,key)}),
-          text(lx+26,ly+4,key==='overall'?'Overall · '+modelName(period.models.overall):indexName(mode)));
+      const vertical=stacked||placement==='right';
+      let row=placement==='right'?panelTop+12:placement==='top'?
+        panelTop-23-rowStep*(Math.max(...legendLines.map(lines=>lines.length))-1):bottom+58;
+      entries.forEach(({key,label},i)=>{
+        const lx=placement==='right'?x0+w+12:vertical?x0:x0+i*entryWidth;
+        const entry=s('g',{'data-capability-fit-legend':key,'aria-label':label});
+        entry.append(s('title',{},label),line(lx,row,lx+20,row,{stroke:colors[key],...capabilityStroke(settings,key)}));
+        for(const [j,caption] of legendLines[i].entries())
+          entry.append(text(lx+26,row+4+j*rowStep,caption,{'font-size':legendFont}));
+        legend.append(entry);
+        if(placement==='bottom')foot=Math.max(foot,row+4+(legendLines[i].length-1)*rowStep);
+        if(vertical)row+=legendLines[i].length*rowStep;
       });
     }
+    return foot;
   }
 
   function diagnosticData(period){
@@ -576,12 +601,12 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
       }
       const report=reportRows(period,mode,unit,labels,fitSourceLabel(request.options));
       const plotWidth=compact?width-102:settings.process||settings.indices?635:870;
-      histogram(period,histograms[index],compact?74:86,nextY+12,plotWidth,compact?230:300);
-      let cardEnd=nextY+(compact?340:4);
+      const histogramEnd=histogram(period,histograms[index],compact?74:86,nextY+12,plotWidth,compact?230:300);
+      let cardEnd=compact?Math.max(nextY+340,histogramEnd+18):nextY+4;
       const cardX=compact?margin:756,cardColumns=[0,compact?Math.floor(width*.53):134];
       if(settings.process)cardEnd=drawTable(cardX,cardEnd,'Process data',report.process,cardColumns)+9;
       if(settings.indices)cardEnd=drawTable(cardX,cardEnd,'Capability indices',report.indices,cardColumns)+9;
-      nextY=Math.max(cardEnd,nextY+(compact?340:390));
+      nextY=Math.max(cardEnd,histogramEnd+18,nextY+(compact?340:390));
       if(settings.performance)nextY=drawTable(margin,nextY,'Defect performance',
         mode==='nonnormal'?report.performance.map(row=>row.slice(0,4)):report.performance,
         [0,150,320,490,700],['Region','Observed count','Observed '+unit,'Expected overall '+unit,
@@ -708,7 +733,7 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     if(available===width)return;
     width=available;compact=width<980;
     position=legendPosition(options,width,2);
-    if(width<540)position='bottom';
+    if(width<540||mode==='nonnormal'&&adaptive.legendPosition==null)position='bottom';
     else if(compact&&position==='right')position='top';
     drawReport();
   };

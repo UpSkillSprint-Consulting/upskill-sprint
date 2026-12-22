@@ -267,6 +267,7 @@ test('probability plot exports a finite 95% envelope and a distribution heading'
     const svg=decodeURIComponent((await chart.image('svg')).split(',')[1]);
     assert.match(svg,/Diameter capability · Exponential/);
     assert.match(svg,/data-capability-qq-band="95"/);
+    assert.match(svg,/aria-label="Exponential · Estimated from sample"/);
     assert.doesNotMatch(svg,/NaN|Infinity/);
     chart.dispose();
   }finally{window.close();}
