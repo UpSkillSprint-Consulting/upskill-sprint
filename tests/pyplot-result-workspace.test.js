@@ -644,7 +644,7 @@ test('every plot and statistical plot command has a shared result editor',async(
  const chartCommands=new Set(PLOT_COMMANDS.map(({id})=>id));
  const sharedTargets=new Map([
   ['scatter','pp-scatterplot'],['marginal','pp-scatterplot'],['trio','pp-scatterplot'],
-  ['regression','pp-scatterplot'],['histogram','pp-statistical-profile'],
+  ['regression','pp-scatterplot'],['residual360','pp-scatterplot'],['histogram','pp-statistical-profile'],
  ]);
  for(const {id,plotType,target,reason} of APPLICATION_COMMANDS){
   if(reason||!plotType&&!chartCommands.has(id))continue;

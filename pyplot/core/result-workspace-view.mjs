@@ -5,7 +5,7 @@ import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.m
 import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME,boxHistogramGroup} from './box-histogram.mjs';
 import {boxHistogramSeries,boxHistogramSummary} from './box-histogram-render.mjs';
 import {BOX_HISTOGRAM_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
-import {CAPABILITY_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {CAPABILITY} from './capability.mjs';
 import {createCapabilityOptions} from './capability-format.mjs';
 import {capabilityCsv,capabilityWorksheet} from './capability-render.mjs';
@@ -249,7 +249,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     displayedGraph=result.graph;
     // The chart keeps its current view, including hover, zoom and selected worksheet rows.
     const data=cached.get(id);
-    if(data?.result?.regression)diagnostics.show(data,{...result.graph,legendTitle:chartLegendTitle(result,data)},groupConfiguration(result,data).view);
+    if(data?.request.options?.regression?.dashboard==='residual360'){
+      displayedGraph=null;renderChart();
+    }else if(data?.result?.regression)diagnostics.show(data,{...result.graph,legendTitle:chartLegendTitle(result,data)},groupConfiguration(result,data).view);
     changed();
   });
   const axisEditor=createChartAxisBoundsView(document,(id,updates)=>{
@@ -1009,7 +1011,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       worksheetPlotSetups.has(result.kind)?'Edit '+plotEditorName(result.kind)+' settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
-    regressionOptions.load(Boolean(scatter&&result.request.options.regression),formatting.regressionStyle);
+    regressionOptions.load(Boolean(scatter&&result.request.options.regression),formatting.regressionStyle,
+      result.request.options?.regression?.dashboard==='residual360');
     const fullScatter=scatter&&!result.request.options.regression;
     scatterAxes.load(fullScatter,scatter?data:null,scatter?result.request.options:null,formatting.timeAxis);
     scatterPresentation.load(fullScatter,scatter?data:null,scatter?result.request.options:null,formatting.presentation);
@@ -1160,7 +1163,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           }:{}),
           ...scatterPresentation.requestOptions(),errors,...(category.value?{categoryColumnId:category.value}:{}),
           ...hover.capture(),
-          ...trendline,...(regression?{regression:{level:fitLevel.valueAsNumber/100}}:{})},source:{...result.request.source,
+          ...trendline,...(regression?{regression:{...regression,level:fitLevel.valueAsNumber/100}}:{})},source:{...result.request.source,
           xColumnId:xMeasurement.value,yColumnId:yMeasurement.value}});
         if(JSON.stringify(request)!==JSON.stringify(result.request)){
           const controller=new AbortController(),original=result.request;
@@ -1257,7 +1260,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         option.remove();
       }
     }
-    const regression=Boolean(result?.request.options?.regression);
+    const regression=Boolean(result?.request.options?.regression),residual360=result?.request.options?.regression?.dashboard==='residual360';
     const comboCsv=exportFormat.querySelector('[value="box-histogram-bins"]');
     if(kind===BOX_HISTOGRAM&&!comboCsv)exportFormat.add(new document.defaultView.Option('Histogram bins CSV','box-histogram-bins'));
     if(kind!==BOX_HISTOGRAM&&comboCsv){
@@ -1267,14 +1270,15 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     for(const [value,label] of [['regression-report-png','Regression summary PNG'],['regression-report','Regression summary (text)'],
       ['regression-residuals','Residual data CSV'],['regression-diagnostics','Residual diagnostics SVG']]){
       const option=exportFormat.querySelector('[value="'+value+'"]');
-      if(regression&&!option)exportFormat.add(new document.defaultView.Option(label,value));
-      if(!regression&&option){
+      const show=regression&&(!residual360||!['regression-residuals','regression-diagnostics'].includes(value));
+      if(show&&!option)exportFormat.add(new document.defaultView.Option(label,value));
+      if(!show&&option){
         if(exportFormat.value===value)exportFormat.value='csv';
         option.remove();
       }
     }
     exportFormat.querySelector('[value="csv"]').textContent=[CORRELATION_HEATMAP,SCATTER_MATRIX].includes(kind)?'Correlation pairs CSV':isDistribution?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':pareto?'Full category ranking CSV':spatial?'Full eligible rows CSV':
-      worksheetPlotSetups.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':'Paired data CSV';
+      worksheetPlotSetups.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':residual360?'Residual data CSV':'Paired data CSV';
     const data=cached.get(active);
     exportMenu.hidden=!exportable||!authorize;
     imageExport.load(result?.id,result?adaptiveFormat(result.graph):{});
@@ -1289,7 +1293,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(active),data=cached.get(active);
     if(!ready||result?.kind!==SCATTERPLOT&&result?.kind!==REFERENCE_HISTOGRAM&&!worksheetPlotSetups.has(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView??result.histogramView;
-    const fileName=result.kind===CAPABILITY?'capability-analysis':result.kind===SCATTER_3D?(request.options.mode==='bubble'?'bubble-plot':'scatter-3d'):result.kind===PARETO?'pareto-chart':result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||result.kind===BOX_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':result.kind===CORRELATION_HEATMAP?'correlation-heatmap':result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=result.kind===CAPABILITY?'capability-analysis':result.kind===SCATTER_3D?(request.options.mode==='bubble'?'bubble-plot':'scatter-3d'):result.kind===PARETO?'pareto-chart':result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?.dashboard==='residual360'?'residual360':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||result.kind===BOX_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':result.kind===CORRELATION_HEATMAP?'correlation-heatmap':result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
       request===result.request&&graph===result.graph&&groupView===(result.scatterGroupView??result.histogramView);
@@ -1329,7 +1333,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+'-residuals.csv',new browser.Blob(rows,{type:'text/csv'}));
         }else if(format==='regression-diagnostics'){
-          const url=await diagnostics.image();
+          const url=request.options.regression?.dashboard==='residual360'?await resultImage(result,'svg'):await diagnostics.image();
           if(!current())throw new Error('The workspace changed before export.');
           downloadScatterFile(document,fileName+'-diagnostics.svg',url);
         }else if(result.kind===RAINCLOUD&&['raincloud-full-csv','displayed-csv'].includes(format)){
@@ -1373,7 +1377,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,BOX_HISTOGRAM+'-bins.csv',new browser.Blob(histogramExportCsv(boxHistogramSeries(data)),{type:'text/csv'}));
         }else if(format==='csv'||format==='displayed-csv'){
-          const parts=result.kind===CAPABILITY?capabilityCsv(data,graph):
+          const parts=request.options?.regression?.dashboard==='residual360'?await regressionResidualCsv(data,current):
+            result.kind===CAPABILITY?capabilityCsv(data,graph):
             isDistributionPlot(result.kind)?distributionCsv(data,{full:format==='csv'}):result.kind===SCATTER_MATRIX?scatterMatrixCsv(data,graph):result.kind===CORRELATION_HEATMAP?correlationCsv(data,graph):
             result.kind===PARETO?paretoCsv(data):result.kind===DENSITY_PLOT?densityCurveCsv(data):result.kind===BAR_CHART?barChartCsv(data,graph):
             result.kind===REFERENCE_HISTOGRAM?histogramExportCsv(resultSeries(data)):worksheetPlotSetups.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
@@ -1471,11 +1476,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const series=resultSeries(data);
     sizing.load(series.length?result.id:null,graph.formatting?.chartSize);
     const legacyRange=result.kind===BOX_HISTOGRAM?graph.formatting?.boxViolin?.range:undefined;
-    axisEditor.load(series.length?result.id:null,adjustableAxes(series),
+    const residual360=result.request.options?.regression?.dashboard==='residual360';
+    axisEditor.load(!residual360&&series.length?result.id:null,residual360?[]:adjustableAxes(series),
       legacyRange?{value:legacyRange,...graph.formatting.axisBounds}:graph.formatting?.axisBounds);
     chartHost.tabIndex=series.length?0:-1;
     sizeOptions.hidden=sizing.controls.hidden&&axisEditor.panel.hidden;
-    diagnostics.show(data,graph,view);
+    diagnostics.show(residual360?null:data,graph,view);
     imageReady=false;updateExports();
     groupPanels.clear();
     const onError=()=>{
@@ -1483,6 +1489,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       status.textContent=chartErrorMessage(documents.get(active));
     };
     let renderedSeries=series;
+    if(residual360&&data){
+      chart.show([{residual360:data,view}],graph,onError,()=>{imageReady=true;updateExports();},{jumpToWorksheetRow});
+      return;
+    }
     if(scatter&&view&&series.length){
       const paired=series[0];
       if(usesGroupPanels(view.mode)){
@@ -1614,13 +1624,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const fits=requestedGroupFits(result.histogramView);
       return fits.some(({key,fit})=>fit.method==='normal'&&histogramGroups(data).some(group=>group.key===key&&group.normal===undefined));
     }
-    if(result?.kind!==SCATTERPLOT)return false;
+    if(result?.kind!==SCATTERPLOT||result.request.options?.regression?.dashboard==='residual360')return false;
     const {groupFits,groupPanels}=scatterGroupComputation(result);
     return groupPanels&&(!data?.result?.groupPanels||JSON.stringify(data.request.options.groupFits??[])!==JSON.stringify(groupFits));
   }
   function showGroupControls(result,data){
     const {scatter,groups,view}=groupConfiguration(result,data);
     groupControls.show(groups,view,scatter,{boxHistogram:result.kind===BOX_HISTOGRAM,dateX:result.request.options?.dateX,secondary:result.request.options?.secondaryYColumnId,
+      residual360:result.request.options?.regression?.dashboard==='residual360',
       regression:Boolean(result.request.options?.regression)});
     syncGroupScope();
   }
@@ -2046,6 +2057,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===DISTRIBUTION_FIT_COMPARISON))schemaVersion=DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===BOX_HISTOGRAM))schemaVersion=BOX_HISTOGRAM_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===CAPABILITY))schemaVersion=CAPABILITY_WORKSPACE_VERSION;
+      if(saved.some(item=>item.request.options?.regression?.dashboard==='residual360'))schemaVersion=RESIDUAL360_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{})},documents:saved,open,active});
     },

@@ -1,12 +1,13 @@
 import {DataError} from './data-error.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {checkFields} from './validation-policy.mjs';
+import {createResidual360Options,normalizeResidual360Options} from './residual360-options.mjs';
 
 const code='INVALID_RESULT_CONFIGURATION';
 const limits={lineWidth:[.5,12],confidenceOpacity:[0,1],predictionOpacity:[0,1],bins:[1,80]};
 
 export function normalizeRegressionStyle(input){
- checkFields(input,['lineColor','lineDash','standardized','residualProbabilityView','residualProbabilityBand',...Object.keys(limits)],code);
+ checkFields(input,['lineColor','lineDash','standardized','residualProbabilityView','residualProbabilityBand','dashboard',...Object.keys(limits)],code);
  const validNumber=([name,[min,max]])=>input[name]===undefined||
   Number.isFinite(input[name])&&input[name]>=min&&input[name]<=max&&(name!=='bins'||Number.isInteger(input[name]));
  if(!Object.entries(limits).every(validNumber)||
@@ -16,7 +17,8 @@ export function normalizeRegressionStyle(input){
     input.residualProbabilityView!==undefined&&!['probability','qq','pp'].includes(input.residualProbabilityView)||
     input.residualProbabilityBand!==undefined&&!['auto','fitted','reference','none'].includes(input.residualProbabilityBand))
   throw new DataError(code,'Enter valid fit line, interval opacity, and residual histogram settings.');
- return Object.keys(input).length?{...input}:null;
+ return Object.keys(input).length?{...input,...(Object.hasOwn(input,'dashboard')?
+  {dashboard:normalizeResidual360Options(input.dashboard)}:{})}:null;
 }
 
 export function createRegressionOptions(document,field,form){
@@ -43,8 +45,10 @@ export function createRegressionOptions(document,field,form){
  const probabilityBand=add('Residual probability 95% band','probability-band','',[
   ['auto','Auto'],['fitted','Fitted normal percentiles'],['reference','Reference for residual points'],['none','Hide band'],
  ]);
+ const dashboard=createResidual360Options(document,field,form);
  return {
-  load(visible,style){
+  load(visible,style,showDashboard){
+   dashboard.load(Boolean(visible&&showDashboard),style?.dashboard);
    probabilityView.value=style?.residualProbabilityView??'probability';probabilityView.disabled=!visible;
    probabilityBand.value=style?.residualProbabilityBand??'auto';probabilityBand.disabled=!visible;
    panel.hidden=!visible;
@@ -57,7 +61,8 @@ export function createRegressionOptions(document,field,form){
    if(panel.hidden)return null;
    const values=Object.fromEntries(Object.entries(numbers).filter(([,input])=>input.value!==''||input.validity.badInput)
     .map(([name,input])=>[name,input.valueAsNumber]));
-   return normalizeRegressionStyle({...values,...(lineColor.value?{lineColor:lineColor.value}:{}),
+   const panels=dashboard.capture();
+   return normalizeRegressionStyle({...values,...(panels?{dashboard:panels}:{}),...(lineColor.value?{lineColor:lineColor.value}:{}),
     ...(lineDash.value?{lineDash:lineDash.value}:{}),...(standardized.checked?{standardized:true}:{}),
     ...(probabilityView.value!=='probability'?{residualProbabilityView:probabilityView.value}:{}),
     ...(probabilityBand.value!=='auto'?{residualProbabilityBand:probabilityBand.value}:{})});

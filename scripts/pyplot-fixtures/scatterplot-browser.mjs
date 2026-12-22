@@ -444,6 +444,72 @@ export async function checkSimpleRegression(browser,origin){
   },'data:image/png;base64,'+png.toString('base64'));
   assert.deepEqual(pixels,[[88,110,56,255],[17,24,36,255]]);
   assert.equal(await result.getByLabel('Export format',{exact:true}).locator('option[value="regression-report-png"]').textContent(),'Regression summary PNG');
+  await graph.click();
+  const fusion=graph.locator('..').locator('summary').filter({hasText:/^PlotFusion$/});
+  await fusion.click();
+  await fusion.locator('..').getByRole('button',{name:'Residual360',exact:true}).click();
+  await setup.locator('select[name="x"]').selectOption({label:'Diameter (mm)'});
+  await setup.locator('select[name="y"]').selectOption({label:'Pressure'});
+  await setup.locator('select[name="category"]').selectOption({label:'Shift'});
+  await setup.getByLabel('Regression scope',{exact:true}).selectOption('category');
+  await setup.getByRole('button',{name:'Create Residual360',exact:true}).click();
+  await setup.getByText('Residual360 opened in Results.',{exact:true}).waitFor();
+  await close();
+  const dashboard=result.getByLabel('Residual360 dashboard',{exact:true});
+  await dashboard.waitFor().catch(async error=>{
+   throw new Error('Residual360 result: '+(await result.innerText()).slice(0,850),{cause:error});
+  });
+  const panelCount=count=>page.waitForFunction(count=>
+   document.querySelector('.pp-residual360 .js-plotly-plot')?.layout?.annotations?.filter(item=>item.yanchor==='bottom').length===count,count).catch(async error=>{
+   throw new Error('Residual360 panel count: '+await dashboard.evaluate(node=>JSON.stringify({
+    annotations:node.layout?.annotations?.map(({text,yanchor})=>[text,yanchor]),message:node.textContent.slice(0,320),
+   })),{cause:error});
+  });
+  await panelCount(10);
+  await dashboard.getByText('Residuals vs. predictor',{exact:true}).waitFor();
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const panelOptions=inspector.getByText('Residual360 panels and axes',{exact:true});
+  await panelOptions.click();
+  const dashboardPreset=inspector.getByLabel('Dashboard layout',{exact:true});
+  for(const count of [4,6,9,10]){
+   await dashboardPreset.selectOption(String(count));
+   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+   await panelCount(count);
+  }
+  await dashboardPreset.selectOption('');
+  await inspector.getByLabel('Residuals vs. predictor',{exact:true}).uncheck();
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await panelCount(9);
+  assert.equal(await dashboardPreset.inputValue(),'');
+  const cookSettings=inspector.getByText('Cook’s distance axes',{exact:true}).locator('..');
+  await cookSettings.locator('summary').click();
+  await cookSettings.getByLabel('Panel title',{exact:true}).fill('Influence by worksheet row');
+  await cookSettings.getByLabel('Vertical minimum',{exact:true}).fill('0');
+  await cookSettings.getByLabel('Horizontal reference at Y',{exact:true}).fill('0.4');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await dashboard.getByText('Influence by worksheet row',{exact:true}).waitFor();
+  await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  const exporting=result.locator('summary').filter({hasText:/^Export chart$/});
+  if(await exporting.locator('..').getAttribute('open')===null)await exporting.click();
+  assert.match(await exportAs('svg'),/Influence by worksheet row/);
+  assert.equal((await exportAs('csv')).trim().split('\r\n').length,33);
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+  await ui.getByText('Actions for Saved simple regression',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close();
+  await dashboard.getByText('Influence by worksheet row',{exact:true}).waitFor();
+  await panelCount(9);
+  const formatting=await dashboard.evaluate(node=>({
+   axis:node.layout.yaxis7.range,
+   guide:node.layout.shapes.find(shape=>shape.yref==='y7'&&shape.y0===.4)?.y1,
+   groups:node.data.filter(trace=>trace.showlegend).map(trace=>trace.name),
+  }));
+  assert.equal(formatting.axis[0],0);
+  assert.equal(formatting.guide,.4);
+  assert.deepEqual(formatting.groups,['Day','Night']);
  }finally{await page.close();}
 }
 

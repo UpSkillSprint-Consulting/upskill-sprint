@@ -1,0 +1,47 @@
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+
+test('Residual360 normalizes independent panel formatting and rejects invalid settings',async()=>{
+ const {normalizeResidual360Options}=await import('../pyplot/core/residual360-options.mjs');
+ const settings={panels:['probability','cook','acf'],columns:2,lags:12,
+  axes:{cook:{x:[1,15],y:[0,null],title:'Influence',yGuide:.25}},guides:false};
+ assert.deepEqual(normalizeResidual360Options(settings),settings);
+ for(const options of [{panels:[]},{panels:['acf','acf']},{lags:81},{axes:{cook:{y:[3,2]}}},
+  {axes:{predictor:{xGuide:Infinity}}}]){
+  assert.throws(()=>normalizeResidual360Options(options),{code:'INVALID_RESULT_CONFIGURATION'});
+ }
+});
+
+test('Residual360 autocorrelation uses all ordered residuals and handles undefined fits',async()=>{
+ const {residualAutocorrelation}=await import('../pyplot/core/residual360.mjs');
+ const actual=residualAutocorrelation([1,2,3,4],20);
+ assert.deepEqual(actual,[1,.25,-.3,-.45]);
+ assert.deepEqual(residualAutocorrelation([3,3,3],4),[]);
+ assert.deepEqual(residualAutocorrelation([1,2],4),[]);
+});
+
+test('Residual360 uses the fitted rows for all ten panels and preserves worksheet identities',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {computeScatter,normalizeScatterRequest,scatterRequest}=await import('../pyplot/core/scatterplot.mjs');
+ const {createPlotlyThemeTemplate}=await import('../pyplot/core/plotly-theme-adapter.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const {residualSeries}=await import('../pyplot/core/simple-regression-render.mjs');
+ const {RESIDUAL_PANELS}=await import('../pyplot/core/residual360.mjs');
+ const worker=createWorkerService();
+ const sheet=worker('register',{input:{name:'Residual test',source:{kind:'sample'},columns:[
+  {name:'X',type:'number'},{name:'Y',type:'number'},{name:'Group',type:'text'},
+ ],rows:[[1,2,'A'],[null,10,'A'],[2,5,'A'],[3,7,'A'],[4,7,'A'],[5,12,'A']]}});
+ const request=scatterRequest(sheet,sheet.columns[0].id,sheet.columns[1].id);
+ request.options={linearFit:'all',regression:{level:.95,dashboard:'residual360'}};
+ const data=await computeScatter({metadata:()=>sheet,statisticalComputation:request=>worker('statisticalComputation',request)},normalizeScatterRequest(request));
+ const graph=defaultGraphOptions();
+ const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
+ const series=residualSeries(data,graph,template,null,new Set(),RESIDUAL_PANELS,true);
+ assert.equal(new Set(series.map(trace=>trace.xaxis)).size,10);
+ const markers=axis=>series.find(trace=>trace.xaxis===axis&&trace.mode==='markers');
+ assert.deepEqual(markers('x10').customdata,[1,3,4,5,6]);
+ assert.deepEqual(markers('x9').x,[2,5,7,7,12]);
+ assert.equal(series.find(trace=>trace.type==='bar').y.reduce((sum,count)=>sum+count,0),5);
+ const source=markers('x7');
+ assert.ok(source.y.every((value,i)=>value===data.result.regression.cooks[i]));
+});

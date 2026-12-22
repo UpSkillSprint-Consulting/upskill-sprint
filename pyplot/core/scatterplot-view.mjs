@@ -5,6 +5,8 @@ import {createApplicationIcon} from './application-icons.mjs';
 import {PLOT_COMMANDS} from './application-commands.mjs';
 import {REGRESSION_INTERVALS,SCATTER_FIT_INTERVALS} from './scatter-fit-intervals.mjs';
 
+const isRegression=type=>type==='regression'||type==='residual360';
+
 export function createScatterplotView({document,api,onResult}){
  const root=document.getElementById('pp-scatterplot'),form=root.querySelector('form');
  const x=form.elements.x,y=form.elements.y,category=form.elements.category,run=form.querySelector('[type=submit]');
@@ -48,18 +50,18 @@ export function createScatterplotView({document,api,onResult}){
   category.disabled=x.disabled;
   if(regression){
    const {fit,scope,intervals,level,equation,rSquared}=regression;
-   const ols=plotType==='regression';
+   const ols=isRegression(plotType);
    fit.parentElement.hidden=ols;
    fit.disabled=x.disabled||ols;
-   level.parentElement.hidden=!ols;level.disabled=x.disabled||!ols;
+   level.parentElement.hidden=!ols||plotType==='residual360';level.disabled=x.disabled||!ols;
    scope.options[1].disabled=!category.value;
    if(!category.value)scope.value='all';
    for(const control of [scope,intervals,equation,rSquared]){
-    control.parentElement.hidden=!fit.value;
+    control.parentElement.hidden=!fit.value||plotType==='residual360'&&control!==scope;
     control.disabled=x.disabled||!fit.value;
    }
   }
-  for(const layer of layers??[])layer.panel.hidden=plotType==='scatter'||plotType==='regression';
+  for(const layer of layers??[])layer.panel.hidden=plotType==='scatter'||isRegression(plotType);
   run.disabled=!ready||Boolean(task)||!x.value||!y.value||x.value===y.value;
   cancel.hidden=!task;
  }
@@ -75,9 +77,9 @@ export function createScatterplotView({document,api,onResult}){
    setups.set(plotType,{fit:fit.value,scope:scope.value,intervals:intervals.value,equation:equation.checked,
     rSquared:rSquared.checked,level:level.value,layers:layers.map(layer=>layer.capture())});
    const saved=setups.get(type);
-   fit.value=saved?.fit??(['trio','regression'].includes(type)?'linear':'');
+   fit.value=saved?.fit??(['trio','regression','residual360'].includes(type)?'linear':'');
    scope.value=saved?.scope??'all';
-   intervals.replaceChildren(...(type==='regression'?REGRESSION_INTERVALS:SCATTER_FIT_INTERVALS).map(([value,label])=>new document.defaultView.Option(label,value)));
+   intervals.replaceChildren(...(isRegression(type)?REGRESSION_INTERVALS:SCATTER_FIT_INTERVALS).map(([value,label])=>new document.defaultView.Option(label,value)));
    intervals.value=saved?.intervals??(['trio','regression'].includes(type)?'confidence':'');
    level.value=saved?.level??95;
    equation.checked=saved?.equation??(type==='regression');
@@ -85,11 +87,11 @@ export function createScatterplotView({document,api,onResult}){
    loadLayers(type,saved?.layers);
   }
   plotType=type;
-  if(dataset)fillScatterColumns(document,x,type==='regression'?measurementColumns(dataset):horizontalMeasurements(dataset),x.value);
+  if(dataset)fillScatterColumns(document,x,isRegression(type)?measurementColumns(dataset):horizontalMeasurements(dataset),x.value);
   if(heading){
    const {label,icon}=PLOT_COMMANDS.find(plot=>plot.plotType===type);
    heading.replaceChildren(createApplicationIcon(document,icon),document.createTextNode(label));
-   run.textContent=type==='regression'?'Fit simple linear regression':runLabel;
+   run.textContent=type==='residual360'?'Create Residual360':type==='regression'?'Fit simple linear regression':runLabel;
   }
   stop();
   if(dataset)form.dispatchEvent(new document.defaultView.Event('change'));
@@ -101,7 +103,7 @@ export function createScatterplotView({document,api,onResult}){
   if(dataset?.id===next?.id&&dataset?.version===next?.version)return;
   stop();dataset=next;
   const columns=next?measurementColumns(next):[];
-  const xColumns=next?(plotType==='regression'?measurementColumns(next):horizontalMeasurements(next)):[];
+  const xColumns=next?(isRegression(plotType)?measurementColumns(next):horizontalMeasurements(next)):[];
   fillScatterColumns(document,x,xColumns,x.value);fillScatterColumns(document,y,columns,y.value);
   fillScatterColumns(document,category,next?.columns.filter(isScatterCategory)??[],category.value);
   category.options[0].textContent='None';
@@ -127,7 +129,7 @@ export function createScatterplotView({document,api,onResult}){
     const {scope,intervals,level,equation,rSquared}=regression;
     request=normalizeScatterRequest({...request,options:{...request.options,linearFit:scope.value,
      ...(intervals.value?{fitIntervals:intervals.value}:{}),
-     ...(plotType==='regression'?{regression:{level:level.valueAsNumber/100}}:{}),
+     ...(isRegression(plotType)?{regression:{level:level.valueAsNumber/100,...(plotType==='residual360'?{dashboard:plotType}:{})}}:{}),
      ...(equation.checked?{fitEquation:true}:{}),...(rSquared.checked?{fitRSquared:true}:{})}});
    }
    if((plotType==='marginal'||plotType==='trio')&&layers)request=normalizeScatterRequest({...request,options:{
