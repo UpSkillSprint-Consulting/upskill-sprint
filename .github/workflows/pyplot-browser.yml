@@ -39,6 +39,9 @@ permissions:
 jobs:
   browser-smoke:
     runs-on: ubuntu-24.04
+    container:
+      image: &playwright-noble mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+      options: --ipc=host
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -47,13 +50,14 @@ jobs:
           node-version: '22'
       - name: Install isolated browser test dependency
         run: npm install --no-save --package-lock=false playwright@1.58.2
-      - name: Install browsers
-        run: npx playwright install --with-deps chromium webkit
       - name: Run actual browser worker smoke tests
         run: node scripts/pyplot-browser-smoke.mjs
 
   workspace-shell:
     runs-on: ubuntu-24.04
+    container:
+      image: *playwright-noble
+      options: --ipc=host
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -63,17 +67,16 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.58.2 axe-core@4.14.1
-      - run: npx playwright install --with-deps chromium webkit
       - name: Run workspace workflow, renderer, accessibility, and performance checks
         shell: bash
         run: |
           set -euo pipefail
+          export PYPLOT_AXE_SCRIPT="$PWD/node_modules/axe-core/axe.min.js"
           mkdir -p artifacts/pyplot-benchmarks
           git rev-parse HEAD | tee artifacts/pyplot-benchmarks/workspace-shell.log
           node scripts/pyplot-shell-browser.mjs | tee -a artifacts/pyplot-benchmarks/workspace-shell.log
           node scripts/benchmark-pyplot-quantile-runtime.mjs | tee -a artifacts/pyplot-benchmarks/workspace-shell.log
         env:
-          PYPLOT_AXE_SCRIPT: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
           PYPLOT_DENSE_CHART_BENCHMARK: '1'
           PYPLOT_SCROLL_BENCHMARK: '1'
       - name: Archive workspace evidence
@@ -247,6 +250,9 @@ jobs:
 
   analysis-data-benchmark:
     runs-on: ubuntu-24.04
+    container:
+      image: *playwright-noble
+      options: --ipc=host
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -256,7 +262,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.58.2
-      - run: npx playwright install --with-deps chromium webkit
       - run: node scripts/benchmark-pyplot-analysis-data.mjs
         env:
           PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -269,6 +274,9 @@ jobs:
 
   variable-selection-benchmark:
     runs-on: ubuntu-24.04
+    container:
+      image: *playwright-noble
+      options: --ipc=host
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -278,7 +286,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.58.2
-      - run: npx playwright install --with-deps chromium webkit
       - run: node scripts/benchmark-pyplot-variable-selection.mjs
         env:
           PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}

@@ -5,6 +5,7 @@ import {MULTIVARIABLE_QUANTILE_ADAPTER as LIMITS} from './quantile-multivariable
 import {runMultivariableQuantiles} from './quantile-multivariable-client.mjs';
 import {DEFAULT_REGRESSION_QUANTILES} from './quantile-regression.mjs';
 import {checkFields} from './validation-policy.mjs';
+import {normalizeQuantileBootstrap} from './quantile-bootstrap.mjs';
 
 const code='INVALID_QUANTILE_DESIGN';
 const fail=message=>{throw new DataError(code,message);};
@@ -32,7 +33,7 @@ export function validateQuantileModelSource(registry,request){
 }
 
 export function normalizeQuantileModelOptions(input,responseId){
- checkFields(input,['numeric','factors','terms','quantiles'],code);
+ checkFields(input,['numeric','factors','terms','quantiles','inference'],code);
  const {numeric=[],factors=[],terms={},quantiles=DEFAULT_REGRESSION_QUANTILES}=input;
  if(!Array.isArray(numeric)||!Array.isArray(factors)||numeric.length+factors.length<1||
     numeric.length+factors.length>LIMITS.maxTerms||Array.from([...numeric,...factors]).some(id=>
@@ -44,7 +45,8 @@ export function normalizeQuantileModelOptions(input,responseId){
   fail('Choose 1 to 24 distinct quantiles from .001 through .999.');
  const model=normalizeTerms(terms,numeric,factors);
  return {numeric:[...numeric],factors:[...factors],quantiles:[...quantiles].sort((a,b)=>a-b),
-  terms:{intercept:model.intercept,continuous:model.numeric,categorical:{...model.references},interactions:model.pairs}};
+  terms:{intercept:model.intercept,continuous:model.numeric,categorical:{...model.references},interactions:model.pairs},
+  ...(input.inference===undefined?{}:{inference:normalizeQuantileBootstrap(input.inference)})};
 }
 
 function normalizeTerms(input,numbers,factors){
@@ -157,13 +159,15 @@ export async function computeQuantileModel(registry,request,{signal,onProgress,r
  const {source,selection,options}=request;
  const rowSelection=selection?{mode:'range',offset:selection.start,count:selection.end-selection.start}:undefined;
  const prepared=await prepareQuantileModelDesign(registry,{selection:worksheetSelection(request),
-  rowSelection,terms:options.terms},{signal,onProgress});
+  rowSelection,terms:options.terms},{signal,onProgress:options.inference?undefined:onProgress});
  const {design,response,counts,...lineage}=prepared;
- const fit=await run({design,response,quantiles:options.quantiles},{signal});
+ const designInput={design,response,quantiles:options.quantiles};
+ const output=await run(designInput,{signal,inference:options.inference,onProgress});
+ const {fit,inference}=options.inference?output:{fit:output};
  if(fit.models.every(model=>model.reason))
   throw new DataError('QUANTILE_SOLVER_ERROR',fit.models[0].reason);
  const dataset=registry.get(source.datasetId,source.version);
  const columns=Object.fromEntries(dataset.columns.filter(column=>[source.columnId,...options.numeric,...options.factors]
   .includes(column.id)).map(({id,name})=>[id,name]));
- return {schemaVersion:1,request,observations:counts,result:{...lineage,columns,fit}};
+ return {schemaVersion:1,request,observations:counts,result:{...lineage,columns,fit,...(inference?{inference}:{})}};
 }
