@@ -273,6 +273,30 @@ test('probability plot exports a finite 95% envelope and a distribution heading'
   }finally{window.close();}
 });
 
+test('grouped Weibull Q–Q band clips support limits without compressing the points',async()=>{
+  const measures=[[98.5,99.2,99.7],[98.8,99.6,100.2],[99.7,100.2,100.7],[100,100.5,101],
+    [100.4,100.9,101.3],[101,101.4,102.4],[99.6,100.1,100.6],[98.9,99.4,99.8]];
+  const {run,replicates}=await fixture(measures.map(([first,second,third])=>[first,'A','P',second,third]),
+    [{name:'Diameter 2',type:'number'},{name:'Diameter 3',type:'number'}]);
+  const data=await run({mode:'nonnormal',distribution:'weibull',additionalMeasurementIds:replicates,
+    specifications:{lsl:99,usl:102,target:100.5}});
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const {renderCapability}=await import('../pyplot/core/capability-render.mjs');
+  const {window}=new JSDOM('<main></main>');
+  try{
+    const host=window.document.querySelector('main');
+    const chart=renderCapability(window.document,host,data,{...defaultGraphOptions(),formatting:{capability:{probability:true}}});
+    const svg=host.querySelector('svg');
+    const points=[...svg.querySelectorAll('circle')].filter(point=>point.textContent.startsWith('Fitted quantile'));
+    const plottedY=points.map(point=>Number(point.getAttribute('cy')));
+    assert.equal(plottedY.length,24);
+    assert.ok(Math.max(...plottedY)-Math.min(...plottedY)>50,'Q–Q points should use the plot height');
+    assert.match(svg.querySelector('[data-capability-qq-band]').getAttribute('clip-path'),/^url\(#/);
+    assert.match(svg.textContent,/Shading extends beyond the displayed range/);
+    chart.dispose();
+  }finally{window.close();}
+});
+
 test('saved capability restores the report choice, limits, scenario and comparison with printable SVG and source-row drill-down',async()=>{
   const {worker,run,subgroup,period,createWorkerService}=await fixture([[4,'A','P'],[9,'A','P'],[11,'B','P'],[13,'B','P'],
     [10,'A','C'],[12,'A','C'],[14,'B','C'],[16,'B','C']]);

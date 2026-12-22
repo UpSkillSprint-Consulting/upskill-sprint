@@ -33,7 +33,8 @@ function qqLimits(model,rank,n,rowMargin){
   const lo=rowMargin?Math.max(0,(rank+1)/n-rowMargin):betaQuantile(rank+1,n-rank,qqTail);
   const hi=rowMargin?Math.min(1,rank/n+rowMargin):betaQuantile(rank+1,n-rank,1-qqTail);
   const supportStart=distributionDefinition(model.id)?.positive?model.parameters.threshold??0:-Infinity;
-  return [lo===0?supportStart:modelQuantile(model,lo),hi===1?Infinity:modelQuantile(model,hi)];
+  return {lo:lo===0?supportStart:modelQuantile(model,lo),hi:hi===1?Infinity:modelQuantile(model,hi),
+    lowerAtSupport:lo===0,upperAtSupport:hi===1};
 }
 
 function capabilityTitle(result,{mode,distribution:selected},customTitle){
@@ -486,9 +487,9 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
         qq.push([expected,sorted[rank]]);
         if(band){
           try{
-            const [lo,hi]=qqLimits(model,rank,period.n,rowMargin);
-            if(Number.isNaN(lo)||Number.isNaN(hi)||lo>hi)band=null;
-            else band.points.push([expected,lo,hi]);
+            const limits=qqLimits(model,rank,period.n,rowMargin);
+            if(Number.isNaN(limits.lo)||Number.isNaN(limits.hi)||limits.lo>limits.hi)band=null;
+            else band.points.push({x:expected,...limits});
           }catch(error){
             if(!(error instanceof RangeError))throw error;
             band=null;
@@ -507,18 +508,26 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     }
     const x0=74,top=y+16,w=width-x0-margin,h=165,bottom=top+h;
     const xs=points.map(([x])=>x),ys=points.map(([,value])=>value);
-    const bounds=band?.points.flatMap(([,lo,hi])=>[lo,hi]).filter(Number.isFinite)??[];
-    const xDomain=qq?matrixDomain(Math.min(...xs,...ys),Math.max(...xs,...ys)):matrixDomain(xs[0],xs.at(-1));
-    const yDomain=qq&&bounds.length?matrixDomain(Math.min(...xs,...ys,...bounds),Math.max(...xs,...ys,...bounds)):
-      qq?xDomain:matrixDomain(Math.min(...ys),Math.max(...ys));
+    // Bounds at the edge of the model support can be far from the observed data.
+    // Keep both axes comparable and let the shaded envelope extend to the plot edge.
+    const bounds=band?.points.flatMap(({lo,hi,lowerAtSupport,upperAtSupport})=>
+      [lowerAtSupport?null:lo,upperAtSupport?null:hi]).filter(Number.isFinite)??[];
+    const xDomain=qq?matrixDomain(Math.min(...xs,...ys,...bounds),Math.max(...xs,...ys,...bounds)):
+      matrixDomain(xs[0],xs.at(-1));
+    const yDomain=qq?xDomain:matrixDomain(Math.min(...ys),Math.max(...ys));
     const px=value=>x0+w*matrixPosition(value,xDomain),py=value=>bottom-h*matrixPosition(value,yDomain);
     svg.append(rect(x0,top,w,h,{fill:theme.plot_bgcolor,stroke:theme.xaxis.gridcolor}));
+    let clippedBand=false;
     if(band?.points.length>1){
       const boundary=value=>value===-Infinity?bottom:value===Infinity?top:py(value);
-      const vertices=[...band.points.map(([x,,hi])=>[px(x),boundary(hi)]),
-        ...band.points.slice().reverse().map(([x,lo])=>[px(x),boundary(lo)])];
+      const vertices=[...band.points.map(({x,hi})=>[px(x),boundary(hi)]),
+        ...band.points.slice().reverse().map(({x,lo})=>[px(x),boundary(lo)])];
+      clippedBand=band.points.some(({lo,hi})=>lo<matrixValue(0,yDomain)||hi>matrixValue(1,yDomain));
+      const id=clipId(),clip=s('clipPath',{id});
+      clip.append(rect(x0,top,w,h));
+      svg.append(clip);
       const envelope=s('polygon',{points:vertices.map(pair=>pair.join(',')).join(' '),fill:colors.overall,
-        'fill-opacity':.20,'data-capability-qq-band':'95','aria-label':qqBandLabel});
+        'clip-path':'url(#'+id+')','fill-opacity':.20,'data-capability-qq-band':'95','aria-label':qqBandLabel});
       envelope.append(s('title',{},qqBandLabel+' for the fitted model'+
         (band.grouped?' · allows dependence within worksheet rows':'')));
       svg.append(envelope);
@@ -549,7 +558,8 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
       svg.append(text(x0,bottom+53,visible?qqBandLabel:'95% confidence band unavailable',{'font-size':font-1}));
       if(visible)svg.append(text(x0,bottom+67,band.grouped?'Fixed model · allows dependence within rows':
         'Fixed model · assumes independent observations',{'font-size':font-1}));
-      return bottom+(visible?87:73);
+      if(clippedBand)svg.append(text(x0,bottom+81,'Shading extends beyond the displayed range',{'font-size':font-1}));
+      return bottom+(clippedBand?101:visible?87:73);
     }
     return bottom+62;
   }
