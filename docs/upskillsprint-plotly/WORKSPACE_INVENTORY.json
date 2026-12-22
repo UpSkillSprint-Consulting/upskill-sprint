@@ -229,6 +229,7 @@
     "scripts/benchmark-pyplot-ingestion.mjs",
     "scripts/benchmark-pyplot-management.mjs",
     "scripts/benchmark-pyplot-profiling.mjs",
+    "scripts/benchmark-pyplot-quantile-runtime.mjs",
     "scripts/benchmark-pyplot-registry.mjs",
     "scripts/benchmark-pyplot-transformations.mjs",
     "scripts/benchmark-pyplot-validation.mjs",

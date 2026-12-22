@@ -15,6 +15,8 @@ on:
       - 'scripts/benchmark-pyplot-validation.mjs'
       - 'scripts/benchmark-pyplot-management.mjs'
       - 'scripts/benchmark-pyplot-profiling.mjs'
+      - 'scripts/benchmark-pyplot-quantile-runtime.mjs'
+      - 'vendor/highs-1.15.4/**'
       - 'scripts/benchmark-pyplot-transformations.mjs'
       - 'scripts/benchmark-pyplot-variable-selection.mjs'
       - 'scripts/benchmark-pyplot-analysis-data.mjs'
@@ -69,6 +71,7 @@ jobs:
           mkdir -p artifacts/pyplot-benchmarks
           git rev-parse HEAD | tee artifacts/pyplot-benchmarks/workspace-shell.log
           node scripts/pyplot-shell-browser.mjs | tee -a artifacts/pyplot-benchmarks/workspace-shell.log
+          node scripts/benchmark-pyplot-quantile-runtime.mjs | tee -a artifacts/pyplot-benchmarks/workspace-shell.log
         env:
           PYPLOT_AXE_SCRIPT: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
           PYPLOT_DENSE_CHART_BENCHMARK: '1'
