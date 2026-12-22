@@ -2,7 +2,7 @@ import {distributionRankPosition} from './probability-plotting-position.mjs';
 import {CAPABILITY_DEFAULTS,capabilityStroke} from './capability-format.mjs';
 import {CAPABILITY_ANALYSIS_DEFAULTS,CAPABILITY_STAGES,CAPABILITY_PARAMETER_LABELS,CAPABILITY_INDEX_INTERVAL_METHOD} from './capability.mjs';
 import {observeChartSize} from './chart-sizing.mjs';
-import {modelCdf,modelDensity,modelQuantile,probabilityScore,probabilityX,distributionDefinition,DISTRIBUTIONS} from './distribution-fit.mjs';
+import {modelCdf,modelDensity,modelQuantile,probabilityScore,probabilityUsesLogX,probabilityX,distributionDefinition,DISTRIBUTIONS} from './distribution-fit.mjs';
 import {weibullPercentileBand} from './capability-weibull-band.mjs';
 import {betaQuantile} from './probability-distributions.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
@@ -491,7 +491,8 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
         const rowMargin=wantsFitted?0:qqRowMargin(period.rows,period.diagnosticGroupSquares);
         const fittedNote=model.id==='weibull'?(percentileBand?.clustered?'Pointwise · accounts for dependence within rows':
           'Pointwise · accounts for fitted parameter uncertainty'):
-          (percentileBand?.method==='likelihood'?'Pointwise · fitted likelihood and percentile variance':
+          (percentileBand?.method==='likelihood'?'Pointwise · fitted likelihood and percentile variance'+
+            (percentileBand.thresholdConditional?' · threshold held fixed':''):
             percentileBand?.grouped?'Pointwise · subgroup bootstrap':'Pointwise · fitted-model bootstrap');
         const fittedPoints=percentileBand?.points??[];
         band={points:paper?fittedPoints.map(point=>({...point,x:point.probability??modelCdf(model,point.x)})):fittedPoints,
@@ -511,7 +512,7 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
           const fitted=modelCdf(model,observed);
           if(Number.isFinite(fitted))qq.push([fitted,probability]);
         }else if(paper){
-          if(Number.isFinite(probabilityX(model,observed)))qq.push([observed,probability]);
+          if(!Number.isNaN(probabilityX(model,observed)))qq.push([observed,probability]);
         }else qq.push([expected,observed]);
         if(band?.limits){
           try{
@@ -552,7 +553,8 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     const paperY=value=>probabilityScore(paperModel,value);
     const paperMinimum=paperModel?modelQuantile(paperModel,Math.min(.25,...ys)):null;
     const paperMaximum=paperModel?modelQuantile(paperModel,Math.max(.75,...ys)):null;
-    const xDomain=paperModel?matrixDomain(Math.min(paperMinimum,...xs,...bounds),Math.max(paperMaximum,...xs,...bounds)):
+    const internalX=paperModel?xs.filter(x=>Number.isFinite(paperX(x))):xs;
+    const xDomain=paperModel?matrixDomain(Math.min(paperMinimum,...internalX,...bounds),Math.max(paperMaximum,...internalX,...bounds)):
       pp?matrixDomain(0,1):qq?matrixDomain(Math.min(...xs,...ys,...bounds),Math.max(...xs,...ys,...bounds)):
       matrixDomain(xs[0],xs.at(-1));
     const yDomain=paperModel?matrixDomain(Math.min(.25,...ys),Math.max(.75,...ys)):
@@ -563,7 +565,8 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
       const left=transform(low),right=transform(high);
       return right>left?(transform(value)-left)/(right-left):.5;
     };
-    const px=value=>x0+w*(paperModel?scalePosition(value,xLow,xHigh,paperX):matrixPosition(value,xDomain));
+    const px=value=>paperModel&&paperX(value)===-Infinity?x0:
+      x0+w*(paperModel?scalePosition(value,xLow,xHigh,paperX):matrixPosition(value,xDomain));
     const py=value=>bottom-h*(paperModel?scalePosition(value,yLow,yHigh,paperY):matrixPosition(value,yDomain));
     svg.append(rect(x0,top,w,h,{fill:theme.plot_bgcolor,stroke:theme.xaxis.gridcolor}));
     let clippedBand=false;
@@ -586,7 +589,9 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     }
     const percent=value=>number(value*100)+'%';
     const tick=pp?percent:number,ytick=paperModel?percent:tick;
-    for(const value of numericTicks(xLow,xHigh,w)){
+    const xTicks=paperModel&&probabilityUsesLogX(paperModel)?numericTicks(paperX(xLow),paperX(xHigh),w)
+      .map(value=>Math.exp(value)+(paperModel.parameters.threshold??0)):numericTicks(xLow,xHigh,w);
+    for(const value of xTicks){
       if(!qq&&!Number.isInteger(value))continue;
       svg.append(text(px(value),bottom+16,tick(value),{'text-anchor':'middle','font-size':font-1}));
     }
@@ -609,8 +614,10 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
       svg.append(s('path',{d:path,fill:'none',stroke:colors.overall}));
     }
     for(const [x,value] of points){
-      const point=s('circle',{cx:px(x),cy:py(value),r:2.5,fill:colors.overall});
-      point.append(s('title',{},xLabel+' '+tick(x)+' · '+yLabel+' '+ytick(value)));svg.append(point);
+      const boundary=paperModel&&paperX(x)===-Infinity;
+      const point=s('circle',{cx:px(x),cy:py(value),r:2.5,fill:colors.overall,...(boundary?{'data-probability-boundary':''}:{})});
+      point.append(s('title',{},xLabel+' '+tick(x)+' · '+yLabel+' '+ytick(value)+
+        (boundary?' · At the logarithmic threshold':'')));svg.append(point);
     }
     svg.append(text(x0+w/2,bottom+35,xLabel,{'text-anchor':'middle'}),
       text(18,top+h/2,yLabel,{'text-anchor':'middle',transform:'rotate(-90 18 '+(top+h/2)+')'}));

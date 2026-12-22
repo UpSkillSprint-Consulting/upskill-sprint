@@ -1,5 +1,5 @@
 import {distributionRankPosition} from './probability-plotting-position.mjs';
-import {distributionDefinition,fitDistribution,prepareDistributionSample} from './distribution-fit.mjs';
+import {distributionDefinition,fitDistribution,prepareDistributionSample,probabilityFitModel} from './distribution-fit.mjs';
 import {candidateQuantile,fitAdditionalCandidate} from './distribution-fit-candidates.mjs';
 import {distributionSampler} from './distribution-diagnostics.mjs';
 import {likelihoodPercentileLimits} from './fitted-percentile-limits.mjs';
@@ -17,7 +17,7 @@ export async function probabilityPercentileEnvelope(model,values,rows,checkpoint
       return {probability,x:candidateQuantile(model,probability),...analytic.limits(probability)};
     });
     if(points.length>1&&points.every(({x,lo,hi})=>[x,lo,hi].every(Number.isFinite)&&lo<=hi))
-      return {points,method:analytic.method};
+      return {points,method:analytic.method,thresholdConditional:analytic.thresholdConditional};
   }
   return fittedPercentileEnvelope(model,values,rows,checkpoint);
 }
@@ -68,9 +68,10 @@ export async function fittedPercentileEnvelope(model,values,rows,checkpoint){
     }
     const sorted=sample.subarray(0,length).sort();
     if(!Number.isFinite(sorted[0])||!Number.isFinite(sorted.at(-1)))continue;
-    const fit=catalog?await fitAdditionalCandidate(await prepareDistributionSample(sorted,checkpoint),model.id,checkpoint):
+    let fit=catalog?await fitAdditionalCandidate(await prepareDistributionSample(sorted,checkpoint),model.id,checkpoint):
       await fitDistribution(sorted,model.id,checkpoint,model.fixed);
     if(fit.reason)continue;
+    if(model.probabilityFit)fit=probabilityFitModel(fit,length);
     usable++;
     for(const slot of slots){
       const q=candidateQuantile(fit,slot.probability);

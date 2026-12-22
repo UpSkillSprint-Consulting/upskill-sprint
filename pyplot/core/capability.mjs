@@ -1,6 +1,6 @@
 import {datasetReader} from './dataset.mjs';
 import {DataError} from './data-error.mjs';
-import {DISTRIBUTIONS,distributionDefinition,fitDistribution,fitPreparedDistribution,modelCdf,modelQuantile,modelSurvival,prepareDistributionSample} from './distribution-fit.mjs';
+import {DISTRIBUTIONS,distributionDefinition,fitDistribution,fitPreparedDistribution,modelCdf,modelQuantile,modelSurvival,prepareDistributionSample,probabilityFitModel} from './distribution-fit.mjs';
 import {describeCandidate} from './distribution-fit-candidates.mjs';
 import {probabilityPercentileEnvelope} from './capability-percentile-envelope.mjs';
 import {distributionDiagnostics} from './distribution-diagnostics.mjs';
@@ -367,8 +367,8 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
     const scenario=opts.scenario?evaluateSpec(opts.scenario,values,models,method,opts):null;
     const fittedIntervalStatus=opts.fittedIndexIntervals?await fittedCapabilityIntervals(values,rows,models.overall,
       scenario?[approved,scenario]:[approved],opts,checkpoint):null;
-    const probabilityModel=opts.mode==='nonnormal'?models.overall:
-      overallModel(mean,overall*Math.sqrt((n-1)/n));
+    const probabilityModel=probabilityFitModel(opts.mode==='nonnormal'?models.overall:
+      overallModel(mean,overall*Math.sqrt((n-1)/n)),n);
     const diagnosticGroups=opts.mode!=='nonnormal'&&groups.size?[...groups.values()]:null;
     const diagnosticValues=diagnosticGroups?.flat()??values;
     const diagnosticRows=diagnosticGroups?.flatMap((group,index)=>group.map(()=>index))??rows;

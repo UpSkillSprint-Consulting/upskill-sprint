@@ -72,6 +72,7 @@ test('three chart commands share eligible observations, fitted parameters and a 
   const [a,b]=outputs[2].result.groups;
   assert.deepEqual(a.ecdf,[[1,.2],[2,.6],[3,.8],[4,1]]);
   assert.equal(a.points[1][2],2);
+  assert.deepEqual(a.rankPoints.slice(1,3),[[2,1.7/5.4],[2,2.7/5.4]]);
   assert.equal(a.lookup.empirical,.6);
   assert.equal(a.percentile.empirical,3);
   assert.deepEqual(a.spec,{below:1,above:1});
@@ -88,6 +89,7 @@ test('three chart commands share eligible observations, fitted parameters and a 
     const changes=[];
     const chart=renderDistributionPlot(window.document,host,outputs[i],graph,view=>changes.push(view));
     assert.deepEqual([...host.querySelectorAll('[data-distribution-panel]')].map(panel=>panel.dataset.distributionPanel),expected);
+    if(i>0)assert.equal(host.querySelectorAll('[data-distribution-mark="marker"]').length,5);
     const svg=decodeURIComponent((await chart.image('svg')).split(',')[1]);
     assert.doesNotMatch(svg,/NaN|Infinity/);
     if(i===2){
@@ -281,6 +283,40 @@ test('Distribution Fit Comparison ranks common likelihood families separately an
     const exported=decodeURIComponent((await fitted.image('svg')).split(',')[1]);
     assert.match(exported,/data-probability-band="fitted"/);
     fitted.dispose();
+  }finally{window.close();}
+});
+
+test('probability paper uses shifted log coordinates and retains points at the support boundary',async()=>{
+  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const {renderDistributionPlot}=await import('../pyplot/core/distribution-render.mjs');
+  const worker=createWorkerService();
+  const dataset=worker('register',{input:{name:'Shifted sample',source:{kind:'sample'},
+    columns:[{name:'Value',type:'number'}],rows:[[5],[5],[6],[7],[9],[13]]}});
+  const columnId=dataset.columns[0].id;
+  const source={datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId};
+  const {window}=new JSDOM('<main></main>');
+  try{
+    const host=window.document.querySelector('main');
+    for(const [distribution,historical] of [
+      ['exponential-2',{threshold:5,scale:2}],['gamma-3',{threshold:4,shape:2,scale:2}],
+    ]){
+      const data=await worker('statisticalComputation',{schemaVersion:1,methodVersion:1,method:'probability',source,
+        options:{layout:'columns',columnIds:[columnId],distribution,historical}});
+      const chart=renderDistributionPlot(window.document,host,data,defaultGraphOptions());
+      const panel=host.querySelector('[data-probability-x-scale="log"]');
+      const markers=[...panel.querySelectorAll('[data-distribution-mark="marker"]')];
+      assert.equal(markers.length,6);
+      if(distribution==='exponential-2'){
+        assert.equal(panel.querySelectorAll('[data-probability-boundary]').length,2);
+        assert.notEqual(markers[0].getAttribute('cy'),markers[1].getAttribute('cy'));
+      }else{
+        const [a,b,c]=[0,2,4].map(index=>Number(markers[index].getAttribute('cx')));
+        assert.ok(Math.abs((b-a)*Math.log(5)-(c-a)*Math.log(2))<1e-8);
+      }
+      assert.doesNotMatch(decodeURIComponent((await chart.image('svg')).split(',')[1]),/NaN|Infinity/);
+      chart.dispose();
+    }
   }finally{window.close();}
 });
 

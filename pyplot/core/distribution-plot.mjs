@@ -105,6 +105,11 @@ export async function distributionSeries(values,options,checkpoint,candidateComp
   const n=values.length,min=values[0],max=values[n-1];
   const {model,ranking}=await fitGroup(values,options,checkpoint,candidateComplete,comparison);
   const ecdf=[],points=[];
+  const markerCount=Math.min(n,DISPLAY_LIMIT);
+  const rankPoints=Array.from({length:markerCount},(_,i)=>{
+    const rank=Math.round(i*(n-1)/Math.max(1,markerCount-1));
+    return [values[rank],distributionRankPosition(rank,rank+1,n)];
+  });
   const stride=Math.max(1,Math.ceil(n/DISPLAY_LIMIT));
   const limits=options.specLimits;
   let anderson=0,support=0,numericFailure=false,lookupCount=0,below=0,atOrBelowUpper=0,next=0,represented=0;
@@ -142,7 +147,7 @@ export async function distributionSeries(values,options,checkpoint,candidateComp
   const ad=model&&!support&&!numericFailure?Math.max(0,-n-anderson/n):null;
   const diagnostics=options.diagnostics?
     await distributionDiagnostics(values,model,ad,{...options.diagnostics,percentile:options.percentile},checkpoint):null;
-  return {min,max,ecdf,points,model,ranking,support,
+  return {min,max,ecdf,points,rankPoints,model,ranking,support,
     ...(represented===n?{}:{exportValues:values}),
     ad,...(diagnostics?{diagnostics}:{}),...(limits?{spec:{below,above:limits.upper===undefined?0:n-atOrBelowUpper}}:{}),
     percentile:p===null?null:{empirical:inverse,fitted:Number.isFinite(fitted)?fitted:null},

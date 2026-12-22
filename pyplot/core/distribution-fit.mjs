@@ -103,10 +103,28 @@ export function inDistributionSupport(model,x){
   return !distributionDefinition(model.id).positive||(model.family==='exponential'?x>=threshold:x>threshold);
 }
 
+export function probabilityUsesLogX(model){
+  return model.id==='gamma-3'||['lognormal','exponential','weibull','loglogistic'].includes(model.family);
+}
+
 export function probabilityX(model,x){
   if(!inDistributionSupport(model,x))return NaN;
-  const {family,parameters:{threshold=0}}=model;
-  return ['lognormal','exponential','weibull','loglogistic'].includes(family)?Math.log(x-threshold):x;
+  return probabilityUsesLogX(model)?Math.log(x-(model.parameters.threshold??0)):x;
+}
+
+// Individual Distribution Identification reports the adjusted scale for
+// Normal and Lognormal, and bias-corrects the uncensored exponential endpoint.
+export function probabilityFitModel(model,n){
+  if(!model||model.historical||model.probabilityFit||n<2)return model;
+  const parameters={...model.parameters};
+  if(['normal','lognormal'].includes(model.id)&&model.fixed?.scale===undefined&&model.fixed?.location===undefined){
+    parameters.scale*=Math.sqrt(n/(n-1));
+  }else if(model.id==='exponential-2'&&model.fixed?.threshold===undefined&&model.fixed?.scale===undefined){
+    const correction=parameters.scale/(n-1);
+    parameters.threshold-=correction;
+    parameters.scale+=correction;
+  }else return model;
+  return {...model,parameters,probabilityFit:true};
 }
 
 // Parameter-only work is shared by all observations in one likelihood evaluation.

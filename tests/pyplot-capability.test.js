@@ -331,7 +331,7 @@ test('Minitab percentile equations agree with independent Normal, Lognormal, Wei
   const shifted=await fitDistribution(values,'exponential-2');
   ({lo,hi}=likelihoodPercentileLimits(shifted,values,rows).limits(.5));
   const shiftedMedian=1+2*Math.log(2);
-  const shiftedMargin=critical*2/n*Math.sqrt(1+(n-1)*Math.log(2)**2)/shiftedMedian;
+  const shiftedMargin=critical*2*Math.log(2)/Math.sqrt(n)/shiftedMedian;
   near(lo,shiftedMedian*Math.exp(-shiftedMargin));
   near(hi,shiftedMedian*Math.exp(shiftedMargin));
   const weibull=await fitDistribution(values,'weibull',async()=>{},{shape:2});
@@ -360,7 +360,7 @@ test('Normal and Between/Within capability render fitted Q–Q and probability-p
     for(const mode of ['normal','between-within']){
       const data=await run({mode,...(mode==='between-within'?{subgroupSize:2}:{})});
       const period=data.result.periods[0];
-      near(period.probabilityModel.parameters.scale,Math.sqrt(63/12));
+      near(period.probabilityModel.parameters.scale,Math.sqrt(6));
       assert.equal(period.percentileEnvelope.points.length,8);
       for(const probabilityView of ['qq','probability']){
         const graph={...defaultGraphOptions(),formatting:{capability:{probability:true,probabilityView}}};
@@ -374,6 +374,50 @@ test('Normal and Between/Within capability render fitted Q–Q and probability-p
         chart.dispose();
       }
     }
+  }finally{window.close();}
+});
+
+test('the published Minitab calcium example matches P1 estimates and displayed fitted limits',async()=>{
+  const {fitDistribution,modelQuantile,probabilityFitModel}=await import('../pyplot/core/distribution-fit.mjs');
+  const {likelihoodPercentileLimits}=await import('../pyplot/core/fitted-percentile-limits.mjs');
+  // CalciumContent.MWX from the Minitab Individual Distribution Identification example.
+  const values=[53.2,49.4,56.5,58.1,50,49.1,52.2,49.5,56,51.5,54.5,53.6,47.4,50.4,48.4,52.6,50.4,
+    51.8,49.8,54.6,50.7,51.9,52.3,48.2,47.5,54.9,52.8,47.7,48.4,48.8,50.2,46.8,47.8,50.5,48.5,
+    51.8,49.2,48.6,47.5,48.5,50.8,51.8,49.1,46.9,54.2,53.5,47.4,48.5,54.8,50.5].sort((a,b)=>a-b);
+  const rows=values.map((_,i)=>i+1);
+  const expected=[
+    ['normal',44.3502,42.9,45.8],['lognormal',44.7566,43.5,46.1],['lognormal-3',46.5678,45.7,47.4],
+    ['exponential',.5104,.4,.7],['exponential-2',46.7596,46.7,46.8],['weibull',40.2775,38,42.7],
+    ['weibull-3',46.8668,46.7,47.2],['smallest-extreme',38.611,35.5,41.7],['largest-extreme',46.1898,45.4,47],
+    ['gamma',44.6902,43.4,46],['gamma-3',46.5932,46.2,47,{threshold:45.88376}],
+    ['logistic',43.2434,41.4,45],['loglogistic',43.7806,42.3,45.3],['loglogistic-3',46.5059,45.5,47.7],
+  ];
+  for(const [id,percentile,lower,upper,fixed] of expected){
+    const model=probabilityFitModel(await fitDistribution(values,id,undefined,fixed),values.length);
+    assert.ok(Math.abs(modelQuantile(model,.01)-percentile)<.001,id+' percentile');
+    const {lo,hi}=likelihoodPercentileLimits(model,values,rows).limits(.01);
+    assert.equal(Number(lo.toFixed(1)),lower,id+' lower limit');
+    assert.equal(Number(hi.toFixed(1)),upper,id+' upper limit');
+  }
+});
+
+test('Capability probability paper retains a historical exponential threshold observation',async()=>{
+  const {run}=await fixture([[5,'A','P'],[5,'A','P'],[6,'A','P'],[7,'A','P'],[9,'A','P']]);
+  const data=await run({mode:'nonnormal',distribution:'exponential-2',
+    fitParameters:{source:'historical',values:{threshold:5,scale:2}}});
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const {renderCapability}=await import('../pyplot/core/capability-render.mjs');
+  const {window}=new JSDOM('<main></main>');
+  try{
+    const host=window.document.querySelector('main');
+    const graph={...defaultGraphOptions(),formatting:{capability:{probability:true,probabilityView:'probability'}}};
+    const chart=renderCapability(window.document,host,data,graph);
+    const boundary=[...host.querySelectorAll('[data-probability-boundary]')];
+    assert.equal(boundary.length,2);
+    assert.equal(boundary[0].getAttribute('cx'),boundary[1].getAttribute('cx'));
+    assert.notEqual(boundary[0].getAttribute('cy'),boundary[1].getAttribute('cy'));
+    assert.doesNotMatch(decodeURIComponent((await chart.image('svg')).split(',')[1]),/NaN|Infinity/);
+    chart.dispose();
   }finally{window.close();}
 });
 
