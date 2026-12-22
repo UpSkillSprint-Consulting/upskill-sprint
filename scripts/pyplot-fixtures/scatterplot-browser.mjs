@@ -911,6 +911,17 @@ export async function checkQuantileModel(browser,origin){
   const allPredictions=await readFile(await observationCsv.path(),'utf8');
   assert.match(allPredictions,/Row ID.*Repeat.*Fold.*Residual.*Range width/);
   assert.equal(allPredictions.trimEnd().split(/\r?\n/).length,113);
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-fitted-model-json');
+  const [modelDownload]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const fittedExport=JSON.parse(await readFile(await modelDownload.path(),'utf8'));
+  assert.equal(fittedExport.kind,'quantile-fitted-model');
+  assert.deepEqual(fittedExport.model.quantiles.map(({q})=>q),[.2,.8]);
+  assert.equal(fittedExport.recipe.options.inference.seed,1234);
+  assert.equal(fittedExport.validation.foldCount,6);
+  assert.equal(fittedExport.presentation.dashboard.panelStyles.fan.title,'Operating envelope');
+  assert.equal(Object.hasOwn(fittedExport.presentation.dashboard,'selectedRowId'),false);
+  assert.equal(Object.hasOwn(fittedExport.model,'diagnostics'),false);
+  assert.equal(Object.hasOwn(fittedExport.validation,'folds'),false);
   const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();
   await ui.locator('#wp-name').fill('Saved multivariable quantiles');
