@@ -6,7 +6,7 @@ const displayLimit=360;
 const displaySample=rows=>rows.length<=displayLimit?rows:Array.from({length:displayLimit},(_,i)=>
  rows[Math.floor(i*(rows.length-1)/(displayLimit-1))]);
 const unavailable=(id,reason)=>({id,title:QUANTILE_PANELS[id],points:[],reason});
-const marker=(row,point)=>({row:row.sourceRow,repeat:row.repeat??null,fold:row.fold??null,...point});
+const marker=(row,point)=>({row:row.sourceRow,rowId:row.rowId,repeat:row.repeat??null,fold:row.fold??null,...point});
 
 export function diagnosticRows(result,sample){
  const diagnostics=result.diagnostics;

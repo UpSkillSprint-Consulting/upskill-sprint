@@ -1129,6 +1129,22 @@
   width: 100%;
   min-height: 18rem;
 }
+.pp-quantile-dashboard :is(button, input, select, summary, h4):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.pp-quantile-dashboard .pp-quantile-linked-row > :first-child {
+  border-inline-start: .24rem solid currentColor;
+  font-weight: 700;
+}
+.pp-quantile-dashboard [role="status"] {
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-quantile-dashboard :is(button, input, select, summary) {
+    transition: none;
+  }
+}
 @container (max-width: 54rem) {
   .pp-quantile-dashboard-grid[data-columns="3"],
   .pp-quantile-dashboard-grid[data-columns="4"] {

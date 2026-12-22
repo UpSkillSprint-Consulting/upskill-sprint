@@ -31,9 +31,10 @@ export const QUANTILE_PRESETS=Object.freeze({
 export function normalizeQuantileDashboard(input={}){
  const code='INVALID_QUANTILE_DASHBOARD';
  checkFields(input,['open','panels','columns','sample','termIndex','quantile','scenarioId','predictor','stratum','bins','minimum','coverage','ols',
-  'precision','reportOpen','reportRow','reportStatus','reportSort','appearance'],code);
+  'precision','reportOpen','reportRow','reportStatus','reportSort','appearance','panelStyles','linkedRows','linkedZoom','selectedRowId','zoomRange'],code);
  const {open=false,panels=QUANTILE_PRESETS.Fit,columns=0,sample='fitted',termIndex,quantile,scenarioId,predictor,stratum,
-  bins=6,minimum=3,coverage=.8,ols=false,precision=2,reportOpen=false,reportRow='',reportStatus='all',reportSort='source'}=input;
+  bins=6,minimum=3,coverage=.8,ols=false,precision=2,reportOpen=false,reportRow='',reportStatus='all',reportSort='source',
+  linkedRows,linkedZoom,selectedRowId,zoomRange}=input;
  const key=value=>value===undefined||typeof value==='string'&&value.length>0&&value.length<=128;
  const bounded=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
  if(typeof open!=='boolean'||typeof ols!=='boolean'||!['fitted','test'].includes(sample)||!bounded(columns,0,4)||
@@ -43,11 +44,39 @@ export function normalizeQuantileDashboard(input={}){
     ![scenarioId,predictor,stratum].every(key)||!bounded(bins,2,20)||!bounded(minimum,1,2000)||
     !Number.isFinite(coverage)||coverage<=0||coverage>=1||!bounded(precision,0,8)||
     typeof reportOpen!=='boolean'||typeof reportRow!=='string'||!/^[0-9]{0,12}$/.test(reportRow)||
-    !['all','scored','unavailable'].includes(reportStatus)||!['source','error'].includes(reportSort))
+    !['all','scored','unavailable'].includes(reportStatus)||!['source','error'].includes(reportSort)||
+    [linkedRows,linkedZoom].some(value=>value!==undefined&&typeof value!=='boolean')||!key(selectedRowId)||
+    zoomRange!==undefined&&(!Array.isArray(zoomRange)||zoomRange.length!==2||
+     !Array.from(zoomRange).every(Number.isFinite)||zoomRange[0]>=zoomRange[1]))
   throw new DataError(code,'Choose a supported dashboard layout and panel settings.');
  const appearance=normalizeQuantileAppearance(input.appearance);
+ const panelStyles=input.panelStyles;
+ if(panelStyles!==undefined)checkFields(panelStyles,Object.keys(QUANTILE_PANELS),code);
+ const normalizedPanels=Object.fromEntries(Object.entries(panelStyles??{}).map(([id,style])=>
+  [id,normalizeQuantileAppearance(style,{panel:true})]).filter(([,style])=>style));
  return {open,panels:[...panels],columns,sample,bins,minimum,coverage,ols,precision,reportOpen,reportRow,reportStatus,reportSort,
   ...(appearance?{appearance}:{}),
+  ...(Object.keys(normalizedPanels).length?{panelStyles:normalizedPanels}:{}),
+  ...(linkedRows===undefined?{}:{linkedRows}),...(linkedZoom===undefined?{}:{linkedZoom}),
+  ...(selectedRowId===undefined?{}:{selectedRowId}),...(zoomRange===undefined?{}:{zoomRange:[...zoomRange]}),
   ...(termIndex===undefined?{}:{termIndex}),...(quantile===undefined?{}:{quantile}),
   ...(scenarioId===undefined?{}:{scenarioId}),...(predictor===undefined?{}:{predictor}),...(stratum===undefined?{}:{stratum})};
+}
+
+export function normalizeQuantileTemplates(input){
+ const code='INVALID_QUANTILE_TEMPLATE';
+ if(!Array.isArray(input)||input.length>16)throw new DataError(code,'A workspace can hold up to 16 dashboard templates.');
+ const seen=new Set();
+ return Array.from(input,entry=>{
+  checkFields(entry,['name','view'],code);
+  checkFields(entry.view,['panels','columns','appearance','panelStyles','linkedRows','linkedZoom','precision'],code);
+  if(typeof entry.name!=='string'||!entry.name.trim()||entry.name.length>60||/[\u0000-\u001f\u007f]/u.test(entry.name)||
+     seen.has(entry.name.trim().toLowerCase()))
+   throw new DataError(code,'Enter a unique template name of 1 to 60 characters.');
+  const name=entry.name.trim();
+  seen.add(name.toLowerCase());
+  const {panels,columns,appearance,panelStyles,linkedRows,linkedZoom,precision}=normalizeQuantileDashboard(entry.view);
+  return {name,view:{panels,columns,precision,...(appearance?{appearance}:{}),...(panelStyles?{panelStyles}:{}),
+   ...(linkedRows===undefined?{}:{linkedRows}),...(linkedZoom===undefined?{}:{linkedZoom})}};
+ });
 }
