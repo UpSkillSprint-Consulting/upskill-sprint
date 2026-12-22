@@ -1,21 +1,12 @@
 import {DataError} from './data-error.mjs';
 import {fitMultivariableQuantiles,validateMultivariableQuantileInput} from './quantile-multivariable-adapter.mjs';
 import {checkFields} from './validation-policy.mjs';
+import {quantileRandom} from './quantile-random.mjs';
 
 export const QUANTILE_PAIRS_PERCENTILE='pairs-percentile-v1';
 export const QUANTILE_BOOTSTRAP_DEFAULTS=Object.freeze({draws:199,confidence:.95,seed:5489,scope:'pointwise'});
 const requestError='INVALID_STATISTICAL_REQUEST';
 const maximumWork=2_000_000;
-
-function randomGenerator(seed){
- let state=seed;
- return ()=>{
-  state=(state+0x6d2b79f5)>>>0;
-  let bits=Math.imul(state^(state>>>15),state|1);
-  bits^=bits+Math.imul(bits^(bits>>>7),bits|61);
-  return ((bits^(bits>>>14))>>>0)/0x100000000;
- };
-}
 
 function empiricalPercentile(sorted,probability){
  const position=(sorted.length-1)*probability;
@@ -56,7 +47,7 @@ export async function fitQuantileBootstrap(input,options,{signal,onProgress}={})
  const samples=original.models.map(model=>({
   model,estimates:design.map(()=>[]),singular:0,unsolved:0,
  }));
- const rng=randomGenerator(seed),indices=new Uint32Array(rowCount);
+ const rng=quantileRandom(seed),indices=new Uint32Array(rowCount);
  const resampledDesign=design.map(()=>new Float64Array(rowCount)),resampledResponse=new Float64Array(rowCount);
  for(let draw=0;draw<draws&&samples.some(sample=>!sample.model.reason);draw++){
   checkpoint();
