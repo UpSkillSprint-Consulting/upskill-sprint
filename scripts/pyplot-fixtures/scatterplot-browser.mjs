@@ -487,12 +487,27 @@ export async function checkSimpleRegression(browser,origin){
   await cookSettings.getByLabel('Panel title',{exact:true}).fill('Influence by worksheet row');
   await cookSettings.getByLabel('Vertical minimum',{exact:true}).fill('0');
   await cookSettings.getByLabel('Horizontal reference at Y',{exact:true}).fill('0.4');
+  const histogramSettings=inspector.getByText('Histogram of residuals axes',{exact:true}).locator('..');
+  await histogramSettings.locator('summary').click();
+  await histogramSettings.getByLabel('Horizontal minimum',{exact:true}).fill('-10');
+  await histogramSettings.getByLabel('Horizontal maximum',{exact:true}).fill('10');
+  await histogramSettings.getByLabel('Vertical maximum',{exact:true}).fill('0.01');
   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
   await dashboard.getByText('Influence by worksheet row',{exact:true}).waitFor();
+  const histogramFit=await dashboard.evaluate(node=>({
+   domain:node.data.filter(trace=>trace.xaxis==='x3'&&trace.mode==='lines').map(trace=>[trace.x[0],trace.x.at(-1)]),
+   ceiling:node.layout.yaxis3.range[1],
+  }));
+  assert.deepEqual(histogramFit.domain,[[-10,10],[-10,10]]);
+  assert.ok(histogramFit.ceiling>.01);
   await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
   const exporting=result.locator('summary').filter({hasText:/^Export chart$/});
   if(await exporting.locator('..').getAttribute('open')===null)await exporting.click();
-  assert.match(await exportAs('svg'),/Influence by worksheet row/);
+  const svg=await exportAs('svg');
+  assert.match(svg,/Influence by worksheet row/);
+  const size=await dashboard.evaluate(node=>[node._fullLayout.width,node._fullLayout.height]);
+  const svgRoot=svg.match(/<svg[^>]*>/)?.[0];
+  assert.ok(svgRoot?.includes('width="'+size[0]+'"')&&svgRoot.includes('height="'+size[1]+'"'));
   assert.equal((await exportAs('csv')).trim().split('\r\n').length,33);
   await toolbar.getByRole('button',{name:'Save',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');

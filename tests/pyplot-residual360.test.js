@@ -58,4 +58,12 @@ test('Residual360 uses the fitted rows for all ten panels and preserves workshee
  assert.ok(acf.length>1&&acf.every(trace=>trace.legendgroup==='0'));
  assert.equal(acf.filter(trace=>trace.showlegend).length,1);
  assert.ok(acf.find(trace=>trace.showlegend).name);
+
+ const histogram=RESIDUAL_PANELS.filter(([key])=>key==='histogram');
+ const chart={...graph,formatting:{regressionStyle:{dashboard:{axes:{histogram:{x:[-10,10]}}}}}};
+ const marks=residualSeries(data,chart,template,null,new Set(),histogram,true);
+ const fit=marks.find(trace=>trace.mode==='lines');
+ assert.deepEqual([fit.x[0],fit.x.at(-1)],[-10,10]);
+ assert.equal(fit.y.indexOf(Math.max(...fit.y)),fit.x.indexOf(0));
+ assert.deepEqual(marks.find(trace=>trace.type==='bar').y,series.find(trace=>trace.type==='bar').y);
 });

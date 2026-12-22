@@ -1,11 +1,12 @@
 import {distributionRankPosition} from './probability-plotting-position.mjs';
-import {modelCdf,modelDensity,probabilityScore} from './distribution-fit.mjs';
+import {modelCdf,probabilityScore} from './distribution-fit.mjs';
 import {regressionProbabilityBand} from './regression-probability-bands.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {adaptiveFormat,orderPlotlyLegend,panelColumns,plotlyAdaptiveUpdate,pointDisplay,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
+import {histogramFit,histogramFitExtent,showHistogramFit} from './histogram-group-fit.mjs';
 import {extendedResidualTraces,RESIDUAL_PANELS} from './residual360.mjs';
 
 const normal={family:'normal',parameters:{location:0,scale:1}};
@@ -58,6 +59,7 @@ export function residualSeries(data,graph,template,view,bandNotes,panels,dashboa
  const width=bins===1?Math.max(1,Math.abs(low)*.1):span/bins*histogramScale;
  const centers=Array.from({length:bins},(_,i)=>bins===1?low:
   low*(1-(i+.5)/bins)+high*((i+.5)/bins));
+ const histogramBins=show.has('histogram')?centers.map(center=>({lower:center-width/2,upper:center+width/2})):[];
  const style=graph.formatting?.scatterStyle;
  return groups.flatMap((allRows,index)=>{
   if(dashboard&&grouped&&view?.mode==='single'&&view.selected!==categories.keys[index])return [];
@@ -115,9 +117,9 @@ export function residualSeries(data,graph,template,view,bandNotes,panels,dashboa
     scale:scaleLocation,source}):{}),
   };
   if(dashboard&&show.has('histogram')&&n&&settings.histogramFit!==false&&ols?.regular&&high>low){
-   const model={id:'normal',family:'normal',parameters:{location:0,scale}};
-   const x=Array.from({length:100},(_,i)=>low+(high-low)*i/99);
-   byPanel.histogram.push({type:'scatter',mode:'lines',x,y:x.map(value=>modelDensity(model,value)*n*width),
+   const curve=histogramFit({fit:{method:'normal'},normal:{mean:0,deviation:scale},included:n},
+    histogramBins,'count',settings.axes?.histogram?.x);
+   if(curve)byPanel.histogram.push({type:'scatter',mode:'lines',x:curve.x,y:curve.values,
     line:{...seriesLine,color:settings.guideColor??seriesLine.color},hoverinfo:'skip'});
   }
   if(show.has('probability')&&n>2&&ols?.regular){
@@ -168,11 +170,17 @@ export function createRegressionDiagnostics({document,host}){
   const settings=graph.formatting?.regressionStyle?.dashboard??{};
   const panels=dashboard?RESIDUAL_PANELS.filter(([id])=>!settings.panels||settings.panels.includes(id)):RESIDUAL_PANELS.slice(0,4);
   const bandNotes=new Set(),traces=residualSeries(data,graph,template,view,bandNotes,panels,dashboard);
+  const histogramIndex=panels.findIndex(([id])=>id==='histogram'),histogramBounds=settings.axes?.histogram?.y;
+  const histogramRange=dashboard&&histogramIndex>=0&&histogramBounds?showHistogramFit(plotlyBounds(histogramBounds),
+   histogramFitExtent(traces.filter(trace=>trace.xaxis===axis('x',histogramIndex)&&trace.mode==='lines')
+    .map(trace=>({values:trace.y})))):null;
   if(dashboard){
    if(panels.some(([id])=>id==='acf'))bandNotes.add('ACF follows eligible worksheet order within each fit. Dashed bounds are approximate white-noise guides.');
    if(panels.some(([id])=>id==='cook')&&settings.guides!==false)bandNotes.add(settings.cookLimit===undefined?
     'Cook’s distance guide uses 4/n for each fit.':'Cook’s distance uses the configured guide.');
    if(data.result.alignment.x.length>displayLimit)bandNotes.add('Dense panels display sampled points. Fits, histogram counts and ACF use all eligible rows.');
+   if(histogramRange?.range.some((value,index)=>value!==histogramBounds[index]))
+    bandNotes.add('The residual histogram scale expands to keep the normal fit visible.');
   }
   if(bandNotes.size){
    const note=document.createElement('p');note.className='pp-note';note.textContent=[...bandNotes].join(' · ');host.append(note);
@@ -271,6 +279,7 @@ export function createRegressionDiagnostics({document,host}){
        line:{color:settings.guideColor??template.layout.font.color,width:1,dash:'dash'}});
      }
     }
+    if(histogramRange&&i===histogramIndex)Object.assign(layout[axis('yaxis',i)],histogramRange);
     const title=id==='probability'&&mode!=='probability'?(mode==='qq'?'Residual Q–Q plot':'Residual P–P plot'):
      dashboard?heading:headings[i];
     layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,xanchor:'center',y:top,yanchor:'bottom',showarrow:false,text:escape(panel.title||title)});
@@ -303,6 +312,7 @@ export function createRegressionDiagnostics({document,host}){
  }
  return {clear,show,async image(format='svg'){
   if(!renderer||!plot?._fullLayout)throw new Error('Wait for the residual plots to finish rendering.');
-  return renderer.toImage(plot,{format});
+  const {width,height}=plot._fullLayout;
+  return renderer.toImage(plot,{format,width,height});
  }};
 }
