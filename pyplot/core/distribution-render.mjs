@@ -307,7 +307,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     showEvidence(displayed);
     const notices=[];
     if(hasProbability&&displayed.some(group=>group.probabilityModel?.probabilityFit))
-      notices.push('Probability panels use the adjusted Normal, Lognormal, or two-parameter Exponential fit where applicable.');
+      notices.push('Probability panels use adjusted scale or threshold estimates where applicable.');
     if(!ranked&&hasProbability&&probabilityView==='probability'&&!allComparable)notices.push('These fits use different probability axes. Choose one group or separate panels.');
     if(displayed.some(group=>group.rankPoints?.length<group.n||group.points.reduce((sum,point)=>sum+point[2],0)<group.n))
       notices.push('Large groups display selected ranks. Fits, lookups, and ranks use all eligible observations.');

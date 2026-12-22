@@ -378,7 +378,7 @@ test('Normal and Between/Within capability render fitted Q–Q and probability-p
 });
 
 test('the published Minitab calcium example matches P1 estimates and displayed fitted limits',async()=>{
-  const {fitDistribution,modelQuantile,probabilityFitModel}=await import('../pyplot/core/distribution-fit.mjs');
+  const {fitDistribution,fitProbabilityGammaThreshold,modelQuantile,prepareDistributionSample,probabilityFitModel}=await import('../pyplot/core/distribution-fit.mjs');
   const {likelihoodPercentileLimits}=await import('../pyplot/core/fitted-percentile-limits.mjs');
   // CalciumContent.MWX from the Minitab Individual Distribution Identification example.
   const values=[53.2,49.4,56.5,58.1,50,49.1,52.2,49.5,56,51.5,54.5,53.6,47.4,50.4,48.4,52.6,50.4,
@@ -389,16 +389,25 @@ test('the published Minitab calcium example matches P1 estimates and displayed f
     ['normal',44.3502,42.9,45.8],['lognormal',44.7566,43.5,46.1],['lognormal-3',46.5678,45.7,47.4],
     ['exponential',.5104,.4,.7],['exponential-2',46.7596,46.7,46.8],['weibull',40.2775,38,42.7],
     ['weibull-3',46.8668,46.7,47.2],['smallest-extreme',38.611,35.5,41.7],['largest-extreme',46.1898,45.4,47],
-    ['gamma',44.6902,43.4,46],['gamma-3',46.5932,46.2,47,{threshold:45.88376}],
+    ['gamma',44.6902,43.4,46],['gamma-3',46.5932,46.2,47],
     ['logistic',43.2434,41.4,45],['loglogistic',43.7806,42.3,45.3],['loglogistic-3',46.5059,45.5,47.7],
   ];
-  for(const [id,percentile,lower,upper,fixed] of expected){
-    const model=probabilityFitModel(await fitDistribution(values,id,undefined,fixed),values.length);
+  const checkpoint=async()=>{};
+  const prepared=await prepareDistributionSample(values,checkpoint);
+  for(const [id,percentile,lower,upper] of expected){
+    const base=await fitDistribution(values,id);
+    const model=probabilityFitModel(await fitProbabilityGammaThreshold(base,prepared,checkpoint),values.length);
+    if(id==='gamma-3')assert.ok(Math.abs(model.parameters.threshold-45.88376)<.001);
     assert.ok(Math.abs(modelQuantile(model,.01)-percentile)<.001,id+' percentile');
     const {lo,hi}=likelihoodPercentileLimits(model,values,rows).limits(.01);
     assert.equal(Number(lo.toFixed(1)),lower,id+' lower limit');
     assert.equal(Number(hi.toFixed(1)),upper,id+' upper limit');
   }
+  const {run}=await fixture(values.map(value=>[value,'A','P']));
+  const data=await run({mode:'nonnormal',distribution:'gamma-3'});
+  const period=data.result.periods[0];
+  assert.ok(Math.abs(period.probabilityModel.parameters.threshold-45.88376)<.001);
+  assert.equal(period.percentileEnvelope.thresholdConditional,true);
 });
 
 test('Capability probability paper retains a historical exponential threshold observation',async()=>{

@@ -52,6 +52,7 @@ export async function fittedPercentileEnvelope(model,values,rows,checkpoint){
   });
   const sample=new Float64Array(capacity);
   const draw=grouped||catalog?null:distributionSampler(model);
+  const fixed=model.id==='gamma-3'&&model.probabilityFit?{...model.fixed,threshold:model.parameters.threshold}:model.fixed;
   let seed=0x68531ca7,usable=0;
   for(let replicate=0;replicate<replicates;replicate++){
     await checkpoint();
@@ -69,7 +70,7 @@ export async function fittedPercentileEnvelope(model,values,rows,checkpoint){
     const sorted=sample.subarray(0,length).sort();
     if(!Number.isFinite(sorted[0])||!Number.isFinite(sorted.at(-1)))continue;
     let fit=catalog?await fitAdditionalCandidate(await prepareDistributionSample(sorted,checkpoint),model.id,checkpoint):
-      await fitDistribution(sorted,model.id,checkpoint,model.fixed);
+      await fitDistribution(sorted,model.id,checkpoint,fixed);
     if(fit.reason)continue;
     if(model.probabilityFit)fit=probabilityFitModel(fit,length);
     usable++;

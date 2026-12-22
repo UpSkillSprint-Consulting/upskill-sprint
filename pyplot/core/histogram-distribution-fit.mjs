@@ -25,6 +25,10 @@ function digamma(value){
  return correction+Math.log(value)-inverse/2-square*(1/12-square*(1/120-square/252));
 }
 
+export function gammaShapeFromLogGap(logGap){
+ return bracketedShape(shape=>Math.log(shape)-digamma(shape)-logGap);
+}
+
 export function gammaCdf(shape,x,upper=false){
  if(x<=0)return upper?1:0;
  if(!Number.isFinite(x))return upper?0:1;
@@ -135,7 +139,7 @@ export async function fitHistogramDistribution(values,bins,choice,checkpoint=asy
   }
   if(wants('gamma')){
    const logGap=Math.log(mean)-meanLog;
-   const shape=bracketedShape(k=>Math.log(k)-digamma(k)-logGap);
+   const shape=gammaShapeFromLogGap(logGap);
    if(shape){
     const scale=mean/shape;
     add('gamma',{parameters:[shape,scale],logLikelihood:n*((shape-1)*meanLog-shape-logGamma(shape)-shape*Math.log(scale)),

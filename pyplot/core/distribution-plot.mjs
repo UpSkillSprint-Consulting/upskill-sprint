@@ -2,7 +2,7 @@ import {candidateCdf,candidateQuantile,candidateSupport,candidateComparisonSets,
 import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
 import {computeBoxPlot,MAX_BOX_GROUPS,normalizeBoxPlotOptions} from './boxplot.mjs';
 import {DataError} from './data-error.mjs';
-import {DISTRIBUTIONS,distributionDefinition,fitPreparedDistribution,prepareDistributionSample} from './distribution-fit.mjs';
+import {DISTRIBUTIONS,distributionDefinition,fitPreparedDistribution,fitProbabilityGammaThreshold,prepareDistributionSample} from './distribution-fit.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {distributionDiagnostics,FIT_TESTS} from './distribution-diagnostics.mjs';
 
@@ -81,7 +81,11 @@ async function fitGroup(values,options,checkpoint,candidateComplete,comparison){
   const prepared=await prepareDistributionSample(values,checkpoint),fits=[];
   for(const id of ids){
     await checkpoint();
-    const fit=distributionDefinition(id)?await fitPreparedDistribution(prepared,id,checkpoint):await fitAdditionalCandidate(prepared,id,checkpoint);
+    let fit=distributionDefinition(id)?await fitPreparedDistribution(prepared,id,checkpoint):await fitAdditionalCandidate(prepared,id,checkpoint);
+    if(id==='gamma-3'){
+      const diagnostic=await fitProbabilityGammaThreshold(fit,prepared,checkpoint);
+      if(diagnostic!==fit)fit={...fit,probabilityModel:diagnostic};
+    }
     fits.push(comparison?await describeCandidate(values,fit,checkpoint):fit);
     candidateComplete();
   }

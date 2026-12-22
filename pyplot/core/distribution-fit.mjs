@@ -1,5 +1,5 @@
 import {normalCdf} from './scatter-marginal-distributions.mjs';
-import {gammaCdf,logGamma} from './histogram-distribution-fit.mjs';
+import {gammaCdf,gammaShapeFromLogGap,logGamma} from './histogram-distribution-fit.mjs';
 
 const families=[
   ['normal','Normal'],['lognormal','Lognormal'],['lognormal-3','3-parameter Lognormal'],
@@ -115,6 +115,7 @@ export function probabilityX(model,x){
 // Individual Distribution Identification reports the adjusted scale for
 // Normal and Lognormal, and bias-corrects the uncensored exponential endpoint.
 export function probabilityFitModel(model,n){
+  if(model?.probabilityModel)return model.probabilityModel;
   if(!model||model.historical||model.probabilityFit||n<2)return model;
   const parameters={...model.parameters};
   if(['normal','lognormal'].includes(model.id)&&model.fixed?.scale===undefined&&model.fixed?.location===undefined){
@@ -125,6 +126,43 @@ export function probabilityFitModel(model,n){
     parameters.scale+=correction;
   }else return model;
   return {...model,parameters,probabilityFit:true};
+}
+
+// Calibrate the Gamma lower endpoint at the mean rank of the sample minimum.
+// Shape and scale are conditional maximum likelihood estimates at this endpoint.
+export async function fitProbabilityGammaThreshold(model,sample,checkpoint){
+  if(model?.id!=='gamma-3'||model.reason||model.historical||Object.keys(model.fixed??{}).length)return model;
+  const {n,min,max,magnitude,data,weights}=sample;
+  const low=min/magnitude,width=max/magnitude-low,target=1/(n+1);
+  if(!(width>0))return model;
+  async function candidate(gap){
+    let sum=0,sumLog=0;
+    for(let i=0;i<data.length;i++){
+      const excess=(data[i]-low+gap)/width;
+      sum+=weights[i]*excess/n;
+      sumLog+=weights[i]*Math.log(excess)/n;
+      if(i%2048===2047)await checkpoint();
+    }
+    const shape=gammaShapeFromLogGap(Math.log(sum)-sumLog),scale=sum*width/shape;
+    if(!shape||!Number.isFinite(scale))return null;
+    return {cdf:gammaCdf(shape,gap/scale),parameters:{shape,scale:scale*magnitude,threshold:min-gap*magnitude}};
+  }
+  let left=width*1e-7,right=width/16;
+  const lower=await candidate(left);
+  if(!lower||!Number.isFinite(lower.cdf)||lower.cdf>=target)return model;
+  let upper=await candidate(right);
+  for(let i=0;i<8&&upper?.cdf<target;i++){right*=2;upper=await candidate(right);}
+  if(!upper||!(upper.cdf>=target))return model;
+  for(let i=0;i<32;i++){
+    await checkpoint();
+    const gap=left+(right-left)/2,fit=await candidate(gap);
+    if(!fit||!Number.isFinite(fit.cdf))return model;
+    if(Math.abs(fit.cdf-target)<1e-9&&fit.parameters.threshold<min){
+      return {...model,parameters:fit.parameters,probabilityFit:true};
+    }
+    if(fit.cdf<target)left=gap;else right=gap;
+  }
+  return model;
 }
 
 // Parameter-only work is shared by all observations in one likelihood evaluation.

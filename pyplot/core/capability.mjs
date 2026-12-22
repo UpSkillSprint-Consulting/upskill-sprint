@@ -1,6 +1,6 @@
 import {datasetReader} from './dataset.mjs';
 import {DataError} from './data-error.mjs';
-import {DISTRIBUTIONS,distributionDefinition,fitDistribution,fitPreparedDistribution,modelCdf,modelQuantile,modelSurvival,prepareDistributionSample,probabilityFitModel} from './distribution-fit.mjs';
+import {DISTRIBUTIONS,distributionDefinition,fitDistribution,fitPreparedDistribution,fitProbabilityGammaThreshold,modelCdf,modelQuantile,modelSurvival,prepareDistributionSample,probabilityFitModel} from './distribution-fit.mjs';
 import {describeCandidate} from './distribution-fit-candidates.mjs';
 import {probabilityPercentileEnvelope} from './capability-percentile-envelope.mjs';
 import {distributionDiagnostics} from './distribution-diagnostics.mjs';
@@ -338,10 +338,10 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
     const models={overall:overallModel(mean,overall),
       potential:opts.mode==='nonnormal'?null:overallModel(mean,opts.mode==='between-within'?variation.combined:variation.within)};
     const warnings=[],rankings=[];
-    let diagnostics=null;
+    let diagnostics=null,prepared;
     if(opts.mode==='nonnormal'){
       const sorted=Float64Array.from(values).sort();
-      const prepared=await prepareDistributionSample(sorted,checkpoint);
+      prepared=await prepareDistributionSample(sorted,checkpoint);
       const ids=opts.distribution==='auto'?DISTRIBUTIONS.map(({id})=>id):[opts.distribution];
       for(const id of ids){
         await checkpoint();
@@ -367,8 +367,9 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
     const scenario=opts.scenario?evaluateSpec(opts.scenario,values,models,method,opts):null;
     const fittedIntervalStatus=opts.fittedIndexIntervals?await fittedCapabilityIntervals(values,rows,models.overall,
       scenario?[approved,scenario]:[approved],opts,checkpoint):null;
-    const probabilityModel=probabilityFitModel(opts.mode==='nonnormal'?models.overall:
+    let probabilityModel=probabilityFitModel(opts.mode==='nonnormal'?models.overall:
       overallModel(mean,overall*Math.sqrt((n-1)/n)),n);
+    if(probabilityModel?.id==='gamma-3')probabilityModel=await fitProbabilityGammaThreshold(probabilityModel,prepared,checkpoint);
     const diagnosticGroups=opts.mode!=='nonnormal'&&groups.size?[...groups.values()]:null;
     const diagnosticValues=diagnosticGroups?.flat()??values;
     const diagnosticRows=diagnosticGroups?.flatMap((group,index)=>group.map(()=>index))??rows;
