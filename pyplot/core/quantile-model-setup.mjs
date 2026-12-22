@@ -27,6 +27,8 @@ export function createQuantileModelSetup({document,api,onResult}){
  const data=group(form,'Worksheet roles');
  const response=field(data,'Response','',[]),roles=el('div');
  data.append(roles);
+ const scenarioHint=el('p','Changing predictor roles clears the saved scenario grid.');
+ data.append(scenarioHint);
  const model=group(form,'Model terms');
  const intercept=field(model,'Include intercept','checkbox');
  const quantiles=field(model,'Quantiles','text');
@@ -175,6 +177,7 @@ export function createQuantileModelSetup({document,api,onResult}){
  function stop(){task?.abort();task=null;sync();}
  function load(request){
   const options=request?.options;
+  scenarioHint.hidden=!options?.scenarios;
   const columns=dataset?.columns??[];
   const numeric=columns.filter(isScatterMeasurement);
   response.replaceChildren(new Option('Choose response',''),...numeric.map(({id,name})=>new Option(name,id)));
@@ -241,9 +244,14 @@ export function createQuantileModelSetup({document,api,onResult}){
    const inferenceOptions=method.value==='none'?{}:{inference:{
     method:method.value,confidence:Number(confidence.value),scope:scope.value,draws:draws.valueAsNumber,seed:seed.valueAsNumber,
    }};
-   const options=normalizeQuantileModelOptions({numeric:numeric.map(row=>row.column.id),factors:factors.map(row=>row.column.id),
+   const numbers=numeric.map(row=>row.column.id),categories=factors.map(row=>row.column.id);
+   const previous=edit?.request.options;
+   const sameRoles=(current,old)=>current.length===old.length&&current.every(id=>old.includes(id));
+   const scenarios=previous?.scenarios&&sameRoles(numbers,previous.numeric)&&sameRoles(categories,previous.factors)?
+    {scenarios:previous.scenarios}:{};
+   const options=normalizeQuantileModelOptions({numeric:numbers,factors:categories,
     quantiles:parseRegressionQuantiles(quantiles.value).quantiles,terms:{intercept:intercept.checked,continuous,categorical,
-     interactions:pairRows.map(row=>row.controls.map(control=>control.value))},...inferenceOptions,...readValidation()},response.value);
+     interactions:pairRows.map(row=>row.controls.map(control=>control.value))},...inferenceOptions,...readValidation(),...scenarios},response.value);
    const selection=first.value||last.value?{start:first.value?first.valueAsNumber-1:0,end:last.value?last.valueAsNumber:source.rowCount}:null;
    if(selection&&(!Number.isInteger(selection.start)||!Number.isInteger(selection.end)||
       selection.start<0||selection.end<=selection.start||selection.end>source.rowCount))
@@ -265,6 +273,6 @@ export function createQuantileModelSetup({document,api,onResult}){
    finally{if(task===controller){task=null;sync();}}
   }catch(error){status.textContent=error.message;}
  });
- return {adopt,open(source,request,id){stop();dataset=source;editing=request?{id}:null;load(request);},
+ return {adopt,open(source,request,id){stop();dataset=source;editing=request?{id,request}:null;load(request);},
   willSelect(){stop();},show(state){ready=state==='ready';root.hidden=!ready;if(!ready)adopt(null);sync();}};
 }

@@ -77,3 +77,24 @@ test('QR08 preserves crossing predictions and withholds ranges for crossings or 
  assert.equal(row.range.lower,null);
  assert.match(scoreQuantileScenarios(result,{...input,coverage:.9}).rows[0].range.reason,/endpoint/);
 });
+
+test('QR08 generates bounded observed, counted, stepped and custom grids with typed held values',async()=>{
+ const {scoreQuantileGrid}=await import('../pyplot/core/quantile-scenarios.mjs');
+ const {result,setting,shift}=await fittedModel();
+ const settings={fixed:{[shift]:{mode:'custom',value:'Night'}},range:{kind:'upper',coverage:.9}};
+ const grid=(mode,fields)=>scoreQuantileGrid(result,{...settings,grid:{columnId:setting,mode,...fields}});
+ const values=output=>output.rows.map(row=>row.values[setting]);
+ assert.deepEqual(values(grid('observed')),Array.from({length:12},(_,i)=>i+1));
+ assert.deepEqual(values(grid('count',{min:2,max:10,count:3})),[2,6,10]);
+ assert.deepEqual(values(grid('step',{min:1,max:11,step:4})),[1,5,9]);
+ const custom=grid('custom',{values:[9,1,13]});
+ assert.deepEqual(values(custom),[9,1,13]);
+ assert.ok(Math.abs(custom.rows[0].range.upper-22)<1e-8);
+ assert.equal(custom.rows[0].range.lower,null);
+ assert.equal(custom.rows[0].range.upperQuantile,.9);
+ assert.equal(custom.rows[2].status,'unavailable');
+ assert.throws(()=>grid('step',{min:1,max:1200,step:1}),{code:'INVALID_QUANTILE_SCENARIO'});
+ const single=scoreQuantileGrid(result,{fixed:{[setting]:{mode:'mean'}}});
+ assert.equal(single.rows[0].values[setting],6.5);
+ assert.equal(single.rows[0].values[shift],'Day');
+});
