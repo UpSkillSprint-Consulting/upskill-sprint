@@ -1,6 +1,6 @@
 import {datasetReader} from './dataset.mjs';
 import {DataError} from './data-error.mjs';
-import {DISTRIBUTIONS,distributionDefinition,fitPreparedDistribution,modelCdf,modelQuantile,modelSurvival,prepareDistributionSample} from './distribution-fit.mjs';
+import {DISTRIBUTIONS,distributionDefinition,fitDistribution,fitPreparedDistribution,modelCdf,modelQuantile,modelSurvival,prepareDistributionSample} from './distribution-fit.mjs';
 import {describeCandidate} from './distribution-fit-candidates.mjs';
 import {distributionDiagnostics} from './distribution-diagnostics.mjs';
 import {empiricalConfidenceInterval} from './probability-distributions.mjs';
@@ -19,6 +19,7 @@ export const CAPABILITY_STAGES=Object.freeze({
   performance:'Process performance',capability:'Process capability',machine:'Machine performance',
 });
 export const CAPABILITY_PARAMETER_LABELS=Object.freeze({location:'Location',shape:'Shape',scale:'Scale',threshold:'Threshold'});
+export const CAPABILITY_INDEX_INTERVAL_METHOD='Percentile bootstrap';
 const code='INVALID_STATISTICAL_REQUEST';
 const fail=message=>{throw new DataError(code,message);};
 const finite=value=>Number.isFinite(value)?value:null;
@@ -63,16 +64,17 @@ function normalizeFitParameters(input,mode,distribution){
 export function normalizeCapabilityOptions(input,columnId){
   checkFields(input,['mode','specifications','scenario','subgroupColumnId','subgroupSize','periodColumnId',
     'prior','current','distribution','indexMethod','diagnostics','additionalMeasurementIds','sigmaMultiple',
-    'confidenceLevel','confidenceSide','fitParameters','indexNaming','processStage'],code);
+    'confidenceLevel','confidenceSide','fittedIndexIntervals','fitParameters','indexNaming','processStage'],code);
   const {mode='normal',scenario=null,subgroupColumnId=null,subgroupSize=null,periodColumnId=null,
     prior=null,current=null,distribution='auto',indexMethod='z',diagnostics=false,additionalMeasurementIds=[],
     sigmaMultiple=CAPABILITY_ANALYSIS_DEFAULTS.sigmaMultiple,confidenceLevel=CAPABILITY_ANALYSIS_DEFAULTS.confidenceLevel,
-    confidenceSide=CAPABILITY_ANALYSIS_DEFAULTS.confidenceSide,indexNaming='six-sigma',processStage='performance'}=input;
+    confidenceSide=CAPABILITY_ANALYSIS_DEFAULTS.confidenceSide,fittedIndexIntervals=false,indexNaming='six-sigma',processStage='performance'}=input;
   if(!Array.isArray(additionalMeasurementIds))fail('Choose numeric worksheet columns for subgroups across columns.');
   const wide=additionalMeasurementIds.length>0;
   const ids=[...additionalMeasurementIds,...[subgroupColumnId,periodColumnId].filter(id=>id!==null)];
   const periodValue=value=>typeof value==='boolean'||Number.isFinite(value)||typeof value==='string'&&value.length>0&&value.length<=4096;
   if(!['normal','nonnormal','between-within'].includes(mode)||!['z','iso'].includes(indexMethod)||typeof diagnostics!=='boolean'||
+    typeof fittedIndexIntervals!=='boolean'||fittedIndexIntervals&&mode!=='nonnormal'||
     distribution!=='auto'&&!DISTRIBUTIONS.some(model=>model.id===distribution)||
     ids.some(id=>typeof id!=='string'||!id.trim()||id.length>4096||id===columnId)||new Set(ids).size!==ids.length||
     subgroupSize!==null&&(!Number.isInteger(subgroupSize)||subgroupSize<2||subgroupSize>10000)||
@@ -93,6 +95,7 @@ export function normalizeCapabilityOptions(input,columnId){
   return {mode,specifications:specifications(input.specifications??{}),scenario:scenario===null?null:specifications(scenario),
     subgroupColumnId,subgroupSize,periodColumnId,prior,current,distribution,indexMethod,diagnostics,
     additionalMeasurementIds:[...additionalMeasurementIds],sigmaMultiple,confidenceLevel,confidenceSide,
+    ...(fittedIndexIntervals?{fittedIndexIntervals}:{}),
     ...(fitParameters?{fitParameters}:{}),...(indexNaming==='aiag-vda'?{indexNaming,processStage}:{})};
 }
 
@@ -206,6 +209,69 @@ function evaluateSpec(spec,values,models,method,{sigmaMultiple,confidenceLevel,c
     overall:indices(models.overall,spec,method,sigmaMultiple),potential:indices(models.potential,spec,'normal',sigmaMultiple)};
 }
 
+// Resample whole source rows so replicate measurements from a subgroup stay together.
+async function fittedCapabilityIntervals(values,rows,model,evaluations,opts,checkpoint){
+  if(!model)return {reason:'A valid distribution fit is required.'};
+  if(model.historical)return {reason:'All fit parameters are fixed. No sampling uncertainty was estimated for them.'};
+  const starts=[0];
+  for(let i=1;i<rows.length;i++)if(rows[i]!==rows[i-1])starts.push(i);
+  const rowCount=starts.length;
+  if(rowCount<8)return {reason:'At least eight independent source rows are required.'};
+  starts.push(rows.length);
+  let maxRowSize=1;
+  for(let row=0;row<rowCount;row++)maxRowSize=Math.max(maxRowSize,starts[row+1]-starts[row]);
+  const capacity=rowCount*maxRowSize;
+  const replicates=Math.min(1999,Math.floor(2_000_000/capacity));
+  const tail=(1-opts.confidenceLevel/100)/(opts.confidenceSide==='two-sided'?2:1);
+  if(replicates<399||replicates*tail<8)
+    return {reason:'The resampling budget cannot resolve this confidence level for the sample size.'};
+
+  const keys=['potential','centered','lower','upper','zBench','zLower','zUpper'];
+  const targets=evaluations.map(entry=>Object.fromEntries(keys.filter(key=>Number.isFinite(entry.overall?.[key])).map(key=>[key,[]])));
+  const sample=new Float64Array(capacity);
+  let seed=0x791fa932,usable=0;
+  for(let replicate=0;replicate<replicates;replicate++){
+    await checkpoint();
+    let length=0;
+    for(let row=0;row<rowCount;row++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const chosen=Math.floor(seed/4294967296*rowCount);
+      for(let i=starts[chosen];i<starts[chosen+1];i++)sample[length++]=values[i];
+    }
+    const sorted=sample.subarray(0,length).sort();
+    const fit=await fitDistribution(sorted,model.id,checkpoint,model.fixed);
+    if(fit.reason)continue;
+    usable++;
+    for(const [i,entry] of evaluations.entries()){
+      const estimates=indices(fit,entry.spec,opts.indexMethod,opts.sigmaMultiple);
+      for(const [key,draws] of Object.entries(targets[i])){
+        if(Number.isFinite(estimates[key]))draws.push(estimates[key]);
+      }
+    }
+  }
+
+  if(usable<.9*replicates)return {reason:'Too few resamples produced a valid distribution fit.',replicates,usable};
+  for(const [i,target] of targets.entries()){
+    const intervals={};
+    for(const [key,draws] of Object.entries(target)){
+      // Omit poorly resolved tails and indices that are frequently undefined in the resamples.
+      if(draws.length*tail<8||usable-draws.length>usable*tail/2)continue;
+      draws.sort((a,b)=>a-b);
+      const quantile=p=>{
+        const offset=p*(draws.length-1),lo=Math.floor(offset),weight=offset-lo;
+        return draws[lo]*(1-weight)+draws[Math.ceil(offset)]*weight;
+      };
+      intervals[key]=[opts.confidenceSide==='upper'?null:quantile(tail),
+        opts.confidenceSide==='lower'?null:quantile(1-tail)];
+    }
+    evaluations[i].fittedIntervals=intervals;
+  }
+  const partial=targets.some((target,i)=>Object.keys(target).length!==Object.keys(evaluations[i].fittedIntervals).length);
+  const any=evaluations.some(entry=>Object.keys(entry.fittedIntervals).length);
+  return {replicates,usable,...(partial||!any?{reason:any?'Some fitted indices had too few finite bootstrap estimates.':
+    'No fitted index had enough finite bootstrap estimates.'}:{})};
+}
+
 export async function computeCapability(dataset,request,{signal,onProgress}={}){
   const {measurements,subgroup,period,historical}=capabilityColumns(dataset,request),reader=datasetReader(dataset);
   const wide=measurements.length>1;
@@ -297,6 +363,9 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
     }:null;
     const method=opts.mode==='nonnormal'?opts.indexMethod:'normal';
     const approved=evaluateSpec(opts.specifications,values,models,method,opts);
+    const scenario=opts.scenario?evaluateSpec(opts.scenario,values,models,method,opts):null;
+    const fittedIntervalStatus=opts.fittedIndexIntervals?await fittedCapabilityIntervals(values,rows,models.overall,
+      scenario?[approved,scenario]:[approved],opts,checkpoint):null;
     const level=opts.confidenceLevel/100;
     const spreadIntervals=opts.mode==='nonnormal'?null:{
       pp:normalSpreadInterval(approved.overall?.potential,n-1,level,opts.confidenceSide),
@@ -305,8 +374,7 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
     results.push({key,label,n,mean,overall,variation,models,rankings,diagnostics,warnings,targetTest,spreadIntervals,
       values:Float64Array.from(values),rows:Uint32Array.from(rows),
       ...(wide?{measurementIndices:Uint32Array.from(measurementIndices)}:{}),
-      approved,
-      scenario:opts.scenario?evaluateSpec(opts.scenario,values,models,method,opts):null});
+      approved,scenario,...(fittedIntervalStatus?{fittedIntervalStatus}:{})});
   }
   onProgress?.(end-start,end-start);
   const primary=measurements[0].column;

@@ -135,6 +135,43 @@ test('nonnormal parameter overrides preserve fixed values and estimate the remai
   await assert.rejects(()=>run({...options,distribution:'auto',fitParameters:{source:'manual',values:{threshold:0}}}),{code:'INVALID_STATISTICAL_REQUEST'});
 });
 
+test('fitted capability bootstrap honors confidence level, direction, fixed parameters and scenario limits',async()=>{
+  const rows=Array.from({length:32},(_,i)=>[-2*Math.log(1-(i+.5)/32),'A','P']);
+  const {run}=await fixture(rows);
+  const options={mode:'nonnormal',distribution:'exponential',indexNaming:'aiag-vda',processStage:'machine',
+    indexMethod:'iso',fittedIndexIntervals:true,specifications:{lsl:.25,usl:6},scenario:{usl:5}};
+  const fit=async overrides=>(await run({...options,...overrides})).result.periods[0];
+  const central=await fit({confidenceLevel:90});
+  const wider=await fit({confidenceLevel:95});
+  const lower=await fit({confidenceLevel:95,confidenceSide:'lower'});
+  const upper=await fit({confidenceLevel:95,confidenceSide:'upper'});
+  const [low,high]=central.approved.fittedIntervals.centered;
+  assert.ok(low<central.approved.overall.centered&&central.approved.overall.centered<high);
+  const [oneLow,noHigh]=lower.approved.fittedIntervals.centered;
+  const [noLow,oneHigh]=upper.approved.fittedIntervals.centered;
+  near(oneLow,low);near(oneHigh,high);
+  assert.equal(noHigh,null);assert.equal(noLow,null);
+  assert.ok(wider.approved.fittedIntervals.centered[0]<low&&wider.approved.fittedIntervals.centered[1]>high);
+  assert.equal(central.scenario.fittedIntervals.potential,undefined);
+  assert.deepEqual(central.scenario.fittedIntervals.centered,central.scenario.fittedIntervals.upper);
+  assert.equal(central.fittedIntervalStatus.replicates,1999);
+  const constrained=await fit({distribution:'exponential-2',indexMethod:'z',fitParameters:{source:'manual',values:{threshold:0}}});
+  const unconstrained=await fit({indexMethod:'z'});
+  assert.deepEqual(constrained.approved.fittedIntervals,unconstrained.approved.fittedIntervals);
+  const historical=await fit({fitParameters:{source:'historical',values:{scale:2}}});
+  assert.match(historical.fittedIntervalStatus.reason,/All fit parameters are fixed/);
+  assert.equal(historical.approved.fittedIntervals,undefined);
+  assert.match((await fit({confidenceLevel:99.99})).fittedIntervalStatus.reason,/cannot resolve/);
+  const {capabilityCsv,capabilityWorksheet}=await import('../pyplot/core/capability-render.mjs');
+  const data=await run({...options,confidenceLevel:95,confidenceSide:'upper'});
+  assert.match(capabilityCsv(data,{}).join(''),/"Approved Pmk.G","Percentile bootstrap",95,"upper",,/);
+  assert.doesNotMatch(capabilityCsv(data,{formatting:{capability:{fittedConfidence:false}}}).join(''),/Percentile bootstrap/);
+  const sheet=capabilityWorksheet(data,{},['fittedConfidence']);
+  const names=sheet.columns.map(({name})=>name);
+  assert.equal(sheet.rows[0][names.indexOf('Pmk.G lower bound')],null);
+  near(sheet.rows[0][names.indexOf('Pmk.G upper bound')],high);
+});
+
 test('historical worksheet parameters restore from the pinned revision and AIAG/VDA names flow into storage',async()=>{
   const {worker,run,replicates:[historical],period,createWorkerService}=await fixture(
     [[1,'A','P',2],[2,'A','P',3],[3,'A','P',null],[4,'A','P',null],[5,'A','C',null],[6,'A','C',null]],

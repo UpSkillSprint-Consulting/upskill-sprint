@@ -1,5 +1,5 @@
 import {CAPABILITY_DEFAULTS,capabilityStroke} from './capability-format.mjs';
-import {CAPABILITY_ANALYSIS_DEFAULTS,CAPABILITY_STAGES,CAPABILITY_PARAMETER_LABELS} from './capability.mjs';
+import {CAPABILITY_ANALYSIS_DEFAULTS,CAPABILITY_STAGES,CAPABILITY_PARAMETER_LABELS,CAPABILITY_INDEX_INTERVAL_METHOD} from './capability.mjs';
 import {observeChartSize} from './chart-sizing.mjs';
 import {modelDensity,modelQuantile,DISTRIBUTIONS} from './distribution-fit.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
@@ -66,7 +66,7 @@ function fitSourceLabel(options){
 
 export const CAPABILITY_STORAGE_GROUPS=Object.freeze({
   process:'Process data and specification limits',fit:'Fit parameters and diagnostics',indices:'Overall capability indices',
-  defects:'Observed and expected defects',confidence:'Confidence bounds for observed defects',
+  defects:'Observed and expected defects',confidence:'Confidence bounds for observed defects',fittedConfidence:'Confidence bounds for fitted indices',
 });
 
 export function capabilityWorksheet({result,request},graph,sections){
@@ -102,6 +102,16 @@ export function capabilityWorksheet({result,request},graph,sections){
     ['Observed lower bound ('+unit+')','number',(_period,entry)=>defectValue(entry.observed.interval?.[0],unit)],
     ['Observed upper bound ('+unit+')','number',(_period,entry)=>defectValue(entry.observed.interval?.[1],unit)],
   );
+  if(sections.includes('fittedConfidence')&&options.fittedIndexIntervals){
+    if(!sections.includes('confidence'))fields.push(
+      ['Confidence level (%)','number',()=>options.confidenceLevel],['Confidence interval type','text',()=>options.confidenceSide]);
+    fields.push(['Fitted interval method','text',()=>CAPABILITY_INDEX_INTERVAL_METHOD],
+      ['Valid bootstrap refits','number',period=>period.fittedIntervalStatus?.usable],
+      ['Fitted interval note','text',period=>period.fittedIntervalStatus?.reason]);
+    for(const [key,label] of Object.entries(labels))fields.push(
+      [label+' lower bound','number',(_period,entry)=>entry.fittedIntervals?.[key]?.[0]],
+      [label+' upper bound','number',(_period,entry)=>entry.fittedIntervals?.[key]?.[1]]);
+  }
   const rows=result.periods.flatMap(period=>[['Approved',period.approved],['What-if',period.scenario]].filter(([,entry])=>entry)
     .map(([name,entry])=>fields.map(([,type,value])=>{
       const cell=value(period,entry,name);
@@ -120,12 +130,16 @@ function processComparison(periods,mode){
   return rows;
 }
 
-function confidenceRows(period,unit){
+function confidenceRows(period,unit,labels,{confidence,fittedConfidence}){
   const rows=[];
   for(const [label,entry] of [['Approved',period.approved],['What-if',period.scenario]]){
-    if(entry?.observed.interval)rows.push([label+' observed defects','Wilson',entry.observed.interval.map(value=>defectValue(value,unit)),unit]);
+    if(confidence&&entry?.observed.interval)rows.push([label+' observed defects','Wilson',entry.observed.interval.map(value=>defectValue(value,unit)),unit]);
+    if(fittedConfidence)for(const [key,indexLabel] of Object.entries(labels)){
+      const interval=entry?.fittedIntervals?.[key];
+      if(interval)rows.push([label+' '+indexLabel,CAPABILITY_INDEX_INTERVAL_METHOD,interval,'']);
+    }
   }
-  for(const [name,interval] of [['Pp',period.spreadIntervals?.pp],['Pooled Cp',period.spreadIntervals?.cp]])
+  if(confidence)for(const [name,interval] of [['Pp',period.spreadIntervals?.pp],['Pooled Cp',period.spreadIntervals?.cp]])
     if(interval)rows.push([name,'chi-square',interval,'']);
   return rows;
 }
@@ -147,9 +161,11 @@ export function capabilityCsv({result,request},graph){
   rows.push([],comparisonHeadings(unit,labels,mode),...comparisonRows(result.periods,unit,mode));
   if(result.periods.length===2)rows.push([],['Period','Mean','Overall SD',indexName(request.options.mode)+' SD'],
     ...processComparison(result.periods,request.options.mode));
-  if(settings.confidence)rows.push([],['Period','Statistic','Method','Level (%)','Interval type','Lower bound','Upper bound','Unit'],
-    ...result.periods.flatMap(period=>confidenceRows(period,unit).map(([name,method,interval,measurementUnit])=>
+  if(settings.confidence||settings.fittedConfidence&&request.options.fittedIndexIntervals)rows.push([],['Period','Statistic','Method','Level (%)','Interval type','Lower bound','Upper bound','Unit'],
+    ...result.periods.flatMap(period=>confidenceRows(period,unit,labels,settings).map(([name,method,interval,measurementUnit])=>
       [periodLabel(period),name,method,confidenceLevel,confidenceSide,...interval,measurementUnit])));
+  const notes=result.periods.filter(period=>settings.fittedConfidence&&period.fittedIntervalStatus?.reason);
+  if(notes.length)rows.push([],['Period','Fitted interval note'],...notes.map(period=>[periodLabel(period),period.fittedIntervalStatus.reason]));
   return [rows.map(row=>row.map(csv).join(',')).join('\r\n')+'\r\n'];
 }
 
@@ -507,13 +523,19 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
         mode==='nonnormal'?report.performance.map(row=>row.slice(0,4)):report.performance,
         [0,150,320,490,700],['Region','Observed count','Observed '+unit,'Expected overall '+unit,
           ...(mode==='nonnormal'?[]:['Expected '+indexName(mode)+' '+unit])]);
-      if(settings.confidence){
-        for(const [name,method,[low,high],intervalUnit] of confidenceRows(period,unit)){
+      if(settings.confidence||settings.fittedConfidence&&period.fittedIntervalStatus){
+        for(const [name,method,[low,high],intervalUnit] of confidenceRows(period,unit,labels,settings)){
           const bounds=confidenceSide==='lower'?'lower bound '+number(low):
             confidenceSide==='upper'?'upper bound '+number(high):'interval '+number(low)+'–'+number(high);
           nextY=reportText(name+' · '+number(confidenceLevel)+'% '+method+' '+bounds+(intervalUnit?' '+intervalUnit:'')+
-            (method==='Wilson'?' (assumes independent observations)':' (normal variance model)'),nextY,font);
+            (method==='Wilson'?' (assumes independent observations)':method==='chi-square'?' (normal variance model)':''),nextY,font);
         }
+      }
+      if(settings.fittedConfidence&&period.fittedIntervalStatus){
+        const {reason,replicates,usable}=period.fittedIntervalStatus;
+        if(usable!==undefined)nextY=reportText('Fitted intervals · '+usable+' of '+replicates+
+          ' valid refits · conditional on the selected distribution',nextY,font);
+        if(reason)nextY=reportText('Fitted intervals · '+reason,nextY,font);
       }
       if(settings.targetTest&&period.targetTest){
         nextY=reportText('Mean versus target · difference '+number(period.targetTest.difference)+
@@ -559,9 +581,10 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
   if(mode==='nonnormal'&&onStore){
     const storage=el('details'),submit=el('button','Save capability statistics to worksheet'),status=el('p');
     storage.append(el('summary','Worksheet storage'));submit.type='button';status.setAttribute('role','status');
-    const choices=Object.entries(CAPABILITY_STORAGE_GROUPS).map(([key,name])=>{
+    const choices=Object.entries(CAPABILITY_STORAGE_GROUPS)
+      .filter(([key])=>key!=='fittedConfidence'||request.options.fittedIndexIntervals).map(([key,name])=>{
       const entry=el('div'),label=el('label'),checkbox=el('input');
-      checkbox.type='checkbox';checkbox.checked=key!=='confidence';
+      checkbox.type='checkbox';checkbox.checked=key!=='confidence'&&key!=='fittedConfidence';
       label.append(checkbox,document.createTextNode(' '+name));entry.append(label);storage.append(entry);
       return [key,checkbox];
     });

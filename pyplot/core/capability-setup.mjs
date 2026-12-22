@@ -51,13 +51,15 @@ export function createCapabilitySetup({document,api,onResult}){
   const inference=group('Capability statistics and confidence intervals');
   const sigmaMultiple=field(inference,'Tolerance K × σ','number');
   Object.assign(sigmaMultiple,{min:.1,max:16,defaultValue:CAPABILITY_ANALYSIS_DEFAULTS.sigmaMultiple});
+  const fittedIndexIntervals=field(inference,'Calculate fitted index confidence intervals','checkbox');
   const confidenceLevel=field(inference,'Confidence level (%)','number');
   Object.assign(confidenceLevel,{min:50,max:99.99,defaultValue:CAPABILITY_ANALYSIS_DEFAULTS.confidenceLevel});
   const confidenceSide=field(inference,'Confidence interval type','select',
     [['two-sided','Two-sided'],['lower','One-sided lower bound'],['upper','One-sided upper bound']]);
   const indexNaming=field(inference,'Capability index naming','select',[['six-sigma','Six Sigma'],['aiag-vda','AIAG/VDA']]);
   const processStage=field(inference,'Process stage','select',Object.entries(CAPABILITY_STAGES));
-  inference.append(node('p','Use Show Confidence intervals in Graph Options to display the bounds in the report.'));
+  const intervalHelp=node('p','Fitted intervals resample independent worksheet rows and refit the selected distribution. They use the same confidence level and direction as the defect bounds.');
+  inference.append(intervalHelp,node('p','Use Graph Options to show or hide confidence intervals in the report.'));
   const comparison=group('Prior vs. Current');
   const period=field(comparison,'Period column','select');
   const prior=field(comparison,'Prior level','text'),current=field(comparison,'Current level','text');
@@ -90,6 +92,7 @@ export function createCapabilitySetup({document,api,onResult}){
       source==='column'?'Enter these values in the first '+definition.parameters.length+' source rows, in order: '+
         definition.parameters.map(key=>CAPABILITY_PARAMETER_LABELS[key]).join(', ')+'.':
         'Parameters are estimated using the current sample.';
+    enabled(fittedIndexIntervals,nonnormal);intervalHelp.hidden=!nonnormal;
     enabled(indexNaming,nonnormal);enabled(processStage,nonnormal&&indexNaming.value==='aiag-vda');
     enabled(measurement,!wide);enabled(measurements,wide);
     layoutHelp.textContent=wide?'Select at least two numeric columns. Each worksheet row is one subgroup, and missing measurements are omitted individually.':
@@ -141,7 +144,8 @@ export function createCapabilitySetup({document,api,onResult}){
         prior:period.value?level(prior):null,current:period.value?level(current):null,
         distribution:fit.value,indexMethod:indexMethod.value,diagnostics:diagnostics.checked&&!diagnostics.disabled,
         additionalMeasurementIds,sigmaMultiple:number(sigmaMultiple),confidenceLevel:number(confidenceLevel),
-        confidenceSide:confidenceSide.value,fitParameters:fitParameters(),
+        confidenceSide:confidenceSide.value,fittedIndexIntervals:fittedIndexIntervals.checked&&!fittedIndexIntervals.disabled,
+        fitParameters:fitParameters(),
         indexNaming:indexNaming.disabled?'six-sigma':indexNaming.value,processStage:processStage.value},columnId);
       const controller=new AbortController(),source=dataset,edit=editing;
       task=controller;sync();status.textContent='Calculating capability…';
@@ -171,6 +175,7 @@ export function createCapabilitySetup({document,api,onResult}){
         sigmaMultiple.value=options.sigmaMultiple??CAPABILITY_ANALYSIS_DEFAULTS.sigmaMultiple;
         confidenceLevel.value=options.confidenceLevel??CAPABILITY_ANALYSIS_DEFAULTS.confidenceLevel;
         confidenceSide.value=options.confidenceSide??CAPABILITY_ANALYSIS_DEFAULTS.confidenceSide;
+        fittedIndexIntervals.checked=options.fittedIndexIntervals===true;
         indexNaming.value=options.indexNaming??'six-sigma';
         processStage.value=options.processStage??'performance';
         parameterSource.value=options.fitParameters?.source??'estimate';
