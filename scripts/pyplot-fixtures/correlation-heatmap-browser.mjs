@@ -42,6 +42,28 @@ export async function checkCorrelationHeatmap(browser,origin){
   const panel=ui.locator('#pp-result-document');
   const cells=panel.locator('[data-role="heatmap-cells"]');
   await cells.locator('[data-row="0"][data-column="1"] > text').getByText('1.00',{exact:true}).waitFor();
+  const svg=panel.locator('svg[aria-label="Pearson correlation matrix"]');
+  const cell=svg.locator('[data-row="0"][data-column="1"] rect');
+  assert.ok((await cell.boundingBox()).width>54,'Auto enlarges a small heatmap');
+  await panel.getByText('Chart size',{exact:true}).click();
+  const width=panel.getByLabel('Width (px)',{exact:true});
+  const height=panel.getByLabel('Height (px)',{exact:true});
+  await width.fill('420');
+  await height.fill('320');
+  await panel.getByRole('button',{name:'Apply size',exact:true}).click();
+  const chart=panel.getByRole('region',{name:/Correlation heatmap/});
+  await page.waitForFunction(element=>element.clientWidth===420&&element.clientHeight===320,await chart.elementHandle());
+  const manualCellWidth=(await cell.boundingBox()).width;
+  await panel.getByLabel('Lock aspect ratio',{exact:true}).check();
+  const handle=panel.getByRole('button',{name:'Resize chart'});
+  await handle.scrollIntoViewIfNeeded();
+  const corner=await handle.boundingBox();
+  await page.mouse.move(corner.x+corner.width/2,corner.y+corner.height/2);
+  await page.mouse.down();
+  await page.mouse.move(corner.x+corner.width/2+84,corner.y+corner.height/2+64,{steps:5});
+  await page.mouse.up();
+  await page.waitForFunction(element=>element.clientWidth===504&&element.clientHeight===384,await chart.elementHandle());
+  assert.ok((await cell.boundingBox()).width>manualCellWidth,'The drag enlarges the rendered cells');
   await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
   const table=panel.getByRole('table',{name:'Pearson correlation pairs'});
   await table.waitFor();
@@ -81,7 +103,12 @@ export async function checkCorrelationHeatmap(browser,origin){
   assert.match(await readFile(await csv.path(),'utf8'),/^variable_1,variable_2,n,pearson_r,p_two_sided,q_bh,display/);
   await format.selectOption('png');
   const [png]=await Promise.all([page.waitForEvent('download'),download.click()]);
-  assert.equal((await readFile(await png.path())).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  const image=await readFile(await png.path()),chartBounds=await svg.boundingBox();
+  assert.equal(image.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(image.readUInt32BE(16),Math.round(chartBounds.width));
+  const variableKey=panel.locator('.pp-correlation-key');
+  if(await variableKey.count())assert.ok(image.readUInt32BE(20)>chartBounds.height,'Export includes the variable key');
+  else assert.equal(image.readUInt32BE(20),Math.round(chartBounds.height));
 
   const enable=async()=>{
    await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();
@@ -99,6 +126,13 @@ export async function checkCorrelationHeatmap(browser,origin){
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await close.press('Enter');
   await check();
+  assert.equal(await width.inputValue(),'504');
+  assert.equal(await height.inputValue(),'384');
+  assert.equal(await panel.getByLabel('Lock aspect ratio',{exact:true}).isChecked(),true);
+  await panel.getByRole('button',{name:'Reset to automatic',exact:true}).click();
+  const lowerCell=cells.locator('[data-row="1"][data-column="0"] rect');
+  await page.waitForFunction(({element,manualCellWidth})=>element.getBoundingClientRect().width>manualCellWidth,
+   {element:await lowerCell.elementHandle(),manualCellWidth});
   await table.waitFor();
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
   const editor=panel.getByRole('complementary',{name:'Edit Correlation Heatmap',exact:true});

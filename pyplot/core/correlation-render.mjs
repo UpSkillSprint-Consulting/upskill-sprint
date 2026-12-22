@@ -1,7 +1,7 @@
 import {CORRELATION_DEFAULTS,correlationCellState,correlationFilterReasons} from './correlation-format.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {getPalette} from './theme-catalog.mjs';
-import {sizedSvgExport} from './chart-sizing.mjs';
+import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {adaptiveFormat,legendPosition,showChartLegend,svgLabel} from './adaptive-chart-format.mjs';
 import {addSvgSeriesKey} from './chart-image-export.mjs';
 
@@ -170,8 +170,10 @@ export function renderCorrelationHeatmap(document,host,data,options){
   }
   scroller.append(svg);
   scroller.dataset.ppChartFrame='';
-  scroller.addEventListener('scroll',()=>{
-    const {scrollLeft,scrollTop}=scroller;
+  let scale=1;
+  const positionHeaders=()=>{
+    // Scroll offsets use CSS pixels while the SVG headers use viewBox units.
+    const scrollLeft=scroller.scrollLeft/scale,scrollTop=scroller.scrollTop/scale;
     rowHeaders.setAttribute('transform','translate('+scrollLeft+' 0)');
     columnHeaders.setAttribute('transform','translate(0 '+scrollTop+')');
     if(scrollTop>0){
@@ -182,7 +184,22 @@ export function renderCorrelationHeatmap(document,host,data,options){
       corner.setAttribute('visibility','hidden');
     }
     corner.setAttribute('transform','translate('+scrollLeft+' '+scrollTop+')');
-  },{passive:true});
+  };
+  scroller.addEventListener('scroll',positionHeaders,{passive:true});
+  const resize=()=>{
+    if(!host.clientWidth)return;
+    const manualHeight=chartHeight(scroller);
+    const availableWidth=manualHeight?host.clientWidth:Math.min(host.clientWidth,896);
+    const availableHeight=manualHeight??600;
+    const fit=Math.min(availableWidth/viewWidth,availableHeight/height);
+    // Keep dense matrices legible and scrollable when the entire grid cannot fit.
+    scale=Math.max(36/width,manualHeight?fit:Math.min(2,fit));
+    svg.setAttribute('width',viewWidth*scale);
+    svg.setAttribute('height',height*scale);
+    positionHeaders();
+  };
+  const stopResize=observeChartSize(host,resize);
+  resize();
   let key;
   if(useKey){
     key=document.createElement('details');
@@ -199,7 +216,7 @@ export function renderCorrelationHeatmap(document,host,data,options){
   }
 
   return {
-    dispose(){description.remove();key?.remove();scroller.remove();},
+    dispose(){stopResize();description.remove();key?.remove();scroller.remove();},
     async image(format){
       const view=document.defaultView;
       const output=svg.cloneNode(true);
@@ -226,7 +243,7 @@ export function renderCorrelationHeatmap(document,host,data,options){
         output.setAttribute('viewBox','0 0 '+viewWidth+' '+exportHeight);
         output.firstElementChild.setAttribute('height',exportHeight);
       }
-      const imageSize=sizedSvgExport(svg,viewWidth,exportHeight);
+      const imageSize={width:Math.round(viewWidth*scale),height:Math.round(exportHeight*scale)};
       output.setAttribute('width',imageSize.width);
       output.setAttribute('height',imageSize.height);
       const content=new view.XMLSerializer().serializeToString(output);
