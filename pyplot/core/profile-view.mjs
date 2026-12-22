@@ -109,10 +109,8 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
     const span=groupSpans?.[index][column-Number(rowHeader)];
     if(span===0)continue;
     const cell=node('td',value);
-    if(span>1){
-     cell.rowSpan=span;
-     cell.className='pp-desc-group-span';
-    }
+    if(span!==undefined)cell.className='pp-desc-group-label';
+    if(span>1)cell.rowSpan=span;
     row.append(cell);
    }
    body.append(row);
