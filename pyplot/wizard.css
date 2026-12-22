@@ -140,6 +140,7 @@
 #sp-descriptive .pp-sp-check{font-weight:normal}
 .pp-desc-svg{display:block;width:min(100%,44rem);height:auto;margin-block:.5rem;overflow:visible}
 .pp-desc-svg text{fill:var(--pp-ink);font-size:12px}
+.pp-table-scroll .pp-desc-group-span{vertical-align:top;border-inline-end:1px solid var(--pp-border)}
 .pp-desc-axis,.pp-desc-median{stroke:var(--pp-ink)}
 .pp-desc-grid{stroke:var(--pp-border);opacity:.35}
 .pp-desc-bar{fill:var(--pp-accent);stroke:var(--pp-surface,var(--pp-app-surface));stroke-width:.8px}

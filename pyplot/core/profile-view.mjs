@@ -6,7 +6,7 @@ import {formatExplorerValue} from './explorer-values.mjs';
 import {REFERENCE_HISTOGRAM,normalizeHistogramRequest} from './reference-histogram.mjs';
 import {DESCRIPTIVE_STATISTICS} from './descriptive-statistics.mjs';
 import {createDescriptiveSetup} from './descriptive-statistics-setup.mjs';
-import {buildDescriptivePlot,descriptiveHeaders,descriptiveSummaryCsv,descriptiveVariableLabel} from './descriptive-statistics-render.mjs';
+import {buildDescriptivePlot,descriptiveHeaders,descriptiveSummaryCsv,descriptiveTableGroups,descriptiveVariableLabel} from './descriptive-statistics-render.mjs';
 import {downloadScatterFile} from './scatterplot-export.mjs';
 
 const VARIABLE_LIMIT=60;
@@ -93,15 +93,28 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   if(text!==undefined)item.textContent=text;
   return item;
  };
- function table(title,headings,rows){
+ function table(title,headings,rows,{groupSpans,rowHeader=true}={}){
   const wrapper=node('div'),content=node('table'),caption=node('caption',title),head=node('thead'),tr=node('tr'),body=node('tbody');
   wrapper.className='pp-table-scroll';
   wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label',title);wrapper.tabIndex=0;
   for(const heading of headings){const cell=node('th',heading);cell.scope='col';tr.append(cell);}
   head.append(tr);
-  for(const item of rows){
-   const row=node('tr'),heading=node('th',item[0]);heading.scope='row';row.append(heading);
-   for(const value of item.slice(1))row.append(node('td',value));
+  for(const [index,item] of rows.entries()){
+   const row=node('tr');
+   for(const [column,value] of item.entries()){
+    if(column===0&&rowHeader){
+     const heading=node('th',value);heading.scope='row';row.append(heading);
+     continue;
+    }
+    const span=groupSpans?.[index][column-Number(rowHeader)];
+    if(span===0)continue;
+    const cell=node('td',value);
+    if(span>1){
+     cell.rowSpan=span;
+     cell.className='pp-desc-group-span';
+    }
+    row.append(cell);
+   }
    body.append(row);
   }
   content.append(caption,head,body);wrapper.append(content);
@@ -277,7 +290,8 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   const measurementExcluded=rows.reduce((total,row)=>total+row.excluded,0);
   if(groupExcluded)details.push(groupExcluded+' source rows excluded because a grouping value was missing or invalid.');
   if(measurementExcluded)details.push(measurementExcluded+' measurement cells excluded by validation or numeric type.');
-  results.append(node('h3','Descriptive statistics'));
+  const singleVariable=rows.length>0&&rows.every(row=>row.measurementId===rows[0].measurementId);
+  results.append(node('h3','Descriptive statistics'+(singleVariable?' · '+descriptiveVariableLabel(rows[0]):'')));
   if(details.length)results.append(node('p',details.join(' ')));
   if(!rows.length){results.append(node('p','No source rows have eligible grouping values.'));return;}
   if(authorize){
@@ -295,8 +309,12 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
    });
    results.append(download,status);
   }
-  results.append(table('Descriptive statistics by variable',descriptiveHeaders(data),
-   rows.map(row=>[descriptiveVariableLabel(row),...row.labels,...metrics.map(key=>metricText(key,row.metrics[key]))])));
+  const grouped=descriptiveTableGroups(rows);
+  const headers=descriptiveHeaders(data);
+  if(singleVariable)headers.shift();
+  results.append(table('Descriptive statistics by variable',headers,
+   grouped.rows.map(row=>[...(singleVariable?[]:[descriptiveVariableLabel(row)]),...row.labels,...metrics.map(key=>metricText(key,row.metrics[key]))]),
+   {groupSpans:grouped.spans,rowHeader:!singleVariable}));
   const notes=['Quartiles use Type 7. N eligible counts valid stored measurements. N nonmissing also counts values excluded by validation.'];
   if(metrics.some(key=>['percent','cumulativePercent','cumulativeN'].includes(key)))
    notes.push('Percentages use the eligible measurements for each variable. Cumulative values follow the displayed subgroup order.');

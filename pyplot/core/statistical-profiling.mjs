@@ -11,7 +11,7 @@ import {DESCRIPTIVE_STATISTICS, MAX_DESCRIPTIVE_VARIABLES, describeColumns, norm
 
 export const PROFILE_VERSION=1;
 const MAX_RESULT_UNITS=128000,MAX_CACHE_UNITS=384000,MAX_ENTRIES=8;
-// A descriptive report has up to 200 rows with four bounded labels and compact shared chart scales.
+// A descriptive report has up to 200 rows with five bounded labels and compact shared chart scales.
 const MAX_DESCRIPTIVE_RESULT_UNITS=2400000;
 const DEFAULT_PERCENTILES=[.01,.05,.1,.25,.5,.75,.9,.95,.99];
 const DEFAULT_POLICY=normalizeValidationPolicy();

@@ -5,7 +5,7 @@ import {formatExplorerValue} from './explorer-values.mjs';
 
 export const DESCRIPTIVE_STATISTICS = 'descriptive';
 export const MAX_DESCRIPTIVE_VARIABLES = 12;
-export const MAX_DESCRIPTIVE_LEVELS = 4;
+export const MAX_DESCRIPTIVE_LEVELS = 5;
 export const MAX_DESCRIPTIVE_ROWS = 200;
 
 export const DESCRIPTIVE_METRICS = [
@@ -30,6 +30,7 @@ export const DEFAULT_DESCRIPTIVE_METRICS = DESCRIPTIVE_FIELDS.filter(([, , selec
 export const DESCRIPTIVE_GRAPHS = [['histogram','Histogram'], ['box','Box plot']];
 const ranked = new Set(['q1','median','q3','iqr','mode','trimmedMean']);
 const unavailable = reason => ({value:null,reason});
+const groupOrder = new Intl.Collator('en',{numeric:true});
 
 export function normalizeDescriptiveOptions(args, lookup, measurementIds) {
   const {groupIds = [], metrics = DEFAULT_DESCRIPTIVE_METRICS, graphs = []} = args;
@@ -48,8 +49,12 @@ function compareLevels(a,b) {
     const x=a.labels[level], y=b.labels[level];
     if (Object.is(x,y)) continue;
     if (typeof x===typeof y && typeof x==='number' && x!==y) return x<y ? -1 : 1;
-    const order=String(x).localeCompare(String(y),'en',{numeric:true});
+    const left=String(x),right=String(y);
+    const order=groupOrder.compare(left,right);
     if (order) return order;
+    if(left!==right)return left<right?-1:1;
+    if(typeof x!==typeof y)return typeof x<typeof y?-1:1;
+    if(x===0&&y===0)return Object.is(x,-0)?-1:1;
   }
   return 0;
 }

@@ -25,12 +25,12 @@ export function createDescriptiveSetup({document, host, search, measurement, cha
   const variables=grid(), grouping=grid(), statisticInputs=new Map(), graphInputs=new Map();
   const guidance=make('p','Select up to 12 numerical measurements. Use Search variables to narrow this list.');
   guidance.className='pp-note';
-  const groupHint=make('p','Choose up to four nested grouping columns in order. Leave Group by blank for one summary per measurement.');
+  const groupHint=make('p','Choose up to five nested grouping columns in order. Leave Group by blank for one summary per measurement.');
   const limitHint=make('p');
   groupHint.className='pp-note';
   limitHint.className='pp-note';
   const groupInputs=Array.from({length:MAX_DESCRIPTIVE_LEVELS},(_,index)=>{
-    const name=index===0?'Group by (A)':`Then by (${'ABCD'[index]})`;
+    const name=index===0?'Group by (A)':`Then by (${'ABCDE'[index]})`;
     const label=make('label',name);
     const input=make('select');
     input.setAttribute('aria-label',name);

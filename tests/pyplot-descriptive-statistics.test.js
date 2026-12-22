@@ -68,16 +68,16 @@ test('four ordered grouping levels preserve eligibility, worksheet order, and in
   }
 });
 
-test('the advertised 200 combinations fit with every statistic and both plots selected',async()=>{
+test('the advertised 200 five-level combinations fit with every statistic and both plots selected',async()=>{
   const [{DatasetRegistry},{createStatisticalProfiling}]=await modules;
   const {DESCRIPTIVE_FIELDS,MAX_DESCRIPTIVE_ROWS}=await import('../pyplot/core/descriptive-statistics.mjs');
   const registry=new DatasetRegistry();
   const profiles=createStatisticalProfiling(registry);
   const run=count=>{
     const dataset=registry.register({name:'Large report',source:{kind:'sample'},
-      columns:[{name:'Measurement',type:'number'},...['A','B','C','D'].map(name=>({name,type:'text'}))],
+      columns:[{name:'Measurement',type:'number'},...['A','B','C','D','E'].map(name=>({name,type:'text'}))],
       rows:Array.from({length:count*8},(_,index)=>[index%8+Math.floor(index/8),
-        'N'.repeat(256),'L'.repeat(256),'D'.repeat(256),('Lot '+Math.floor(index/8)).padEnd(256,'x')])});
+        'N'.repeat(256),'L'.repeat(256),'D'.repeat(256),'O'.repeat(256),('Lot '+Math.floor(index/8)).padEnd(256,'x')])});
     return profiles.run({datasetId:dataset.id,version:dataset.version,kind:'descriptive',columnIds:[dataset.columns[0].id],
       groupIds:dataset.columns.slice(1).map(column=>column.id),metrics:DESCRIPTIVE_FIELDS.map(([key])=>key),graphs:['histogram','box']});
   };
@@ -85,6 +85,56 @@ test('the advertised 200 combinations fit with every statistic and both plots se
   assert.equal(descriptive.rows.length,MAX_DESCRIPTIVE_ROWS);
   assert.ok(descriptive.rows.every(row=>row.histogram.reduce((sum,count)=>sum+count,0)===8&&row.box));
   await assert.rejects(run(MAX_DESCRIPTIVE_ROWS+1),{code:'OUTPUT_LIMIT'});
+});
+
+test('the report merges five nested labels within parent blocks and retains repeated labels in CSV',async t=>{
+  const [{DatasetRegistry},{createStatisticalProfiling},{createProfileView}]=await modules;
+  const {descriptiveSummaryCsv}=await import('../pyplot/core/descriptive-statistics-render.mjs');
+  const registry=new DatasetRegistry();
+  const dataset=registry.register({name:'Nested groups',source:{kind:'sample'},columns:[
+    {name:'Diameter',type:'number'},{name:'Length',type:'number'},
+    ...['Plant','Line','Shift','Lot','Operator'].map(name=>({name,type:'text'})),
+  ],rows:[
+    [1,10,'Plant A','Line 1','Day','Lot 1','Operator 1'],
+    [2,20,'Plant A','Line 1','Day','Lot 1','Operator 2'],
+    [3,30,'Plant A','Line 1','Night','Lot 1','Operator 1'],
+    [4,40,'Plant A','Line 2','Day','Lot 1','Operator 1'],
+    [5,50,'Plant B','Line 1','Day','Lot 1','Operator 1'],
+  ]});
+  const ids=dataset.columns.map(column=>column.id);
+  const request={datasetId:dataset.id,version:dataset.version,kind:'descriptive',columnIds:ids.slice(0,2),
+    groupIds:ids.slice(2),metrics:['mean']};
+  const profiles=createStatisticalProfiling(registry);
+  const result=await profiles.run(request);
+  const {window}=new JSDOM(readFileSync('pyplot/index.html','utf8'));
+  t.after(()=>window.close());
+  const {document}=window;
+  const view=createProfileView({document,api:{statisticalProfile:profiles.run}});
+  view.show('ready');
+  view.adopt({...dataset,columnCount:dataset.columns.length});
+  view.editResult({...dataset,columnCount:dataset.columns.length},request,'nested-result');
+  assert.deepEqual([...document.querySelectorAll('#sp-descriptive select')].map(input=>input.value),request.groupIds);
+  view.renderResult(result);
+  const table=document.querySelector('#sp-results table');
+  const rows=[...table.tBodies[0].rows];
+  const merged=row=>[...row.cells].filter(cell=>cell.rowSpan>1).map(cell=>[cell.textContent,cell.rowSpan]);
+  assert.equal(rows.length,10);
+  assert.deepEqual(merged(rows[0]),[['Plant A',8],['Line 1',6],['Day',4],['Lot 1',4],['Operator 1',2]]);
+  assert.deepEqual(merged(rows[1]),[]);
+  assert.deepEqual(merged(rows[2]),[['Operator 2',2]]);
+  assert.deepEqual(merged(rows[4]),[['Night',2],['Lot 1',2],['Operator 1',2]]);
+  assert.deepEqual(merged(rows[6]),[['Line 2',2],['Day',2],['Lot 1',2],['Operator 1',2]]);
+  assert.deepEqual(merged(rows[8]),[['Plant B',2],['Line 1',2],['Day',2],['Lot 1',2],['Operator 1',2]]);
+  assert.deepEqual([...rows[1].cells].map(cell=>cell.textContent),['Length','10']);
+  assert.equal(descriptiveSummaryCsv(result.descriptive).split('"Plant A","Line 1","Day","Lot 1",').length-1,4);
+
+  view.renderResult(await profiles.run({...request,columnIds:[ids[0]]}));
+  const single=document.querySelector('#sp-results');
+  assert.equal(single.querySelector('h3').textContent,'Descriptive statistics · Diameter');
+  assert.deepEqual([...single.querySelectorAll('thead th')].map(cell=>cell.textContent),['Plant','Line','Shift','Lot','Operator','Mean']);
+  const singleRows=[...single.querySelector('table').tBodies[0].rows];
+  assert.deepEqual(merged(singleRows[0]),[['Plant A',4],['Line 1',3],['Day',2],['Lot 1',2]]);
+  assert.equal(singleRows[4].cells[0].textContent,'Plant B');
 });
 
 test('worksheet labels distinguish typed categories and summary CSV preserves numeric precision safely',async()=>{
@@ -144,7 +194,7 @@ test('Statistical Profile displays configured columns and graphs and restores th
   view.editResult(dataset,request,'previous-result');
   const root=document.querySelector('#sp-descriptive');
   assert.equal(root.hidden,false);
-  assert.deepEqual([...root.querySelectorAll('select')].map(input=>input.value),request.groupIds);
+  assert.deepEqual([...root.querySelectorAll('select')].map(input=>input.value),[...request.groupIds,'']);
   assert.deepEqual([...root.querySelectorAll('input:checked')].map(input=>input.value).sort(),
     [...request.columnIds,...request.metrics,...request.graphs].sort());
   const submitted=next();

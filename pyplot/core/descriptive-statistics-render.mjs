@@ -9,6 +9,28 @@ const metricNames=new Map(DESCRIPTIVE_FIELDS);
 export const descriptiveVariableLabel=row=>row.variable+(row.unit?' ('+row.unit+')':'');
 export const descriptiveHeaders=data=>['Variable',...data.levels,...data.metrics.map(key=>metricNames.get(key))];
 
+export function descriptiveTableGroups(rows){
+  // The worker supplies measurements in user selection order. Bring the rows
+  // for each observed subgroup together without changing their statistics.
+  const subgroups=new Map();
+  for(const row of rows){
+    const key=JSON.stringify(row.labels);
+    if(!subgroups.has(key))subgroups.set(key,[]);
+    subgroups.get(key).push(row);
+  }
+  const ordered=[...subgroups.values()].flat();
+  const spans=ordered.map(({labels})=>labels.map(()=>1));
+  for(let row=ordered.length-2;row>=0;row--){
+    // Once a parent changes, its descendants start a new block too.
+    const current=ordered[row].labels,next=ordered[row+1].labels;
+    for(let level=0;level<current.length&&current[level]===next[level];level++){
+      spans[row][level]=spans[row+1][level]+1;
+      spans[row+1][level]=0;
+    }
+  }
+  return {rows:ordered,spans};
+}
+
 function csvCell(value){
   if(typeof value==='number')return Object.is(value,-0)?'-0':String(value);
   const text=String(value??'');
