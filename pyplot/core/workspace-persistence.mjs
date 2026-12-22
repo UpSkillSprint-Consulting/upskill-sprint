@@ -5,6 +5,7 @@ import {validateHistogramSource} from './reference-histogram.mjs';
 import {boxPlotColumns} from './boxplot.mjs';
 import {RAINCLOUD,raincloudSubjectColumn} from './raincloud.mjs';
 import {SCATTER_MATRIX,scatterMatrixColumns} from './scatter-matrix.mjs';
+import {CAPABILITY,capabilityColumns} from './capability.mjs';
 import {CORRELATION_HEATMAP,correlationColumns} from './correlation-heatmap.mjs';
 import {SCATTER_3D,scatter3dColumns} from './scatter-3d.mjs';
 import {PARETO,paretoColumns} from './pareto.mjs';
@@ -108,7 +109,8 @@ function validateConfiguration(input,registry){
   request=>{
     const dataset=registry.get(request.source.datasetId,request.source.version);
     if(request.method===RAINCLOUD)raincloudSubjectColumn(dataset,request);
-    return request.method===SCATTER_MATRIX?scatterMatrixColumns(dataset,request):
+    return request.method===CAPABILITY?capabilityColumns(dataset,request):
+      request.method===SCATTER_MATRIX?scatterMatrixColumns(dataset,request):
       request.method===CORRELATION_HEATMAP?correlationColumns(dataset,request):
       request.method===SCATTER_3D?scatter3dColumns(dataset,request):
       request.method===PARETO?paretoColumns(dataset,request):request.method===BAR_CHART?barChartColumns(dataset,request):boxPlotColumns(dataset,request);

@@ -25,15 +25,15 @@ function digamma(value){
  return correction+Math.log(value)-inverse/2-square*(1/12-square*(1/120-square/252));
 }
 
-export function gammaCdf(shape,x){
- if(x<=0)return 0;
- if(!Number.isFinite(x))return 1;
+export function gammaCdf(shape,x,upper=false){
+ if(x<=0)return upper?1:0;
+ if(!Number.isFinite(x))return upper?0:1;
  const factor=Math.exp(shape*Math.log(x)-x-logGamma(shape));
  if(x<shape+1){
   let term=1/shape,sum=term;
   for(let i=1;i<=4096;i++){
    term*=x/(shape+i);sum+=term;
-   if(term<=sum*1e-13)return factor*sum;
+   if(term<=sum*1e-13)return upper?1-factor*sum:factor*sum;
   }
  }else{
   const tiny=1e-300;
@@ -47,7 +47,7 @@ export function gammaCdf(shape,x){
    d=1/d;
    const delta=d*c;
    h*=delta;
-   if(Math.abs(delta-1)<1e-13)return 1-factor*h;
+   if(Math.abs(delta-1)<1e-13)return upper?factor*h:1-factor*h;
   }
  }
  return NaN;

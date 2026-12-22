@@ -31,7 +31,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Comparison Analysis', icon: 'graph',
     charts: ['graph.bar-chart'], planned: []},
   {label: 'Quality Analysis', icon: 'control',
-    charts: ['graph.pareto'], planned: ['Control Charts', 'Capability Plots']},
+    charts: ['graph.pareto'], planned: ['Control Charts']},
   {label: 'PlotFusion', icon: 'scatter-trio',
     charts: ['graph.scatter-trio', 'graph.boxviolin', 'graph.box-histogram', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud'],
     planned: ['Residual360']},
@@ -56,7 +56,7 @@ const commands = [
   { id: 'view.theme-gallery', category: 'Tools', label: 'Theme gallery', target: 'pp-theme-gallery', key: 'g' },
   { id: 'stat.doe', category: 'Stat', label: 'DOE', icon: 'doe', reason: 'Design of experiments is planned for Phase 9.' },
   { id: 'stat.control', category: 'Stat', label: 'Control', icon: 'control', reason: 'Control charts are planned for Phase 7.' },
-  { id: 'stat.capability', category: 'Stat', label: 'Capability', icon: 'capability', reason: 'Capability tools are planned for Phase 8.' },
+  { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', control: 'pe-undo' },
   { id: 'edit.redo', category: 'Edit', label: 'Redo', icon: 'redo', control: 'pe-redo' },
@@ -122,7 +122,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, command.plotType ? 'Create Graph' : undefined);
+    reveal(target, command.id==='stat.capability'?'Capability Analysis':command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();

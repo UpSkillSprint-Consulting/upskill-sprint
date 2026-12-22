@@ -12,6 +12,7 @@ import {checkPareto} from './pyplot-fixtures/pareto-browser.mjs';
 import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
 import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
 import {checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
+import {checkCapability} from './pyplot-fixtures/capability-browser.mjs';
 import {checkDistributionPlots} from './pyplot-fixtures/distribution-plots-browser.mjs';
 import {checkDensityPlot} from './pyplot-fixtures/density-browser.mjs';
 import {checkViolinPlot} from './pyplot-fixtures/violin-browser.mjs';
@@ -55,6 +56,11 @@ try {
     const browser = await engine.launch(channel?{channel}:{});
     try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
+      if(process.env.PYPLOT_CAPABILITY_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkCapability(browser,origin);
+        console.log(name,'Capability Analysis methods, reports, source rows and workspace restore passed');
+        if(process.env.PYPLOT_CAPABILITY_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_BOX_HISTOGRAM_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkBoxHistogram(browser,origin);
         console.log(name,'Box Plot + Histogram shared axis, grouping, styling and restore passed');

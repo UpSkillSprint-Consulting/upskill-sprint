@@ -1,4 +1,6 @@
 import {BAR_CHART} from './bar-chart.mjs';
+import {CAPABILITY} from './capability.mjs';
+import {createCapabilitySetup} from './capability-setup.mjs';
 import {createBarChartSetup} from './bar-chart-setup.mjs';
 import {BOX_PLOT} from './boxplot.mjs';
 import {createBoxPlotSetup} from './boxplot-setup-view.mjs';
@@ -17,6 +19,7 @@ import {VIOLIN_PLOT} from './violin-plot.mjs';
 
 // A worksheet computation uses the same setup factory for creation and docked editing.
 export const worksheetPlotSetups=new Map([
+ [CAPABILITY,createCapabilitySetup],
  [BAR_CHART,createBarChartSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],
  [BOX_PLOT,createBoxPlotSetup],

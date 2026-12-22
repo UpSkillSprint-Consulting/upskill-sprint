@@ -1063,3 +1063,23 @@
   .pp-fit-comparison-controls { grid-column: 1 / -1; }
   .pp-fit-comparison .pp-distribution-fits { min-width: 0; margin: 0; }
 }
+.pp-capability-setup {
+  display: grid;
+  gap: .75rem;
+}
+.pp-capability-setup fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: .55rem;
+  min-inline-size: 0;
+}
+.pp-capability-setup .pp-field { display: grid; gap: .25rem; min-inline-size: 0; }
+.pp-capability-setup .pp-field[hidden] { display: none; }
+.pp-capability-setup fieldset p { grid-column: 1 / -1; margin: .25rem 0; }
+.pp-capability-result { display: grid; gap: .65rem; min-width: 0; }
+.pp-capability-chart { overflow: auto; max-width: 100%; width: fit-content; margin-inline: auto; }
+.pp-chart-canvas[data-pp-sized] .pp-capability-chart { width: 100%; height: var(--pp-chart-height); }
+.pp-capability-chart svg { display: block; max-width: none; margin-inline: auto; }
+.pp-capability-chart [data-capability-drill] { cursor: pointer; }
+.pp-capability-chart [data-capability-drill]:focus-visible { stroke: currentColor; stroke-width: 3; }
+.pp-capability-result details > div { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .5rem; }

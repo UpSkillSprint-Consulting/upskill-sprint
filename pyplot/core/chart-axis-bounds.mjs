@@ -29,6 +29,7 @@ export function plotlyBounds(bounds,fallback){
 export function adjustableAxes(series){
  const plot=series[0];
  if(!plot||plot.correlationHeatmap||plot.scatterMatrix)return [];
+ if(plot.capability)return [['x','Measurement axis'],['y','Histogram scale']];
  if(plot.spatial)return [['x','X axis'],['y','Y axis'],...(plot.spatial.request.options.mode==='3d'?[['z','Z axis']]:[])];
  if(plot.pareto)return [['value','Bar value axis'],['probability','Cumulative axis (%)']];
  if(plot.barChart)return plot.barChart.result.mixedUnits?[]:[['value','Value axis']];

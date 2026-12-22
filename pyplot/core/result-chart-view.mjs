@@ -9,6 +9,8 @@ import {adaptiveFormat,applyScatterScale,axisUnit,orderPlotlyLegend,plotlyAdapti
 import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
+import {CAPABILITY} from './capability.mjs';
+import {renderCapability} from './capability-render.mjs';
 import {renderScatterMatrix} from './scatter-matrix-render.mjs';
 import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {renderCorrelationHeatmap} from './correlation-render.mjs';
@@ -55,6 +57,7 @@ export function resultSeries(data){
   if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
   if(isDistributionPlot(data?.request?.method))return data.result.groups.length?[{distributionPlot:data}]:[];
   if(data?.request?.method===SCATTER_MATRIX)return [{scatterMatrix:data}];
+  if(data?.request?.method===CAPABILITY)return [{capability:data}];
   if(data?.request?.method===CORRELATION_HEATMAP)return [{correlationHeatmap:data}];
   if(data?.request?.method===DENSITY_PLOT)return data.result.groups.length?[{densityPlot:data}]:[];
   if(data?.request?.method===BOX_PLOT)return data.result.boxes.length?[{boxPlot:data}]:[];
@@ -194,7 +197,14 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       dispose();
       raincloudCsv=raincloudHighlight=paretoCsv=spatialRows=null;
       if(!series.length)return;
-      const {scatterMatrix,correlationHeatmap,distributionPlot,barChart,pareto,spatial}=series[0];
+      const {scatterMatrix,correlationHeatmap,distributionPlot,barChart,pareto,spatial,capability}=series[0];
+      if(capability){
+        const chart=renderCapability(document,host,capability,options);
+        imageSource=chart.image;
+        dispose=()=>{imageSource=null;chart.dispose();};
+        onReady?.();
+        return;
+      }
       if(spatial){
         const chart=renderScatter3d(document,host,spatial,options,onReady,onError,ranges.onSpatialSettings,ranges.onSpatialRow);
         imageSource=chart.image;spatialRows=chart.rows;

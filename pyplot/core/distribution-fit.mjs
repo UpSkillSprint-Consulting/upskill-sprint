@@ -43,6 +43,28 @@ export function modelCdf(model,x){
   }
 }
 
+export function modelSurvival(model,x){
+  const {family,parameters:{location=0,scale,shape,threshold=0}}=model;
+  const y=x-threshold,z=(y-location)/scale;
+  if(y<=0&&!realLine.has(family))return 1;
+  switch(family){
+    case 'normal':return normalCdf(-z);
+    case 'lognormal':return normalCdf((location-Math.log(y))/scale);
+    case 'gamma':return gammaCdf(shape,y/scale,true);
+    case 'exponential':return Math.exp(-y/scale);
+    case 'smallest-extreme':return Math.exp(-Math.exp(z));
+    case 'largest-extreme':return -Math.expm1(-Math.exp(-z));
+    case 'logistic':return logistic(-z);
+    case 'weibull':return Math.exp(-Math.exp(shape*(Math.log(y)-Math.log(scale))));
+    case 'loglogistic':return logistic(shape*(Math.log(scale)-Math.log(y)));
+  }
+}
+
+export function modelDensity(model,x){
+  if(!inDistributionSupport(model,x))return 0;
+  return Math.exp(logDensity(model.family,model.parameters)(x));
+}
+
 function inverseCdf(cdf,p,low,high){
   while(cdf(high)<p&&high<1e12)high*=2;
   for(let j=0;j<48;j++){
