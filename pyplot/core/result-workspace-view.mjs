@@ -249,7 +249,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     displayedGraph=result.graph;
     // The chart keeps its current view, including hover, zoom and selected worksheet rows.
     const data=cached.get(id);
-    if(data?.request.options?.regression?.dashboard==='residual360'){
+    if(result.request.options?.regression?.dashboard==='residual360'){
       displayedGraph=null;renderChart();
     }else if(data?.result?.regression)diagnostics.show(data,{...result.graph,legendTitle:chartLegendTitle(result,data)},groupConfiguration(result,data).view);
     changed();
