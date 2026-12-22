@@ -43,6 +43,11 @@ export async function checkCorrelationHeatmap(browser,origin){
   const cells=panel.locator('[data-role="heatmap-cells"]');
   await cells.locator('[data-row="0"][data-column="1"] > text').getByText('1.00',{exact:true}).waitFor();
   const svg=panel.locator('svg[aria-label="Pearson correlation matrix"]');
+  const variableNames=['Second diameter','Diameter (mm)','Third sensor'];
+  for(const axis of ['column','row']){
+   const labels=svg.locator('[data-role="heatmap-'+axis+'-headers"] text:has(title)');
+   assert.deepEqual(await labels.evaluateAll(nodes=>nodes.map(node=>node.firstChild.nodeValue)),variableNames);
+  }
   const cell=svg.locator('[data-row="0"][data-column="1"] rect');
   assert.ok((await cell.boundingBox()).width>54,'Auto enlarges a small heatmap');
   await panel.getByText('Chart size',{exact:true}).click();
@@ -110,9 +115,7 @@ export async function checkCorrelationHeatmap(browser,origin){
   const image=await readFile(await png.path()),chartBounds=await svg.boundingBox();
   assert.equal(image.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(image.readUInt32BE(16),Math.round(chartBounds.width));
-  const variableKey=panel.locator('.pp-correlation-key');
-  if(await variableKey.count())assert.ok(image.readUInt32BE(20)>chartBounds.height,'Export includes the variable key');
-  else assert.equal(image.readUInt32BE(20),Math.round(chartBounds.height));
+  assert.equal(image.readUInt32BE(20),Math.round(chartBounds.height));
 
   const enable=async()=>{
    await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();
@@ -162,8 +165,9 @@ export async function checkCorrelationHeatmap(browser,origin){
      correlation:{labelAngle:0,cellSize:36,positiveColor:'#777777'}}});
   });
   const compact=page.locator('#correlation-compact-test');
-  await compact.getByText('Variable key (30)',{exact:true}).click();
-  await compact.getByText('V30 — Process Temperature Sensor 30',{exact:true}).waitFor();
+  const denseLabels=compact.locator('[data-role="heatmap-column-headers"] text');
+  assert.equal(await denseLabels.count(),30);
+  assert.equal(await denseLabels.last().evaluate(node=>node.firstChild.nodeValue),'Process Temperature Sensor 30');
   const scroller=compact.getByRole('region',{name:/Correlation heatmap/});
   await scroller.evaluate(element=>element.scrollTo(180,240));
   await page.waitForFunction(()=>{

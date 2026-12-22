@@ -60,11 +60,10 @@ test('Heatmap explains precise thresholds, keeps matrix labels readable, and sor
   assert.equal(correlationCellState({r:-1,p:0,q:0,n:10},1,2,adjusted),'visible');
   assert.equal(cell(0,0).querySelector('text').getAttribute('fill'),'#000000');
   const headers=[...host.querySelectorAll('[data-role="heatmap-column-headers"] text')];
-  assert.equal(new Set(headers.map(label=>label.firstChild.nodeValue)).size,30);
-  assert.match(host.querySelector('details').textContent,/V30 — Process Temperature Sensor 30/);
+  assert.deepEqual(headers.map(label=>label.firstChild.nodeValue),variables.map(({label})=>label));
+  assert.equal(host.querySelector('details'),null);
   const exported=decodeURIComponent((await chart.image('svg')).split(',')[1]);
-  assert.match(exported,/Variable key/);
-  assert.match(exported,/V30 — Process Temperature Sensor 30/);
+  assert.match(exported,/>Process Temperature Sensor 30<title>/);
 
   renderCorrelationSummary(document,data,graph,summary);
   const sort=summary.querySelector('select'),matching=summary.querySelector('input');
