@@ -113,6 +113,26 @@ test('three chart commands share eligible observations, fitted parameters and a 
     }
     chart.dispose();
   }
+  for(const [view,output] of [['qq',outputs[1]],['pp',outputs[2]]]){
+    const diagnosticGraph={...graph,formatting:{...graph.formatting,distribution:{...graph.formatting.distribution,
+      probabilityView:view,probabilityBand:'none'}}};
+    const chart=renderDistributionPlot(window.document,host,output,diagnosticGraph);
+    const probe=host.querySelector('input[aria-label="Probe measurement"]');
+    probe.value='1';probe.dispatchEvent(new window.Event('input'));
+    assert.match(host.querySelector('output').textContent,view==='qq'?/observed 20%, fitted 10\.97%/:
+      /observed 20%, ECDF fitted 8\.491%, probability fitted 10\.97%/);
+    const cursor=host.querySelector('[data-probability-view="'+view+'"] [data-distribution-cursor]');
+    assert.equal(cursor.getAttribute('visibility'),'visible');
+    assert.ok(Number.isFinite(Number(cursor.getAttribute('x1'))));
+    chart.dispose();
+  }
+  for(const full of [true,false]){
+    const rows=distributionCsv(outputs[2],{full}).join('').split('\r\n');
+    const tied=rows.filter(row=>row.startsWith('"A","probability point",2,'));
+    assert.deepEqual(tied.map(row=>Number(row.split(',')[3])),[1.7/5.4,2.7/5.4]);
+    assert.ok(tied.every(row=>row.split(',')[8]==='1'));
+    assert.equal(rows.filter(row=>row.startsWith('"A","empirical CDF",2,')).length,1);
+  }
   distributionSummary(window.document,outputs[2],host);
   assert.match(host.textContent,/Anderson–Darling/);
   assert.match(distributionCsv(outputs[2]).join(''),/selected fit/);
@@ -142,6 +162,7 @@ test('three chart commands share eligible observations, fitted parameters and a 
   assert.equal(full.filter(row=>row.includes('empirical CDF')).length,12000);
   assert.equal(full.filter(row=>row.includes('probability point')).length,12000);
   assert.equal(displayed.filter(row=>row.includes('empirical CDF')).length,large.ecdf.length);
+  assert.equal(displayed.filter(row=>row.includes('probability point')).length,large.rankPoints.length);
   assert.ok(full.some(row=>row.includes('"empirical CDF",2999,0.25,')));
   assert.equal(large.lookup.empirical,.25);
   assert.equal(large.percentile.empirical,5999);
@@ -317,6 +338,21 @@ test('probability paper uses shifted log coordinates and retains points at the s
       assert.doesNotMatch(decodeURIComponent((await chart.image('svg')).split(',')[1]),/NaN|Infinity/);
       chart.dispose();
     }
+    const boundarySheet=worker('register',{input:{name:'Threshold only',source:{kind:'sample'},
+      columns:[{name:'Value',type:'number'}],rows:[[5],[5],[5],[5]]}});
+    const boundaryColumn=boundarySheet.columns[0].id;
+    const boundary=await worker('statisticalComputation',{schemaVersion:1,methodVersion:1,method:'probability',
+      source:{datasetId:boundarySheet.id,version:boundarySheet.version,datasetSchemaVersion:boundarySheet.schemaVersion,columnId:boundaryColumn},
+      options:{layout:'columns',columnIds:[boundaryColumn],distribution:'exponential-2',historical:{threshold:5,scale:2}}});
+    const chart=renderDistributionPlot(window.document,host,boundary,{...defaultGraphOptions(),
+      formatting:{distribution:{probabilityBand:'none'}}});
+    const markers=[...host.querySelectorAll('[data-probability-boundary]')];
+    assert.equal(markers.length,4);
+    assert.equal(new Set(markers.map(node=>node.getAttribute('cx'))).size,1);
+    assert.equal(new Set(markers.map(node=>node.getAttribute('cy'))).size,4);
+    assert.equal(host.querySelectorAll('[data-probability-band]').length,0);
+    assert.doesNotMatch(decodeURIComponent((await chart.image('svg')).split(',')[1]),/NaN|Infinity/);
+    chart.dispose();
   }finally{window.close();}
 });
 

@@ -246,13 +246,19 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
   };
   const heading=(x,y,content,attrs)=>make('text',{x,y,...attrs},content);
   let chart;
-  function updateProbe(value){
+  function updateProbe(value,activePanel){
     probe=Number.isFinite(value)?value:null;
     for(const panel of probePanels)panel.update(probe);
-    probeStatus.textContent=probe===null?'':number(probe)+' · '+visibleGroups.map(group=>{
+    const probeGroups=activePanel?.groups??visibleGroups;
+    probeStatus.textContent=probe===null?'':number(probe)+' · '+probeGroups.map(group=>{
       const observed=observedProbability(group,probe);
-      const fitted=group.model?modelCdf(group.model,probe):null;
-      return group.label+': observed '+percent(observed)+(Number.isFinite(fitted)?', fitted '+percent(fitted):'');
+      const model=hasProbability&&!activePanel?.ecdf?group.probabilityModel:group.model;
+      const fitted=model?modelCdf(model,probe):null;
+      const ecdf=combo&&!activePanel&&group.model&&model&&model!==group.model?modelCdf(group.model,probe):null;
+      const label=ranked?group.panelTitle??(model?group.label+' · '+modelName(model.id):group.label):group.label;
+      return label+': observed '+percent(observed)+(Number.isFinite(ecdf)?
+        ', ECDF fitted '+percent(ecdf)+', probability fitted '+percent(fitted):
+        Number.isFinite(fitted)?', fitted '+percent(fitted):'');
     }).join(' · ');
   }
   probeInput.addEventListener('input',()=>updateProbe(probeInput.valueAsNumber));
@@ -303,7 +309,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     }):selected;
     const displayed=hasProbability?displayCandidates.map(group=>({...group,
       probabilityModel:probabilityFitModel(group.model,group.n)})):displayCandidates;
-    visibleGroups=ranked?selected:displayed;
+    visibleGroups=ranked?selected.map(group=>displayed.find(panel=>panel.key===group.key)).filter(Boolean):displayed;
     showEvidence(displayed);
     const notices=[];
     if(hasProbability&&displayed.some(group=>group.probabilityModel?.probabilityFit))
@@ -393,7 +399,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
       if(!bounds.width||!bounds.height)return;
       const px=(event.clientX-bounds.left)*canvasWidth/bounds.width,py=(event.clientY-bounds.top)*chartHeight/bounds.height;
       const active=probePanels.find(panel=>panel.contains(px,py));
-      if(active)updateProbe(active.measurement(px));
+      if(active)updateProbe(active.measurement(px),active);
     });
     chart.addEventListener('pointerleave',()=>updateProbe(probeInput.valueAsNumber));
 
@@ -466,6 +472,30 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
           fill:marker?.color??colors[group.index],opacity:marker?.opacity??.78});
         point.append(make('title',{},group.label+' · '+tick(a)+' fitted · '+tick(b)+' observed'));marks.append(point);
       }
+      const probeGroups=series.map(({group})=>group);
+      const cursorGroups=qq?probeGroups.slice(0,1):probeGroups;
+      const cursors=cursorGroups.map(group=>{
+        const cursor=make('line',{y1:top,y2:bottom,stroke:qq?layout.font.color:colors[group.index],
+          'pointer-events':'none',visibility:'hidden','data-distribution-cursor':''});
+        section.append(cursor);
+        return cursor;
+      });
+      probePanels.push({
+        groups:probeGroups,
+        contains(px,py){return px>=offsetX+left&&px<=offsetX+right&&py>=offsetY+top&&py<=offsetY+bottom;},
+        measurement(px){
+          const coordinate=interpolate(low,high,(px-offsetX-left)/(right-left));
+          return qq?coordinate:coordinate>0&&coordinate<1?modelQuantile(probeGroups[0].probabilityModel,coordinate):null;
+        },
+        update(value){
+          for(const [i,cursor] of cursors.entries()){
+            const coordinate=value===null?null:qq?value:modelCdf(cursorGroups[i].probabilityModel,value);
+            const visible=Number.isFinite(coordinate)&&coordinate>=low&&coordinate<=high;
+            cursor.setAttribute('visibility',visible?'visible':'hidden');
+            if(visible){cursor.setAttribute('x1',x(coordinate));cursor.setAttribute('x2',x(coordinate));}
+          }
+        },
+      });
     }
 
     function panel(probability,offsetX,offsetY,panelGroups,panelIndex){
@@ -491,6 +521,10 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
       const available=probability?active.flatMap(group=>[...group.points.map(([value])=>value),
         ...panelBand(group).points.flatMap(({lo,hi})=>[lo,hi])].filter(value=>Number.isFinite(axisX(value)))):
         active.flatMap(g=>[g.min,g.max]);
+      if(!available.length&&probability&&active.some(group=>group.points.some(([value])=>axisX(value)===-Infinity))){
+        // Keep boundary markers visible when the fitted band supplies no range.
+        available.push(...[.05,.95].map(p=>modelQuantile(scaleModel,p)).filter(value=>Number.isFinite(axisX(value))));
+      }
       if(!available.length){
         section.append(heading(panelWidth/2,140,'No measurements within the distribution support.',{'text-anchor':'middle'}));
         return;
@@ -561,7 +595,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
         const stroke=style?.width??graph.overrides?.lineWidth??2;
         const dash=dashPattern(style?.dash);
         const steps=group.ecdf.filter(([value])=>Number.isFinite(axisX(value)));
-        if(!steps.length)continue;
+        if(!probability&&!steps.length)continue;
         const staircase=delta=>{
           let previous=0;
           return [[left,y(delta)],...steps.flatMap(([value,p])=>{
@@ -635,10 +669,13 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
         'pointer-events':'none',visibility:'hidden','data-distribution-cursor':''});
       section.append(cursor);
       probePanels.push({
+        groups:panelGroups,
+        ecdf:!probability,
         contains(px,py){return px>=offsetX+left&&px<=offsetX+right&&py>=offsetY+upper&&py<=offsetY+bottom;},
         measurement(px){return measurementAt(interpolate(xa,xb,(px-offsetX-left)/(right-left)));},
         update(value){
-          const visible=value!==null&&value>=low&&value<=high&&Number.isFinite(axisX(value));
+          const axis=value===null?NaN:axisX(value);
+          const visible=axis===-Infinity||Number.isFinite(axis)&&value>=low&&value<=high;
           cursor.setAttribute('visibility',visible?'visible':'hidden');
           if(visible){cursor.setAttribute('x1',x(value));cursor.setAttribute('x2',x(value));}
         },
@@ -694,21 +731,27 @@ export function distributionCsv(data,{full=true}={}){
   const state=comparisonViews.get(data);
   for(const group of data.result.groups){
     const preview=state?displayModel(group,state):group.model;
-    const rank=(value,ecdf,probability,count)=>{
-      append([group.label,'empirical CDF',value,ecdf,preview?.id,null,null,null,count]);
-      append([group.label,'probability point',value,probability,preview?.id,null,null,null,count]);
-    };
+    const cdf=(value,p,count)=>append([group.label,'empirical CDF',value,p,preview?.id,null,null,null,count]);
+    const rank=(value,p)=>append([group.label,'probability point',value,p,preview?.id,null,null,null,1]);
     const values=full?group.exportValues:null;
     if(values){
       for(let start=0;start<values.length;){
         const value=values[start];
         let end=start+1;
         while(end<values.length&&values[end]===value)end++;
-        rank(value,end/group.n,distributionRankPosition(start,end,group.n),end-start);
+        cdf(value,end/group.n,end-start);
+        for(let i=start;i<end;i++)rank(value,distributionRankPosition(i,i+1,group.n));
         start=end;
       }
     }else{
-      group.ecdf.forEach(([value,p],i)=>rank(value,p,group.points[i][1],group.points[i][2]));
+      group.ecdf.forEach(([value,p],i)=>cdf(value,p,group.points[i][2]));
+      if(full){
+        let i=0;
+        for(const [value,,count] of group.points){
+          const end=i+count;
+          for(;i<end;i++)rank(value,distributionRankPosition(i,i+1,group.n));
+        }
+      }else for(const [value,p] of group.rankPoints??group.points)rank(value,p);
     }
     if(group.model)append([group.label,'selected fit',null,null,group.model.id,JSON.stringify(group.model.parameters),group.model.aicc,group.ad,group.n]);
     if(preview&&preview!==group.model)append([group.label,'previewed fit',null,null,preview.id,JSON.stringify(preview.parameters),preview.aicc,null,group.n]);

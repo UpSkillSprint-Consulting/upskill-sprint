@@ -82,6 +82,8 @@ export async function checkDistributionPlots(browser,origin){
         await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
         await result.locator('[data-probability-view="pp"] [data-probability-band="reference"]').waitFor();
         await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+        await result.getByLabel('Probe measurement',{exact:true}).fill('4');
+        await result.locator('[data-probability-view="pp"] [data-distribution-cursor][visibility="visible"]').waitFor();
       }
       await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
       const editor=result.getByRole('complementary',{name:'Edit '+name,exact:true});
