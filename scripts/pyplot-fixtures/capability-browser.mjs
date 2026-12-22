@@ -124,16 +124,25 @@ export async function checkCapability(browser,origin){
     assert.equal(await qqBands.count(),2);
     assert.match(await chart.locator('svg').first().getAttribute('aria-label'),/Process Capability · Weibull · Diameter/);
     await openGraph();
-    const bandToggle=inspector.getByLabel('Show 95% Q–Q confidence band',{exact:true});
+    const bandToggle=inspector.getByLabel('Show 95% probability confidence band',{exact:true});
     if(!await bandToggle.isVisible())await inspector.getByText('Capability report and styling',{exact:true}).click();
     const applyGraph=inspector.getByRole('button',{name:'Apply graph options',exact:true});
     await bandToggle.uncheck();
     await applyGraph.click();
     await qqBands.first().waitFor({state:'detached'});
     await bandToggle.check();
-    await inspector.getByLabel('Q–Q band type',{exact:true}).selectOption('reference');
+    await inspector.getByLabel('Capability probability band type',{exact:true}).selectOption('reference');
     await applyGraph.click();
     await qqBands.and(chart.locator('[data-qq-band-type="reference"]')).first().waitFor();
+    const diagnosticView=inspector.getByLabel('Capability probability view',{exact:true});
+    await diagnosticView.selectOption('pp');
+    await applyGraph.click();
+    await chart.getByText('Probability plot (P–P) · Weibull',{exact:true}).first().waitFor();
+    await chart.getByText('Empirical probability',{exact:true}).first().waitFor();
+    await diagnosticView.selectOption('qq');
+    await applyGraph.click();
+    await chart.getByText('Probability plot (Q–Q) · Weibull',{exact:true}).first().waitFor();
+
     await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
     await result.getByText('Distribution fit ranking (AICc)',{exact:true}).click();
 
@@ -141,7 +150,7 @@ export async function checkCapability(browser,origin){
     await editMethod('nonnormal','lognormal');
     await chart.getByText('Probability plot (Q–Q) · Lognormal',{exact:true}).first().waitFor();
     await openGraph();
-    const lognormalBandType=inspector.getByLabel('Q–Q band type',{exact:true});
+    const lognormalBandType=inspector.getByLabel('Capability probability band type',{exact:true});
     if(!await lognormalBandType.isVisible())await inspector.getByText('Capability report and styling',{exact:true}).click();
     await lognormalBandType.selectOption('auto');
     await applyGraph.click();
@@ -229,7 +238,7 @@ export async function checkCapability(browser,origin){
     await fittedBound.waitFor();
     const boundBeforeSave=await fittedBound.textContent();
     await openGraph();
-    const bandType=inspector.getByLabel('Q–Q band type',{exact:true});
+    const bandType=inspector.getByLabel('Capability probability band type',{exact:true});
     if(!await bandType.isVisible())await inspector.getByText('Capability report and styling',{exact:true}).click();
     await bandType.selectOption('fitted');
     await applyGraph.click();

@@ -252,7 +252,9 @@ test('Distribution Fit Comparison ranks common likelihood families separately an
   const {window}=new JSDOM('<main></main>');
   try{
     const host=window.document.querySelector('main');
-    renderDistributionPlot(window.document,host,data,defaultGraphOptions());
+    const graph=defaultGraphOptions();
+    graph.formatting={distribution:{probabilityBand:'reference'}};
+    const chart=renderDistributionPlot(window.document,host,data,graph);
     const panels=()=>[...host.querySelectorAll('[data-distribution-panel="probability"]')];
     assert.equal(panels().length,4);
     assert.ok(panels().every(panel=>panel.querySelector('polygon[data-distribution-mark="band"][fill-opacity]')));
@@ -262,6 +264,23 @@ test('Distribution Fit Comparison ranks common likelihood families separately an
     picker.value='discrete';picker.dispatchEvent(new window.Event('change'));
     assert.equal(panels().length,Math.min(4,discrete.length));
     assert.ok(panels().some(panel=>panel.textContent.includes('Poisson')));
+    chart.dispose();
+    for(const probabilityView of ['qq','pp']){
+      const graph=defaultGraphOptions();
+      graph.formatting={distribution:{probabilityView,probabilityBand:'reference'}};
+      const diagnostic=renderDistributionPlot(window.document,host,data,graph);
+      const panel=host.querySelector('[data-probability-view="'+probabilityView+'"]');
+      assert.ok(panel.querySelector('[data-probability-band="reference"]'));
+      assert.match(panel.textContent,probabilityView==='qq'?/Fitted quantile/:/Fitted probability/);
+      diagnostic.dispose();
+    }
+    const graphWithFit=defaultGraphOptions();
+    graphWithFit.formatting={distribution:{probabilityView:'qq',probabilityBand:'fitted',view:{layout:'overlay',candidateMode:'selected',
+      previewFits:[{groupKey:group.key,id:'normal'}]}}};
+    const fitted=renderDistributionPlot(window.document,host,data,graphWithFit);
+    const exported=decodeURIComponent((await fitted.image('svg')).split(',')[1]);
+    assert.match(exported,/data-probability-band="fitted"/);
+    fitted.dispose();
   }finally{window.close();}
 });
 

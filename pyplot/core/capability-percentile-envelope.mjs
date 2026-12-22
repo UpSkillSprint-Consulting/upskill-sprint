@@ -1,4 +1,5 @@
-import {distributionDefinition,fitDistribution,modelQuantile} from './distribution-fit.mjs';
+import {distributionDefinition,fitDistribution,prepareDistributionSample} from './distribution-fit.mjs';
+import {candidateQuantile,fitAdditionalCandidate} from './distribution-fit-candidates.mjs';
 import {distributionSampler} from './distribution-diagnostics.mjs';
 
 const replicates=399;
@@ -13,6 +14,7 @@ function percentile(sorted,p){
 // Sampling whole worksheet rows preserves dependence between replicate measurements.
 export async function fittedPercentileEnvelope(model,values,rows,checkpoint){
   if(model.historical)return {reason:'All fit parameters are fixed.'};
+  const catalog=model.family==='catalog';
   const starts=[0];
   let maxRowSize=1;
   for(let i=1;i<=rows.length;i++)if(i===rows.length||rows[i]!==rows[i-1]){
@@ -21,17 +23,18 @@ export async function fittedPercentileEnvelope(model,values,rows,checkpoint){
   }
   const groupCount=starts.length-1,grouped=groupCount<values.length;
   const capacity=groupCount*maxRowSize;
-  const free=distributionDefinition(model.id).parameters.filter(key=>model.fixed?.[key]===undefined).length;
+  const free=catalog?model.parameters.values.length:
+    distributionDefinition(model.id).parameters.filter(key=>model.fixed?.[key]===undefined).length;
   if(groupCount<=free+1)return {reason:'Too few independent worksheet rows to refit this distribution.'};
   if(capacity*replicates>drawBudget)return {reason:'The sample exceeds the fitted-percentile resampling budget.'};
 
   const count=Math.min(65,values.length);
   const slots=Array.from({length:count},(_,i)=>{
     const rank=Math.round(i*(values.length-1)/(count-1)),probability=(rank+.5)/values.length;
-    return {probability,x:modelQuantile(model,probability),quantiles:[]};
+    return {probability,x:candidateQuantile(model,probability),quantiles:[]};
   });
   const sample=new Float64Array(capacity);
-  const draw=grouped?null:distributionSampler(model);
+  const draw=grouped||catalog?null:distributionSampler(model);
   let seed=0x68531ca7,usable=0;
   for(let replicate=0;replicate<replicates;replicate++){
     await checkpoint();
@@ -48,19 +51,20 @@ export async function fittedPercentileEnvelope(model,values,rows,checkpoint){
     }
     const sorted=sample.subarray(0,length).sort();
     if(!Number.isFinite(sorted[0])||!Number.isFinite(sorted.at(-1)))continue;
-    const fit=await fitDistribution(sorted,model.id,checkpoint,model.fixed);
+    const fit=catalog?await fitAdditionalCandidate(await prepareDistributionSample(sorted,checkpoint),model.id,checkpoint):
+      await fitDistribution(sorted,model.id,checkpoint,model.fixed);
     if(fit.reason)continue;
     usable++;
     for(const slot of slots){
-      const q=modelQuantile(fit,slot.probability);
+      const q=candidateQuantile(fit,slot.probability);
       if(Number.isFinite(q))slot.quantiles.push(q);
     }
   }
   if(usable<.9*replicates||slots.some(({x,quantiles})=>!Number.isFinite(x)||quantiles.length<.9*replicates))
     return {reason:'Too few bootstrap refits produced finite percentiles.',replicates,usable};
-  const points=slots.map(({x,quantiles})=>{
+  const points=slots.map(({x,probability,quantiles})=>{
     quantiles.sort((a,b)=>a-b);
-    return {x,lo:percentile(quantiles,.025),hi:percentile(quantiles,.975)};
+    return {x,probability,lo:percentile(quantiles,.025),hi:percentile(quantiles,.975)};
   });
   return {points,grouped,replicates,usable};
 }

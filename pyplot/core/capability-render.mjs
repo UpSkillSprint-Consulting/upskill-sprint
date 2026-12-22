@@ -1,7 +1,7 @@
 import {CAPABILITY_DEFAULTS,capabilityStroke} from './capability-format.mjs';
 import {CAPABILITY_ANALYSIS_DEFAULTS,CAPABILITY_STAGES,CAPABILITY_PARAMETER_LABELS,CAPABILITY_INDEX_INTERVAL_METHOD} from './capability.mjs';
 import {observeChartSize} from './chart-sizing.mjs';
-import {modelDensity,modelQuantile,distributionDefinition,DISTRIBUTIONS} from './distribution-fit.mjs';
+import {modelCdf,modelDensity,modelQuantile,distributionDefinition,DISTRIBUTIONS} from './distribution-fit.mjs';
 import {weibullPercentileBand} from './capability-weibull-band.mjs';
 import {betaQuantile} from './probability-distributions.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
@@ -476,7 +476,7 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
         for(const i of low===high?[low]:[Math.min(low,high),Math.max(low,high)])run.push([rows[i],values[i]]);
       }
     }
-    const model=period.models.overall,qq=[];
+    const model=period.models.overall,qq=[],pp=settings.probabilityView==='pp';
     let band=null;
     if(settings.probability&&mode==='nonnormal'&&model&&period.n>1){
       const size=Math.min(320,period.n);
@@ -499,7 +499,11 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
         const rank=Math.round(i*(period.n-1)/(size-1));
         const probability=(rank+.5)/period.n,expected=modelQuantile(model,probability);
         if(!Number.isFinite(expected))continue;
-        qq.push([expected,sorted[rank]]);
+        const observed=sorted[rank];
+        if(pp){
+          const fitted=modelCdf(model,observed);
+          if(Number.isFinite(fitted))qq.push([fitted,probability]);
+        }else qq.push([expected,observed]);
         if(band?.limits){
           try{
             const limits=band.limits(probability,rank);
@@ -512,10 +516,14 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
         }
       }
     }
+    if(pp&&band){
+      band.points=band.points.map(({x,lo,hi})=>({x:modelCdf(model,x),lo:lo===-Infinity?0:modelCdf(model,lo),hi:hi===Infinity?1:modelCdf(model,hi)}))
+        .filter(({x,lo,hi})=>[x,lo,hi].every(Number.isFinite));
+    }
     return {median,run,qq,band};
   }
   const diagnostics=result.periods.map(diagnosticData);
-  function diagnosticPlot(y,caption,points,xLabel,yLabel,{qq=false,center,connect=false,band=null}={}){
+  function diagnosticPlot(y,caption,points,xLabel,yLabel,{qq=false,pp=false,center,connect=false,band=null}={}){
     svg.append(text(margin,y,caption,{'font-size':font+1,'font-weight':700}));
     if(!points?.length){
       svg.append(text(margin,y+lineHeight,'Unavailable for these observations.'));
@@ -527,7 +535,7 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     // Keep both axes comparable and let the shaded envelope extend to the plot edge.
     const bounds=band?.points.flatMap(({lo,hi,lowerAtSupport,upperAtSupport})=>
       [lowerAtSupport?null:lo,upperAtSupport?null:hi]).filter(Number.isFinite)??[];
-    const xDomain=qq?matrixDomain(Math.min(...xs,...ys,...bounds),Math.max(...xs,...ys,...bounds)):
+    const xDomain=pp?matrixDomain(0,1):qq?matrixDomain(Math.min(...xs,...ys,...bounds),Math.max(...xs,...ys,...bounds)):
       matrixDomain(xs[0],xs.at(-1));
     const yDomain=qq?xDomain:matrixDomain(Math.min(...ys),Math.max(...ys));
     const px=value=>x0+w*matrixPosition(value,xDomain),py=value=>bottom-h*matrixPosition(value,yDomain);
@@ -535,8 +543,9 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     let clippedBand=false;
     if(band?.points.length>1){
       const boundary=value=>value===-Infinity?bottom:value===Infinity?top:py(value);
-      const vertices=[...band.points.map(({x,hi})=>[px(x),boundary(hi)]),
-        ...band.points.slice().reverse().map(({x,lo})=>[px(x),boundary(lo)])];
+      const edge=(x,value)=>pp?[px(value),py(x)]:[px(x),boundary(value)];
+      const vertices=[...band.points.map(({x,hi})=>edge(x,hi)),
+        ...band.points.slice().reverse().map(({x,lo})=>edge(x,lo))];
       clippedBand=band.points.some(({lo,hi})=>lo<matrixValue(0,yDomain)||hi>matrixValue(1,yDomain));
       const id=clipId(),clip=s('clipPath',{id});
       clip.append(rect(x0,top,w,h));
@@ -546,12 +555,13 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
       envelope.append(s('title',{},band.label+' · '+band.note));
       svg.append(envelope);
     }
+    const tick=value=>pp?number(value*100)+'%':number(value);
     for(const value of numericTicks(matrixValue(0,xDomain),matrixValue(1,xDomain),w)){
       if(!qq&&!Number.isInteger(value))continue;
-      svg.append(text(px(value),bottom+16,number(value),{'text-anchor':'middle','font-size':font-1}));
+      svg.append(text(px(value),bottom+16,tick(value),{'text-anchor':'middle','font-size':font-1}));
     }
     for(const value of numericTicks(matrixValue(0,yDomain),matrixValue(1,yDomain),h,null,true))
-      svg.append(text(x0-6,py(value)+3,number(value),{'text-anchor':'end','font-size':font-1}));
+      svg.append(text(x0-6,py(value)+3,tick(value),{'text-anchor':'end','font-size':font-1}));
     if(qq||Number.isFinite(center)){
       const start=matrixValue(0,xDomain),end=matrixValue(1,xDomain);
       svg.append(line(px(start),py(qq?start:center),px(end),py(qq?end:center),
@@ -563,7 +573,7 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     }
     for(const [x,value] of points){
       const point=s('circle',{cx:px(x),cy:py(value),r:2.5,fill:colors.overall});
-      point.append(s('title',{},xLabel+' '+number(x)+' · '+yLabel+' '+number(value)));svg.append(point);
+      point.append(s('title',{},xLabel+' '+tick(x)+' · '+yLabel+' '+tick(value)));svg.append(point);
     }
     svg.append(text(x0+w/2,bottom+35,xLabel,{'text-anchor':'middle'}),
       text(18,top+h/2,yLabel,{'text-anchor':'middle',transform:'rotate(-90 18 '+(top+h/2)+')'}));
@@ -663,8 +673,11 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
       const {run,median,qq,band}=diagnostics[index];
       if(settings.stability)nextY=diagnosticPlot(nextY,acrossColumns?'Process stability · subgroup means (median guide)':
         'Process stability · run chart (median guide)',run,'Source row',acrossColumns?'Subgroup mean':result.measurement,{center:median,connect:true});
-      if(settings.probability&&mode==='nonnormal')nextY=diagnosticPlot(nextY,'Probability plot (Q–Q) · '+modelName(period.models.overall),
-        qq,'Fitted quantile','Observed quantile',{qq:true,band});
+      if(settings.probability&&mode==='nonnormal'){
+        const pp=settings.probabilityView==='pp';
+        nextY=diagnosticPlot(nextY,'Probability plot ('+(pp?'P–P':'Q–Q')+') · '+modelName(period.models.overall),
+          qq,pp?'Fitted probability':'Fitted quantile',pp?'Empirical probability':'Observed quantile',{qq:true,pp,band});
+      }
     }
     const comparisonTitle=[result.periods.length>1?'Prior vs. Current':'',request.options.scenario?'What-if':''].filter(Boolean).join(' and ');
     if(settings.comparison&&comparisonTitle)

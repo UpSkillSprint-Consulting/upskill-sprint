@@ -333,8 +333,15 @@ test('grouped Weibull Q–Q band clips support limits without compressing the po
     const fitted=renderCapability(window.document,host,data,graph);
     assert.match(host.textContent,/95% confidence band for fitted Weibull percentiles/);
     assert.match(host.textContent,/accounts for dependence within rows/);
+
     assert.notEqual(host.querySelector('[data-qq-band-type="fitted"]').getAttribute('points'),reference);
     fitted.dispose();
+    graph.formatting.capability.probabilityView='pp';
+    const pp=renderCapability(window.document,host,data,graph);
+    assert.match(host.textContent,/Probability plot \(P–P\)/);
+    assert.match(host.textContent,/Empirical probability/);
+    assert.ok(host.querySelector('[data-qq-band-type="fitted"]'));
+    pp.dispose();
   }finally{window.close();}
 });
 
@@ -370,4 +377,20 @@ test('saved capability restores the report choice, limits, scenario and comparis
     assert.match(capabilityCsv(data).join(''),/Expected overall PPM/);
     chart.dispose();
   }finally{window.close();}
+});
+
+test('normal residual probability bands separate fitted scale from the conditional reference',async()=>{
+  const {regressionProbabilityBand}=await import('../pyplot/core/regression-probability-bands.mjs');
+  const x=Array.from({length:16},(_,i)=>i),centerX=7.5;
+  const xx=x.reduce((sum,value)=>sum+(value-centerX)**2,0);
+  const leverage=x.map(value=>1/16+(value-centerX)**2/xx);
+  const ols={df:14,regular:true,residualSE:2,xx,centerX,scaleX:1};
+  const fitted=regressionProbabilityBand(ols,x,leverage,false,'fitted');
+  const reference=regressionProbabilityBand(ols,x,leverage,false,'reference');
+  assert.equal(fitted.points.length,x.length);
+  assert.match(fitted.label,/fitted normal percentile/);
+  assert.match(reference.label,/residual reference/);
+  assert.ok(reference.points.every(({lo,hi})=>Number.isFinite(lo)&&Number.isFinite(hi)&&hi>=lo));
+  assert.notDeepEqual(fitted.points,reference.points);
+  assert.match(regressionProbabilityBand(ols,x,leverage,true,'fitted').reason,/unit scale/);
 });

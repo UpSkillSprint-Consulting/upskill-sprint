@@ -3,6 +3,7 @@ import {DISTRIBUTION_PLOTS,distributionRankPosition} from './distribution-plot.m
 import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
 import {candidateCdf as modelCdf,candidateQuantile as modelQuantile,candidateScore as probabilityScore,candidateX as probabilityX,
   candidateComparisonSets,fitCandidateName} from './distribution-fit-candidates.mjs';
+import {createPercentileBandQueue,referencePercentiles} from './probability-diagnostic-bands.mjs';
 import {FIT_TESTS} from './distribution-diagnostics.mjs';
 import {chartHeight as requestedChartHeight,observeChartSize} from './chart-sizing.mjs';
 import {adaptiveFormat,axisUnit,chartLabel,legendEntries,numericTicks,panelColumns,svgLegendSpace,tickText} from './adaptive-chart-format.mjs';
@@ -143,6 +144,25 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
   const layout=createPlotlyThemeTemplate(graph.presetId,graph.overrides).layout;
   const settings=graph.formatting?.density;
   const distributionStyle=graph.formatting?.distribution;
+  const probabilityView=distributionStyle?.probabilityView??'probability',bandMode=distributionStyle?.probabilityBand??'auto';
+  const bands=createPercentileBandQueue(data,()=>redraw());
+  const references=new Map();
+  function panelBand(group){
+    if(bandMode==='none'||!group.model)return {points:[]};
+    const mode=bandMode==='auto'?(group.model.historical?'reference':'fitted'):bandMode;
+    if(mode==='fitted'){
+      const output=bands.get(group,group.model);
+      return {type:'fitted',points:output?.points??[],reason:output?.reason,pending:!output,label:'95% fitted-percentile confidence band'};
+    }
+    const key=JSON.stringify([group.key,group.model.id]);
+    if(!references.has(key)){
+      try{references.set(key,referencePercentiles(group.model,group.n));}
+      catch(error){if(!(error instanceof RangeError))throw error;references.set(key,[]);}
+    }
+    const points=references.get(key);
+    return {type:'reference',points,reason:points.length?null:'Reference band could not be calculated.',
+      label:'95% pointwise reference band for observed points'};
+  }
   const styles=new Map(settings?.groups?.map(style=>[style.key,style]));
   const colors=groups.map(({key},i)=>styles.get(key)?.color??layout.colorway[i%layout.colorway.length]);
   const state=comparisonState(data);
@@ -176,11 +196,11 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
   function syncGroupPicker(){
     allComparable=new Set(groups.map(group=>signature(displayModel(group,state))).filter(Boolean)).size<=1;
     picker.replaceChildren();
-    if(ranked||!hasProbability||allComparable)addOption('all','All groups (overlay)');
+    if(ranked||!hasProbability||probabilityView!=='probability'||allComparable)addOption('all','All groups (overlay)');
     if(groups.length>1)addOption('panels','All groups (separate panels)');
     groups.forEach((group,i)=>addOption(String(i),group.label));
     if([...picker.options].some(option=>option.value===state.display))picker.value=state.display;
-    else if(hasProbability&&!allComparable){
+    else if(hasProbability&&probabilityView==='probability'&&!allComparable){
       picker.value=state.display==='all'?'panels':String(Math.max(0,groups.findIndex(group=>displayModel(group,state))));
     }
     state.display=picker.value;
@@ -262,6 +282,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
   }
 
   function draw(width){
+    bands.beginDraw();
     chart?.remove();
     probePanels=[];
     const separate=ranked||picker.value==='panels';
@@ -279,15 +300,24 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     visibleGroups=ranked?selected:displayed;
     showEvidence(displayed);
     const notices=[];
-    if(!ranked&&hasProbability&&!allComparable)notices.push('These fits use different probability axes. Choose one group or separate panels.');
+    if(!ranked&&hasProbability&&probabilityView==='probability'&&!allComparable)notices.push('These fits use different probability axes. Choose one group or separate panels.');
     if(displayed.some(group=>group.points.reduce((sum,point)=>sum+point[2],0)<group.n))
       notices.push('Large groups display selected ranks. Fits, lookups, and ranks use all eligible observations.');
     if(displayed.some(group=>group.support))notices.push('Some values are outside the historical distribution support and cannot appear on its probability axes.');
-    if(hasProbability&&displayed.some(group=>group.model&&group.points.some(([x])=>!Number.isFinite(probabilityX(group.model,x)))))
+    if(hasProbability&&probabilityView==='probability'&&displayed.some(group=>group.model&&group.points.some(([x])=>!Number.isFinite(probabilityX(group.model,x)))))
       notices.push('The probability panels omit observations outside their transformed axes.');
     if(hasProbability&&displayed.some(group=>!group.model))notices.push('Probability axes require a valid distribution fit.');
     if(ranked&&!displayed.length)notices.push('No fitted models are available for this panel selection. See the ranking table for details.');
-    if(options.confidence)notices.push(percent(options.confidence)+' simultaneous empirical CDF bands. These bands describe sampling uncertainty in the observations.');
+    if(options.confidence&&method!=='probability'&&!ranked)
+      notices.push(percent(options.confidence)+' simultaneous empirical CDF bands.');
+    if(hasProbability&&bandMode!=='none'){
+      const details=displayed.filter(group=>group.model).map(panelBand);
+      for(const label of new Set(details.filter(item=>item.points.length>1).map(item=>item.label)))notices.push(label+'.');
+      if(details.some(item=>item.pending))notices.push('Calculating fitted percentile confidence bands…');
+      for(const reason of new Set(details.map(item=>item.reason).filter(Boolean)))notices.push(reason);
+    }
+    if(hasProbability&&probabilityView==='pp'&&displayed.some(group=>group.model?.discrete))
+      notices.push('Discrete P–P panels use the right-continuous fitted probability.');
     note.textContent=notices.join(' ');note.hidden=!notices.length;
     const requested=requestedChartHeight(container);
     const adaptive=adaptiveFormat(graph);
@@ -336,7 +366,11 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     (separate?displayed.map(group=>[group]):[displayed]).forEach((panelGroups,i)=>{
       const row=top+Math.floor(i/columns)*(groupHeight+gap),column=(i%columns)*(columnWidth+gap);
       if(!ranked&&method!=='probability')panel(false,column,row,panelGroups,i);
-      if(hasProbability)panel(true,column+(combo&&!stacked?panelWidth:0),row+(stacked?panelHeight:0),panelGroups,i);
+      if(hasProbability){
+        const x=column+(combo&&!stacked?panelWidth:0),y=row+(stacked?panelHeight:0);
+        if(probabilityView==='probability')panel(true,x,y,panelGroups,i);
+        else diagnosticPanel(x,y,panelGroups,i);
+      }
     });
     if(chartSlot)chartSlot.append(chart);
     else container.insertBefore(chart,evidence);
@@ -349,6 +383,76 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
       if(active)updateProbe(active.measurement(px));
     });
     chart.addEventListener('pointerleave',()=>updateProbe(probeInput.valueAsNumber));
+
+    function shade(marks,group,upper,lower,band){
+      if(upper.length<2||lower.length<2)return;
+      const color=distributionStyle?.band?.color??colors[group.index];
+      const shape=make('polygon',{'data-distribution-mark':'band','data-probability-band':band.type,
+        points:[...upper,...lower.slice().reverse()].map(pair=>pair.join(',')).join(' '),fill:color,
+        'fill-opacity':distributionStyle?.band?.opacity??.16,'aria-label':band.label});
+      shape.append(make('title',{},band.label));
+      marks.append(shape);
+    }
+
+    function diagnosticPanel(offsetX,offsetY,panelGroups,panelIndex){
+      const qq=probabilityView==='qq',viewLabel=qq?'Q–Q Plot':'P–P Plot';
+      const section=make('g',{transform:'translate('+offsetX+' '+offsetY+')','data-distribution-panel':'probability',
+        'data-probability-view':probabilityView});
+      const name=ranked?viewLabel+' · '+panelGroups[0].panelTitle:separate?viewLabel+' · '+panelGroups[0].label:viewLabel;
+      section.append(heading(panelWidth/2,22,name,{'text-anchor':'middle','font-weight':'bold'}));
+      chart.append(section);
+      const left=68,right=panelWidth-24,top=42,bottom=panelHeight-58;
+      const series=panelGroups.filter(group=>group.model).map(group=>{
+        const {model}=group,band=panelBand(group);
+        const pairs=group.points.map(([value,p])=>qq?[modelQuantile(model,p),value]:[modelCdf(model,value),p])
+          .filter(pair=>pair.every(Number.isFinite));
+        const bounds=band.points.map(({probability:p,lo,hi})=>qq?
+          [[modelQuantile(model,p),lo],[modelQuantile(model,p),hi]]:[[modelCdf(model,lo),p],[modelCdf(model,hi),p]])
+          .filter(pair=>pair.flat().every(Number.isFinite));
+        return {group,band,pairs,bounds};
+      });
+      const values=series.flatMap(({pairs,bounds})=>[...pairs.flat(),...bounds.flat(2)]);
+      if(!values.length){
+        section.append(heading(panelWidth/2,140,'No fitted distribution available.',{'text-anchor':'middle'}));
+        return;
+      }
+      let low=0,high=1;
+      if(qq){
+        low=Infinity;high=-Infinity;
+        for(const value of values){low=Math.min(low,value);high=Math.max(high,value);}
+        [low,high]=span(low,high);
+      }
+      const x=value=>left+(right-left)*fraction(value,low,high),y=value=>bottom-(bottom-top)*fraction(value,low,high);
+      const id=uid+'d'+panelIndex,clip=make('clipPath',{id});
+      const area={x:left,y:top,width:right-left,height:bottom-top};
+      clip.append(make('rect',area));defs.append(clip);
+      section.append(make('rect',{...area,fill:layout.plot_bgcolor,stroke:layout.xaxis.linecolor??layout.font.color}));
+      const tick=value=>qq?tickText(value,formatting,number):options.percent?percent(value):number(value);
+      for(const value of numericTicks(low,high,right-left)){
+        if(graph.formatting?.horizontalGrid??graph.grid)section.append(make('line',{x1:x(value),x2:x(value),y1:top,y2:bottom,stroke:layout.xaxis.gridcolor}));
+        if(labelsVisible)section.append(heading(x(value),bottom+18,tick(value),{'text-anchor':'middle'}));
+      }
+      for(const value of numericTicks(low,high,(bottom-top)*2)){
+        if(graph.formatting?.verticalGrid??graph.grid)section.append(make('line',{x1:left,x2:right,y1:y(value),y2:y(value),stroke:layout.yaxis.gridcolor}));
+        if(labelsVisible)section.append(heading(left-7,y(value)+4,tick(value),{'text-anchor':'end'}));
+      }
+      section.append(heading((left+right)/2,bottom+38,qq?'Fitted quantile':'Fitted probability',{'text-anchor':'middle'}),
+        heading(15,(top+bottom)/2,qq?'Observed quantile':'Empirical probability',{'text-anchor':'middle',
+          transform:'rotate(-90 15 '+((top+bottom)/2)+')'}));
+      const marks=make('g',{'clip-path':'url(#'+id+')'});section.append(marks);
+      const pixel=([a,b])=>[x(a),y(b)];
+      for(const {group,band,bounds} of series)
+        shade(marks,group,bounds.map(([,hi])=>pixel(hi)),bounds.map(([lo])=>pixel(lo)),band);
+      if(options.probabilityFit)marks.append(make('line',{x1:left,y1:bottom,x2:right,y2:top,
+        'data-distribution-mark':'fit',stroke:distributionStyle?.fit?.color??layout.font.color,
+        'stroke-width':distributionStyle?.fit?.width??1.5,'stroke-dasharray':dashPattern(distributionStyle?.fit?.dash,'5 4')??'none'}));
+      for(const {group,pairs} of series)for(const [a,b] of pairs){
+        const marker=distributionStyle?.marker;
+        const point=make('circle',{'data-distribution-mark':'marker',cx:x(a),cy:y(b),r:marker?.size??2.8,
+          fill:marker?.color??colors[group.index],opacity:marker?.opacity??.78});
+        point.append(make('title',{},group.label+' · '+tick(a)+' fitted · '+tick(b)+' observed'));marks.append(point);
+      }
+    }
 
     function panel(probability,offsetX,offsetY,panelGroups,panelIndex){
       const section=make('g',{transform:'translate('+offsetX+' '+offsetY+')','data-distribution-panel':probability?'probability':'ecdf'});
@@ -369,7 +473,8 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
         if(!scores.has(p))scores.set(p,probabilityScore(scaleModel,p));
         return scores.get(p);
       };
-      const available=probability?active.flatMap(g=>g.points.filter(([x])=>Number.isFinite(axisX(x))).map(([x])=>x)):
+      const available=probability?active.flatMap(group=>[...group.points.map(([value])=>value),
+        ...panelBand(group).points.flatMap(({lo,hi})=>[lo,hi])].filter(value=>Number.isFinite(axisX(value)))):
         active.flatMap(g=>[g.min,g.max]);
       if(!available.length){
         section.append(heading(panelWidth/2,140,'No measurements within the distribution support.',{'text-anchor':'middle'}));
@@ -445,13 +550,17 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
             previous=p;return pair;
           }),[x(high),y(previous+delta)]];
         };
-        if(options.confidence){
+        if(options.confidence&&!probability){
           const error=Math.sqrt(Math.log(2/(1-options.confidence))/(2*group.n));
           const area=[...staircase(error),...staircase(-error).reverse()];
           marks.append(make('polygon',{'data-distribution-mark':'band',points:area.map(pair=>pair.join(',')).join(' '),
             fill:band?.color??color,'fill-opacity':band?.opacity??.12}));
         }
         if(probability){
+          const envelope=panelBand(group);
+          const endpoints=envelope.points.filter(({lo,hi})=>Number.isFinite(axisX(lo))&&Number.isFinite(axisX(hi)));
+          shade(marks,group,endpoints.map(({hi,probability:p})=>[x(hi),y(p)]),
+            endpoints.map(({lo,probability:p})=>[x(lo),y(p)]),envelope);
           for(const [value,p,ties] of group.points){
             if(!Number.isFinite(axisX(value)))continue;
             const point=make('circle',{'data-distribution-mark':'marker',cx:x(value),cy:y(p),
@@ -535,7 +644,8 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     if(width>0&&(width!==last||height!==lastHeight)){last=width;lastHeight=height;draw(width);}
   });
   redraw();
-  return {dispose(){stopResize();frame.remove();},async image(format){
+  return {dispose(){bands.dispose();stopResize();frame.remove();},async image(format){
+    await bands.whenIdle();
     const view=document.defaultView,svg=new view.XMLSerializer().serializeToString(chart);
     const src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
     if(format==='svg')return src;

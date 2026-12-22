@@ -72,6 +72,16 @@ export async function checkDistributionPlots(browser,origin){
       if(kind==='probability'){
         await result.getByText(/Anderson–Darling simulation p =/).waitFor();
         await result.locator('[data-fitted-percentile-interval]').waitFor();
+        await result.locator('[data-probability-band="fitted"]').waitFor();
+        await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+        const inspector=ui.getByRole('complementary',{name:'Graph Options'});
+        const view=inspector.getByLabel('Probability panel view',{exact:true});
+        if(!await view.isVisible())await inspector.getByText('Distribution plot styles',{exact:true}).click();
+        await view.selectOption('pp');
+        await inspector.getByLabel('Probability panel 95% band',{exact:true}).selectOption('reference');
+        await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+        await result.locator('[data-probability-view="pp"] [data-probability-band="reference"]').waitFor();
+        await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
       }
       await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
       const editor=result.getByRole('complementary',{name:'Edit '+name,exact:true});
@@ -119,7 +129,8 @@ export async function checkDistributionPlots(browser,origin){
     const inspector=ui.getByRole('complementary',{name:'Graph Options'});
     await inspector.getByText('Distribution plot group styles',{exact:true}).click();
     await inspector.getByRole('group',{name:'Day',exact:true}).getByLabel('Curve color',{exact:true}).fill('#ab1458');
-    await inspector.getByText('Distribution plot styles',{exact:true}).click();
+    if(!await inspector.getByLabel('Fitted lines color',{exact:true}).isVisible())
+      await inspector.getByText('Distribution plot styles',{exact:true}).click();
     await inspector.getByLabel('Fitted lines color',{exact:true}).fill('#861191');
     await inspector.getByLabel('Probability markers opacity',{exact:true}).fill('0.6');
     await inspector.getByText('Ticks and labels',{exact:true}).click();
@@ -192,10 +203,17 @@ export async function checkDistributionPlots(browser,origin){
     const ranked=result.getByRole('table',{name:/^Fits for/});
     await ranked.waitFor();
     assert.equal(await ranked.locator('tbody tr').count(),30);
-    const band=result.locator('[data-distribution-panel="probability"] polygon[data-distribution-mark="band"]');
+    await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+    const comparisonOptions=ui.getByRole('complementary',{name:'Graph Options'});
+    const comparisonBand=comparisonOptions.getByLabel('Probability panel 95% band',{exact:true});
+    if(!await comparisonBand.isVisible())await comparisonOptions.getByText('Distribution plot styles',{exact:true}).click();
+    await comparisonBand.selectOption('reference');
+    await comparisonOptions.getByRole('button',{name:'Apply graph options',exact:true}).click();
+    await comparisonOptions.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+    const band=result.locator('[data-distribution-panel="probability"] polygon[data-probability-band="reference"]');
     await band.first().waitFor();
     assert.equal(await band.count(),4);
-    await result.getByText(/95% simultaneous empirical CDF bands/).waitFor();
+    await result.locator('p.pp-note').filter({hasText:/95% pointwise reference band/}).waitFor();
     await result.getByRole('combobox',{name:'Probability panels'}).selectOption('all');
     assert.ok(await band.count()>4);
     await ranked.getByRole('button',{name:/^Preview Normal for/}).click();

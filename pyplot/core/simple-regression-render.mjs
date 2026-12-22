@@ -1,10 +1,12 @@
 import {probabilityScore} from './distribution-fit.mjs';
+import {modelCdf} from './distribution-fit.mjs';
+import {regressionProbabilityBand} from './regression-probability-bands.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {orderPlotlyLegend,plotlyAdaptiveUpdate,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 
-const normal={family:'normal',parameters:{}};
+const normal={family:'normal',parameters:{location:0,scale:1}};
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const displayLimit=800;
 
@@ -35,14 +37,14 @@ const probabilityTicks=[.01,.05,.25,.5,.75,.95,.99];
 const axis=(name,i)=>name+(i===0?'':i+1);
 const rankIndex=(i,n,shown)=>Math.floor(i*(n-1)/Math.max(1,shown-1));
 
-function residualSeries(data,graph,template,view){
+function residualSeries(data,graph,template,view,bandNotes){
  const {alignment,categories,fits,regression}=data.result;
  const formatting=graph.formatting?.regressionStyle;
  const residual=formatting?.standardized?regression.standardized:regression.residual;
  const grouped=data.request.options.linearFit==='category';
  const groups=fits.map(()=>[]);
  for(let i=0;i<residual.length;i++)
-  if(Number.isFinite(residual[i]))groups[grouped?categories.membership[i]:0].push(i);
+  if(Number.isFinite(regression.residual[i]))groups[grouped?categories.membership[i]:0].push(i);
  let low=Infinity,high=-Infinity;
  for(const value of residual)if(Number.isFinite(value)){low=Math.min(low,value);high=Math.max(high,value);}
  const scale=Math.max(Math.abs(low),Math.abs(high),Number.MIN_VALUE);
@@ -52,7 +54,8 @@ function residualSeries(data,graph,template,view){
  const centers=Array.from({length:bins},(_,i)=>bins===1?low:
   low*(1-(i+.5)/bins)+high*((i+.5)/bins));
  const style=graph.formatting?.scatterStyle;
- return groups.flatMap((rows,index)=>{
+ return groups.flatMap((allRows,index)=>{
+  const rows=allRows.filter(i=>Number.isFinite(residual[i]));
   if(!rows.length)return [];
   const group=grouped?view?.styles.find(item=>item.key===categories.keys[index]):null;
   const color=group?.markerColor??group?.color??style?.markerColor??template.layout.colorway[index%template.layout.colorway.length];
@@ -62,9 +65,16 @@ function residualSeries(data,graph,template,view){
   const samples=Math.min(n,displayLimit);
   const sorted=[...rows].sort((a,b)=>residual[a]-residual[b]);
   const chosen=Array.from({length:samples},(_,i)=>rows[rankIndex(i,n,samples)]);
+  const ols=fits[index].ols,standardized=formatting?.standardized??false;
+  const mode=formatting?.residualProbabilityView??'probability';
+  const scale=standardized?1:ols?.residualSE||1;
+  const probabilityPoint=(value,p)=>{
+   const z=probabilityScore(normal,p);
+   return mode==='qq'?[z*scale,value]:mode==='pp'?[modelCdf(normal,value/scale),p]:[value,z];
+  };
   const qq=Array.from({length:samples},(_,i)=>{
    const rank=rankIndex(i,n,samples);
-   return [residual[sorted[rank]],probabilityScore(normal,(rank+.625)/(n+.25))];
+   return probabilityPoint(residual[sorted[rank]],(rank+.625)/(n+.25));
   });
   const counts=Array(bins).fill(0);
   for(const row of rows){
@@ -77,12 +87,20 @@ function residualSeries(data,graph,template,view){
    points(1,chosen.map(row=>regression.fitted[row]),chosen.map(row=>residual[row])),
    {type:'bar',xaxis:'x3',yaxis:'y3',x:centers,y:counts,width,opacity:.5,marker:{color},name:label,legendgroup:String(index),showlegend:false},
    points(3,chosen.map(row=>alignment.sourceIndices[row]+1),chosen.map(row=>residual[row]))];
-  if(n>2&&qq[0][0]!==qq.at(-1)[0]){
-   const [a,b]=[.25,.75].map(p=>residual[sorted[Math.round(p*(n-1))]]);
-   if(a!==b){
-    const slope=(probabilityScore(normal,.75)-probabilityScore(normal,.25))/(b-a);
-    const x=[qq[0][0],qq.at(-1)[0]],y=x.map(value=>probabilityScore(normal,.25)+(value-a)*slope);
-    if(y.every(Number.isFinite))traces.push({type:'scatter',mode:'lines',x,y,showlegend:false,line:{color,dash:'dot',width:1},hoverinfo:'skip'});
+  if(n>2&&ols?.regular){
+   const reference=[(0+.625)/(n+.25),(n-.375)/(n+.25)].map(p=>
+    probabilityPoint(probabilityScore(normal,p)*scale,p));
+   traces.push({type:'scatter',mode:'lines',x:reference.map(point=>point[0]),y:reference.map(point=>point[1]),
+    showlegend:false,line:{color,dash:'dot',width:1},hoverinfo:'skip'});
+   const band=regressionProbabilityBand(ols,allRows.map(i=>alignment.x[i]),allRows.map(i=>regression.leverage[i]),
+    standardized,formatting?.residualProbabilityBand??'auto');
+   if(band.reason)bandNotes.add(band.reason);
+   if(band.points?.length>1){
+    bandNotes.add(band.label);
+    const outline=[...band.points.map(({hi,p})=>probabilityPoint(hi,p)),
+     ...band.points.slice().reverse().map(({lo,p})=>probabilityPoint(lo,p))];
+    traces.unshift({type:'scatter',mode:'lines',x:outline.map(point=>point[0]),y:outline.map(point=>point[1]),
+     fill:'toself',fillcolor:color,opacity:.15,line:{width:0},showlegend:false,hoverinfo:'skip',name:band.label});
    }
   }
   return traces;
@@ -108,7 +126,11 @@ export function createRegressionDiagnostics({document,host}){
   if(chartSize)target.style.width='min(100%, '+chartSize.width+'px)';
   host.append(heading,target);
   const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
-  const traces=residualSeries(data,graph,template,view);
+  const bandNotes=new Set(),traces=residualSeries(data,graph,template,view,bandNotes);
+  if(bandNotes.size){
+   const note=document.createElement('p');note.className='pp-note';note.textContent=[...bandNotes].join(' · ');host.append(note);
+  }
+  const mode=graph.formatting?.regressionStyle?.residualProbabilityView??'probability';
   if(!traces.length){
    target.textContent=graph.formatting?.regressionStyle?.standardized?
     'Standardized residuals require a fit with positive residual variance and leverage below one.':
@@ -132,12 +154,17 @@ export function createRegressionDiagnostics({document,host}){
      showgrid:graph.formatting?.horizontalGrid??graph.grid};
     layout[axis('yaxis',i)]={domain:y,anchor:axis('x',i),title:{text:axisLabel(yLabels[i])},fixedrange:true,nticks:5,
      zeroline:i===1||i===3,showgrid:graph.formatting?.verticalGrid??graph.grid};
-    if(i===0){
+    if(i===0&&mode!=='probability'){
+     layout.xaxis.title.text=mode==='qq'?'Fitted residual quantile':'Fitted probability';
+     layout.yaxis.title.text=mode==='qq'?'Observed residual quantile':'Empirical probability';
+     if(mode==='pp')for(const key of ['xaxis','yaxis'])Object.assign(layout[key],{range:[0,1],tickformat:'.0%'});
+    }
+    if(i===0&&mode==='probability'){
      layout.yaxis.tickmode='array';
      layout.yaxis.tickvals=probabilityTicks.map(p=>probabilityScore(normal,p));
      layout.yaxis.ticktext=probabilityTicks.map(p=>Math.round(100*p)+'%');
     }
-    layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,y:top,yanchor:'bottom',showarrow:false,text:headings[i]});
+    layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,y:top,yanchor:'bottom',showarrow:false,text:i===0&&mode!=='probability'?(mode==='qq'?'Residual Q–Q plot':'Residual P–P plot'):headings[i]});
    }
    setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(graph,layout,traces,width,layout.height));
    await loaded.react(target,orderPlotlyLegend(traces,graph),layout,{displayModeBar:false,staticPlot:false,scrollZoom:false});

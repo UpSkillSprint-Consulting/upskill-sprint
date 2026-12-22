@@ -6,6 +6,12 @@ const dashChoices=[['','Use default'],...Array.from(new Set(['solid',...GUIDE_DA
 export function createDistributionOptionsView(document,field,form){
   const panel=document.createElement('details'),summary=document.createElement('summary');
   summary.textContent='Distribution plot styles';panel.append(summary);form.append(panel);
+  const probabilityView=field('Probability panel view','distribution-probability-view','',[
+    ['probability','Probability plot'],['qq','Q–Q plot'],['pp','P–P plot'],
+  ],panel);
+  const probabilityBand=field('Probability panel 95% band','distribution-probability-band','',[
+    ['auto','Auto (fitted percentiles)'],['fitted','Fitted percentiles'],['reference','Reference for observed points'],['none','Hide band'],
+  ],panel);
   const sections=Object.entries(DISTRIBUTION_STYLE_FIELDS).map(([key,{label,...properties}])=>{
     const group=document.createElement('fieldset'),legend=document.createElement('legend');
     legend.textContent=label;group.append(legend);panel.append(group);
@@ -24,6 +30,11 @@ export function createDistributionOptionsView(document,field,form){
   return {
     load(method,format){
       panel.hidden=!method;
+      for(const [input,value] of [[probabilityView,format?.probabilityView??'probability'],[probabilityBand,format?.probabilityBand??'auto']]){
+        input.disabled=!method||method==='ecdf';
+        input.parentElement.hidden=input.disabled;
+        input.value=value;
+      }
       for(const {key,group,inputs} of sections){
         const active=Boolean(method)&&(key!=='step'||method!=='probability')&&(key!=='marker'||method!=='ecdf');
         group.hidden=!active;group.disabled=!active;
@@ -32,6 +43,8 @@ export function createDistributionOptionsView(document,field,form){
     },
     capture(view){
       const output=view?{view}:{};
+      if(!probabilityView.disabled&&probabilityView.value!=='probability')output.probabilityView=probabilityView.value;
+      if(!probabilityBand.disabled&&probabilityBand.value!=='auto')output.probabilityBand=probabilityBand.value;
       for(const {key,group,inputs} of sections){
         if(group.disabled)continue;
         const entries=Object.entries(inputs).filter(([,input])=>input.value!==''||input.validity.badInput);
