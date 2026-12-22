@@ -71,6 +71,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The container user differs from the runner that owns this checkout.
+          git config --global --add safe.directory "$PWD"
           export PYPLOT_AXE_SCRIPT="$PWD/node_modules/axe-core/axe.min.js"
           mkdir -p artifacts/pyplot-benchmarks
           git rev-parse HEAD | tee artifacts/pyplot-benchmarks/workspace-shell.log
