@@ -1,6 +1,7 @@
 import {DataError} from './data-error.mjs';
 import {quantileTermLabel} from './quantile-model-report.mjs';
-import {checkFields} from './validation-policy.mjs';
+import {normalizeQuantileDashboard} from './quantile-dashboard-options.mjs';
+import {projectDiagnosticPanels} from './quantile-dashboard-diagnostics.mjs';
 
 const code='INVALID_QUANTILE_DASHBOARD';
 const unavailable=(id,title,reason)=>({id,title,reason,points:[]});
@@ -15,12 +16,13 @@ function termPoint(model,inference,index){
 
 // The dashboard projects one Results payload. It never estimates, scores or loads data.
 export function buildQuantileDashboard(data,selection={}){
- checkFields(selection,['termIndex','forestQuantile','scenarioId'],code);
+ const {forestQuantile:requestedQuantile,...preferences}=selection;
+ const settings=normalizeQuantileDashboard(preferences);
  const {result:{fit,terms,columns,inference,validation,scenarios,datasetPin}}=data;
  const interceptIndex=terms.findIndex(term=>term.kind==='intercept');
  const predictorIndex=terms.findIndex(term=>term.kind!=='intercept');
- const {termIndex=predictorIndex<0?interceptIndex:predictorIndex,
-  forestQuantile=fit.models.find(({q})=>q===.5)?.q??fit.models[0]?.q,scenarioId}=selection;
+ const {termIndex=predictorIndex<0?interceptIndex:predictorIndex,scenarioId}=settings;
+ const forestQuantile=requestedQuantile??settings.quantile??fit.models.find(({q})=>q===.5)?.q??fit.models[0]?.q;
  if(!Number.isInteger(termIndex)||termIndex<0||termIndex>=terms.length)
   throw new DataError(code,'Choose a term from the fitted model.');
  const forestModel=fit.models.find(model=>model.q===forestQuantile);
@@ -58,5 +60,6 @@ export function buildQuantileDashboard(data,selection={}){
   forest,scenarioProfile,
   validationPanel('calibration','Test coverage by quantile',['strictCoverage','inclusiveCoverage']),
   validationPanel('pinball-loss','Test pinball loss by quantile',['meanLoss','baselineLoss']),
+  ...projectDiagnosticPanels({...data.result,scenarioSettings:data.request?.options?.scenarios},settings,forestQuantile),
  ]};
 }

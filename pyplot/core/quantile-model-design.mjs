@@ -10,6 +10,7 @@ import {normalizeQuantileValidation} from './quantile-holdout.mjs';
 import {evaluateQuantileModel,quantileValidationColumn} from './quantile-model-validation.mjs';
 import {encodeQuantilePredictors,QUANTILE_TRANSFORMS as continuous} from './quantile-predictor-encoding.mjs';
 import {normalizeQuantileScenarios,scenarioProfiles,scoreQuantileGrid} from './quantile-scenarios.mjs';
+import {fitScatterLines} from './scatter-linear-fit.mjs';
 
 const code='INVALID_QUANTILE_DESIGN';
 const fail=message=>{throw new DataError(code,message);};
@@ -202,7 +203,14 @@ export async function computeQuantileModel(registry,request,{signal,onProgress,r
   return [id,{min:Math.min(...values),max:Math.max(...values)}];
  }));
  const profiles=scenarioProfiles(raw.numbers,raw.values);
+ const values=Object.fromEntries([...raw.numbers,...raw.factors].map(id=>[id,raw.values.get(id)]));
+ const fitted=fit.models.map(model=>model.reason?null:Float64Array.from(response,(_,position)=>
+  design.reduce((sum,feature,i)=>sum+feature[position]*model.coefficients[i],0)));
+ const simple=terms.length===2&&terms[0].kind==='intercept'&&terms[1].kind==='continuous'&&terms[1].degree===1&&
+  metadata[terms[1].columnId].transform==='identity';
+ const ols=simple?(await fitScatterLines({x:values[terms[1].columnId],y:response},null,()=>checkpoint(),'confidence'))[0]:null;
  const result={...lineage,terms,metadata,numericDomain,profiles,columns,fit,
+  diagnostics:{actual:response,values,fitted,ols},
   ...(inference?{inference}:{}),...(validation?{validation}:{})};
  if(options.scenarios)result.scenarios=scoreQuantileGrid(result,options.scenarios);
  return {schemaVersion:1,request,observations:counts,result};

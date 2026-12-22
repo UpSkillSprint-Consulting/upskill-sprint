@@ -67,9 +67,12 @@ export async function evaluateQuantileModel({dataset,raw,settings,quantiles,fitT
    else{
     const fit=await run({design:fitted.design,response:fitted.response,quantiles},{signal});
     const observed=Float64Array.from(eligible,({position})=>response[position]);
+    fold.predictionPositions=Uint16Array.from(eligible,({position})=>position);
+    fold.predictions=[];
     fold.metrics=fit.models.map(model=>{
-     if(model.reason)return {q:model.q,reason:model.reason};
+     if(model.reason){fold.predictions.push(null);return {q:model.q,reason:model.reason};}
      const predicted=Float64Array.from(eligible,({values})=>values.reduce((sum,value,i)=>sum+value*model.coefficients[i],0));
+     fold.predictions.push(predicted);
      try{return scoreQuantileHoldout(model.q,fitted.response,observed,predicted);}
      catch(error){
       if(error.code!=='INVALID_QUANTILE_HOLDOUT')throw error;

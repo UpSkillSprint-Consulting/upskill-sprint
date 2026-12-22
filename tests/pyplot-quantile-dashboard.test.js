@@ -57,3 +57,41 @@ test('QR09 leaves optional panels unavailable and validates explicit panel selec
  assert.throws(()=>buildQuantileDashboard(data,{termIndex:1}),{code:'INVALID_QUANTILE_DASHBOARD'});
  assert.throws(()=>buildQuantileDashboard(data,{scenarioId:'missing'}),{code:'INVALID_QUANTILE_DASHBOARD'});
 });
+
+test('QR09 builds all fifteen figures from a single fit with ranges, held-out observations and an OLS overlay',async()=>{
+ const {DatasetRegistry}=await import('../pyplot/core/dataset.mjs');
+ const {createStatisticalComputation}=await import('../pyplot/core/statistical-computation.mjs');
+ const {fitMultivariableQuantiles}=await import('../pyplot/core/quantile-multivariable-adapter.mjs');
+ const {buildQuantileDashboard}=await import('../pyplot/core/quantile-dashboard.mjs');
+ const {quantilePanelFigure}=await import('../pyplot/core/quantile-dashboard-traces.mjs');
+ const {dashboardObservationsCsv}=await import('../pyplot/core/quantile-dashboard-reports.mjs');
+ const {QUANTILE_PANELS}=await import('../pyplot/core/quantile-dashboard-options.mjs');
+ const registry=new DatasetRegistry();
+ const sheet=registry.register({name:'Dashboard test',source:{kind:'sample'},
+  columns:[{name:'Speed',type:'number'},{name:'Power',type:'number'}],
+  rows:Array.from({length:36},(_,i)=>[(i>>1)+1,2*((i>>1)+1)+(i%2?.3:-.3)])});
+ const [x,y]=sheet.columns.map(column=>column.id);
+ let calls=0;
+ const compute=createStatisticalComputation(registry,{runQuantileModel:input=>{
+  calls++;return fitMultivariableQuantiles(input);
+ }});
+ const data=await compute({schemaVersion:1,method:'regression.quantile.multivariable',methodVersion:1,
+  source:{datasetId:sheet.id,version:sheet.version,datasetSchemaVersion:sheet.schemaVersion,columnId:y},
+  options:{numeric:[x],quantiles:[.1,.5,.9],validation:{kind:'kfold',folds:3},
+   scenarios:{grid:{columnId:x,mode:'count',min:1,max:18,count:9},range:{kind:'central',coverage:.8}}}});
+ const {panels}=buildQuantileDashboard(data,{sample:'test',coverage:.8,minimum:1,ols:true});
+ assert.equal(panels.length,15);
+ assert.deepEqual(new Set(panels.map(panel=>panel.id)),new Set(Object.keys(QUANTILE_PANELS)));
+ for(const panel of panels)assert.ok(quantilePanelFigure(panel).traces?.length,panel.id);
+ const actual=panels.find(panel=>panel.id==='actual-predicted');
+ assert.equal(actual.observationCount,36);
+ assert.ok(actual.points.every(point=>point.fold>=1));
+ const fan=buildQuantileDashboard(data,{ols:true}).panels.find(panel=>panel.id==='fan');
+ assert.equal(fan.ols.ok,true);
+ assert.ok(quantilePanelFigure(fan).traces.some(trace=>trace.name==='OLS mean fit'));
+ assert.ok(quantilePanelFigure(fan).traces.some(trace=>trace.name==='OLS 95% mean CI'));
+ const csv=(await dashboardObservationsCsv(data,{sample:'test',coverage:.8})).join('');
+ assert.equal(csv.trimEnd().split('\r\n').length,109);
+ assert.match(csv,/Row ID.*Residual.*Range width.*Nominal range coverage/);
+ assert.equal(calls,4);
+});
