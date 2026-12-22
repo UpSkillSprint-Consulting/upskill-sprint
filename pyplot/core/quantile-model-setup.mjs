@@ -1,7 +1,14 @@
-import {isScatterCategory,isScatterMeasurement} from './scatter-design.mjs';
+import {isScatterCategory,isScatterDate,isScatterMeasurement} from './scatter-design.mjs';
 import {DEFAULT_REGRESSION_QUANTILES,parseRegressionQuantiles} from './quantile-regression.mjs';
 import {MULTIVARIABLE_QUANTILE_METHOD,QUANTILE_MODEL,QUANTILE_MODEL_NAME,normalizeQuantileModelOptions} from './quantile-model-design.mjs';
 import {QUANTILE_PAIRS_PERCENTILE,QUANTILE_BOOTSTRAP_DEFAULTS} from './quantile-bootstrap.mjs';
+import {QUANTILE_VALIDATION_LABELS} from './quantile-holdout.mjs';
+
+const validationFields={
+ explicit:['testRows'],random:['testFraction','seed'],group:['columnId','testGroups'],
+ time:['columnId','cutoff','gap'],kfold:['folds','repeats','seed'],'group-kfold':['columnId','folds','seed'],
+ rolling:['columnId','folds','gap'],
+};
 
 export function createQuantileModelSetup({document,api,onResult}){
  const root=document.getElementById('pp-'+QUANTILE_MODEL),Option=document.defaultView.Option;
@@ -41,6 +48,28 @@ export function createQuantileModelSetup({document,api,onResult}){
  const seed=field(inferenceControls,'Bootstrap seed','number');
  draws.min=199;draws.max=3999;seed.min=0;seed.max=0xffffffff;
  inferenceControls.append(el('p','For independent worksheet rows. Rank-deficient or unsuccessful resamples are counted and can make intervals unavailable.'));
+ const validation=group(form,'Model validation');
+ const validationMethod=field(validation,'Validation method','',[['none','None (in-sample)'],...Object.entries(QUANTILE_VALIDATION_LABELS)]);
+ const validationInputs={
+  testRows:field(validation,'Test worksheet rows','text'),
+  testFraction:field(validation,'Test percentage','number'),
+  seed:field(validation,'Validation seed','number'),
+  folds:field(validation,'Folds','number'),
+  repeats:field(validation,'Repeats','number'),
+  columnId:field(validation,'Validation column','',[]),
+  testGroups:field(validation,'Test groups','text'),
+  cutoff:field(validation,'Order cutoff','text'),
+  gap:field(validation,'Order gap','number'),
+ };
+ validationInputs.testRows.placeholder='Example: 4, 8, 12';
+ validationInputs.testGroups.placeholder='Separate groups with commas';
+ validationInputs.gap.min=0;validationInputs.gap.step='any';
+ validationInputs.testFraction.min=1;validationInputs.testFraction.max=99;
+ validationInputs.seed.min=0;validationInputs.seed.max=0xffffffff;
+ validationInputs.folds.min=2;validationInputs.folds.max=10;
+ validationInputs.repeats.min=1;validationInputs.repeats.max=3;
+ const validationHint=el('p');
+ validation.append(validationHint);
  const range=group(form,'Source rows');
  const first=field(range,'First worksheet row','number'),last=field(range,'Last worksheet row','number');
  first.min=last.min=1;
@@ -53,6 +82,58 @@ export function createQuantileModelSetup({document,api,onResult}){
  const selected=()=>roleRows.filter(({role})=>role.value);
  const choices=()=>[['','Choose predictor'],...selected().map(({column})=>[column.id,column.name])];
  const fillPair=(control,value)=>{control.replaceChildren(...choices().map(([id,name])=>new Option(name,id)));control.value=value;};
+ function syncValidation(busy,preferredColumn=validationInputs.columnId.value){
+  const kind=validationMethod.value,grouped=['group','group-kfold'].includes(kind);
+  const available=(dataset?.columns??[]).filter(column=>grouped?isScatterCategory(column):
+   isScatterMeasurement(column)||isScatterDate(column));
+  validationInputs.columnId.replaceChildren(new Option('Choose column',''),...available.map(({id,name})=>new Option(name,id)));
+  validationInputs.columnId.value=available.some(({id})=>id===preferredColumn)?preferredColumn:'';
+  for(const [key,input] of Object.entries(validationInputs)){
+   const show=validationFields[kind]?.includes(key);
+   input.parentElement.hidden=!show;input.disabled=!show||!dataset||busy;
+   input.required=Boolean(show);
+  }
+  const column=available.find(item=>item.id===validationInputs.columnId.value);
+  validationInputs.cutoff.type=column?.type==='date'?'date':column?.type==='datetime'?'datetime-local':'number';
+  validationInputs.cutoff.step='any';
+  validationHint.textContent=['time','rolling'].includes(kind)?
+   'Training rows precede test rows. The gap uses column units, days for dates or milliseconds for date and time.':
+   kind==='kfold'||kind==='random'?'Choose grouped or ordered validation for repeated subjects or time-dependent data.':'';
+ }
+ function readValidation(){
+  const kind=validationMethod.value;
+  if(kind==='none')return {};
+  const column=dataset.columns.find(({id})=>id===validationInputs.columnId.value);
+  const list=key=>validationInputs[key].value.split(',').map(value=>value.trim());
+  const values={};
+  for(const key of validationFields[kind]){
+   const input=validationInputs[key];
+   if(key==='testRows')values[key]=list(key).map(Number);
+   else if(key==='testGroups')values[key]=list(key).map(value=>{
+    if(column?.type==='boolean')return value.toLowerCase()==='true'?true:value.toLowerCase()==='false'?false:null;
+    return ['number','integer'].includes(column?.type)&&value?Number(value):value;
+   });
+   else if(key==='columnId')values[key]=input.value;
+   else if(key==='testFraction')values[key]=input.valueAsNumber/100;
+   else if(key==='cutoff'&&column?.type==='date')values[key]=input.valueAsNumber/86400000;
+   else if(key==='cutoff'&&column?.type==='datetime')values[key]=Date.parse(input.value+'Z');
+   else values[key]=input.valueAsNumber;
+  }
+  return {validation:{kind,...values}};
+ }
+ function loadValidation(saved){
+  validationMethod.value=saved?.kind??'none';
+  syncValidation(false,saved?.columnId??'');
+  const defaults={testFraction:.25,seed:5489,folds:5,repeats:1,gap:0,cutoff:'',testRows:[],testGroups:[]};
+  for(const [key,value] of Object.entries({...defaults,...saved})){
+   if(key==='kind'||key==='columnId')continue;
+   const input=validationInputs[key];
+   if(key==='cutoff'&&typeof value==='number'&&['date','datetime-local'].includes(input.type)){
+    const date=new Date(value*(input.type==='date'?86400000:1));
+    input.value=Number.isFinite(date.getTime())?date.toISOString().slice(0,input.type==='date'?10:23):'';
+   }else input.value=key==='testFraction'?Math.round(value*100):Array.isArray(value)?value.join(', '):value;
+  }
+ }
  function sync(){
   const busy=Boolean(task);
   for(const row of roleRows){
@@ -72,9 +153,10 @@ export function createQuantileModelSetup({document,api,onResult}){
    }
    remove.disabled=busy;
   }
-  for(const input of [response,first,last,quantiles,intercept,method])input.disabled=busy||!dataset;
+  for(const input of [response,first,last,quantiles,intercept,method,validationMethod])input.disabled=busy||!dataset;
   inferenceControls.hidden=method.value==='none';
   for(const input of [confidence,scope,draws,seed])input.disabled=busy||!dataset||inferenceControls.hidden;
+  syncValidation(busy);
   add.disabled=busy||selected().length<2||pairRows.length>=16;
   run.disabled=!ready||!dataset||busy||!response.value||!selected().length;
   cancel.hidden=!busy;
@@ -124,6 +206,7 @@ export function createQuantileModelSetup({document,api,onResult}){
   method.value=options?.inference?.method??'none';
   confidence.value=savedInference.confidence;scope.value=savedInference.scope;
   draws.value=savedInference.draws;seed.value=savedInference.seed;
+  loadValidation(options?.validation);
   first.value=request?.selection?request.selection.start+1:'';
   last.value=request?.selection?.end??'';
   for(const pair of options?.terms.interactions??[])addPair(pair);
@@ -137,7 +220,8 @@ export function createQuantileModelSetup({document,api,onResult}){
  };
  add.addEventListener('click',()=>{addPair();sync();pairRows.at(-1).controls[0].focus();});
  form.addEventListener('change',event=>{
-  if(event.target===response||event.target===method||roleRows.some(row=>row.role===event.target))sync();
+  if([response,method,validationMethod,validationInputs.columnId].includes(event.target)||
+     roleRows.some(row=>row.role===event.target))sync();
  });
  cancel.addEventListener('click',()=>{stop();status.textContent='Calculation cancelled.';run.focus();});
  form.addEventListener('submit',async event=>{
@@ -159,7 +243,7 @@ export function createQuantileModelSetup({document,api,onResult}){
    }};
    const options=normalizeQuantileModelOptions({numeric:numeric.map(row=>row.column.id),factors:factors.map(row=>row.column.id),
     quantiles:parseRegressionQuantiles(quantiles.value).quantiles,terms:{intercept:intercept.checked,continuous,categorical,
-     interactions:pairRows.map(row=>row.controls.map(control=>control.value))},...inferenceOptions},response.value);
+     interactions:pairRows.map(row=>row.controls.map(control=>control.value))},...inferenceOptions,...readValidation()},response.value);
    const selection=first.value||last.value?{start:first.value?first.valueAsNumber-1:0,end:last.value?last.valueAsNumber:source.rowCount}:null;
    if(selection&&(!Number.isInteger(selection.start)||!Number.isInteger(selection.end)||
       selection.start<0||selection.end<=selection.start||selection.end>source.rowCount))
@@ -169,8 +253,9 @@ export function createQuantileModelSetup({document,api,onResult}){
    try{
     const result=await api.statisticalComputation({schemaVersion:1,method:MULTIVARIABLE_QUANTILE_METHOD,methodVersion:1,
      source:{datasetId:source.id,version:source.version,datasetSchemaVersion:source.schemaVersion,columnId:response.value},
-     selection,options},{signal:controller.signal,onProgress:options.inference?(completed,total)=>{
-      if(task===controller&&(completed===total||completed%20===0))status.textContent='Bootstrap resamples '+completed+' of '+total+'…';
+     selection,options},{signal:controller.signal,onProgress:options.inference||options.validation?(completed,total)=>{
+      if(task===controller&&(!options.inference||completed===total||completed%20===0))
+       status.textContent=(options.inference?'Bootstrap resamples ':'Validation folds ')+completed+' of '+total+'…';
      }:undefined});
     if(task!==controller)return;
     const title=(QUANTILE_MODEL_NAME+' · '+result.result.columns[result.request.source.columnId]).slice(0,120);

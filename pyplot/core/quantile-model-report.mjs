@@ -1,3 +1,5 @@
+import {QUANTILE_VALIDATION_LABELS} from './quantile-holdout.mjs';
+
 const number=new Intl.NumberFormat(undefined,{maximumSignificantDigits:8});
 const scalar=value=>typeof value==='number'?number.format(value):String(value??'');
 const quote=value=>'"'+(/^[\s]*[=+@-]|^[\t\r\n]/u.test(value)?"'":'')+value.replaceAll('"','""')+'"';
@@ -31,6 +33,44 @@ export function quantileModelReportCsv(data){
  return [row(tableHeadings(data)),...quantileModelRows(data).map(row)];
 }
 
+const metricLabels=['Quantile','Scored test predictions','Mean pinball loss','Baseline loss',
+ 'Loss improvement (%)','Strict coverage (%)','Inclusive coverage (%)','Ties','Status'];
+const percent=value=>value==null?null:value*100;
+const metricRow=metric=>[metric.q,metric.observations??0,metric.meanLoss,metric.baselineLoss,
+ percent(metric.improvement),percent(metric.strictCoverage),percent(metric.inclusiveCoverage),metric.ties,metric.reason??'Scored'];
+
+function reportValidation(data,host,add){
+ const {validation,columns}=data.result;
+ if(!validation){add(host,'p','Model evaluation · In-sample only');return;}
+ const {folds,kind,pooled}=validation;
+ const section=add(host,'section','');
+ add(section,'h4','Model validation');
+ const column=columns[data.request.options.validation.columnId];
+ add(section,'p',QUANTILE_VALIDATION_LABELS[kind]+' · '+folds.length+' fold'+(folds.length===1?'':'s')+(column?' · '+column:''));
+ add(section,'p','Each validation fit learns preprocessing and its baseline from training rows. The coefficient table below fits all eligible rows.');
+ add(section,'p','Strict coverage counts observations below the prediction. Inclusive coverage also counts ties.');
+ function table(parent,label,headings,rows){
+  const region=add(parent,'div','');region.className='pp-result-table-scroll';
+  const table=add(region,'table','');table.setAttribute('aria-label',label);
+  const heading=add(add(table,'thead',''),'tr','');
+  for(const name of headings)add(heading,'th',name).scope='col';
+  const body=add(table,'tbody','');
+  for(const values of rows){
+   const tr=add(body,'tr','');
+   for(const value of values)add(tr,'td',value==null?'—':scalar(value));
+  }
+ }
+ table(section,'Pooled validation metrics',[...metricLabels,'Scored folds'],
+  pooled.map(metric=>[...metricRow(metric),metric.successfulFolds]));
+ const details=add(section,'details','');
+ add(details,'summary','Fold metrics and worksheet rows');
+ table(details,'Validation fold metrics',['Repeat','Fold',...metricLabels,'Training baseline'],
+  folds.flatMap(fold=>fold.metrics.map(metric=>[fold.repeat,fold.fold,...metricRow(metric),metric.baseline])));
+ table(details,'Validation fold membership',['Repeat','Fold','Training rows','Test rows','Gap rows','Unscored test rows'],
+  folds.map(({repeat,fold,membership,excluded})=>[repeat,fold,...['train','test','gap'].map(key=>membership[key].join(', ')),
+   excluded.map(({row,reason,columnId})=>row+' ('+reason+(columnId?' in '+columns[columnId]:'')+')').join(', ')]));
+}
+
 export function renderQuantileModelReport(document,data,host){
  const add=(parent,tag,text)=>{const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;};
  const {observations,request,result:{columns,fit,metadata,terms,inference}}=data;
@@ -46,6 +86,7 @@ export function renderQuantileModelReport(document,data,host){
    number.format(inference.draws)+' paired resamples · Seed '+inference.seed);
   add(host,'p','Assumes independent rows. Coefficients use the original model coding and scale.');
  }
+ reportValidation(data,host,add);
  const coding=add(host,'details','');
  add(coding,'summary','Predictor coding and scale');
  const list=add(coding,'ul','');

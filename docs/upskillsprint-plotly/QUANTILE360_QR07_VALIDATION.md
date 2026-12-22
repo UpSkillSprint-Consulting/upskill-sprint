@@ -1,7 +1,9 @@
 # Quantile360 QR07 validation
 
-The first QR07 slice creates holdouts from stable eligible worksheet row IDs. It supports explicit test membership, seeded random holdout, selected test groups, and an ordered cutoff with an optional gap. The partition retains worksheet row order. Typed group values stay separate, all rows in a group stay together, and equal timestamps always land in the same partition.
+Use **Validation options** in Quantile Regression Results. Choose an explicit, seeded random, grouped or ordered holdout, repeated K-fold, Group K-fold, or rolling-origin validation. Eligibility and stable row identities come from the pinned worksheet. Grouped folds keep complete groups together and rolling folds train on earlier order values only. Equal order values stay together, and an optional gap separates training from test.
 
-Scoring compares the model's test pinball loss to an empirical quantile computed only from training responses. It returns strict and inclusive coverage and the tie count. Improvement is unavailable when baseline loss is zero.
+The worker learns transformation scaling and categorical encodings on each fold's training rows, then applies that exact encoding to test rows. The fold table identifies test rows with unseen levels, invalid transformations or numerical overflow. An unavailable training fit remains visible with a reason. The separate full-data fit provides coefficients and optional inference.
 
-This slice is internal. The next integration must build transforms and categorical encodings on training rows, map them to test rows with explicit unseen-level handling, and wire validation results to the worker and Results. Cross-validation, subgroup reporting and tuning also remain open.
+Results compare out-of-sample pinball loss to a training-only empirical quantile baseline. Coverage is reported both strictly below and at or below the predicted quantile. Pooled metrics weight each scored prediction equally, including each repeat of repeated K-fold, and disclose how many folds produced a score. The fold report lists worksheet row membership and the training baseline. Baseline improvement is unavailable at zero baseline loss. Validation controls and fold membership reproduce after reopen under workspace schema 45.
+
+The initial release scores the configured model. Automated tuning, weighted scoring and conformal intervals remain outside this implementation.
