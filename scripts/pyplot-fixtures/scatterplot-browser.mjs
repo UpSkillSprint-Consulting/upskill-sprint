@@ -646,6 +646,106 @@ export async function checkQuantileRegression(browser,origin){
  }finally{await page.close();}
 }
 
+export async function checkQuantileModel(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:920}});
+ page.setDefaultTimeout(20000);
+ try{
+  const template=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+  const rows=Array.from({length:32},(_,i)=>{
+   const diameter=(i>>1)+1,factor=i%2;
+   return [factor?'Night':'Day',diameter,true,2+2*diameter+factor+.25*diameter*factor];
+  });
+  const sample=template.replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Pressure',type:'number'}")
+   .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+  assert.notEqual(template,sample);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body:sample}));
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-quantile-model-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar');
+  const menu=label=>ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+label+'$')});
+  const close=()=>ui.getByRole('button',{name:'Close all windows',exact:true}).press('Enter');
+  await menu('Data').click();
+  await ui.getByRole('link',{name:'Datasets',exact:true}).click();
+  await ui.locator('#dm-sample').click();
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close();
+  const stat=menu('Stat');
+  await stat.click();
+  const regression=stat.locator('..').locator('summary').filter({hasText:/^Regression$/});
+  await regression.click();
+  await regression.locator('..').getByRole('button',{name:'Quantile Regression',exact:true}).click();
+  const setup=ui.locator('#pp-quantile-model');
+  const field=(parent,label)=>parent.getByLabel(label,{exact:true});
+  await field(setup,'Response').selectOption({label:'Pressure'});
+  await field(setup,'Diameter (mm) role').selectOption('numeric');
+  await field(setup,'Shift role').selectOption('factor');
+  await field(setup,'Shift reference level').fill('Night');
+  await field(setup,'Standardize Diameter (mm)').check();
+  await field(setup,'Quantiles').fill('.25, .5, .75');
+  await field(setup,'First worksheet row').fill('3');
+  await field(setup,'Last worksheet row').fill('30');
+  await setup.getByRole('button',{name:'Add interaction',exact:true}).click();
+  await field(setup,'Interaction 1 first predictor').selectOption({label:'Diameter (mm)'});
+  await field(setup,'Interaction 1 second predictor').selectOption({label:'Shift'});
+  await setup.getByRole('button',{name:'Fit Quantile Regression',exact:true}).click();
+  await setup.getByText('Quantile Regression opened in Results.',{exact:true}).waitFor().catch(async error=>{
+   throw new Error('Multivariable model setup: '+await setup.getByRole('status').textContent(),{cause:error});
+  });
+  await close();
+  const result=ui.locator('#pp-result-document');
+  const models=result.getByRole('table',{name:'Multivariable quantile regression estimates'});
+  await models.waitFor();
+  assert.equal(await models.locator('tbody tr').count(),12);
+  assert.match(await models.textContent(),/Diameter \(mm\) × Shift = Day/);
+  const edit=result.getByRole('button',{name:'Edit analysis',exact:true});
+  const dock=result.getByRole('complementary',{name:'Edit Quantile Regression',exact:true});
+  const dockSetup=dock.locator('#pp-quantile-model');
+  await edit.click();
+  await dockSetup.waitFor({timeout:5000}).catch(async error=>{
+   throw new Error('Multivariable model editor: '+(await dock.locator('.pp-analysis-setup > p').allTextContents()).join(' '),{cause:error});
+  });
+  await field(dockSetup,'Quantiles').fill('.2');
+  await dock.press('Escape');
+  assert.equal(await models.locator('tbody tr').count(),12);
+  await edit.click();
+  await field(dockSetup,'Quantiles').fill('.2, .8');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await models.getByRole('cell',{name:'0.8',exact:true}).first().waitFor();
+  const saved=await models.textContent();
+  assert.equal(await models.locator('tbody tr').count(),8);
+  const exportMenu=result.locator('summary').filter({hasText:/^Export chart$/});
+  if(await exportMenu.locator('..').getAttribute('open')===null)await exportMenu.click();
+  const [csv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  assert.match(await readFile(await csv.path(),'utf8'),/Mean pinball loss/);
+  const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await ui.locator('#wp-name').fill('Saved multivariable quantiles');
+  await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await enable();
+  await ui.getByText('Actions for Saved multivariable quantiles',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close();
+  await models.waitFor();
+  assert.equal(await models.textContent(),saved);
+  await edit.click();
+  assert.equal(await field(dockSetup,'Quantiles').inputValue(),'0.2, 0.8');
+  assert.equal(await field(dockSetup,'Shift reference level').inputValue(),'Night');
+  assert.equal(await field(dockSetup,'Standardize Diameter (mm)').isChecked(),true);
+  assert.equal(await field(dockSetup,'First worksheet row').inputValue(),'3');
+  assert.equal(await field(dockSetup,'Last worksheet row').inputValue(),'30');
+  assert.equal(await field(dockSetup,'Interaction 1 second predictor').locator('option:checked').textContent(),'Shift');
+ }finally{await page.close();}
+}
+
 export async function checkScatterplot(browser,origin){
  const page=await browser.newPage({viewport:{width:1440,height:920}});
  page.setDefaultTimeout(15_000);
