@@ -314,12 +314,17 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
    });
    results.append(download,status);
   }
-  const headers=descriptiveHeaders(data).slice(1);
+  const headers=descriptiveHeaders(data).slice(singleVariable?1:0);
+  const cells=[],spans=[];
   for(const measurementRows of byMeasurement.values()){
-   const title=singleVariable?'Descriptive statistics by variable':descriptiveVariableLabel(measurementRows[0]);
-   const cells=measurementRows.map(row=>[...row.labels,...metrics.map(key=>metricText(key,row.metrics[key]))]);
-   results.append(table(title,headers,cells,{groupSpans:descriptiveGroupSpans(measurementRows),rowHeader:false}));
+   const groupSpans=descriptiveGroupSpans(measurementRows);
+   const variable=descriptiveVariableLabel(measurementRows[0]);
+   for(const [index,row] of measurementRows.entries()){
+    cells.push([...(singleVariable?[]:[variable]),...row.labels,...metrics.map(key=>metricText(key,row.metrics[key]))]);
+    spans.push([...(singleVariable?[]:[index===0?measurementRows.length:0]),...groupSpans[index]]);
+   }
   }
+  results.append(table('Descriptive statistics by variable',headers,cells,{groupSpans:spans,rowHeader:false}));
   const notes=['Quartiles use Type 7. N eligible counts valid stored measurements. N nonmissing also counts values excluded by validation.'];
   if(metrics.some(key=>['percent','cumulativePercent','cumulativeN'].includes(key)))
    notes.push('Percentages use the eligible measurements for each variable. Cumulative values follow the displayed subgroup order.');
