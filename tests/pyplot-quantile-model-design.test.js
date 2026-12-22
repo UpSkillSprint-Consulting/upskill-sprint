@@ -114,4 +114,12 @@ test('QR05 workspace capture retains only the model recipe and validates the pin
  const reopened=(await deserializeWorkspace(version44.blob)).configuration.results;
  assert.equal(reopened.schemaVersion,44);
  assert.deepEqual(reopened.documents[0].request.options.inference,inference);
+ const validation={kind:'kfold',folds:3,repeats:2,seed:42};
+ const withValidation={...withInference,request:{...withInference.request,
+  options:{...withInference.request.options,validation}}};
+ await assert.rejects(capture(withValidation,44),{code:'INVALID_RESULT_CONFIGURATION'});
+ const version45=await capture(withValidation,45);
+ const validationRestore=(await deserializeWorkspace(version45.blob)).configuration.results;
+ assert.equal(validationRestore.schemaVersion,45);
+ assert.deepEqual(validationRestore.documents[0].request.options.validation,validation);
 });

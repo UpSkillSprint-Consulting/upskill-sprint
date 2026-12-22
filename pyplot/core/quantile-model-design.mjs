@@ -6,6 +6,8 @@ import {runMultivariableQuantiles} from './quantile-multivariable-client.mjs';
 import {DEFAULT_REGRESSION_QUANTILES} from './quantile-regression.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeQuantileBootstrap} from './quantile-bootstrap.mjs';
+import {normalizeQuantileValidation} from './quantile-holdout.mjs';
+import {evaluateQuantileModel,quantileValidationColumn} from './quantile-model-validation.mjs';
 
 const code='INVALID_QUANTILE_DESIGN';
 const fail=message=>{throw new DataError(code,message);};
@@ -30,10 +32,11 @@ export function validateQuantileModelSource(registry,request){
   fail('The model source revision, schema or row range is unavailable.');
  const plan=compileAnalysisPlan(registry,{providerSchemaVersion:PROVIDER_VERSION,selection:worksheetSelection(request)});
  if(plan.errors.length)fail(plan.errors[0].message);
+ if(request.options.validation)quantileValidationColumn(dataset,request.options.validation);
 }
 
 export function normalizeQuantileModelOptions(input,responseId){
- checkFields(input,['numeric','factors','terms','quantiles','inference'],code);
+ checkFields(input,['numeric','factors','terms','quantiles','inference','validation'],code);
  const {numeric=[],factors=[],terms={},quantiles=DEFAULT_REGRESSION_QUANTILES}=input;
  if(!Array.isArray(numeric)||!Array.isArray(factors)||numeric.length+factors.length<1||
     numeric.length+factors.length>LIMITS.maxTerms||Array.from([...numeric,...factors]).some(id=>
@@ -44,9 +47,12 @@ export function normalizeQuantileModelOptions(input,responseId){
     Array.from(quantiles).some(q=>!Number.isFinite(q)||q<LIMITS.minQuantile||q>LIMITS.maxQuantile))
   fail('Choose 1 to 24 distinct quantiles from .001 through .999.');
  const model=normalizeTerms(terms,numeric,factors);
+ const validation=input.validation===undefined?undefined:normalizeQuantileValidation(input.validation);
+ if(validation?.columnId===responseId)fail('Choose a validation column distinct from the response.');
  return {numeric:[...numeric],factors:[...factors],quantiles:[...quantiles].sort((a,b)=>a-b),
   terms:{intercept:model.intercept,continuous:model.numeric,categorical:{...model.references},interactions:model.pairs},
-  ...(input.inference===undefined?{}:{inference:normalizeQuantileBootstrap(input.inference)})};
+  ...(input.inference===undefined?{}:{inference:normalizeQuantileBootstrap(input.inference)}),
+  ...(validation?{validation}:{})};
 }
 
 function normalizeTerms(input,numbers,factors){
@@ -108,7 +114,7 @@ function factorColumns(values,id,reference,intercept){
 
 // Reuses worksheet resolution and common-case eligibility. The returned
 // matrix is internal worker data and carries exact source-row lineage.
-export async function prepareQuantileModelDesign(registry,input,{signal,onProgress}={}){
+async function readQuantileModelRows(registry,input,{signal,onProgress}={}){
  checkFields(input,['selection','rowSelection','terms'],code);
  const {selection,rowSelection,terms={}}=input;
  checkFields(selection,['schemaVersion','analysisSchemaVersion','analysisId','datasetPin','roles'],code);
@@ -124,7 +130,15 @@ export async function prepareQuantileModelDesign(registry,input,{signal,onProgre
  const [{rows,eligible,excluded,primaryReasons}]=await buildEligibility(plan,candidates,get,checkpoint,onProgress);
  if(eligible>LIMITS.maxRows)throw new DataError('STATISTICAL_RESOURCE_LIMIT','Select at most 2,000 eligible worksheet rows.');
  if(!eligible)fail('The worksheet selection has no complete rows.');
- const read=id=>Array.from(rows,row=>get(row,id).value);
+ const values=new Map([responseId,...numbers,...factors].map(id=>[id,Array.from(rows,row=>get(row,id).value)]));
+ return {datasetPin:plan.specification.datasetPin,sourceIndices:rows,rowIds:Array.from(rows,row=>plan.reader.rowId(row)),
+  counts:{total:candidates.length,eligible,excluded,primaryReasons},values,numbers,factors,config,responseId};
+}
+
+async function fitQuantileDesign(raw,positions,checkpoint){
+ const {numbers,factors,config,responseId}=raw;
+ const eligible=positions.length,read=id=>Array.from(positions,position=>raw.values.get(id)[position]);
+ if(!eligible)fail('The worksheet selection has no training rows.');
  const result=[],byColumn=new Map(),metadata=new Map();
  const add=column=>{
   if(result.length>=LIMITS.maxTerms)fail('The expanded design exceeds 16 terms.');
@@ -148,26 +162,60 @@ export async function prepareQuantileModelDesign(registry,input,{signal,onProgre
  if(eligible<=result.length)fail('The model needs more complete worksheet rows than expanded terms.');
  await checkpoint();
  return {
-  datasetPin:plan.specification.datasetPin,sourceIndices:rows,rowIds:Array.from(rows,row=>plan.reader.rowId(row)),
-  counts:{total:candidates.length,eligible,excluded,primaryReasons},terms:result.map(column=>column.term),
+  terms:result.map(column=>column.term),
   metadata:Object.fromEntries(metadata),
   design:result.map(column=>column.values),response:Float64Array.from(read(responseId)),
  };
 }
 
+const allPositions=raw=>Array.from(raw.sourceIndices,(_,i)=>i);
+const modelLineage=({datasetPin,sourceIndices,rowIds,counts})=>({datasetPin,sourceIndices,rowIds,counts});
+
+export async function prepareQuantileModelDesign(registry,input,{signal,onProgress}={}){
+ const raw=await readQuantileModelRows(registry,input,{signal,onProgress});
+ return {...modelLineage(raw),...await fitQuantileDesign(raw,allPositions(raw),executionCheckpoint(signal))};
+}
+
+// Project one new row in a fitted model's coordinate system.
+export function encodeQuantilePredictors(terms,metadata,read){
+ const projected=new Map();
+ for(const [id,coding] of Object.entries(metadata)){
+  const value=read(id);
+  if(coding.levels){
+   if(!coding.levels.includes(value))return {reason:'Unseen categorical level',columnId:id};
+   projected.set(id,value);
+  }else{
+   const transformed=Number.isFinite(value)?continuous[coding.transform](value):NaN;
+   const basis=coding.standardize?(transformed/coding.magnitude-coding.center)/coding.scale:transformed;
+   if(!Number.isFinite(basis))return {reason:'Outside the fitted transformation domain',columnId:id};
+   projected.set(id,basis);
+  }
+ }
+ const evaluate=term=>term.kind==='intercept'?1:term.kind==='interaction'?evaluate(term.left)*evaluate(term.right):
+  term.kind==='indicator'?Number(projected.get(term.columnId)===term.level):projected.get(term.columnId)**term.degree;
+ const values=terms.map(evaluate);
+ return values.every(Number.isFinite)?{values}:{reason:'Encoded predictor exceeds numerical precision'};
+}
+
 export async function computeQuantileModel(registry,request,{signal,onProgress,run=runMultivariableQuantiles}={}){
  const {source,selection,options}=request;
  const rowSelection=selection?{mode:'range',offset:selection.start,count:selection.end-selection.start}:undefined;
- const prepared=await prepareQuantileModelDesign(registry,{selection:worksheetSelection(request),
-  rowSelection,terms:options.terms},{signal,onProgress:options.inference?undefined:onProgress});
- const {design,response,counts,...lineage}=prepared;
+ const raw=await readQuantileModelRows(registry,{selection:worksheetSelection(request),
+  rowSelection,terms:options.terms},{signal,onProgress:options.inference||options.validation?undefined:onProgress});
+ const checkpoint=executionCheckpoint(signal);
+ const dataset=registry.get(source.datasetId,source.version);
+ const validation=options.validation?await evaluateQuantileModel({dataset,raw,settings:options.validation,quantiles:options.quantiles,
+  fitTraining:positions=>fitQuantileDesign(raw,positions,checkpoint),encode:encodeQuantilePredictors,run,signal,checkpoint,
+  onProgress:options.inference?undefined:onProgress}):null;
+ const {design,response,terms,metadata}=await fitQuantileDesign(raw,allPositions(raw),checkpoint);
+ const {counts,...lineage}=modelLineage(raw);
  const designInput={design,response,quantiles:options.quantiles};
  const output=await run(designInput,{signal,inference:options.inference,onProgress});
  const {fit,inference}=options.inference?output:{fit:output};
  if(fit.models.every(model=>model.reason))
   throw new DataError('QUANTILE_SOLVER_ERROR',fit.models[0].reason);
- const dataset=registry.get(source.datasetId,source.version);
- const columns=Object.fromEntries(dataset.columns.filter(column=>[source.columnId,...options.numeric,...options.factors]
+ const columns=Object.fromEntries(dataset.columns.filter(column=>[source.columnId,...options.numeric,...options.factors,options.validation?.columnId]
   .includes(column.id)).map(({id,name})=>[id,name]));
- return {schemaVersion:1,request,observations:counts,result:{...lineage,columns,fit,...(inference?{inference}:{})}};
+ return {schemaVersion:1,request,observations:counts,result:{...lineage,terms,metadata,columns,fit,
+  ...(inference?{inference}:{}),...(validation?{validation}:{})}};
 }
