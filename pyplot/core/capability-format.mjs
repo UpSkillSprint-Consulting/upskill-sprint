@@ -49,7 +49,8 @@ export function normalizeCapabilityFormat(input){
 
 export function createCapabilityOptions(document,field,form){
   const panel=document.createElement('details'),summary=document.createElement('summary');
-  summary.textContent='Capability report and styling';panel.append(summary);form.append(panel);
+  const position=document.createComment('Capability report and styling');
+  summary.textContent='Capability report and styling';panel.append(summary);form.append(position);
   const input=(label,key,type,choices)=>field(label,'capability-'+key,type,choices,panel);
   const controls={
     layout:input('Report layout','layout','',[['report','Capability Report'],['dashboard','Capability Dashboard']]),
@@ -76,11 +77,11 @@ export function createCapabilityOptions(document,field,form){
   for(const [key,label] of Object.entries(CAPABILITY_VISIBILITY))controls[key]=input('Show '+label,key,'checkbox');
   return {
     load(active,overrides){
-      panel.hidden=!active;
+      if(!active){panel.remove();return;}
+      if(!panel.parentElement)position.after(panel);
       const settings={...CAPABILITY_DEFAULTS,...overrides};
       inheritedLineWidth=settings.lineWidth;
       for(const [key,control] of Object.entries(controls)){
-        control.disabled=!active;
         if(control.type==='checkbox')control.checked=settings[key];
         else control.value=settings[key]??settings.lineWidth;
       }
