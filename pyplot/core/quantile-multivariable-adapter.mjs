@@ -43,7 +43,7 @@ function checkRank(columns){
  }
 }
 
-function validate(input){
+export function validateMultivariableQuantileInput(input){
  checkFields(input,['design','response','quantiles'],code);
  const {design,response,quantiles}=input,limits=MULTIVARIABLE_QUANTILE_ADAPTER;
  if(!Array.isArray(design)||design.length<1||design.length>limits.maxTerms||
@@ -120,7 +120,7 @@ function solve(highs,problem,q){
 // Data preparation remains the responsibility of the pinned worksheet worker.
 // The adapter receives complete numeric columns and never parses code or LP text.
 export async function fitMultivariableQuantiles(input,{checkpoint=()=>{}}={}){
- validate(input);
+ validateMultivariableQuantileInput(input);
  const problem=makeDesign(input.design,input.response);
  const highs=await loadRuntime();
  const models=[];
