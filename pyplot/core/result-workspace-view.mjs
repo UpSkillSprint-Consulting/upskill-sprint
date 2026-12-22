@@ -5,7 +5,7 @@ import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.m
 import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME,boxHistogramGroup} from './box-histogram.mjs';
 import {boxHistogramSeries,boxHistogramSummary} from './box-histogram-render.mjs';
 import {BOX_HISTOGRAM_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
-import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {QUANTILE_MODEL,QUANTILE_MODEL_NAME} from './quantile-model-design.mjs';
 import {quantileModelReportCsv,renderQuantileModelReport} from './quantile-model-report.mjs';
 import {parseRegressionQuantiles} from './quantile-regression.mjs';
@@ -173,6 +173,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(resultSeries(cached.get(active)).length){inspector.hidden=false;dialog.show(edit);}
     else void editProfile(result.request,result.id);
   });
+  const editInference=button('Inference options',()=>{
+    const result=documents.get(active);
+    if(result?.kind===QUANTILE_MODEL&&preparePlotEdit)void openPlotEditor(result,'[aria-label="Inference method"]');
+  });
+  editInference.hidden=true;
   inspect.setAttribute('aria-controls','pp-result-inspector');
   const duplicate=button('Duplicate result',()=>{
     const result=documents.get(active);
@@ -235,7 +240,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   });
   document.defaultView.addEventListener('resize',()=>closeChartActions(chartActions.contains(document.activeElement)));
   heading.addEventListener('contextmenu',openChartActions);
-  controls.append(inspect,edit);
+  controls.append(inspect,edit,editInference);
   const layout=el('div');layout.className='pp-result-layout';
   const main=el('div'),chartHost=el('div'),body=el('div');
   chartHost.tabIndex=-1;
@@ -778,6 +783,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       resetSearch();
       setupStatus.textContent='Loading plot settings…';
       setupBody.hidden=setupActions.hidden=false;
+      formatSetup.hidden=result.kind===QUANTILE_MODEL;
       setupActions.append(discardSetup,formatSetup);
       editor.dataset.ppSetupEditor='';
     }else{
@@ -811,8 +817,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     return analysisEditor;
   }
 
-  async function openPlotEditor(result){
-    if(analysisEditor){editor.focus({preventScroll:true});return;}
+  async function openPlotEditor(result,initialField){
+    if(analysisEditor){(initialField&&setupBody.querySelector(initialField)||editor).focus();return;}
     const kind=result.kind;
     const session=startAnalysisEditor('Edit '+plotEditorName(kind),result,true);
     try{
@@ -825,6 +831,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       setupActions.append(discardSetup,formatSetup);
       setupStatus.textContent='';
       editorBody.scrollTop=0;
+      if(initialField)setup.root.querySelector(initialField)?.focus();
     }catch(error){
       if(analysisEditor===session)setupStatus.textContent=error.message??'Plot settings are unavailable.';
     }
@@ -1746,6 +1753,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     else renderProfile(data,target);
   }
   function renderBody(){
+    editInference.hidden=documents.get(active)?.kind!==QUANTILE_MODEL||!preparePlotEdit;
     panel.hidden=!active||!visible;
     if(panel.hidden){
       dismissProbability(true);
@@ -2093,6 +2101,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.request.options?.regression?.dashboard==='residual360'))schemaVersion=RESIDUAL360_WORKSPACE_VERSION;
       if(saved.some(item=>item.request.options?.quantileRegression))schemaVersion=QUANTILE_REGRESSION_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===QUANTILE_MODEL))schemaVersion=QUANTILE_MODEL_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===QUANTILE_MODEL&&item.request.options.inference))schemaVersion=QUANTILE_INFERENCE_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{})},documents:saved,open,active});
     },

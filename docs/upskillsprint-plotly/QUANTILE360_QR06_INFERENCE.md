@@ -1,0 +1,7 @@
+# Quantile360 QR06 inference
+
+Use **Inference options** on the Quantile Regression result to choose None or Paired bootstrap (percentile). Set confidence, interval scope, resamples and seed in the Results editor. Each seeded draw samples whole eligible worksheet rows with replacement and uses the original model's design coding and numeric scale. This method assumes independent rows.
+
+Intervals can be pointwise or Bonferroni-adjusted over every expanded term and requested quantile. Bonferroni divides the two-sided tail probability by the size of that family. The engine reports converged, rank-deficient and other unsuccessful draw counts per quantile. It withholds intervals when fewer than 90% of draws succeed or the requested tail probability has fewer than four successful draws in expectation. Requests are bounded before fitting by rows, expanded terms, quantiles and draws. Coefficient CSV includes interval bounds, scope, status and draw counts.
+
+Workspace schema 44 restores the inference recipe and recreates intervals from the pinned worksheet and seed. Schema 43 continues to load point-estimate-only reports. Focused tests cover an analytical median, an independent vertex search for a two-coefficient fit, paired resampling repeatability, family adjustment, rank loss, work limits, cancellation, and browser save/reopen. Analytic robust and iid methods and their kernel and bandwidth choices require a separately qualified covariance implementation. Cluster and block bootstrap are also outside this release.

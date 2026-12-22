@@ -716,12 +716,29 @@ export async function checkQuantileModel(browser,origin){
   await field(dockSetup,'Quantiles').fill('.2, .8');
   await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
   await models.getByRole('cell',{name:'0.8',exact:true}).first().waitFor();
+  assert.equal(await models.getByRole('columnheader',{name:'CI lower',exact:true}).count(),0);
+  const inferenceAction=result.getByRole('button',{name:'Inference options',exact:true});
+  await inferenceAction.click();
+  const inferenceMethod=field(dockSetup,'Inference method');
+  assert.equal(await inferenceMethod.inputValue(),'none');
+  await inferenceMethod.selectOption('pairs-percentile-v1');
+  await field(dockSetup,'Interval scope').selectOption('bonferroni');
+  await field(dockSetup,'Confidence level').selectOption('0.9');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await dockSetup.getByRole('status').getByText(/at least 640 resamples/).waitFor();
+  assert.equal(await models.getByRole('columnheader',{name:'CI lower',exact:true}).count(),0);
+  await field(dockSetup,'Resamples').fill('699');
+  await field(dockSetup,'Bootstrap seed').fill('1234');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await models.getByRole('columnheader',{name:'CI lower',exact:true}).waitFor();
+  await result.getByText(/90% Bonferroni across 8 coefficients.*Seed 1234/).waitFor();
+  assert.equal(await models.getByRole('cell',{name:'Available',exact:true}).count(),8);
   const saved=await models.textContent();
   assert.equal(await models.locator('tbody tr').count(),8);
   const exportMenu=result.locator('summary').filter({hasText:/^Export chart$/});
   if(await exportMenu.locator('..').getAttribute('open')===null)await exportMenu.click();
   const [csv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
-  assert.match(await readFile(await csv.path(),'utf8'),/Mean pinball loss/);
+  assert.match(await readFile(await csv.path(),'utf8'),/Mean pinball loss.*CI lower.*CI upper.*Rank-deficient draws/);
   const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();
   await ui.locator('#wp-name').fill('Saved multivariable quantiles');
@@ -736,13 +753,21 @@ export async function checkQuantileModel(browser,origin){
   await close();
   await models.waitFor();
   assert.equal(await models.textContent(),saved);
-  await edit.click();
+  await inferenceAction.click();
+  assert.equal(await inferenceMethod.inputValue(),'pairs-percentile-v1');
+  assert.equal(await field(dockSetup,'Interval scope').inputValue(),'bonferroni');
+  assert.equal(await field(dockSetup,'Confidence level').inputValue(),'0.9');
+  assert.equal(await field(dockSetup,'Resamples').inputValue(),'699');
+  assert.equal(await field(dockSetup,'Bootstrap seed').inputValue(),'1234');
   assert.equal(await field(dockSetup,'Quantiles').inputValue(),'0.2, 0.8');
   assert.equal(await field(dockSetup,'Shift reference level').inputValue(),'Night');
   assert.equal(await field(dockSetup,'Standardize Diameter (mm)').isChecked(),true);
   assert.equal(await field(dockSetup,'First worksheet row').inputValue(),'3');
   assert.equal(await field(dockSetup,'Last worksheet row').inputValue(),'30');
   assert.equal(await field(dockSetup,'Interaction 1 second predictor').locator('option:checked').textContent(),'Shift');
+  await inferenceMethod.selectOption('none');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await models.getByRole('columnheader',{name:'CI lower',exact:true}).waitFor({state:'detached'});
  }finally{await page.close();}
 }
 
