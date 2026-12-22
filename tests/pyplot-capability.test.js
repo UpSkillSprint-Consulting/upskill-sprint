@@ -266,11 +266,33 @@ test('probability plot exports a finite 95% envelope and a distribution heading'
     const host=window.document.querySelector('main'),chart=renderCapability(window.document,host,data,graph);
     const svg=decodeURIComponent((await chart.image('svg')).split(',')[1]);
     assert.match(svg,/Diameter capability · Exponential/);
-    assert.match(svg,/data-capability-qq-band="95"/);
+    assert.match(svg,/data-qq-band-type="fitted"/);
+    assert.match(svg,/fitted Exponential percentiles/);
     assert.match(svg,/aria-label="Exponential · Estimated from sample"/);
     assert.doesNotMatch(svg,/NaN|Infinity/);
     chart.dispose();
   }finally{window.close();}
+});
+
+test('fitted percentile bands cover the Capability distribution catalog, including shifted models',async()=>{
+  const {DISTRIBUTIONS,modelQuantile}=await import('../pyplot/core/distribution-fit.mjs');
+  const {fittedPercentileEnvelope}=await import('../pyplot/core/capability-percentile-envelope.mjs');
+  const parameters={location:1,shape:2,scale:.7,threshold:.25};
+  for(const definition of DISTRIBUTIONS){
+    const model={...definition,parameters:Object.fromEntries(definition.parameters.map(key=>[key,parameters[key]])),
+      ...(definition.shifted&&definition.id!=='exponential-2'?{fixed:{threshold:.25}}:{})};
+    const values=Array.from({length:32},(_,i)=>modelQuantile(model,(i+.5)/32)),rows=values.map((_,i)=>i+1);
+    const band=await fittedPercentileEnvelope(model,values,rows,async()=>{});
+    assert.equal(band.points?.length,32,definition.id+': '+band.reason);
+    assert.ok(band.points.every(({x,lo,hi})=>Number.isFinite(lo)&&Number.isFinite(hi)&&hi>=lo&&Number.isFinite(x)));
+    const median=band.points[16];
+    assert.ok(median.lo<median.x&&median.x<median.hi,definition.id);
+  }
+  const values=Array.from({length:12},(_,i)=>[1+i*.5,'A','P',1.05+i*.5]);
+  const {run,replicates}=await fixture(values,[{name:'Replicate',type:'number'}]);
+  const {result}=await run({mode:'nonnormal',distribution:'logistic',additionalMeasurementIds:replicates});
+  assert.equal(result.periods[0].percentileEnvelope.grouped,true);
+  assert.equal(result.periods[0].percentileEnvelope.points.length,24);
 });
 
 test('Weibull fitted percentile limits propagate only estimated parameters',async()=>{

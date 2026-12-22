@@ -2,6 +2,7 @@ import {datasetReader} from './dataset.mjs';
 import {DataError} from './data-error.mjs';
 import {DISTRIBUTIONS,distributionDefinition,fitDistribution,fitPreparedDistribution,modelCdf,modelQuantile,modelSurvival,prepareDistributionSample} from './distribution-fit.mjs';
 import {describeCandidate} from './distribution-fit-candidates.mjs';
+import {fittedPercentileEnvelope} from './capability-percentile-envelope.mjs';
 import {distributionDiagnostics} from './distribution-diagnostics.mjs';
 import {empiricalConfidenceInterval} from './probability-distributions.mjs';
 import {normalCdf} from './scatter-marginal-distributions.mjs';
@@ -366,6 +367,8 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
     const scenario=opts.scenario?evaluateSpec(opts.scenario,values,models,method,opts):null;
     const fittedIntervalStatus=opts.fittedIndexIntervals?await fittedCapabilityIntervals(values,rows,models.overall,
       scenario?[approved,scenario]:[approved],opts,checkpoint):null;
+    const percentileEnvelope=opts.mode==='nonnormal'&&models.overall&&models.overall.id!=='weibull'?
+      await fittedPercentileEnvelope(models.overall,values,rows,checkpoint):null;
     const level=opts.confidenceLevel/100;
     const spreadIntervals=opts.mode==='nonnormal'?null:{
       pp:normalSpreadInterval(approved.overall?.potential,n-1,level,opts.confidenceSide),
@@ -374,7 +377,7 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
     results.push({key,label,n,mean,overall,variation,models,rankings,diagnostics,warnings,targetTest,spreadIntervals,
       values:Float64Array.from(values),rows:Uint32Array.from(rows),
       ...(wide?{measurementIndices:Uint32Array.from(measurementIndices)}:{}),
-      approved,scenario,...(fittedIntervalStatus?{fittedIntervalStatus}:{})});
+      approved,scenario,...(fittedIntervalStatus?{fittedIntervalStatus}:{}),...(percentileEnvelope?{percentileEnvelope}:{})});
   }
   onProgress?.(end-start,end-start);
   const primary=measurements[0].column;

@@ -17,7 +17,7 @@ const indexName=mode=>mode==='between-within'?'Between/Within':'Within';
 const clipId=()=> 'pp-capability-'+crypto.randomUUID();
 const qqTail=.025;
 const referenceBandLabel='95% pointwise reference band';
-const fittedBandLabel='95% confidence band for fitted Weibull percentiles';
+const fittedBandLabel=model=>'95% confidence band for fitted '+modelName(model)+' percentiles';
 
 function qqRowMargin(rows){
   let sumSquares=0;
@@ -482,14 +482,18 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
       const size=Math.min(320,period.n);
       if(settings.probabilityBand){
         const wantsFitted=settings.probabilityBandType==='fitted'||
-          settings.probabilityBandType==='auto'&&model.id==='weibull'&&!model.historical;
-        const percentileBand=wantsFitted?weibullPercentileBand(model,period.values,period.rows):null;
+          settings.probabilityBandType==='auto'&&!model.historical;
+        const percentileBand=wantsFitted?(model.id==='weibull'?weibullPercentileBand(model,period.values,period.rows):
+          period.percentileEnvelope):null;
         const rowMargin=!wantsFitted&&acrossColumns?qqRowMargin(period.rows):0;
-        band={points:[],label:wantsFitted?fittedBandLabel:referenceBandLabel,
+        const fittedNote=model.id==='weibull'?(percentileBand?.clustered?'Pointwise · accounts for dependence within rows':
+          'Pointwise · accounts for fitted parameter uncertainty'):
+          (percentileBand?.grouped?'Pointwise · worksheet-row bootstrap':'Pointwise · fitted-model bootstrap');
+        band={points:percentileBand?.points??[],label:wantsFitted?fittedBandLabel(model):referenceBandLabel,
           type:wantsFitted?'fitted':'reference',reason:percentileBand?.reason,
-          note:wantsFitted?(percentileBand.clustered?'Pointwise · accounts for dependence within rows':'Pointwise · accounts for fitted parameter uncertainty'):
+          note:wantsFitted?fittedNote:
             (rowMargin?'Fixed model · allows dependence within rows':'Fixed model · assumes independent observations'),
-          limits:wantsFitted?percentileBand.limits:(_probability,rank)=>qqLimits(model,rank,period.n,rowMargin)};
+          limits:wantsFitted?percentileBand?.limits:(_probability,rank)=>qqLimits(model,rank,period.n,rowMargin)};
       }
       for(let i=0;i<size;i++){
         const rank=Math.round(i*(period.n-1)/(size-1));

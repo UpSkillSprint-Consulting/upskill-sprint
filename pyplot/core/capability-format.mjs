@@ -79,8 +79,8 @@ export function createCapabilityOptions(document,field,form){
     controls[key]=Object.assign(input(label,key,'text'),{pattern:'#[a-fA-F0-9]{6}',placeholder:'Use theme'});
   for(const [key,label] of Object.entries(CAPABILITY_VISIBILITY))controls[key]=input('Show '+label,key,'checkbox');
   controls.probabilityBandType=input('Q–Q band type','probabilityBandType','',[
-    ['auto','Auto (fitted for Weibull)'],
-    ['fitted','Fitted Weibull percentiles'],
+    ['auto','Auto (fitted percentiles)'],
+    ['fitted','Fitted percentiles'],
     ['reference','Reference for observed points'],
   ]);
   return {

@@ -100,7 +100,7 @@ export async function checkCapability(browser,origin){
     assert.deepEqual(await chart.evaluate(n=>[n.offsetWidth,n.offsetHeight]),[800,670]);
     await chart.locator('svg[data-capability-layout="stacked"]').waitFor();
 
-    async function editMethod(mode){
+    async function editMethod(mode,distribution='weibull'){
       await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
       const editor=result.getByRole('complementary',{name:'Edit Capability Analysis',exact:true});
       const apply=editor.getByRole('button',{name:'Apply changes',exact:true});
@@ -108,7 +108,7 @@ export async function checkCapability(browser,origin){
       await setup.getByLabel('Analysis method',{exact:true}).selectOption(mode);
       if(mode==='between-within')await setup.getByLabel('Subgroup column',{exact:true}).selectOption({label:'Batch'});
       if(mode==='nonnormal'){
-        await setup.getByLabel('Distribution',{exact:true}).selectOption('weibull');
+        await setup.getByLabel('Distribution',{exact:true}).selectOption(distribution);
         assert.equal(await setup.getByLabel('Fit parameter source',{exact:true}).inputValue(),'estimate');
       }
       await apply.click();
@@ -136,7 +136,17 @@ export async function checkCapability(browser,origin){
     await qqBands.and(chart.locator('[data-qq-band-type="reference"]')).first().waitFor();
     await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
     await result.getByText('Distribution fit ranking (AICc)',{exact:true}).click();
+
     await result.getByText(/^Weibull · AICc/).first().waitFor();
+    await editMethod('nonnormal','lognormal');
+    await chart.getByText('Probability plot (Q–Q) · Lognormal',{exact:true}).first().waitFor();
+    await openGraph();
+    const lognormalBandType=inspector.getByLabel('Q–Q band type',{exact:true});
+    if(!await lognormalBandType.isVisible())await inspector.getByText('Capability report and styling',{exact:true}).click();
+    await lognormalBandType.selectOption('auto');
+    await applyGraph.click();
+    await qqBands.and(chart.locator('[data-qq-band-type="fitted"][aria-label*="fitted Lognormal"]')).first().waitFor();
+    await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
     await editMethod('between-within');
     await chart.getByText(/Normal · Between\/Within/).waitFor();
     const edit=result.getByRole('button',{name:'Edit analysis',exact:true});
