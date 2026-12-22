@@ -216,6 +216,10 @@ export async function computeQuantileModel(registry,request,{signal,onProgress,r
   throw new DataError('QUANTILE_SOLVER_ERROR',fit.models[0].reason);
  const columns=Object.fromEntries(dataset.columns.filter(column=>[source.columnId,...options.numeric,...options.factors,options.validation?.columnId]
   .includes(column.id)).map(({id,name})=>[id,name]));
- return {schemaVersion:1,request,observations:counts,result:{...lineage,terms,metadata,columns,fit,
+ const numericDomain=Object.fromEntries(raw.numbers.map(id=>{
+  const values=raw.values.get(id);
+  return [id,{min:Math.min(...values),max:Math.max(...values)}];
+ }));
+ return {schemaVersion:1,request,observations:counts,result:{...lineage,terms,metadata,numericDomain,columns,fit,
   ...(inference?{inference}:{}),...(validation?{validation}:{})}};
 }
