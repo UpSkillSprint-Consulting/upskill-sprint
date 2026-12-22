@@ -131,4 +131,12 @@ test('QR05 workspace capture retains only the model recipe and validates the pin
  const scenarioRestore=(await deserializeWorkspace(version46.blob)).configuration.results;
  assert.deepEqual(scenarioRestore.documents[0].request.options.scenarios,scenarios);
  assert.equal(scenarioRestore.schemaVersion,46);
+ const quantileDashboard={open:true,panels:['fan','interval-coverage'],columns:3,sample:'test',coverage:.5,precision:4,
+  bins:4,minimum:2,ols:true,predictor:predictor.id,quantile:.25,reportOpen:true,reportRow:'5',reportStatus:'scored',reportSort:'error'};
+ const withDashboard={...withScenarios,quantileDashboard};
+ await assert.rejects(capture(withDashboard,46),{code:'INVALID_RESULT_CONFIGURATION'});
+ const version47=await capture(withDashboard,47);
+ const dashboardRestore=(await deserializeWorkspace(version47.blob)).configuration.results;
+ assert.equal(dashboardRestore.schemaVersion,47);
+ assert.deepEqual(dashboardRestore.documents[0].quantileDashboard,quantileDashboard);
 });
