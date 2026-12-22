@@ -306,6 +306,71 @@ test('Weibull fitted percentile limits propagate only estimated parameters',asyn
   assert.match(weibullPercentileBand({...model,historical:true},values,rows).reason,/both fixed/);
 });
 
+test('Minitab percentile equations agree with independent Normal, Lognormal, Weibull and Exponential limits',async()=>{
+  const {likelihoodPercentileLimits,percentileConfidenceLimits}=await import('../pyplot/core/fitted-percentile-limits.mjs');
+  const {fitDistribution}=await import('../pyplot/core/distribution-fit.mjs');
+  const {referencePercentiles}=await import('../pyplot/core/probability-diagnostic-bands.mjs');
+  const {distributionRankPosition}=await import('../pyplot/core/probability-plotting-position.mjs');
+  const critical=1.959963984540054,p=.8413447460685429,n=5;
+  const values=[1,2,3,4,5],rows=[1,2,3,4,5],sigma=Math.sqrt(2);
+  const normal=await fitDistribution(values,'normal');
+  let {lo,hi}=likelihoodPercentileLimits(normal,values,rows).limits(p);
+  const normalMargin=critical*sigma*Math.sqrt(1.5/n);
+  const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-7*Math.abs(expected),actual+' should match '+expected);
+  close(lo,3+sigma-normalMargin);
+  close(hi,3+sigma+normalMargin);
+  const logs=values.map(Math.exp),lognormal=await fitDistribution(logs,'lognormal');
+  ({lo,hi}=likelihoodPercentileLimits(lognormal,logs,rows).limits(p));
+  close(lo,Math.exp(3+sigma-normalMargin));
+  close(hi,Math.exp(3+sigma+normalMargin));
+  const exponential=await fitDistribution(values,'exponential');
+  ({lo,hi}=likelihoodPercentileLimits(exponential,values,rows).limits(.5));
+  const exponentialMedian=3*Math.log(2),exponentialMargin=critical/Math.sqrt(n);
+  assert.ok(Math.abs(lo-exponentialMedian*Math.exp(-exponentialMargin))<1e-6);
+  assert.ok(Math.abs(hi-exponentialMedian*Math.exp(exponentialMargin))<1e-6);
+  const weibull=await fitDistribution(values,'weibull',async()=>{},{shape:2});
+  ({lo,hi}=likelihoodPercentileLimits(weibull,values,rows).limits(.5));
+  const weibullMedian=Math.sqrt(11*Math.log(2)),weibullMargin=critical/(2*Math.sqrt(n));
+  const {lo:fixedLo,hi:fixedHi}=likelihoodPercentileLimits({...weibull,parameters:{scale:Math.sqrt(11),shape:2}},values,rows).limits(.5);
+  near(fixedLo,weibullMedian*Math.exp(-weibullMargin));
+  near(fixedHi,weibullMedian*Math.exp(weibullMargin));
+  assert.ok(lo<weibullMedian&&hi>weibullMedian);
+  assert.deepEqual(percentileConfidenceLimits(-2,.25,false),{lo:-2-critical/2,hi:-2+critical/2});
+  for(const [i,point] of referencePercentiles(normal,n).entries()){
+    near(point.probability,(i+.7)/(n+.4));
+    near(point.probability,distributionRankPosition(i,i+1,n));
+  }
+  near(distributionRankPosition(0,2,n),1.2/(n+.4));
+});
+
+test('Normal and Between/Within capability render fitted Q–Q and probability-paper bands',async()=>{
+  const {run}=await fixture([[1,'A','P'],[2,'A','P'],[3,'B','P'],[4,'B','P'],
+    [5,'C','P'],[6,'C','P'],[7,'D','P'],[8,'D','P']]);
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const {renderCapability}=await import('../pyplot/core/capability-render.mjs');
+  const {window}=new JSDOM('<main></main>');
+  try{
+    const host=window.document.querySelector('main');
+    for(const mode of ['normal','between-within']){
+      const data=await run({mode,...(mode==='between-within'?{subgroupSize:2}:{})});
+      const period=data.result.periods[0];
+      near(period.probabilityModel.parameters.scale,Math.sqrt(63/12));
+      assert.equal(period.percentileEnvelope.points.length,8);
+      for(const probabilityView of ['qq','probability']){
+        const graph={...defaultGraphOptions(),formatting:{capability:{probability:true,probabilityView}}};
+        const chart=renderCapability(window.document,host,data,graph);
+        assert.match(host.textContent,probabilityView==='qq'?/Probability plot \(Q–Q\) · Normal/:/Cumulative probability/);
+        assert.ok(host.querySelector('[data-qq-band-type="fitted"]'));
+        const badCoordinate=[...host.querySelector('svg').querySelectorAll('*')].flatMap(node=>
+          [...node.attributes].filter(({name,value})=>/^(?:x|y|[cr][xy]|[xy][12]|points|d)$/.test(name)&&/NaN|Infinity/.test(value))
+            .map(({name,value})=>node.tagName+' '+name+'='+value));
+        assert.deepEqual(badCoordinate,[]);
+        chart.dispose();
+      }
+    }
+  }finally{window.close();}
+});
+
 test('grouped Weibull Q–Q band clips support limits without compressing the points',async()=>{
   const measures=[[98.5,99.2,99.7],[98.8,99.6,100.2],[99.7,100.2,100.7],[100,100.5,101],
     [100.4,100.9,101.3],[101,101.4,102.4],[99.6,100.1,100.6],[98.9,99.4,99.8]];

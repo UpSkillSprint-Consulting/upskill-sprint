@@ -11,7 +11,8 @@ export {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot-kinds.m
 const INVALID='INVALID_STATISTICAL_REQUEST';
 const DISPLAY_LIMIT=1600;
 const allCandidates=DISTRIBUTIONS.map(({id})=>id);
-export const distributionRankPosition=(start,end,n)=>((start+1+end)/2-.3)/(n+.4);
+import {distributionRankPosition} from './probability-plotting-position.mjs';
+export {distributionRankPosition};
 const invalid=message=>{throw new DataError(INVALID,message);};
 
 export function normalizeDistributionOptions(input,firstColumn,method){

@@ -1,3 +1,4 @@
+import {distributionRankPosition} from './probability-plotting-position.mjs';
 import {probabilityScore} from './distribution-fit.mjs';
 import {modelCdf} from './distribution-fit.mjs';
 import {regressionProbabilityBand} from './regression-probability-bands.mjs';
@@ -74,7 +75,7 @@ function residualSeries(data,graph,template,view,bandNotes){
   };
   const qq=Array.from({length:samples},(_,i)=>{
    const rank=rankIndex(i,n,samples);
-   return probabilityPoint(residual[sorted[rank]],(rank+.625)/(n+.25));
+   return probabilityPoint(residual[sorted[rank]],distributionRankPosition(rank,rank+1,n));
   });
   const counts=Array(bins).fill(0);
   for(const row of rows){
@@ -88,7 +89,7 @@ function residualSeries(data,graph,template,view,bandNotes){
    {type:'bar',xaxis:'x3',yaxis:'y3',x:centers,y:counts,width,opacity:.5,marker:{color},name:label,legendgroup:String(index),showlegend:false},
    points(3,chosen.map(row=>alignment.sourceIndices[row]+1),chosen.map(row=>residual[row]))];
   if(n>2&&ols?.regular){
-   const reference=[(0+.625)/(n+.25),(n-.375)/(n+.25)].map(p=>
+   const reference=[distributionRankPosition(0,1,n),distributionRankPosition(n-1,n,n)].map(p=>
     probabilityPoint(probabilityScore(normal,p)*scale,p));
    traces.push({type:'scatter',mode:'lines',x:reference.map(point=>point[0]),y:reference.map(point=>point[1]),
     showlegend:false,line:{color,dash:'dot',width:1},hoverinfo:'skip'});

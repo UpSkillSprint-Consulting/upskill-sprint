@@ -110,7 +110,7 @@ export function probabilityX(model,x){
 }
 
 // Parameter-only work is shared by all observations in one likelihood evaluation.
-function logDensity(family,{location=0,scale,shape,threshold=0}){
+export function logDensity(family,{location=0,scale,shape,threshold=0}){
   const logScale=Math.log(scale);
   switch(family){
     case 'normal':return x=>-.5*((x-location)/scale)**2-logRootTau-logScale;

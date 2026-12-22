@@ -34,7 +34,7 @@ export function normalizeCapabilityFormat(input){
   const settings={...CAPABILITY_DEFAULTS,...input};
   if(!['report','dashboard'].includes(settings.layout)||!['count','percent','density'].includes(settings.scale)||
     !['shared','independent'].includes(settings.comparisonAxes)||
-    !['auto','fitted','reference'].includes(settings.probabilityBandType)||!['qq','pp'].includes(settings.probabilityView)||!['ppm','percent'].includes(settings.defectUnits)||
+    !['auto','fitted','reference'].includes(settings.probabilityBandType)||!['qq','pp','probability'].includes(settings.probabilityView)||!['ppm','percent'].includes(settings.defectUnits)||
     Object.keys(strokes).some(key=>{
       const width=settings[key+'Width'];
       return (width!==null||key==='spec'||key==='scenario')&&(!Number.isFinite(width)||width<.5||width>8)||
@@ -78,7 +78,8 @@ export function createCapabilityOptions(document,field,form){
   for(const [key,label] of Object.entries(colorLabels))
     controls[key]=Object.assign(input(label,key,'text'),{pattern:'#[a-fA-F0-9]{6}',placeholder:'Use theme'});
   for(const [key,label] of Object.entries(CAPABILITY_VISIBILITY))controls[key]=input('Show '+label,key,'checkbox');
-  controls.probabilityView=input('Capability probability view','probabilityView','',[['qq','Q–Q plot'],['pp','P–P plot']]);
+  controls.probabilityView=input('Capability probability view','probabilityView','',[
+    ['qq','Q–Q plot'],['pp','P–P plot'],['probability','Probability plot (distribution scale)']]);
   controls.probabilityBandType=input('Capability probability band type','probabilityBandType','',[
     ['auto','Auto (fitted percentiles)'],
     ['fitted','Fitted percentiles'],

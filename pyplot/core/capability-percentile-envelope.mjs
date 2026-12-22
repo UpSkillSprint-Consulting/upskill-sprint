@@ -1,9 +1,26 @@
+import {distributionRankPosition} from './probability-plotting-position.mjs';
 import {distributionDefinition,fitDistribution,prepareDistributionSample} from './distribution-fit.mjs';
 import {candidateQuantile,fitAdditionalCandidate} from './distribution-fit-candidates.mjs';
 import {distributionSampler} from './distribution-diagnostics.mjs';
+import {likelihoodPercentileLimits} from './fitted-percentile-limits.mjs';
 
 const replicates=399;
 const drawBudget=2_000_000;
+
+export async function probabilityPercentileEnvelope(model,values,rows,checkpoint){
+  const analytic=likelihoodPercentileLimits(model,values,rows);
+  if(analytic){
+    const count=Math.min(65,values.length);
+    const points=Array.from({length:count},(_,i)=>{
+      const rank=Math.round(i*(values.length-1)/Math.max(1,count-1));
+      const probability=distributionRankPosition(rank,rank+1,values.length);
+      return {probability,x:candidateQuantile(model,probability),...analytic.limits(probability)};
+    });
+    if(points.length>1&&points.every(({x,lo,hi})=>[x,lo,hi].every(Number.isFinite)&&lo<=hi))
+      return {points,method:analytic.method};
+  }
+  return fittedPercentileEnvelope(model,values,rows,checkpoint);
+}
 
 function percentile(sorted,p){
   const index=(sorted.length-1)*p,lo=Math.floor(index),fraction=index-lo;
@@ -30,7 +47,7 @@ export async function fittedPercentileEnvelope(model,values,rows,checkpoint){
 
   const count=Math.min(65,values.length);
   const slots=Array.from({length:count},(_,i)=>{
-    const rank=Math.round(i*(values.length-1)/(count-1)),probability=(rank+.5)/values.length;
+    const rank=Math.round(i*(values.length-1)/(count-1)),probability=distributionRankPosition(rank,rank+1,values.length);
     return {probability,x:candidateQuantile(model,probability),quantiles:[]};
   });
   const sample=new Float64Array(capacity);

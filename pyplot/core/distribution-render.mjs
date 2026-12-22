@@ -152,7 +152,9 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
     const mode=bandMode==='auto'?(group.model.historical?'reference':'fitted'):bandMode;
     if(mode==='fitted'){
       const output=bands.get(group,group.model);
-      return {type:'fitted',points:output?.points??[],reason:output?.reason,pending:!output,label:'95% fitted-percentile confidence band'};
+      const method=output?.method==='likelihood'?'fitted likelihood and percentile variance':'bootstrap';
+      return {type:'fitted',points:output?.points??[],reason:output?.reason,pending:!output,
+        label:'95% fitted-percentile confidence band · '+method};
     }
     const key=JSON.stringify([group.key,group.model.id]);
     if(!references.has(key)){

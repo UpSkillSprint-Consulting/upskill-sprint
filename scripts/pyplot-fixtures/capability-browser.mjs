@@ -90,6 +90,8 @@ export async function checkCapability(browser,origin){
     await chart.locator('line[stroke="#703590"]').first().waitFor({state:'attached'});
     await chart.locator('polygon[fill-opacity="0.4"]').first().waitFor({state:'attached'});
     await chart.getByText('Process stability · run chart (median guide)',{exact:true}).first().waitFor();
+    await chart.getByText('Probability plot (Q–Q) · Normal',{exact:true}).first().waitFor();
+    await chart.locator('[data-qq-band-type="fitted"]').first().waitFor({state:'attached'});
     ranges=await bounds();
     assert.notDeepEqual(ranges[0],ranges[1]);
     await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
@@ -158,6 +160,7 @@ export async function checkCapability(browser,origin){
     await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
     await editMethod('between-within');
     await chart.getByText(/Normal · Between\/Within/).waitFor();
+    await chart.getByText('Probability plot (Q–Q) · Normal',{exact:true}).first().waitFor();
     const edit=result.getByRole('button',{name:'Edit analysis',exact:true});
     const editor=result.getByRole('complementary',{name:'Edit Capability Analysis',exact:true});
     await edit.click();

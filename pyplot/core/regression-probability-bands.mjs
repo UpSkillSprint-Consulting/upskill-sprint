@@ -1,10 +1,11 @@
+import {distributionRankPosition} from './probability-plotting-position.mjs';
 import {probabilityScore} from './distribution-fit.mjs';
 import {distributionSampler} from './distribution-diagnostics.mjs';
 import {gammaCdf} from './histogram-distribution-fit.mjs';
 
 const standard={family:'normal',parameters:{location:0,scale:1}};
 const replicationCount=199;
-const rankProbability=(rank,n)=>(rank+.625)/(n+.25);
+const rankProbability=(rank,n)=>distributionRankPosition(rank,rank+1,n);
 
 function chiSquareQuantile(df,p){
   let a=0,b=2*df+128;
