@@ -1,6 +1,7 @@
 import {isScatterCategory,isScatterMeasurement} from './scatter-design.mjs';
 import {DEFAULT_REGRESSION_QUANTILES,parseRegressionQuantiles} from './quantile-regression.mjs';
 import {MULTIVARIABLE_QUANTILE_METHOD,QUANTILE_MODEL,QUANTILE_MODEL_NAME,normalizeQuantileModelOptions} from './quantile-model-design.mjs';
+import {QUANTILE_PAIRS_PERCENTILE,QUANTILE_BOOTSTRAP_DEFAULTS} from './quantile-bootstrap.mjs';
 
 export function createQuantileModelSetup({document,api,onResult}){
  const root=document.getElementById('pp-'+QUANTILE_MODEL),Option=document.defaultView.Option;
@@ -28,6 +29,18 @@ export function createQuantileModelSetup({document,api,onResult}){
  const pairs=el('div'),add=el('button','Add interaction');
  add.type='button';
  interactions.append(pairs,add);
+ const inference=group(form,'Coefficient inference');
+ const inferenceControls=el('div');
+ const method=field(inference,'Inference method','',[['none','None'],[QUANTILE_PAIRS_PERCENTILE,'Paired bootstrap (percentile)']]);
+ inference.append(inferenceControls);
+ const confidence=field(inferenceControls,'Confidence level','',[[.9,'90%'],[.95,'95%'],[.99,'99%']]);
+ const scope=field(inferenceControls,'Interval scope','',[
+  ['pointwise','Pointwise per coefficient'],['bonferroni','Bonferroni across all terms and quantiles'],
+ ]);
+ const draws=field(inferenceControls,'Resamples','number');
+ const seed=field(inferenceControls,'Bootstrap seed','number');
+ draws.min=199;draws.max=3999;seed.min=0;seed.max=0xffffffff;
+ inferenceControls.append(el('p','For independent worksheet rows. Rank-deficient or unsuccessful resamples are counted and can make intervals unavailable.'));
  const range=group(form,'Source rows');
  const first=field(range,'First worksheet row','number'),last=field(range,'Last worksheet row','number');
  first.min=last.min=1;
@@ -59,7 +72,9 @@ export function createQuantileModelSetup({document,api,onResult}){
    }
    remove.disabled=busy;
   }
-  for(const input of [response,first,last,quantiles,intercept])input.disabled=busy||!dataset;
+  for(const input of [response,first,last,quantiles,intercept,method])input.disabled=busy||!dataset;
+  inferenceControls.hidden=method.value==='none';
+  for(const input of [confidence,scope,draws,seed])input.disabled=busy||!dataset||inferenceControls.hidden;
   add.disabled=busy||selected().length<2||pairRows.length>=16;
   run.disabled=!ready||!dataset||busy||!response.value||!selected().length;
   cancel.hidden=!busy;
@@ -105,6 +120,10 @@ export function createQuantileModelSetup({document,api,onResult}){
   });
   intercept.checked=options?.terms.intercept??true;
   quantiles.value=(options?.quantiles??DEFAULT_REGRESSION_QUANTILES).join(', ');
+  const savedInference=options?.inference??QUANTILE_BOOTSTRAP_DEFAULTS;
+  method.value=options?.inference?.method??'none';
+  confidence.value=savedInference.confidence;scope.value=savedInference.scope;
+  draws.value=savedInference.draws;seed.value=savedInference.seed;
   first.value=request?.selection?request.selection.start+1:'';
   last.value=request?.selection?.end??'';
   for(const pair of options?.terms.interactions??[])addPair(pair);
@@ -118,7 +137,7 @@ export function createQuantileModelSetup({document,api,onResult}){
  };
  add.addEventListener('click',()=>{addPair();sync();pairRows.at(-1).controls[0].focus();});
  form.addEventListener('change',event=>{
-  if(event.target===response||roleRows.some(row=>row.role===event.target))sync();
+  if(event.target===response||event.target===method||roleRows.some(row=>row.role===event.target))sync();
  });
  cancel.addEventListener('click',()=>{stop();status.textContent='Calculation cancelled.';run.focus();});
  form.addEventListener('submit',async event=>{
@@ -135,9 +154,12 @@ export function createQuantileModelSetup({document,api,onResult}){
     return [column.id,column.type==='boolean'?value==='true'?true:value==='false'?false:value:
      ['number','integer'].includes(column.type)?Number(value):value];
    }));
+   const inferenceOptions=method.value==='none'?{}:{inference:{
+    method:method.value,confidence:Number(confidence.value),scope:scope.value,draws:draws.valueAsNumber,seed:seed.valueAsNumber,
+   }};
    const options=normalizeQuantileModelOptions({numeric:numeric.map(row=>row.column.id),factors:factors.map(row=>row.column.id),
     quantiles:parseRegressionQuantiles(quantiles.value).quantiles,terms:{intercept:intercept.checked,continuous,categorical,
-     interactions:pairRows.map(row=>row.controls.map(control=>control.value))}},response.value);
+     interactions:pairRows.map(row=>row.controls.map(control=>control.value))},...inferenceOptions},response.value);
    const selection=first.value||last.value?{start:first.value?first.valueAsNumber-1:0,end:last.value?last.valueAsNumber:source.rowCount}:null;
    if(selection&&(!Number.isInteger(selection.start)||!Number.isInteger(selection.end)||
       selection.start<0||selection.end<=selection.start||selection.end>source.rowCount))
@@ -147,7 +169,9 @@ export function createQuantileModelSetup({document,api,onResult}){
    try{
     const result=await api.statisticalComputation({schemaVersion:1,method:MULTIVARIABLE_QUANTILE_METHOD,methodVersion:1,
      source:{datasetId:source.id,version:source.version,datasetSchemaVersion:source.schemaVersion,columnId:response.value},
-     selection,options},{signal:controller.signal});
+     selection,options},{signal:controller.signal,onProgress:options.inference?(completed,total)=>{
+      if(task===controller&&(completed===total||completed%20===0))status.textContent='Bootstrap resamples '+completed+' of '+total+'…';
+     }:undefined});
     if(task!==controller)return;
     const title=(QUANTILE_MODEL_NAME+' · '+result.result.columns[result.request.source.columnId]).slice(0,120);
     status.textContent=onResult(result.request,result,title,edit?.id)?

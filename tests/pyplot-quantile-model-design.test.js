@@ -107,4 +107,11 @@ test('QR05 workspace capture retains only the model recipe and validates the pin
  await assert.rejects(capture(result,42),{code:'INVALID_RESULT_CONFIGURATION'});
  await assert.rejects(capture({...result,request:{...request,source:{...request.source,datasetSchemaVersion:sheet.schemaVersion+1}}}),
   {code:'INVALID_QUANTILE_DESIGN'});
+ const inference={method:'pairs-percentile-v1',confidence:.9,draws:849,seed:823,scope:'bonferroni'};
+ const withInference={...result,request:{...request,options:{...request.options,inference}}};
+ await assert.rejects(capture(withInference),{code:'INVALID_RESULT_CONFIGURATION'});
+ const version44=await capture(withInference,44);
+ const reopened=(await deserializeWorkspace(version44.blob)).configuration.results;
+ assert.equal(reopened.schemaVersion,44);
+ assert.deepEqual(reopened.documents[0].request.options.inference,inference);
 });
