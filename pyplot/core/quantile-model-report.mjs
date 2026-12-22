@@ -5,9 +5,9 @@ const scalar=value=>typeof value==='number'?number.format(value):String(value??'
 const quote=value=>'"'+(/^[\s]*[=+@-]|^[\t\r\n]/u.test(value)?"'":'')+value.replaceAll('"','""')+'"';
 const row=values=>values.map(value=>typeof value==='string'?quote(value):value??'').join(',')+'\r\n';
 
-function label(term,columns){
+export function quantileTermLabel(term,columns){
  if(term.kind==='intercept')return 'Intercept';
- if(term.kind==='interaction')return label(term.left,columns)+' × '+label(term.right,columns);
+ if(term.kind==='interaction')return quantileTermLabel(term.left,columns)+' × '+quantileTermLabel(term.right,columns);
  const name=Object.hasOwn(columns,term.columnId)?columns[term.columnId]:term.columnId;
  return name+(term.kind==='indicator'?' = '+scalar(term.level):term.degree>1?' ^ '+term.degree:'');
 }
@@ -17,7 +17,7 @@ export function quantileModelRows(data){
  return fit.models.flatMap((model,index)=>{
   const intervals=inference?.models[index];
   const rows=model.reason?[[model.q,'',null,null,model.reason,model.solverStatus]]:
-   terms.map((term,i)=>[model.q,label(term,columns),model.coefficients[i],model.meanLoss,'Fitted',model.solverStatus]);
+   terms.map((term,i)=>[model.q,quantileTermLabel(term,columns),model.coefficients[i],model.meanLoss,'Fitted',model.solverStatus]);
   return intervals?rows.map((values,i)=>[
    ...values,intervals.intervals?.[i].lower??null,intervals.intervals?.[i].upper??null,
    inference.confidence*100,inference.scope,intervals.counts.successful,intervals.counts.singular,intervals.counts.unsolved,
