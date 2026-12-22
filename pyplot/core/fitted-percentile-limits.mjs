@@ -35,9 +35,17 @@ export function likelihoodPercentileLimits(model,values,rows){
       return percentileConfidenceLimits(estimate,variance,logScale);
     }};
   }
-  // The estimated exponential threshold is an endpoint of the support.
-  // The ordinary inverse observed information is invalid at that boundary.
-  if(family==='exponential'&&free.includes('threshold'))return null;
+  if(family==='exponential'){
+    // With an estimated threshold the sample minimum is independent of the
+    // excess spacings. Their exact variances avoid differentiating at the support endpoint.
+    const estimatedThreshold=free.includes('threshold'),estimatedScale=free.includes('scale');
+    const thresholdVariance=estimatedThreshold?(scale/n)**2:0;
+    const scaleVariance=estimatedScale?scale**2*(n-Number(estimatedThreshold))/n**2:0;
+    return {method:'likelihood',limits(p){
+      const score=-Math.log1p(-p);
+      return percentileConfidenceLimits(threshold+scale*score,thresholdVariance+score**2*scaleVariance,logScale);
+    }};
+  }
   const thresholdGap=free.includes('threshold')?values.reduce((min,x)=>Math.min(min,x),Infinity)-threshold:0;
   if(free.includes('threshold')&&!(thresholdGap>0))return null;
   const modelAt=offsets=>({...model,parameters:{...parameters,...Object.fromEntries(free.map((key,i)=>{

@@ -328,6 +328,12 @@ test('Minitab percentile equations agree with independent Normal, Lognormal, Wei
   const exponentialMedian=3*Math.log(2),exponentialMargin=critical/Math.sqrt(n);
   assert.ok(Math.abs(lo-exponentialMedian*Math.exp(-exponentialMargin))<1e-6);
   assert.ok(Math.abs(hi-exponentialMedian*Math.exp(exponentialMargin))<1e-6);
+  const shifted=await fitDistribution(values,'exponential-2');
+  ({lo,hi}=likelihoodPercentileLimits(shifted,values,rows).limits(.5));
+  const shiftedMedian=1+2*Math.log(2);
+  const shiftedMargin=critical*2/n*Math.sqrt(1+(n-1)*Math.log(2)**2)/shiftedMedian;
+  near(lo,shiftedMedian*Math.exp(-shiftedMargin));
+  near(hi,shiftedMedian*Math.exp(shiftedMargin));
   const weibull=await fitDistribution(values,'weibull',async()=>{},{shape:2});
   ({lo,hi}=likelihoodPercentileLimits(weibull,values,rows).limits(.5));
   const weibullMedian=Math.sqrt(11*Math.log(2)),weibullMargin=critical/(2*Math.sqrt(n));
