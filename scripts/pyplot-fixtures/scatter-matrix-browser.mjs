@@ -99,13 +99,24 @@ export async function checkScatterMatrix(browser,origin){
     await expectPanel(0,1,'points');await expectPanel(0,0,'normal');
     assert.equal(await panel(0,0).locator('[data-normal-fit]').count(),3);
     await preset.selectOption('fits');
+    const diagonal=inspector.getByLabel('Diagonal',{exact:true});
+    for(const [option,layers] of [['box',['box']],['violin',['violin']],['box-violin',['violin','box']],
+      ['density-rug',['density','rug']],['violin-histogram',['histogram','violin']],['box-ecdf',['ecdf','box']],
+      ['box-histogram',['histogram','box']]]){
+      await diagonal.selectOption(option);
+      await apply.click();
+      await expectPanel(0,0,option);
+      const contents=await panel(0,0).locator('[data-matrix-diagonal-layer]').evaluateAll(nodes=>
+        nodes.map(node=>[node.dataset.matrixDiagonalLayer,node.childElementCount>0]));
+      assert.deepEqual(contents,layers.map(name=>[name,true]));
+    }
     await inspector.getByLabel('Fit intervals',{exact:true}).selectOption('both');
     await inspector.getByLabel('Fit scope',{exact:true}).selectOption('group');
     await inspector.getByLabel('Correlation labels',{exact:true}).selectOption('both');
     assert.equal(await inspector.getByLabel('Include fit bands in auto range',{exact:true}).isChecked(),true);
     await inspector.getByLabel('Setosa color',{exact:true}).fill('#bb3261');
     await apply.click();
-    await expectPanel(1,0,'fit');await expectPanel(0,0,'both');
+    await expectPanel(1,0,'fit');await expectPanel(0,0,'box-histogram');
     assert.ok(await panel(1,0).locator('path[fill-opacity="0.19"]').count());
     assert.ok(await panel(1,0).locator('path[fill="#bb3261"]').count());
     assert.equal(await panel(0,1).locator('[data-correlation-scope="pooled"]').count(),1);
@@ -119,6 +130,7 @@ export async function checkScatterMatrix(browser,origin){
     const svgText=await readFile(await svg.path(),'utf8');
     assert.match(svgText,/Scatter Matrix for/);
     assert.match(svgText,/<title>Shift<\/title>/);
+    assert.match(svgText,/data-matrix-diagonal-layer="box"/);
     assert.equal(Number(svgText.match(/<svg[^>]*\swidth="(\d+)"/)[1]),Math.round((await matrix.boundingBox()).width));
     assert.equal(svg.suggestedFilename(),'scatter-matrix.svg');
 
@@ -138,6 +150,7 @@ export async function checkScatterMatrix(browser,origin){
     await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
     await close.press('Enter');
     await expectPanel(1,0,'fit');
+    await expectPanel(0,0,'box-histogram');
     assert.equal(await chartWidth.inputValue(),'853');
     assert.equal(await chartHeight.inputValue(),'605');
     assert.equal(await result.getByLabel('Lock aspect ratio',{exact:true}).isChecked(),true);

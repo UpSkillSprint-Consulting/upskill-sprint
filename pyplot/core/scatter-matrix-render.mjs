@@ -1,6 +1,6 @@
 import {MATRIX_DEFAULTS} from './scatter-matrix-format.mjs';
 import {MATRIX_DENSITY_CELLS,MATRIX_HISTOGRAM_BINS,matrixDomain,matrixPosition,matrixValue} from './scatter-matrix.mjs';
-import {gaussianDensityPoints} from './density-kernel.mjs';
+import {DENSITY_RUG_LIMIT,gaussianDensityPoints} from './density-kernel.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {correlationCsv,renderCorrelationSummary} from './correlation-render.mjs';
 import {sizeMatrixSvg} from './chart-sizing.mjs';
@@ -13,6 +13,13 @@ const pLabel=(p,r)=>p===null?'—':p===0&&Math.abs(r)<1?'<1e-320':String(Number(
 const stars=p=>p===null?'':p<.001?'***':p<.01?'**':p<.05?'*':'';
 const coord=value=>Number(value.toFixed(2));
 let matrixInstance=0;
+
+const combinations={
+  'box-violin':['violin','box'],'box-histogram':['histogram','box'],'box-density':['density','box'],
+  'box-ecdf':['ecdf','box'],'box-normal':['normal','box'],'violin-histogram':['histogram','violin'],
+  'density-rug':['density','rug'],
+};
+const distributionTypes=['density','histogram','both','normal'];
 
 function matrixMarker(x,y,r,symbol){
   const start='M'+coord(x-r)+' '+coord(y),d=2*r;
@@ -55,20 +62,20 @@ function normalCurve(fit,domain,range,binCount,observations){
   return [[range[0],Math.exp(-.5*z(range[0])**2)*peak],...interior,[range[1],Math.exp(-.5*z(range[1])**2)*peak]];
 }
 
-function distribution(counts,model,fit,domain,range,settings){
+function distribution(counts,model,fit,domain,range,type,settings){
   const n=counts.reduce((sum,count)=>sum+count,0);
   if(!n)return {bins:[],curve:[]};
   const width=MATRIX_HISTOGRAM_BINS/settings.bins;
   const countScale=settings.histogramScale==='percent'?100/n:1;
-  const bins=settings.diagonal==='density'?[]:Array.from({length:settings.bins},(_,i)=>{
+  const bins=type==='density'?[]:Array.from({length:settings.bins},(_,i)=>{
     const start=matrixValue(i/settings.bins,domain),end=matrixValue((i+1)/settings.bins,domain);
     const value=counts.subarray(i*width,(i+1)*width).reduce((sum,count)=>sum+count,0)*countScale;
     return {start,end,value:start<range[1]&&end>range[0]?value:0};
   });
   const binWidth=(domain.max-domain.min)/settings.bins;
-  const curve=settings.diagonal==='histogram'?[]:settings.diagonal==='normal'?
+  const curve=type==='histogram'?[]:type==='normal'?
     normalCurve(fit,domain,range,settings.bins,n*countScale):Array.from(gaussianDensityPoints(model,settings.smoothing,{range,pointBudget:320}),
-    ([x,y])=>[x,settings.diagonal==='density'?y:y*domain.scale*binWidth*(n*countScale)])
+    ([x,y])=>[x,type==='density'?y:y*domain.scale*binWidth*(n*countScale)])
     .filter(([,value])=>Number.isFinite(value));
   return {bins,curve};
 }
@@ -156,7 +163,7 @@ export function scatterMatrixSummary(document,data,graph,host){
 }
 
 export function renderScatterMatrix(document,host,data,options){
-  const {variables,pairs,groups,domains,histogram,density,normalFits,testedPairs,groupTestedPairs,eligibleRows,sourceRows,hoverLabels,hoverRows}=data.result;
+  const {variables,pairs,groups,domains,histogram,density,normalFits,boxes,ecdf,rugs,testedPairs,groupTestedPairs,eligibleRows,sourceRows,hoverLabels,hoverRows}=data.result;
   const settings={...MATRIX_DEFAULTS,...options.formatting?.scatterMatrix};
   const formatting=adaptiveFormat(options),labelMode=formatting.labels??'auto';
   const showTicks=settings.ticks&&labelMode!=='hide';
@@ -170,7 +177,9 @@ export function renderScatterMatrix(document,host,data,options){
   const axes=ranges.map(([min,max])=>matrixDomain(min,max));
   const scope=data.request.options.categoryColumnId?settings.correlationScope:'pooled';
   const stackedLabels=scope==='pooled'?0:groups.length+Number(scope==='both');
-  const size=variables.length,cell=Math.max(settings.cellSize,16+14*stackedLabels),gap=5,stride=cell+gap;
+  const [diagonalPrimary,diagonalSecondary]=combinations[settings.diagonal]??[settings.diagonal];
+  const groupLanes=[diagonalPrimary,diagonalSecondary].some(type=>type==='box'||type==='violin');
+  const size=variables.length,cell=Math.max(settings.cellSize,16+14*stackedLabels,groupLanes?36+14*groups.length:0),gap=5,stride=cell+gap;
   const font=Math.max(9,Math.min(14,layout.font.size));
   const shorten=(text,limit)=>{const chars=Array.from(text);return chars.length<=limit?text:chars.slice(0,limit-1).join('')+'…';};
   const budget=Math.max(10,Math.floor((cell-14)/(font*.65)));
@@ -204,7 +213,9 @@ export function renderScatterMatrix(document,host,data,options){
     ' complete observations · '+eligibleRows+' of '+sourceRows+' rows contribute · '+testedPairs+' tested pairs.'+
     (sampling?' Scatter points are sampled by category in large panels. Fits, bins, and correlations use all eligible rows.':'')+
     (settings.significance==='stars'?' * p < .05, ** p < .01, *** p < .001 (raw, two-sided).':'')+
-    (settings.diagonal==='normal'?' Normal fits use each group’s sample mean and standard deviation. A fit requires at least two distinct values.':'')+
+    (diagonalPrimary==='normal'?' Normal fits use each group’s sample mean and standard deviation. A fit requires at least two distinct values.':'')+
+    (diagonalPrimary==='ecdf'?' ECDF steps use full-data proportions and may be thinned for display.':'')+
+    ([diagonalPrimary,diagonalSecondary].includes('rug')?' Rugs show up to '+DENSITY_RUG_LIMIT+' marks per group.':'')+
     (fitVisible&&settings.intervals!=='none'?' Fit intervals are pointwise 95%.':'')+
     (clipping.size?' Fit bands are clipped on '+clipping.size+' '+(clipping.size===1?'panel':'panels')+' by the current axis ranges.':'')+
     (scope!=='pooled'&&settings.significance==='q'?' Group q-values are adjusted across '+groupTestedPairs+' within-group tests separately from pooled tests.':'')+
@@ -252,6 +263,58 @@ export function renderScatterMatrix(document,host,data,options){
   }
   const panels=node('g',{'data-role':'scatter-matrix-panels'}),definitions=node('defs');
   svg.append(definitions,headers,panels);
+  function drawDiagonalLayer(plot,type,i,x,top,height,overlay=false){
+    const layer=node('g',{'data-matrix-diagonal-layer':type});
+    const lane=height/groups.length;
+    for(const [group,{label}] of groups.entries()){
+      const color=colors[group],center=top+(group+.5)*lane;
+      if(type==='box'){
+        const box=boxes[i][group];
+        if(!box)continue;
+        const {q1,median,q3,lowerWhisker,upperWhisker,outliers,below,above}=box;
+        const half=lane*(overlay ? .13 : .24);
+        const marks=node('g',{stroke:color,'stroke-width':1.25});
+        const outlierCount=below+above;
+        marks.append(node('title',{},label+' · Median '+axisNumber(median)+' · Q1 '+axisNumber(q1)+' · Q3 '+axisNumber(q3)+
+          ' · '+outlierCount+' outliers'+(outliers.length<outlierCount?' ('+outliers.length+' shown)':'')));
+        for(const [start,end] of [[lowerWhisker,q1],[q3,upperWhisker]])
+          marks.append(line(x(start),center,x(end),center));
+        for(const value of new Set([lowerWhisker,upperWhisker]))
+          marks.append(line(x(value),center-half*.6,x(value),center+half*.6));
+        marks.append(rect(x(q1),center-half,Math.max(0,x(q3)-x(q1)),half*2,
+          {fill:background,'fill-opacity':overlay ? .88 : .68}),
+          line(x(median),center-half,x(median),center+half,{'stroke-width':2}));
+        for(const value of outliers)marks.append(node('circle',{cx:x(value),cy:center,r:1.5,fill:color,'fill-opacity':.45}));
+        layer.append(marks);
+      }else if(type==='violin'){
+        const curve=Array.from(gaussianDensityPoints(density[i][group],settings.smoothing,{range:ranges[i],pointBudget:160}));
+        const peak=curve.reduce((max,[,value])=>Math.max(max,value),0);
+        if(peak>0){
+          const side=sign=>curve.map(([value,probability])=>coord(x(value))+' '+coord(center+sign*lane*.4*(probability/peak)));
+          const shape=path('M'+side(-1).concat(side(1).reverse()).join('L')+'Z',{fill:color,'fill-opacity':.33,stroke:color});
+          shape.append(node('title',{},label+' · Kernel density'));layer.append(shape);
+        }else{
+          const box=boxes[i][group];
+          if(box&&box.q1===box.q3){
+            const value=x(box.median);
+            layer.append(line(value,center-lane*.24,value,center+lane*.24,{stroke:color,'stroke-width':2}));
+          }
+        }
+      }else if(type==='ecdf'){
+        const steps=ecdf[i][group];
+        if(!steps.length)continue;
+        const y=probability=>top+(1-probability)*height;
+        const points=[[Math.min(ranges[i][0],steps[0][0]),0],...steps,[Math.max(ranges[i][1],steps.at(-1)[0]),1]];
+        const curve=path('M'+points.map(([value,p])=>coord(x(value))+' '+coord(y(p))).join('L'),
+          {fill:'none',stroke:color,'stroke-width':options.overrides?.lineWidth??1.7});
+        curve.append(node('title',{},label+' · Empirical cumulative probability'));layer.append(curve);
+      }else if(type==='rug'){
+        const marks=rugs[i][group].map(value=>'M'+coord(x(value))+' '+coord(center-lane*.32)+'v'+coord(lane*.64)).join('');
+        if(marks)layer.append(path(marks,{stroke:color,'stroke-opacity':.65}));
+      }
+    }
+    plot.append(layer);
+  }
   const hitTests=new Map();
   const tickIndices=axes.map((_,i)=>{
     const visible=(row,column)=>row===column?settings.diagonal!=='none':(row<column?settings.upper:settings.lower)!=='none';
@@ -309,39 +372,48 @@ export function renderScatterMatrix(document,host,data,options){
         if(horizontalGrid)plot.append(line(pad,a,pad+extent,a,{stroke:layout.yaxis.gridcolor}));
       }
       if(diagonal){
-        const series=histogram[i].map((counts,group)=>distribution(counts,density[i][group],normalFits?.[i]?.[group],domains[i],ranges[i],settings));
-        const showBars=type!=='density',showCurve=type!=='histogram';
-        let max=Number.MIN_VALUE;
-        for(const {bins,curve} of series){
-          if(showBars)for(const {value} of bins)max=Math.max(max,value);
-          if(showCurve)for(const [,height] of curve){
-            const padded=height*1.05;
-            max=Math.max(max,Number.isFinite(padded)?padded:height);
+        const overlay=diagonalPrimary==='violin'&&diagonalSecondary==='box';
+        const ribbon=diagonalSecondary&&!overlay?Math.min(extent*.6,Math.max(extent*.26,groups.length*8)):0;
+        const splitGap=ribbon?4:0,mainHeight=extent-ribbon-splitGap;
+        const baseline=pad+mainHeight;
+        if(distributionTypes.includes(diagonalPrimary)){
+          const series=histogram[i].map((counts,group)=>distribution(counts,density[i][group],normalFits?.[i]?.[group],domains[i],ranges[i],diagonalPrimary,settings));
+          const showBars=diagonalPrimary!=='density',showCurve=diagonalPrimary!=='histogram';
+          const layers=node('g',{'data-matrix-diagonal-layer':diagonalPrimary});
+          let max=Number.MIN_VALUE;
+          for(const {bins,curve} of series){
+            if(showBars)for(const {value} of bins)max=Math.max(max,value);
+            if(showCurve)for(const [,height] of curve){
+              const padded=height*1.05;
+              max=Math.max(max,Number.isFinite(padded)?padded:height);
+            }
           }
-        }
-        series.forEach(({bins},group)=>{
-          if(!showBars)return;
-          bins.forEach(({value,start,end})=>{
-            if(!value)return;
-            const height=value/max*extent;
-            plot.append(rect(x(start),pad+extent-height,Math.max(0,x(end)-x(start)),height,
-              {fill:colors[group],stroke:colors[group],'fill-opacity':.38,'stroke-width':.5}));
+          series.forEach(({bins},group)=>{
+            if(!showBars)return;
+            bins.forEach(({value,start,end})=>{
+              if(!value)return;
+              const height=value/max*mainHeight;
+              layers.append(rect(x(start),baseline-height,Math.max(0,x(end)-x(start)),height,
+                {fill:colors[group],stroke:colors[group],'fill-opacity':.38,'stroke-width':.5}));
+            });
           });
-        });
-        series.forEach(({curve},group)=>{
-          if(!showCurve||!curve.length)return;
-          const points=curve.map(([value,density])=>[coord(x(value)),coord(pad+extent-density/max*extent)]);
-          const d='M'+points.map(point=>point.join(' ')).join('L');
-          if(settings.densityFill&&type!=='normal')plot.append(path(d+'L'+points.at(-1)[0]+' '+(pad+extent)+'H'+points[0][0]+'Z',
-            {fill:colors[group],'fill-opacity':.20}));
-          const curvePath=path(d,{fill:'none',stroke:colors[group],'stroke-width':options.overrides?.lineWidth??1.7});
-          if(type==='normal'){
-            curvePath.setAttribute('data-normal-fit','');
-            const {mean,deviation}=normalFits[i][group];
-            curvePath.append(node('title',{},groups[group].label+': Normal fit · mean '+axisNumber(mean)+' · SD '+axisNumber(deviation)));
-          }
-          plot.append(curvePath);
-        });
+          series.forEach(({curve},group)=>{
+            if(!showCurve||!curve.length)return;
+            const points=curve.map(([value,density])=>[coord(x(value)),coord(baseline-density/max*mainHeight)]);
+            const d='M'+points.map(point=>point.join(' ')).join('L');
+            if(settings.densityFill&&diagonalPrimary!=='normal')layers.append(path(d+'L'+points.at(-1)[0]+' '+baseline+'H'+points[0][0]+'Z',
+              {fill:colors[group],'fill-opacity':.20}));
+            const curvePath=path(d,{fill:'none',stroke:colors[group],'stroke-width':options.overrides?.lineWidth??1.7});
+            if(diagonalPrimary==='normal'){
+              curvePath.setAttribute('data-normal-fit','');
+              const {mean,deviation}=normalFits[i][group];
+              curvePath.append(node('title',{},groups[group].label+': Normal fit · mean '+axisNumber(mean)+' · SD '+axisNumber(deviation)));
+            }
+            layers.append(curvePath);
+          });
+          plot.append(layers);
+        }else drawDiagonalLayer(plot,diagonalPrimary,i,x,pad,mainHeight);
+        if(diagonalSecondary)drawDiagonalLayer(plot,diagonalSecondary,i,x,overlay?pad:baseline+splitGap,overlay?extent:ribbon,overlay);
       }else if(type==='density'){
         const bins=MATRIX_DENSITY_CELLS,max=Math.max(1,...pair.tiles);
         pair.tiles.forEach((count,index)=>{

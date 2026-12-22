@@ -23,6 +23,10 @@ test('Scatter Matrix preserves full paired statistics, shared bins, and directio
   assert.ok(Math.abs(data.result.normalFits[0][0].deviation-Math.sqrt(1000*1001/12))<1e-10);
   assert.deepEqual(data.result.normalFits[0][1],{mean:1000.5,deviation:Math.SQRT1_2});
   assert.deepEqual(data.result.normalFits[3],[null,null]);
+  assert.deepEqual(data.result.boxes[0][0],{q1:249.75,median:499.5,q3:749.25,
+    lowerWhisker:0,upperWhisker:999,below:0,above:0,outliers:[]});
+  assert.deepEqual(data.result.ecdf[3][0],[[4,0],[4,0],[4,1]]);
+  assert.equal(data.result.rugs[0][0].length,160);
   assert.equal(pairs[1][0].n,1002);
   assert.equal(pairs[2][0].n,1001);
   assert.equal(pairs[3][0].r,null);
@@ -46,8 +50,14 @@ test('Scatter Matrix preserves full paired statistics, shared bins, and directio
 
   const {window}=new JSDOM('<main></main>');
   const host=window.document.querySelector('main');
+  const diagonalLayers={
+    box:['box'],violin:['violin'],ecdf:['ecdf'],rug:['rug'],'box-violin':['violin','box'],
+    'box-histogram':['histogram','box'],'box-density':['density','box'],'box-ecdf':['ecdf','box'],
+    'box-normal':['normal','box'],'violin-histogram':['histogram','violin'],'density-rug':['density','rug'],
+  };
   for(const [upper,lower,diagonal] of [['correlation','points','density'],['points','points','density'],
-    ['points','points','histogram'],['points','points','normal'],['density','fit','both'],['none','points','label']]){
+    ['points','points','histogram'],['points','points','normal'],['density','fit','both'],['none','points','label'],
+    ...Object.keys(diagonalLayers).map(type=>['correlation','points',type])]){
     const graph={...defaultGraphOptions(),legend:true,formatting:{...defaultPlotFormatting(true),
       scatterMatrix:{upper,lower,diagonal,intervals:'both',colors:[{key:groups[1].key,color:'#aa4466'}],
         axes:[{id:ids[0],min:5,max:500,reference:38}]}}};
@@ -60,6 +70,12 @@ test('Scatter Matrix preserves full paired statistics, shared bins, and directio
     const svg=decodeURIComponent((await view.image('svg')).split(',')[1]);
     assert.doesNotMatch(svg,/NaN|Infinity/);
     assert.match(svg,/#aa4466/);
+    if(diagonalLayers[diagonal]){
+      const layers=[...panel(1,1).querySelectorAll('[data-matrix-diagonal-layer]')];
+      assert.deepEqual(layers.map(layer=>layer.dataset.matrixDiagonalLayer),diagonalLayers[diagonal]);
+      assert.ok(layers.every(layer=>layer.children.length>0));
+      if(diagonalLayers[diagonal].includes('box'))assert.match(svg,/Median 499.5/);
+    }
     if(diagonal==='normal'){
       assert.equal(panel(0,0).querySelectorAll('[data-normal-fit]').length,1); // The manual X range excludes group B.
       assert.equal(panel(1,1).querySelectorAll('[data-normal-fit]').length,2);
@@ -72,7 +88,7 @@ test('Scatter Matrix preserves full paired statistics, shared bins, and directio
   assert.match(scatterMatrixCsv(data,defaultGraphOptions()).join(''),/"Measurement X","Measurement Y",1002/);
   window.close();
 
-  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),scatterMatrix:{lower:'fit',diagonal:'normal',intervals:'both'}}};
+  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),scatterMatrix:{lower:'fit',diagonal:'box-violin',intervals:'both'}}};
   const results={schemaVersion:SCATTER_MATRIX_WORKSPACE_VERSION,open:['matrix'],active:'matrix',
     layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
     documents:[{id:'matrix',kind:'scatter-matrix',title:'Scatter Matrix',request:data.request,policy:'manual',graph}]};

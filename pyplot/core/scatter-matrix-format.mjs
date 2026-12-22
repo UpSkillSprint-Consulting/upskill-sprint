@@ -9,6 +9,11 @@ export const MATRIX_PANEL_TYPES=[
 export const MATRIX_DIAGONAL_TYPES=[
   ['density','Density curve'],['histogram','Histogram'],['both','Histogram and density'],
   ['normal','Histogram with normal fit'],
+  ['box','Box Plot'],['violin','Violin Plot'],['box-violin','Box Plot + Violin'],
+  ['ecdf','ECDF'],['rug','Rug Plot'],
+  ['box-histogram','Box Plot + Histogram'],['box-density','Box Plot + Density'],['box-ecdf','Box Plot + ECDF'],
+  ['box-normal','Box Plot + Histogram with normal fit'],
+  ['violin-histogram','Violin + Histogram'],['density-rug','Density + Rug'],
   ['label','Variable name'],['none','Hide'],
 ];
 

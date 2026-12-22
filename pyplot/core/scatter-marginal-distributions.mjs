@@ -95,8 +95,8 @@ export function distributionCurve(model,min,max,histogram=null,n=0){
  return curve.every(point=>point.every(Number.isFinite))?curve:null;
 }
 
-export function empiricalMarginal(values){
- const n=values.length,maxPoints=Math.min(512,n);
+export function empiricalMarginal(values,limit=512){
+ const n=values.length,maxPoints=Math.min(limit,n);
  const steps=[[values[0],0]];
  let previous=0;
  for(let i=0;i<maxPoints;i++){
