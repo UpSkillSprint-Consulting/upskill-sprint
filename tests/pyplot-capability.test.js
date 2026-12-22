@@ -252,6 +252,26 @@ test('measurements across columns form one subgroup per row and retain exact cel
   }finally{window.close();}
 });
 
+test('probability plot exports a finite 95% envelope and a distribution heading',async()=>{
+  const {run}=await fixture([[1,'A','P'],[2,'A','P'],[3,'A','P'],[4,'A','P'],[5,'A','P']]);
+  const data=await run({mode:'nonnormal',distribution:'exponential'});
+  const {betaQuantile}=await import('../pyplot/core/probability-distributions.mjs');
+  near(betaQuantile(1,2,.025),1-Math.sqrt(.975));
+  near(betaQuantile(2,1,.975),Math.sqrt(.975));
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const {renderCapability}=await import('../pyplot/core/capability-render.mjs');
+  const graph={...defaultGraphOptions(),title:'Diameter capability',formatting:{capability:{probability:true}}};
+  const {window}=new JSDOM('<main></main>');
+  try{
+    const host=window.document.querySelector('main'),chart=renderCapability(window.document,host,data,graph);
+    const svg=decodeURIComponent((await chart.image('svg')).split(',')[1]);
+    assert.match(svg,/Diameter capability · Exponential/);
+    assert.match(svg,/data-capability-qq-band="95"/);
+    assert.doesNotMatch(svg,/NaN|Infinity/);
+    chart.dispose();
+  }finally{window.close();}
+});
+
 test('saved capability restores the report choice, limits, scenario and comparison with printable SVG and source-row drill-down',async()=>{
   const {worker,run,subgroup,period,createWorkerService}=await fixture([[4,'A','P'],[9,'A','P'],[11,'B','P'],[13,'B','P'],
     [10,'A','C'],[12,'A','C'],[14,'B','C'],[16,'B','C']]);

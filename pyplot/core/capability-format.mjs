@@ -10,6 +10,7 @@ export const CAPABILITY_VISIBILITY={
   cGauge:'Cpk gauge',zGauge:'Z.Bench gauge',targetTest:'Mean versus target',confidence:'Confidence intervals',
   fittedConfidence:'Fitted index confidence intervals',
   fitDetails:'Distribution fit ranking',stability:'Process stability (run chart)',probability:'Selected-fit probability plot',
+  probabilityBand:'95% Q–Q confidence band',
 };
 const colorLabels={barColor:'Bar color',overallColor:'Overall fit color',potentialColor:'Within fit color',specColor:'Approved specification color',
   targetColor:'Approved target color',scenarioColor:'What-if specification color',scenarioTargetColor:'What-if target color'};

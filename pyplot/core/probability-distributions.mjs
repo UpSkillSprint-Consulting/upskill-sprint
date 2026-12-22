@@ -51,6 +51,15 @@ function betaLower(a,b,x){
  throw new RangeError('The beta tail did not converge for these parameters.');
 }
 
+export function betaQuantile(a,b,probability){
+ let low=0,high=1;
+ for(let i=0;i<52;i++){
+  const middle=(low+high)/2;
+  if(betaLower(a,b,middle)<probability)low=middle;else high=middle;
+ }
+ return (low+high)/2;
+}
+
 function continuous(pdf,cdf,sf,low=-Infinity,high=Infinity){
  return {pdf,cdf,sf,low,high,discrete:false};
 }
