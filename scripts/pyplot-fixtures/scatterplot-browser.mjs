@@ -511,6 +511,35 @@ export async function checkSimpleRegression(browser,origin){
   assert.equal(formatting.axis[0],0);
   assert.equal(formatting.guide,.4);
   assert.deepEqual(formatting.groups,['Day','Night']);
+
+  await dashboard.locator('.legend .legendtoggle').first().click();
+  await page.waitForFunction(()=>{
+   const traces=document.querySelector('.pp-residual360 .js-plotly-plot')?.data??[];
+   const group=traces.filter(trace=>trace.legendgroup==='0');
+   return group.length>1&&group.every(trace=>trace.visible==='legendonly')&&
+    traces.some(trace=>trace.legendgroup==='1'&&trace.visible!=='legendonly');
+  });
+  await dashboard.locator('.legend .legendtoggle').first().click();
+  await result.getByLabel('Group layout',{exact:true}).selectOption('single');
+  await result.getByLabel('Selected group',{exact:true}).selectOption({label:'Night'});
+  await page.waitForFunction(()=>{
+   const traces=document.querySelector('.pp-residual360 .js-plotly-plot')?.data??[];
+   return traces.length>0&&traces.every(trace=>trace.legendgroup==='1');
+  });
+  const rowLookup=result.getByLabel('Inspect worksheet row',{exact:true});
+  await rowLookup.fill('1');
+  await rowLookup.press('Enter');
+  await result.getByText('Enter a worksheet row included in the displayed fit.',{exact:true}).waitFor();
+  const marker=dashboard.locator('.scatterlayer .points .point').first();
+  await marker.scrollIntoViewIfNeeded();
+  const markerBounds=await marker.boundingBox();
+  assert.ok(markerBounds);
+  await page.mouse.click(markerBounds.x+markerBounds.width/2,markerBounds.y+markerBounds.height/2);
+  const goToRow=result.getByRole('button',{name:/^Go to worksheet row \d+$/});
+  const row=Number((await goToRow.textContent()).split(' ').at(-1));
+  assert.ok(row>=17&&row<=32);
+  await goToRow.click();
+  await ui.locator('#pe-body button[data-pe-row="'+(row-1)+'"][aria-pressed="true"]').waitFor();
  }finally{await page.close();}
 }
 

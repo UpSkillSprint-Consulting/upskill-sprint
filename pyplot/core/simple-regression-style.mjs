@@ -53,7 +53,9 @@ export function createRegressionOptions(document,field,form){
    probabilityBand.value=style?.residualProbabilityBand??'auto';probabilityBand.disabled=!visible;
    panel.hidden=!visible;
    for(const [name,input] of Object.entries({...numbers,lineColor,lineDash})){
-    input.disabled=!visible;input.value=style?.[name]??'';
+    const fitBand=name==='confidenceOpacity'||name==='predictionOpacity';
+    if(fitBand)input.parentElement.hidden=Boolean(showDashboard);
+    input.disabled=!visible||fitBand&&showDashboard;input.value=style?.[name]??'';
    }
    standardized.disabled=!visible;standardized.checked=style?.standardized??false;
   },

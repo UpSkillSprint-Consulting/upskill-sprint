@@ -94,7 +94,7 @@ export function createResultGroupControls({document,onView,onStyle}){
   try{
    if(scatter){
     const values={symbol,draw,markerColor,markerSize,lineColor,lineWidth,dash};
-    for(const [key,input] of Object.entries(values))if(input.value)style[key]=input.type==='number'?input.valueAsNumber:input.value;
+    for(const [key,input] of Object.entries(values))if(input.value&&!(residual360&&key==='draw'))style[key]=input.type==='number'?input.valueAsNumber:input.value;
    }
    if(!scatter){
     const appearance=histogramAppearance.capture();
@@ -145,8 +145,9 @@ export function createResultGroupControls({document,onView,onStyle}){
    for(const input of axisInputs.x){input.type=dateX?'text':'number';input.placeholder=dateX?'YYYY-MM-DD or ISO UTC':'Automatic';}
    for(const input of axisInputs.secondary)input.parentElement.hidden=!secondary;
    axes.hidden=axesType.residual360||!view||!usesGroupPanels(view.mode)||view.sharedAxis;
-   axesHint.hidden=!axes.hidden;
+   axesHint.hidden=residual360||!axes.hidden;
    marks.hidden=symbol.parentElement.hidden=!scatter;
+   draw.parentElement.hidden=residual360;
    histogramAppearance.root.hidden=Boolean(scatter);
    const changedSelection=current?.selected!==view?.selected||current?.styles!==view?.styles;
    const changedGroups=groups.length!==next.length||groups.some((item,index)=>item.key!==next[index].key||item.label!==next[index].label);

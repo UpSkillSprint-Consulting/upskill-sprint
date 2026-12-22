@@ -1011,8 +1011,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       worksheetPlotSetups.has(result.kind)?'Edit '+plotEditorName(result.kind)+' settings':'Edit profile variables and settings';
     for(const key of ['title','horizontalLabel','verticalLabel'])fields[key].value=loadedGraph[key];
     const formatting=loadedGraph.formatting??defaultPlotFormatting(loadedGraph.grid);
-    regressionOptions.load(Boolean(scatter&&result.request.options.regression),formatting.regressionStyle,
-      result.request.options?.regression?.dashboard==='residual360');
+    const residual360=result.request.options?.regression?.dashboard==='residual360';
+    for(const key of ['horizontalLabel','verticalLabel'])fields[key].parentElement.hidden=residual360;
+    regressionOptions.load(Boolean(scatter&&result.request.options.regression),formatting.regressionStyle,residual360);
     const fullScatter=scatter&&!result.request.options.regression;
     scatterAxes.load(fullScatter,scatter?data:null,scatter?result.request.options:null,formatting.timeAxis);
     scatterPresentation.load(fullScatter,scatter?data:null,scatter?result.request.options:null,formatting.presentation);
@@ -1608,7 +1609,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function groupConfiguration(result,data){
     const scatter=result?.kind===SCATTERPLOT;
     const boxHistogram=result?.kind===BOX_HISTOGRAM;
-    const groups=scatter?scatterGroups(data):boxHistogram&&(data?.result.groups?.length??0)<2?[]:histogramGroups(data);
+    const pooledDashboard=result?.request.options?.regression?.dashboard==='residual360'&&result.request.options.linearFit!=='category';
+    const groups=scatter?(pooledDashboard?[]:scatterGroups(data)):boxHistogram&&(data?.result.groups?.length??0)<2?[]:histogramGroups(data);
     const field=scatter?'scatterGroupView':'histogramView',savedView=result?.[field]??null;
     const view=groups.length?currentHistogramView(savedView,groups,scatter?'overlay':boxHistogram?result.request.options.histogram.display:result.request.options.display):null;
     return {scatter,groups,field,savedView,view};

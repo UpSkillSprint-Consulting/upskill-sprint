@@ -4,7 +4,7 @@ import {regressionProbabilityBand} from './regression-probability-bands.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
-import {adaptiveFormat,orderPlotlyLegend,panelColumns,plotlyAdaptiveUpdate,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
+import {adaptiveFormat,orderPlotlyLegend,panelColumns,plotlyAdaptiveUpdate,pointDisplay,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {extendedResidualTraces,RESIDUAL_PANELS} from './residual360.mjs';
 
@@ -61,16 +61,22 @@ export function residualSeries(data,graph,template,view,bandNotes,panels,dashboa
  const style=graph.formatting?.scatterStyle;
  return groups.flatMap((allRows,index)=>{
   if(dashboard&&grouped&&view?.mode==='single'&&view.selected!==categories.keys[index])return [];
+  if(!allRows.length)return [];
   const rows=allRows.filter(i=>Number.isFinite(residual[i]));
-  if(!rows.length)return [];
+  if(!dashboard&&!rows.length)return [];
   const group=grouped?view?.styles.find(item=>item.key===categories.keys[index]):null;
   const color=group?.markerColor??group?.color??style?.markerColor??template.layout.colorway[index%template.layout.colorway.length];
   const label=escape(dashboard&&group?.title?group.title:fits[index].label),n=rows.length;
-  const marker={color,symbol:group?.symbol??style?.symbol??'circle',size:group?.markerSize??adaptive.pointSize??graph.overrides.markerSize??5,
+  const display=pointDisplay(adaptive,displayLimit,allRows.length,320*200);
+  const marker={color,symbol:group?.symbol??style?.symbol??'circle',
+   size:group?.markerSize??adaptive.pointSize??(graph.overrides.markerSize??5)*(dashboard?display.factor:1),
    opacity:group?.opacity??adaptive.pointOpacity??style?.opacity??.8};
-  const samples=Math.min(n,adaptive.density==='light'?350:adaptive.density==='full'?1600:displayLimit);
-  const sorted=[...rows].sort((a,b)=>residual[a]-residual[b]);
-  const chosen=Array.from({length:samples},(_,i)=>rows[rankIndex(i,n,samples)]);
+  const limit=adaptive.density==='light'?350:adaptive.density==='full'?1600:displayLimit;
+  const sample=values=>Array.from({length:Math.min(values.length,limit)},(_,i)=>
+   values[rankIndex(i,values.length,Math.min(values.length,limit))]);
+  const samples=Math.min(n,limit),chosen=sample(rows);
+  const seriesLine={color:group?.lineColor??group?.color??formatting?.lineColor??color,
+   width:group?.lineWidth??formatting?.lineWidth??1.2,dash:group?.dash??formatting?.lineDash??'solid'};
   const ols=fits[index].ols,standardized=formatting?.standardized??false;
   const mode=formatting?.residualProbabilityView??'probability';
   const scale=standardized?1:ols?.residualSE||1;
@@ -78,38 +84,48 @@ export function residualSeries(data,graph,template,view,bandNotes,panels,dashboa
    const z=probabilityScore(normal,p);
    return mode==='qq'?[z*scale,value]:mode==='pp'?[modelCdf(normal,value/scale),p]:[value,z];
   };
-  const qq=Array.from({length:samples},(_,i)=>{
+  const sorted=show.has('probability')?[...rows].sort((a,b)=>residual[a]-residual[b]):[];
+  const rankedRows=sample(sorted);
+  const qq=rankedRows.map((row,i)=>{
    const rank=rankIndex(i,n,samples);
-   return probabilityPoint(residual[sorted[rank]],distributionRankPosition(rank,rank+1,n));
+   return probabilityPoint(residual[row],distributionRankPosition(rank,rank+1,n));
   });
   const counts=Array(bins).fill(0);
   for(const row of rows){
    const fraction=(residual[row]/histogramScale-low/histogramScale)/span;
    counts[bins===1?0:Math.min(bins-1,Math.max(0,Math.floor(bins*fraction)))]++;
   }
-  const points=(x,y,sourceRows)=>({type:'scatter',mode:'markers',x,y,marker,name:label,legendgroup:String(index),
-   ...(dashboard?{customdata:sourceRows.map(i=>source[i]),hovertemplate:'Worksheet row %{customdata}<br>X %{x:.5g}<br>Y %{y:.5g}<extra>%{fullData.name}</extra>'}:{})});
+  const points=(x,y,sourceRows,hover='X %{x:.5g}<br>Y %{y:.5g}')=>({type:'scatter',mode:'markers',x,y,marker,name:label,legendgroup:String(index),
+   ...(dashboard?{customdata:sourceRows.map(i=>source[i]),hovertemplate:'Worksheet row %{customdata}<br>'+
+    hover+'<extra>%{fullData.name}</extra>'}:{})});
   const point=(selected,xs,ys)=>points(selected.map(i=>xs[i]),selected.map(i=>ys[i]),selected);
-  const rankedRows=Array.from({length:samples},(_,i)=>sorted[rankIndex(i,n,samples)]);
+  const probability=points(qq.map(row=>row[0]),qq.map(row=>row[1]),rankedRows,
+   mode==='pp'?'Fitted %{x:.2%}<br>Empirical %{y:.2%}':mode==='probability'?'Residual %{x:.5g}<br>Probability %{text:.2%}':undefined);
+  if(dashboard&&mode==='probability')probability.text=rankedRows.map((_,i)=>{
+   const rank=rankIndex(i,n,samples);
+   return distributionRankPosition(rank,rank+1,n);
+  });
   const byPanel={
-   probability:[points(qq.map(row=>row[0]),qq.map(row=>row[1]),rankedRows)],
+   probability:[probability],
    fitted:[point(chosen,regression.fitted,residual)],
-   histogram:[{type:'bar',x:centers,y:counts,width,opacity:settings.barOpacity??.5,marker:{color},name:label,legendgroup:String(index)}],
-   order:[{...point(chosen,source,residual),...(dashboard&&settings.connect!==false?{mode:'lines+markers',line:{color,width:1.2}}:{})}],
-   ...(dashboard?extendedResidualTraces(data,{allRows,chosen,residual,point,fit:fits[index],color,settings,show,
+   histogram:n?[{type:'bar',x:centers,y:counts,width,opacity:group?.opacity??settings.barOpacity??.5,marker:{color},name:label,legendgroup:String(index)}]:[],
+   order:[{...point(chosen,source,residual),...(dashboard&&settings.connect!==false?{mode:'lines+markers',line:seriesLine}:{})}],
+   ...(dashboard?extendedResidualTraces(data,{allRows,chosen:sample(allRows),residual,point,fit:fits[index],settings,show,
+    marker,label,seriesLine,
     scale:scaleLocation,source}):{}),
   };
-  if(dashboard&&settings.histogramFit!==false&&ols?.regular&&high>low){
+  if(dashboard&&show.has('histogram')&&n&&settings.histogramFit!==false&&ols?.regular&&high>low){
    const model={id:'normal',family:'normal',parameters:{location:0,scale}};
    const x=Array.from({length:100},(_,i)=>low+(high-low)*i/99);
    byPanel.histogram.push({type:'scatter',mode:'lines',x,y:x.map(value=>modelDensity(model,value)*n*width),
-    line:{color:settings.guideColor??formatting?.lineColor??color,width:formatting?.lineWidth??2},hoverinfo:'skip'});
+    line:{...seriesLine,color:settings.guideColor??seriesLine.color},hoverinfo:'skip'});
   }
   if(show.has('probability')&&n>2&&ols?.regular){
    const reference=[distributionRankPosition(0,1,n),distributionRankPosition(n-1,n,n)].map(p=>
     probabilityPoint(probabilityScore(normal,p)*scale,p));
-   byPanel.probability.push({type:'scatter',mode:'lines',x:reference.map(point=>point[0]),y:reference.map(point=>point[1]),
-    showlegend:false,line:{color,dash:'dot',width:1},hoverinfo:'skip'});
+   if(!dashboard||settings.guides!==false)byPanel.probability.push({type:'scatter',mode:'lines',
+    x:reference.map(point=>point[0]),y:reference.map(point=>point[1]),
+    showlegend:false,line:{color:settings.guideColor??seriesLine.color,dash:'dot',width:1},hoverinfo:'skip'});
    const band=regressionProbabilityBand(ols,allRows.map(i=>alignment.x[i]),allRows.map(i=>regression.leverage[i]),
     standardized,formatting?.residualProbabilityBand??'auto');
    if(band.reason)bandNotes.add(band.reason);
@@ -125,7 +141,7 @@ export function residualSeries(data,graph,template,view,bandNotes,panels,dashboa
   return panels.flatMap(([key],i)=>(byPanel[key]??[]).filter(trace=>trace.x.length).map(trace=>{
    const showlegend=!legend&&trace.name===label;
    if(showlegend)legend=true;
-   return {...trace,showlegend,xaxis:axis('x',i),yaxis:axis('y',i)};
+   return {...trace,...(dashboard?{legendgroup:String(index)}:{}),showlegend,xaxis:axis('x',i),yaxis:axis('y',i)};
   }));
  });
 }
@@ -169,13 +185,43 @@ export function createRegressionDiagnostics({document,host}){
    return;
   }
   const token={};job=token;plot=target;
-  const rowButton=dashboard&&jumpToWorksheetRow?document.createElement('button'):null;
-  if(rowButton){
-   rowButton.type='button';rowButton.hidden=true;host.append(rowButton);
+  const rowLookup=dashboard&&jumpToWorksheetRow?document.createElement('form'):null;
+  let rowInput,rowButton,selectRow;
+  if(rowLookup){
+   const {alignment,categories,regression}=data.result;
+   const label=document.createElement('label');
+   label.textContent='Inspect worksheet row ';
+   rowInput=document.createElement('input');
+   Object.assign(rowInput,{type:'number',min:1,step:1,required:true});
+   label.append(rowInput);
+   rowButton=document.createElement('button');rowButton.type='submit';rowButton.disabled=true;
+   rowButton.textContent='Go to worksheet row';
+   const lookupStatus=document.createElement('p');lookupStatus.setAttribute('role','status');
+   selectRow=row=>{
+    rowInput.value=String(row);rowButton.disabled=false;rowButton.textContent='Go to worksheet row '+row;
+    lookupStatus.textContent='';
+   };
+   rowInput.addEventListener('input',()=>{
+    rowButton.disabled=!rowInput.validity.valid;
+    rowButton.textContent='Go to worksheet row';
+    lookupStatus.textContent='';
+   });
+   rowLookup.addEventListener('submit',event=>{
+    event.preventDefault();
+    const row=rowInput.valueAsNumber,index=alignment.sourceIndices.indexOf(row-1);
+    const single=data.request.options.linearFit==='category'&&view?.mode==='single';
+    if(index<0||!Number.isFinite(regression.residual[index])||
+      single&&categories.keys[categories.membership[index]]!==view.selected){
+     lookupStatus.textContent='Enter a worksheet row included in the displayed fit.';
+     return;
+    }
+    jumpToWorksheetRow({...data.request.source,columnId:data.request.source.yColumnId},row);
+   });
+   rowLookup.append(label,rowButton,lookupStatus);target.before(rowLookup);
   }
   let loaded,width=0,bound=false;
   const render=async()=>{
-   const now=Math.max(302,Math.min(chartSize?2400:1200,target.clientWidth||800));
+   const now=Math.max(dashboard?180:302,Math.min(chartSize?2400:1200,target.clientWidth||800));
    if(now===width||job!==token)return;
    width=now;
    const adaptive=adaptiveFormat(graph);
@@ -236,13 +282,11 @@ export function createRegressionDiagnostics({document,host}){
    setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(graph,layout,traces,width,layout.height));
    await loaded.react(target,orderPlotlyLegend(traces,graph),layout,{displayModeBar:false,staticPlot:false,scrollZoom:false});
    if(job!==token)loaded.purge(target);
-   else if(rowButton&&!bound){
+   else if(rowLookup&&!bound){
     bound=true;
     target.on('plotly_click',event=>{
      const row=event.points.find(point=>Number.isInteger(point.customdata))?.customdata;
-     if(!row)return;
-     rowButton.hidden=false;rowButton.textContent='Go to worksheet row '+row;
-     rowButton.onclick=()=>jumpToWorksheetRow({...data.request.source,columnId:data.request.source.yColumnId},row);
+     if(row)selectRow(row);
     });
    }
   };

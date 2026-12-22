@@ -44,4 +44,18 @@ test('Residual360 uses the fitted rows for all ten panels and preserves workshee
  assert.equal(series.find(trace=>trace.type==='bar').y.reduce((sum,count)=>sum+count,0),5);
  const source=markers('x7');
  assert.ok(source.y.every((value,i)=>value===data.result.regression.cooks[i]));
+
+ const noStandardized={...data,result:{...data.result,regression:{
+  ...data.result.regression,standardized:new Float64Array(5).fill(NaN),
+ }}};
+ const standardized={...graph,formatting:{regressionStyle:{standardized:true}}};
+ const available=residualSeries(noStandardized,standardized,template,null,new Set(),RESIDUAL_PANELS,true);
+ assert.deepEqual(available.find(trace=>trace.xaxis==='x9'&&trace.mode==='markers').customdata,[1,3,4,5,6]);
+ assert.ok(!available.some(trace=>trace.xaxis==='x2'||trace.type==='bar'));
+
+ const acfPanel=RESIDUAL_PANELS.filter(([key])=>key==='acf');
+ const acf=residualSeries(data,graph,template,null,new Set(),acfPanel,true);
+ assert.ok(acf.length>1&&acf.every(trace=>trace.legendgroup==='0'));
+ assert.equal(acf.filter(trace=>trace.showlegend).length,1);
+ assert.ok(acf.find(trace=>trace.showlegend).name);
 });

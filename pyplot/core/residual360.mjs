@@ -33,12 +33,12 @@ const range=(values,rows)=>{
  return [min,max];
 };
 const line=(x,y,color,dash='dash')=>({type:'scatter',mode:'lines',x,y,line:{color,dash,width:1.4},hoverinfo:'skip',showlegend:false});
-const stems=(x,y,color)=>line(x.flatMap(value=>[value,value,null]),y.flatMap(value=>[0,value,null]),color,'solid');
+const stems=(x,y,style)=>({...line(x.flatMap(value=>[value,value,null]),y.flatMap(value=>[0,value,null]),style.color),line:style});
 
-export function extendedResidualTraces(data,{allRows,chosen,residual,point,fit,color,settings,show,scale,source}){
+export function extendedResidualTraces(data,{allRows,chosen,residual,point,fit,settings,show,scale,source,marker,label,seriesLine}){
  const {alignment,regression}=data.result;
  const {fitted,leverage,standardized,cooks}=regression;
- const rule=settings.guideColor??color;
+ const rule=settings.guideColor??seriesLine.color;
  const marks=(xs,ys)=>point(chosen.filter(i=>Number.isFinite(xs[i])&&Number.isFinite(ys[i])),xs,ys);
  const result={};
  if(show.has('scale')){
@@ -73,7 +73,7 @@ export function extendedResidualTraces(data,{allRows,chosen,residual,point,fit,c
   let maximum=null;
   for(const i of allRows)if(Number.isFinite(cooks[i])&&(maximum===null||cooks[i]>cooks[maximum]))maximum=i;
   if(maximum!==null&&!rows.includes(maximum)){rows.push(maximum);rows.sort((a,b)=>a-b);}
-  result.cook=[stems(rows.map(i=>source[i]),rows.map(i=>cooks[i]),color),point(rows,source,cooks)];
+  result.cook=[stems(rows.map(i=>source[i]),rows.map(i=>cooks[i]),seriesLine),point(rows,source,cooks)];
   if(settings.guides!==false&&rows.length){
    const limit=settings.cookLimit??4/allRows.length;
    result.cook.push(line([source[allRows[0]],source[allRows.at(-1)]],[limit,limit],rule));
@@ -82,9 +82,9 @@ export function extendedResidualTraces(data,{allRows,chosen,residual,point,fit,c
  if(show.has('acf')){
   const values=allRows.map(i=>residual[i]).filter(Number.isFinite);
   const correlations=residualAutocorrelation(values,settings.lags??20),lags=correlations.map((_,i)=>i);
-  result.acf=correlations.length?[stems(lags,correlations,color),{
-   type:'scatter',mode:'markers',x:lags,y:correlations,marker:{color,size:5},showlegend:false,
-   hovertemplate:'Lag %{x}<br>ACF %{y:.4g}<extra></extra>',
+  result.acf=correlations.length?[stems(lags,correlations,seriesLine),{
+   type:'scatter',mode:'markers',x:lags,y:correlations,marker,name:label,
+   hovertemplate:'Lag %{x}<br>ACF %{y:.4g}<extra>%{fullData.name}</extra>',
   }]:[];
   if(settings.guides!==false&&correlations.length){
    for(const bound of [-1.96,1.96])result.acf.push(line([0,lags.at(-1)],Array(2).fill(bound/Math.sqrt(values.length)),rule));
