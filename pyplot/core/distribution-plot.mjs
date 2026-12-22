@@ -2,7 +2,7 @@ import {candidateCdf,candidateQuantile,candidateSupport,candidateComparisonSets,
 import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
 import {computeBoxPlot,MAX_BOX_GROUPS,normalizeBoxPlotOptions} from './boxplot.mjs';
 import {DataError} from './data-error.mjs';
-import {DISTRIBUTIONS,distributionDefinition,fitPreparedDistribution,prepareDistributionSample} from './distribution-fit.mjs';
+import {DISTRIBUTIONS,distributionDefinition,fitPreparedDistribution,fitProbabilityGammaThreshold,prepareDistributionSample} from './distribution-fit.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {distributionDiagnostics,FIT_TESTS} from './distribution-diagnostics.mjs';
 
@@ -11,7 +11,8 @@ export {DISTRIBUTION_PLOTS,isDistributionPlot} from './distribution-plot-kinds.m
 const INVALID='INVALID_STATISTICAL_REQUEST';
 const DISPLAY_LIMIT=1600;
 const allCandidates=DISTRIBUTIONS.map(({id})=>id);
-export const distributionRankPosition=(start,end,n)=>((start+1+end)/2-.3)/(n+.4);
+import {distributionRankPosition} from './probability-plotting-position.mjs';
+export {distributionRankPosition};
 const invalid=message=>{throw new DataError(INVALID,message);};
 
 export function normalizeDistributionOptions(input,firstColumn,method){
@@ -80,7 +81,11 @@ async function fitGroup(values,options,checkpoint,candidateComplete,comparison){
   const prepared=await prepareDistributionSample(values,checkpoint),fits=[];
   for(const id of ids){
     await checkpoint();
-    const fit=distributionDefinition(id)?await fitPreparedDistribution(prepared,id,checkpoint):await fitAdditionalCandidate(prepared,id,checkpoint);
+    let fit=distributionDefinition(id)?await fitPreparedDistribution(prepared,id,checkpoint):await fitAdditionalCandidate(prepared,id,checkpoint);
+    if(id==='gamma-3'){
+      const diagnostic=await fitProbabilityGammaThreshold(fit,prepared,checkpoint);
+      if(diagnostic!==fit)fit={...fit,probabilityModel:diagnostic};
+    }
     fits.push(comparison?await describeCandidate(values,fit,checkpoint):fit);
     candidateComplete();
   }
@@ -104,6 +109,11 @@ export async function distributionSeries(values,options,checkpoint,candidateComp
   const n=values.length,min=values[0],max=values[n-1];
   const {model,ranking}=await fitGroup(values,options,checkpoint,candidateComplete,comparison);
   const ecdf=[],points=[];
+  const markerCount=Math.min(n,DISPLAY_LIMIT);
+  const rankPoints=Array.from({length:markerCount},(_,i)=>{
+    const rank=Math.round(i*(n-1)/Math.max(1,markerCount-1));
+    return [values[rank],distributionRankPosition(rank,rank+1,n)];
+  });
   const stride=Math.max(1,Math.ceil(n/DISPLAY_LIMIT));
   const limits=options.specLimits;
   let anderson=0,support=0,numericFailure=false,lookupCount=0,below=0,atOrBelowUpper=0,next=0,represented=0;
@@ -141,7 +151,7 @@ export async function distributionSeries(values,options,checkpoint,candidateComp
   const ad=model&&!support&&!numericFailure?Math.max(0,-n-anderson/n):null;
   const diagnostics=options.diagnostics?
     await distributionDiagnostics(values,model,ad,{...options.diagnostics,percentile:options.percentile},checkpoint):null;
-  return {min,max,ecdf,points,model,ranking,support,
+  return {min,max,ecdf,points,rankPoints,model,ranking,support,
     ...(represented===n?{}:{exportValues:values}),
     ad,...(diagnostics?{diagnostics}:{}),...(limits?{spec:{below,above:limits.upper===undefined?0:n-atOrBelowUpper}}:{}),
     percentile:p===null?null:{empirical:inverse,fitted:Number.isFinite(fitted)?fitted:null},

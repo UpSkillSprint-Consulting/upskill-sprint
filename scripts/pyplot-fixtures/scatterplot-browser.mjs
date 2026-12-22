@@ -385,8 +385,12 @@ export async function checkSimpleRegression(browser,origin){
   await inspector.getByText('Regression and residual styling',{exact:true}).click();
   await inspector.getByLabel('Fitted line color',{exact:true}).fill('#82487c');
   await inspector.getByLabel('Plot standardized residuals',{exact:true}).check();
+  await inspector.getByLabel('Residual probability view',{exact:true}).selectOption('qq');
+  await inspector.getByLabel('Residual probability 95% band',{exact:true}).selectOption('reference');
   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
   await diagnostics.getByText('Standardized residual',{exact:true}).first().waitFor();
+  await diagnostics.getByText('Residual Q–Q plot',{exact:true}).waitFor();
+  await result.getByText('95% pointwise normal residual reference band',{exact:true}).waitFor();
   await inspector.getByLabel('Theme preset',{exact:true}).selectOption('dark-analytics');
   await inspector.getByLabel('Series palette',{exact:true}).selectOption('earth-tones');
   await inspector.getByLabel('Plot color',{exact:true}).fill('#183042');

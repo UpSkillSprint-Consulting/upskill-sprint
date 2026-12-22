@@ -51,6 +51,15 @@ function betaLower(a,b,x){
  throw new RangeError('The beta tail did not converge for these parameters.');
 }
 
+export function betaQuantile(a,b,probability){
+ let low=0,high=1;
+ for(let i=0;i<52;i++){
+  const middle=(low+high)/2;
+  if(betaLower(a,b,middle)<probability)low=middle;else high=middle;
+ }
+ return (low+high)/2;
+}
+
 function continuous(pdf,cdf,sf,low=-Infinity,high=Infinity){
  return {pdf,cdf,sf,low,high,discrete:false};
 }
@@ -293,19 +302,20 @@ export function empiricalDistributions(values,groups){
  });
 }
 
-let lastConfidence,lastCritical;
+let lastCriticalProbability,lastCritical;
 
-export function empiricalConfidenceInterval(successes,n,level=.95){
+export function empiricalConfidenceInterval(successes,n,level=.95,side='two-sided'){
  if(!Number.isSafeInteger(n)||n<=0||!Number.isSafeInteger(successes)||successes<0||successes>n)return null;
  if(!(level>0&&level<1))throw new RangeError('Enter a confidence level between 0 and 100%.');
- if(level!==lastConfidence){
-  lastCritical=probabilityQuantile(normal(0,1),(1+level)/2);
-  lastConfidence=level;
+ const probability=side==='two-sided'?(1+level)/2:level;
+ if(probability!==lastCriticalProbability){
+  lastCritical=probabilityQuantile(normal(0,1),probability);
+  lastCriticalProbability=probability;
  }
  const z=lastCritical,p=successes/n;
  const weight=z*z/n,center=(p+weight/2)/(1+weight);
  const radius=z*Math.sqrt(p*(1-p)/n+weight/(4*n))/(1+weight);
- return [successes===0?0:clamp(center-radius),successes===n?1:clamp(center+radius)];
+ return [side==='upper'?null:successes===0?0:clamp(center-radius),side==='lower'?null:successes===n?1:clamp(center+radius)];
 }
 
 export function specificationTails(model,lower,upper){

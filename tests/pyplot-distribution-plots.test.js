@@ -72,6 +72,7 @@ test('three chart commands share eligible observations, fitted parameters and a 
   const [a,b]=outputs[2].result.groups;
   assert.deepEqual(a.ecdf,[[1,.2],[2,.6],[3,.8],[4,1]]);
   assert.equal(a.points[1][2],2);
+  assert.deepEqual(a.rankPoints.slice(1,3),[[2,1.7/5.4],[2,2.7/5.4]]);
   assert.equal(a.lookup.empirical,.6);
   assert.equal(a.percentile.empirical,3);
   assert.deepEqual(a.spec,{below:1,above:1});
@@ -88,6 +89,7 @@ test('three chart commands share eligible observations, fitted parameters and a 
     const changes=[];
     const chart=renderDistributionPlot(window.document,host,outputs[i],graph,view=>changes.push(view));
     assert.deepEqual([...host.querySelectorAll('[data-distribution-panel]')].map(panel=>panel.dataset.distributionPanel),expected);
+    if(i>0)assert.equal(host.querySelectorAll('[data-distribution-mark="marker"]').length,5);
     const svg=decodeURIComponent((await chart.image('svg')).split(',')[1]);
     assert.doesNotMatch(svg,/NaN|Infinity/);
     if(i===2){
@@ -110,6 +112,26 @@ test('three chart commands share eligible observations, fitted parameters and a 
       assert.equal(new Set([...narrowSvg.querySelectorAll('clipPath')].map(clip=>clip.id)).size,4);
     }
     chart.dispose();
+  }
+  for(const [view,output] of [['qq',outputs[1]],['pp',outputs[2]]]){
+    const diagnosticGraph={...graph,formatting:{...graph.formatting,distribution:{...graph.formatting.distribution,
+      probabilityView:view,probabilityBand:'none'}}};
+    const chart=renderDistributionPlot(window.document,host,output,diagnosticGraph);
+    const probe=host.querySelector('input[aria-label="Probe measurement"]');
+    probe.value='1';probe.dispatchEvent(new window.Event('input'));
+    assert.match(host.querySelector('output').textContent,view==='qq'?/observed 20%, fitted 10\.97%/:
+      /observed 20%, ECDF fitted 8\.491%, probability fitted 10\.97%/);
+    const cursor=host.querySelector('[data-probability-view="'+view+'"] [data-distribution-cursor]');
+    assert.equal(cursor.getAttribute('visibility'),'visible');
+    assert.ok(Number.isFinite(Number(cursor.getAttribute('x1'))));
+    chart.dispose();
+  }
+  for(const full of [true,false]){
+    const rows=distributionCsv(outputs[2],{full}).join('').split('\r\n');
+    const tied=rows.filter(row=>row.startsWith('"A","probability point",2,'));
+    assert.deepEqual(tied.map(row=>Number(row.split(',')[3])),[1.7/5.4,2.7/5.4]);
+    assert.ok(tied.every(row=>row.split(',')[8]==='1'));
+    assert.equal(rows.filter(row=>row.startsWith('"A","empirical CDF",2,')).length,1);
   }
   distributionSummary(window.document,outputs[2],host);
   assert.match(host.textContent,/Anderson–Darling/);
@@ -140,6 +162,7 @@ test('three chart commands share eligible observations, fitted parameters and a 
   assert.equal(full.filter(row=>row.includes('empirical CDF')).length,12000);
   assert.equal(full.filter(row=>row.includes('probability point')).length,12000);
   assert.equal(displayed.filter(row=>row.includes('empirical CDF')).length,large.ecdf.length);
+  assert.equal(displayed.filter(row=>row.includes('probability point')).length,large.rankPoints.length);
   assert.ok(full.some(row=>row.includes('"empirical CDF",2999,0.25,')));
   assert.equal(large.lookup.empirical,.25);
   assert.equal(large.percentile.empirical,5999);
@@ -252,7 +275,9 @@ test('Distribution Fit Comparison ranks common likelihood families separately an
   const {window}=new JSDOM('<main></main>');
   try{
     const host=window.document.querySelector('main');
-    renderDistributionPlot(window.document,host,data,defaultGraphOptions());
+    const graph=defaultGraphOptions();
+    graph.formatting={distribution:{probabilityBand:'reference'}};
+    const chart=renderDistributionPlot(window.document,host,data,graph);
     const panels=()=>[...host.querySelectorAll('[data-distribution-panel="probability"]')];
     assert.equal(panels().length,4);
     assert.ok(panels().every(panel=>panel.querySelector('polygon[data-distribution-mark="band"][fill-opacity]')));
@@ -262,6 +287,72 @@ test('Distribution Fit Comparison ranks common likelihood families separately an
     picker.value='discrete';picker.dispatchEvent(new window.Event('change'));
     assert.equal(panels().length,Math.min(4,discrete.length));
     assert.ok(panels().some(panel=>panel.textContent.includes('Poisson')));
+    chart.dispose();
+    for(const probabilityView of ['qq','pp']){
+      const graph=defaultGraphOptions();
+      graph.formatting={distribution:{probabilityView,probabilityBand:'reference'}};
+      const diagnostic=renderDistributionPlot(window.document,host,data,graph);
+      const panel=host.querySelector('[data-probability-view="'+probabilityView+'"]');
+      assert.ok(panel.querySelector('[data-probability-band="reference"]'));
+      assert.match(panel.textContent,probabilityView==='qq'?/Fitted quantile/:/Fitted probability/);
+      diagnostic.dispose();
+    }
+    const graphWithFit=defaultGraphOptions();
+    graphWithFit.formatting={distribution:{probabilityView:'qq',probabilityBand:'fitted',view:{layout:'overlay',candidateMode:'selected',
+      previewFits:[{groupKey:group.key,id:'normal'}]}}};
+    const fitted=renderDistributionPlot(window.document,host,data,graphWithFit);
+    const exported=decodeURIComponent((await fitted.image('svg')).split(',')[1]);
+    assert.match(exported,/data-probability-band="fitted"/);
+    fitted.dispose();
+  }finally{window.close();}
+});
+
+test('probability paper uses shifted log coordinates and retains points at the support boundary',async()=>{
+  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+  const {renderDistributionPlot}=await import('../pyplot/core/distribution-render.mjs');
+  const worker=createWorkerService();
+  const dataset=worker('register',{input:{name:'Shifted sample',source:{kind:'sample'},
+    columns:[{name:'Value',type:'number'}],rows:[[5],[5],[6],[7],[9],[13]]}});
+  const columnId=dataset.columns[0].id;
+  const source={datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId};
+  const {window}=new JSDOM('<main></main>');
+  try{
+    const host=window.document.querySelector('main');
+    for(const [distribution,historical] of [
+      ['exponential-2',{threshold:5,scale:2}],['gamma-3',{threshold:4,shape:2,scale:2}],
+    ]){
+      const data=await worker('statisticalComputation',{schemaVersion:1,methodVersion:1,method:'probability',source,
+        options:{layout:'columns',columnIds:[columnId],distribution,historical}});
+      const chart=renderDistributionPlot(window.document,host,data,defaultGraphOptions());
+      const panel=host.querySelector('[data-probability-x-scale="log"]');
+      const markers=[...panel.querySelectorAll('[data-distribution-mark="marker"]')];
+      assert.equal(markers.length,6);
+      if(distribution==='exponential-2'){
+        assert.equal(panel.querySelectorAll('[data-probability-boundary]').length,2);
+        assert.notEqual(markers[0].getAttribute('cy'),markers[1].getAttribute('cy'));
+      }else{
+        const [a,b,c]=[0,2,4].map(index=>Number(markers[index].getAttribute('cx')));
+        assert.ok(Math.abs((b-a)*Math.log(5)-(c-a)*Math.log(2))<1e-8);
+      }
+      assert.doesNotMatch(decodeURIComponent((await chart.image('svg')).split(',')[1]),/NaN|Infinity/);
+      chart.dispose();
+    }
+    const boundarySheet=worker('register',{input:{name:'Threshold only',source:{kind:'sample'},
+      columns:[{name:'Value',type:'number'}],rows:[[5],[5],[5],[5]]}});
+    const boundaryColumn=boundarySheet.columns[0].id;
+    const boundary=await worker('statisticalComputation',{schemaVersion:1,methodVersion:1,method:'probability',
+      source:{datasetId:boundarySheet.id,version:boundarySheet.version,datasetSchemaVersion:boundarySheet.schemaVersion,columnId:boundaryColumn},
+      options:{layout:'columns',columnIds:[boundaryColumn],distribution:'exponential-2',historical:{threshold:5,scale:2}}});
+    const chart=renderDistributionPlot(window.document,host,boundary,{...defaultGraphOptions(),
+      formatting:{distribution:{probabilityBand:'none'}}});
+    const markers=[...host.querySelectorAll('[data-probability-boundary]')];
+    assert.equal(markers.length,4);
+    assert.equal(new Set(markers.map(node=>node.getAttribute('cx'))).size,1);
+    assert.equal(new Set(markers.map(node=>node.getAttribute('cy'))).size,4);
+    assert.equal(host.querySelectorAll('[data-probability-band]').length,0);
+    assert.doesNotMatch(decodeURIComponent((await chart.image('svg')).split(',')[1]),/NaN|Infinity/);
+    chart.dispose();
   }finally{window.close();}
 });
 

@@ -116,7 +116,10 @@ export async function checkReferenceHistogram(browser,origin) {
       .map(trace=>[trace.x[0],trace.x.at(-1)]));
     assert.deepEqual([tailBounds[0][1],tailBounds[1][0]],[-1,1]);
     await probability.getByLabel('Show all three regions').check();
-    await probability.getByLabel('Middle region color').fill('#006061');
+    const middleColor=probability.getByLabel('Middle region color');
+    await middleColor.fill('#006061');
+    // Commit the color picker edit on engines where fill only updates its value.
+    await middleColor.dispatchEvent('change');
     await plot.getByText('Normal A · Middle: 68.27%',{exact:true}).waitFor();
     await page.waitForFunction(()=>document.querySelector('#pp-probability-distributions .js-plotly-plot')?.data
       .filter(trace=>trace.fill==='tozeroy')[1]?.fillcolor==='rgba(0,96,97,0.32)');

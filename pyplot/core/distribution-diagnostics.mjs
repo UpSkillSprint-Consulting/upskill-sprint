@@ -5,7 +5,7 @@ export const DIAGNOSTIC_DRAW_BUDGET=250000;
 export const FIT_TESTS=Object.freeze({ad:'Anderson–Darling',ks:'Kolmogorov–Smirnov',cvm:'Cramér–von Mises'});
 
 // This seeded generator makes repeated chart calculations reproducible.
-function sampler(model){
+export function distributionSampler(model){
   let seed=0x61e25b9d;
   const uniform=()=>{
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
@@ -57,14 +57,14 @@ export async function distributionDiagnostics(values,model,ad,{percentile,level,
   }
   const observed=test==='ad'?ad:testStatistic(values,model,test);
   if(!Number.isFinite(observed))return {reason:'The goodness-of-fit statistic could not be calculated.'};
-  const draw=sampler(model),sample=new Float64Array(values.length),quantiles=[];
+  const draw=distributionSampler(model),sample=new Float64Array(values.length),quantiles=[];
   let usable=0,exceeded=0;
   for(let replicate=0;replicate<DIAGNOSTIC_REPLICATES;replicate++){
     await checkpoint();
     for(let i=0;i<sample.length;i++)sample[i]=draw();
     sample.sort();
     if(!Number.isFinite(sample[0])||!Number.isFinite(sample.at(-1)))continue;
-    const refit=model.historical?model:await fitDistribution(sample,model.id,checkpoint);
+    const refit=model.historical?model:await fitDistribution(sample,model.id,checkpoint,model.fixed);
     if(refit.reason)continue;
     const statistic=testStatistic(sample,refit,test);
     if(!Number.isFinite(statistic))continue;

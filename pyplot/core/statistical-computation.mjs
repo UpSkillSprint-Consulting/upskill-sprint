@@ -7,6 +7,7 @@ import {BOX_HISTOGRAM,computeBoxHistogram,normalizeBoxHistogramOptions} from './
 import {RAINCLOUD,computeRaincloud,normalizeRaincloudOptions} from './raincloud.mjs';
 import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from './scatter-matrix.mjs';
 import {CORRELATION_HEATMAP,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
+import {CAPABILITY,computeCapability,normalizeCapabilityOptions} from './capability.mjs';
 import {VIOLIN_PLOT,computeViolinPlot,normalizeViolinOptions} from './violin-plot.mjs';
 import {DENSITY_PLOT,computeDensityPlot,normalizeDensityOptions} from './density-plot.mjs';
 import {SCATTER_3D,computeScatter3d,normalizeScatter3dOptions} from './scatter-3d.mjs';
@@ -44,6 +45,7 @@ const referenceTolerance = Object.freeze({
 export const STATISTICAL_METHODS = Object.freeze({
   [SCATTER_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CORRELATION_HEATMAP]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
+  [CAPABILITY]:Object.freeze({version:1,measurement:'numeric-column',referenceTolerance}),
   [BOX_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [BOX_VIOLIN]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [BOX_HISTOGRAM]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
@@ -262,7 +264,8 @@ export function normalizeStatisticalRequest(input) {
     selection = { start, end };
   }
 
-  const options=method===SCATTER_MATRIX?normalizeScatterMatrixOptions(input.options??{},source.columnId):
+  const options=method===CAPABILITY?normalizeCapabilityOptions(input.options??{},source.columnId):
+    method===SCATTER_MATRIX?normalizeScatterMatrixOptions(input.options??{},source.columnId):
     method===CORRELATION_HEATMAP?normalizeCorrelationOptions(input.options??{},source.columnId):
     method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):
     method===VIOLIN_PLOT?normalizeViolinOptions(input.options??{},source.columnId):
@@ -329,6 +332,7 @@ export function createStatisticalComputation(registry) {
     if (selectedRows > DEFAULT_LIMITS.rows) {
       throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'Reduce the number of selected source rows.');
     }
+    if(method===CAPABILITY)return computeCapability(dataset,request,{signal,onProgress});
     if(method===SCATTER_MATRIX)return computeScatterMatrix(dataset,request,{signal,onProgress});
     if(method===CORRELATION_HEATMAP)return computeCorrelationHeatmap(dataset,request,{signal,onProgress});
     if(method===BOX_PLOT)return computeBoxPlot(dataset,request,{signal,onProgress});

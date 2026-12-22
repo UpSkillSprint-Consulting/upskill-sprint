@@ -59,7 +59,7 @@ export function createDistributionSetupControls({field,form,method}){
     toggle(diagnosticLevel,Boolean(model&&!historical&&diagnostics.checked&&percentile.value!==''));
     diagnosticNote.hidden=!model&&distribution.value!=='auto';
     diagnosticNote.textContent=comparison?
-      'All candidates are evaluated. Probability panels use a shaded 95% empirical confidence band. P-values use simulation and refitting where available.':
+      'All candidates are evaluated. Probability panels can show shaded 95% fitted or reference bands. P-values use simulation and refitting where available.':
       distribution.value==='auto'?'Select one distribution to run a calibrated goodness-of-fit test.':
       'Uses parametric simulation. Enter a percentile guide to also estimate a fitted percentile interval when fitting from measurements.';
   }

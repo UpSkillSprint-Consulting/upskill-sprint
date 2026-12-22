@@ -1,5 +1,5 @@
 import {normalCdf} from './scatter-marginal-distributions.mjs';
-import {gammaCdf,logGamma} from './histogram-distribution-fit.mjs';
+import {gammaCdf,gammaShapeFromLogGap,logGamma} from './histogram-distribution-fit.mjs';
 
 const families=[
   ['normal','Normal'],['lognormal','Lognormal'],['lognormal-3','3-parameter Lognormal'],
@@ -43,6 +43,28 @@ export function modelCdf(model,x){
   }
 }
 
+export function modelSurvival(model,x){
+  const {family,parameters:{location=0,scale,shape,threshold=0}}=model;
+  const y=x-threshold,z=(y-location)/scale;
+  if(y<=0&&!realLine.has(family))return 1;
+  switch(family){
+    case 'normal':return normalCdf(-z);
+    case 'lognormal':return normalCdf((location-Math.log(y))/scale);
+    case 'gamma':return gammaCdf(shape,y/scale,true);
+    case 'exponential':return Math.exp(-y/scale);
+    case 'smallest-extreme':return Math.exp(-Math.exp(z));
+    case 'largest-extreme':return -Math.expm1(-Math.exp(-z));
+    case 'logistic':return logistic(-z);
+    case 'weibull':return Math.exp(-Math.exp(shape*(Math.log(y)-Math.log(scale))));
+    case 'loglogistic':return logistic(shape*(Math.log(scale)-Math.log(y)));
+  }
+}
+
+export function modelDensity(model,x){
+  if(!inDistributionSupport(model,x))return 0;
+  return Math.exp(logDensity(model.family,model.parameters)(x));
+}
+
 function inverseCdf(cdf,p,low,high){
   while(cdf(high)<p&&high<1e12)high*=2;
   for(let j=0;j<48;j++){
@@ -81,14 +103,70 @@ export function inDistributionSupport(model,x){
   return !distributionDefinition(model.id).positive||(model.family==='exponential'?x>=threshold:x>threshold);
 }
 
+export function probabilityUsesLogX(model){
+  return model.id==='gamma-3'||['lognormal','exponential','weibull','loglogistic'].includes(model.family);
+}
+
 export function probabilityX(model,x){
   if(!inDistributionSupport(model,x))return NaN;
-  const {family,parameters:{threshold=0}}=model;
-  return ['lognormal','exponential','weibull','loglogistic'].includes(family)?Math.log(x-threshold):x;
+  return probabilityUsesLogX(model)?Math.log(x-(model.parameters.threshold??0)):x;
+}
+
+// Individual Distribution Identification reports the adjusted scale for
+// Normal and Lognormal, and bias-corrects the uncensored exponential endpoint.
+export function probabilityFitModel(model,n){
+  if(model?.probabilityModel)return model.probabilityModel;
+  if(!model||model.historical||model.probabilityFit||n<2)return model;
+  const parameters={...model.parameters};
+  if(['normal','lognormal'].includes(model.id)&&model.fixed?.scale===undefined&&model.fixed?.location===undefined){
+    parameters.scale*=Math.sqrt(n/(n-1));
+  }else if(model.id==='exponential-2'&&model.fixed?.threshold===undefined&&model.fixed?.scale===undefined){
+    const correction=parameters.scale/(n-1);
+    parameters.threshold-=correction;
+    parameters.scale+=correction;
+  }else return model;
+  return {...model,parameters,probabilityFit:true};
+}
+
+// Calibrate the Gamma lower endpoint at the mean rank of the sample minimum.
+// Shape and scale are conditional maximum likelihood estimates at this endpoint.
+export async function fitProbabilityGammaThreshold(model,sample,checkpoint){
+  if(model?.id!=='gamma-3'||model.reason||model.historical||Object.keys(model.fixed??{}).length)return model;
+  const {n,min,max,magnitude,data,weights}=sample;
+  const low=min/magnitude,width=max/magnitude-low,target=1/(n+1);
+  if(!(width>0))return model;
+  async function candidate(gap){
+    let sum=0,sumLog=0;
+    for(let i=0;i<data.length;i++){
+      const excess=(data[i]-low+gap)/width;
+      sum+=weights[i]*excess/n;
+      sumLog+=weights[i]*Math.log(excess)/n;
+      if(i%2048===2047)await checkpoint();
+    }
+    const shape=gammaShapeFromLogGap(Math.log(sum)-sumLog),scale=sum*width/shape;
+    if(!shape||!Number.isFinite(scale))return null;
+    return {cdf:gammaCdf(shape,gap/scale),parameters:{shape,scale:scale*magnitude,threshold:min-gap*magnitude}};
+  }
+  let left=width*1e-7,right=width/16;
+  const lower=await candidate(left);
+  if(!lower||!Number.isFinite(lower.cdf)||lower.cdf>=target)return model;
+  let upper=await candidate(right);
+  for(let i=0;i<8&&upper?.cdf<target;i++){right*=2;upper=await candidate(right);}
+  if(!upper||!(upper.cdf>=target))return model;
+  for(let i=0;i<32;i++){
+    await checkpoint();
+    const gap=left+(right-left)/2,fit=await candidate(gap);
+    if(!fit||!Number.isFinite(fit.cdf))return model;
+    if(Math.abs(fit.cdf-target)<1e-9&&fit.parameters.threshold<min){
+      return {...model,parameters:fit.parameters,probabilityFit:true};
+    }
+    if(fit.cdf<target)left=gap;else right=gap;
+  }
+  return model;
 }
 
 // Parameter-only work is shared by all observations in one likelihood evaluation.
-function logDensity(family,{location=0,scale,shape,threshold=0}){
+export function logDensity(family,{location=0,scale,shape,threshold=0}){
   const logScale=Math.log(scale);
   switch(family){
     case 'normal':return x=>-.5*((x-location)/scale)**2-logRootTau-logScale;
@@ -189,23 +267,29 @@ function originalParameters(definition,parameters,magnitude){
   };
 }
 
-export async function fitDistribution(values,id,checkpoint=async()=>{}){
-  return fitPreparedDistribution(await prepareDistributionSample(values,checkpoint),id,checkpoint);
+export async function fitDistribution(values,id,checkpoint=async()=>{},fixed={}){
+  return fitPreparedDistribution(await prepareDistributionSample(values,checkpoint),id,checkpoint,fixed);
 }
 
-export async function fitPreparedDistribution(sample,id,checkpoint){
+export async function fitPreparedDistribution(sample,id,checkpoint,fixed={}){
   const definition=distributionDefinition(id);
   const {family,shifted,positive,parameters:keys}=definition;
   const {n,min,max,magnitude,data,weights,mean,sd}=sample;
   const failure=reason=>({id,reason});
-  if(n<=keys.length+1)return failure('Too few observations for this model.');
-  if(min===max)return failure('All eligible observations are equal.');
+  const free=keys.filter(key=>!Object.hasOwn(fixed,key)),constrained=free.length!==keys.length;
+  if(!n||free.length&&n<=free.length+1)return failure('Too few observations for this model.');
+  if(free.length&&min===max)return failure('All eligible observations are equal.');
   if(positive&&!shifted&&(family==='exponential'?min<0:min<=0))
     return failure(family==='exponential'?'Requires nonnegative observations.':'Requires positive observations.');
 
   const low=data[0],width=data[data.length-1]-low;
-  if(!(width>0))return failure('The measurement range is below numerical resolution.');
+  const known=Object.fromEntries(Object.entries(fixed).map(([key,value])=>[key,
+    family==='lognormal'&&key==='location'?value-Math.log(magnitude):
+      key==='shape'||family==='lognormal'&&key==='scale'?value:value/magnitude]));
+  if(free.length&&!(width>0))return failure('The measurement range is below numerical resolution.');
   if(positive&&!shifted&&family!=='exponential'&&low<=0)return failure('Positive observations are outside the supported numeric range.');
+  if(known.threshold!==undefined&&(family==='exponential'?fixed.threshold>min:known.threshold>=low))
+    return failure('The specified threshold excludes observations from the distribution support.');
   const evaluate=async parameters=>{
     const density=logDensity(family,parameters);
     let total=0;
@@ -218,36 +302,39 @@ export async function fitPreparedDistribution(sample,id,checkpoint){
     return total;
   };
   let parameters,logLikelihood;
-  if(!shifted&&family==='normal')parameters={location:mean,scale:sd};
-  if(!shifted&&family==='lognormal'){
+  if(!free.length)parameters=known;
+  else if(!constrained&&family==='normal')parameters={location:mean,scale:sd};
+  else if(!constrained&&!shifted&&family==='lognormal'){
     const [location,scale]=await moments(data,weights,Math.log,checkpoint);
     parameters={location,scale};
   }
-  if(family==='exponential'){
+  if(free.length&&family==='exponential'){
     // The shifted exponential MLE is attained at the observed minimum.
-    parameters={scale:shifted?mean-low:mean,...(shifted?{threshold:low}:{})};
+    const threshold=known.threshold??(shifted?low:0);
+    parameters={scale:known.scale??(mean-threshold),...(shifted?{threshold}:{})};
   }
   if(parameters)logLikelihood=await evaluate(parameters);
   else{
     // Search shifted families only inside an identifiable range below the data.
     // A solution against either bound is reported as unstable.
     const minimumGap=width*1e-5,maximumGap=width*100;
-    const seeds=shifted?[.05,.5,2]:[0];
+    const estimateThreshold=free.includes('threshold');
+    const seeds=estimateThreshold?[.05,.5,2]:[0];
     let winner;
     for(const distance of seeds){
-      const gap=distance*width,threshold=shifted?low-gap:0;
+      const gap=distance*width,threshold=known.threshold??(shifted?low-gap:0);
       const [average,spread]=family==='lognormal'?await moments(data,weights,x=>Math.log(x-threshold),checkpoint):[mean,sd];
       const scaleSeed=family==='gamma'?sd*sd/(mean-threshold):
         ['weibull','loglogistic'].includes(family)?mean-threshold:spread;
       const shapeSeed=family==='gamma'?((mean-threshold)/sd)**2:1.7;
-      const starting=keys.map(key=>key==='location'?average:key==='shape'?Math.log(shapeSeed):
+      const starting=free.map(key=>key==='location'?average:key==='shape'?Math.log(shapeSeed):
         key==='scale'?Math.log(scaleSeed):Math.log(gap));
-      const decode=point=>Object.fromEntries(keys.map((key,i)=>[key,key==='location'?point[i]:
-        key==='threshold'?low-Math.exp(point[i]):Math.exp(point[i])]));
-      const guess=await maximize(starting,keys.map(key=>key==='location'?Math.max(spread*.25,1e-8):.4),async point=>{
+      const decode=point=>({...known,...Object.fromEntries(free.map((key,i)=>[key,key==='location'?point[i]:
+        key==='threshold'?low-Math.exp(point[i]):Math.exp(point[i])]))});
+      const guess=await maximize(starting,free.map(key=>key==='location'?Math.max(spread*.25,1e-8):.4),async point=>{
         const candidate=decode(point);
-        if(candidate.threshold!==undefined&&!(low-candidate.threshold>=minimumGap&&low-candidate.threshold<=maximumGap) ||
-          candidate.shape!==undefined&&!(candidate.shape>=.0001&&candidate.shape<=1e6) ||
+        if(estimateThreshold&&!(low-candidate.threshold>=minimumGap&&low-candidate.threshold<=maximumGap) ||
+          free.includes('shape')&&!(candidate.shape>=.0001&&candidate.shape<=1e6) ||
           !(candidate.scale>0&&Number.isFinite(candidate.scale)))return -Infinity;
         return evaluate(candidate);
       },checkpoint);
@@ -256,14 +343,15 @@ export async function fitPreparedDistribution(sample,id,checkpoint){
     }
     if(!winner)return failure('Fit did not converge.');
     parameters=winner.parameters;logLikelihood=winner.value;
-    if(shifted&&(low-parameters.threshold<minimumGap*1.03||low-parameters.threshold>maximumGap*.97))
+    if(estimateThreshold&&(low-parameters.threshold<minimumGap*1.03||low-parameters.threshold>maximumGap*.97))
       return failure('Estimated threshold reached the search limit. Try a known threshold or another model.');
   }
   if(!(parameters.scale>0&&Number.isFinite(logLikelihood)))return failure('Fit parameters are not numerically stable.');
-  parameters=originalParameters(definition,parameters,magnitude);
+  parameters={...originalParameters(definition,parameters,magnitude),...fixed};
   if(Object.values(parameters).some(value=>!Number.isFinite(value))||!(parameters.scale>0))
     return failure('Fit parameters are outside the supported numeric range.');
-  const k=keys.length;
-  return {id,family,parameters,aicc:-2*(logLikelihood-n*Math.log(magnitude))+2*k+2*k*(k+1)/(n-k-1)};
+  const k=free.length;
+  return {id,family,parameters,...(k?{aicc:-2*(logLikelihood-n*Math.log(magnitude))+2*k+2*k*(k+1)/(n-k-1)}:{historical:true}),
+    ...(constrained?{fixed:{...fixed}}:{})};
 }
 
