@@ -822,10 +822,78 @@ export async function checkQuantileModel(browser,origin){
   await dashboard.locator('[data-quantile-panel="interval-coverage"]').getByRole('button',{name:'Close panel',exact:true}).click();
   assert.equal(await cards.count(),14);
   const savedPanelOrder=await cards.evaluateAll(nodes=>nodes.map(node=>node.dataset.quantilePanel));
+  await dashboard.getByText('Dashboard appearance',{exact:true}).click();
+  await field(dashboard,'Dashboard theme').selectOption('dark-analytics');
+  await field(dashboard,'Dashboard font size').fill('18');
+  await dashboard.getByRole('button',{name:'Preview appearance',exact:true}).click();
+  const waitForDashboardFont=size=>page.waitForFunction(size=>
+   document.querySelector('[data-quantile-panel="fan"] .pp-quantile-panel-plot')?.layout?.font?.size===size,size);
+  await waitForDashboardFont(18);
+  await dashboard.getByRole('button',{name:'Discard appearance changes',exact:true}).click();
+  assert.equal(await field(dashboard,'Dashboard theme').inputValue(),'');
+  await field(dashboard,'Dashboard theme').selectOption('dark-analytics');
+  await field(dashboard,'Dashboard font size').fill('18');
+  await field(dashboard,'Dashboard grid lines').selectOption('false');
+  await dashboard.getByRole('button',{name:'Apply appearance',exact:true}).click();
+  await waitForDashboardFont(18);
+  await fan.getByRole('button',{name:'Style panel',exact:true}).click();
+  await field(dashboard,'Panel title').fill('Operating envelope');
+  await field(dashboard,'Dashboard grid lines').selectOption('true');
+  await field(dashboard,'Horizontal minimum').fill('1');
+  await field(dashboard,'Horizontal maximum').fill('13');
+  await dashboard.getByRole('button',{name:'Apply appearance',exact:true}).click();
+  const waitForPanelStyles=()=>page.waitForFunction(()=>{
+   const axis=id=>document.querySelector('[data-quantile-panel="'+id+'"] .pp-quantile-panel-plot')?.layout?.xaxis;
+   return axis('fan')?.showgrid===true&&axis('fan')?.range?.join(',')==='1,13'&&axis('coefficient-profile')?.showgrid===false;
+  });
+  await waitForPanelStyles();
+  await fan.getByText('Operating envelope',{exact:true}).waitFor();
+  await dashboard.getByText('Dashboard templates',{exact:true}).click();
+  await field(dashboard,'New template name').fill('Review layout');
+  await dashboard.getByRole('button',{name:'Save dashboard template',exact:true}).click();
+  await field(dashboard,'Dashboard columns').selectOption('2');
+  await dashboard.getByRole('button',{name:'Apply dashboard template',exact:true}).click();
+  assert.equal(await field(dashboard,'Dashboard columns').inputValue(),'3');
+  await waitForPanelStyles();
+  await dashboard.getByText('Linked interaction',{exact:true}).click();
+  const rowInput=field(dashboard,'Worksheet row to highlight');
+  await rowInput.fill('3');
+  await rowInput.press('Tab');
+  await dashboard.getByText('Linked worksheet row 3.',{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-quantile-panel="actual-predicted"] .pp-quantile-panel-plot')
+   ?.data?.find(trace=>trace.meta?.worksheetRows)?.selectedpoints?.length===2);
+  const actual=dashboard.locator('[data-quantile-panel="actual-predicted"]');
+  await actual.getByText('Chart data',{exact:true}).click();
+  await field(actual,'Actual versus predicted data series').selectOption('1');
+  const accessibleData=actual.getByRole('table',{name:'Actual versus predicted chart data',exact:true});
+  await accessibleData.getByRole('button',{name:'Link row 3',exact:true}).first().press('Enter');
+  assert.equal(await accessibleData.locator('tr[aria-current="true"]').count()>=1,true);
+  if(process.env.PYPLOT_AXE_SCRIPT){
+   await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
+   const violations=await dashboard.evaluate(async element=>{
+    const audit=await window.axe.run(element,{runOnly:{type:'rule',
+     values:['button-name','label','select-name','aria-valid-attr-value','td-headers-attr','th-has-data-cells']}});
+    return audit.violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+   });
+   assert.deepEqual(violations,[]);
+  }
+  await field(dashboard,'Link quantile-axis zoom').check();
+  const waitForZoom=()=>page.waitForFunction(()=>document.querySelector('[data-quantile-panel="pinball-loss"] .pp-quantile-panel-plot')
+   ?.layout?.xaxis?.range?.join(',')==='0.15,0.85');
+  await page.waitForFunction(()=>Boolean(document.querySelector('[data-quantile-panel="pinball-loss"] .pp-quantile-panel-plot')?.data?.length));
+  await page.evaluate(()=>{
+   const plot=document.querySelector('[data-quantile-panel="coefficient-profile"] .pp-quantile-panel-plot');
+   plot.emit('plotly_relayout',{'xaxis.range':[.15,.85]});
+  });
+  await waitForZoom();
+  await waitForPanelStyles();
+  await field(dashboard,'Appearance target').selectOption('');
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitsBeforeScenarios);
   await dashboard.getByText('Quantile360 reports',{exact:true}).click();
   const observationReport=dashboard.getByRole('table',{name:'Quantile360 observation predictions',exact:true});
   await field(dashboard,'Filter by worksheet row').fill('3');
   assert.equal(await observationReport.locator('tbody tr').count(),2);
+  assert.equal(await observationReport.locator('tbody tr[aria-current="true"]').count(),2);
   await result.getByLabel('Export format',{exact:true}).selectOption('quantile-dashboard-observations-csv');
   const [observationCsv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
   const allPredictions=await readFile(await observationCsv.path(),'utf8');
@@ -851,6 +919,15 @@ export async function checkQuantileModel(browser,origin){
   assert.equal(await field(dashboard,'Diagnostic sample').inputValue(),'test');
   assert.equal(await field(dashboard,'Dashboard range coverage (%)').inputValue(),'60');
   assert.equal(await field(dashboard,'Report decimal places').inputValue(),'4');
+  assert.equal(await field(dashboard,'Dashboard theme').inputValue(),'dark-analytics');
+  assert.equal(await field(dashboard,'Dashboard font size').inputValue(),'18');
+  assert.equal(await field(dashboard,'Dashboard grid lines').inputValue(),'false');
+  await waitForDashboardFont(18);
+  await waitForPanelStyles();
+  await waitForZoom();
+  assert.equal(await rowInput.inputValue(),'3');
+  assert.equal(await field(dashboard,'Link quantile-axis zoom').isChecked(),true);
+  assert.equal(await field(dashboard,'Saved dashboard template').getByRole('option',{name:'Review layout',includeHidden:true}).count(),1);
   assert.equal(await field(dashboard,'Filter by worksheet row').inputValue(),'3');
   assert.equal(await observationReport.locator('tbody tr').count(),2);
   assert.equal(await pooled.textContent(),savedMetrics);

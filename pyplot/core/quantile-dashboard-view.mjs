@@ -1,15 +1,18 @@
 import {buildQuantileDashboard} from './quantile-dashboard.mjs';
-import {QUANTILE_PANELS,QUANTILE_PRESETS,normalizeQuantileDashboard} from './quantile-dashboard-options.mjs';
+import {QUANTILE_PANELS,QUANTILE_PRESETS,normalizeQuantileDashboard,normalizeQuantileTemplates} from './quantile-dashboard-options.mjs';
 import {quantilePanelFigure} from './quantile-dashboard-traces.mjs';
 import {quantileTermLabel} from './quantile-model-report.mjs';
 import {downloadScatterFile} from './scatterplot-export.mjs';
-import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
+import {normalizeQuantileAppearance,quantileAppearanceStyle,quantilePanelAxis} from './quantile-dashboard-appearance.mjs';
+import {QUANTILE_LINKED_AXES,linkedQuantileRange,linkedWorksheetPoints} from './quantile-dashboard-linking.mjs';
+import {renderQuantilePanelData} from './quantile-dashboard-accessibility.mjs';
+import {listPalettes,listThemes} from './theme-catalog.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {renderQuantileDashboardReports} from './quantile-dashboard-reports.mjs';
 
 const escape=value=>String(value).replace(/[<>&]/g,char=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[char]));
 
-export function renderQuantileDashboard(document,host,data,{view,graph,onChange,authorize}){
+export function renderQuantileDashboard(document,host,data,{view,graph,onChange,authorize,templates=[],onTemplatesChange,onJumpToRow}){
  const browser=document.defaultView;
  const {fit,terms,columns,scenarios,diagnostics}=data.result;
  const quantiles=fit.models.map(model=>model.q),predictors=Object.keys(diagnostics?.values??{});
@@ -19,6 +22,9 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   termIndex:selected.termIndex<terms.length?selected.termIndex:Math.max(0,terms.findIndex(term=>term.kind!=='intercept'))};
  if(!scenarios?.rows.some(row=>row.id===settings.scenarioId))delete settings.scenarioId;
  for(const key of ['predictor','stratum'])if(!predictors.includes(settings[key]))delete settings[key];
+ const rowById=new Map((data.result.rowIds??[]).map((id,i)=>[id,data.result.sourceIndices[i]+1]));
+ const idByRow=new Map([...rowById].map(([id,row])=>[row,id]));
+ if(!rowById.has(settings.selectedRowId))delete settings.selectedRowId;
  const add=(parent,tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;parent.append(node);return node;};
  const button=(parent,label,action)=>{
   const node=add(parent,'button',label);node.type='button';node.addEventListener('click',action);return node;
@@ -32,13 +38,14 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   const input=add(wrapper,choices?'select':'input','');input.setAttribute('aria-label',label);
   if(choices)for(const [key,name] of choices)add(input,'option',name).value=key;
   else input.type='number';
-  input.value=value;input.addEventListener('change',()=>commit(input));
+  input.value=value;
+  if(commit)input.addEventListener('change',()=>commit(input));
   return input;
  }
  const preset=field(toolbar,'Dashboard preset',[['','Custom'],...Object.keys(QUANTILE_PRESETS).map(id=>[id,id])],'',input=>{
   if(input.value)commit({panels:QUANTILE_PRESETS[input.value]},'preset');
  });
- field(toolbar,'Dashboard columns',[[0,'Auto'],[1,'1'],[2,'2'],[3,'3'],[4,'4']],settings.columns,input=>commit({columns:Number(input.value)}));
+ const dashboardColumns=field(toolbar,'Dashboard columns',[[0,'Auto'],[1,'1'],[2,'2'],[3,'3'],[4,'4']],settings.columns,input=>commit({columns:Number(input.value)}));
  field(toolbar,'Diagnostic sample',[['fitted','All fitted rows'],['test','Held-out rows']],settings.sample,input=>commit({sample:input.value}));
  field(toolbar,'Dashboard quantile',quantiles.map(q=>[q,'Q('+q+')']),settings.quantile,input=>commit({quantile:Number(input.value)}));
  field(toolbar,'Coefficient term',terms.map((term,i)=>[i,quantileTermLabel(term,columns)]),settings.termIndex,input=>commit({termIndex:Number(input.value)}));
@@ -56,10 +63,11 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
  function bounded(label,key,min,max){
   const input=field(config,label,null,settings[key],control=>{if(control.reportValidity())commit({[key]:control.valueAsNumber});});
   input.required=true;input.min=min;input.max=max;
+  return input;
  }
  bounded('Diagnostic bins','bins',2,20);
  bounded('Minimum group count','minimum',1,2000);
- bounded('Report decimal places','precision',0,8);
+ const reportPrecision=bounded('Report decimal places','precision',0,8);
  const olsLabel=add(config,'label','Show OLS overlay ');
  const ols=add(olsLabel,'input','');ols.type='checkbox';ols.checked=settings.ols;
  ols.addEventListener('change',()=>commit({ols:ols.checked}));
@@ -70,6 +78,200 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   check.addEventListener('change',()=>commit({panels:check.checked?[...settings.panels,id]:settings.panels.filter(panel=>panel!==id)}));
   return {id,check};
  });
+ const linking=add(root,'details','');add(linking,'summary','Linked interaction');
+ const linkBar=add(linking,'div','');linkBar.className=toolbar.className;
+ const toggle=(label,checked,action)=>{
+  const wrapper=add(linkBar,'label',label+' '),input=add(wrapper,'input','');
+  input.type='checkbox';input.checked=checked;input.addEventListener('change',()=>action(input.checked));
+  return input;
+ };
+ const linkRows=toggle('Link worksheet rows',settings.linkedRows!==false,value=>commit({linkedRows:value}));
+ const linkZoom=toggle('Link quantile-axis zoom',settings.linkedZoom===true,value=>commit({linkedZoom:value}));
+ const rowInput=field(linkBar,'Worksheet row to highlight',null,rowById.get(settings.selectedRowId)??'',input=>{
+  const id=idByRow.get(input.valueAsNumber);
+  if(!input.value){selectLinkedRow(undefined);return;}
+  if(!id){linkStatus.textContent='Choose a worksheet row used in this fitted result.';return;}
+  selectLinkedRow(id);
+ });
+ rowInput.min=1;rowInput.step=1;
+ const clearRow=button(linkBar,'Clear linked row',()=>selectLinkedRow(undefined));
+ const goRow=onJumpToRow?button(linkBar,'Go to linked worksheet row',()=>{
+  const row=rowById.get(settings.selectedRowId);
+  if(row!==undefined)onJumpToRow(row);
+ }):null;
+ const clearZoom=button(linkBar,'Reset linked zoom',()=>applyLinkedZoom(null));
+ const linkStatus=add(linking,'p','');linkStatus.setAttribute('role','status');
+ add(linking,'p','Select a plotted mark, use its chart data table, or enter a worksheet row. Compatible quantile axes can share zoom.');
+ function showLinks(){
+  const row=rowById.get(settings.selectedRowId);
+  linkRows.checked=settings.linkedRows!==false;linkZoom.checked=settings.linkedZoom===true;
+  rowInput.value=row??'';rowInput.disabled=!linkRows.checked;
+  clearRow.disabled=!linkRows.checked||row===undefined;
+  if(goRow)goRow.disabled=!linkRows.checked||row===undefined;
+  clearZoom.disabled=!linkZoom.checked||!settings.zoomRange;
+  linkStatus.textContent=row!==undefined&&linkRows.checked?'Linked worksheet row '+row+'.':'No linked worksheet row.';
+ }
+ function selectLinkedRow(id){
+  if(settings.linkedRows===false||id!==undefined&&!rowById.has(id))return;
+  persist({selectedRowId:id});showLinks();
+  for(const plot of plots)for(const [index,series] of (plot.data??[]).entries()){
+   if(series.meta?.worksheetRows)void renderer?.restyle(plot,{selectedpoints:[linkedWorksheetPoints(series,id)]},[index])?.catch(()=>{});
+  }
+  for(const tableRow of root.querySelectorAll('[data-quantile-row-id]')){
+   const selected=Boolean(id)&&id===tableRow.dataset.quantileRowId;
+   tableRow.classList.toggle('pp-quantile-linked-row',selected);
+   if(selected)tableRow.setAttribute('aria-current','true');
+   else tableRow.removeAttribute('aria-current');
+  }
+ }
+ function applyLinkedZoom(range,source){
+  if(!settings.linkedZoom||range===undefined||JSON.stringify(settings.zoomRange??null)===JSON.stringify(range))return;
+  persist({zoomRange:range??undefined});
+  showLinks();
+  for(const plot of plots)if(plot!==source&&plot.dataset.quantileZoom==='true'&&plot.data){
+   const update=range?{'xaxis.autorange':false,'xaxis.range':range}:{'xaxis.autorange':true};
+   void renderer?.relayout(plot,update)?.catch(()=>{});
+  }
+ }
+ const appearance=add(root,'details','');add(appearance,'summary','Dashboard appearance');
+ const styleForm=add(appearance,'form','');styleForm.className=toolbar.className;
+ appearance.open=Boolean(settings.appearance);
+ const themeChoices=[['','Inherited theme'],...listThemes().map(({id,name})=>[id,name])];
+ const paletteChoices=[['','Auto'],...listPalettes('categorical').map(({id,name})=>[id,name])];
+ const visibilityChoices=[['','Auto'],['true','Show'],['false','Hide']];
+ let styleTarget='';
+ const target=field(styleForm,'Appearance target',[['','All panels'],...Object.entries(QUANTILE_PANELS)],'',input=>changeTarget(input.value));
+ const styleInputs={
+  presetId:field(styleForm,'Dashboard theme',themeChoices,''),
+  paletteId:field(styleForm,'Dashboard palette',paletteChoices,''),
+  fontSize:field(styleForm,'Dashboard font size',null,''),
+  lineWidth:field(styleForm,'Dashboard line width',null,''),
+  markerSize:field(styleForm,'Dashboard marker size',null,''),
+  grid:field(styleForm,'Dashboard grid lines',visibilityChoices,''),
+  legend:field(styleForm,'Dashboard legend',visibilityChoices,''),
+ };
+ for(const [key,min,max] of [['fontSize',8,28],['lineWidth',.5,8],['markerSize',2,18]]){
+  Object.assign(styleInputs[key],{min,max,step:'any',placeholder:'Auto'});
+ }
+ const panelInputs={};
+ for(const [key,label,kind] of [
+  ['title','Panel title','text'],['xLabel','Horizontal axis title','text'],['yLabel','Vertical axis title','text'],
+  ['xScale','Horizontal scale','scale'],['yScale','Vertical scale','scale'],
+  ['xMin','Horizontal minimum','number'],['xMax','Horizontal maximum','number'],
+  ['yMin','Vertical minimum','number'],['yMax','Vertical maximum','number'],
+  ['lineColor','Line color','text'],['markerColor','Marker color','text'],['bandOpacity','Band opacity','number'],
+ ]){
+  const choices=kind==='scale'?[['','Auto'],['linear','Linear'],['log','Log'],['reversed','Reversed']]:null;
+  const input=field(styleForm,label,choices,'');
+  if(!choices)input.type=kind;
+  if(kind==='text')input.maxLength=key.endsWith('Color')?7:120;
+  if(kind==='number')input.step='any';
+  input.placeholder=key.endsWith('Color')?'#RRGGBB':'Auto';
+  panelInputs[key]=input;
+ }
+ const styleStatus=add(appearance,'p','');styleStatus.setAttribute('role','status');
+ let previewing=false,appearancePreview;
+ const selectedStyle=()=>styleTarget?settings.panelStyles?.[styleTarget]:settings.appearance;
+ function panelStyle(id){
+  return previewing&&styleTarget===id?appearancePreview:settings.panelStyles?.[id];
+ }
+ function loadAppearance(){
+  const saved=selectedStyle();
+  for(const [key,input] of Object.entries({...styleInputs,...panelInputs}))input.value=saved?.[key]??'';
+  for(const input of Object.values(panelInputs)){
+   input.disabled=!styleTarget;input.parentElement.hidden=!styleTarget;
+  }
+ }
+ function changeTarget(id){
+  const redraw=previewing;previewing=false;styleTarget=id;
+  target.value=id;appearance.open=true;loadAppearance();styleStatus.textContent='';
+  if(redraw)draw();
+ }
+ function readAppearance(){
+  const inputs=styleTarget?{...styleInputs,...panelInputs}:styleInputs;
+  return normalizeQuantileAppearance(Object.fromEntries(Object.entries(inputs).filter(([,input])=>input.value!=='')
+   .map(([key,input])=>[key,input.type==='number'?input.valueAsNumber:
+    key==='legend'||key==='grid'?input.value==='true':input.value])),{panel:Boolean(styleTarget)});
+ }
+ function saveAppearance(style){
+  previewing=false;
+  if(styleTarget){
+   const styles={...settings.panelStyles};
+   if(style)styles[styleTarget]=style;else delete styles[styleTarget];
+   commit({panelStyles:styles});
+  }else commit({appearance:style});
+  loadAppearance();
+ }
+ button(styleForm,'Preview appearance',()=>{
+  if(!styleForm.reportValidity())return;
+  try{
+   appearancePreview=readAppearance();previewing=true;draw();
+   styleStatus.textContent='Appearance preview. Apply to save these settings.';
+  }catch(error){styleStatus.textContent=error.message;}
+ });
+ const applyAppearance=add(styleForm,'button','Apply appearance');applyAppearance.type='submit';
+ styleForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  try{saveAppearance(readAppearance());styleStatus.textContent='Dashboard appearance applied.';}
+  catch(error){styleStatus.textContent=error.message;}
+ });
+ button(styleForm,'Discard appearance changes',()=>{
+  loadAppearance();
+  if(previewing){previewing=false;draw();}
+  styleStatus.textContent='Saved dashboard appearance restored.';
+ });
+ button(styleForm,'Reset appearance to Auto',()=>{
+  saveAppearance(undefined);
+  styleStatus.textContent=styleTarget?'Panel appearance uses the dashboard defaults.':'Dashboard appearance uses the inherited theme.';
+ });
+ loadAppearance();
+ showLinks();
+ const templateDetails=add(root,'details','');add(templateDetails,'summary','Dashboard templates');
+ const templateBar=add(templateDetails,'div','');templateBar.className=toolbar.className;
+ const templateName=field(templateBar,'New template name',null,'');templateName.type='text';templateName.maxLength=60;
+ const templateMenu=field(templateBar,'Saved dashboard template',[['','Choose template']],'');
+ const templateStatus=add(templateDetails,'p','');templateStatus.setAttribute('role','status');
+ let templateList=normalizeQuantileTemplates(templates);
+ function syncTemplates(choice=''){
+  templateMenu.replaceChildren();
+  for(const [id,name] of [['','Choose template'],...templateList.map(({name})=>[name,name])])
+   add(templateMenu,'option',name).value=id;
+  templateMenu.value=choice;
+  applyTemplate.disabled=removeTemplate.disabled=!choice;
+ }
+ function saveTemplates(entries,choice){
+  templateList=normalizeQuantileTemplates(entries);
+  onTemplatesChange?.(templateList);
+  syncTemplates(choice);
+ }
+ button(templateBar,'Save dashboard template',()=>{
+  try{
+   const {panels,columns,precision,appearance,panelStyles,linkedRows,linkedZoom}=settings;
+   const view=Object.fromEntries(Object.entries({panels,columns,precision,appearance,panelStyles,linkedRows,linkedZoom})
+    .filter(([,value])=>value!==undefined));
+   const name=templateName.value.trim();
+   saveTemplates([...templateList,{name,view}],name);
+   templateName.value='';templateStatus.textContent='Saved dashboard template '+name+'.';
+  }catch(error){templateStatus.textContent=error.message;}
+ });
+ const applyTemplate=button(templateBar,'Apply dashboard template',()=>{
+  const selected=templateList.find(entry=>entry.name===templateMenu.value);
+  if(!selected)return;
+  previewing=false;
+  commit({appearance:undefined,panelStyles:undefined,linkedRows:undefined,linkedZoom:undefined,zoomRange:undefined,...selected.view});
+  loadAppearance();dashboardColumns.value=settings.columns;reportPrecision.value=settings.precision;
+  templateStatus.textContent='Applied dashboard template '+selected.name+'.';
+ });
+ const removeTemplate=button(templateBar,'Remove dashboard template',()=>{
+  const name=templateMenu.value;
+  if(!name)return;
+  saveTemplates(templateList.filter(entry=>entry.name!==name),'');
+  templateStatus.textContent='Removed dashboard template '+name+'.';templateMenu.focus();
+ });
+ templateMenu.addEventListener('change',()=>{
+  applyTemplate.disabled=removeTemplate.disabled=!templateMenu.value;
+ });
+ syncTemplates();
  const info=add(root,'p','');info.setAttribute('role','status');
  const grid=add(root,'div','');grid.className='pp-quantile-dashboard-grid';
  const reports=add(root,'div','');
@@ -92,22 +294,35 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   plots=[];
  }
  const alive=ticket=>!disposed&&ticket===generation&&root.isConnected&&root.open;
- function commit(patch,from){
+ function persist(patch){
   settings=normalizeQuantileDashboard({...settings,...patch});
   onChange(settings);
+ }
+ function commit(patch,from){
+  persist(patch);
+  showLinks();
   draw();
   if(from==='preset')preset.focus();
  }
- function configFigure(figure){
-  const {layout}=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
-  for(const series of figure.traces){
+ function configFigure(figure,id){
+  const style=panelStyle(id);
+  const {layout,traces}=quantileAppearanceStyle(graph,previewing&&!styleTarget?appearancePreview:settings.appearance,figure.traces,style);
+  for(const series of traces){
    series.name=escape(series.name);
    for(const key of ['x','y','text'])if(series[key])series[key]=series[key].map(value=>typeof value==='string'?escape(value):value);
+   if(series.meta?.worksheetRows){
+    series.selectedpoints=settings.linkedRows===false?null:linkedWorksheetPoints(series,settings.selectedRowId);
+    series.selected={marker:{size:11,opacity:1}};series.unselected={marker:{opacity:.35}};
+   }
   }
   const styled=axis=>({...axis,title:{text:escape(axis.title.text)},...(axis.tickformat?{}:{tickformat:'.'+settings.precision+'~f'})});
-  return {...layout,autosize:true,height:expanded?475:302,margin:{l:52,r:16,t:12,b:68},
-   xaxis:{...layout.xaxis,...styled(figure.xaxis)},yaxis:{...layout.yaxis,...styled(figure.yaxis)},
-   legend:{...layout.legend,orientation:'h',y:-.25},shapes:figure.shapes};
+  const axisX=quantilePanelAxis(figure.xaxis,traces,'x',style),axisY=quantilePanelAxis(figure.yaxis,traces,'y',style);
+  const zoom=QUANTILE_LINKED_AXES.has(id)&&axisX.linked;
+  const sharedZoom=zoom&&settings.linkedZoom&&settings.zoomRange?{range:settings.zoomRange,autorange:false}:{};
+  return {traces,layout:{...layout,autosize:true,height:expanded?475:302,margin:{l:52,r:16,t:12,b:68},
+   xaxis:{...layout.xaxis,...styled(axisX.layout),...sharedZoom},yaxis:{...layout.yaxis,...styled(axisY.layout)},
+   legend:{...layout.legend,orientation:'h',y:-.25},shapes:figure.shapes},zoom,
+   notes:[axisX.note,axisY.note].filter(Boolean)};
  }
  async function exportPanel(id,plot,format,ticket,copy=false){
   if(!authorize||!alive(ticket)||!plot.data)return;
@@ -153,9 +368,10 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   const pending=[];
   for(const id of shown){
    const panel=byId.get(id),card=add(grid,'section','');card.dataset.quantilePanel=id;
-   card.setAttribute('aria-label',panel.title);
+   const title=panelStyle(id)?.title??panel.title;
+   card.setAttribute('aria-label',title);
    const top=add(card,'div','');top.className='pp-quantile-panel-heading';
-   const heading=add(top,'h4',panel.title);heading.tabIndex=-1;
+   const heading=add(top,'h4',title);heading.tabIndex=-1;
    const actions=add(top,'div','');
    const index=settings.panels.indexOf(id);
    const move=(delta)=>{
@@ -169,15 +385,19 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
     expanded=expanded?undefined:id;draw();focusPanel(id);
    });
    button(actions,'Close panel',()=>{commit({panels:settings.panels.filter(panel=>panel!==id)});summary.focus();});
+   button(actions,'Style panel',()=>{changeTarget(id);styleInputs.presetId.focus();});
    const figure=quantilePanelFigure(panel);
    if(figure.reason){add(card,'p',figure.reason);continue;}
    const plot=add(card,'div','');plot.className='pp-quantile-panel-plot';
-   plot.setAttribute('role','img');plot.setAttribute('aria-label',panel.title);
+   plot.setAttribute('role','img');plot.setAttribute('aria-label',title);
    const note=panel.note??panel.sample??(id==='fan'?'Full-model quantiles across held predictor settings.':'');
    if(note)add(card,'p',note);
    if(panel.observationCount!=null&&panel.observationCount>(panel.observed??panel.points).length&&id!=='residual-distribution')
     add(card,'p','Showing '+(panel.observed??panel.points).length+' of '+panel.observationCount+' observations.');
    if(panel.crossing?.length)add(card,'p','Fitted quantiles cross in this scenario.');
+   renderQuantilePanelData(document,card,figure,title,settings.precision,{
+    onRowSelect:selectLinkedRow,linked:settings.linkedRows!==false,getLinkedRow:()=>settings.selectedRowId,
+   });
    const exports=[];
    if(authorize){
     for(const format of ['png','svg'])exports.push(button(actions,'Save '+format.toUpperCase(),()=>void exportPanel(id,plot,format,ticket)));
@@ -185,21 +405,29 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
      exports.push(button(actions,'Copy panel',()=>void exportPanel(id,plot,'png',ticket,true)));
    }
    for(const node of exports)node.disabled=true;
-   pending.push({plot,figure,exports});plots.push(plot);
+   pending.push({plot,figure,exports,id,card});plots.push(plot);
   }
   renderQuantileDashboardReports(document,reports,data,settings,patch=>{
    settings=normalizeQuantileDashboard({...settings,...patch});
    onChange(settings);
-  });
+  },()=>settings.linkedRows===false?undefined:settings.selectedRowId);
   if(pending.length)void (async()=>{
    try{
     renderer=await loadPlotly(document);
-    for(const {plot,figure,exports} of pending){
+    for(const {plot,figure,exports,id,card} of pending){
      if(!alive(ticket))return;
-     await renderer.react(plot,figure.traces,configFigure(figure),{
+     const styled=configFigure(figure,id);
+     plot.dataset.quantileZoom=String(styled.zoom);
+     for(const note of styled.notes)add(card,'p',note);
+     await renderer.react(plot,styled.traces,styled.layout,{
       responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage','sendDataToCloud'],
      });
      if(!alive(ticket)){renderer.purge(plot);return;}
+     plot.on?.('plotly_click',event=>{
+      const point=event?.points?.find(item=>(item.data?.meta??item.fullData?.meta)?.worksheetRows&&item.customdata?.[0]);
+      if(point)selectLinkedRow(point.customdata[0]);
+     });
+     if(styled.zoom)plot.on?.('plotly_relayout',event=>applyLinkedZoom(linkedQuantileRange(event),plot));
      for(const node of exports)node.disabled=false;
     }
    }catch(error){if(alive(ticket))info.textContent='A dashboard panel could not render. '+error.message;}

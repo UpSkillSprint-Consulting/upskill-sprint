@@ -6,6 +6,8 @@ const rowLabel=point=>point.row==null?'':point.repeat==null?'Worksheet row '+poi
  'Worksheet row '+point.row+' · repeat '+point.repeat+' · fold '+point.fold;
 const percent=axis('Coverage');
 const marker={size:5,opacity:.72};
+const rowMarks=points=>({text:points.map(rowLabel),customdata:points.map(point=>[point.rowId,point.row]),
+ meta:{worksheetRows:true},marker});
 
 function band(name,points,color=bandColor){
  const result=[];
@@ -40,14 +42,13 @@ export function quantilePanelFigure(panel){
  const coverage=Number((panel.coverage*100).toPrecision(8))+'%';
  const interval=panel.uncertainty?
   (panel.uncertainty.confidence*100)+'% '+panel.uncertainty.scope+' coefficient CI':'Coefficient CI';
- const text=points.map(rowLabel);
+ const linked=rowMarks(points);
  let traces,xaxis=axis('Quantile'),yaxis=axis('Value');
  switch(id){
   case 'fan': {
    xaxis=axis(panel.predictor);yaxis=axis('Response');
    traces=[...band(coverage+' conditional quantile range',points),
-    trace('Observed',panel.observed.map(point=>point.x),panel.observed.map(point=>point.y),'markers',
-     {text:panel.observed.map(rowLabel),marker}),
+    trace('Observed',panel.observed.map(point=>point.x),panel.observed.map(point=>point.y),'markers',rowMarks(panel.observed)),
     ...panel.quantiles.map((q,i)=>trace('Q('+q+')',values('x'),points.map(point=>point.predictions[i]),'lines+markers',{marker:{size:3}}))];
    if(panel.ols){
     const {x,y,intervals}=panel.ols;
@@ -95,21 +96,21 @@ export function quantilePanelFigure(panel){
   case 'prediction-intervals':
   case 'observation-ranges':
    xaxis=axis(id==='observation-ranges'?'Rows ordered by range midpoint':'Observation order');yaxis=axis('Response');
-   traces=[intervalSegments(points),trace('Observed',values('order'),values('actual'),'markers',{text,marker})];
-   if(id==='observation-ranges')traces.push(trace('Selected quantile',values('order'),values('estimate'),'markers',{text,marker}));
+   traces=[intervalSegments(points),trace('Observed',values('order'),values('actual'),'markers',linked)];
+   if(id==='observation-ranges')traces.push(trace('Selected quantile',values('order'),values('estimate'),'markers',linked));
    break;
   case 'residuals-fitted':
    xaxis=axis('Fitted quantile');yaxis=axis('Observed − fitted');
-   traces=[trace('Residual',values('estimate'),values('residual'),'markers',{text,marker})];
+   traces=[trace('Residual',values('estimate'),values('residual'),'markers',linked)];
    break;
   case 'interval-width':
    xaxis=axis('Fitted quantile');yaxis=axis('Conditional range width');
-   traces=[trace('Width',values('estimate'),values('width'),'markers',{text,marker})];
+   traces=[trace('Width',values('estimate'),values('width'),'markers',linked)];
    break;
   case 'actual-predicted': {
    xaxis=axis('Observed');yaxis=axis('Fitted quantile');
    const extents=points.flatMap(({actual,estimate})=>[actual,estimate]),limits=[Math.min(...extents),Math.max(...extents)];
-   traces=[trace('Identity',limits,limits,'lines',{line:{dash:'dash'}}),trace('Prediction',values('actual'),values('estimate'),'markers',{text,marker})];
+   traces=[trace('Identity',limits,limits,'lines',{line:{dash:'dash'}}),trace('Prediction',values('actual'),values('estimate'),'markers',linked)];
    break;
   }
   case 'residual-distribution':

@@ -68,7 +68,7 @@ export async function dashboardObservationsCsv(data,settings,current=()=>true){
  return parts;
 }
 
-export function renderQuantileDashboardReports(document,host,data,settings,onChange){
+export function renderQuantileDashboardReports(document,host,data,settings,onChange,selectedRow=()=>undefined){
  const {result}=data,quantiles=result.fit.models.map(({q})=>q),version=result.datasetPin.version;
  const {sample,coverage,precision}=settings;
  const qIndex=quantiles.indexOf(settings.quantile),endpoints=endpointIndices(quantiles,coverage);
@@ -128,7 +128,14 @@ export function renderQuantileDashboardReports(document,host,data,settings,onCha
   const matches=rows.filter(row=>(!rowFilter.value.trim()||String(row[0])===rowFilter.value.trim())&&
    (statusFilter.value==='all'||(row[8]===null?'unavailable':'scored')===statusFilter.value));
   matches.sort(order.value==='error'?(a,b)=>(b[9]===null?-Infinity:Math.abs(b[9]))-(a[9]===null?-Infinity:Math.abs(a[9])):(a,b)=>a[0]-b[0]);
-  show(body,matches.slice(offset,offset+40));
+  const page=matches.slice(offset,offset+40);
+  show(body,page);
+  for(const [i,row] of [...body.rows].entries()){
+   row.dataset.quantileRowId=page[i][1];
+   if(row.dataset.quantileRowId===selectedRow()){
+    row.classList.add('pp-quantile-linked-row');row.setAttribute('aria-current','true');
+   }
+  }
   previous.disabled=offset===0;next.disabled=offset+40>=matches.length;
   status.textContent=matches.length?' Rows '+(offset+1)+'–'+Math.min(offset+40,matches.length)+' of '+matches.length:' No matching prediction rows.';
  }

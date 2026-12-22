@@ -94,9 +94,9 @@ test('QR05 workspace capture retains only the model recipe and validates the pin
    terms:{continuous:{[predictor.id]:{transform:'sqrt',standardize:true,degree:2}}}}};
  const result={id:'model-1',kind:'quantile-model',title:'Pressure quantiles',policy:'frozen',request,
   graph:defaultGraphOptions()};
- const capture=(saved=result,schemaVersion=43)=>service('workspacePersistence',{action:'capture',confirmed:true,
+ const capture=(saved=result,schemaVersion=43,layout={})=>service('workspacePersistence',{action:'capture',confirmed:true,
   configuration:{results:{schemaVersion,documents:[saved],open:[saved.id],active:saved.id,
-   layout:{navigator:20,results:55,navigatorCollapsed:false,worksheetCollapsed:false}}}});
+   layout:{navigator:20,results:55,navigatorCollapsed:false,worksheetCollapsed:false,...layout}}}});
  const {blob}=await capture();
  const saved=(await deserializeWorkspace(blob)).configuration.results.documents[0];
  assert.deepEqual(saved.request.source,request.source);
@@ -139,4 +139,22 @@ test('QR05 workspace capture retains only the model recipe and validates the pin
  const dashboardRestore=(await deserializeWorkspace(version47.blob)).configuration.results;
  assert.equal(dashboardRestore.schemaVersion,47);
  assert.deepEqual(dashboardRestore.documents[0].quantileDashboard,quantileDashboard);
+ const appearance={presetId:'dark-analytics',paletteId:'tableau-inspired',fontSize:14,grid:false};
+ const withAppearance={...withDashboard,quantileDashboard:{...quantileDashboard,appearance}};
+ await assert.rejects(capture(withAppearance,47),{code:'INVALID_RESULT_CONFIGURATION'});
+ const version48=await capture(withAppearance,48);
+ const appearanceRestore=(await deserializeWorkspace(version48.blob)).configuration.results;
+ assert.equal(appearanceRestore.schemaVersion,48);
+ assert.deepEqual(appearanceRestore.documents[0].quantileDashboard.appearance,appearance);
+ const panelStyles={fan:{title:'Operating envelope',xMin:1,xMax:13,lineColor:'#123abc'}};
+ const presentation={panelStyles,linkedRows:true,linkedZoom:true,selectedRowId:'stable-row-1',zoomRange:[.15,.85]};
+ const withPresentation={...withAppearance,quantileDashboard:{...withAppearance.quantileDashboard,...presentation}};
+ const quantileTemplates=[{name:'Review layout',view:{columns:3,panels:['fan'],precision:4,panelStyles,linkedZoom:true}}];
+ await assert.rejects(capture(withPresentation,48),{code:'INVALID_RESULT_CONFIGURATION'});
+ await assert.rejects(capture(withAppearance,48,{quantileTemplates}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const version49=await capture(withPresentation,49,{quantileTemplates});
+ const presentationRestore=(await deserializeWorkspace(version49.blob)).configuration.results;
+ assert.equal(presentationRestore.schemaVersion,49);
+ assert.deepEqual(presentationRestore.documents[0].quantileDashboard,withPresentation.quantileDashboard);
+ assert.deepEqual(presentationRestore.layout.quantileTemplates,quantileTemplates);
 });
