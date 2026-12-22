@@ -295,9 +295,11 @@ export function renderScatterMatrix(document,host,data,options){
           shape.append(node('title',{},label+' · Kernel density'));layer.append(shape);
         }else{
           const box=boxes[i][group];
-          if(box&&box.q1===box.q3){
+          if(box&&box.lowerWhisker===box.upperWhisker&&!box.below&&!box.above){
             const value=x(box.median);
-            layer.append(line(value,center-lane*.24,value,center+lane*.24,{stroke:color,'stroke-width':2}));
+            const mark=line(value,center-lane*.24,value,center+lane*.24,{stroke:color,'stroke-width':2});
+            mark.append(node('title',{},label+' · Constant value '+axisNumber(box.median)));
+            layer.append(mark);
           }
         }
       }else if(type==='ecdf'){
@@ -309,8 +311,12 @@ export function renderScatterMatrix(document,host,data,options){
           {fill:'none',stroke:color,'stroke-width':options.overrides?.lineWidth??1.7});
         curve.append(node('title',{},label+' · Empirical cumulative probability'));layer.append(curve);
       }else if(type==='rug'){
-        const marks=rugs[i][group].map(value=>'M'+coord(x(value))+' '+coord(center-lane*.32)+'v'+coord(lane*.64)).join('');
-        if(marks)layer.append(path(marks,{stroke:color,'stroke-opacity':.65}));
+        const sample=rugs[i][group];
+        if(!sample.length)continue;
+        const marks=sample.map(value=>'M'+coord(x(value))+' '+coord(center-lane*.32)+'v'+coord(lane*.64)).join('');
+        const rug=path(marks,{stroke:color,'stroke-opacity':.65});
+        rug.append(node('title',{},label+' · '+sample.length+' rug marks'));
+        layer.append(rug);
       }
     }
     plot.append(layer);

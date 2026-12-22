@@ -75,6 +75,12 @@ test('Scatter Matrix preserves full paired statistics, shared bins, and directio
       assert.deepEqual(layers.map(layer=>layer.dataset.matrixDiagonalLayer),diagonalLayers[diagonal]);
       assert.ok(layers.every(layer=>layer.children.length>0));
       if(diagonalLayers[diagonal].includes('box'))assert.match(svg,/Median 499.5/);
+      if(diagonalLayers[diagonal].includes('violin')){
+        assert.match(panel(3,3).querySelector('[data-matrix-diagonal-layer="violin"]').textContent,/A · Constant value 4/);
+      }
+      if(diagonalLayers[diagonal].includes('rug')){
+        assert.match(layers.at(-1).textContent,/A · 160 rug marks.*B · 2 rug marks/);
+      }
     }
     if(diagonal==='normal'){
       assert.equal(panel(0,0).querySelectorAll('[data-normal-fit]').length,1); // The manual X range excludes group B.
