@@ -59,7 +59,7 @@ export function createResultGroupControls({document,onView,onStyle}){
  const apply=node('button','Apply to selected group');apply.type='submit';apply.setAttribute('form',form.id);
  const reset=node('button','Reset selected group');reset.type='button';
  actions.append(apply,reset,status);
- let available=false,current,groups=[],scatter=null,dateX=false,secondary=false,regression=false;
+ let available=false,current,groups=[],scatter=null,dateX=false,secondary=false,regression=false,residual360=false;
  function writeView(){
   if(!groups.length)return;
   onView({mode:mode.value,columns:Number(columns.value),sharedAxis:shared.checked,selected:group.value||null});
@@ -94,7 +94,7 @@ export function createResultGroupControls({document,onView,onStyle}){
   try{
    if(scatter){
     const values={symbol,draw,markerColor,markerSize,lineColor,lineWidth,dash};
-    for(const [key,input] of Object.entries(values))if(input.value)style[key]=input.type==='number'?input.valueAsNumber:input.value;
+    for(const [key,input] of Object.entries(values))if(input.value&&!(residual360&&key==='draw'))style[key]=input.type==='number'?input.valueAsNumber:input.value;
    }
    if(!scatter){
     const appearance=histogramAppearance.capture();
@@ -116,9 +116,14 @@ export function createResultGroupControls({document,onView,onStyle}){
  return {
   toolbar,scopeBar,scope,form,actions,
   show(next,view,isScatter=false,axesType={}){
+   if(scatter!==isScatter||residual360!==Boolean(axesType.residual360)){
+    residual360=Boolean(axesType.residual360);
+    const views=isScatter?SCATTER_GROUP_VIEWS:HISTOGRAM_VIEWS;
+    mode.replaceChildren(...views.filter(([value])=>!residual360||value!=='grid')
+     .map(([value,name])=>new Option(residual360&&value==='overlay'?'Overlay groups':name,value)));
+   }
    if(scatter!==isScatter){
     scatter=isScatter;
-    mode.replaceChildren(...(scatter?SCATTER_GROUP_VIEWS:HISTOGRAM_VIEWS).map(([value,name])=>new Option(name,value)));
     fit.replaceChildren(new Option('Use shared fit',''),...(scatter?
      [['none','None'],['linear','Linear regression'],['lowess','LOWESS'],['moving-average','Moving average']]:[['none','None'],['normal','Normal fit']]).map(([value,name])=>new Option(name,value)));
    }
@@ -139,9 +144,10 @@ export function createResultGroupControls({document,onView,onStyle}){
    fit.parentElement.hidden=fit.disabled=regression;
    for(const input of axisInputs.x){input.type=dateX?'text':'number';input.placeholder=dateX?'YYYY-MM-DD or ISO UTC':'Automatic';}
    for(const input of axisInputs.secondary)input.parentElement.hidden=!secondary;
-   axes.hidden=!view||!usesGroupPanels(view.mode)||view.sharedAxis;
-   axesHint.hidden=!axes.hidden;
+   axes.hidden=axesType.residual360||!view||!usesGroupPanels(view.mode)||view.sharedAxis;
+   axesHint.hidden=residual360||!axes.hidden;
    marks.hidden=symbol.parentElement.hidden=!scatter;
+   draw.parentElement.hidden=residual360;
    histogramAppearance.root.hidden=Boolean(scatter);
    const changedSelection=current?.selected!==view?.selected||current?.styles!==view?.styles;
    const changedGroups=groups.length!==next.length||groups.some((item,index)=>item.key!==next[index].key||item.label!==next[index].label);
@@ -151,7 +157,7 @@ export function createResultGroupControls({document,onView,onStyle}){
    if(changedGroups)group.replaceChildren(...next.map(item=>new Option(item.label,item.key)));
    mode.value=view.mode;group.value=view.selected??'';
    columns.value=String(view.columns);columns.parentElement.hidden=view.mode!=='grid';
-   shared.checked=view.sharedAxis;shared.parentElement.hidden=!usesGroupPanels(view.mode);
+   shared.checked=view.sharedAxis;shared.parentElement.hidden=axesType.residual360||!usesGroupPanels(view.mode);
    if(changedSelection||changedGroups||axesChanged)loadStyle(view);
   },
   allGroups(){scope.value='all';},

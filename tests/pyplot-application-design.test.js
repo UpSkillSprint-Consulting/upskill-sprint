@@ -15,6 +15,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
       scatterplot: ['axes', 'points'],
       'scatter-3d': ['axes', 'points'],
       'marginal-plot': ['axes', 'points', 'marginals'],
+      residual360: ['axes', 'points', 'fit'],
       'scatter-trio': ['axes', 'points', 'fit'],
       histogram: ['axes', 'bars'],
       pareto: ['axes', 'bars', 'line'],

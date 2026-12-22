@@ -444,6 +444,117 @@ export async function checkSimpleRegression(browser,origin){
   },'data:image/png;base64,'+png.toString('base64'));
   assert.deepEqual(pixels,[[88,110,56,255],[17,24,36,255]]);
   assert.equal(await result.getByLabel('Export format',{exact:true}).locator('option[value="regression-report-png"]').textContent(),'Regression summary PNG');
+  await graph.click();
+  const fusion=graph.locator('..').locator('summary').filter({hasText:/^PlotFusion$/});
+  await fusion.click();
+  await fusion.locator('..').getByRole('button',{name:'Residual360',exact:true}).click();
+  await setup.locator('select[name="x"]').selectOption({label:'Diameter (mm)'});
+  await setup.locator('select[name="y"]').selectOption({label:'Pressure'});
+  await setup.locator('select[name="category"]').selectOption({label:'Shift'});
+  await setup.getByLabel('Regression scope',{exact:true}).selectOption('category');
+  await setup.getByRole('button',{name:'Create Residual360',exact:true}).click();
+  await setup.getByText('Residual360 opened in Results.',{exact:true}).waitFor();
+  await close();
+  const dashboard=result.getByLabel('Residual360 dashboard',{exact:true});
+  await dashboard.waitFor().catch(async error=>{
+   throw new Error('Residual360 result: '+(await result.innerText()).slice(0,850),{cause:error});
+  });
+  const panelCount=count=>page.waitForFunction(count=>
+   document.querySelector('.pp-residual360 .js-plotly-plot')?.layout?.annotations?.filter(item=>item.yanchor==='bottom').length===count,count).catch(async error=>{
+   throw new Error('Residual360 panel count: '+await dashboard.evaluate(node=>JSON.stringify({
+    annotations:node.layout?.annotations?.map(({text,yanchor})=>[text,yanchor]),message:node.textContent.slice(0,320),
+   })),{cause:error});
+  });
+  await panelCount(10);
+  await dashboard.getByText('Residuals vs. predictor',{exact:true}).waitFor();
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const panelOptions=inspector.getByText('Residual360 panels and axes',{exact:true});
+  await panelOptions.click();
+  const dashboardPreset=inspector.getByLabel('Dashboard layout',{exact:true});
+  for(const count of [4,6,9,10]){
+   await dashboardPreset.selectOption(String(count));
+   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+   await panelCount(count);
+   if(count===4)assert.equal(await dashboard.evaluate(node=>node.layout.xaxis3.domain[0]),0);
+  }
+  await dashboardPreset.selectOption('');
+  await inspector.getByLabel('Residuals vs. predictor',{exact:true}).uncheck();
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await panelCount(9);
+  assert.equal(await dashboardPreset.inputValue(),'');
+  const cookSettings=inspector.getByText('Cook’s distance axes',{exact:true}).locator('..');
+  await cookSettings.locator('summary').click();
+  await cookSettings.getByLabel('Panel title',{exact:true}).fill('Influence by worksheet row');
+  await cookSettings.getByLabel('Vertical minimum',{exact:true}).fill('0');
+  await cookSettings.getByLabel('Horizontal reference at Y',{exact:true}).fill('0.4');
+  const histogramSettings=inspector.getByText('Histogram of residuals axes',{exact:true}).locator('..');
+  await histogramSettings.locator('summary').click();
+  await histogramSettings.getByLabel('Horizontal minimum',{exact:true}).fill('-10');
+  await histogramSettings.getByLabel('Horizontal maximum',{exact:true}).fill('10');
+  await histogramSettings.getByLabel('Vertical maximum',{exact:true}).fill('0.01');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await dashboard.getByText('Influence by worksheet row',{exact:true}).waitFor();
+  const histogramFit=await dashboard.evaluate(node=>({
+   domain:node.data.filter(trace=>trace.xaxis==='x3'&&trace.mode==='lines').map(trace=>[trace.x[0],trace.x.at(-1)]),
+   ceiling:node.layout.yaxis3.range[1],
+  }));
+  assert.deepEqual(histogramFit.domain,[[-10,10],[-10,10]]);
+  assert.ok(histogramFit.ceiling>.01);
+  await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  const exporting=result.locator('summary').filter({hasText:/^Export chart$/});
+  if(await exporting.locator('..').getAttribute('open')===null)await exporting.click();
+  const svg=await exportAs('svg');
+  assert.match(svg,/Influence by worksheet row/);
+  const size=await dashboard.evaluate(node=>[node._fullLayout.width,node._fullLayout.height]);
+  const svgRoot=svg.match(/<svg[^>]*>/)?.[0];
+  assert.ok(svgRoot?.includes('width="'+size[0]+'"')&&svgRoot.includes('height="'+size[1]+'"'));
+  assert.equal((await exportAs('csv')).trim().split('\r\n').length,33);
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+  await ui.getByText('Actions for Saved simple regression',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close();
+  await dashboard.getByText('Influence by worksheet row',{exact:true}).waitFor();
+  await panelCount(9);
+  const formatting=await dashboard.evaluate(node=>({
+   axis:node.layout.yaxis7.range,
+   guide:node.layout.shapes.find(shape=>shape.yref==='y7'&&shape.y0===.4)?.y1,
+   groups:node.data.filter(trace=>trace.showlegend).map(trace=>trace.name),
+  }));
+  assert.equal(formatting.axis[0],0);
+  assert.equal(formatting.guide,.4);
+  assert.deepEqual(formatting.groups,['Day','Night']);
+
+  await dashboard.locator('.legend .legendtoggle').first().click();
+  await page.waitForFunction(()=>{
+   const traces=document.querySelector('.pp-residual360 .js-plotly-plot')?.data??[];
+   const group=traces.filter(trace=>trace.legendgroup==='0');
+   return group.length>1&&group.every(trace=>trace.visible==='legendonly')&&
+    traces.some(trace=>trace.legendgroup==='1'&&trace.visible!=='legendonly');
+  });
+  await dashboard.locator('.legend .legendtoggle').first().click();
+  await result.getByLabel('Group layout',{exact:true}).selectOption('single');
+  await result.getByLabel('Selected group',{exact:true}).selectOption({label:'Night'});
+  await page.waitForFunction(()=>{
+   const traces=document.querySelector('.pp-residual360 .js-plotly-plot')?.data??[];
+   return traces.length>0&&traces.every(trace=>trace.legendgroup==='1');
+  });
+  const rowLookup=result.getByLabel('Inspect worksheet row',{exact:true});
+  await rowLookup.fill('1');
+  await rowLookup.press('Enter');
+  await result.getByText('Enter a worksheet row included in the displayed fit.',{exact:true}).waitFor();
+  const marker=dashboard.locator('.scatterlayer .points .point').first();
+  await marker.scrollIntoViewIfNeeded();
+  const markerBounds=await marker.boundingBox();
+  assert.ok(markerBounds);
+  await page.mouse.click(markerBounds.x+markerBounds.width/2,markerBounds.y+markerBounds.height/2);
+  const goToRow=result.getByRole('button',{name:/^Go to worksheet row \d+$/});
+  const row=Number((await goToRow.textContent()).split(' ').at(-1));
+  assert.ok(row>=17&&row<=32);
+  await goToRow.click();
+  await ui.locator('#pe-body button[data-pe-row="'+(row-1)+'"][aria-pressed="true"]').waitFor();
  }finally{await page.close();}
 }
 
@@ -1172,18 +1283,18 @@ export async function checkScatterplot(browser,origin){
   const fusion=families.filter({hasText:/^PlotFusion$/});
   await fusion.press('Enter');
   const fusionCharts=fusion.locator('..').locator('.pp-chart-family-items');
-  assert.deepEqual(await fusionCharts.getByRole('button').allTextContents(),['ScatterPlot Trio','BoxViolin','Box Plot + Histogram','Marginal Plot','ECDF + Probability Plot','Raincloud Plot']);
+  assert.deepEqual(await fusionCharts.getByRole('button').allTextContents(),['ScatterPlot Trio','BoxViolin','Box Plot + Histogram','Marginal Plot','ECDF + Probability Plot','Raincloud Plot','Residual360']);
   assert.deepEqual(await fusionCharts.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatter-trio','boxviolin','box-histogram','marginal-plot','ecdf-probability','raincloud']);
+    ['scatter-trio','boxviolin','box-histogram','marginal-plot','ecdf-probability','raincloud','residual360']);
   const graphMenu=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Graph$/});
   await graphMenu.press('Enter');
   const plotCommands=graphMenu.locator('..').locator('.pp-shell-menu-items');
   assert.equal(await plotCommands.locator('.pp-chart-family').count(),0);
   assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
-    ['Scatterplot','3D Scatter & Bubble Plot','Marginal Plot','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Box Plot + Histogram','Raincloud Plot','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
+    ['Scatterplot','3D Scatter & Bubble Plot','Marginal Plot','Residual360','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Box Plot + Histogram','Raincloud Plot','Violin Plot','Scatter Matrix','Correlation Heatmap','Density Plot','Simple Linear Regression',
       'ECDF Plot','Probability Plot','Distribution Fit Comparison','ECDF + Probability Plot','Pareto Chart','Bar Chart']);
   assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatterplot','scatter-3d','marginal-plot','scatter-trio','histogram','boxplot','boxviolin','box-histogram','raincloud','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','distribution-fit-comparison','ecdf-probability','pareto','bar-chart']);
+    ['scatterplot','scatter-3d','marginal-plot','residual360','scatter-trio','histogram','boxplot','boxviolin','box-histogram','raincloud','violin','scatter-matrix','correlation-heatmap','density','regression','ecdf','probability','distribution-fit-comparison','ecdf-probability','pareto','bar-chart']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});

@@ -172,8 +172,8 @@ function normalizeOptions(method, options = {}) {
     const smoothFit=Object.hasOwn(options,'smoothFit')?normalizeSmoothFit(options.smoothFit,categoryColumnId):null;
     if(linearFit&&smoothFit)invalidRequest('Choose one trendline method.');
     if(Object.hasOwn(options,'regression')){
-      checkFields(regression,['level'], 'INVALID_STATISTICAL_REQUEST');
-      if(!Number.isFinite(regression.level)||regression.level<.8||regression.level>.999||!linearFit||dateX||
+      checkFields(regression,['level','dashboard'], 'INVALID_STATISTICAL_REQUEST');
+      if(regression.dashboard!==undefined&&regression.dashboard!=='residual360'||!Number.isFinite(regression.level)||regression.level<.8||regression.level>.999||!linearFit||dateX||
          secondaryYColumnId||animation||marginalPlot||scatterTrio||groupFits.length)
         invalidRequest('Simple linear regression requires one numeric predictor, one response, and an interval level from 80% to 99.9%.');
     }
@@ -205,7 +205,7 @@ function normalizeOptions(method, options = {}) {
       ...(groupPanels?{groupPanels:true}:{}),...(groupFits.length?{groupFits}:{}),...(outer?{outerMarginals:outer}:{}),
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(fitIntervals?{fitIntervals}:{}),
-      ...(regression?{regression:{level:regression.level}}:{}),
+      ...(regression?{regression:{level:regression.level,...(regression.dashboard?{dashboard:regression.dashboard}:{})}}:{}),
       ...(fitEquation?{fitEquation:true}:{}),...(fitRSquared?{fitRSquared:true}:{}),...(smoothFit?{smoothFit}:{}),
       ...(Object.keys(uncertainty).length?{errors:uncertainty}:{}),
       ...(tooltip?{hover:tooltip}:{}),

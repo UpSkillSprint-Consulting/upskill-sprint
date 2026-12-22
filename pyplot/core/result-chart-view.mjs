@@ -1,4 +1,5 @@
 import {observeChartSize} from './chart-sizing.mjs';
+import {createRegressionDiagnostics} from './simple-regression-render.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {BOX_HISTOGRAM} from './box-histogram.mjs';
 import {boxHistogramFigure,boxHistogramLayout} from './box-histogram-render.mjs';
@@ -197,6 +198,18 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
       dispose();
       raincloudCsv=raincloudHighlight=paretoCsv=spatialRows=null;
       if(!series.length)return;
+      if(series[0].residual360){
+        const section=document.createElement('section');
+        section.className='pp-residual360';
+        host.append(section);
+        const diagnostics=createRegressionDiagnostics({document,host:section});
+        imageSource=diagnostics.image;
+        dispose=()=>{imageSource=null;diagnostics.clear();section.remove();};
+        diagnostics.show(series[0].residual360,options,series[0].view,{
+          dashboard:true,onReady,onError,jumpToWorksheetRow:ranges.jumpToWorksheetRow,
+        });
+        return;
+      }
       const {scatterMatrix,correlationHeatmap,distributionPlot,barChart,pareto,spatial,capability}=series[0];
       if(capability){
         const chart=renderCapability(document,host,capability,options,ranges.jumpToWorksheetRow,ranges.storeCapability);

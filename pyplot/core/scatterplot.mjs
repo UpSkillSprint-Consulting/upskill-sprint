@@ -8,7 +8,7 @@ import {hoverColumnIds} from './scatter-hover.mjs';
 export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 
 export const SCATTERPLOT='scatterplot';
-export const scatterPlotName=options=>options?.regression?'Simple Linear Regression':options?.scatterTrio?'ScatterPlot Trio':options?.marginalPlot?'Marginal Plot':'Scatterplot';
+export const scatterPlotName=options=>options?.regression?.dashboard==='residual360'?'Residual360':options?.regression?'Simple Linear Regression':options?.scatterTrio?'ScatterPlot Trio':options?.marginalPlot?'Marginal Plot':'Scatterplot';
 export const hasMarginalLayers=options=>Boolean(options?.marginalPlot||options?.scatterTrio);
 export const SCATTER_POINT_LIMIT=100_000;
 export const usesScatterDesign=request=>Boolean(request.options.categoryColumnId||request.options.marginalTypes||

@@ -4,6 +4,7 @@ export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.create', category: 'Graph', label: 'Scatterplot', icon: 'scatterplot', target: 'pp-scatterplot', plotType: 'scatter', key: 's'}),
   Object.freeze({id:'graph.scatter-3d',category:'Graph',label:'3D Scatter & Bubble Plot',icon:'scatter-3d',target:'pp-scatter-3d',plotType:'scatter-3d',fragment:'plot-scatter-3d'}),
   Object.freeze({id: 'graph.marginal', category: 'Graph', label: 'Marginal Plot', icon: 'marginal-plot', target: 'pp-scatterplot', plotType: 'marginal', fragment: 'plot-marginal'}),
+  Object.freeze({id:'graph.residual360',category:'Graph',label:'Residual360',icon:'residual360',target:'pp-scatterplot',plotType:'residual360',fragment:'plot-residual360'}),
   Object.freeze({id: 'graph.scatter-trio', category: 'Graph', label: 'ScatterPlot Trio', icon: 'scatter-trio', target: 'pp-scatterplot', plotType: 'trio', fragment: 'plot-scatter-trio'}),
   Object.freeze({id: 'graph.histogram', category: 'Graph', label: 'Histogram', icon: 'histogram', target: 'pp-statistical-profile', plotType: 'histogram', fragment: 'plot-histogram'}),
   Object.freeze({id: 'graph.boxplot', category: 'Graph', label: 'Box Plot', icon: 'boxplot', target: 'pp-boxplot', plotType: 'boxplot', fragment: 'plot-boxplot'}),
@@ -33,8 +34,8 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Quality Analysis', icon: 'control',
     charts: ['graph.pareto'], planned: ['Control Charts']},
   {label: 'PlotFusion', icon: 'scatter-trio',
-    charts: ['graph.scatter-trio', 'graph.boxviolin', 'graph.box-histogram', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud'],
-    planned: ['Residual360']},
+    charts: ['graph.scatter-trio', 'graph.boxviolin', 'graph.box-histogram', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud', 'graph.residual360'],
+    planned: []},
 ].map(({charts, planned, ...family}) => Object.freeze({
   ...family, charts: Object.freeze(charts), planned: Object.freeze(planned),
 })));
