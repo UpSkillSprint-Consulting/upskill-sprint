@@ -34,7 +34,7 @@ export function createImrOptions(document,field,parent){
  summary.textContent='I-MR panels and guides';root.append(summary);parent.append(root);
  const controls={};
  const add=(key,label,type,choices)=>{
-  controls[key]=field(label,'imr-'+key,type,choices,root);
+  controls[key]=field('I-MR '+label,'imr-'+key,type,choices,root);
   return controls[key];
  };
  add('layout','Panel layout','select',[['stacked','Stacked'],['side','Side by side'],['individual','Individuals only'],['range','Moving Range only']]);

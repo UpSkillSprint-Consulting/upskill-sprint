@@ -47,8 +47,8 @@ export async function checkImr(browser,origin){
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const options=member.locator('#pp-result-graph-options');
   await options.getByText('I-MR panels and guides',{exact:true}).click();
-  await options.getByLabel('Panel layout',{exact:true}).selectOption('side');
-  await options.getByLabel('Control limit color (hex, blank for theme)',{exact:true}).fill('#a33467');
+  await options.getByLabel('I-MR Panel layout',{exact:true}).selectOption('side');
+  await options.getByLabel('I-MR Control limit color (hex, blank for theme)',{exact:true}).fill('#a33467');
   await member.locator('#pp-result-inspector').getByRole('button',{name:'Apply graph options',exact:true}).click();
   await plot.locator('.modebar').waitFor();
   assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis2.matches),'x');
