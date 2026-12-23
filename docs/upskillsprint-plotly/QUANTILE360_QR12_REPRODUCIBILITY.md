@@ -10,6 +10,8 @@ The export requires the existing Results authorization. It excludes training and
 
 Open **Stat → Regression → Score saved quantile model**. Select the fitted-model JSON and a CSV with a header and up to 1,000 rows. Map every predictor to a distinct CSV column, choose an optional conditional quantile range or one-sided limit, then select **Score saved model**. Extrapolation is off by default. The table shows missing predictors, unseen categories, out-of-range inputs and crossed quantiles. Download a full-precision predictions CSV from the scoring panel.
 
+To replay a scoring input you already exported, select **Saved scoring-input JSON** under **Scoring input source** and choose the file. The replay uses the file’s original mapping, prediction range, and extrapolation settings. Select **Score saved model** to check the file against the fitted-model JSON currently loaded. A scoring input from another fit is rejected even when both models use the same worksheet revision.
+
 The model reader checks the schema and solver versions, predictor coding, domains, and coefficient dimensions. It also reconstructs the ordered terms from the recipe and fitted coding and checks that each coefficient slot has the expected term. Files are processed locally. The scorer uses the existing fitted transformation and prediction implementation. The scorer has no workspace import or worksheet write action. Loading, scoring and downloading use the current workspace authorization, and access changes clear the scoring panel.
 
 ## Reproduce the score in Python

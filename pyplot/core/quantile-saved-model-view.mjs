@@ -1,7 +1,7 @@
 import {downloadScatterFile} from './scatterplot-export.mjs';
 import {quantileScenarioCsv,renderQuantileScenarioResults} from './quantile-scenario-view.mjs';
-import {QUANTILE_MODEL_FILE_LIMIT,QUANTILE_SCORING_FILE_LIMIT,quantileSavedScoringInput,
- readQuantileSavedModel,readQuantileScoringCsv,scoreQuantileSavedInput} from './quantile-saved-model.mjs';
+import {QUANTILE_MODEL_FILE_LIMIT,QUANTILE_SCORING_FILE_LIMIT,QUANTILE_SCORING_JSON_LIMIT,quantileSavedScoringInput,
+ readQuantileSavedModel,readQuantileScoringCsv,readQuantileScoringInputJson,scoreQuantileSavedInput} from './quantile-saved-model.mjs';
 
 export function createQuantileSavedModelView({document,authorize}){
  const root=document.getElementById('pp-quantile-saved-model');
@@ -18,24 +18,38 @@ export function createQuantileSavedModelView({document,authorize}){
  };
  const form=add(root,'form');
  const modelFile=field(form,'Fitted model JSON','file');modelFile.accept='.json,application/json';
- const scoringFile=field(form,'Scoring CSV','file');scoringFile.accept='.csv,text/csv';
- const mappings=add(form,'fieldset');add(mappings,'legend','Predictor mapping');
+ const inputSource=field(form,'Scoring input source','select');
+ add(inputSource,'option','CSV worksheet rows').value='csv';
+ add(inputSource,'option','Saved scoring-input JSON').value='json';
+ const csvFields=add(form,'div');
+ const scoringFile=field(csvFields,'Scoring CSV','file');scoringFile.accept='.csv,text/csv';
+ const mappings=add(csvFields,'fieldset');add(mappings,'legend','Predictor mapping');
  const inputs=add(mappings,'div');mappings.hidden=true;
- const rangeType=field(form,'Saved model prediction range','select');
+ const rangeType=field(csvFields,'Saved model prediction range','select');
  for(const [value,name] of [['','None'],['central','Central range'],['lower','Lower limit'],['upper','Upper limit']])
   add(rangeType,'option',name).value=value;
- const coverage=field(form,'Saved model nominal coverage (%)','number');
+ const coverage=field(csvFields,'Saved model nominal coverage (%)','number');
  Object.assign(coverage,{min:'0.01',max:'99.99',step:'any',value:'95'});
  coverage.parentElement.hidden=true;
- const extrapolation=field(form,'Allow extrapolation for saved model','checkbox');
+ coverage.disabled=true;
+ const extrapolation=field(csvFields,'Allow extrapolation for saved model','checkbox');
+ const jsonFields=add(form,'div');jsonFields.hidden=true;
+ const jsonFile=field(jsonFields,'Scoring-input JSON','file');jsonFile.accept='.json,application/json';
+ add(jsonFields,'p','Uses the mapping, prediction range, and extrapolation settings saved in the file.');
  const submit=add(form,'button','Score saved model');submit.type='submit';submit.disabled=true;
  const status=add(root,'p','');status.setAttribute('role','status');
  const output=add(root,'div');
- let generation=0,model,csv,mappingFields=[],fileReads=new WeakMap();
+ let generation=0,model,csv,replay,mappingFields=[],fileReads=new WeakMap();
+ const replayMode=()=>inputSource.value==='json';
+ const activeInput=()=>replayMode()?replay:csv;
+ function loadedMessage(){
+  if(!model||!activeInput())return 'File loaded.';
+  return replayMode()?'Ready to replay the saved scoring input.':'Review the mappings before scoring.';
+ }
  function invalidate(){
   generation++;
   output.replaceChildren();
-  submit.disabled=!model||!csv;
+  submit.disabled=!model||!activeInput();
  }
  function mapper(){
   inputs.replaceChildren();
@@ -51,9 +65,11 @@ export function createQuantileSavedModelView({document,authorize}){
  function read(input,limit,decode,assign){
   const file=input.files[0];
   const ticket={};fileReads.set(input,ticket);
-  assign(undefined);invalidate();mapper();
-  if(!file){status.textContent='';return;}
   const current=()=>fileReads.get(input)===ticket;
+  const visible=()=>input===modelFile||input===(replayMode()?jsonFile:scoringFile);
+  assign(undefined);invalidate();
+  if(input!==jsonFile)mapper();
+  if(!file){status.textContent='';return;}
   status.textContent='Reading '+file.name+'…';
   void (async()=>{
    try{
@@ -64,31 +80,46 @@ export function createQuantileSavedModelView({document,authorize}){
     if(!current())return;
     const verified=await authorize();
     if(!current()||!verified())return;
-    assign(decode(text));mapper();submit.disabled=!model||!csv;
-    status.textContent=model&&csv?'Review the mappings before scoring.':'File loaded.';
-   }catch(error){if(current())status.textContent=error.message;}
+    assign(decode(text));
+    if(input!==jsonFile)mapper();
+    if(visible()){
+     submit.disabled=!model||!activeInput();
+     status.textContent=loadedMessage();
+    }
+   }catch(error){
+    if(!current())return;
+    input.value='';
+    if(visible())status.textContent=error.message;
+   }
   })();
  }
  modelFile.addEventListener('change',()=>read(modelFile,QUANTILE_MODEL_FILE_LIMIT,readQuantileSavedModel,value=>{model=value;}));
  scoringFile.addEventListener('change',()=>read(scoringFile,QUANTILE_SCORING_FILE_LIMIT,readQuantileScoringCsv,value=>{csv=value;}));
+ jsonFile.addEventListener('change',()=>read(jsonFile,QUANTILE_SCORING_JSON_LIMIT,readQuantileScoringInputJson,value=>{replay=value;}));
  form.addEventListener('change',event=>{
   if(event.target.type==='file')return;
+  csvFields.hidden=replayMode();
+  jsonFields.hidden=!replayMode();
   coverage.parentElement.hidden=!rangeType.value;
-  invalidate();status.textContent='';
+  coverage.disabled=replayMode()||!rangeType.value;
+  invalidate();
+  status.textContent=event.target===inputSource&&model&&activeInput()?loadedMessage():'';
  });
  form.addEventListener('submit',async event=>{
   event.preventDefault();
-  if(!model||!csv)return;
+  if(!model||!activeInput())return;
   invalidate();
   const ticket=generation;
-  const settings={allowExtrapolation:extrapolation.checked,
-   ...(rangeType.value?{range:{kind:rangeType.value,coverage:coverage.valueAsNumber/100}}:{})};
-  const mapping=Object.fromEntries(mappingFields.map(([id,select])=>[id,select.value]));
+  const useReplay=replayMode();
   try{
    const permitted=await authorize();
    const current=()=>ticket===generation&&permitted();
    if(!current())return;
-   const input=quantileSavedScoringInput(model,csv,mapping,settings);
+   const input=useReplay?replay:quantileSavedScoringInput(model,csv,
+    Object.fromEntries(mappingFields.map(([id,select])=>[id,select.value])),{
+     allowExtrapolation:extrapolation.checked,
+     ...(rangeType.value?{range:{kind:rangeType.value,coverage:coverage.valueAsNumber/100}}:{}),
+    });
    const data=scoreQuantileSavedInput(model,input);
    if(!current())return;
    renderQuantileScenarioResults(document,data,output,add,'Saved model predictions');
@@ -108,7 +139,8 @@ export function createQuantileSavedModelView({document,authorize}){
  });
  function clear(){
   fileReads=new WeakMap();
-  model=csv=undefined;form.reset();coverage.parentElement.hidden=true;
+  model=csv=replay=undefined;form.reset();
+  csvFields.hidden=false;jsonFields.hidden=true;coverage.parentElement.hidden=true;coverage.disabled=true;
   invalidate();mapper();status.textContent='';
  }
  root.addEventListener('pp-tool-close',clear);

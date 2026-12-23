@@ -10,6 +10,7 @@ import {checkFields} from './validation-policy.mjs';
 
 export const QUANTILE_MODEL_FILE_LIMIT=1024*1024;
 export const QUANTILE_SCORING_FILE_LIMIT=2*1024*1024;
+export const QUANTILE_SCORING_JSON_LIMIT=16*1024*1024;
 const code='INVALID_SAVED_QUANTILE_MODEL';
 const invalid=message=>{throw new DataError(code,message);};
 const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -123,6 +124,29 @@ export function readQuantileScoringCsv(text){
  if(!data.length||names.some(name=>!name||name.length>128)||new Set(names).size!==names.length)
   throw new DataError('INVALID_QUANTILE_SCENARIO','Use unique, nonempty CSV column names and at least one data row.');
  return {headers:names,rows:data};
+}
+
+export function readQuantileScoringInputJson(text){
+ const code='INVALID_QUANTILE_SCENARIO';
+ const invalid=message=>{throw new DataError(code,message);};
+ if(typeof text!=='string'||text.length>QUANTILE_SCORING_JSON_LIMIT)
+  invalid('Choose a scoring-input JSON file up to 16 MiB.');
+ let input;
+ try{input=JSON.parse(text.replace(/^\uFEFF/,''));}
+ catch{invalid('Choose a valid scoring-input JSON file exported by PyPlot.');}
+ checkFields(input,['modelId','modelPin','mapping','rows','allowExtrapolation','range'],code);
+ if(typeof input.modelId!=='string'||!/^sha256:[0-9a-f]{64}$/.test(input.modelId))
+  invalid('This scoring input has no valid fitted-model identity. Export new scoring input from the selected model.');
+ if(!Array.isArray(input.rows)||input.rows.length<1||input.rows.length>QUANTILE_MAX_SCENARIOS)
+  invalid('Supply 1 to '+QUANTILE_MAX_SCENARIOS+' scenario rows.');
+ for(const row of input.rows){
+  checkFields(row,['id','values'],code);
+  const {values}=row;
+  if(!values||typeof values!=='object'||Array.isArray(values)||!Object.values(values).every(value=>
+   value===null||typeof value==='string'||typeof value==='boolean'||Number.isFinite(value)))
+   invalid('Scoring-input JSON rows must contain typed numbers, text, booleans, or null.');
+ }
+ return input;
 }
 
 function typedCell(value,coding){

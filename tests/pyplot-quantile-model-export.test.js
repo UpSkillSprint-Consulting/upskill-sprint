@@ -11,7 +11,7 @@ test('QR12 restores a saved fit, maps CSV rows and reproduces its predictions in
  const {fitMultivariableQuantiles}=await import('../pyplot/core/quantile-multivariable-adapter.mjs');
  const {quantileFittedModelJson}=await import('../pyplot/core/quantile-model-export.mjs');
  const {scoreQuantileScenarios}=await import('../pyplot/core/quantile-scenarios.mjs');
- const {readQuantileSavedModel,readQuantileScoringCsv,quantileSavedScoringInput,scoreQuantileSavedInput}=
+ const {readQuantileSavedModel,readQuantileScoringCsv,readQuantileScoringInputJson,quantileSavedScoringInput,scoreQuantileSavedInput}=
   await import('../pyplot/core/quantile-saved-model.mjs');
  const {quantilePythonScript}=await import('../pyplot/core/quantile-python-export.mjs');
  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
@@ -90,7 +90,14 @@ test('QR12 restores a saved fit, maps CSV rows and reproduces its predictions in
  assert.throws(()=>scoreQuantileSavedInput(recovered,otherInput),/does not match this fitted model/);
  assert.throws(()=>scoreQuantileSavedInput(recovered,scoring),/Export new scoring input/);
  assert.throws(()=>scoreQuantileSavedInput(other,input),/does not match this fitted model/);
- const browserResult=scoreQuantileSavedInput(recovered,input).result.scenarios;
+ const replay=readQuantileScoringInputJson('\uFEFF'+JSON.stringify(input));
+ assert.deepEqual(replay,input);
+ assert.throws(()=>readQuantileScoringInputJson('{'),/valid scoring-input JSON/);
+ assert.throws(()=>readQuantileScoringInputJson(JSON.stringify({...input,modelId:undefined})),/no valid fitted-model identity/);
+ assert.throws(()=>readQuantileScoringInputJson(JSON.stringify({...input,rows:Array(1001).fill(input.rows[0])})),/1 to 1000 scenario rows/);
+ assert.throws(()=>readQuantileScoringInputJson(JSON.stringify({...input,rows:[{id:'x',values:{Pressure:{toString:1}}}]})),/must contain typed/);
+ assert.throws(()=>scoreQuantileSavedInput(other,replay),/does not match this fitted model/);
+ const browserResult=scoreQuantileSavedInput(recovered,replay).result.scenarios;
  assert.deepEqual(browserResult.rows.map(row=>row.status),['scored','unavailable','unavailable','unavailable']);
  assert.deepEqual(browserResult.rows.slice(1).map(row=>row.reason),['Numeric predictors exceed the fitted data range.',
   'Unseen categorical level','A fitted predictor is missing.']);

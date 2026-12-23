@@ -715,6 +715,13 @@ export async function checkQuantileModel(browser,origin){
   await models.waitFor();
   assert.equal(await models.locator('tbody tr').count(),12);
   assert.match(await models.textContent(),/Diameter \(mm\) × Shift = Day/);
+  const exportMenu=result.locator('summary').filter({hasText:/^Export chart$/});
+  await exportMenu.click();
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-fitted-model-json');
+  const [otherFitDownload]=await Promise.all([page.waitForEvent('download'),
+   result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const otherFitText=await readFile(await otherFitDownload.path(),'utf8');
+  await exportMenu.click();
   const edit=result.getByRole('button',{name:'Edit analysis',exact:true});
   const dock=result.getByRole('complementary',{name:'Edit Quantile Regression',exact:true});
   const dockSetup=dock.locator('#pp-quantile-model');
@@ -795,8 +802,8 @@ export async function checkQuantileModel(browser,origin){
   const savedPredictions=await predictions.textContent();
   await result.getByRole('button',{name:'Next scenarios',exact:true}).click();
   assert.equal(await predictions.locator('tbody tr').count(),5);
-  const exportMenu=result.locator('summary').filter({hasText:/^Export chart$/});
   if(await exportMenu.locator('..').getAttribute('open')===null)await exportMenu.click();
+  await result.getByLabel('Export format',{exact:true}).selectOption('csv');
   const [csv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
   assert.match(await readFile(await csv.path(),'utf8'),/Mean pinball loss.*CI lower.*CI upper.*Rank-deficient draws/);
   await result.getByLabel('Export format',{exact:true}).selectOption('quantile-scenarios-csv');
@@ -1044,13 +1051,57 @@ export async function checkQuantileModel(browser,origin){
   assert.ok(script.includes('MODEL_ID = "'+inputs.modelId+'"'));
   assert.deepEqual(inputs.rows[0].values,{'Machine setting':7,'Work shift':'Night'});
   assert.deepEqual(inputs.range,{kind:'central',coverage:.6});
+  assert.deepEqual(JSON.parse(otherFitText).source,fittedExport.source);
+  const csvResult=await savedPredictionsTable.textContent();
+  const source=field(scoring,'Scoring input source');
+  await source.selectOption('json');
+  assert.equal(await field(scoring,'Scoring CSV').isVisible(),false);
+  assert.equal(await field(scoring,'Saved model prediction range').isVisible(),false);
+  assert.equal(await savedPredictionsTable.count(),0);
+  const replayFile=field(scoring,'Scoring-input JSON');
+  const scoreButton=scoring.getByRole('button',{name:'Score saved model',exact:true});
+  await replayFile.setInputFiles({
+   name:'invalid-input.json',mimeType:'application/json',buffer:Buffer.from('{}'),
+  });
+  await scoring.getByText(/no valid fitted-model identity/).waitFor();
+  assert.equal(await scoreButton.isDisabled(),true);
+  await replayFile.setInputFiles({
+   name:'score.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(inputs)),
+  });
+  const readyToReplay=scoring.getByText('Ready to replay the saved scoring input.',{exact:true});
+  await readyToReplay.waitFor();
+  await scoreButton.click();
+  await savedPredictionsTable.waitFor();
+  assert.equal(await savedPredictionsTable.textContent(),csvResult);
+  const [replayDownload]=await Promise.all([page.waitForEvent('download'),
+   scoring.getByRole('button',{name:'Download inputs for Python',exact:true}).click()]);
+  assert.deepEqual(JSON.parse(await readFile(await replayDownload.path(),'utf8')),inputs);
+  const fittedModelFile=field(scoring,'Fitted model JSON');
+  await fittedModelFile.setInputFiles({
+   name:'other-fit.json',mimeType:'application/json',buffer:Buffer.from(otherFitText),
+  });
+  await readyToReplay.waitFor();
+  await scoreButton.click();
+  await scoring.getByText(/scoring input does not match this fitted model/).waitFor();
+  assert.equal(await savedPredictionsTable.count(),0);
+  assert.equal(await scoring.getByRole('button',{name:'Download inputs for Python',exact:true}).count(),0);
+  await fittedModelFile.setInputFiles({
+   name:'model.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fittedExport)),
+  });
+  await readyToReplay.waitFor();
+  await scoreButton.click();
+  await savedPredictionsTable.waitFor();
+  assert.equal(await savedPredictionsTable.textContent(),csvResult);
   assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitCount);
   const selectedModelFile=await field(scoring,'Fitted model JSON').elementHandle();
+  const selectedReplayFile=await replayFile.elementHandle();
   await page.evaluate(()=>window.revokeQuantileAccount());
   await ui.waitFor({state:'hidden'});
   assert.equal(await savedPredictionsTable.count(),0);
   assert.equal(await selectedModelFile.evaluate(input=>input.value),'');
   await selectedModelFile.dispose();
+  assert.equal(await selectedReplayFile.evaluate(input=>input.value),'');
+  await selectedReplayFile.dispose();
   assert.equal(await dashboard.count(),0);
   assert.equal(await models.count(),0);
   assert.equal(await tablist.getByRole('tab').count(),0);
