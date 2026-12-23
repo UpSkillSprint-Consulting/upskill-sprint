@@ -1,4 +1,4 @@
-import {IMR,IMR_NAME,IMR_RULES,IMR_RULE_DEFAULTS,normalizeImrOptions} from './imr.mjs';
+import {IMR,IMR_NAME,IMR_RULES,IMR_RULE_DEFAULTS,IMR_EXTENDED_DEFAULTS,normalizeImrOptions} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
 export function createImrSetup({document,api,onResult}){
@@ -54,18 +54,19 @@ export function createImrSetup({document,api,onResult}){
  field(estimate,'nelson','Use Nelson estimate','checkbox');
  field(estimate,'mean','Historical mean','number');
  field(estimate,'sigma','Historical sigma','number');
- field(estimate,'stageHistorical','Historical stage overrides (stage | mean | sigma)','textarea');
- estimate.append(node('p','Leave a historical parameter blank to estimate it. Enter one stage override per line. Stage names match the source column.'));
+ field(estimate,'stageHistorical','Historical stage overrides (stage | mean | sigma | start row)','textarea');
+ estimate.append(node('p','Enter one override per line. Use the stage label and its Start row from the stage report to target one occurrence. Leave the row blank to apply it to that label across stages. Blank parameters use the chart defaults.'));
  const transform=section('transform','Box-Cox transformation');
  field(transform,'boxCox','Box-Cox method','select',[['off','Off'],['manual','Manual lambda'],['auto','Choose lambda'],['auto-stage','Choose lambda for each stage']],'off');
  field(transform,'lambda','Lambda','number',[],.5);
  field(transform,'roundLambda','Round automatic lambda','checkbox',[],true);
- field(transform,'stageLambda','Stage lambdas (stage | lambda)','textarea');
+ transform.append(node('p','Automatic rounding uses an approximate 95% interval. To override one occurrence of a stage, add its starting worksheet row from the stage report.'));
+ field(transform,'stageLambda','Stage lambdas (stage | lambda | start row)','textarea');
  const limits=section('limits','Control limits and display bounds');
  field(limits,'extended','Extended limits','select',[['off','Standard Shewhart limits'],['between-within','Between/Within standard deviation'],['min-max','Min/Max mean']],'off');
- field(limits,'alphaWithin','Within false-alarm probability','number',[],.0027);
- field(limits,'alphaBetween','Between false-alarm probability','number',[],.0027);
- field(limits,'extremeCount','Number of extreme subgroup means','number',[],1);
+ field(limits,'alphaWithin','Within false-alarm probability','number',[],IMR_EXTENDED_DEFAULTS.alphaWithin);
+ field(limits,'alphaBetween','Between false-alarm probability','number',[],IMR_EXTENDED_DEFAULTS.alphaBetween);
+ field(limits,'extremeCount','Number of extreme subgroup means','number',[],IMR_EXTENDED_DEFAULTS.extremeCount);
  field(limits,'sigmaGuides','Additional sigma guides');
  for(const [key,label] of [['i','Individuals'],['mr','Moving Range']]){
   field(limits,key+'Lower',label+' lower display bound','number');
@@ -75,6 +76,7 @@ export function createImrSetup({document,api,onResult}){
  const ruleFields={};
  for(const [prefix,title,count] of [['individual','Individuals rules',8],['range','Moving Range rules',4]]){
   const ruleSection=section(prefix,title);
+  if(prefix==='individual')ruleSection.append(node('p','Extended limits use Test 1. Tests 2–8 resume when you switch back to standard limits.'));
   ruleFields[prefix]=Array.from({length:count},(_,index)=>{
    const id=index+1,label='Test '+id+' · '+IMR_RULES[index];
    const enabled=field(ruleSection,prefix+id,label,'checkbox',[],id===1);
@@ -138,7 +140,7 @@ export function createImrSetup({document,api,onResult}){
  }
  const pair=(key)=>({lower:number(key+'Lower'),upper:number(key+'Upper')});
  const stageNumber=text=>text==null||text===''?null:Number(text);
- const rules=key=>ruleFields[key].filter(({enabled})=>enabled.checked&&!enabled.disabled)
+ const rules=key=>ruleFields[key].filter(({enabled})=>enabled.checked)
   .map(({id,k})=>({id,k:k.valueAsNumber}));
  function optionsFromForm(){
   return normalizeImrOptions({
@@ -149,12 +151,13 @@ export function createImrSetup({document,api,onResult}){
    estimateMode:value('estimateMode'),estimateRows:value('estimateRows'),span:number('span'),method:value('method'),
    nelson:fields.nelson.checked&&value('method')==='average',historical:{mean:number('mean'),sigma:number('sigma')},
    stageHistorical:list('stageHistorical').map(line=>{
-    const [stage,mean,sigma]=line.split('|').map(part=>part.trim());
-    return {stage,mean:stageNumber(mean),sigma:stageNumber(sigma)};
+    const [stage,mean,sigma,startRow]=line.split('|').map(part=>part.trim());
+    return {stage,mean:stageNumber(mean),sigma:stageNumber(sigma),startRow:stageNumber(startRow)};
    }),
    boxCox:value('boxCox'),lambda:number('lambda'),roundLambda:fields.roundLambda.checked,
    stageLambda:list('stageLambda').map(line=>{
-    const [stage,lambda]=line.split('|').map(part=>part.trim());return {stage,lambda:stageNumber(lambda)};
+    const [stage,lambda,startRow]=line.split('|').map(part=>part.trim());
+    return {stage,lambda:stageNumber(lambda),startRow:stageNumber(startRow)};
    }),
    extended:value('extended'),alphaWithin:number('alphaWithin'),alphaBetween:number('alphaBetween'),extremeCount:number('extremeCount'),
    sigmaGuides:value('sigmaGuides').split(/[\s,]+/).filter(Boolean).map(Number),individualBounds:pair('i'),rangeBounds:pair('mr'),
@@ -172,8 +175,10 @@ export function createImrSetup({document,api,onResult}){
   for(let i=0;i<3;i++)set('stamp'+i,options.stampColumnIds[i]);
   set('stageValues',options.stageValues.join('\n'));
   set('mean',options.historical.mean);set('sigma',options.historical.sigma);
-  set('stageHistorical',options.stageHistorical.map(item=>[item.stage,item.mean,item.sigma].join(' | ')).join('\n'));
-  set('stageLambda',options.stageLambda.map(item=>[item.stage,item.lambda].join(' | ')).join('\n'));
+  const overrides=(entries,fields)=>entries.map(item=>[...fields,...(item.startRow===undefined?[]:['startRow'])]
+   .map(key=>item[key]).join(' | ')).join('\n');
+  set('stageHistorical',overrides(options.stageHistorical,['stage','mean','sigma']));
+  set('stageLambda',overrides(options.stageLambda,['stage','lambda']));
   set('conditionColumn',options.condition?.columnId);set('conditionOperator',options.condition?.operator??'eq');
   set('conditionValue',options.condition?.value);set('sigmaGuides',options.sigmaGuides.join(' '));
   for(const [key,bounds] of [['i',options.individualBounds],['mr',options.rangeBounds]]){

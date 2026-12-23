@@ -19,7 +19,8 @@ const coreColumns=[
  ['Measurement','text'],['Stream','text'],['Stage','text'],['Stage number','number'],['Source row','number'],['Observation','number'],['Stamp','text'],
 ];
 const stageColumns=[['Baseline rows','number'],['Baseline ranges','number'],['Ranges omitted by Nelson','number'],
- ['Historical mean used','number'],['Historical sigma used','number'],['Within sigma','number'],['Box-Cox lambda','number']];
+ ['Historical mean used','number'],['Historical sigma used','number'],['Within sigma','number'],['Box-Cox lambda','number'],
+ ['Stage start row','number'],['Individuals guide sigma','number']];
 const pointColumns=[['Included in baseline selection','number'],['Raw measurement','number'],['Individual plotted','number'],['Moving range plotted','number'],
  ['Individuals center','number'],['Individuals LCL','number'],['Individuals UCL','number'],
  ['Moving range center','number'],['Moving range LCL','number'],['Moving range UCL','number'],['MR source rows','text']];
@@ -27,7 +28,7 @@ const rules=Array.from({length:8},(_,index)=>['I test '+(index+1),'number'])
  .concat(Array.from({length:4},(_,index)=>['MR test '+(index+1),'number']));
 const coreRow=(panel,stage,index,point)=>[panel.measurement,panel.group,stage.label,index+1,point?.row??null,point?.position??null,point?.stamp??null];
 const stageRow=stage=>[stage.estimationCount,stage.estimatedRanges,stage.nelsonOmitted,Number(stage.historicalMean),
- Number(stage.historicalSigma),stage.sigma,stage.lambda];
+ Number(stage.historicalSigma),stage.sigma,stage.lambda,stage.startRow,stage.i.scale];
 const pointRow=(stage,point,index,options)=>[Number(point.estimate),point.raw,point.value,point.range,
  stage.i.center,stage.i.lower,stage.i.upper,stage.mr.center,stage.mr.lower,stage.mr.upper,
  point.range===null?null:imrSourceRows(stage,index,'mr',options.span).join(' ')];
@@ -231,14 +232,14 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  const num=value=>value===null?'Unavailable':tickText(value,adaptiveFormat(graph),n=>String(Number(n.toFixed(2))));
  const stageReport=node('details'),stageSummary=node('summary','Stage estimates and control limits');
  const stagesTable=node('table'),thead=node('thead'),head=node('tr');
- for(const heading of ['Stage','Baseline rows','Baseline ranges','Nelson omissions','Mean source','Sigma source','Within σ','λ','I CL','I LCL','I UCL','MR CL','MR LCL','MR UCL'])
+ for(const heading of ['Stage','Start row','Baseline rows','Baseline ranges','Nelson omissions','Mean source','Sigma source','Within σ','Individuals guide σ','λ','I CL','I LCL','I UCL','MR CL','MR LCL','MR UCL'])
   head.append(node('th',heading));
  thead.append(head);stagesTable.append(thead);
  const tbody=node('tbody');
  for(const stage of panel.stages){
   const row=node('tr');
-  row.append(...[stage.label,stage.estimationCount,stage.estimatedRanges,stage.nelsonOmitted,
-   stage.historicalMean?'Historical':'Estimated',stage.historicalSigma?'Historical':'Estimated',num(stage.sigma),num(stage.lambda),
+  row.append(...[stage.label,stage.startRow,stage.estimationCount,stage.estimatedRanges,stage.nelsonOmitted,
+   stage.historicalMean?'Historical':'Estimated',stage.historicalSigma?'Historical':'Estimated',num(stage.sigma),num(stage.i.scale),num(stage.lambda),
    num(stage.i.center),num(stage.i.lower),num(stage.i.upper),num(stage.mr.center),num(stage.mr.lower),num(stage.mr.upper)]
    .map(value=>node('td',value)));
   tbody.append(row);

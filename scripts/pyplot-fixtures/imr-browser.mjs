@@ -6,7 +6,7 @@ export async function checkImr(browser,origin){
  page.setDefaultTimeout(20000);
  try{
   const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
-  const sample=Array.from({length:32},(_,index)=>[index<16?'Before':'After',index===28?30:10+(index%3)*.15,true]);
+  const sample=Array.from({length:32},(_,index)=>[index<12||index>=24?'Before':'After',index===28?30:10+(index%3)*.15,true]);
   const body=source.replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(sample));
   assert.notEqual(body,source);
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
@@ -33,6 +33,14 @@ export async function checkImr(browser,origin){
   await setup.getByText('Moving range and historical parameters',{exact:true}).click();
   await setup.getByLabel('Historical mean',{exact:true}).fill('10');
   await setup.getByLabel('Historical sigma',{exact:true}).fill('.3');
+  const historical=setup.getByLabel(/^Historical stage overrides/);
+  await historical.fill('Before | 10 | .3 | 1\nBefore | 10.2 | .4 | 25');
+  await setup.getByText('Individuals rules',{exact:true}).click();
+  const individual=setup.locator('details').filter({has:page.getByText('Individuals rules',{exact:true})});
+  const test2=individual.getByLabel('Test 2 · Points on one side of the center line',{exact:true});
+  const threshold=setup.getByLabel('Individuals rules test 2 threshold',{exact:true});
+  await test2.check();
+  await threshold.fill('7');
   await setup.getByRole('button',{name:'Run I-MR Chart',exact:true}).click();
   await setup.getByText('I-MR Chart opened in Results.',{exact:true}).waitFor();
   await close.press('Enter');
@@ -66,6 +74,24 @@ export async function checkImr(browser,origin){
   assert.ok(Math.abs(size[0]/size[1]-1.5)<.01);
   await chart.getByRole('button',{name:'Store in worksheet',exact:true}).click();
   await member.getByText('Worksheets (2)',{exact:true}).waitFor();
+  const editor=result.getByRole('complementary',{name:'Edit I-MR Chart',exact:true});
+  const openEditor=async()=>{
+   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+   await editor.getByRole('button',{name:'Apply changes',exact:true}).waitFor();
+  };
+  const reveal=async label=>{
+   const details=setup.locator('details').filter({has:page.getByText(label,{exact:true})});
+   if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
+  };
+  await openEditor();
+  await reveal('Control limits and display bounds');
+  const extended=setup.getByLabel('Extended limits',{exact:true});
+  await extended.selectOption('between-within');
+  await setup.getByLabel('Additional sigma guides',{exact:true}).fill('1 2');
+  assert.ok(await test2.isDisabled());
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  await plot.locator('.modebar').waitFor();
   const enable=async()=>{
    await member.locator('#wp-consent-check').check();
    await member.locator('#wp-enable').click();
@@ -84,10 +110,20 @@ export async function checkImr(browser,origin){
   assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis2.matches),'x');
   assert.ok(await plot.evaluate(el=>el.layout.shapes.some(shape=>shape.line?.color==='#a33467')));
   assert.deepEqual(await dimension(),size);
-  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  const editor=result.getByRole('complementary',{name:'Edit I-MR Chart',exact:true});
-  await editor.getByRole('button',{name:'Apply changes',exact:true}).waitFor();
+  await openEditor();
   assert.equal(await setup.getByLabel('Historical sigma',{exact:true}).inputValue(),'0.3');
   assert.equal(await setup.getByLabel('Stage column',{exact:true}).locator('option:checked').textContent(),'Shift');
+  assert.equal(await historical.inputValue(),'Before | 10 | 0.3 | 1\nBefore | 10.2 | 0.4 | 25');
+  assert.equal(await extended.inputValue(),'between-within');
+  assert.equal(await setup.getByLabel('Additional sigma guides',{exact:true}).inputValue(),'1 2');
+  assert.ok(await test2.isDisabled());
+  await reveal('Control limits and display bounds');
+  await extended.selectOption('off');
+  await reveal('Individuals rules');
+  assert.ok(await test2.isChecked());
+  assert.ok(await test2.isEnabled());
+  assert.equal(await threshold.inputValue(),'7');
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
  }finally{await page.close();}
 }

@@ -14,6 +14,7 @@ export const IMR_RULES=[
  'Inside the 1 sigma zone','Outside the 1 sigma zone',
 ];
 export const IMR_RULE_DEFAULTS=[3,9,6,14,2,4,15,8];
+export const IMR_EXTENDED_DEFAULTS={alphaWithin:.0026997960632602,alphaBetween:.1336144025377162,extremeCount:3};
 const code='INVALID_IMR_OPTIONS';
 const fail=message=>{throw new DataError(code,message);};
 const mean=values=>values.reduce((average,value,index)=>average+(value-average)/(index+1),0);
@@ -77,7 +78,8 @@ export function normalizeImrOptions(input,columnId){
  const {measurements=[columnId],groupColumnId=null,stageColumnId=null,stageStart='change',stageValues=[],
   stampColumnIds=[],rowMode='all',rows='',leaveGaps=false,condition=null,estimateMode='all',estimateRows='',
   method='average',span=2,nelson=false,historical={},stageHistorical=[],boxCox='off',lambda=.5,stageLambda=[],roundLambda=true,
-  extended='off',alphaWithin=.0027,alphaBetween=.0027,extremeCount=1,
+  extended='off',alphaWithin=IMR_EXTENDED_DEFAULTS.alphaWithin,alphaBetween=IMR_EXTENDED_DEFAULTS.alphaBetween,
+  extremeCount=IMR_EXTENDED_DEFAULTS.extremeCount,
   individualRules=[{id:1,k:3}],rangeRules=[{id:1,k:3}],sigmaGuides=[],individualBounds={},rangeBounds={},
   last=null,allStageLabels=false,testReport=true}=input;
  if(!ids(measurements,12)||measurements[0]!==columnId||!ids(stampColumnIds,3)||
@@ -102,11 +104,16 @@ export function normalizeImrOptions(input,columnId){
  const base=normalizeHistorical(historical);
  function stageValuesFor(entries,keys,normalize){
   if(!Array.isArray(entries)||entries.length>100)fail('Enter up to 100 stage overrides.');
-  const labels=new Set();
+  const targets=new Set();
   return entries.map(entry=>{
-   checkFields(entry,['stage',...keys],code);
-   if(!text(entry.stage)||!entry.stage.trim()||labels.has(entry.stage))fail('Use a unique stage label for each override.');
-   labels.add(entry.stage);return {stage:entry.stage,...normalize(entry)};
+   checkFields(entry,['stage','startRow',...keys],code);
+   const {stage,startRow=null}=entry;
+   if(!text(stage)||!stage.trim()||startRow!==null&&(!Number.isSafeInteger(startRow)||startRow<1))
+    fail('Enter a stage label and, optionally, its starting worksheet row.');
+   const target=JSON.stringify([stage,startRow]);
+   if(targets.has(target))fail('Use a unique stage label and starting row for each override.');
+   targets.add(target);
+   return {stage,...(startRow===null?{}:{startRow}),...normalize(entry)};
   });
  }
  const history=stageValuesFor(stageHistorical,['mean','sigma'],({mean,sigma})=>normalizeHistorical({mean,sigma}));
@@ -184,13 +191,17 @@ function optimalLambda(points,span,round){
   if(score(left)<score(right))hi=right;else lo=left;
  }
  const best=(lo+hi)/2;
- if(!finite(score(best)))return 1;
+ const minimum=score(best);
+ if(!finite(minimum)||minimum===0)return 1;
  if(!round)return best;
- return [Math.round(best),-.5,.5].reduce((closest,value)=>
+ const rounded=[Math.round(best),-.5,.5].reduce((closest,value)=>
   Math.abs(value-best)<Math.abs(closest-best)?value:closest,Math.round(best));
+ // Approximate 95% profile cutoff on the standardized moving-range scale.
+ const cutoff=minimum*Math.exp(3.841458820694124/(2*eligible.length));
+ return score(rounded)<=cutoff?rounded:best;
 }
 
-function extendedI(values,sigma,center,options){
+function extendedI(values,sigma,center,sampleMean,options){
  const {span,extended,alphaWithin,alphaBetween,extremeCount}=options;
  if(extended==='off'||sigma===null||center===null)return null;
  const blocks=[];
@@ -205,18 +216,19 @@ function extendedI(values,sigma,center,options){
  if(!blocks.length)return null;
  const means=blocks.map(block=>({n:block.length,value:mean(block)}));
  const within=normalQuantile(Math.exp(Math.log1p(-alphaWithin/2)/span))*sigma;
- if(extended==='min-max'){
-  const sorted=[...means].sort((a,b)=>a.value-b.value);
-  const location=items=>items.reduce((total,{n,value})=>total+n*value,0)/items.reduce((total,{n})=>total+n,0);
-  return {lower:location(sorted.slice(0,extremeCount))-within,upper:location(sorted.slice(-extremeCount))+within};
- }
  const n=means.reduce((total,block)=>total+block.n,0),k=blocks.length;
- const betweenSum=means.reduce((total,block)=>total+block.n*(block.value-center)**2,0);
+ const betweenSum=means.reduce((total,block)=>total+block.n*(block.value-sampleMean)**2,0);
  const withinSum=blocks.reduce((total,block,index)=>total+block.reduce((sum,value)=>sum+(value-means[index].value)**2,0),0);
  const coefficient=k>1?(n-means.reduce((sum,block)=>sum+block.n**2,0)/n)/(k-1):0;
  const between=coefficient>0&&n>k?Math.sqrt(Math.max(0,(betweenSum/(k-1)-withinSum/(n-k))/coefficient)):0;
+ const scale=Math.hypot(sigma,between);
+ if(extended==='min-max'){
+  const sorted=means.sort((a,b)=>a.value-b.value);
+  const location=items=>items.reduce((total,{n,value})=>total+n*value,0)/items.reduce((total,{n})=>total+n,0);
+  return {lower:location(sorted.slice(0,extremeCount))-within,upper:location(sorted.slice(-extremeCount))+within,scale};
+ }
  const distance=within+normalQuantile(1-alphaBetween/2)*between;
- return {lower:center-distance,upper:center+distance};
+ return {lower:center-distance,upper:center+distance,scale};
 }
 
 function ruleMatches(test,window,lower,upper,value){
@@ -253,9 +265,14 @@ export function imrSignals(values,limits,rules){
  });
 }
 
+function stageOverride(entries,{label,startRow}){
+ return entries.find(entry=>entry.stage===label&&entry.startRow===startRow)??
+  entries.find(entry=>entry.stage===label&&entry.startRow===undefined);
+}
+
 function processStage(stage,options,sharedLambda){
- const {points,label}=stage,{span,boxCox,method,nelson}=options;
- const lambda=boxCox==='off'?null:options.stageLambda.find(item=>item.stage===label)?.lambda??
+ const {points,label,startRow}=stage,{span,boxCox,method,nelson}=options;
+ const lambda=boxCox==='off'?null:stageOverride(options.stageLambda,stage)?.lambda??
    (boxCox==='manual'?options.lambda:boxCox==='auto-stage'?optimalLambda(points,span,options.roundLambda):sharedLambda);
  const values=points.map(({raw})=>raw===null||lambda===null?raw:lambda===0?Math.log(raw):raw**lambda);
  if(values.some(value=>value!==null&&!finite(value)))fail('The selected Box-Cox transformation overflowed.');
@@ -268,8 +285,9 @@ function processStage(stage,options,sharedLambda){
  const firstAverage=estimates.length?mean(estimates):null;
  const nelsonCutoff=nelson&&firstAverage!==null?firstAverage*(1+3*constants.d3/constants.d2):Infinity;
  const retained=estimates.filter(value=>value<=nelsonCutoff);
- const stageHistory=options.stageHistorical.find(item=>item.stage===label);
- const center=stageHistory?.mean??options.historical.mean??(baseline.length?mean(baseline):null);
+ const stageHistory=stageOverride(options.stageHistorical,stage);
+ const sampleMean=baseline.length?mean(baseline):null;
+ const center=stageHistory?.mean??options.historical.mean??sampleMean;
  let rangeAverage=null;
  if(retained.length){
   if(method==='median'){
@@ -282,17 +300,17 @@ function processStage(stage,options,sharedLambda){
  const sigma=historicalSigma??rangeAverage;
  const iK=options.individualRules.find(rule=>rule.id===1)?.k??3;
  const mrK=options.rangeRules.find(rule=>rule.id===1)?.k??3;
- const ext=extendedI(estimation,sigma,center,options);
- const i={center,scale:sigma,lower:ext?.lower??(center!==null&&sigma!==null?center-iK*sigma:null),
+ const ext=extendedI(estimation,sigma,center,sampleMean,options);
+ const i={center,scale:ext?.scale??sigma,lower:ext?.lower??(center!==null&&sigma!==null?center-iK*sigma:null),
   upper:ext?.upper??(center!==null&&sigma!==null?center+iK*sigma:null)};
  const rangeCenter=sigma===null?null:sigma*constants.d2,rangeScale=sigma===null?null:sigma*constants.d3;
  const mr={center:rangeCenter,scale:rangeScale,lower:rangeCenter===null?null:Math.max(0,rangeCenter-mrK*rangeScale),
   upper:rangeCenter===null?null:rangeCenter+mrK*rangeScale};
  if([...Object.values(i),...Object.values(mr),...ranges].some(value=>value!==null&&!finite(value)))
   fail('The measurement range is too large to calculate finite control limits.');
- const iRules=ext?options.individualRules.filter(test=>test.id===1):options.individualRules;
+ const iRules=options.extended==='off'?options.individualRules:options.individualRules.filter(test=>test.id===1);
  const iSignals=imrSignals(values,i,iRules),mrSignals=imrSignals(ranges,mr,options.rangeRules);
- return {label,lambda,sigma,estimationCount:baseline.length,estimatedRanges:retained.length,nelsonOmitted:estimates.length-retained.length,
+ return {label,startRow,lambda,sigma,estimationCount:baseline.length,estimatedRanges:retained.length,nelsonOmitted:estimates.length-retained.length,
   historicalMean:stageHistory?.mean!=null||options.historical.mean!==null,historicalSigma:historicalSigma!==null,
   i,mr,points:points.map((point,index)=>({...point,value:values[index],range:ranges[index],iSignals:iSignals[index],mrSignals:mrSignals[index]}))};
 }
@@ -332,7 +350,7 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
   if(newStage){
    if(current.stages.length>=100)fail('Select up to 100 stages per stream.');
    current.labelSeen.add(marker);
-   current.stages.push({marker,label:stage?marker:'All observations',series:measurements.map(()=>[])});
+   current.stages.push({marker,label:stage?marker:'All observations',startRow:sourceRow,series:measurements.map(()=>[])});
   }
   const phase=current.stages.at(-1);
   if(!included&&!options.leaveGaps)continue;
@@ -347,7 +365,7 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
   }
  }
  for(const stream of groups.values())for(const [index,{col}] of measurements.entries()){
-  const stageList=stream.stages.map(phase=>({label:phase.label,points:phase.series[index]})).filter(phase=>phase.points.length);
+  const stageList=stream.stages.map(({label,startRow,series})=>({label,startRow,points:series[index]})).filter(phase=>phase.points.length);
   if(!stageList.length)continue;
   const lambda=options.boxCox==='auto'?optimalLambda(stageList.flatMap(phase=>[...phase.points,{raw:null,estimate:false}]),options.span,options.roundLambda):null;
   const stages=stageList.map(phase=>processStage(phase,options,lambda));

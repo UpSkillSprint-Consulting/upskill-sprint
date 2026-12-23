@@ -104,25 +104,98 @@ test('Nelson screening, historical sigma, extended limits and Box-Cox use separa
  assert.ok(Number.isFinite(auto.lambda));
 });
 
+test('automatic Box-Cox rounds only when the estimated interval admits the rounded value',async()=>{
+ const values=[2,4,6,7,14,20];
+ const small=await fixture(values);
+ const large=await fixture(Array.from({length:100},()=>[...values,null]).flat());
+ const settings={boxCox:'auto'};
+ assert.equal(resultStage(await small.run(settings)).lambda,0);
+ const exact=resultStage(await large.run({...settings,roundLambda:false})).lambda;
+ close(exact,.1457,.0001);
+ assert.equal(resultStage(await large.run(settings)).lambda,exact);
+});
+
+test('extended limits use the documented defaults and combined Individuals guide sigma',async()=>{
+ const {run}=await fixture([8,9,14,15,21,22,17,19,11,12,30,33]);
+ const {imrFigure,imrWorksheet}=await import('../pyplot/core/imr-render.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const within=51/11/(2/Math.sqrt(Math.PI));
+ const center=211/12;
+ const subgroupMeans=[8.5,14.5,21.5,18,11.5,31.5];
+ const betweenMS=subgroupMeans.reduce((sum,value)=>sum+2*(value-center)**2,0)/5;
+ const between=Math.sqrt((betweenMS-8.5/6)/2);
+ const combined=Math.hypot(within,between);
+ const normalScore=3.2051549218;
+ const cases=[
+  ['between-within',center-normalScore*within-1.5*between,center+normalScore*within+1.5*between],
+  ['min-max',11.5-normalScore*within,71/3+normalScore*within],
+ ];
+ for(const [extended,lower,upper] of cases){
+  const data=await run({extended,sigmaGuides:[1],individualRules:[{id:1,k:3},{id:3,k:5}]});
+  assert.equal(data.request.options.extremeCount,3);
+  close(data.request.options.alphaBetween,.1336144,1e-7);
+  const stage=resultStage(data);
+  close(stage.i.lower,lower,.001);
+  close(stage.i.upper,upper,.001);
+  close(stage.i.scale,combined);
+  close(stage.sigma,within);
+  close(stage.mr.scale,within*Math.sqrt(2-4/Math.PI));
+  assert.ok(stage.points.every(point=>point.iSignals.every(({id})=>id===1)));
+  assert.deepEqual(data.request.options.individualRules,[{id:1,k:3},{id:3,k:5}]);
+  const figure=imrFigure(data,defaultGraphOptions(),900,540);
+  assert.ok(figure.layout.shapes.some(shape=>shape.yref==='y'&&Math.abs(shape.y0-(center+combined))<1e-9));
+  const stored=imrWorksheet(data,'stages');
+  close(stored.rows[0][stored.columns.findIndex(column=>column.name==='Individuals guide sigma')],combined);
+ }
+ const original=resultStage(await run({extended:'between-within',historical:{mean:16.75,sigma:2}}));
+ const shifted=resultStage(await run({extended:'between-within',historical:{mean:100,sigma:2}}));
+ close(shifted.i.upper-original.i.upper,83.25);
+ close(shifted.i.lower-original.i.lower,83.25);
+ close(shifted.i.scale,original.i.scale);
+});
+
+test('repeated labels can receive distinct historical parameters and Box-Cox lambdas',async()=>{
+ const {run,stage}=await fixture([[8,'A','1'],[9,'A','1'],[10,'A','2'],[11,'A','2'],[12,'A','1'],[13,'A','1']]);
+ const data=await run({stageColumnId:stage,stageHistorical:[
+  {stage:'1',mean:10,sigma:1},{stage:'1',startRow:5,mean:12,sigma:2},
+ ]});
+ const stages=data.result.panels[0].stages;
+ assert.deepEqual(stages.map(s=>[s.label,s.startRow,s.i.center]),[['1',1,10],['2',3,10.5],['1',5,12]]);
+ assert.equal(stages[0].sigma,1);
+ close(stages[1].sigma,Math.sqrt(Math.PI)/2);
+ assert.equal(stages[2].sigma,2);
+ const transformed=await run({stageColumnId:stage,boxCox:'manual',lambda:1,stageLambda:[
+  {stage:'1',lambda:0},{stage:'1',startRow:5,lambda:.5},
+ ]});
+ assert.deepEqual(transformed.result.panels[0].stages.map(s=>s.lambda),[0,1,.5]);
+});
+
 test('I-MR worker capture restores calculations and formatting and stores complete worksheet rows',async()=>{
  const {worker,run,stage,stamp,createWorkerService}=await fixture([10,12,11,29,12,13]);
  const data=await run({stageColumnId:stage,stampColumnIds:[stamp],last:3,sigmaGuides:[1,2],
-  historical:{sigma:1},individualBounds:{upper:20},individualRules:[{id:1,k:3},{id:2,k:3}]});
+  historical:{sigma:1},stageHistorical:[{stage:'Before',startRow:1,mean:11}],
+  extended:'between-within',individualBounds:{upper:20},individualRules:[{id:1,k:3},{id:2,k:3}]});
+ const minMax=await run({extended:'min-max',extremeCount:2,alphaWithin:.03});
+ const transformed=await run({stageColumnId:stage,boxCox:'auto-stage',roundLambda:true});
  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
  const {IMR_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
  const {imrCsv,imrWorksheet,imrFigure}=await import('../pyplot/core/imr-render.mjs');
  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),
   chartSize:{width:900,height:540,locked:true},axisBounds:{secondary:[0,35]},
   imr:{layout:'side',limitColor:'#ac3048',target:11,rangeLabel:'Range (mm)',shade:true}}};
- const results={schemaVersion:IMR_WORKSPACE_VERSION,open:['imr'],active:'imr',
+ const savedAnalyses=[['imr',data],['imr-min-max',minMax],['imr-auto-box-cox',transformed]];
+ const results={schemaVersion:IMR_WORKSPACE_VERSION,open:savedAnalyses.map(([id])=>id),active:'imr',
   layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
-  documents:[{id:'imr',kind:'i-mr',title:'I-MR Chart',request:data.request,policy:'manual',graph}]};
+  documents:savedAnalyses.map(([id,analysis])=>({id,kind:'i-mr',title:'I-MR Chart',request:analysis.request,policy:'manual',graph}))};
  const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results}});
  const restored=createWorkerService({portableImportsEnabled:true});
  const archive=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ for(const [id,analysis] of savedAnalyses){
+  const persisted=archive.configuration.results.documents.find(item=>item.id===id);
+  assert.deepEqual(await restored('statisticalComputation',persisted.request),analysis);
+ }
  const saved=archive.configuration.results.documents[0];
  const reopened=await restored('statisticalComputation',saved.request);
- assert.deepEqual(reopened,data);
  assert.deepEqual(saved.graph.formatting.chartSize,{width:900,height:540,locked:true});
  assert.equal(saved.graph.formatting.imr.limitColor,'#ac3048');
  const figure=imrFigure(reopened,saved.graph,900,540);
