@@ -1043,10 +1043,12 @@ export async function checkQuantileModel(browser,origin){
   assert.deepEqual(inputs.rows[0].values,{'Machine setting':7,'Work shift':'Night'});
   assert.deepEqual(inputs.range,{kind:'central',coverage:.6});
   assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitCount);
+  const selectedModelFile=await field(scoring,'Fitted model JSON').elementHandle();
   await page.evaluate(()=>window.revokeQuantileAccount());
   await ui.waitFor({state:'hidden'});
   assert.equal(await savedPredictionsTable.count(),0);
-  assert.equal(await field(scoring,'Fitted model JSON').inputValue(),'');
+  assert.equal(await selectedModelFile.evaluate(input=>input.value),'');
+  await selectedModelFile.dispose();
   assert.equal(await dashboard.count(),0);
   assert.equal(await models.count(),0);
   assert.equal(await tablist.getByRole('tab').count(),0);
