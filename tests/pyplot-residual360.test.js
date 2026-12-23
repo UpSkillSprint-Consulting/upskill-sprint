@@ -14,9 +14,9 @@ test('Residual360 normalizes independent panel formatting and rejects invalid se
 
 test('Residual360 validates the display mode and saved sizes for individual diagnostics',async()=>{
  const {normalizeResidual360Options}=await import('../pyplot/core/residual360-options.mjs');
- const settings={view:'separate',panelSizes:{histogram:{width:640,height:480,locked:true}}};
+ const settings={view:'separate',columns:4,panelSizes:{histogram:{width:640,height:480,locked:true}}};
  assert.deepEqual(normalizeResidual360Options(settings),settings);
- for(const invalid of [{view:'overlay'},{panelSizes:{unrecognized:{width:640,height:480}}},
+ for(const invalid of [{view:'overlay'},{columns:5},{columns:2.5},{panelSizes:{unrecognized:{width:640,height:480}}},
   {panelSizes:{fitted:{width:200,height:480,locked:true}}}]){
   assert.throws(()=>normalizeResidual360Options(invalid),{code:'INVALID_RESULT_CONFIGURATION'});
  }

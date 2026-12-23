@@ -47,6 +47,7 @@ export function createRegressionOptions(document,field,form){
  ]);
  const dashboard=createResidual360Options(document,field,form);
  return {
+  setDashboardColumns:dashboard.setColumns,
   load(visible,style,showDashboard){
    dashboard.load(Boolean(visible&&showDashboard),style?.dashboard);
    probabilityView.value=style?.residualProbabilityView??'probability';probabilityView.disabled=!visible;

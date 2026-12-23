@@ -466,6 +466,14 @@ export async function checkSimpleRegression(browser,origin){
    })),{cause:error});
   });
   await panelCount(10);
+  const perRow=result.getByLabel('Plots per row',{exact:true});
+  assert.equal(await perRow.inputValue(),'1');
+  assert.deepEqual(await dashboard.evaluate(node=>node.layout.xaxis2.domain),[0,1]);
+  await perRow.selectOption('4');
+  await panelCount(10);
+  assert.ok(await dashboard.evaluate(node=>node.layout.xaxis4.domain[0]>.65));
+  await perRow.selectOption('2');
+  await panelCount(10);
   await dashboard.getByText('Residuals vs. predictor',{exact:true}).waitFor();
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const panelOptions=inspector.getByText('Residual360 panels and axes',{exact:true});
@@ -501,6 +509,8 @@ export async function checkSimpleRegression(browser,origin){
   assert.deepEqual(histogramFit.domain,[[-10,10],[-10,10]]);
   assert.ok(histogramFit.ceiling>.01);
   await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  await perRow.selectOption('4');
+  await panelCount(9);
   const exporting=result.locator('summary').filter({hasText:/^Export chart$/});
   if(await exporting.locator('..').getAttribute('open')===null)await exporting.click();
   const svg=await exportAs('svg');
@@ -517,6 +527,9 @@ export async function checkSimpleRegression(browser,origin){
   await display.selectOption('separate');
   const panels=result.locator('.pp-residual360-separate > section');
   assert.equal(await panels.count(),9);
+  assert.equal(await perRow.inputValue(),'4');
+  assert.equal(await panels.nth(0).evaluate(panel=>panel.offsetTop),await panels.nth(3).evaluate(panel=>panel.offsetTop));
+  await perRow.selectOption('1');
   const fitted=result.getByRole('region',{name:'Residuals vs. fitted values',exact:true});
   const fittedChart=fitted.getByLabel('Residuals vs. fitted values chart',{exact:true});
   await fittedChart.locator('.main-svg').first().waitFor();
@@ -546,6 +559,8 @@ export async function checkSimpleRegression(browser,origin){
   await page.mouse.move(x,y);await page.mouse.down();
   await page.mouse.move(x+40,y+30,{steps:5});await page.mouse.up();
   await fitted.getByText('Chart size 720 × 540 px.',{exact:true}).waitFor();
+  await perRow.selectOption('2');
+  assert.equal(await panels.nth(0).evaluate(panel=>panel.offsetTop),await panels.nth(1).evaluate(panel=>panel.offsetTop));
   const separateSvg=await exportAs('svg');
   assert.match(separateSvg,/Influence by worksheet row/);
   await toolbar.getByRole('button',{name:'Save',exact:true}).click();
@@ -556,7 +571,8 @@ export async function checkSimpleRegression(browser,origin){
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await close();
   assert.equal(await display.inputValue(),'separate');
-  await fitted.getByRole('button',{name:'Resize chart',exact:true}).click();
+  assert.equal(await perRow.inputValue(),'2');
+  await fitted.getByText('Chart size',{exact:true}).click();
   assert.equal(await fitted.getByLabel('Width (px)',{exact:true}).inputValue(),'720');
   assert.equal(await fitted.getByLabel('Height (px)',{exact:true}).inputValue(),'540');
   assert.equal(await fitted.getByLabel('Lock aspect ratio',{exact:true}).isChecked(),true);

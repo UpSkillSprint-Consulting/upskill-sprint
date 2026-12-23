@@ -10,6 +10,7 @@ import {histogramFit,histogramFitExtent,showHistogramFit} from './histogram-grou
 import {extendedResidualTraces,RESIDUAL_PANELS} from './residual360.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
+import {RESIDUAL360_COLUMNS} from './residual360-options.mjs';
 
 const normal={family:'normal',parameters:{location:0,scale:1}};
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -152,9 +153,11 @@ export function residualSeries(data,graph,template,view,bandNotes,panels,dashboa
 
 export function createRegressionDiagnostics({document,host,loadRenderer=()=>loadPlotly(document)}){
  let plot,renderer,job,exportFigure;
+ let stopGrid;
  const charts=[];
  function clear(){
   job=null;
+  stopGrid?.();stopGrid=null;
   for(const chart of charts.splice(0)){
    chart.stop?.();chart.sizing?.destroy();renderer?.purge(chart.element);
   }
@@ -174,16 +177,23 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
   const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
   const settings=graph.formatting?.regressionStyle?.dashboard??{};
   const separate=dashboard&&settings.view==='separate';
+  const adaptive=adaptiveFormat(graph);
+  const columnsFor=(width,count)=>panelColumns(width,count,{...adaptive,panelColumns:settings.columns??1},1,240);
   if(dashboard){
-   const label=document.createElement('label'),display=document.createElement('select');
-   label.className='pp-residual360-view';label.textContent='Display diagnostics ';
-   display.setAttribute('aria-label','Display diagnostics');
-   for(const [value,text] of [['matrix','Matrix'],['separate','Separate plots']]){
-    const option=document.createElement('option');option.value=value;option.textContent=text;display.append(option);
+   const controls=document.createElement('div');controls.className='pp-residual360-view';
+   function select(label,items,key,current){
+    const wrapper=document.createElement('label'),input=document.createElement('select');
+    wrapper.textContent=label+' ';input.setAttribute('aria-label',label);
+    for(const [value,text] of items){
+     const option=document.createElement('option');option.value=value;option.textContent=text;input.append(option);
+    }
+    input.value=current;input.disabled=!onDashboardChange;
+    input.addEventListener('change',()=>onDashboardChange?.({[key]:key==='columns'?Number(input.value):input.value}));
+    wrapper.append(input);controls.append(wrapper);
    }
-   display.value=separate?'separate':'matrix';display.disabled=!onDashboardChange;
-   display.addEventListener('change',()=>onDashboardChange?.({view:display.value}));
-   label.append(display);target.before(label);
+   select('Display diagnostics',[['matrix','Matrix'],['separate','Separate plots']],'view',separate?'separate':'matrix');
+   select('Plots per row',RESIDUAL360_COLUMNS.map(count=>[count,count]),'columns',settings.columns??1);
+   target.before(controls);
   }
   const panels=dashboard?RESIDUAL_PANELS.filter(([id])=>!settings.panels||settings.panels.includes(id)):RESIDUAL_PANELS.slice(0,4);
   const bandNotes=new Set(),traces=residualSeries(data,graph,template,view,bandNotes,panels,dashboard);
@@ -244,12 +254,10 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
    });
    rowLookup.append(label,rowButton,lookupStatus);target.before(rowLookup);
   }
-  const figure=(plotPanels,plotTraces,width,manualHeight,{single=false,stack=false}={})=>{
-   const adaptive=adaptiveFormat(graph);
-   const columns=single||stack?1:dashboard?panelColumns(width,plotPanels.length,{...adaptive,...(settings.columns?{panelColumns:settings.columns}:{})},
-    plotPanels.length>4&&width>=1120?3:2,320):width<640?1:2;
+  const figure=(plotPanels,plotTraces,width,manualHeight,{single=false,separateExport=false}={})=>{
+   const columns=single?1:dashboard?columnsFor(width,plotPanels.length):width<640?1:2;
    const rows=Math.ceil(plotPanels.length/columns);
-   const automaticHeight=single?Math.max(300,Math.round(width*9/16)):stack?rows*360+40:rows*255+40;
+   const automaticHeight=single?Math.max(300,Math.round(width*9/16)):separateExport?rows*360+40:rows*255+40;
    const height=manualHeight==null?automaticHeight:dashboard?manualHeight:Math.max(rows*180+85,manualHeight);
    const layout={template,width,height,margin:{l:62,r:32,t:56,b:54},
     showlegend:graph.legend,barmode:'overlay',annotations:[],shapes:[],...(dashboard?{uirevision:'residual360'}:{})};
@@ -310,8 +318,8 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
    ['zoom2d','pan2d','select2d','lasso2d'],['zoomIn2d','zoomOut2d','autoScale2d','resetScale2d'],
   ]}:{displayModeBar:false,staticPlot:false,scrollZoom:false};
   const getWidth=element=>Math.max(dashboard?180:302,Math.min(2400,element.clientWidth||800));
-  const register=(element,measure,plotPanels,plotTraces,sizing)=>{
-   const state={element,sizing};charts.push(state);
+  const register=(element,measure,plotPanels,plotTraces,sizing,sizeTarget=element)=>{
+   const state={element,sizing,sizeTarget};charts.push(state);
    let size,bound=false,updating=false,pending=false;
    state.render=async library=>{
     if(updating){pending=true;return;}
@@ -338,6 +346,11 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
   };
   if(separate){
    target.removeAttribute('aria-label');target.classList.add('pp-residual360-separate');
+   const resizeGrid=()=>{
+    target.style.setProperty('--pp-residual360-columns',columnsFor(getWidth(target),panels.length));
+   };
+   if(adaptive.panelGap!==undefined)target.style.gap=adaptive.panelGap+'px';
+   stopGrid=observeChartSize(target,resizeGrid);resizeGrid();
    const groupNames=new Map(traces.filter(trace=>trace.showlegend).map(trace=>[trace.legendgroup,trace.name]));
    const panelSizes={...settings.panelSizes};
    for(const [index,panel] of panels.entries()){
@@ -357,9 +370,9 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
      if(showlegend)seen.add(group);
      return {...trace,xaxis:'x',yaxis:'y',showlegend};
     });
-    register(element,()=>[getWidth(canvas),chartHeight(element)], [panel],ownTraces,sizing);
+    register(element,()=>[getWidth(canvas),chartHeight(element)], [panel],ownTraces,sizing,canvas);
    }
-   exportFigure=()=>figure(panels,traces,getWidth(target),null,{stack:true});
+   exportFigure=()=>figure(panels,traces,getWidth(target),null,{separateExport:true});
   }else{
    if(dashboard)target.dataset.ppChartFrame='';
    plot=target;
@@ -377,7 +390,7 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
     if(job!==token)return;
     await chart.render(library);
     if(job!==token)return;
-    chart.stop=observeChartSize(chart.element,()=>void chart.render(library).catch(fail));
+    chart.stop=observeChartSize(chart.sizeTarget,()=>void chart.render(library).catch(fail));
     void chart.render(library).catch(fail);
    }
    onReady?.();

@@ -1594,9 +1594,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           const regressionStyle=formatting.regressionStyle??{};
           const dashboard={...regressionStyle.dashboard,...patch};
           result.graph={...result.graph,formatting:{...formatting,regressionStyle:{...regressionStyle,dashboard}}};
-          if(patch.view){
+          if(patch.view||patch.columns){
+            if(patch.columns)regressionOptions.setDashboardColumns(patch.columns);
             renderChart();
-            chartHost.querySelector('.pp-residual360-view select')?.focus({preventScroll:true});
+            const label=patch.view?'Display diagnostics':'Plots per row';
+            chartHost.querySelector(`.pp-residual360-view select[aria-label="${label}"]`)?.focus({preventScroll:true});
           }
           else displayedGraph=result.graph;
           changed();
