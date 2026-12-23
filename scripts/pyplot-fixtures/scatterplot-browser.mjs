@@ -1025,6 +1025,9 @@ export async function checkQuantileModel(browser,origin){
   await field(scoring,'Scoring CSV').setInputFiles({
    name:'new-samples.csv',mimeType:'text/csv',buffer:Buffer.from('Machine setting,Work shift\n7,Night\n8,Day\n9,Swing\n50,Day'),
   });
+  await scoring.getByText('Review the mappings before scoring.',{exact:true}).waitFor().catch(async error=>{
+   throw new Error('Saved model scoring files failed: '+await scoring.getByRole('status').textContent(),{cause:error});
+  });
   await field(scoring,'Diameter (mm) scoring column').selectOption('Machine setting');
   await field(scoring,'Shift scoring column').selectOption('Work shift');
   await field(scoring,'Saved model prediction range').selectOption('central');

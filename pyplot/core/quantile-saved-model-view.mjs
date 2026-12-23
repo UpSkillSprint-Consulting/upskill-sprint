@@ -12,6 +12,7 @@ export function createQuantileSavedModelView({document,authorize}){
  const field=(parent,name,type)=>{
   const label=add(parent,'label',name+' ');label.className='pp-field';
   const input=add(label,type==='select'?'select':'input');
+  input.setAttribute('aria-label',name);
   if(type!=='select')input.type=type;
   return input;
  };
@@ -60,7 +61,9 @@ export function createQuantileSavedModelView({document,authorize}){
     if(!current()||!permitted())return;
     if(file.size>limit)throw new Error('This file exceeds the '+limit/1024/1024+' MiB limit.');
     const text=await file.text();
-    if(!current()||!permitted())return;
+    if(!current())return;
+    const verified=await authorize();
+    if(!current()||!verified())return;
     assign(decode(text));mapper();submit.disabled=!model||!csv;
     status.textContent=model&&csv?'Review the mappings before scoring.':'File loaded.';
    }catch(error){if(current())status.textContent=error.message;}
