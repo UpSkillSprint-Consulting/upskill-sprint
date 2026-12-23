@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Discover PyPlot | UpSkill Sprint</title>
+  <meta name="description" content="Browse real PyPlot examples, from two-tier marginal plots and Raincloud plots to correlation and scatter matrices.">
+  <link rel="canonical" href="https://upskillsprint.com/discover-pyplot/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Discover PyPlot | UpSkill Sprint">
+  <meta property="og:description" content="Browse real PyPlot examples, from two-tier marginal plots and Raincloud plots to correlation and scatter matrices.">
+  <meta property="og:url" content="https://upskillsprint.com/discover-pyplot/">
+  <meta property="og:image" content="https://upskillsprint.com/discover-pyplot/01-two-tier-marginal.png">
+  <script src="/theme.js"></script>
+  <script src="/site-sections.js"></script>
+  <style>
+    :root{color:#172737;background:#f3f5f7;font-family:"Segoe UI",Arial,sans-serif}
+    *{box-sizing:border-box}
+    body{margin:0}
+    .site-home{display:inline-block;color:#224d68;font-weight:600;margin-bottom:24px}
+    main{max-width:1320px;margin:auto;padding:clamp(24px,5vw,72px)}
+    h1{font-size:clamp(2.2rem,6vw,4.5rem);letter-spacing:-.06em;line-height:1;margin:0}
+    header p{color:#435b70;font-size:1.15rem;margin:16px 0 36px}
+    .gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+    .section-title{margin:52px 0 20px;font-size:clamp(1.65rem,3vw,2.2rem)}
+    article{min-width:0;background:#fff;border:1px solid #dbe3eb;border-radius:18px;overflow:hidden}
+    .featured{grid-column:1/-1;display:grid;grid-template-columns:minmax(235px,1fr) minmax(0,2.3fr);align-items:center}
+    .copy{padding:24px}
+    .featured .copy{padding:clamp(24px,4vw,52px)}
+    h2,h3{margin:0 0 12px;font-size:1.35rem;letter-spacing:-.025em}
+    .featured h2{font-size:clamp(1.7rem,3vw,2.5rem);line-height:1.12}
+    ul{margin:0;padding-inline-start:1.15rem;color:#435b70;line-height:1.55}
+    li+li{margin-top:.35em}
+    .plot{display:block;width:100%;border:0;padding:0;background:#edf2f6;cursor:zoom-in}
+    .plot img{display:block;width:100%;height:auto;aspect-ratio:16/11;object-fit:contain}
+    .featured .plot img{aspect-ratio:auto}
+    .plot:focus-visible,button:focus-visible{outline:3px solid #13668a;outline-offset:-4px}
+    dialog{width:min(94vw,1400px);max-width:none;max-height:94vh;padding:16px;border:1px solid #dbe3eb;border-radius:16px}
+    dialog::backdrop{background:#101d2bd9}
+    dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    dialog h2{margin:0}
+    dialog button{padding:8px 14px;border:1px solid #b9c8d5;border-radius:8px;background:#fff;cursor:pointer}
+    dialog img{display:block;width:100%;height:auto;max-height:calc(94vh - 74px);object-fit:contain}
+    :root[data-theme="dark"]{color:#e8f0f7;background:#111b27}
+    [data-theme="dark"] .site-home{color:#a4d3f0}
+    [data-theme="dark"] header p,[data-theme="dark"] ul{color:#bacbdb}
+    [data-theme="dark"] article,[data-theme="dark"] dialog{color:#e8f0f7;background:#1c2b3b;border-color:#40556a}
+    [data-theme="dark"] .plot{background:#263a4e}
+    [data-theme="dark"] dialog button{color:inherit;background:#263a4e;border-color:#627d96}
+    @media(max-width:720px){
+      .gallery,.featured{grid-template-columns:1fr}
+      .featured .plot{grid-row:1}
+    }
+  </style>
+</head>
+<body data-site-chrome="minimal">
+<main>
+  <header>
+    <a class="site-home" href="/">UpSkill Sprint</a>
+    <h1>Discover PyPlot</h1>
+    <p>See what you can create with PyPlot. Select a chart to enlarge it.</p>
+  </header>
+  <div class="gallery" aria-label="PlotFusion examples">
+      <article class="featured">
+        <div class="copy">
+          <h2>Two-tier Marginal Plot</h2>
+          <ul><li>Add two independent plot layers above X and beside Y.</li><li>Shown here with a normal-fit histogram, density curve, box plot, and ECDF.</li></ul>
+        </div>
+        <a class="plot" href="01-two-tier-marginal.png" aria-label="Enlarge Two-tier Marginal Plot"><img src="01-two-tier-marginal.png" alt="Pressure versus diameter, with a histogram and density above and a box plot and ECDF to the right."></a>
+      </article>
+      <article>
+        <a class="plot" href="02-scatter-bubble-fusion.png" aria-label="Enlarge Scatter &amp; Bubble Fusion"><img src="02-scatter-bubble-fusion.png" alt="Day and Night bubbles sized by volume, with top and right marginal plots." loading="lazy"></a>
+        <div class="copy">
+          <h2>Scatter &amp; Bubble Fusion</h2>
+          <ul><li>Use color for shift and bubble size for volume.</li><li>Switch among scatter, bubble, hexbin, and 2D density.</li></ul>
+        </div>
+      </article>
+      <article>
+        <a class="plot" href="03-scatterplot-trio.png" aria-label="Enlarge ScatterPlot Trio"><img src="03-scatterplot-trio.png" alt="Raw scatter, fitted scatter with shaded intervals, and fitted scatter with marginal plots." loading="lazy"></a>
+        <div class="copy">
+          <h2>ScatterPlot Trio</h2>
+          <ul><li>See raw scatter, fitted scatter, and fitted scatter with marginals together.</li><li>Show confidence and prediction intervals on the fitted views.</li></ul>
+        </div>
+      </article>
+      <article>
+        <a class="plot" href="04-box-histogram.png" aria-label="Enlarge Box Plot + Histogram"><img src="04-box-histogram.png" alt="Day and Night groups shown as horizontal boxes and overlapping histograms with normal curves." loading="lazy"></a>
+        <div class="copy">
+          <h2>Box Plot + Histogram</h2>
+          <ul><li>Compare Day and Night diameters on a shared scale.</li><li>Toggle the normal fit or add a zone across both panels.</li></ul>
+        </div>
+      </article>
+      <article>
+        <a class="plot" href="08-raindrop.png" aria-label="Enlarge Raincloud Plot · Raindrop Style"><img src="08-raindrop.png" alt="Four groups with individual observation dots, box plots, and vertical half-density curves." loading="lazy"></a>
+        <div class="copy">
+          <h2>Raincloud Plot · Raindrop Style</h2>
+          <ul><li>Show individual observations as raindrops beside each box plot.</li><li>Use the half-density curve to compare distribution shapes across groups.</li></ul>
+        </div>
+      </article>
+      <article>
+        <a class="plot" href="05-paired-raincloud.png" aria-label="Enlarge Paired Raincloud Plot"><img src="05-paired-raincloud.png" alt="Pre and post group distributions with density shapes, box plots, and individual lines." loading="lazy"></a>
+        <div class="copy">
+          <h2>Paired Raincloud Plot</h2>
+          <ul><li>See density, quartiles, and individual observations together.</li><li>Connect each subject’s before-and-after measurements.</li></ul>
+        </div>
+      </article>
+      <article>
+        <a class="plot" href="06-ecdf-probability.png" aria-label="Enlarge ECDF + Probability Plot"><img src="06-ecdf-probability.png" alt="Observed cumulative probability and a fitted probability plot with the same measurement highlighted." loading="lazy"></a>
+        <div class="copy">
+          <h2>ECDF + Probability Plot</h2>
+          <ul><li>Compare observed percentiles with a fitted distribution.</li><li>Probe the same measurement in both panels.</li></ul>
+        </div>
+      </article>
+      <article>
+        <a class="plot" href="07-residual360.png" aria-label="Enlarge Residual360"><img src="07-residual360.png" alt="Four regression diagnostic plots in a grid, with points colored by shift." loading="lazy"></a>
+        <div class="copy">
+          <h2>Residual360</h2>
+          <ul><li>See the normal probability plot, residuals vs. fits, histogram, and residuals vs. order.</li><li>Use a matrix or separate plots with adjustable panel sizes.</li></ul>
+        </div>
+      </article>
+    </div>
+  <section aria-labelledby="relationships-title">
+    <h2 class="section-title" id="relationships-title">Relationship Analysis</h2>
+    <div class="gallery">
+      <article>
+        <a class="plot" href="09-correlation-heatmap.png" aria-label="Enlarge Correlation Heatmap"><img src="09-correlation-heatmap.png" alt="A six-variable matrix with numeric Pearson coefficients in colored cells." loading="lazy"></a>
+        <div class="copy">
+          <h3>Correlation Heatmap</h3>
+          <ul><li>Read the correlation coefficient for each pair of measurements.</li><li>Use color to spot positive and negative relationships.</li></ul>
+        </div>
+      </article>
+      <article>
+        <a class="plot" href="10-correlation-bubble-matrix.png" aria-label="Enlarge Correlation Bubble Matrix"><img src="10-correlation-bubble-matrix.png" alt="A six-variable matrix with bubbles representing correlation direction and strength." loading="lazy"></a>
+        <div class="copy">
+          <h3>Correlation Bubble Matrix</h3>
+          <ul><li>Bubble size shows strength and color shows direction.</li><li>Compare strong and weak relationships across the same measurements.</li></ul>
+        </div>
+      </article>
+      <article>
+        <a class="plot" href="11-scatter-matrix.png" aria-label="Enlarge Scatter Matrix"><img src="11-scatter-matrix.png" alt="A grouped matrix with pairwise scatterplots, diagonal densities, and correlation labels." loading="lazy"></a>
+        <div class="copy">
+          <h3>Scatter Matrix</h3>
+          <ul><li>See individual observations for each pair, colored by shift.</li><li>Compare diagonal distributions and correlation coefficients in the same matrix.</li></ul>
+        </div>
+      </article>
+    </div>
+  </section>
+</main>
+<dialog aria-labelledby="chart-title">
+  <header><h2 id="chart-title"></h2><form method="dialog"><button>Close</button></form></header>
+  <img alt="">
+</dialog>
+<script src="gallery.js" defer></script>
+</body>
+</html>
