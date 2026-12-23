@@ -1,0 +1,76 @@
+import {DataError} from './data-error.mjs';
+import {checkFields} from './validation-policy.mjs';
+import {GUIDE_DASHES} from './scatter-guides.mjs';
+
+export const IMR_STYLE_DEFAULTS=Object.freeze({
+ layout:'stacked',stream:0,sharedY:false,connect:true,markers:true,limits:true,center:true,stages:true,labels:true,
+ shade:false,alert:false,individualColor:'',rangeColor:'',signalColor:'',centerColor:'',limitColor:'',stageColor:'',
+ limitDash:'dash',centerDash:'solid',stageDash:'dot',guideWidth:1,markerSize:5,lineWidth:1.5,opacity:1,
+ rangeLabel:'',subtitle:'',footnote:'',target:null,lsl:null,usl:null,event:null,eventLabel:'',
+});
+
+export function normalizeImrStyle(input){
+ const code='INVALID_RESULT_CONFIGURATION';
+ checkFields(input,Object.keys(IMR_STYLE_DEFAULTS),code);
+ const style={...IMR_STYLE_DEFAULTS,...input};
+ const fail=()=>{throw new DataError(code,'Enter valid I-MR chart formatting.');};
+ if(!['stacked','side','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
+ for(const [key,initial] of Object.entries(IMR_STYLE_DEFAULTS)){
+  const value=style[key];
+  if(typeof initial==='boolean'&&typeof value!=='boolean')fail();
+  if(key.endsWith('Color')&&value!==''&&!/^#[0-9a-f]{6}$/i.test(value))fail();
+  if(key.endsWith('Dash')&&!GUIDE_DASHES.includes(value))fail();
+  if(['rangeLabel','subtitle','footnote','eventLabel'].includes(key)&&(typeof value!=='string'||value.length>120||/[<>]/.test(value)))fail();
+  if(initial===null&&value!==null&&!Number.isFinite(value))fail();
+ }
+ for(const [key,min,max] of [['guideWidth',.25,10],['lineWidth',.25,10],['markerSize',1,28],['opacity',.05,1]])
+  if(!Number.isFinite(style[key])||style[key]<min||style[key]>max)fail();
+ if(style.lsl!==null&&style.usl!==null&&style.lsl>=style.usl)fail();
+ return style;
+}
+
+export function createImrOptions(document,field,parent){
+ const root=document.createElement('details'),summary=document.createElement('summary');
+ summary.textContent='I-MR panels and guides';root.append(summary);parent.append(root);
+ const controls={};
+ const add=(key,label,type,choices)=>{
+  controls[key]=field(label,'imr-'+key,type,choices,root);
+  return controls[key];
+ };
+ add('layout','Panel layout','select',[['stacked','Stacked'],['side','Side by side'],['individual','Individuals only'],['range','Moving Range only']]);
+ const stream=add('stream','Measurement and stream','select',[]);
+ for(const [key,label] of Object.entries({sharedY:'Match Y-scales across comparable streams',connect:'Connect observations',
+  markers:'Show observation markers',limits:'Show control limits',center:'Show center lines',stages:'Show stage separators',
+  labels:'Show limit labels',shade:'Shade between control limits',alert:'Highlight latest signal'}))add(key,label,'checkbox');
+ for(const [key,label] of Object.entries({individualColor:'Individuals color',rangeColor:'Moving Range color',signalColor:'Flagged point color',
+  centerColor:'Center line color',limitColor:'Control limit color',stageColor:'Stage separator color'})){
+  const color=add(key,label+' (hex, blank for theme)','text');
+  color.placeholder='Auto';
+ }
+ for(const [key,label] of Object.entries({limitDash:'Control limit pattern',centerDash:'Center line pattern',stageDash:'Stage separator pattern'}))
+  add(key,label,'select',GUIDE_DASHES.map(dash=>[dash,dash]));
+ for(const [key,label] of Object.entries({guideWidth:'Guide width',lineWidth:'Observation line width',markerSize:'Marker size',opacity:'Observation opacity',
+  target:'Target reference',lsl:'Lower specification reference',usl:'Upper specification reference',event:'Event observation index'})){
+  const control=add(key,label,'number');control.step='any';
+ }
+ for(const [key,label] of Object.entries({rangeLabel:'Moving Range Y-axis label',subtitle:'Chart subtitle',footnote:'Chart footnote',eventLabel:'Event label'}))
+  add(key,label,'text');
+ return {
+  load(visible,value,panels=[]){
+   root.hidden=!visible;
+   if(!visible)return;
+   stream.replaceChildren(...panels.map((panel,index)=>new document.defaultView.Option(
+    panel.measurement+(panel.group?' · '+panel.group:''),index)));
+   const style=normalizeImrStyle(value??{});
+   for(const [key,control] of Object.entries(controls)){
+    if(control.type==='checkbox')control.checked=style[key];
+    else control.value=key==='stream'?Math.min(style.stream,Math.max(0,panels.length-1)):style[key]??'';
+   }
+  },
+  capture(){
+   return normalizeImrStyle(Object.fromEntries(Object.entries(controls).map(([key,control])=>[key,
+    control.type==='checkbox'?control.checked:control.type==='number'?(control.value===''?null:control.valueAsNumber):
+    key==='stream'?Number(control.value):control.value])));
+  },
+ };
+}

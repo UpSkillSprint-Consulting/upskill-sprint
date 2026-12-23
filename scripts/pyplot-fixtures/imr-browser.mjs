@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+export async function checkImr(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ page.setDefaultTimeout(20000);
+ try{
+  const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+  const sample=Array.from({length:32},(_,index)=>[index<16?'Before':'After',index===28?30:10+(index%3)*.15,true]);
+  const body=source.replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(sample));
+  assert.notEqual(body,source);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body}));
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-imr-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const member=page.locator('#pyplot-member'),toolbar=member.locator('.pp-shell-toolbar');
+  const menu=label=>member.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+label+'$')});
+  const close=member.getByRole('button',{name:'Close all windows',exact:true});
+  await menu('Data').click();
+  await member.getByRole('link',{name:'Datasets',exact:true}).click();
+  await member.locator('#dm-sample').click();
+  await member.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close.press('Enter');
+  await menu('Stat').click();
+  await member.locator('.pp-shell-menubar summary').filter({hasText:/^Control Charts$/}).click();
+  await member.getByRole('button',{name:'I-MR Chart',exact:true}).filter({visible:true}).first().click();
+  const setup=member.locator('#pp-i-mr');
+  await setup.getByLabel('Stage column',{exact:true}).selectOption({label:'Shift'});
+  await setup.getByText('Moving range and historical parameters',{exact:true}).click();
+  await setup.getByLabel('Historical mean',{exact:true}).fill('10');
+  await setup.getByLabel('Historical sigma',{exact:true}).fill('.3');
+  await setup.getByRole('button',{name:'Run I-MR Chart',exact:true}).click();
+  await setup.getByText('I-MR Chart opened in Results.',{exact:true}).waitFor();
+  await close.press('Enter');
+  const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result'),plot=chart.locator('.pp-imr-canvas');
+  await plot.locator('.modebar').waitFor();
+  assert.equal(await plot.evaluate(el=>el._fullLayout.yaxis2.title.text),'Moving range');
+  await chart.getByText(/Special-cause signals ·/).click();
+  await chart.getByRole('button',{name:'MR · Row 29 · Tests 1'}).click();
+  const selected=chart.getByRole('region',{name:'Selected observation'});
+  await selected.getByRole('button',{name:'Worksheet row 28',exact:true}).click();
+  await member.locator('#pp-explorer').getByText('28',{exact:true}).first().waitFor();
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const options=member.locator('#pp-result-graph-options');
+  await options.getByText('I-MR panels and guides',{exact:true}).click();
+  await options.getByLabel('Panel layout',{exact:true}).selectOption('side');
+  await options.getByLabel('Control limit color (hex, blank for theme)',{exact:true}).fill('#a33467');
+  await member.locator('#pp-result-inspector').getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await plot.locator('.modebar').waitFor();
+  assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis2.matches),'x');
+  await member.locator('#pp-result-inspector').getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  await result.getByText('Chart size',{exact:true}).click();
+  await result.getByLabel('Width (px)',{exact:true}).fill('840');
+  await result.getByLabel('Height (px)',{exact:true}).fill('560');
+  await result.getByRole('button',{name:'Apply size',exact:true}).click();
+  await result.getByLabel('Lock aspect ratio',{exact:true}).check();
+  const handle=result.getByRole('button',{name:'Resize chart',exact:true});
+  await handle.press('ArrowRight');
+  const dimension=()=>plot.evaluate(el=>[el._fullLayout.width,el._fullLayout.height]);
+  await page.waitForFunction(el=>document.querySelector(el)?._fullLayout?.width>840,'.pp-imr-canvas');
+  const size=await dimension();
+  assert.ok(Math.abs(size[0]/size[1]-1.5)<.01);
+  await chart.getByRole('button',{name:'Store in worksheet',exact:true}).click();
+  await member.getByText('Worksheets (2)',{exact:true}).waitFor();
+  const enable=async()=>{
+   await member.locator('#wp-consent-check').check();
+   await member.locator('#wp-enable').click();
+  };
+  const name='I-MR browser sample';
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await member.locator('#wp-name').fill(name);await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+  await member.getByText('Actions for '+name,{exact:true}).click();
+  await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close.press('Enter');
+  await plot.locator('.modebar').waitFor();
+  assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis2.matches),'x');
+  assert.ok(await plot.evaluate(el=>el.layout.shapes.some(shape=>shape.line?.color==='#a33467')));
+  assert.deepEqual(await dimension(),size);
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  const editor=result.getByRole('complementary',{name:'Edit I-MR Chart',exact:true});
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).waitFor();
+  assert.equal(await setup.getByLabel('Historical sigma',{exact:true}).inputValue(),'0.3');
+  assert.equal(await setup.getByLabel('Stage column',{exact:true}).locator('option:checked').textContent(),'Shift');
+ }finally{await page.close();}
+}
