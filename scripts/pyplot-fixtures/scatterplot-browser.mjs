@@ -665,9 +665,9 @@ export async function checkQuantileModel(browser,origin){
    const listeners=new Set();
    window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange(listener){
     listeners.add(listener);listener(user);return ()=>listeners.delete(listener);
-   },getClient:()=>({rpc:async()=>({data:user?'administrator':'none'})})};
+   },getClient:()=>({rpc:async()=>({data:user?.id==='synthetic-quantile-model-admin'?'administrator':'none'})})};
    window.revokeQuantileAccount=()=>{
-    user=null;
+    user={id:'synthetic-quantile-model-non-admin'};
     for(const listener of [...listeners])listener(user);
    };
    window.quantileFitRequests=0;
