@@ -203,11 +203,11 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         const section=document.createElement('section');
         section.className='pp-residual360';
         host.append(section);
-        const diagnostics=createRegressionDiagnostics({document,host:section});
+        const diagnostics=createRegressionDiagnostics({document,host:section,loadRenderer});
         imageSource=diagnostics.image;
         dispose=()=>{imageSource=null;diagnostics.clear();section.remove();};
         diagnostics.show(series[0].residual360,options,series[0].view,{
-          dashboard:true,onReady,onError,jumpToWorksheetRow:ranges.jumpToWorksheetRow,
+          dashboard:true,onReady,onError,jumpToWorksheetRow:ranges.jumpToWorksheetRow,onDashboardChange:ranges.onResidual360Change,
         });
         return;
       }

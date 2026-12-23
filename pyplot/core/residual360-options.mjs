@@ -2,6 +2,7 @@ import {DataError} from './data-error.mjs';
 import {RESIDUAL_PANELS} from './residual360.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeChartBounds} from './chart-axis-bounds.mjs';
+import {normalizeChartSize} from './chart-sizing.mjs';
 
 const code='INVALID_RESULT_CONFIGURATION';
 const ids=RESIDUAL_PANELS.map(([id])=>id);
@@ -11,12 +12,17 @@ const toggles={guides:'Show diagnostic guides',histogramFit:'Show histogram norm
 const invalid=()=>{throw new DataError(code,'Check the Residual360 panel selection, axis ranges and display settings.');};
 
 export function normalizeResidual360Options(input){
- checkFields(input,['panels','axes','guideColor','custom',...Object.keys(numbers),...Object.keys(toggles)],code);
+ checkFields(input,['panels','axes','guideColor','custom','view','panelSizes',...Object.keys(numbers),...Object.keys(toggles)],code);
  const result={...input};
  const {panels,axes,guideColor}=input;
  if(panels!==undefined&&(!Array.isArray(panels)||!panels.length||new Set(panels).size!==panels.length||
    panels.some(id=>!ids.includes(id))))invalid();
  if(input.custom!==undefined&&typeof input.custom!=='boolean')invalid();
+ if(input.view!==undefined&&!['matrix','separate'].includes(input.view))invalid();
+ if(input.panelSizes!==undefined){
+  checkFields(input.panelSizes,ids,code);
+  result.panelSizes=Object.fromEntries(Object.entries(input.panelSizes).map(([id,size])=>[id,normalizeChartSize(size)]));
+ }
  if(guideColor!==undefined&&(typeof guideColor!=='string'||!/^#[0-9a-f]{6}$/i.test(guideColor)))invalid();
  for(const [key,[min,max]] of Object.entries(numbers)){
   const v=input[key];
