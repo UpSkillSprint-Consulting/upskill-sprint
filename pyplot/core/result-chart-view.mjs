@@ -13,8 +13,9 @@ import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {CAPABILITY} from './capability.mjs';
 import {renderCapability} from './capability-render.mjs';
 import {renderScatterMatrix} from './scatter-matrix-render.mjs';
-import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
+import {CORRELATION_BUBBLE_MATRIX,isCorrelationMatrix} from './correlation-heatmap.mjs';
 import {renderCorrelationHeatmap} from './correlation-render.mjs';
+import {renderCorrelationBubbleMatrix} from './correlation-bubble-render.mjs';
 import {violinPlotFigure} from './violin-render.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
 import {SCATTER_3D} from './scatter-3d.mjs';
@@ -62,7 +63,7 @@ export function resultSeries(data){
   if(isDistributionPlot(data?.request?.method))return data.result.groups.length?[{distributionPlot:data}]:[];
   if(data?.request?.method===SCATTER_MATRIX)return [{scatterMatrix:data}];
   if(data?.request?.method===CAPABILITY)return [{capability:data}];
-  if(data?.request?.method===CORRELATION_HEATMAP)return [{correlationHeatmap:data}];
+  if(isCorrelationMatrix(data?.request?.method))return [{correlationMatrix:data}];
   if(data?.request?.method===DENSITY_PLOT)return data.result.groups.length?[{densityPlot:data}]:[];
   if(data?.request?.method===BOX_PLOT)return data.result.boxes.length?[{boxPlot:data}]:[];
   const alignment=data?.result?.alignment;
@@ -193,19 +194,20 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
 export function createResultChartView({document,host,loadRenderer=()=>loadPlotly(document)}){
   let raincloudCsv=null,raincloudHighlight=null,paretoCsv=null,spatialRows=null,fusionRows=null;
   let dispose=()=>{};
-  let imageSource;
+  let imageSource,inspectCorrelationPair;
   const selections=new WeakMap();
   return Object.freeze({
+    inspectCorrelationPair(pair){inspectCorrelationPair?.(pair);},
     fusionRows(selected){return fusionRows?.(selected)??[];},
     clear(){dispose();raincloudCsv=raincloudHighlight=paretoCsv=spatialRows=null;},
     spatialRows(selected){return spatialRows?.(selected);},
     displayedParetoCsv(){return paretoCsv?.();},
     displayedRaincloudCsv(){return raincloudCsv?.();},
     highlightRaincloudSubject(path){raincloudHighlight?.(path);},
-    async image(format){
+    async image(format,exportLegend){
       const source=imageSource;
       if(!source)throw new Error('Wait for the plot to finish rendering.');
-      const url=await source(format);
+      const url=await source(format,exportLegend);
       if(imageSource!==source)throw new Error('The plotted result changed.');
       return url;
     },
@@ -225,7 +227,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         });
         return;
       }
-      const {scatterMatrix,correlationHeatmap,distributionPlot,barChart,pareto,spatial,capability}=series[0];
+      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,pareto,spatial,capability}=series[0];
       if(capability){
         const chart=renderCapability(document,host,capability,options,ranges.jumpToWorksheetRow,ranges.storeCapability);
         imageSource=chart.image;
@@ -250,9 +252,15 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
         return;
       }
-      if(scatterMatrix||correlationHeatmap||distributionPlot){
+      if(correlationMatrix?.request.method===CORRELATION_BUBBLE_MATRIX){
+        const chart=renderCorrelationBubbleMatrix(document,host,correlationMatrix,options,loadRenderer,onReady,onError,ranges.correlation);
+        inspectCorrelationPair=chart.inspect;
+        imageSource=chart.image;dispose=()=>{imageSource=inspectCorrelationPair=null;chart.dispose();};
+        return;
+      }
+      if(scatterMatrix||correlationMatrix||distributionPlot){
         const chart=distributionPlot?renderDistributionPlot(document,host,distributionPlot,options,onDistributionView):scatterMatrix?renderScatterMatrix(document,host,scatterMatrix,options):
-          renderCorrelationHeatmap(document,host,correlationHeatmap,options);
+          renderCorrelationHeatmap(document,host,correlationMatrix,options);
         dispose=()=>{imageSource=null;chart.dispose();};
         imageSource=chart.image;onReady?.();
         return;

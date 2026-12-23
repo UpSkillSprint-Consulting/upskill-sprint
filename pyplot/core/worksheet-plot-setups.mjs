@@ -6,7 +6,7 @@ import {BOX_PLOT} from './boxplot.mjs';
 import {createBoxPlotSetup} from './boxplot-setup-view.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {BOX_HISTOGRAM} from './box-histogram.mjs';
-import {CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
+import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP} from './correlation-heatmap.mjs';
 import {createCorrelationSetup} from './correlation-setup-view.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
 import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
@@ -29,6 +29,7 @@ export const worksheetPlotSetups=new Map([
  [BOX_VIOLIN,createBoxPlotSetup],
  [BOX_HISTOGRAM,createBoxPlotSetup],
  [CORRELATION_HEATMAP,createCorrelationSetup],
+ [CORRELATION_BUBBLE_MATRIX,createCorrelationSetup],
  [DENSITY_PLOT,createBoxPlotSetup],
  [RAINCLOUD,createBoxPlotSetup],
  [SCATTER_MATRIX,createCorrelationSetup],

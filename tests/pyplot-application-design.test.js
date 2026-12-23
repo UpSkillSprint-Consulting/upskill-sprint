@@ -27,6 +27,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
       violin: ['axes', 'violin'],
       'scatter-matrix': ['matrix', 'points'],
       'correlation-heatmap': ['matrix', 'diagonal'],
+      'correlation-bubble-matrix': ['matrix', 'bubbles'],
       density: ['axes', 'curve'],
       ecdf: ['axes', 'steps'],
       probability: ['axes', 'line', 'points'],

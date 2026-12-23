@@ -12,7 +12,7 @@ import {checkPareto} from './pyplot-fixtures/pareto-browser.mjs';
 import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
 import {checkScatterFusion} from './pyplot-fixtures/scatter-fusion-browser.mjs';
 import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
-import {checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
+import {checkCorrelationBubbleMatrix,checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
 import {checkCapability} from './pyplot-fixtures/capability-browser.mjs';
 import {checkDistributionPlots} from './pyplot-fixtures/distribution-plots-browser.mjs';
 import {checkDensityPlot} from './pyplot-fixtures/density-browser.mjs';
@@ -122,7 +122,8 @@ try {
       }
       if(process.env.PYPLOT_CORRELATION_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')){
         await checkCorrelationHeatmap(browser,origin);
-        console.log(name,'Correlation Heatmap filters, customization, exports and workspace restore passed');
+        await checkCorrelationBubbleMatrix(browser,origin);
+        console.log(name,'Correlation Heatmap and Bubble Matrix filters, customization, exports and workspace restore passed');
         if(process.env.PYPLOT_CORRELATION_ONLY==='1')continue;
       }
       if(process.env.PYPLOT_DENSITY_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')){

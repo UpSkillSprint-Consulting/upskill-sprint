@@ -91,7 +91,7 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   if(Object.hasOwn(formatting,'capability')&&!capability)invalid();
   const capabilityStyle=Object.hasOwn(formatting,'capability')?normalizeCapabilityFormat(formatting.capability):null;
   if(Object.hasOwn(formatting,'correlation')&&!correlation)invalid();
-  const correlationStyle=Object.hasOwn(formatting,'correlation')?normalizeCorrelationFormat(formatting.correlation):null;
+  const correlationStyle=Object.hasOwn(formatting,'correlation')?normalizeCorrelationFormat(formatting.correlation,correlation==='bubble'):null;
   if(Object.hasOwn(formatting,'density')&&!density)invalid();
   const densityStyle=Object.hasOwn(formatting,'density')?normalizeDensityFormat(formatting.density):null;
   if(Object.hasOwn(formatting,'distribution')&&!distribution)invalid();

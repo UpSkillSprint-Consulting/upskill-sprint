@@ -535,6 +535,9 @@ jobs:
 
   browser-archive-benchmark:
     runs-on: ubuntu-24.04
+    container:
+      image: *playwright-noble
+      options: --ipc=host
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -542,7 +545,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.58.2
-      - run: npx playwright install --with-deps chromium webkit
       - name: Measure bounded ZIP extraction in dedicated browser workers
         run: node scripts/benchmark-pyplot-browser-archive.mjs
         env:

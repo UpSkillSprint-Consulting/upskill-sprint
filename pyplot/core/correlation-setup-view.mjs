@@ -1,14 +1,15 @@
-import {CORRELATION_HEATMAP,MAX_CORRELATION_VARIABLES} from './correlation-heatmap.mjs';
+import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,MAX_CORRELATION_VARIABLES} from './correlation-heatmap.mjs';
+import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterCategory,isScatterMeasurement} from './scatter-design.mjs';
 import {MATRIX_HOVER_LIMIT,MAX_SCATTER_MATRIX_VARIABLES,SCATTER_MATRIX} from './scatter-matrix.mjs';
 
 export function createCorrelationSetup({document,api,onResult,method=CORRELATION_HEATMAP}){
-  const matrix=method===SCATTER_MATRIX;
-  const title=matrix?'Scatter Matrix':'Correlation Heatmap';
+  const matrix=method===SCATTER_MATRIX,bubble=method===CORRELATION_BUBBLE_MATRIX;
+  const title=matrix?'Scatter Matrix':method===CORRELATION_BUBBLE_MATRIX?'Correlation Bubble Matrix':'Correlation Heatmap';
   const variableLimit=matrix?MAX_SCATTER_MATRIX_VARIABLES:MAX_CORRELATION_VARIABLES;
   const root=document.getElementById('pp-'+method);
   const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
-  const label=(text,input)=>{const wrap=el('label',text+' ');wrap.className='pp-field';wrap.append(input);return wrap;};
+  const label=(text,input)=>{const wrap=el('label',text+' ');wrap.className='pp-field';input.setAttribute('aria-label',text);wrap.append(input);return wrap;};
   const button=(text,action)=>{const node=el('button',text);node.type='button';node.addEventListener('click',action);return node;};
   const form=el('form'),search=el('input'),missing=el('select'),category=el('select'),choices=el('div'),selectedList=el('ol');
   const Option=document.defaultView.Option;
@@ -27,7 +28,20 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
   const cancel=button('Cancel calculation',()=>{task?.abort();task=null;sync();status.textContent='Calculation cancelled.';run.focus();});
   const actions=el('div');actions.className='pp-boxplot-actions';actions.append(run,cancel);
   form.append(available,selected,label('Missing observations',missing));
-  if(matrix)form.append(label('Group by (optional)',category),hover);
+  const comparison=el('fieldset'),period=el('select'),current=el('input'),prior=el('input');
+  current.maxLength=prior.maxLength=160;
+  comparison.append(el('legend','Current vs. Prior'),label('Period column (optional)',period),
+    label('Current worksheet value',current),label('Prior worksheet value',prior));
+  period.addEventListener('change',syncComparison);
+  function syncComparison(){
+    for(const input of [current,prior]){
+      input.disabled=!period.value||Boolean(task);
+      input.required=Boolean(period.value);
+    }
+  }
+  if(matrix||bubble)form.append(label('Group by (optional)',category));
+  if(matrix)form.append(hover);
+  if(bubble)form.append(comparison);
   form.append(actions,status);
   root.append(form);
   let ready=false,dataset=null,selection=[],hoverIds=[],editing=null,task=null;
@@ -68,12 +82,18 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
       return row;
     }));
     count.textContent=selection.length+' selected. Choose 2–'+variableLimit+' variables.';
+    if(matrix||bubble){
+      const eligible=bubble?isHistogramCategory:isScatterCategory;
+      const categories=dataset?.columns.filter(column=>eligible(column)&&!selection.includes(column.id))??[];
+      for(const control of bubble?[category,period]:[category]){
+        const previous=control.value;
+        control.replaceChildren(new Option('None',''),...categories.map(({name,id})=>new Option(name,id)));
+        control.value=categories.some(({id})=>id===previous)?previous:'';
+        control.disabled=Boolean(task);
+      }
+      syncComparison();
+    }
     if(matrix){
-      const previous=category.value;
-      const categories=dataset?.columns.filter(column=>isScatterCategory(column)&&!selection.includes(column.id))??[];
-      category.replaceChildren(new Option('None',''),...categories.map(({name,id})=>new Option(name,id)));
-      category.value=categories.some(({id})=>id===previous)?previous:'';
-      category.disabled=Boolean(task);
       hoverChoices.replaceChildren(...(dataset?.columns??[]).map(({id,name})=>{
         const input=el('input');
         input.type='checkbox';input.checked=hoverIds.includes(id);input.dataset.hoverColumn=id;
@@ -95,7 +115,7 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
   function adopt(next){
     if(dataset?.id===next?.id&&dataset?.version===next?.version)return;
     task?.abort();task=null;
-    if(dataset?.id!==next?.id){selection=[];hoverIds=[];category.value='';}
+    if(dataset?.id!==next?.id){selection=[];hoverIds=[];category.value=period.value=current.value=prior.value='';}
     dataset=next;
     const ids=new Set(availableColumns().map(({id})=>id));
     selection=selection.filter(id=>ids.has(id));
@@ -113,7 +133,8 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
     try{
       const data=await api.statisticalComputation({schemaVersion:1,method,methodVersion:1,
         source:{datasetId:source.id,version:source.version,datasetSchemaVersion:source.schemaVersion,columnId:selection[0]},
-        options:{columnIds:selection,missing:missing.value,...(matrix&&category.value?{categoryColumnId:category.value}:{}),
+        options:{columnIds:selection,missing:missing.value,...((matrix||bubble)&&category.value?{categoryColumnId:category.value}:{}),
+          ...(bubble&&period.value?{comparison:{columnId:period.value,current:current.value,prior:prior.value}}:{}),
           ...(matrix&&hoverIds.length?{hoverColumnIds:hoverIds}:{})},selection:edit?.selection??null},{signal:controller.signal});
       if(task!==controller)return;
       status.textContent=onResult(data.request,data,(title+' · '+source.name).slice(0,120),edit?.id)?
@@ -131,7 +152,13 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
         missing.value=request.options.missing;
       }
       search.value='';run.textContent=(editing?'Update ':'Create ')+title;sync();
-      if(matrix&&request)category.value=request.options.categoryColumnId??'';
+      if((matrix||bubble)&&request)category.value=request.options.categoryColumnId??'';
+      if(bubble){
+        period.value=request?.options.comparison?.columnId??'';
+        current.value=request?.options.comparison?.current??'';
+        prior.value=request?.options.comparison?.prior??'';
+        syncComparison();
+      }
     },
     willSelect(){task?.abort();task=null;sync();},
     show(state){ready=state==='ready';root.hidden=!ready;if(!ready){editing=null;adopt(null);}sync();},

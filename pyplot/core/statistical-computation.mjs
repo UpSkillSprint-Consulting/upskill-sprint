@@ -8,7 +8,7 @@ import {BOX_VIOLIN,computeBoxViolin,normalizeBoxViolinOptions} from './boxviolin
 import {BOX_HISTOGRAM,computeBoxHistogram,normalizeBoxHistogramOptions} from './box-histogram.mjs';
 import {RAINCLOUD,computeRaincloud,normalizeRaincloudOptions} from './raincloud.mjs';
 import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from './scatter-matrix.mjs';
-import {CORRELATION_HEATMAP,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
+import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,isCorrelationMatrix,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
 import {CAPABILITY,computeCapability,normalizeCapabilityOptions} from './capability.mjs';
 import {VIOLIN_PLOT,computeViolinPlot,normalizeViolinOptions} from './violin-plot.mjs';
 import {DENSITY_PLOT,computeDensityPlot,normalizeDensityOptions} from './density-plot.mjs';
@@ -50,6 +50,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [MULTIVARIABLE_QUANTILE_METHOD]:Object.freeze({version:1,measurement:'numeric-and-categorical-design'}),
   [SCATTER_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CORRELATION_HEATMAP]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
+  [CORRELATION_BUBBLE_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CAPABILITY]:Object.freeze({version:1,measurement:'numeric-column',referenceTolerance}),
   [BOX_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [BOX_VIOLIN]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
@@ -280,7 +281,7 @@ export function normalizeStatisticalRequest(input) {
   const options=method===MULTIVARIABLE_QUANTILE_METHOD?normalizeQuantileModelOptions(input.options??{},source.columnId):
     method===CAPABILITY?normalizeCapabilityOptions(input.options??{},source.columnId):
     method===SCATTER_MATRIX?normalizeScatterMatrixOptions(input.options??{},source.columnId):
-    method===CORRELATION_HEATMAP?normalizeCorrelationOptions(input.options??{},source.columnId):
+    isCorrelationMatrix(method)?normalizeCorrelationOptions(input.options??{},source.columnId,method===CORRELATION_BUBBLE_MATRIX):
     method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):
     method===VIOLIN_PLOT?normalizeViolinOptions(input.options??{},source.columnId):
     isDistributionPlot(method)?normalizeDistributionOptions(input.options??{},source.columnId,method):
@@ -354,7 +355,7 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
     }
     if(method===CAPABILITY)return computeCapability(dataset,request,{signal,onProgress});
     if(method===SCATTER_MATRIX)return computeScatterMatrix(dataset,request,{signal,onProgress});
-    if(method===CORRELATION_HEATMAP)return computeCorrelationHeatmap(dataset,request,{signal,onProgress});
+    if(isCorrelationMatrix(method))return computeCorrelationHeatmap(dataset,request,{signal,onProgress});
     if(method===BOX_PLOT)return computeBoxPlot(dataset,request,{signal,onProgress});
     if(method===BOX_VIOLIN)return computeBoxViolin(dataset,request,{signal,onProgress});
     if(method===BOX_HISTOGRAM)return computeBoxHistogram(dataset,request,{signal,onProgress});

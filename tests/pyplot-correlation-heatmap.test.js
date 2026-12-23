@@ -107,7 +107,10 @@ test('Heatmap explains precise thresholds, keeps matrix labels readable, and sor
 
 test('Correlation Heatmap validates 30 variables, renders combined filters, and restores native workspaces',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
- const {CORRELATION_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {CORRELATION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {CORRELATION_BUBBLE_MATRIX}=await import('../pyplot/core/correlation-heatmap.mjs');
+ const {CORRELATION_BUBBLE_DEFAULTS,normalizeCorrelationFormat}=await import('../pyplot/core/correlation-format.mjs');
+ const {correlationBubblePoints}=await import('../pyplot/core/correlation-bubble-render.mjs');
  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
  const {correlationCsv,renderCorrelationHeatmap}=await import('../pyplot/core/correlation-render.mjs');
  const worker=createWorkerService();
@@ -167,4 +170,71 @@ test('Correlation Heatmap validates 30 variables, renders combined filters, and 
  const payload=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
  assert.deepEqual(payload.configuration.results,saved);
  assert.deepEqual(await restored('statisticalComputation',data.request),data);
+ const bubbleRequest={...data.request,method:CORRELATION_BUBBLE_MATRIX};
+ const bubble=await worker('statisticalComputation',bubbleRequest);
+ assert.deepEqual(bubble.result,data.result);
+ const overrides={showR:true,showP:true,adjust:'bh',pMax:.05,minAbsR:.75,triangle:'lower',diagonal:false,
+  filteredBubbles:'fade',bubbleSize:75};
+ const bubblePoints=correlationBubblePoints(bubble.result,{...CORRELATION_BUBBLE_DEFAULTS,...overrides});
+ assert.equal(bubblePoints.length,6);
+ assert.equal(bubblePoints.filter(point=>point.state==='visible').length,1);
+ assert.match(bubblePoints.find(point=>point.state==='filtered').detail,/Filtered/);
+ assert.equal(correlationBubblePoints(bubble.result,{...CORRELATION_BUBBLE_DEFAULTS,...overrides,filteredBubbles:'hide'}).length,4);
+ assert.deepEqual(normalizeCorrelationFormat(overrides,true),overrides);
+ assert.throws(()=>normalizeCorrelationFormat({bubbleSize:110},true),{code:'INVALID_RESULT_CONFIGURATION'});
+ assert.throws(()=>normalizeCorrelationFormat({filteredBubbles:'fade'}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const bubbleSaved={...saved,schemaVersion:CORRELATION_BUBBLE_WORKSPACE_VERSION,
+  documents:[{...saved.documents[0],kind:CORRELATION_BUBBLE_MATRIX,request:bubbleRequest,
+    graph:{...graph,formatting:{...graph.formatting,correlation:overrides,chartSize:{width:720,height:540,locked:true}}}}]};
+ await assert.rejects(()=>archives({...bubbleSaved,schemaVersion:CORRELATION_WORKSPACE_VERSION}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const bubbleArchive=await archives(bubbleSaved);
+ const reopened=createWorkerService({portableImportsEnabled:true});
+ const bubblePayload=await reopened('workspacePersistence',{action:'importPortable',confirmed:true,blob:bubbleArchive.blob});
+ assert.deepEqual(bubblePayload.configuration.results,bubbleSaved);
+ assert.deepEqual(await reopened('statisticalComputation',bubbleRequest),bubble);
+
+ const fusion=await worker('statisticalComputation',{schemaVersion:1,method:'paired-alignment',methodVersion:1,
+  source:{datasetId:id,version,datasetSchemaVersion:schemaVersion,xColumnId:ids[0],yColumnId:ids[1]},
+  options:{fusion:{mode:'bubble',sizeColumnId:ids[4]}}});
+ const mixed={...bubbleSaved,schemaVersion:FUSION_WORKSPACE_VERSION,open:[...bubbleSaved.open,'fusion'],
+  documents:[...bubbleSaved.documents,{id:'fusion',kind:'scatterplot',title:'Scatter & Bubble Fusion',policy:'manual',
+    request:fusion.request,graph:defaultGraphOptions()}]};
+ await assert.rejects(()=>archives({...mixed,schemaVersion:CORRELATION_BUBBLE_WORKSPACE_VERSION}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const mixedArchive=await archives(mixed);
+ const reopenedMixed=createWorkerService({portableImportsEnabled:true});
+ const mixedPayload=await reopenedMixed('workspacePersistence',{action:'importPortable',confirmed:true,blob:mixedArchive.blob});
+ assert.deepEqual(mixedPayload.configuration.results,mixed);
+});
+
+test('Bubble comparison fits each cohort separately and drills into the exact pinned eligible rows',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {correlationCsv}=await import('../pyplot/core/correlation-render.mjs');
+ const {correlationPairKey}=await import('../pyplot/core/correlation-format.mjs');
+ const worker=createWorkerService();
+ const rows=[[1,1,1,'A','Now'],[2,2,2,'A','Now'],[3,3,null,'B','Now'],[4,4,4,'B','Now'],
+  [1,4,1,'A','Then'],[2,3,2,'A','Then'],[3,2,3,'B','Then'],[4,1,4,'B','Then'],[5,null,5,'B','Other']];
+ const {id,version,schemaVersion,columns}=worker('register',{input:{name:'Cohort fixture',source:{kind:'sample'},
+  columns:['X','Y','Z','Group','Period'].map((name,i)=>({name,type:i<3?'number':'text'})),rows}});
+ const [x,y,z,group,period]=columns.map(column=>column.id);
+ const request={schemaVersion:1,method:'correlation-bubble-matrix',methodVersion:1,
+  source:{datasetId:id,version,datasetSchemaVersion:schemaVersion,columnId:x},
+  options:{columnIds:[x,y,z],missing:'listwise',categoryColumnId:group,comparison:{columnId:period,current:'Now',prior:'Then'}}};
+ const data=await worker('statisticalComputation',request);
+ const [a,b,current,prior]=data.result.cohorts;
+ assert.deepEqual([a.label,b.label,current.key,prior.key],['A','B','current','prior']);
+ assert.equal(data.result.matrix[1][0].n,7);
+ assert.equal(current.matrix[1][0].n,3);
+ assert.equal(prior.matrix[1][0].n,4);
+ assert.ok(current.matrix[1][0].r>0.99999&&prior.matrix[1][0].r<-.99999);
+ assert.ok(current.matrix[1][0].q<.001&&prior.matrix[1][0].q<.001);
+ const drill=async cohort=>(await worker('statisticalComputation',{...request,options:{...request.options,inspectPair:{i:1,j:0,cohort}}})).result;
+ assert.deepEqual((await drill('current')).points,[{x:1,y:1,row:1},{x:2,y:2,row:2},{x:4,y:4,row:4}]);
+ assert.deepEqual((await drill(a.key)).points.map(point=>point.row),[1,2,5,6]);
+ const graph={formatting:{correlation:{cohort:'comparison'}}};
+ const selected=correlationCsv(data,graph,[correlationPairKey(1,0,'prior'),correlationPairKey(0,1,'prior')]);
+ assert.equal(selected.length,2);
+ assert.match(selected[1],/^prior,"Then","X","Y",4,-1/);
+ assert.equal(correlationCsv(data,graph).length,16);
+ await assert.rejects(()=>worker('statisticalComputation',{...request,options:{...request.options,
+  comparison:{columnId:period,current:'Now',prior:' Now '}}}),{code:'INVALID_STATISTICAL_REQUEST'});
 });
