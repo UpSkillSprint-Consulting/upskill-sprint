@@ -73,7 +73,8 @@ jobs:
           timeout 180 npx playwright install-deps chromium || echo "::warning::Ubuntu package mirror unreachable; using the runner image's preinstalled libraries"
       - name: Browser, content, accessibility and actual deploy-preview checks
         env:
-          SIGNAL_NOISE_PREVIEW_URL: https://deploy-preview-${{ github.event.pull_request.number }}--upskillsprint.netlify.app
+          # Netlify does not create a preview for a PR title with [skip netlify].
+          SIGNAL_NOISE_PREVIEW_URL: ${{ !contains(github.event.pull_request.title, '[skip netlify]') && format('https://deploy-preview-{0}--upskillsprint.netlify.app', github.event.pull_request.number) || '' }}
         run: node scripts/validate-signal-noise.cjs
       - name: Capture exact reviewed source
         if: always()
