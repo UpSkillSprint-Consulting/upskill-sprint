@@ -24,6 +24,7 @@ import { computeScatterMarginal, computeGroupedScatterMarginal } from './scatter
 import { fitScatterLines } from './scatter-linear-fit.mjs';
 import {regressionResiduals} from './simple-regression.mjs';
 import {fitQuantileRegression,normalizeQuantileRegression} from './quantile-regression.mjs';
+import {computeQuantileModel,MULTIVARIABLE_QUANTILE_METHOD,normalizeQuantileModelOptions} from './quantile-model-design.mjs';
 import {fitScatterSmooth,normalizeSmoothFit} from './scatter-smooth-fit.mjs';
 import {isHistogramMarginal,MARGINAL_CHOICES,MAX_MARGINAL_BINS,normalizeMarginalDetails} from './scatter-marginal-options.mjs';
 import {MAX_HOVER_COLUMNS,hoverColumnIds} from './scatter-hover.mjs';
@@ -44,6 +45,7 @@ const referenceTolerance = Object.freeze({
 });
 
 export const STATISTICAL_METHODS = Object.freeze({
+  [MULTIVARIABLE_QUANTILE_METHOD]:Object.freeze({version:1,measurement:'numeric-and-categorical-design'}),
   [SCATTER_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CORRELATION_HEATMAP]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CAPABILITY]:Object.freeze({version:1,measurement:'numeric-column',referenceTolerance}),
@@ -271,7 +273,8 @@ export function normalizeStatisticalRequest(input) {
     selection = { start, end };
   }
 
-  const options=method===CAPABILITY?normalizeCapabilityOptions(input.options??{},source.columnId):
+  const options=method===MULTIVARIABLE_QUANTILE_METHOD?normalizeQuantileModelOptions(input.options??{},source.columnId):
+    method===CAPABILITY?normalizeCapabilityOptions(input.options??{},source.columnId):
     method===SCATTER_MATRIX?normalizeScatterMatrixOptions(input.options??{},source.columnId):
     method===CORRELATION_HEATMAP?normalizeCorrelationOptions(input.options??{},source.columnId):
     method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):
@@ -324,7 +327,7 @@ function univariateResult(method, options, column) {
 
 // The worker adapts the existing profiling implementation without retaining
 // another cache of statistical results.
-export function createStatisticalComputation(registry) {
+export function createStatisticalComputation(registry,{runQuantileModel}={}) {
   return async function compute(input, { signal, onProgress } = {}) {
     if (signal?.aborted) throw new DataError('ABORTED', 'Statistical computation cancelled.');
     const request = normalizeStatisticalRequest(input);
@@ -338,6 +341,10 @@ export function createStatisticalComputation(registry) {
     const selectedRows = selection ? selection.end - selection.start : rowCount;
     if (selectedRows > DEFAULT_LIMITS.rows) {
       throw new DataError('STATISTICAL_RESOURCE_LIMIT', 'Reduce the number of selected source rows.');
+    }
+    if(method===MULTIVARIABLE_QUANTILE_METHOD){
+      if(dataset.schemaVersion!==source.datasetSchemaVersion)invalidRequest('The pinned worksheet schema has changed.');
+      return computeQuantileModel(registry,request,{signal,onProgress,run:runQuantileModel});
     }
     if(method===CAPABILITY)return computeCapability(dataset,request,{signal,onProgress});
     if(method===SCATTER_MATRIX)return computeScatterMatrix(dataset,request,{signal,onProgress});

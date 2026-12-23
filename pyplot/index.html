@@ -163,8 +163,7 @@
       <label><input id="wp-export-compatible" type="checkbox"> Compatible copy for older PyPlot builds</label>
       <button id="wp-export" type="button">Export workspace</button>
     </div>
-    <label>Open a workspace file <input type="file" id="wp-import" accept=".ppw"></label>
-    <p id="wp-portable-note" class="pp-note">Export a complete .ppw file to open it on another device or browser profile. Local saves stay in this browser profile and account.</p>
+    <p id="wp-portable-note" class="pp-note">Export a .ppw backup. Use the local library to reopen workspaces saved in this browser profile and account.</p>
   </section>
   <dialog id="wp-dialog" aria-labelledby="wp-dialog-title" aria-describedby="wp-dialog-note">
     <form id="wp-dialog-form">
@@ -539,6 +538,13 @@
 </section>
 <section id="pp-capability" class="pp-wizard" aria-labelledby="pp-capability-title" tabindex="-1" hidden>
   <h2 id="pp-capability-title">Capability Analysis</h2>
+</section>
+<section id="pp-quantile-saved-model" class="pp-wizard" aria-labelledby="pp-quantile-saved-model-title" tabindex="-1" hidden>
+  <h2 id="pp-quantile-saved-model-title">Score saved quantile model</h2>
+  <p>Choose a fitted model JSON from Results and a CSV with up to 1,000 rows. Map each predictor to a CSV column, then score.</p>
+</section>
+<section id="pp-quantile-model" class="pp-wizard" aria-labelledby="pp-quantile-model-title" tabindex="-1" hidden>
+  <h2 id="pp-quantile-model-title">Quantile Regression</h2>
 </section>
 <section id="pp-correlation-heatmap" class="pp-wizard" aria-labelledby="pp-correlation-heatmap-title" tabindex="-1" hidden>
   <h2 id="pp-correlation-heatmap-title">Correlation Heatmap</h2>

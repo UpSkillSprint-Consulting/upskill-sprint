@@ -65,7 +65,6 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   for(const id of ['new','export','export-mode','export-compatible','name','refresh','session-only','autosave'])setWorkspaceControlDisabled(el(id),wait);
   setWorkspaceControlDisabled(el('save'),wait||(!local?'Enable browser-local saving first.':conflicted?'Open the latest revision or use Save As to create a separate copy.':''));
   setWorkspaceControlDisabled(el('save-as'),wait||(!local?'Enable browser-local saving first.':''));
-  if(el('import'))setWorkspaceControlDisabled(el('import'),wait);
   el('cancel').hidden=!busy||operation.committed;
   el('progress').hidden=!busy;
   el('retry').hidden=!recovering&&!conflicted&&!autoBlocked;
@@ -351,25 +350,6 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
     say('Portable workspace export created.');
    },{returnFocus:el('export'),progress:true})});
  }
- el('import')?.addEventListener('change',event=>{
-  const file=event.target.files?.[0];
-  event.target.value='';
-  if(!file||!canReplace()||operation)return;
-  ask({title:'Open a portable workspace?',message:'Open '+file.name+'? PyPlot will validate this file before replacing the workspace. Unsaved changes will be lost. Only open files you trust.',
-   button:'Open workspace file',run:()=>void run('Validating workspace file…',async(opts,current,committed)=>{
-    const result=await request('importPortable',{blob:file,confirmed:true},opts);
-    if(!current())return;
-    if(result?.status!=='restored')throw new DataError('RESTORE_FAILED','Could not open this workspace.');
-    committed();
-    await applyConfiguration(result,current);
-    if(!current())return;
-    useReplacement(result);
-    el('name').value=file.name.replace(/\.ppw$/i,'').slice(0,100)||'Imported workspace';
-    dirty=true;
-    say('Workspace file opened. Save a copy to keep it in this browser.');
-    focus(el('title'),false);
-   },{returnFocus:el('import'),progress:true,replacing:true})});
- });
  function newWorkspace(){
   if(!canReplace())return;
   const discard=()=>void run('Opening a new session workspace…',async(opts,current,committed)=>{

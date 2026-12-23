@@ -11,6 +11,7 @@ import {SCATTER_3D,scatter3dColumns} from './scatter-3d.mjs';
 import {PARETO,paretoColumns} from './pareto.mjs';
 import {BAR_CHART,barChartColumns} from './bar-chart.mjs';
 import {validateScatterSource} from './scatterplot.mjs';
+import {MULTIVARIABLE_QUANTILE_METHOD,validateQuantileModelSource} from './quantile-model-design.mjs';
 import {validateStatisticalProfileRequest} from './statistical-profiling.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {compileAnalysisPlan} from './analysis-data-contract.mjs';
@@ -107,6 +108,7 @@ function validateConfiguration(input,registry){
   request=>validateStatisticalProfileRequest(request,registry),(request,snapshot)=>validateHistogramSource(request,snapshot,registry),
   request=>validateScatterSource(request,registry.get(request.source.datasetId,request.source.version)),
   request=>{
+    if(request.method===MULTIVARIABLE_QUANTILE_METHOD)return validateQuantileModelSource(registry,request);
     const dataset=registry.get(request.source.datasetId,request.source.version);
     if(request.method===RAINCLOUD)raincloudSubjectColumn(dataset,request);
     return request.method===CAPABILITY?capabilityColumns(dataset,request):

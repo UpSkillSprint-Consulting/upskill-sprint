@@ -1083,3 +1083,76 @@
 .pp-capability-chart [data-capability-drill] { cursor: pointer; }
 .pp-capability-chart [data-capability-drill]:focus-visible { stroke: currentColor; stroke-width: 3; }
 .pp-capability-result details > div { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .5rem; }
+.pp-quantile-dashboard {
+  container-type: inline-size;
+  margin-block: .7rem;
+}
+.pp-quantile-dashboard-controls,
+.pp-quantile-panel-heading,
+.pp-quantile-panel-heading > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .65rem;
+}
+.pp-quantile-dashboard-controls {
+  margin-block: .5rem;
+}
+.pp-quantile-dashboard fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .75rem;
+  min-width: 0;
+}
+.pp-quantile-dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--pp-quantile-columns, auto-fit), minmax(0, 1fr));
+  gap: .65rem;
+  margin-block: .55rem;
+}
+.pp-quantile-dashboard-grid[data-columns="0"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+}
+.pp-quantile-dashboard-grid > section {
+  min-width: 0;
+  border: 1px solid var(--pp-shell-border, #7f8da3);
+  border-radius: .4rem;
+  padding: .5rem;
+}
+.pp-quantile-panel-heading {
+  justify-content: space-between;
+}
+.pp-quantile-panel-heading h4 {
+  margin: 0;
+}
+.pp-quantile-panel-plot {
+  width: 100%;
+  min-height: 18rem;
+}
+.pp-quantile-dashboard :is(button, input, select, summary, h4):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.pp-quantile-dashboard .pp-quantile-linked-row > :first-child {
+  border-inline-start: .24rem solid currentColor;
+  font-weight: 700;
+}
+.pp-quantile-dashboard [role="status"] {
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-quantile-dashboard :is(button, input, select, summary) {
+    transition: none;
+  }
+}
+@container (max-width: 54rem) {
+  .pp-quantile-dashboard-grid[data-columns="3"],
+  .pp-quantile-dashboard-grid[data-columns="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 34rem) {
+  .pp-quantile-dashboard-grid[data-columns] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

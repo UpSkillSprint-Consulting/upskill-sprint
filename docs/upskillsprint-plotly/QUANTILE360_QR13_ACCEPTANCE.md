@@ -1,0 +1,15 @@
+# Quantile360 QR13 release acceptance
+
+Engineering acceptance is tracked in [PR #550](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/550). The starting commit is `217104b2`, based on QR12 `0370ce36` in [PR #549](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/549). The QR12 [browser workflow](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/51208858652) exercised the saved-model and Python exports, browser scoring and account cleanup. The QR12 [full regression comparison](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/51208858429) used main at `78d10ae1116f4f076d07bfc972aca87ba2968cda`. The PR records the final QR13 head and its CI evidence.
+
+| Gate | Evidence and disposition |
+| --- | --- |
+| 11.01 Scope and requirements | QR01–QR10 cover request validation, fitting, the two entry points, inference, validation, scenarios and dashboard presentation. The [QR11 qualification matrix](QUANTILE360_QR11_QUALIFICATION.md) lists numerical and engineering evidence by package. [QR12](QUANTILE360_QR12_REPRODUCIBILITY.md) covers portable model scoring and script replay. |
+| 11.02 Integrated regression | The acceptance test reopens a workspace with a newer worksheet revision, reconstructs the pinned fit and compares exported JSON, Python script and scoring output. Browser coverage includes keyboard access, scoped automated accessibility checks, responsive layout, workspace recovery, scoring and account revocation. |
+| 11.03 Security, privacy and recovery | The production worker rejects portable archive inspection and import and has cloud persistence off by default. The browser fixture verifies the gates using a valid export, checks for workspace state changes, and exercises local save and reopen. The authorized fitted-model and CSV scoring formats are independent of portable workspace input. |
+| 11.04 Isolated preview and staging | Requires separate environment approval. PR #550 is scoped to local and CI qualification. |
+| 11.05 Rollback | The change is limited to the worker activation gate and import controls. An isolated rehearsal used the QR12 decoder and solver to reopen a QR13 archive, recover the schema 49 dashboard settings and reproduce the original coefficients. The browser fixture exercises local revision history. Preserve the approved settings if an earlier build is restored. |
+| 11.06 Specialist and owner acceptance | Human statistical and engineering sign-off, package-specific R quantreg comparison, screen-reader sessions, reference-device memory calibration and owner visual acceptance remain open. |
+| 11.07 Release decision | Reserved for the owner after the preceding gates are resolved. |
+
+Run `node --test tests/pyplot-activation-gate.test.js tests/pyplot-quantile-release-acceptance.test.js tests/pyplot-workspace-persistence.test.js`. The browser persistence fixture exercises the shipped worker for the denial checks and uses the test-only import worker for archive compatibility.
