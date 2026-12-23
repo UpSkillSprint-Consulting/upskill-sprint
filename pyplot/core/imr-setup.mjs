@@ -7,6 +7,7 @@ export function createImrSetup({document,api,onResult}){
  const Option=document.defaultView.Option;
  const fields={};
  const sections={};
+ const datePickers=[];
  const section=(id,title,open=false)=>{
   const details=node('details'),body=node('fieldset');
   details.open=open;details.append(node('summary',title),body);form.append(details);
@@ -29,12 +30,34 @@ export function createImrSetup({document,api,onResult}){
   wrapper.append(control);parent.append(wrapper);fields[key]=control;
   return control;
  }
+ function stageDatePicker(parent,key,label,target,suffix=''){
+  const row=node('div');
+  parent.append(row);
+  const input=field(row,key,label,'date');
+  const add=node('button','Add selected date');
+  add.type='button';
+  add.setAttribute('aria-label','Add '+label.toLowerCase());
+  row.append(add);
+  datePickers.push({key,input,add,target,row});
+  input.addEventListener('input',()=>{add.disabled=!input.value;});
+  add.addEventListener('click',()=>{
+   if(!input.value)return;
+   const marker=input.getAttribute('type')==='datetime-local'&&!/(?:Z|[+-]\d{2}:\d{2})$/.test(input.value)?
+    input.value+(input.value.length===16?':00':'')+'Z':input.value;
+   const targetField=fields[target];
+   if(target!=='stageValues'||!list(target).includes(marker))
+    targetField.value=[targetField.value.trimEnd(),marker+suffix].filter(Boolean).join('\n');
+   targetField.focus();
+   targetField.setSelectionRange(targetField.value.length,targetField.value.length);
+  });
+ }
  const source=section('data','Measurements and order',true);
  field(source,'measurements','Measurements','multiple');
  field(source,'groupColumnId','Independent streams','select');
  field(source,'stageColumnId','Stage column','select');
  field(source,'stageStart','Start a new stage','select',[['change','Whenever the stage value changes'],['first','First occurrence of specified values']],'change');
  field(source,'stageValues','Stage start values (one per line)','textarea');
+ stageDatePicker(source,'stageStartDate','Stage start date or time','stageValues');
  for(let i=0;i<3;i++)field(source,'stamp'+i,'Timestamp or stamp column '+(i+1),'select');
  source.append(node('p','Observations use worksheet order. Select more than one measurement with Ctrl or Command, or use the keyboard. Each measurement and stream has independent limits.'));
  const rows=section('rows','Row inclusion and estimation');
@@ -55,13 +78,15 @@ export function createImrSetup({document,api,onResult}){
  field(estimate,'mean','Historical mean','number');
  field(estimate,'sigma','Historical sigma','number');
  field(estimate,'stageHistorical','Historical stage overrides (stage | mean | sigma | start row)','textarea');
+ stageDatePicker(estimate,'stageHistoricalDate','Historical override stage date or time','stageHistorical',' | ');
  estimate.append(node('p','Enter one override per line. Use the stage label and its Start row from the stage report to target one occurrence. Leave the row blank to apply it to that label across stages. Blank parameters use the chart defaults.'));
  const transform=section('transform','Box-Cox transformation');
  field(transform,'boxCox','Box-Cox method','select',[['off','Off'],['manual','Manual lambda'],['auto','Choose lambda'],['auto-stage','Choose lambda for each stage']],'off');
  field(transform,'lambda','Lambda','number',[],.5);
  field(transform,'roundLambda','Round automatic lambda','checkbox',[],true);
- transform.append(node('p','Automatic rounding uses an approximate 95% interval. To override one occurrence of a stage, add its starting worksheet row from the stage report.'));
+ transform.append(node('p','Automatic rounding checks common values against the approximate 95% interval shown in the stage report. Add the starting worksheet row to override one occurrence of a repeated stage.'));
  field(transform,'stageLambda','Stage lambdas (stage | lambda | start row)','textarea');
+ stageDatePicker(transform,'stageLambdaDate','Box-Cox override stage date or time','stageLambda',' | ');
  const limits=section('limits','Control limits and display bounds');
  field(limits,'extended','Extended limits','select',[['off','Standard Shewhart limits'],['between-within','Between/Within standard deviation'],['min-max','Min/Max mean']],'off');
  field(limits,'alphaWithin','Within false-alarm probability','number',[],IMR_EXTENDED_DEFAULTS.alphaWithin);
@@ -122,6 +147,17 @@ export function createImrSetup({document,api,onResult}){
    const available=prefix!=='individual'||id===1||value('extended')==='off';
    enabled.disabled=busy||!available;k.disabled=busy||!available||!enabled.checked;
   }
+  const stageType=dataset?.columns.find(column=>column.id===value('stageColumnId'))?.type;
+  for(const {key,input,add,target,row} of datePickers){
+   const type=stageType==='datetime'?'datetime-local':'date';
+   if(input.getAttribute('type')!==type){input.type=type;input.value='';}
+   if(type==='datetime-local')input.step='0.001';
+   input.title=type==='datetime-local'?'Enter the worksheet timestamp in UTC.':'Choose a worksheet date.';
+   input.placeholder=type==='datetime-local'?'YYYY-MM-DDThh:mm:ss':'YYYY-MM-DD';
+   const visible=['date','datetime'].includes(stageType)&&!fields[target].parentElement.hidden;
+   row.hidden=!visible;show(key,visible);
+   add.disabled=input.disabled||!input.value;
+  }
   run.disabled=!ready||busy||!values('measurements').length;
   cancel.hidden=!busy;
  }
@@ -140,6 +176,11 @@ export function createImrSetup({document,api,onResult}){
  }
  const pair=(key)=>({lower:number(key+'Lower'),upper:number(key+'Upper')});
  const stageNumber=text=>text==null||text===''?null:Number(text);
+ const stageParts=(line,max)=>{
+  const parts=line.split('|').map(part=>part.trim());
+  if(parts.length>max)throw new Error('Enter one stage override per line using the column order shown in the field label.');
+  return parts;
+ };
  const rules=key=>ruleFields[key].filter(({enabled})=>enabled.checked)
   .map(({id,k})=>({id,k:k.valueAsNumber}));
  function optionsFromForm(){
@@ -151,12 +192,12 @@ export function createImrSetup({document,api,onResult}){
    estimateMode:value('estimateMode'),estimateRows:value('estimateRows'),span:number('span'),method:value('method'),
    nelson:fields.nelson.checked&&value('method')==='average',historical:{mean:number('mean'),sigma:number('sigma')},
    stageHistorical:list('stageHistorical').map(line=>{
-    const [stage,mean,sigma,startRow]=line.split('|').map(part=>part.trim());
+    const [stage,mean,sigma,startRow]=stageParts(line,4);
     return {stage,mean:stageNumber(mean),sigma:stageNumber(sigma),startRow:stageNumber(startRow)};
    }),
    boxCox:value('boxCox'),lambda:number('lambda'),roundLambda:fields.roundLambda.checked,
    stageLambda:list('stageLambda').map(line=>{
-    const [stage,lambda,startRow]=line.split('|').map(part=>part.trim());
+    const [stage,lambda,startRow]=stageParts(line,3);
     return {stage,lambda:stageNumber(lambda),startRow:stageNumber(startRow)};
    }),
    extended:value('extended'),alphaWithin:number('alphaWithin'),alphaBetween:number('alphaBetween'),extremeCount:number('extremeCount'),

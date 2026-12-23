@@ -20,7 +20,8 @@ const coreColumns=[
 ];
 const stageColumns=[['Baseline rows','number'],['Baseline ranges','number'],['Ranges omitted by Nelson','number'],
  ['Historical mean used','number'],['Historical sigma used','number'],['Within sigma','number'],['Box-Cox lambda','number'],
- ['Stage start row','number'],['Individuals guide sigma','number']];
+ ['Stage start row','number'],['Individuals guide sigma','number'],['Individuals limit status','text'],
+ ['Estimated Box-Cox lambda','number'],['Box-Cox approximate 95% lower','number'],['Box-Cox approximate 95% upper','number']];
 const pointColumns=[['Included in baseline selection','number'],['Raw measurement','number'],['Individual plotted','number'],['Moving range plotted','number'],
  ['Individuals center','number'],['Individuals LCL','number'],['Individuals UCL','number'],
  ['Moving range center','number'],['Moving range LCL','number'],['Moving range UCL','number'],['MR source rows','text']];
@@ -28,7 +29,9 @@ const rules=Array.from({length:8},(_,index)=>['I test '+(index+1),'number'])
  .concat(Array.from({length:4},(_,index)=>['MR test '+(index+1),'number']));
 const coreRow=(panel,stage,index,point)=>[panel.measurement,panel.group,stage.label,index+1,point?.row??null,point?.position??null,point?.stamp??null];
 const stageRow=stage=>[stage.estimationCount,stage.estimatedRanges,stage.nelsonOmitted,Number(stage.historicalMean),
- Number(stage.historicalSigma),stage.sigma,stage.lambda,stage.startRow,stage.i.scale];
+ Number(stage.historicalSigma),stage.sigma,stage.lambda,stage.startRow,stage.i.scale,
+ stage.extendedFallback==='standard'?'Standard limits fallback':stage.extendedFallback==='unavailable'?'Limits unavailable':null,
+ stage.boxCoxFit?.estimate??null,stage.boxCoxFit?.lower??null,stage.boxCoxFit?.upper??null];
 const pointRow=(stage,point,index,options)=>[Number(point.estimate),point.raw,point.value,point.range,
  stage.i.center,stage.i.lower,stage.i.upper,stage.mr.center,stage.mr.lower,stage.mr.upper,
  point.range===null?null:imrSourceRows(stage,index,'mr',options.span).join(' ')];
@@ -232,14 +235,21 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  const num=value=>value===null?'Unavailable':tickText(value,adaptiveFormat(graph),n=>String(Number(n.toFixed(2))));
  const stageReport=node('details'),stageSummary=node('summary','Stage estimates and control limits');
  const stagesTable=node('table'),thead=node('thead'),head=node('tr');
- for(const heading of ['Stage','Start row','Baseline rows','Baseline ranges','Nelson omissions','Mean source','Sigma source','Within σ','Individuals guide σ','λ','I CL','I LCL','I UCL','MR CL','MR LCL','MR UCL'])
+ const showLambdaInterval=panel.stages.some(stage=>stage.boxCoxFit!==null);
+ const headings=['Stage','Start row','Baseline rows','Baseline ranges','Nelson omissions','Mean source','Sigma source',
+  'Within σ','Individuals guide σ','λ'];
+ if(showLambdaInterval)headings.push('Estimated λ','Approximate 95% λ interval');
+ for(const heading of [...headings,'I CL','I LCL','I UCL','MR CL','MR LCL','MR UCL'])
   head.append(node('th',heading));
  thead.append(head);stagesTable.append(thead);
  const tbody=node('tbody');
  for(const stage of panel.stages){
   const row=node('tr');
+  const {boxCoxFit}=stage;
+  const lambdaInterval=boxCoxFit?.lower!=null?num(boxCoxFit.lower)+' to '+num(boxCoxFit.upper):'Unavailable';
   row.append(...[stage.label,stage.startRow,stage.estimationCount,stage.estimatedRanges,stage.nelsonOmitted,
    stage.historicalMean?'Historical':'Estimated',stage.historicalSigma?'Historical':'Estimated',num(stage.sigma),num(stage.i.scale),num(stage.lambda),
+   ...(showLambdaInterval?[num(boxCoxFit?.estimate??null),lambdaInterval]:[]),
    num(stage.i.center),num(stage.i.lower),num(stage.i.upper),num(stage.mr.center),num(stage.mr.lower),num(stage.mr.upper)]
    .map(value=>node('td',value)));
   tbody.append(row);
@@ -251,6 +261,18 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   report.append(node('p','At least one stage has too few valid moving ranges to estimate control limits.'));
  if(panel.stages.some(stage=>stage.sigma===0))
   report.append(node('p','An estimated stage has zero short-term variation. Run and zone rules are unavailable for that stage.'));
+ const fallback=panel.stages.filter(stage=>stage.extendedFallback);
+ if(fallback.length){
+  const warning=node('div');
+  warning.setAttribute('role','status');
+  warning.append(node('p','Extended limits could not be calculated for these stages.'));
+  const list=node('ul');
+  for(const stage of fallback){
+   const detail=stage.extendedFallback==='standard'?'Showing standard Individuals limits.':'Individuals limits are unavailable.';
+   list.append(node('li',stage.label+' (worksheet row '+stage.startRow+'). '+detail));
+  }
+  warning.append(list);wrapper.append(warning);
+ }
  report.append(stageReport);
  const signals=[];
  for(const [stageIndex,stage] of panel.stages.entries())for(const [index,point] of stage.points.entries()){
@@ -300,7 +322,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   next.addEventListener('click',()=>{offset+=pageSize;refresh();});
   findings.append(summary,position,list,previous,next);refresh();report.append(findings);
  }
- wrapper.append(toolbar,plot,status,details,report);host.append(wrapper);
+ wrapper.prepend(toolbar);wrapper.append(plot,status,details,report);host.append(wrapper);
  async function draw(force=false){
   if(!library||disposed)return;
   if(drawing){pending=true;return;}

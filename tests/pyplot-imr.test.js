@@ -113,6 +113,11 @@ test('automatic Box-Cox rounds only when the estimated interval admits the round
  const exact=resultStage(await large.run({...settings,roundLambda:false})).lambda;
  close(exact,.1457,.0001);
  assert.equal(resultStage(await large.run(settings)).lambda,exact);
+ const fit=resultStage(await small.run(settings)).boxCoxFit;
+ assert.ok(fit.lower<=fit.lambda&&fit.lambda<=fit.upper);
+ assert.equal(fit.estimate,exact);
+ const narrow=resultStage(await large.run(settings)).boxCoxFit;
+ assert.ok(narrow.lower>0&&narrow.upper<.5);
 });
 
 test('extended limits use the documented defaults and combined Individuals guide sigma',async()=>{
@@ -168,6 +173,49 @@ test('repeated labels can receive distinct historical parameters and Box-Cox lam
   {stage:'1',lambda:0},{stage:'1',startRow:5,lambda:.5},
  ]});
  assert.deepEqual(transformed.result.panels[0].stages.map(s=>s.lambda),[0,1,.5]);
+ for(const options of [
+  {stageHistorical:[{stage:'1',startRow:2,mean:10}]},
+  {boxCox:'auto',stageLambda:[{stage:'unknown',lambda:1}]},
+ ]){
+  await assert.rejects(()=>run({stageColumnId:stage,...options}),/No chart stage matches/);
+ }
+});
+
+test('date stage markers and overrides accept worksheet dates and legacy encoded dates',async()=>{
+ const {parseIsoDate}=await import('../pyplot/core/temporal.mjs');
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const worker=createWorkerService(),before=parseIsoDate('2026-11-08'),after=parseIsoDate('2026-11-09');
+ const dataset=await worker('register',{input:{name:'Dated measurements',source:{kind:'sample'},
+  columns:[{name:'Reading',type:'number'},{name:'Start',type:'date'}],rows:[[8,before],[9,before],[12,after],[13,after]]}});
+ const [columnId,stageColumnId]=dataset.columns.map(column=>column.id);
+ const source={datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId};
+ const run=options=>worker('statisticalComputation',{schemaVersion:1,method:'i-mr',methodVersion:1,source,options});
+ const options={stageColumnId,stageStart:'first',stageValues:['2026-11-09'],
+  stageHistorical:[{stage:'2026-11-09',startRow:3,mean:20,sigma:1}]};
+ const data=await run(options);
+ assert.deepEqual(data.result.panels[0].stages.map(stage=>[stage.label,stage.startRow,stage.i.center]),
+  [['2026-11-08',1,8.5],['2026-11-09',3,20]]);
+ const old=await run({...options,stageValues:[String(after)],stageHistorical:[{...options.stageHistorical[0],stage:String(after)}]});
+ assert.deepEqual(old.result,data.result);
+ await assert.rejects(()=>run({...options,stageValues:['2026-11-10']}),/missing from the selected worksheet rows/);
+});
+
+test('extended limits report a standard fallback or unavailable limits for an empty baseline',async()=>{
+ const {run}=await fixture([8,10,12]);
+ const {imrWorksheet}=await import('../pyplot/core/imr-render.mjs');
+ for(const extended of ['between-within','min-max']){
+  const options={extended,estimateMode:'omit',estimateRows:'1:3'};
+  const data=await run({...options,historical:{mean:10,sigma:1}});
+  const stage=resultStage(data);
+  assert.equal(stage.extendedFallback,'standard');
+  assert.deepEqual([stage.i.lower,stage.i.upper],[7,13]);
+  assert.ok(data.warnings.includes('IMR_EXTENDED_LIMIT_FALLBACK'));
+  const output=imrWorksheet(data,'stages');
+  assert.equal(output.rows[0][output.columns.findIndex(column=>column.name==='Individuals limit status')],'Standard limits fallback');
+  const unavailable=await run(options);
+  assert.equal(resultStage(unavailable).extendedFallback,'unavailable');
+  assert.equal(resultStage(unavailable).i.upper,null);
+ }
 });
 
 test('I-MR worker capture restores calculations and formatting and stores complete worksheet rows',async()=>{

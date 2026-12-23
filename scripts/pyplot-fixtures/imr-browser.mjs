@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {parseIsoDate} from '../../pyplot/core/temporal.mjs';
 
 export async function checkImr(browser,origin){
  const page=await browser.newPage({viewport:{width:1440,height:1000}});
  page.setDefaultTimeout(20000);
  try{
   const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
-  const sample=Array.from({length:32},(_,index)=>[index<12||index>=24?'Before':'After',index===28?30:10+(index%3)*.15,true]);
-  const body=source.replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(sample));
+  const before='2026-11-08',after='2026-11-09';
+  const sample=Array.from({length:32},(_,index)=>[parseIsoDate(index<12||index>=24?before:after),index===28?30:10+(index%3)*.15,true]);
+  const body=source.replace("{name:'Shift',type:'text'}","{name:'Phase date',type:'date'}")
+   .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(sample));
   assert.notEqual(body,source);
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
   await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body}));
@@ -29,12 +32,31 @@ export async function checkImr(browser,origin){
   await member.locator('.pp-shell-menubar summary').filter({hasText:/^Control Charts$/}).click();
   await member.getByRole('button',{name:'I-MR Chart',exact:true}).filter({visible:true}).first().click();
   const setup=member.locator('#pp-i-mr');
-  await setup.getByLabel('Stage column',{exact:true}).selectOption({label:'Shift'});
+  await setup.getByLabel('Stage column',{exact:true}).selectOption({label:'Phase date'});
+  const stageStart=setup.getByLabel('Start a new stage',{exact:true});
+  const chooseDate=async(label,date)=>{
+   const picker=setup.getByLabel(label,{exact:true});
+   assert.equal(await picker.getAttribute('type'),'date');
+   // Set the calendar selection without Playwright's synthetic focus on WebKit's native date segments.
+   await picker.evaluate((input,value)=>{
+    input.value=value;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+   },date);
+  };
+  await stageStart.selectOption('first');
+  await chooseDate('Stage start date or time',after);
+  await setup.getByRole('button',{name:'Add stage start date or time',exact:true}).click();
+  assert.equal(await setup.getByLabel(/^Stage start values/).inputValue(),after);
+  await stageStart.selectOption('change');
   await setup.getByText('Moving range and historical parameters',{exact:true}).click();
   await setup.getByLabel('Historical mean',{exact:true}).fill('10');
   await setup.getByLabel('Historical sigma',{exact:true}).fill('.3');
   const historical=setup.getByLabel(/^Historical stage overrides/);
-  await historical.fill('Before | 10 | .3 | 1\nBefore | 10.2 | .4 | 25');
+  await chooseDate('Historical override stage date or time',before);
+  await setup.getByRole('button',{name:'Add historical override stage date or time',exact:true}).click();
+  assert.match(await historical.inputValue(),new RegExp('^'+before));
+  await historical.fill(before+' | 10 | .3 | 1\n'+before+' | 10.2 | .4 | 25');
   await setup.getByText('Individuals rules',{exact:true}).click();
   const individual=setup.locator('details').filter({has:page.getByText('Individuals rules',{exact:true})});
   const test2=individual.getByLabel('Test 2 · Points on one side of the center line',{exact:true});
@@ -88,10 +110,14 @@ export async function checkImr(browser,origin){
   const extended=setup.getByLabel('Extended limits',{exact:true});
   await extended.selectOption('between-within');
   await setup.getByLabel('Additional sigma guides',{exact:true}).fill('1 2');
+  await reveal('Row inclusion and estimation');
+  await setup.getByLabel('Rows to estimate limits',{exact:true}).selectOption('omit');
+  await setup.getByLabel('Baseline worksheet rows',{exact:true}).fill('1:12');
   assert.ok(await test2.isDisabled());
   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});
   await plot.locator('.modebar').waitFor();
+  await chart.getByText(/2026-11-08 \(worksheet row 1\)\. Showing standard Individuals limits/).waitFor();
   const enable=async()=>{
    await member.locator('#wp-consent-check').check();
    await member.locator('#wp-enable').click();
@@ -107,13 +133,14 @@ export async function checkImr(browser,origin){
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await close.press('Enter');
   await plot.locator('.modebar').waitFor();
+  await chart.getByText(/2026-11-08 \(worksheet row 1\)\. Showing standard Individuals limits/).waitFor();
   assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis2.matches),'x');
   assert.ok(await plot.evaluate(el=>el.layout.shapes.some(shape=>shape.line?.color==='#a33467')));
   assert.deepEqual(await dimension(),size);
   await openEditor();
   assert.equal(await setup.getByLabel('Historical sigma',{exact:true}).inputValue(),'0.3');
-  assert.equal(await setup.getByLabel('Stage column',{exact:true}).locator('option:checked').textContent(),'Shift');
-  assert.equal(await historical.inputValue(),'Before | 10 | 0.3 | 1\nBefore | 10.2 | 0.4 | 25');
+  assert.equal(await setup.getByLabel('Stage column',{exact:true}).locator('option:checked').textContent(),'Phase date');
+  assert.equal(await historical.inputValue(),before+' | 10 | 0.3 | 1\n'+before+' | 10.2 | 0.4 | 25');
   assert.equal(await extended.inputValue(),'between-within');
   assert.equal(await setup.getByLabel('Additional sigma guides',{exact:true}).inputValue(),'1 2');
   assert.ok(await test2.isDisabled());

@@ -5,6 +5,7 @@ import {isScatterMeasurement} from './scatter-design.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 import {modelQuantile} from './distribution-fit.mjs';
+import {DAY_MS,isTemporalValue,parseIsoDate,parseIsoDatetime} from './temporal.mjs';
 
 export const IMR='i-mr';
 export const IMR_NAME='I-MR Chart';
@@ -27,6 +28,25 @@ const numeric=(value,name)=>{
 const text=(value,max=200)=>typeof value==='string'&&value.length<=max;
 const id=value=>text(value,4096)&&value.trim().length>0;
 const ids=(value,max)=>Array.isArray(value)&&value.length<=max&&value.every(id)&&new Set(value).size===value.length;
+
+function stageLabel(value,type){
+ if(value==null)return 'Missing stage';
+ if(type==='date')return new Date(value*DAY_MS).toISOString().split('T')[0];
+ if(type==='datetime')return new Date(value).toISOString();
+ return String(value);
+}
+
+function stageInput(value,type){
+ if(!['date','datetime'].includes(type)||value==='Missing stage')return value;
+ try{
+  const number=/^-?\d+$/.test(value)?Number(value):type==='date'?parseIsoDate(value):parseIsoDatetime(value);
+  if(!isTemporalValue(number,type))throw new RangeError();
+  return stageLabel(number,type);
+ }catch{
+  fail(type==='date'?'Choose a worksheet stage date or enter it as YYYY-MM-DD.':
+   'Choose a worksheet stage date and time or enter a full ISO timestamp with an offset.');
+ }
+}
 
 // Harter range constants and the published large-window approximations.
 const d2=[null,1.693,2.059,2.326,2.534,2.704,2.847,2.970,3.078,3.173,3.258,3.336,3.407,3.472,3.532,3.588,3.640,3.689,3.735,3.778,3.819,3.858,3.895,3.931,3.964,3.997,4.027,4.057,4.086,4.113,4.139,4.165,4.189,4.213,4.236,4.259,4.280,4.301,4.322,4.341,4.361,4.379,4.398,4.415,4.433,4.450,4.466,4.482,4.498];
@@ -178,12 +198,30 @@ function windowRanges(values,span){
 function optimalLambda(points,span,round){
  const logs=points.map(({raw,estimate})=>estimate&&raw!==null?Math.log(raw):null);
  const eligible=logs.filter(value=>value!==null);
- if(eligible.length<2||eligible.every(value=>value===eligible[0]))return 1;
+ const unavailable={lambda:1,estimate:null,lower:null,upper:null};
+ if(eligible.length<2||eligible.every(value=>value===eligible[0]))return unavailable;
  const center=mean(eligible);
+ const lows=[],highs=[];
+ for(let end=span-1;end<logs.length;end++){
+  let low=Infinity,high=-Infinity;
+  for(let index=end;index>end-span;index--){
+   const log=logs[index];
+   if(log===null){low=Infinity;break;}
+   low=Math.min(low,log);high=Math.max(high,log);
+  }
+  if(low!==Infinity){lows.push(low-center);highs.push(high-center);}
+ }
+ if(!lows.length)return unavailable;
  const score=lambda=>{
-  const transformed=logs.map(log=>log===null?null:lambda===0?log-center:Math.expm1(lambda*(log-center))/lambda);
-  const ranges=windowRanges(transformed,span).filter(value=>finite(value));
-  return ranges.length?mean(ranges):Infinity;
+  let total=0;
+  for(let index=0;index<lows.length;index++){
+   const low=lows[index],range=highs[index]-low;
+   if(range===0)continue;
+   if(lambda===0){total+=range;continue;}
+   const scale=Math.abs(lambda),edge=lambda>0?highs[index]:low;
+   total+=Math.exp(lambda*edge)*(-Math.expm1(-scale*range))/scale;
+  }
+  return total/lows.length;
  };
  let lo=-5,hi=5;
  for(let i=0;i<25;i++){
@@ -192,13 +230,24 @@ function optimalLambda(points,span,round){
  }
  const best=(lo+hi)/2;
  const minimum=score(best);
- if(!finite(minimum)||minimum===0)return 1;
- if(!round)return best;
- const rounded=[Math.round(best),-.5,.5].reduce((closest,value)=>
-  Math.abs(value-best)<Math.abs(closest-best)?value:closest,Math.round(best));
- // Approximate 95% profile cutoff on the standardized moving-range scale.
+ if(!finite(minimum)||minimum===0)return unavailable;
+ // Profile approximation on the standardized moving-range scale.
+ // Minitab publishes its rounding rule and example endpoints, but not its cutoff calculation.
  const cutoff=minimum*Math.exp(3.841458820694124/(2*eligible.length));
- return score(rounded)<=cutoff?rounded:best;
+ const bound=edge=>{
+  if(score(edge)<=cutoff)return edge;
+  let inside=best,outside=edge;
+  for(let i=0;i<23;i++){
+   const mid=(inside+outside)/2;
+   if(score(mid)<=cutoff)inside=mid;else outside=mid;
+  }
+  return inside;
+ };
+ const lower=bound(-5),upper=bound(5);
+ const candidates=[-5,-4,-3,-2,-1,-.5,0,.5,1,2,3,4,5];
+ const rounded=candidates.filter(value=>value>=lower&&value<=upper)
+  .sort((a,b)=>Math.abs(a-best)-Math.abs(b-best)||b-a)[0];
+ return {lambda:round?(rounded??best):best,estimate:best,lower,upper};
 }
 
 function extendedI(values,sigma,center,sampleMean,options){
@@ -272,8 +321,9 @@ function stageOverride(entries,{label,startRow}){
 
 function processStage(stage,options,sharedLambda){
  const {points,label,startRow}=stage,{span,boxCox,method,nelson}=options;
- const lambda=boxCox==='off'?null:stageOverride(options.stageLambda,stage)?.lambda??
-   (boxCox==='manual'?options.lambda:boxCox==='auto-stage'?optimalLambda(points,span,options.roundLambda):sharedLambda);
+ const fixed=stageOverride(options.stageLambda,stage)?.lambda??(boxCox==='manual'?options.lambda:null);
+ const boxCoxFit=fixed!==null?null:boxCox==='auto-stage'?optimalLambda(points,span,options.roundLambda):sharedLambda;
+ const lambda=boxCox==='off'?null:fixed??boxCoxFit?.lambda??null;
  const values=points.map(({raw})=>raw===null||lambda===null?raw:lambda===0?Math.log(raw):raw**lambda);
  if(values.some(value=>value!==null&&!finite(value)))fail('The selected Box-Cox transformation overflowed.');
  const estimation=values.map((value,index)=>points[index].estimate?value:null);
@@ -303,6 +353,8 @@ function processStage(stage,options,sharedLambda){
  const ext=extendedI(estimation,sigma,center,sampleMean,options);
  const i={center,scale:ext?.scale??sigma,lower:ext?.lower??(center!==null&&sigma!==null?center-iK*sigma:null),
   upper:ext?.upper??(center!==null&&sigma!==null?center+iK*sigma:null)};
+ const extendedFallback=options.extended!=='off'&&!ext?
+  (i.lower===null?'unavailable':'standard'):null;
  const rangeCenter=sigma===null?null:sigma*constants.d2,rangeScale=sigma===null?null:sigma*constants.d3;
  const mr={center:rangeCenter,scale:rangeScale,lower:rangeCenter===null?null:Math.max(0,rangeCenter-mrK*rangeScale),
   upper:rangeCenter===null?null:rangeCenter+mrK*rangeScale};
@@ -310,7 +362,8 @@ function processStage(stage,options,sharedLambda){
   fail('The measurement range is too large to calculate finite control limits.');
  const iRules=options.extended==='off'?options.individualRules:options.individualRules.filter(test=>test.id===1);
  const iSignals=imrSignals(values,i,iRules),mrSignals=imrSignals(ranges,mr,options.rangeRules);
- return {label,startRow,lambda,sigma,estimationCount:baseline.length,estimatedRanges:retained.length,nelsonOmitted:estimates.length-retained.length,
+ return {label,startRow,lambda,boxCoxFit,sigma,extendedFallback,estimationCount:baseline.length,
+  estimatedRanges:retained.length,nelsonOmitted:estimates.length-retained.length,
   historicalMean:stageHistory?.mean!=null||options.historical.mean!==null,historicalSigma:historicalSigma!==null,
   i,mr,points:points.map((point,index)=>({...point,value:values[index],range:ranges[index],iSignals:iSignals[index],mrSignals:mrSignals[index]}))};
 }
@@ -324,7 +377,21 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
  const start=request.selection?.start??0,end=request.selection?.end??reader.rowCount;
  if((end-start)*measurements.length>500000)fail('Select up to 500,000 row and measurement combinations.');
  const groups=new Map(),panels=[];
- const stageStarts=new Set(options.stageValues);
+ const stageType=stage?.col.type;
+ const stageStarts=new Set(stage&&options.stageStart==='first'?options.stageValues.map(value=>stageInput(value,stageType)):[]);
+ const foundMarkers=new Set();
+ const stageTargets=new Set();
+ const normalizeOverrides=entries=>{
+  const seen=new Set();
+  return stage?entries.map(entry=>{
+   const label=stageInput(entry.stage,stageType),target=JSON.stringify([label,entry.startRow??null]);
+   if(seen.has(target))fail('Use one override per stage and starting row.');
+   seen.add(target);
+   return {...entry,stage:label};
+  }):[];
+ };
+ const stageOptions={...options,stageHistorical:normalizeOverrides(options.stageHistorical),
+  stageLambda:options.boxCox==='off'?[]:normalizeOverrides(options.stageLambda)};
  const conditionValue=condition&&isScatterMeasurement(condition.col)?Number(options.condition.value):options.condition?.value;
  if(condition&&isScatterMeasurement(condition.col)&&(!options.condition.value.trim()||!finite(conditionValue)))
   fail('Enter a numeric row condition for the measurement column.');
@@ -343,7 +410,8 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
    current={label:group?String(groupValue??'Missing group'):'',labelSeen:new Set(),stages:[]};
    groups.set(groupValue,current);
   }
-  const marker=String(stageValue??'Missing stage');
+  const marker=stageLabel(stageValue,stageType);
+  if(stageStarts.has(marker))foundMarkers.add(marker);
   const previous=current.stages.at(-1);
   const newStage=!previous||stage&&(options.stageStart==='change'?previous.marker!==marker:
    stageStarts.has(marker)&&!current.labelSeen.has(marker));
@@ -354,6 +422,10 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
   }
   const phase=current.stages.at(-1);
   if(!included&&!options.leaveGaps)continue;
+  if(stage&&!phase.series[0].length){
+   stageTargets.add(JSON.stringify([phase.label,null]));
+   stageTargets.add(JSON.stringify([phase.label,phase.startRow]));
+  }
   const baseline=options.estimateMode==='all'||(options.estimateMode==='include'?
    inRanges(estimated,sourceRow):!inRanges(estimated,sourceRow));
   const stamp=stamps.map(column=>String(read(row,column)??'')).join(' / ');
@@ -364,11 +436,16 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
    phase.series[index].push({row:sourceRow,stamp,raw,estimate:included&&baseline});
   }
  }
+ for(const marker of stageStarts)if(!foundMarkers.has(marker))fail('Stage start value “'+marker+'” is missing from the selected worksheet rows.');
+ for(const entry of [...stageOptions.stageHistorical,...stageOptions.stageLambda]){
+  if(!stageTargets.has(JSON.stringify([entry.stage,entry.startRow??null])))
+   fail('No chart stage matches “'+entry.stage+'”'+(entry.startRow?' starting at worksheet row '+entry.startRow:'')+'. Check the stage column, start rule, and row selection.');
+ }
  for(const stream of groups.values())for(const [index,{col}] of measurements.entries()){
   const stageList=stream.stages.map(({label,startRow,series})=>({label,startRow,points:series[index]})).filter(phase=>phase.points.length);
   if(!stageList.length)continue;
   const lambda=options.boxCox==='auto'?optimalLambda(stageList.flatMap(phase=>[...phase.points,{raw:null,estimate:false}]),options.span,options.roundLambda):null;
-  const stages=stageList.map(phase=>processStage(phase,options,lambda));
+  const stages=stageList.map(phase=>processStage(phase,stageOptions,lambda));
   let position=0;
   for(const phase of stages){
    for(const point of phase.points)point.position=++position;
@@ -379,5 +456,6 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
  onProgress?.(end-start,end-start);
  return {schemaVersion:1,request,result:{panels,stampLabels:stamps.map(({col})=>col.name)},
   observations:{included:panels.reduce((sum,panel)=>sum+panel.stages.reduce((count,phase)=>count+phase.points.filter(point=>point.value!==null).length,0),0)},
-  warnings:panels.length?[]:['NO_ELIGIBLE_OBSERVATIONS']};
+  warnings:panels.length?(panels.some(panel=>panel.stages.some(phase=>phase.extendedFallback))?
+   ['IMR_EXTENDED_LIMIT_FALLBACK']:[]):['NO_ELIGIBLE_OBSERVATIONS']};
 }
