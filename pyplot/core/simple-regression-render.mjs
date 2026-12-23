@@ -178,7 +178,9 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
   const settings=graph.formatting?.regressionStyle?.dashboard??{};
   const separate=dashboard&&settings.view==='separate';
   const adaptive=adaptiveFormat(graph);
-  const columnsFor=(width,count)=>panelColumns(width,count,{...adaptive,panelColumns:settings.columns??1},1,240);
+  const columnKey=separate?'separateColumns':'columns';
+  const preferredColumns=settings[columnKey]??1;
+  const columnsFor=(width,count)=>panelColumns(width,count,{...adaptive,panelColumns:preferredColumns},1,240);
   if(dashboard){
    const controls=document.createElement('div');controls.className='pp-residual360-view';
    function select(label,items,key,current){
@@ -188,11 +190,11 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
      const option=document.createElement('option');option.value=value;option.textContent=text;input.append(option);
     }
     input.value=current;input.disabled=!onDashboardChange;
-    input.addEventListener('change',()=>onDashboardChange?.({[key]:key==='columns'?Number(input.value):input.value}));
+    input.addEventListener('change',()=>onDashboardChange?.({[key]:key==='view'?input.value:Number(input.value)}));
     wrapper.append(input);controls.append(wrapper);
    }
    select('Display diagnostics',[['matrix','Matrix'],['separate','Separate plots']],'view',separate?'separate':'matrix');
-   select('Plots per row',RESIDUAL360_COLUMNS.map(count=>[count,count]),'columns',settings.columns??1);
+   select('Plots per row',RESIDUAL360_COLUMNS.map(count=>[count,count]),columnKey,preferredColumns);
    target.before(controls);
   }
   const panels=dashboard?RESIDUAL_PANELS.filter(([id])=>!settings.panels||settings.panels.includes(id)):RESIDUAL_PANELS.slice(0,4);

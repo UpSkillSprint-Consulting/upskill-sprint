@@ -527,6 +527,8 @@ export async function checkSimpleRegression(browser,origin){
   await display.selectOption('separate');
   const panels=result.locator('.pp-residual360-separate > section');
   assert.equal(await panels.count(),9);
+  assert.equal(await perRow.inputValue(),'1');
+  await perRow.selectOption('4');
   assert.equal(await perRow.inputValue(),'4');
   assert.equal(await panels.nth(0).evaluate(panel=>panel.offsetTop),await panels.nth(3).evaluate(panel=>panel.offsetTop));
   await perRow.selectOption('1');
@@ -577,6 +579,7 @@ export async function checkSimpleRegression(browser,origin){
   assert.equal(await fitted.getByLabel('Height (px)',{exact:true}).inputValue(),'540');
   assert.equal(await fitted.getByLabel('Lock aspect ratio',{exact:true}).isChecked(),true);
   await display.selectOption('matrix');
+  assert.equal(await perRow.inputValue(),'4');
   await dashboard.getByText('Influence by worksheet row',{exact:true}).waitFor();
   await panelCount(9);
   const formatting=await dashboard.evaluate(node=>({
