@@ -58,6 +58,43 @@ test('QR09 leaves optional panels unavailable and validates explicit panel selec
  assert.throws(()=>buildQuantileDashboard(data,{scenarioId:'missing'}),{code:'INVALID_QUANTILE_DASHBOARD'});
 });
 
+test('The corrected fan extends the range across crossings without changing the original estimates',async()=>{
+ const {buildQuantileDashboard}=await import('../pyplot/core/quantile-dashboard.mjs');
+ const {quantilePanelFigure}=await import('../pyplot/core/quantile-dashboard-traces.mjs');
+ const data=sample();
+ delete data.result.validation;
+ const quantiles=[.1,.25,.5,.75,.9],values=[11,12,13,14];
+ const predictions=[
+  [39.46,39.47,41.03,44.76,48.70],
+  [44.015,43.628,45.15,49.04,52.98],
+  [48.56,47.786,49.27,53.31,57.26],
+  [null,51.94,53.4,57.59,61.54],
+ ];
+ data.request={options:{scenarios:{grid:{columnId:'speed'}}}};
+ Object.assign(data.result,{
+  fit:{models:quantiles.map(q=>({q,coefficients:[1,2]}))},numericDomain:{speed:{min:11,max:14}},
+  rowIds:[],sourceIndices:[],diagnostics:{values:{speed:[]},actual:[]},
+  metadata:{speed:{}},scenarios:{rows:values.map((x,i)=>({id:String(i),status:'scored',crossings:[],
+   values:{speed:x},predictions:predictions[i].map((value,j)=>({q:quantiles[j],value}))}))},
+ });
+ const before=structuredClone(data);
+ const fan=settings=>buildQuantileDashboard(data,settings).panels.find(panel=>panel.id==='fan');
+ const original=fan({});
+ assert.equal(original.points[1].reason,'Quantiles cross within the range.');
+ assert.equal(original.points[1].lower,null);
+ const corrected=fan({fanCrossing:'rearranged'});
+ assert.deepEqual(corrected.points[1].predictions,[43.628,44.015,45.15,49.04,52.98]);
+ assert.equal(corrected.points[1].lower,43.628);
+ assert.equal(corrected.points[1].upper,52.98);
+ assert.equal(corrected.points[3].lower,null);
+ const band=quantilePanelFigure(corrected).traces.find(trace=>trace.fill==='tonexty');
+ assert.deepEqual(band.x,[11,12,13]);
+ assert.match(band.name,/corrected/);
+ assert.deepEqual(fan({fanCrossing:'original'}),original);
+ assert.deepEqual(data,before);
+ assert.throws(()=>fan({fanCrossing:'unknown'}),{code:'INVALID_QUANTILE_DASHBOARD'});
+});
+
 test('QR09 builds all fifteen figures from a single fit with ranges, held-out observations and an OLS overlay',async()=>{
  const {DatasetRegistry}=await import('../pyplot/core/dataset.mjs');
  const {createStatisticalComputation}=await import('../pyplot/core/statistical-computation.mjs');

@@ -1,19 +1,18 @@
 import {QUANTILE_MAX_SCENARIOS} from './quantile-scenarios.mjs';
+import {formatQuantileSummaryValue} from './quantile-model-report.mjs';
 
 const pageSize=40;
-const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
-const format=value=>typeof value==='number'?number.format(value):String(value??'—');
 const quantileLabel=q=>'Q('+q+')';
 const quote=value=>'"'+(/^[\s]*[=+@-]|^[\t\r\n]/u.test(value)?"'":'')+value.replaceAll('"','""')+'"';
 const csvRow=fields=>fields.map(value=>typeof value==='string'?quote(value):value??'').join(',')+'\r\n';
 const rangeLabels={central:'Central range',lower:'Lower limit',upper:'Upper limit'};
 
-function rowNotes(row,columns){
+function rowNotes(row,columns,format=String){
  const notes=[];
  if(row.reason)notes.push(row.reason+(row.columnId?' '+columns[row.columnId]+'.':''));
- if(row.crossings?.length)notes.push('Crossing: '+row.crossings.map(({from,to})=>quantileLabel(from)+' > '+quantileLabel(to)).join(', '));
+ if(row.crossings?.length)notes.push('Crossing: '+row.crossings.map(({from,to})=>quantileLabel(format(from))+' > '+quantileLabel(format(to))).join(', '));
  if(row.extrapolation?.length)notes.push('Outside observed bounds: '+row.extrapolation.map(({columnId,min,max})=>
-  columns[columnId]+' ['+min+', '+max+']').join(', '));
+  columns[columnId]+' ['+format(min)+', '+format(max)+']').join(', '));
  return notes.join(' ');
 }
 
@@ -37,13 +36,16 @@ export function renderQuantileScenarioResults(document,data,host,add,label='Scen
  const range=data.request.options.scenarios.range;
  const available=rows.filter(row=>row.status==='scored').length;
  add(host,'p',available+' of '+rows.length+' scenarios scored. Predictions use the pinned model coefficients.');
- if(range)add(host,'p',number.format(range.coverage*100)+'% '+rangeLabels[range.kind].toLowerCase()+' from fitted conditional quantiles.');
+ if(range)add(host,'p',formatQuantileSummaryValue(range.coverage*100)+'% '+rangeLabels[range.kind].toLowerCase()+' from fitted conditional quantiles.');
  const scroll=add(host,'div','');scroll.className='pp-result-table-scroll';
  const table=add(scroll,'table','');table.setAttribute('aria-label',label);
  const header=add(add(table,'thead',''),'tr','');
- const headings=['Scenario',...predictors.map(id=>columns[id]),...quantiles.map(quantileLabel),
-  ...(range?['Lower limit','Upper limit','Range status']:[]),'Notes'];
- for(const heading of headings)add(header,'th',heading).scope='col';
+ for(const heading of ['Scenario',...predictors.map(id=>columns[id])])add(header,'th',heading).scope='col';
+ for(const q of quantiles){
+  const cell=add(header,'th',quantileLabel(formatQuantileSummaryValue(q)));
+  cell.title=quantileLabel(q);cell.scope='col';
+ }
+ for(const heading of [...(range?['Lower limit','Upper limit','Range status']:[]),'Notes'])add(header,'th',heading).scope='col';
  const body=add(table,'tbody','');
  const paging=add(host,'div','');
  const previous=add(paging,'button','Previous scenarios'),next=add(paging,'button','Next scenarios'),status=add(paging,'span','');
@@ -56,16 +58,16 @@ export function renderQuantileScenarioResults(document,data,host,add,label='Scen
    const points=new Map(entry.predictions?.map(point=>[point.q,point])??[]);
    const tr=add(body,'tr','');
    add(tr,'th',entry.id).scope='row';
-   for(const id of predictors)add(tr,'td',format(entry.values[id]));
+   for(const id of predictors)add(tr,'td',formatQuantileSummaryValue(entry.values[id]));
    for(const q of quantiles){
-    const point=points.get(q),cell=add(tr,'td',format(point?.value));
+    const point=points.get(q),cell=add(tr,'td',formatQuantileSummaryValue(point?.value));
     if(point?.reason)cell.title=point.reason;
    }
    if(range){
-    for(const value of [entry.range?.lower,entry.range?.upper])add(tr,'td',format(value));
+    for(const value of [entry.range?.lower,entry.range?.upper])add(tr,'td',formatQuantileSummaryValue(value));
     add(tr,'td',entry.range?.reason??(entry.range?'Available':'Scenario unavailable'));
    }
-   add(tr,'td',rowNotes(entry,columns));
+   add(tr,'td',rowNotes(entry,columns,formatQuantileSummaryValue));
   }
   previous.disabled=offset===0;next.disabled=offset+pageSize>=rows.length;
   status.textContent=' Rows '+(offset+1)+'–'+Math.min(offset+pageSize,rows.length)+' of '+rows.length;
@@ -150,7 +152,7 @@ export function renderQuantileScenarioPanel(document,data,host,add,apply){
   show(min,manual);show(max,manual);
   show(count,Boolean(id)&&mode.value==='count');show(step,Boolean(id)&&mode.value==='step');
   show(custom,Boolean(id)&&mode.value==='custom');
-  bounds.textContent=domain?'Observed bounds '+format(domain.min)+' to '+format(domain.max)+'.':'';
+  bounds.textContent=domain?'Observed bounds '+formatQuantileSummaryValue(domain.min)+' to '+formatQuantileSummaryValue(domain.max)+'.':'';
   for(const hold of holds){
    hold.group.hidden=hold.id===id;hold.method.disabled=hold.group.hidden;
    show(hold.value,!hold.group.hidden&&hold.method.value==='custom');

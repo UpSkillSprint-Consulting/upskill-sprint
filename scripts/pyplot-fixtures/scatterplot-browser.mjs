@@ -754,7 +754,7 @@ export async function checkQuantileModel(browser,origin){
    const notices=await dockSetup.getByRole('status').allTextContents();
    throw new Error('Quantile bootstrap did not finish: '+notices.join(' '),{cause:error});
   });
-  await result.getByText(/90% Bonferroni across 8 coefficients.*Seed 1234/).waitFor();
+  await result.getByText(/90\.00% Bonferroni across 8 coefficients.*Seed 1234/).waitFor();
   assert.equal(await models.getByRole('cell',{name:'Available',exact:true}).count(),8);
   const validationAction=result.getByRole('button',{name:'Validation options',exact:true});
   await validationAction.click();
@@ -767,6 +767,8 @@ export async function checkQuantileModel(browser,origin){
   await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
   const pooled=result.getByRole('table',{name:'Pooled validation metrics',exact:true});
   await pooled.waitFor();
+  assert.equal(await pooled.locator('tbody tr').first().locator('td').first().textContent(),'0.20');
+  assert.match(await pooled.locator('tbody tr').first().locator('td').nth(2).textContent(),/^\d+\.\d{2}$/);
   assert.equal(await pooled.getByRole('cell',{name:'56',exact:true}).count(),2);
   const savedMetrics=await pooled.textContent();
   const detail=result.getByText('Fold metrics and worksheet rows',{exact:true});
@@ -827,17 +829,50 @@ export async function checkQuantileModel(browser,origin){
   await page.waitForFunction(()=>[...document.querySelectorAll('[data-quantile-panel] .pp-quantile-panel-plot')]
    .filter(plot=>plot.data?.length).length===15,undefined,{timeout:25000});
   assert.equal(await cards.count(),15);
+  const fanMode=field(dashboard,'Quantile fan');
+  assert.equal(await fanMode.inputValue(),'original');
+  await fanMode.selectOption('rearranged');
+  await fan.getByText(/Corrected fan\. Predicted values are reordered/).waitFor();
   assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitsBeforeScenarios);
   await fan.getByRole('button',{name:'Maximize panel',exact:true}).click();
   assert.equal(await cards.count(),1);
+  const fanPlot=fan.locator('.pp-quantile-panel-plot');
+  await fanPlot.locator('.main-svg').first().waitFor();
+  const autoSize=await fanPlot.evaluate(({layout})=>[layout.width,layout.height]);
+  assert.ok(Math.abs(autoSize[1]-autoSize[0]*9/16)<=1);
+  await fan.getByText('Chart size',{exact:true}).click();
+  await field(fan,'Width (px)').fill('360');
+  await field(fan,'Aspect ratio').selectOption({label:'4:3 Classic'});
+  assert.equal(await field(fan,'Height (px)').inputValue(),'270');
+  assert.equal(await field(fan,'Lock aspect ratio').isChecked(),true);
+  await fan.getByRole('button',{name:'Apply size',exact:true}).click();
+  const waitForFanSize=(width,height)=>page.waitForFunction(([width,height])=>{
+   const layout=document.querySelector('[data-quantile-panel="fan"] .pp-quantile-panel-plot')?.layout;
+   return layout?.width===width&&layout.height===height;
+  },[width,height]);
+  await waitForFanSize(360,270);
+  const resizeHandle=fan.getByRole('button',{name:'Resize chart',exact:true});
+  await resizeHandle.scrollIntoViewIfNeeded();
+  const handleBox=await resizeHandle.boundingBox();
+  const dragX=handleBox.x+handleBox.width/2,dragY=handleBox.y+handleBox.height/2;
+  await page.mouse.move(dragX,dragY);
+  await page.mouse.down();
+  await page.mouse.move(dragX+40,dragY+30,{steps:4});
+  await page.mouse.up();
+  await waitForFanSize(400,300);
   await fan.getByRole('button',{name:'Restore panel layout',exact:true}).click();
   await fan.getByRole('button',{name:'Move panel later',exact:true}).click();
   assert.equal(await cards.nth(1).getAttribute('data-quantile-panel'),'fan');
   const [fanSvg]=await Promise.all([page.waitForEvent('download'),fan.getByRole('button',{name:'Save SVG',exact:true}).click()]);
-  assert.match(await readFile(await fanSvg.path(),'utf8'),/<svg\b/);
+  assert.match(await readFile(await fanSvg.path(),'utf8'),/<svg\b[^>]*width="400"[^>]*height="300"/);
   await dashboard.locator('[data-quantile-panel="interval-coverage"]').getByRole('button',{name:'Close panel',exact:true}).click();
   assert.equal(await cards.count(),14);
   const savedPanelOrder=await cards.evaluateAll(nodes=>nodes.map(node=>node.dataset.quantilePanel));
+  await page.evaluate(async()=>{
+   const {createSavedThemeStore}=await import('/pyplot/core/saved-themes.mjs');
+   await createSavedThemeStore().save('synthetic-quantile-model-admin','Pressure Review','qat-professional',
+    {plotColor:'#ddf4ee',textColor:'#16483b',fontSize:18},()=>true);
+  });
   await dashboard.getByText('Dashboard appearance',{exact:true}).click();
   await field(dashboard,'Dashboard theme').selectOption('dark-analytics');
   await field(dashboard,'Dashboard font size').fill('18');
@@ -853,6 +888,7 @@ export async function checkQuantileModel(browser,origin){
   await dashboard.getByRole('button',{name:'Apply appearance',exact:true}).click();
   await waitForDashboardFont(18);
   await fan.getByRole('button',{name:'Style panel',exact:true}).click();
+  await field(dashboard,'Saved custom theme').selectOption({label:'Pressure Review'});
   await field(dashboard,'Panel title').fill('Operating envelope');
   await field(dashboard,'Horizontal axis title').fill('Diameter <mm>');
   await field(dashboard,'Dashboard grid lines').selectOption('true');
@@ -860,8 +896,10 @@ export async function checkQuantileModel(browser,origin){
   await field(dashboard,'Horizontal maximum').fill('13');
   await dashboard.getByRole('button',{name:'Apply appearance',exact:true}).click();
   const waitForPanelStyles=()=>page.waitForFunction(()=>{
-   const axis=id=>document.querySelector('[data-quantile-panel="'+id+'"] .pp-quantile-panel-plot')?.layout?.xaxis;
-   return axis('fan')?.showgrid===true&&axis('fan')?.range?.join(',')==='1,13'&&axis('coefficient-profile')?.showgrid===false;
+   const layout=id=>document.querySelector('[data-quantile-panel="'+id+'"] .pp-quantile-panel-plot')?.layout;
+   const fan=layout('fan'),profile=layout('coefficient-profile');
+   return fan?.xaxis?.showgrid===true&&fan.xaxis.range?.join(',')==='1,13'&&fan.plot_bgcolor==='#ddf4ee'&&
+    fan.font?.color==='#16483b'&&profile?.xaxis?.showgrid===false&&profile.plot_bgcolor!=='#ddf4ee';
   });
   await waitForPanelStyles();
   await fan.getByText('Operating envelope',{exact:true}).waitFor();
@@ -873,6 +911,7 @@ export async function checkQuantileModel(browser,origin){
   await field(dashboard,'Dashboard columns').selectOption('2');
   await dashboard.getByRole('button',{name:'Apply dashboard template',exact:true}).click();
   assert.equal(await field(dashboard,'Dashboard columns').inputValue(),'3');
+  assert.equal(await field(dashboard,'Quantile fan').inputValue(),'rearranged');
   await waitForPanelStyles();
   await dashboard.getByText('Linked interaction',{exact:true}).click();
   const rowInput=field(dashboard,'Worksheet row to highlight');
@@ -953,6 +992,7 @@ export async function checkQuantileModel(browser,origin){
   assert.deepEqual(await cards.evaluateAll(nodes=>nodes.map(node=>node.dataset.quantilePanel)),savedPanelOrder);
   assert.equal(await field(dashboard,'Dashboard columns').inputValue(),'3');
   assert.equal(await field(dashboard,'Diagnostic sample').inputValue(),'test');
+  assert.equal(await field(dashboard,'Quantile fan').inputValue(),'rearranged');
   assert.equal(await field(dashboard,'Dashboard range coverage (%)').inputValue(),'60');
   assert.equal(await field(dashboard,'Report decimal places').inputValue(),'4');
   assert.equal(await field(dashboard,'Dashboard theme').inputValue(),'dark-analytics');
@@ -960,6 +1000,7 @@ export async function checkQuantileModel(browser,origin){
   assert.equal(await field(dashboard,'Dashboard grid lines').inputValue(),'false');
   await waitForDashboardFont(18);
   await waitForPanelStyles();
+  await waitForFanSize(400,300);
   await waitForZoom();
   assert.equal(await rowInput.inputValue(),'3');
   assert.equal(await field(dashboard,'Link quantile-axis zoom').isChecked(),true);

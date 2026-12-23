@@ -65,3 +65,29 @@ test('QR10 linked axes and marks preserve worksheet identity across repeated pre
  assert.deepEqual(linkedWorksheetPoints({customdata,meta:{worksheetRows:true}},'id-a'),[0,2]);
  assert.equal(linkedWorksheetPoints({customdata},'id-a'),null);
 });
+
+test('Quantile360 applies saved theme colors, typography, palette, and marks at both appearance scopes',async()=>{
+ const {normalizeQuantileAppearance,quantileAppearanceStyle}=await import('../pyplot/core/quantile-dashboard-appearance.mjs');
+ const {getTheme,getPalette}=await import('../pyplot/core/theme-catalog.mjs');
+ const customTheme={name:'Pressure Review',presetId:'dark-analytics',
+  overrides:{plotColor:'#132539',textColor:'#e7f2ff',fontSize:30,lineWidth:3.5,markerSize:19,paletteId:'tableau-inspired'}};
+ const graph={presetId:'qat-professional',overrides:{}};
+ const traces=[{mode:'lines+markers',line:{dash:'dot'},marker:{opacity:.7}}];
+ assert.deepEqual(normalizeQuantileAppearance({customTheme}),{customTheme});
+ const themed=quantileAppearanceStyle(graph,{customTheme},traces);
+ assert.equal(themed.layout.paper_bgcolor,getTheme(customTheme.presetId).colors.paper);
+ assert.equal(themed.layout.plot_bgcolor,customTheme.overrides.plotColor);
+ assert.equal(themed.layout.font.color,customTheme.overrides.textColor);
+ assert.equal(themed.layout.font.size,30);
+ assert.deepEqual(themed.layout.colorway,getPalette('tableau-inspired').colors);
+ assert.deepEqual(themed.traces[0].line,{dash:'dot',width:3.5});
+ assert.deepEqual(themed.traces[0].marker,{opacity:.7,size:19});
+ const individual=quantileAppearanceStyle(graph,{fontSize:16},traces,{customTheme,grid:false});
+ assert.equal(individual.layout.font.size,30);
+ assert.equal(individual.layout.xaxis.showgrid,false);
+ const builtIn=quantileAppearanceStyle(graph,{customTheme},traces,{presetId:'qat-professional'});
+ assert.equal(builtIn.layout.plot_bgcolor,getTheme('qat-professional').colors.plot);
+ assert.throws(()=>normalizeQuantileAppearance({customTheme,presetId:'qat-professional'}),{code:'INVALID_QUANTILE_APPEARANCE'});
+ assert.throws(()=>normalizeQuantileAppearance({customTheme:{...customTheme,overrides:{fontSize:40}}}),
+  {code:'INVALID_QUANTILE_APPEARANCE'});
+});

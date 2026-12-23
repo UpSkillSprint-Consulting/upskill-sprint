@@ -1,6 +1,41 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 
+test('Quantile360 displays two decimal places in the summary while preserving CSV precision',async()=>{
+ const {JSDOM}=require('jsdom');
+ const {quantileModelReportCsv,renderQuantileModelReport}=await import('../pyplot/core/quantile-model-report.mjs');
+ const {quantileScenarioCsv,renderQuantileScenarioResults}=await import('../pyplot/core/quantile-scenario-view.mjs');
+ const {window:{document}}=new JSDOM('<main></main>');
+ const host=document.querySelector('main');
+ const q=.501;
+ const metric={q,observations:32,meanLoss:.24349479,baselineLoss:1.3837969,
+  improvement:.82403863,strictCoverage:.09375,inclusiveCoverage:.09375,ties:0,successfulFolds:5,baseline:8.531};
+ const data={observations:{eligible:32,total:32,excluded:0,primaryReasons:{}},
+  request:{source:{columnId:'pressure',version:1},options:{validation:{},scenarios:{}}},
+  result:{columns:{pressure:'Pressure',diameter:'Diameter'},metadata:{diameter:{transform:'identity',standardize:true,magnitude:4,center:2.125,scale:.725}},
+   terms:[{kind:'intercept'}],fit:{solver:'1.15.1',models:[{q,coefficients:[4],meanLoss:.20440625,solverStatus:7}]},
+   inference:{confidence:.95,scope:'pointwise',draws:200,seed:42,
+    models:[{intervals:[{lower:3.1234,upper:5.9876}],counts:{successful:200,singular:0,unsolved:0}}]},
+   validation:{kind:'kfold',pooled:[metric],folds:[{repeat:1,fold:1,metrics:[metric],membership:{train:[1,2],test:[3],gap:[]},excluded:[]}]},
+   scenarios:{modelPin:{datasetId:'sample',version:1},predictors:['diameter'],quantiles:[q],
+    rows:[{id:'1',status:'scored',values:{diameter:8.5},predictions:[{q,value:30.72145}]}]}}};
+ const add=(parent,tag,text)=>{const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;};
+ renderQuantileModelReport(document,data,host);
+ renderQuantileScenarioResults(document,data,host,add);
+ const cells=label=>Array.from(host.querySelector(`table[aria-label="${label}"] tbody tr`).cells,cell=>cell.textContent);
+ assert.deepEqual(cells('Pooled validation metrics'),['0.50','32','0.24','1.38','82.40','9.38','9.38','0','Scored','5']);
+ assert.equal(cells('Validation fold metrics').at(-1),'8.53');
+ assert.deepEqual(cells('Multivariable quantile regression estimates').slice(0,9),
+  ['0.50','Intercept','4.00','0.20','Fitted','7','3.12','5.99','95.00']);
+ assert.deepEqual(cells('Scenario predictions').slice(0,3),['1','8.50','30.72']);
+ const scenarioQuantile=host.querySelector('table[aria-label="Scenario predictions"] th[title]');
+ assert.equal(scenarioQuantile.textContent,'Q(0.50)');
+ assert.equal(scenarioQuantile.title,'Q(0.501)');
+ assert.match(quantileModelReportCsv(data).join(''),/0\.20440625/);
+ assert.match(quantileScenarioCsv(data).join(''),/30\.72145/);
+ document.defaultView.close();
+});
+
 async function setup(){
  const {DatasetRegistry}=await import('../pyplot/core/dataset.mjs');
  const {prepareQuantileModelDesign}=await import('../pyplot/core/quantile-model-design.mjs');
@@ -157,4 +192,19 @@ test('QR05 workspace capture retains only the model recipe and validates the pin
  assert.equal(presentationRestore.schemaVersion,49);
  assert.deepEqual(presentationRestore.documents[0].quantileDashboard,withPresentation.quantileDashboard);
  assert.deepEqual(presentationRestore.layout.quantileTemplates,quantileTemplates);
+ const panelSizes={fan:{width:960,height:540,locked:true},'coefficient-profile':{width:430,height:360,locked:false}};
+ const fanCrossing='rearranged';
+ const customTheme={name:'Pressure Review',presetId:'dark-analytics',overrides:{plotColor:'#132539',fontSize:30}};
+ const withSizes={...withPresentation,quantileDashboard:{...withPresentation.quantileDashboard,panelSizes,fanCrossing,
+  appearance:{customTheme},panelStyles:{fan:{...panelStyles.fan,customTheme}}}};
+ const sizedTemplates=quantileTemplates.map(({name,view})=>({name,view:{...view,panelSizes,fanCrossing}}));
+ await assert.rejects(capture(withSizes,49),{code:'INVALID_RESULT_CONFIGURATION'});
+ await assert.rejects(capture(withPresentation,49,{quantileTemplates:sizedTemplates}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const version50=await capture(withSizes,50,{quantileTemplates:sizedTemplates});
+ const sizedRestore=(await deserializeWorkspace(version50.blob)).configuration.results;
+ assert.deepEqual(sizedRestore.documents[0].quantileDashboard.panelSizes,panelSizes);
+ assert.equal(sizedRestore.documents[0].quantileDashboard.fanCrossing,fanCrossing);
+ assert.deepEqual(sizedRestore.documents[0].quantileDashboard.appearance.customTheme,customTheme);
+ assert.deepEqual(sizedRestore.documents[0].quantileDashboard.panelStyles.fan.customTheme,customTheme);
+ assert.deepEqual(sizedRestore.layout.quantileTemplates,sizedTemplates);
 });

@@ -47,7 +47,7 @@ export function quantilePanelFigure(panel){
  switch(id){
   case 'fan': {
    xaxis=axis(panel.predictor);yaxis=axis('Response');
-   traces=[...band(coverage+' conditional quantile range',points),
+   traces=[...band(coverage+' conditional quantile range'+(panel.corrected?' (corrected)':''),points),
     trace('Observed',panel.observed.map(point=>point.x),panel.observed.map(point=>point.y),'markers',rowMarks(panel.observed)),
     ...panel.quantiles.map((q,i)=>trace('Q('+q+')',values('x'),points.map(point=>point.predictions[i]),'lines+markers',{marker:{size:3}}))];
    if(panel.ols){

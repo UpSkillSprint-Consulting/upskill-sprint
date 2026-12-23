@@ -5,8 +5,8 @@ import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.m
 import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME,boxHistogramGroup} from './box-histogram.mjs';
 import {boxHistogramSeries,boxHistogramSummary} from './box-histogram-render.mjs';
 import {BOX_HISTOGRAM_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
-import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
-import {normalizeQuantileDashboard,normalizeQuantileTemplates} from './quantile-dashboard-options.mjs';
+import {CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION,QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {hasQuantileDashboardSettings,normalizeQuantileDashboard,normalizeQuantileTemplates} from './quantile-dashboard-options.mjs';
 import {renderQuantileDashboard} from './quantile-dashboard-view.mjs';
 import {dashboardObservationsCsv,dashboardSummaryCsv} from './quantile-dashboard-reports.mjs';
 import {scoreQuantileGrid} from './quantile-scenarios.mjs';
@@ -1795,7 +1795,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     else if(result.kind===QUANTILE_MODEL){
       if(target===body){
         quantileDashboard=renderQuantileDashboard(document,target,data,{
-          view:result.quantileDashboard,graph:result.graph,authorize,templates:quantileTemplates,
+          view:result.quantileDashboard,graph:result.graph,authorize,getOwner,themeStore,templates:quantileTemplates,
           onTemplatesChange(entries){
             if(active!==result.id||cached.get(active)!==data)return;
             quantileTemplates=normalizeQuantileTemplates(entries);
@@ -2218,6 +2218,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(quantileTemplates.length||saved.some(item=>item.kind===QUANTILE_MODEL&&item.quantileDashboard&&
         ['panelStyles','linkedRows','linkedZoom','selectedRowId','zoomRange'].some(key=>Object.hasOwn(item.quantileDashboard,key))))
         schemaVersion=QUANTILE_PRESENTATION_WORKSPACE_VERSION;
+      if(quantileTemplates.some(({view})=>hasQuantileDashboardSettings(view))||
+        saved.some(({quantileDashboard})=>hasQuantileDashboardSettings(quantileDashboard)))
+        schemaVersion=QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{}),...(quantileTemplates.length?{quantileTemplates}:{})},documents:saved,open,active});
     },
