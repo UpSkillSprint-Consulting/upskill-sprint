@@ -1,3 +1,4 @@
+import {fusionToolbar} from './scatter-fusion-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {defaultScatterStyle,mergeScatterCategories,scatterSampleIndex,scatterSeriesOrder,SCATTER_DUAL_AXIS_LIMIT,SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 import {formatScatterX,scatterTimeLayout} from './scatter-axes.mjs';
@@ -61,6 +62,7 @@ function sampleFacets(series,positions,limit){
 
 export function createScatterPresentation({document,host,scatter,options,makeTraces,loadRenderer,onError,onReady}){
  const element=(tag,text='')=>{const node=document.createElement(tag);node.textContent=text;return node;};
+ const interactive=Boolean(scatter.fusion);
  const settings=options.formatting?.presentation??{},style=options.formatting?.scatterStyle??defaultScatterStyle();
  const group=element('div');group.className='pp-presentation';
  const category=mergeScatterCategories(scatter.categories,scatter.secondary?.categories);
@@ -71,7 +73,9 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  const primaryFrames=count?indexScatterFrames(frames.primary.membership,count):[];
  const secondaryFrames=count&&secondary?indexScatterFrames(frames.secondary.membership,count):[];
  const cap=secondary?SCATTER_DUAL_AXIS_LIMIT:SCATTER_SVG_LIMIT,adaptive=adaptiveFormat(options);
- const plot=element('div');plot.className='pp-result-plot pp-presentation-plot pp-scatter-plot'+(facets?' pp-scatter-facets':'');plot.inert=true;plot.setAttribute('aria-hidden','true');
+ const plot=element('div');plot.className='pp-result-plot pp-presentation-plot pp-scatter-plot'+(facets?' pp-scatter-facets':'');plot.inert=!interactive;
+ if(interactive){plot.setAttribute('role','region');plot.setAttribute('aria-label','Scatter & Bubble Fusion presentation chart');}
+ else plot.setAttribute('aria-hidden','true');
  plot.dataset.ppChartFrame='';
  const xLabel=axisUnit(options.horizontalLabel||scatter.xLabel,adaptive,false),yLabel=axisUnit(options.verticalLabel||scatter.yLabel,adaptive,true);
  const axes=element('p','X: '+xLabel+'. Y: '+yLabel+(secondary?'. Secondary Y: '+secondary.yLabel:'')+'.');
@@ -116,12 +120,12 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
   margin:{l:54,r:secondary?54:24,t:facets||options.title?50:18,
    b:facets?Math.max(52,Math.ceil(tickRoom+fontSize*1.5)):52},
   xaxis:{title:{text:escape(xLabel)},showgrid:formatting?.horizontalGrid??options.grid,automargin:true,
-   type:'linear',...xRange,...dateAxis,fixedrange:true,rangeslider:{visible:false},
+   type:'linear',...xRange,...dateAxis,fixedrange:!interactive,rangeslider:{visible:false},
    ...(scatter.dateType?{}:plotlyBounds(bounds?.x,xRange.range)),
    ...(formatting?.horizontalTickAngle!=null?{tickangle:formatting.horizontalTickAngle}:{})},
   yaxis:{title:{text:escape(yLabel)},showgrid:formatting?.verticalGrid??options.grid,automargin:true,
-   type:'linear',...plotlyBounds(bounds?.y,yRange.range),fixedrange:true},
-  ...(secondary?{yaxis3:{title:{text:escape(secondary.yLabel)},overlaying:'y',side:'right',fixedrange:true,automargin:true,
+   type:'linear',...plotlyBounds(bounds?.y,yRange.range),fixedrange:!interactive},
+  ...(secondary?{yaxis3:{title:{text:escape(secondary.yLabel)},overlaying:'y',side:'right',fixedrange:!interactive,automargin:true,
    type:'linear',...plotlyBounds(bounds?.secondary,secondRange.range)}}:{}),
  };
  function frameTitle(at){
@@ -168,7 +172,8 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
     Math.max(MIN_FACET_PANEL_HEIGHT,Math.round(panelWidth/1.5));
    height=facets?rows*panelHeight+(rows-1)*rowGap+base.margin.t+base.margin.b:plot.clientHeight;
    if(facets)plot.style.height=height+'px';
-   const layout={...(facets?facetsLayout(base,labels,columns,Boolean(secondary),theme,rowGap,panelHeight):base),width,height};
+   const layout={...(facets?facetsLayout(base,labels,columns,Boolean(secondary),theme,rowGap,panelHeight):base),width,height,
+    ...(interactive?{dragmode:'zoom',uirevision:'fusion-presentation'}:{})};
    const positions=count?primaryFrames[at]:null,otherPositions=count?secondaryFrames[at]:null;
    const display=pointDisplay(adaptive,cap,positions?.length??scatter.alignment.x.length,width*height);
    const primaryLimit=display.limit;
@@ -202,7 +207,7 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
     }
    }
    setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(options,layout,traces,width,height));
-   await renderer.react(plot,orderPlotlyLegend(traces,options),layout,{staticPlot:true,displayModeBar:false});
+   await renderer.react(plot,orderPlotlyLegend(traces,options),layout,interactive?fusionToolbar():{staticPlot:true,displayModeBar:false});
    if(!active){renderer.purge(plot);return;}
    if(current!==ticket)return;
    const pairs=all.reduce((total,trace)=>total+(trace.pointCount??trace.x.length),0);

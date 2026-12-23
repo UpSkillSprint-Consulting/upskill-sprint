@@ -2,6 +2,11 @@ import {getPalette} from './theme-catalog.mjs';
 import {formatScatterX} from './scatter-axes.mjs';
 import {bubbleDiameter,fusionHasBubbles} from './scatter-fusion.mjs';
 
+export function fusionToolbar(selectable=false){
+ return {staticPlot:false,displayModeBar:'hover',displaylogo:false,scrollZoom:false,
+  modeBarButtons:[['zoom2d','pan2d',...(selectable?['select2d','lasso2d']:[])],['zoomIn2d','zoomOut2d','autoScale2d','resetScale2d']]};
+}
+
 const colorAt=(scale,fraction)=>scale[Math.max(0,Math.min(scale.length-1,Math.floor(fraction*(scale.length-1))))][1];
 const lerp=(a,b,t)=>a*(1-t)+b*t;
 const pathTrace=()=>({type:'scatter',mode:'lines',showlegend:false,x:[],y:[],hoverinfo:'skip'});

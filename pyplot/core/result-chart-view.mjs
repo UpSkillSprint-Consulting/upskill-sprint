@@ -45,7 +45,7 @@ import {histogramAxes,histogramFit,histogramFitExtent,showHistogramFit} from './
 import {histogramBarHeight,histogramBinWidth,histogramScaleLabel} from './histogram-scale.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
 import {bubbleDiameter, fusionAggregate,fusionHasBubbles} from './scatter-fusion.mjs';
-import {createFusionHexInspector,createFusionPointInspector,fusionBackground,fusionBubbleKey} from './scatter-fusion-render.mjs';
+import {createFusionHexInspector,createFusionPointInspector,fusionBackground,fusionBubbleKey,fusionToolbar} from './scatter-fusion-render.mjs';
 import {createScatterTrioView} from './scatter-trio-view.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -490,9 +490,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           }));
           return marks;
         };
-        const config={staticPlot:!fusion&&!boxFigure&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider,
-          displayModeBar:fusion?'hover':false,displaylogo:false,scrollZoom:false,
-          ...(fusion?{modeBarButtons:[['zoom2d','pan2d',...(selectable?['select2d','lasso2d']:[])],['zoomIn2d','zoomOut2d','autoScale2d','resetScale2d']]}:{})};
+        const config=fusion?fusionToolbar(selectable):{
+          staticPlot:!boxFigure&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,displaylogo:false,scrollZoom:false,
+        };
         if(fusion){
           layout.xaxis.fixedrange=layout.yaxis.fixedrange=false;
           layout.hovermode='closest';layout.dragmode='zoom';

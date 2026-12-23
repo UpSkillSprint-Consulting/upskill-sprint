@@ -49,6 +49,19 @@ export async function checkScatterFusion(browser,origin){
   const plots=result.locator('.js-plotly-plot');
   const loaded=()=>plots.first().locator('.main-svg').first().waitFor();
   await loaded();
+  async function checkToolbar(plot,{selection=false}={}){
+   await plot.scrollIntoViewIfNeeded();
+   await plot.hover();
+   for(const name of ['Zoom','Pan','Zoom in','Zoom out','Autoscale','Reset axes',...(selection?['Box Select','Lasso Select']:[])]){
+    await plot.locator('.modebar-btn[data-title="'+name+'"]').waitFor({state:'visible'});
+   }
+   const before=await plot.evaluate(node=>Math.abs(node._fullLayout.xaxis.range[1]-node._fullLayout.xaxis.range[0]));
+   await plot.locator('.modebar-btn[data-title="Zoom in"]').click();
+   const after=await plot.evaluate(node=>Math.abs(node._fullLayout.xaxis.range[1]-node._fullLayout.xaxis.range[0]));
+   assert.ok(after<before,'The zoom button changes the chart range');
+   await plot.locator('.modebar-btn[data-title="Reset axes"]').click();
+  }
+  await checkToolbar(plots.first(),{selection:true});
   const traces=()=>plots.first().evaluate(node=>node.data.map(trace=>({name:trace.name,xaxis:trace.xaxis,yaxis:trace.yaxis,
    size:trace.marker?.size,customdata:trace.customdata,hovertemplate:trace.hovertemplate,type:trace.type})));
   const raw=(await traces()).filter(trace=>['Day','Night'].includes(trace.name));
@@ -71,6 +84,26 @@ export async function checkScatterFusion(browser,origin){
   await result.getByLabel('Height (px)',{exact:true}).fill('480');
   await result.getByRole('button',{name:'Apply size',exact:true}).click();
   await result.getByText('Chart size 660 × 480 px.',{exact:true}).waitFor();
+  await result.getByLabel('Lock aspect ratio',{exact:true}).check();
+  await result.getByRole('button',{name:'Apply size',exact:true}).click();
+  const handle=result.getByRole('button',{name:'Resize chart',exact:true});
+  let width=660,height=480;
+  async function dragCorner(){
+   await handle.scrollIntoViewIfNeeded();
+   const box=await handle.boundingBox();
+   assert.ok(box);
+   const x=box.x+box.width/2,y=box.y+box.height/2;
+   // Drag in both dimensions using the existing 11:8 aspect ratio.
+   await page.mouse.move(x,y);
+   await page.mouse.down();
+   await page.mouse.move(x-33,y-24,{steps:5});
+   await page.mouse.up();
+   width-=33;height-=24;
+   await result.getByText('Chart size '+width+' × '+height+' px.',{exact:true}).waitFor();
+   await page.waitForFunction(expected=>document.querySelector('#pp-result-document .pp-chart-canvas')?.clientWidth===expected,width);
+   assert.equal(await result.getByLabel('Lock aspect ratio',{exact:true}).isChecked(),true);
+  }
+  await dragCorner();
   const edit=async mode=>{
    await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
    const editor=ui.getByRole('complementary',{name:'Edit Scatter & Bubble Fusion',exact:true});
@@ -82,9 +115,14 @@ export async function checkScatterFusion(browser,origin){
    await loaded();
   };
   await edit('scatter');
+  await checkToolbar(plots.first(),{selection:true});
+  await dragCorner();
   assert.ok((await traces()).filter(trace=>['Day','Night'].includes(trace.name)).every(trace=>typeof trace.size==='number'));
   await edit('hexbin');
   await page.waitForFunction(()=>document.querySelectorAll('#pp-result-document .pp-scatter-panel-grid .js-plotly-plot').length===2);
+  await checkToolbar(plots.first());
+  await checkToolbar(plots.nth(1));
+  await dragCorner();
   assert.ok((await traces()).some(trace=>trace.hovertemplate?.includes('customdata[1]')));
   await plots.first().evaluate(node=>{
    const hit=node.data.find(trace=>trace.hovertemplate?.includes('customdata[1]'));
@@ -97,6 +135,8 @@ export async function checkScatterFusion(browser,origin){
   assert.match(await readFile(await csv.path(),'utf8'),/^scope,center_x,center_y,count,percent/);
   await result.getByText('Export chart',{exact:true}).click();
   await edit('density');
+  await checkToolbar(plots.first());
+  await dragCorner();
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   const editor=ui.getByRole('complementary',{name:'Edit Scatter & Bubble Fusion',exact:true});
   await editor.getByText('Scatter & Bubble Fusion',{exact:true}).click();
@@ -115,5 +155,16 @@ export async function checkScatterFusion(browser,origin){
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await close.press('Enter');await loaded();
   assert.ok((await traces()).some(trace=>trace.name?.startsWith('Density level')));
+  await edit('scatter');
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await editor.getByRole('button',{name:'Layout',exact:true}).click();
+  await editor.getByText('Facets and animation',{exact:true}).click();
+  await editor.getByLabel('Facet by category',{exact:true}).check();
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  const presentation=result.getByRole('region',{name:'Scatter & Bubble Fusion presentation chart',exact:true});
+  await presentation.locator('.main-svg').first().waitFor();
+  await checkToolbar(presentation);
+  await dragCorner();
  }finally{await page.close();}
 }
