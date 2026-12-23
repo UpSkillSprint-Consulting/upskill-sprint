@@ -12,6 +12,17 @@ test('Residual360 normalizes independent panel formatting and rejects invalid se
  }
 });
 
+test('Residual360 validates the display mode and saved sizes for individual diagnostics',async()=>{
+ const {normalizeResidual360Options}=await import('../pyplot/core/residual360-options.mjs');
+ const settings={view:'separate',columns:4,separateColumns:2,panelSizes:{histogram:{width:640,height:480,locked:true}}};
+ assert.deepEqual(normalizeResidual360Options(settings),settings);
+ for(const invalid of [{view:'overlay'},{columns:5},{columns:2.5},{separateColumns:0},{separateColumns:5},
+  {panelSizes:{unrecognized:{width:640,height:480}}},
+  {panelSizes:{fitted:{width:200,height:480,locked:true}}}]){
+  assert.throws(()=>normalizeResidual360Options(invalid),{code:'INVALID_RESULT_CONFIGURATION'});
+ }
+});
+
 test('Residual360 autocorrelation uses all ordered residuals and handles undefined fits',async()=>{
  const {residualAutocorrelation}=await import('../pyplot/core/residual360.mjs');
  const actual=residualAutocorrelation([1,2,3,4],20);

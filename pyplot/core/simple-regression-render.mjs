@@ -8,6 +8,9 @@ import {adaptiveFormat,orderPlotlyLegend,panelColumns,plotlyAdaptiveUpdate,point
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {histogramFit,histogramFitExtent,showHistogramFit} from './histogram-group-fit.mjs';
 import {extendedResidualTraces,RESIDUAL_PANELS} from './residual360.mjs';
+import {chartHeight,observeChartSize} from './chart-sizing.mjs';
+import {createChartSizingView} from './chart-sizing-view.mjs';
+import {RESIDUAL360_COLUMNS} from './residual360-options.mjs';
 
 const normal={family:'normal',parameters:{location:0,scale:1}};
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -148,14 +151,19 @@ export function residualSeries(data,graph,template,view,bandNotes,panels,dashboa
  });
 }
 
-export function createRegressionDiagnostics({document,host}){
- let plot,renderer,observer,job;
+export function createRegressionDiagnostics({document,host,loadRenderer=()=>loadPlotly(document)}){
+ let plot,renderer,job,exportFigure;
+ let stopGrid;
+ const charts=[];
  function clear(){
-  job=null;observer?.disconnect();observer=null;
-  if(plot)renderer?.purge(plot);
-  plot=null;renderer=null;host.hidden=true;host.replaceChildren();
+  job=null;
+  stopGrid?.();stopGrid=null;
+  for(const chart of charts.splice(0)){
+   chart.stop?.();chart.sizing?.destroy();renderer?.purge(chart.element);
+  }
+  plot=null;renderer=null;exportFigure=null;host.hidden=true;host.replaceChildren();
  }
- function show(data,graph,view,{dashboard=false,onReady,onError,jumpToWorksheetRow}={}){
+ function show(data,graph,view,{dashboard=false,onReady,onError,jumpToWorksheetRow,onDashboardChange}={}){
   clear();
   if(!data?.result?.regression)return;
   host.hidden=false;
@@ -164,10 +172,31 @@ export function createRegressionDiagnostics({document,host}){
   const target=document.createElement('div');
   target.className='pp-regression-residuals';target.setAttribute('aria-label',dashboard?'Residual360 dashboard':'Four-in-one residual diagnostics');
   const chartSize=graph.formatting?.chartSize;
-  if(chartSize)target.style.width='min(100%, '+chartSize.width+'px)';
+  if(!dashboard&&chartSize)target.style.width='min(100%, '+chartSize.width+'px)';
   host.append(heading,target);
   const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
   const settings=graph.formatting?.regressionStyle?.dashboard??{};
+  const separate=dashboard&&settings.view==='separate';
+  const adaptive=adaptiveFormat(graph);
+  const columnKey=separate?'separateColumns':'columns';
+  const preferredColumns=settings[columnKey]??1;
+  const columnsFor=(width,count)=>panelColumns(width,count,{...adaptive,panelColumns:preferredColumns},1,240);
+  if(dashboard){
+   const controls=document.createElement('div');controls.className='pp-residual360-view';
+   function select(label,items,key,current){
+    const wrapper=document.createElement('label'),input=document.createElement('select');
+    wrapper.textContent=label+' ';input.setAttribute('aria-label',label);
+    for(const [value,text] of items){
+     const option=document.createElement('option');option.value=value;option.textContent=text;input.append(option);
+    }
+    input.value=current;input.disabled=!onDashboardChange;
+    input.addEventListener('change',()=>onDashboardChange?.({[key]:key==='view'?input.value:Number(input.value)}));
+    wrapper.append(input);controls.append(wrapper);
+   }
+   select('Display diagnostics',[['matrix','Matrix'],['separate','Separate plots']],'view',separate?'separate':'matrix');
+   select('Plots per row',RESIDUAL360_COLUMNS.map(count=>[count,count]),columnKey,preferredColumns);
+   target.before(controls);
+  }
   const panels=dashboard?RESIDUAL_PANELS.filter(([id])=>!settings.panels||settings.panels.includes(id)):RESIDUAL_PANELS.slice(0,4);
   const bandNotes=new Set(),traces=residualSeries(data,graph,template,view,bandNotes,panels,dashboard);
   const histogramIndex=panels.findIndex(([id])=>id==='histogram'),histogramBounds=settings.axes?.histogram?.y;
@@ -192,7 +221,7 @@ export function createRegressionDiagnostics({document,host}){
     'A fitted model is required to plot residuals.';
    return;
   }
-  const token={};job=token;plot=target;
+  const token={};job=token;
   const rowLookup=dashboard&&jumpToWorksheetRow?document.createElement('form'):null;
   let rowInput,rowButton,selectRow;
   if(rowLookup){
@@ -227,22 +256,18 @@ export function createRegressionDiagnostics({document,host}){
    });
    rowLookup.append(label,rowButton,lookupStatus);target.before(rowLookup);
   }
-  let loaded,width=0,bound=false;
-  const render=async()=>{
-   const now=Math.max(dashboard?180:302,Math.min(chartSize?2400:1200,target.clientWidth||800));
-   if(now===width||job!==token)return;
-   width=now;
-   const adaptive=adaptiveFormat(graph);
-   const columns=dashboard?panelColumns(width,panels.length,{...adaptive,...(settings.columns?{panelColumns:settings.columns}:{})},
-    panels.length>4&&width>=1120?3:2,320):width<640?1:2;
-   const rows=Math.ceil(panels.length/columns);
-   const layout={template,width,height:chartSize?Math.max(rows*180+85,chartSize.height):rows*255+40,margin:{l:62,r:32,t:56,b:54},
-    showlegend:graph.legend,barmode:'overlay',annotations:[],shapes:[]};
-   if(dashboard&&graph.title)layout.title={text:escape(graph.title)};
-   for(const [i,[id,heading,xLabel,yLabel]] of panels.entries()){
+  const figure=(plotPanels,plotTraces,width,manualHeight,{single=false,separateExport=false}={})=>{
+   const columns=single?1:dashboard?columnsFor(width,plotPanels.length):width<640?1:2;
+   const rows=Math.ceil(plotPanels.length/columns);
+   const automaticHeight=single?Math.max(300,Math.round(width*9/16)):separateExport?rows*360+40:rows*255+40;
+   const height=manualHeight==null?automaticHeight:dashboard?manualHeight:Math.max(rows*180+85,manualHeight);
+   const layout={template,width,height,margin:{l:62,r:32,t:56,b:54},
+    showlegend:graph.legend,barmode:'overlay',annotations:[],shapes:[],...(dashboard?{uirevision:'residual360'}:{})};
+   if(dashboard&&graph.title&&!single)layout.title={text:escape(graph.title)};
+   for(const [i,[id,heading,xLabel,yLabel]] of plotPanels.entries()){
     const col=i%columns,row=Math.floor(i/columns),gap=columns>1?.095+(adaptive.panelGap??12)/width:0,share=(1-gap*(columns-1))/columns;
     const left=col*(share+gap);
-    const x=[left,left+share],top=1-row/rows,y=[top-.68/rows,top];
+    const x=[left,left+share],top=1-row/rows,y=[single?0:top-.68/rows,top];
     const axisLabel=label=>label==='Residual'&&graph.formatting?.regressionStyle?.standardized?'Standardized residual':label;
     const panel=settings.axes?.[id]??{};
     layout[axis('xaxis',i)]={domain:x,anchor:axis('y',i),title:{text:escape(panel.xTitle||(id==='predictor'?data.xColumn?.name:null)||axisLabel(xLabel))},fixedrange:!dashboard,nticks:5,
@@ -279,39 +304,107 @@ export function createRegressionDiagnostics({document,host}){
        line:{color:settings.guideColor??template.layout.font.color,width:1,dash:'dash'}});
      }
     }
-    if(histogramRange&&i===histogramIndex)Object.assign(layout[axis('yaxis',i)],histogramRange);
+    if(histogramRange&&id==='histogram')Object.assign(layout[axis('yaxis',i)],histogramRange);
     const title=id==='probability'&&mode!=='probability'?(mode==='qq'?'Residual Q–Q plot':'Residual P–P plot'):
      dashboard?heading:headings[i];
     layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,xanchor:'center',y:top,yanchor:'bottom',showarrow:false,text:escape(panel.title||title)});
-    if(dashboard&&!traces.some(trace=>trace.xaxis===axis('x',i)&&trace.x.some(Number.isFinite))){
+    if(dashboard&&!plotTraces.some(trace=>trace.xaxis===axis('x',i)&&trace.x.some(Number.isFinite))){
      layout.annotations.push({xref:'paper',yref:'paper',x:(x[0]+x[1])/2,xanchor:'center',y:(y[0]+y[1])/2,showarrow:false,
       text:'Unavailable for this fit'});
     }
    }
-   setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(graph,layout,traces,width,layout.height));
-   await loaded.react(target,orderPlotlyLegend(traces,graph),layout,{displayModeBar:false,staticPlot:false,scrollZoom:false});
-   if(job!==token)loaded.purge(target);
-   else if(rowLookup&&!bound){
-    bound=true;
-    target.on('plotly_click',event=>{
-     const row=event.points.find(point=>Number.isInteger(point.customdata))?.customdata;
-     if(row)selectRow(row);
-    });
-   }
+   setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(graph,layout,plotTraces,width,height));
+   return {data:orderPlotlyLegend(plotTraces,graph),layout};
   };
-  const fail=()=>{if(job===token){loaded?.purge(target);target.textContent='Residual plots could not render. The regression summary and residual CSV are still available.';onError?.();}};
-  loadPlotly(document).then(async library=>{
+  const config=dashboard?{displaylogo:false,displayModeBar:'hover',scrollZoom:false,modeBarButtons:[
+   ['zoom2d','pan2d','select2d','lasso2d'],['zoomIn2d','zoomOut2d','autoScale2d','resetScale2d'],
+  ]}:{displayModeBar:false,staticPlot:false,scrollZoom:false};
+  const getWidth=element=>Math.max(dashboard?180:302,Math.min(2400,element.clientWidth||800));
+  const register=(element,measure,plotPanels,plotTraces,sizing,sizeTarget=element)=>{
+   const state={element,sizing,sizeTarget};charts.push(state);
+   let size,bound=false,updating=false,pending=false;
+   state.render=async library=>{
+    if(updating){pending=true;return;}
+    if(job!==token)return;
+    const dims=measure();
+    if(size&&dims.every((value,index)=>value===size[index]))return;
+    size=dims;updating=true;
+    try{
+     const {data,layout}=figure(plotPanels,plotTraces,...dims,{single:separate});
+     await library.react(element,data,layout,config);
+     if(job!==token)library.purge(element);
+     else if(rowLookup&&!bound){
+      bound=true;
+      element.on('plotly_click',event=>{
+       const row=event.points.find(point=>Number.isInteger(point.customdata))?.customdata;
+       if(row)selectRow(row);
+      });
+     }
+    }finally{
+     updating=false;
+     if(pending){pending=false;void state.render(library).catch(fail);}
+    }
+   };
+  };
+  if(separate){
+   target.removeAttribute('aria-label');target.classList.add('pp-residual360-separate');
+   const resizeGrid=()=>{
+    target.style.setProperty('--pp-residual360-columns',columnsFor(getWidth(target),panels.length));
+   };
+   if(adaptive.panelGap!==undefined)target.style.gap=adaptive.panelGap+'px';
+   stopGrid=observeChartSize(target,resizeGrid);resizeGrid();
+   const groupNames=new Map(traces.filter(trace=>trace.showlegend).map(trace=>[trace.legendgroup,trace.name]));
+   const panelSizes={...settings.panelSizes};
+   for(const [index,panel] of panels.entries()){
+    const [id,title]=panel,card=document.createElement('section'),canvas=document.createElement('div'),element=document.createElement('div');
+    const label=settings.axes?.[id]?.title||title;
+    card.setAttribute('aria-label',label);element.dataset.ppChartFrame='';element.setAttribute('aria-label',label+' chart');
+    canvas.append(element);target.append(card);
+    const sizing=createChartSizingView(document,canvas,(key,size)=>{
+     if(size)panelSizes[key]=size;
+     else delete panelSizes[key];
+     onDashboardChange?.({panelSizes:{...panelSizes}});
+    });
+    card.append(sizing.controls,sizing.viewport);sizing.load(id,panelSizes[id]);
+    const seen=new Set();
+    const ownTraces=traces.filter(trace=>trace.xaxis===axis('x',index)).map(trace=>{
+     const group=trace.legendgroup,showlegend=!seen.has(group)&&groupNames.has(group)&&trace.name===groupNames.get(group);
+     if(showlegend)seen.add(group);
+     return {...trace,xaxis:'x',yaxis:'y',showlegend};
+    });
+    register(element,()=>[getWidth(canvas),chartHeight(element)], [panel],ownTraces,sizing,canvas);
+   }
+   exportFigure=()=>figure(panels,traces,getWidth(target),null,{separateExport:true});
+  }else{
+   if(dashboard)target.dataset.ppChartFrame='';
+   plot=target;
+   register(target,()=>[getWidth(target),dashboard?chartHeight(target):chartSize?.height],panels,traces);
+  }
+  const fail=()=>{
    if(job!==token)return;
-   loaded=library;renderer=library;
-   await render();
+   for(const chart of charts){chart.stop?.();chart.sizing?.destroy();renderer?.purge(chart.element);}
+   target.textContent='Residual plots could not render. The regression summary and residual CSV are still available.';onError?.();
+  };
+  loadRenderer().then(async library=>{
    if(job!==token)return;
+   renderer=library;
+   for(const chart of charts.slice()){
+    if(job!==token)return;
+    await chart.render(library);
+    if(job!==token)return;
+    chart.stop=observeChartSize(chart.sizeTarget,()=>void chart.render(library).catch(fail));
+    void chart.render(library).catch(fail);
+   }
    onReady?.();
-   const Resize=document.defaultView.ResizeObserver;
-   if(Resize){observer=new Resize(()=>{void render().catch(fail);});observer.observe(host);}
   }).catch(fail);
  }
  return {clear,show,async image(format='svg'){
-  if(!renderer||!plot?._fullLayout)throw new Error('Wait for the residual plots to finish rendering.');
+  if(!renderer)throw new Error('Wait for the residual plots to finish rendering.');
+  if(exportFigure){
+   const figure=exportFigure();
+   return renderer.toImage(figure,{format,width:figure.layout.width,height:figure.layout.height});
+  }
+  if(!plot?._fullLayout)throw new Error('Wait for the residual plots to finish rendering.');
   const {width,height}=plot._fullLayout;
   return renderer.toImage(plot,{format,width,height});
  }};
