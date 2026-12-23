@@ -1,4 +1,4 @@
-export function renderQuantilePanelData(document,host,figure,title,precision,{onRowSelect,linked,getLinkedRow}){
+export function renderQuantilePanelData(document,host,figure,title,precision,{onRowSelect,linked,getLinkedRow,axisLabels}){
  const add=(parent,tag,text)=>{
   const node=document.createElement(tag);if(text!=null)node.textContent=text;parent.append(node);return node;
  };
@@ -15,7 +15,7 @@ export function renderQuantilePanelData(document,host,figure,title,precision,{on
   const region=add(details,'div');region.className='pp-result-table-scroll';
   const table=add(region,'table');table.setAttribute('aria-label',title+' chart data');
   const head=add(add(table,'thead'),'tr');
-  for(const name of [figure.xaxis.title.text,figure.yaxis.title.text,'Worksheet row'])add(head,'th',name).scope='col';
+  for(const name of [...axisLabels,'Worksheet row'])add(head,'th',name).scope='col';
   const body=add(table,'tbody');
   const pages=add(details,'div');pages.className=controls.className;
   const prev=add(pages,'button','Previous data points'),next=add(pages,'button','Next data points');

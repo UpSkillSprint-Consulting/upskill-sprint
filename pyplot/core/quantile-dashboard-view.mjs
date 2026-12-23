@@ -368,7 +368,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   const pending=[];
   for(const id of shown){
    const panel=byId.get(id),card=add(grid,'section','');card.dataset.quantilePanel=id;
-   const title=panelStyle(id)?.title??panel.title;
+   const style=panelStyle(id),title=style?.title??panel.title;
    card.setAttribute('aria-label',title);
    const top=add(card,'div','');top.className='pp-quantile-panel-heading';
    const heading=add(top,'h4',title);heading.tabIndex=-1;
@@ -397,6 +397,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
    if(panel.crossing?.length)add(card,'p','Fitted quantiles cross in this scenario.');
    renderQuantilePanelData(document,card,figure,title,settings.precision,{
     onRowSelect:selectLinkedRow,linked:settings.linkedRows!==false,getLinkedRow:()=>settings.selectedRowId,
+    axisLabels:[style?.xLabel??figure.xaxis.title.text,style?.yLabel??figure.yaxis.title.text],
    });
    const exports=[];
    if(authorize){
