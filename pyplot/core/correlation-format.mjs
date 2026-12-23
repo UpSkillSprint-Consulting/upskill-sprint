@@ -9,7 +9,7 @@ export const CORRELATION_DEFAULTS=Object.freeze({
   negativeColor:'',neutralColor:'',positiveColor:'',
 });
 export const CORRELATION_BUBBLE_DEFAULTS=Object.freeze({...CORRELATION_DEFAULTS,showR:false,labelAngle:'auto',
-  bubbleSize:85,bubbleOpacity:.9,filteredBubbles:'hide',showSizeLegend:true});
+  bubbleSize:85,bubbleOpacity:.9,filteredBubbles:'hide',showSizeLegend:true,cohort:'pooled'});
 
 export function normalizeCorrelationFormat(input,bubble=false){
   const defaults=bubble?CORRELATION_BUBBLE_DEFAULTS:CORRELATION_DEFAULTS;
@@ -26,7 +26,8 @@ export function normalizeCorrelationFormat(input,bubble=false){
     throw new DataError(code,'Use p-value and |r| thresholds from 0 to 1 and valid matrix display settings.');
   if(bubble&&(!Number.isInteger(settings.bubbleSize)||settings.bubbleSize<15||settings.bubbleSize>95||
      !Number.isFinite(settings.bubbleOpacity)||settings.bubbleOpacity<.1||settings.bubbleOpacity>1||
-     !['hide','fade'].includes(settings.filteredBubbles)||typeof settings.showSizeLegend!=='boolean'))
+     !['hide','fade'].includes(settings.filteredBubbles)||typeof settings.showSizeLegend!=='boolean'||
+     typeof settings.cohort!=='string'||!/^(pooled|comparison|[a-f0-9]{64})$/.test(settings.cohort)))
     throw new DataError(code,'Choose a bubble size from 15% to 95% of a cell and opacity from 0.1 to 1.');
   const overrides=Object.fromEntries(Object.entries(settings).filter(([key,value])=>value!==defaults[key]));
   return Object.keys(overrides).length?overrides:null;
@@ -55,6 +56,17 @@ export function correlationCellState(cell,row,column,options){
   return row!==column&&correlationFilterReasons(cell,options).length?'filtered':'visible';
 }
 
+export function correlationCohorts(result,view){
+  const pooled={key:'pooled',label:'Pooled',matrix:result.matrix,sourceRows:result.sourceRows,testedPairs:result.testedPairs};
+  const cohorts=result.cohorts??[];
+  if(view==='comparison'){
+    const periods=cohorts.filter(({key})=>key==='current'||key==='prior');
+    if(periods.length===2)return periods;
+  }
+  return [cohorts.find(({key})=>key===view)??pooled];
+}
+
+export const correlationPairKey=(i,j,cohort)=>cohort+':'+Math.max(i,j)+':'+Math.min(i,j);
 export function createCorrelationOptionsView(document,field,form){
   const panel=document.createElement('details'),summary=document.createElement('summary');
   summary.textContent='Heatmap display and filters';panel.append(summary);form.append(panel);
@@ -88,7 +100,7 @@ export function createCorrelationOptionsView(document,field,form){
   Object.assign(bubbleControls.bubbleSize,{min:15,max:95,step:1,required:true});
   Object.assign(bubbleControls.bubbleOpacity,{min:.1,max:1,step:'any',required:true});
   const autoAngle=new document.defaultView.Option('Auto','auto');
-  let bubble=false;
+  let bubble=false,cohort='pooled';
   for(const key of ['pMax','minAbsR'])Object.assign(controls[key],{min:0,max:1,step:'any',placeholder:'Off'});
   Object.assign(controls.digits,{min:1,max:4,step:1,required:true});
   Object.assign(controls.cellSize,{min:36,max:100,step:1,required:true});
@@ -97,6 +109,7 @@ export function createCorrelationOptionsView(document,field,form){
   return {
     load(active,overrides,bubblePlot=false){
       bubble=bubblePlot;
+      cohort=overrides?.cohort??'pooled';
       panel.hidden=!active;
       summary.textContent=bubble?'Bubble matrix display and filters':'Heatmap display and filters';
       if(bubble&&!autoAngle.parentNode)controls.labelAngle.prepend(autoAngle);
@@ -118,6 +131,7 @@ export function createCorrelationOptionsView(document,field,form){
         if(control.type==='number')return [key,control.value===''?null:control.valueAsNumber];
         return [key,key==='labelAngle'&&control.value!=='auto'?Number(control.value):control.value];
       }));
+      if(bubble)input.cohort=cohort;
       return normalizeCorrelationFormat(input,bubble);
     },
   };

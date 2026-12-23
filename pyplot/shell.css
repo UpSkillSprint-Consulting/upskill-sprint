@@ -1034,6 +1034,8 @@
 .pp-correlation-pair-sort { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-block: .5rem; }
 .pp-correlation-pair-sort label { display: flex; gap: .5rem; align-items: center; }
 .pp-correlation-bubbles { width: 100%; margin-inline: auto; }
+.pp-correlation-bubble-viewport { overflow: auto; max-inline-size: 100%; }
+.pp-correlation-drilldown:not([hidden]) { max-inline-size: 52rem; margin-block: 1rem; }
 :is(#pp-correlation-heatmap,#pp-correlation-bubble-matrix,#pp-scatter-matrix) .pp-field { display: grid; gap: .25rem; margin-block: .5rem; }
 :is(#pp-correlation-heatmap,#pp-correlation-bubble-matrix,#pp-scatter-matrix) li > button { margin: .15rem; }
 .pp-spatial-frame { min-inline-size: 0; }

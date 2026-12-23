@@ -193,3 +193,36 @@ test('Correlation Heatmap validates 30 variables, renders combined filters, and 
  assert.deepEqual(bubblePayload.configuration.results,bubbleSaved);
  assert.deepEqual(await reopened('statisticalComputation',bubbleRequest),bubble);
 });
+
+test('Bubble comparison fits each cohort separately and drills into the exact pinned eligible rows',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {correlationCsv}=await import('../pyplot/core/correlation-render.mjs');
+ const {correlationPairKey}=await import('../pyplot/core/correlation-format.mjs');
+ const worker=createWorkerService();
+ const rows=[[1,1,1,'A','Now'],[2,2,2,'A','Now'],[3,3,null,'B','Now'],[4,4,4,'B','Now'],
+  [1,4,1,'A','Then'],[2,3,2,'A','Then'],[3,2,3,'B','Then'],[4,1,4,'B','Then'],[5,null,5,'B','Other']];
+ const {id,version,schemaVersion,columns}=worker('register',{input:{name:'Cohort fixture',source:{kind:'sample'},
+  columns:['X','Y','Z','Group','Period'].map((name,i)=>({name,type:i<3?'number':'text'})),rows}});
+ const [x,y,z,group,period]=columns.map(column=>column.id);
+ const request={schemaVersion:1,method:'correlation-bubble-matrix',methodVersion:1,
+  source:{datasetId:id,version,datasetSchemaVersion:schemaVersion,columnId:x},
+  options:{columnIds:[x,y,z],missing:'listwise',categoryColumnId:group,comparison:{columnId:period,current:'Now',prior:'Then'}}};
+ const data=await worker('statisticalComputation',request);
+ const [a,b,current,prior]=data.result.cohorts;
+ assert.deepEqual([a.label,b.label,current.key,prior.key],['A','B','current','prior']);
+ assert.equal(data.result.matrix[1][0].n,7);
+ assert.equal(current.matrix[1][0].n,3);
+ assert.equal(prior.matrix[1][0].n,4);
+ assert.ok(current.matrix[1][0].r>0.99999&&prior.matrix[1][0].r<-.99999);
+ assert.ok(current.matrix[1][0].q<.001&&prior.matrix[1][0].q<.001);
+ const drill=async cohort=>(await worker('statisticalComputation',{...request,options:{...request.options,inspectPair:{i:1,j:0,cohort}}})).result;
+ assert.deepEqual((await drill('current')).points,[{x:1,y:1,row:1},{x:2,y:2,row:2},{x:4,y:4,row:4}]);
+ assert.deepEqual((await drill(a.key)).points.map(point=>point.row),[1,2,5,6]);
+ const graph={formatting:{correlation:{cohort:'comparison'}}};
+ const selected=correlationCsv(data,graph,[correlationPairKey(1,0,'prior'),correlationPairKey(0,1,'prior')]);
+ assert.equal(selected.length,2);
+ assert.match(selected[1],/^prior,"Then","X","Y",4,-1/);
+ assert.equal(correlationCsv(data,graph).length,16);
+ await assert.rejects(()=>worker('statisticalComputation',{...request,options:{...request.options,
+  comparison:{columnId:period,current:'Now',prior:' Now '}}}),{code:'INVALID_STATISTICAL_REQUEST'});
+});

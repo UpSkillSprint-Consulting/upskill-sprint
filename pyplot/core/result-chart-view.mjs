@@ -181,9 +181,10 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
 export function createResultChartView({document,host,loadRenderer=()=>loadPlotly(document)}){
   let raincloudCsv=null,raincloudHighlight=null,paretoCsv=null,spatialRows=null;
   let dispose=()=>{};
-  let imageSource;
+  let imageSource,inspectCorrelationPair;
   const selections=new WeakMap();
   return Object.freeze({
+    inspectCorrelationPair(pair){inspectCorrelationPair?.(pair);},
     clear(){dispose();raincloudCsv=raincloudHighlight=paretoCsv=spatialRows=null;},
     spatialRows(selected){return spatialRows?.(selected);},
     displayedParetoCsv(){return paretoCsv?.();},
@@ -238,8 +239,9 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         return;
       }
       if(correlationMatrix?.request.method===CORRELATION_BUBBLE_MATRIX){
-        const chart=renderCorrelationBubbleMatrix(document,host,correlationMatrix,options,loadRenderer,onReady,onError);
-        imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
+        const chart=renderCorrelationBubbleMatrix(document,host,correlationMatrix,options,loadRenderer,onReady,onError,ranges.correlation);
+        inspectCorrelationPair=chart.inspect;
+        imageSource=chart.image;dispose=()=>{imageSource=inspectCorrelationPair=null;chart.dispose();};
         return;
       }
       if(scatterMatrix||correlationMatrix||distributionPlot){

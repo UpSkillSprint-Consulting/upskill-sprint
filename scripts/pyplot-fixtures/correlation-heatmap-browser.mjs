@@ -203,7 +203,7 @@ export async function checkCorrelationBubbleMatrix(browser,origin){
  try{
   const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
   const variables=['Diameter (mm)','Pressure (bar)','Reverse pressure',...Array.from({length:27},(_,i)=>'Sensor '+(i+1))];
-  const rows=Array.from({length:24},(_,i)=>['Day',i,true,2*i,-i,
+  const rows=Array.from({length:24},(_,i)=>[i%2?'Day':'Night',i,true,2*i,-i,
     ...Array.from({length:27},(_,j)=>(i*(j+3)+i*i)%(11+j))]);
   const body=source.replace("{name:'Passed',type:'boolean'}",["{name:'Passed',type:'boolean'}",
     ...variables.slice(1).map(name=>JSON.stringify({name,type:'number'}))].join(','))
@@ -231,6 +231,10 @@ export async function checkCorrelationBubbleMatrix(browser,origin){
   await command.click();
   const setup=ui.locator('#pp-correlation-bubble-matrix');
   for(const name of variables.slice(0,11))await setup.getByRole('checkbox',{name,exact:true}).check();
+  await setup.getByLabel('Group by (optional)',{exact:true}).selectOption({label:'Shift'});
+  await setup.getByLabel('Period column (optional)',{exact:true}).selectOption({label:'Shift'});
+  await setup.getByLabel('Current worksheet value',{exact:true}).fill('Day');
+  await setup.getByLabel('Prior worksheet value',{exact:true}).fill('Night');
   await setup.getByRole('button',{name:'Create Correlation Bubble Matrix',exact:true}).click();
   await setup.getByText('Correlation Bubble Matrix opened in Results.',{exact:true}).waitFor();
   await close.press('Enter');
@@ -251,6 +255,27 @@ export async function checkCorrelationBubbleMatrix(browser,origin){
   assert.ok(mark);
   await page.mouse.click(mark.x+mark.width/2,mark.y+mark.height/2);
   await panel.locator('output.pp-note').filter({hasText:/Diameter \(mm\) × Pressure \(bar\): r = 1/}).waitFor();
+  await panel.getByRole('button',{name:'Inspect selected pair',exact:true}).click();
+  await panel.getByText('24 eligible worksheet rows.',{exact:true}).waitFor();
+  await panel.locator('.pp-correlation-drilldown .main-svg').first().waitFor();
+  await panel.getByRole('button',{name:'Close pair scatterplot',exact:true}).click();
+  await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
+  assert.equal(await panel.getByRole('table',{name:'Pearson correlation pairs'}).locator('tbody tr').count(),1);
+  await panel.getByText('Export chart',{exact:true}).click();
+  await panel.getByLabel('Export format',{exact:true}).selectOption({label:'Selected pairs CSV'});
+  const [selectedCsv]=await Promise.all([page.waitForEvent('download'),panel.getByRole('button',{name:'Download',exact:true}).click()]);
+  const selectedRows=(await readFile(await selectedCsv.path(),'utf8')).trim().split('\n');
+  assert.equal(selectedRows.length,2);
+  assert.match(selectedRows[1],/^pooled,"Pooled","Diameter \(mm\)","Pressure \(bar\)",24,1/);
+  await panel.getByText('Export chart',{exact:true}).click();
+  await panel.getByRole('button',{name:'Hide data summary',exact:true}).click();
+  await panel.getByRole('button',{name:'Clear pair selection',exact:true}).click();
+  await plot.evaluate(node=>node.emit('plotly_selected',{points:[1,11,2].map(pointIndex=>({pointIndex}))}));
+  await panel.getByText('2 unique pairs selected.',{exact:true}).waitFor();
+  await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
+  assert.equal(await panel.getByRole('table',{name:'Pearson correlation pairs'}).locator('tbody tr').count(),2);
+  await panel.getByRole('button',{name:'Hide data summary',exact:true}).click();
+  await panel.getByRole('button',{name:'Clear pair selection',exact:true}).click();
   await frame.hover();
   await plot.locator('.modebar-btn[data-title="Zoom in"]').click();
   await page.waitForFunction(()=>{
@@ -342,5 +367,34 @@ export async function checkCorrelationBubbleMatrix(browser,origin){
   await editor.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('.pp-correlation-bubbles .js-plotly-plot')?.data?.[0]?.x.length===435);
   assert.deepEqual((await chartState()).labels,variables);
+  const view=panel.getByLabel('Correlation view',{exact:true});
+  await view.selectOption({label:'Group: Day'});
+  await plot.locator('.main-svg').first().waitFor();
+  assert.match(await plot.evaluate(node=>node.data[0].customdata[0]),/n = 12.*Day/);
+  await view.selectOption({label:'Current vs. Prior'});
+  await panel.getByText(/Current Day in the lower triangle. Prior Night in the upper triangle/).waitFor();
+  await plot.locator('.main-svg').first().waitFor();
+  const comparison=await plot.evaluate(node=>node.data[0].customdata);
+  assert.equal(comparison.length,870);
+  assert.match(comparison[0],/Day$/);
+  assert.match(comparison.at(-1),/Night$/);
+  await panel.getByLabel('Lock aspect ratio',{exact:true}).uncheck();
+  await width.fill('360');await height.fill('240');
+  await panel.getByRole('button',{name:'Apply size',exact:true}).click();
+  const scroller=frame.getByRole('region',{name:'Scrollable correlation matrix'});
+  await page.waitForFunction(()=>document.querySelector('.pp-correlation-bubble-viewport')?.clientWidth<=360);
+  assert.ok(await scroller.evaluate(node=>node.scrollHeight>node.clientHeight&&node.scrollWidth>node.clientWidth));
+  assert.ok(await plot.evaluate(node=>{
+   const labels=[...node.querySelectorAll('.ytick text')].map(tick=>tick.getBoundingClientRect());
+   return labels.length===30&&labels.slice(1).every((label,index)=>label.top>=labels[index].bottom);
+  }));
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+  await ui.getByText('Actions for Saved correlation bubble matrix',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close.press('Enter');
+  assert.equal(await view.inputValue(),'comparison');
  }finally{await page.close();}
 }

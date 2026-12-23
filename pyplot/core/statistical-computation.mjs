@@ -277,7 +277,7 @@ export function normalizeStatisticalRequest(input) {
   const options=method===MULTIVARIABLE_QUANTILE_METHOD?normalizeQuantileModelOptions(input.options??{},source.columnId):
     method===CAPABILITY?normalizeCapabilityOptions(input.options??{},source.columnId):
     method===SCATTER_MATRIX?normalizeScatterMatrixOptions(input.options??{},source.columnId):
-    isCorrelationMatrix(method)?normalizeCorrelationOptions(input.options??{},source.columnId):
+    isCorrelationMatrix(method)?normalizeCorrelationOptions(input.options??{},source.columnId,method===CORRELATION_BUBBLE_MATRIX):
     method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):
     method===VIOLIN_PLOT?normalizeViolinOptions(input.options??{},source.columnId):
     isDistributionPlot(method)?normalizeDistributionOptions(input.options??{},source.columnId,method):

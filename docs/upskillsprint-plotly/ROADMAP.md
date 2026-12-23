@@ -433,7 +433,7 @@ The Graph menu lists ECDF Plot and Probability Plot under Distribution Analysis 
 - Advanced: regression diagnostics, DOE, PCA, clustering, reliability, forecasting and predictive quality.
 - Reporting: saved analyses, dashboards, workspace restoration, export and reproducibility.
 
-Correlation Bubble Matrix is a Relationship Analysis review candidate that shares the Correlation Heatmap's Pearson calculations and worksheet pin for up to 30 variables. Bubble color expresses direction and bubble area expresses magnitude. Matrix settings, chart dimensions, and aspect-ratio lock are stored with the result. The interactive renderer uses the shared chart sizing and PNG/SVG export workflows, and the pair table and CSV retain filtered and unavailable pairs.
+Correlation Bubble Matrix is a Relationship Analysis review candidate that shares the Correlation Heatmap's Pearson calculations and worksheet pin for up to 30 variables. Bubble color expresses direction and bubble area expresses magnitude. Matrix settings, chart dimensions, and aspect-ratio lock are stored with the result. The interactive renderer uses the shared chart sizing and PNG/SVG export workflows, and the pair table and CSV retain filtered and unavailable pairs. Dense Bubble Matrices scroll within the selected chart size. Pair selection links to the table, a selected-pairs CSV, and a scatterplot drawn from the pinned eligible worksheet rows. Results can switch among pooled, individual group, and Current vs. Prior views. The comparison uses a common scale and adjusts significance separately within each period.
 
 ## Rules for AI agents and developers
 

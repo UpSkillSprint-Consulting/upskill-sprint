@@ -1,4 +1,4 @@
-import {CORRELATION_DEFAULTS,correlationCellState,correlationFilterReasons} from './correlation-format.mjs';
+import {CORRELATION_DEFAULTS,correlationCellState,correlationFilterReasons,correlationCohorts,correlationPairKey} from './correlation-format.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {getPalette} from './theme-catalog.mjs';
 import {sizeMatrixSvg} from './chart-sizing.mjs';
@@ -246,10 +246,10 @@ export function renderCorrelationHeatmap(document,host,data,options){
   };
 }
 
-export function renderCorrelationSummary(document,data,graph,host){
-  let formatting;
+export function renderCorrelationSummary(document,data,graph,host,{inspect,selected=[]}={}){
+  let formatting,selection;
   let settings;
-  const {variables,matrix}=data.result;
+  const {variables}=data.result;
   const controls=document.createElement('div');
   controls.className='pp-correlation-pair-sort';
   const sortLabel=document.createElement('label'),sort=document.createElement('select');
@@ -276,36 +276,51 @@ export function renderCorrelationSummary(document,data,graph,host){
 
   const table=document.createElement('table'),caption=table.createCaption(),head=table.createTHead().insertRow(),body=table.createTBody();
   caption.textContent='Pearson correlation pairs';
-  for(const label of ['Variable 1','Variable 2','Eligible pairs','Pearson r','Two-sided p','BH q','Display']){
+  const hasCohorts=Boolean(data.result.cohorts?.length);
+  const hasComparison=Boolean(data.request?.options?.comparison);
+  for(const label of [...(hasCohorts?['Cohort']:[]),'Variable 1','Variable 2','Eligible pairs','Pearson r','Two-sided p','BH q','Display',
+    ...(hasComparison?['Δr (Current − Prior)']:[]),...(inspect?['Pair scatterplot']:[])]){
     const cell=document.createElement('th');cell.textContent=label;cell.scope='col';head.append(cell);
   }
-  const pairs=[];
-  for(let i=0;i<variables.length;i++)for(let j=0;j<i;j++){
-    const cell=matrix[i][j];
-    pairs.push({cell,a:variables[j].label,b:variables[i].label,i,j});
-  }
   function displayPairs(){
+    const cohorts=correlationCohorts(data.result,settings.cohort);
+    const pairs=cohorts.flatMap(({matrix,key,label})=>matrix.flatMap((row,i)=>row.slice(0,i).map((cell,j)=>({
+      cell,a:variables[j].label,b:variables[i].label,i,j,cohort:key,label,
+    }))));
+    const keys=new Set(selection);
     const rows=pairs.map(pair=>({...pair,state:correlationCellState(pair.cell,pair.i,pair.j,settings)}))
-      .filter(({state})=>!matching.checked||state==='visible');
+      .filter(({state,i,j,cohort})=>(!matching.checked||state==='visible')&&(!keys.size||keys.has(correlationPairKey(i,j,cohort))));
     const rank=sortOptions[Number(sort.value)][1];
     if(rank)rows.sort((first,second)=>rank(first.cell)-rank(second.cell));
     body.replaceChildren();
-    for(const {cell,a,b,state} of rows){
+    for(const {cell,a,b,state,i,j,cohort,label} of rows){
       const {n,r,p,q}=cell;
       const status=state==='filtered'?'Filtered: '+correlationFilterReasons(cell,settings).join('; '):
         state==='unavailable'?unavailableReason(cell):'Visible';
       const row=body.insertRow();
-      for(const value of [a,b,n,r===null?'—':r.toPrecision(6),correlationPText(p,r,settings.adjust==='raw'?settings.pMax:null),
+      const scope=cohort==='current'?'Current: '+label:cohort==='prior'?'Prior: '+label:label;
+      for(const value of [...(hasCohorts?[scope]:[]),a,b,n,r===null?'—':r.toPrecision(6),correlationPText(p,r,settings.adjust==='raw'?settings.pMax:null),
         correlationPText(q,r,settings.adjust==='bh'?settings.pMax:null),status])row.insertCell().textContent=value;
+      if(hasComparison){
+        const [current,prior]=cohorts;
+        const difference=prior&&current.matrix[i][j].r!==null&&prior.matrix[i][j].r!==null?
+          (current.matrix[i][j].r-prior.matrix[i][j].r).toFixed(settings.digits):'—';
+        row.insertCell().textContent=difference;
+      }
+      if(inspect){
+        const button=document.createElement('button');button.type='button';button.textContent='Inspect pair';
+        button.setAttribute('aria-label','Inspect '+a+' and '+b+' in '+scope);
+        button.addEventListener('click',()=>inspect({i,j,cohort}));row.insertCell().append(button);
+      }
     }
     count.textContent=rows.length+' of '+pairs.length+' pairs';
   }
   sort.addEventListener('change',displayPairs);
   matching.addEventListener('change',displayPairs);
-  function update(nextGraph){
+  function update(nextGraph,nextSelection=selected){
     const nextFormatting=nextGraph.formatting?.correlation;
-    if(settings&&formatting===nextFormatting)return;
-    formatting=nextFormatting;
+    if(settings&&formatting===nextFormatting&&selection===nextSelection)return;
+    formatting=nextFormatting;selection=nextSelection;
     settings={...CORRELATION_DEFAULTS,...formatting,triangle:'full'};
     matching.disabled=settings.pMax===null&&settings.minAbsR===null&&settings.direction==='both';
     if(matching.disabled)matching.checked=false;
@@ -316,14 +331,23 @@ export function renderCorrelationSummary(document,data,graph,host){
   return update;
 }
 
-export function correlationCsv(data,graph){
+export function correlationCsv(data,graph,selected){
   const settings={...CORRELATION_DEFAULTS,...graph.formatting?.correlation,triangle:'full'};
-  const {variables,matrix}=data.result;
+  const {variables,cohorts=[]}=data.result;
   const quote=value=>'"'+(/^\s*[=+@-]|^[\t\r\n]/.test(value)?"'"+value:value).replaceAll('"','""')+'"';
-  const parts=['variable_1,variable_2,n,pearson_r,p_two_sided,q_bh,display\r\n'];
-  for(let i=0;i<variables.length;i++)for(let j=0;j<i;j++){
-    const cell=matrix[i][j],{n,r,p,q}=cell;
-    parts.push([quote(variables[j].label),quote(variables[i].label),n,r??'',p??'',q??'',correlationCellState(cell,i,j,settings)].join(',')+'\r\n');
+  const pooled=correlationCohorts(data.result,'pooled')[0];
+  const addCohort=Boolean(cohorts.length);
+  const scopes=selected?correlationCohorts(data.result,settings.cohort):[pooled,...cohorts];
+  const keys=selected&&new Set(selected);
+  const parts=[(addCohort?'cohort,worksheet_value,':'')+'variable_1,variable_2,n,pearson_r,p_two_sided,q_bh,display\r\n'];
+  for(const {key,label,matrix} of scopes){
+    const scope=key==='current'||key==='prior'?key:key==='pooled'?'pooled':'group';
+    for(let i=0;i<variables.length;i++)for(let j=0;j<i;j++){
+      if(keys&&!keys.has(correlationPairKey(i,j,key)))continue;
+      const cell=matrix[i][j],{n,r,p,q}=cell;
+      parts.push([...(addCohort?[scope,quote(label)]:[]),quote(variables[j].label),quote(variables[i].label),
+        n,r??'',p??'',q??'',correlationCellState(cell,i,j,settings)].join(',')+'\r\n');
+    }
   }
   return parts;
 }
