@@ -13,6 +13,7 @@ import {scoreQuantileGrid} from './quantile-scenarios.mjs';
 import {quantileScenarioCsv,renderQuantileScenarioPanel} from './quantile-scenario-view.mjs';
 import {QUANTILE_MODEL,QUANTILE_MODEL_NAME} from './quantile-model-design.mjs';
 import {quantileFittedModelJson} from './quantile-model-export.mjs';
+import {quantilePythonScript} from './quantile-python-export.mjs';
 import {quantileModelReportCsv,renderQuantileModelReport} from './quantile-model-report.mjs';
 import {parseRegressionQuantiles} from './quantile-regression.mjs';
 import {quantileRegressionCsv,renderQuantileRegression} from './quantile-regression-report.mjs';
@@ -1334,6 +1335,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     for(const [value,label] of [['quantile-dashboard-audit-csv','Quantile360 data audit CSV'],
       ['quantile-dashboard-model-csv','Quantile360 model summary CSV'],
       ['quantile-fitted-model-json','Fitted model JSON (without training rows)'],
+      ['quantile-scoring-python','Reproducible Python scoring script'],
       ['quantile-dashboard-observations-csv','Quantile360 observation predictions CSV']]){
       const option=exportFormat.querySelector('[value="'+value+'"]');
       if(modelOnly&&data?.result?.diagnostics&&!option)exportFormat.add(new document.defaultView.Option(label,value));
@@ -1395,6 +1397,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           const content=quantileFittedModelJson(data,graph,result.quantileDashboard);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,'quantile360-fitted-model.json',new browser.Blob([content],{type:'application/json'}));
+        }else if(format==='quantile-scoring-python'&&result.kind===QUANTILE_MODEL&&data?.result.fit){
+          const content=quantilePythonScript(data,graph,result.quantileDashboard);
+          if(!current())throw new Error('The workspace changed before download.');
+          downloadScatterFile(document,'quantile360-score.py',new browser.Blob([content],{type:'text/x-python'}));
         }else if(format==='regression-report'){
           downloadScatterFile(document,fileName+'-summary.txt',new browser.Blob([regressionSummaryText(data)],{type:'text/plain'}));
         }else if(format==='regression-report-png'){

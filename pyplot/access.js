@@ -14,6 +14,7 @@ import {OBJECT_WORKSPACES} from './core/workspace-release.mjs';
 import {CLOUD_WORKSPACES_ENABLED} from './core/workspace-cloud-config.mjs';
 import {PREVIEW_IMPORT_SOURCE_POLICY,fileImportProject} from './core/csv-preview-config.mjs';
 import {createQuickImport} from './core/quick-import.mjs';
+import {createQuantileSavedModelView} from './core/quantile-saved-model-view.mjs';
 import {createWorkspaceCloudPublisher,createWorkspaceCloudStorage} from './core/workspace-cloud-storage.mjs';
 let binding,session,wizardView;
 let cloudEpoch,cloudRateLimits;
@@ -39,6 +40,7 @@ const datasets=createManagedDatasetViews({document,request:(...args)=>binding.re
  onWorkspaceChange:shell.setDatasets,onWorkspaceName:shell.setName,onSaveState:shell.setSaveState,onReveal:shell.reveal,onAnalysisChange:shell.setAnalysis,onAnalysisDismiss:shell.closeAnalysis,
  resultSurface:shell.resultSurface,getOwner:()=>session?.ownerId,authorize:()=>binding.authorize()});
 const gallery=createThemeGallery(document.getElementById('pp-theme-gallery'));
+const quantileScoring=createQuantileSavedModelView({document,authorize:()=>binding.authorize()});
 for (const button of document.querySelectorAll('.pp-app [data-pp-icon]')) {
  button.prepend(createApplicationIcon(document,button.dataset.ppIcon));
 }
@@ -46,7 +48,7 @@ const commands=bindApplicationCommands({document,getState:()=>session?.state,aut
  canReveal:shell.canReveal,prepare:datasets.prepareCommand,onExecuted:shell.recordCommand});
 shell.attach(commands,datasets.selectDataset,datasets.cancelAnalysis,datasets.newAnalysis,datasets.editAnalysis,datasets.renameWorksheet,datasets.reviewWorksheetDeletion);
 let quickImport;
-const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);shell.show(state);quickImport?.show(state);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
+const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);quantileScoring.show(state);shell.show(state);quickImport?.show(state);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){

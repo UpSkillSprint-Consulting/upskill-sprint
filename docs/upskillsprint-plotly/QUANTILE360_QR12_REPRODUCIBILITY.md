@@ -6,4 +6,18 @@ Choose **Fitted model JSON (without training rows)** in the Quantile Regression 
 
 The export requires the existing Results authorization. It excludes training and held-out observations, fitted row arrays, realized fold membership, row IDs and current row filters. Column names and fitted factor labels are model metadata included in the file. This file is separate from the workspace archive and needs no workspace migration.
 
-Focused qualification checks exact reproduction of a conditional range from the exported basis and coefficients with no new fit. The browser fixture exercises download through Results. The next QR12 steps are verified saved-model scoring with explicit input mapping and reproducible script generation.
+## Score a saved fit
+
+Open **Stat → Regression → Score saved quantile model**. Select the fitted-model JSON and a CSV with a header and up to 1,000 rows. Map every predictor to a distinct CSV column, choose an optional conditional quantile range or one-sided limit, then select **Score saved model**. Extrapolation is off by default. The table shows missing predictors, unseen categories, out-of-range inputs and crossed quantiles. Download a full-precision predictions CSV from the scoring panel.
+
+The model reader checks the schema and solver versions, fitted term types, predictor coding, domains, and coefficient dimensions. Files are processed locally. The scorer uses the existing fitted transformation and prediction implementation. The scorer has no workspace import or worksheet write action. Loading, scoring and downloading use the current workspace authorization, and access changes clear the scoring panel.
+
+## Reproduce the score in Python
+
+Choose **Reproducible Python scoring script** in the original result’s export menu. After scoring the CSV, select **Download inputs for Python** in the scoring panel. Run the script from a terminal with Python 3.10 or later.
+
+```powershell
+python quantile360-score.py quantile360-scoring-input.json > predictions.json
+```
+
+The script uses the Python standard library and embeds the model artifact, including solver versions, resolved options and seeds. Its input file carries the worksheet pin, explicit predictor mapping and typed scoring values. Training observations are omitted from the script. Quantile, extrapolation and conditional-range checks reproduce browser scoring from the saved coefficients. The focused parity test runs the generated script against browser-engine results for central and one-sided ranges and for unavailable rows.

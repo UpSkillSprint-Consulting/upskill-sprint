@@ -30,7 +30,7 @@ export function quantileScenarioCsv(data){
  ])))];
 }
 
-export function renderQuantileScenarioResults(document,data,host,add){
+export function renderQuantileScenarioResults(document,data,host,add,label='Scenario predictions'){
  const {scenarios,columns}=data.result;
  if(!scenarios)return;
  const {rows,predictors,quantiles}=scenarios;
@@ -39,7 +39,7 @@ export function renderQuantileScenarioResults(document,data,host,add){
  add(host,'p',available+' of '+rows.length+' scenarios scored. Predictions use the pinned model coefficients.');
  if(range)add(host,'p',number.format(range.coverage*100)+'% '+rangeLabels[range.kind].toLowerCase()+' from fitted conditional quantiles.');
  const scroll=add(host,'div','');scroll.className='pp-result-table-scroll';
- const table=add(scroll,'table','');table.setAttribute('aria-label','Scenario predictions');
+ const table=add(scroll,'table','');table.setAttribute('aria-label',label);
  const header=add(add(table,'thead',''),'tr','');
  const headings=['Scenario',...predictors.map(id=>columns[id]),...quantiles.map(quantileLabel),
   ...(range?['Lower limit','Upper limit','Range status']:[]),'Notes'];
