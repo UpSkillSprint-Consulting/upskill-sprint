@@ -279,9 +279,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     displayedGraph=result.graph;
     // The chart keeps its current view, including hover, zoom and selected worksheet rows.
     const data=cached.get(id);
-    if(result.request.options?.regression?.dashboard==='residual360'){
-      displayedGraph=null;renderChart();
-    }else if(data?.result?.regression)diagnostics.show(data,{...result.graph,legendTitle:chartLegendTitle(result,data)},groupConfiguration(result,data).view);
+    if(data?.result?.regression&&result.request.options?.regression?.dashboard!=='residual360')
+      diagnostics.show(data,{...result.graph,legendTitle:chartLegendTitle(result,data)},groupConfiguration(result,data).view);
     changed();
   });
   const axisEditor=createChartAxisBoundsView(document,(id,updates)=>{
@@ -1149,6 +1148,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     const regressionStyle=regressionOptions.capture();
     const {chartSize,axisBounds}=result.graph.formatting??{};
+    if(regressionStyle?.dashboard){
+      const {view,panelSizes}=result.graph.formatting?.regressionStyle?.dashboard??{};
+      Object.assign(regressionStyle.dashboard,view?{view}:{},panelSizes?{panelSizes}:{});
+    }
     const adaptive={...Object.fromEntries(Object.entries(adaptiveFormat(result.graph)).filter(([key])=>key.startsWith('export'))),
       ...adaptiveFormatView.capture()};
     const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),...(densityStyle?{density:densityStyle}:{}),
@@ -1580,9 +1583,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(bubbleSelection){bubbleSelection=null;updateCorrelationSummary?.(result.graph,[]);}
     displayedData=data;displayedGraph=savedGraph;displayedGroupView=savedView;chartUnavailable=false;
     const series=resultSeries(data);
-    sizing.load(series.length?result.id:null,graph.formatting?.chartSize);
     const legacyRange=result.kind===BOX_HISTOGRAM?graph.formatting?.boxViolin?.range:undefined;
     const residual360=result.request.options?.regression?.dashboard==='residual360';
+    const separateResiduals=residual360&&graph.formatting?.regressionStyle?.dashboard?.view==='separate';
+    sizing.load(series.length&&!separateResiduals?result.id:null,separateResiduals?null:graph.formatting?.chartSize);
     axisEditor.load(!residual360&&series.length?result.id:null,residual360?[]:adjustableAxes(series),
       legacyRange?{value:legacyRange,...graph.formatting.axisBounds}:graph.formatting?.axisBounds);
     chartHost.tabIndex=series.length?0:-1;
@@ -1596,7 +1600,24 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     };
     let renderedSeries=series;
     if(residual360&&data){
-      chart.show([{residual360:data,view}],graph,onError,()=>{imageReady=true;updateExports();},{jumpToWorksheetRow});
+      chart.show([{residual360:data,view}],graph,onError,()=>{imageReady=true;updateExports();},{jumpToWorksheetRow,
+        onResidual360Change:previewGraph?undefined:patch=>{
+          if(documents.get(active)!==result||previewGraph)return;
+          const formatting=result.graph.formatting??defaultPlotFormatting(result.graph.grid);
+          const regressionStyle=formatting.regressionStyle??{};
+          const dashboard={...regressionStyle.dashboard,...patch};
+          result.graph={...result.graph,formatting:{...formatting,regressionStyle:{...regressionStyle,dashboard}}};
+          if(patch.view||patch.columns||patch.separateColumns){
+            if(patch.columns)regressionOptions.setDashboardColumns('columns',patch.columns);
+            if(patch.separateColumns)regressionOptions.setDashboardColumns('separateColumns',patch.separateColumns);
+            renderChart();
+            const label=patch.view?'Display diagnostics':'Plots per row';
+            chartHost.querySelector(`.pp-residual360-view select[aria-label="${label}"]`)?.focus({preventScroll:true});
+          }
+          else displayedGraph=result.graph;
+          changed();
+        },
+      });
       return;
     }
     if(scatter&&view&&series.length){

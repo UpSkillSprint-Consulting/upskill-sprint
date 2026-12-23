@@ -2,25 +2,34 @@ import {DataError} from './data-error.mjs';
 import {RESIDUAL_PANELS} from './residual360.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeChartBounds} from './chart-axis-bounds.mjs';
+import {normalizeChartSize} from './chart-sizing.mjs';
 
 const code='INVALID_RESULT_CONFIGURATION';
 const ids=RESIDUAL_PANELS.map(([id])=>id);
-const numbers={columns:[1,3],lags:[1,80],cookLimit:[Number.MIN_VALUE,1000000],barOpacity:[0,1]};
+export const RESIDUAL360_COLUMNS=Object.freeze([1,2,3,4]);
+const columnRange=[RESIDUAL360_COLUMNS[0],RESIDUAL360_COLUMNS.at(-1)];
+const numbers={columns:columnRange,separateColumns:columnRange,lags:[1,80],cookLimit:[Number.MIN_VALUE,1000000],barOpacity:[0,1]};
+const integerFields=new Set(['columns','separateColumns','lags']);
 const toggles={guides:'Show diagnostic guides',histogramFit:'Show histogram normal fit',
  smooth:'Show scale–location trend',connect:'Connect residuals in worksheet order'};
 const invalid=()=>{throw new DataError(code,'Check the Residual360 panel selection, axis ranges and display settings.');};
 
 export function normalizeResidual360Options(input){
- checkFields(input,['panels','axes','guideColor','custom',...Object.keys(numbers),...Object.keys(toggles)],code);
+ checkFields(input,['panels','axes','guideColor','custom','view','panelSizes',...Object.keys(numbers),...Object.keys(toggles)],code);
  const result={...input};
  const {panels,axes,guideColor}=input;
  if(panels!==undefined&&(!Array.isArray(panels)||!panels.length||new Set(panels).size!==panels.length||
    panels.some(id=>!ids.includes(id))))invalid();
  if(input.custom!==undefined&&typeof input.custom!=='boolean')invalid();
+ if(input.view!==undefined&&!['matrix','separate'].includes(input.view))invalid();
+ if(input.panelSizes!==undefined){
+  checkFields(input.panelSizes,ids,code);
+  result.panelSizes=Object.fromEntries(Object.entries(input.panelSizes).map(([id,size])=>[id,normalizeChartSize(size)]));
+ }
  if(guideColor!==undefined&&(typeof guideColor!=='string'||!/^#[0-9a-f]{6}$/i.test(guideColor)))invalid();
  for(const [key,[min,max]] of Object.entries(numbers)){
   const v=input[key];
-  if(v!==undefined&&(!Number.isFinite(v)||v<min||v>max||['columns','lags'].includes(key)&&!Number.isInteger(v)))invalid();
+  if(v!==undefined&&(!Number.isFinite(v)||v<min||v>max||integerFields.has(key)&&!Number.isInteger(v)))invalid();
  }
  for(const key of Object.keys(toggles))if(input[key]!==undefined&&typeof input[key]!=='boolean')invalid();
  if(axes!==undefined){
@@ -49,9 +58,11 @@ export function createResidual360Options(document,field,form){
  ]);
  const choices=el('fieldset');choices.append(el('legend','Visible panels'));root.append(choices);
  const checks=RESIDUAL_PANELS.map(([id,title])=>[id,add(title,id,'checkbox',null,choices)]);
- const fields=Object.fromEntries(Object.entries(numbers).map(([key,[min,max]],i)=>{
-  const input=add(['Panels per row','Maximum autocorrelation lag','Cook’s distance guide','Histogram bar opacity'][i],key,'number');
-  Object.assign(input,{min,max,step:i<2?'1':'any',placeholder:'Auto'});
+ const labels={columns:'Matrix plots per row',separateColumns:'Separate plots per row',lags:'Maximum autocorrelation lag',
+  cookLimit:'Cook’s distance guide',barOpacity:'Histogram bar opacity'};
+ const fields=Object.fromEntries(Object.entries(numbers).map(([key,[min,max]])=>{
+  const input=add(labels[key],key,'number');
+  Object.assign(input,{min,max,step:integerFields.has(key)?'1':'any',placeholder:numbers[key]===columnRange?'1':'Auto'});
   return [key,input];
  }));
  const color=add('Diagnostic guide color','guide-color','text');
@@ -89,6 +100,7 @@ export function createResidual360Options(document,field,form){
  });
  for(const [,input] of checks)input.addEventListener('change',()=>{custom=true;update();});
  return {
+  setColumns(key,columns){fields[key].value=columns;},
   load(visible,style={}){
    root.hidden=!visible;
    if(visible&&!root.parentNode)form.append(root);
