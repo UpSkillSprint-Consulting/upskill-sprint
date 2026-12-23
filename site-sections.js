@@ -227,6 +227,7 @@
     const path = window.location.pathname.replace(/\.html$/i, '').replace(/\/index$/i, '/').replace(/\/+$/, '') || '/';
     if (path === '/test-bank' || path.startsWith('/test-bank/')) return 'exam';
     if (path === '/exam-practice') return 'exam';
+    if (path === '/discover-pyplot' || path === '/pyplot') return 'pyplot';
     if (path === '/lessons' || path.startsWith('/lessons/') || path.startsWith('/lesson/')) return 'lessons';
     if (path === '/engineering-tools' || path.startsWith('/engineering-tools/') || path.startsWith('/tools/')) return 'tools';
     if (path === '/start-here') return 'start';
@@ -358,11 +359,13 @@
 
     const siteHeader = document.createElement('header');
     siteHeader.className = 'site uss-site-chrome uss-site-header';
+    const lessonCta = document.body.hasAttribute('data-site-lesson-cta')
+      ? '<a class="btn btn-teal header-cta" href="/lessons">Start a 15-min lesson</a>' : '';
     siteHeader.innerHTML =
       '<a class="brand" href="/"><img class="logo-wordmark" src="' + (document.documentElement.getAttribute('data-theme') === 'dark' ? '/assets/logo-wordmark-on-dark.png' : '/assets/logo-wordmark.png') + '" data-logo-light="/assets/logo-wordmark.png" data-logo-dark="/assets/logo-wordmark-on-dark.png" alt="UpSkill Sprint Consulting"></a>' +
       '<nav class="desktop-nav" data-nav-root="desktop" aria-label="Main">' + navLinksMarkup('desktop') + '</nav>' +
       '<div class="header-actions">' + (hasThemeToggle() ? '' : themeToggleMarkup()) +
-      '<label for="uss-mnav-check" class="mobile-menu-btn">' + MENU_ICON + '</label></div>';
+      '<label for="uss-mnav-check" class="mobile-menu-btn">' + MENU_ICON + '</label>' + lessonCta + '</div>';
 
     const mobileNav = document.createElement('nav');
     mobileNav.className = 'mobile-nav uss-site-chrome uss-mobile-nav';

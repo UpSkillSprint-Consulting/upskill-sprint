@@ -34,7 +34,7 @@ const cloud=CLOUD_WORKSPACES_ENABLED?{
  }
 }:undefined;
 const shell=createApplicationShell(document);
-const accessView=createAccessView({document,request:()=>datasets.api.list(),redirect:url=>location.replace(url)});
+const accessView=createAccessView({document,request:()=>datasets.api.list()});
 const operationView=createWorkspaceOperationView({document,cancelActive:id=>datasets.operations.cancelActive(id)});
 const datasets=createManagedDatasetViews({document,request:(...args)=>binding.request(...args),cloud,onOperationChange:operationView,
  onWorkspaceChange:shell.setDatasets,onWorkspaceName:shell.setName,onSaveState:shell.setSaveState,onReveal:shell.reveal,onAnalysisChange:shell.setAnalysis,onAnalysisDismiss:shell.closeAnalysis,
