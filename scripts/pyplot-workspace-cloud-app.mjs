@@ -210,7 +210,10 @@ try{
    await open('nonPilot');
    await workspace('cloud-enable').click();await status('error','Cloud workspaces are unavailable');await idle();
    assert.equal(await workspace('cloud').isVisible(),false);
-   await open('premium');await page.getByText(/only to administrators/i).waitFor();
+   await open('premium');
+   await page.locator('#pyplot-access-status').getByText('This account does not have administrator access.',{exact:true}).waitFor();
+   assert.equal(await page.locator('#pyplot-visitor').isVisible(),true);
+   assert.equal(await page.locator('#pyplot-member').isVisible(),false);
    assert.equal(await workspace('cloud-enable').isVisible(),false);
    await open();await cloud();
    const sameName=cloudRow(second.name).first();

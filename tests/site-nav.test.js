@@ -59,13 +59,15 @@ test('Discover opens a public screenshot gallery and Explore points to the admin
   const galleryDoc = gallery.window.document;
   assert.ok(!galleryDoc.querySelector('#pyplot-member, script[src*="/pyplot/"], meta[name="robots"][content*="noindex"]'));
   const plots = [...galleryDoc.querySelectorAll('a.plot img')];
-  assert.equal(plots.length, 11);
+  assert.equal(plots.length, 12);
+  assert.equal(plots.at(-1).closest('article').id, 'normal-two-tails');
   for (const image of plots) {
     const src = image.getAttribute('src');
     assert.equal(image.parentElement.getAttribute('href'), src);
     assert.ok(fs.existsSync(path.join(ROOT, 'discover-pyplot', src)), src);
   }
   const explore = new JSDOM(read('pyplot/index.html'));
+  assert.ok(explore.window.document.querySelector('#pyplot-visitor:not([hidden]) a[href="/discover-pyplot/"]'));
   assert.ok(explore.window.document.querySelector('#pyplot-member[hidden]'));
   assert.ok(explore.window.document.querySelector('script[src="/pyplot/access.js"]'));
   explore.window.close();

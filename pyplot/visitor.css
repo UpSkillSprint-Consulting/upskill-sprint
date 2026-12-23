@@ -1,0 +1,56 @@
+.pp-shell-app:has(#pyplot-visitor:not([hidden])) {
+  max-width: 1240px;
+  margin: clamp(24px, 5vw, 72px) auto;
+  padding: 0 clamp(16px, 4vw, 48px);
+}
+
+#pyplot-visitor:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 56px);
+}
+
+#pyplot-visitor h1 {
+  margin: 0 0 0.4em;
+  font-size: clamp(2.2rem, 5vw, 4.25rem);
+  line-height: 1.05;
+}
+
+#pyplot-visitor .pp-visitor-tagline {
+  font-weight: 650;
+  font-size: clamp(1rem, 2vw, 1.35rem);
+}
+
+.pp-visitor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+#pyplot-visitor figure {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--card);
+}
+
+#pyplot-visitor img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#pyplot-visitor figcaption {
+  padding: 10px 14px;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  #pyplot-visitor:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
