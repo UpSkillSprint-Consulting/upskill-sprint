@@ -41,7 +41,9 @@ function predictionRange(predictions,range,crossings){
 
 // Scores the existing fitted model without re-estimating its transformations or coefficients.
 export function scoreQuantileScenarios(model,input){
- checkFields(input,['modelPin','mapping','rows','allowExtrapolation','coverage','range'],code);
+ checkFields(input,['modelId','modelPin','mapping','rows','allowExtrapolation','coverage','range'],code);
+ if(input.modelId!==model.modelId)
+  fail('The scoring input does not match this fitted model. Export new scoring input from the selected model.');
  const {modelPin,mapping,rows,allowExtrapolation=false,coverage}=input;
  checkFields(modelPin,['datasetId','version'],code);
  if(modelPin.datasetId!==model.datasetPin.datasetId||modelPin.version!==model.datasetPin.version)

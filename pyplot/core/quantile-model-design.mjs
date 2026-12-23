@@ -10,6 +10,7 @@ import {normalizeQuantileValidation} from './quantile-holdout.mjs';
 import {evaluateQuantileModel,quantileValidationColumn} from './quantile-model-validation.mjs';
 import {encodeQuantilePredictors,QUANTILE_TRANSFORMS as continuous} from './quantile-predictor-encoding.mjs';
 import {normalizeQuantileScenarios,scenarioProfiles,scoreQuantileGrid} from './quantile-scenarios.mjs';
+import {quantileContinuousTerms,quantileFactorTerms,quantileTermLayout} from './quantile-term-layout.mjs';
 import {fitScatterLines} from './scatter-linear-fit.mjs';
 
 const code='INVALID_QUANTILE_DESIGN';
@@ -94,8 +95,8 @@ function numericColumns(values,definition,id){
  const scale=standardize?Math.sqrt(transformed.reduce((sum,value)=>sum+(value/magnitude-center)**2/values.length,0)):1;
  if(scale===0)fail('A standardized predictor must vary across eligible rows.');
  const basis=standardize?Float64Array.from(transformed,value=>(value/magnitude-center)/scale):transformed;
- const columns=Array.from({length:degree},(_,i)=>({
-  term:{kind:'continuous',columnId:id,degree:i+1},values:Float64Array.from(basis,value=>value**(i+1)),
+ const columns=quantileContinuousTerms(id,degree).map(term=>({
+  term,values:Float64Array.from(basis,value=>value**term.degree),
  }));
  return {columns,metadata:{transform,standardize,...(standardize?{magnitude,center,scale}:{})}};
 }
@@ -109,8 +110,8 @@ function factorColumns(values,id,reference,intercept){
  // for the first factor and treatment coding for subsequent factors.
  const baseline=intercept?(reference??levels[0]):null;
  if(reference!==undefined&&baseline===null)fail('The first categorical predictor uses all levels when the intercept is off.');
- const columns=levels.filter(level=>level!==baseline).map(level=>({
-  term:{kind:'indicator',columnId:id,level},values:Float64Array.from(values,value=>Number(value===level)),
+ const columns=quantileFactorTerms(id,levels,baseline).map(term=>({
+  term,values:Float64Array.from(values,value=>Number(value===term.level)),
  }));
  return {columns,metadata:{levels,reference:baseline}};
 }
@@ -148,7 +149,6 @@ async function fitQuantileDesign(raw,positions,checkpoint){
   if(column.values.some(value=>!Number.isFinite(value)))fail('A model term exceeds numeric precision.');
   result.push(column);
  };
- if(config.intercept)add({term:{kind:'intercept'},values:new Float64Array(eligible).fill(1)});
  for(const id of [...numbers,...factors]){
   await checkpoint();
   const values=read(id);
@@ -156,11 +156,11 @@ async function fitQuantileDesign(raw,positions,checkpoint){
    factorColumns(values,id,Object.hasOwn(config.references,id)?config.references[id]:undefined,config.intercept||id!==factors[0]);
   metadata.set(id,entry.metadata);
   byColumn.set(id,entry.columns);
-  for(const column of entry.columns)add(column);
  }
- for(const [first,second] of config.pairs)for(const left of byColumn.get(first))for(const right of byColumn.get(second)){
-  add({term:{kind:'interaction',left:left.term,right:right.term},
-   values:Float64Array.from(left.values,(value,i)=>value*right.values[i])});
+ for(const {term,values,left,right} of quantileTermLayout(byColumn,config.intercept,config.pairs)){
+  if(values)add({term,values});
+  else if(left)add({term,values:Float64Array.from(left.values,(value,i)=>value*right.values[i])});
+  else add({term,values:new Float64Array(eligible).fill(1)});
  }
  if(eligible<=result.length)fail('The model needs more complete worksheet rows than expanded terms.');
  await checkpoint();

@@ -1040,6 +1040,8 @@ export async function checkQuantileModel(browser,origin){
   const [inputsDownload]=await Promise.all([page.waitForEvent('download'),
    scoring.getByRole('button',{name:'Download inputs for Python',exact:true}).click()]);
   const inputs=JSON.parse(await readFile(await inputsDownload.path(),'utf8'));
+  assert.match(inputs.modelId,/^sha256:[a-f0-9]{64}$/);
+  assert.ok(script.includes('MODEL_ID = "'+inputs.modelId+'"'));
   assert.deepEqual(inputs.rows[0].values,{'Machine setting':7,'Work shift':'Night'});
   assert.deepEqual(inputs.range,{kind:'central',coverage:.6});
   assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitCount);

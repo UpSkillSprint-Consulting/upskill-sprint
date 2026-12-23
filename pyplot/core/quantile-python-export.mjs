@@ -1,20 +1,31 @@
 import {quantileFittedModelJson} from './quantile-model-export.mjs';
+import {parseFittedQuantileArtifact} from './quantile-saved-model.mjs';
 
 export function quantilePythonScript(data,graph,dashboard){
- const artifact=JSON.stringify(quantileFittedModelJson(data,graph,dashboard));
+ const {binding:{json,modelId},options}=parseFittedQuantileArtifact(quantileFittedModelJson(data,graph,dashboard));
+ const {inference,validation,scenarios}=options;
+ const analysisOptions=JSON.stringify(JSON.stringify({inference,validation,scenarios}));
  return `#!/usr/bin/env python3
 # Quantile360 fitted-model replay. Python 3.10+, standard library only.
 # python quantile360-score.py scoring-input.json > predictions.json
 # Get scoring-input.json from Stat > Regression > Score saved quantile model.
 # The embedded artifact records the original solver, resolved recipe and seeds.
 import argparse
+import hashlib
 import json
 import math
 import sys
 from pathlib import Path
 
-ARTIFACT = json.loads(${artifact})
+MODEL_ID = ${JSON.stringify(modelId)}
+FITTED_JSON = ${JSON.stringify(json)}
+if "sha256:" + hashlib.sha256(FITTED_JSON.encode("utf-8")).hexdigest() != MODEL_ID:
+    raise SystemExit("The embedded fitted model does not match its identity.")
+ARTIFACT = json.loads(FITTED_JSON)
+ANALYSIS_OPTIONS = json.loads(${analysisOptions})
 MODEL = ARTIFACT["model"]
+NUMERIC = ARTIFACT["recipe"]["options"]["numeric"]
+PREDICTORS = NUMERIC + ARTIFACT["recipe"]["options"]["factors"]
 SOURCE = ARTIFACT["source"]
 PIN = {key: SOURCE[key] for key in ("datasetId", "version")}
 TRANSFORMS = {"identity": float, "log": math.log, "sqrt": math.sqrt}
@@ -77,19 +88,21 @@ def score_row(row, mapping, allow, specification):
     values = row["values"]
     base = {"id": row["id"], "status": "unavailable"}
     coding = MODEL["metadata"]
-    for column in coding:
+    for column in PREDICTORS:
         value = values.get(mapping[column])
         if value is None or value == "":
             return dict(base, reason="A fitted predictor is missing.", columnId=column)
     extra = []
-    for column, bounds in MODEL["numericDomain"].items():
+    for column in NUMERIC:
+        bounds = MODEL["numericDomain"][column]
         value = values[mapping[column]]
         if not numeric(value):
             return dict(base, reason="A numeric predictor requires a finite number.", columnId=column)
         if not bounds["min"] <= value <= bounds["max"]:
             extra.append(dict(bounds, columnId=column, value=value))
     projected = {}
-    for column, settings in coding.items():
+    for column in PREDICTORS:
+        settings = coding[column]
         value = values[mapping[column]]
         if "levels" in settings:
             if not any(same_level(value, level) for level in settings["levels"]):
@@ -136,6 +149,8 @@ def score_row(row, mapping, allow, specification):
 
 
 def score(data):
+    if data.get("modelId") != MODEL_ID:
+        raise ValueError("The scoring input does not match this fitted model. Export new scoring input from the selected model.")
     if data.get("modelPin") != PIN:
         raise ValueError("The requested worksheet revision does not match the fitted model.")
     mapping, rows = data["mapping"], data["rows"]
