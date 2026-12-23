@@ -147,6 +147,7 @@ export function createResultGroupControls({document,onView,onStyle}){
    axes.hidden=axesType.residual360||!view||!usesGroupPanels(view.mode)||view.sharedAxis;
    axesHint.hidden=residual360||!axes.hidden;
    marks.hidden=symbol.parentElement.hidden=!scatter;
+   markerSize.parentElement.hidden=opacity.parentElement.hidden=false;
    draw.parentElement.hidden=residual360;
    histogramAppearance.root.hidden=Boolean(scatter);
    const changedSelection=current?.selected!==view?.selected||current?.styles!==view?.styles;
@@ -159,6 +160,12 @@ export function createResultGroupControls({document,onView,onStyle}){
    columns.value=String(view.columns);columns.parentElement.hidden=view.mode!=='grid';
    shared.checked=view.sharedAxis;shared.parentElement.hidden=axesType.residual360||!usesGroupPanels(view.mode);
    if(changedSelection||changedGroups||axesChanged)loadStyle(view);
+  },
+  fusionObservationControls(enabled,bubble,secondaryAxis){
+   marks.hidden=symbol.parentElement.hidden=!enabled;
+   markerSize.parentElement.hidden=!enabled||bubble;
+   opacity.parentElement.hidden=!enabled;
+   for(const input of axisInputs.secondary)input.parentElement.hidden=!secondaryAxis;
   },
   allGroups(){scope.value='all';},
   groupOnly(){return available&&scope.value==='selected';},

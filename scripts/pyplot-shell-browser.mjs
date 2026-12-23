@@ -10,6 +10,7 @@ import {checkBoxHistogram} from './pyplot-fixtures/box-histogram-browser.mjs';
 import {checkScatter3d} from './pyplot-fixtures/scatter-3d-browser.mjs';
 import {checkPareto} from './pyplot-fixtures/pareto-browser.mjs';
 import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
+import {checkScatterFusion} from './pyplot-fixtures/scatter-fusion-browser.mjs';
 import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
 import {checkCorrelationBubbleMatrix,checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
 import {checkCapability} from './pyplot-fixtures/capability-browser.mjs';
@@ -57,6 +58,11 @@ try {
     const browser = await engine.launch(channel?{channel}:{});
     try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
+      if(process.env.PYPLOT_FUSION_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkScatterFusion(browser,origin);
+        console.log(name,'Scatter & Bubble Fusion views, grouped sizes, marginals, exports and restore passed');
+        if(process.env.PYPLOT_FUSION_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_QUANTILE_REGRESSION_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkQuantileRegression(browser,origin);
         await checkQuantileModel(browser,origin);

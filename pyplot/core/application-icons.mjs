@@ -16,6 +16,7 @@ const paths = new Map([
     ['marginals', 'M4 5h3V3h3v2h3V2h3v3 M19 8h2v4h-2v4h3v3h-3'],
   ]],
   ['residual360', [['axes','M2 3v7h8 M14 3v7h8 M2 14v8h8 M14 14v8h8'],['points','M4 8h.1 M6 6h.1 M8 4h.1 M16 5h.1 M18 8h.1 M21 6h.1'],['fit','M4 20v-2m2 2v-4m2 4v-2 M15 20l2-4 2 3 2-4']]],
+  ['scatter-bubble-fusion', [['axes','M3 3v18h18'],['bubbles','M8 14a2 2 0 1 0 0 4 2 2 0 1 0 0-4 M16 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M17 16h.1']]],
   ['scatter-trio', [
     ['axes', 'M2 3v7h8 M14 3v7h8 M8 14v8h9'],
     ['points', 'M4 8h.1 M6 6h.1 M8 5h.1 M16 8h.1 M18 6h.1 M20 5h.1 M10 20h.1 M13 17h.1 M15 16h.1'],

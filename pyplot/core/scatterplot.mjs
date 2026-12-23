@@ -7,11 +7,13 @@ import {formatScatterX} from './scatter-axes.mjs';
 import {hoverColumnIds} from './scatter-hover.mjs';
 export {SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 
+import {FUSION_NAME} from './scatter-fusion.mjs';
+
 export const SCATTERPLOT='scatterplot';
-export const scatterPlotName=options=>options?.quantileRegression?'Quantile Regression Plot':options?.regression?.dashboard==='residual360'?'Residual360':options?.regression?'Simple Linear Regression':options?.scatterTrio?'ScatterPlot Trio':options?.marginalPlot?'Marginal Plot':'Scatterplot';
-export const hasMarginalLayers=options=>Boolean(options?.marginalPlot||options?.scatterTrio);
+export const scatterPlotName=options=>options?.fusion?FUSION_NAME:options?.quantileRegression?'Quantile Regression Plot':options?.regression?.dashboard==='residual360'?'Residual360':options?.regression?'Simple Linear Regression':options?.scatterTrio?'ScatterPlot Trio':options?.marginalPlot?'Marginal Plot':'Scatterplot';
+export const hasMarginalLayers=options=>Boolean(options?.marginalPlot||options?.scatterTrio||options?.fusion);
 export const SCATTER_POINT_LIMIT=100_000;
-export const usesScatterDesign=request=>Boolean(request.options.categoryColumnId||request.options.marginalTypes||
+export const usesScatterDesign=request=>Boolean(request.options.fusion||request.options.categoryColumnId||request.options.marginalTypes||
  request.options.marginalBins||request.options.marginalDetails||request.options.linearFit||request.options.smoothFit||
  request.options.errors||request.options.hover||request.options.dateX||request.options.secondaryYColumnId||request.options.animation);
 
@@ -42,6 +44,7 @@ export function validateScatterSource(request,dataset){
  const xColumn=dataset.columns.find(column=>column.id===xColumnId);
  const errorIds=Object.values(request.options.errors??{}).flatMap(({plus,minus})=>minus===null?[plus]:[plus,minus]);
  const required=[yColumnId,...errorIds];
+ if(request.options.fusion?.sizeColumnId)required.push(request.options.fusion.sizeColumnId);
  if(request.options.secondaryYColumnId)required.push(request.options.secondaryYColumnId);
  if(dataset.id!==datasetId||dataset.version!==version||dataset.schemaVersion!==datasetSchemaVersion||
     (request.selection&&request.selection.end>dataset.rowCount)||
@@ -59,7 +62,7 @@ export async function computeScatter(api,request,{groupPanels=false,groupFits=[]
  const {datasetId,version}=request.source;
  const dataset=await api.metadata({datasetId,version});
  const columns=validateScatterSource(request,dataset);
- const computation=groupPanels&&request.options.categoryColumnId?
+ const computation=(groupPanels||['hexbin','density'].includes(request.options.fusion?.mode))&&request.options.categoryColumnId?
   normalizeScatterRequest({...request,options:{...request.options,groupPanels:true,...(groupFits.length?{groupFits}:{})}}):request;
  const result=await api.statisticalComputation(computation,options);
  if(JSON.stringify(result.request)!==JSON.stringify(computation))
@@ -98,6 +101,11 @@ export function renderScatterDetails(document,data,host){
  const dateType=data.request?.options?.dateX?data.xColumn.type:null;
  const horizontal=value=>formatScatterX(value,dateType);
  append(host,'p',included.toLocaleString()+' eligible pairs of '+total.toLocaleString()+' source rows.');
+ if(data.result.fusion?.sizes){
+  const {label,excluded}=data.result.fusion.sizes;
+  append(host,'p',label+' sets bubble size. '+excluded+' pairs have missing, invalid, or negative size values. Those pairs still contribute to statistics and marginals.');
+ }
+ if(data.result.fusion?.aggregate)append(host,'p',data.result.fusion.aggregate.pooled.n.toLocaleString()+' pairs contributed to the full-data aggregate.');
  const reasons=[['Missing','missing'],['Invalid','invalid'],['Censored','censored'],['Unresolved','unresolved'],['Compatible text','compatibleText']];
  const exclusions=append(host,'table','');
  append(exclusions,'caption','Excluded observations');

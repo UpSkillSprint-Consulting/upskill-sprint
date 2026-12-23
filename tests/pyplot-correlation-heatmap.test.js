@@ -107,7 +107,7 @@ test('Heatmap explains precise thresholds, keeps matrix labels readable, and sor
 
 test('Correlation Heatmap validates 30 variables, renders combined filters, and restores native workspaces',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
- const {CORRELATION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {CORRELATION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
  const {CORRELATION_BUBBLE_MATRIX}=await import('../pyplot/core/correlation-heatmap.mjs');
  const {CORRELATION_BUBBLE_DEFAULTS,normalizeCorrelationFormat}=await import('../pyplot/core/correlation-format.mjs');
  const {correlationBubblePoints}=await import('../pyplot/core/correlation-bubble-render.mjs');
@@ -192,6 +192,18 @@ test('Correlation Heatmap validates 30 variables, renders combined filters, and 
  const bubblePayload=await reopened('workspacePersistence',{action:'importPortable',confirmed:true,blob:bubbleArchive.blob});
  assert.deepEqual(bubblePayload.configuration.results,bubbleSaved);
  assert.deepEqual(await reopened('statisticalComputation',bubbleRequest),bubble);
+
+ const fusion=await worker('statisticalComputation',{schemaVersion:1,method:'paired-alignment',methodVersion:1,
+  source:{datasetId:id,version,datasetSchemaVersion:schemaVersion,xColumnId:ids[0],yColumnId:ids[1]},
+  options:{fusion:{mode:'bubble',sizeColumnId:ids[4]}}});
+ const mixed={...bubbleSaved,schemaVersion:FUSION_WORKSPACE_VERSION,open:[...bubbleSaved.open,'fusion'],
+  documents:[...bubbleSaved.documents,{id:'fusion',kind:'scatterplot',title:'Scatter & Bubble Fusion',policy:'manual',
+    request:fusion.request,graph:defaultGraphOptions()}]};
+ await assert.rejects(()=>archives({...mixed,schemaVersion:CORRELATION_BUBBLE_WORKSPACE_VERSION}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const mixedArchive=await archives(mixed);
+ const reopenedMixed=createWorkerService({portableImportsEnabled:true});
+ const mixedPayload=await reopenedMixed('workspacePersistence',{action:'importPortable',confirmed:true,blob:mixedArchive.blob});
+ assert.deepEqual(mixedPayload.configuration.results,mixed);
 });
 
 test('Bubble comparison fits each cohort separately and drills into the exact pinned eligible rows',async()=>{

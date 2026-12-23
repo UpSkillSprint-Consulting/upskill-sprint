@@ -1,3 +1,5 @@
+import {fusionAggregate,fusionSizes,normalizeFusion} from './scatter-fusion.mjs';
+import {computeFusionAggregate} from './scatter-fusion-aggregate.mjs';
 import { DataError } from './data-error.mjs';
 import { DEFAULT_LIMITS } from './dataset.mjs';
 import { yieldToEventLoop } from './ingest/yield-to-event-loop.mjs';
@@ -130,13 +132,15 @@ function normalizeHover(hover){
 function normalizeOptions(method, options = {}) {
   const fields = method === 'histogram' ? ['bins','grouping','scale','display','fit'] : method === 'quantiles' ? ['probabilities'] :
     method === 'paired-alignment' ? ['marginals','categoryColumnId','marginalTypes','marginalBins','marginalDetails','linearFit','fitIntervals','fitEquation','fitRSquared','smoothFit',
-      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','scatterTrio','outerMarginals','groupPanels','groupFits','regression','quantileRegression'] : [];
+      'errors','hover','dateX','secondaryYColumnId','animation','marginalPlot','scatterTrio','outerMarginals','groupPanels','groupFits','regression','quantileRegression','fusion'] : [];
   checkFields(options, fields, 'INVALID_STATISTICAL_REQUEST');
   if (method === 'paired-alignment') {
     const { marginals={top:false,right:false},categoryColumnId,marginalTypes={},marginalBins={},marginalDetails={},
       linearFit,fitIntervals,fitEquation=false,fitRSquared=false,errors={},hover,dateX=false,secondaryYColumnId,animation,marginalPlot=false,scatterTrio=false,outerMarginals,groupPanels=false,regression } = options;
+    const fusion=Object.hasOwn(options,'fusion')?normalizeFusion(options.fusion):null;
+    if(fusion&&(marginalPlot||scatterTrio||regression||options.quantileRegression))invalidRequest('Choose one scatterplot variant.');
     if(typeof marginalPlot!=='boolean'||typeof scatterTrio!=='boolean'||marginalPlot&&scatterTrio||
-       Object.hasOwn(options,'outerMarginals')&&!marginalPlot&&!scatterTrio)invalidRequest('Choose a valid layered scatterplot type.');
+       Object.hasOwn(options,'outerMarginals')&&!marginalPlot&&!scatterTrio&&!fusion)invalidRequest('Choose a valid layered scatterplot type.');
     let outer;
     if(Object.hasOwn(options,'outerMarginals')){
       checkFields(outerMarginals,['marginals','marginalTypes','marginalBins','marginalDetails'],'INVALID_STATISTICAL_REQUEST');
@@ -211,7 +215,7 @@ function normalizeOptions(method, options = {}) {
     return {...(marginals.top||marginals.right?{marginals:{top:marginals.top,right:marginals.right}}:{}),
       ...(categoryColumnId?{categoryColumnId}:{}),...(Object.keys(types).length?{marginalTypes:types}:{}),
       ...(marginalPlot?{marginalPlot:true}:{}),...(scatterTrio?{scatterTrio:true}:{}),
-      ...(groupPanels?{groupPanels:true}:{}),...(groupFits.length?{groupFits}:{}),...(outer?{outerMarginals:outer}:{}),
+      ...(fusion?{fusion}:{}),...(groupPanels?{groupPanels:true}:{}),...(groupFits.length?{groupFits}:{}),...(outer?{outerMarginals:outer}:{}),
       ...(Object.keys(bins).length?{marginalBins:bins}:{}),...(Object.keys(details).length?{marginalDetails:details}:{}),
       ...(linearFit?{linearFit}:{}),...(fitIntervals?{fitIntervals}:{}),
       ...(regression?{regression:{level:regression.level,...(regression.dashboard?{dashboard:regression.dashboard}:{})}}:{}),
@@ -291,6 +295,8 @@ export function normalizeStatisticalRequest(input) {
   if(options.grouping&&(options.grouping.kind==='columns'?options.grouping.columnIds[0]!==source.columnId:options.grouping.columnId===source.columnId)){
     invalidRequest('Choose separate group and value columns, or pin the first selected measurement column.');
   }
+  if(options.fusion?.sizeColumnId&&[source.xColumnId,source.yColumnId,options.secondaryYColumnId].includes(options.fusion.sizeColumnId))
+    invalidRequest('Choose a third measurement for bubble size.');
   if(options.secondaryYColumnId&&[source.xColumnId,source.yColumnId].includes(options.secondaryYColumnId)){
     invalidRequest('Choose a secondary Y measurement different from X and primary Y.');
   }
@@ -402,7 +408,7 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
       const { total, eligible, exclusions, alignment, columns } = profile.pair;
       const result = { alignment };
       if (options.marginals||options.outerMarginals||options.categoryColumnId||options.linearFit||options.smoothFit||options.errors||options.hover||
-          options.secondaryYColumnId||options.animation||options.quantileRegression) {
+          options.secondaryYColumnId||options.animation||options.quantileRegression||options.fusion) {
         let lastYield = performance.now();
         const checkpoint = async stage => {
           if (stage === 'sort' || performance.now() - lastYield >= 8) {
@@ -444,6 +450,20 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
               await computeGroupedScatterMarginal(alignment[axis],result.categories,type,checkpoint,bins,details):
               await computeScatterMarginal(alignment[axis].slice(),type,checkpoint,bins,details);
           }
+        }
+        if(options.fusion){
+          const {fusion}=options;
+          result.fusion={settings:fusion};
+          if(fusion.sizeColumnId){
+            result.fusion.sizes=await fusionSizes(dataset,fusion.sizeColumnId,alignment,checkpoint);
+            if(result.secondary){
+              const sizes=await fusionSizes(dataset,fusion.sizeColumnId,result.secondary.alignment,checkpoint);
+              const max=Math.max(sizes.max,result.fusion.sizes.max);
+              sizes.max=result.fusion.sizes.max=max;
+              result.secondary.fusion={settings:fusion,sizes};
+            }
+          }
+          if(fusionAggregate(fusion))result.fusion.aggregate=await computeFusionAggregate(alignment,result.categories,fusion,checkpoint);
         }
         if(options.groupPanels)result.groupPanels=await computeScatterGroupPanels(dataset,result,options,checkpoint);
       }

@@ -1,4 +1,6 @@
 import {computeScatter,fillScatterColumns,measurementColumns,horizontalMeasurements,normalizeScatterRequest,scatterPlotName,scatterRequest} from './scatterplot.mjs';
+import {FUSION_TYPE} from './scatter-fusion.mjs';
+import {createFusionControls} from './scatter-fusion-controls.mjs';
 import {isScatterCategory} from './scatter-design.mjs';
 import {createScatterMarginalsView} from './scatter-marginals-view.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
@@ -16,7 +18,7 @@ export function createScatterplotView({document,api,onResult}){
  const runLabel=run.textContent;
  const cancel=form.querySelector('[type=button]'),status=root.querySelector('[role=status]');
  const heading=root.querySelector('#pp-plot-heading');
- let plotType='scatter',layers,regression,quantiles,quantileHint;
+ let plotType='scatter',layers,regression,quantiles,quantileHint,fusion;
  const setups=new Map();
  if(heading){
   function field(label,key,type,options,panel){
@@ -50,6 +52,9 @@ export function createScatterplotView({document,api,onResult}){
    layer.panel.open=true;
    form.insertBefore(layer.panel,run);
   }
+  fusion=createFusionControls(document,field,form,'setup-fusion');
+  fusion.load(false);
+  form.insertBefore(fusion.panel,run);
   loadLayers('marginal');
  }
  let ready=false,dataset,task;
@@ -82,15 +87,17 @@ export function createScatterplotView({document,api,onResult}){
  }
  function loadLayers(type,saved){
   const axes={top:true,right:true};
-  const defaults=type==='trio'?[{marginals:axes,marginalTypes:{top:'kde',right:'kde'}},
+  const defaults=type===FUSION_TYPE?[{},{}]:type==='trio'?[{marginals:axes,marginalTypes:{top:'kde',right:'kde'}},
    {marginals:axes,marginalTypes:{top:'box',right:'box'}}]:[{marginals:axes,marginalTypes:{right:'box'}},{}];
   layers.forEach((layer,index)=>layer.load(true,saved?.[index]??defaults[index]));
  }
+ function savedFusion(){try{return fusion.capture();}catch{return undefined;}}
  function configure(type){
   if(type!==plotType&&regression){
    const {fit,scope,intervals,level,equation,rSquared}=regression;
    setups.set(plotType,{fit:fit.value,scope:scope.value,intervals:intervals.value,equation:equation.checked,
-    rSquared:rSquared.checked,level:level.value,layers:layers.map(layer=>layer.capture())});
+    rSquared:rSquared.checked,level:level.value,layers:layers.map(layer=>layer.capture()),
+    fusion:plotType===FUSION_TYPE?savedFusion():undefined});
    const saved=setups.get(type);
    fit.value=saved?.fit??(['trio','regression','residual360'].includes(type)?'linear':'');
    scope.value=saved?.scope??'all';
@@ -100,6 +107,7 @@ export function createScatterplotView({document,api,onResult}){
    equation.checked=saved?.equation??(type==='regression');
    rSquared.checked=saved?.rSquared??(type==='regression');
    loadLayers(type,saved?.layers);
+   fusion.load(type===FUSION_TYPE,saved?.fusion,dataset?measurementColumns(dataset):[]);
   }
   plotType=type;
   if(dataset)fillScatterColumns(document,x,numericPredictor(type)?measurementColumns(dataset):horizontalMeasurements(dataset),x.value);
@@ -119,6 +127,7 @@ export function createScatterplotView({document,api,onResult}){
   stop();dataset=next;
   const columns=next?measurementColumns(next):[];
   const xColumns=next?(numericPredictor(plotType)?measurementColumns(next):horizontalMeasurements(next)):[];
+  fusion?.setColumns(columns);
   fillScatterColumns(document,x,xColumns,x.value);fillScatterColumns(document,y,columns,y.value);
   fillScatterColumns(document,category,next?.columns.filter(isScatterCategory)??[],category.value);
   category.options[0].textContent='None';
@@ -149,8 +158,9 @@ export function createScatterplotView({document,api,onResult}){
      ...(isRegression(plotType)?{regression:{level:level.valueAsNumber/100,...(plotType==='residual360'?{dashboard:plotType}:{})}}:{}),
      ...(equation.checked?{fitEquation:true}:{}),...(rSquared.checked?{fitRSquared:true}:{})}});
    }
-   if((plotType==='marginal'||plotType==='trio')&&layers)request=normalizeScatterRequest({...request,options:{
-    ...request.options,...layers[0].capture(),[plotType==='trio'?'scatterTrio':'marginalPlot']:true,outerMarginals:layers[1].capture()
+   if((plotType===FUSION_TYPE||plotType==='marginal'||plotType==='trio')&&layers)request=normalizeScatterRequest({...request,options:{
+    ...request.options,...layers[0].capture(),...(plotType===FUSION_TYPE?{fusion:fusion.capture()}:{[plotType==='trio'?'scatterTrio':'marginalPlot']:true}),
+    outerMarginals:layers[1].capture()
    }});
    const data=await computeScatter(api,request,{signal:controller.signal});
    if(task!==controller||!ready)return;

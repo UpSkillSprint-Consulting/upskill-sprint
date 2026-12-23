@@ -3,21 +3,24 @@ import {formatScatterX} from './scatter-axes.mjs';
 
 const numeric=value=>Object.is(value,-0)?'-0':String(value);
 
-export async function scatterCsv(data,current){
+export async function scatterCsv(data,current,filter){
+ const selected=filter&&new Set(filter);
  const {sourceIndices,x,y}=data.result.alignment;
  const secondary=data.result.secondary?.alignment;
- const parts=[secondary?'source_row,x,y,y_secondary\r\n':'source_row,x,y\r\n'];
+ const sizes=data.result.fusion?.sizes?.values,secondarySizes=data.result.secondary?.fusion?.sizes?.values;
+ const parts=['source_row,x,y'+(secondary?',y_secondary':'')+(sizes?',bubble_size':'')+'\r\n'];
  const type=data.request?.options?.dateX?data.xColumn.type:null;
- let primaryIndex=0,secondaryIndex=0,lines=[];
+ let primaryIndex=0,secondaryIndex=0,lines=[],scanned=0;
  while(primaryIndex<x.length||secondaryIndex<(secondary?.x.length??0)){
   const primaryRow=sourceIndices[primaryIndex]??Infinity;
   const secondaryRow=secondary?.sourceIndices[secondaryIndex]??Infinity;
   const row=Math.min(primaryRow,secondaryRow),primary=primaryRow===row,other=secondaryRow===row;
   const horizontal=formatScatterX(primary?x[primaryIndex]:secondary.x[secondaryIndex],type);
+  const size=primary?sizes?.[primaryIndex]:secondarySizes?.[secondaryIndex];
   const primaryValue=primary?numeric(y[primaryIndex++]):'';
   const otherValue=other?numeric(secondary.y[secondaryIndex++]):'';
-  lines.push(`${row+1},${horizontal},${primaryValue}${secondary?','+otherValue:''}\r\n`);
-  if(lines.length===4096){
+  if(!selected||selected.has(row+1))lines.push(`${row+1},${horizontal},${primaryValue}${secondary?','+otherValue:''}${sizes?','+(Number.isFinite(size)?numeric(size):''):''}\r\n`);
+  if(++scanned%4096===0){
    parts.push(lines.join(''));lines=[];
    await yieldToEventLoop();
    if(!current())throw new Error('The active result changed during export.');
