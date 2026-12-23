@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'pyplot/**'
+      - 'discover-pyplot/**'
       - 'tests/pyplot-*.test.js'
       - 'tests/helpers/pyplot-*.mjs'
       - 'scripts/benchmark-pyplot-core.mjs'

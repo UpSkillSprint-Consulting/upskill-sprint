@@ -75,10 +75,10 @@
       foot: [['All tools →', '/engineering-tools', 'primary'], ['Suggest a tool', '/engineering-tools#suggest-a-tool', 'secondary']]
     },
     {
-      id: 'pyplot', label: 'PyPlot', href: '/pyplot/', head: 'UpSkillSprint PyPlot',
-      sub: 'Interactive statistical visualization · Administrator preview',
-      items: [['Explore PyPlot', '/pyplot/']],
-      foot: [['Discover PyPlot →', '/pyplot/', 'primary']]
+      id: 'pyplot', label: 'PyPlot', href: '/discover-pyplot/', head: 'UpSkillSprint PyPlot',
+      sub: 'Public chart gallery and administrator workspace',
+      items: [['Explore PyPlot', '/pyplot/', 'Administrator access']],
+      foot: [['Discover PyPlot →', '/discover-pyplot/', 'primary']]
     },
     {
       id: 'services', label: 'Services', href: '/services', head: 'Services', wide: true,
@@ -372,7 +372,7 @@
         var tools = nav.querySelector('[' + selector + '="tools"]');
         if (!tools || nav.querySelector('[' + selector + '="pyplot"]')) return;
         var template = doc.createElement('template');
-        var current = /^\/pyplot(?:\/|$)/.test(doc.location.pathname) ? 'pyplot' : '';
+        var current = /^\/(?:pyplot|discover-pyplot)(?:\/|$)/.test(doc.location.pathname) ? 'pyplot' : '';
         template.innerHTML = markup(kind, current);
         var item = template.content.querySelector('[' + selector + '="pyplot"]');
         if (item) tools.after(item);

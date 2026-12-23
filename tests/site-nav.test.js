@@ -11,7 +11,7 @@ const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const navApi = require(path.join(ROOT, 'site-nav.js'));
 
 const TAB_LABELS = ['Start Here', 'Lessons', 'Certification Exam Practice', 'Engineering Tools', 'PyPlot', 'Services', 'About'];
-const TAB_HREFS = ['/start-here', '/lessons', '/exam-practice', '/engineering-tools', '/pyplot/', '/services', '/about'];
+const TAB_HREFS = ['/start-here', '/lessons', '/exam-practice', '/engineering-tools', '/discover-pyplot/', '/services', '/about'];
 
 function pageDom(file, url) {
   const dom = new JSDOM(read(file), { url, pretendToBeVisual: true, runScripts: 'outside-only' });
@@ -44,6 +44,32 @@ test('seven primary tabs render with directory links and closed chevrons', () =>
     assert.equal(doc.getElementById(button.getAttribute('aria-controls')).hidden, true);
   });
   assert.equal(doc.querySelector('nav.desktop-nav').getAttribute('aria-label'), 'Main');
+  dom.window.close();
+});
+
+test('Discover opens a public screenshot gallery and Explore points to the administrator workspace', () => {
+  const dom = pageDom('index.html', 'https://upskillsprint.com/');
+  const doc = dom.window.document;
+  for (const id of ['nav-d-pyplot', 'nav-m-pyplot']) {
+    const panel = doc.getElementById(id);
+    assert.ok(panel.querySelector('a[href="/discover-pyplot/"]'));
+    assert.ok(panel.querySelector('a[href="/pyplot/"]'));
+  }
+  const gallery = new JSDOM(read('discover-pyplot/index.html'));
+  const galleryDoc = gallery.window.document;
+  assert.ok(!galleryDoc.querySelector('#pyplot-member, script[src*="/pyplot/"], meta[name="robots"][content*="noindex"]'));
+  const plots = [...galleryDoc.querySelectorAll('a.plot img')];
+  assert.equal(plots.length, 11);
+  for (const image of plots) {
+    const src = image.getAttribute('src');
+    assert.equal(image.parentElement.getAttribute('href'), src);
+    assert.ok(fs.existsSync(path.join(ROOT, 'discover-pyplot', src)), src);
+  }
+  const explore = new JSDOM(read('pyplot/index.html'));
+  assert.ok(explore.window.document.querySelector('#pyplot-member[hidden]'));
+  assert.ok(explore.window.document.querySelector('script[src="/pyplot/access.js"]'));
+  explore.window.close();
+  gallery.window.close();
   dom.window.close();
 });
 
