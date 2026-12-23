@@ -52,12 +52,14 @@ function contourPieces(triangle,threshold){
  return {polygon,crossings};
 }
 
-function densityTraces(aggregate,scope,max,scale,settings,xValue){
+function densityTraces(aggregate,scope,max,scale,settings,xValue,minimumPeak){
  const {x,y}=aggregate.grid;
  const result=[];
  // Divide cells into triangles so ambiguous saddle cells use one consistent interpolation.
  for(let level=1;level<=settings.levels;level++){
-  const fraction=level/(settings.levels+1),threshold=max*fraction;
+  const rank=level/(settings.levels+1);
+  const fraction=minimumPeak<max?Math.exp(Math.log(minimumPeak/max*.5)*(1-(level-1)/settings.levels)):rank;
+  const threshold=max*fraction;
   const trace=pathTrace(),filled=settings.contours==='filled';
   const color=colorAt(scale,fraction);
   const point=(i,j)=>[x[i],y[j],scope.values[j*x.length+i]];
@@ -81,8 +83,10 @@ function densityTraces(aggregate,scope,max,scale,settings,xValue){
 export function fusionBackground(scatter,template){
  const {settings,aggregate,scope}=scatter.fusion??{};
  if(!aggregate||scatter.groupPanel&&!scope)return [];
- const sample=scope??aggregate.pooled,max=scope?aggregate.groupMax:sample.max;
- if(!sample.n||!max)return [];
+ const sample=scope??aggregate.pooled;
+ const shared=Boolean(scope&&(settings.mode==='hexbin'||settings.densityScale==='shared'));
+ const max=shared?aggregate.groupMax:sample.max;
+ if(!sample.n||!sample.max||!max)return [];
  const xValue=value=>scatter.dateType?formatScatterX(value,'datetime'):value;
  const colors=settings.palette?getPalette(settings.palette).colors:null;
  const scale=colors?colors.map((color,i)=>[i/(colors.length-1),color]):template.layout.colorscale.sequential;
@@ -91,7 +95,9 @@ export function fusionBackground(scatter,template){
   const traces=hexTraces(scatter,sample,max,scale,settings,xValue);
   return [...traces,keyTrace(max,scale,settings.metric==='percent'?'Percent':'Count',anchor)];
  }
- return [...densityTraces(aggregate,sample,max,scale,settings,xValue),keyTrace(1,scale,'Relative density',anchor)];
+ const minimumPeak=shared?Math.min(...aggregate.groups.map(group=>group.max).filter(peak=>peak>0)):max;
+ return [...densityTraces(aggregate,sample,max,scale,settings,xValue,minimumPeak),
+  keyTrace(1,scale,shared?'Shared relative density':scope?'Within-group relative density':'Relative density',anchor)];
 }
 
 export function fusionBubbleKey(scatter,template,escape){

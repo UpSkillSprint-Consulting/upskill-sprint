@@ -1,5 +1,7 @@
 import {matrixDomain,matrixPosition,matrixValue} from './scatter-matrix.mjs';
 
+import {percentile} from './profile-numeric.mjs';
+
 const GRID=44;
 const root3=Math.sqrt(3);
 const bound=(value,lo,hi)=>Math.max(lo,Math.min(hi,value));
@@ -33,6 +35,22 @@ function smoothGrid(source,sigma){
  return result;
 }
 
+async function densityDomain(values,min,max,checkpoint){
+ // A bounded working copy keeps sorting independent of worksheet alignment.
+ await checkpoint('sort');
+ const sorted=values.slice().sort();
+ await checkpoint('sort');
+ const scale=Math.max(Math.abs(min),Math.abs(max))||1;
+ const q1=percentile(sorted,.25)/scale,q3=percentile(sorted,.75)/scale;
+ const span=q3-q1;
+ if(span){
+  const low=Math.max(min,(q1-3*span)*scale),high=Math.min(max,(q3+3*span)*scale);
+  return matrixDomain(low,high);
+ }
+ // With a zero IQR, use an interior range or center the grid on the repeated value.
+ return matrixDomain(percentile(sorted,.05),percentile(sorted,.95));
+}
+
 export async function computeFusionAggregate(alignment,categories,settings,checkpoint){
  const {x,y}=alignment;
  if(!x.length)return null;
@@ -41,10 +59,12 @@ export async function computeFusionAggregate(alignment,categories,settings,check
   if(i%2048===0)await checkpoint('scan');
   minX=Math.min(minX,x[i]);maxX=Math.max(maxX,x[i]);minY=Math.min(minY,y[i]);maxY=Math.max(maxY,y[i]);
  }
- const domains=[matrixDomain(minX,maxX),matrixDomain(minY,maxY)];
+ const hex=settings.mode==='hexbin';
+ const domains=hex||settings.densityRange==='full'?[matrixDomain(minX,maxX),matrixDomain(minY,maxY)]:
+  [await densityDomain(x,minX,maxX,checkpoint),await densityDomain(y,minY,maxY,checkpoint)];
  const binCount=settings.bins??bound(Math.round(Math.cbrt(x.length)*1.7),10,32);
- const hex=settings.mode==='hexbin',radius=1/(root3*binCount),side=GRID-1;
- const bucket=()=>({n:0,counts:hex?new Map():new Float64Array(GRID**2)});
+ const radius=1/(root3*binCount),side=GRID-1;
+ const bucket=()=>({n:0,outside:0,counts:hex?new Map():new Float64Array(GRID**2)});
  const pooled=bucket(),groups=(categories?.keys??[]).map(bucket);
  const pointBins=hex?new Uint32Array(x.length):null;
  const geometry=[],locationIds=new Map();
@@ -52,6 +72,7 @@ export async function computeFusionAggregate(alignment,categories,settings,check
   if(!scope)return;
   scope.n++;
   if(hex){scope.counts.set(cell,(scope.counts.get(cell)??0)+1);return;}
+  if(u<0||u>side||v<0||v>side){scope.outside++;return;}
   const i=Math.floor(u),j=Math.floor(v),dx=u-i,dy=v-j;
   scope.counts[j*GRID+i]+=(1-dx)*(1-dy);
   if(i<side)scope.counts[j*GRID+i+1]+=dx*(1-dy);
@@ -91,7 +112,7 @@ export async function computeFusionAggregate(alignment,categories,settings,check
   }
   const values=smoothGrid(scope.counts,sigma);
   if(scope.n)for(let i=0;i<values.length;i++)values[i]/=scope.n;
-  return {n:scope.n,values,max:values.reduce((peak,value)=>Math.max(peak,value),0)};
+  return {n:scope.n,outside:scope.outside,values,max:values.reduce((peak,value)=>Math.max(peak,value),0)};
  };
  const series=groups.map((group,i)=>({key:categories.keys[i],label:categories.labels[i],...finish(group)}));
  const overall=finish(pooled);

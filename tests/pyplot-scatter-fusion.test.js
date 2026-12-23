@@ -68,3 +68,33 @@ test('2D density uses every pair, preserves a shared group grid, and responds to
  for(let i=0;i<narrow.pooled.values.length;i++)
   assert.ok(Math.abs(narrow.pooled.values[i]-(narrow.groups[0].values[i]+narrow.groups[1].values[i])/2)<1e-15);
 });
+
+test('Fusion density resists extreme rows and keeps the diffuse group visible on either scale',async()=>{
+ const {computeFusionAggregate}=await import('../pyplot/core/scatter-fusion-aggregate.mjs');
+ const {fusionBackground}=await import('../pyplot/core/scatter-fusion-render.mjs');
+ const {normalizeFusion}=await import('../pyplot/core/scatter-fusion.mjs');
+ const {createPlotlyThemeTemplate}=await import('../pyplot/core/plotly-theme-adapter.mjs');
+ const pairs=Array.from({length:501},(_,i)=>i===500?[1e6,1e6]:i<100?[.5,.5]:
+  [((i-100)%20+.5)/20,(Math.floor((i-100)/20)+.5)/20]);
+ const x=Float64Array.from(pairs,pair=>pair[0]),y=Float64Array.from(pairs,pair=>pair[1]);
+ const categories={keys:['a','b'],labels:['Concentrated','Spread'],membership:Uint8Array.from(pairs,(_,i)=>Number(i>=100))};
+ const settings=normalizeFusion({mode:'density'});
+ const fullSettings=normalizeFusion({mode:'density',densityRange:'full',densityScale:'shared'});
+ assert.deepEqual(normalizeFusion(fullSettings),fullSettings);
+ const auto=await computeFusionAggregate({x,y},categories,settings,async()=>{});
+ const full=await computeFusionAggregate({x,y},categories,fullSettings,async()=>{});
+ assert.equal(auto.pooled.n,501);
+ assert.equal(auto.pooled.outside,1);
+ assert.equal(auto.groups[1].outside,1);
+ assert.ok(auto.grid.x.at(-1)<2);
+ assert.equal(full.pooled.outside,0);
+ assert.ok(full.grid.x.at(-1)>1e6);
+ const template=createPlotlyThemeTemplate();
+ for(const densityScale of [undefined,'shared']){
+  const scope=auto.groups[1];
+  assert.ok(scope.max<auto.groupMax/8,'old shared cutoff would produce an empty panel');
+  const traces=fusionBackground({alignment:{x,y},fusion:{settings:{...settings,densityScale},aggregate:auto,scope}},template);
+  assert.ok(traces.some(trace=>trace.name?.startsWith('Density level')));
+  assert.equal(traces.at(-1).marker.colorbar.title.text,densityScale==='shared'?'Shared relative density':'Within-group relative density');
+ }
+});

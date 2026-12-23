@@ -18,6 +18,8 @@ export function createFusionControls(document,field,container,prefix){
  const metric=add('Hexagon scale','metric','',[['count','Count'],['percent','Percentage of observations']]);
  const minCount=number('Minimum observations per hexagon','minCount',1,1_000_000,1,'1');
  const bandwidth=number('Density bandwidth multiplier','bandwidth',.25,4,'any','Auto');
+ const densityScale=add('Density color scale','densityScale','',[['group','Per group'],['shared','Shared across groups']]);
+ const densityRange=add('Density range','densityRange','',[['auto','Auto (resist outliers)'],['full','Full data range']]);
  const levels=number('Contour levels','levels',3,12,1,'7');
  const contours=add('Contour style','contours','',[['filled','Filled contours'],['lines','Contour lines']]);
  const overlay=add('Observation overlay','overlay','',[['none','None'],['scatter','Points'],['bubble','Bubbles']]);
@@ -36,13 +38,17 @@ export function createFusionControls(document,field,container,prefix){
  }
  let active=false;
  function show(controls,value){for(const control of controls)control.disabled=control.parentElement.hidden=!value;}
+ const hint=document.createElement('p');hint.className='pp-note';panel.insertBefore(hint,details);
  function sync(){
   const aggregate=mode.value==='hexbin'||mode.value==='density';
   show([bins,metric,minCount],active&&mode.value==='hexbin');
-  show([bandwidth,levels,contours],active&&mode.value==='density');
+  show([bandwidth,levels,contours,densityScale,densityRange],active&&mode.value==='density');
   show([overlay,opacity,palette],active&&aggregate);
   show([minSize,maxSize],active&&(mode.value==='bubble'||aggregate&&overlay.value==='bubble'));
-  mode.disabled=size.disabled=!active;
+  show([size],active&&(!aggregate||overlay.value==='bubble'));
+  mode.disabled=!active;
+  hint.hidden=!active||!aggregate;
+  hint.textContent=overlay.value==='none'?'Turn on an observation overlay to use point styles, error bars, custom hover, and point selection.':'Point styles and observation controls apply to the overlay.';
   size.required=active&&(mode.value==='bubble'||aggregate&&overlay.value==='bubble');
   for(const entry of Object.values(appearances))for(const control of Object.values(entry))control.disabled=!active;
  }
@@ -63,6 +69,8 @@ export function createFusionControls(document,field,container,prefix){
   const values=normalizeFusion(settings??{});
   for(const [key,control] of Object.entries({mode,bins,metric,minCount,bandwidth,levels,contours,overlay,opacity,minSize,maxSize}))
    control.value=values[key]??'';
+  densityScale.value=values.densityScale??'group';
+  densityRange.value=values.densityRange??'auto';
   size.value=values.sizeColumnId??'';
   palette.value=values.palette??'';
   for(const [key,entry] of Object.entries(appearances))for(const [name,control] of Object.entries(entry))
@@ -78,8 +86,9 @@ export function createFusionControls(document,field,container,prefix){
   }
   const nums={bins,minCount,bandwidth,levels,opacity,minSize,maxSize};
   return normalizeFusion({mode:mode.value,...(size.value?{sizeColumnId:size.value}:{}),
-   metric:metric.value,contours:contours.value,overlay:overlay.value,palette:palette.value,marginalAppearance,
+   metric:metric.value,densityScale:densityScale.value,densityRange:densityRange.value,contours:contours.value,overlay:overlay.value,palette:palette.value,marginalAppearance,
    ...Object.fromEntries(Object.entries(nums).filter(([,control])=>control.value!=='').map(([key,control])=>[key,control.valueAsNumber]))});
  }
- return {panel,load,capture,setColumns};
+ return {panel,load,capture,setColumns,view:()=>active?{mode:mode.value,overlay:overlay.value}:null,
+  setPresentation(active){details.hidden=active;}};
 }

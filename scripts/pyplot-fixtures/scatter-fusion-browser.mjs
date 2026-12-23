@@ -109,7 +109,19 @@ export async function checkScatterFusion(browser,origin){
    const editor=ui.getByRole('complementary',{name:'Edit Scatter & Bubble Fusion',exact:true});
    await editor.getByText('Scatter & Bubble Fusion',{exact:true}).click();
    await editor.getByLabel('Main view',{exact:true}).selectOption(mode);
-   if(mode==='hexbin')await editor.getByLabel('Hexagon resolution',{exact:true}).fill('12');
+   if(mode==='hexbin'){
+    await editor.getByLabel('Hexagon resolution',{exact:true}).fill('12');
+    const hover=editor.getByText('Point hover',{exact:true});
+    await hover.waitFor({state:'hidden'});
+    await editor.getByLabel('Observation overlay',{exact:true}).selectOption('scatter');
+    await hover.waitFor({state:'visible'});
+    await editor.getByLabel('Observation overlay',{exact:true}).selectOption('none');
+    await hover.waitFor({state:'hidden'});
+   }
+   if(mode==='density'){
+    await editor.getByLabel('Density color scale',{exact:true}).selectOption('shared');
+    await editor.getByLabel('Density range',{exact:true}).selectOption('full');
+   }
    await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
    await editor.waitFor({state:'hidden'});
    await loaded();
@@ -155,11 +167,20 @@ export async function checkScatterFusion(browser,origin){
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await close.press('Enter');await loaded();
   assert.ok((await traces()).some(trace=>trace.name?.startsWith('Density level')));
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await editor.getByText('Scatter & Bubble Fusion',{exact:true}).click();
+  assert.equal(await editor.getByLabel('Density color scale',{exact:true}).inputValue(),'shared');
+  assert.equal(await editor.getByLabel('Density range',{exact:true}).inputValue(),'full');
+  await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
   await edit('scatter');
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   await editor.getByRole('button',{name:'Layout',exact:true}).click();
   await editor.getByText('Facets and animation',{exact:true}).click();
   await editor.getByLabel('Facet by category',{exact:true}).check();
+  await editor.getByText('Marginal layer 1',{exact:true}).waitFor({state:'hidden'});
+  await editor.getByRole('button',{name:'Data',exact:true}).click();
+  await editor.getByText(/Turn off facets and animation for marginal layers/).waitFor();
   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});
   const presentation=result.getByRole('region',{name:'Scatter & Bubble Fusion presentation chart',exact:true});

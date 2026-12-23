@@ -37,14 +37,15 @@ import {describeScatterGuide,scatterGuideLayout} from './scatter-guides.mjs';
 import {defaultSelectionStyle,defaultScatterStyle,scatterSampleIndex,scatterSeriesOrder,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
 import {scatterFitOverlay} from './scatter-fit-overlay.mjs';
 import {createScatterSelection,scatterSelectedPoints} from './scatter-selection.mjs';
-import {scatterTimeLayout} from './scatter-axes.mjs';
+import {formatScatterX,scatterTimeLayout} from './scatter-axes.mjs';
+import {MAX_EPOCH_MS} from './temporal.mjs';
 import {hoverRows} from './scatter-hover.mjs';
 import {createScatterPointInspector} from './scatter-point-inspector.mjs';
 import {histogramAppearanceFor} from './histogram-appearance.mjs';
 import {histogramAxes,histogramFit,histogramFitExtent,showHistogramFit} from './histogram-group-fit.mjs';
 import {histogramBarHeight,histogramBinWidth,histogramScaleLabel} from './histogram-scale.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
-import {bubbleDiameter, fusionAggregate,fusionHasBubbles} from './scatter-fusion.mjs';
+import {bubbleDiameter,fusionAggregate,fusionHasBubbles,fusionHasObservations} from './scatter-fusion.mjs';
 import {createFusionHexInspector,createFusionPointInspector,fusionBackground,fusionBubbleKey,fusionToolbar} from './scatter-fusion-render.mjs';
 import {createScatterTrioView} from './scatter-trio-view.mjs';
 
@@ -269,7 +270,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         return;
       }
       const fusion=scatter?.fusion,aggregateFusion=fusionAggregate(fusion?.settings),
-        observationOverlay=!aggregateFusion||fusion.settings.overlay!=='none';
+        observationOverlay=fusionHasObservations(fusion);
       if(scatter&&!scatter.groupPanel&&!aggregateFusion&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
         const presentation=createScatterPresentation({document,host,scatter,options,loadRenderer,onError,onReady,
           makeTraces:(data,theme,style,limit,positions,display)=>scatterTraces({...data,errors:null,hover:null},theme,style,limit,null,positions,display)});
@@ -516,6 +517,15 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             layout.dragmode='select';
             if(!scatter.hover)layout.hovermode=false;
           }
+          const density=fusion?.aggregate?.mode==='density'?fusion.aggregate:null;
+          const densityScope=fusion?.scope??density?.pooled;
+          if(density&&density.pooled.outside&&!ranges.manual){
+            if(!bounds?.x&&!timeAxis?.range&&adaptive.xScale!=='log'){
+              const xRange=[density.grid.x[0],density.grid.x.at(-1)];
+              layout.xaxis.range=scatter.dateType?xRange.map(value=>formatScatterX(Math.max(-MAX_EPOCH_MS,Math.min(MAX_EPOCH_MS,value)),'datetime')):xRange;
+            }
+            if(!bounds?.y&&adaptive.yScale!=='log')layout.yaxis.range=[density.grid.y[0],density.grid.y.at(-1)];
+          }
           const {logX,logY}=scatterLogAxes(scatter);
           const invalidLogX=logX&&!applyScatterScale(layout.xaxis,x,adaptive.xScale);
           const canLogFittedQuantiles=!scatter.quantileRegression?.models.some(model=>model.y?.some(value=>value<=0));
@@ -557,7 +567,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             onRendered:count=>{
               visiblePointCount=count;
               const total=x.length+(scatter.secondary?.alignment.x.length??0);
-              const modeNote=aggregateFusion?'Aggregate uses all eligible primary X–Y pairs.'+
+              const densityNote=density?(densityScope.outside?
+                densityScope.outside.toLocaleString()+' of '+densityScope.n.toLocaleString()+' eligible pairs fall outside the automatic density grid. Choose Full data range to include them in the contours.':
+                'Density uses all eligible primary X–Y pairs.'):'';
+              const modeNote=aggregateFusion?(density?densityNote:'Hexbin uses all eligible primary X–Y pairs.')+
                 (scatter.frames||options.formatting?.presentation?.facetColumns?' Use Scatter or Bubble to show animation or scatter facets.':''):fusion?.sizes&&fusionHasBubbles(fusion.settings)?
                 'Bubble area scales with '+fusion.sizes.label+'. '+fusion.sizes.excluded+' primary pairs have no usable size.':'';
               updateNote([scaleNote,modeNote,observationOverlay&&count<total?'Showing '+count.toLocaleString()+' of '+

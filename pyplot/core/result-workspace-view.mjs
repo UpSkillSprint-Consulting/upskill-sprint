@@ -85,7 +85,7 @@ import {createSavedThemeStore} from './saved-themes.mjs';
 import {listThemes,listPalettes} from './theme-catalog.mjs';
 import {computeScatter,fillScatterColumns,hasMarginalLayers,normalizeScatterRequest,renderScatterDetails,scatterPlotName,SCATTERPLOT,usesScatterDesign} from './scatterplot.mjs';
 import {createFusionControls} from './scatter-fusion-controls.mjs';
-import {fusionAggregate,FUSION_TYPE} from './scatter-fusion.mjs';
+import {fusionAggregate,fusionHasBubbles,fusionHasObservations,FUSION_TYPE} from './scatter-fusion.mjs';
 import {fusionHexCsv} from './scatter-fusion-aggregate.mjs';
 import {createScatterPrint,downloadScatterFile,scatterCsv} from './scatterplot-export.mjs';
 import {createScatterGuidesView} from './scatter-guides-view.mjs';
@@ -526,6 +526,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const yMeasurement=field('Y measurement','scatterY','',[],dataGroup);
   const category=field('Group by category','category','',[],dataGroup);
   const fusionOptions=createFusionControls(document,field,dataGroup,'result-fusion');
+  const fusionViewNote=el('p');fusionViewNote.className='pp-note';fusionViewNote.hidden=true;dataGroup.append(fusionViewNote);
   const quantileValues=field('Quantiles','quantileRegressionValues','text',null,dataGroup);
   quantileValues.maxLength=300;
   const scatterStyles=createScatterStyleView(document,field,category);
@@ -967,6 +968,33 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   fields.presetId.addEventListener('change',()=>{
     loadedGraph={...loadedGraph,overrides:{}};reset.click();
   });
+  function syncFusionControls(){
+    const fusion=fusionOptions.view(),aggregate=fusionAggregate(fusion);
+    const presentation=Boolean(fusion&&!aggregate&&
+      !usesGroupPanels(groupConfiguration(documents.get(active),cached.get(active)).view?.mode)&&scatterPresentation.isPresentation());
+    fusionViewNote.hidden=!fusion||!aggregate&&!presentation;
+    fusionViewNote.textContent=presentation?
+      'Facets and animation show observations with the chart toolbar. Turn off facets and animation for marginal layers, fits, guides, error bars, custom hover, or selection.':
+      'Hexbin and 2D density summarize primary X and Y. Facets and animation are available in Scatter and Bubble.';
+    if(!fusion)return;
+    const points=fusionHasObservations(fusion),bubble=fusionHasBubbles(fusion);
+    fusionOptions.setPresentation(presentation);
+    for(const section of [uncertainty,hover.panel])section.hidden=!points||presentation;
+    for(const section of [fitPanel,marginals.panel,outerMarginals.panel,referenceGuides.panel])section.hidden=presentation;
+    scatterPresentation.panel.hidden=aggregate;
+    marks.hidden=!points;
+    scatterStyles.layers.hidden=!points;
+    scatterStyles.selection.hidden=!points||presentation;
+    for(const field of [markerSize,fields.pointSize])if(field)field.parentElement.hidden=!points||bubble;
+    for(const field of [fields.pointOpacity,fields.density])if(field)field.parentElement.hidden=!points;
+    if(fields.secondaryY)fields.secondaryY.parentElement.hidden=!points;
+    groupControls.fusionObservationControls(points,bubble,points&&Boolean(fields.secondaryY?.value));
+    if(fields.timeSlider)fields.timeSlider.parentElement.hidden=presentation;
+    updateFit();
+  }
+  fusionOptions.panel.addEventListener('change',syncFusionControls);
+  scatterPresentation.panel.addEventListener('change',syncFusionControls);
+
   function loadForm(result,readThemes=true){
     resetSearch();
     showGroupControls(result,cached.get(result.id));
@@ -1107,6 +1135,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       distributionAppearance.replaceChildren(...panels);
     themeFields(loadedGraph.presetId,loadedGraph.overrides);editStatus.textContent='';
     syncColorPickers(editor);
+    syncFusionControls();
     for(const section of form.querySelectorAll('.pp-graph-option-group')){
       section.hidden=[...section.lastElementChild.children].every(child=>child.hidden);
     }
@@ -1753,6 +1782,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     groupControls.show(groups,view,scatter,{boxHistogram:result.kind===BOX_HISTOGRAM,dateX:result.request.options?.dateX,secondary:result.request.options?.secondaryYColumnId,
       residual360:result.request.options?.regression?.dashboard==='residual360',
       regression:Boolean(result.request.options?.regression)});
+    if(result.request.options?.fusion){
+      const fusion=result.request.options.fusion;
+      groupControls.fusionObservationControls(fusionHasObservations(fusion),fusionHasBubbles(fusion),
+        fusionHasObservations(fusion)&&Boolean(result.request.options.secondaryYColumnId));
+    }
     syncGroupScope();
   }
   function changeGroupView(patch){
@@ -1768,6 +1802,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       groupPanels.select(next.selected);
     }
     result[field]=next;changed();renderBody();
+    if(!inspector.hidden&&result.request.options?.fusion)syncFusionControls();
     if(data&&pendingGroupPanels(result,data))void refreshResult(result.id,false);
   }
   function changeGroupStyle(key,style){

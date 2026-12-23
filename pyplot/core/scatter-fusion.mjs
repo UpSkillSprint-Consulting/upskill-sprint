@@ -14,9 +14,9 @@ const inRange=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
 const integer=(n,min,max)=>Number.isInteger(n)&&inRange(n,min,max);
 
 export function normalizeFusion(input){
- checkFields(input,['mode','sizeColumnId','minSize','maxSize','bins','metric','minCount','bandwidth','levels','contours','overlay','opacity','palette','marginalAppearance'],code);
+ checkFields(input,['mode','sizeColumnId','minSize','maxSize','bins','metric','minCount','bandwidth','densityScale','densityRange','levels','contours','overlay','opacity','palette','marginalAppearance'],code);
  const {mode='scatter',sizeColumnId,minSize=5,maxSize=28,bins=null,metric='count',minCount=1,
-  bandwidth=null,levels=7,contours='filled',overlay='none',opacity=.8,palette='',marginalAppearance}=input;
+  bandwidth=null,densityScale='group',densityRange='auto',levels=7,contours='filled',overlay='none',opacity=.8,palette='',marginalAppearance}=input;
  if(!FUSION_VIEWS.some(([id])=>id===mode)||!['none','scatter','bubble'].includes(overlay)||
     sizeColumnId!==undefined&&(typeof sizeColumnId!=='string'||!sizeColumnId.trim()||sizeColumnId.length>4096)||
     !sizeColumnId&&(mode==='bubble'||overlay==='bubble'))invalid('Choose a numeric bubble-size column.');
@@ -25,6 +25,7 @@ export function normalizeFusion(input){
  if(bins!==null&&!integer(bins,6,44)||!['count','percent'].includes(metric)||!integer(minCount,1,1_000_000)||
     bandwidth!==null&&!inRange(bandwidth,.25,4)||!integer(levels,3,12)||!['filled','lines'].includes(contours)||!inRange(opacity,.05,1)||typeof palette!=='string'||palette&&getPalette(palette)?.kind!=='sequential')
   invalid('Choose valid hexbin or density settings.');
+ if(!['group','shared'].includes(densityScale)||!['auto','full'].includes(densityRange))invalid('Choose a valid density scale and range.');
  const appearance={};
  if(marginalAppearance!==undefined){
   checkFields(marginalAppearance,['top','right','outerTop','outerRight'],code);
@@ -37,10 +38,11 @@ export function normalizeFusion(input){
   }
  }
  return {mode,...(sizeColumnId?{sizeColumnId}:{}),minSize,maxSize,bins,metric,minCount,
-  bandwidth,levels,contours,overlay,opacity,...(palette?{palette}:{}),...(Object.keys(appearance).length?{marginalAppearance:appearance}:{})};
+  bandwidth,...(densityScale==='shared'?{densityScale}:{}),...(densityRange==='full'?{densityRange}:{}),levels,contours,overlay,opacity,...(palette?{palette}:{}),...(Object.keys(appearance).length?{marginalAppearance:appearance}:{})};
 }
 
 export const fusionAggregate=fusion=>['hexbin','density'].includes(fusion?.mode);
+export const fusionHasObservations=fusion=>!fusionAggregate(fusion)||fusion.overlay!=='none';
 export const fusionHasBubbles=fusion=>fusion?.mode==='bubble'||fusionAggregate(fusion)&&fusion.overlay==='bubble';
 
 export async function fusionSizes(dataset,columnId,alignment,checkpoint){
