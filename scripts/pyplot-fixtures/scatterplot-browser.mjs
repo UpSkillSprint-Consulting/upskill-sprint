@@ -665,9 +665,9 @@ export async function checkQuantileModel(browser,origin){
    const listeners=new Set();
    window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange(listener){
     listeners.add(listener);listener(user);return ()=>listeners.delete(listener);
-   },getClient:()=>({rpc:async()=>({data:user?'administrator':'none'})})};
+   },getClient:()=>({rpc:async()=>({data:user?.id==='synthetic-quantile-model-admin'?'administrator':'none'})})};
    window.revokeQuantileAccount=()=>{
-    user=null;
+    user={id:'synthetic-quantile-model-non-admin'};
     for(const listener of [...listeners])listener(user);
    };
    window.quantileFitRequests=0;
@@ -911,6 +911,23 @@ export async function checkQuantileModel(browser,origin){
   const allPredictions=await readFile(await observationCsv.path(),'utf8');
   assert.match(allPredictions,/Row ID.*Repeat.*Fold.*Residual.*Range width/);
   assert.equal(allPredictions.trimEnd().split(/\r?\n/).length,113);
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-fitted-model-json');
+  const [modelDownload]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const fittedExport=JSON.parse(await readFile(await modelDownload.path(),'utf8'));
+  assert.equal(fittedExport.kind,'quantile-fitted-model');
+  assert.deepEqual(fittedExport.model.quantiles.map(({q})=>q),[.2,.8]);
+  assert.equal(fittedExport.recipe.options.inference.seed,1234);
+  assert.equal(fittedExport.validation.foldCount,6);
+  assert.equal(fittedExport.presentation.dashboard.panelStyles.fan.title,'Operating envelope');
+  assert.equal(Object.hasOwn(fittedExport.presentation.dashboard,'selectedRowId'),false);
+  assert.equal(Object.hasOwn(fittedExport.model,'diagnostics'),false);
+  assert.equal(Object.hasOwn(fittedExport.validation,'folds'),false);
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-scoring-python');
+  const [pythonDownload]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const script=await readFile(await pythonDownload.path(),'utf8');
+  assert.equal(pythonDownload.suggestedFilename(),'quantile360-score.py');
+  assert.match(script,/ARTIFACT = json.loads/);
+  assert.match(script,/"(?:\\")?version/);
   const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();
   await ui.locator('#wp-name').fill('Saved multivariable quantiles');
@@ -997,8 +1014,41 @@ export async function checkQuantileModel(browser,origin){
    return grid?.clientWidth>0&&getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length===1;
   });
   await page.setViewportSize({width:1440,height:920});
+  await stat.click();
+  await regression.click();
+  await regression.locator('..').getByRole('button',{name:'Score saved quantile model',exact:true}).click();
+  const scoring=ui.locator('#pp-quantile-saved-model');
+  await scoring.waitFor();
+  await field(scoring,'Fitted model JSON').setInputFiles({
+   name:'model.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fittedExport)),
+  });
+  await field(scoring,'Scoring CSV').setInputFiles({
+   name:'new-samples.csv',mimeType:'text/csv',buffer:Buffer.from('Machine setting,Work shift\n7,Night\n8,Day\n9,Swing\n50,Day'),
+  });
+  await scoring.getByText('Review the mappings before scoring.',{exact:true}).waitFor().catch(async error=>{
+   throw new Error('Saved model scoring files failed: '+await scoring.getByRole('status').textContent(),{cause:error});
+  });
+  await field(scoring,'Diameter (mm) scoring column').selectOption('Machine setting');
+  await field(scoring,'Shift scoring column').selectOption('Work shift');
+  await field(scoring,'Saved model prediction range').selectOption('central');
+  await field(scoring,'Saved model nominal coverage (%)').fill('60');
+  await scoring.getByRole('button',{name:'Score saved model',exact:true}).click();
+  const savedPredictionsTable=scoring.getByRole('table',{name:'Saved model predictions',exact:true});
+  await savedPredictionsTable.getByRole('cell',{name:'18.75',exact:true}).first().waitFor();
+  assert.equal(await savedPredictionsTable.locator('tbody tr').count(),4);
+  assert.match(await savedPredictionsTable.textContent(),/Unseen categorical level.*exceed the fitted data range/);
+  const [inputsDownload]=await Promise.all([page.waitForEvent('download'),
+   scoring.getByRole('button',{name:'Download inputs for Python',exact:true}).click()]);
+  const inputs=JSON.parse(await readFile(await inputsDownload.path(),'utf8'));
+  assert.deepEqual(inputs.rows[0].values,{'Machine setting':7,'Work shift':'Night'});
+  assert.deepEqual(inputs.range,{kind:'central',coverage:.6});
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitCount);
+  const selectedModelFile=await field(scoring,'Fitted model JSON').elementHandle();
   await page.evaluate(()=>window.revokeQuantileAccount());
   await ui.waitFor({state:'hidden'});
+  assert.equal(await savedPredictionsTable.count(),0);
+  assert.equal(await selectedModelFile.evaluate(input=>input.value),'');
+  await selectedModelFile.dispose();
   assert.equal(await dashboard.count(),0);
   assert.equal(await models.count(),0);
   assert.equal(await tablist.getByRole('tab').count(),0);

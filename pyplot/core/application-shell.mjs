@@ -16,7 +16,7 @@ const tools = [
   'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
   'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
   'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart', 'pp-pareto', 'pp-scatter-3d',
-  'pp-correlation-heatmap','pp-scatter-matrix','pp-capability','pp-quantile-model','pp-raincloud','pp-probability-distributions','pp-distribution-fit-comparison','pp-box-histogram',
+  'pp-correlation-heatmap','pp-scatter-matrix','pp-capability','pp-quantile-model','pp-quantile-saved-model','pp-raincloud','pp-probability-distributions','pp-distribution-fit-comparison','pp-box-histogram',
 ];
 const graphSetupTools = new Set(PLOT_COMMANDS.map(command=>command.target));
 
@@ -253,9 +253,10 @@ export function createApplicationShell(document) {
     const category = APPLICATION_COMMANDS.filter(command => (menuOverrides[command.id] ?? command.category) === name);
     if (!category.length) continue;
     const entries = category.flatMap(command => {
-      if(command.id==='stat.quantile-regression')return [];
+      if(['stat.quantile-regression','stat.quantile-saved-model'].includes(command.id))return [];
       if(command.id==='stat.regression'){
-        const options=disclosure('Regression',[commandButton(command.id,'Simple Linear Regression'),commandButton('stat.quantile-regression')]);
+        const options=disclosure('Regression',[commandButton(command.id,'Simple Linear Regression'),
+          commandButton('stat.quantile-regression'),commandButton('stat.quantile-saved-model')]);
         return [options];
       }
       const link = command.key && originalLinks.find(item => item.hash === '#' + command.target);

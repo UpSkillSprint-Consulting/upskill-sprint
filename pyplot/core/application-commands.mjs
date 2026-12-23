@@ -61,6 +61,7 @@ const commands = [
   { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'stat.quantile-regression', category: 'Stat', label: 'Quantile Regression', icon: 'quantile-regression', target: 'pp-quantile-model', plotType: 'quantile-model', fragment: 'stat-quantile-regression' },
+  { id: 'stat.quantile-saved-model', category: 'Stat', label: 'Score saved quantile model', icon: 'quantile-regression', target: 'pp-quantile-saved-model' },
   { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', control: 'pe-undo' },
   { id: 'edit.redo', category: 'Edit', label: 'Redo', icon: 'redo', control: 'pe-redo' },
   {id:'graph.probability-distributions',category:'Graph',label:'Probability Distributions',icon:'probability-distributions',target:'pp-probability-distributions',fragment:'probability-distributions'},
