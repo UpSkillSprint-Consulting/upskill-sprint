@@ -735,7 +735,7 @@ export async function checkQuantileModel(browser,origin){
   await edit.click();
   await field(dockSetup,'Quantiles').fill('.2, .8');
   await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
-  await models.getByRole('cell',{name:'0.8',exact:true}).first().waitFor();
+  await models.getByRole('cell',{name:'0.80',exact:true}).first().waitFor();
   assert.equal(await models.getByRole('columnheader',{name:'CI lower',exact:true}).count(),0);
   const inferenceAction=result.getByRole('button',{name:'Inference options',exact:true});
   await inferenceAction.click();
@@ -793,7 +793,7 @@ export async function checkQuantileModel(browser,origin){
   await field(result,'Nominal coverage (%)').fill('80');
   await result.getByRole('button',{name:'Apply scenarios',exact:true}).click();
   await predictions.getByText(/Numeric predictors exceed the fitted data range/).first().waitFor();
-  await result.getByText(/80% upper limit from fitted conditional quantiles/).waitFor();
+  await result.getByText(/80\.00% upper limit from fitted conditional quantiles/).waitFor();
   await field(result,'Allow numeric extrapolation').check();
   await field(result,'Prediction range').selectOption('central');
   await field(result,'Nominal coverage (%)').fill('60');
