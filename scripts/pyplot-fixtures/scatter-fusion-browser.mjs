@@ -147,6 +147,8 @@ export async function checkScatterFusion(browser,origin){
   assert.match(await readFile(await csv.path(),'utf8'),/^scope,center_x,center_y,count,percent/);
   await result.getByText('Export chart',{exact:true}).click();
   await edit('density');
+  assert.ok((await traces()).every(trace=>!['Day','Night'].includes(trace.name)), 'Density without an overlay draws only the density layers');
+  assert.equal(await result.getByRole('group',{name:'Chart point selection'}).count(),0);
   await checkToolbar(plots.first());
   await dragCorner();
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();

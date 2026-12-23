@@ -270,7 +270,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         return;
       }
       const fusion=scatter?.fusion,aggregateFusion=fusionAggregate(fusion?.settings),
-        observationOverlay=fusionHasObservations(fusion);
+        observationOverlay=fusionHasObservations(fusion?.settings);
       if(scatter&&!scatter.groupPanel&&!aggregateFusion&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
         const presentation=createScatterPresentation({document,host,scatter,options,loadRenderer,onError,onReady,
           makeTraces:(data,theme,style,limit,positions,display)=>scatterTraces({...data,errors:null,hover:null},theme,style,limit,null,positions,display)});
