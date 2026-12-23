@@ -98,14 +98,19 @@ function fan(result,settings,rows,quantiles,predictor,lowerIndex,upperIndex){
    values:Array.from({length:41},(_,i)=>distinct[Math.floor(i*(distinct.length-1)/40)])}};
   scenarios=scoreQuantileGrid(result,options).rows;
  }else scenarios=levels.flatMap(value=>scoreQuantileGrid(result,{fixed:{[predictor]:{mode:'custom',value}}}).rows);
+ const corrected=settings.fanCrossing==='rearranged';
  const points=scenarios.map(row=>{
-  const value=row.values[predictor],predictions=row.predictions?.map(point=>point.value)??quantiles.map(()=>null);
+  const value=row.values[predictor],original=row.predictions?.map(point=>finite(point.value))??quantiles.map(()=>null);
+  // Sort within each predictor value while leaving unavailable quantiles in place.
+  const ordered=corrected?original.filter(value=>value!==null).sort((a,b)=>a-b):null;
+  let index=0;
+  const predictions=ordered?original.map(value=>value===null?null:ordered[index++]):original;
   return {x:numeric?value:String(value),predictions,...diagnosticRange(predictions,lowerIndex,upperIndex)};
  });
  if(numeric)points.sort((a,b)=>a.x-b.x);
  const ols=result.diagnostics.ols;
  return {id,title:QUANTILE_PANELS[id],points,observed,quantiles,predictor:result.columns[predictor],
-  observationCount:rows.length,coverage:settings.coverage,ols:settings.ols&&settings.sample==='fitted'&&ols?.ok?ols:null,
+  corrected,observationCount:rows.length,coverage:settings.coverage,ols:settings.ols&&settings.sample==='fitted'&&ols?.ok?ols:null,
   ...(settings.ols&&(!ols?.ok||settings.sample!=='fitted')?{note:'OLS overlay is available for a simple linear model in the fitted sample.'}:{})};
 }
 

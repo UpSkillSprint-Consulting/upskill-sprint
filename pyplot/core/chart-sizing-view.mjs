@@ -150,7 +150,11 @@ export function createChartSizingView(document,canvas,onChange){
  handle.addEventListener('pointerup',event=>finish(event,true));
  handle.addEventListener('pointercancel',event=>finish(event,false));
  handle.addEventListener('lostpointercapture',event=>finish(event,false));
- return {controls,viewport,reset:()=>save(null),load(id,saved){
+ return {controls,viewport,reset:()=>save(null),destroy(){
+  mutations.disconnect();observe?.disconnect();
+  if(animation)view.cancelAnimationFrame(animation);
+  animation=0;drag=null;active=null;
+ },load(id,saved){
   if(active!==id&&drag){
    if(animation)view.cancelAnimationFrame(animation);
    animation=0;drag=null;

@@ -1,6 +1,7 @@
 import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {normalizeQuantileAppearance} from './quantile-dashboard-appearance.mjs';
+import {normalizeChartSize} from './chart-sizing.mjs';
 
 export const QUANTILE_PANELS=Object.freeze({
  fan:'Conditional quantile fan',
@@ -28,13 +29,18 @@ export const QUANTILE_PRESETS=Object.freeze({
  All:Object.keys(QUANTILE_PANELS),
 });
 
+export function hasQuantileDashboardSettings(view){
+ return Boolean(view&&(view.panelSizes||view.fanCrossing||view.appearance?.customTheme||
+  Object.values(view.panelStyles??{}).some(style=>style?.customTheme)));
+}
+
 export function normalizeQuantileDashboard(input={}){
  const code='INVALID_QUANTILE_DASHBOARD';
  checkFields(input,['open','panels','columns','sample','termIndex','quantile','scenarioId','predictor','stratum','bins','minimum','coverage','ols',
-  'precision','reportOpen','reportRow','reportStatus','reportSort','appearance','panelStyles','linkedRows','linkedZoom','selectedRowId','zoomRange'],code);
+  'precision','reportOpen','reportRow','reportStatus','reportSort','appearance','panelStyles','panelSizes','fanCrossing','linkedRows','linkedZoom','selectedRowId','zoomRange'],code);
  const {open=false,panels=QUANTILE_PRESETS.Fit,columns=0,sample='fitted',termIndex,quantile,scenarioId,predictor,stratum,
   bins=6,minimum=3,coverage=.8,ols=false,precision=2,reportOpen=false,reportRow='',reportStatus='all',reportSort='source',
-  linkedRows,linkedZoom,selectedRowId,zoomRange}=input;
+  fanCrossing='original',linkedRows,linkedZoom,selectedRowId,zoomRange}=input;
  const key=value=>value===undefined||typeof value==='string'&&value.length>0&&value.length<=128;
  const bounded=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
  if(typeof open!=='boolean'||typeof ols!=='boolean'||!['fitted','test'].includes(sample)||!bounded(columns,0,4)||
@@ -45,6 +51,7 @@ export function normalizeQuantileDashboard(input={}){
     !Number.isFinite(coverage)||coverage<=0||coverage>=1||!bounded(precision,0,8)||
     typeof reportOpen!=='boolean'||typeof reportRow!=='string'||!/^[0-9]{0,12}$/.test(reportRow)||
     !['all','scored','unavailable'].includes(reportStatus)||!['source','error'].includes(reportSort)||
+    !['original','rearranged'].includes(fanCrossing)||
     [linkedRows,linkedZoom].some(value=>value!==undefined&&typeof value!=='boolean')||!key(selectedRowId)||
     zoomRange!==undefined&&(!Array.isArray(zoomRange)||zoomRange.length!==2||
      !Array.from(zoomRange).every(Number.isFinite)||zoomRange[0]>=zoomRange[1]))
@@ -54,9 +61,14 @@ export function normalizeQuantileDashboard(input={}){
  if(panelStyles!==undefined)checkFields(panelStyles,Object.keys(QUANTILE_PANELS),code);
  const normalizedPanels=Object.fromEntries(Object.entries(panelStyles??{}).map(([id,style])=>
   [id,normalizeQuantileAppearance(style,{panel:true})]).filter(([,style])=>style));
+ const panelSizes=input.panelSizes;
+ if(panelSizes!==undefined)checkFields(panelSizes,Object.keys(QUANTILE_PANELS),code);
+ const normalizedSizes=Object.fromEntries(Object.entries(panelSizes??{}).map(([id,size])=>[id,normalizeChartSize(size)]));
  return {open,panels:[...panels],columns,sample,bins,minimum,coverage,ols,precision,reportOpen,reportRow,reportStatus,reportSort,
   ...(appearance?{appearance}:{}),
   ...(Object.keys(normalizedPanels).length?{panelStyles:normalizedPanels}:{}),
+  ...(Object.keys(normalizedSizes).length?{panelSizes:normalizedSizes}:{}),
+  ...(fanCrossing==='rearranged'?{fanCrossing}:{}),
   ...(linkedRows===undefined?{}:{linkedRows}),...(linkedZoom===undefined?{}:{linkedZoom}),
   ...(selectedRowId===undefined?{}:{selectedRowId}),...(zoomRange===undefined?{}:{zoomRange:[...zoomRange]}),
   ...(termIndex===undefined?{}:{termIndex}),...(quantile===undefined?{}:{quantile}),
@@ -69,14 +81,16 @@ export function normalizeQuantileTemplates(input){
  const seen=new Set();
  return Array.from(input,entry=>{
   checkFields(entry,['name','view'],code);
-  checkFields(entry.view,['panels','columns','appearance','panelStyles','linkedRows','linkedZoom','precision'],code);
+  checkFields(entry.view,['panels','columns','appearance','panelStyles','panelSizes','fanCrossing','linkedRows','linkedZoom','precision'],code);
   if(typeof entry.name!=='string'||!entry.name.trim()||entry.name.length>60||/[\u0000-\u001f\u007f]/u.test(entry.name)||
      seen.has(entry.name.trim().toLowerCase()))
    throw new DataError(code,'Enter a unique template name of 1 to 60 characters.');
   const name=entry.name.trim();
   seen.add(name.toLowerCase());
-  const {panels,columns,appearance,panelStyles,linkedRows,linkedZoom,precision}=normalizeQuantileDashboard(entry.view);
+  const {panels,columns,appearance,panelStyles,panelSizes,fanCrossing,linkedRows,linkedZoom,precision}=normalizeQuantileDashboard(entry.view);
   return {name,view:{panels,columns,precision,...(appearance?{appearance}:{}),...(panelStyles?{panelStyles}:{}),
+   ...(panelSizes?{panelSizes}:{}),
+   ...(fanCrossing?{fanCrossing}:{}),
    ...(linkedRows===undefined?{}:{linkedRows}),...(linkedZoom===undefined?{}:{linkedZoom})}};
  });
 }

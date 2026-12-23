@@ -9,10 +9,13 @@ import {renderQuantilePanelData} from './quantile-dashboard-accessibility.mjs';
 import {listPalettes,listThemes} from './theme-catalog.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {renderQuantileDashboardReports} from './quantile-dashboard-reports.mjs';
+import {createChartSizingView} from './chart-sizing-view.mjs';
+import {chartHeight,MIN_CHART_SIZE,observeChartSize} from './chart-sizing.mjs';
 
 const escape=value=>String(value).replace(/[<>&]/g,char=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[char]));
 
-export function renderQuantileDashboard(document,host,data,{view,graph,onChange,authorize,templates=[],onTemplatesChange,onJumpToRow}){
+export function renderQuantileDashboard(document,host,data,{view,graph,onChange,authorize,getOwner,themeStore,
+ templates=[],onTemplatesChange,onJumpToRow}){
  const browser=document.defaultView;
  const {fit,terms,columns,scenarios,diagnostics}=data.result;
  const quantiles=fit.models.map(model=>model.q),predictors=Object.keys(diagnostics?.values??{});
@@ -46,6 +49,8 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   if(input.value)commit({panels:QUANTILE_PRESETS[input.value]},'preset');
  });
  const dashboardColumns=field(toolbar,'Dashboard columns',[[0,'Auto'],[1,'1'],[2,'2'],[3,'3'],[4,'4']],settings.columns,input=>commit({columns:Number(input.value)}));
+ const fanCrossing=field(toolbar,'Quantile fan', [['original','Original fit'],['rearranged','Corrected (noncrossing)']],
+  settings.fanCrossing??'original',input=>commit({fanCrossing:input.value}));
  field(toolbar,'Diagnostic sample',[['fitted','All fitted rows'],['test','Held-out rows']],settings.sample,input=>commit({sample:input.value}));
  field(toolbar,'Dashboard quantile',quantiles.map(q=>[q,'Q('+q+')']),settings.quantile,input=>commit({quantile:Number(input.value)}));
  field(toolbar,'Coefficient term',terms.map((term,i)=>[i,quantileTermLabel(term,columns)]),settings.termIndex,input=>commit({termIndex:Number(input.value)}));
@@ -141,8 +146,10 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
  const visibilityChoices=[['','Auto'],['true','Show'],['false','Hide']];
  let styleTarget='';
  const target=field(styleForm,'Appearance target',[['','All panels'],...Object.entries(QUANTILE_PANELS)],'',input=>changeTarget(input.value));
+ const builtInTheme=field(styleForm,'Dashboard theme',themeChoices,'');
+ const savedTheme=field(styleForm,'Saved custom theme',[['','Choose a saved theme']],'');
  const styleInputs={
-  presetId:field(styleForm,'Dashboard theme',themeChoices,''),
+  presetId:builtInTheme,
   paletteId:field(styleForm,'Dashboard palette',paletteChoices,''),
   fontSize:field(styleForm,'Dashboard font size',null,''),
   lineWidth:field(styleForm,'Dashboard line width',null,''),
@@ -170,14 +177,54 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   panelInputs[key]=input;
  }
  const styleStatus=add(appearance,'p','');styleStatus.setAttribute('role','status');
+ const themeStatus=add(appearance,'p','');themeStatus.setAttribute('role','status');
+ let listedThemes=[],draftTheme,themeTicket=0;
  let previewing=false,appearancePreview;
  const selectedStyle=()=>styleTarget?settings.panelStyles?.[styleTarget]:settings.appearance;
  function panelStyle(id){
   return previewing&&styleTarget===id?appearancePreview:settings.panelStyles?.[id];
  }
+ function renderSavedThemes(){
+  savedTheme.replaceChildren();
+  add(savedTheme,'option','Choose a saved theme').value='';
+  for(const item of listedThemes)add(savedTheme,'option',item.name).value='library:'+item.key;
+  if(!draftTheme)return;
+  const match=listedThemes.find(item=>item.name===draftTheme.name&&item.presetId===draftTheme.presetId&&
+   Object.keys(item.overrides).length===Object.keys(draftTheme.overrides).length&&
+   Object.entries(item.overrides).every(([key,value])=>draftTheme.overrides[key]===value));
+  if(!match)add(savedTheme,'option',draftTheme.name+' (saved with chart)').value='snapshot';
+  savedTheme.value=match?'library:'+match.key:'snapshot';
+ }
+ async function loadSavedThemes(){
+  const ticket=++themeTicket,owner=getOwner?.();
+  if(!owner||!themeStore||!authorize)return;
+  const current=()=>!disposed&&ticket===themeTicket&&root.isConnected&&owner===getOwner();
+  try{
+   const permitted=await authorize();
+   if(!current()||!permitted())return;
+   const available=await themeStore.list(owner);
+   if(!current()||!permitted())return;
+   listedThemes=available;renderSavedThemes();themeStatus.textContent='';
+  }catch{
+   if(current())themeStatus.textContent='Saved themes are unavailable in this browser.';
+  }
+ }
+ appearance.addEventListener('toggle',()=>{if(appearance.open)void loadSavedThemes();});
+ builtInTheme.addEventListener('change',()=>{draftTheme=undefined;renderSavedThemes();});
+ savedTheme.addEventListener('change',()=>{
+  if(savedTheme.value==='snapshot')return;
+  const match=listedThemes.find(item=>'library:'+item.key===savedTheme.value);
+  draftTheme=match?{name:match.name,presetId:match.presetId,overrides:match.overrides}:undefined;
+  if(match)for(const key of ['paletteId','fontSize','lineWidth','markerSize'])styleInputs[key].value='';
+  builtInTheme.value=match?.presetId??'';
+  renderSavedThemes();
+ });
  function loadAppearance(){
   const saved=selectedStyle();
   for(const [key,input] of Object.entries({...styleInputs,...panelInputs}))input.value=saved?.[key]??'';
+  draftTheme=saved?.customTheme;
+  if(draftTheme)builtInTheme.value=draftTheme.presetId;
+  renderSavedThemes();
   for(const input of Object.values(panelInputs)){
    input.disabled=!styleTarget;input.parentElement.hidden=!styleTarget;
   }
@@ -189,9 +236,10 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
  }
  function readAppearance(){
   const inputs=styleTarget?{...styleInputs,...panelInputs}:styleInputs;
-  return normalizeQuantileAppearance(Object.fromEntries(Object.entries(inputs).filter(([,input])=>input.value!=='')
+  const values=Object.fromEntries(Object.entries(inputs).filter(([key,input])=>input.value!==''&&!(key==='presetId'&&draftTheme))
    .map(([key,input])=>[key,input.type==='number'?input.valueAsNumber:
-    key==='legend'||key==='grid'?input.value==='true':input.value])),{panel:Boolean(styleTarget)});
+    key==='legend'||key==='grid'?input.value==='true':input.value]));
+  return normalizeQuantileAppearance({...values,...(draftTheme?{customTheme:draftTheme}:{})},{panel:Boolean(styleTarget)});
  }
  function saveAppearance(style){
   previewing=false;
@@ -246,8 +294,8 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
  }
  button(templateBar,'Save dashboard template',()=>{
   try{
-   const {panels,columns,precision,appearance,panelStyles,linkedRows,linkedZoom}=settings;
-   const view=Object.fromEntries(Object.entries({panels,columns,precision,appearance,panelStyles,linkedRows,linkedZoom})
+   const {panels,columns,precision,appearance,panelStyles,panelSizes,fanCrossing,linkedRows,linkedZoom}=settings;
+   const view=Object.fromEntries(Object.entries({panels,columns,precision,appearance,panelStyles,panelSizes,fanCrossing,linkedRows,linkedZoom})
     .filter(([,value])=>value!==undefined));
    const name=templateName.value.trim();
    saveTemplates([...templateList,{name,view}],name);
@@ -258,7 +306,8 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   const selected=templateList.find(entry=>entry.name===templateMenu.value);
   if(!selected)return;
   previewing=false;
-  commit({appearance:undefined,panelStyles:undefined,linkedRows:undefined,linkedZoom:undefined,zoomRange:undefined,...selected.view});
+  commit({appearance:undefined,panelStyles:undefined,panelSizes:undefined,fanCrossing:undefined,
+   linkedRows:undefined,linkedZoom:undefined,zoomRange:undefined,...selected.view});
   loadAppearance();dashboardColumns.value=settings.columns;reportPrecision.value=settings.precision;
   templateStatus.textContent='Applied dashboard template '+selected.name+'.';
  });
@@ -275,21 +324,11 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
  const info=add(root,'p','');info.setAttribute('role','status');
  const grid=add(root,'div','');grid.className='pp-quantile-dashboard-grid';
  const reports=add(root,'div','');
- let generation=0,renderer,plots=[],expanded,disposed=false;
- let lastWidth,resizeFrame;
- const resize=browser.ResizeObserver?new browser.ResizeObserver(([entry])=>{
-  const width=entry.contentRect.width;
-  if(width===lastWidth||width<=0||!root.open)return;
-  lastWidth=width;
-  browser.cancelAnimationFrame(resizeFrame);
-  resizeFrame=browser.requestAnimationFrame(()=>{
-   if(!disposed&&root.open)for(const plot of plots)
-    if(plot.data)void renderer?.Plots?.resize?.(plot)?.catch(()=>{});
-  });
- }):null;
- resize?.observe(grid);
+ let generation=0,renderer,plots=[],sizeDisposers=[],expanded,disposed=false;
  function purge(){
   generation++;
+  for(const dispose of sizeDisposers)dispose();
+  sizeDisposers=[];
   for(const plot of plots)renderer?.purge(plot);
   plots=[];
  }
@@ -319,7 +358,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   const axisX=quantilePanelAxis(figure.xaxis,traces,'x',style),axisY=quantilePanelAxis(figure.yaxis,traces,'y',style);
   const zoom=QUANTILE_LINKED_AXES.has(id)&&axisX.linked;
   const sharedZoom=zoom&&settings.linkedZoom&&settings.zoomRange?{range:settings.zoomRange,autorange:false}:{};
-  return {traces,layout:{...layout,autosize:true,height:expanded?475:302,margin:{l:52,r:16,t:12,b:68},
+  return {traces,layout:{...layout,autosize:false,margin:{l:52,r:16,t:12,b:68},
    xaxis:{...layout.xaxis,...styled(axisX.layout),...sharedZoom},yaxis:{...layout.yaxis,...styled(axisY.layout)},
    legend:{...layout.legend,orientation:'h',y:-.25},shapes:figure.shapes},zoom,
    notes:[axisX.note,axisY.note].filter(Boolean)};
@@ -330,7 +369,8 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   const image=(async()=>{
    const current=await verify;
    if(!alive(ticket)||!current())throw new Error('The active dashboard changed.');
-   const url=await renderer.toImage(plot,{format});
+   const {width,height}=plot.layout;
+   const url=await renderer.toImage(plot,{format,width,height});
    if(!alive(ticket)||!current())throw new Error('The active dashboard changed.');
    return url;
   })();
@@ -356,10 +396,13 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   grid.replaceChildren();reports.replaceChildren();
   for(const {id,check} of checks)check.checked=settings.panels.includes(id);
   preset.value=Object.keys(QUANTILE_PRESETS).find(name=>QUANTILE_PRESETS[name].join()===settings.panels.join())??'';
+  fanCrossing.value=settings.fanCrossing??'original';
+  fanCrossing.disabled=!settings.panels.includes('fan')||Boolean(expanded&&expanded!=='fan');
   if(!root.open)return;
   if(!settings.panels.includes(expanded))expanded=undefined;
   grid.style.setProperty('--pp-quantile-columns',expanded?1:settings.columns||'auto-fit');
   grid.dataset.columns=String(expanded?1:settings.columns);
+  grid.toggleAttribute('data-expanded',Boolean(expanded));
   const ticket=generation;
   const dashboard=buildQuantileDashboard(data,settings);
   const byId=new Map(dashboard.panels.map(panel=>[panel.id,panel]));
@@ -388,8 +431,22 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
    button(actions,'Style panel',()=>{changeTarget(id);styleInputs.presetId.focus();});
    const figure=quantilePanelFigure(panel);
    if(figure.reason){add(card,'p',figure.reason);continue;}
-   const plot=add(card,'div','');plot.className='pp-quantile-panel-plot';
+   const canvas=document.createElement('div');
+   const plot=add(canvas,'div','');plot.className='pp-quantile-panel-plot';plot.dataset.ppChartFrame='';
    plot.setAttribute('role','img');plot.setAttribute('aria-label',title);
+   const sizing=createChartSizingView(document,canvas,(panelId,size)=>{
+    const panelSizes={...settings.panelSizes};
+    if(size)panelSizes[panelId]=size;
+    else delete panelSizes[panelId];
+    persist({panelSizes});
+   });
+   card.append(sizing.controls,sizing.viewport);
+   sizing.load(id,settings.panelSizes?.[id]);
+   sizeDisposers.push(sizing.destroy);
+   if(id==='fan'&&panel.corrected)
+    add(card,'p','Corrected fan. Predicted values are reordered at each predictor value so the fitted quantiles do not cross.');
+   else if(id==='fan'&&panel.points.some(point=>point.reason==='Quantiles cross within the range.'))
+    add(card,'p','Shading stops where fitted quantiles cross. Choose Corrected (noncrossing) to see the reordered range.');
    const note=panel.note??panel.sample??(id==='fan'?'Full-model quantiles across held predictor settings.':'');
    if(note)add(card,'p',note);
    if(panel.observationCount!=null&&panel.observationCount>(panel.observed??panel.points).length&&id!=='residual-distribution')
@@ -406,7 +463,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
      exports.push(button(actions,'Copy panel',()=>void exportPanel(id,plot,'png',ticket,true)));
    }
    for(const node of exports)node.disabled=true;
-   pending.push({plot,figure,exports,id,card});plots.push(plot);
+   pending.push({plot,figure,exports,id,card,canvas});plots.push(plot);
   }
   renderQuantileDashboardReports(document,reports,data,settings,patch=>{
    settings=normalizeQuantileDashboard({...settings,...patch});
@@ -415,15 +472,29 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   if(pending.length)void (async()=>{
    try{
     renderer=await loadPlotly(document);
-    for(const {plot,figure,exports,id,card} of pending){
+    for(const {plot,figure,exports,id,card,canvas} of pending){
      if(!alive(ticket))return;
      const styled=configFigure(figure,id);
      plot.dataset.quantileZoom=String(styled.zoom);
      for(const note of styled.notes)add(card,'p',note);
-     await renderer.react(plot,styled.traces,styled.layout,{
-      responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage','sendDataToCloud'],
+     const measure=()=>{
+      const width=canvas.clientWidth;
+      return {width,height:chartHeight(plot)??Math.max(MIN_CHART_SIZE,Math.round(width*9/16))};
+     };
+     let dimensions=measure();
+     await renderer.react(plot,styled.traces,{...styled.layout,...dimensions},{
+      responsive:false,displaylogo:false,modeBarButtonsToRemove:['toImage','sendDataToCloud'],
      });
      if(!alive(ticket)){renderer.purge(plot);return;}
+     const resize=()=>{
+      if(!alive(ticket))return;
+      const next=measure();
+      if(!next.width||(next.width===dimensions.width&&next.height===dimensions.height))return;
+      dimensions=next;
+      void renderer.relayout(plot,next).catch(()=>{});
+     };
+     sizeDisposers.push(observeChartSize(canvas,resize));
+     resize();
      plot.on?.('plotly_click',event=>{
       const point=event?.points?.find(item=>(item.data?.meta??item.fullData?.meta)?.worksheetRows&&item.customdata?.[0]);
       if(point)selectLinkedRow(point.customdata[0]);
@@ -439,6 +510,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   commit({open:root.open});
  });
  if(root.open)draw();
+ if(appearance.open)void loadSavedThemes();
  return {open(){if(!root.open){root.open=true;commit({open:true});}summary.focus();},
-  destroy(){disposed=true;resize?.disconnect();browser.cancelAnimationFrame(resizeFrame);purge();}};
+  destroy(){disposed=true;purge();}};
 }

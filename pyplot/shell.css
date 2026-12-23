@@ -1125,9 +1125,14 @@
 .pp-quantile-panel-heading h4 {
   margin: 0;
 }
+.pp-quantile-dashboard-grid .pp-chart-canvas:not([data-pp-sized]) {
+  max-inline-size: 960px;
+}
+.pp-quantile-dashboard-grid[data-expanded] .pp-chart-canvas:not([data-pp-sized]) {
+  max-inline-size: 1200px;
+}
 .pp-quantile-panel-plot {
-  width: 100%;
-  min-height: 18rem;
+  inline-size: 100%;
 }
 .pp-quantile-dashboard :is(button, input, select, summary, h4):focus-visible {
   outline: 2px solid currentColor;
