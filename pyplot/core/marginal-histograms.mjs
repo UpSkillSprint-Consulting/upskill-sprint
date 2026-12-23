@@ -21,9 +21,9 @@ function marginalAxis(marginal,options){
 
 // The top trace shares X with the scatterplot, and the right shares Y.
 // These SVG primitives work with both Basic and GL2D scatter.
-export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=false,style={},outerMarginals,panelColor){
+export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=false,style={},outerMarginals,panelColor,appearance={}){
  const traces=[];
- const layers=side=>[marginals?.[side],outerMarginals?.[side]].filter(hasPlot);
+ const layers=side=>[marginals?.[side],outerMarginals?.[side]].map((plot,i)=>({plot,style:appearance[i?'outer'+side[0].toUpperCase()+side.slice(1):side]})).filter(({plot})=>hasPlot(plot));
  const top=layers('top'),right=layers('right');
  if(!top.length&&!right.length)return traces;
  layout.xaxis.domain=[0,right.length===2?(secondaryAxis ? .54 : .62):right.length?(secondaryAxis ? .66 : .76):1];
@@ -33,20 +33,21 @@ export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=fals
   const horizontal=side==='top',axis=horizontal?'y':'x',anchor=horizontal?'x':'y';
   const start=horizontal?(plots.length===2 ? .68 : .80):plots.length===2?(secondaryAxis ? .72 : .68):(secondaryAxis ? .84 : .82);
   const width=(1-start-(plots.length-1)*.04)/plots.length;
-  for(const [slot,marginal] of plots.entries()){
+  for(const [slot,{plot:marginal,style:appearance}] of plots.entries()){
    // y3 belongs to the secondary scatter measurement.
    const ordinal=slot===0?2:horizontal?4:3;
    const ref=axis+ordinal,lower=start+slot*(width+.04);
    layout[axis+'axis'+ordinal]=marginalAxis(marginal,{domain:[lower,Math.min(1,lower+width)],anchor});
    const color=panelColor??colors[paletteIndex+slot]??colors[0];
    if(marginal.groups){
-    marginal.groups.forEach((group,i)=>add(group.plot,side,ref,groupColor??colors[i%colors.length],group.label,i,marginal.groups.length));
-   }else add(marginal,side,ref,color);
+    marginal.groups.forEach((group,i)=>add(group.plot,side,ref,groupColor??colors[i%colors.length],appearance,group.label,i,marginal.groups.length));
+   }else add(marginal,side,ref,color,appearance);
   }
  }
  return traces;
 
- function add(marginal,side,ref,color,label,index=0,total=1){
+ function add(marginal,side,ref,color,appearance,label,index=0,total=1){
+  color=appearance?.color??color;
   if(!hasData(marginal))return;
   const horizontal=side==='top',type=marginal.type;
   const name=(horizontal?'Top':'Right')+(label===undefined?'':' · '+escape(label));
@@ -54,7 +55,9 @@ export function addMarginalHistograms(layout,marginals,colors,secondaryAxis=fals
    const perpendicular=lanePlot(type)?heights.map(value=>value===null?null:(index+value)/total):heights;
    traces.push({type:'scatter',mode:'lines',showlegend:false,hoverinfo:'skip',
     x:horizontal?values:perpendicular,y:horizontal?perpendicular:values,
-    xaxis:horizontal?'x':ref,yaxis:horizontal?ref:'y',...settings});
+    xaxis:horizontal?'x':ref,yaxis:horizontal?ref:'y',...settings,
+    ...(appearance?.opacity===undefined?{}:{opacity:appearance.opacity}),
+    ...(settings.line&&appearance?.width?{line:{...settings.line,width:appearance.width}}:{})});
   };
   const drawCurve=(curve,settings)=>trace(curve.map(point=>point[0]),curve.map(point=>point[1]),settings);
   const line={color,width:1.5},raincloud=type==='raincloud';

@@ -5,7 +5,7 @@ import {fitScatterLines} from './scatter-linear-fit.mjs';
 import {fitScatterSmooth} from './scatter-smooth-fit.mjs';
 
 async function split(series,keys,checkpoint){
- const {alignment,categories,errors}=series;
+ const {alignment,categories,errors,fusion}=series;
  if(!categories)return new Map();
  const counts=new Uint32Array(categories.keys.length);
  for(let i=0;i<categories.membership.length;i++){
@@ -14,6 +14,7 @@ async function split(series,keys,checkpoint){
  }
  const groups=Array.from(counts, size=>({
   alignment:{x:new Float64Array(size),y:new Float64Array(size),sourceIndices:new Uint32Array(size)},
+  ...(fusion?.sizes?{fusion:{settings:fusion.settings,sizes:{...fusion.sizes,values:new Float64Array(size),excluded:0}}}:{}),
   ...(errors?{errors:Object.fromEntries(Object.entries(errors).map(([axis,value])=>[axis,{
    plus:new Float64Array(size),minus:value.symmetric?null:new Float64Array(size),symmetric:value.symmetric,
   }]))}:{}),
@@ -22,6 +23,10 @@ async function split(series,keys,checkpoint){
  for(let i=0;i<categories.membership.length;i++){
   const member=categories.membership[i],at=counts[member]++,group=groups[member];
   for(const field of ['x','y','sourceIndices'])group.alignment[field][at]=alignment[field][i];
+  if(fusion?.sizes){
+   const value=fusion.sizes.values[i];group.fusion.sizes.values[at]=value;
+   if(!Number.isFinite(value))group.fusion.sizes.excluded++;
+  }
   if(errors)for(const [axis,target] of Object.entries(group.errors)){
    target.plus[at]=errors[axis].plus[i];
    if(!target.symmetric)target.minus[at]=errors[axis].minus[i];
@@ -41,6 +46,10 @@ export async function computeScatterGroupPanels(dataset,result,options,checkpoin
  for(const [index,key] of keys.entries()){
   const panel=primary.get(key)??{alignment:{x:new Float64Array(),y:new Float64Array(),sourceIndices:new Uint32Array()}};
   const other=secondary.get(key);
+  if(result.fusion){
+   const aggregate=result.fusion.aggregate,scope=aggregate?.groups.find(item=>item.key===key);
+   panel.fusion={settings:result.fusion.settings,...panel.fusion,...(scope?{aggregate,scope}:{})};
+  }
   for(const series of [panel,other]){
    if(series&&options.hover)series.hover={...options.hover,fields:await projectScatterHover(dataset,hoverColumnIds(options.hover),
     series.alignment.sourceIndices,checkpoint,pointLimit)};

@@ -643,7 +643,7 @@ test('every plot and statistical plot command has a shared result editor',async(
  const {worksheetPlotSetups}=await import('../pyplot/core/worksheet-plot-setups.mjs');
  const chartCommands=new Set(PLOT_COMMANDS.map(({id})=>id));
  const sharedTargets=new Map([
-  ['scatter','pp-scatterplot'],['marginal','pp-scatterplot'],['trio','pp-scatterplot'],
+  ['scatter','pp-scatterplot'],['scatter-bubble-fusion','pp-scatterplot'],['marginal','pp-scatterplot'],['trio','pp-scatterplot'],
   ['regression','pp-scatterplot'],['residual360','pp-scatterplot'],['quantile-regression','pp-scatterplot'],['histogram','pp-statistical-profile'],
  ]);
  for(const {id,plotType,target,reason} of APPLICATION_COMMANDS){

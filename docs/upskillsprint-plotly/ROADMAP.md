@@ -410,6 +410,8 @@ The [first Phase 3 formatting increment](PHASE_3_DESIGNER_FORMATTING.md) applies
 
 Build shared data selection, themes, formatting, axes, reference lines, layout, preview, output, edit and configuration persistence interfaces. Retain beginner presets and advanced independent plot controls. Original six presets: marginal histogram, boxplot, KDE, hexbin, regression and grouped marginal.
 
+Scatter & Bubble Fusion is a PlotFusion review candidate using the existing paired-alignment, Scatterplot editor, and two marginal layers. Scatter and area-scaled Bubble support observation-level formatting. Hexbin and binned Gaussian density use all eligible primary pairs and use separate group panels by default. The result retains its controls with the pinned worksheet and supports chart and data exports.
+
 Advanced central options (14): scatter, grouped scatter, bubble, hexbin, 2D histogram, KDE contour, filled density contour, linear regression, polynomial regression, LOESS, robust regression, quantile regression, probability ellipse and residual scatter.
 
 Independent top and right marginal options (13 each): histogram, boxplot, violin, KDE, rug, strip, beeswarm, ECDF, histogram + KDE, histogram + normal fit, histogram + custom distribution fit, raincloud and none.

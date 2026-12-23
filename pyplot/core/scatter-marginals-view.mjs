@@ -19,6 +19,8 @@ export function createScatterMarginalsView(document,field,category,{title='Margi
   for(const control of [start,end,width])control.step='any';
   start.placeholder=end.placeholder='Use data range';
   width.placeholder='Optional with start and end';
+  const smoothing=input('bandwidth multiplier','Smoothing','number');
+  Object.assign(smoothing,{min:.25,max:4,step:'any',placeholder:'Auto'});
   const scale=input('histogram scale','Scale','',[['count','Count'],['density','Density']]);
   const cumulative=input('cumulative histogram','Cumulative','checkbox');
   const method=input('box quartile method','Quartiles','',quartiles);
@@ -31,6 +33,7 @@ export function createScatterMarginalsView(document,field,category,{title='Margi
    if(!category.value)grouping.value='pooled';
    enabled(grouping,Boolean(choice.value));
    enabled(distribution,choice.value==='distribution');
+   enabled(smoothing,['kde','violin','raincloud','histogram-kde'].includes(choice.value));
    for(const control of [start,end,width,scale,cumulative])enabled(control,histogram);
    enabled(bins,histogram&&width.value==='');
    for(const control of [method,showOutliers])enabled(control,isBoxMarginal(choice.value));
@@ -39,19 +42,20 @@ export function createScatterMarginalsView(document,field,category,{title='Margi
   choice.addEventListener('change',sync);
   category.addEventListener('change',sync);
   width.addEventListener('input',sync);
-  sides[side]={choice,grouping,distribution,bins,start,end,width,scale,cumulative,method,showOutliers,showPoints,sync};
+  sides[side]={choice,grouping,distribution,bins,start,end,width,smoothing,scale,cumulative,method,showOutliers,showPoints,sync};
  }
  return {
   panel,
   load(scatter,options={}){
    panel.hidden=!scatter;
-   for(const [side,{choice,grouping,distribution,bins,start,end,width,scale,cumulative,method,showOutliers,showPoints,sync}] of Object.entries(sides)){
+   for(const [side,{choice,grouping,distribution,bins,start,end,width,smoothing,scale,cumulative,method,showOutliers,showPoints,sync}] of Object.entries(sides)){
     const details=options.marginalDetails?.[side];
     choice.value=options.marginals?.[side]?options.marginalTypes?.[side]??'histogram':'';
     grouping.value=details?.grouped?'grouped':'pooled';
     distribution.value=details?.distribution??'logistic';
     bins.value=options.marginalBins?.[side]??'';
     start.value=details?.range?.start??'';end.value=details?.range?.end??'';width.value=details?.range?.width??'';
+    smoothing.value=details?.smoothing??'';
     scale.value=details?.scale??'count';cumulative.checked=details?.cumulative??false;
     method.value=details?.quartiles??'linear';
     showOutliers.checked=details?.showOutliers??false;showPoints.checked=details?.showPoints??false;
@@ -60,12 +64,13 @@ export function createScatterMarginalsView(document,field,category,{title='Margi
   },
   capture(){
    const marginals={},marginalTypes={},marginalBins={},marginalDetails={};
-   for(const [side,{choice,grouping,distribution,bins,start,end,width,scale,cumulative,method,showOutliers,showPoints}] of Object.entries(sides)){
+   for(const [side,{choice,grouping,distribution,bins,start,end,width,smoothing,scale,cumulative,method,showOutliers,showPoints}] of Object.entries(sides)){
     const type=choice.value;
     marginals[side]=Boolean(type);
     if(!type)continue;
     marginalTypes[side]=type;
     const shared=grouping.value==='grouped'&&category.value?{grouped:true}:{};
+    if(!smoothing.disabled&&smoothing.value!=='')shared.smoothing=smoothing.valueAsNumber;
     if(isBoxMarginal(type)){
      marginalDetails[side]={...shared,quartiles:method.value,showOutliers:showOutliers.checked,showPoints:showPoints.checked};
     }else if(isHistogramMarginal(type)){
@@ -74,7 +79,7 @@ export function createScatterMarginalsView(document,field,category,{title='Margi
      marginalDetails[side]={...shared,...(type==='distribution'?{distribution:distribution.value}:{}),scale:scale.value,cumulative:cumulative.checked,
       ...(hasRange?{range:{start:start.valueAsNumber,end:end.valueAsNumber,
        ...(width.value===''?{}:{width:width.valueAsNumber})}}:{})};
-    }else if(shared.grouped)marginalDetails[side]=shared;
+    }else if(Object.keys(shared).length)marginalDetails[side]=shared;
    }
    return {marginals,marginalTypes,marginalBins,marginalDetails};
   },

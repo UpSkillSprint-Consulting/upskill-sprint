@@ -34,7 +34,7 @@ import {defaultPlotFormatting} from './plot-formatting.mjs';
 import {sampleScatter,scatterLabel,SCATTER_POINT_LIMIT,SCATTER_SVG_LIMIT} from './scatterplot.mjs';
 import {addMarginalHistograms} from './marginal-histograms.mjs';
 import {describeScatterGuide,scatterGuideLayout} from './scatter-guides.mjs';
-import {defaultScatterStyle,scatterSampleIndex,scatterSeriesOrder,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
+import {defaultSelectionStyle,defaultScatterStyle,scatterSampleIndex,scatterSeriesOrder,SCATTER_DUAL_AXIS_LIMIT} from './scatter-design.mjs';
 import {scatterFitOverlay} from './scatter-fit-overlay.mjs';
 import {createScatterSelection,scatterSelectedPoints} from './scatter-selection.mjs';
 import {scatterTimeLayout} from './scatter-axes.mjs';
@@ -44,6 +44,8 @@ import {histogramAppearanceFor} from './histogram-appearance.mjs';
 import {histogramAxes,histogramFit,histogramFitExtent,showHistogramFit} from './histogram-group-fit.mjs';
 import {histogramBarHeight,histogramBinWidth,histogramScaleLabel} from './histogram-scale.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
+import {bubbleDiameter, fusionAggregate,fusionHasBubbles} from './scatter-fusion.mjs';
+import {createFusionHexInspector,createFusionPointInspector,fusionBackground,fusionBubbleKey} from './scatter-fusion-render.mjs';
 import {createScatterTrioView} from './scatter-trio-view.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -67,7 +69,7 @@ export function resultSeries(data){
   if(alignment)return alignment.x.length||secondary?.alignment.x.length?[{alignment,marginals:data.result.marginals,outerMarginals:data.result.outerMarginals,categories:data.result.categories,
     fits:data.result.fits,fitEquation:data.request?.options.fitEquation,fitRSquared:data.request?.options.fitRSquared,
     quantileRegression:data.result.quantileRegression,
-    scatterTrio:data.request?.options.scatterTrio,regression:data.request?.options.regression,
+    scatterTrio:data.request?.options.scatterTrio,fusion:data.result.fusion,regression:data.request?.options.regression,
     groupedRegression:data.request?.options.regression&&data.request.options.linearFit==='category',
     errors:data.result.errors,hover:data.result.hover,frames:data.result.frames,
     dateType:data.request?.options.dateX?data.xColumn.type:null,
@@ -100,17 +102,21 @@ export function resultSeries(data){
 function scatterTraces(scatter,template,style,limit,selection=null,positions=null,display={},markerRules){
   const {alignment:{x,y,sourceIndices},categories,errors,hover,dateType,secondaryAxis,groupStyle,groupStyles,paletteIndex}=scatter;
   if(!x.length||positions?.length===0)return [];
+  const {settings,sizes}=scatter.fusion??{};
+  const bubble=Boolean(sizes&&fusionHasBubbles(settings));
   const colors=template.layout.colorway,defaults=template.data.scatter[0];
   const trace=(name,index)=>{
     const appearance=groupStyles?.find(item=>item.key===categories?.keys[index])??groupStyle;
     const color=colors[((paletteIndex??index)+(secondaryAxis?1:0))%colors.length];
-    const mode=appearance?.draw??style.mode;
+    const draw=appearance?.draw??style.mode;
+    const mode=bubble&&draw==='lines'?'lines+markers':draw;
     const manualSize=appearance?.markerSize??display.size,manualOpacity=appearance?.opacity!=null?1:
       display.opacity??(style.opacity===1?undefined:style.opacity);
     const marker={color:appearance?.markerColor??appearance?.color??style.markerColor??color,
       opacity:manualOpacity??display.factor??1,size:manualSize??Math.max(2,defaults.marker.size*(display.factor??1)),
       symbol:appearance?.symbol??(secondaryAxis?'diamond-open':style.symbol)};
-    markerRules?.set(marker,{size:manualSize,opacity:manualOpacity,defaultSize:defaults.marker.size});
+    if(bubble)marker.size=[];
+    else markerRules?.set(marker,{size:manualSize,opacity:manualOpacity,defaultSize:defaults.marker.size});
     return {mode,name:escape(secondaryAxis&&categories?scatter.yLabel+' · '+name:name),
       legendrank:index+(secondaryAxis?100:0),...(appearance?.opacity!=null?{opacity:appearance.opacity}:{}),
       marker,line:{color:appearance?.lineColor??appearance?.color??style.lineColor??color,width:appearance?.lineWidth??style.lineWidth??defaults.line.width,
@@ -119,7 +125,7 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
   };
   const breaks=!style.connectGaps&&[style.mode,groupStyle?.draw,...(groupStyles??[]).map(item=>item.draw)]
     .some(mode=>mode&&mode!=='markers');
-  if(!categories&&!breaks&&!errors&&!hover&&!selection&&!positions)return [{...trace(scatter.yLabel,0),...sampleScatter(x,y,limit)}];
+  if(!bubble&&!categories&&!breaks&&!errors&&!hover&&!selection&&!positions)return [{...trace(scatter.yLabel,0),...sampleScatter(x,y,limit)}];
   const groups=(categories?.labels??[scatter.yLabel]).map((name,index)=>({...trace(name,index),x:[],y:[],pointCount:0}));
   const errorEntries=Object.entries(errors??{});
   for(const group of groups){
@@ -134,12 +140,12 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
       group['error_'+axis]={type:'data',visible:true,symmetric:error.symmetric,array:[],
         ...(error.symmetric?{}:{arrayminus:[]})};
     }
-    if(hover){
-      const format=hover.digits===null?'':':.'+hover.digits+'f';
+    if(hover||bubble){
+      const format=hover?.digits==null?'':':.'+hover.digits+'f';
       const xFormat=dateType?(dateType==='date'?'|%Y-%m-%d':'|%Y-%m-%d %H:%M:%S UTC'):format;
-      const rows=hoverRows(hover,{x:'%{x'+xFormat+'}',y:'%{y'+format+'}',sourceRow:'%{customdata}',secondary:secondaryAxis});
+      const rows=hover?hoverRows(hover,{x:'%{x'+xFormat+'}',y:'%{y'+format+'}',sourceRow:'%{customdata}',secondary:secondaryAxis}):[['X','%{x'+xFormat+'}'],['Y','%{y}']];
       const lines=rows.map(([label,value])=>label+': '+value);
-      if(hover.fields.length){group.text=[];lines.push('%{text}');}
+      if(hover?.fields.length||bubble){group.text=[];lines.push('%{text}');}
       group.hovertemplate=lines.join('<br>')+'<extra></extra>';
     }
   }
@@ -151,7 +157,12 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
   const push=(group,source,index)=>{
     group.x.push(source===null?null:x[source]);group.y.push(source===null?null:y[source]);
     if(group.customdata)group.customdata.push(source===null?null:sourceIndices[source]+1);
-    if(group.text)group.text.push(source===null?'':hover.fields.map(field=>escape(field.name+': '+field.values[index])).join('<br>'));
+    if(bubble)group.marker.size.push(source===null?0:bubbleDiameter(sizes.values[source],sizes,settings));
+    if(group.text){
+      const lines=source===null?[]:(hover?.fields??[]).map(field=>escape(field.name+': '+field.values[index]));
+      if(bubble&&source!==null)lines.push(escape(sizes.label+': '+sizes.values[source]));
+      group.text.push(lines.join('<br>'));
+    }
     for(const [axis,error] of errorEntries){
       const setting=group['error_'+axis];
       setting.array.push(source===null?NaN:error.plus[source]);
@@ -167,6 +178,7 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
     }
     const member=categories?.membership[source]??0;
     const group=groups[member];
+    if(bubble&&!Number.isFinite(sizes.values[source])){previous=source;continue;}
     if(group.pointCount&&groupSegments[member]!==segment)push(group,null);
     push(group,source,sample);group.pointCount++;
     groupSegments[member]=segment;
@@ -178,11 +190,12 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
 }
 
 export function createResultChartView({document,host,loadRenderer=()=>loadPlotly(document)}){
-  let raincloudCsv=null,raincloudHighlight=null,paretoCsv=null,spatialRows=null;
+  let raincloudCsv=null,raincloudHighlight=null,paretoCsv=null,spatialRows=null,fusionRows=null;
   let dispose=()=>{};
   let imageSource;
   const selections=new WeakMap();
   return Object.freeze({
+    fusionRows(selected){return fusionRows?.(selected)??[];},
     clear(){dispose();raincloudCsv=raincloudHighlight=paretoCsv=spatialRows=null;},
     spatialRows(selected){return spatialRows?.(selected);},
     displayedParetoCsv(){return paretoCsv?.();},
@@ -255,22 +268,26 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         imageSource=trio.image;
         return;
       }
-      if(scatter&&!scatter.groupPanel&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
+      const fusion=scatter?.fusion,aggregateFusion=fusionAggregate(fusion?.settings),
+        observationOverlay=!aggregateFusion||fusion.settings.overlay!=='none';
+      if(scatter&&!scatter.groupPanel&&!aggregateFusion&&(options.formatting?.presentation?.facetColumns||scatter.frames)){
         const presentation=createScatterPresentation({document,host,scatter,options,loadRenderer,onError,onReady,
           makeTraces:(data,theme,style,limit,positions,display)=>scatterTraces({...data,errors:null,hover:null},theme,style,limit,null,positions,display)});
         dispose=presentation.dispose;imageSource=presentation.image;
         return;
       }
       const plot=document.createElement('div');
-      const style=options.formatting?.scatterStyle??defaultScatterStyle();
+      let style=options.formatting?.scatterStyle??defaultScatterStyle();
+      if(fusion&&observationOverlay&&!style.selection)style={...style,selection:defaultSelectionStyle()};
       const timeAxis=scatter?.dateType?options.formatting?.timeAxis:null;
       const hasSecondary=Boolean(scatter?.secondary?.alignment.x.length);
       const timeSlider=Boolean(timeAxis?.slider);
-      const selectable=scatter&&style.selection&&style.mode!=='lines';
+      const selectable=scatter&&observationOverlay&&style.selection&&(style.mode!=='lines'||fusionHasBubbles(fusion?.settings));
       plot.className='pp-result-plot'+(scatter?' pp-scatter-plot':'')+(timeSlider?' pp-time-slider':'')+(boxViolin?' pp-boxviolin-plot':'');
       plot.dataset.ppChartFrame='';
-      plot.setAttribute('aria-hidden','true');
-      plot.inert=!boxPlot&&!violinPlot&&!boxViolin&&!boxHistogram&&!raincloud&&!densityPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
+      if(fusion){plot.setAttribute('role','region');plot.setAttribute('aria-label','Scatter & Bubble Fusion chart');}
+      else plot.setAttribute('aria-hidden','true');
+      plot.inert=!fusion&&!boxPlot&&!violinPlot&&!boxViolin&&!boxHistogram&&!raincloud&&!densityPlot&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider;
       host.append(plot);
       const displayNote=scatter||histogram||densityPlot?document.createElement('p'):null;
       if(displayNote){
@@ -319,10 +336,10 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
         }
         host.append(guide);
       }
-      let active=true,renderer,stopObservingSize,finished=false,selectionControls;
+      let active=true,renderer,stopObservingSize,finished=false,selectionControls,hexInspector,fusionPointInspector;
       dispose=()=>{
         if(!active)return;
-        active=false;imageSource=null;stopObservingSize?.();selectionControls?.dispose();plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
+        active=false;imageSource=fusionRows=null;stopObservingSize?.();selectionControls?.dispose();hexInspector?.dispose();fusionPointInspector?.dispose();plot.remove();guide?.remove();displayNote?.remove();pointInspector?.remove();
         if(finished)renderer?.purge(plot);
       };
       void Promise.resolve().then(async()=>{
@@ -473,9 +490,15 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           }));
           return marks;
         };
-        const config={staticPlot:!boxFigure&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider,displayModeBar:false,scrollZoom:false};
+        const config={staticPlot:!fusion&&!boxFigure&&!histogram&&!scatter?.hover&&!selectable&&!timeSlider,
+          displayModeBar:fusion?'hover':false,displaylogo:false,scrollZoom:false,
+          ...(fusion?{modeBarButtons:[['zoom2d','pan2d',...(selectable?['select2d','lasso2d']:[])],['zoomIn2d','zoomOut2d','autoScale2d','resetScale2d']]}:{})};
+        if(fusion){
+          layout.xaxis.fixedrange=layout.yaxis.fixedrange=false;
+          layout.hovermode='closest';layout.dragmode='zoom';
+        }
         let selection,svgTraces,resizeMarkers=[];
-        let currentFactor=1,visiblePointCount=0;
+        let currentFactor=1,visiblePointCount=0,backgroundTraces=[];
         if(scatter){
           const {x}=scatter.alignment;
           if(style.equalScale&&!scatter.dateType&&!ranges.manual&&!bounds?.x&&!bounds?.y){layout.yaxis.scaleanchor='x';layout.yaxis.scaleratio=1;}
@@ -500,17 +523,21 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             adaptive.yScale==='log'&&!canLogFittedQuantiles?'linear':adaptive.yScale)||
             adaptive.yScale==='log'&&!canLogFittedQuantiles);
           const scaleNote=invalidLogX||invalidLogY?'Log scale needs positive data and axis bounds. The affected axis is linear.':'';
+          if(fusion&&!timeSlider){layout.hovermode='closest';layout.dragmode='zoom';}
+          backgroundTraces=aggregateFusion?fusionBackground(scatter,template):[];
+          if(backgroundTraces.length)layout.margin.r=Math.max(layout.margin.r,84);
+          if(fusionHasBubbles(fusion?.settings))layout.showlegend=true;
           const display=pointDisplay(adaptive,limit,x.length,width*height);
           const markerRules=new WeakMap();
           if(options.overrides?.markerSize&&!adaptive.pointSize)display.size=options.overrides.markerSize;
-          svgTraces=scatterTraces(scatter,template,style,limit,selection,null,display,markerRules);
-          if(hasSecondary)svgTraces.push(...scatterTraces({...scatter.secondary,dateType:scatter.dateType,secondaryAxis:true,groupStyles:scatter.groupStyles,groupStyle:scatter.groupStyle,paletteIndex:scatter.paletteIndex},
+          svgTraces=observationOverlay?scatterTraces(scatter,template,style,limit,selection,null,display,markerRules):[];
+          if(hasSecondary&&observationOverlay)svgTraces.push(...scatterTraces({...scatter.secondary,dateType:scatter.dateType,secondaryAxis:true,groupStyles:scatter.groupStyles,groupStyle:scatter.groupStyle,paletteIndex:scatter.paletteIndex},
             template,style,limit,selection,null,display,markerRules));
-          const forceSvg=Boolean(scatter.dateType||scatter.secondary||scatter.groupStyles?.some(group=>group.draw&&group.draw!=='markers'));
+          const forceSvg=Boolean(fusion||scatter.dateType||scatter.secondary||scatter.groupStyles?.some(group=>group.draw&&group.draw!=='markers'));
           const traces=!scatter.groupPanel&&!scatter.pointLimit&&!forceSvg&&style.mode==='markers'&&!scatter.errors&&!scatter.hover&&!selectable&&x.length>SCATTER_SVG_LIMIT?
             scatterTraces(scatter,template,style,pointDisplay(adaptive,SCATTER_POINT_LIMIT,x.length,width*height).limit,null,null,display,markerRules):svgTraces;
           const panelColor=scatter.groupPanel?scatter.groupStyle?.markerColor??scatter.groupStyle?.color??template.layout.colorway[scatter.paletteIndex%template.layout.colorway.length]:undefined;
-          const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary,style,scatter.outerMarginals,panelColor);
+          const marginals=addMarginalHistograms(layout,scatter.marginals,template.layout.colorway,hasSecondary,style,scatter.outerMarginals,panelColor,fusion?.settings.marginalAppearance);
           const fitOverlay=scatterFitOverlay(scatter,template,escape,
             scatter.quantileRegression?style:options.formatting?.regressionStyle);
           if(fitOverlay.annotation){
@@ -521,16 +548,19 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
             plot.classList.add('pp-scatter-top-marginal');
             layout.height=height=plot.clientHeight;
           }
-          const overlays=[...fitOverlay.traces,...marginals];
-          updateFormatting([...traces,...overlays]);
+          const overlays=[...fitOverlay.traces,...marginals,...fusionBubbleKey(scatter,template,escape)];
+          updateFormatting([...backgroundTraces,...traces,...overlays]);
           renderer=await renderScatter(plot,traces,layout,config,{
-            extraTraces:overlays,
+            extraTraces:overlays,backgroundTraces,
             forceSvg,
             svgTrace:svgTraces,
             onRendered:count=>{
               visiblePointCount=count;
               const total=x.length+(scatter.secondary?.alignment.x.length??0);
-              updateNote([scaleNote,count<total?'Showing '+count.toLocaleString()+' of '+
+              const modeNote=aggregateFusion?'Aggregate uses all eligible primary X–Y pairs.'+
+                (scatter.frames||options.formatting?.presentation?.facetColumns?' Use Scatter or Bubble to show animation or scatter facets.':''):fusion?.sizes&&fusionHasBubbles(fusion.settings)?
+                'Bubble area scales with '+fusion.sizes.label+'. '+fusion.sizes.excluded+' primary pairs have no usable size.':'';
+              updateNote([scaleNote,modeNote,observationOverlay&&count<total?'Showing '+count.toLocaleString()+' of '+
                 total.toLocaleString()+' eligible pairs as an evenly spaced display sample.':''].filter(Boolean).join(' '));
             },
           });
@@ -538,7 +568,7 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           const rendered=plot.data?.[0]?.type==='scattergl'?traces:svgTraces;
           resizeMarkers=rendered.flatMap((trace,index)=>{
             const rule=markerRules.get(trace.marker);
-            return rule&&trace.mode.includes('markers')&&(rule.size===undefined||rule.opacity===undefined)?[{index,...rule}]:[];
+            return rule&&trace.mode.includes('markers')&&(rule.size===undefined||rule.opacity===undefined)?[{index:index+backgroundTraces.length,...rule}]:[];
           });
         }else{
           renderer=await loadRenderer();
@@ -572,7 +602,13 @@ export function createResultChartView({document,host,loadRenderer=()=>loadPlotly
           plot.on('plotly_unhover',()=>highlight(null));
           raincloudHighlight=path=>highlight(boxFigure.selectedPath(path));
         }
-        if(selection)selectionControls=createScatterSelection({document,plot,traces:svgTraces,selection,renderer,active:()=>active});
+        if(selection)selectionControls=createScatterSelection({document,plot,traces:svgTraces,selection,renderer,active:()=>active,
+          offset:backgroundTraces.length,onChange:ranges.onFusionSelection});
+        if(fusion&&selectionControls){
+          fusionRows=selectionControls.rows;
+          fusionPointInspector=createFusionPointInspector(document,plot,ranges.onFusionRow);
+        }
+        if(fusion?.aggregate)hexInspector=createFusionHexInspector(document,plot,fusion,ranges.onFusionRow);
         if(renderer.toImage){
           imageSource=async format=>{
             await selectionControls?.settled();
