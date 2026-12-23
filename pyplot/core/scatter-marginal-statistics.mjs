@@ -96,7 +96,7 @@ export async function computeScatterMarginal(values,type,checkpoint,bins=null,de
   const count=values.length;
   if(type==='ecdf')return {type,count,curve:empiricalMarginal(values)};
   if(['kde','violin','raincloud'].includes(type)){
-   const curve=distributionCurve(await marginalDistribution(values,'kde',checkpoint),values[0],values.at(-1));
+   const curve=distributionCurve(await marginalDistribution(values,'kde',checkpoint,details.smoothing),values[0],values.at(-1));
    if(type!=='raincloud')return {type,count,curve,...(type==='violin'&&!curve&&values[0]===values.at(-1)?{marks:[[values[0],0]]}:{})};
    const {box}=await boxPlot(values,details,checkpoint);
    return {type,count,curve,box,marks:marginalMarks(sample(values,0,count),'strip')};
@@ -114,7 +114,7 @@ export async function computeScatterMarginal(values,type,checkpoint,bins=null,de
  if(type==='histogram')return histogram;
  if(type==='normal')return {...histogram,type,fit:await normalFit(histogram,values,checkpoint)};
  const distribution=type==='histogram-kde'?'kde':details.distribution??'logistic';
- const model=histogram.bins.length?await marginalDistribution(values,distribution,checkpoint):null;
+ const model=histogram.bins.length?await marginalDistribution(values,distribution,checkpoint,details.smoothing):null;
  const curve=model&&distributionCurve(model,histogram.bins[0].lower,histogram.bins.at(-1).upper,histogram,values.length);
  return {...histogram,type,fit:curve?{distribution,curve,model:model.parameters,count:values.length}:null};
 }

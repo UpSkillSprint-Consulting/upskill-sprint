@@ -39,6 +39,7 @@ export function createScatterPresentationView(document,field,category){
    duration.value=settings?.frameMs??DEFAULT_FRAME_MS;
    sync();
   },
+  isPresentation:()=>facets.checked||Boolean(time.value),
   requestOptions(){
    return time.value?{animation:{columnId:time.value,interval:interval.value}}:{};
   },

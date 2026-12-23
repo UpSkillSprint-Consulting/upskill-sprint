@@ -52,7 +52,13 @@ export function normalizeMarginalDetails(input,marginals,types,bins,categoryColu
   if(!marginals[side])invalid('Enable a marginal plot before setting its options.');
   const value=input[side],details={};
   const type=types[side]??'histogram';
-  const shared=['grouped'];
+  const density=['kde','violin','raincloud','histogram-kde'].includes(type);
+  const shared=density?['grouped','smoothing']:['grouped'];
+  if(density&&Object.hasOwn(value,'smoothing')){
+   if(!Number.isFinite(value.smoothing)||value.smoothing<.25||value.smoothing>4)
+    invalid('Enter a marginal bandwidth multiplier from 0.25 to 4.');
+   if(value.smoothing!==1)details.smoothing=value.smoothing;
+  }
   if(Object.hasOwn(value,'grouped')&&(typeof value.grouped!=='boolean'||value.grouped&&!categoryColumnId))invalid('Choose a category column to group the marginal plot.');
   if(value.grouped)details.grouped=true;
   if(isBoxMarginal(type)){

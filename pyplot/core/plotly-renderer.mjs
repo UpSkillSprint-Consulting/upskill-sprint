@@ -75,7 +75,7 @@ export function supportsWebGL(document) {
 
 // Dense marker charts need a raster renderer. Keep the exact pairs and fall
 // back to SVG when WebGL is unavailable. The caller owns the plot lifetime.
-export async function renderScatter(plot, trace, layout, config, {svgTrace=trace,onRendered,extraTraces=[],forceSvg=false}={}) {
+export async function renderScatter(plot, trace, layout, config, {svgTrace=trace,onRendered,extraTraces=[],backgroundTraces=[],forceSvg=false}={}) {
   const document = plot.ownerDocument;
   const traces=Array.isArray(trace)?trace:[trace],svgTraces=Array.isArray(svgTrace)?svgTrace:[svgTrace];
   const total=points=>points.reduce((count,series)=>count+(series.pointCount??series.x.length),0);
@@ -85,7 +85,7 @@ export async function renderScatter(plot, trace, layout, config, {svgTrace=trace
     let renderer;
     try {
       renderer = await loadPlotly(document, { webgl: true });
-      await renderer.react(plot, [...traces.map(series=>typed(series,'scattergl')), ...extraTraces], layout, config);
+      await renderer.react(plot, [...backgroundTraces,...traces.map(series=>typed(series,'scattergl')), ...extraTraces], layout, config);
       onRendered?.(total(traces));
       return renderer;
     } catch {
@@ -94,7 +94,7 @@ export async function renderScatter(plot, trace, layout, config, {svgTrace=trace
   }
   const renderer = await loadPlotly(document);
   try {
-    await renderer.react(plot, [...svgTraces.map(series=>typed(series,'scatter')), ...extraTraces], layout, config);
+    await renderer.react(plot, [...backgroundTraces,...svgTraces.map(series=>typed(series,'scatter')), ...extraTraces], layout, config);
     onRendered?.(total(svgTraces));
     return renderer;
   } catch (error) {

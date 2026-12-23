@@ -10,7 +10,7 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
  let grid,stopSizing;
  const panels=new Map();
  return {
-  show(series,graph,view,onError,ranges={},onReady){
+  show(series,graph,view,onError,ranges={},onReady,interactions={}){
    const scatter=Boolean(series[0]?.alignment);
    if(!scatter&&view.sharedAxis){
     const fits=[];
@@ -55,7 +55,7 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
     badge.setAttribute('aria-hidden','true');
     select.addEventListener('click',()=>selectGroup(group.key,true));
     panel.addEventListener('click',event=>{
-     if(view.mode==='grid'&&!event.target.closest('button,input,select,a,label'))openGroup(group.key);
+     if(view.mode==='grid'&&!event.target.closest('button,input,select,a,label'+(group.fusion?',.js-plotly-plot,.pp-point-selection,details':'')))openGroup(group.key);
     });
     panels.set(group.key,{panel,select,badge});
     heading.append(select,badge);
@@ -77,7 +77,7 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
     }
     const chart=createResultChartView({document,host:panel});
     charts.push({chart,panel});
-    chart.show([group],{...graph,title:group.title??'',legend:false},onError,ready,view.sharedAxis?ranges:group.ranges??{});
+    chart.show([group],{...graph,title:group.title??'',legend:false},onError,ready,{...(view.sharedAxis?ranges:group.ranges??{}),...interactions});
    }
    stopSizing=sizeChartGrid(grid);
   },
@@ -89,6 +89,7 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
     badge.hidden=!selected;
    }
   },
+  fusionRows(selected){return charts.flatMap(({chart})=>chart.fusionRows(selected));},
   get active(){return Boolean(grid);},
   async image(format){
    const current=grid;

@@ -18,7 +18,7 @@ function readRanges(value){
  });
 }
 
-export function createScatterSelection({document,plot,traces,selection,renderer,active}){
+export function createScatterSelection({document,plot,traces,selection,renderer,active,offset=0,onChange}){
  const element=(tag,text='')=>{const node=document.createElement(tag);node.textContent=text;return node;};
  const group=element('div');group.className='pp-point-selection';group.setAttribute('role','group');
  group.setAttribute('aria-label','Chart point selection');
@@ -32,7 +32,7 @@ export function createScatterSelection({document,plot,traces,selection,renderer,
  group.append(help,label,select,clear,status);
  plot.after(group);
  const displayed=new Set(traces.flatMap(trace=>trace.customdata.filter(Number.isInteger)));
- const traceIndices=traces.map((_,index)=>index);
+ const traceIndices=traces.map((_,index)=>offset+index);
  let done=Promise.resolve();
  function announce(){
   clear.disabled=!selection.size;
@@ -41,7 +41,7 @@ export function createScatterSelection({document,plot,traces,selection,renderer,
  function update(rows,clearBox=false){
   selection.clear();
   for(const row of rows)if(displayed.has(row))selection.add(row);
-  announce();
+  announce();onChange?.();
   const points=traces.map(trace=>scatterSelectedPoints(trace.customdata,selection));
   done=done.then(async()=>{
    if(!active())return;
@@ -64,8 +64,8 @@ export function createScatterSelection({document,plot,traces,selection,renderer,
  const selected=event=>{
   if(!Array.isArray(event?.points))return;
   input.value='';
-  update(event.points.flatMap(point=>point.curveNumber<traces.length?
-   [traces[point.curveNumber]?.customdata[point.pointNumber]]:[]));
+  update(event.points.flatMap(point=>point.curveNumber>=offset&&point.curveNumber<offset+traces.length?
+   [traces[point.curveNumber-offset]?.customdata[point.pointNumber]]:[]));
  };
  const deselected=()=>update([]);
  plot.on('plotly_selected',selected);
@@ -73,6 +73,7 @@ export function createScatterSelection({document,plot,traces,selection,renderer,
  announce();
  return {
   settled:()=>done,
+  rows:onlySelection=>[...(onlySelection?selection:displayed)],
   dispose(){
    plot.removeListener('plotly_selected',selected);
    plot.removeListener('plotly_deselect',deselected);
