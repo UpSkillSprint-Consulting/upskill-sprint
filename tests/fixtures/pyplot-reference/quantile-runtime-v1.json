@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "reference": {
+    "python": "3.14.6",
+    "numpy": "2.4.6",
+    "scipy": "1.18.0",
+    "scikit-learn": "1.9.0",
+    "solver": "highs",
+    "alpha": 0
+  },
+  "dataSeed": 20261222,
+  "splitSeed": 209,
+  "rows": 480,
+  "training": 336,
+  "holdout": 144,
+  "inputSha256": "29e134c644a24156d9a03f7aa9b58d6cacda9bc4b2c00fb27c7ffa7e6f17ebb1",
+  "models": [
+    {
+      "q": 0.05,
+      "trainLoss": 0.1606049214303387,
+      "holdoutLoss": 0.17239481075076524
+    },
+    {
+      "q": 0.1,
+      "trainLoss": 0.28551064461596115,
+      "holdoutLoss": 0.30413156851421225
+    },
+    {
+      "q": 0.25,
+      "trainLoss": 0.5251819440296718,
+      "holdoutLoss": 0.5711723727849507
+    },
+    {
+      "q": 0.5,
+      "trainLoss": 0.648193535182308,
+      "holdoutLoss": 0.7295211259031338
+    },
+    {
+      "q": 0.75,
+      "trainLoss": 0.5021131995429278,
+      "holdoutLoss": 0.5877580302495753
+    },
+    {
+      "q": 0.9,
+      "trainLoss": 0.2705243652708183,
+      "holdoutLoss": 0.30003804756412017
+    },
+    {
+      "q": 0.95,
+      "trainLoss": 0.1536661997489674,
+      "holdoutLoss": 0.16577963733188575
+    }
+  ],
+  "multivariable": [
+    {
+      "q": 0.05,
+      "trainingLoss": 0.12531869100245466,
+      "holdoutLoss": 0.15943161721075821
+    },
+    {
+      "q": 0.1,
+      "trainingLoss": 0.23451932943106896,
+      "holdoutLoss": 0.2887400683625776
+    },
+    {
+      "q": 0.25,
+      "trainingLoss": 0.4908528653768385,
+      "holdoutLoss": 0.5899982603671899
+    },
+    {
+      "q": 0.5,
+      "trainingLoss": 0.6416302991305726,
+      "holdoutLoss": 0.7459104374549244
+    },
+    {
+      "q": 0.75,
+      "trainingLoss": 0.4846784983989289,
+      "holdoutLoss": 0.5547572678811546
+    },
+    {
+      "q": 0.9,
+      "trainingLoss": 0.23949341152881934,
+      "holdoutLoss": 0.26644057041686725
+    },
+    {
+      "q": 0.95,
+      "trainingLoss": 0.12809119158973908,
+      "holdoutLoss": 0.14733931029953226
+    }
+  ]
+}

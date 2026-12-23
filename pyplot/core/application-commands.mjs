@@ -60,6 +60,8 @@ const commands = [
   { id: 'stat.control', category: 'Stat', label: 'Control', icon: 'control', reason: 'Control charts are planned for Phase 7.' },
   { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
+  { id: 'stat.quantile-regression', category: 'Stat', label: 'Quantile Regression', icon: 'quantile-regression', target: 'pp-quantile-model', plotType: 'quantile-model', fragment: 'stat-quantile-regression' },
+  { id: 'stat.quantile-saved-model', category: 'Stat', label: 'Score saved quantile model', icon: 'quantile-regression', target: 'pp-quantile-saved-model' },
   { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', control: 'pe-undo' },
   { id: 'edit.redo', category: 'Edit', label: 'Redo', icon: 'redo', control: 'pe-redo' },
   {id:'graph.probability-distributions',category:'Graph',label:'Probability Distributions',icon:'probability-distributions',target:'pp-probability-distributions',fragment:'probability-distributions'},
@@ -124,7 +126,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, command.id==='stat.capability'?'Capability Analysis':command.plotType?'Create Graph':undefined);
+    reveal(target, ['stat.capability','stat.quantile-regression'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();

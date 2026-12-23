@@ -646,6 +646,468 @@ export async function checkQuantileRegression(browser,origin){
  }finally{await page.close();}
 }
 
+export async function checkQuantileModel(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:920}});
+ page.setDefaultTimeout(20000);
+ try{
+  const template=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+  const rows=Array.from({length:32},(_,i)=>{
+   const diameter=(i>>1)+1,factor=i%2;
+   return [factor?'Night':'Day',diameter,true,2+2*diameter+factor+.25*diameter*factor];
+  });
+  const sample=template.replace("{name:'Passed',type:'boolean'}","{name:'Passed',type:'boolean'},{name:'Pressure',type:'number'}")
+   .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+  assert.notEqual(template,sample);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body:sample}));
+  await page.addInitScript(()=>{
+   let user={id:'synthetic-quantile-model-admin'};
+   const listeners=new Set();
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange(listener){
+    listeners.add(listener);listener(user);return ()=>listeners.delete(listener);
+   },getClient:()=>({rpc:async()=>({data:user?.id==='synthetic-quantile-model-admin'?'administrator':'none'})})};
+   window.revokeQuantileAccount=()=>{
+    user={id:'synthetic-quantile-model-non-admin'};
+    for(const listener of [...listeners])listener(user);
+   };
+   window.quantileFitRequests=0;
+   const post=Worker.prototype.postMessage;
+   Worker.prototype.postMessage=function(message,...args){
+    if(message?.operation==='statisticalComputation'&&message.args?.method==='regression.quantile.multivariable')
+     window.quantileFitRequests++;
+    return post.call(this,message,...args);
+   };
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar');
+  const menu=label=>ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+label+'$')});
+  const close=()=>ui.getByRole('button',{name:'Close all windows',exact:true}).press('Enter');
+  await menu('Data').click();
+  await ui.getByRole('link',{name:'Datasets',exact:true}).click();
+  await ui.locator('#dm-sample').click();
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close();
+  const stat=menu('Stat');
+  await stat.click();
+  const regression=stat.locator('..').locator('summary').filter({hasText:/^Regression$/});
+  await regression.click();
+  await regression.locator('..').getByRole('button',{name:'Quantile Regression',exact:true}).click();
+  const setup=ui.locator('#pp-quantile-model');
+  const field=(parent,label)=>parent.getByLabel(label,{exact:true});
+  await field(setup,'Response').selectOption({label:'Pressure'});
+  await field(setup,'Diameter (mm) role').selectOption('numeric');
+  await field(setup,'Shift role').selectOption('factor');
+  await field(setup,'Shift reference level').fill('Night');
+  await field(setup,'Standardize Diameter (mm)').check();
+  await field(setup,'Quantiles').fill('.25, .5, .75');
+  await field(setup,'First worksheet row').fill('3');
+  await field(setup,'Last worksheet row').fill('30');
+  await setup.getByRole('button',{name:'Add interaction',exact:true}).click();
+  await field(setup,'Interaction 1 first predictor').selectOption({label:'Diameter (mm)'});
+  await field(setup,'Interaction 1 second predictor').selectOption({label:'Shift'});
+  await setup.getByRole('button',{name:'Fit Quantile Regression',exact:true}).click();
+  await setup.getByText('Quantile Regression opened in Results.',{exact:true}).waitFor().catch(async error=>{
+   throw new Error('Multivariable model setup: '+await setup.getByRole('status').textContent(),{cause:error});
+  });
+  await close();
+  const result=ui.locator('#pp-result-document');
+  const models=result.getByRole('table',{name:'Multivariable quantile regression estimates'});
+  await models.waitFor();
+  assert.equal(await models.locator('tbody tr').count(),12);
+  assert.match(await models.textContent(),/Diameter \(mm\) × Shift = Day/);
+  const exportMenu=result.locator('summary').filter({hasText:/^Export chart$/});
+  await exportMenu.click();
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-fitted-model-json');
+  const [otherFitDownload]=await Promise.all([page.waitForEvent('download'),
+   result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const otherFitText=await readFile(await otherFitDownload.path(),'utf8');
+  await exportMenu.click();
+  const edit=result.getByRole('button',{name:'Edit analysis',exact:true});
+  const dock=result.getByRole('complementary',{name:'Edit Quantile Regression',exact:true});
+  const dockSetup=dock.locator('#pp-quantile-model');
+  await edit.click();
+  await dockSetup.waitFor({timeout:5000}).catch(async error=>{
+   throw new Error('Multivariable model editor: '+(await dock.locator('.pp-analysis-setup > p').allTextContents()).join(' '),{cause:error});
+  });
+  await field(dockSetup,'Quantiles').fill('.2');
+  await dock.press('Escape');
+  assert.equal(await models.locator('tbody tr').count(),12);
+  await edit.click();
+  await field(dockSetup,'Quantiles').fill('.2, .8');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await models.getByRole('cell',{name:'0.8',exact:true}).first().waitFor();
+  assert.equal(await models.getByRole('columnheader',{name:'CI lower',exact:true}).count(),0);
+  const inferenceAction=result.getByRole('button',{name:'Inference options',exact:true});
+  await inferenceAction.click();
+  const inferenceMethod=field(dockSetup,'Inference method');
+  assert.equal(await inferenceMethod.inputValue(),'none');
+  await inferenceMethod.selectOption('pairs-percentile-v1');
+  await field(dockSetup,'Interval scope').selectOption('bonferroni');
+  await field(dockSetup,'Confidence level').selectOption('0.9');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await dockSetup.getByRole('status').getByText(/at least 640 resamples/).waitFor();
+  assert.equal(await models.getByRole('columnheader',{name:'CI lower',exact:true}).count(),0);
+  await field(dockSetup,'Resamples').fill('699');
+  await field(dockSetup,'Bootstrap seed').fill('1234');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await models.getByRole('columnheader',{name:'CI lower',exact:true}).waitFor({timeout:30000}).catch(async error=>{
+   const notices=await dockSetup.getByRole('status').allTextContents();
+   throw new Error('Quantile bootstrap did not finish: '+notices.join(' '),{cause:error});
+  });
+  await result.getByText(/90% Bonferroni across 8 coefficients.*Seed 1234/).waitFor();
+  assert.equal(await models.getByRole('cell',{name:'Available',exact:true}).count(),8);
+  const validationAction=result.getByRole('button',{name:'Validation options',exact:true});
+  await validationAction.click();
+  const validationMethod=field(dockSetup,'Validation method');
+  assert.equal(await validationMethod.inputValue(),'none');
+  await validationMethod.selectOption('kfold');
+  await field(dockSetup,'Folds').fill('3');
+  await field(dockSetup,'Repeats').fill('2');
+  await field(dockSetup,'Validation seed').fill('901');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  const pooled=result.getByRole('table',{name:'Pooled validation metrics',exact:true});
+  await pooled.waitFor();
+  assert.equal(await pooled.getByRole('cell',{name:'56',exact:true}).count(),2);
+  const savedMetrics=await pooled.textContent();
+  const detail=result.getByText('Fold metrics and worksheet rows',{exact:true});
+  await detail.click();
+  const membership=result.getByRole('table',{name:'Validation fold membership',exact:true});
+  assert.equal(await membership.locator('tbody tr').count(),6);
+  const savedMembership=await membership.textContent();
+  const saved=await models.textContent();
+  assert.equal(await models.locator('tbody tr').count(),8);
+  const fitsBeforeScenarios=await page.evaluate(()=>window.quantileFitRequests);
+  assert.ok(fitsBeforeScenarios>0);
+  await result.getByRole('button',{name:'Prediction options',exact:true}).click();
+  const predictions=result.getByRole('table',{name:'Scenario predictions',exact:true});
+  await field(result,'Vary predictor').selectOption({label:'Diameter (mm)'});
+  await field(result,'Grid values').selectOption('count');
+  await field(result,'Grid minimum').fill('0');
+  await field(result,'Grid maximum').fill('14');
+  await field(result,'Grid points').fill('45');
+  await field(result,'Hold Shift').selectOption('custom');
+  await field(result,'Shift scenario level').selectOption({label:'Day'});
+  await field(result,'Prediction range').selectOption('upper');
+  await field(result,'Nominal coverage (%)').fill('80');
+  await result.getByRole('button',{name:'Apply scenarios',exact:true}).click();
+  await predictions.getByText(/Numeric predictors exceed the fitted data range/).first().waitFor();
+  await result.getByText(/80% upper limit from fitted conditional quantiles/).waitFor();
+  await field(result,'Allow numeric extrapolation').check();
+  await field(result,'Prediction range').selectOption('central');
+  await field(result,'Nominal coverage (%)').fill('60');
+  await result.getByRole('button',{name:'Apply scenarios',exact:true}).click();
+  await result.getByText(/45 of 45 scenarios scored/).waitFor();
+  assert.equal(await models.textContent(),saved);
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitsBeforeScenarios);
+  const savedPredictions=await predictions.textContent();
+  await result.getByRole('button',{name:'Next scenarios',exact:true}).click();
+  assert.equal(await predictions.locator('tbody tr').count(),5);
+  if(await exportMenu.locator('..').getAttribute('open')===null)await exportMenu.click();
+  await result.getByLabel('Export format',{exact:true}).selectOption('csv');
+  const [csv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  assert.match(await readFile(await csv.path(),'utf8'),/Mean pinball loss.*CI lower.*CI upper.*Rank-deficient draws/);
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-scenarios-csv');
+  const [scenarioCsv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const exported=await readFile(await scenarioCsv.path(),'utf8');
+  assert.match(exported,/Source version.*Diameter \(mm\).*Quantile.*Nominal coverage.*Lower limit.*Upper limit/);
+  assert.equal(exported.trimEnd().split(/\r?\n/).length,91);
+  await result.getByRole('button',{name:'Open Quantile360 dashboard',exact:true}).click();
+  const dashboard=result.locator('[data-quantile-dashboard]');
+  const cards=dashboard.locator('[data-quantile-panel]');
+  const fan=dashboard.locator('[data-quantile-panel="fan"]');
+  await field(dashboard,'Dashboard columns').selectOption('3');
+  await field(dashboard,'Diagnostic sample').selectOption('test');
+  await dashboard.getByText('Panels and diagnostic settings',{exact:true}).click();
+  await field(dashboard,'Dashboard range coverage (%)').fill('60');
+  await field(dashboard,'Dashboard range coverage (%)').press('Tab');
+  await field(dashboard,'Report decimal places').fill('4');
+  await field(dashboard,'Report decimal places').press('Tab');
+  await field(dashboard,'Dashboard preset').selectOption('All');
+  await dashboard.locator('.pp-quantile-panel-plot .main-svg').last().waitFor({timeout:25000});
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-quantile-panel] .pp-quantile-panel-plot')]
+   .filter(plot=>plot.data?.length).length===15,undefined,{timeout:25000});
+  assert.equal(await cards.count(),15);
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitsBeforeScenarios);
+  await fan.getByRole('button',{name:'Maximize panel',exact:true}).click();
+  assert.equal(await cards.count(),1);
+  await fan.getByRole('button',{name:'Restore panel layout',exact:true}).click();
+  await fan.getByRole('button',{name:'Move panel later',exact:true}).click();
+  assert.equal(await cards.nth(1).getAttribute('data-quantile-panel'),'fan');
+  const [fanSvg]=await Promise.all([page.waitForEvent('download'),fan.getByRole('button',{name:'Save SVG',exact:true}).click()]);
+  assert.match(await readFile(await fanSvg.path(),'utf8'),/<svg\b/);
+  await dashboard.locator('[data-quantile-panel="interval-coverage"]').getByRole('button',{name:'Close panel',exact:true}).click();
+  assert.equal(await cards.count(),14);
+  const savedPanelOrder=await cards.evaluateAll(nodes=>nodes.map(node=>node.dataset.quantilePanel));
+  await dashboard.getByText('Dashboard appearance',{exact:true}).click();
+  await field(dashboard,'Dashboard theme').selectOption('dark-analytics');
+  await field(dashboard,'Dashboard font size').fill('18');
+  await dashboard.getByRole('button',{name:'Preview appearance',exact:true}).click();
+  const waitForDashboardFont=size=>page.waitForFunction(size=>
+   document.querySelector('[data-quantile-panel="fan"] .pp-quantile-panel-plot')?.layout?.font?.size===size,size);
+  await waitForDashboardFont(18);
+  await dashboard.getByRole('button',{name:'Discard appearance changes',exact:true}).click();
+  assert.equal(await field(dashboard,'Dashboard theme').inputValue(),'');
+  await field(dashboard,'Dashboard theme').selectOption('dark-analytics');
+  await field(dashboard,'Dashboard font size').fill('18');
+  await field(dashboard,'Dashboard grid lines').selectOption('false');
+  await dashboard.getByRole('button',{name:'Apply appearance',exact:true}).click();
+  await waitForDashboardFont(18);
+  await fan.getByRole('button',{name:'Style panel',exact:true}).click();
+  await field(dashboard,'Panel title').fill('Operating envelope');
+  await field(dashboard,'Horizontal axis title').fill('Diameter <mm>');
+  await field(dashboard,'Dashboard grid lines').selectOption('true');
+  await field(dashboard,'Horizontal minimum').fill('1');
+  await field(dashboard,'Horizontal maximum').fill('13');
+  await dashboard.getByRole('button',{name:'Apply appearance',exact:true}).click();
+  const waitForPanelStyles=()=>page.waitForFunction(()=>{
+   const axis=id=>document.querySelector('[data-quantile-panel="'+id+'"] .pp-quantile-panel-plot')?.layout?.xaxis;
+   return axis('fan')?.showgrid===true&&axis('fan')?.range?.join(',')==='1,13'&&axis('coefficient-profile')?.showgrid===false;
+  });
+  await waitForPanelStyles();
+  await fan.getByText('Operating envelope',{exact:true}).waitFor();
+  await fan.getByText('Chart data',{exact:true}).click();
+  await fan.getByRole('columnheader',{name:'Diameter <mm>',exact:true}).waitFor();
+  await dashboard.getByText('Dashboard templates',{exact:true}).click();
+  await field(dashboard,'New template name').fill('Review layout');
+  await dashboard.getByRole('button',{name:'Save dashboard template',exact:true}).click();
+  await field(dashboard,'Dashboard columns').selectOption('2');
+  await dashboard.getByRole('button',{name:'Apply dashboard template',exact:true}).click();
+  assert.equal(await field(dashboard,'Dashboard columns').inputValue(),'3');
+  await waitForPanelStyles();
+  await dashboard.getByText('Linked interaction',{exact:true}).click();
+  const rowInput=field(dashboard,'Worksheet row to highlight');
+  await rowInput.fill('3');
+  await rowInput.press('Tab');
+  await dashboard.getByText('Linked worksheet row 3.',{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-quantile-panel="actual-predicted"] .pp-quantile-panel-plot')
+   ?.data?.find(trace=>trace.meta?.worksheetRows)?.selectedpoints?.length===2);
+  const actual=dashboard.locator('[data-quantile-panel="actual-predicted"]');
+  await actual.getByText('Chart data',{exact:true}).click();
+  await field(actual,'Actual versus predicted data series').selectOption('1');
+  const accessibleData=actual.getByRole('table',{name:'Actual versus predicted chart data',exact:true});
+  await accessibleData.getByRole('button',{name:'Link row 3',exact:true}).first().press('Enter');
+  assert.equal(await accessibleData.locator('tr[aria-current="true"]').count()>=1,true);
+  if(process.env.PYPLOT_AXE_SCRIPT){
+   await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
+   const violations=await dashboard.evaluate(async element=>{
+    const audit=await window.axe.run(element,{runOnly:{type:'rule',
+     values:['button-name','label','select-name','aria-valid-attr-value','td-headers-attr','th-has-data-cells']}});
+    return audit.violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+   });
+   assert.deepEqual(violations,[]);
+  }
+  await field(dashboard,'Link quantile-axis zoom').check();
+  const waitForZoom=()=>page.waitForFunction(()=>document.querySelector('[data-quantile-panel="pinball-loss"] .pp-quantile-panel-plot')
+   ?.layout?.xaxis?.range?.join(',')==='0.15,0.85');
+  await page.waitForFunction(()=>Boolean(document.querySelector('[data-quantile-panel="pinball-loss"] .pp-quantile-panel-plot')?.data?.length));
+  await page.evaluate(()=>{
+   const plot=document.querySelector('[data-quantile-panel="coefficient-profile"] .pp-quantile-panel-plot');
+   plot.emit('plotly_relayout',{'xaxis.range':[.15,.85]});
+  });
+  await waitForZoom();
+  await waitForPanelStyles();
+  await field(dashboard,'Appearance target').selectOption('');
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitsBeforeScenarios);
+  await dashboard.getByText('Quantile360 reports',{exact:true}).click();
+  const observationReport=dashboard.getByRole('table',{name:'Quantile360 observation predictions',exact:true});
+  await field(dashboard,'Filter by worksheet row').fill('3');
+  assert.equal(await observationReport.locator('tbody tr').count(),2);
+  assert.equal(await observationReport.locator('tbody tr[aria-current="true"]').count(),2);
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-dashboard-observations-csv');
+  const [observationCsv]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const allPredictions=await readFile(await observationCsv.path(),'utf8');
+  assert.match(allPredictions,/Row ID.*Repeat.*Fold.*Residual.*Range width/);
+  assert.equal(allPredictions.trimEnd().split(/\r?\n/).length,113);
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-fitted-model-json');
+  const [modelDownload]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const fittedExport=JSON.parse(await readFile(await modelDownload.path(),'utf8'));
+  assert.equal(fittedExport.kind,'quantile-fitted-model');
+  assert.deepEqual(fittedExport.model.quantiles.map(({q})=>q),[.2,.8]);
+  assert.equal(fittedExport.recipe.options.inference.seed,1234);
+  assert.equal(fittedExport.validation.foldCount,6);
+  assert.equal(fittedExport.presentation.dashboard.panelStyles.fan.title,'Operating envelope');
+  assert.equal(Object.hasOwn(fittedExport.presentation.dashboard,'selectedRowId'),false);
+  assert.equal(Object.hasOwn(fittedExport.model,'diagnostics'),false);
+  assert.equal(Object.hasOwn(fittedExport.validation,'folds'),false);
+  await result.getByLabel('Export format',{exact:true}).selectOption('quantile-scoring-python');
+  const [pythonDownload]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  const script=await readFile(await pythonDownload.path(),'utf8');
+  assert.equal(pythonDownload.suggestedFilename(),'quantile360-score.py');
+  assert.match(script,/ARTIFACT = json.loads/);
+  assert.match(script,/"(?:\\")?version/);
+  const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await ui.locator('#wp-name').fill('Saved multivariable quantiles');
+  await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();
+  await enable();
+  await ui.getByText('Actions for Saved multivariable quantiles',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close();
+  await models.waitFor();
+  assert.equal(await models.textContent(),saved);
+  assert.equal(await dashboard.getAttribute('open'),'');
+  assert.deepEqual(await cards.evaluateAll(nodes=>nodes.map(node=>node.dataset.quantilePanel)),savedPanelOrder);
+  assert.equal(await field(dashboard,'Dashboard columns').inputValue(),'3');
+  assert.equal(await field(dashboard,'Diagnostic sample').inputValue(),'test');
+  assert.equal(await field(dashboard,'Dashboard range coverage (%)').inputValue(),'60');
+  assert.equal(await field(dashboard,'Report decimal places').inputValue(),'4');
+  assert.equal(await field(dashboard,'Dashboard theme').inputValue(),'dark-analytics');
+  assert.equal(await field(dashboard,'Dashboard font size').inputValue(),'18');
+  assert.equal(await field(dashboard,'Dashboard grid lines').inputValue(),'false');
+  await waitForDashboardFont(18);
+  await waitForPanelStyles();
+  await waitForZoom();
+  assert.equal(await rowInput.inputValue(),'3');
+  assert.equal(await field(dashboard,'Link quantile-axis zoom').isChecked(),true);
+  assert.equal(await field(dashboard,'Saved dashboard template').getByRole('option',{name:'Review layout',includeHidden:true}).count(),1);
+  assert.equal(await field(dashboard,'Filter by worksheet row').inputValue(),'3');
+  assert.equal(await observationReport.locator('tbody tr').count(),2);
+  assert.equal(await pooled.textContent(),savedMetrics);
+  assert.equal(await predictions.textContent(),savedPredictions);
+  assert.equal(await field(result,'Grid points').inputValue(),'45');
+  assert.equal(await field(result,'Prediction range').inputValue(),'central');
+  assert.equal(await field(result,'Nominal coverage (%)').inputValue(),'60');
+  assert.equal(await field(result,'Allow numeric extrapolation').isChecked(),true);
+  assert.equal(await field(result,'Shift scenario level').locator('option:checked').textContent(),'Day');
+  await detail.click();
+  assert.equal(await membership.textContent(),savedMembership);
+  await validationAction.click();
+  assert.equal(await validationMethod.inputValue(),'kfold');
+  assert.equal(await field(dockSetup,'Folds').inputValue(),'3');
+  assert.equal(await field(dockSetup,'Repeats').inputValue(),'2');
+  assert.equal(await field(dockSetup,'Validation seed').inputValue(),'901');
+  await dock.press('Escape');
+  await inferenceAction.click();
+  assert.equal(await inferenceMethod.inputValue(),'pairs-percentile-v1');
+  assert.equal(await field(dockSetup,'Interval scope').inputValue(),'bonferroni');
+  assert.equal(await field(dockSetup,'Confidence level').inputValue(),'0.9');
+  assert.equal(await field(dockSetup,'Resamples').inputValue(),'699');
+  assert.equal(await field(dockSetup,'Bootstrap seed').inputValue(),'1234');
+  assert.equal(await field(dockSetup,'Quantiles').inputValue(),'0.2, 0.8');
+  assert.equal(await field(dockSetup,'Shift reference level').inputValue(),'Night');
+  assert.equal(await field(dockSetup,'Standardize Diameter (mm)').isChecked(),true);
+  assert.equal(await field(dockSetup,'First worksheet row').inputValue(),'3');
+  assert.equal(await field(dockSetup,'Last worksheet row').inputValue(),'30');
+  assert.equal(await field(dockSetup,'Interaction 1 second predictor').locator('option:checked').textContent(),'Shift');
+  await inferenceMethod.selectOption('none');
+  await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await models.getByRole('columnheader',{name:'CI lower',exact:true}).waitFor({state:'detached'});
+  assert.equal(await predictions.textContent(),savedPredictions);
+  const fitCount=await page.evaluate(()=>window.quantileFitRequests);
+  const tablist=ui.locator('.pp-shell-results .pp-shell-tabs');
+  const originalTabId=await tablist.getByRole('tab',{selected:true}).getAttribute('id');
+  const originalTab=tablist.locator('[id="'+originalTabId+'"]');
+  await result.getByText('More result actions',{exact:true}).click();
+  await result.getByRole('button',{name:'Duplicate result',exact:true}).press('Enter');
+  const copyTab=tablist.getByRole('tab',{name:/\(copy\)/});
+  await copyTab.waitFor();
+  assert.equal(await copyTab.getAttribute('aria-selected'),'true');
+  await waitForPanelStyles();
+  await field(dashboard,'Dashboard columns').selectOption('2');
+  await originalTab.click();
+  assert.equal(await originalTab.getAttribute('aria-selected'),'true');
+  assert.equal(await field(dashboard,'Dashboard columns').inputValue(),'3');
+  await copyTab.click();
+  assert.equal(await copyTab.getAttribute('aria-selected'),'true');
+  assert.equal(await field(dashboard,'Dashboard columns').inputValue(),'2');
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitCount);
+  await page.setViewportSize({width:520,height:850});
+  await page.waitForFunction(()=>{
+   const grid=document.querySelector('.pp-quantile-dashboard-grid');
+   return grid?.clientWidth>0&&getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length===1;
+  });
+  await page.setViewportSize({width:1440,height:920});
+  await stat.click();
+  await regression.click();
+  await regression.locator('..').getByRole('button',{name:'Score saved quantile model',exact:true}).click();
+  const scoring=ui.locator('#pp-quantile-saved-model');
+  await scoring.waitFor();
+  await field(scoring,'Fitted model JSON').setInputFiles({
+   name:'model.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fittedExport)),
+  });
+  await field(scoring,'Scoring CSV').setInputFiles({
+   name:'new-samples.csv',mimeType:'text/csv',buffer:Buffer.from('Machine setting,Work shift\n7,Night\n8,Day\n9,Swing\n50,Day'),
+  });
+  await scoring.getByText('Review the mappings before scoring.',{exact:true}).waitFor().catch(async error=>{
+   throw new Error('Saved model scoring files failed: '+await scoring.getByRole('status').textContent(),{cause:error});
+  });
+  await field(scoring,'Diameter (mm) scoring column').selectOption('Machine setting');
+  await field(scoring,'Shift scoring column').selectOption('Work shift');
+  await field(scoring,'Saved model prediction range').selectOption('central');
+  await field(scoring,'Saved model nominal coverage (%)').fill('60');
+  await scoring.getByRole('button',{name:'Score saved model',exact:true}).click();
+  const savedPredictionsTable=scoring.getByRole('table',{name:'Saved model predictions',exact:true});
+  await savedPredictionsTable.getByRole('cell',{name:'18.75',exact:true}).first().waitFor();
+  assert.equal(await savedPredictionsTable.locator('tbody tr').count(),4);
+  assert.match(await savedPredictionsTable.textContent(),/Unseen categorical level.*exceed the fitted data range/);
+  const [inputsDownload]=await Promise.all([page.waitForEvent('download'),
+   scoring.getByRole('button',{name:'Download inputs for Python',exact:true}).click()]);
+  const inputs=JSON.parse(await readFile(await inputsDownload.path(),'utf8'));
+  assert.match(inputs.modelId,/^sha256:[a-f0-9]{64}$/);
+  assert.ok(script.includes('MODEL_ID = "'+inputs.modelId+'"'));
+  assert.deepEqual(inputs.rows[0].values,{'Machine setting':7,'Work shift':'Night'});
+  assert.deepEqual(inputs.range,{kind:'central',coverage:.6});
+  assert.deepEqual(JSON.parse(otherFitText).source,fittedExport.source);
+  const csvResult=await savedPredictionsTable.textContent();
+  const source=field(scoring,'Scoring input source');
+  await source.selectOption('json');
+  assert.equal(await field(scoring,'Scoring CSV').isVisible(),false);
+  assert.equal(await field(scoring,'Saved model prediction range').isVisible(),false);
+  assert.equal(await savedPredictionsTable.count(),0);
+  const replayFile=field(scoring,'Scoring-input JSON');
+  const scoreButton=scoring.getByRole('button',{name:'Score saved model',exact:true});
+  await replayFile.setInputFiles({
+   name:'invalid-input.json',mimeType:'application/json',buffer:Buffer.from('{}'),
+  });
+  await scoring.getByText(/no valid fitted-model identity/).waitFor();
+  assert.equal(await scoreButton.isDisabled(),true);
+  await replayFile.setInputFiles({
+   name:'score.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(inputs)),
+  });
+  const readyToReplay=scoring.getByText('Ready to replay the saved scoring input.',{exact:true});
+  await readyToReplay.waitFor();
+  await scoreButton.click();
+  await savedPredictionsTable.waitFor();
+  assert.equal(await savedPredictionsTable.textContent(),csvResult);
+  const [replayDownload]=await Promise.all([page.waitForEvent('download'),
+   scoring.getByRole('button',{name:'Download inputs for Python',exact:true}).click()]);
+  assert.deepEqual(JSON.parse(await readFile(await replayDownload.path(),'utf8')),inputs);
+  const fittedModelFile=field(scoring,'Fitted model JSON');
+  await fittedModelFile.setInputFiles({
+   name:'other-fit.json',mimeType:'application/json',buffer:Buffer.from(otherFitText),
+  });
+  await readyToReplay.waitFor();
+  await scoreButton.click();
+  await scoring.getByText(/scoring input does not match this fitted model/).waitFor();
+  assert.equal(await savedPredictionsTable.count(),0);
+  assert.equal(await scoring.getByRole('button',{name:'Download inputs for Python',exact:true}).count(),0);
+  await fittedModelFile.setInputFiles({
+   name:'model.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fittedExport)),
+  });
+  await readyToReplay.waitFor();
+  await scoreButton.click();
+  await savedPredictionsTable.waitFor();
+  assert.equal(await savedPredictionsTable.textContent(),csvResult);
+  assert.equal(await page.evaluate(()=>window.quantileFitRequests),fitCount);
+  const selectedModelFile=await field(scoring,'Fitted model JSON').elementHandle();
+  const selectedReplayFile=await replayFile.elementHandle();
+  await page.evaluate(()=>window.revokeQuantileAccount());
+  await ui.waitFor({state:'hidden'});
+  assert.equal(await savedPredictionsTable.count(),0);
+  assert.equal(await selectedModelFile.evaluate(input=>input.value),'');
+  await selectedModelFile.dispose();
+  assert.equal(await selectedReplayFile.evaluate(input=>input.value),'');
+  await selectedReplayFile.dispose();
+  assert.equal(await dashboard.count(),0);
+  assert.equal(await models.count(),0);
+  assert.equal(await tablist.getByRole('tab').count(),0);
+ }finally{await page.close();}
+}
+
 export async function checkScatterplot(browser,origin){
  const page=await browser.newPage({viewport:{width:1440,height:920}});
  page.setDefaultTimeout(15_000);

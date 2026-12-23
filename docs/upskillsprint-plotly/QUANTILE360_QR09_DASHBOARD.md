@@ -1,0 +1,9 @@
+# Quantile360 QR09 dashboard
+
+Open **Quantile360 dashboard** from a Quantile Regression result. The fifteen panels are available through Fit, Coefficients, Validation, Prediction, Overview and All presets, or a custom panel list. Set automatic or manual column count, reorder panels, maximize a panel, close it, or export its image. The simple-linear OLS comparison and its mean confidence band are an optional fan overlay.
+
+The same pinned result supplies the fan and coefficient profiles, calibration and loss, residual diagnostics, per-observation fitted quantile ranges, width, actual versus predicted, and interval coverage. For diagnostics the sample can be all fitted rows or held-out rows. Held-out rows use their own fold predictions and retain repeat and fold identity. Numeric calibration groups use equal-width bins, and categorical groups retain typed levels. Computations use all available predictions, while individual large marker displays sample at most 360 rows.
+
+Reports include a data audit, model and solver status, and sortable, filterable observation predictions with residuals, pinball loss and fitted range status. The audit, model and observation CSVs keep raw precision and the observation CSV includes the complete selected sample across quantiles. Earlier coefficient, validation and scenario reports remain available. Unsupported uncertainty fields and unavailable estimates are not substituted with inferred values.
+
+Workspace schema 47 preserves panel selection and order, columns, the active sample, diagnostic selections, range coverage and report precision. Visual changes reuse fitted state. Browser tests exercise all fifteen panels, layout, per-panel SVG export, reports, and reopening. Expanded appearance customization and reusable dashboard templates follow in QR10.
