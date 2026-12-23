@@ -5,7 +5,7 @@ import {sizeMatrixSvg} from './chart-sizing.mjs';
 import {adaptiveFormat,legendPosition,showChartLegend,svgLabel} from './adaptive-chart-format.mjs';
 import {addSvgSeriesKey} from './chart-image-export.mjs';
 
-function pText(value,r,cutoff=null,digits=6){
+export function correlationPText(value,r,cutoff=null,digits=6){
   if(value===null)return '—';
   if(value===0)return Math.abs(r)===1?'0':'<1e-320';
   const rounded=Number(value.toPrecision(digits));
@@ -18,7 +18,7 @@ const mix=(from,to,t)=>{
   const target=rgb(to);
   return asHex(rgb(from).map((value,index)=>value*(1-t)+target[index]*t));
 };
-function labelColor(color){
+export function correlationLabelColor(color){
   const channels=rgb(color).map(channel=>{
     const fraction=channel/255;
     return fraction<=.04045?fraction/12.92:((fraction+.055)/1.055)**2.4;
@@ -26,16 +26,17 @@ function labelColor(color){
   return .2126*channels[0]+.7152*channels[1]+.0722*channels[2]>.1791288?'#000000':'#ffffff';
 }
 
-function rampFor(settings,layout){
+export function correlationRamp(settings,layout,reverse=false){
   let colors=getPalette(settings.paletteId)?.colors??layout.colorscale.diverging.map(([,color])=>color);
+  if(reverse&&!settings.paletteId)colors=colors.slice().reverse();
   if(settings.negativeColor||settings.neutralColor||settings.positiveColor){
-    const middle=sampleRamp(colors,0);
+    const middle=sampleCorrelationRamp(colors,0);
     colors=[settings.negativeColor||colors[0],settings.neutralColor||middle,settings.positiveColor||colors.at(-1)];
   }
   return colors;
 }
 
-function sampleRamp(colors,r){
+export function sampleCorrelationRamp(colors,r){
   const position=Math.max(0,Math.min(colors.length-1,(r+1)/2*(colors.length-1)));
   const left=Math.floor(position);
   return mix(colors[left],colors[Math.min(left+1,colors.length-1)],position-left);
@@ -45,23 +46,36 @@ function unavailableReason({n,reason}){
   return reason==='CONSTANT_VARIABLE'?'Constant variable':n<2?'Fewer than two eligible pairs':'Coefficient unavailable';
 }
 
-function pairDescription(cell,a,b,settings,state){
+export function correlationPairDescription(cell,a,b,settings,state){
   const {r,p,q,n}=cell;
   const details=r===null?unavailableReason(cell):'r = '+r.toPrecision(6);
-  const pValue=pText(p,r,settings.adjust==='raw'?settings.pMax:null);
-  const qValue=pText(q,r,settings.adjust==='bh'?settings.pMax:null);
+  const pValue=correlationPText(p,r,settings.adjust==='raw'?settings.pMax:null);
+  const qValue=correlationPText(q,r,settings.adjust==='bh'?settings.pMax:null);
   const filter=state==='filtered'?' · Filtered: '+correlationFilterReasons(cell,settings).join('; '):'';
   const probability=(name,value)=>name+(value.startsWith('<')?' ':' = ')+value;
   return a+' × '+b+': '+details+', '+probability('p',pValue)+', '+probability('q',qValue)+', n = '+n+filter;
 }
 
+export function correlationDescription(data,settings){
+  const {matrix,testedPairs}=data.result;
+  const full={...settings,triangle:'full'};
+  const pairCount=matrix.reduce((sum,row,i)=>sum+row.slice(0,i).filter((cell,j)=>correlationCellState(cell,i,j,full)==='visible').length,0);
+  const filter=[settings.pMax!==null?(settings.adjust==='bh'?'q':'p')+' ≤ '+settings.pMax:null,
+    settings.minAbsR!==null?'|r| ≥ '+settings.minAbsR:null,settings.direction!=='both'?settings.direction+' only':null].filter(Boolean);
+  return 'Pearson r · '+(data.request.options.missing==='pairwise'?'Pairwise':'Listwise')+
+    ' complete rows · '+testedPairs+' tested pairs. '+(filter.length?'Filter '+filter.join(' and ')+'. ':'')+
+    (pairCount?pairCount+' visible pairs.':'No off-diagonal pairs are visible. Check your filter or the worksheet data.')+
+    ' '+(settings.adjust==='bh'?'q adjusts the tested pairs for multiple comparisons.':'Raw p-values are two-sided and unadjusted for multiple comparisons.')+
+    ' Significance requires at least three eligible pairs.';
+}
+
 export function renderCorrelationHeatmap(document,host,data,options){
-  const {variables,matrix,testedPairs}=data.result;
+  const {variables,matrix}=data.result;
   const settings={...CORRELATION_DEFAULTS,...options.formatting?.correlation};
   const formatting=adaptiveFormat(options),labelMode=formatting.labels??'auto';
   const {horizontalGrid,verticalGrid}=options.formatting??{horizontalGrid:options.grid,verticalGrid:options.grid};
   const template=createPlotlyThemeTemplate(options.presetId,options.overrides).layout;
-  const colors=rampFor(settings,template),width=settings.cellSize,length=variables.length;
+  const colors=correlationRamp(settings,template),width=settings.cellSize,length=variables.length;
   const textSize=Math.min(template.font.size,Math.max(9,width/4.2));
   const labelSize=formatting.tickFontSize??Math.min(template.font.size,Math.max(9,width/3.6));
   const showNames=labelMode==='auto'||labelMode==='all';
@@ -105,19 +119,12 @@ export function renderCorrelationHeatmap(document,host,data,options){
   scroller.className='pp-correlation-chart';scroller.tabIndex=0;
   scroller.setAttribute('role','region');scroller.setAttribute('aria-label','Correlation heatmap. Open Show data summary for the accessible pair table.');
   const description=document.createElement('p');description.className='pp-note';
-  const pairCount=matrix.reduce((sum,row,i)=>sum+row.slice(0,i).filter((cell,j)=>correlationCellState(cell,i,j,settings)==='visible').length,0);
-  const filter=[settings.pMax!==null?(settings.adjust==='bh'?'q':'p')+' ≤ '+settings.pMax:null,
-    settings.minAbsR!==null?'|r| ≥ '+settings.minAbsR:null,settings.direction!=='both'?settings.direction+' only':null].filter(Boolean);
-  description.textContent='Pearson r · '+(data.request.options.missing==='pairwise'?'Pairwise':'Listwise')+
-    ' complete rows · '+testedPairs+' tested pairs. '+(filter.length?'Filter '+filter.join(' and ')+'. ':'')+
-    (pairCount?pairCount+' visible pairs.':'No off-diagonal pairs are visible. Check your filter or the worksheet data.')+
-    ' '+(settings.adjust==='bh'?'q adjusts the tested pairs for multiple comparisons.':'Raw p-values are two-sided and unadjusted for multiple comparisons.')+
-    ' Significance requires at least three eligible pairs.';
+  description.textContent=correlationDescription(data,settings);
   host.append(description,scroller);
   const svg=node('svg',{width:viewWidth,height,viewBox:'0 0 '+viewWidth+' '+height,
     role:'img','aria-label':'Pearson correlation matrix','font-family':template.font.family,fill:template.font.color});
   svg.append(node('rect',{x:0,y:0,width:viewWidth,height,fill:template.plot_bgcolor}));
-  addSvgSeriesKey(document,svg,[['r = −1',sampleRamp(colors,-1)],['r = 0',sampleRamp(colors,0)],['r = +1',sampleRamp(colors,1)]]);
+  addSvgSeriesKey(document,svg,[['r = −1',sampleCorrelationRamp(colors,-1)],['r = 0',sampleCorrelationRamp(colors,0)],['r = +1',sampleCorrelationRamp(colors,1)]]);
   if(options.title)svg.append(node('text',{x:left,y:23,'font-size':template.title.font.size},options.title));
   const cells=node('g',{'data-role':'heatmap-cells'});
   const rowHeaders=node('g',{'data-role':'heatmap-row-headers'});
@@ -146,10 +153,10 @@ export function renderCorrelationHeatmap(document,host,data,options){
       const state=correlationCellState(cell,i,j,settings);
       if(state==='hidden')continue;
       const x0=left+j*width,y0=top+i*width;
-      const fill=state==='visible'?sampleRamp(colors,cell.r):
+      const fill=state==='visible'?sampleCorrelationRamp(colors,cell.r):
         state==='filtered'?template.plot_bgcolor:mix(template.plot_bgcolor,template.font.color,.13);
       const group=node('g',{'data-status':state,'data-row':i,'data-column':j});
-      group.append(node('title',{},pairDescription(cell,label,variables[j].label,settings,state)),
+      group.append(node('title',{},correlationPairDescription(cell,label,variables[j].label,settings,state)),
         node('rect',{x:x0,y:y0,width,height:width,fill}));
       if(horizontalGrid||verticalGrid){
         const bottom=y0+width,right=x0+width;
@@ -161,11 +168,11 @@ export function renderCorrelationHeatmap(document,host,data,options){
       }
       const lines=state==='visible'?[
         ...(settings.showR?[cell.r.toFixed(settings.digits)]:[]),
-        ...(settings.showP&&i!==j?[(settings.adjust==='bh'?'q ':'p ')+pText(settings.adjust==='bh'?cell.q:cell.p,cell.r,null,3)]:[]),
+        ...(settings.showP&&i!==j?[(settings.adjust==='bh'?'q ':'p ')+correlationPText(settings.adjust==='bh'?cell.q:cell.p,cell.r,null,3)]:[]),
       ]:state==='unavailable'?['—']:[];
       for(const [index,line] of lines.entries()){
         group.append(node('text',{x:x0+width/2,y:y0+width/2+(index-(lines.length-1)/2)*textSize*1.22,
-          dy:'.35em','font-size':textSize,'text-anchor':'middle',fill:labelColor(fill),'pointer-events':'none',
+          dy:'.35em','font-size':textSize,'text-anchor':'middle',fill:correlationLabelColor(fill),'pointer-events':'none',
           ...(line.length*textSize*.6>width-4?{textLength:width-4,lengthAdjust:'spacingAndGlyphs'}:{})},line));
       }
       cells.append(group);
@@ -183,7 +190,7 @@ export function renderCorrelationHeatmap(document,host,data,options){
     for(let i=0;i<64;i++){
       const offset=i*lengthPx/64,segment=lengthPx/64+.2;
       key.append(node('rect',{x:x0+(vertical?0:offset),y:y0+(vertical?offset:0),width:vertical?10:segment,
-        height:vertical?segment:10,fill:sampleRamp(colors,vertical?1-i/63*2:i/63*2-1)}));
+        height:vertical?segment:10,fill:sampleCorrelationRamp(colors,vertical?1-i/63*2:i/63*2-1)}));
     }
     for(const [fraction,value,anchor] of [[0,'−1','start'],[.5,'0','middle'],[1,'+1','end']]){
       key.append(node('text',{x:x0+(vertical?17:fraction*lengthPx),y:y0+(vertical?(1-fraction)*lengthPx+4:26),
@@ -288,8 +295,8 @@ export function renderCorrelationSummary(document,data,graph,host){
       const status=state==='filtered'?'Filtered: '+correlationFilterReasons(cell,settings).join('; '):
         state==='unavailable'?unavailableReason(cell):'Visible';
       const row=body.insertRow();
-      for(const value of [a,b,n,r===null?'—':r.toPrecision(6),pText(p,r,settings.adjust==='raw'?settings.pMax:null),
-        pText(q,r,settings.adjust==='bh'?settings.pMax:null),status])row.insertCell().textContent=value;
+      for(const value of [a,b,n,r===null?'—':r.toPrecision(6),correlationPText(p,r,settings.adjust==='raw'?settings.pMax:null),
+        correlationPText(q,r,settings.adjust==='bh'?settings.pMax:null),status])row.insertCell().textContent=value;
     }
     count.textContent=rows.length+' of '+pairs.length+' pairs';
   }

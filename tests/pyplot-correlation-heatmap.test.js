@@ -107,7 +107,10 @@ test('Heatmap explains precise thresholds, keeps matrix labels readable, and sor
 
 test('Correlation Heatmap validates 30 variables, renders combined filters, and restores native workspaces',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
- const {CORRELATION_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {CORRELATION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {CORRELATION_BUBBLE_MATRIX}=await import('../pyplot/core/correlation-heatmap.mjs');
+ const {CORRELATION_BUBBLE_DEFAULTS,normalizeCorrelationFormat}=await import('../pyplot/core/correlation-format.mjs');
+ const {correlationBubblePoints}=await import('../pyplot/core/correlation-bubble-render.mjs');
  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
  const {correlationCsv,renderCorrelationHeatmap}=await import('../pyplot/core/correlation-render.mjs');
  const worker=createWorkerService();
@@ -167,4 +170,26 @@ test('Correlation Heatmap validates 30 variables, renders combined filters, and 
  const payload=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
  assert.deepEqual(payload.configuration.results,saved);
  assert.deepEqual(await restored('statisticalComputation',data.request),data);
+ const bubbleRequest={...data.request,method:CORRELATION_BUBBLE_MATRIX};
+ const bubble=await worker('statisticalComputation',bubbleRequest);
+ assert.deepEqual(bubble.result,data.result);
+ const overrides={showR:true,showP:true,adjust:'bh',pMax:.05,minAbsR:.75,triangle:'lower',diagonal:false,
+  filteredBubbles:'fade',bubbleSize:75};
+ const bubblePoints=correlationBubblePoints(bubble.result,{...CORRELATION_BUBBLE_DEFAULTS,...overrides});
+ assert.equal(bubblePoints.length,6);
+ assert.equal(bubblePoints.filter(point=>point.state==='visible').length,1);
+ assert.match(bubblePoints.find(point=>point.state==='filtered').detail,/Filtered/);
+ assert.equal(correlationBubblePoints(bubble.result,{...CORRELATION_BUBBLE_DEFAULTS,...overrides,filteredBubbles:'hide'}).length,4);
+ assert.deepEqual(normalizeCorrelationFormat(overrides,true),overrides);
+ assert.throws(()=>normalizeCorrelationFormat({bubbleSize:110},true),{code:'INVALID_RESULT_CONFIGURATION'});
+ assert.throws(()=>normalizeCorrelationFormat({filteredBubbles:'fade'}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const bubbleSaved={...saved,schemaVersion:CORRELATION_BUBBLE_WORKSPACE_VERSION,
+  documents:[{...saved.documents[0],kind:CORRELATION_BUBBLE_MATRIX,request:bubbleRequest,
+    graph:{...graph,formatting:{...graph.formatting,correlation:overrides,chartSize:{width:720,height:540,locked:true}}}}]};
+ await assert.rejects(()=>archives({...bubbleSaved,schemaVersion:CORRELATION_WORKSPACE_VERSION}),{code:'INVALID_RESULT_CONFIGURATION'});
+ const bubbleArchive=await archives(bubbleSaved);
+ const reopened=createWorkerService({portableImportsEnabled:true});
+ const bubblePayload=await reopened('workspacePersistence',{action:'importPortable',confirmed:true,blob:bubbleArchive.blob});
+ assert.deepEqual(bubblePayload.configuration.results,bubbleSaved);
+ assert.deepEqual(await reopened('statisticalComputation',bubbleRequest),bubble);
 });

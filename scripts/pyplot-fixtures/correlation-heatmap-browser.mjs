@@ -196,3 +196,151 @@ export async function checkCorrelationHeatmap(browser,origin){
   });
  }finally{await page.close();}
 }
+
+export async function checkCorrelationBubbleMatrix(browser,origin){
+ const page=await browser.newPage({viewport:{width:1500,height:1050}});
+ page.setDefaultTimeout(20000);
+ try{
+  const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+  const variables=['Diameter (mm)','Pressure (bar)','Reverse pressure',...Array.from({length:27},(_,i)=>'Sensor '+(i+1))];
+  const rows=Array.from({length:24},(_,i)=>['Day',i,true,2*i,-i,
+    ...Array.from({length:27},(_,j)=>(i*(j+3)+i*i)%(11+j))]);
+  const body=source.replace("{name:'Passed',type:'boolean'}",["{name:'Passed',type:'boolean'}",
+    ...variables.slice(1).map(name=>JSON.stringify({name,type:'number'}))].join(','))
+   .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+  assert.notEqual(body,source);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body}));
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-correlation-bubble-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar'),panel=ui.locator('#pp-result-document');
+  const close=ui.getByRole('button',{name:'Close all windows',exact:true});
+  const menu=name=>ui.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+name+'$')});
+  await menu('Data').click();
+  await ui.getByRole('link',{name:'Datasets',exact:true}).click();
+  await ui.locator('#dm-sample').click();
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close.press('Enter');
+  await toolbar.locator('summary').filter({hasText:/^Graph$/}).click();
+  const command=toolbar.getByRole('button',{name:'Correlation Bubble Matrix',exact:true});
+  assert.equal(await command.locator('svg').getAttribute('data-icon'),'correlation-bubble-matrix');
+  await command.click();
+  const setup=ui.locator('#pp-correlation-bubble-matrix');
+  for(const name of variables.slice(0,11))await setup.getByRole('checkbox',{name,exact:true}).check();
+  await setup.getByRole('button',{name:'Create Correlation Bubble Matrix',exact:true}).click();
+  await setup.getByText('Correlation Bubble Matrix opened in Results.',{exact:true}).waitFor();
+  await close.press('Enter');
+  const frame=panel.getByRole('region',{name:'Correlation Bubble Matrix chart',exact:true});
+  const plot=frame.locator('.js-plotly-plot');
+  await plot.locator('.main-svg').first().waitFor();
+  const chartState=()=>plot.evaluate(node=>({labels:node.layout.xaxis.ticktext,
+   points:node.data[0].x.length,axesSide:node.layout.xaxis.side,colors:node.layout.coloraxis.colorscale,
+   direction:node.data[0].marker.color,opacity:node.data[0].marker.opacity}));
+  const initial=await chartState();
+  assert.equal(initial.points,121);
+  assert.deepEqual(initial.labels,variables.slice(0,11));
+  assert.equal(initial.direction[1],1);
+  assert.equal(initial.direction[2],-1);
+  const bubble=plot.locator('.scatterlayer .point').nth(1);
+  await bubble.scrollIntoViewIfNeeded();
+  const mark=await bubble.boundingBox();
+  assert.ok(mark);
+  await page.mouse.click(mark.x+mark.width/2,mark.y+mark.height/2);
+  await panel.locator('output.pp-note').filter({hasText:/Diameter \(mm\) × Pressure \(bar\): r = 1/}).waitFor();
+  await frame.hover();
+  await plot.locator('.modebar-btn[data-title="Zoom in"]').click();
+  await page.waitForFunction(()=>{
+   const [lo,hi]=document.querySelector('.pp-correlation-bubbles .js-plotly-plot')._fullLayout.xaxis.range;
+   return hi-lo<11;
+  });
+  for(const title of ['Pan','Box Select','Lasso Select','Reset axes'])
+   await plot.locator('.modebar-btn[data-title="'+title+'"]').click();
+  await panel.getByText('Chart size',{exact:true}).click();
+  const width=panel.getByLabel('Width (px)',{exact:true}),height=panel.getByLabel('Height (px)',{exact:true});
+  await width.fill('640');
+  await panel.getByLabel('Aspect ratio',{exact:true}).selectOption({label:'4:3 Classic'});
+  await panel.getByRole('button',{name:'Apply size',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.pp-correlation-bubbles .js-plotly-plot')._fullLayout.width===640);
+  const handle=panel.getByRole('button',{name:'Resize chart'});
+  await handle.scrollIntoViewIfNeeded();
+  const corner=await handle.boundingBox(),x=corner.x+corner.width/2,y=corner.y+corner.height/2;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+80,y+60,{steps:5});await page.mouse.up();
+  await panel.getByText('Chart size 720 × 540 px.',{exact:true}).waitFor();
+  await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const inspector=ui.getByRole('complementary',{name:'Graph Options'});
+  await inspector.getByText('Bubble matrix display and filters',{exact:true}).click();
+  await inspector.getByLabel('Show correlation coefficients',{exact:true}).check();
+  await inspector.getByLabel('Show p-values in matrix',{exact:true}).check();
+  await inspector.getByLabel('Significance measure',{exact:true}).selectOption('bh');
+  await inspector.getByLabel('Maximum p-value or q-value',{exact:true}).fill('0.05');
+  await inspector.getByLabel('Minimum absolute correlation |r|',{exact:true}).fill('0.8');
+  await inspector.getByLabel('Filtered bubbles',{exact:true}).selectOption('fade');
+  await inspector.getByLabel('Positive correlation color',{exact:true}).fill('#123456');
+  await inspector.getByLabel('Matrix layout',{exact:true}).selectOption('lower');
+  await inspector.getByLabel('Show diagonal',{exact:true}).uncheck();
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  const check=async()=>{
+   await plot.locator('.annotation-text').filter({hasText:/q 0/}).first().waitFor();
+   const info=await chartState();
+   assert.equal(info.points,55);
+   assert.equal(info.axesSide,'bottom');
+   assert.equal(info.colors.at(-1)[1],'#123456');
+   assert.ok(info.opacity.some(value=>value<.3));
+  };
+  await check();
+  await panel.getByRole('button',{name:'Show data summary',exact:true}).click();
+  const table=panel.getByRole('table',{name:'Pearson correlation pairs'});
+  await panel.getByLabel('Sort pairs',{exact:true}).selectOption({label:'Smallest adjusted q-value'});
+  assert.equal(await table.locator('tbody tr').count(),55);
+  await panel.getByLabel('Show matching pairs only',{exact:true}).check();
+  assert.ok((await table.locator('tbody tr').count())<55);
+  await panel.getByText('Export chart',{exact:true}).click();
+  const format=panel.getByRole('combobox',{name:'Export format'}),download=panel.getByRole('button',{name:'Download',exact:true});
+  for(const extension of ['csv','svg','png']){
+   await format.selectOption(extension);
+   const [file]=await Promise.all([page.waitForEvent('download'),download.click()]);
+   const result=await readFile(await file.path());
+   if(extension==='csv')assert.match(result.toString(),/variable_1,variable_2,n,pearson_r,p_two_sided,q_bh,display/);
+   if(extension==='svg')assert.match(result.toString(),/Bubble area/);
+   if(extension==='png')assert.equal(result.readUInt32BE(16),720);
+  }
+  await panel.getByText('Image export options',{exact:true}).click();
+  await panel.getByLabel('Export legend',{exact:true}).selectOption('hide');
+  await panel.getByRole('button',{name:'Apply image export options',exact:true}).click();
+  await format.selectOption('svg');
+  const [withoutLegend]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  const exportedSvg=await readFile(await withoutLegend.path(),'utf8');
+  assert.equal(exportedSvg.includes('Bubble area'),false,'The bubble size key is excluded');
+  assert.equal(/class="[^"]*\bcolorbar\b/.test(exportedSvg),false,'The correlation colorbar is excluded');
+  await plot.locator('.annotation-text').filter({hasText:'Bubble area |r|'}).waitFor();
+  const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await ui.locator('#wp-name').fill('Saved correlation bubble matrix');
+  await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+  await ui.getByText('Actions for Saved correlation bubble matrix',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close.press('Enter');
+  await check();
+  if(!await width.isVisible())await panel.getByText('Chart size',{exact:true}).click();
+  assert.equal(await width.inputValue(),'720');
+  assert.equal(await height.inputValue(),'540');
+  assert.equal(await panel.getByLabel('Lock aspect ratio',{exact:true}).isChecked(),true);
+  await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  const editor=panel.getByRole('complementary',{name:'Edit Correlation Bubble Matrix',exact:true});
+  for(const name of variables.slice(11))await editor.getByRole('checkbox',{name,exact:true}).check();
+  await editor.getByRole('combobox',{name:/Missing observations/}).selectOption('listwise');
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('.pp-correlation-bubbles .js-plotly-plot')?.data?.[0]?.x.length===435);
+  assert.deepEqual((await chartState()).labels,variables);
+ }finally{await page.close();}
+}

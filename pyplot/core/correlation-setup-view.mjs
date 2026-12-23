@@ -1,10 +1,10 @@
-import {CORRELATION_HEATMAP,MAX_CORRELATION_VARIABLES} from './correlation-heatmap.mjs';
+import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,MAX_CORRELATION_VARIABLES} from './correlation-heatmap.mjs';
 import {isScatterCategory,isScatterMeasurement} from './scatter-design.mjs';
 import {MATRIX_HOVER_LIMIT,MAX_SCATTER_MATRIX_VARIABLES,SCATTER_MATRIX} from './scatter-matrix.mjs';
 
 export function createCorrelationSetup({document,api,onResult,method=CORRELATION_HEATMAP}){
   const matrix=method===SCATTER_MATRIX;
-  const title=matrix?'Scatter Matrix':'Correlation Heatmap';
+  const title=matrix?'Scatter Matrix':method===CORRELATION_BUBBLE_MATRIX?'Correlation Bubble Matrix':'Correlation Heatmap';
   const variableLimit=matrix?MAX_SCATTER_MATRIX_VARIABLES:MAX_CORRELATION_VARIABLES;
   const root=document.getElementById('pp-'+method);
   const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};

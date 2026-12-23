@@ -8,6 +8,8 @@ import {checkFields} from './validation-policy.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 
 export const CORRELATION_HEATMAP='correlation-heatmap';
+export const CORRELATION_BUBBLE_MATRIX='correlation-bubble-matrix';
+export const isCorrelationMatrix=kind=>kind===CORRELATION_HEATMAP||kind===CORRELATION_BUBBLE_MATRIX;
 export const MAX_CORRELATION_VARIABLES=30;
 const invalid=message=>{throw new DataError('INVALID_STATISTICAL_REQUEST',message);};
 
@@ -84,7 +86,7 @@ export async function computeCorrelationHeatmap(dataset,request,{signal,onProgre
     if(signal?.aborted)throw new DataError('ABORTED','Correlation Heatmap cancelled.');
     if(performance.now()-last>=8){
       last=performance.now();onProgress?.(progress,total);await yieldToEventLoop();
-      if(signal?.aborted)throw new DataError('ABORTED','Correlation Heatmap cancelled.');
+      if(signal?.aborted)throw new DataError('ABORTED','Correlation calculation cancelled.');
     }
   }
   for(let row=0;row<rows;row++){
