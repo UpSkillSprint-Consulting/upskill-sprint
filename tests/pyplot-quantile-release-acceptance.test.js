@@ -5,6 +5,7 @@ test('QR13 replays a pinned model and its saved scoring artifact after workspace
  const {DatasetRegistry}=await import('../pyplot/core/dataset.mjs');
  const {createStatisticalComputation}=await import('../pyplot/core/statistical-computation.mjs');
  const {serializeWorkspace,deserializeWorkspace}=await import('../pyplot/core/workspace-portable.mjs');
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
  const {fitMultivariableQuantiles}=await import('../pyplot/core/quantile-multivariable-adapter.mjs');
  const {quantileFittedModelJson}=await import('../pyplot/core/quantile-model-export.mjs');
@@ -50,6 +51,9 @@ test('QR13 replays a pinned model and its saved scoring artifact after workspace
  const {blob}=await serializeWorkspace({mode:'complete',datasetGraph:await registry.captureWorkspaceGraph(),
   configuration:{results:{schemaVersion:49,documents:[result],open:[result.id],active:result.id,
    layout:{navigator:20,results:55,navigatorCollapsed:false,worksheetCollapsed:false}}}});
+ const service=createWorkerService();
+ for(const [action,code] of [['importPortable','IMPORTS_DISABLED'],['cloudRestore','CLOUD_PERSISTENCE_DISABLED']])
+  await assert.rejects(service('workspacePersistence',{action,blob,confirmed:true}),{code});
  const restored=await deserializeWorkspace(blob);
  const reopened=restored.configuration.results.documents[0];
  const source=await new DatasetRegistry().restoreWorkspaceGraph(restored.datasetGraph);

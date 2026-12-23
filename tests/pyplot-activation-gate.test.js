@@ -5,7 +5,7 @@ const core=path.join(__dirname,'..','pyplot','core');
 const read=f=>fs.readFileSync(path.join(core,f),'utf8');
 test('production dataset worker wires only the disabled ingestion worker and never enables imports',async()=>{
  // Preserve the baseline test identity. The release now enables bounded file
- // imports on canonical hosts. Portable .ppw files use separate snapshot validation.
+ // imports on canonical hosts. Portable project import remains a separate gate.
  const {fileImportProject}=await import('../pyplot/core/csv-preview-config.mjs');
  const config=fs.readFileSync(path.join(core,'..','..','supabase-config.js'),'utf8');
  const module={exports:{}};
@@ -22,7 +22,11 @@ test('production dataset worker wires only the disabled ingestion worker and nev
  assert.match(read('worker-entry.mjs'),/cloudPersistenceEnabled=false/);
  assert.match(src,/importsEnabled\?'\.\/ingestion\.worker\.mjs':'\.\/ingestion-disabled\.worker\.mjs'/);
  assert.match(read('worker-entry.mjs'),/portableImportsEnabled=false/);
- assert.match(src,/portableImportsEnabled:true/);
+ assert.match(src,/portableImportsEnabled:false/);
+ assert.doesNotMatch(read('../index.html'),/id="wp-import"/);
+ assert.doesNotMatch(read('workspace-persistence-view.mjs'),/importPortable/);
+ const {CLOUD_WORKSPACES_ENABLED}=await import('../pyplot/core/workspace-cloud-config.mjs');
+ assert.equal(CLOUD_WORKSPACES_ENABLED,false);
 });
 test('CSV preview and isolated auth are confined to immutable staging deploy URLs',async()=>{
  const {CSV_PREVIEW_PROJECT,fileImportProject,isCsvPreview}=await import('../pyplot/core/csv-preview-config.mjs');
