@@ -6,6 +6,13 @@
   <title>Discover PyPlot | UpSkill Sprint</title>
   <meta name="description" content="Browse real PyPlot examples, from two-tier marginal plots and Raincloud plots to correlation and scatter matrices.">
   <link rel="canonical" href="https://upskillsprint.com/discover-pyplot/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Discover PyPlot | UpSkill Sprint">
+  <meta property="og:description" content="Browse real PyPlot examples, from two-tier marginal plots and Raincloud plots to correlation and scatter matrices.">
+  <meta property="og:url" content="https://upskillsprint.com/discover-pyplot/">
+  <meta property="og:image" content="https://upskillsprint.com/discover-pyplot/01-two-tier-marginal.png">
+  <script src="/theme.js"></script>
+  <script src="/site-sections.js"></script>
   <style>
     :root{color:#172737;background:#f3f5f7;font-family:"Segoe UI",Arial,sans-serif}
     *{box-sizing:border-box}
@@ -34,13 +41,19 @@
     dialog h2{margin:0}
     dialog button{padding:8px 14px;border:1px solid #b9c8d5;border-radius:8px;background:#fff;cursor:pointer}
     dialog img{display:block;width:100%;height:auto;max-height:calc(94vh - 74px);object-fit:contain}
+    :root[data-theme="dark"]{color:#e8f0f7;background:#111b27}
+    [data-theme="dark"] .site-home{color:#a4d3f0}
+    [data-theme="dark"] header p,[data-theme="dark"] ul{color:#bacbdb}
+    [data-theme="dark"] article,[data-theme="dark"] dialog{color:#e8f0f7;background:#1c2b3b;border-color:#40556a}
+    [data-theme="dark"] .plot{background:#263a4e}
+    [data-theme="dark"] dialog button{color:inherit;background:#263a4e;border-color:#627d96}
     @media(max-width:720px){
       .gallery,.featured{grid-template-columns:1fr}
       .featured .plot{grid-row:1}
     }
   </style>
 </head>
-<body>
+<body data-site-chrome="minimal">
 <main>
   <header>
     <a class="site-home" href="/">UpSkill Sprint</a>
