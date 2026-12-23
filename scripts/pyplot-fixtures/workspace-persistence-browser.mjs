@@ -62,7 +62,7 @@ export async function checkWorkspacePersistence(browser,address,errors){
  const has=(id,value)=>page.waitForFunction(({id,value})=>document.getElementById(id).textContent.includes(value),{id,value});
  const status=value=>page.waitForFunction(message=>
   document.getElementById('wp-status').textContent.includes(message)&&
-  document.getElementById('pp-workspace-persistence').getAttribute('aria-busy')==='false',value);
+  document.getElementById('pp-workspace-persistence').getAttribute('aria-busy')==='false',value,{polling:100});
  const focused=id=>page.waitForFunction(target=>document.activeElement.id==='wp-'+target,id);
  const checkSavedTable=async()=>{
   const caption=wp('list-caption');
@@ -213,13 +213,25 @@ export async function checkWorkspacePersistence(browser,address,errors){
   const exported=await download;assert.equal(exported.suggestedFilename(),'pyplot-workspace.ppw');
   await status('Portable workspace export created.');
   await focused('export');
-  const gate=await page.evaluate(()=>window.workspaceFixture.api.workspacePersistence({action:'inspectPortable',blob:new Blob(['wrong'])})
-   .then(()=>null,error=>error.code));
-  assert.equal(gate,'INVALID_WORKSPACE_FILE');
+  assert.equal(await wp('import').count(),0);
+  assert.equal(await wp('cloud-enable').isVisible(),false);
   const file=Array.from(await readFile(await exported.path()));
+  const gate=await page.evaluate(async file=>{
+   const {api}=window.workspaceFixture,blob=new Blob([Uint8Array.from(file)]);
+   const before=await api.list();
+   const rejected=[];
+   for(const action of ['inspectPortable','importPortable']){
+    rejected.push(await api.workspacePersistence({action,blob,...(action==='importPortable'?{confirmed:true}:{})})
+     .then(()=>null,error=>error.code));
+   }
+   const cloud=await api.workspacePersistence({action:'cloudRestore',blob,confirmed:true})
+    .then(()=>null,error=>error.code);
+   return {rejected,cloud,unchanged:JSON.stringify(await api.list())===JSON.stringify(before)};
+  },file);
+  assert.deepEqual(gate,{rejected:['IMPORTS_DISABLED','IMPORTS_DISABLED'],cloud:'CLOUD_PERSISTENCE_DISABLED',unchanged:true});
   const portable=await page.evaluate(async({file,first})=>{
    const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
-   const client=new DatasetWorkerClient();
+   const client=new DatasetWorkerClient({workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs',{type:'module'})});
    const options={workspaceOwner:'portable-browser-fixture'};
    const call=(action,args)=>client.request('workspacePersistence',{action,...args},options);
    try{
