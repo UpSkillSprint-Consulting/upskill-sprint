@@ -124,5 +124,34 @@ export async function checkXbarR(browser,origin){
   await checkLayout();
   assert.deepEqual(await mean.evaluate(el=>el.data.find(trace=>trace.meta==='i').y.slice()),longMeans);
   assert.deepEqual(await range.evaluate(el=>el.data.find(trace=>trace.meta==='mr').y.slice()),longRanges);
+  await page.evaluate(async sample=>{
+   const {createWorkerService}=await import('/pyplot/core/worker-service.mjs');
+   const {imrFigure}=await import('/pyplot/core/imr-render.mjs');
+   const {defaultGraphOptions}=await import('/pyplot/core/plot-formatting.mjs');
+   const {loadPlotly}=await import('/pyplot/core/plotly-renderer.mjs');
+   const worker=createWorkerService();
+   const dataset=await worker('register',{input:{name:'Camshaft',source:{kind:'sample'},
+    columns:sample.columns.map(name=>({name,type:'number'})),rows:sample.rows}});
+   const data=await worker('statisticalComputation',{schemaVersion:1,method:'xbar-r',methodVersion:1,
+    source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:dataset.columns[0].id},
+    options:{subgroupColumnId:dataset.columns[3].id,boxCox:'auto'}});
+   const plotly=await loadPlotly(document),host=document.createElement('div');
+   document.body.append(host);
+   try{
+    for(const [width,layout,chart] of [[420,'stacked',null],[960,'side',null],[420,'separate','i']]){
+     const graph={...defaultGraphOptions(),legendTitle:'Camshaft subgroup ID',
+      formatting:{adaptive:{legend:'show',legendPosition:'right'},imr:{layout}}};
+     const figure=imrFigure(data,graph,width,570,null,chart);
+     await plotly.react(host,figure.traces,figure.layout);
+     const legend=host.querySelector('.legend').getBoundingClientRect();
+     const labels=[...host.querySelectorAll('.annotation-text')]
+      .filter(node=>/^(UCL|CL|LCL) /.test(node.textContent));
+     if(!legend.width||labels.length!==(chart?3:6))throw Error('Control limits or legend are missing');
+     if(!labels.some(label=>label.textContent.includes('e+')))throw Error('Large control limits use full-width numbers');
+     for(const label of labels)if(label.getBoundingClientRect().right>=legend.left)
+      throw Error('Control-limit text overlaps the legend at '+width+' px: '+label.textContent);
+    }
+   }finally{plotly.purge(host);host.remove();}
+  },sample);
  }finally{await page.close();}
 }

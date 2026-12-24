@@ -67,7 +67,8 @@ test('Xbar–R rejects stages that start inside a long-layout subgroup',async()=
 });
 
 test('Xbar–R exports combined stage sigma and Test 1 flags at zero estimated variation',async()=>{
- const {imrCsv,imrWorksheet}=await import('../pyplot/core/imr-render.mjs');
+ const {imrCsv,imrFigure,imrWorksheet}=await import('../pyplot/core/imr-render.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
  const fixtureA=await fixture([numeric('Reading')],[[8],[10],[14],[16],[23],[25]]);
  const extended=await fixtureA.run({subgroupSize:2,extended:'between-within'});
  const stage=first(extended);
@@ -83,6 +84,8 @@ test('Xbar–R exports combined stage sigma and Test 1 flags at zero estimated v
  assert.deepEqual(stores(signals,'Xbar test 1'),[1]);
  assert.deepEqual(stores(signals,'R test 1'),[1]);
  assert.deepEqual(stores(signals,'Xbar test 2'),[null]);
+ const zeroChart=imrFigure(zero,defaultGraphOptions(),420,345,null,'i');
+ assert.deepEqual(zeroChart.layout.annotations.map(annotation=>annotation.text),['CL / LCL / UCL 10']);
  const [header,flagged]=imrCsv(zero,true).join('').trimEnd().split('\r\n').map(line=>line.split(','));
  assert.equal(flagged[header.indexOf('"Xbar test 1"')],'1');
  assert.equal(flagged[header.indexOf('"R test 1"')],'1');

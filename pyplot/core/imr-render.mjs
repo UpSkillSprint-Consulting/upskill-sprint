@@ -216,11 +216,14 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
    y0:value,y1:value,line:{color:stroke,dash,width}});
   for(const [phase,stage] of stages.entries()){
    const start=stage.shown[0].position-.5,end=stage.shown.at(-1).position+.5;
-   if(subgroup)subgroupLines(traces,stage,key,x,y,style,color,options,(name,value,stroke)=>{
-    if(value!==null&&style.labels&&(options.allStageLabels||phase===stages.length-1))
-     layout.annotations.push({xref:x,yref:y,x:end,y:value,text:name+' '+tickText(value,format,n=>String(Number(n.toFixed(2)))),
-      showarrow:false,xanchor:phase===stages.length-1?'left':'right',font:{color:stroke,size:10}});
-   });
+   const limitLabels=new Map();
+   const annotateLimit=(name,value,stroke)=>{
+    if(value===null||!style.labels||(!options.allStageLabels&&phase!==stages.length-1))return;
+    const existing=limitLabels.get(value);
+    if(existing)existing.names.push(name);
+    else limitLabels.set(value,{names:[name],stroke});
+   };
+   if(subgroup)subgroupLines(traces,stage,key,x,y,style,color,options,annotateLimit);
    else{
    const limit=stage[key],bound=options[key==='i'?'individualBounds':'rangeBounds'];
    const low=limit.lower!==null&&bound.lower!==null&&limit.lower<bound.lower?bound.lower:limit.lower;
@@ -234,13 +237,19 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
    }
    for(const [name,value,stroke,dash] of lines){
     guide(start,end,value,stroke,dash);
-    if(style.labels&&(options.allStageLabels||phase===stages.length-1))layout.annotations.push({xref:x,yref:y,x:end,y:value,
-     text:name+' '+tickText(value,format,n=>String(Number(n.toFixed(2)))),showarrow:false,xanchor:phase===stages.length-1?'left':'right',font:{color:stroke,size:10}});
+    annotateLimit(name,value,stroke);
    }
    if(limit.scale!==null&&limit.scale>0)for(const k of options.sigmaGuides)for(const sign of [-1,1]){
     const value=limit.center+sign*k*limit.scale;
     if(key==='i'||value>=0)guide(start,end,value,color.stage,'dot');
    }
+   }
+   for(const [value,{names,stroke}] of limitLabels){
+    const label=names.join(' / ');
+    const displayed=tickText(value,format,n=>Math.abs(n)>=1e7?n.toExponential(2):String(Number(n.toFixed(2))));
+    layout.annotations.push({xref:x,yref:y,x:end,y:value,text:label+' '+displayed,
+     hovertext:label+' '+value,showarrow:false,xanchor:'right',xshift:-5,
+     bgcolor:layout.plot_bgcolor??template.layout.plot_bgcolor,borderpad:2,font:{color:stroke,size:10}});
    }
    if(options.stageColumnId&&style.stages){
     if(phase)layout.shapes.push({type:'line',xref:x,yref:y+' domain',x0:start,x1:start,y0:0,y1:1,line:{color:color.stage,dash:style.stageDash}});
