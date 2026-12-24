@@ -5,7 +5,7 @@ import {validateHistogramSource} from './reference-histogram.mjs';
 import {boxPlotColumns} from './boxplot.mjs';
 import {RAINCLOUD,raincloudSubjectColumn} from './raincloud.mjs';
 import {SCATTER_MATRIX,scatterMatrixColumns} from './scatter-matrix.mjs';
-import {XBAR_R,xbarRColumns} from './xbar-r.mjs';
+import {isSubgroupChart,xbarColumns} from './xbar-r.mjs';
 import {IMR,imrColumns} from './imr.mjs';
 import {CAPABILITY,capabilityColumns} from './capability.mjs';
 import {isCorrelationMatrix,correlationColumns} from './correlation-heatmap.mjs';
@@ -113,7 +113,7 @@ function validateConfiguration(input,registry){
     if(request.method===MULTIVARIABLE_QUANTILE_METHOD)return validateQuantileModelSource(registry,request);
     const dataset=registry.get(request.source.datasetId,request.source.version);
     if(request.method===RAINCLOUD)raincloudSubjectColumn(dataset,request);
-    return request.method===XBAR_R?xbarRColumns(dataset,request):request.method===IMR?imrColumns(dataset,request):request.method===CAPABILITY?capabilityColumns(dataset,request):
+    return isSubgroupChart(request.method)?xbarColumns(dataset,request):request.method===IMR?imrColumns(dataset,request):request.method===CAPABILITY?capabilityColumns(dataset,request):
       request.method===SCATTER_MATRIX?scatterMatrixColumns(dataset,request):
       isCorrelationMatrix(request.method)?correlationColumns(dataset,request):
       request.method===SCATTER_3D?scatter3dColumns(dataset,request):

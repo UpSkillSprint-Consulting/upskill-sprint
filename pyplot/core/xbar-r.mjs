@@ -4,27 +4,32 @@ import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 import {modelQuantile} from './distribution-fit.mjs';
-import {IMR,normalizeImrOptions,imrColumns,imrRowRanges,imrRangeConstants,imrSignals,
+import {IMR,IMR_NAME,normalizeImrOptions,imrColumns,imrRowRanges,imrRangeConstants,imrSignals,
  roundControlChartLambda,UNAVAILABLE_BOX_COX,stageLabel,stageInput,stageOverride} from './imr.mjs';
 
 export const XBAR_R='xbar-r';
 export const XBAR_R_NAME='Xbar–R Chart';
-export const isControlChart=kind=>kind===IMR||kind===XBAR_R;
+export const XBAR_S='xbar-s';
+export const XBAR_S_NAME='Xbar–S Chart';
+export const isSubgroupChart=kind=>kind===XBAR_R||kind===XBAR_S;
+export const isControlChart=kind=>kind===IMR||isSubgroupChart(kind);
+export const controlChartName=kind=>kind===XBAR_S?XBAR_S_NAME:kind===XBAR_R?XBAR_R_NAME:IMR_NAME;
 const fail=message=>{throw new DataError('INVALID_XBAR_R_OPTIONS',message);};
 const normal={family:'normal',parameters:{location:0,scale:1}};
 const normalQuantile=p=>modelQuantile(normal,p);
 const inRanges=(ranges,row)=>ranges.some(([start,end])=>row>=start&&row<=end);
 const conditionOps={eq:(a,b)=>a===b,ne:(a,b)=>a!==b,lt:(a,b)=>a<b,le:(a,b)=>a<=b,gt:(a,b)=>a>b,ge:(a,b)=>a>=b};
 
-export function normalizeXbarROptions(input,columnId){
- const {layout='long',subgroupColumnId=null,subgroupSize=5,limitsSize=null,estimator='rbar',unbias=true,...common}=input;
- if(!['long','wide'].includes(layout)||!['rbar','pooled'].includes(estimator)||typeof unbias!=='boolean'||
-    !Number.isInteger(subgroupSize)||subgroupSize<2||subgroupSize>100||
-    limitsSize!==null&&(!Number.isInteger(limitsSize)||limitsSize<2||limitsSize>100))
-  fail('Choose a subgroup layout, estimator and subgroup sizes from 2 to 100.');
+export function normalizeXbarOptions(input,columnId,kind){
+ const sChart=kind===XBAR_S,defaultEstimator=sChart?'sbar':'rbar',maximum=sChart?500000:100;
+ const {layout='long',subgroupColumnId=null,subgroupSize=sChart?10:5,limitsSize=null,estimator=defaultEstimator,unbias=true,...common}=input;
+ if(!['long','wide'].includes(layout)||![defaultEstimator,'pooled'].includes(estimator)||typeof unbias!=='boolean'||
+    !Number.isInteger(subgroupSize)||subgroupSize<2||subgroupSize>maximum||
+    limitsSize!==null&&(!Number.isInteger(limitsSize)||limitsSize<2||limitsSize>maximum))
+  fail('Choose a subgroup layout, estimator and subgroup sizes from 2 to '+maximum+'.');
  if(common.method!==undefined&&common.method!=='average'||common.nelson||common.span!==undefined&&common.span!==2)
-  fail('Choose a subgroup estimator for Xbar–R.');
- const base=normalizeImrOptions(common,columnId);
+  fail('Choose a subgroup estimator for '+controlChartName(kind)+'.');
+ const base=normalizeImrOptions(common,columnId,sChart&&layout==='wide'?500:12);
  if(!base.measurements.length||layout==='wide'&&base.measurements.length<2)
   fail('Choose at least one measurement column, or at least two columns for subgroups across rows.');
  if(subgroupColumnId!==null&&(typeof subgroupColumnId!=='string'||!subgroupColumnId.trim()||
@@ -33,7 +38,7 @@ export function normalizeXbarROptions(input,columnId){
  return {...base,layout,subgroupColumnId:layout==='long'?subgroupColumnId:null,subgroupSize,limitsSize,estimator,unbias};
 }
 
-export function xbarRColumns(dataset,request){
+export function xbarColumns(dataset,request){
  const columns=imrColumns(dataset,request);
  const subgroupId=request.options.subgroupColumnId;
  const index=dataset.columns.findIndex(column=>column.id===subgroupId);
@@ -41,7 +46,7 @@ export function xbarRColumns(dataset,request){
  return {...columns,subgroup:index<0?null:{index,col:dataset.columns[index]}};
 }
 
-function moments(values){
+function moments(values,sChart){
  let average=0,ss=0,minimum=Infinity,maximum=-Infinity;
  for(const [index,value] of values.entries()){
   const delta=value-average;
@@ -50,7 +55,8 @@ function moments(values){
   minimum=Math.min(minimum,value);maximum=Math.max(maximum,value);
  }
  const n=values.length;
- return {n,value:n?average:null,range:n>1?maximum-minimum:null,ss};
+ if(sChart&&!Number.isFinite(ss))fail('The values are too large to calculate subgroup variation.');
+ return {n,value:n?average:null,range:n>1?(sChart?Math.sqrt(Math.max(0,ss)/(n-1)):maximum-minimum):null,ss};
 }
 
 function weightedMean(groups){
@@ -77,14 +83,25 @@ function estimateSigma(subgroups,options){
   const sum=valid.reduce((total,point)=>total+point.ss,0);
   return Math.sqrt(sum/df)/(options.unbias?c4(df):1);
  }
+ if(options.estimator==='sbar'&&!options.unbias)
+  return valid.reduce((sum,point)=>sum+point.range,0)/valid.length;
  let sum=0,weights=0;
  for(const point of valid){
-  const {d2,d3}=imrRangeConstants(point.n);
-  const weight=(d2/d3)**2;
-  sum+=weight*(point.range/d2);
+  const {center,scale}=subgroupDispersion(point.n,options.estimator==='sbar',true);
+  const weight=(center/scale)**2;
+  sum+=weight*(point.range/center);
   weights+=weight;
  }
  return sum/weights;
+}
+
+function subgroupDispersion(size,sChart,unbias){
+ if(!sChart){
+  const {d2,d3}=imrRangeConstants(size);
+  return {center:d2,scale:d3};
+ }
+ const center=c4(size-1),scale=Math.sqrt(1-center*center);
+ return unbias?{center,scale}:{center:1,scale:scale/center};
 }
 
 function subgroupLambdaInterval(score,count,round){
@@ -173,7 +190,7 @@ function extendedEstimates(baseline,sampleMean,sigma,options){
   max:weightedMean(sorted.slice(-options.extremeCount))};
 }
 
-function pointLimits(n,center,sigma,extended,options,meanK,rangeK){
+function pointLimits(n,center,sigma,extended,options,meanK,rangeK,sChart){
  const size=options.limitsSize??n,scale=size&&sigma!==null?sigma/Math.sqrt(size):null;
  const i={center,scale,lower:null,upper:null};
  if(scale!==null&&center!==null){
@@ -189,8 +206,8 @@ function pointLimits(n,center,sigma,extended,options,meanK,rangeK){
  }
  const mr={center:null,scale:null,lower:null,upper:null};
  if(size>=2&&n>=2&&sigma!==null){
-  const {d2,d3}=imrRangeConstants(size);
-  mr.center=d2*sigma;mr.scale=d3*sigma;
+  const spread=subgroupDispersion(size,sChart,options.unbias);
+  mr.center=spread.center*sigma;mr.scale=spread.scale*sigma;
   mr.lower=Math.max(0,mr.center-rangeK*mr.scale);mr.upper=mr.center+rangeK*mr.scale;
  }
  if([...Object.values(i),...Object.values(mr)].some(value=>value!==null&&!Number.isFinite(value)))
@@ -198,7 +215,7 @@ function pointLimits(n,center,sigma,extended,options,meanK,rangeK){
  return {i,mr};
 }
 
-function finishStage(phase,options,sharedBoxCox){
+function finishStage(phase,options,sharedBoxCox,sChart){
  const override=stageOverride(options.stageLambda,phase);
  const fixed=override?.lambda??(options.boxCox==='manual'?options.lambda:null);
  const boxCoxFit=fixed===null?
@@ -207,7 +224,7 @@ function finishStage(phase,options,sharedBoxCox){
  const points=phase.points.map(point=>{
   const members=point.members.map(member=>({...member,value:lambda===null?member.raw:lambda===0?Math.log(member.raw):member.raw**lambda}));
   if(members.some(member=>!Number.isFinite(member.value)))fail('The Box-Cox transformation overflowed.');
-  return {...point,members,...moments(members.map(member=>member.value))};
+  return {...point,members,...moments(members.map(member=>member.value),sChart)};
  });
  const baseline=points.filter(point=>point.estimate&&point.n>0);
  const sampleMean=weightedMean(baseline),history=stageOverride(options.stageHistorical,phase);
@@ -216,7 +233,7 @@ function finishStage(phase,options,sharedBoxCox){
  const extended=extendedEstimates(baseline,sampleMean,sigma,options);
  const meanK=options.individualRules.find(rule=>rule.id===1)?.k??3;
  const rangeK=options.rangeRules.find(rule=>rule.id===1)?.k??3;
- for(const point of points)Object.assign(point,pointLimits(point.n,center,sigma,extended,options,meanK,rangeK));
+ for(const point of points)Object.assign(point,pointLimits(point.n,center,sigma,extended,options,meanK,rangeK,sChart));
  const meanRules=options.extended==='off'?options.individualRules:options.individualRules.filter(rule=>rule.id===1);
  const iSignals=imrSignals(points.map(point=>point.value),points.map(point=>point.i),meanRules);
  const mrSignals=imrSignals(points.map(point=>point.range),points.map(point=>point.mr),options.rangeRules);
@@ -236,8 +253,9 @@ function finishStage(phase,options,sharedBoxCox){
   historicalMean:historicalMean!==null,historicalSigma:historicalSigma!==null,i,mr,points};
 }
 
-export async function computeXbarR(dataset,request,{signal,onProgress}={}){
- const columns=xbarRColumns(dataset,request),options=request.options,reader=datasetReader(dataset);
+export async function computeXbar(dataset,request,{signal,onProgress}={}){
+ const sChart=request.method===XBAR_S,name=controlChartName(request.method);
+ const columns=xbarColumns(dataset,request),options=request.options,reader=datasetReader(dataset);
  const {measurements,group,stage,subgroup,stamps,condition}=columns;
  const start=request.selection?.start??0,end=request.selection?.end??reader.rowCount;
  if((end-start)*measurements.length>500000)fail('Select no more than 500,000 row and measurement combinations.');
@@ -261,7 +279,7 @@ export async function computeXbarR(dataset,request,{signal,onProgress}={}){
  for(let row=start;row<end;row++){
   if((row-start)%2048===0){
    onProgress?.(row-start,end-start);await yieldToEventLoop();
-   if(signal?.aborted)throw new DataError('ABORTED','Xbar–R calculation cancelled.');
+   if(signal?.aborted)throw new DataError('ABORTED',name+' calculation cancelled.');
   }
   const sourceRow=row+1,streamKey=read(row,group),marker=stageLabel(read(row,stage),stageType);
   let stream=streams.get(streamKey);
@@ -324,19 +342,20 @@ export async function computeXbarR(dataset,request,{signal,onProgress}={}){
    }))}));
    if(!phaseList.length)continue;
    const fit=options.boxCox==='auto'?pooledBoxCox(phaseList.flatMap(phase=>phase.points),options.roundLambda):null;
-   const stages=phaseList.map(phase=>finishStage(phase,stageOptions,fit));
+   const stages=phaseList.map(phase=>finishStage(phase,stageOptions,fit,sChart));
    panels.push({measurement:wide?'Subgroup measurements':col.name,columnId:col.id,unit:col.unit??'',group:stream.label,stages});
   }
  }
  for(const entry of [...stageOptions.stageHistorical,...stageOptions.stageLambda]){
   if(!validStages.has(JSON.stringify([entry.stage,entry.startRow??null])))fail('No chart stage matches “'+entry.stage+'” and its starting row.');
  }
- if(signal?.aborted)throw new DataError('ABORTED','Xbar–R calculation cancelled.');
+ if(signal?.aborted)throw new DataError('ABORTED',name+' calculation cancelled.');
  onProgress?.(end-start,end-start);
  const warnings=[];
  if(!panels.length)warnings.push('NO_ELIGIBLE_OBSERVATIONS');
- if(panels.some(panel=>panel.stages.some(phase=>phase.subgroupSizeWarning)))warnings.push('XBAR_R_ASSUMED_SUBGROUP_SIZE_SPREAD');
- if(panels.some(panel=>panel.stages.some(phase=>phase.extendedFallback)))warnings.push('XBAR_R_EXTENDED_LIMIT_FALLBACK');
+ const warningPrefix=sChart?'XBAR_S':'XBAR_R';
+ if(panels.some(panel=>panel.stages.some(phase=>phase.subgroupSizeWarning)))warnings.push(warningPrefix+'_ASSUMED_SUBGROUP_SIZE_SPREAD');
+ if(panels.some(panel=>panel.stages.some(phase=>phase.extendedFallback)))warnings.push(warningPrefix+'_EXTENDED_LIMIT_FALLBACK');
  return {schemaVersion:1,request,result:{panels,stampLabels:stamps.length?stamps.map(({col})=>col.name):['Subgroup']},
   observations:{included:panels.reduce((total,panel)=>total+panel.stages.reduce((n,phase)=>n+phase.points.reduce((k,point)=>k+point.n,0),0),0)},
   warnings};

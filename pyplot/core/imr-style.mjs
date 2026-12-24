@@ -12,7 +12,7 @@ export const IMR_STYLE_DEFAULTS=Object.freeze({
 
 export function normalizeImrStyle(input){
  const code='INVALID_RESULT_CONFIGURATION';
- checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),'meanSize','rangeSize'],code);
+ checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),'meanSize','rangeSize','referenceXs','referenceYs'],code);
  const style={...IMR_STYLE_DEFAULTS,...input};
  const fail=()=>{throw new DataError(code,'Enter valid I-MR chart formatting.');};
  if(!['stacked','side','separate','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
@@ -29,6 +29,11 @@ export function normalizeImrStyle(input){
  if(style.lsl!==null&&style.usl!==null&&style.lsl>=style.usl)fail();
  for(const key of ['meanSize','rangeSize'])if(Object.hasOwn(style,key))
   style[key]=style[key]===null?null:normalizeChartSize(style[key]);
+ for(const key of ['referenceXs','referenceYs'])if(Object.hasOwn(style,key)){
+  const values=style[key];
+  if(!Array.isArray(values)||values.length>50||!values.every(Number.isFinite))fail();
+  style[key]=[...new Set(values)];
+ }
  return style;
 }
 
@@ -59,6 +64,10 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
  }
  for(const [key,label] of Object.entries({rangeLabel:range+' Y-axis label',subtitle:'Chart subtitle',footnote:'Chart footnote',eventLabel:'Event label'}))
   add(key,label,'text');
+ if(slug==='xbar-s'){
+  add('referenceXs','Subgroup index reference lines (space-separated)','text');
+  add('referenceYs','Xbar Y reference lines (space-separated)','text');
+ }
  return {
   load(visible,value,panels=[]){
    root.hidden=!visible;
@@ -70,13 +79,15 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
    sizes={...(meanSize!==undefined?{meanSize}:{}),...(rangeSize!==undefined?{rangeSize}:{})};
    for(const [key,control] of Object.entries(controls)){
     if(control.type==='checkbox')control.checked=style[key];
-    else control.value=key==='stream'?Math.min(style.stream,Math.max(0,panels.length-1)):style[key]??'';
+    else control.value=key==='stream'?Math.min(style.stream,Math.max(0,panels.length-1)):
+     Array.isArray(style[key])?style[key].join(' '):style[key]??'';
    }
   },
   capture(){
    return normalizeImrStyle({...sizes,...Object.fromEntries(Object.entries(controls).map(([key,control])=>[key,
     control.type==='checkbox'?control.checked:control.type==='number'?(control.value===''?null:control.valueAsNumber):
-    key==='stream'?Number(control.value):control.value]))});
+    key==='stream'?Number(control.value):key==='referenceXs'||key==='referenceYs'?
+     control.value.trim().split(/\s+/).filter(Boolean).map(Number):control.value]))});
   },
  };
 }
