@@ -19,7 +19,7 @@ The owner approved a clean Minitab-inspired desktop-style workspace as the targe
 
 The owner's second explicit selection is the light-gray UpSkillSprint PyPlot mockup with labeled toolbar buttons and four centered welcome actions, not the simplified schematic. Treat the following layout specification as the controlling visual acceptance baseline:
 
-- At desktop widths, use a thin branded title strip, then a single compact text menu row (File, Edit, Data, Calc, Stat, Graph, View, Tools, Assistant, Help), then one labeled icon toolbar. No large website navigation or dashboard header inside the workbench.
+- At desktop widths, use a thin branded title strip, then a single compact text menu row (File, Edit, Data, Calc, Stat, Graph, View, Tools, Assistant, Help), then one labeled icon toolbar. Leave out a menu or command until it is supported; DOE, Assistant and Dot Plot are currently omitted. No large website navigation or dashboard header inside the workbench.
 - Toolbar left-to-right: New, Open, Save, Import (dropdown), Print, Undo, Redo; then grouped dropdowns Graph, Stat, DOE, Control, Capability, Regression; Help at the right. Retain the reference's icon-above-label treatment for file commands and icon-plus-label treatment for analysis groups. Unimplemented commands must be disabled with explanations or omitted until supported.
 - Navigator spans the full working height at left, approximately 17% of desktop width (about 190 px at 1120 px), with a slim header and close/collapse control. Remaining width is the results/worksheet region.
 - Results canvas occupies approximately the upper 60–65% of the right working region; worksheet occupies the lower 35–40%. Both are resizable; proportions are starting targets, not fixed pixel constraints.

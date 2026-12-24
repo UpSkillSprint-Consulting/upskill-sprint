@@ -334,3 +334,24 @@ test('choosing a command keeps its menu closed when the layout moves under a sti
   enter();
   assert.equal(menu.open, true, 'a later hover opens it again');
 });
+
+test('menus leave out commands that are not built yet, and any menu that would be empty', async t => {
+  const [{ createApplicationShell }, { APPLICATION_COMMANDS, bindApplicationCommands }] = await modules;
+  const { window } = new JSDOM(markup, { url: 'https://pyplot.invalid/pyplot/' });
+  t.after(() => window.close());
+  const { document } = window;
+  const shell = createApplicationShell(document);
+  const commands = bindApplicationCommands({ document, getState: () => 'ready',
+    authorize: async () => () => true, reveal: shell.reveal, canReveal: shell.canReveal });
+  t.after(() => commands.dispose());
+  shell.attach(commands, () => {}, () => {});
+  const unavailable = APPLICATION_COMMANDS.filter(command => command.reason);
+  assert.ok(unavailable.length);
+  const labels = [...document.querySelectorAll('.pp-shell-menu button, .pp-shell-menu a, .pp-shell-menu summary')]
+    .map(item => item.textContent.trim());
+  for (const { label } of unavailable) assert.ok(!labels.includes(label), label + ' is not offered');
+  const menus = [...document.querySelectorAll('.pp-shell-menubar .pp-shell-menu')];
+  assert.ok(menus.some(menu => menu.querySelector('summary').textContent === 'Help'));
+  for (const menu of menus) assert.ok(menu.querySelector('button, a'), menu.textContent + ' has an entry');
+  assert.doesNotMatch(document.querySelector('.pp-chart-picker').textContent, /Planned/);
+});
