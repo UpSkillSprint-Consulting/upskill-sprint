@@ -517,6 +517,7 @@ try {
         await canvas.dblclick({position:{x:16,y:16}});
         await page.waitForFunction(()=>Boolean(document.fullscreenElement));
         await results.getByRole('button',{name:'Restore chart',exact:true}).waitFor();
+        await results.locator(':fullscreen').getByText('Chart size',{exact:true}).waitFor();
         await canvas.press('Shift+F10');
         const maximizedActions=results.locator(':fullscreen .pp-chart-context-panel');
         await maximizedActions.getByRole('button',{name:'Reset chart size to Auto',exact:true}).waitFor();
@@ -525,6 +526,7 @@ try {
         await results.getByRole('button',{name:'Restore chart',exact:true}).click();
         await page.waitForFunction(()=>!document.fullscreenElement);
       }
+      assert.equal(await results.locator('.pp-result-actions').getByText('Chart size',{exact:true}).count(),1);
       await results.getByText('Chart size',{exact:true}).click();
       await results.getByLabel('Width (px)',{exact:true}).fill('600');
       await results.getByLabel('Height (px)',{exact:true}).fill('400');

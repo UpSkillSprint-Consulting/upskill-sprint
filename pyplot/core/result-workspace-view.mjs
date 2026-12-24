@@ -321,7 +321,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     changed();
   });
   summaryToggle.setAttribute('aria-controls',body.id);
-  controls.append(summaryToggle);
+  const chartTools=el('div');chartTools.className='pp-chart-tools';
+  controls.append(summaryToggle,chartTools);
   const maximize=button('Maximize chart',()=>{
     if(document.fullscreenElement===main)void document.exitFullscreen();
     else if(main.requestFullscreen)void main.requestFullscreen().catch(()=>{status.textContent='This browser could not maximize the chart.';});
@@ -349,9 +350,15 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   chartActions.prepend(button('Edit chart configuration',()=>edit.click()),formatAction,maximizeAction,resetSize);
   document.addEventListener('fullscreenchange',()=>{
     closeChartActions(chartActions.contains(document.activeElement));
-    maximize.textContent=document.fullscreenElement===main?'Restore chart':'Maximize chart';
+    const maximized=document.fullscreenElement===main;
+    maximize.textContent=maximized?'Restore chart':'Maximize chart';
+    // Only the chart area is shown full screen, so its tools go with it and come back after.
+    const focused=chartTools.contains(document.activeElement)?document.activeElement:null;
+    if(maximized)main.prepend(chartTools);
+    else summaryToggle.after(chartTools);
+    focused?.focus({preventScroll:true});
   });
-  main.append(maximize);
+  chartTools.append(sizing.controls,axisEditor.panel,maximize);
   body.className='pp-statistical-profile';
   const chart=createResultChartView({document,host:chartHost});
   const raincloudResults=createRaincloudResultControls(document,{
@@ -401,7 +408,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   controls.append(exportMenu,more);
   exportFormat.addEventListener('change',updateExports);
   let imageReady=false,exportTask,capabilityStorageBusy=false;
-  main.append(sizing.controls,axisEditor.panel,raincloudResults.root,sizing.viewport,diagnosticsHost,body);
+  main.append(raincloudResults.root,sizing.viewport,diagnosticsHost,body);
   const probabilityHost=el('section');probabilityHost.hidden=true;probabilityHost.setAttribute('aria-label','Saved Probability Distributions');
   main.append(probabilityHost);
   let probabilityView,probabilityKey=null,probabilityRequest=null,probabilityTicket=0,capturingProbability=false;
@@ -909,7 +916,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   function dockChartSettings(){
     if(inspector.hidden){
-      main.prepend(sizing.controls,axisEditor.panel);
+      chartTools.prepend(sizing.controls,axisEditor.panel);
       exportControls.insertBefore(imageExport.panel,exportStatus);
     }else{
       sizeOptions.lastElementChild.append(sizing.controls,axisEditor.panel);

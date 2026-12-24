@@ -1157,3 +1157,40 @@ test('legend titles use the worksheet columns that define the grouped series',as
  assert.equal(plotlyLegendOptions(graph,700,[{name:'Day'}]).title.text,'Product &amp; Grade › Operator &lt;A&gt;');
  assert.equal(svgLegendSpace(graph,600,3).bottom-svgLegendSpace({},600,3).bottom,21);
 });
+
+test('chart tools share the result action row and follow the chart into full screen and Graph Options',async t=>{
+ const [{createWorkerService},{createResultWorkspaceView}]=await Promise.all([
+  import('../pyplot/core/worker-service.mjs'),import('../pyplot/core/result-workspace-view.mjs'),
+ ]);
+ const worker=createWorkerService();
+ const dataset=worker('register',{input:{name:'Measurement',source:{kind:'sample'},columns:[{name:'Diameter',type:'number'}],rows:[[1],[2],[3]]}});
+ const snapshot=await worker('statisticalComputation',{schemaVersion:1,method:'histogram',methodVersion:1,source:{datasetId:dataset.id,version:1,
+  datasetSchemaVersion:dataset.schemaVersion,columnId:dataset.columns[0].id},options:{bins:2}});
+ const {window}=new JSDOM('<main></main><aside></aside>',{url:'https://pyplot.invalid/'});t.after(()=>window.close());
+ const {document}=window,root=document.querySelector('main');
+ let fullscreen=null,view;
+ Object.defineProperty(document,'fullscreenElement',{get:()=>fullscreen});
+ view=createResultWorkspaceView({document,root,navigator:document.querySelector('aside'),reveal(){view.visible(true);},changed(){},
+  editProfile(){},getOwner:()=>null,renderProfile(){},api:{}});
+ view.show(true);
+ view.restore({schemaVersion:2,documents:[{id:'hist-1',title:'Reference',kind:'reference-histogram',request:snapshot.request,
+  policy:'manual',graph,snapshot}],open:['hist-1'],active:'hist-1',layout});
+ await tick();
+ const actions=root.querySelector('.pp-result-actions'),main=root.querySelector('.pp-result-layout > div');
+ const size=root.querySelector('.pp-chart-size-options'),axes=root.querySelector('.pp-chart-axis-options');
+ const maximize=[...root.querySelectorAll('button')].find(button=>button.textContent==='Maximize chart');
+ const place=host=>[size,axes,maximize].map(item=>host.contains(item));
+ assert.deepEqual(place(actions),[true,true,true]);
+ fullscreen=main;document.dispatchEvent(new window.Event('fullscreenchange'));
+ assert.deepEqual(place(main),[true,true,true]);
+ assert.equal(maximize.textContent,'Restore chart');
+ fullscreen=null;document.dispatchEvent(new window.Event('fullscreenchange'));
+ assert.deepEqual(place(actions),[true,true,true]);
+ const inspect=root.querySelector('#pp-format-active-result');
+ inspect.click();await tick();
+ assert.deepEqual(place(root.querySelector('#pp-result-inspector')),[true,true,false]);
+ inspect.click();await tick();
+ assert.deepEqual(place(actions),[true,true,true]);
+ assert.equal(size.nextElementSibling,axes);
+ assert.equal(axes.nextElementSibling,maximize);
+});

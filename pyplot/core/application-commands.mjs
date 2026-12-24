@@ -32,21 +32,16 @@ export const PLOT_COMMANDS = Object.freeze([
 
 export const PLOT_FAMILIES = Object.freeze([
   {label: 'Distribution Analysis', icon: 'histogram',
-    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability', 'graph.probability-distributions', 'graph.distribution-fit-comparison'],
-    planned: ['Dot Plot']},
+    charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability', 'graph.probability-distributions', 'graph.distribution-fit-comparison']},
   {label: 'Relationship Analysis', icon: 'scatterplot',
-    charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.correlation-bubble-matrix', 'graph.regression', 'graph.quantile-regression'],
-    planned: []},
+    charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.correlation-bubble-matrix', 'graph.regression', 'graph.quantile-regression']},
   {label: 'Comparison Analysis', icon: 'graph',
-    charts: ['graph.bar-chart'], planned: []},
+    charts: ['graph.bar-chart']},
   {label: 'Quality Analysis', icon: 'control',
-    charts: ['graph.pareto', ...CONTROL_CHART_GROUPS.flatMap(group => group.ids)], planned: []},
+    charts: ['graph.pareto', ...CONTROL_CHART_GROUPS.flatMap(group => group.ids)]},
   {label: 'PlotFusion', icon: 'scatter-trio',
-    charts: ['graph.scatter-bubble-fusion', 'graph.scatter-trio', 'graph.boxviolin', 'graph.box-histogram', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud', 'graph.residual360'],
-    planned: []},
-].map(({charts, planned, ...family}) => Object.freeze({
-  ...family, charts: Object.freeze(charts), planned: Object.freeze(planned),
-})));
+    charts: ['graph.scatter-bubble-fusion', 'graph.scatter-trio', 'graph.boxviolin', 'graph.box-histogram', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud', 'graph.residual360']},
+].map(({charts, ...family}) => Object.freeze({...family, charts: Object.freeze(charts)})));
 
 const commands = [
   { id: 'file.new', category: 'File', label: 'New workspace', icon: 'new', control: 'wp-new' },

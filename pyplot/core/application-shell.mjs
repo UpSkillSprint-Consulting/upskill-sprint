@@ -200,13 +200,8 @@ export function createApplicationShell(document) {
   }
 
   function plotMenu(label, {buttonStyle = false, scatterLink} = {}) {
-    const families = PLOT_FAMILIES.map(({label: familyName, icon, charts, planned}) => {
+    const families = PLOT_FAMILIES.map(({label: familyName, icon, charts}) => {
       const entries = charts.map(id => id === 'graph.create' && scatterLink ? scatterLink : commandButton(id));
-      for (const chart of planned) {
-        const item = node('span', chart, 'pp-chart-planned');
-        item.append(node('span', 'Planned'));
-        entries.push(item);
-      }
       return menuFamily(familyName, icon, entries);
     });
     const menu = disclosure(label, families, {icon: buttonStyle ? 'graph' : undefined, buttonStyle});
@@ -238,7 +233,6 @@ export function createApplicationShell(document) {
         commandEntry('data.select-variables'),
         commandEntry('data.prepare-analysis'),
       ]),
-      commandButton('stat.doe'),
     ], {buttonStyle, icon});
     menu.classList.add('pp-stat-picker');
     return menu;
@@ -296,7 +290,8 @@ export function createApplicationShell(document) {
       workspaceNav.append(statMenu(name, {links: originalLinks}));
       continue;
     }
-    const category = APPLICATION_COMMANDS.filter(command => (menuOverrides[command.id] ?? command.category) === name);
+    // A fixed reason marks a command that is not built yet. Leave it out, and its menu if nothing is left.
+    const category = APPLICATION_COMMANDS.filter(command => !command.reason && (menuOverrides[command.id] ?? command.category) === name);
     if (!category.length) continue;
     const entries = category.flatMap(command => {
       const link = command.key && originalLinks.find(item => item.hash === '#' + command.target);
