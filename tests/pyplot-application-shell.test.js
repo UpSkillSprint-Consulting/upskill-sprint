@@ -207,6 +207,39 @@ test('mouse opens menus, touch waits for activation and layouts preserve both wo
   assert.equal(shell.resultSurface.captureLayout().navigatorCollapsed,false);
 });
 
+test('worksheet opens on its data, with tools collapsed and the view state and column paging in reach', async t => {
+  const [{ createApplicationShell }] = await modules;
+  const { window } = new JSDOM(markup, { url: 'https://pyplot.invalid/pyplot/' });
+  t.after(() => window.close());
+  const { document } = window;
+  const element = id => document.getElementById(id);
+  const shell = createApplicationShell(document);
+  shell.show('ready');
+  for (const id of ['pyplot-member', 'pp-explorer', 'pe-work']) element(id).hidden = false;
+  const dataset = {id:'218261e2-example', name:'Readings', version:1, rowCount:40, columnCount:30};
+  shell.setDatasets({datasets:[dataset], active:{id:dataset.id, version:1}});
+  const panels = [element('pp-worksheet-tools'), element('pp-worksheet-view-controls')];
+  const toggle = document.querySelector('[aria-controls~=pp-worksheet-tools]');
+  const expanded = value => {
+    assert.equal(toggle.getAttribute('aria-expanded'), String(value));
+    assert.equal(toggle.textContent, value ? 'Hide worksheet tools' : 'Show worksheet tools');
+    assert.deepEqual(panels.map(panel => panel.hidden), [!value, !value]);
+  };
+  assert.equal(toggle.hidden, false);
+  expanded(false);
+  // Collapsing the tools must not hide the data, an applied filter, or columns past the first page.
+  for (const id of ['pe-scroll', 'pp-applied-sheet-view', 'pe-cols-prev', 'pe-cols-next']) {
+    assert.equal(element(id).closest('[hidden]'), null, id + ' stays available');
+  }
+  toggle.click();
+  expanded(true);
+  shell.setDatasets({datasets:[{...dataset, version:2}], active:{id:dataset.id, version:2}});
+  expanded(true);
+  shell.show('denied');
+  expanded(false);
+  assert.equal(element('pe-cols-next').closest('[hidden]') !== null, true, 'no paging without a worksheet');
+});
+
 test('worksheet selection copies bounded values, preserves text fields and neutralizes formulas', async () => {
   const [, , { worksheetRange, worksheetClipboardText }] = await modules;
   const tile = { columns: ['x', 'y'], rows: [

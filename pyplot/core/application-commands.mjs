@@ -79,6 +79,19 @@ const byId = new Map(APPLICATION_COMMANDS.map(command => [command.id, command]))
 const byAnchor = new Map(APPLICATION_COMMANDS.filter(command => command.key || command.fragment).map(command => ['#' + (command.fragment ?? command.target), command]));
 const byKey = new Map(APPLICATION_COMMANDS.filter(command => command.key).map(command => [command.key, command]));
 
+// A tool window floats over the workspace. Scroll its contents to the target, and
+// move the page only as far as needed to keep the title bar and Close button visible.
+function showTarget(target) {
+  const body = target.closest('.pp-tool-window-body');
+  if (!body) {
+    target.scrollIntoView({ block: 'start' });
+    return;
+  }
+  const inset = parseFloat(target.ownerDocument.defaultView.getComputedStyle(body).paddingTop) || 0;
+  body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top - inset;
+  body.closest('.pp-tool-window').querySelector('.pp-tool-window-titlebar').scrollIntoView({ block: 'nearest' });
+}
+
 export function bindApplicationCommands({ document, getState, authorize, reveal = () => {}, canReveal = () => false,
   prepare = () => {}, onExecuted = () => {} }) {
   const workspace = document.getElementById('pyplot-member');
@@ -142,7 +155,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     if (target.localName === 'details') target.open = true;
     const focus = target.localName === 'details' ? target.querySelector('summary') : target;
     focus.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'start' });
+    showTarget(target);
     onExecuted(id);
     return availability;
   }

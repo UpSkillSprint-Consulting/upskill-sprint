@@ -59,7 +59,7 @@
 
 .pp-shell-menu > summary,
 .pp-shell-toolbar button, .pp-shell-titlebar button, .pp-shell-navigator button,
-.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button, .pp-worksheet-tab-color-control select,
+.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button, .pp-sheet-column-pager button, .pp-worksheet-tab-color-control select,
 #pp-open-analysis {
   background: var(--pp-app-surface);
   color: var(--pp-app-text);
@@ -480,6 +480,9 @@
 }
 .pp-result-tab-item { flex-wrap: nowrap; }
 .pp-sheet-filters { margin-block-end: var(--pp-app-space-2); }
+.pp-sheet-column-pager { display: flex; flex-wrap: wrap; gap: var(--pp-app-space-1); margin-inline-start: auto; }
+.pp-sheet-column-pager:is([hidden], :not(:has(button:enabled))) { display: none; }
+#pp-applied-sheet-view:not(:empty) { font-weight: 600; }
 .pp-worksheet-context {
   inset: auto;
   position: fixed;

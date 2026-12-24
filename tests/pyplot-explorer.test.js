@@ -219,3 +219,24 @@ test('a narrowed query discards queued offsets from the old grid and revocation 
   assert.equal(get('status').textContent,'Operation cancelled.');
  }finally{dom.window.close();}
 });
+
+test('the applied view label follows the view when a saved filter is restored or cleared',async()=>{
+ const {JSDOM}=await import('jsdom');
+ const {readFileSync}=require('node:fs'),{resolve}=require('node:path');
+ const dom=new JSDOM(readFileSync(resolve('pyplot/index.html'),'utf8'));
+ const {document}=dom.window;
+ const label=document.createElement('span');label.id='pp-applied-sheet-view';document.body.append(label);
+ const {createExplorerView}=(await modules)[2];
+ const {explorer,dataset,pin}=await fixture([['a',1],['b',null]]);
+ const view=createExplorerView({document,managed:true,api:{explorerPage:(args,{signal})=>explorer.page(args,signal)}});
+ try{
+  view.show('ready');
+  const columnId=dataset.columns[1].id;
+  view.restoreWorkspaceState({datasetPin:pin,columnId,columnOffset:0,
+   query:{search:'',filter:{columnId,state:'valid'},sort:{columnId,direction:'desc'}}});
+  view.adopt(dataset);
+  assert.equal(label.textContent,'Filtered · Sorted');
+  view.adopt({...dataset,version:2});
+  assert.equal(label.textContent,'');
+ }finally{view.show('denied');dom.window.close();}
+});

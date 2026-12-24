@@ -302,6 +302,10 @@ try {
       const rows = page.locator('#pe-body [data-pe-row]');
       await rows.first().waitFor();
       await closeWindows();
+      // A new worksheet opens on its data; the tools stay collapsed until requested.
+      assert.equal(await page.locator('#pp-worksheet-view-controls').isVisible(),false);
+      assert.equal(await page.locator('#pp-worksheet-tools').isVisible(),false);
+      assert.equal(await page.locator('.pp-sheet-column-pager').isVisible(),false,'one page of columns needs no paging');
       const keepWorksheet=page.locator('[id="'+firstId+'"]');
       await keepWorksheet.click();
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);

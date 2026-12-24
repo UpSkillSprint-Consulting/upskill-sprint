@@ -587,7 +587,11 @@ export function createApplicationShell(document) {
   clearFilters.id='pp-clear-worksheet-view';
   const appliedView = node('span');appliedView.id='pp-applied-sheet-view';
   appliedView.setAttribute('role','status');
-  query.append(clearFilters,appliedView);
+  query.append(clearFilters);
+  // Columns past the first page are reachable only with these buttons, so they stay beside the tabs.
+  const columnPager = node('div', null, 'pp-sheet-column-pager');
+  columnPager.hidden = true;
+  columnPager.append(byId('pe-cols-prev'), byId('pe-cols-next'));
   sheetFilters.append(query,byId('pe-rows-prev').parentElement,byId('pe-selection-controls'),byId('pe-rename-column'));
   const profile = byId('pe-profile');
   const validation = byId('pv-panel');
@@ -603,9 +607,8 @@ export function createApplicationShell(document) {
   const addWorksheet = commandButton('file.import', 'Add worksheet');
   addWorksheet.setAttribute('aria-label', 'Add worksheet');
   addWorksheet.append(document.createTextNode(' +'));
-  const worksheetToolsToggle = button('Hide worksheet tools', () => setWorksheetToolsExpanded(worksheetTools.hidden));
+  const worksheetToolsToggle = button('', () => setWorksheetToolsExpanded(worksheetTools.hidden));
   worksheetToolsToggle.setAttribute('aria-controls', sheetFilters.id+' '+worksheetTools.id);
-  worksheetToolsToggle.setAttribute('aria-expanded', 'true');
   worksheetToolsToggle.hidden = true;
   function setWorksheetToolsExpanded(expand) {
     if (!expand && [worksheetTools,sheetFilters].some(area=>area.contains(document.activeElement))) worksheetToolsToggle.focus();
@@ -614,6 +617,8 @@ export function createApplicationShell(document) {
     worksheetToolsToggle.textContent = expand ? 'Hide worksheet tools' : 'Show worksheet tools';
     worksheetToolsToggle.setAttribute('aria-expanded', String(expand));
   }
+  // Start with the data in view. The tools open on request.
+  setWorksheetToolsExpanded(false);
   worksheetLabel.className = '';
   const tabColorLabel = node('label', null, 'pp-worksheet-tab-color-control');
   const tabColorCaption = node('span', 'Tab color');
@@ -682,9 +687,9 @@ export function createApplicationShell(document) {
   tabs.addEventListener('keydown',event=>{
     if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openWorksheetTabActions(event);
   });
-  worksheetHeader.append(worksheetLabel, byId('pe-pin'), tabColorLabel, worksheetToolsToggle,tabMenu);
+  worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, tabColorLabel, worksheetToolsToggle,tabMenu);
   const sheetTabs = node('div', null, 'pp-sheet-tabs');
-  sheetTabs.append(tabs, addWorksheet);
+  sheetTabs.append(tabs, addWorksheet, columnPager);
   worksheetData.prepend(sheetFilters);
   worksheet.append(worksheetHeader, sheetTabs, sheetActionStatus, explorer);
   explorer.addEventListener('pp-show-worksheet-tools',()=>{
@@ -930,7 +935,7 @@ export function createApplicationShell(document) {
     tabs.hidden = !datasets.length;
     syncTabColorControl();
     const active = datasets.find(dataset => dataset.id === currentDataset?.id);
-    worksheetToolsToggle.hidden = !active;
+    worksheetToolsToggle.hidden = columnPager.hidden = !active;
     tabMenu.hidden=!datasets.length;
     if(contextTab&&!entries.has(contextTab.dataset.id)){
       tabMenu.open=false;
@@ -1055,7 +1060,7 @@ export function createApplicationShell(document) {
         toolWindows.closeAll({restoreFocus: false});
         worksheetTabColors.clear();
         setDatasets(null);
-        setWorksheetToolsExpanded(true);
+        setWorksheetToolsExpanded(false);
         setAnalysis();
         selectView(null);
         for (const menu of menus) menu.open = false;
