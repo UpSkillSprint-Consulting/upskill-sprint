@@ -6,6 +6,7 @@ import {normalizeChartSize} from './chart-sizing.mjs';
 export const IMR_ZOOM_AXES=['xaxis','xaxis2','yaxis','yaxis2'];
 export const IMR_SAVED_ZOOM_LIMIT=64;
 const validRange=range=>Array.isArray(range)&&range.length===2&&range.every(Number.isFinite)&&range[0]<range[1];
+const uLimitStyles=['lower','upper'].flatMap(side=>['Color','Dash','Width'].map(property=>side+'Limit'+property));
 
 export function imrZoomChanges(event){
  const changes={};
@@ -26,7 +27,7 @@ export const IMR_STYLE_DEFAULTS=Object.freeze({
 
 export function normalizeImrStyle(input){
  const code='INVALID_RESULT_CONFIGURATION';
- checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),'meanSize','rangeSize','referenceXs','referenceYs','split','splitCount','splitPage','zoom'],code);
+ checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),...uLimitStyles,'meanSize','rangeSize','referenceXs','referenceYs','split','splitCount','splitPage','zoom'],code);
  const style={...IMR_STYLE_DEFAULTS,...input};
  const fail=()=>{throw new DataError(code,'Enter valid I-MR chart formatting.');};
  if(!['stacked','side','separate','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
@@ -40,6 +41,13 @@ export function normalizeImrStyle(input){
  }
  for(const [key,min,max] of [['guideWidth',.25,10],['lineWidth',.25,10],['markerSize',1,28],['opacity',.05,1]])
   if(!Number.isFinite(style[key])||style[key]<min||style[key]>max)fail();
+ for(const key of uLimitStyles){
+  const value=style[key];
+  if(value===undefined)continue;
+  if(key.endsWith('Color')&&value!==''&&(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value)))fail();
+  if(key.endsWith('Dash')&&value!==''&&!GUIDE_DASHES.includes(value))fail();
+  if(key.endsWith('Width')&&value!==null&&(!Number.isFinite(value)||value<.25||value>10))fail();
+ }
  if(style.lsl!==null&&style.usl!==null&&style.lsl>=style.usl)fail();
  for(const key of ['meanSize','rangeSize'])if(Object.hasOwn(style,key))
   style[key]=style[key]===null?null:normalizeChartSize(style[key]);
@@ -93,6 +101,11 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
  }
  for(const [key,label] of Object.entries({limitDash:'Control limit pattern',centerDash:'Center line pattern',stageDash:'Stage separator pattern'}))
   add(key,label,'select',GUIDE_DASHES.map(dash=>[dash,dash]));
+ if(slug==='u-chart')for(const [side,label] of [['lower','Lower limit'],['upper','Upper limit']]){
+  add(side+'LimitColor',label+' color (hex, blank for shared style)','text');
+  add(side+'LimitDash',label+' pattern','select',[['','Shared style'],...GUIDE_DASHES.map(dash=>[dash,dash])]);
+  add(side+'LimitWidth',label+' width (blank for shared style)','number').step='any';
+ }
  for(const [key,label] of Object.entries({guideWidth:'Guide width',lineWidth:'Observation line width',markerSize:'Marker size',opacity:'Observation opacity',
   target:'Target reference',lsl:'Lower specification reference',usl:'Upper specification reference',event:'Event observation index'})){
   const control=add(key,label,'number');control.step='any';
@@ -105,7 +118,7 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
   Object.assign(splitCount,{min:1,max:500000,step:1});
   controls.split.addEventListener('change',()=>{splitCount.disabled=controls.split.value!=='count';});
   add('referenceXs',(single?'Sample':'Subgroup')+' index reference lines (space-separated)','text');
-  add('referenceYs',(single?'Defect count':'Xbar Y')+' reference lines (space-separated)','text');
+  add('referenceYs',(single?mean:'Xbar Y')+' reference lines (space-separated)','text');
  }
  return {
   load(visible,value,panels=[]){

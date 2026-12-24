@@ -1932,7 +1932,7 @@ export async function checkScatterplot(browser,origin){
   const quality=families.filter({hasText:/^Quality Analysis$/});
   await quality.press('Enter');
   assert.deepEqual(await quality.locator('..').getByRole('button').allTextContents(),
-    ['Pareto Chart','I-MR Chart','Xbar–R Chart','Xbar–S Chart','C Chart']);
+    ['Pareto Chart','I-MR Chart','Xbar–R Chart','Xbar–S Chart','C Chart','U Chart']);
   await quality.press('Escape');
   assert.equal(await quality.locator('..').getAttribute('open'),null);
   assert.equal(await quality.evaluate(node=>node===document.activeElement),true);

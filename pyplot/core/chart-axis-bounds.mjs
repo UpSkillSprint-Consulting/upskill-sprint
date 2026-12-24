@@ -29,7 +29,8 @@ export function plotlyBounds(bounds,fallback){
 export function adjustableAxes(series){
  const plot=series[0];
  if(!plot||plot.correlationMatrix||plot.scatterMatrix)return [];
- if(plot.imr)return plot.imr.request.method==='c-chart'?[['x','Sample axis'],['y','Defect count axis']]:
+ if(plot.imr)return plot.imr.request.method==='u-chart'?[['x','Sample axis'],['y','Defect rate axis']]:
+  plot.imr.request.method==='c-chart'?[['x','Sample axis'],['y','Defect count axis']]:
   [['x','Observation axis'],['y','Individuals axis'],['secondary','Moving Range axis']];
  if(plot.capability)return [['x','Measurement axis'],['y','Histogram scale']];
  if(plot.spatial)return [['x','X axis'],['y','Y axis'],...(plot.spatial.request.options.mode==='3d'?[['z','Z axis']]:[])];

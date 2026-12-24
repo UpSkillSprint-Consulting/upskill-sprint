@@ -1196,6 +1196,15 @@
   min-width: 0;
   margin-block: .25rem;
 }
+.pp-u-stage-settings .pp-table-scroll {
+  margin-block-start: var(--pp-app-space-2);
+}
+.pp-u-stage-settings :is(input[type="text"], input[type="number"]) {
+  inline-size: 7rem;
+}
+.pp-u-stage-settings button + button {
+  margin-inline-start: var(--pp-app-space-2);
+}
 .pp-imr-setup > details > summary {
   padding: .4rem .25rem;
   cursor: pointer;
