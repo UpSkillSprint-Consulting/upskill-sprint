@@ -228,6 +228,12 @@ function optimalLambda(points,span,round){
 
 export const UNAVAILABLE_BOX_COX=Object.freeze({lambda:1,estimate:null,lower:null,upper:null});
 
+export function roundControlChartLambda(estimate,lower,upper){
+ const candidates=[-5,-4,-3,-2,-1,-.5,0,.5,1,2,3,4,5];
+ return candidates.filter(value=>value>=lower&&value<=upper)
+  .sort((a,b)=>Math.abs(a-estimate)-Math.abs(b-estimate)||b-a)[0]??estimate;
+}
+
 export function controlChartBoxCox(score,count,round){
  const unavailable=UNAVAILABLE_BOX_COX;
  let lo=-5,hi=5;
@@ -251,10 +257,7 @@ export function controlChartBoxCox(score,count,round){
   return inside;
  };
  const lower=bound(-5),upper=bound(5);
- const candidates=[-5,-4,-3,-2,-1,-.5,0,.5,1,2,3,4,5];
- const rounded=candidates.filter(value=>value>=lower&&value<=upper)
-  .sort((a,b)=>Math.abs(a-best)-Math.abs(b-best)||b-a)[0];
- return {lambda:round?(rounded??best):best,estimate:best,lower,upper};
+ return {lambda:round?roundControlChartLambda(best,lower,upper):best,estimate:best,lower,upper};
 }
 
 function extendedI(values,sigma,center,sampleMean,options){

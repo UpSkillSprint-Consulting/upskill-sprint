@@ -77,7 +77,8 @@ function columnsFor(part,subgroup){
    .replace('MR source rows','Range source rows'),type]):pointColumns;
  const tests=subgroup?rules.map(([label,type])=>[label.replace(/^I test/,'Xbar test').replace(/^MR test/,'R test'),type]):rules;
  const stage=subgroup?stageColumns.map(([name,type])=>[
-  name.replace('Individuals guide sigma','Combined sigma').replace('Individuals limit status','Xbar limit status'),type]):stageColumns;
+  name.replace('Individuals guide sigma','Combined sigma').replace('Individuals limit status','Xbar limit status')
+   .replace('Box-Cox approximate 95%','Box-Cox 95%'),type]):stageColumns;
  return part==='stages'?[...coreColumns,...stage]:
   [...coreColumns,...stage,...points,...(subgroup?subgroupColumns:[]),...tests];
 }
@@ -342,7 +343,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  const showLambdaInterval=panel.stages.some(stage=>stage.boxCoxFit!==null);
  const headings=['Stage','Start row','Baseline observations','Baseline ranges',...(!subgroup?['Nelson omissions']:[]),'Mean source','Sigma source',
   'Within σ',subgroup?'Combined σ':'Individuals guide σ','λ'];
- if(showLambdaInterval)headings.push('Estimated λ','Approximate 95% λ interval');
+ if(showLambdaInterval)headings.push('Estimated λ',subgroup?'95% λ interval':'Approximate 95% λ interval');
  for(const heading of [...headings,...(subgroup?['Xbar CL','Example Xbar LCL','Example Xbar UCL','Example R CL','Example R LCL','Example R UCL']:['I CL','I LCL','I UCL','MR CL','MR LCL','MR UCL'])])
   head.append(node('th',heading));
  thead.append(head);stagesTable.append(thead);
@@ -350,7 +351,11 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  for(const stage of panel.stages){
   const row=node('tr');
   const {boxCoxFit}=stage;
-  const lambdaInterval=boxCoxFit?.lower!=null?num(boxCoxFit.lower)+' to '+num(boxCoxFit.upper):'Unavailable';
+  const lower=boxCoxFit?.lower??null,upper=boxCoxFit?.upper??null;
+  let lambdaInterval='Unavailable';
+  if(lower!==null&&upper!==null)lambdaInterval=num(lower)+' to '+num(upper);
+  else if(lower!==null)lambdaInterval='Lower '+num(lower)+' (upper unavailable)';
+  else if(upper!==null)lambdaInterval='Upper '+num(upper)+' (lower unavailable)';
   row.append(...[stage.label,stage.startRow,stage.estimationCount,stage.estimatedRanges,...(!subgroup?[stage.nelsonOmitted]:[]),
    stage.historicalMean?'Historical':'Estimated',stage.historicalSigma?'Historical':'Estimated',num(stage.sigma),num(subgroup?stage.guideSigma:stage.i.scale),num(stage.lambda),
    ...(showLambdaInterval?[num(boxCoxFit?.estimate??null),lambdaInterval]:[]),

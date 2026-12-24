@@ -134,15 +134,36 @@ test('automatic subgroup Box-Cox reports a fitted lambda on the pooled objective
  assert.ok(phase.boxCoxFit.lower<phase.lambda&&phase.boxCoxFit.upper>phase.lambda);
 });
 
-test('automatic subgroup Box-Cox matches desktop Minitab lambda with a singleton and a boundary optimum',async()=>{
- const groups=[[1,2],[3,6],[10,20],[40,80],[8,16],[1000000]];
- const {run,ids}=await fixture([numeric('Reading'),numeric('Batch')],
-  groups.flatMap((group,index)=>group.map(value=>[value,index+1])));
- const phase=first(await run({subgroupColumnId:ids[1],boxCox:'auto'}));
- assert.equal(phase.lambda,.5);
- close(phase.boxCoxFit.estimate,.39,.005);
- assert.equal(phase.points.at(-1).n,1);
- assert.equal(phase.points.at(-1).range,null);
+test('automatic subgroup Box-Cox matches desktop Minitab 22.21 intervals and lambda at displayed precision',async()=>{
+ const pairs=[[1,2],[3,6],[10,20],[40,80],[8,16]];
+ const references=[
+  [pairs,[0,-.30,.33,0]],
+  [[...pairs,[1000000]],[.39,.04,.81,.5]],
+  [[...pairs,[3,6,24]],[-.03,-.44,.33,0]],
+  [[[1,2],[1.2,2.2],[1.5,2.5],[2,3],[3,4]],[.89,-.38,2.15,1]],
+  [[[11.5,16.04],[13.03,11.87],[15.08,12.11],[14.72,11.32],[10.94,13.79]],[-1.58,null,4.65,-2]],
+ ];
+ const {imrWorksheet}=await import('../pyplot/core/imr-render.mjs');
+ for(const [groups,[estimate,lower,upper,lambda]] of references){
+  const {run,ids}=await fixture([numeric('Reading'),numeric('Batch')],
+   groups.flatMap((group,index)=>group.map(value=>[value,index+1])));
+  const data=await run({subgroupColumnId:ids[1],boxCox:'auto'});
+  const fit=first(data).boxCoxFit;
+  assert.equal(fit.lambda,lambda);
+  for(const [key,expected] of Object.entries({estimate,lower,upper})){
+   if(expected===null)assert.equal(fit[key],null);
+   else close(fit[key],expected,.005);
+  }
+  const worksheet=imrWorksheet(data,'stages');
+  for(const [bound,value] of [['lower',fit.lower],['upper',fit.upper]]){
+   const column=worksheet.columns.findIndex(column=>column.name==='Box-Cox 95% '+bound);
+   assert.equal(worksheet.rows[0][column],value);
+  }
+ }
+ const flat=await fixture([numeric('Reading')],[[98],[100],[99],[101],[100],[102],[101],[103],[102],[104]]);
+ const flatFit=first(await flat.run({subgroupSize:2,boxCox:'auto'})).boxCoxFit;
+ close(flatFit.estimate,.92,.005);
+ assert.deepEqual(flatFit,{lambda:flatFit.estimate,estimate:flatFit.estimate,lower:null,upper:null});
  const camshaftFixture=await fixture(camshaft.columns.map(numeric),camshaft.rows);
  const camshaftPhase=first(await camshaftFixture.run({subgroupColumnId:camshaftFixture.ids[3],boxCox:'auto'}));
  assert.deepEqual(camshaftPhase.boxCoxFit,{lambda:5,estimate:5,lower:null,upper:null});

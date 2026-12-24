@@ -5,7 +5,7 @@ import {createObservationValidator} from './validation-values.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 import {modelQuantile} from './distribution-fit.mjs';
 import {IMR,normalizeImrOptions,imrColumns,imrRowRanges,imrRangeConstants,imrSignals,
- controlChartBoxCox,UNAVAILABLE_BOX_COX,stageLabel,stageInput,stageOverride} from './imr.mjs';
+ roundControlChartLambda,UNAVAILABLE_BOX_COX,stageLabel,stageInput,stageOverride} from './imr.mjs';
 
 export const XBAR_R='xbar-r';
 export const XBAR_R_NAME='Xbar–R Chart';
@@ -87,6 +87,52 @@ function estimateSigma(subgroups,options){
  return sum/weights;
 }
 
+function subgroupLambdaInterval(score,count,round){
+ const points=[];
+ const sample=lambda=>{
+  const point={lambda,sd:score(lambda)};
+  points.push(point);
+  return point;
+ };
+ const ratio=(Math.sqrt(5)-1)/2;
+ let lower=sample(-5),upper=sample(5);
+ let left=sample(upper.lambda-ratio*(upper.lambda-lower.lambda));
+ let right=sample(lower.lambda+ratio*(upper.lambda-lower.lambda));
+ // For extreme data, start with a finite bracket around the log transform.
+ while(!Number.isFinite(left.sd)&&!Number.isFinite(right.sd)&&upper.lambda-lower.lambda>1e-4){
+  lower=left;upper=right;
+  left=sample(upper.lambda-ratio*(upper.lambda-lower.lambda));
+  right=sample(lower.lambda+ratio*(upper.lambda-lower.lambda));
+ }
+ while(upper.lambda-lower.lambda>1e-4){
+  if(left.sd<=right.sd){
+   upper=right;right=left;
+   left=sample(upper.lambda-ratio*(upper.lambda-lower.lambda));
+  }else{
+   lower=left;left=right;
+   right=sample(lower.lambda+ratio*(upper.lambda-lower.lambda));
+  }
+ }
+ const best=points.reduce((a,b)=>b.sd<a.sd?b:a);
+ const {lambda:estimate,sd}=best;
+ if(!Number.isFinite(sd)||sd===0)return UNAVAILABLE_BOX_COX;
+ if(Math.abs(estimate)===5)return {lambda:estimate,estimate,lower:null,upper:null};
+ // Desktop Minitab's displayed limits cross the line segments between sampled
+ // standard deviations rather than the continuous pooled objective.
+ const cutoff=sd*Math.exp(3.841458820694124/(2*count));
+ points.sort((a,b)=>a.lambda-b.lambda);
+ const crossing=(point,neighbor)=>{
+  if(!Number.isFinite(point.sd)||!Number.isFinite(neighbor.sd))return null;
+  return point.lambda+(neighbor.lambda-point.lambda)*(cutoff-point.sd)/(neighbor.sd-point.sd);
+ };
+ const first=points.findIndex(point=>point.sd<=cutoff);
+ const last=points.findLastIndex(point=>point.sd<=cutoff);
+ const lo=first>0?crossing(points[first],points[first-1]):null;
+ const hi=last<points.length-1?crossing(points[last],points[last+1]):null;
+ const lambda=round&&(lo!==null||hi!==null)?roundControlChartLambda(estimate,lo??-5,hi??5):estimate;
+ return {lambda,estimate,lower:lo,upper:hi};
+}
+
 function pooledBoxCox(baseline,round){
  // A singleton contributes to the geometric mean but has no within-subgroup degrees of freedom.
  const groups=baseline.filter(point=>point.estimate&&point.members.length>0)
@@ -109,12 +155,7 @@ function pooledBoxCox(baseline,round){
   }
   return Number.isFinite(ss)?Math.sqrt(ss/df):Infinity;
  };
- const fit=controlChartBoxCox(score,count,round);
- if(fit.estimate===null)return fit;
- const edge=fit.estimate<0?-5:5;
- if(Math.abs(fit.estimate-edge)<.001&&score(edge)<score(fit.estimate))
-  return {lambda:edge,estimate:edge,lower:null,upper:null};
- return fit;
+ return subgroupLambdaInterval(score,count,round);
 }
 
 function extendedEstimates(baseline,sampleMean,sigma,options){

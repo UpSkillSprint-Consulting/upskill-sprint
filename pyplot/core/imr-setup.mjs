@@ -99,7 +99,9 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  field(transform,'boxCox','Box-Cox method','select',[['off','Off'],['manual','Manual lambda'],['auto','Choose lambda'],['auto-stage','Choose lambda for each stage']],'off');
  field(transform,'lambda','Lambda','number',[],.5);
  field(transform,'roundLambda','Round automatic lambda','checkbox',[],true);
- transform.append(node('p','Automatic rounding checks common values against the approximate 95% interval shown in the stage report. Add the starting worksheet row to override one occurrence of a repeated stage.'));
+ const intervalDescription=subgroupChart?'the 95% λ interval':'the approximate 95% interval';
+ transform.append(node('p','Automatic rounding checks common values against '+intervalDescription+
+  ' shown in the stage report. Add the starting worksheet row to override one occurrence of a repeated stage.'));
  field(transform,'stageLambda','Stage lambdas (stage | lambda | start row)','textarea');
  stageDatePicker(transform,'stageLambdaDate','Box-Cox override stage date or time','stageLambda',' | ');
  const limits=section('limits','Control limits and display bounds');
