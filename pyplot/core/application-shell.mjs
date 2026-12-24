@@ -206,13 +206,20 @@ export function createApplicationShell(document) {
     return menu;
   }
 
-  function statMenu(label, buttonStyle = false) {
+  function statMenu(label, {buttonStyle = false, links = []} = {}) {
+    const commandEntry = id => {
+      const {target, icon} = commandsById.get(id);
+      const link = links.find(item => item.hash === '#' + target);
+      if (!link) return commandButton(id);
+      if (icon) link.prepend(createApplicationIcon(document, icon));
+      return link;
+    };
     const controlCharts = CONTROL_CHART_GROUPS.flatMap(({label, ids, submenu}) => {
       const items = ids.map(id => commandButton(id));
       return submenu ? [menuFamily(label, 'control', items)] : [node('span', label, 'pp-menu-section-label'), ...items];
     });
     const menu = disclosure(label, [
-      commandButton('stat.profile'),
+      commandEntry('stat.profile'),
       menuFamily('Control Charts', 'control', controlCharts),
       commandButton('stat.capability'),
       menuFamily('Regression', 'regression', [
@@ -222,8 +229,8 @@ export function createApplicationShell(document) {
       ]),
       menuFamily('Analysis setup', 'stat', [
         commandButton('stat.configure'),
-        commandButton('data.select-variables'),
-        commandButton('data.prepare-analysis'),
+        commandEntry('data.select-variables'),
+        commandEntry('data.prepare-analysis'),
       ]),
       commandButton('stat.doe'),
     ], {buttonStyle});
@@ -280,7 +287,7 @@ export function createApplicationShell(document) {
       continue;
     }
     if (name === 'Stat') {
-      workspaceNav.append(statMenu(name));
+      workspaceNav.append(statMenu(name, {links: originalLinks}));
       continue;
     }
     const category = APPLICATION_COMMANDS.filter(command => (menuOverrides[command.id] ?? command.category) === name);
@@ -387,7 +394,7 @@ export function createApplicationShell(document) {
       });
       toolbarElement.append(graph);
       const stat = node('div', null, 'pp-toolbar-group');
-      stat.append(commandButton(...args), statMenu('Stat options', true));
+      stat.append(commandButton(...args), statMenu('Stat options', {buttonStyle:true}));
       toolbarElement.append(stat);
       continue;
     }

@@ -24,6 +24,7 @@ export async function checkCChart(browser,origin){
   const member=page.locator('#pyplot-member'),toolbar=member.locator('.pp-shell-toolbar');
   const menu=label=>member.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+label+'$')});
   const dismiss=member.getByRole('button',{name:'Close all windows',exact:true});
+  assert.equal(await member.locator('.pp-shell-menubar > a').count(),0,'commands live inside the menu bar dropdowns');
   await menu('Data').click();
   await member.getByRole('link',{name:'Datasets',exact:true}).click();
   const loadSample=member.locator('#dm-sample:enabled');

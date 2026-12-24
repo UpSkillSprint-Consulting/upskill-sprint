@@ -628,7 +628,7 @@ try {
       assert.equal(await page.getByText('Analyses (2)',{exact:true}).count(),1);
       await menu('Stat').press('Enter');
       await ui.locator('.pp-shell-menubar summary').filter({hasText:/^Analysis setup$/}).press('ArrowRight');
-      await ui.getByRole('button',{name:'Prepare analysis data',exact:true}).click();
+      await ui.locator('.pp-shell-menubar').getByRole('link',{name:'Prepare analysis data',exact:true}).click();
       await page.locator('#pp-analysis-data').waitFor();
       await page.locator('#adp-plan').click();
       await page.locator('#adp-plan-output').waitFor();

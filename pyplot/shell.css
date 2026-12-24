@@ -165,6 +165,12 @@
 }
 
 :is(.pp-chart-picker, .pp-stat-picker) .pp-chart-family { padding: 0; }
+.pp-stat-picker > .pp-shell-menu-items > a {
+  display: flex;
+  align-items: center;
+  gap: var(--pp-app-space-1);
+  text-decoration: none;
+}
 
 .pp-chart-family > summary,
 .pp-chart-family-items > :is(a, button, span) {
