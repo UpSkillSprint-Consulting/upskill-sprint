@@ -1,4 +1,5 @@
 import {XBAR_R,XBAR_S} from './xbar-r.mjs';
+import {C_CHART} from './c-chart.mjs';
 import {IMR} from './imr.mjs';
 import {createImrSetup} from './imr-setup.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
@@ -28,6 +29,7 @@ export const worksheetPlotSetups=new Map([
  [IMR,createImrSetup],
  [XBAR_R,config=>createImrSetup(config,XBAR_R)],
  [XBAR_S,config=>createImrSetup(config,XBAR_S)],
+ [C_CHART,config=>createImrSetup(config,C_CHART)],
  [QUANTILE_MODEL,createQuantileModelSetup],
  [BAR_CHART,createBarChartSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],

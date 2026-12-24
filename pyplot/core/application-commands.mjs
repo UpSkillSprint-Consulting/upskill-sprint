@@ -62,6 +62,7 @@ const commands = [
   { id: 'stat.control', category: 'Stat', label: 'I-MR Chart', icon: 'control', target: 'pp-i-mr', plotType: 'i-mr', fragment: 'stat-i-mr' },
   { id: 'stat.xbar-r', category: 'Stat', label: 'Xbar–R Chart', icon: 'control', target: 'pp-xbar-r', plotType: 'xbar-r', fragment: 'stat-xbar-r' },
   { id: 'stat.xbar-s', category: 'Stat', label: 'Xbar–S Chart', icon: 'control', target: 'pp-xbar-s', plotType: 'xbar-s', fragment: 'stat-xbar-s' },
+  { id: 'stat.c-chart', category: 'Stat', label: 'C Chart', icon: 'control', target: 'pp-c-chart', plotType: 'c-chart', fragment: 'stat-c-chart' },
   { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'stat.quantile-regression', category: 'Stat', label: 'Quantile Regression', icon: 'quantile-regression', target: 'pp-quantile-model', plotType: 'quantile-model', fragment: 'stat-quantile-regression' },
@@ -143,7 +144,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, ['stat.capability','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
+    reveal(target, ['stat.capability','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.c-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();
