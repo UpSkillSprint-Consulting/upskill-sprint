@@ -68,11 +68,13 @@ export function createApplicationShell(document) {
   function menuNavigation(menu, panel, open, {position = false, family = false} = {}) {
     const summary = menu.firstElementChild;
     const view=document.defaultView;
-    let enterTimer, leaveTimer;
+    let enterTimer, leaveTimer, pickedAt = -Infinity;
     const clear = () => { clearTimeout(enterTimer); clearTimeout(leaveTimer); };
     menu.addEventListener('pointerenter', event => {
       if (event.pointerType !== 'mouse' || !ready) return;
       clear();
+      // The layout moves under a still pointer when a command opens a window. That is not a new hover.
+      if (Date.now() - pickedAt < 500) return;
       if (!menu.open) enterTimer = setTimeout(() => { if (ready) open(); }, 120);
     });
     menu.addEventListener('pointerleave', event => {
@@ -83,6 +85,12 @@ export function createApplicationShell(document) {
       }, 240);
     });
     summary.addEventListener('pointerdown', clear);
+    // A chosen command has already closed the menu by the time its click arrives here.
+    menu.addEventListener('click', event => {
+      if (menu.open || summary.contains(event.target)) return;
+      clear();
+      pickedAt = Date.now();
+    });
     function placePanel() {
       if (!menu.open) return;
       if(menu.parentElement.closest('.pp-toolbar-more'))return;
