@@ -4,7 +4,7 @@ import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 import {modelQuantile} from './distribution-fit.mjs';
-import {C_CHART,C_CHART_NAME} from './c-chart.mjs';
+import {C_CHART_NAME,U_CHART,U_CHART_NAME,isDefectChart} from './c-chart.mjs';
 import {IMR,IMR_NAME,normalizeImrOptions,imrColumns,imrRowRanges,imrRangeConstants,imrSignals,
  roundControlChartLambda,UNAVAILABLE_BOX_COX,stageLabel,stageInput,stageOverride} from './imr.mjs';
 
@@ -13,9 +13,9 @@ export const XBAR_R_NAME='Xbar–R Chart';
 export const XBAR_S='xbar-s';
 export const XBAR_S_NAME='Xbar–S Chart';
 export const isSubgroupChart=kind=>kind===XBAR_R||kind===XBAR_S;
-export const isPagedControlChart=kind=>kind===XBAR_S||kind===C_CHART;
-export const isControlChart=kind=>kind===IMR||kind===C_CHART||isSubgroupChart(kind);
-export const controlChartName=kind=>kind===C_CHART?C_CHART_NAME:kind===XBAR_S?XBAR_S_NAME:kind===XBAR_R?XBAR_R_NAME:IMR_NAME;
+export const isPagedControlChart=kind=>kind===XBAR_S||isDefectChart(kind);
+export const isControlChart=kind=>kind===IMR||isDefectChart(kind)||isSubgroupChart(kind);
+export const controlChartName=kind=>kind===U_CHART?U_CHART_NAME:isDefectChart(kind)?C_CHART_NAME:kind===XBAR_S?XBAR_S_NAME:kind===XBAR_R?XBAR_R_NAME:IMR_NAME;
 const fail=message=>{throw new DataError('INVALID_XBAR_R_OPTIONS',message);};
 const normal={family:'normal',parameters:{location:0,scale:1}};
 const normalQuantile=p=>modelQuantile(normal,p);

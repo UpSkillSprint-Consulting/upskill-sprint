@@ -1,11 +1,11 @@
 import {XBAR_S,controlChartName,isSubgroupChart,normalizeXbarOptions} from './xbar-r.mjs';
 import {IMR,IMR_RULES,IMR_RULE_DEFAULTS,IMR_EXTENDED_DEFAULTS,normalizeImrOptions} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
-import {C_CHART,C_RULE_INTERVALS,normalizeCChartOptions} from './c-chart.mjs';
+import {U_CHART,isDefectChart,C_RULE_INTERVALS,normalizeCChartOptions,normalizeUChartOptions} from './c-chart.mjs';
 
 export function createImrSetup({document,api,onResult},kind=IMR){
- const sChart=kind===XBAR_S,cChart=kind===C_CHART,subgroupChart=isSubgroupChart(kind),name=controlChartName(kind);
- const normalize=(options,source)=>cChart?normalizeCChartOptions(options,source):
+ const sChart=kind===XBAR_S,rate=kind===U_CHART,defectChart=isDefectChart(kind),subgroupChart=isSubgroupChart(kind),name=controlChartName(kind);
+ const normalize=(options,source)=>rate?normalizeUChartOptions(options,source):defectChart?normalizeCChartOptions(options,source):
   subgroupChart?normalizeXbarOptions(options,source,kind):normalizeImrOptions(options,source);
  const root=document.getElementById('pp-'+kind),form=document.createElement('form');
  const node=(tag,label)=>{const element=document.createElement(tag);if(label)element.textContent=label;return element;};
@@ -58,8 +58,14 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  }
  const source=section('data','Measurements and order',true);
  if(subgroupChart)field(source,'layout','Data layout','select',[['long','Measurements down one column'],['wide','Subgroups across columns in each row']],'long');
- field(source,'measurements',cChart?'Defect counts':'Measurements','multiple');
- if(cChart){
+ field(source,'measurements',defectChart?'Defect counts':'Measurements','multiple');
+ if(rate){
+  field(source,'exposureMode','Subgroup size source','select',[['column','Worksheet column'],['constant','Constant subgroup size']],'column');
+  field(source,'exposureColumnId','Subgroup sizes','select');
+  const exposure=field(source,'exposureSize','Constant subgroup size','number');
+  exposure.step='any';
+  source.append(node('p','Use one count per subgroup in worksheet order. Subgroup size is the amount inspected, such as pages, hours, or square meters.'));
+ }else if(defectChart){
   field(source,'exposureColumnId','Inspection exposure column (optional)','select');
   source.append(node('p','Use one defect count per sample in worksheet order. Keep inspection exposure constant within each stream. If it varies, use a U Chart.'));
  }
@@ -86,26 +92,27 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  field(rows,'estimateMode','Rows to estimate limits','select',[['all','All eligible observations'],['include','Use only these rows'],['omit','Omit these rows']],'all');
  field(rows,'estimateRows',subgroupChart?'Baseline subgroup numbers':'Baseline worksheet rows');
  rows.append(node('p','Enter row numbers or ranges such as 3 12:15. If a row list and a condition are both set, either can match. Estimation-only omissions keep observations visible.'));
- const estimate=section('estimate',cChart?'Historical parameters':subgroupChart?'Sigma estimation and historical parameters':'Moving range and historical parameters');
+ const estimate=section('estimate',defectChart?'Historical parameters':subgroupChart?'Sigma estimation and historical parameters':'Moving range and historical parameters');
  if(subgroupChart){
   const initial=sChart?['sbar','Sbar (subgroup standard deviations)']:['rbar','Rbar (subgroup ranges)'];
   field(estimate,'estimator','Sigma estimator','select',[initial,['pooled','Pooled standard deviation']],initial[0]);
   field(estimate,'unbias',sChart?'Use unbiasing constants':'Use unbiasing constant for pooled sigma','checkbox',[],true);
- }else if(!cChart){
+ }else if(!defectChart){
   field(estimate,'method','Sigma estimator','select',[['average','Average moving range'],['median','Median moving range']],'average');
   const span=field(estimate,'span','Moving range length','number',[],2);
   Object.assign(span,{min:2,max:100,step:1});
   field(estimate,'nelson','Use Nelson estimate','checkbox');
  }
- field(estimate,'mean','Historical mean','number');
- if(cChart)field(estimate,'historicalMeanColumnId','Historical means from a worksheet column (optional)','select');
+ const historicalMean=field(estimate,'mean',rate?'Historical defect rate':'Historical mean','number');
+ if(rate)historicalMean.step='any';
+ if(defectChart)field(estimate,'historicalMeanColumnId','Historical means from a worksheet column (optional)','select');
  else field(estimate,'sigma','Historical sigma','number');
- field(estimate,'stageHistorical',cChart?'Historical stage overrides (stage | mean | start row)':
+ field(estimate,'stageHistorical',defectChart?'Historical stage overrides (stage | mean | start row)':
   'Historical stage overrides (stage | mean | sigma | start row)','textarea');
  stageDatePicker(estimate,'stageHistoricalDate','Historical override stage date or time','stageHistorical',' | ');
  estimate.append(node('p','Enter one override per line. Use the stage label and its Start row from the stage report to target one occurrence. Leave the row blank to apply it to that label across stages. Blank parameters use the chart defaults.'));
- if(cChart)estimate.append(node('p','A historical means column uses one value per stage, starting at the first worksheet row. Enter manual values or select a column.'));
- if(!cChart){
+ if(defectChart)estimate.append(node('p','A historical means column uses one value per stage, starting at the first worksheet row. Enter manual values or select a column.'));
+ if(!defectChart){
  const transform=section('transform','Box-Cox transformation');
  field(transform,'boxCox','Box-Cox method','select',[['off','Off'],['manual','Manual lambda'],['auto','Choose lambda'],['auto-stage','Choose lambda for each stage']],'off');
  field(transform,'lambda','Lambda','number',[],.5);
@@ -117,7 +124,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  stageDatePicker(transform,'stageLambdaDate','Box-Cox override stage date or time','stageLambda',' | ');
  }
  const limits=section('limits','Control limits and display bounds');
- if(!cChart){
+ if(!defectChart){
  field(limits,'extended','Extended limits','select',[['off','Standard Shewhart limits'],['between-within','Between/Within standard deviation'],['min-max','Min/Max mean']],'off');
  field(limits,'alphaWithin','Within false-alarm probability','number',[],IMR_EXTENDED_DEFAULTS.alphaWithin);
  field(limits,'alphaBetween','Between false-alarm probability','number',[],IMR_EXTENDED_DEFAULTS.alphaBetween);
@@ -129,25 +136,30 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   Object.assign(limitsSize,{min:2,max:sChart?500000:100,step:1});
   limits.append(node('p','An assumed subgroup size changes the calculated limits and can change signals.'));
  }
- const meanTitle=cChart?'C Chart':subgroupChart?'Xbar':'Individuals',rangeTitle=sChart?'S':subgroupChart?'Range':'Moving Range';
- for(const [key,label] of [['i',meanTitle],...(!cChart?[['mr',rangeTitle]]:[])]){
+ if(rate){
+  const size=field(limits,'limitsSize','Assumed subgroup size for straight limits (optional)','number');
+  size.step='any';
+  limits.append(node('p','An assumed size changes the control limits. Plotted rates use the actual subgroup sizes.'));
+ }
+ const meanTitle=defectChart?name:subgroupChart?'Xbar':'Individuals',rangeTitle=sChart?'S':subgroupChart?'Range':'Moving Range';
+ for(const [key,label] of [['i',meanTitle],...(!defectChart?[['mr',rangeTitle]]:[])]){
   field(limits,key+'Lower',label+' lower display bound','number');
   field(limits,key+'Upper',label+' upper display bound','number');
  }
  limits.append(node('p','Additional guides and displayed bounds leave the special-cause tests unchanged.'));
  const ruleFields={};
- for(const [prefix,title,count] of [['individual',meanTitle+' rules',cChart?4:8],...(!cChart?[['range',rangeTitle+' rules',4]]:[])]){
+ for(const [prefix,title,count] of [['individual',meanTitle+' rules',defectChart?4:8],...(!defectChart?[['range',rangeTitle+' rules',4]]:[])]){
   const ruleSection=section(prefix,title);
-  if(!cChart&&prefix==='individual')ruleSection.append(node('p','Extended limits use Test 1. Tests 2–8 resume when you switch back to standard limits.'));
+  if(!defectChart&&prefix==='individual')ruleSection.append(node('p','Extended limits use Test 1. Tests 2–8 resume when you switch back to standard limits.'));
   ruleFields[prefix]=Array.from({length:count},(_,index)=>{
    const id=index+1,label='Test '+id+' · '+IMR_RULES[index];
    const enabled=field(ruleSection,prefix+id,label,'checkbox',[],id===1);
    const k=field(ruleSection,prefix+'K'+id,title+' test '+id+' threshold','number',[],IMR_RULE_DEFAULTS[index]);
    k.min=id===1?.01:1;k.step=id===1?'any':'1';
-   if(cChart)[k.min,k.max]=C_RULE_INTERVALS[index];
+   if(defectChart)[k.min,k.max]=C_RULE_INTERVALS[index];
    return {id,enabled,k};
   });
-  if(sChart||cChart)for(const [mode,label] of [['all','All tests'],['none','No tests'],['default','Restore default test']]){
+  if(sChart||defectChart)for(const [mode,label] of [['all','All tests'],['none','No tests'],['default','Restore default test']]){
    const button=node('button',label);
    button.type='button';
    button.setAttribute('aria-label',title+' · '+label);
@@ -163,7 +175,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   }
  }
  const display=section('display','Display and reporting');
- field(display,'last',sChart||cChart?'Show last N subgroups (blank for all)':'Show last N observations (blank for all)','number');
+ field(display,'last',sChart||defectChart?'Show last N subgroups (blank for all)':'Show last N observations (blank for all)','number');
  field(display,'allStageLabels','Label limits for every stage','checkbox');
  field(display,'testReport','Show special-cause results','checkbox',[],true);
  const run=node('button','Run '+name),cancel=node('button','Cancel calculation'),status=node('p');
@@ -192,9 +204,13 @@ export function createImrSetup({document,api,onResult},kind=IMR){
    show('subgroupColumnId',value('layout')==='long');
    show('subgroupSize',value('layout')==='long'&&!value('subgroupColumnId'));
    show('unbias',sChart||value('estimator')==='pooled');
-  }else if(!cChart)show('nelson',value('method')==='average');
+  }else if(!defectChart)show('nelson',value('method')==='average');
+  if(rate){
+   show('exposureColumnId',value('exposureMode')==='column');
+   show('exposureSize',value('exposureMode')==='constant');
+  }
   show('stageHistorical',Boolean(value('stageColumnId')));
-  if(cChart){
+  if(defectChart){
    show('mean',!value('historicalMeanColumnId'));
    show('stageHistorical',!value('historicalMeanColumnId')&&Boolean(value('stageColumnId')));
   }
@@ -205,7 +221,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   show('alphaBetween',value('extended')==='between-within');
   show('extremeCount',value('extended')==='min-max');
   for(const [prefix,controls] of Object.entries(ruleFields))for(const {id,enabled,k} of controls){
-   const available=cChart||prefix!=='individual'||id===1||value('extended')==='off';
+   const available=defectChart||prefix!=='individual'||id===1||value('extended')==='off';
    enabled.disabled=busy||!available;k.disabled=busy||!available||!enabled.checked;
   }
   const stageType=dataset?.columns.find(column=>column.id===value('stageColumnId'))?.type;
@@ -229,9 +245,9 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   fields.measurements.replaceChildren(...columns.filter(isScatterMeasurement)
    .map(({id,name})=>new Option(name,id,false,measurements.includes(id))));
   for(const key of ['groupColumnId','stageColumnId','stamp0','stamp1','stamp2','conditionColumn',...(subgroupChart?['subgroupColumnId']:[]),
-   ...(cChart?['exposureColumnId','historicalMeanColumnId']:[])]){
+   ...(defectChart?['exposureColumnId','historicalMeanColumnId']:[])]){
    const prior=value(key);
-   const available=cChart&&['exposureColumnId','historicalMeanColumnId'].includes(key)?columns.filter(isScatterMeasurement):columns;
+   const available=defectChart&&['exposureColumnId','historicalMeanColumnId'].includes(key)?columns.filter(isScatterMeasurement):columns;
    fields[key].replaceChildren(new Option('None',''),...available.map(({name,id})=>new Option(name,id)));
    fields[key].value=columns.some(column=>column.id===prior)?prior:'';
   }
@@ -249,9 +265,9 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  function optionsFromForm(){
   const historicalColumn=value('historicalMeanColumnId')||null;
   const stageHistory=historicalColumn?[]:list('stageHistorical').map(line=>{
-   const parts=stageParts(line,cChart?3:4);
+   const parts=stageParts(line,defectChart?3:4);
    return {stage:parts[0],mean:stageNumber(parts[1]),
-    ...(!cChart?{sigma:stageNumber(parts[2])}:{}),startRow:stageNumber(parts[cChart?2:3])};
+    ...(!defectChart?{sigma:stageNumber(parts[2])}:{}),startRow:stageNumber(parts[defectChart?2:3])};
   });
   return normalize({
    measurements:values('measurements'),groupColumnId:value('groupColumnId')||null,stageColumnId:value('stageColumnId')||null,
@@ -259,13 +275,14 @@ export function createImrSetup({document,api,onResult},kind=IMR){
    rowMode:value('rowMode'),rows:value('rows'),leaveGaps:fields.leaveGaps.checked,
    condition:value('conditionColumn')?{columnId:value('conditionColumn'),operator:value('conditionOperator'),value:value('conditionValue')}:null,
    estimateMode:value('estimateMode'),estimateRows:value('estimateRows'),
-   ...(cChart?{exposureColumnId:value('exposureColumnId')||null,historicalMeanColumnId:historicalColumn}:
+   ...(defectChart?{exposureColumnId:rate&&value('exposureMode')==='constant'?null:value('exposureColumnId')||null,
+    historicalMeanColumnId:historicalColumn,...(rate?{exposureSize:value('exposureMode')==='constant'?number('exposureSize'):null,limitsSize:number('limitsSize')}:{})}:
     subgroupChart?{layout:value('layout'),subgroupColumnId:value('subgroupColumnId')||null,
     subgroupSize:number('subgroupSize'),limitsSize:number('limitsSize'),estimator:value('estimator'),unbias:fields.unbias.checked}:
     {span:number('span'),method:value('method'),nelson:fields.nelson.checked&&value('method')==='average'}),
-   historical:historicalColumn?{}:{mean:number('mean'),...(!cChart?{sigma:number('sigma')}:{})},
+   historical:historicalColumn?{}:{mean:number('mean'),...(!defectChart?{sigma:number('sigma')}:{})},
    stageHistorical:stageHistory,
-   ...(!cChart?{
+   ...(!defectChart?{
    boxCox:value('boxCox'),lambda:number('lambda'),roundLambda:fields.roundLambda.checked,
    stageLambda:list('stageLambda').map(line=>{
     const [stage,lambda,startRow]=stageParts(line,3);
@@ -283,7 +300,12 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   const set=(key,entry)=>{if(fields[key])fields[key].value=entry??'';};
   for(const key of ['groupColumnId','stageColumnId','stageStart','rowMode','rows','estimateMode','estimateRows',
    'boxCox','lambda','extended','alphaWithin','alphaBetween','extremeCount','last',
-   ...(cChart?['exposureColumnId','historicalMeanColumnId']:subgroupChart?['layout','subgroupColumnId','subgroupSize','limitsSize','estimator']:['span','method'])])set(key,options[key]);
+   ...(defectChart?['exposureColumnId','historicalMeanColumnId']:subgroupChart?['layout','subgroupColumnId','subgroupSize','limitsSize','estimator']:['span','method'])])set(key,options[key]);
+  if(rate){
+   set('exposureMode',options.exposureColumnId?'column':'constant');
+   set('exposureSize',options.exposureSize);
+   set('limitsSize',options.limitsSize);
+  }
   for(const key of ['leaveGaps','allStageLabels','testReport','roundLambda',subgroupChart?'unbias':'nelson'])
    if(fields[key])fields[key].checked=options[key];
   const selected=new Set(options.measurements);
@@ -293,8 +315,8 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   set('mean',options.historical.mean);set('sigma',options.historical.sigma);
   const overrides=(entries,fields)=>entries.map(item=>[...fields,...(item.startRow===undefined?[]:['startRow'])]
    .map(key=>item[key]).join(' | ')).join('\n');
-  set('stageHistorical',overrides(options.stageHistorical,cChart?['stage','mean']:['stage','mean','sigma']));
-  if(!cChart)set('stageLambda',overrides(options.stageLambda,['stage','lambda']));
+  set('stageHistorical',overrides(options.stageHistorical,defectChart?['stage','mean']:['stage','mean','sigma']));
+  if(!defectChart)set('stageLambda',overrides(options.stageLambda,['stage','lambda']));
   set('conditionColumn',options.condition?.columnId);set('conditionOperator',options.condition?.operator??'eq');
   set('conditionValue',options.condition?.value);set('sigmaGuides',options.sigmaGuides.join(' '));
   for(const [key,bounds] of [['i',options.individualBounds],['mr',options.rangeBounds]]){
@@ -333,7 +355,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
    editing=request?{request,id}:null;
    form.reset();
    for(const key of ['groupColumnId','stageColumnId','stamp0','stamp1','stamp2','conditionColumn',...(subgroupChart?['subgroupColumnId']:[]),
-    ...(cChart?['exposureColumnId','historicalMeanColumnId']:[])])fields[key].value='';
+    ...(defectChart?['exposureColumnId','historicalMeanColumnId']:[])])fields[key].value='';
    for(const [index,option] of [...fields.measurements.options].entries())option.selected=index===0;
    if(request)restore(request.options);
    run.textContent=(request?'Update ':'Run ')+name;status.textContent='';sync();

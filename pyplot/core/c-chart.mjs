@@ -3,9 +3,13 @@ import {DataError} from './data-error.mjs';
 import {collectOrderedControlData,imrColumns,imrSignals,normalizeImrOptions,stageOverride} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 import {checkFields} from './validation-policy.mjs';
+import {gammaCdf} from './histogram-distribution-fit.mjs';
 
 export const C_CHART='c-chart';
 export const C_CHART_NAME='C Chart';
+export const U_CHART='u-chart';
+export const U_CHART_NAME='U Chart';
+export const isDefectChart=method=>method===C_CHART||method===U_CHART;
 const code='INVALID_C_CHART_OPTIONS';
 const fail=message=>{throw new DataError(code,message);};
 const commonFields=['measurements','groupColumnId','stageColumnId','stageStart','stageValues','stampColumnIds',
@@ -14,9 +18,10 @@ const commonFields=['measurements','groupColumnId','stageColumnId','stageStart',
 export const C_RULE_INTERVALS=[[1,6],[7,11],[5,8],[12,14]];
 const countLimit={center:null,scale:null,lower:null,upper:null};
 
-export function normalizeCChartOptions(input,columnId){
- checkFields(input,[...commonFields,'exposureColumnId','historicalMeanColumnId'],code);
- const {exposureColumnId=null,historicalMeanColumnId=null,...common}=input;
+function normalizeDefectChartOptions(input,columnId,rate){
+ const rateFields=rate?['exposureSize','limitsSize']:[];
+ checkFields(input,[...commonFields,'exposureColumnId','historicalMeanColumnId',...rateFields],code);
+ const {exposureColumnId=null,historicalMeanColumnId=null,exposureSize=null,limitsSize=null,...common}=input;
  if(common.historical)checkFields(common.historical,['mean'],code);
  for(const item of Array.isArray(common.stageHistorical)?common.stageHistorical:[])
   checkFields(item,['stage','startRow','mean'],code);
@@ -33,15 +38,23 @@ export function normalizeCChartOptions(input,columnId){
  for(const {id,k} of base.individualRules){
   const interval=C_RULE_INTERVALS[id-1];
   if(!interval||k<interval[0]||k>interval[1])
-   fail(interval?'Enter K from '+interval.join(' to ')+' for C Chart Test '+id+'.':'C Chart supports Tests 1 through 4.');
+   fail(interval?'Enter K from '+interval.join(' to ')+' for Test '+id+'.':
+    (rate?U_CHART_NAME:C_CHART_NAME)+' supports Tests 1 through 4.');
  }
  if(base.individualBounds.lower<0||base.individualBounds.upper!==null&&base.individualBounds.upper<=0)
   fail('Display bounds for defect counts must be nonnegative, with a positive upper bound.');
  const options=Object.fromEntries(commonFields.map(key=>[key,base[key]]));
  options.historical={mean:base.historical.mean};
  options.stageHistorical=base.stageHistorical.map(({sigma,...item})=>item);
- return {...options,exposureColumnId,historicalMeanColumnId};
+ if(rate){
+  if((exposureColumnId===null)===(exposureSize===null))fail('Choose an exposure column or enter a constant subgroup size.');
+  for(const size of [exposureSize,limitsSize])
+   if(size!==null&&(!Number.isFinite(size)||size<=0))fail('Enter a positive subgroup size.');
+ }
+ return {...options,exposureColumnId,historicalMeanColumnId,...(rate?{exposureSize,limitsSize}:{})};
 }
+export const normalizeCChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,false);
+export const normalizeUChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,true);
 
 export function cChartColumns(dataset,request){
  const shared=imrColumns(dataset,request);
@@ -55,15 +68,18 @@ export function cChartColumns(dataset,request){
   history:numericIndex(request.options.historicalMeanColumnId)};
 }
 
-export async function computeCChart(dataset,request,context){
+export async function computeDefectChart(dataset,request,context){
  const {exposure,history}=cChartColumns(dataset,request);
- const reader=datasetReader(dataset),exposures=new WeakMap(),options=request.options;
+ const reader=datasetReader(dataset),exposures=new WeakMap(),options=request.options,rate=request.method===U_CHART;
+ const exposureAt=row=>exposure===null?options.exposureSize:reader.value(row,exposure);
  const {panels,stageOptions,stampLabels}=await collectOrderedControlData(dataset,request,context,(count,row,_column,stream)=>{
   if(!Number.isSafeInteger(count)||count<0)
    fail('Defect counts must be nonnegative whole numbers. Check worksheet row '+(row+1)+'.');
   if(exposure===null)return;
-  const amount=reader.value(row,exposure);
+  const amount=exposureAt(row);
+  if(rate&&amount===null)return;
   if(!Number.isFinite(amount)||amount<=0)fail('Enter positive inspection exposure at worksheet row '+(row+1)+'.');
+  if(rate)return;
   if(exposures.has(stream)&&amount!==exposures.get(stream))
    fail('Inspection exposure differs at worksheet row '+(row+1)+'. Use a U Chart for unequal exposure.');
   exposures.set(stream,amount);
@@ -72,19 +88,61 @@ export async function computeCChart(dataset,request,context){
  let included=0;
  const warnings=new Set();
  for(const panel of panels){
+  let minExposure=Infinity,maxExposure=0;
+  if(rate)panel.unit='';
   panel.stages=panel.stages.map((phase,index)=>{
    const {points}=phase;
-   let estimationCount=0,average=0;
+   let estimationCount=0,average=0,totalDefects=0,totalExposure=0;
    for(const point of points){
     if(point.raw===null)continue;
+    if(rate){
+     point.exposure=exposureAt(point.row-1);
+     if(point.exposure===null){warnings.add('U_CHART_MISSING_EXPOSURE');continue;}
+     minExposure=Math.min(minExposure,point.exposure);
+     maxExposure=Math.max(maxExposure,point.exposure);
+    }
     included++;
-    if(point.estimate)average+=(point.raw-average)/++estimationCount;
+    if(point.estimate){
+     average+=(point.raw-average)/++estimationCount;
+     if(rate){totalDefects+=point.raw;totalExposure+=point.exposure;}
+    }
    }
    const stored=history===null?null:index<reader.rowCount?reader.value(index,history):null;
    if(history!==null&&(!Number.isFinite(stored)||stored<0))
     fail('Enter a nonnegative historical mean in worksheet row '+(index+1)+' for stage '+phase.label+'.');
    const historical=stageOverride(stageOptions.stageHistorical,phase)?.mean??options.historical.mean??stored;
-   const center=historical??(estimationCount?average:null);
+   if(rate&&!Number.isFinite(totalExposure))fail('The total baseline exposure exceeds the supported numeric range.');
+   const center=historical??(estimationCount?(rate?totalDefects/totalExposure:average):null);
+   if(rate){
+    if(center!==null&&!Number.isFinite(center))fail('The estimated defect rate exceeds the supported numeric range.');
+    const entries=points.map(point=>{
+     const size=options.limitsSize??point.exposure;
+     const scale=center===null||size==null?null:Math.sqrt(center)/Math.sqrt(size);
+     const i=scale===null?{...countLimit,center}:{center,scale,lower:Math.max(0,center-k*scale),upper:center+k*scale};
+     const value=point.exposure!=null?point.raw/point.exposure:null;
+     if((value!==null&&!Number.isFinite(value))||(i.upper!==null&&!Number.isFinite(i.upper)))
+      fail('A defect rate or control limit exceeds the supported numeric range.');
+     if(center!==null&&point.exposure!=null&&center*point.exposure<.5)warnings.add('U_CHART_LOW_EXPECTED_COUNT');
+     return {...point,exposure:point.exposure??null,value,i,mrSignals:[]};
+    });
+    const flags=imrSignals(entries.map(point=>point.value),entries.map(point=>point.i),options.individualRules,{countRuns:true});
+    if(historical===null&&estimationCount<20)warnings.add('U_CHART_PRELIMINARY_BASELINE');
+    if(center===null)warnings.add('U_CHART_LIMITS_UNAVAILABLE');
+    let dispersion=null;
+    if(estimationCount>1&&totalDefects>0){
+     const estimatedRate=totalDefects/totalExposure;
+     const statistic=entries.reduce((sum,point)=>{
+      if(!point.estimate||point.value===null)return sum;
+      const expected=estimatedRate*point.exposure;
+      return sum+(point.raw-expected)**2/expected;
+     },0);
+     const df=estimationCount-1;
+     if(Number.isFinite(statistic))dispersion={ratio:statistic/df,baseline:estimationCount,
+      approximateP:Math.min(1,2*Math.min(gammaCdf(df/2,statistic/2),gammaCdf(df/2,statistic/2,true)))};
+    }
+    return {...phase,i:{...countLimit,center},estimationCount,historicalMean:historical!==null,
+     totalDefects,totalExposure,dispersion,points:entries.map((point,index)=>({...point,iSignals:flags[index]}))};
+   }
    const scale=center===null?null:Math.sqrt(center);
    const i=center===null?countLimit:{center,scale,lower:Math.max(0,center-k*scale),upper:center+k*scale};
    const flags=imrSignals(points.map(point=>point.raw),i,options.individualRules,{countRuns:true});
@@ -94,6 +152,8 @@ export async function computeCChart(dataset,request,context){
    return {...phase,i,estimationCount,historicalMean:historical!==null,
     points:points.map((point,index)=>({...point,value:point.raw,iSignals:flags[index],mrSignals:[]}))};
   });
+  if(rate&&options.limitsSize!==null&&maxExposure>0&&(maxExposure-minExposure)/maxExposure>.25)
+   warnings.add('U_CHART_FIXED_SIZE_VARIATION');
  }
  if(!included)warnings.add('NO_ELIGIBLE_OBSERVATIONS');
  return {schemaVersion:1,request,result:{panels,stampLabels},observations:{included},warnings:[...warnings]};

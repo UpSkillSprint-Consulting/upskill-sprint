@@ -35,7 +35,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Comparison Analysis', icon: 'graph',
     charts: ['graph.bar-chart'], planned: []},
   {label: 'Quality Analysis', icon: 'control',
-    charts: ['graph.pareto'], planned: ['Additional Control Charts']},
+    charts: ['graph.pareto','stat.u-chart'], planned: ['Additional Control Charts']},
   {label: 'PlotFusion', icon: 'scatter-trio',
     charts: ['graph.scatter-bubble-fusion', 'graph.scatter-trio', 'graph.boxviolin', 'graph.box-histogram', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud', 'graph.residual360'],
     planned: []},
@@ -63,6 +63,7 @@ const commands = [
   { id: 'stat.xbar-r', category: 'Stat', label: 'Xbar–R Chart', icon: 'control', target: 'pp-xbar-r', plotType: 'xbar-r', fragment: 'stat-xbar-r' },
   { id: 'stat.xbar-s', category: 'Stat', label: 'Xbar–S Chart', icon: 'control', target: 'pp-xbar-s', plotType: 'xbar-s', fragment: 'stat-xbar-s' },
   { id: 'stat.c-chart', category: 'Stat', label: 'C Chart', icon: 'control', target: 'pp-c-chart', plotType: 'c-chart', fragment: 'stat-c-chart' },
+  { id: 'stat.u-chart', category: 'Stat', label: 'U Chart', icon: 'control', target: 'pp-u-chart', plotType: 'u-chart', fragment: 'stat-u-chart' },
   { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'stat.quantile-regression', category: 'Stat', label: 'Quantile Regression', icon: 'quantile-regression', target: 'pp-quantile-model', plotType: 'quantile-model', fragment: 'stat-quantile-regression' },
@@ -144,7 +145,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, ['stat.capability','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.c-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
+    reveal(target, ['stat.capability','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.c-chart','stat.u-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();

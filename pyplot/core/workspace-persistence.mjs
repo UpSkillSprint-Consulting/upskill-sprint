@@ -7,7 +7,7 @@ import {RAINCLOUD,raincloudSubjectColumn} from './raincloud.mjs';
 import {SCATTER_MATRIX,scatterMatrixColumns} from './scatter-matrix.mjs';
 import {isSubgroupChart,xbarColumns} from './xbar-r.mjs';
 import {IMR,imrColumns} from './imr.mjs';
-import {C_CHART,cChartColumns} from './c-chart.mjs';
+import {isDefectChart,cChartColumns} from './c-chart.mjs';
 import {CAPABILITY,capabilityColumns} from './capability.mjs';
 import {isCorrelationMatrix,correlationColumns} from './correlation-heatmap.mjs';
 import {SCATTER_3D,scatter3dColumns} from './scatter-3d.mjs';
@@ -115,7 +115,7 @@ function validateConfiguration(input,registry){
     const dataset=registry.get(request.source.datasetId,request.source.version);
     if(request.method===RAINCLOUD)raincloudSubjectColumn(dataset,request);
     return isSubgroupChart(request.method)?xbarColumns(dataset,request):request.method===IMR?imrColumns(dataset,request):
-      request.method===C_CHART?cChartColumns(dataset,request):request.method===CAPABILITY?capabilityColumns(dataset,request):
+      isDefectChart(request.method)?cChartColumns(dataset,request):request.method===CAPABILITY?capabilityColumns(dataset,request):
       request.method===SCATTER_MATRIX?scatterMatrixColumns(dataset,request):
       isCorrelationMatrix(request.method)?correlationColumns(dataset,request):
       request.method===SCATTER_3D?scatter3dColumns(dataset,request):
