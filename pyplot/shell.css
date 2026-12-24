@@ -213,12 +213,7 @@
 }
 .pp-chart-planned { color: var(--pp-app-muted); justify-content: space-between; }
 .pp-chart-planned > span { font-size: .82em; }
-.pp-chart-family-items > .pp-menu-section-label {
-  color: var(--pp-app-muted);
-  font-size: .82em;
-  font-weight: 600;
-}
-.pp-stat-picker .pp-chart-family-items > .pp-chart-family {
+.pp-stat-picker .pp-chart-family-items > .pp-chart-family + .pp-chart-family {
   border-top: 1px solid var(--pp-app-border);
 }
 

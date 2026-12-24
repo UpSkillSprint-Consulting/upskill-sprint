@@ -1,8 +1,8 @@
 import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
 
 export const CONTROL_CHART_GROUPS = Object.freeze([
-  {label: 'Variables charts', ids: Object.freeze(['stat.control', 'stat.xbar-r', 'stat.xbar-s'])},
-  {label: 'Attributes Charts', ids: Object.freeze(['stat.c-chart']), submenu: true},
+  {label: 'Variable Chart', ids: Object.freeze(['stat.control', 'stat.xbar-r', 'stat.xbar-s'])},
+  {label: 'Attributes Charts', ids: Object.freeze(['stat.c-chart'])},
 ].map(Object.freeze));
 
 export const PLOT_COMMANDS = Object.freeze([

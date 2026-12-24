@@ -214,10 +214,8 @@ export function createApplicationShell(document) {
       if (icon) link.prepend(createApplicationIcon(document, icon));
       return link;
     };
-    const controlCharts = CONTROL_CHART_GROUPS.flatMap(({label, ids, submenu}) => {
-      const items = ids.map(id => commandButton(id));
-      return submenu ? [menuFamily(label, 'control', items)] : [node('span', label, 'pp-menu-section-label'), ...items];
-    });
+    const controlCharts = CONTROL_CHART_GROUPS.map(({label, ids}) =>
+      menuFamily(label, 'control', ids.map(id => commandButton(id))));
     const menu = disclosure(label, [
       commandEntry('stat.profile'),
       menuFamily('Control Charts', 'control', controlCharts),
