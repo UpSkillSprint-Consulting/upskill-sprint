@@ -314,14 +314,15 @@ export function createApplicationShell(document) {
   const toolbarElement = node('div', null, 'pp-shell-toolbar');
   toolbarElement.setAttribute('role', 'group');
   toolbarElement.setAttribute('aria-label', 'Workspace and analysis commands');
-  function quickImportTrigger(){
-    const trigger=node('button','Quick Import','pp-shell-quick-import');
+  function quickImportTrigger(label='Quick Import',icon='quick-import'){
+    const trigger=node('button',label,'pp-shell-quick-import');
     trigger.type='button';
     trigger.hidden=true;
-    trigger.prepend(createApplicationIcon(document,'quick-import'));
+    trigger.prepend(createApplicationIcon(document,icon));
     return trigger;
   }
   const quickToolbar=quickImportTrigger(),quickMenu=quickImportTrigger();
+  const pasteMenu=quickImportTrigger('Paste data','paste'),pasteWelcome=quickImportTrigger('Paste data','paste');
   const formatCurrent=button('Format active chart',()=>{
     more.open=false;
     byId('pp-format-active-result')?.click();
@@ -337,7 +338,7 @@ export function createApplicationShell(document) {
   for (const args of toolbar) {
     if (args[0] === 'file.import') {
       toolbarElement.append(toolbarGroup(commandButton('file.import','Import'),'Import options',
-        [quickMenu,commandButton('file.import')]),quickToolbar);
+        [quickMenu,pasteMenu,commandButton('file.import')]),quickToolbar);
       continue;
     }
     if (args[0] === 'stat.profile') {
@@ -549,7 +550,7 @@ export function createApplicationShell(document) {
   newProject.classList.add('pp-shell-new-project');
   const quickImportButton=quickImportTrigger();
   welcome.append(welcomeTitle, node('p', 'Data to Insight'),
-    commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton,
+    commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton, pasteWelcome,
     plotMenu('Create Graph', {buttonStyle: true}), commandButton('stat.configure', 'Statistical analysis'),
     newProject);
   const resultHost=node('div',null,'pp-shell-tool pp-result-workspace');
@@ -1042,7 +1043,7 @@ export function createApplicationShell(document) {
   return Object.freeze({
     recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
-      toolbarButton:quickToolbar,menuButton:quickMenu,revealTarget:()=>toggle(top,resultsToggle,true)},
+      toolbarButton:quickToolbar,menuButton:quickMenu,pasteButtons:[pasteWelcome,pasteMenu],revealTarget:()=>toggle(top,resultsToggle,true)},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.

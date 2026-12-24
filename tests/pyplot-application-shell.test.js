@@ -374,3 +374,98 @@ test('the navigator explains empty groups and shows saved setups only when there
   shell.setAnalysis([]);
   assert.ok(!groups().some(label => label.startsWith('Saved setups')));
 });
+
+test('copied cells keep commas, lose blank edge rows, and flag numbers Excel copied as text', async () => {
+  const { pastedSource, formattedNumberColumns } = await import('../pyplot/core/quick-import.mjs');
+  assert.deepEqual(pastedSource('\t\r\nA\tB\r\n1\t2\r\n\t\r\n\t\r\n', true), { text: 'A\tB\r\n1\t2', type: { kind: 'tsv', format: 'tsv' } });
+  assert.equal(pastedSource('A\tB\n1\t\n', true).text, 'A\tB\n1\t', 'a blank last cell stays');
+  assert.equal(pastedSource('Load\n1,234\n', true).type.kind, 'tsv', 'one copied column is not split at its commas');
+  assert.equal(pastedSource('Load,Lot\n1,A\n').type.kind, 'csv');
+  assert.equal(pastedSource('Load\n1,234\n').type.kind, 'tsv');
+  const columns = [['Load', 'text'], ['Share', 'text'], ['Lot', 'text'], ['Cost', 'text'], ['Temp', 'number'], ['Empty', 'text'], ['Code', 'text']]
+    .map(([name, type]) => ({ name, type }));
+  const rows = ['Load\tShare\tLot\tCost\tTemp\tEmpty\tCode', '1,234.5\t12%\tA,1\t$5.00\t7\t\t007', '980\t3%\tB\t($1.25)\t8\t\t010'];
+  assert.deepEqual(formattedNumberColumns(rows.join('\r\n'), columns), ['Load', 'Share', 'Cost']);
+});
+
+test('Paste data imports copied cells through Quick Import, and page paste leaves text boxes and the worksheet alone', async t => {
+  const [{ createApplicationShell }] = await modules;
+  const { createQuickImport } = await import('../pyplot/core/quick-import.mjs');
+  const { window } = new JSDOM(markup);
+  t.after(() => window.close());
+  const { document } = window;
+  document.getElementById('pyplot-member').hidden = false;
+  const surface = createApplicationShell(document).quickImportSurface;
+  const sent = [], imported = [], datasets = [{ name: 'Pasted data' }];
+  let allowed = true;
+  const cells = 'Heat\tLoad\r\n1\t2.5\r\n2\t3.5\r\n';
+  const api = {
+    list: async () => ({ datasets }),
+    async discoverSource({ blob, source }) {
+      sent.push({ name: blob.name, kind: source.kind, text: await blob.text() });
+      return { fingerprint: { size: blob.size, sha256: 'a'.repeat(64) }, discovery: { locations: [],
+        previews: { file: { headers: ['Heat', 'Load'], rows: [['1', '2.5'], ['2', '3.5']], rowCount: 2, columnCount: 2 } }, details: {}, diagnostics: {} } };
+    },
+    validateSource: async () => ({ rows: 2, invalid: 0, columns: [], examples: [] }),
+    async importSource({ configuration }) {
+      datasets.push({ name: configuration.name });
+      return { dataset: { name: configuration.name, rowCount: 2, columnCount: 2, columns: configuration.columns } };
+    },
+  };
+  const quick = createQuickImport({ document, ...surface, api, policy: { kinds: ['csv', 'tsv'], maxSourceBytes: 200 },
+    canImport: () => allowed, onReview: () => true, onImported: dataset => imported.push(dataset.name) });
+  t.after(() => quick.dispose());
+  const [welcome, menu] = surface.pasteButtons;
+  const status = surface.toolbar.querySelector('.pp-quick-import > [role=status]');
+  const paste = (element, text, html = '') => {
+    const event = new window.Event('paste', { bubbles: true, cancelable: true });
+    event.clipboardData = { getData: type => type === 'text/html' ? html : text };
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const settle = async count => {
+    for (let turn = 0; turn < 200 && imported.length < count; turn++) await new Promise(resolve => setTimeout(resolve, 5));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(imported.length, count, status.textContent);
+  };
+  assert.ok(welcome.hidden && menu.hidden);
+  assert.equal(paste(document.body, cells), false, 'nothing is read before access is confirmed');
+  quick.show('ready');
+  assert.ok(!welcome.hidden && !menu.hidden);
+
+  welcome.click();
+  const area = document.querySelector('.pp-paste-data textarea');
+  assert.equal(document.activeElement, area);
+  paste(area, '  ');
+  assert.match(status.textContent, /no cells to paste/);
+  paste(area, 'x'.repeat(300));
+  assert.match(status.textContent, /exceed/);
+  allowed = false; paste(area, cells); allowed = true;
+  assert.match(status.textContent, /Finish the current workspace edit/);
+  assert.equal(sent.length, 0);
+  paste(area, cells, '<table><tr><td>');
+  await settle(1);
+  assert.deepEqual(sent[0], { name: 'Pasted data 2', kind: 'tsv', text: cells.trimEnd() });
+  assert.match(status.textContent, /Imported Pasted data 2 · 2 rows × 2 columns\./);
+  assert.equal(document.querySelector('.pp-paste-data'), null);
+
+  menu.click();
+  const typed = document.querySelector('.pp-paste-data textarea');
+  typed.value = cells; typed.dispatchEvent(new window.Event('input'));
+  [...document.querySelectorAll('.pp-paste-data button')].find(item => item.textContent === 'Import pasted data').click();
+  await settle(2);
+  welcome.click();
+  document.querySelector('.pp-paste-data textarea').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(document.querySelector('.pp-paste-data'), null);
+
+  assert.equal(paste(document.body, 'an ordinary sentence\nand another'), false);
+  assert.equal(paste(document.querySelector('.pp-shell-worksheet'), cells), false);
+  assert.equal(paste(document.querySelector('[aria-label="Find in project"]'), cells), false);
+  assert.equal(imported.length, 2);
+  assert.equal(paste(document.body, cells), true);
+  await settle(3);
+  assert.deepEqual(imported, ['Pasted data 2', 'Pasted data 3', 'Pasted data 4']);
+  quick.show('suspended');
+  assert.ok(welcome.hidden && menu.hidden);
+  assert.equal(paste(document.body, cells), false);
+});

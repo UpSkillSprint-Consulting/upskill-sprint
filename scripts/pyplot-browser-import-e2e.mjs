@@ -233,6 +233,20 @@ try{
    assert.ok((await plotSetup.getByLabel('X measurement').textContent()).includes('X'));
    assert.ok((await plotSetup.getByLabel('Y measurement').textContent()).includes('Y'));
    assert.ok((await plotSetup.getByLabel('Category (optional)').textContent()).includes('Lot'));
+   // Cells copied from a spreadsheet: tab-separated text plus an HTML table, with a blank last row.
+   const pastePage=(text,html)=>page2.evaluate(([text,html])=>{
+    const event=new Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'clipboardData',{value:{getData:type=>type==='text/html'?html:text}});
+    document.body.dispatchEvent(event);
+    return event.defaultPrevented;
+   },[text,html]);
+   assert.equal(await pastePage('A plain sentence',''),false);
+   assert.equal(await pastePage('Heat\tLoad\tTemp\r\nH1\t1,234.50\t20.5\r\nH2\t2,345.75\t21\r\n\t\t\r\n','<table><tr><td>Heat</td></tr></table>'),true);
+   await quick.getByRole('status').getByText(/Imported Pasted data · 2 rows × 3 columns\. Read as text because of commas or symbols: Load\./).waitFor();
+   assert.equal(await pastePage('X\tY\r\n1\t2\r\n3\t4\r\n',''),true);
+   await quick.getByRole('status').getByText('Imported Pasted data 2 · 2 rows × 2 columns.',{exact:true}).waitFor();
+   const pasted=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.filter(d=>d.name.startsWith('Pasted data')).map(d=>[d.name,d.source.kind,d.rowCount]));
+   assert.deepEqual(pasted.sort((a,b)=>a[0].length-b[0].length),[['Pasted data','tsv',2],['Pasted data 2','tsv',2]]);
    for(const [name,bytes,mimeType] of [
     ['quick.tsv',Buffer.from(csv.replaceAll(',','\t')),'text/tab-separated-values'],
     ['quick.json',Buffer.from('[{"X":1,"Y":2,"Lot":"North"},{"X":4,"Y":6,"Lot":"South"}]'),'application/json'],
@@ -260,7 +274,7 @@ try{
    await quick.getByRole('status').getByText('Imported 2 worksheets.').waitFor({timeout:20000}).catch(async error=>{
     throw Error((await quick.textContent())+' | '+await page2.locator('#pp-feedback').textContent(),{cause:error});
    });
-   assert.deepEqual(await page2.evaluate(()=>window.__revealed),Array(6).fill('pp-explorer'));
+   assert.deepEqual(await page2.evaluate(()=>window.__revealed),Array(8).fill('pp-explorer'));
    const fromExcel=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets
     .filter(d=>d.name.startsWith('multi.xlsx · ')).map(d=>d.source.sheet).sort());
    assert.deepEqual(fromExcel,["It's",'Sales Data']);
@@ -304,7 +318,7 @@ try{
    const sample=quick.getByRole('table',{name:'First rows in the file'});
    await sample.waitFor();
    assert.match(await sample.textContent(),/North.*South/);
-   assert.equal(await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.length),10);
+   assert.equal(await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.length),12);
    await quick.getByRole('button',{name:'Keep first row as data'}).click();
    await quick.getByRole('status').getByText(/Imported unclear\.csv · 2 rows/).waitFor();
    const kept=await page2.evaluate(async()=>{
@@ -332,7 +346,7 @@ try{
    await page2.evaluate(()=>window.__quickImport.show('suspended'));
    assert.equal(await sheet.count(),0);
    assert.ok(await quick.locator('.pp-quick-import').isHidden());
-   assert.equal(await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.length),12);
+   assert.equal(await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.length),14);
    evidence.engines[name].quickImport={imported,worksheetRevealed:true,scatterplotColumnsReady:true,multipleExcelLocationsReviewed:true,nestedJsonReviewed:true,
     fullValidationBlockedInvalidTail:true,excelSheetChosen:true,keepFirstRowSucceeded:true,confirmedHeaders:true,cancelledPromptCleared:true};
    await page2.close();

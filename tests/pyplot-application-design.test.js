@@ -46,6 +46,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
       save: ['disk'],
       import: ['spreadsheet', 'arrow'],
       'quick-import': ['document', 'lightning'],
+      paste: ['board', 'cells'],
       format: ['tracks', 'handles'],
       print: ['printer'],
       undo: ['arrow'],
