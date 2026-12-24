@@ -1170,3 +1170,38 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.pp-imr-setup > details {
+  min-width: 0;
+  margin-block: .25rem;
+}
+.pp-imr-setup > details > summary {
+  padding: .4rem .25rem;
+  cursor: pointer;
+}
+.pp-imr-result {
+  width: 100%;
+  min-width: 0;
+}
+.pp-imr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  margin-block: .35rem;
+}
+.pp-imr-result table {
+  display: block;
+  overflow-x: auto;
+  text-align: left;
+}
+.pp-imr-result :is(th, td) {
+  padding: .3rem .45rem;
+  white-space: nowrap;
+}
+.pp-imr-result ol button {
+  margin-block: .15rem;
+}
+.pp-imr-status:empty {
+  display: none;
+}

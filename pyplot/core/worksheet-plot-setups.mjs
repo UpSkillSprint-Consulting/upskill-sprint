@@ -1,3 +1,5 @@
+import {IMR} from './imr.mjs';
+import {createImrSetup} from './imr-setup.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {CAPABILITY} from './capability.mjs';
 import {createCapabilitySetup} from './capability-setup.mjs';
@@ -22,6 +24,7 @@ import {createQuantileModelSetup} from './quantile-model-setup.mjs';
 // A worksheet computation uses the same setup factory for creation and docked editing.
 export const worksheetPlotSetups=new Map([
  [CAPABILITY,createCapabilitySetup],
+ [IMR,createImrSetup],
  [QUANTILE_MODEL,createQuantileModelSetup],
  [BAR_CHART,createBarChartSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],

@@ -35,7 +35,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Comparison Analysis', icon: 'graph',
     charts: ['graph.bar-chart'], planned: []},
   {label: 'Quality Analysis', icon: 'control',
-    charts: ['graph.pareto'], planned: ['Control Charts']},
+    charts: ['graph.pareto'], planned: ['Additional Control Charts']},
   {label: 'PlotFusion', icon: 'scatter-trio',
     charts: ['graph.scatter-bubble-fusion', 'graph.scatter-trio', 'graph.boxviolin', 'graph.box-histogram', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud', 'graph.residual360'],
     planned: []},
@@ -59,7 +59,7 @@ const commands = [
   { id: 'data.prepare-analysis', category: 'Data', label: 'Prepare analysis data', target: 'pp-analysis-data', key: 'a' },
   { id: 'view.theme-gallery', category: 'Tools', label: 'Theme gallery', target: 'pp-theme-gallery', key: 'g' },
   { id: 'stat.doe', category: 'Stat', label: 'DOE', icon: 'doe', reason: 'Design of experiments is planned for Phase 9.' },
-  { id: 'stat.control', category: 'Stat', label: 'Control', icon: 'control', reason: 'Control charts are planned for Phase 7.' },
+  { id: 'stat.control', category: 'Stat', label: 'I-MR Chart', icon: 'control', target: 'pp-i-mr', plotType: 'i-mr', fragment: 'stat-i-mr' },
   { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'stat.quantile-regression', category: 'Stat', label: 'Quantile Regression', icon: 'quantile-regression', target: 'pp-quantile-model', plotType: 'quantile-model', fragment: 'stat-quantile-regression' },
@@ -128,7 +128,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, ['stat.capability','stat.quantile-regression'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
+    reveal(target, ['stat.capability','stat.quantile-regression','stat.control'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();
