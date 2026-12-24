@@ -628,11 +628,15 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
     await library.react(plot,figure.traces,figure.layout,{displayModeBar:true,displaylogo:false,scrollZoom:false,responsive:false,
      ...(key?{toImageButtonOptions:{filename}}:{})});
     if(disposed)return;
-    if(sChart&&entry.view!==currentView){
+    if(sChart){
      entry.view=currentView;
      const saved=zoom.find(item=>item.id===currentView);
-     if(saved)await library.relayout(plot,Object.fromEntries(Object.entries(saved.axes)
-      .filter(([axis])=>figure.layout[axis]).map(([axis,range])=>[axis+'.range',range])));
+     if(saved){
+      const updates=Object.fromEntries(Object.entries(saved.axes)
+       .filter(([axis,range])=>figure.layout[axis]&&range.some((value,index)=>value!==plot._fullLayout?.[axis]?.range?.[index]))
+       .map(([axis,range])=>[axis+'.range',range]));
+      if(Object.keys(updates).length)await library.relayout(plot,updates);
+     }
     }
    }
    if(!attached){

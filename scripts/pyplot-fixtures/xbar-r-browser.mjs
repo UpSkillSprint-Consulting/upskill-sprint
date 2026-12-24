@@ -139,6 +139,11 @@ export async function checkXbarR(browser,origin,{sChart=false}={}){
    await page.waitForFunction(expected=>document.querySelector('[aria-label="S chart"]')?._fullLayout?.xaxis.range[0]===expected,zoomedRange[0]);
    assert.deepEqual(await xRange(mean),zoomedMean);
    assert.deepEqual(await xRange(range),zoomedRange);
+   await meanSize.getByRole('button',{name:'Resize Xbar chart',exact:true}).press('ArrowRight');
+   await page.waitForFunction(()=>document.querySelector('[aria-label="Xbar chart"]')?._fullLayout?.width===740);
+   await page.waitForFunction(expected=>document.querySelector('[aria-label="Xbar chart"]')?._fullLayout?.xaxis.range[0]===expected,zoomedMean[0]);
+   assert.deepEqual(await xRange(mean),zoomedMean);
+   assert.deepEqual(await xRange(range),zoomedRange);
    await mean.locator('.modebar-btn[data-attr="zoom"][data-val="reset"]').click();
    assert.deepEqual(await xRange(mean),beforeMean);
    assert.deepEqual(await xRange(range),zoomedRange);
