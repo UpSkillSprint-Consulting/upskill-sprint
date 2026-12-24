@@ -125,7 +125,35 @@ status: Proposed
 ## Week of 2026-12-25
 
 ### GPT picks
-_GPT adds up to 3 picks here by Thursday 2026-12-24._
+
+#### Spot changes in variation across different tests
+```yaml
+pick_id: 2026-12-25-gpt-compare-test-variation
+contributor: GPT
+ticker_text: "Spot changes in variation across different tests"
+link: https://www.pharmtech.com/view/application-of-standardized-control-charts-for-process-performance-and-product-quality-monitoring-systems-in-oral-solid-dosage-manufacturing
+link_type: journal
+published: 2026-12-22
+venue: "Pharmaceutical Technology"
+peer_reviewed: yes
+data: both
+sample_size: "Two products, roughly 110 or more consecutive commercial batches each; about 1.2 million iterations per reported simulation"
+evidence: High
+evidence_why: "The publisher identifies the paper as peer reviewed, and the author demonstrates the charts on consecutive commercial batches from two products."
+limitations: "Retrospective single-manufacturer case; no independent plant validation or clear frozen baseline and later holdout; simulations assumed independent normal inputs; CV is sensitive to changes in the mean and unstable near zero; no transferable alarm limits established."
+readiness: Worth piloting
+topic: spc-charts
+what_it_is: "The chart divides each batch's relative spread by its historical reference so different measurements can be reviewed on a common scale. Separate component charts help show which measurement drove a combined signal."
+plant_problem: "Engineers need to triage changes in variation across tests with different units without treating a chart signal as a specification failure."
+excel: "Compute subgroup CV squared with STDEV.S and AVERAGE; divide by a frozen baseline and plot in run order."
+minitab: "Stat > Control Charts > Variables Charts for Subgroups > R for a conventional baseline; calculate standardized CV squared separately."
+python: "pandas for subgroup summaries and NumPy for simulation or time-block resampling."
+steel_pipe: "Pilot on comparable dimensional subgroups, with stable gauges and separate baselines by product family or setup."
+exam: [CSSBB, CQE]
+exam_topic: "Phase I baselines and monitoring process dispersion"
+lesson_idea: yes
+status: Proposed
+```
 
 ### Claude picks
 _Claude adds these in the Friday run._
