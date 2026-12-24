@@ -291,7 +291,7 @@ try {
       await navigator.waitFor();
       const worksheets = ui.getByRole('tablist',{name:'Worksheets'});
       const save = ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Save',exact:true});
-      assert.equal(await save.isDisabled(),true);
+      assert.equal(await save.isEnabled(),true);
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Import',exact:true}).click();
       await page.locator('#pyplot-import-wizard').waitFor();
       await route('Data','Datasets','#pp-dataset-manager');
@@ -637,7 +637,10 @@ try {
       await dialog.waitFor({state:'hidden'});
       assert.equal(await savedHistogram.getAttribute('data-analysis-id'),histogramId);
       assert.equal(await page.getByText('Analyses (2)',{exact:true}).count(),1);
-      await route('Stat','Prepare analysis data','#pp-analysis-data');
+      await menu('Stat').press('Enter');
+      await ui.locator('.pp-shell-menubar summary').filter({hasText:/^Analysis setup$/}).press('ArrowRight');
+      await ui.locator('.pp-shell-menubar').getByRole('link',{name:'Prepare analysis data',exact:true}).click();
+      await page.locator('#pp-analysis-data').waitFor();
       await page.locator('#adp-plan').click();
       await page.locator('#adp-plan-output').waitFor();
       await route('Data','Datasets','#pp-dataset-manager');
@@ -700,9 +703,9 @@ try {
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
       await page.locator('#wp-name').fill('Qualification project');
       assert.equal(await ui.locator('.pp-shell-titlebar span').textContent(),'Qualification project');
-      await page.locator('#wp-consent-check').check();
-      await page.locator('#wp-enable').click();
+      // The first Save shows the storage notice, then saves in the same step.
       await save.click();
+      await page.locator('#wp-dialog-confirm').click();
       await page.waitForFunction(() => document.querySelector('#wp-dirty').textContent === 'Saved locally');
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'New',exact:true}).click();
       await page.getByText('Analyses (0)',{exact:true}).waitFor();

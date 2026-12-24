@@ -96,7 +96,12 @@ export async function checkWorkspacePersistence(browser,address,errors){
  };
  const consent=async()=>{
   assert.match(await wp('enable').getAttribute('aria-description'),/Agree to store copies/);
-  assert.match(await wp('save').getAttribute('aria-description'),/Enable browser-local saving/);
+  // Save stays available: before consent it opens the storage notice, and cancelling leaves the session unsaved.
+  assert.equal(await wp('save').isEnabled(),true);
+  await wp('save').press('Enter');
+  assert.equal(await wp('dialog-note').textContent(),await wp('consent-note').textContent());
+  await wp('dialog-cancel').press('Enter');
+  assert.match(await wp('mode').textContent(),/Session only/);
   await wp('consent-check').press('Space');
   assert.equal(await wp('consent-check').isChecked(),true);
   assert.equal(await wp('enable').getAttribute('aria-description'),null);
@@ -294,7 +299,12 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await wp('dialog-confirm').press('Enter');await status('Session only.');
   await focused('title');
   assert.equal(await wp('consent-check').isChecked(),false);
-  assert.equal(await wp('save').isDisabled(),true);
+  // After consent is withdrawn, Save asks again and writes nothing.
+  const localSaves=()=>page.evaluate(()=>window.workspaceFixture.outcomes.filter(item=>item.action==='localSave').length);
+  const savesBefore=await localSaves();
+  await wp('save').press('Enter');
+  await wp('dialog-cancel').press('Enter');
+  assert.equal(await localSaves(),savesBefore);
   await page.evaluate(()=>window.workspaceFixture.switchAccount());
   await has('wp-mode','Session only');
   await consent();

@@ -7,8 +7,10 @@ export async function checkUChart(browser,origin){
  try{
   const sample=JSON.parse(await readFile(new URL('../../tests/fixtures/pyplot-transcription-errors.json',import.meta.url),'utf8'));
   const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
-  const columns=[{name:'Errors',type:'number'},{name:'Number of Pages',type:'number'},{name:'Stage',type:'text'}];
-  const rows=sample.errors.map((count,index)=>[count,sample.pages[index],index<15?'Before':'After']);
+  const columns=[{name:'Errors',type:'number'},{name:'Number of Pages',type:'number'},{name:'Stage',type:'text'},
+   {name:'Rates A',type:'number'},{name:'Rates B',type:'number'}];
+  const rows=sample.errors.map((count,index)=>[count,sample.pages[index],index<15?'Before':'After',
+   index===0?.16:null,index===0?.19:index===1?.27:null]);
   const prepared=source.replace("name:'Sample process measurements'","name:'Transcription Errors'")
    .replace("{name:'Shift',type:'text'},{name:'Diameter (mm)',type:'number'},{name:'Passed',type:'boolean'}",JSON.stringify(columns).slice(1,-1))
    .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
@@ -31,8 +33,9 @@ export async function checkUChart(browser,origin){
   await load.press('Enter');
   await member.getByText('Worksheets (1)',{exact:true}).waitFor();
   await dismiss.press('Enter');
-  await menu('Graph').press('Enter');
-  await menu('Quality Analysis').press('ArrowRight');
+  await menu('Stat').press('Enter');
+  await menu('Control Charts').press('ArrowRight');
+  await menu('Attributes Charts').press('ArrowRight');
   await menubar.getByRole('button',{name:'U Chart',exact:true}).press('Enter');
   const setup=member.locator('#pp-u-chart');
   await setup.getByLabel('Defect counts',{exact:true}).selectOption({label:'Errors'});
@@ -68,8 +71,31 @@ export async function checkUChart(browser,origin){
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   await setup.getByLabel('Stage column',{exact:true}).selectOption({label:'Stage'});
   await openSection('Historical parameters');
-  await setup.getByRole('button',{name:'Load stages from worksheet',exact:true}).click();
   const stageTable=setup.getByRole('table',{name:'U Chart stage settings'});
+  const historicalColumn=setup.getByLabel('Historical means from a worksheet column (optional)',{exact:true});
+  const loadStages=setup.getByRole('button',{name:'Load stages from worksheet',exact:true});
+  await historicalColumn.selectOption({label:'Rates A'});
+  await loadStages.click();
+  await stageTable.locator('tbody span').filter({hasText:/^0\.16$/}).waitFor();
+  await stageTable.locator('tbody span').filter({hasText:/^Estimate from stage$/}).waitFor();
+  await historicalColumn.selectOption({label:'Rates B'});
+  await setup.getByText('Load stages to see the rates from the selected worksheet column.',{exact:true}).waitFor();
+  assert.equal(await stageTable.getByText('0.16',{exact:true}).count(),0);
+  await loadStages.click();
+  await stageTable.locator('tbody span').filter({hasText:/^0\.27$/}).waitFor();
+  await historicalColumn.selectOption({label:'Rates A'});
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  const estimated=rows.slice(15);
+  const expectedCenters=[.16,estimated.reduce((sum,row)=>sum+row[0],0)/estimated.reduce((sum,row)=>sum+row[1],0)];
+  const centerLines=()=>plot.evaluate(el=>el.data.filter(trace=>trace.name==='CL').map(trace=>trace.y[0]));
+  await page.waitForFunction(()=>document.querySelector('[aria-label="U Chart"]')?.data?.filter(trace=>trace.name==='CL').length===2);
+  assert.deepEqual(await centerLines(),expectedCenters);
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await openSection('Historical parameters');
+  await stageTable.locator('tbody span').filter({hasText:/^0\.16$/}).waitFor();
+  await historicalColumn.selectOption('');
+  await loadStages.click();
   await stageTable.getByLabel('Stage label 2',{exact:true}).waitFor();
   assert.equal(await stageTable.getByLabel('Stage label 1',{exact:true}).inputValue(),'Before');
   assert.equal(await stageTable.getByLabel('Stage start row 2',{exact:true}).inputValue(),'16');
@@ -80,9 +106,6 @@ export async function checkUChart(browser,origin){
   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('[aria-label="U Chart"]')?.data?.filter(trace=>trace.name==='CL').length===2);
-  const centerLines=()=>plot.evaluate(el=>el.data.filter(trace=>trace.name==='CL').map(trace=>trace.y[0]));
-  const estimated=rows.slice(15);
-  const expectedCenters=[.16,estimated.reduce((sum,row)=>sum+row[0],0)/estimated.reduce((sum,row)=>sum+row[1],0)];
   assert.deepEqual(await centerLines(),expectedCenters);
   await chart.getByText('U Chart Diagnostic',{exact:true}).press('Enter');
   const diagnostic=chart.getByRole('region',{name:'Poisson probability plot',exact:true});

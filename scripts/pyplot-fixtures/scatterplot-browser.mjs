@@ -1930,8 +1930,8 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await familyMenu.getByRole('button').count(),0);
   const quality=families.filter({hasText:/^Quality Analysis$/});
   await quality.press('Enter');
-  await quality.locator('..').getByText('Control Charts',{exact:false}).waitFor();
-  assert.deepEqual(await quality.locator('..').getByRole('button').allTextContents(),['Pareto Chart','U Chart']);
+  assert.deepEqual(await quality.locator('..').getByRole('button').allTextContents(),
+    ['Pareto Chart','I-MR Chart','Xbar–R Chart','Xbar–S Chart','C Chart','U Chart']);
   await quality.press('Escape');
   assert.equal(await quality.locator('..').getAttribute('open'),null);
   assert.equal(await quality.evaluate(node=>node===document.activeElement),true);

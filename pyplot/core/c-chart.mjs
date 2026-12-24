@@ -101,13 +101,15 @@ export async function computeDefectChart(dataset,request,context){
    const {points}=phase;
    let estimationCount=0,average=0,totalDefects=0,totalExposure=0;
    for(const point of points){
-    if(point.raw===null)continue;
     if(rate){
-     point.exposure=exposureAt(point.row-1);
+     const exposure=exposureAt(point.row-1);
+     point.exposure=Number.isFinite(exposure)&&exposure>0?exposure:null;
+     if(point.raw===null)continue;
      if(point.exposure===null){warnings.add('U_CHART_MISSING_EXPOSURE');continue;}
      minExposure=Math.min(minExposure,point.exposure);
      maxExposure=Math.max(maxExposure,point.exposure);
     }
+    if(point.raw===null)continue;
     included++;
     if(point.estimate){
      average+=(point.raw-average)/++estimationCount;
@@ -125,12 +127,13 @@ export async function computeDefectChart(dataset,request,context){
     if(center!==null&&!Number.isFinite(center))fail('The estimated defect rate exceeds the supported numeric range.');
     const entries=points.map(point=>{
      const size=options.limitsSize??point.exposure;
-     const scale=center===null||size==null?null:Math.sqrt(center)/Math.sqrt(size);
+     const missing=point.raw===null||point.exposure===null;
+     const scale=center===null||missing?null:Math.sqrt(center)/Math.sqrt(size);
      const i=scale===null?{...countLimit,center}:{center,scale,lower:Math.max(0,center-k*scale),upper:center+k*scale};
-     const value=point.exposure!=null?point.raw/point.exposure:null;
+     const value=missing?null:point.raw/point.exposure;
      if((value!==null&&!Number.isFinite(value))||(i.upper!==null&&!Number.isFinite(i.upper)))
       fail('A defect rate or control limit exceeds the supported numeric range.');
-     if(center!==null&&point.exposure!=null&&center*point.exposure<.5)warnings.add('U_CHART_LOW_EXPECTED_COUNT');
+     if(center!==null&&!missing&&center*point.exposure<.5)warnings.add('U_CHART_LOW_EXPECTED_COUNT');
      return {...point,exposure:point.exposure??null,value,i,mrSignals:[]};
     });
     const flags=imrSignals(entries.map(point=>point.value),entries.map(point=>point.i),options.individualRules,{countRuns:true});

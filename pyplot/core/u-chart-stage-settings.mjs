@@ -3,6 +3,7 @@ export function createUChartStageSettings(document,parent,onPreview){
  const button=label=>Object.assign(node('button',label),{type:'button'});
  const region=node('div'),scroll=node('div'),table=node('table'),body=node('tbody');
  const preview=button('Load stages from worksheet'),add=button('Add stage override');
+ const worksheetHint=node('p','Load stages to see the rates from the selected worksheet column.');
  const head=node('thead'),headRow=node('tr');
  for(const heading of ['Stage','Start row','Rate source','Historical rate','Actions'])
   headRow.append(Object.assign(node('th',heading),{scope:'col'}));
@@ -12,11 +13,11 @@ export function createUChartStageSettings(document,parent,onPreview){
  region.className='pp-u-stage-settings';
  scroll.className='pp-table-scroll';
  scroll.append(table);
- region.append(node('p','Load stage boundaries using the current data settings. Set a rate for one occurrence by using its start row. A blank start row targets all occurrences of that stage.'),preview,add,scroll);
+ region.append(node('p','Load stage boundaries using the current data settings. Set a rate for one occurrence by using its start row. A blank start row targets all occurrences of that stage.'),preview,add,worksheetHint,scroll);
  parent.append(region);
  let rows=[],busy=false,fromColumn=false,visible=false;
 
- function addRow({stage='',startRow='',mean=null,estimate=false,detected=false,columnMean=null}={}){
+ function addRow({stage='',startRow='',mean=null,estimate=false,detected=false,columnMean}={}){
   const index=rows.length+1,tr=node('tr');
   const field=(label,type,value)=>{
    const input=Object.assign(node('input'),{type,value:value??''});
@@ -36,7 +37,7 @@ export function createUChartStageSettings(document,parent,onPreview){
   const worksheetRate=node('span');
   const remove=button('Remove');
   remove.setAttribute('aria-label','Remove stage override '+index);
-  rows.push({label,start,source,worksheetSource,worksheetRate,rate,remove,detected,columnMean});
+  rows.push({tr,label,start,source,worksheetSource,worksheetRate,rate,remove,detected,columnMean});
   for(const control of [label,start,source,rate,remove]){
    const td=node('td');td.append(control);tr.append(td);
    if(control===source)td.append(worksheetSource);
@@ -59,13 +60,15 @@ export function createUChartStageSettings(document,parent,onPreview){
   const inactive=busy||!visible;
   preview.disabled=inactive;
   add.disabled=inactive||fromColumn||rows.length>=100;
+  worksheetHint.hidden=!fromColumn||rows.some(row=>row.columnMean!==undefined);
   for(const row of rows){
-   const {label,start,source,worksheetSource,worksheetRate,rate,remove,columnMean}=row;
+   const {tr,label,start,source,worksheetSource,worksheetRate,rate,remove,columnMean}=row;
+   tr.hidden=fromColumn&&columnMean===undefined;
    for(const input of [label,start,source,remove])input.disabled=inactive||fromColumn;
    source.hidden=rate.hidden=remove.hidden=fromColumn;
    worksheetSource.hidden=worksheetRate.hidden=!fromColumn;
    worksheetSource.textContent=columnMean===null?'Estimate from stage':'Worksheet rate';
-   worksheetRate.textContent=columnMean===null?'—':String(columnMean);
+   worksheetRate.textContent=columnMean==null?'—':String(columnMean);
    rate.disabled=inactive||fromColumn||source.value!=='historical';
    rate.required=!rate.disabled;
   }
@@ -85,17 +88,23 @@ export function createUChartStageSettings(document,parent,onPreview){
   state(show,column,busyNow){
    visible=show;region.hidden=!show;fromColumn=column;busy=busyNow;syncRows();
   },
+  invalidate(){
+   for(const row of rows)row.columnMean=undefined;
+   syncRows();
+  },
   load(panels){
+   const keyOf=(stage,start)=>JSON.stringify([stage,start===''?null:Number(start)]);
    const draft=drafts().filter(row=>!row.detected||row.estimate||row.historical);
-   const byStage=new Map(draft.map(row=>[JSON.stringify([row.stage,String(row.startRow)]),row]));
+   const detected=new Map();
    for(const {stages} of panels)for(const stage of stages){
-    if(byStage.size>=100)break;
-    const key=JSON.stringify([stage.label,String(stage.startRow)]);
-    const columnMean=stage.historicalMean?stage.i.center:null;
-    if(byStage.has(key))byStage.get(key).columnMean=columnMean;
-    else byStage.set(key,{stage:stage.label,startRow:stage.startRow,detected:true,columnMean});
+    const key=keyOf(stage.label,stage.startRow);
+    if(!detected.has(key))detected.set(key,{stage:stage.label,startRow:stage.startRow,detected:true,
+     columnMean:stage.historicalMean?stage.i.center:null});
    }
-   replace([...byStage.values()]);
+   const editedKeys=new Set(draft.map(row=>keyOf(row.stage.trim(),row.startRow)));
+   const current=draft.map(row=>({...row,columnMean:detected.get(keyOf(row.stage.trim(),row.startRow))?.columnMean}));
+   const available=[...detected].filter(([key])=>!editedKeys.has(key)).map(([,row])=>row);
+   replace([...current,...available.slice(0,100-current.length)]);
   },
   options(){
    return drafts().filter(row=>row.estimate||row.historical).map(({stage,startRow,mean,estimate})=>({

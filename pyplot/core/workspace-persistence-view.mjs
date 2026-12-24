@@ -63,7 +63,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   el('autosave-label').hidden=!local||!active;
   el('autosave').checked=autosave;
   for(const id of ['new','export','export-mode','export-compatible','name','refresh','session-only','autosave'])setWorkspaceControlDisabled(el(id),wait);
-  setWorkspaceControlDisabled(el('save'),wait||(!local?'Enable browser-local saving first.':conflicted?'Open the latest revision or use Save As to create a separate copy.':''));
+  setWorkspaceControlDisabled(el('save'),wait||(conflicted?'Open the latest revision or use Save As to create a separate copy.':''));
   setWorkspaceControlDisabled(el('save-as'),wait||(!local?'Enable browser-local saving first.':''));
   el('cancel').hidden=!busy||operation.committed;
   el('progress').hidden=!busy;
@@ -299,6 +299,26 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    if(current())say(message);
   });
  }
+ function enableLocal(message,returnFocus){
+  return run('Checking local storage…',async(opts,current)=>{
+   const result=await request('localEnable',{consent:true},opts);
+   if(!current())return false;
+   if(result?.status!=='enabled')throw new DataError('STORAGE_UNAVAILABLE','Browser-local saving is unavailable.');
+   local=true;el('consent-check').checked=false;await fetchList(opts,current);
+   if(!current())return false;
+   say(message);
+   return true;
+  },{returnFocus});
+ }
+ // Nothing is stored until the user has read the notice and agreed. Then save in the same step.
+ function saveFirstCopy(){
+  if(!canReplace())return;
+  ask({title:'Save in this browser?',message:el('consent-note').textContent,button:'Save in this browser',name:el('name').value,
+   run:async name=>{
+    el('name').value=name;
+    if(await enableLocal('Browser-local saving enabled.',el('save')))void save();
+   }},el('save'));
+ }
  function save(asCopy=false,automatic=false,copyName=null){
   if(!local||suspended||operation||conflicted&&!asCopy||!canReplace())return;
   const name=(copyName??el('name').value).trim();
@@ -391,13 +411,8 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  el('consent-check').addEventListener('change',update);
  el('enable').addEventListener('click',()=>{
   if(!el('consent-check').checked)return;
-  void run('Checking local storage…',async(opts,current)=>{
-   const result=await request('localEnable',{consent:true},opts);
-   if(!current())return;
-   if(result?.status!=='enabled')throw new DataError('STORAGE_UNAVAILABLE','Browser-local saving is unavailable.');
-   local=true;el('consent-check').checked=false;await fetchList(opts,current);
-   if(current()){say('Browser-local saving enabled. Choose Save to store this workspace.');focus(el('title'),false);}
-  },{returnFocus:el('enable')});
+  void enableLocal('Browser-local saving enabled. Choose Save to store this workspace.',el('enable'))
+   .then(enabled=>{if(enabled)focus(el('title'),false);});
  });
  el('session-only').addEventListener('click',()=>ask({
   title:cloud?'Stop browser-local saving?':'Return to session-only operation?',
@@ -415,7 +430,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
     focus(el('title'),false);
   })}));
  el('new').addEventListener('click',newWorkspace);
- el('save').addEventListener('click',()=>void save());
+ el('save').addEventListener('click',()=>{if(local)void save();else saveFirstCopy();});
  el('save-as').addEventListener('click',()=>ask({title:'Save a separate workspace',message:'Create a local copy of this workspace and its analytical configuration.',button:'Save separate copy',name:el('name').value,
   run:name=>void save(true,false,name)}));
  el('retry').addEventListener('click',()=>{if(suspended){void resumeWorkspace();return;}if(conflicted){void refresh();return;}autoBlocked=false;void save();});

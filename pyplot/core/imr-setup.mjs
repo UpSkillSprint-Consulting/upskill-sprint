@@ -55,6 +55,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
     targetField.value=[targetField.value.trimEnd(),marker+suffix].filter(Boolean).join('\n');
    targetField.focus();
    targetField.setSelectionRange(targetField.value.length,targetField.value.length);
+   targetField.dispatchEvent(new document.defaultView.Event('change',{bubbles:true}));
   });
  }
  const source=section('data','Measurements and order',true);
@@ -248,6 +249,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  function adopt(next){
   if(next?.id===dataset?.id&&next?.version===dataset?.version)return;
   task?.abort();task=null;dataset=next;
+  stageTable?.invalidate();
   const columns=next?.columns??[],measurements=values('measurements');
   fields.measurements.replaceChildren(...columns.filter(isScatterMeasurement)
    .map(({id,name})=>new Option(name,id,false,measurements.includes(id))));
@@ -356,7 +358,13 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  }
  const stop=()=>{task?.abort();task=null;sync();};
  cancel.addEventListener('click',()=>{stop();status.textContent='Calculation cancelled.';});
- form.addEventListener('change',sync);
+ const stagePreviewFields=new Set(['measurements','groupColumnId','stageColumnId','stageStart','stageValues','rowMode','rows',
+  'conditionColumn','conditionOperator','conditionValue','leaveGaps','historicalMeanColumnId','exposureMode','exposureColumnId',
+  'exposureSize','estimateMode','estimateRows'].map(key=>fields[key]));
+ form.addEventListener('change',event=>{
+  if(stagePreviewFields.has(event.target))stageTable?.invalidate();
+  sync();
+ });
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   if(run.disabled)return;

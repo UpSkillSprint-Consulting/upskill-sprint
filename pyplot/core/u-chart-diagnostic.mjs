@@ -41,11 +41,12 @@ export function uChartDiagnostic(points){
  const slope=xy/xx;
  const fit=slope>0&&Number.isFinite(slope)?{x:xMean,y:yMean,slope}:null;
  const ratio=fit?100/slope:null;
- const lower=60,upper=100*Math.exp(.182+5.75/n+.195/(totalDefects/n));
+ const lower=60,upperLimit=100*Math.exp(.182+5.75/n+.195/(totalDefects/n));
+ const upper=Number.isFinite(upperLimit)?upperLimit:null;
  const stride=Math.ceil(n/5000);
  const pointsForPlot=stride===1?sorted:sorted.filter((_,index)=>index%stride===0||index===n-1);
  return {baseline:n,fit,ratio,lower,upper,points:pointsForPlot,
-  decision:ratio===null?'unavailable':ratio>upper?'over':ratio<lower?'under':'expected'};
+  decision:ratio===null?'unavailable':ratio<lower?'under':upper===null?'unavailable':ratio>upper?'over':'expected'};
 }
 
 export const U_DIAGNOSTIC_PERCENTAGES=[1,5,10,25,50,75,90,95,99];

@@ -30,6 +30,7 @@ export async function checkImr(browser,origin){
   await close.press('Enter');
   await menu('Stat').click();
   await member.locator('.pp-shell-menubar summary').filter({hasText:/^Control Charts$/}).click();
+  await member.locator('.pp-shell-menubar summary').filter({hasText:/^Variable Chart$/}).press('ArrowRight');
   await member.getByRole('button',{name:'I-MR Chart',exact:true}).filter({visible:true}).first().click();
   const setup=member.locator('#pp-i-mr');
   await setup.getByLabel('Stage column',{exact:true}).selectOption({label:'Phase date'});

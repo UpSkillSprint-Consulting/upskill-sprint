@@ -1,5 +1,10 @@
 import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
 
+export const CONTROL_CHART_GROUPS = Object.freeze([
+  {label: 'Variable Chart', ids: Object.freeze(['stat.control', 'stat.xbar-r', 'stat.xbar-s'])},
+  {label: 'Attributes Charts', ids: Object.freeze(['stat.c-chart', 'stat.u-chart'])},
+].map(Object.freeze));
+
 export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.create', category: 'Graph', label: 'Scatterplot', icon: 'scatterplot', target: 'pp-scatterplot', plotType: 'scatter', key: 's'}),
   Object.freeze({id:'graph.scatter-3d',category:'Graph',label:'3D Scatter & Bubble Plot',icon:'scatter-3d',target:'pp-scatter-3d',plotType:'scatter-3d',fragment:'plot-scatter-3d'}),
@@ -35,7 +40,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Comparison Analysis', icon: 'graph',
     charts: ['graph.bar-chart'], planned: []},
   {label: 'Quality Analysis', icon: 'control',
-    charts: ['graph.pareto','stat.u-chart'], planned: ['Additional Control Charts']},
+    charts: ['graph.pareto', ...CONTROL_CHART_GROUPS.flatMap(group => group.ids)], planned: []},
   {label: 'PlotFusion', icon: 'scatter-trio',
     charts: ['graph.scatter-bubble-fusion', 'graph.scatter-trio', 'graph.boxviolin', 'graph.box-histogram', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud', 'graph.residual360'],
     planned: []},

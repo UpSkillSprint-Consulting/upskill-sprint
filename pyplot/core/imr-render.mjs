@@ -696,8 +696,10 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   const {ratio,lower,upper,decision,points,fit,baseline}=analysis;
   const message={over:'Overdispersion. Consider a Laney U′ chart.',under:'Underdispersion. Consider a Laney U′ chart.',
    expected:'The observed variation is within the reference limits.',unavailable:'The middle half has insufficient variation to fit a line.'};
+  const limits=upper===null?'Lower reference limit: '+num(lower)+'%. An upper limit is unavailable at this defect rate.':
+   '95% reference limits: '+num(lower)+'% to '+num(upper)+'%.';
   diagnosticStatus.textContent='Observed / expected variation: '+(ratio===null?'Unavailable':num(ratio)+'%')+
-   ' · 95% reference limits: '+num(lower)+'% to '+num(upper)+'% · '+baseline+' baseline subgroups. '+message[decision];
+   ' · '+limits+' '+baseline+' baseline subgroups. '+(decision==='unavailable'&&ratio!==null?'':message[decision]);
   const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
   const traces=[{
    type:points.length>3000?'scattergl':'scatter',mode:'markers',name:'Baseline subgroups',

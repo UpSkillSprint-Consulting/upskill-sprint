@@ -21,6 +21,54 @@ const sample=()=>fixture([number('Errors'),number('Number of Pages')],transcript
 const phase=data=>data.result.panels[0].stages[0];
 const flags=(stage,rule)=>stage.points.filter(point=>point.iSignals.some(test=>test.id===rule)).map(point=>point.row);
 
+test('stage preview preserves duplicate overrides for validation and clears stale column rates',async()=>{
+ const {JSDOM}=require('jsdom');
+ const {createUChartStageSettings}=await import('../pyplot/core/u-chart-stage-settings.mjs');
+ const {window}=new JSDOM();
+ const {document}=window;
+ const settings=createUChartStageSettings(document,document.body,()=>{});
+ settings.state(true,false,false);
+ settings.replace([{stage:'Before',startRow:'01',mean:.2},{stage:'Before',startRow:1,mean:.4}]);
+ const panels=[{stages:[{label:'Before',startRow:1,historicalMean:true,i:{center:.16}},
+  {label:'After',startRow:3,historicalMean:false,i:{center:.3}}]}];
+ settings.load(panels);
+ assert.deepEqual(settings.options(),[{stage:'Before',startRow:1,mean:.2},{stage:'Before',startRow:1,mean:.4}]);
+ assert.equal(document.querySelectorAll('tbody tr').length,3);
+ settings.state(true,true,false);
+ assert.equal(document.querySelectorAll('tbody tr:not([hidden])').length,3);
+ assert.match(document.querySelector('tbody').textContent,/0\.16/);
+ settings.invalidate();
+ assert.equal(document.querySelectorAll('tbody tr:not([hidden])').length,0);
+ assert.doesNotMatch(document.querySelector('tbody').textContent,/0\.16/);
+ window.close();
+});
+
+test('missing counts preserve known exposure but contribute no rate, limit or signal',async()=>{
+ const {ids,run}=await fixture([number('Errors'),number('Pages')],[[1,10],[2,20],[null,30],[3,null],[5,50]]);
+ for(const limitsSize of [null,25]){
+  const data=await run({exposureColumnId:ids[1],limitsSize});
+  close(phase(data).i.center,.1);
+  const [, ,missingCount,missingExposure]=phase(data).points;
+  assert.equal(missingCount.exposure,30);
+  assert.equal(missingExposure.exposure,null);
+  for(const point of [missingCount,missingExposure]){
+   assert.equal(point.value,null);
+   assert.equal(point.i.lower,null);
+   assert.equal(point.i.upper,null);
+   assert.deepEqual(point.iSignals,[]);
+  }
+ }
+});
+
+test('rare defect diagnostics mark an unrepresentable upper reference limit as unavailable',async()=>{
+ const {uChartDiagnostic}=await import('../pyplot/core/u-chart-diagnostic.mjs');
+ const points=Array.from({length:4000},(_,i)=>({row:i+1,estimate:true,exposure:10,raw:i===0?1:0,value:i===0?.1:0}));
+ const diagnostic=uChartDiagnostic(points);
+ assert.equal(diagnostic.upper,null);
+ assert.equal(diagnostic.lower,60);
+ assert.equal(diagnostic.decision,'unavailable');
+});
+
 test('Transcription Errors matches the published Minitab rate and signals with subgroup-specific limits',async()=>{
  const {ids,run}=await sample();
  const data=await run({exposureColumnId:ids[1],individualRules:rules.slice(0,2)});
