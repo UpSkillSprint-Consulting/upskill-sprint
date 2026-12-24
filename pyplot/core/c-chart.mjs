@@ -11,8 +11,11 @@ export const U_CHART='u-chart';
 export const U_CHART_NAME='U Chart';
 export const P_CHART='p-chart';
 export const P_CHART_NAME='P Chart';
-export const isRateChart=method=>method===U_CHART||method===P_CHART;
-export const isDefectChart=method=>method===C_CHART||isRateChart(method);
+export const NP_CHART='np-chart';
+export const NP_CHART_NAME='NP Chart';
+export const isBinomialChart=method=>method===P_CHART||method===NP_CHART;
+export const isSizedDefectChart=method=>method===U_CHART||isBinomialChart(method);
+export const isDefectChart=method=>method===C_CHART||isSizedDefectChart(method);
 const code='INVALID_C_CHART_OPTIONS';
 const fail=message=>{throw new DataError(code,message);};
 const commonFields=['measurements','groupColumnId','stageColumnId','stageStart','stageValues','stampColumnIds',
@@ -22,7 +25,7 @@ export const C_RULE_INTERVALS=[[1,6],[7,11],[5,8],[12,14]];
 const countLimit={center:null,scale:null,lower:null,upper:null};
 
 function normalizeDefectChartOptions(input,columnId,method){
- const proportion=method===P_CHART,rate=isRateChart(method);
+ const proportion=isBinomialChart(method),rate=isSizedDefectChart(method);
  const rateFields=rate?['exposureSize','limitsSize']:[];
  checkFields(input,[...commonFields,'exposureColumnId','historicalMeanColumnId',...rateFields],code);
  const {exposureColumnId=null,historicalMeanColumnId=null,exposureSize=null,limitsSize=null,...common}=input;
@@ -51,11 +54,11 @@ function normalizeDefectChartOptions(input,columnId,method){
   const interval=C_RULE_INTERVALS[id-1];
   if(!interval||k<interval[0]||k>interval[1])
    fail(interval?'Enter K from '+interval.join(' to ')+' for Test '+id+'.':
-    (proportion?P_CHART_NAME:rate?U_CHART_NAME:C_CHART_NAME)+' supports Tests 1 through 4.');
+    (method===NP_CHART?NP_CHART_NAME:proportion?P_CHART_NAME:rate?U_CHART_NAME:C_CHART_NAME)+' supports Tests 1 through 4.');
  }
  if(base.individualBounds.lower<0||base.individualBounds.upper!==null&&base.individualBounds.upper<=0)
   fail('Display bounds for defect counts must be nonnegative, with a positive upper bound.');
- if(proportion&&(base.individualBounds.lower>1||base.individualBounds.upper>1))
+ if(method===P_CHART&&(base.individualBounds.lower>1||base.individualBounds.upper>1))
   fail('Enter display bounds as proportions between 0 and 1.');
  const options=Object.fromEntries(commonFields.map(key=>[key,base[key]]));
  options.historical={mean:base.historical.mean};
@@ -72,12 +75,15 @@ function normalizeDefectChartOptions(input,columnId,method){
 export const normalizeCChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,C_CHART);
 export const normalizeUChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,U_CHART);
 export const normalizePChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,P_CHART);
+export const normalizeNpChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,NP_CHART);
 
-export function pChartDisplayBoundError(stage,bounds){
- const {center}=stage.i;
- if(center===null)return null;
- if(bounds.lower!==null&&bounds.lower>center)return 'The lower display bound exceeds the center line';
- if(bounds.upper!==null&&bounds.upper<center)return 'The upper display bound is below the center line';
+export function pChartDisplayBoundError(stage,bounds,countScale=false){
+ if(bounds.lower===null&&bounds.upper===null)return null;
+ const points=countScale?stage.points:[stage];
+ if(points.some(({i})=>i.center!==null&&bounds.lower!==null&&bounds.lower>i.center))
+  return 'The lower display bound exceeds the center line';
+ if(points.some(({i})=>i.center!==null&&bounds.upper!==null&&bounds.upper<i.center))
+  return 'The upper display bound is below the center line';
  return null;
 }
 
@@ -95,8 +101,10 @@ export function cChartColumns(dataset,request){
 
 export async function computeDefectChart(dataset,request,context){
  const {exposure,history}=cChartColumns(dataset,request);
- const reader=datasetReader(dataset),exposures=new WeakMap(),options=request.options,rate=isRateChart(request.method);
- const proportion=request.method===P_CHART,warningPrefix=proportion?'P_CHART_':'U_CHART_';
+ const {method,options}=request;
+ const reader=datasetReader(dataset),exposures=new WeakMap(),rate=isSizedDefectChart(method);
+ const proportion=isBinomialChart(method),countScale=method===NP_CHART;
+ const warningPrefix=method.replace('-','_').toUpperCase()+'_';
  const exposureAt=row=>exposure===null?options.exposureSize:reader.value(row,exposure);
  const {panels,stageOptions,stampLabels}=await collectOrderedControlData(dataset,request,context,(count,row,_column,stream)=>{
   if(!Number.isSafeInteger(count)||count<0)
@@ -150,18 +158,22 @@ export async function computeDefectChart(dataset,request,context){
     const entries=points.map(point=>{
      const size=options.limitsSize??point.exposure;
      const missing=point.raw===null||point.exposure===null;
-     const scale=center===null||missing?null:Math.sqrt(proportion?center*(1-center):center)/Math.sqrt(size);
-     const i=scale===null?{...countLimit,center}:{center,scale,lower:Math.max(0,center-k*scale),
-      upper:proportion?Math.min(1,center+k*scale):center+k*scale};
-     const value=missing?null:point.raw/point.exposure;
+     const pointCenter=countScale?center===null||size===null?null:center*size:center;
+     const variance=proportion?center*(1-center):center;
+     const scale=center===null||missing?null:countScale?Math.sqrt(size*variance):Math.sqrt(variance)/Math.sqrt(size);
+     const ceiling=countScale?size:proportion?1:Infinity;
+     const i=scale===null?{...countLimit,center:pointCenter}:{center:pointCenter,scale,
+      lower:Math.max(0,pointCenter-k*scale),upper:Math.min(ceiling,pointCenter+k*scale)};
+     const value=missing?null:countScale?point.raw:point.raw/point.exposure;
      if((value!==null&&!Number.isFinite(value))||(i.upper!==null&&!Number.isFinite(i.upper)))
       fail('A defect rate or control limit exceeds the supported numeric range.');
      if(center!==null&&!missing&&(proportion?Math.min(center,1-center):center)*point.exposure<.5)
       warnings.add(warningPrefix+'LOW_EXPECTED_COUNT');
      return {...point,exposure:point.exposure??null,value,i,mrSignals:[]};
     });
+    // Desktop Minitab NP uses K successive changes between observed defective counts for Tests 3 and 4.
     const flags=imrSignals(entries.map(point=>point.value),entries.map(point=>point.i),options.individualRules,
-     {countRuns:true,pointRuns:proportion});
+     {countRuns:true,pointRuns:method===P_CHART,skipMissingDirections:countScale});
     if(historical===null&&estimationCount<20)warnings.add(warningPrefix+'PRELIMINARY_BASELINE');
     if(center===null)warnings.add(warningPrefix+'LIMITS_UNAVAILABLE');
     return {...phase,i:{...countLimit,center},estimationCount,historicalMean:historical!==null,

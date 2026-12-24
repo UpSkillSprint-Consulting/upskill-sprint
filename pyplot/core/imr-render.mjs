@@ -1,14 +1,14 @@
 import {XBAR_S,controlChartName,isPagedControlChart,isSubgroupChart} from './xbar-r.mjs';
-import {C_CHART,P_CHART,isDefectChart,isRateChart,pChartDisplayBoundError} from './c-chart.mjs';
-import {IMR_RULES} from './imr.mjs';
-import {IMR_SAVED_ZOOM_LIMIT,imrZoomChanges,normalizeImrStyle} from './imr-style.mjs';
+import {C_CHART,NP_CHART,P_CHART,isBinomialChart,isDefectChart,isSizedDefectChart,pChartDisplayBoundError} from './c-chart.mjs';
+import {IMR_RULES,imrRowRanges} from './imr.mjs';
+import {IMR_SAVED_ZOOM_LIMIT,NP_DIAGNOSTIC_BASELINES,imrZoomChanges,normalizeImrStyle,normalizeNpDiagnosticBaseline} from './imr-style.mjs';
 import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickAngle,plotlyLegendOptions,showChartLegend,tickText} from './adaptive-chart-format.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
-import {P_DIAGNOSTIC_PLOT_METHODS,U_DIAGNOSTIC_PERCENTAGES,U_DIAGNOSTIC_TICKS,pDiagnosticPlotScore} from './u-chart-diagnostic.mjs';
+import {P_DIAGNOSTIC_PLOT_METHODS,U_DIAGNOSTIC_PERCENTAGES,U_DIAGNOSTIC_TICKS,pChartDiagnostic,pDiagnosticPlotScore} from './u-chart-diagnostic.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const label=panel=>panel.measurement+(panel.group?' · '+panel.group:'');
@@ -35,7 +35,8 @@ export function imrSourceRows(stage,index,chart,span,signal){
  const start=signal?.start??index,end=signal?.end??index;
  if(stage.points[index]?.members)
   return [...new Set(stage.points.slice(start,end+1).flatMap(point=>point.members.map(member=>member.row)))];
- return stage.points.slice(Math.max(0,start-(chart==='mr'?span-1:0)),end+1).map(point=>point.row);
+ const points=stage.points.slice(Math.max(0,start-(chart==='mr'?span-1:0)),end+1);
+ return (signal?.skipMissing?points.filter(point=>point.value!==null):points).map(point=>point.row);
 }
 
 const coreColumns=[
@@ -61,7 +62,7 @@ const rateStageColumns=[['Baseline samples','number'],['Historical rate used','n
  ['Observed / expected variation (%)','number'],['Diagnostic lower limit (%)','number'],
  ['Diagnostic upper limit (%)','number'],['Diagnostic decision','text']];
 const ratePointColumns=[['Included in baseline selection','number'],['Defect count','number'],['Subgroup size','number'],
- ['Defects per unit','number'],['LCL','number'],['UCL','number'],['Point sigma','number'],...countPointColumns.slice(2)];
+ ['Defects per unit','number'],['LCL','number'],['UCL','number'],['Point sigma','number']];
 const coreRow=(panel,stage,index,point)=>[panel.measurement,panel.group,stage.label,index+1,point?.row??null,point?.position??null,point?.stamp??null];
 const stageRow=(stage,subgroup,sChart)=>[stage.estimationCount,stage.estimatedRanges,...(sChart?[]:[stage.nelsonOmitted]),Number(stage.historicalMean),
  Number(stage.historicalSigma),stage.sigma,stage.lambda,stage.startRow,subgroup?stage.guideSigma:stage.i.scale,
@@ -90,7 +91,7 @@ function* imrRows(data,{part='points',signals=false}={}){
  const {options,method}=data.request,subgroup=isSubgroupChart(method),sChart=method===XBAR_S;
  for(const panel of data.result.panels)for(const [phase,stage] of panel.stages.entries()){
   if(isDefectChart(method)){
-   const rate=isRateChart(method);
+   const rate=isSizedDefectChart(method);
    const values=[stage.estimationCount,Number(stage.historicalMean),stage.startRow,stage.i.center,
     ...(rate?[stage.totalDefects,stage.totalExposure,stage.diagnostic?.ratio??null,
      stage.diagnostic?.lower??null,stage.diagnostic?.upper??null,stage.diagnostic?.decision??null]:[stage.i.lower,stage.i.upper])];
@@ -99,7 +100,7 @@ function* imrRows(data,{part='points',signals=false}={}){
     if(signals&&!point.iSignals.length)continue;
     const flags=Array.from({length:4},(_,index)=>point.value!==null&&stage.i.center!==null&&
      options.individualRules.some(rule=>rule.id===index+1)?Number(point.iSignals.some(rule=>rule.id===index+1)):null);
-    const measured=rate?[point.raw,point.exposure,point.value,point.i.lower,point.i.upper,point.i.scale]:[point.value];
+    const measured=rate?[point.raw,point.exposure,point.value,point.i.lower,point.i.upper,point.i.scale,...(method===NP_CHART?[point.i.center]:[])]:[point.value];
     yield [...coreRow(panel,stage,phase,point),...values,Number(point.estimate&&point.value!==null),...measured,...flags];
    }
    continue;
@@ -116,11 +117,13 @@ function* imrRows(data,{part='points',signals=false}={}){
  }
 }
 function columnsFor(part,method){
- if(isRateChart(method)){
-  const columns=[...coreColumns,...rateStageColumns,...(part==='stages'?[]:ratePointColumns)];
-  return method===P_CHART?columns.map(([name,type])=>[({
+ if(isSizedDefectChart(method)){
+  const points=[...ratePointColumns,...(method===NP_CHART?[['Point center line','number']]:[]),...countPointColumns.slice(2)];
+  const columns=[...coreColumns,...rateStageColumns,...(part==='stages'?[]:points)];
+  return isBinomialChart(method)?columns.map(([name,type])=>[({
    'Historical rate used':'Historical proportion used','Baseline defects':'Baseline defectives','Baseline exposure':'Baseline units inspected',
-   'Defect count':'Defective count','Defects per unit':'Proportion defective',
+   'Defect count':'Defective count','Defects per unit':method===NP_CHART?'Defective count plotted':'Proportion defective',
+   'Center line':method===NP_CHART?'Stage baseline proportion':'Center line',
   })[name]??name,type]):columns;
  }
  if(method===C_CHART)return [...coreColumns,...countStageColumns,...(part==='stages'?[]:countPointColumns)];
@@ -199,26 +202,36 @@ function displayedStages(panel,{start,end}){
   .filter(stage=>stage.shown.length);
 }
 
-function subgroupLines(traces,stage,key,x,y,style,color,options,annotate,rate,proportion){
+function subgroupLines(traces,stage,key,x,y,style,color,options,annotate,rate,method,formatted){
  const display=options[key==='i'?'individualBounds':'rangeBounds'];
  const bound=(point,which)=>{
   const fitted=point[key][which],cutoff=display[which];
   if(fitted===null||cutoff===null)return fitted;
-  if(proportion&&(which==='lower'?cutoff>point[key].center:cutoff<point[key].center))return fitted;
+  if(isBinomialChart(method)&&(which==='lower'?cutoff>point[key].center:cutoff<point[key].center))return fitted;
   return which==='lower'?Math.max(fitted,cutoff):Math.min(fitted,cutoff);
  };
  const guide=(name,get,stroke,dash,fill=false,width=style.guideWidth)=>{
-  const xx=[],yy=[];
-  let previous;
+  const xx=[],yy=[],hover=[];
+  const showHover=method===NP_CHART&&name!=='Sigma guide';
+  const stageLabel=showHover?escape(stage.label):'';
+  const add=(position,value,label)=>{
+   xx.push(position);yy.push(value);
+   if(showHover)hover.push(stageLabel+' · '+label+': '+formatted(value));
+  };
+  let previous,lastLabel=name;
   for(const point of stage.shown){
    const value=get(point);
-   if(value===previous&&xx.length)continue;
-   xx.push(point.position-.5);yy.push(value);previous=value;
+   const label=name==='LCL'&&value!==point[key].lower?'LB':name==='UCL'&&value!==point[key].upper?'UB':name;
+   if(value!==previous||!xx.length)add(point.position-.5,value,label);
+   if(showHover)add(point.position,value,label);
+   previous=value;
+   lastLabel=label;
   }
   if(!yy.some(Number.isFinite)&&!fill)return;
-  xx.push(stage.shown.at(-1).position+.5);yy.push(previous);
+  add(stage.shown.at(-1).position+.5,previous,lastLabel);
   traces.push({type:'scatter',mode:'lines',xaxis:x,yaxis:y,x:xx,y:yy,connectgaps:false,
-   line:{color:stroke,dash,width,shape:'hv'},name,showlegend:false,hoverinfo:'skip',
+   line:{color:stroke,dash,width,shape:'hv'},name,showlegend:false,
+   ...(showHover?{customdata:hover,hovertemplate:'%{customdata}<extra></extra>'}:{hoverinfo:'skip'}),
    ...(fill?{fill:'tonexty',fillcolor:'rgba(68,115,150,0.12)'}:{})});
  };
  const limitColor=which=>rate&&style[which+'LimitColor']||color.limit;
@@ -229,7 +242,7 @@ function subgroupLines(traces,stage,key,x,y,style,color,options,annotate,rate,pr
  if(style.center)guide('CL',point=>point[key].center,color.center,style.centerDash);
  for(const k of options.sigmaGuides)for(const sign of [-1,1])guide('Sigma guide',point=>{
   const {center,scale}=point[key],value=center+sign*k*scale;
-  return center!==null&&scale>0&&(key==='i'&&!rate||value>=0)&&(!proportion||value<=1)?value:null;
+  return center!==null&&scale>0&&(key==='i'&&!rate||value>=0)&&(value<=(method===NP_CHART?(options.limitsSize??point.exposure):method===P_CHART?1:Infinity))?value:null;
  },color.stage,'dot');
  const point=stage.shown.at(-1);
  if(style.center)annotate('CL',point[key].center,color.center);
@@ -241,13 +254,13 @@ function subgroupLines(traces,stage,key,x,y,style,color,options,annotate,rate,pr
 
 export function imrFigure(data,graph,width,height,selection=null,chart=null){
  const {options,method}=data.request,subgroup=isSubgroupChart(method);
- const sChart=method===XBAR_S,proportion=method===P_CHART,rate=isRateChart(method),defectChart=isDefectChart(method);
+ const sChart=method===XBAR_S,proportion=method===P_CHART,countScale=method===NP_CHART,binomial=isBinomialChart(method),rate=isSizedDefectChart(method),defectChart=isDefectChart(method);
  const firstName=defectChart?controlChartName(method):subgroup?'Xbar Chart':'Individuals Chart';
  const spreadName=sChart?'S':subgroup?'Range':'Moving Range',secondName=spreadName+' Chart';
  const spreadLabel=sChart?'Subgroup standard deviation':subgroup?'Subgroup range':'Moving range';
  const style=normalizeImrStyle(graph.formatting?.imr??{}),format=controlChartFormat(graph);
  const percent=proportion&&style.proportionScale!=='proportion';
- const rateLabel=proportion?(percent?'Percent defective':'Proportion defective'):'Defects per unit';
+ const rateLabel=countScale?'Defective count':proportion?(percent?'Percent defective':'Proportion defective'):'Defects per unit';
  const formatted=value=>chartValue(value,format,percent);
  const panels=data.result.panels;
  const panel=panels[Math.min(style.stream,panels.length-1)];
@@ -307,9 +320,9 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
   const yTicks=axisTickStyle(yAxis,exactHeight*(yDomain[1]-yDomain[0]),format,true);
   const [axisMin,axisMax]=yAxis.range?.every(finite)?yAxis.range:dataDomain??[0,1];
   layout['yaxis'+tail]={...yAxis,...yTicks,
-   ...(method===C_CHART&&!axisScientific?{tick0:0,dtick:Math.max(1,Math.ceil(yTicks.dtick??(axisMax-axisMin)/6))}:{}),
+   ...((method===C_CHART||countScale)&&!axisScientific?{tick0:0,dtick:Math.max(1,Math.ceil(yTicks.dtick??(axisMax-axisMin)/6))}:{}),
    tickformat:percent?'.'+format.decimals+'~%':(format.grouping==='grouped'&&!axisScientific?',':'')+'.'+
-    (method===C_CHART&&!axisScientific?0:format.decimals)+(axisScientific?'~e':'~f')};
+    ((method===C_CHART||countScale)&&!axisScientific?0:format.decimals)+(axisScientific?'~e':'~f')};
   if(!one)layout.annotations.push({xref:'paper',yref:'paper',x:xDomain[0],y:yDomain[1],xanchor:'left',yanchor:'bottom',
    text:key==='i'?(subgroup?'Xbar':'Individuals'):spreadName,showarrow:false,yshift:7});
   const guide=(start,end,value,stroke,dash,width=style.guideWidth)=>layout.shapes.push({type:'line',xref:x,yref:y,x0:start,x1:end,
@@ -323,7 +336,7 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
     if(existing)existing.names.push(name);
     else limitLabels.set(value,{names:[name],stroke});
    };
-   if(subgroup||rate)subgroupLines(traces,stage,key,x,y,style,color,options,annotateLimit,rate,proportion);
+   if(subgroup||rate)subgroupLines(traces,stage,key,x,y,style,color,options,annotateLimit,rate,method,formatted);
    else{
    const limit=stage[key],bound=options[key==='i'?'individualBounds':'rangeBounds'];
    const low=limit.lower!==null&&bound.lower!==null&&limit.lower<bound.lower?bound.lower:limit.lower;
@@ -359,8 +372,8 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
    const points=stage.shown;
    const hover=point=>[stage.index,point.position-stage.points[0].position,(subgroup?'Subgroup '+escape(point.subgroup)+' · n='+point.n:defectChart?'Sample '+point.position+' · worksheet row '+point.row:'Row '+point.row)+(point.stamp&&(!subgroup||point.stamp!==point.subgroup)?' · '+escape(point.stamp):''),
     point[signalKey].length?'Tests '+point[signalKey].map(test=>test.id).join(', '):'',formatted(point[plottedKey]),
-    rate?(proportion?'Defectives: ':'Defects: ')+controlChartNumber(point.raw,format)+
-     (proportion?' · Inspected: ':' · Exposure: ')+controlChartNumber(point.exposure,format)+
+    rate?(binomial?'Defectives: ':'Defects: ')+controlChartNumber(point.raw,format)+
+     (binomial?' · Inspected: ':' · Exposure: ')+controlChartNumber(point.exposure,format)+
      '<br>LCL: '+formatted(point.i.lower)+' · UCL: '+formatted(point.i.upper):''];
    const xValues=points.map(point=>point.position),values=points.map(point=>point[plottedKey]);
    traces.push({type:points.length>6000?'scattergl':'scatter',mode,connectgaps:false,xaxis:x,yaxis:y,x:xValues,y:values,
@@ -373,7 +386,7 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
     text:flagged.map(point=>String(point[signalKey][0].id)),textposition:'top center',textfont:{color:color.signal},
     name:'Special-cause signal',legendgroup:'signals',showlegend:!traces.some(trace=>trace.legendgroup==='signals'),
     marker:{color:color.signal,size:style.markerSize+3,symbol:'diamond'},
-    hovertemplate:'%{customdata[2]}<br>%{customdata[4]}<br>%{customdata[3]}'+(proportion?'<br>%{customdata[5]}':'')+'<extra>Signal</extra>'});
+    hovertemplate:'%{customdata[2]}<br>%{customdata[4]}<br>%{customdata[3]}'+(binomial?'<br>%{customdata[5]}':'')+'<extra>Signal</extra>'});
    const selected=selection&&stage.index===selection.stageIndex?points.find(point=>point.position===selection.position):null;
    if(selected&&selected[plottedKey]!==null)traces.push({type:'scatter',mode:'markers',xaxis:x,yaxis:y,
     x:[selected.position],y:[selected[plottedKey]],showlegend:false,hoverinfo:'skip',
@@ -399,8 +412,8 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
 
 export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError,onRows,onStore,onStream,onPanelSize,onChartView}){
  const node=(tag,label)=>{const element=document.createElement(tag);if(label!=null)element.textContent=label;return element;};
- const {method}=data.request,subgroup=isSubgroupChart(method),sChart=method===XBAR_S,proportion=method===P_CHART;
- const rate=isRateChart(method),defectChart=isDefectChart(method);
+ const {method}=data.request,subgroup=isSubgroupChart(method),sChart=method===XBAR_S,proportion=method===P_CHART,countScale=method===NP_CHART,binomial=isBinomialChart(method);
+ const rate=isSizedDefectChart(method),defectChart=isDefectChart(method);
  const paged=isPagedControlChart(method),name=controlChartName(method);
  const firstName=defectChart?controlChartName(method):subgroup?'Xbar chart':'Individuals chart',spreadName=sChart?'S':subgroup?'Range':'Moving Range';
  const secondName=spreadName+' chart';
@@ -507,8 +520,8 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  const headings=['Stage','Start row','Baseline observations',sChart?'Baseline standard deviations':'Baseline ranges',...(!subgroup?['Nelson omissions']:[]),'Mean source','Sigma source',
   'Within σ',subgroup?'Combined σ':'Individuals guide σ','λ'];
  if(showLambdaInterval)headings.push('Estimated λ',subgroup?'95% λ interval':'Approximate 95% λ interval');
- for(const heading of defectChart?['Stage','Start row','Baseline samples',proportion?'Proportion source':rate?'Rate source':'Mean source','Center line',
-  ...(rate?[proportion?'Baseline defectives':'Baseline defects',proportion?'Baseline units inspected':'Baseline exposure',
+ for(const heading of defectChart?['Stage','Start row','Baseline samples',binomial?'Proportion source':rate?'Rate source':'Mean source',countScale?'Baseline proportion':'Center line',
+  ...(rate?[binomial?'Baseline defectives':'Baseline defects',binomial?'Baseline units inspected':'Baseline exposure',
    'Observed / expected variation (%)']:['LCL','UCL'])]:
   [...headings,...(subgroup?['Xbar CL','Example Xbar LCL','Example Xbar UCL',...['CL','LCL','UCL'].map(key=>'Example '+(sChart?'S':'R')+' '+key)]:['I CL','I LCL','I UCL','MR CL','MR LCL','MR UCL'])])
   head.append(node('th',heading));
@@ -525,7 +538,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   else if(sChart&&Math.abs(boxCoxFit?.estimate)===5)
    lambdaInterval='Unavailable. Estimated λ reached the search boundary at '+num(boxCoxFit.estimate)+'.';
   const values=defectChart?[stage.label,stage.startRow,stage.estimationCount,stage.historicalMean?'Historical':'Estimated',
-   formatted(stage.i.center),...(rate?[num(stage.totalDefects),num(stage.totalExposure),num(stage.diagnostic?.ratio??null)]:
+   chartValue(stage.i.center,format,percent||countScale),...(rate?[num(stage.totalDefects),num(stage.totalExposure),num(stage.diagnostic?.ratio??null)]:
     [num(stage.i.lower),num(stage.i.upper)])]:[stage.label,stage.startRow,stage.estimationCount,stage.estimatedRanges,...(!subgroup?[stage.nelsonOmitted]:[]),
    stage.historicalMean?'Historical':'Estimated',stage.historicalSigma?'Historical':'Estimated',num(stage.sigma),num(subgroup?stage.guideSigma:stage.i.scale),num(stage.lambda),
    ...(showLambdaInterval?[num(boxCoxFit?.estimate??null),lambdaInterval]:[]),
@@ -535,15 +548,15 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  }
  stagesTable.append(tbody);stageReport.append(stageSummary,stagesTable);
  if(rate){
-  const prefix=proportion?'P_CHART_':'U_CHART_';
+  const prefix=method.replace('-','_').toUpperCase()+'_';
   const notes={PRELIMINARY_BASELINE:'A stage uses fewer than 20 baseline subgroups. Treat its estimated limits as preliminary.',
-   LOW_EXPECTED_COUNT:proportion?'At least one subgroup has fewer than 0.5 expected defective or nondefective units. Interpret its binomial limits with care.':
+   LOW_EXPECTED_COUNT:binomial?'At least one subgroup has fewer than 0.5 expected defective or nondefective units. Interpret its binomial limits with care.':
     'At least one subgroup has fewer than 0.5 expected defects. Interpret its Poisson limits with care.',
-   LIMITS_UNAVAILABLE:'A stage has no eligible baseline. Select a baseline or enter a historical '+(proportion?'defective proportion.':'defect rate.'),
-   MISSING_EXPOSURE:proportion?'Subgroups with missing sizes appear as gaps.':'Subgroups with missing exposure appear as gaps.',
+   LIMITS_UNAVAILABLE:'A stage has no eligible baseline. Select a baseline or enter a historical '+(binomial?'defective proportion.':'defect rate.'),
+   MISSING_EXPOSURE:binomial?'Subgroups with missing sizes appear as gaps.':'Subgroups with missing exposure appear as gaps.',
    FIXED_SIZE_VARIATION:'Actual subgroup sizes differ by more than 25% of the largest size. Review the assumed size used for straight limits.'};
   for(const [warning,message] of Object.entries(notes))if(data.warnings.includes(prefix+warning))report.append(node('p',message));
-  if(proportion&&panel.stages.some(stage=>pChartDisplayBoundError(stage,data.request.options.individualBounds)))
+  if(binomial&&panel.stages.some(stage=>pChartDisplayBoundError(stage,data.request.options.individualBounds,countScale)))
    report.append(node('p','Display bounds that cross a stage center line were ignored. Edit analysis to adjust the bounds.'));
  }else if(defectChart){
   if(data.warnings.includes('C_CHART_PRELIMINARY_BASELINE'))
@@ -618,11 +631,11 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   if(split!=='off')changePage(pages.indexOf(point.position),true);
   selected={stageIndex,index,chart,position:point.position};
   const flags=point[chart==='i'?'iSignals':'mrSignals'];
-   const title=node('h4',defectChart?(proportion?(percent?'Percent defective':'Proportion defective'):rate?'Defects per unit':'Defects')+' · Sample '+point.position:subgroup?(chart==='i'?'Subgroup mean':sChart?'Subgroup standard deviation':'Subgroup range')+' · Subgroup '+point.subgroup:
+   const title=node('h4',defectChart?(countScale?'Defective count':proportion?(percent?'Percent defective':'Proportion defective'):rate?'Defects per unit':'Defects')+' · Sample '+point.position:subgroup?(chart==='i'?'Subgroup mean':sChart?'Subgroup standard deviation':'Subgroup range')+' · Subgroup '+point.subgroup:
    (chart==='i'?'Individual value':'Moving range')+' · Observation '+point.position);
   const readout=node('p',stage.label+' · '+formatted(point[chart==='i'?'value':'range'])+(subgroup?' · n = '+point.n:point.stamp?' · '+point.stamp:''));
-  if(rate)readout.append(node('span',(proportion?' · Defectives: ':' · Defects: ')+num(point.raw)+
-   (proportion?' · Inspected: ':' · Exposure: ')+num(point.exposure)+
+  if(rate)readout.append(node('span',(binomial?' · Defectives: ':' · Defects: ')+num(point.raw)+
+   (binomial?' · Inspected: ':' · Exposure: ')+num(point.exposure)+
    ' · CL: '+formatted(point.i.center)+' · LCL: '+formatted(point.i.lower)+' · UCL: '+formatted(point.i.upper)));
   const rows=node('div');rows.className='pp-imr-toolbar';
   const rowButton=(row,columnId=panel.columnId,label='Worksheet row '+row)=>{
@@ -679,7 +692,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   let offset=0;
   const refresh=()=>{
    list.replaceChildren(...signals.slice(offset,offset+pageSize).map(({stageIndex,index,chart,point})=>{
-    const item=node('li'),button=node('button',(defectChart?name[0]:chart==='i'?(subgroup?'Xbar':'I'):(sChart?'S':subgroup?'R':'MR'))+
+    const item=node('li'),button=node('button',(defectChart?(countScale?'NP':name[0]):chart==='i'?(subgroup?'Xbar':'I'):(sChart?'S':subgroup?'R':'MR'))+
      (defectChart?' · Sample '+point.position:subgroup?' · Subgroup '+point.subgroup:' · Row '+point.row)+' · Tests '+point[chart==='i'?'iSignals':'mrSignals'].map(signal=>signal.id).join(', '));
     button.type='button';button.addEventListener('click',()=>selectPoint(stageIndex,index,chart));item.append(button);return item;
    }));
@@ -695,17 +708,19 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  const diagnosticPlot=rate?node('div'):null;
  const diagnosticStatus=rate?node('p'):null;
  const diagnosticStage=rate?node('select'):null;
- const diagnosticMethod=proportion?node('select'):null;
+ const diagnosticMethod=binomial?node('select'):null;
+ let diagnosticBaseline=style.diagnosticBaseline??{mode:'chart',rows:''};
+ const diagnosticCache=new Map();
  let diagnosticAttached=false;
  if(diagnostic){
   diagnosticPlot.setAttribute('role','region');
-  diagnosticPlot.setAttribute('aria-label',proportion?'Binomial probability plot':'Poisson probability plot');
+  diagnosticPlot.setAttribute('aria-label',binomial?'Binomial probability plot':'Poisson probability plot');
   diagnosticStatus.setAttribute('aria-live','polite');
   const picker=node('label','Diagnostic stage ');
   diagnosticStage.setAttribute('aria-label','Diagnostic stage');
   diagnosticStage.append(...panel.stages.map((stage,index)=>
    new document.defaultView.Option(stage.label+' · Row '+stage.startRow,index)));
-  if(proportion)diagnosticStage.value=String(Math.max(0,panel.stages.findIndex(stage=>stage.startRow===style.diagnosticStageRow)));
+  if(binomial)diagnosticStage.value=String(Math.max(0,panel.stages.findIndex(stage=>stage.startRow===style.diagnosticStageRow)));
   picker.append(diagnosticStage);
   picker.hidden=panel.stages.length===1;
   diagnostic.append(node('summary',name+' Diagnostic'),picker);
@@ -721,33 +736,72 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
     void draw(true);
    });
   }
+  if(countScale){
+   const baseline=node('fieldset'),mode=node('select'),rows=node('input');
+   baseline.append(node('legend','Diagnostic baseline'));
+   mode.setAttribute('aria-label','Diagnostic baseline source');
+   mode.append(...NP_DIAGNOSTIC_BASELINES.map(([key,text])=>new document.defaultView.Option(text,key)));
+   mode.value=diagnosticBaseline.mode;
+   const modeLabel=node('label','Baseline source ');
+   modeLabel.append(mode);
+   rows.type='text';
+   rows.maxLength=2000;
+   rows.value=diagnosticBaseline.rows;
+   rows.setAttribute('aria-label','Diagnostic worksheet rows');
+   const rowsLabel=node('label','Worksheet rows ');
+   rowsLabel.append(rows);
+   const syncRows=()=>{rowsLabel.hidden=!['include','omit'].includes(mode.value);};
+   syncRows();
+   mode.addEventListener('change',syncRows);
+   const apply=node('button','Apply diagnostic baseline'),notice=node('p');
+   apply.type='button';
+   notice.setAttribute('aria-live','polite');
+   apply.addEventListener('click',()=>{
+    try{diagnosticBaseline=normalizeNpDiagnosticBaseline({mode:mode.value,rows:rows.value});}
+    catch(error){notice.textContent=error.message;return;}
+    notice.textContent='';
+    rows.value=diagnosticBaseline.rows;
+    diagnosticCache.clear();
+    onChartView?.({diagnosticBaseline});
+    void draw(true);
+   });
+   baseline.append(modeLabel,rowsLabel,apply,node('p','Use source worksheet rows such as 3 12:15. This applies only to the diagnostic in the selected stage.'),notice);
+   diagnostic.append(baseline);
+  }
   diagnostic.append(diagnosticStatus,diagnosticPlot);
-  let opened=proportion&&Boolean(style.diagnosticOpen);
+  let opened=binomial&&Boolean(style.diagnosticOpen);
   diagnostic.open=opened;
   diagnostic.addEventListener('toggle',()=>{
    if(disposed)return;
-   if(proportion&&diagnostic.open!==opened){
+   if(binomial&&diagnostic.open!==opened){
     opened=diagnostic.open;
     onChartView?.({diagnosticOpen:opened});
    }
    if(diagnostic.open)void draw(true);
   });
   diagnosticStage.addEventListener('change',()=>{
-   if(proportion)onChartView?.({diagnosticStageRow:panel.stages[Number(diagnosticStage.value)].startRow});
+   if(binomial)onChartView?.({diagnosticStageRow:panel.stages[Number(diagnosticStage.value)].startRow});
    void draw(true);
   });
   report.append(diagnostic);
  }
  async function drawDiagnostic(width){
   if(!diagnostic?.open)return;
-  const analysis=panel.stages[Number(diagnosticStage.value)].diagnostic;
+  const stage=panel.stages[Number(diagnosticStage.value)];
+  if(countScale&&diagnosticBaseline.mode!=='chart'&&!diagnosticCache.has(stage.startRow)){
+   const {mode,rows}=diagnosticBaseline;
+   const ranges=imrRowRanges(rows);
+   diagnosticCache.set(stage.startRow,pChartDiagnostic(stage.points,point=>
+    mode==='all'||(mode==='include')===ranges.some(([start,end])=>point.row>=start&&point.row<=end)));
+  }
+  const analysis=countScale&&diagnosticBaseline.mode!=='chart'?diagnosticCache.get(stage.startRow):stage.diagnostic;
   diagnosticPlot.hidden=!analysis;
   if(!analysis){
-   diagnosticStatus.textContent='The diagnostic requires at least four eligible baseline subgroups and a positive '+(proportion?'defective':'defect')+' count.';
+   diagnosticStatus.textContent='The diagnostic requires at least four eligible baseline subgroups and a positive '+(binomial?'defective':'defect')+' count.';
    return;
   }
   const {ratio,lower,upper,decision,points,fit,baseline}=analysis;
-  const laney='Laney '+name[0]+'′ chart.';
+  const laney='Laney '+(binomial?'P':'U')+'′ chart.';
   const message={over:'Overdispersion. Consider a '+laney,under:'Underdispersion. Consider a '+laney,
    expected:'The observed variation is within the reference limits.',unavailable:'The middle half has insufficient variation to fit a line.'};
   const limits=upper===null?'Lower reference limit: '+num(lower)+'%. An upper limit is unavailable at this defect rate.':
@@ -769,7 +823,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
     y:x.map(value=>fit.y+(value-fit.x)*fit.slope),line:{color:'#a54b49'},hoverinfo:'skip'});
   }
   await library.react(diagnosticPlot,traces,{template,width,height:350,margin:{l:68,r:24,t:36,b:58},
-   xaxis:{title:{text:proportion?'Transformed defective count':'Transformed defect count'}},
+   xaxis:{title:{text:binomial?'Transformed defective count':'Transformed defect count'}},
    yaxis:{title:{text:'Normal probability (%)'},tickvals:U_DIAGNOSTIC_TICKS,ticktext:U_DIAGNOSTIC_PERCENTAGES.map(String)}},
   {displaylogo:false,scrollZoom:false,toImageButtonOptions:{filename:method+'-diagnostic'}});
   if(!disposed&&!diagnosticAttached&&onRows){

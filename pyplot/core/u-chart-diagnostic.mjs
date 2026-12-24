@@ -21,17 +21,17 @@ export function pDiagnosticPlotScore(point,count,method){
 
 // Minitab's U Chart Diagnostic uses the Freeman–Tukey transform and Blom normal scores.
 export const uChartDiagnostic=points=>attributeDiagnostic(points,false);
-export const pChartDiagnostic=points=>attributeDiagnostic(points,true);
+export const pChartDiagnostic=(points,include)=>attributeDiagnostic(points,true,include);
 
-function attributeDiagnostic(points,proportion){
- const baseline=points.filter(point=>point.estimate&&point.value!==null);
+function attributeDiagnostic(points,proportion,include=point=>point.estimate){
+ const baseline=points.filter(point=>point.value!==null&&include(point));
  const n=baseline.length;
  const totalDefects=baseline.reduce((sum,point)=>sum+point.raw,0);
  if(n<4||totalDefects===0)return null;
  const meanExposure=baseline.reduce((sum,point)=>sum+point.exposure/n,0);
  const pooled=totalDefects/meanExposure/n;
- const sorted=baseline.map(({row,value})=>{
-  const adjusted=value*meanExposure;
+ const sorted=baseline.map(({row,value,raw,exposure})=>{
+  const adjusted=(proportion?raw/exposure:value)*meanExposure;
   const transformed=proportion?Math.asin(Math.sqrt((adjusted+.375)/(meanExposure+.75))):
    Math.sqrt(adjusted)+Math.sqrt(adjusted+1);
   return {row,transformed};

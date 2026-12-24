@@ -46,7 +46,7 @@ export async function checkCChart(browser,origin){
   await attributes.hover();
   const attributesItems=attributes.locator('..').locator('.pp-chart-family-items');
   await attributesItems.getByRole('button',{name:'C Chart',exact:true}).waitFor();
-  assert.deepEqual(await attributesItems.getByRole('button').allTextContents(),['C Chart','U Chart','P Chart']);
+  assert.deepEqual(await attributesItems.getByRole('button').allTextContents(),['C Chart','U Chart','P Chart','NP Chart']);
   const anchor=await controls.boundingBox(), flyout=await controlItems.boundingBox();
   assert.ok(flyout.x>=anchor.x+anchor.width-1,'desktop control charts open beside Stat');
   const attributesFlyout=await attributesItems.boundingBox();
@@ -78,7 +78,7 @@ export async function checkCChart(browser,origin){
   await menu('Graph').press('Enter');
   await menu('Quality Analysis').press('ArrowRight');
   const qualityItems=menu('Quality Analysis').locator('..').locator('.pp-chart-family-items');
-  assert.deepEqual(await qualityItems.getByRole('button').allTextContents(),['Pareto Chart',...variableNames,'C Chart','U Chart','P Chart']);
+  assert.deepEqual(await qualityItems.getByRole('button').allTextContents(),['Pareto Chart',...variableNames,'C Chart','U Chart','P Chart','NP Chart']);
   await qualityItems.getByRole('button',{name:'C Chart',exact:true}).click();
   const setup=member.locator('#pp-c-chart');
   await setup.getByLabel('Defect counts',{exact:true}).selectOption({label:'Defects'});
