@@ -139,3 +139,28 @@ test('a window opened before layout keeps its preferred size once the workspace 
   assert.equal(host.style.height, '544px', 'a size the user chose is kept');
   window.close();
 });
+
+test('opening a tool scrolls inside its window and never lifts its title bar off the page', async t => {
+  const { window, document, commands, win } = await setup(t);
+  const scrolled = [];
+  window.HTMLElement.prototype.scrollIntoView = function (options) { scrolled.push([this.className || this.id, options.block]); };
+  await commands.execute('data.datasets');
+  await commands.execute('stat.profile');
+  assert.deepEqual(scrolled, [['pp-tool-window-titlebar', 'nearest'], ['pp-tool-window-titlebar', 'nearest']]);
+
+  // A target further down an already scrolled window is reached by scrolling the window body.
+  const target = document.getElementById('pp-dataset-manager');
+  const body = target.closest('.pp-tool-window-body');
+  body.style.paddingTop = '12px';
+  body.scrollTop = 30;
+  body.getBoundingClientRect = () => ({ top: 100 });
+  target.getBoundingClientRect = () => ({ top: 352 });
+  await commands.execute('data.datasets');
+  assert.equal(body.scrollTop, 270);
+  assert.equal(win('pp-dataset-manager').hidden, false);
+
+  // Docked views still align with the top of the page.
+  scrolled.length = 0;
+  await commands.execute('view.explorer');
+  assert.deepEqual(scrolled.map(([, block]) => block), ['start']);
+});
