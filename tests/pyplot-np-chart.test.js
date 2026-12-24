@@ -74,3 +74,37 @@ test('Defective Records keeps raw counts, varying and straight limits, and the p
  assert.match(imrCsv(fixed)[0],/"Defective count plotted","LCL","UCL","Point sigma","Point center line"/);
 });
 
+
+test('NP tests 3 and 4 use proportions so changes in inspection volume alone do not flag',async()=>{
+ const sizes=[100,110,120,130,140,150,100,100,...Array.from({length:14},(_,i)=>i%2?120:150)];
+ const counts=sizes.map(size=>size/10);
+ const {run,stageColumnId}=await sample(counts,sizes);
+ const options={stageColumnId,historical:{mean:.1},individualRules:rules.slice(2)};
+ for(const method of ['np-chart','p-chart']){
+  const data=await run(options,method);
+  assert.ok(data.result.panels[0].stages.every(stage=>stage.points.every(point=>point.iSignals.length===0)));
+ }
+ const changingCounts=[40,41,42,43,44,45,45,45,...Array.from({length:14},(_,i)=>i%2?45:55)];
+ const {run:patterns,stageColumnId:stage}=await sample(changingCounts,changingCounts.map(()=>100));
+ const data=await patterns({stageColumnId:stage,historical:{mean:.5},individualRules:rules.slice(2)});
+ assert.deepEqual(data.result.panels[0].stages.flatMap(group=>group.points.filter(point=>point.iSignals.length)
+  .map(point=>[point.row,...point.iSignals.map(signal=>signal.id)])),[[6,3],[22,4]]);
+});
+
+test('independent NP diagnostic selection leaves chart estimates and signals alone',async()=>{
+ const {run}=await sample(bulbs.defectives,bulbs.defectives.map(()=>bulbs.size));
+ const data=await run({estimateMode:'omit',estimateRows:'2 3'});
+ const [stage]=data.result.panels[0].stages;
+ const {pChartDiagnostic}=await import('../pyplot/core/u-chart-diagnostic.mjs');
+ const {normalizeImrStyle}=await import('../pyplot/core/imr-style.mjs');
+ assert.equal(stage.diagnostic.baseline,22);
+ const original=structuredClone(stage);
+ assert.equal(pChartDiagnostic(stage.points,()=>true).baseline,24);
+ const independent=pChartDiagnostic(stage.points,point=>point.row>=2&&point.row<=12);
+ assert.deepEqual(independent.points.map(point=>point.row).sort((a,b)=>a-b),Array.from({length:11},(_,i)=>i+2));
+ assert.deepEqual(stage,original);
+ const formatting=normalizeImrStyle({diagnosticBaseline:{mode:'omit',rows:' 2 3 '}});
+ assert.deepEqual(formatting.diagnosticBaseline,{mode:'omit',rows:'2 3'});
+ assert.throws(()=>normalizeImrStyle({diagnosticBaseline:{mode:'include',rows:'bad'}}),/Enter worksheet row numbers/);
+});
+

@@ -307,7 +307,7 @@ function ruleMatches(test,window,lower,upper,value){
  }
 }
 
-export function imrSignals(values,limits,rules,{countRuns=false,pointRuns=false}={}){
+export function imrSignals(values,limits,rules,{countRuns=false,pointRuns=false,directionValues=values}={}){
  const at=index=>Array.isArray(limits)?limits[index]:limits;
  const z=values.map((value,index)=>{
   const {center,scale}=at(index);
@@ -322,7 +322,7 @@ export function imrSignals(values,limits,rules,{countRuns=false,pointRuns=false}
    const countDirections=countRuns&&[3,4].includes(test.id);
    const length=test.id===1?1:test.k+([5,6].includes(test.id)||countDirections&&!pointRuns?1:0);
    if(index+1<length)return [];
-   const start=index+1-length,window=(countDirections?values:z).slice(start,index+1);
+   const start=index+1-length,window=(countDirections?directionValues:z).slice(start,index+1);
    if(window.some(v=>v===null)||!ruleMatches(test,window,lower,upper,value))return [];
    return [{id:test.id,start,end:index}];
   });

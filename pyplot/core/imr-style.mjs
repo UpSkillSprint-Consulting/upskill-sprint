@@ -2,6 +2,7 @@ import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {normalizeChartSize} from './chart-sizing.mjs';
+import {imrRowRanges} from './imr.mjs';
 import {isBinomialChart,isSizedDefectChart} from './c-chart.mjs';
 import {P_DIAGNOSTIC_PLOT_METHODS} from './u-chart-diagnostic.mjs';
 
@@ -27,10 +28,26 @@ export const IMR_STYLE_DEFAULTS=Object.freeze({
  rangeLabel:'',subtitle:'',footnote:'',target:null,lsl:null,usl:null,event:null,eventLabel:'',
 });
 
+export const NP_DIAGNOSTIC_BASELINES=[
+ ['chart','Chart baseline'],['all','All eligible subgroups in this stage'],
+ ['include','Use only these worksheet rows'],['omit','Omit these worksheet rows'],
+];
+export function normalizeNpDiagnosticBaseline(input){
+ const code='INVALID_RESULT_CONFIGURATION';
+ checkFields(input,['mode','rows'],code);
+ const {mode,rows=''}=input;
+ if(!NP_DIAGNOSTIC_BASELINES.some(([key])=>key===mode))
+  throw new DataError(code,'Choose an NP Chart diagnostic baseline.');
+ if(mode==='chart'||mode==='all')return {mode,rows:''};
+ if(!imrRowRanges(rows).length)
+  throw new DataError(code,'Enter worksheet row numbers or ranges, such as 3 12:15.');
+ return {mode,rows:rows.trim()};
+}
+
 export function normalizeImrStyle(input){
  const code='INVALID_RESULT_CONFIGURATION';
  checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),...uLimitStyles,'meanSize','rangeSize','referenceXs','referenceYs','split','splitCount','splitPage','zoom',
-  'proportionScale','diagnosticOpen','diagnosticStageRow','diagnosticPlotMethod'],code);
+  'proportionScale','diagnosticOpen','diagnosticStageRow','diagnosticPlotMethod','diagnosticBaseline'],code);
  const style={...IMR_STYLE_DEFAULTS,...input};
  const fail=()=>{throw new DataError(code,'Enter valid I-MR chart formatting.');};
  if(!['stacked','side','separate','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
@@ -63,6 +80,7 @@ export function normalizeImrStyle(input){
  if(style.proportionScale!==undefined&&!['percent','proportion'].includes(style.proportionScale))fail();
  if(style.diagnosticOpen!==undefined&&typeof style.diagnosticOpen!=='boolean')fail();
  if(style.diagnosticStageRow!==undefined&&(!Number.isSafeInteger(style.diagnosticStageRow)||style.diagnosticStageRow<1))fail();
+ if(style.diagnosticBaseline!==undefined)style.diagnosticBaseline=normalizeNpDiagnosticBaseline(style.diagnosticBaseline);
  if(style.diagnosticPlotMethod!==undefined&&!P_DIAGNOSTIC_PLOT_METHODS.some(([key])=>key===style.diagnosticPlotMethod))fail();
  for(const [key,min,max] of [['splitCount',1,500000],['splitPage',0,499999]]){
   if(style[key]!==undefined&&(!Number.isInteger(style[key])||style[key]<min||style[key]>max))fail();
@@ -145,7 +163,7 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
    if(controls.split)controls.splitCount.disabled=controls.split.value!=='count';
   },
   capture(current){
-   const diagnostic=isBinomialChart(slug)&&current?Object.fromEntries(['diagnosticOpen','diagnosticStageRow','diagnosticPlotMethod']
+   const diagnostic=isBinomialChart(slug)&&current?Object.fromEntries(['diagnosticOpen','diagnosticStageRow','diagnosticPlotMethod','diagnosticBaseline']
     .filter(key=>Object.hasOwn(current,key)).map(key=>[key,current[key]])):{};
    return normalizeImrStyle({...sizes,...diagnostic,...Object.fromEntries(Object.entries(controls).map(([key,control])=>[key,
     control.type==='checkbox'?control.checked:control.type==='number'?(control.value===''?(key==='splitCount'?25:null):control.valueAsNumber):
