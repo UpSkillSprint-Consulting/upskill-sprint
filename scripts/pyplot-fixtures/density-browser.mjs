@@ -38,8 +38,8 @@ export async function checkDensityPlot(browser,origin){
   await setup.getByRole('heading',{name:'Density Plot',exact:true}).waitFor();
   const create=async action=>{
    await setup.getByRole('button',{name:action+' Density Plot',exact:true}).click();
-   await setup.getByText('Density Plot opened in Results.',{exact:true}).waitFor();
-   await close.press('Enter');
+   await setup.getByText('Density Plot opened in Results.',{exact:true}).waitFor({state:'attached'});
+   await setup.waitFor({state:'hidden'});
   };
   const expectCurves=names=>page.waitForFunction(expected=>{
    const plot=document.querySelector('#pp-result-document .js-plotly-plot');

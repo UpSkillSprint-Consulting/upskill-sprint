@@ -46,8 +46,8 @@ export async function checkCapability(browser,origin){
     await setup.getByLabel('Prior level',{exact:true}).fill('Prior');
     await setup.getByLabel('Current level',{exact:true}).fill('Current');
     await setup.getByRole('button',{name:'Run Capability Analysis',exact:true}).click();
-    await setup.getByText('Capability Analysis opened in Results.',{exact:true}).waitFor();
-    await close.press('Enter');
+    await setup.getByText('Capability Analysis opened in Results.',{exact:true}).waitFor({state:'attached'});
+    await setup.waitFor({state:'hidden'});
     const result=ui.locator('#pp-result-document'),chart=result.locator('.pp-capability-chart');
     await chart.getByText('Prior vs. Current and What-if',{exact:true}).waitFor();
     const bounds=()=>chart.locator('[data-capability-histogram]').evaluateAll(panels=>panels.map(({dataset})=>

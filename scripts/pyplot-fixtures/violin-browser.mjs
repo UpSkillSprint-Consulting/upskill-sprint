@@ -50,8 +50,8 @@ export async function checkViolinPlot(browser,origin){
   await setup.getByLabel('Observation points',{exact:true}).selectOption('inside');
   const create=async button=>{
    await setup.getByRole('button',{name:button,exact:true}).click();
-   await setup.getByText('Violin Plot opened in Results.',{exact:true}).waitFor();
-   await close.press('Enter');
+   await setup.getByText('Violin Plot opened in Results.',{exact:true}).waitFor({state:'attached'});
+   await setup.waitFor({state:'hidden'});
   };
   await create('Create Violin Plot');
   const panel=ui.locator('#pp-result-document'),plot=panel.locator('.js-plotly-plot');

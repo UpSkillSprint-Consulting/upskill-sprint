@@ -998,6 +998,10 @@ export function createApplicationShell(document) {
       toolbarButton:quickToolbar,menuButton:quickMenu,revealTarget:()=>toggle(top,resultsToggle,true)},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
+    // Panes stack on narrow screens, where a new result can open below the fold.
+    showStacked(){
+      if(document.defaultView.matchMedia?.('(max-width: 750px)').matches)top.scrollIntoView({block:'start'});
+    },
     reveal(show=true,{expand=true}={}){
       if(show){
         if(expand)toggle(top,resultsToggle,true);

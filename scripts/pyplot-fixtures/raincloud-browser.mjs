@@ -45,8 +45,8 @@ export async function checkRaincloud(browser,origin){
   await setup.getByLabel('Category column',{exact:true}).selectOption({label:'Category'});
   const preset=setup.getByLabel('Raincloud preset',{exact:true});
   await setup.getByRole('button',{name:'Create Raincloud Plot',exact:true}).click();
-  await setup.getByText('Raincloud Plot opened in Results.',{exact:true}).waitFor();
-  await close.press('Enter');
+  await setup.getByText('Raincloud Plot opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   if(process.env.PYPLOT_RAINCLOUD_SCREENSHOTS){
    const layout=ui.locator('.pp-shell-titlebar summary').filter({hasText:/^Layout$/});
    await layout.press('Enter');

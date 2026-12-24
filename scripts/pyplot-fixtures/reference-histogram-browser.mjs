@@ -49,8 +49,8 @@ export async function checkReferenceHistogram(browser,origin) {
     async function runHistogram() {
       await ui.getByRole('button',{name:/^(Run histogram|Create graph)$/}).click();
       const state=page.locator('#sp-state');
-      const open=ui.getByRole('button',{name:'Open result document',exact:true});
-      await open.click().catch(async error=>{
+      // The setup window closes when the histogram opens in Results.
+      await page.locator('#pp-statistical-profile').waitFor({state:'hidden'}).catch(async error=>{
         throw new Error('Reference histogram status: '+await state.textContent(),{cause:error});
       });
     }

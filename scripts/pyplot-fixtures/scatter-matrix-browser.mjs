@@ -41,8 +41,8 @@ export async function checkScatterMatrix(browser,origin){
     await setup.getByText('Extra tooltip columns (up to four)',{exact:true}).click();
     await setup.getByRole('checkbox',{name:'Passed',exact:true}).check();
     await setup.getByRole('button',{name:'Create Scatter Matrix',exact:true}).click();
-    await setup.getByText('Scatter Matrix opened in Results.',{exact:true}).waitFor();
-    await close.press('Enter');
+    await setup.getByText('Scatter Matrix opened in Results.',{exact:true}).waitFor({state:'attached'});
+    await setup.waitFor({state:'hidden'});
 
     const result=ui.locator('#pp-result-document');
     const panel=(r,c)=>result.locator('[data-row="'+r+'"][data-column="'+c+'"]');

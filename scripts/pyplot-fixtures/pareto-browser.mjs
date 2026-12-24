@@ -32,8 +32,8 @@ export async function checkPareto(browser,origin){
   const setup=ui.locator('#pp-pareto');
   await setup.getByLabel('Defect category',{exact:true}).selectOption({label:'Shift'});
   await setup.getByRole('button',{name:'Create Pareto Chart',exact:true}).click();
-  await setup.getByText('Pareto Chart opened in Results.',{exact:true}).waitFor();
-  await ui.getByRole('button',{name:'Close all windows',exact:true}).press('Enter');
+  await setup.getByText('Pareto Chart opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const result=ui.locator('#pp-result-document'),plot=result.locator('.pp-bar-figure');
   await plot.locator('.barlayer .trace').waitFor();
   assert.deepEqual(await plot.evaluate(node=>node.data.map(trace=>trace.y)),[[2,2],[50,100]]);

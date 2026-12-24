@@ -50,8 +50,8 @@ export async function checkBarChart(browser,origin){
   await setup.getByRole('button',{name:'Move Clothing / Dresses up',exact:true}).click();
   assert.match(await setup.locator('.pp-bar-category-list li').first().innerText(),/Dresses/);
   await setup.getByRole('button',{name:'Create Bar Chart',exact:true}).click();
-  await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor();
-  await close();
+  await setup.getByText('Bar Chart opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const result=ui.locator('#pp-result-document'),chart=result.locator('.pp-bar-figure');
   await chart.getByText('Clothing',{exact:true}).last().waitFor();
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
@@ -343,10 +343,10 @@ export async function checkSimpleRegression(browser,origin){
   await setup.getByLabel('Regression scope',{exact:true}).selectOption('category');
   await setup.getByLabel('Regression intervals',{exact:true}).selectOption('both');
   await setup.getByRole('button',{name:'Fit simple linear regression'}).click();
-  await setup.getByText('Simple Linear Regression opened in Results.',{exact:true}).waitFor().catch(async error=>{
+  await setup.getByText('Simple Linear Regression opened in Results.',{exact:true}).waitFor({state:'attached'}).catch(async error=>{
    throw new Error('Simple linear regression status: '+await setup.getByRole('status').textContent(),{cause:error});
   });
-  await close();
+  await setup.waitFor({state:'hidden'});
   const result=ui.locator('#pp-result-document'),diagnostics=result.locator('.pp-regression-residuals');
   await diagnostics.getByText('Residuals versus observation order',{exact:true}).waitFor();
   const waitFits=(ci,pi,fits)=>page.waitForFunction(({ci,pi,fits})=>{
@@ -453,8 +453,8 @@ export async function checkSimpleRegression(browser,origin){
   await setup.locator('select[name="category"]').selectOption({label:'Shift'});
   await setup.getByLabel('Regression scope',{exact:true}).selectOption('category');
   await setup.getByRole('button',{name:'Create Residual360',exact:true}).click();
-  await setup.getByText('Residual360 opened in Results.',{exact:true}).waitFor();
-  await close();
+  await setup.getByText('Residual360 opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const dashboard=result.getByLabel('Residual360 dashboard',{exact:true});
   await dashboard.waitFor().catch(async error=>{
    throw new Error('Residual360 result: '+(await result.innerText()).slice(0,850),{cause:error});
@@ -657,8 +657,8 @@ export async function checkQuantileRegression(browser,origin){
   await setup.locator('select[name="y"]').selectOption({label:'Pressure'});
   await setup.getByLabel('Quantiles',{exact:true}).fill('.1, .5, .9');
   await setup.getByRole('button',{name:'Fit quantile regression',exact:true}).click();
-  await setup.getByText('Quantile Regression Plot opened in Results.',{exact:true}).waitFor();
-  await close();
+  await setup.getByText('Quantile Regression Plot opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const result=ui.locator('#pp-result-document');
   const expected=['τ = 0.1','τ = 0.5','τ = 0.9'];
   const waitForFits=names=>page.waitForFunction(names=>{
@@ -770,10 +770,10 @@ export async function checkQuantileModel(browser,origin){
   await field(setup,'Interaction 1 first predictor').selectOption({label:'Diameter (mm)'});
   await field(setup,'Interaction 1 second predictor').selectOption({label:'Shift'});
   await setup.getByRole('button',{name:'Fit Quantile Regression',exact:true}).click();
-  await setup.getByText('Quantile Regression opened in Results.',{exact:true}).waitFor().catch(async error=>{
+  await setup.getByText('Quantile Regression opened in Results.',{exact:true}).waitFor({state:'attached'}).catch(async error=>{
    throw new Error('Multivariable model setup: '+await setup.getByRole('status').textContent(),{cause:error});
   });
-  await close();
+  await setup.waitFor({state:'hidden'});
   const result=ui.locator('#pp-result-document');
   const models=result.getByRole('table',{name:'Multivariable quantile regression estimates'});
   await models.waitFor();

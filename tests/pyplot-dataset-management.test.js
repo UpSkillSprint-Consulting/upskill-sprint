@@ -217,3 +217,68 @@ test('a draft entered while the next dataset metadata loads survives the pending
   await until(()=>el('pe-pin').textContent.startsWith('B · v1'));
  }finally{views.show('closed');dom.window.close();}
 });
+
+test('a chart opens in Results as soon as it is created and its setup window closes',async t=>{
+ const [,,{createWorkerService}]=await modules;
+ const {createManagedDatasetViews}=await import('../pyplot/core/managed-dataset-views.mjs');
+ const {createApplicationShell}=await import('../pyplot/core/application-shell.mjs');
+ const {JSDOM}=require('jsdom');
+ const {readFileSync}=require('node:fs');
+ const {resolve}=require('node:path');
+ const dom=new JSDOM(readFileSync(resolve(__dirname,'../pyplot/index.html'),'utf8'),{pretendToBeVisual:true});
+ const {document,Event}=dom.window;
+ const scrolled=[];
+ let narrow=false;
+ dom.window.HTMLElement.prototype.scrollIntoView=function(){scrolled.push(this.id);};
+ dom.window.matchMedia=query=>({matches:narrow&&query==='(max-width: 750px)',addEventListener(){},removeEventListener(){}});
+ const el=id=>document.getElementById(id);
+ const dispatch=createWorkerService();
+ dispatch('register',{input:fixture('Readings',[[1],[2],[4],[8]],'number')});
+ const shell=createApplicationShell(document);
+ el('pyplot-member').hidden=false;
+ let fail=true;
+ const views=createManagedDatasetViews({document,resultSurface:shell.resultSurface,onReveal:shell.reveal,getOwner:()=>'owner',
+  request:async(operation,args,options)=>{
+   if(operation==='statisticalComputation'&&fail)throw new Error('Calculation refused');
+   return dispatch(operation,args,options?.signal);
+  }});
+ const until=async(predicate,message)=>{
+  for(let attempt=0;attempt<300;attempt++){
+   if(predicate())return;
+   await new Promise(done=>setTimeout(done,5));
+  }
+  assert.fail(message+': '+el('sp-state').textContent);
+ };
+ const setup=el('pp-statistical-profile'),host=setup.closest('.pp-shell-tool');
+ const tabs=()=>[...document.querySelectorAll('.pp-result-workspace [role=tab]')];
+ const runWith=async kind=>{
+  shell.reveal(setup);
+  el('sp-kind').value=kind;el('sp-kind').dispatchEvent(new Event('change'));
+  el('sp-first').value=el('sp-first').options[1].value;el('sp-first').dispatchEvent(new Event('change'));
+  assert.equal(host.hidden,false);
+  el('sp-run').click();
+ };
+ try{
+  shell.show('ready');views.show('ready');
+  await until(()=>el('sp-first').options.length>1,'The dataset was not adopted');
+  await runWith('reference-histogram');
+  await until(()=>/Calculation refused/.test(el('sp-state').textContent),'The error was not shown');
+  assert.equal(host.hidden,false,'a failed run keeps its settings and message in view');
+  assert.equal(tabs().length,0);
+  fail=false;
+  await runWith('reference-histogram');
+  await until(()=>tabs().length===1,'The histogram did not open');
+  assert.equal(host.hidden,true,'the setup window no longer covers the chart');
+  assert.equal(tabs()[0].getAttribute('aria-selected'),'true');
+  assert.equal(document.activeElement,tabs()[0]);
+  assert.deepEqual(scrolled,[],'side-by-side panes do not move the page');
+  narrow=true;
+  await runWith('reference-histogram');
+  await until(()=>tabs().length===2,'The second histogram did not open');
+  assert.deepEqual(scrolled,['pp-results-pane'],'stacked panes bring the result into view');
+  await runWith('column');
+  await until(()=>/profile complete/.test(el('sp-state').textContent),'The profile did not finish');
+  assert.equal(host.hidden,false,'a profile keeps showing its results in the window');
+  assert.equal(tabs().length,2);
+ }finally{views.show('closed');shell.show('closed');dom.window.close();}
+});
