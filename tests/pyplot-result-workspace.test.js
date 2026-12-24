@@ -1222,3 +1222,34 @@ test('the navigator lists each result once, under Analyses or Graphs, with count
  view.datasets({datasets:[]});
  assert.deepEqual(counts,{analyses:0,graphs:0});
 });
+
+test('result tabs name the analysis, leave out the worksheet name and stay distinct',async t=>{
+ const {createResultWorkspaceView}=await import('../pyplot/core/result-workspace-view.mjs');
+ const {window}=new JSDOM('<main></main><aside></aside>',{url:'https://pyplot.invalid/'});t.after(()=>window.close());
+ const {document}=window,root=document.querySelector('main');
+ const datasets=[{id:'data-1',version:1,name:'heat.csv'},{id:'data-2',version:1,name:'pipe · lab.csv'}];
+ let view;
+ view=createResultWorkspaceView({document,root,navigator:document.querySelector('aside'),reveal(){},changed(){},
+  editProfile(){},getOwner:()=>null,renderProfile(){},api:{async statisticalComputation(){throw Error('Not needed');}}});
+ view.show(true);
+ const labels=(...items)=>{
+  const documents=items.map(([title,kind='capability',datasetId='data-1'],index)=>({id:'r'+index,title,kind,
+   request:{method:kind,source:{datasetId,version:1},options:{}},policy:'manual',graph}));
+  view.restore({schemaVersion:2,documents,open:documents.map(({id})=>id),active:null,layout});
+  view.datasets({datasets});
+  const tabs=[...root.querySelectorAll('[role=tab]')];
+  tabs.forEach((tab,index)=>assert.equal(tab.title,items[index][0]));
+  return tabs.map(tab=>tab.textContent);
+ };
+ assert.deepEqual(labels(['Capability Analysis · Diameter (mm)'],['heat.csv · Diameter (mm) histogram','reference-histogram'],
+  ['Bar Chart · heat.csv','bar-chart'],['Bar Chart · pipe · lab.csv','pareto','data-2'],['Line 2 · morning shift'],['Scatterplot · Y vs X','scatterplot']),
+ ['Capability Analysis · Diameter (mm)','Diameter (mm) histogram','Bar Chart · heat.csv','Bar Chart · pipe · lab.csv','Line 2 · morning shift','Scatterplot · Y vs X']);
+ // Redrawing the strip scrolls it so the open tab's right edge, 90px out of view here, is back in view.
+ const strip=root.querySelector('[role=tablist]');
+ window.HTMLElement.prototype.getBoundingClientRect=function(){return {left:0,top:0,width:0,height:0,bottom:0,right:this===strip?300:390};};
+ view.restore({schemaVersion:2,documents:[{id:'open',title:'Capability Analysis · X',kind:'capability',
+  request:{method:'capability',source:{datasetId:'data-1',version:1},options:{}},policy:'manual',graph}],open:['open'],active:'open',layout});
+ assert.equal(strip.scrollLeft,90);
+ assert.deepEqual(labels(['Bar Chart · heat.csv','bar-chart'],['Pareto Chart · pipe · lab.csv','pareto','data-2']),['Bar Chart','Pareto Chart']);
+ assert.deepEqual(labels(['Bar Chart · heat.csv','bar-chart'],['Bar Chart · heat.csv','bar-chart']),['Bar Chart · heat.csv · 1','Bar Chart · heat.csv · 2']);
+});

@@ -117,7 +117,7 @@ function isAnalysis({kind,request}){
 }
 
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator=navigator,showResultCounts=()=>{},linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
-  const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
+  const documents=new Map(),latest=new Map(),datasetNames=new Map(),pending=new Map(),cached=new Map();
   const legendMetadata=new WeakMap();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
   let graphEdit,previewGraph,analysisEditor,restoreInspector=false;
@@ -2132,6 +2132,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     renderSummary(result,data);
     renderChart();
   }
+  // A tab names the analysis and what it covers. The worksheet name is left out: the heading and tooltip have it.
+  function tabLabel(result){
+    const {title}=result,name=datasetNames.get(resultSource(result).datasetId);
+    if(name&&title.startsWith(name+' · '))return title.slice(name.length+3);
+    if(name&&title.endsWith(' · '+name))return title.slice(0,-name.length-3);
+    return title;
+  }
   function render(){
     const focus=document.activeElement?.dataset?.result;
     const fromTabs=tablist.contains(document.activeElement);
@@ -2147,10 +2154,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       counts[analysis?'analyses':'graphs']++;
     }
     showResultCounts(counts);
-    const tabLabels=open.map(key=>{
-      const result=documents.get(key);
-      return result.kind===SCATTERPLOT&&hasMarginalLayers(result.request.options)?result.title:result.title.split(' · ').at(-1);
-    });
+    const shortLabels=open.map(key=>tabLabel(documents.get(key)));
+    // Two tabs that would read the same show their full titles instead.
+    const tabLabels=open.map((key,index)=>shortLabels.filter(item=>item===shortLabels[index]).length>1?documents.get(key).title:shortLabels[index]);
     for(const [index,key] of open.entries()){
       const result=documents.get(key),name=tabLabels[index];
       const label=tabLabels.filter(item=>item===name).length>1?name+' · '+(index+1):name;
@@ -2169,6 +2175,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       tablist.append(item);
     }
     tablist.hidden=!open.length;
+    // Scroll only the tab strip, so the open tab and its close button are never cut off.
+    const current=tablist.querySelector('[aria-selected="true"]')?.parentElement;
+    if(current)tablist.scrollLeft+=Math.max(0,current.getBoundingClientRect().right-tablist.getBoundingClientRect().right);
     filterNavigator();
     renderBody();
     if(focus){
@@ -2284,7 +2293,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     hover.suspend();hover.load(false,null,undefined);
     clearExport();
     for(const key of pending.keys())cancel(key);
-    dismissProbability();documents.clear();cached.clear();latest.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
+    dismissProbability();documents.clear();cached.clear();latest.clear();datasetNames.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
     keepInspector.checked=false;restoreInspector=false;
     quantileTemplates=[];
     resize.value='272';layout.style.removeProperty('--pp-result-inspector-width');
@@ -2297,8 +2306,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     show(allowed){ready=allowed;if(!allowed)resetWorkspace();},
     visible(show){visible=show;if(!show){cancelGraphEdit();exitAnalysisEditor(false);dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;hover.suspend();}renderBody();},
     datasets(workspace){
-      latest.clear();
-      for(const item of workspace?.datasets??[])latest.set(item.id,item.version);
+      latest.clear();datasetNames.clear();
+      for(const item of workspace?.datasets??[]){latest.set(item.id,item.version);datasetNames.set(item.id,item.name);}
       for(const [key,result] of documents){
         if(resultSource(result).datasetId&&!latest.has(resultSource(result).datasetId)){
           if(!workspace)continue;
