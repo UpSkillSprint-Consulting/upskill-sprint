@@ -355,3 +355,22 @@ test('menus leave out commands that are not built yet, and any menu that would b
   for (const menu of menus) assert.ok(menu.querySelector('button, a'), menu.textContent + ' has an entry');
   assert.doesNotMatch(document.querySelector('.pp-chart-picker').textContent, /Planned/);
 });
+
+test('the navigator explains empty groups and shows saved setups only when there are some', async t => {
+  const [{ createApplicationShell }] = await modules;
+  const { window } = new JSDOM(markup, { url: 'https://pyplot.invalid/pyplot/' });
+  t.after(() => window.close());
+  const { document } = window;
+  const shell = createApplicationShell(document);
+  const groups = () => [...document.querySelectorAll('#pp-project-navigator details:not([hidden]) > summary')].map(item => item.textContent);
+  const notes = () => [...document.querySelectorAll('#pp-project-navigator details:not([hidden]) > p:not([hidden])')].map(item => item.textContent);
+  assert.deepEqual(groups(), ['Worksheets (0)', 'Analyses (0)', 'Graphs (0)']);
+  assert.deepEqual(notes(), ['No worksheets', 'No analyses yet', 'No graphs yet']);
+  assert.ok([...document.querySelectorAll('#pp-project-navigator details')].every(item => item.open));
+  shell.resultSurface.showResultCounts({ analyses: 2, graphs: 1 });
+  shell.setAnalysis([{ id: 'setup-1', label: 'Histogram · Sample' }]);
+  assert.deepEqual(groups(), ['Worksheets (0)', 'Analyses (2)', 'Graphs (1)', 'Saved setups (1)']);
+  assert.deepEqual(notes(), ['No worksheets']);
+  shell.setAnalysis([]);
+  assert.ok(!groups().some(label => label.startsWith('Saved setups')));
+});

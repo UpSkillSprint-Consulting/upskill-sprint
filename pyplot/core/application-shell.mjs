@@ -490,18 +490,30 @@ export function createApplicationShell(document) {
   const worksheetHeading = node('summary', 'Worksheets (0)');
   const emptyWorksheets = node('p', 'No worksheets');
   const worksheetList = node('ul');
-  const analyses = node('p', 'No confirmed configuration');
   const analysisList = node('ul');
   const analysisEntries = new Map();
-  const analysisHeading = node('summary', 'Analyses (0)');
+  const analysisHeading = node('summary', 'Saved setups (0)');
   function group(heading, content, open = false) {
     const disclosure = node('details');
     disclosure.open = open;
     disclosure.append(heading, ...content);
     return disclosure;
   }
+  const resultHeading = node('summary', 'Analyses (0)');
+  const graphHeading = node('summary', 'Graphs (0)');
+  const emptyResults = node('p', 'No analyses yet');
+  const emptyGraphs = node('p', 'No graphs yet');
   const resultNavigator=node('div',null,'pp-result-navigator');
   const graphNavigator=node('div',null,'pp-result-navigator');
+  // Setups saved from Stat > Analysis setup are inputs, not results, so they show only when there are some.
+  const setupGroup = group(analysisHeading, [analysisList], true);
+  setupGroup.hidden = true;
+  function showResultCounts({analyses, graphs}) {
+    resultHeading.textContent = 'Analyses (' + analyses + ')';
+    graphHeading.textContent = 'Graphs (' + graphs + ')';
+    emptyResults.hidden = analyses > 0;
+    emptyGraphs.hidden = graphs > 0;
+  }
   const navigatorSearch=node('input');navigatorSearch.type='search';navigatorSearch.placeholder='Find in project';
   navigatorSearch.setAttribute('aria-label','Find in project');
   function filterNavigator(){
@@ -513,9 +525,9 @@ export function createApplicationShell(document) {
   navigatorSearch.addEventListener('input',filterNavigator);
   navigator.append(node('h2', 'Project'), commandButton('file.workspaces', 'Workspace settings'),navigatorSearch,
     group(worksheetHeading, [emptyWorksheets, worksheetList], true),
-    group(analysisHeading, [analyses, analysisList], true),
-    group(node('summary', 'Graphs'), [graphNavigator]),
-    group(node('summary', 'Reports'), [resultNavigator], true));
+    group(resultHeading, [emptyResults, resultNavigator], true),
+    group(graphHeading, [emptyGraphs, graphNavigator], true),
+    setupGroup);
   const work = node('div', null, 'pp-shell-work');
   // The plot area stays docked above the worksheet and shows output only;
   // menu tools open as floating windows over both (owner request 2026-12-14).
@@ -1016,12 +1028,12 @@ export function createApplicationShell(document) {
     }
     for (const [id,row] of analysisEntries) {
       if (remaining.has(id)) continue;
-      if (row.contains(document.activeElement)) analysisHeading.focus();
+      if (row.contains(document.activeElement)) (configurations.length ? analysisHeading : worksheetHeading).focus();
       row.remove();
       analysisEntries.delete(id);
     }
-    analysisHeading.textContent = 'Analyses (' + configurations.length + ')';
-    analyses.hidden = configurations.length > 0;
+    analysisHeading.textContent = 'Saved setups (' + configurations.length + ')';
+    setupGroup.hidden = !configurations.length;
     filterNavigator();
   }
   setName(workspaceName.value);
@@ -1031,7 +1043,7 @@ export function createApplicationShell(document) {
     recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
       toolbarButton:quickToolbar,menuButton:quickMenu,revealTarget:()=>toggle(top,resultsToggle,true)},
-    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,linkWorksheetColor,filterNavigator,
+    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.
     showStacked(){
