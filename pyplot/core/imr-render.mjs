@@ -1,6 +1,6 @@
 import {XBAR_S,controlChartName,isSubgroupChart} from './xbar-r.mjs';
 import {IMR_RULES} from './imr.mjs';
-import {normalizeImrStyle} from './imr-style.mjs';
+import {IMR_SAVED_ZOOM_LIMIT,imrZoomChanges,normalizeImrStyle} from './imr-style.mjs';
 import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickAngle,plotlyLegendOptions,showChartLegend,tickText} from './adaptive-chart-format.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
@@ -127,10 +127,35 @@ function domainFor(panels,key){
  return [key==='mr'?Math.max(0,min-padding):min-padding,max+padding];
 }
 
-function displayedStages(panel,last){
+function subgroupPages(panel,last,split,count){
  const maximum=panel.stages.at(-1)?.points.at(-1)?.position??0;
  const minimum=last?Math.max(1,maximum-last+1):1;
- return panel.stages.map((stage,index)=>({...stage,index,shown:stage.points.filter(point=>point.position>=minimum)}))
+ const stages=split==='stage'?panel.stages.filter(stage=>stage.points.at(-1).position>=minimum):[];
+ const size=split==='count'?Math.max(1,Math.ceil((maximum-minimum+1)/count)):stages.length||1;
+ return {
+  size,
+  at(index){
+   if(stages.length){
+    const stage=stages[index];
+    return {start:Math.max(minimum,stage.points[0].position),end:stage.points.at(-1).position,label:stage.label};
+   }
+   return {start:split==='count'?minimum+index*count:minimum,
+    end:split==='count'?Math.min(maximum,minimum+(index+1)*count-1):maximum};
+  },
+  indexOf(position){
+   if(position<minimum||position>maximum)return -1;
+   if(stages.length)return stages.findIndex(stage=>position<=stage.points.at(-1).position);
+   return split==='count'?Math.floor((position-minimum)/count):0;
+  },
+ };
+}
+
+function displayedStages(panel,{start,end}){
+ return panel.stages.map((stage,index)=>{
+  const first=stage.points[0].position;
+  const stop=end-first+1;
+  return {...stage,index,shown:stop>0?stage.points.slice(Math.max(0,start-first),stop):[]};
+ })
   .filter(stage=>stage.shown.length);
 }
 
@@ -183,7 +208,10 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
  if(!panel)return null;
  const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
  const [primary,secondary]=template.layout.colorway;
- const stages=displayedStages(panel,options.last);
+ const split=sChart?style.split??'off':'off',count=style.splitCount??25;
+ const pages=subgroupPages(panel,options.last,split,count);
+ const page=Math.min(style.splitPage??0,pages.size-1);
+ const stages=displayedStages(panel,pages.at(page));
  const small=width<660,side=!chart&&style.layout==='side'&&!small;
  const keys=chart?[chart]:style.layout==='individual'?['i']:style.layout==='range'?['mr']:['i','mr'];
  const one=keys.length===1,heightNeeded=one?345:side?390:570;
@@ -198,7 +226,7 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
   legend:plotlyLegendOptions(graph,width,[{label:'Observations'},{label:'Signals'}]),
   title:{text:title+(style.subtitle?'<br><sup>'+escape(style.subtitle)+'</sup>':'')},
   margin:{l:76,r:108,t:86,b:style.footnote?89:67},hovermode:'x unified',hoversubplots:'axis',
-  annotations:[],shapes:[],uirevision:'imr-'+style.stream+'-'+style.layout,
+  annotations:[],shapes:[],uirevision:['imr',style.stream,style.layout,split,count,page].join('-'),
   ...(style.alert&&latestAlarm?{plot_bgcolor:'rgba(217,120,95,0.22)'}:{})};
  const traces=[];
  const bounds=graph.formatting?.axisBounds;
@@ -316,7 +344,7 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
  return {traces,layout,panel};
 }
 
-export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError,onRows,onStore,onStream,onPanelSize}){
+export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError,onRows,onStore,onStream,onPanelSize,onChartView}){
  const node=(tag,label)=>{const element=document.createElement(tag);if(label!=null)element.textContent=label;return element;};
  const {method}=data.request,subgroup=isSubgroupChart(method),sChart=method===XBAR_S,name=controlChartName(method);
  const firstName=subgroup?'Xbar chart':'Individuals chart',spreadName=sChart?'S':subgroup?'Range':'Moving Range';
@@ -339,6 +367,37 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  if(!panel){
   const empty=node('p','No worksheet observations match the selected rows.');
   host.append(empty);return {dispose(){empty.remove();}};
+ }
+ const split=sChart?style.split??'off':'off',count=style.splitCount??25;
+ const pages=subgroupPages(panel,data.request.options.last,split,count);
+ let page=Math.min(style.splitPage??0,pages.size-1),zoom=style.zoom??[];
+ const zoomId=key=>[style.stream,style.layout,split,split==='count'?count:0,page,key??'pair'].join('/');
+ const figureGraph=()=>page===(style.splitPage??0)?graph:{
+  ...graph,formatting:{...graph.formatting,imr:{...style,splitPage:page}},
+ };
+ let updatePaging=()=>{};
+ if(split!=='off'){
+  const paging=node('div'),previous=node('button','Previous chart page'),next=node('button','Next chart page');
+  const position=node('output');
+  position.setAttribute('aria-live','polite');
+  previous.type=next.type='button';
+  updatePaging=()=>{
+   const {start,end,label}=pages.at(page);
+   previous.disabled=page===0;next.disabled=page===pages.size-1;
+   position.textContent='Page '+(page+1)+' of '+pages.size+(label?' · '+label:'')+' · Subgroup positions '+start+'–'+end;
+  };
+  previous.addEventListener('click',()=>changePage(page-1));
+  next.addEventListener('click',()=>changePage(page+1));
+  paging.append(previous,position,next);toolbar.append(paging);updatePaging();
+ }
+ function changePage(next,fromSignal=false){
+  if(next<0||next>=pages.size||next===page)return;
+  page=next;
+  brushed.hidden=true;
+  if(!fromSignal){selected=null;details.replaceChildren();}
+  updatePaging();
+  onChartView?.({splitPage:page});
+  if(!fromSignal)void draw(true);
  }
  const brushed=node('div');
  const brushedRows=node('input');
@@ -403,6 +462,8 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   if(lower!==null&&upper!==null)lambdaInterval=num(lower)+' to '+num(upper);
   else if(lower!==null)lambdaInterval='Lower '+num(lower)+' (upper unavailable)';
   else if(upper!==null)lambdaInterval='Upper '+num(upper)+' (lower unavailable)';
+  else if(sChart&&Math.abs(boxCoxFit?.estimate)===5)
+   lambdaInterval='Unavailable. Estimated λ reached the search boundary at '+num(boxCoxFit.estimate)+'.';
   row.append(...[stage.label,stage.startRow,stage.estimationCount,stage.estimatedRanges,...(!subgroup?[stage.nelsonOmitted]:[]),
    stage.historicalMean?'Historical':'Estimated',stage.historicalSigma?'Historical':'Estimated',num(stage.sigma),num(subgroup?stage.guideSigma:stage.i.scale),num(stage.lambda),
    ...(showLambdaInterval?[num(boxCoxFit?.estimate??null),lambdaInterval]:[]),
@@ -411,11 +472,25 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   tbody.append(row);
  }
  stagesTable.append(tbody);stageReport.append(stageSummary,stagesTable);
- if(sChart&&panel.stages.some(stage=>stage.points.some(point=>point.n>1&&point.n<9)))
-  report.append(node('p','Some subgroups contain fewer than nine readings. Xbar–S is recommended for larger subgroups.'));
+ if(sChart){
+  let small=0,singletons=0;
+  for(const stage of panel.stages)for(const {n} of stage.points){
+   if(n>=2&&n<=8)small++;
+   if(n===1)singletons++;
+  }
+  if(small||singletons){
+   const guidance=node('div');
+   guidance.setAttribute('role','status');
+   if(small)guidance.append(node('p',small+' charted '+(small===1?'subgroup has':'subgroups have')+
+    ' 2–8 readings. Use Xbar–R for subgroups of this size. Xbar–S is recommended for 9 or more.'));
+   if(singletons)guidance.append(node('p',singletons+' charted '+(singletons===1?'subgroup has':'subgroups have')+
+    ' one reading and no S point. Use I-MR for a series of individual readings.'));
+   wrapper.append(guidance);
+  }
+ }
  if(subgroup&&!sChart&&panel.stages.some(stage=>stage.points.some(point=>point.n>8)))
   report.append(node('p','Some subgroups contain more than eight readings. Consider an Xbar–S chart for larger subgroups.'));
- if(subgroup&&panel.stages.some(stage=>stage.points.some(point=>point.n===1)))
+ if(subgroup&&!sChart&&panel.stages.some(stage=>stage.points.some(point=>point.n===1)))
   report.append(node('p','Subgroups with one reading have a mean but no '+(sChart?'standard deviation.':'range.')));
  if(panel.stages.some(stage=>!stage.historicalSigma&&stage.estimationCount<(sChart?60:subgroup?
   (stage.estimationCount/Math.max(1,stage.estimatedRanges)<=2?100:
@@ -459,6 +534,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  function selectPoint(stageIndex,index,chart){
   const stage=panel.stages[stageIndex],point=stage?.points[index];
   if(!point)return;
+  if(split!=='off')changePage(pages.indexOf(point.position),true);
   selected={stageIndex,index,chart,position:point.position};
   const flags=point[chart==='i'?'iSignals':'mrSignals'];
    const title=node('h4',subgroup?(chart==='i'?'Subgroup mean':sChart?'Subgroup standard deviation':'Subgroup range')+' · Subgroup '+point.subgroup:
@@ -543,13 +619,21 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   if(!force&&nextDimensions===dimensions)return;
   dimensions=nextDimensions;actualWidth=width;actualHeight=height;drawing=true;
   try{
-   for(const [index,{key,plot}] of plots.entries()){
+   for(const [index,entry] of plots.entries()){
+    const {key,plot}=entry;
     const [plotWidth,plotHeight]=sizes[index];
-    const figure=imrFigure(data,graph,plotWidth,plotHeight,selected,key);
+    const currentView=zoomId(key);
+    const figure=imrFigure(data,figureGraph(),plotWidth,plotHeight,selected,key);
     const filename=key==='i'?(subgroup?'xbar-chart':'individuals-chart'):(sChart?'s-chart':subgroup?'range-chart':'moving-range-chart');
     await library.react(plot,figure.traces,figure.layout,{displayModeBar:true,displaylogo:false,scrollZoom:false,responsive:false,
      ...(key?{toImageButtonOptions:{filename}}:{})});
     if(disposed)return;
+    if(sChart&&entry.view!==currentView){
+     entry.view=currentView;
+     const saved=zoom.find(item=>item.id===currentView);
+     if(saved)await library.relayout(plot,Object.fromEntries(Object.entries(saved.axes)
+      .filter(([axis])=>figure.layout[axis]).map(([axis,range])=>[axis+'.range',range])));
+    }
    }
    if(!attached){
     attached=true;
@@ -557,7 +641,19 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
      const point=event.points.find(item=>Array.isArray(item.customdata));
      if(point)selectPoint(point.customdata[0],point.customdata[1],point.data.meta);
     });
-   if(sChart)for(const {plot} of plots){
+   if(sChart)for(const entry of plots){
+    const {plot}=entry;
+    plot.on('plotly_relayout',event=>{
+     if(disposed||drawing||!entry.view)return;
+     const changes=imrZoomChanges(event);
+     if(!Object.keys(changes).length)return;
+     const previous=zoom.find(item=>item.id===entry.view)?.axes??{};
+     const axes=Object.fromEntries(Object.entries({...previous,...changes}).filter(([,range])=>range!==null));
+     if(JSON.stringify(previous)===JSON.stringify(axes))return;
+     zoom=zoom.filter(item=>item.id!==entry.view);
+     if(Object.keys(axes).length)zoom=[...zoom,{id:entry.view,axes}].slice(-IMR_SAVED_ZOOM_LIMIT);
+     onChartView?.({zoom});
+    });
     const showRows=event=>{
      const rows=new Set();
      for(const {customdata} of event?.points??[]){
@@ -595,7 +691,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   async image(format){
    if(!library||drawing||disposed)throw new Error('Wait for the chart to finish drawing.');
    if(!separate)return library.toImage(plots[0].plot,{format});
-   const {traces,layout}=imrFigure(data,graph,actualWidth,actualHeight,selected);
+   const {traces,layout}=imrFigure(data,figureGraph(),actualWidth,actualHeight,selected);
    return library.toImage({data:traces,layout},{format});
   },
  };

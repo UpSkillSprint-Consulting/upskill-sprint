@@ -113,6 +113,9 @@ export async function checkXbarR(browser,origin,{sChart=false}={}){
    return axis?.range[0]!==initial;
   },{initial:beforeRange[0],spread});
   assert.deepEqual(await xRange(mean),zoomedMean);
+  if(sChart)await zoomIn(range);
+  const zoomedRange=await xRange(range);
+  if(sChart)assert.notDeepEqual(zoomedMean,zoomedRange);
   const enable=async()=>{
    await member.locator('#wp-consent-check').check();
    await member.locator('#wp-enable').click();
@@ -120,15 +123,26 @@ export async function checkXbarR(browser,origin,{sChart=false}={}){
   const name=title+' browser sample';
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();
   await member.locator('#wp-name').fill(name);await enable();
-  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
-  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
-  await member.getByText('Actions for '+name,{exact:true}).click();
-  await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
-  await close.press('Enter');
+  const saveAndReopen=async()=>{
+   await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+   await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+   await member.getByText('Actions for '+name,{exact:true}).click();
+   await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+   await close.press('Enter');
+  };
+  await saveAndReopen();
   await checkLayout();
   assert.deepEqual(await dimensions(mean),[730,487]);
+  if(sChart){
+   await page.waitForFunction(expected=>document.querySelector('[aria-label="S chart"]')?._fullLayout?.xaxis.range[0]===expected,zoomedRange[0]);
+   assert.deepEqual(await xRange(mean),zoomedMean);
+   assert.deepEqual(await xRange(range),zoomedRange);
+   await mean.locator('.modebar-btn[data-attr="zoom"][data-val="reset"]').click();
+   assert.deepEqual(await xRange(mean),beforeMean);
+   assert.deepEqual(await xRange(range),zoomedRange);
+  }
   const longMeans=await mean.evaluate(el=>el.data.find(trace=>trace.meta==='i').y.slice());
   const longRanges=await range.evaluate(el=>el.data.find(trace=>trace.meta==='mr').y.slice());
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
@@ -143,7 +157,34 @@ export async function checkXbarR(browser,origin,{sChart=false}={}){
   await checkLayout();
   assert.deepEqual(await mean.evaluate(el=>el.data.find(trace=>trace.meta==='i').y.slice()),longMeans);
   assert.deepEqual(await range.evaluate(el=>el.data.find(trace=>trace.meta==='mr').y.slice()),longRanges);
-  if(sChart)return;
+  if(sChart){
+   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+   const guides=options.getByText(title+' panels and guides',{exact:true});
+   if(!await guides.evaluate(summary=>summary.closest('details').open))await guides.click();
+   await options.getByLabel('Xbar–S Split chart',{exact:true}).selectOption('count');
+   await options.getByLabel('Xbar–S Subgroups per page',{exact:true}).fill('5');
+   await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+   await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+   await chart.getByRole('button',{name:'Next chart page',exact:true}).click();
+   const plottedPositions=()=>mean.evaluate(el=>el.data.find(trace=>trace.name==='Subgroup mean').x.slice());
+   await page.waitForFunction(()=>document.querySelector('[aria-label="Xbar chart"]')?.data?.find(trace=>trace.name==='Subgroup mean')?.x[0]===6);
+   assert.deepEqual(await plottedPositions(),[6,7,8,9,10]);
+   await saveAndReopen();
+   await chart.getByText('Page 2 of 3 · Subgroup positions 6–10',{exact:true}).waitFor();
+   await checkLayout();
+   assert.deepEqual(await plottedPositions(),[6,7,8,9,10]);
+   await chart.getByText(/Special-cause signals ·/).click();
+   await chart.getByRole('button',{name:'Xbar · Subgroup 3 · Tests 1',exact:true}).click();
+   await chart.getByText('Page 1 of 3 · Subgroup positions 1–5',{exact:true}).waitFor();
+   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+   await setup.getByText('Box-Cox transformation',{exact:true}).click();
+   await setup.getByLabel('Box-Cox method',{exact:true}).selectOption('auto');
+   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+   await editor.waitFor({state:'hidden'});
+   await chart.getByText('Stage estimates and control limits',{exact:true}).click();
+   await chart.getByText('Unavailable. Estimated λ reached the search boundary at 5.',{exact:true}).waitFor();
+   return;
+  }
   await page.evaluate(async sample=>{
    const {createWorkerService}=await import('/pyplot/core/worker-service.mjs');
    const {imrFigure}=await import('/pyplot/core/imr-render.mjs');

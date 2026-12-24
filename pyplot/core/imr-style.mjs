@@ -3,6 +3,20 @@ import {checkFields} from './validation-policy.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {normalizeChartSize} from './chart-sizing.mjs';
 
+export const IMR_ZOOM_AXES=['xaxis','xaxis2','yaxis','yaxis2'];
+export const IMR_SAVED_ZOOM_LIMIT=64;
+const validRange=range=>Array.isArray(range)&&range.length===2&&range.every(Number.isFinite)&&range[0]<range[1];
+
+export function imrZoomChanges(event){
+ const changes={};
+ for(const axis of IMR_ZOOM_AXES){
+  const range=event[axis+'.range']??[event[axis+'.range[0]'],event[axis+'.range[1]']];
+  if(event[axis+'.autorange']===true)changes[axis]=null;
+  else if(validRange(range))changes[axis]=range;
+ }
+ return changes;
+}
+
 export const IMR_STYLE_DEFAULTS=Object.freeze({
  layout:'stacked',stream:0,sharedY:false,connect:true,markers:true,limits:true,center:true,stages:true,labels:true,
  shade:false,alert:false,individualColor:'',rangeColor:'',signalColor:'',centerColor:'',limitColor:'',stageColor:'',
@@ -12,7 +26,7 @@ export const IMR_STYLE_DEFAULTS=Object.freeze({
 
 export function normalizeImrStyle(input){
  const code='INVALID_RESULT_CONFIGURATION';
- checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),'meanSize','rangeSize','referenceXs','referenceYs'],code);
+ checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),'meanSize','rangeSize','referenceXs','referenceYs','split','splitCount','splitPage','zoom'],code);
  const style={...IMR_STYLE_DEFAULTS,...input};
  const fail=()=>{throw new DataError(code,'Enter valid I-MR chart formatting.');};
  if(!['stacked','side','separate','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
@@ -33,6 +47,26 @@ export function normalizeImrStyle(input){
   const values=style[key];
   if(!Array.isArray(values)||values.length>50||!values.every(Number.isFinite))fail();
   style[key]=[...new Set(values)];
+ }
+ if(style.split!==undefined&&!['off','stage','count'].includes(style.split))fail();
+ for(const [key,min,max] of [['splitCount',1,500000],['splitPage',0,499999]]){
+  if(style[key]!==undefined&&(!Number.isInteger(style[key])||style[key]<min||style[key]>max))fail();
+ }
+ if(style.zoom!==undefined){
+  if(!Array.isArray(style.zoom)||style.zoom.length>IMR_SAVED_ZOOM_LIMIT)fail();
+  const ids=new Set();
+  style.zoom=style.zoom.map(entry=>{
+   checkFields(entry,['id','axes'],code);
+   if(typeof entry.id!=='string'||!/^\d+\/(stacked|side|separate|individual|range)\/(off|stage|count)\/\d+\/\d+\/(pair|i|mr)$/.test(entry.id)||ids.has(entry.id))fail();
+   ids.add(entry.id);
+   checkFields(entry.axes,IMR_ZOOM_AXES,code);
+   const axes=Object.entries(entry.axes).map(([axis,range])=>{
+    if(!validRange(range))fail();
+    return [axis,[...range]];
+   });
+   if(!axes.length)fail();
+   return {id:entry.id,axes:Object.fromEntries(axes)};
+  });
  }
  return style;
 }
@@ -65,6 +99,10 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
  for(const [key,label] of Object.entries({rangeLabel:range+' Y-axis label',subtitle:'Chart subtitle',footnote:'Chart footnote',eventLabel:'Event label'}))
   add(key,label,'text');
  if(slug==='xbar-s'){
+  add('split','Split chart','select',[['off','All subgroups together'],['stage','By stage'],['count','By subgroup count']]);
+  const splitCount=add('splitCount','Subgroups per page','number');
+  Object.assign(splitCount,{min:1,max:500000,step:1});
+  controls.split.addEventListener('change',()=>{splitCount.disabled=controls.split.value!=='count';});
   add('referenceXs','Subgroup index reference lines (space-separated)','text');
   add('referenceYs','Xbar Y reference lines (space-separated)','text');
  }
@@ -80,12 +118,13 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
    for(const [key,control] of Object.entries(controls)){
     if(control.type==='checkbox')control.checked=style[key];
     else control.value=key==='stream'?Math.min(style.stream,Math.max(0,panels.length-1)):
-     Array.isArray(style[key])?style[key].join(' '):style[key]??'';
+     Array.isArray(style[key])?style[key].join(' '):style[key]??({split:'off',splitCount:25}[key]??'');
    }
+   if(controls.split)controls.splitCount.disabled=controls.split.value!=='count';
   },
   capture(){
    return normalizeImrStyle({...sizes,...Object.fromEntries(Object.entries(controls).map(([key,control])=>[key,
-    control.type==='checkbox'?control.checked:control.type==='number'?(control.value===''?null:control.valueAsNumber):
+    control.type==='checkbox'?control.checked:control.type==='number'?(control.value===''?(key==='splitCount'?25:null):control.valueAsNumber):
     key==='stream'?Number(control.value):key==='referenceXs'||key==='referenceYs'?
      control.value.trim().split(/\s+/).filter(Boolean).map(Number):control.value]))});
   },

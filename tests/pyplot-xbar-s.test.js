@@ -45,6 +45,18 @@ test('Xbar–S matches desktop Can Weight limits with all four estimation combin
  }
 });
 
+test('Can Weight Box-Cox matches Minitab 22.21 at the search boundary in the full sample and two stages',async()=>{
+ const {run,ids}=await fixture([...canWeight.columns.map(name=>({name,type:'number'})),{name:'Stage',type:'text'}],
+  canWeight.rows.map(row=>[...row,row[0]<=7?'First seven subgroups':'Last eight subgroups']));
+ const options={measurements:[ids[1]],subgroupColumnId:ids[0],stageColumnId:ids[2]};
+ for(const boxCox of ['auto','auto-stage']){
+  const {result}=await run({...options,boxCox});
+  const {stages}=result.panels[0];
+  assert.deepEqual(stages.map(stage=>stage.startRow),[1,71]);
+  for(const stage of stages)assert.deepEqual(stage.boxCoxFit,{estimate:5,lambda:5,lower:null,upper:null});
+ }
+});
+
 test('Xbar–S keeps varying-size S limits, staged overrides, drill-down, storage and replay',async()=>{
  const {ids,run,worker,createWorkerService}=await fixture([
   {name:'Reading',type:'number'},{name:'Batch',type:'number'},{name:'Stage',type:'text'}
@@ -77,11 +89,22 @@ test('Xbar–S keeps varying-size S limits, staged overrides, drill-down, storag
  const {XBAR_S_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),imr:{layout:'separate',
   meanSize:{width:720,height:480,locked:true},rangeSize:{width:600,height:480,locked:false},
-  referenceXs:[3,5],referenceYs:[19,25]}}};
+  referenceXs:[3,5],referenceYs:[19,25],split:'off',splitCount:2,splitPage:0,zoom:[
+   {id:'0/separate/off/0/0/i',axes:{xaxis:[1,4]}},{id:'0/separate/off/0/0/mr',axes:{yaxis:[0,3]}},
+  ]}}};
  assert.equal(imrFigure(data,graph,600,480,null,'mr').traces.find(trace=>trace.meta==='mr').name,'Subgroup standard deviation');
  const figure=imrFigure(data,graph,600,480,null,'i');
  assert.deepEqual(figure.layout.shapes.filter(line=>line.yref==='y domain'&&[3,5].includes(line.x0)).map(line=>line.x0),[3,5]);
  assert.equal(figure.layout.shapes.filter(line=>line.yref==='y'&&line.line.dash==='dot').length,2);
+ const view=(split,splitPage)=>imrFigure(data,{...graph,formatting:{...graph.formatting,
+  imr:{...graph.formatting.imr,split,splitPage}}},600,480,null,'i');
+ const positions=figure=>figure.traces.filter(trace=>trace.name==='Subgroup mean').flatMap(trace=>trace.x);
+ const stagePage=view('stage',2);
+ assert.deepEqual(positions(stagePage),[6]);
+ assert.deepEqual(stagePage.traces.find(trace=>trace.name==='CL').y,[32,32]);
+ assert.deepEqual(positions(view('count',1)),[3,4]);
+ assert.deepEqual(view('count',1).traces.filter(trace=>trace.name==='Subgroup mean').map(trace=>trace.customdata[0].slice(0,2)),[[0,2],[1,0]]);
+ assert.notEqual(view('count',0).layout.uirevision,view('count',1).layout.uirevision);
  assert.deepEqual(imrSourceRows(stages[1],0,'mr',2),[7,8,9,10]);
  assert.ok(imrWorksheet(data,'points').columns.some(column=>column.name==='Subgroup standard deviation'));
  assert.ok(imrCsv(data)[0].includes('"S test 1"'));

@@ -61,7 +61,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   field(source,'subgroupColumnId','Subgroup ID','select');
   const subgroupSize=field(source,'subgroupSize','Fixed subgroup size when there is no ID column','number',[],sChart?10:5);
   Object.assign(subgroupSize,{min:2,max:sChart?500000:100,step:1});
-  source.append(node('p','Select several measurement columns to chart each separately in long layout. In wide layout, the selected columns form one subgroup per row. Worksheet order is preserved. '+(sChart?'Subgroups of 9 or more readings are recommended.':'Subgroups of 2–8 readings are recommended.')));
+  source.append(node('p','Select several measurement columns to chart each separately in long layout. In wide layout, the selected columns form one subgroup per row. Worksheet order is preserved. '+(sChart?'Use Xbar–S for 9 or more readings per subgroup, Xbar–R for 2–8, or I-MR for individual readings.':'Subgroups of 2–8 readings are recommended.')));
  }
  field(source,'groupColumnId','Independent streams','select');
  field(source,'stageColumnId','Stage column','select');
@@ -100,7 +100,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  field(transform,'boxCox','Box-Cox method','select',[['off','Off'],['manual','Manual lambda'],['auto','Choose lambda'],['auto-stage','Choose lambda for each stage']],'off');
  field(transform,'lambda','Lambda','number',[],.5);
  field(transform,'roundLambda','Round automatic lambda','checkbox',[],true);
- const intervalDescription=subgroupChart?'the 95% λ interval':'the approximate 95% interval';
+ const intervalDescription=sChart?'the estimated 95% λ interval':subgroupChart?'the 95% λ interval':'the approximate 95% interval';
  transform.append(node('p','Automatic rounding checks common values against '+intervalDescription+
   ' shown in the stage report. Add the starting worksheet row to override one occurrence of a repeated stage.'));
  field(transform,'stageLambda','Stage lambdas (stage | lambda | start row)','textarea');

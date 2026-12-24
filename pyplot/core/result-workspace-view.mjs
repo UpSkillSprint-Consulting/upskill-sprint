@@ -302,6 +302,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(colors?.length)formatting.boxViolin={colors};
       else delete formatting.boxViolin;
     }
+    if(result.kind===XBAR_S&&formatting.imr?.zoom?.length)formatting.imr={...formatting.imr,zoom:[]};
     result.graph={...result.graph,formatting:{...formatting,...(Object.keys(axisBounds).length?{axisBounds}:{})}};
     changed();
     if(previewGraph)updatePreview();
@@ -1166,6 +1167,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatterMatrix=result.kind===SCATTER_MATRIX,matrixStyle=scatterMatrix?matrixOptions.capture():null;
     const capability=result.kind===CAPABILITY,capabilityStyle=capability?capabilityOptions.capture():null;
     const imr=isControlChart(result.kind),imrStyle=imr?(result.kind===XBAR_S?xbarSOptions:result.kind===XBAR_R?xbarOptions:imrOptions).capture():null;
+    if(result.kind===XBAR_S){
+      const saved=result.graph.formatting?.imr;
+      if(saved?.zoom)imrStyle.zoom=saved.zoom;
+      if(imrStyle.stream===(saved?.stream??0)&&imrStyle.split===(saved?.split??'off')&&
+        (imrStyle.split!=='count'||imrStyle.splitCount===(saved?.splitCount??25))&&saved?.splitPage!==undefined)
+        imrStyle.splitPage=saved.splitPage;
+    }
     const distribution=isDistributionPlot(result.kind),density=result.kind===DENSITY_PLOT||distribution;
     const densityStyle=density?densityOptions.capture():null;
     const distributionStyle=distribution?distributionOptions.capture(result.graph.formatting?.distribution?.view):null;
@@ -1763,16 +1771,19 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const onImrStream=isControlChart(result.kind)?stream=>{
       if(!ready||documents.get(active)!==result||cached.get(active)!==data||previewGraph)return;
       const formatting=result.graph.formatting??defaultPlotFormatting(result.graph.grid);
-      result.graph={...result.graph,formatting:{...formatting,imr:normalizeImrStyle({...formatting.imr,stream})}};
+      result.graph={...result.graph,formatting:{...formatting,imr:normalizeImrStyle({...formatting.imr,stream,
+        ...(result.kind===XBAR_S?{splitPage:0}:{})})}};
       changed();renderBody();if(!inspector.hidden)loadForm(result,false);
       chartHost.querySelector('[aria-label="View measurement and stream"]')?.focus({preventScroll:true});
     }:undefined;
-    const onXbarPanelSize=isSubgroupChart(result.kind)?(key,size)=>{
+    const saveSubgroupView=patch=>{
       if(!ready||documents.get(active)!==result||cached.get(active)!==data||previewGraph)return;
       const formatting=result.graph.formatting??defaultPlotFormatting(result.graph.grid);
-      result.graph={...result.graph,formatting:{...formatting,imr:normalizeImrStyle({...formatting.imr,[key]:size})}};
+      result.graph={...result.graph,formatting:{...formatting,imr:normalizeImrStyle({...formatting.imr,...patch})}};
       changed();
-    }:undefined;
+    };
+    const onXbarPanelSize=isSubgroupChart(result.kind)?(key,size)=>saveSubgroupView({[key]:size}):undefined;
+    const onXbarChartView=result.kind===XBAR_S?saveSubgroupView:undefined;
     const storeImr=isControlChart(result.kind)&&authorize?async part=>{
       const current=await authorize();
       if(!current()||!ready||documents.get(active)!==result||cached.get(active)!==data||previewGraph)
@@ -1813,7 +1824,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       },
     }:undefined;
     chart.show(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},
-      {...fusionActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,onImrStream,storeImr,onXbarPanelSize},view=>{
+      {...fusionActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,onImrStream,storeImr,onXbarPanelSize,onXbarChartView},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       if(result.kind===PARETO){
