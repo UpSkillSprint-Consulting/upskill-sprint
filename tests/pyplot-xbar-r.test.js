@@ -56,6 +56,22 @@ test('Xbar–R uses actual sizes for limits and supports pooled sigma, baseline 
  assert.equal(baseline.points[1].value,17);
 });
 
+test('control-chart display limits decimal precision without changing the measurements',async()=>{
+ const {run}=await fixture([numeric('Reading')],[[8.12345],[10.12345],[9.2],[12.4]]);
+ const {imrFigure,imrWorksheet}=await import('../pyplot/core/imr-render.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const data=await run({subgroupSize:2});
+ const graph={...defaultGraphOptions(),formatting:{adaptive:{decimals:6}}};
+ const {traces,layout}=imrFigure(data,graph,720,345,null,'i');
+ const observations=traces.find(trace=>trace.name==='Subgroup mean');
+ assert.equal(observations.y[0],9.12345);
+ assert.deepEqual(observations.customdata.map(row=>row[4]),['9.12','10.80']);
+ assert.equal(layout.yaxis.tickformat,'.2~f');
+ assert.match(layout.annotations.find(annotation=>annotation.text.startsWith('CL ')).text,/^CL \d+\.\d{2}$/);
+ const stored=imrWorksheet(data,'points');
+ assert.equal(stored.rows[0][stored.columns.findIndex(column=>column.name==='Subgroup mean')],9.12345);
+});
+
 test('Xbar–R rejects stages that start inside a long-layout subgroup',async()=>{
  const {run,ids}=await fixture([numeric('Reading'),categorical('Batch'),categorical('Phase')],
   [[8,'A','Before'],[10,'A','Before'],[14,'A','After'],[16,'A','After']]);
