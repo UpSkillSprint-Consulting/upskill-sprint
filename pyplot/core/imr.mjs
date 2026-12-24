@@ -29,14 +29,14 @@ const text=(value,max=200)=>typeof value==='string'&&value.length<=max;
 const id=value=>text(value,4096)&&value.trim().length>0;
 const ids=(value,max)=>Array.isArray(value)&&value.length<=max&&value.every(id)&&new Set(value).size===value.length;
 
-function stageLabel(value,type){
+export function stageLabel(value,type){
  if(value==null)return 'Missing stage';
  if(type==='date')return new Date(value*DAY_MS).toISOString().split('T')[0];
  if(type==='datetime')return new Date(value).toISOString();
  return String(value);
 }
 
-function stageInput(value,type){
+export function stageInput(value,type){
  if(!['date','datetime'].includes(type)||value==='Missing stage')return value;
  try{
   const number=/^-?\d+$/.test(value)?Number(value):type==='date'?parseIsoDate(value):parseIsoDatetime(value);
@@ -198,7 +198,7 @@ function windowRanges(values,span){
 function optimalLambda(points,span,round){
  const logs=points.map(({raw,estimate})=>estimate&&raw!==null?Math.log(raw):null);
  const eligible=logs.filter(value=>value!==null);
- const unavailable={lambda:1,estimate:null,lower:null,upper:null};
+ const unavailable=UNAVAILABLE_BOX_COX;
  if(eligible.length<2||eligible.every(value=>value===eligible[0]))return unavailable;
  const center=mean(eligible);
  const lows=[],highs=[];
@@ -223,6 +223,13 @@ function optimalLambda(points,span,round){
   }
   return total/lows.length;
  };
+ return controlChartBoxCox(score,eligible.length,round);
+}
+
+export const UNAVAILABLE_BOX_COX=Object.freeze({lambda:1,estimate:null,lower:null,upper:null});
+
+export function controlChartBoxCox(score,count,round){
+ const unavailable=UNAVAILABLE_BOX_COX;
  let lo=-5,hi=5;
  for(let i=0;i<25;i++){
   const left=lo+(hi-lo)/3,right=hi-(hi-lo)/3;
@@ -233,7 +240,7 @@ function optimalLambda(points,span,round){
  if(!finite(minimum)||minimum===0)return unavailable;
  // Profile approximation on the standardized moving-range scale.
  // Minitab publishes its rounding rule and example endpoints, but not its cutoff calculation.
- const cutoff=minimum*Math.exp(3.841458820694124/(2*eligible.length));
+ const cutoff=minimum*Math.exp(3.841458820694124/(2*count));
  const bound=edge=>{
   if(score(edge)<=cutoff)return edge;
   let inside=best,outside=edge;
@@ -298,11 +305,14 @@ function ruleMatches(test,window,lower,upper,value){
 }
 
 export function imrSignals(values,limits,rules){
- const {center,scale,lower,upper}=limits;
- if(center===null||scale===null)return values.map(()=>[]);
- const z=values.map(value=>value===null?null:scale===0?0:(value-center)/scale);
+ const at=index=>Array.isArray(limits)?limits[index]:limits;
+ const z=values.map((value,index)=>{
+  const {center,scale}=at(index);
+  return value===null||center===null||scale===null?null:scale===0?0:(value-center)/scale;
+ });
  return values.map((value,index)=>{
-  if(value===null)return [];
+  if(z[index]===null)return [];
+  const {scale,lower,upper}=at(index);
   return rules.flatMap(test=>{
    if(scale===0&&test.id!==1)return [];
    const length=test.id===1?1:test.k+([5,6].includes(test.id)?1:0);
@@ -314,7 +324,7 @@ export function imrSignals(values,limits,rules){
  });
 }
 
-function stageOverride(entries,{label,startRow}){
+export function stageOverride(entries,{label,startRow}){
  return entries.find(entry=>entry.stage===label&&entry.startRow===startRow)??
   entries.find(entry=>entry.stage===label&&entry.startRow===undefined);
 }

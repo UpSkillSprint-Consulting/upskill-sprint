@@ -10,7 +10,7 @@ import {adaptiveFormat,applyScatterScale,axisUnit,orderPlotlyLegend,plotlyAdapti
 import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
-import {IMR} from './imr.mjs';
+import {isControlChart} from './xbar-r.mjs';
 import {renderImr} from './imr-render.mjs';
 import {CAPABILITY} from './capability.mjs';
 import {renderCapability} from './capability-render.mjs';
@@ -64,7 +64,7 @@ export function resultSeries(data){
   if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
   if(isDistributionPlot(data?.request?.method))return data.result.groups.length?[{distributionPlot:data}]:[];
   if(data?.request?.method===SCATTER_MATRIX)return [{scatterMatrix:data}];
-  if(data?.request?.method===IMR)return [{imr:data}];
+  if(isControlChart(data?.request?.method))return [{imr:data}];
   if(data?.request?.method===CAPABILITY)return [{capability:data}];
   if(isCorrelationMatrix(data?.request?.method))return [{correlationMatrix:data}];
   if(data?.request?.method===DENSITY_PLOT)return data.result.groups.length?[{densityPlot:data}]:[];
@@ -233,7 +233,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
       const {scatterMatrix,correlationMatrix,distributionPlot,barChart,pareto,spatial,capability,imr}=series[0];
       if(imr){
         const chart=renderImr(document,host,imr,options,loadRenderer,{onReady,onError,onRows:ranges.jumpToWorksheetRow,
-          onStore:ranges.storeImr,onStream:ranges.onImrStream});
+          onStore:ranges.storeImr,onStream:ranges.onImrStream,onPanelSize:ranges.onXbarPanelSize});
         imageSource=chart.image;
         dispose=()=>{imageSource=null;chart.dispose();};
         return;

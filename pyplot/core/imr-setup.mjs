@@ -1,8 +1,11 @@
+import {XBAR_R,XBAR_R_NAME,normalizeXbarROptions} from './xbar-r.mjs';
 import {IMR,IMR_NAME,IMR_RULES,IMR_RULE_DEFAULTS,IMR_EXTENDED_DEFAULTS,normalizeImrOptions} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
-export function createImrSetup({document,api,onResult}){
- const root=document.getElementById('pp-'+IMR),form=document.createElement('form');
+export function createImrSetup({document,api,onResult},kind=IMR){
+ const subgroupChart=kind===XBAR_R,name=subgroupChart?XBAR_R_NAME:IMR_NAME;
+ const normalize=subgroupChart?normalizeXbarROptions:normalizeImrOptions;
+ const root=document.getElementById('pp-'+kind),form=document.createElement('form');
  const node=(tag,label)=>{const element=document.createElement(tag);if(label)element.textContent=label;return element;};
  const Option=document.defaultView.Option;
  const fields={};
@@ -52,7 +55,14 @@ export function createImrSetup({document,api,onResult}){
   });
  }
  const source=section('data','Measurements and order',true);
+ if(subgroupChart)field(source,'layout','Data layout','select',[['long','Measurements down one column'],['wide','Subgroups across columns in each row']],'long');
  field(source,'measurements','Measurements','multiple');
+ if(subgroupChart){
+  field(source,'subgroupColumnId','Subgroup ID','select');
+  const subgroupSize=field(source,'subgroupSize','Fixed subgroup size when there is no ID column','number',[],5);
+  Object.assign(subgroupSize,{min:2,max:100,step:1});
+  source.append(node('p','Select several measurement columns to chart each separately in long layout. In wide layout, the selected columns form one subgroup per row. Worksheet order is preserved. Subgroups of 2–8 readings are recommended.'));
+ }
  field(source,'groupColumnId','Independent streams','select');
  field(source,'stageColumnId','Stage column','select');
  field(source,'stageStart','Start a new stage','select',[['change','Whenever the stage value changes'],['first','First occurrence of specified values']],'change');
@@ -68,13 +78,18 @@ export function createImrSetup({document,api,onResult}){
  field(rows,'conditionValue','Condition value');
  field(rows,'leaveGaps','Leave gaps for excluded rows','checkbox');
  field(rows,'estimateMode','Rows to estimate limits','select',[['all','All eligible observations'],['include','Use only these rows'],['omit','Omit these rows']],'all');
- field(rows,'estimateRows','Baseline worksheet rows');
+ field(rows,'estimateRows',subgroupChart?'Baseline subgroup numbers':'Baseline worksheet rows');
  rows.append(node('p','Enter row numbers or ranges such as 3 12:15. If a row list and a condition are both set, either can match. Estimation-only omissions keep observations visible.'));
- const estimate=section('estimate','Moving range and historical parameters');
- field(estimate,'method','Sigma estimator','select',[['average','Average moving range'],['median','Median moving range']],'average');
- const span=field(estimate,'span','Moving range length','number',[],2);
- Object.assign(span,{min:2,max:100,step:1});
- field(estimate,'nelson','Use Nelson estimate','checkbox');
+ const estimate=section('estimate',subgroupChart?'Sigma estimation and historical parameters':'Moving range and historical parameters');
+ if(subgroupChart){
+  field(estimate,'estimator','Sigma estimator','select',[['rbar','Rbar (subgroup ranges)'],['pooled','Pooled standard deviation']],'rbar');
+  field(estimate,'unbias','Use unbiasing constant for pooled sigma','checkbox',[],true);
+ }else{
+  field(estimate,'method','Sigma estimator','select',[['average','Average moving range'],['median','Median moving range']],'average');
+  const span=field(estimate,'span','Moving range length','number',[],2);
+  Object.assign(span,{min:2,max:100,step:1});
+  field(estimate,'nelson','Use Nelson estimate','checkbox');
+ }
  field(estimate,'mean','Historical mean','number');
  field(estimate,'sigma','Historical sigma','number');
  field(estimate,'stageHistorical','Historical stage overrides (stage | mean | sigma | start row)','textarea');
@@ -93,13 +108,19 @@ export function createImrSetup({document,api,onResult}){
  field(limits,'alphaBetween','Between false-alarm probability','number',[],IMR_EXTENDED_DEFAULTS.alphaBetween);
  field(limits,'extremeCount','Number of extreme subgroup means','number',[],IMR_EXTENDED_DEFAULTS.extremeCount);
  field(limits,'sigmaGuides','Additional sigma guides');
- for(const [key,label] of [['i','Individuals'],['mr','Moving Range']]){
+ if(subgroupChart){
+  const limitsSize=field(limits,'limitsSize','Assumed subgroup size for straight limits (blank for actual sizes)','number');
+  Object.assign(limitsSize,{min:2,max:100,step:1});
+  limits.append(node('p','An assumed subgroup size changes the calculated limits and can change signals.'));
+ }
+ const meanTitle=subgroupChart?'Xbar':'Individuals',rangeTitle=subgroupChart?'Range':'Moving Range';
+ for(const [key,label] of [['i',meanTitle],['mr',rangeTitle]]){
   field(limits,key+'Lower',label+' lower display bound','number');
   field(limits,key+'Upper',label+' upper display bound','number');
  }
  limits.append(node('p','Additional guides and displayed bounds leave the special-cause tests unchanged.'));
  const ruleFields={};
- for(const [prefix,title,count] of [['individual','Individuals rules',8],['range','Moving Range rules',4]]){
+ for(const [prefix,title,count] of [['individual',meanTitle+' rules',8],['range',rangeTitle+' rules',4]]){
   const ruleSection=section(prefix,title);
   if(prefix==='individual')ruleSection.append(node('p','Extended limits use Test 1. Tests 2–8 resume when you switch back to standard limits.'));
   ruleFields[prefix]=Array.from({length:count},(_,index)=>{
@@ -114,7 +135,7 @@ export function createImrSetup({document,api,onResult}){
  field(display,'last','Show last N observations (blank for all)','number');
  field(display,'allStageLabels','Label limits for every stage','checkbox');
  field(display,'testReport','Show special-cause results','checkbox',[],true);
- const run=node('button','Run '+IMR_NAME),cancel=node('button','Cancel calculation'),status=node('p');
+ const run=node('button','Run '+name),cancel=node('button','Cancel calculation'),status=node('p');
  run.type='submit';cancel.type='button';status.setAttribute('role','status');
  form.className='pp-capability-setup pp-imr-setup';
  form.append(run,cancel,status);root.append(form);
@@ -135,7 +156,11 @@ export function createImrSetup({document,api,onResult}){
   for(const key of ['rows','conditionColumn','leaveGaps'])show(key,value('rowMode')!=='all');
   for(const key of ['conditionOperator','conditionValue'])show(key,value('rowMode')!=='all'&&Boolean(value('conditionColumn')));
   show('estimateRows',value('estimateMode')!=='all');
-  show('nelson',value('method')==='average');
+  if(subgroupChart){
+   show('subgroupColumnId',value('layout')==='long');
+   show('subgroupSize',value('layout')==='long'&&!value('subgroupColumnId'));
+   show('unbias',value('estimator')==='pooled');
+  }else show('nelson',value('method')==='average');
   show('stageHistorical',Boolean(value('stageColumnId')));
   show('lambda',value('boxCox')==='manual');
   show('roundLambda',value('boxCox').startsWith('auto'));
@@ -158,7 +183,7 @@ export function createImrSetup({document,api,onResult}){
    row.hidden=!visible;show(key,visible);
    add.disabled=input.disabled||!input.value;
   }
-  run.disabled=!ready||busy||!values('measurements').length;
+  run.disabled=!ready||busy||values('measurements').length<(subgroupChart&&value('layout')==='wide'?2:1);
   cancel.hidden=!busy;
  }
  function adopt(next){
@@ -167,7 +192,7 @@ export function createImrSetup({document,api,onResult}){
   const columns=next?.columns??[],measurements=values('measurements');
   fields.measurements.replaceChildren(...columns.filter(isScatterMeasurement)
    .map(({id,name})=>new Option(name,id,false,measurements.includes(id))));
-  for(const key of ['groupColumnId','stageColumnId','stamp0','stamp1','stamp2','conditionColumn']){
+  for(const key of ['groupColumnId','stageColumnId','stamp0','stamp1','stamp2','conditionColumn',...(subgroupChart?['subgroupColumnId']:[])]){
    const prior=value(key);
    fields[key].replaceChildren(new Option('None',''),...columns.map(({name,id})=>new Option(name,id)));
    fields[key].value=columns.some(column=>column.id===prior)?prior:'';
@@ -184,13 +209,16 @@ export function createImrSetup({document,api,onResult}){
  const rules=key=>ruleFields[key].filter(({enabled})=>enabled.checked)
   .map(({id,k})=>({id,k:k.valueAsNumber}));
  function optionsFromForm(){
-  return normalizeImrOptions({
+  return normalize({
    measurements:values('measurements'),groupColumnId:value('groupColumnId')||null,stageColumnId:value('stageColumnId')||null,
    stageStart:value('stageStart'),stageValues:list('stageValues'),stampColumnIds:['stamp0','stamp1','stamp2'].map(value).filter(Boolean),
    rowMode:value('rowMode'),rows:value('rows'),leaveGaps:fields.leaveGaps.checked,
    condition:value('conditionColumn')?{columnId:value('conditionColumn'),operator:value('conditionOperator'),value:value('conditionValue')}:null,
-   estimateMode:value('estimateMode'),estimateRows:value('estimateRows'),span:number('span'),method:value('method'),
-   nelson:fields.nelson.checked&&value('method')==='average',historical:{mean:number('mean'),sigma:number('sigma')},
+   estimateMode:value('estimateMode'),estimateRows:value('estimateRows'),
+   ...(subgroupChart?{layout:value('layout'),subgroupColumnId:value('subgroupColumnId')||null,
+    subgroupSize:number('subgroupSize'),limitsSize:number('limitsSize'),estimator:value('estimator'),unbias:fields.unbias.checked}:
+    {span:number('span'),method:value('method'),nelson:fields.nelson.checked&&value('method')==='average'}),
+   historical:{mean:number('mean'),sigma:number('sigma')},
    stageHistorical:list('stageHistorical').map(line=>{
     const [stage,mean,sigma,startRow]=stageParts(line,4);
     return {stage,mean:stageNumber(mean),sigma:stageNumber(sigma),startRow:stageNumber(startRow)};
@@ -209,8 +237,9 @@ export function createImrSetup({document,api,onResult}){
  function restore(options){
   const set=(key,entry)=>fields[key].value=entry??'';
   for(const key of ['groupColumnId','stageColumnId','stageStart','rowMode','rows','estimateMode','estimateRows',
-   'span','method','boxCox','lambda','extended','alphaWithin','alphaBetween','extremeCount','last'])set(key,options[key]);
-  for(const key of ['leaveGaps','nelson','allStageLabels','testReport','roundLambda'])fields[key].checked=options[key];
+   'boxCox','lambda','extended','alphaWithin','alphaBetween','extremeCount','last',
+   ...(subgroupChart?['layout','subgroupColumnId','subgroupSize','limitsSize','estimator']:['span','method'])])set(key,options[key]);
+  for(const key of ['leaveGaps','allStageLabels','testReport','roundLambda',subgroupChart?'unbias':'nelson'])fields[key].checked=options[key];
   const selected=new Set(options.measurements);
   for(const option of fields.measurements.options)option.selected=selected.has(option.value);
   for(let i=0;i<3;i++)set('stamp'+i,options.stampColumnIds[i]);
@@ -242,11 +271,11 @@ export function createImrSetup({document,api,onResult}){
    const {id,version,schemaVersion}=dataset;
    task=controller;sync();status.textContent='Calculating control limits and signals…';
    try{
-    const data=await api.statisticalComputation({schemaVersion:1,method:IMR,methodVersion:1,
+    const data=await api.statisticalComputation({schemaVersion:1,method:kind,methodVersion:1,
      source:{datasetId:id,version,datasetSchemaVersion:schemaVersion,columnId:options.measurements[0]},
      options,selection:edit?.request.selection??null},{signal:controller.signal});
-    if(task===controller)status.textContent=onResult(data.request,data,(IMR_NAME+' · '+(data.result.panels[0]?.measurement??dataset.name)).slice(0,120),edit?.id)?
-     'I-MR Chart opened in Results.':'The workspace could not add this result.';
+    if(task===controller)status.textContent=onResult(data.request,data,(name+' · '+(data.result.panels[0]?.measurement??dataset.name)).slice(0,120),edit?.id)?
+     name+' opened in Results.':'The workspace could not add this result.';
    }catch(error){if(task===controller)status.textContent=error.message;}
    finally{if(task===controller){task=null;sync();}}
   }catch(error){status.textContent=error.message;}
@@ -257,10 +286,10 @@ export function createImrSetup({document,api,onResult}){
    stop();adopt(source??null);
    editing=request?{request,id}:null;
    form.reset();
-   for(const key of ['groupColumnId','stageColumnId','stamp0','stamp1','stamp2','conditionColumn'])fields[key].value='';
+   for(const key of ['groupColumnId','stageColumnId','stamp0','stamp1','stamp2','conditionColumn',...(subgroupChart?['subgroupColumnId']:[])])fields[key].value='';
    for(const [index,option] of [...fields.measurements.options].entries())option.selected=index===0;
    if(request)restore(request.options);
-   run.textContent=(request?'Update ':'Run ')+IMR_NAME;status.textContent='';sync();
+   run.textContent=(request?'Update ':'Run ')+name;status.textContent='';sync();
   },
   willSelect:stop,
   show(state){ready=state==='ready';root.hidden=!ready;if(!ready){editing=null;stop();adopt(null);}sync();},

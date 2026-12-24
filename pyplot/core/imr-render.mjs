@@ -1,9 +1,11 @@
+import {XBAR_R,XBAR_R_NAME} from './xbar-r.mjs';
 import {IMR_RULES} from './imr.mjs';
 import {normalizeImrStyle} from './imr-style.mjs';
 import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickAngle,plotlyLegendOptions,showChartLegend,tickText} from './adaptive-chart-format.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
+import {createChartSizingView} from './chart-sizing-view.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -12,6 +14,8 @@ const finite=Number.isFinite;
 
 export function imrSourceRows(stage,index,chart,span,signal){
  const start=signal?.start??index,end=signal?.end??index;
+ if(stage.points[index]?.members)
+  return [...new Set(stage.points.slice(start,end+1).flatMap(point=>point.members.map(member=>member.row)))];
  return stage.points.slice(Math.max(0,start-(chart==='mr'?span-1:0)),end+1).map(point=>point.row);
 }
 
@@ -25,6 +29,8 @@ const stageColumns=[['Baseline rows','number'],['Baseline ranges','number'],['Ra
 const pointColumns=[['Included in baseline selection','number'],['Raw measurement','number'],['Individual plotted','number'],['Moving range plotted','number'],
  ['Individuals center','number'],['Individuals LCL','number'],['Individuals UCL','number'],
  ['Moving range center','number'],['Moving range LCL','number'],['Moving range UCL','number'],['MR source rows','text']];
+const subgroupColumns=[['Subgroup','text'],['Subgroup size','number'],['Worksheet rows','text'],
+ ['Minimum source','text'],['Maximum source','text']];
 const rules=Array.from({length:8},(_,index)=>['I test '+(index+1),'number'])
  .concat(Array.from({length:4},(_,index)=>['MR test '+(index+1),'number']));
 const coreRow=(panel,stage,index,point)=>[panel.measurement,panel.group,stage.label,index+1,point?.row??null,point?.position??null,point?.stamp??null];
@@ -33,34 +39,54 @@ const stageRow=stage=>[stage.estimationCount,stage.estimatedRanges,stage.nelsonO
  stage.extendedFallback==='standard'?'Standard limits fallback':stage.extendedFallback==='unavailable'?'Limits unavailable':null,
  stage.boxCoxFit?.estimate??null,stage.boxCoxFit?.lower??null,stage.boxCoxFit?.upper??null];
 const pointRow=(stage,point,index,options)=>[Number(point.estimate),point.raw,point.value,point.range,
- stage.i.center,stage.i.lower,stage.i.upper,stage.mr.center,stage.mr.lower,stage.mr.upper,
+ (point.i??stage.i).center,(point.i??stage.i).lower,(point.i??stage.i).upper,
+ (point.mr??stage.mr).center,(point.mr??stage.mr).lower,(point.mr??stage.mr).upper,
  point.range===null?null:imrSourceRows(stage,index,'mr',options.span).join(' ')];
+function subgroupRow(point){
+ const members=point.members;
+ let low=null,high=null;
+ for(const member of members){
+  if(!low||member.value<low.value)low=member;
+  if(!high||member.value>high.value)high=member;
+ }
+ const memberLabel=member=>member?member.name+' · row '+member.row:null;
+ return [point.subgroup,point.n,[...new Set(members.map(member=>member.row))].join(' '),memberLabel(low),memberLabel(high)];
+}
 const ruleFlags=(signals,configured,total,available)=>Array.from({length:total},(_,index)=>
  available&&configured.some(rule=>rule.id===index+1)?Number(signals.some(rule=>rule.id===index+1)):null);
 
 function* imrRows(data,{part='points',signals=false}={}){
- const {options}=data.request;
+ const {options,method}=data.request,subgroup=method===XBAR_R;
  for(const panel of data.result.panels)for(const [phase,stage] of panel.stages.entries()){
   if(part==='stages'){yield [...coreRow(panel,stage,phase),...stageRow(stage)];continue;}
   for(const [index,point] of stage.points.entries()){
    if(signals&&!point.iSignals.length&&!point.mrSignals.length)continue;
    yield [...coreRow(panel,stage,phase,point),...stageRow(stage),...pointRow(stage,point,index,options),
-    ...ruleFlags(point.iSignals,options.individualRules,8,point.value!==null&&stage.i.scale>0)
+    ...(subgroup?subgroupRow(point):[]),
+    ...ruleFlags(point.iSignals,options.individualRules,8,point.value!==null&&(point.i??stage.i).scale>0)
      .map((flag,index)=>options.extended!=='off'&&index>0?null:flag),
-    ...ruleFlags(point.mrSignals,options.rangeRules,4,point.range!==null&&stage.mr.scale>0)];
+    ...ruleFlags(point.mrSignals,options.rangeRules,4,point.range!==null&&(point.mr??stage.mr).scale>0)];
   }
  }
 }
-const columnsFor=part=>part==='stages'?[...coreColumns,...stageColumns]:[...coreColumns,...stageColumns,...pointColumns,...rules];
+function columnsFor(part,subgroup){
+ const points=subgroup?pointColumns.map(([name,type])=>[
+  name.replace('Individual plotted','Subgroup mean').replace('Individuals','Xbar').replace('Moving range','Range')
+   .replace('MR source rows','Range source rows'),type]):pointColumns;
+ const tests=subgroup?rules.map(([label,type])=>[label.replace(/^I test/,'Xbar test').replace(/^MR test/,'R test'),type]):rules;
+ return part==='stages'?[...coreColumns,...stageColumns]:
+  [...coreColumns,...stageColumns,...points,...(subgroup?subgroupColumns:[]),...tests];
+}
 export function imrCsv(data,signals=false){
  const encode=row=>row.map(barCsvCell).join(',')+'\r\n';
- return [encode(columnsFor('points').map(([name])=>name)),...Array.from(imrRows(data,{signals}),encode)];
+ return [encode(columnsFor('points',data.request.method===XBAR_R).map(([name])=>name)),...Array.from(imrRows(data,{signals}),encode)];
 }
 
 export function imrWorksheet(data,part){
  const {datasetId,version}=data.request.source;
- return {name:part==='stages'?'I-MR stage estimates':part==='signals'?'I-MR signals':'I-MR point statistics',
-  columns:columnsFor(part).map(([name,type])=>({name,type})),
+ const subgroup=data.request.method===XBAR_R,prefix=subgroup?'Xbar–R':'I-MR';
+ return {name:prefix+(part==='stages'?' stage estimates':part==='signals'?' signals':' point statistics'),
+  columns:columnsFor(part,subgroup).map(([name,type])=>({name,type})),
   rows:Array.from(imrRows(data,{part,signals:part==='signals'})),
   source:{kind:'derived',parentDatasetId:datasetId,parentVersion:version}};
 }
@@ -70,7 +96,10 @@ function domainFor(panels,key){
  const update=value=>{if(finite(value)){min=Math.min(min,value);max=Math.max(max,value);}};
  for(const panel of panels)for(const stage of panel.stages){
   for(const value of [stage[key].lower,stage[key].upper,stage[key].center])update(value);
-  for(const point of stage.points)update(point[key==='i'?'value':'range']);
+  for(const point of stage.points){
+   update(point[key==='i'?'value':'range']);
+   if(point[key])for(const value of [point[key].lower,point[key].center,point[key].upper])update(value);
+  }
  }
  if(!finite(min))return undefined;
  const padding=(max-min||Math.abs(max)||1)*.06;
@@ -84,8 +113,47 @@ function displayedStages(panel,last){
   .filter(stage=>stage.shown.length);
 }
 
+function subgroupLines(traces,stage,key,x,y,style,color,options,annotate){
+ const display=options[key==='i'?'individualBounds':'rangeBounds'];
+ const bound=(point,which)=>{
+  const fitted=point[key][which],cutoff=display[which];
+  if(fitted===null||cutoff===null)return fitted;
+  return which==='lower'?Math.max(fitted,cutoff):Math.min(fitted,cutoff);
+ };
+ const guide=(name,get,stroke,dash,fill=false)=>{
+  const xx=[],yy=[];
+  let previous;
+  for(const point of stage.shown){
+   const value=get(point);
+   if(value===previous&&xx.length)continue;
+   xx.push(point.position-.5);yy.push(value);previous=value;
+  }
+  if(!yy.some(Number.isFinite)&&!fill)return;
+  xx.push(stage.shown.at(-1).position+.5);yy.push(previous);
+  traces.push({type:'scatter',mode:'lines',xaxis:x,yaxis:y,x:xx,y:yy,connectgaps:false,
+   line:{color:stroke,dash,width:style.guideWidth,shape:'hv'},name,showlegend:false,hoverinfo:'skip',
+   ...(fill?{fill:'tonexty',fillcolor:'rgba(68,115,150,0.12)'}:{})});
+ };
+ if(style.limits){
+  guide('LCL',point=>bound(point,'lower'),color.limit,style.limitDash);
+  guide('UCL',point=>bound(point,'upper'),color.limit,style.limitDash,style.shade);
+ }
+ if(style.center)guide('CL',point=>point[key].center,color.center,style.centerDash);
+ for(const k of options.sigmaGuides)for(const sign of [-1,1])guide('Sigma guide',point=>{
+  const {center,scale}=point[key],value=center+sign*k*scale;
+  return center!==null&&scale>0&&(key==='i'||value>=0)?value:null;
+ },color.stage,'dot');
+ const point=stage.shown.at(-1);
+ if(style.center)annotate('CL',point[key].center,color.center);
+ if(style.limits)for(const [which,name,capped] of [['lower','LCL','LB'],['upper','UCL','UB']]){
+  const value=bound(point,which);
+  annotate(value===point[key][which]?name:capped,value,color.limit);
+ }
+}
+
 export function imrFigure(data,graph,width,height,selection=null,chart=null){
- const {options}=data.request;
+ const {options,method}=data.request,subgroup=method===XBAR_R;
+ const firstName=subgroup?'Xbar Chart':'Individuals Chart',secondName=subgroup?'Range Chart':'Moving Range Chart';
  const style=normalizeImrStyle(graph.formatting?.imr??{}),format=adaptiveFormat(graph);
  const panels=data.result.panels;
  const panel=panels[Math.min(style.stream,panels.length-1)];
@@ -101,7 +169,7 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
   center:style.centerColor||template.layout.font.color,limit:style.limitColor||'#a54b49',stage:style.stageColor||'#8193a3'};
  const lastPoint=stages.at(-1)?.shown.at(-1);
  const latestAlarm=lastPoint&&keys.some(key=>lastPoint[key==='i'?'iSignals':'mrSignals'].length);
- const chartTitle=chart==='i'?'Individuals Chart':chart==='mr'?'Moving Range Chart':'I-MR Chart';
+ const chartTitle=chart==='i'?firstName:chart==='mr'?secondName:subgroup?XBAR_R_NAME:'I-MR Chart';
  const title=escape(graph.title&&chart?graph.title+' · '+chartTitle:graph.title||chartTitle+' · '+label(panel));
  const layout={template,width,height:exactHeight,showlegend:showChartLegend(graph,2),
   legend:plotlyLegendOptions(graph,width,[{label:'Observations'},{label:'Signals'}]),
@@ -126,7 +194,7 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
   const yDomain=one||side?[0,1]:slot===0?[.57,1]:[0,.43];
   const plottedKey=key==='i'?'value':'range',signalKey=key==='i'?'iSignals':'mrSignals';
   const mode=style.connect&&style.markers?'lines+markers':style.connect?'lines':'markers';
-  const titleY=key==='i'?(graph.verticalLabel||panel.measurement):style.rangeLabel||'Moving range';
+  const titleY=key==='i'?(graph.verticalLabel||(subgroup?'Subgroup mean':panel.measurement)):style.rangeLabel||(subgroup?'Subgroup range':'Moving range');
   const transformed=panel.stages.some(stage=>stage.lambda!==null);
   const xSettings={...plotlyBounds(bounds?.x,xRange),domain:xDomain,anchor:side?y:one?'y':'y2',
    title:{text:escape(axisLabel)},showgrid:graph.formatting?.verticalGrid??graph.grid,
@@ -138,11 +206,17 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
    showgrid:graph.formatting?.horizontalGrid??graph.grid,zeroline:false};
   layout['yaxis'+tail]={...yAxis,...axisTickStyle(yAxis,exactHeight*(yDomain[1]-yDomain[0]),format,true)};
   if(!one)layout.annotations.push({xref:'paper',yref:'paper',x:xDomain[0],y:yDomain[1],xanchor:'left',yanchor:'bottom',
-   text:key==='i'?'Individuals':'Moving Range',showarrow:false,yshift:7});
+   text:key==='i'?(subgroup?'Xbar':'Individuals'):(subgroup?'Range':'Moving Range'),showarrow:false,yshift:7});
   const guide=(start,end,value,stroke,dash,width=style.guideWidth)=>layout.shapes.push({type:'line',xref:x,yref:y,x0:start,x1:end,
    y0:value,y1:value,line:{color:stroke,dash,width}});
   for(const [phase,stage] of stages.entries()){
    const start=stage.shown[0].position-.5,end=stage.shown.at(-1).position+.5;
+   if(subgroup)subgroupLines(traces,stage,key,x,y,style,color,options,(name,value,stroke)=>{
+    if(value!==null&&style.labels&&(options.allStageLabels||phase===stages.length-1))
+     layout.annotations.push({xref:x,yref:y,x:end,y:value,text:name+' '+tickText(value,format,n=>String(Number(n.toFixed(2)))),
+      showarrow:false,xanchor:phase===stages.length-1?'left':'right',font:{color:stroke,size:10}});
+   });
+   else{
    const limit=stage[key],bound=options[key==='i'?'individualBounds':'rangeBounds'];
    const low=limit.lower!==null&&bound.lower!==null&&limit.lower<bound.lower?bound.lower:limit.lower;
    const high=limit.upper!==null&&bound.upper!==null&&limit.upper>bound.upper?bound.upper:limit.upper;
@@ -162,17 +236,18 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
     const value=limit.center+sign*k*limit.scale;
     if(key==='i'||value>=0)guide(start,end,value,color.stage,'dot');
    }
+   }
    if(options.stageColumnId&&style.stages){
     if(phase)layout.shapes.push({type:'line',xref:x,yref:y+' domain',x0:start,x1:start,y0:0,y1:1,line:{color:color.stage,dash:style.stageDash}});
     layout.annotations.push({xref:x,yref:y+' domain',x:(start+end)/2,y:1,text:escape(stage.label),showarrow:false,
      yanchor:'top',font:{size:10,color:color.stage}});
    }
    const points=stage.shown;
-   const hover=point=>[stage.index,point.position-stage.points[0].position,'Row '+point.row+(point.stamp?' · '+escape(point.stamp):''),
+   const hover=point=>[stage.index,point.position-stage.points[0].position,(subgroup?'Subgroup '+escape(point.subgroup)+' · n='+point.n:'Row '+point.row)+(point.stamp&&(!subgroup||point.stamp!==point.subgroup)?' · '+escape(point.stamp):''),
     point[signalKey].length?'Tests '+point[signalKey].map(test=>test.id).join(', '):''];
    const xValues=points.map(point=>point.position),values=points.map(point=>point[plottedKey]);
    traces.push({type:points.length>6000?'scattergl':'scatter',mode,connectgaps:false,xaxis:x,yaxis:y,x:xValues,y:values,
-    name:key==='i'?'Individual value':'Moving range',legendgroup:key,showlegend:phase===0,opacity:style.opacity,
+    name:key==='i'?(subgroup?'Subgroup mean':'Individual value'):(subgroup?'Subgroup range':'Moving range'),legendgroup:key,showlegend:phase===0,opacity:style.opacity,
     line:{color:color[key],width:graph.overrides.lineWidth??style.lineWidth},marker:{color:color[key],size:graph.overrides.markerSize??style.markerSize,opacity:style.markers?1:0},
     customdata:points.map(hover),meta:key,hovertemplate:'%{customdata[2]}<br>%{y:.6g}<extra>%{fullData.name}</extra>'});
    const flagged=points.filter(point=>point[signalKey].length);
@@ -201,8 +276,10 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
  return {traces,layout,panel};
 }
 
-export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError,onRows,onStore,onStream}){
+export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError,onRows,onStore,onStream,onPanelSize}){
  const node=(tag,label)=>{const element=document.createElement(tag);if(label!=null)element.textContent=label;return element;};
+ const subgroup=data.request.method===XBAR_R,name=subgroup?XBAR_R_NAME:'I-MR Chart';
+ const firstName=subgroup?'Xbar chart':'Individuals chart',secondName=subgroup?'Range chart':'Moving Range chart';
  const wrapper=node('section'),toolbar=node('div'),details=node('section'),report=node('section'),status=node('p');
  wrapper.className='pp-imr-result';toolbar.className='pp-imr-toolbar';
  status.setAttribute('role','status');status.className='pp-imr-status';
@@ -213,14 +290,29 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   const plot=node('div');
   plot.className='pp-imr-canvas';plot.dataset.ppChartFrame='';
   plot.setAttribute('role','region');
-  plot.setAttribute('aria-label',key==='i'?'Individuals chart':key==='mr'?'Moving Range chart':'Individuals and Moving Range charts');
-  return {key,plot};
+  plot.setAttribute('aria-label',key==='i'?firstName:key==='mr'?secondName:subgroup?'Xbar and Range charts':'Individuals and Moving Range charts');
+  return {key,plot,container:plot};
  });
  const activeIndex=Math.min(style.stream,data.result.panels.length-1);
  const panel=data.result.panels[activeIndex];
  if(!panel){
   const empty=node('p','No worksheet observations match the selected rows.');
   host.append(empty);return {dispose(){empty.remove();}};
+ }
+ if(subgroup&&separate)for(const entry of plots){
+  const {key,plot}=entry,sizeKey=key==='i'?'meanSize':'rangeSize';
+  const panelName=key==='i'?'Xbar':'Range';
+  delete plot.dataset.ppChartFrame;
+  plot.dataset.ppSubgroupChartFrame='';
+  const canvas=node('div');
+  canvas.append(plot);
+  const sizing=createChartSizingView(document,canvas,(_active,size)=>onPanelSize?.(sizeKey,size),
+   {frameSelector:'[data-pp-subgroup-chart-frame]',label:'Resize '+panelName+' chart'});
+  const section=node('section');
+  section.append(sizing.controls,sizing.viewport);
+  sizing.controls.querySelector('summary').textContent=panelName+' chart size';
+  entry.container=section;entry.canvas=canvas;entry.sizing=sizing;
+  sizing.load(key,style[sizeKey]);
  }
  if(data.result.panels.length>1&&onStream){
   const select=node('select');select.setAttribute('aria-label','View measurement and stream');
@@ -234,7 +326,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   const output=node('button','Store in worksheet');output.type='button';
   output.addEventListener('click',async()=>{
    output.disabled=true;
-   try{await onStore(format.value);status.textContent='I-MR results stored in a new worksheet.';}
+   try{await onStore(format.value);status.textContent=name+' results stored in a new worksheet.';}
    catch(error){status.textContent=error.message;}
    finally{output.disabled=false;}
   });
@@ -244,10 +336,10 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  const stageReport=node('details'),stageSummary=node('summary','Stage estimates and control limits');
  const stagesTable=node('table'),thead=node('thead'),head=node('tr');
  const showLambdaInterval=panel.stages.some(stage=>stage.boxCoxFit!==null);
- const headings=['Stage','Start row','Baseline rows','Baseline ranges','Nelson omissions','Mean source','Sigma source',
-  'Within σ','Individuals guide σ','λ'];
+ const headings=['Stage','Start row','Baseline observations','Baseline ranges',...(!subgroup?['Nelson omissions']:[]),'Mean source','Sigma source',
+  'Within σ',subgroup?'Combined σ':'Individuals guide σ','λ'];
  if(showLambdaInterval)headings.push('Estimated λ','Approximate 95% λ interval');
- for(const heading of [...headings,'I CL','I LCL','I UCL','MR CL','MR LCL','MR UCL'])
+ for(const heading of [...headings,...(subgroup?['Xbar CL','Example Xbar LCL','Example Xbar UCL','Example R CL','Example R LCL','Example R UCL']:['I CL','I LCL','I UCL','MR CL','MR LCL','MR UCL'])])
   head.append(node('th',heading));
  thead.append(head);stagesTable.append(thead);
  const tbody=node('tbody');
@@ -255,18 +347,25 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   const row=node('tr');
   const {boxCoxFit}=stage;
   const lambdaInterval=boxCoxFit?.lower!=null?num(boxCoxFit.lower)+' to '+num(boxCoxFit.upper):'Unavailable';
-  row.append(...[stage.label,stage.startRow,stage.estimationCount,stage.estimatedRanges,stage.nelsonOmitted,
-   stage.historicalMean?'Historical':'Estimated',stage.historicalSigma?'Historical':'Estimated',num(stage.sigma),num(stage.i.scale),num(stage.lambda),
+  row.append(...[stage.label,stage.startRow,stage.estimationCount,stage.estimatedRanges,...(!subgroup?[stage.nelsonOmitted]:[]),
+   stage.historicalMean?'Historical':'Estimated',stage.historicalSigma?'Historical':'Estimated',num(stage.sigma),num(subgroup?stage.guideSigma:stage.i.scale),num(stage.lambda),
    ...(showLambdaInterval?[num(boxCoxFit?.estimate??null),lambdaInterval]:[]),
    num(stage.i.center),num(stage.i.lower),num(stage.i.upper),num(stage.mr.center),num(stage.mr.lower),num(stage.mr.upper)]
    .map(value=>node('td',value)));
   tbody.append(row);
  }
  stagesTable.append(tbody);stageReport.append(stageSummary,stagesTable);
- if(panel.stages.some(stage=>stage.estimationCount<100&&!stage.historicalSigma))
+ if(subgroup&&panel.stages.some(stage=>stage.points.some(point=>point.n>8)))
+  report.append(node('p','Some subgroups contain more than eight readings. Consider an Xbar–S chart for larger subgroups.'));
+ if(subgroup&&panel.stages.some(stage=>stage.points.some(point=>point.n===1)))
+  report.append(node('p','Subgroups with one reading have a mean but no range.'));
+ if(panel.stages.some(stage=>!stage.historicalSigma&&stage.estimationCount<(subgroup?
+  (stage.estimationCount/Math.max(1,stage.estimatedRanges)<=2?100:
+   stage.estimationCount/Math.max(1,stage.estimatedRanges)<=3?80:
+   stage.estimationCount/Math.max(1,stage.estimatedRanges)<=5?70:60):100)))
   report.append(node('p','An estimated stage has fewer than 100 baseline observations. Its limits are preliminary.'));
  if(panel.stages.some(stage=>stage.sigma===null))
-  report.append(node('p','At least one stage has too few valid moving ranges to estimate control limits.'));
+  report.append(node('p',subgroup?'At least one stage has too few eligible subgroups to estimate control limits.':'At least one stage has too few valid moving ranges to estimate control limits.'));
  if(panel.stages.some(stage=>stage.sigma===0))
   report.append(node('p','An estimated stage has zero short-term variation. Run and zone rules are unavailable for that stage.'));
  const fallback=panel.stages.filter(stage=>stage.extendedFallback);
@@ -276,7 +375,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   warning.append(node('p','Extended limits could not be calculated for these stages.'));
   const list=node('ul');
   for(const stage of fallback){
-   const detail=stage.extendedFallback==='standard'?'Showing standard Individuals limits.':'Individuals limits are unavailable.';
+   const detail=stage.extendedFallback==='standard'?subgroup?'Showing standard Xbar limits.':'Showing standard Individuals limits.':subgroup?'Xbar limits are unavailable.':'Individuals limits are unavailable.';
    list.append(node('li',stage.label+' (worksheet row '+stage.startRow+'). '+detail));
   }
   warning.append(list);wrapper.append(warning);
@@ -286,26 +385,42 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  for(const [stageIndex,stage] of panel.stages.entries())for(const [index,point] of stage.points.entries()){
   for(const [chart,key] of [['i','iSignals'],['mr','mrSignals']])if(point[key].length)signals.push({stageIndex,index,chart,point});
  }
- let selected=null,library=null,disposed=false,drawing=false,pending=false,stopResize,attached=false,actualWidth,actualHeight;
+ let selected=null,library=null,disposed=false,drawing=false,pending=false,attached=false,actualWidth,actualHeight,dimensions;
+ const resizeObservers=[];
  function selectPoint(stageIndex,index,chart){
   const stage=panel.stages[stageIndex],point=stage?.points[index];
   if(!point)return;
   selected={stageIndex,index,chart,position:point.position};
   const flags=point[chart==='i'?'iSignals':'mrSignals'];
-  const title=node('h4',(chart==='i'?'Individual value':'Moving range')+' · Observation '+point.position);
-  const readout=node('p',stage.label+' · '+num(point[chart==='i'?'value':'range'])+(point.stamp?' · '+point.stamp:''));
+   const title=node('h4',subgroup?(chart==='i'?'Subgroup mean':'Subgroup range')+' · Subgroup '+point.subgroup:
+   (chart==='i'?'Individual value':'Moving range')+' · Observation '+point.position);
+  const readout=node('p',stage.label+' · '+num(point[chart==='i'?'value':'range'])+(subgroup?' · n = '+point.n:point.stamp?' · '+point.stamp:''));
   const rows=node('div');rows.className='pp-imr-toolbar';
-  const rowButton=row=>{
-   const button=node('button','Worksheet row '+row);button.type='button';
-   button.addEventListener('click',()=>onRows?.({...data.request.source,columnId:panel.columnId},row));
+  const rowButton=(row,columnId=panel.columnId,label='Worksheet row '+row)=>{
+   const button=node('button',label);button.type='button';
+   button.addEventListener('click',()=>onRows?.({...data.request.source,columnId},row));
    return button;
   };
-  if(onRows)rows.append(...imrSourceRows(stage,index,chart,data.request.options.span).map(rowButton));
+  if(onRows)rows.append(...imrSourceRows(stage,index,chart,data.request.options.span).map(row=>rowButton(row)));
+  if(subgroup&&point.members.length){
+   const members=node('details'),summary=node('summary','Subgroup measurements');
+   const low=Math.min(...point.members.map(member=>member.value)),high=Math.max(...point.members.map(member=>member.value));
+   const list=node('ul');
+   for(const member of point.members){
+    const role=chart!=='mr'?'':member.value===low&&member.value===high?' · Minimum and maximum':
+     member.value===low?' · Minimum':member.value===high?' · Maximum':'';
+    const label=member.name+' · row '+member.row+role;
+    const item=node('li');
+    item.append(onRows?rowButton(member.row,member.columnId,label):node('span',label),node('span',' · '+num(member.value)));
+    list.append(item);
+   }
+   members.append(summary,list);rows.append(members);
+  }
   const ruleList=node('ul');
   for(const flag of flags){
    const item=node('li','Test '+flag.id+' · '+IMR_RULES[flag.id-1]);
    if(onRows){
-    const related=node('details');related.append(node('summary','Contributing rows'),...imrSourceRows(stage,index,chart,data.request.options.span,flag).map(rowButton));item.append(related);
+    const related=node('details');related.append(node('summary','Contributing rows'),...imrSourceRows(stage,index,chart,data.request.options.span,flag).map(row=>rowButton(row)));item.append(related);
    }
    ruleList.append(item);
   }
@@ -319,7 +434,8 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   let offset=0;
   const refresh=()=>{
    list.replaceChildren(...signals.slice(offset,offset+pageSize).map(({stageIndex,index,chart,point})=>{
-    const item=node('li'),button=node('button',(chart==='i'?'I':'MR')+' · Row '+point.row+' · Tests '+point[chart==='i'?'iSignals':'mrSignals'].map(signal=>signal.id).join(', '));
+    const item=node('li'),button=node('button',(chart==='i'?(subgroup?'Xbar':'I'):(subgroup?'R':'MR'))+
+     (subgroup?' · Subgroup '+point.subgroup:' · Row '+point.row)+' · Tests '+point[chart==='i'?'iSignals':'mrSignals'].map(signal=>signal.id).join(', '));
     button.type='button';button.addEventListener('click',()=>selectPoint(stageIndex,index,chart));item.append(button);return item;
    }));
    previous.disabled=offset===0;next.disabled=offset+pageSize>=signals.length;
@@ -330,18 +446,22 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   next.addEventListener('click',()=>{offset+=pageSize;refresh();});
   findings.append(summary,position,list,previous,next);refresh();report.append(findings);
  }
- wrapper.prepend(toolbar);wrapper.append(...plots.map(({plot})=>plot),status,details,report);host.append(wrapper);
+ wrapper.prepend(toolbar);wrapper.append(...plots.map(({container})=>container),status,details,report);host.append(wrapper);
  const purge=()=>plots.forEach(({plot})=>library?.purge(plot));
  async function draw(force=false){
   if(!library||disposed)return;
   if(drawing){pending=true;return;}
   const width=Math.max(240,Math.min(2400,wrapper.clientWidth||820)),height=chartHeight(host);
-  if(!force&&actualWidth===width&&actualHeight===height)return;
-  actualWidth=width;actualHeight=height;drawing=true;
+  const sizes=plots.map(({canvas})=>[canvas?Math.max(240,Math.min(2400,canvas.clientWidth||width)):width,
+   canvas?chartHeight(canvas)??height:height]);
+  const nextDimensions=JSON.stringify(sizes);
+  if(!force&&nextDimensions===dimensions)return;
+  dimensions=nextDimensions;actualWidth=width;actualHeight=height;drawing=true;
   try{
-   for(const {key,plot} of plots){
-    const figure=imrFigure(data,graph,width,height,selected,key);
-    const filename=key==='i'?'individuals-chart':'moving-range-chart';
+   for(const [index,{key,plot}] of plots.entries()){
+    const [plotWidth,plotHeight]=sizes[index];
+    const figure=imrFigure(data,graph,plotWidth,plotHeight,selected,key);
+    const filename=key==='i'?(subgroup?'xbar-chart':'individuals-chart'):(subgroup?'range-chart':'moving-range-chart');
     await library.react(plot,figure.traces,figure.layout,{displayModeBar:true,displaylogo:false,scrollZoom:false,responsive:false,
      ...(key?{toImageButtonOptions:{filename}}:{})});
     if(disposed)return;
@@ -354,15 +474,20 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
     });
    }
    onReady?.();
-  }catch(error){if(!disposed){status.textContent='I-MR Chart could not be drawn.';onError?.(error);}}
+  }catch(error){if(!disposed){status.textContent=name+' could not be drawn.';onError?.(error);}}
   finally{drawing=false;if(disposed)purge();else if(pending){pending=false;void draw(true);}}
  }
  loadRenderer({webgl:Boolean(panel.stages.some(stage=>stage.points.length>6000))}).then(renderer=>{
   if(disposed)return;
-  library=renderer;void draw();stopResize=observeChartSize(wrapper,()=>void draw());
+  library=renderer;void draw();resizeObservers.push(observeChartSize(wrapper,()=>void draw()));
+  for(const {canvas} of plots)if(canvas)resizeObservers.push(observeChartSize(canvas,()=>void draw()));
  }).catch(error=>{if(!disposed)onError?.(error);});
  return {
-  dispose(){disposed=true;stopResize?.();if(!drawing)purge();wrapper.remove();},
+  dispose(){
+   disposed=true;resizeObservers.forEach(stop=>stop());
+   for(const {sizing} of plots)sizing?.destroy();
+   if(!drawing)purge();wrapper.remove();
+  },
   async image(format){
    if(!library||drawing||disposed)throw new Error('Wait for the chart to finish drawing.');
    if(!separate)return library.toImage(plots[0].plot,{format});
