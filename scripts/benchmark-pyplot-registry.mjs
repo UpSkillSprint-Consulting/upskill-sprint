@@ -148,7 +148,7 @@ async function openBenchmarkPage(browser,description){
  return page;
 }
 
-const report={version:7,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,gcMethod:'Playwright page.requestGC before every post-delete PSS sample',memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; post-delete samples follow requested GC; misses short peaks; not a JS heap measurement',engines:[]};
+const report={version:7,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,gcMethod:'Playwright page.requestGC before every post-delete PSS sample',preImportGcCases:['mixed-5M'],memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; post-delete and mixed-5M pre-import samples follow requested GC; misses short peaks; not a JS heap measurement',engines:[]};
 try{
  for(const name of engines){
   const engine={chromium,webkit}[name];const entry={engine:name,cases:{}};report.engines.push(entry);
@@ -187,6 +187,10 @@ try{
       for(const [name,fn,arg] of [['load',pageImport,spec],['discover',pageDiscover],['validate',pageValidate]]){await page.evaluate(fn,arg);await settle(800);phasePss[name]=await treePss(pid)-baseline;}
       // Registration-path increment: peak during the import phase above the
       // settled level after the source was generated, discovered and validated.
+      // Mixed validation can leave about 50 MiB of short-lived allocations until
+      // the next collection. Measure after the same collection opportunity in
+      // both trees so leftover validation work cannot hide registration memory.
+      if(report.preImportGcCases.includes(c))await collect();
       const jsPre=await page.evaluate(pageJsMemory);
       const preImport=await treePss(pid);phasePeak=preImport;phase=true;
       const r=await page.evaluate(pageImportPhase);phase=false;r.preImportBytes=preImport-baseline;r.phaseSettledBytes=phasePss;r.importPhaseIncrementBytes=phasePeak-preImport;

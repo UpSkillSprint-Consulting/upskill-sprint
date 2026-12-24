@@ -3,13 +3,16 @@ import {DataError} from './data-error.mjs';
 import {collectOrderedControlData,imrColumns,imrSignals,normalizeImrOptions,stageOverride} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 import {checkFields} from './validation-policy.mjs';
-import {uChartDiagnostic} from './u-chart-diagnostic.mjs';
+import {pChartDiagnostic,uChartDiagnostic} from './u-chart-diagnostic.mjs';
 
 export const C_CHART='c-chart';
 export const C_CHART_NAME='C Chart';
 export const U_CHART='u-chart';
 export const U_CHART_NAME='U Chart';
-export const isDefectChart=method=>method===C_CHART||method===U_CHART;
+export const P_CHART='p-chart';
+export const P_CHART_NAME='P Chart';
+export const isRateChart=method=>method===U_CHART||method===P_CHART;
+export const isDefectChart=method=>method===C_CHART||isRateChart(method);
 const code='INVALID_C_CHART_OPTIONS';
 const fail=message=>{throw new DataError(code,message);};
 const commonFields=['measurements','groupColumnId','stageColumnId','stageStart','stageValues','stampColumnIds',
@@ -18,7 +21,8 @@ const commonFields=['measurements','groupColumnId','stageColumnId','stageStart',
 export const C_RULE_INTERVALS=[[1,6],[7,11],[5,8],[12,14]];
 const countLimit={center:null,scale:null,lower:null,upper:null};
 
-function normalizeDefectChartOptions(input,columnId,rate){
+function normalizeDefectChartOptions(input,columnId,method){
+ const proportion=method===P_CHART,rate=isRateChart(method);
  const rateFields=rate?['exposureSize','limitsSize']:[];
  checkFields(input,[...commonFields,'exposureColumnId','historicalMeanColumnId',...rateFields],code);
  const {exposureColumnId=null,historicalMeanColumnId=null,exposureSize=null,limitsSize=null,...common}=input;
@@ -32,7 +36,7 @@ function normalizeDefectChartOptions(input,columnId,rate){
  if(rate&&Array.isArray(common.stageHistorical))
   common.stageHistorical=overrides.map(({estimate,...stage})=>stage);
  const base=normalizeImrOptions(common,columnId);
- if(!base.measurements.length)fail('Choose at least one defect count column.');
+ if(!base.measurements.length)fail(proportion?'Choose at least one defective count column.':'Choose at least one defect count column.');
  for(const id of [exposureColumnId,historicalMeanColumnId])
   if(id!==null&&(typeof id!=='string'||!id.trim()||id.length>4096||base.measurements.includes(id)))
    fail('Choose a separate numeric column for exposure or historical means.');
@@ -41,14 +45,18 @@ function normalizeDefectChartOptions(input,columnId,rate){
   fail('Choose worksheet historical means or enter the historical means manually.');
  if([base.historical,...base.stageHistorical].some(item=>item.mean!==null&&item.mean<0))
   fail('Historical defect means must be zero or positive.');
+ if(proportion&&[base.historical,...base.stageHistorical].some(item=>item.mean>1))
+  fail('Historical proportions must be between 0 and 1.');
  for(const {id,k} of base.individualRules){
   const interval=C_RULE_INTERVALS[id-1];
   if(!interval||k<interval[0]||k>interval[1])
    fail(interval?'Enter K from '+interval.join(' to ')+' for Test '+id+'.':
-    (rate?U_CHART_NAME:C_CHART_NAME)+' supports Tests 1 through 4.');
+    (proportion?P_CHART_NAME:rate?U_CHART_NAME:C_CHART_NAME)+' supports Tests 1 through 4.');
  }
  if(base.individualBounds.lower<0||base.individualBounds.upper!==null&&base.individualBounds.upper<=0)
   fail('Display bounds for defect counts must be nonnegative, with a positive upper bound.');
+ if(proportion&&(base.individualBounds.lower>1||base.individualBounds.upper>1))
+  fail('Enter display bounds as proportions between 0 and 1.');
  const options=Object.fromEntries(commonFields.map(key=>[key,base[key]]));
  options.historical={mean:base.historical.mean};
  options.stageHistorical=base.stageHistorical.map(({sigma,...item},index)=>
@@ -56,12 +64,22 @@ function normalizeDefectChartOptions(input,columnId,rate){
  if(rate){
   if((exposureColumnId===null)===(exposureSize===null))fail('Choose an exposure column or enter a constant subgroup size.');
   for(const size of [exposureSize,limitsSize])
-   if(size!==null&&(!Number.isFinite(size)||size<=0))fail('Enter a positive subgroup size.');
+   if(size!==null&&(!Number.isFinite(size)||size<=0||proportion&&!Number.isSafeInteger(size)))
+    fail(proportion?'Enter a positive whole-number subgroup size.':'Enter a positive subgroup size.');
  }
  return {...options,exposureColumnId,historicalMeanColumnId,...(rate?{exposureSize,limitsSize}:{})};
 }
-export const normalizeCChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,false);
-export const normalizeUChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,true);
+export const normalizeCChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,C_CHART);
+export const normalizeUChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,U_CHART);
+export const normalizePChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,P_CHART);
+
+export function pChartDisplayBoundError(stage,bounds){
+ const {center}=stage.i;
+ if(center===null)return null;
+ if(bounds.lower!==null&&bounds.lower>center)return 'The lower display bound exceeds the center line';
+ if(bounds.upper!==null&&bounds.upper<center)return 'The upper display bound is below the center line';
+ return null;
+}
 
 export function cChartColumns(dataset,request){
  const shared=imrColumns(dataset,request);
@@ -77,15 +95,18 @@ export function cChartColumns(dataset,request){
 
 export async function computeDefectChart(dataset,request,context){
  const {exposure,history}=cChartColumns(dataset,request);
- const reader=datasetReader(dataset),exposures=new WeakMap(),options=request.options,rate=request.method===U_CHART;
+ const reader=datasetReader(dataset),exposures=new WeakMap(),options=request.options,rate=isRateChart(request.method);
+ const proportion=request.method===P_CHART,warningPrefix=proportion?'P_CHART_':'U_CHART_';
  const exposureAt=row=>exposure===null?options.exposureSize:reader.value(row,exposure);
  const {panels,stageOptions,stampLabels}=await collectOrderedControlData(dataset,request,context,(count,row,_column,stream)=>{
   if(!Number.isSafeInteger(count)||count<0)
    fail('Defect counts must be nonnegative whole numbers. Check worksheet row '+(row+1)+'.');
-  if(exposure===null)return;
+  if(exposure===null&&!proportion)return;
   const amount=exposureAt(row);
   if(rate&&amount===null)return;
   if(!Number.isFinite(amount)||amount<=0)fail('Enter positive inspection exposure at worksheet row '+(row+1)+'.');
+  if(proportion&&!Number.isSafeInteger(amount))fail('Subgroup sizes must be positive whole numbers. Check worksheet row '+(row+1)+'.');
+  if(proportion&&count>amount)fail('The defective count exceeds the subgroup size at worksheet row '+(row+1)+'.');
   if(rate)return;
   if(exposures.has(stream)&&amount!==exposures.get(stream))
    fail('Inspection exposure differs at worksheet row '+(row+1)+'. Use a U Chart for unequal exposure.');
@@ -105,7 +126,7 @@ export async function computeDefectChart(dataset,request,context){
      const exposure=exposureAt(point.row-1);
      point.exposure=Number.isFinite(exposure)&&exposure>0?exposure:null;
      if(point.raw===null)continue;
-     if(point.exposure===null){warnings.add('U_CHART_MISSING_EXPOSURE');continue;}
+     if(point.exposure===null){warnings.add(warningPrefix+'MISSING_EXPOSURE');continue;}
      minExposure=Math.min(minExposure,point.exposure);
      maxExposure=Math.max(maxExposure,point.exposure);
     }
@@ -117,8 +138,9 @@ export async function computeDefectChart(dataset,request,context){
     }
    }
    const stored=history===null?null:index<reader.rowCount?reader.value(index,history):null;
-   if(history!==null&&!(rate&&stored===null)&&(!Number.isFinite(stored)||stored<0))
-    fail('Enter a nonnegative historical mean in worksheet row '+(index+1)+' for stage '+phase.label+'.');
+   if(history!==null&&!(rate&&stored===null)&&(!Number.isFinite(stored)||stored<0||proportion&&stored>1))
+    fail((proportion?'Enter a historical proportion between 0 and 1':'Enter a nonnegative historical mean')+
+     ' in worksheet row '+(index+1)+' for stage '+phase.label+'.');
    const override=stageOverride(stageOptions.stageHistorical,phase);
    const historical=override?.estimate?null:override?.mean??options.historical.mean??stored;
    if(rate&&!Number.isFinite(totalExposure))fail('The total baseline exposure exceeds the supported numeric range.');
@@ -128,19 +150,22 @@ export async function computeDefectChart(dataset,request,context){
     const entries=points.map(point=>{
      const size=options.limitsSize??point.exposure;
      const missing=point.raw===null||point.exposure===null;
-     const scale=center===null||missing?null:Math.sqrt(center)/Math.sqrt(size);
-     const i=scale===null?{...countLimit,center}:{center,scale,lower:Math.max(0,center-k*scale),upper:center+k*scale};
+     const scale=center===null||missing?null:Math.sqrt(proportion?center*(1-center):center)/Math.sqrt(size);
+     const i=scale===null?{...countLimit,center}:{center,scale,lower:Math.max(0,center-k*scale),
+      upper:proportion?Math.min(1,center+k*scale):center+k*scale};
      const value=missing?null:point.raw/point.exposure;
      if((value!==null&&!Number.isFinite(value))||(i.upper!==null&&!Number.isFinite(i.upper)))
       fail('A defect rate or control limit exceeds the supported numeric range.');
-     if(center!==null&&!missing&&center*point.exposure<.5)warnings.add('U_CHART_LOW_EXPECTED_COUNT');
+     if(center!==null&&!missing&&(proportion?Math.min(center,1-center):center)*point.exposure<.5)
+      warnings.add(warningPrefix+'LOW_EXPECTED_COUNT');
      return {...point,exposure:point.exposure??null,value,i,mrSignals:[]};
     });
-    const flags=imrSignals(entries.map(point=>point.value),entries.map(point=>point.i),options.individualRules,{countRuns:true});
-    if(historical===null&&estimationCount<20)warnings.add('U_CHART_PRELIMINARY_BASELINE');
-    if(center===null)warnings.add('U_CHART_LIMITS_UNAVAILABLE');
+    const flags=imrSignals(entries.map(point=>point.value),entries.map(point=>point.i),options.individualRules,
+     {countRuns:true,pointRuns:proportion});
+    if(historical===null&&estimationCount<20)warnings.add(warningPrefix+'PRELIMINARY_BASELINE');
+    if(center===null)warnings.add(warningPrefix+'LIMITS_UNAVAILABLE');
     return {...phase,i:{...countLimit,center},estimationCount,historicalMean:historical!==null,
-     totalDefects,totalExposure,diagnostic:uChartDiagnostic(entries),
+     totalDefects,totalExposure,diagnostic:proportion?pChartDiagnostic(entries):uChartDiagnostic(entries),
      points:entries.map((point,index)=>({...point,iSignals:flags[index]}))};
    }
    const scale=center===null?null:Math.sqrt(center);
@@ -153,7 +178,7 @@ export async function computeDefectChart(dataset,request,context){
     points:points.map((point,index)=>({...point,value:point.raw,iSignals:flags[index],mrSignals:[]}))};
   });
   if(rate&&options.limitsSize!==null&&maxExposure>0&&(maxExposure-minExposure)/maxExposure>.25)
-   warnings.add('U_CHART_FIXED_SIZE_VARIATION');
+   warnings.add(warningPrefix+'FIXED_SIZE_VARIATION');
  }
  if(!included)warnings.add('NO_ELIGIBLE_OBSERVATIONS');
  return {schemaVersion:1,request,result:{panels,stampLabels},observations:{included},warnings:[...warnings]};

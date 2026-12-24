@@ -16,6 +16,7 @@ import {checkCorrelationBubbleMatrix,checkCorrelationHeatmap} from './pyplot-fix
 import {checkXbarR} from './pyplot-fixtures/xbar-r-browser.mjs';
 import {checkCChart} from './pyplot-fixtures/c-chart-browser.mjs';
 import {checkUChart} from './pyplot-fixtures/u-chart-browser.mjs';
+import {checkPChart} from './pyplot-fixtures/p-chart-browser.mjs';
 import {checkImr} from './pyplot-fixtures/imr-browser.mjs';
 import {checkCapability} from './pyplot-fixtures/capability-browser.mjs';
 import {checkDistributionPlots} from './pyplot-fixtures/distribution-plots-browser.mjs';
@@ -81,6 +82,11 @@ try {
         await checkUChart(browser,origin);
         console.log(name+' U Chart Transcription Errors, worksheet drill-down, customization and save/reopen passed');
         if(process.env.PYPLOT_U_CHART_ONLY==='1')continue;
+      }
+      if(process.env.PYPLOT_P_CHART_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkPChart(browser,origin);
+        console.log(name,'P Chart Unanswered Calls, diagnostic, worksheet drill-down, customization and save/reopen passed');
+        if(process.env.PYPLOT_P_CHART_ONLY==='1')continue;
       }
       if(process.env.PYPLOT_IMR_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkImr(browser,origin);

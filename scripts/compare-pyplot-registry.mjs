@@ -51,6 +51,8 @@ function validateReport(report,label){
 const baseEngine=validateReport(base,'baseline'),candEngine=validateReport(cand,'candidate');
 if(baseEngine.engine!==candEngine.engine)throw Error('Baseline and candidate engines differ');
 if(base.commit===cand.commit)throw Error('Baseline and candidate commits must differ');
+if(JSON.stringify(base.preImportGcCases??[])!==JSON.stringify(cand.preImportGcCases??[]))
+ throw Error('Baseline and candidate pre-import collection policies differ');
 const stats=xs=>{const v=xs.filter(x=>typeof x==='number'&&Number.isFinite(x)).sort((a,b)=>a-b);if(!v.length)return null;const m=v.length>>1;return {n:v.length,median:v.length%2?v[m]:(v[m-1]+v[m])/2,min:v[0],max:v[v.length-1]};};
 const metrics={
  peakIncMiB:r=>r.peakIncrementalBytes/MiB,
