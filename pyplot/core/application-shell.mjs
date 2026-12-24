@@ -8,10 +8,10 @@ const menuNames = ['File', 'Edit', 'Data', 'Calc', 'Stat', 'Graph', 'View', 'Too
 const toolbar = [
   ['file.new', 'New', 'new'], ['file.workspaces', 'Open', 'open'],
   ['file.save', 'Save', 'save'], ['edit.undo'], ['edit.redo'], ['file.import', 'Import', 'import'],
-  ['stat.profile', 'Stat', 'stat'],
-  ['stat.doe'], ['stat.control'], ['stat.capability'], ['stat.regression'],
-  ['stat.configure', 'Analysis'],
+  ['stat.profile'], ['stat.capability', 'Capability'],
 ];
+// These keep their labels when the other toolbar buttons shrink to icons.
+const labelledToolbarCommands = new Set(['Import', 'Graph', 'Stat', 'Capability']);
 const tools = [
   'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
   'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
@@ -68,11 +68,13 @@ export function createApplicationShell(document) {
   function menuNavigation(menu, panel, open, {position = false, family = false} = {}) {
     const summary = menu.firstElementChild;
     const view=document.defaultView;
-    let enterTimer, leaveTimer;
+    let enterTimer, leaveTimer, pickedAt = -Infinity;
     const clear = () => { clearTimeout(enterTimer); clearTimeout(leaveTimer); };
     menu.addEventListener('pointerenter', event => {
       if (event.pointerType !== 'mouse' || !ready) return;
       clear();
+      // The layout moves under a still pointer when a command opens a window. That is not a new hover.
+      if (Date.now() - pickedAt < 500) return;
       if (!menu.open) enterTimer = setTimeout(() => { if (ready) open(); }, 120);
     });
     menu.addEventListener('pointerleave', event => {
@@ -83,6 +85,12 @@ export function createApplicationShell(document) {
       }, 240);
     });
     summary.addEventListener('pointerdown', clear);
+    // A chosen command has already closed the menu by the time its click arrives here.
+    menu.addEventListener('click', event => {
+      if (menu.open || summary.contains(event.target)) return;
+      clear();
+      pickedAt = Date.now();
+    });
     function placePanel() {
       if (!menu.open) return;
       if(menu.parentElement.closest('.pp-toolbar-more'))return;
@@ -206,7 +214,7 @@ export function createApplicationShell(document) {
     return menu;
   }
 
-  function statMenu(label, {buttonStyle = false, links = []} = {}) {
+  function statMenu(label, {buttonStyle = false, links = [], icon} = {}) {
     const commandEntry = id => {
       const {target, icon} = commandsById.get(id);
       const link = links.find(item => item.hash === '#' + target);
@@ -231,7 +239,7 @@ export function createApplicationShell(document) {
         commandEntry('data.prepare-analysis'),
       ]),
       commandButton('stat.doe'),
-    ], {buttonStyle});
+    ], {buttonStyle, icon});
     menu.classList.add('pp-stat-picker');
     return menu;
   }
@@ -324,14 +332,13 @@ export function createApplicationShell(document) {
     byId('pp-format-active-result')?.click();
   });
   formatCurrent.hidden=true;
-  formatCurrent.prepend(createApplicationIcon(document,'graph'));
+  formatCurrent.prepend(createApplicationIcon(document,'format'));
   function toolbarGroup(primary,label,entries){
     const group=node('div',null,'pp-toolbar-group');
     const options=disclosure(label,entries,{buttonStyle:true});
     group.append(primary,options);
     return group;
   }
-  const advancedCommands = [];
   for (const args of toolbar) {
     if (args[0] === 'file.import') {
       toolbarElement.append(toolbarGroup(commandButton('file.import','Import'),'Import options',
@@ -391,19 +398,10 @@ export function createApplicationShell(document) {
         refreshChartList();
       });
       toolbarElement.append(graph);
-      const stat = node('div', null, 'pp-toolbar-group');
-      stat.append(commandButton(...args), statMenu('Stat options', {buttonStyle:true}));
-      toolbarElement.append(stat);
+      toolbarElement.append(statMenu('Stat', {buttonStyle:true, icon:'stat'}));
       continue;
     }
-    if (['stat.doe','stat.control','stat.capability','stat.regression'].includes(args[0])) {
-      advancedCommands.push(commandButton(...args));
-      continue;
-    }
-    if(args[0]==='stat.configure'){
-      toolbarElement.append(toolbarGroup(commandButton(...args,'stat'),'Analysis options',
-        [commandButton('stat.configure'),commandButton('data.select-variables')]));
-    }else toolbarElement.append(commandButton(...args));
+    toolbarElement.append(commandButton(...args));
   }
   const windowControls = node('div',null,'pp-tool-window-controls');
   const cascadeWindows = button('Cascade windows', () => toolWindows.cascade());
@@ -413,7 +411,9 @@ export function createApplicationShell(document) {
   });
   windowControls.hidden = true;
   windowControls.append(cascadeWindows,closeWindows);
-  const more = disclosure('More', advancedCommands, {buttonStyle:true});
+  // Holds only the buttons that do not fit.
+  const more = disclosure('More', [], {buttonStyle:true});
+  more.hidden = true;
   more.classList.add('pp-toolbar-more');
   toolbarElement.append(formatCurrent,windowControls,more);
   const toolbarItems=[...toolbarElement.children].filter(item=>item!==more);
@@ -425,6 +425,7 @@ export function createApplicationShell(document) {
       const caption=node('span',label,'pp-toolbar-label');
       for(const child of [...control.childNodes])if(child.nodeType===3)child.remove();
       control.append(caption);
+      if(labelledToolbarCommands.has(label))control.classList.add('pp-toolbar-key');
       control.setAttribute('aria-label',label);
       if(!control.title)control.title=label;
     }
@@ -435,7 +436,8 @@ export function createApplicationShell(document) {
     const focused=document.activeElement;
     const openMenus=[...toolbarElement.querySelectorAll('details[open]')];
     for(const item of toolbarItems)toolbarElement.insertBefore(item,more);
-    toolbarElement.classList.remove('pp-toolbar-compact');
+    more.hidden=true;
+    toolbarElement.classList.remove('pp-toolbar-compact','pp-toolbar-icons');
     const style=document.defaultView.getComputedStyle(toolbarElement);
     const number=value=>Number.parseFloat(value)||0;
     const fits=()=>{
@@ -443,7 +445,10 @@ export function createApplicationShell(document) {
       return visible.reduce((total,item)=>total+item.getBoundingClientRect().width,0)+
         Math.max(0,visible.length-1)*number(style.columnGap)+number(style.paddingLeft)+number(style.paddingRight)<=width;
     };
+    // Shrink in steps: other labels first, then the main ones, then move buttons into More.
     if(!fits())toolbarElement.classList.add('pp-toolbar-compact');
+    if(!fits())toolbarElement.classList.add('pp-toolbar-icons');
+    if(!fits())more.hidden=false;
     const moved=[];
     for(const item of [...toolbarItems].reverse()){
       if(fits())break;

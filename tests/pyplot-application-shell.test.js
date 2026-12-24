@@ -309,3 +309,28 @@ test('analysis drafts preserve the last accepted configuration across invalid ch
   config.clear();
   assert.equal(config.draft(), null);
 });
+
+test('choosing a command keeps its menu closed when the layout moves under a still pointer', async t => {
+  const [{ createApplicationShell }] = await modules;
+  const { window } = new JSDOM(markup, { url: 'https://pyplot.invalid/pyplot/' });
+  t.after(() => window.close());
+  const { document } = window;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const shell = createApplicationShell(document);
+  shell.attach({ capability: () => ({ enabled: true, reason: null }), execute: async () => {} });
+  shell.show('ready');
+  const menu = document.querySelector('.pp-shell-toolbar .pp-flat-chart-menu');
+  const enter = () => {
+    menu.dispatchEvent(Object.assign(new window.Event('pointerenter'), { pointerType: 'mouse' }));
+    t.mock.timers.tick(150);
+  };
+  enter();
+  assert.equal(menu.open, true, 'hovering opens the menu');
+  [...menu.querySelectorAll('button')].find(button => /Density Plot/.test(button.textContent)).click();
+  assert.equal(menu.open, false);
+  enter();
+  assert.equal(menu.open, false, 'the menu does not reopen over the window it launched');
+  t.mock.timers.tick(500);
+  enter();
+  assert.equal(menu.open, true, 'a later hover opens it again');
+});
