@@ -35,7 +35,8 @@ export function imrSourceRows(stage,index,chart,span,signal){
  const start=signal?.start??index,end=signal?.end??index;
  if(stage.points[index]?.members)
   return [...new Set(stage.points.slice(start,end+1).flatMap(point=>point.members.map(member=>member.row)))];
- return stage.points.slice(Math.max(0,start-(chart==='mr'?span-1:0)),end+1).map(point=>point.row);
+ const points=stage.points.slice(Math.max(0,start-(chart==='mr'?span-1:0)),end+1);
+ return (signal?.skipMissing?points.filter(point=>point.value!==null):points).map(point=>point.row);
 }
 
 const coreColumns=[

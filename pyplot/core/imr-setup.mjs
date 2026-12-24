@@ -164,6 +164,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  const ruleFields={};
  for(const [prefix,title,count] of [['individual',meanTitle+' rules',defectChart?4:8],...(!defectChart?[['range',rangeTitle+' rules',4]]:[])]){
   const ruleSection=section(prefix,title);
+  if(countScale)ruleSection.append(node('p','Tests 3 and 4 count successive changes in defective counts and skip missing subgroups.'));
   if(!defectChart&&prefix==='individual')ruleSection.append(node('p','Extended limits use Test 1. Tests 2–8 resume when you switch back to standard limits.'));
   ruleFields[prefix]=Array.from({length:count},(_,index)=>{
    const id=index+1,label='Test '+id+' · '+IMR_RULES[index];

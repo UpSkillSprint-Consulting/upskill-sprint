@@ -171,12 +171,9 @@ export async function computeDefectChart(dataset,request,context){
       warnings.add(warningPrefix+'LOW_EXPECTED_COUNT');
      return {...point,exposure:point.exposure??null,value,i,mrSignals:[]};
     });
-    const values=entries.map(point=>point.value);
-    // Use defective proportions for binomial trends when subgroup sizes vary.
-    const checkDirections=countScale&&options.individualRules.some(rule=>rule.id===3||rule.id===4);
-    const directionValues=checkDirections?entries.map(point=>point.value===null?null:point.raw/point.exposure):values;
-    const flags=imrSignals(values,entries.map(point=>point.i),options.individualRules,
-     {countRuns:true,pointRuns:proportion,directionValues});
+    // Desktop Minitab NP uses K successive changes between observed defective counts for Tests 3 and 4.
+    const flags=imrSignals(entries.map(point=>point.value),entries.map(point=>point.i),options.individualRules,
+     {countRuns:true,pointRuns:method===P_CHART,skipMissingDirections:countScale});
     if(historical===null&&estimationCount<20)warnings.add(warningPrefix+'PRELIMINARY_BASELINE');
     if(center===null)warnings.add(warningPrefix+'LIMITS_UNAVAILABLE');
     return {...phase,i:{...countLimit,center},estimationCount,historicalMean:historical!==null,

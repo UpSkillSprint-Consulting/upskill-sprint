@@ -307,24 +307,30 @@ function ruleMatches(test,window,lower,upper,value){
  }
 }
 
-export function imrSignals(values,limits,rules,{countRuns=false,pointRuns=false,directionValues=values}={}){
+export function imrSignals(values,limits,rules,{countRuns=false,pointRuns=false,skipMissingDirections=false}={}){
  const at=index=>Array.isArray(limits)?limits[index]:limits;
  const z=values.map((value,index)=>{
   const {center,scale}=at(index);
   return value===null||center===null||scale===null?null:countRuns?value-center:scale===0?0:(value-center)/scale;
  });
+ const observed=skipMissingDirections&&rules.some(test=>test.id===3||test.id===4)?[]:null;
  return values.map((value,index)=>{
   if(z[index]===null)return [];
+  observed?.push(index);
   const {scale,lower,upper}=at(index);
   return rules.flatMap(test=>{
    if(scale===0&&!countRuns&&test.id!==1)return [];
-   // Desktop C Chart counts successive directions for its trend and alternating rules.
+   // Desktop count charts can count successive directions instead of observations.
    const countDirections=countRuns&&[3,4].includes(test.id);
    const length=test.id===1?1:test.k+([5,6].includes(test.id)||countDirections&&!pointRuns?1:0);
-   if(index+1<length)return [];
-   const start=index+1-length,window=(countDirections?directionValues:z).slice(start,index+1);
+   const positions=countDirections?observed:null;
+   const end=positions?.length??index+1;
+   if(end<length)return [];
+   const start=end-length;
+   const window=positions?positions.slice(start,end).map(position=>values[position]):(countDirections?values:z).slice(start,end);
    if(window.some(v=>v===null)||!ruleMatches(test,window,lower,upper,value))return [];
-   return [{id:test.id,start,end:index}];
+   const first=positions?positions[start]:start;
+   return [{id:test.id,start:first,end:index,...(positions&&index-first+1>length?{skipMissing:true}:{})}];
   });
  });
 }

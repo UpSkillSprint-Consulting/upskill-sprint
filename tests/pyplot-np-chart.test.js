@@ -75,20 +75,42 @@ test('Defective Records keeps raw counts, varying and straight limits, and the p
 });
 
 
-test('NP tests 3 and 4 use proportions so changes in inspection volume alone do not flag',async()=>{
- const sizes=[100,110,120,130,140,150,100,100,...Array.from({length:14},(_,i)=>i%2?120:150)];
- const counts=sizes.map(size=>size/10);
- const {run,stageColumnId}=await sample(counts,sizes);
- const options={stageColumnId,historical:{mean:.1},individualRules:rules.slice(2)};
- for(const method of ['np-chart','p-chart']){
-  const data=await run(options,method);
-  assert.ok(data.result.panels[0].stages.every(stage=>stage.points.every(point=>point.iSignals.length===0)));
+test('NP Tests 3 and 4 reproduce desktop Minitab 22.2.1 with unequal subgroup sizes',async()=>{
+ const cases=[
+  {id:3,sizes:[100,110,120,130,140,150,160],defaultK:6,defaultRows:[7],customK:5,customRows:[6,7]},
+  {id:4,sizes:Array.from({length:15},(_,i)=>i%2?120:150),defaultK:14,defaultRows:[15],customK:12,customRows:[13,14,15]},
+ ];
+ for(const {id,sizes,defaultK,defaultRows,customK,customRows} of cases){
+  // The defective rate is always 10%, but NP uses the plotted counts for directional tests.
+  const {run}=await sample(sizes.map(size=>size/10),sizes);
+  for(const [k,expected] of [[defaultK,defaultRows],[customK,customRows]]){
+   for(const limitsSize of [undefined,140]){
+    const data=await run({historical:{mean:.1},individualRules:[{id,k}],...(limitsSize?{limitsSize}:{})});
+    assert.deepEqual(stageSignals(data,id),expected);
+   }
+  }
  }
- const changingCounts=[40,41,42,43,44,45,45,45,...Array.from({length:14},(_,i)=>i%2?45:55)];
- const {run:patterns,stageColumnId:stage}=await sample(changingCounts,changingCounts.map(()=>100));
- const data=await patterns({stageColumnId:stage,historical:{mean:.5},individualRules:rules.slice(2)});
- assert.deepEqual(data.result.panels[0].stages.flatMap(group=>group.points.filter(point=>point.iSignals.length)
-  .map(point=>[point.row,...point.iSignals.map(signal=>signal.id)])),[[6,3],[22,4]]);
+});
+
+const stageSignals=(data,id)=>data.result.panels[0].stages.flatMap(stage=>stage.points
+ .filter(point=>point.iSignals.some(signal=>signal.id===id)).map(point=>point.row));
+
+test('NP directional tests match desktop Minitab across tied and missing counts',async()=>{
+ const {imrSourceRows}=await import('../pyplot/core/imr-render.mjs');
+ const tied=[{id:3,counts:[40,41,42,42,43,44,45,46,47,48,49],expected:[10,11]},
+  {id:4,counts:[40,60,40,60,40,40,...Array.from({length:15},(_,i)=>i%2?40:60)],expected:[20,21]}];
+ for(const {id,counts,expected} of tied){
+  const {run}=await sample(counts,counts.map(()=>100));
+  assert.deepEqual(stageSignals(await run({historical:{mean:.5},individualRules:[rules[id-1]]}),id),expected);
+ }
+ const gap=[40,41,42,null,43,44,45,46,47,48,49];
+ const {run,stageColumnId}=await sample(gap,gap.map(()=>100));
+ const options={historical:{mean:.5},individualRules:[rules[2]]};
+ const data=await run(options);
+ assert.deepEqual(stageSignals(data,3),[8,9,10,11]);
+ const [stage]=data.result.panels[0].stages;
+ assert.deepEqual(imrSourceRows(stage,7,'i',2,stage.points[7].iSignals[0]),[1,2,3,5,6,7,8]);
+ assert.deepEqual(stageSignals(await run({...options,stageColumnId}),3),[8]);
 });
 
 test('independent NP diagnostic selection leaves chart estimates and signals alone',async()=>{
