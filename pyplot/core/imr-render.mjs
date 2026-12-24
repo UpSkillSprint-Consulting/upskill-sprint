@@ -8,6 +8,7 @@ import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
+import {U_DIAGNOSTIC_PERCENTAGES,U_DIAGNOSTIC_TICKS} from './u-chart-diagnostic.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const label=panel=>panel.measurement+(panel.group?' · '+panel.group:'');
@@ -52,7 +53,9 @@ const countStageColumns=[['Baseline samples','number'],['Historical mean used','
 const countPointColumns=[['Included in baseline selection','number'],['Defects plotted','number'],
  ...Array.from({length:4},(_,index)=>['Test '+(index+1),'number'])];
 const rateStageColumns=[['Baseline samples','number'],['Historical rate used','number'],['Stage start row','number'],
- ['Center line','number'],['Baseline defects','number'],['Baseline exposure','number']];
+ ['Center line','number'],['Baseline defects','number'],['Baseline exposure','number'],
+ ['Observed / expected variation (%)','number'],['Diagnostic lower limit (%)','number'],
+ ['Diagnostic upper limit (%)','number'],['Diagnostic decision','text']];
 const ratePointColumns=[['Included in baseline selection','number'],['Defect count','number'],['Subgroup size','number'],
  ['Defects per unit','number'],['LCL','number'],['UCL','number'],['Point sigma','number'],...countPointColumns.slice(2)];
 const coreRow=(panel,stage,index,point)=>[panel.measurement,panel.group,stage.label,index+1,point?.row??null,point?.position??null,point?.stamp??null];
@@ -85,7 +88,8 @@ function* imrRows(data,{part='points',signals=false}={}){
   if(isDefectChart(method)){
    const rate=method===U_CHART;
    const values=[stage.estimationCount,Number(stage.historicalMean),stage.startRow,stage.i.center,
-    ...(rate?[stage.totalDefects,stage.totalExposure]:[stage.i.lower,stage.i.upper])];
+    ...(rate?[stage.totalDefects,stage.totalExposure,stage.diagnostic?.ratio??null,
+     stage.diagnostic?.lower??null,stage.diagnostic?.upper??null,stage.diagnostic?.decision??null]:[stage.i.lower,stage.i.upper])];
    if(part==='stages')yield [...coreRow(panel,stage,phase),...values];
    else for(const point of stage.points){
     if(signals&&!point.iSignals.length)continue;
@@ -484,7 +488,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   'Within σ',subgroup?'Combined σ':'Individuals guide σ','λ'];
  if(showLambdaInterval)headings.push('Estimated λ',subgroup?'95% λ interval':'Approximate 95% λ interval');
  for(const heading of defectChart?['Stage','Start row','Baseline samples',rate?'Rate source':'Mean source','Center line',
-  ...(rate?['Baseline defects','Baseline exposure','Dispersion ratio','Approximate p-value']:['LCL','UCL'])]:
+  ...(rate?['Baseline defects','Baseline exposure','Observed / expected variation (%)']:['LCL','UCL'])]:
   [...headings,...(subgroup?['Xbar CL','Example Xbar LCL','Example Xbar UCL',...['CL','LCL','UCL'].map(key=>'Example '+(sChart?'S':'R')+' '+key)]:['I CL','I LCL','I UCL','MR CL','MR LCL','MR UCL'])])
   head.append(node('th',heading));
  thead.append(head);stagesTable.append(thead);
@@ -500,8 +504,8 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   else if(sChart&&Math.abs(boxCoxFit?.estimate)===5)
    lambdaInterval='Unavailable. Estimated λ reached the search boundary at '+num(boxCoxFit.estimate)+'.';
   const values=defectChart?[stage.label,stage.startRow,stage.estimationCount,stage.historicalMean?'Historical':'Estimated',
-   num(stage.i.center),...(rate?[num(stage.totalDefects),num(stage.totalExposure),num(stage.dispersion?.ratio??null),
-    num(stage.dispersion?.approximateP??null)]:[num(stage.i.lower),num(stage.i.upper)])]:[stage.label,stage.startRow,stage.estimationCount,stage.estimatedRanges,...(!subgroup?[stage.nelsonOmitted]:[]),
+   num(stage.i.center),...(rate?[num(stage.totalDefects),num(stage.totalExposure),num(stage.diagnostic?.ratio??null)]:
+    [num(stage.i.lower),num(stage.i.upper)])]:[stage.label,stage.startRow,stage.estimationCount,stage.estimatedRanges,...(!subgroup?[stage.nelsonOmitted]:[]),
    stage.historicalMean?'Historical':'Estimated',stage.historicalSigma?'Historical':'Estimated',num(stage.sigma),num(subgroup?stage.guideSigma:stage.i.scale),num(stage.lambda),
    ...(showLambdaInterval?[num(boxCoxFit?.estimate??null),lambdaInterval]:[]),
    num(stage.i.center),num(stage.i.lower),num(stage.i.upper),num(stage.mr.center),num(stage.mr.lower),num(stage.mr.upper)];
@@ -516,11 +520,6 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
    U_CHART_MISSING_EXPOSURE:'Subgroups with missing exposure appear as gaps.',
    U_CHART_FIXED_SIZE_VARIATION:'Actual subgroup sizes differ by more than 25% of the largest size. Review the assumed size used for straight limits.'};
   for(const warning of data.warnings)if(notes[warning])report.append(node('p',notes[warning]));
-  if(panel.stages.some(stage=>stage.dispersion)){
-   stageReport.append(node('p','The Pearson dispersion ratio compares baseline variation with Poisson variation. The p-value uses a chi-square approximation and is most reliable with adequate expected counts.'));
-   if(panel.stages.some(stage=>stage.dispersion?.approximateP<.05))
-    stageReport.append(node('p','Baseline dispersion differs from the Poisson expectation. Consider a Laney U′ chart.'));
-  }
  }else if(defectChart){
   if(data.warnings.includes('C_CHART_PRELIMINARY_BASELINE'))
    report.append(node('p','A stage uses fewer than 20 baseline samples for estimation. Treat its control limits as preliminary.'));
@@ -666,8 +665,68 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   next.addEventListener('click',()=>{offset+=pageSize;refresh();});
   findings.append(summary,position,list,previous,next);refresh();report.append(findings);
  }
+ const diagnostic=rate?node('details'):null;
+ const diagnosticPlot=rate?node('div'):null;
+ const diagnosticStatus=rate?node('p'):null;
+ const diagnosticStage=rate?node('select'):null;
+ let diagnosticAttached=false;
+ if(diagnostic){
+  diagnosticPlot.setAttribute('role','region');
+  diagnosticPlot.setAttribute('aria-label','Poisson probability plot');
+  diagnosticStatus.setAttribute('aria-live','polite');
+  const picker=node('label','Diagnostic stage ');
+  diagnosticStage.setAttribute('aria-label','Diagnostic stage');
+  diagnosticStage.append(...panel.stages.map((stage,index)=>
+   new document.defaultView.Option(stage.label+' · Row '+stage.startRow,index)));
+  picker.append(diagnosticStage);
+  picker.hidden=panel.stages.length===1;
+  diagnostic.append(node('summary','U Chart Diagnostic'),picker,diagnosticStatus,diagnosticPlot);
+  diagnostic.addEventListener('toggle',()=>{if(diagnostic.open)void draw(true);});
+  diagnosticStage.addEventListener('change',()=>void draw(true));
+  report.append(diagnostic);
+ }
+ async function drawDiagnostic(width){
+  if(!diagnostic?.open)return;
+  const analysis=panel.stages[Number(diagnosticStage.value)].diagnostic;
+  diagnosticPlot.hidden=!analysis;
+  if(!analysis){
+   diagnosticStatus.textContent='The diagnostic requires at least four eligible baseline subgroups and a positive total defect count.';
+   return;
+  }
+  const {ratio,lower,upper,decision,points,fit,baseline}=analysis;
+  const message={over:'Overdispersion. Consider a Laney U′ chart.',under:'Underdispersion. Consider a Laney U′ chart.',
+   expected:'The observed variation is within the reference limits.',unavailable:'The middle half has insufficient variation to fit a line.'};
+  diagnosticStatus.textContent='Observed / expected variation: '+(ratio===null?'Unavailable':num(ratio)+'%')+
+   ' · 95% reference limits: '+num(lower)+'% to '+num(upper)+'% · '+baseline+' baseline subgroups. '+message[decision];
+  const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
+  const traces=[{
+   type:points.length>3000?'scattergl':'scatter',mode:'markers',name:'Baseline subgroups',
+   x:points.map(point=>point.transformed),y:points.map(point=>point.score),customdata:points.map(point=>point.row),
+   marker:{color:template.layout.colorway[0],size:6},
+   hovertemplate:'Worksheet row %{customdata}<br>Transformed defects %{x:.2f}<extra></extra>',
+  }];
+  if(fit){
+   const x=[points[0].transformed,points.at(-1).transformed];
+   traces.push({type:'scatter',mode:'lines',name:'Middle 50% fit',x,
+    y:x.map(value=>fit.y+(value-fit.x)*fit.slope),line:{color:'#a54b49'},hoverinfo:'skip'});
+  }
+  await library.react(diagnosticPlot,traces,{template,width,height:350,margin:{l:68,r:24,t:36,b:58},
+   xaxis:{title:{text:'Transformed defect count'}},
+   yaxis:{title:{text:'Normal probability (%)'},tickvals:U_DIAGNOSTIC_TICKS,ticktext:U_DIAGNOSTIC_PERCENTAGES.map(String)}},
+  {displaylogo:false,scrollZoom:false,toImageButtonOptions:{filename:'u-chart-diagnostic'}});
+  if(!disposed&&!diagnosticAttached&&onRows){
+   diagnosticAttached=true;
+   diagnosticPlot.on('plotly_click',event=>{
+    const row=event.points[0]?.customdata;
+    if(Number.isSafeInteger(row))onRows({...data.request.source,columnId:panel.columnId},row);
+   });
+  }
+ }
  wrapper.prepend(toolbar);wrapper.append(...plots.map(({container})=>container),status,details,report);host.append(wrapper);
- const purge=()=>plots.forEach(({plot})=>library?.purge(plot));
+ const purge=()=>{
+  plots.forEach(({plot})=>library?.purge(plot));
+  if(diagnosticPlot?.data)library?.purge(diagnosticPlot);
+ };
  async function draw(force=false){
   if(!library||disposed)return;
   if(drawing){pending=true;return;}
@@ -737,7 +796,8 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
     plot.on('plotly_deselect',()=>showRows(null));
    }
    }
-   onReady?.();
+   await drawDiagnostic(width);
+   if(!disposed)onReady?.();
   }catch(error){if(!disposed){status.textContent=name+' could not be drawn.';onError?.(error);}}
   finally{drawing=false;if(disposed)purge();else if(pending){pending=false;void draw(true);}}
  }

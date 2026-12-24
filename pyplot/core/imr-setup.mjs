@@ -2,6 +2,7 @@ import {XBAR_S,controlChartName,isSubgroupChart,normalizeXbarOptions} from './xb
 import {IMR,IMR_RULES,IMR_RULE_DEFAULTS,IMR_EXTENDED_DEFAULTS,normalizeImrOptions} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 import {U_CHART,isDefectChart,C_RULE_INTERVALS,normalizeCChartOptions,normalizeUChartOptions} from './c-chart.mjs';
+import {createUChartStageSettings} from './u-chart-stage-settings.mjs';
 
 export function createImrSetup({document,api,onResult},kind=IMR){
  const sChart=kind===XBAR_S,rate=kind===U_CHART,defectChart=isDefectChart(kind),subgroupChart=isSubgroupChart(kind),name=controlChartName(kind);
@@ -107,11 +108,16 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  if(rate)historicalMean.step='any';
  if(defectChart)field(estimate,'historicalMeanColumnId','Historical means from a worksheet column (optional)','select');
  else field(estimate,'sigma','Historical sigma','number');
- field(estimate,'stageHistorical',defectChart?'Historical stage overrides (stage | mean | start row)':
-  'Historical stage overrides (stage | mean | sigma | start row)','textarea');
- stageDatePicker(estimate,'stageHistoricalDate','Historical override stage date or time','stageHistorical',' | ');
- estimate.append(node('p','Enter one override per line. Use the stage label and its Start row from the stage report to target one occurrence. Leave the row blank to apply it to that label across stages. Blank parameters use the chart defaults.'));
- if(defectChart)estimate.append(node('p','A historical means column uses one value per stage, starting at the first worksheet row. Enter manual values or select a column.'));
+ const stageTable=rate?createUChartStageSettings(document,estimate,()=>void previewStages()):null;
+ if(!rate){
+  field(estimate,'stageHistorical',defectChart?'Historical stage overrides (stage | mean | start row)':
+   'Historical stage overrides (stage | mean | sigma | start row)','textarea');
+  stageDatePicker(estimate,'stageHistoricalDate','Historical override stage date or time','stageHistorical',' | ');
+  estimate.append(node('p','Enter one override per line. Use the stage label and its Start row from the stage report to target one occurrence. Leave the row blank to apply it to that label across stages. Blank parameters use the chart defaults.'));
+ }
+ if(defectChart)estimate.append(node('p',rate?
+  'A historical rates column uses one cell per stage, starting at the first worksheet row. Leave a cell blank to estimate that stage.':
+  'A historical means column uses one value per stage, starting at the first worksheet row. Enter manual values or select a column.'));
  if(!defectChart){
  const transform=section('transform','Box-Cox transformation');
  field(transform,'boxCox','Box-Cox method','select',[['off','Off'],['manual','Manual lambda'],['auto','Choose lambda'],['auto-stage','Choose lambda for each stage']],'off');
@@ -214,6 +220,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
    show('mean',!value('historicalMeanColumnId'));
    show('stageHistorical',!value('historicalMeanColumnId')&&Boolean(value('stageColumnId')));
   }
+  stageTable?.state(Boolean(value('stageColumnId')),Boolean(value('historicalMeanColumnId')),busy);
   show('lambda',value('boxCox')==='manual');
   show('roundLambda',value('boxCox').startsWith('auto'));
   show('stageLambda',Boolean(value('stageColumnId'))&&value('boxCox')!=='off');
@@ -262,9 +269,10 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  };
  const rules=key=>ruleFields[key].filter(({enabled})=>enabled.checked)
   .map(({id,k})=>({id,k:k.valueAsNumber}));
- function optionsFromForm(){
+ function optionsFromForm(preview=false){
   const historicalColumn=value('historicalMeanColumnId')||null;
-  const stageHistory=historicalColumn?[]:list('stageHistorical').map(line=>{
+  const stageHistory=historicalColumn||preview?[]:stageTable?
+   (value('stageColumnId')?stageTable.options():[]):list('stageHistorical').map(line=>{
    const parts=stageParts(line,defectChart?3:4);
    return {stage:parts[0],mean:stageNumber(parts[1]),
     ...(!defectChart?{sigma:stageNumber(parts[2])}:{}),startRow:stageNumber(parts[defectChart?2:3])};
@@ -315,7 +323,8 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   set('mean',options.historical.mean);set('sigma',options.historical.sigma);
   const overrides=(entries,fields)=>entries.map(item=>[...fields,...(item.startRow===undefined?[]:['startRow'])]
    .map(key=>item[key]).join(' | ')).join('\n');
-  set('stageHistorical',overrides(options.stageHistorical,defectChart?['stage','mean']:['stage','mean','sigma']));
+  if(stageTable)stageTable.replace(options.stageHistorical);
+  else set('stageHistorical',overrides(options.stageHistorical,defectChart?['stage','mean']:['stage','mean','sigma']));
   if(!defectChart)set('stageLambda',overrides(options.stageLambda,['stage','lambda']));
   set('conditionColumn',options.condition?.columnId);set('conditionOperator',options.condition?.operator??'eq');
   set('conditionValue',options.condition?.value);set('sigmaGuides',options.sigmaGuides.join(' '));
@@ -327,6 +336,23 @@ export function createImrSetup({document,api,onResult},kind=IMR){
     const rule=saved.find(item=>item.id===id);
     enabled.checked=Boolean(rule);k.value=rule?.k??IMR_RULE_DEFAULTS[id-1];
    }
+ }
+ async function previewStages(){
+  if(!ready||!dataset||task||!value('stageColumnId'))return;
+  try{
+   const options=optionsFromForm(true),controller=new AbortController();
+   const {id,version,schemaVersion}=dataset;
+   task=controller;sync();status.textContent='Finding stage boundaries…';
+   try{
+    const data=await api.statisticalComputation({schemaVersion:1,method:kind,methodVersion:1,
+     source:{datasetId:id,version,datasetSchemaVersion:schemaVersion,columnId:options.measurements[0]},
+     options,selection:editing?.request.selection??null},{signal:controller.signal});
+    if(task!==controller)return;
+    stageTable.load(data.result.panels);
+    status.textContent=data.result.panels.length?'Stage settings loaded.':'No stages match the selected worksheet rows.';
+   }catch(error){if(task===controller)status.textContent=error.message;}
+   finally{if(task===controller){task=null;sync();}}
+  }catch(error){status.textContent=error.message;}
  }
  const stop=()=>{task?.abort();task=null;sync();};
  cancel.addEventListener('click',()=>{stop();status.textContent='Calculation cancelled.';});
@@ -354,11 +380,13 @@ export function createImrSetup({document,api,onResult},kind=IMR){
    stop();adopt(source??null);
    editing=request?{request,id}:null;
    form.reset();
+   stageTable?.replace([]);
    for(const key of ['groupColumnId','stageColumnId','stamp0','stamp1','stamp2','conditionColumn',...(subgroupChart?['subgroupColumnId']:[]),
     ...(defectChart?['exposureColumnId','historicalMeanColumnId']:[])])fields[key].value='';
    for(const [index,option] of [...fields.measurements.options].entries())option.selected=index===0;
    if(request)restore(request.options);
    run.textContent=(request?'Update ':'Run ')+name;status.textContent='';sync();
+   if(rate&&request?.options.stageColumnId)void previewStages();
   },
   willSelect:stop,
   show(state){ready=state==='ready';root.hidden=!ready;if(!ready){editing=null;stop();adopt(null);}sync();},

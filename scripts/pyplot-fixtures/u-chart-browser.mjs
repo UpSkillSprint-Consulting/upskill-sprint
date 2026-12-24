@@ -61,6 +61,39 @@ export async function checkUChart(browser,origin){
   await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});
   assert.deepEqual(await plot.evaluate(el=>el.data.find(trace=>trace.name==='Defects per unit').y),plotted);
+  const openSection=async label=>{
+   const section=setup.getByText(label,{exact:true});
+   if(!await section.evaluate(el=>el.closest('details').open))await section.press('Enter');
+  };
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  await setup.getByLabel('Stage column',{exact:true}).selectOption({label:'Stage'});
+  await openSection('Historical parameters');
+  await setup.getByRole('button',{name:'Load stages from worksheet',exact:true}).click();
+  const stageTable=setup.getByRole('table',{name:'U Chart stage settings'});
+  await stageTable.getByLabel('Stage label 2',{exact:true}).waitFor();
+  assert.equal(await stageTable.getByLabel('Stage label 1',{exact:true}).inputValue(),'Before');
+  assert.equal(await stageTable.getByLabel('Stage start row 2',{exact:true}).inputValue(),'16');
+  await setup.getByLabel('Historical defect rate',{exact:true}).fill('.21');
+  await stageTable.getByLabel('Stage rate source 1',{exact:true}).selectOption('historical');
+  await stageTable.getByLabel('Stage historical rate 1',{exact:true}).fill('.16');
+  await stageTable.getByLabel('Stage rate source 2',{exact:true}).selectOption('estimate');
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('[aria-label="U Chart"]')?.data?.filter(trace=>trace.name==='CL').length===2);
+  const centerLines=()=>plot.evaluate(el=>el.data.filter(trace=>trace.name==='CL').map(trace=>trace.y[0]));
+  const estimated=rows.slice(15);
+  const expectedCenters=[.16,estimated.reduce((sum,row)=>sum+row[0],0)/estimated.reduce((sum,row)=>sum+row[1],0)];
+  assert.deepEqual(await centerLines(),expectedCenters);
+  await chart.getByText('U Chart Diagnostic',{exact:true}).press('Enter');
+  const diagnostic=chart.getByRole('region',{name:'Poisson probability plot',exact:true});
+  await diagnostic.locator('.main-svg').first().waitFor();
+  const stageSelect=chart.getByLabel('Diagnostic stage',{exact:true});
+  const diagnosticRows=()=>diagnostic.evaluate(el=>el.data[0].customdata.slice().sort((a,b)=>a-b));
+  assert.deepEqual(await diagnosticRows(),Array.from({length:15},(_,index)=>index+1));
+  await stageSelect.selectOption('1');
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Poisson probability plot"]')?.data?.[0]?.customdata?.length===10);
+  assert.deepEqual(await diagnosticRows(),Array.from({length:10},(_,index)=>index+16));
+  await chart.getByText('U Chart Diagnostic',{exact:true}).press('Enter');
 
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const options=member.locator('#pp-result-graph-options'),inspector=member.locator('#pp-result-inspector');
@@ -99,5 +132,15 @@ export async function checkUChart(browser,origin){
   await editor.waitFor();
   assert.equal(await mode.inputValue(),'column');
   assert.equal(await setup.getByLabel('Subgroup sizes',{exact:true}).locator('option:checked').textContent(),'Number of Pages');
+  await openSection('Historical parameters');
+  const firstRate=stageTable.getByLabel('Stage historical rate 1',{exact:true});
+  await firstRate.waitFor();
+  assert.equal(Number(await firstRate.inputValue()),.16);
+  assert.equal(await stageTable.getByLabel('Stage rate source 2',{exact:true}).inputValue(),'estimate');
+  await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  await chart.getByText('U Chart Diagnostic',{exact:true}).press('Enter');
+  await diagnostic.locator('.main-svg').first().waitFor();
+  assert.deepEqual(await diagnosticRows(),Array.from({length:15},(_,index)=>index+1));
  }finally{await page.close();}
 }

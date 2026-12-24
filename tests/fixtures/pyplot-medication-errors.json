@@ -1,0 +1,7 @@
+{
+  "source": "https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/control-charts/how-to/attributes-charts/u-chart-diagnostic/before-you-start/example/",
+  "errors": [71, 15, 84, 56, 18, 69, 12, 20, 39, 93, 62, 33, 3, 79, 12, 28, 91, 42, 31, 13, 68, 15, 147, 67, 52, 94, 82, 91, 7, 58, 61, 16],
+  "patients": [5750, 9010, 7179, 6830, 7134, 8478, 8858, 7412, 7537, 8957, 8330, 9810, 8645, 5716, 9240, 7243, 8846, 6215, 4718, 4993, 9356, 7654, 4535, 5659, 5593, 9550, 7589, 8520, 9606, 6808, 8876, 5355],
+  "ratioPercent": 738.5,
+  "upperPercent": 144.1
+}

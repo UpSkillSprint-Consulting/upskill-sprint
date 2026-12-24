@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const transcription=require('./fixtures/pyplot-transcription-errors.json');
+const medication=require('./fixtures/pyplot-medication-errors.json');
 
 const rules=[{id:1,k:3},{id:2,k:9},{id:3,k:6},{id:4,k:14}];
 const number=name=>({name,type:'number'});
@@ -98,4 +99,58 @@ test('U Chart replays its worksheet source, options, limit styling, split and zo
  assert.equal(saved.graph.formatting.imr.upperLimitColor,'#552299');
  assert.deepEqual(saved.graph.formatting.imr.zoom,graph.formatting.imr.zoom);
  assert.deepEqual(await restored('statisticalComputation',saved.request),data);
+ const legacy=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{
+  results:{...results,schemaVersion:57},
+ }});
+ const legacyWorker=createWorkerService({portableImportsEnabled:true});
+ const legacyArchive=await legacyWorker('workspacePersistence',{action:'importPortable',confirmed:true,blob:legacy.blob});
+ assert.deepEqual(await legacyWorker('statisticalComputation',legacyArchive.configuration.results.documents[0].request),data);
+});
+
+test('blank worksheet rates estimate individual stages and an explicit estimate overrides a global rate',async()=>{
+ const {ids,run,worker,createWorkerService}=await fixture(
+  [number('Errors'),number('Pages'),{name:'Stage',type:'text'},number('Rate')],
+  [[2,10,'A',.16],[3,20,'A',null],[8,20,'B',.34],[6,30,'B',null],[7,30,'A',null],[10,20,'A',null]]);
+ const options={exposureColumnId:ids[1],stageColumnId:ids[2]};
+ const stages=data=>data.result.panels[0].stages.map(stage=>[stage.label,stage.startRow,stage.i.center,stage.historicalMean]);
+ const mixed=await run({...options,historicalMeanColumnId:ids[3]});
+ assert.deepEqual(stages(mixed),[['A',1,.16,true],['B',3,.28,false],['A',5,.34,true]]);
+ const request={...options,historical:{mean:.21},stageHistorical:[
+  {stage:'A',startRow:1,mean:.16},{stage:'B',startRow:3,estimate:true},{stage:'A',startRow:5,mean:.34},
+ ]};
+ const data=await run(request);
+ assert.deepEqual(stages(data),stages(mixed));
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const {U_CHART_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const graph=defaultGraphOptions();
+ const results={schemaVersion:U_CHART_WORKSPACE_VERSION,layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
+  open:['u'],active:'u',documents:[{id:'u',kind:'u-chart',title:'Mixed stage rates',request:data.request,graph,policy:'manual'}]};
+ const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results}});
+ const restored=createWorkerService({portableImportsEnabled:true});
+ const archive=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ const [saved]=archive.configuration.results.documents;
+ assert.deepEqual(await restored('statisticalComputation',saved.request),data);
+});
+
+test('U Chart Diagnostic reproduces Minitab Medication Errors and uses the selected baseline',async()=>{
+ const {ids,run}=await fixture([number('Errors'),number('Patients')],
+  medication.errors.map((count,i)=>[count,medication.patients[i]]));
+ const request={exposureColumnId:ids[1]};
+ const diagnostic=phase(await run(request)).diagnostic;
+ assert.equal(diagnostic.baseline,32);
+ assert.equal(Number(diagnostic.ratio.toFixed(1)),medication.ratioPercent);
+ assert.equal(Number(diagnostic.upper.toFixed(1)),medication.upperPercent);
+ assert.equal(diagnostic.lower,60);
+ assert.equal(diagnostic.decision,'over');
+ assert.equal(diagnostic.points.filter(point=>point.inFit).length,16);
+ assert.deepEqual(diagnostic.points.map(point=>point.row).sort((a,b)=>a-b),Array.from({length:32},(_,index)=>index+1));
+ const selected=phase(await run({...request,estimateMode:'omit',estimateRows:'1'})).diagnostic;
+ assert.equal(selected.baseline,31);
+ assert.equal(selected.points.some(point=>point.row===1),false);
+ const tied=await fixture([number('Errors'),number('Exposure')],Array.from({length:12},(_,index)=>[100+(index%3),100]));
+ const under=phase(await tied.run({exposureColumnId:tied.ids[1]})).diagnostic;
+ assert.equal(under.decision,'under');
+ assert.equal(new Set(under.points.slice(0,4).map(point=>point.score)).size,1);
+ const short=await run({...request,estimateMode:'include',estimateRows:'1:3'});
+ assert.equal(phase(short).diagnostic,null);
 });

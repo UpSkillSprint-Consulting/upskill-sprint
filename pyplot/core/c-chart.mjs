@@ -3,7 +3,7 @@ import {DataError} from './data-error.mjs';
 import {collectOrderedControlData,imrColumns,imrSignals,normalizeImrOptions,stageOverride} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 import {checkFields} from './validation-policy.mjs';
-import {gammaCdf} from './histogram-distribution-fit.mjs';
+import {uChartDiagnostic} from './u-chart-diagnostic.mjs';
 
 export const C_CHART='c-chart';
 export const C_CHART_NAME='C Chart';
@@ -23,8 +23,14 @@ function normalizeDefectChartOptions(input,columnId,rate){
  checkFields(input,[...commonFields,'exposureColumnId','historicalMeanColumnId',...rateFields],code);
  const {exposureColumnId=null,historicalMeanColumnId=null,exposureSize=null,limitsSize=null,...common}=input;
  if(common.historical)checkFields(common.historical,['mean'],code);
- for(const item of Array.isArray(common.stageHistorical)?common.stageHistorical:[])
-  checkFields(item,['stage','startRow','mean'],code);
+ const overrides=Array.isArray(common.stageHistorical)?common.stageHistorical:[];
+ for(const item of overrides){
+  checkFields(item,['stage','startRow','mean',...(rate?['estimate']:[])],code);
+  if(item.estimate!==undefined&&(item.estimate!==true||item.mean!=null))
+   fail('An estimated stage cannot have a historical defect rate.');
+ }
+ if(rate&&Array.isArray(common.stageHistorical))
+  common.stageHistorical=overrides.map(({estimate,...stage})=>stage);
  const base=normalizeImrOptions(common,columnId);
  if(!base.measurements.length)fail('Choose at least one defect count column.');
  for(const id of [exposureColumnId,historicalMeanColumnId])
@@ -45,7 +51,8 @@ function normalizeDefectChartOptions(input,columnId,rate){
   fail('Display bounds for defect counts must be nonnegative, with a positive upper bound.');
  const options=Object.fromEntries(commonFields.map(key=>[key,base[key]]));
  options.historical={mean:base.historical.mean};
- options.stageHistorical=base.stageHistorical.map(({sigma,...item})=>item);
+ options.stageHistorical=base.stageHistorical.map(({sigma,...item},index)=>
+  rate&&overrides[index].estimate?{...item,estimate:true}:item);
  if(rate){
   if((exposureColumnId===null)===(exposureSize===null))fail('Choose an exposure column or enter a constant subgroup size.');
   for(const size of [exposureSize,limitsSize])
@@ -108,9 +115,10 @@ export async function computeDefectChart(dataset,request,context){
     }
    }
    const stored=history===null?null:index<reader.rowCount?reader.value(index,history):null;
-   if(history!==null&&(!Number.isFinite(stored)||stored<0))
+   if(history!==null&&!(rate&&stored===null)&&(!Number.isFinite(stored)||stored<0))
     fail('Enter a nonnegative historical mean in worksheet row '+(index+1)+' for stage '+phase.label+'.');
-   const historical=stageOverride(stageOptions.stageHistorical,phase)?.mean??options.historical.mean??stored;
+   const override=stageOverride(stageOptions.stageHistorical,phase);
+   const historical=override?.estimate?null:override?.mean??options.historical.mean??stored;
    if(rate&&!Number.isFinite(totalExposure))fail('The total baseline exposure exceeds the supported numeric range.');
    const center=historical??(estimationCount?(rate?totalDefects/totalExposure:average):null);
    if(rate){
@@ -128,20 +136,9 @@ export async function computeDefectChart(dataset,request,context){
     const flags=imrSignals(entries.map(point=>point.value),entries.map(point=>point.i),options.individualRules,{countRuns:true});
     if(historical===null&&estimationCount<20)warnings.add('U_CHART_PRELIMINARY_BASELINE');
     if(center===null)warnings.add('U_CHART_LIMITS_UNAVAILABLE');
-    let dispersion=null;
-    if(estimationCount>1&&totalDefects>0){
-     const estimatedRate=totalDefects/totalExposure;
-     const statistic=entries.reduce((sum,point)=>{
-      if(!point.estimate||point.value===null)return sum;
-      const expected=estimatedRate*point.exposure;
-      return sum+(point.raw-expected)**2/expected;
-     },0);
-     const df=estimationCount-1;
-     if(Number.isFinite(statistic))dispersion={ratio:statistic/df,baseline:estimationCount,
-      approximateP:Math.min(1,2*Math.min(gammaCdf(df/2,statistic/2),gammaCdf(df/2,statistic/2,true)))};
-    }
     return {...phase,i:{...countLimit,center},estimationCount,historicalMean:historical!==null,
-     totalDefects,totalExposure,dispersion,points:entries.map((point,index)=>({...point,iSignals:flags[index]}))};
+     totalDefects,totalExposure,diagnostic:uChartDiagnostic(entries),
+     points:entries.map((point,index)=>({...point,iSignals:flags[index]}))};
    }
    const scale=center===null?null:Math.sqrt(center);
    const i=center===null?countLimit:{center,scale,lower:Math.max(0,center-k*scale),upper:center+k*scale};
