@@ -1194,3 +1194,31 @@ test('chart tools share the result action row and follow the chart into full scr
  assert.equal(size.nextElementSibling,axes);
  assert.equal(axes.nextElementSibling,maximize);
 });
+
+test('the navigator lists each result once, under Analyses or Graphs, with counts and a kept focus',async t=>{
+ const {createResultWorkspaceView}=await import('../pyplot/core/result-workspace-view.mjs');
+ const {window}=new JSDOM('<main></main><nav id="a"></nav><nav id="g"></nav>',{url:'https://pyplot.invalid/'});t.after(()=>window.close());
+ const {document}=window,root=document.querySelector('main');
+ const analyses=document.getElementById('a'),graphs=document.getElementById('g');
+ const source={datasetId:'data-1',version:1};
+ const kinds={overview:['profile'],capability:['capability'],imr:['i-mr'],xbar:['xbar-r'],cchart:['c-chart'],uchart:['u-chart'],
+  model:['quantile-model'],line:['scatterplot',{regression:{}}],quantile:['scatterplot',{quantileRegression:{}}],
+  scatter:['scatterplot'],fusion:['scatterplot',{fusion:{},regression:{}}],box:['boxplot'],pareto:['pareto'],histogram:['reference-histogram']};
+ const expected={analyses:['overview','capability','imr','xbar','cchart','uchart','model','line','quantile'],
+  graphs:['scatter','fusion','box','pareto','histogram']};
+ let view,counts;
+ view=createResultWorkspaceView({document,root,navigator:analyses,graphNavigator:graphs,showResultCounts:value=>{counts=value;},
+  reveal(){},changed(){},editProfile(){},getOwner:()=>null,renderProfile(){},api:{}});
+ view.show(true);
+ view.restore({schemaVersion:2,documents:Object.entries(kinds).map(([id,[kind,options={}]])=>
+  ({id,title:id,kind,request:{method:kind,...(kind==='profile'?source:{source}),options},policy:'manual',graph})),open:[],active:null,layout});
+ const listed=host=>[...host.querySelectorAll('button')].map(item=>item.dataset.result);
+ assert.deepEqual(listed(analyses),expected.analyses);
+ assert.deepEqual(listed(graphs),expected.graphs);
+ assert.deepEqual(counts,{analyses:9,graphs:5});
+ graphs.querySelector('[data-result="box"]').focus();
+ view.datasets({datasets:[{id:'data-1',version:1}]});
+ assert.equal(document.activeElement.dataset.result,'box');
+ view.datasets({datasets:[]});
+ assert.deepEqual(counts,{analyses:0,graphs:0});
+});
