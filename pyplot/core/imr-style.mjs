@@ -14,7 +14,7 @@ export function normalizeImrStyle(input){
  checkFields(input,Object.keys(IMR_STYLE_DEFAULTS),code);
  const style={...IMR_STYLE_DEFAULTS,...input};
  const fail=()=>{throw new DataError(code,'Enter valid I-MR chart formatting.');};
- if(!['stacked','side','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
+ if(!['stacked','side','separate','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
  for(const [key,initial] of Object.entries(IMR_STYLE_DEFAULTS)){
   const value=style[key];
   if(typeof initial==='boolean'&&typeof value!=='boolean')fail();
@@ -37,7 +37,7 @@ export function createImrOptions(document,field,parent){
   controls[key]=field('I-MR '+label,'imr-'+key,type,choices,root);
   return controls[key];
  };
- add('layout','Panel layout','select',[['stacked','Stacked'],['side','Side by side'],['individual','Individuals only'],['range','Moving Range only']]);
+ add('layout','Panel layout','select',[['stacked','Stacked'],['side','Side by side'],['separate','Separate plots'],['individual','Individuals only'],['range','Moving Range only']]);
  const stream=add('stream','Measurement and stream','select',[]);
  for(const [key,label] of Object.entries({sharedY:'Match Y-scales across comparable streams',connect:'Connect observations',
   markers:'Show observation markers',limits:'Show control limits',center:'Show center lines',stages:'Show stage separators',

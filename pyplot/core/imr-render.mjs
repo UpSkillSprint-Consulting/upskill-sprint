@@ -84,7 +84,7 @@ function displayedStages(panel,last){
   .filter(stage=>stage.shown.length);
 }
 
-export function imrFigure(data,graph,width,height,selection=null){
+export function imrFigure(data,graph,width,height,selection=null,chart=null){
  const {options}=data.request;
  const style=normalizeImrStyle(graph.formatting?.imr??{}),format=adaptiveFormat(graph);
  const panels=data.result.panels;
@@ -93,15 +93,16 @@ export function imrFigure(data,graph,width,height,selection=null){
  const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
  const [primary,secondary]=template.layout.colorway;
  const stages=displayedStages(panel,options.last);
- const small=width<660,side=style.layout==='side'&&!small;
- const keys=style.layout==='individual'?['i']:style.layout==='range'?['mr']:['i','mr'];
+ const small=width<660,side=!chart&&style.layout==='side'&&!small;
+ const keys=chart?[chart]:style.layout==='individual'?['i']:style.layout==='range'?['mr']:['i','mr'];
  const one=keys.length===1,heightNeeded=one?345:side?390:570;
  const exactHeight=height??heightNeeded;
  const color={i:style.individualColor||primary,mr:style.rangeColor||secondary,signal:style.signalColor||'#c63a45',
   center:style.centerColor||template.layout.font.color,limit:style.limitColor||'#a54b49',stage:style.stageColor||'#8193a3'};
  const lastPoint=stages.at(-1)?.shown.at(-1);
- const latestAlarm=lastPoint&&(lastPoint.iSignals.length||lastPoint.mrSignals.length);
- const title=escape(graph.title||'I-MR Chart · '+label(panel));
+ const latestAlarm=lastPoint&&keys.some(key=>lastPoint[key==='i'?'iSignals':'mrSignals'].length);
+ const chartTitle=chart==='i'?'Individuals Chart':chart==='mr'?'Moving Range Chart':'I-MR Chart';
+ const title=escape(graph.title&&chart?graph.title+' · '+chartTitle:graph.title||chartTitle+' · '+label(panel));
  const layout={template,width,height:exactHeight,showlegend:showChartLegend(graph,2),
   legend:plotlyLegendOptions(graph,width,[{label:'Observations'},{label:'Signals'}]),
   title:{text:title+(style.subtitle?'<br><sup>'+escape(style.subtitle)+'</sup>':'')},
@@ -202,12 +203,19 @@ export function imrFigure(data,graph,width,height,selection=null){
 
 export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError,onRows,onStore,onStream}){
  const node=(tag,label)=>{const element=document.createElement(tag);if(label!=null)element.textContent=label;return element;};
- const wrapper=node('section'),toolbar=node('div'),plot=node('div'),details=node('section'),report=node('section'),status=node('p');
- wrapper.className='pp-imr-result';toolbar.className='pp-imr-toolbar';plot.className='pp-imr-canvas';plot.dataset.ppChartFrame='';
- plot.setAttribute('role','region');plot.setAttribute('aria-label','Individuals and Moving Range charts');
+ const wrapper=node('section'),toolbar=node('div'),details=node('section'),report=node('section'),status=node('p');
+ wrapper.className='pp-imr-result';toolbar.className='pp-imr-toolbar';
  status.setAttribute('role','status');status.className='pp-imr-status';
  details.setAttribute('aria-label','Selected observation');details.setAttribute('aria-live','polite');
  const style=normalizeImrStyle(graph.formatting?.imr??{});
+ const separate=style.layout==='separate';
+ const plots=(separate?['i','mr']:[null]).map(key=>{
+  const plot=node('div');
+  plot.className='pp-imr-canvas';plot.dataset.ppChartFrame='';
+  plot.setAttribute('role','region');
+  plot.setAttribute('aria-label',key==='i'?'Individuals chart':key==='mr'?'Moving Range chart':'Individuals and Moving Range charts');
+  return {key,plot};
+ });
  const activeIndex=Math.min(style.stream,data.result.panels.length-1);
  const panel=data.result.panels[activeIndex];
  if(!panel){
@@ -322,7 +330,8 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   next.addEventListener('click',()=>{offset+=pageSize;refresh();});
   findings.append(summary,position,list,previous,next);refresh();report.append(findings);
  }
- wrapper.prepend(toolbar);wrapper.append(plot,status,details,report);host.append(wrapper);
+ wrapper.prepend(toolbar);wrapper.append(...plots.map(({plot})=>plot),status,details,report);host.append(wrapper);
+ const purge=()=>plots.forEach(({plot})=>library?.purge(plot));
  async function draw(force=false){
   if(!library||disposed)return;
   if(drawing){pending=true;return;}
@@ -330,26 +339,35 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   if(!force&&actualWidth===width&&actualHeight===height)return;
   actualWidth=width;actualHeight=height;drawing=true;
   try{
-   const figure=imrFigure(data,graph,width,height,selected);
-   await library.react(plot,figure.traces,figure.layout,{displayModeBar:true,displaylogo:false,scrollZoom:false,responsive:false});
-   if(disposed){library.purge(plot);return;}
+   for(const {key,plot} of plots){
+    const figure=imrFigure(data,graph,width,height,selected,key);
+    const filename=key==='i'?'individuals-chart':'moving-range-chart';
+    await library.react(plot,figure.traces,figure.layout,{displayModeBar:true,displaylogo:false,scrollZoom:false,responsive:false,
+     ...(key?{toImageButtonOptions:{filename}}:{})});
+    if(disposed)return;
+   }
    if(!attached){
     attached=true;
-    plot.on('plotly_click',event=>{
+    for(const {plot} of plots)plot.on('plotly_click',event=>{
      const point=event.points.find(item=>Array.isArray(item.customdata));
      if(point)selectPoint(point.customdata[0],point.customdata[1],point.data.meta);
     });
    }
    onReady?.();
   }catch(error){if(!disposed){status.textContent='I-MR Chart could not be drawn.';onError?.(error);}}
-  finally{drawing=false;if(pending){pending=false;void draw(true);}}
+  finally{drawing=false;if(disposed)purge();else if(pending){pending=false;void draw(true);}}
  }
  loadRenderer({webgl:Boolean(panel.stages.some(stage=>stage.points.length>6000))}).then(renderer=>{
   if(disposed)return;
   library=renderer;void draw();stopResize=observeChartSize(wrapper,()=>void draw());
  }).catch(error=>{if(!disposed)onError?.(error);});
  return {
-  dispose(){disposed=true;stopResize?.();if(!drawing)library?.purge(plot);wrapper.remove();},
-  async image(format){if(!library||drawing||disposed)throw new Error('Wait for the chart to finish drawing.');return library.toImage(plot,{format});},
+  dispose(){disposed=true;stopResize?.();if(!drawing)purge();wrapper.remove();},
+  async image(format){
+   if(!library||drawing||disposed)throw new Error('Wait for the chart to finish drawing.');
+   if(!separate)return library.toImage(plots[0].plot,{format});
+   const {traces,layout}=imrFigure(data,graph,actualWidth,actualHeight,selected);
+   return library.toImage({data:traces,layout},{format});
+  },
  };
 }

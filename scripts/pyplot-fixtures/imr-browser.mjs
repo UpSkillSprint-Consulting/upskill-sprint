@@ -76,7 +76,11 @@ export async function checkImr(browser,origin){
   await member.locator('#pp-explorer').getByText('28',{exact:true}).first().waitFor();
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const options=member.locator('#pp-result-graph-options');
-  await options.getByText('I-MR panels and guides',{exact:true}).click();
+  const revealGraphLayout=async()=>{
+   const summary=options.getByText('I-MR panels and guides',{exact:true});
+   if(!await summary.evaluate(el=>el.parentElement.open))await summary.click();
+  };
+  await revealGraphLayout();
   await options.getByLabel('I-MR Panel layout',{exact:true}).selectOption('side');
   await options.getByLabel('I-MR Control limit color (hex, blank for theme)',{exact:true}).fill('#a33467');
   await member.locator('#pp-result-inspector').getByRole('button',{name:'Apply graph options',exact:true}).click();
@@ -118,6 +122,26 @@ export async function checkImr(browser,origin){
   await editor.waitFor({state:'hidden'});
   await plot.locator('.modebar').waitFor();
   await chart.getByText(/2026-11-08 \(worksheet row 1\)\. Showing standard Individuals limits/).waitFor();
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  await revealGraphLayout();
+  await options.getByLabel('I-MR Panel layout',{exact:true}).selectOption('separate');
+  await member.locator('#pp-result-inspector').getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await member.locator('#pp-result-inspector').getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  const individuals=chart.getByRole('region',{name:'Individuals chart',exact:true});
+  const movingRange=chart.getByRole('region',{name:'Moving Range chart',exact:true});
+  async function checkSeparate(){
+   await individuals.locator('.modebar').waitFor();
+   await movingRange.locator('.modebar').waitFor();
+   for(const [figure,kind] of [[individuals,'i'],[movingRange,'mr']]){
+    const axes=await figure.evaluate(el=>({single:!el._fullLayout.yaxis2,types:[...new Set(el.data.map(trace=>trace.meta))],
+     size:[el._fullLayout.width,el._fullLayout.height],range:el._fullLayout.xaxis.range}));
+    assert.ok(axes.single);
+    assert.deepEqual(axes.types,[kind]);
+    assert.deepEqual(axes.size,size);
+    assert.ok(axes.range.length===2);
+   }
+  }
+  await checkSeparate();
   const enable=async()=>{
    await member.locator('#wp-consent-check').check();
    await member.locator('#wp-enable').click();
@@ -132,11 +156,10 @@ export async function checkImr(browser,origin){
   await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await close.press('Enter');
-  await plot.locator('.modebar').waitFor();
+  await checkSeparate();
   await chart.getByText(/2026-11-08 \(worksheet row 1\)\. Showing standard Individuals limits/).waitFor();
-  assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis2.matches),'x');
-  assert.ok(await plot.evaluate(el=>el.layout.shapes.some(shape=>shape.line?.color==='#a33467')));
-  assert.deepEqual(await dimension(),size);
+  assert.ok(await individuals.evaluate(el=>el.layout.shapes.some(shape=>shape.line?.color==='#a33467')));
+  assert.ok(await movingRange.evaluate(el=>el.layout.shapes.some(shape=>shape.line?.color==='#a33467')));
   await openEditor();
   assert.equal(await setup.getByLabel('Historical sigma',{exact:true}).inputValue(),'0.3');
   assert.equal(await setup.getByLabel('Stage column',{exact:true}).locator('option:checked').textContent(),'Phase date');
