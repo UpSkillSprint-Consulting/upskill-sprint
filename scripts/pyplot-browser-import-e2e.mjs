@@ -242,11 +242,11 @@ try{
    },[text,html]);
    assert.equal(await pastePage('A plain sentence',''),false);
    assert.equal(await pastePage('Heat\tLoad\tTemp\r\nH1\t1,234.50\t20.5\r\nH2\t2,345.75\t21\r\n\t\t\r\n','<table><tr><td>Heat</td></tr></table>'),true);
-   await quick.getByRole('status').getByText(/Imported Pasted data · 2 rows × 3 columns\. Read as text because of commas or symbols: Load\./).waitFor();
+   await quick.getByRole('status').getByText(/Imported Worksheet 1 · 2 rows × 3 columns\. Read as text because of commas or symbols: Load\./).waitFor();
    assert.equal(await pastePage('X\tY\r\n1\t2\r\n3\t4\r\n',''),true);
-   await quick.getByRole('status').getByText('Imported Pasted data 2 · 2 rows × 2 columns.',{exact:true}).waitFor();
-   const pasted=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.filter(d=>d.name.startsWith('Pasted data')).map(d=>[d.name,d.source.kind,d.rowCount]));
-   assert.deepEqual(pasted.sort((a,b)=>a[0].length-b[0].length),[['Pasted data','tsv',2],['Pasted data 2','tsv',2]]);
+   await quick.getByRole('status').getByText('Imported Worksheet 2 · 2 rows × 2 columns.',{exact:true}).waitFor();
+   const pasted=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.filter(d=>d.name.startsWith('Worksheet ')).map(d=>[d.name,d.source.kind,d.rowCount]));
+   assert.deepEqual(pasted.sort(),[['Worksheet 1','tsv',2],['Worksheet 2','tsv',2]]);
    for(const [name,bytes,mimeType] of [
     ['quick.tsv',Buffer.from(csv.replaceAll(',','\t')),'text/tab-separated-values'],
     ['quick.json',Buffer.from('[{"X":1,"Y":2,"Lot":"North"},{"X":4,"Y":6,"Lot":"South"}]'),'application/json'],

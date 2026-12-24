@@ -1,3 +1,4 @@
+import {createBlankWorksheet} from './blank-worksheet.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
 import {APPLICATION_COMMANDS, CONTROL_CHART_GROUPS, PLOT_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
@@ -737,15 +738,27 @@ export function createApplicationShell(document) {
   });
   worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, tabColorLabel, worksheetToolsToggle,tabMenu);
   const sheetTabs = node('div', null, 'pp-sheet-tabs');
-  sheetTabs.append(tabs, addWorksheet, columnPager);
+  // With no data yet, an empty sheet is ready for copied cells. Quick Import turns it on once importing is allowed.
+  const blankTab = node('span', 'Worksheet 1', 'pp-blank-sheet-tab');
+  const blankSheet = createBlankWorksheet(document, {onType: () => {
+    sheetActionStatus.textContent = 'Typing into an empty sheet is not available yet. Paste copied cells, then double-click a cell to edit it.';
+  }});
+  let canPaste = false;
+  function updateBlankSheet() {
+    const blank = canPaste && !entries.size;
+    if (!blank && !blankSheet.root.hidden) sheetActionStatus.textContent = '';
+    blankSheet.root.hidden = blankTab.hidden = !blank;
+    worksheet.classList.toggle('pp-worksheet-blank', blank);
+  }
+  sheetTabs.append(blankTab, tabs, addWorksheet, columnPager);
   worksheetData.prepend(sheetFilters);
-  worksheet.append(worksheetHeader, sheetTabs, sheetActionStatus, explorer);
+  worksheet.append(worksheetHeader, sheetTabs, sheetActionStatus, blankSheet.root, explorer);
   explorer.addEventListener('pp-show-worksheet-tools',()=>{
     if(ready)setWorksheetToolsExpanded(true);
   });
 
   function createSplitter({label, controls, min, max, value, axis, container, property}) {
-    const separator = node('div', null, 'pp-shell-divider');
+    const separator = node('div', null, 'pp-shell-divider'), initial = value;
     separator.tabIndex = 0;
     separator.setAttribute('role', 'separator');
     separator.setAttribute('aria-label', label);
@@ -758,6 +771,7 @@ export function createApplicationShell(document) {
       value = Math.max(min, Math.min(max, Math.round(next)));
       container.style.setProperty(property, value + '%');
       separator.setAttribute('aria-valuenow', value);
+      container.classList.toggle(property.slice(2) + '-default', value === initial);
       if(previous!==value&&!restoringLayout)onLayoutChange();
     };
     update(value);
@@ -981,6 +995,7 @@ export function createApplicationShell(document) {
     emptyWorksheets.hidden = Boolean(datasets.length);
     worksheetHeading.textContent = 'Worksheets (' + datasets.length + ')';
     tabs.hidden = !datasets.length;
+    updateBlankSheet();
     syncTabColorControl();
     const active = datasets.find(dataset => dataset.id === currentDataset?.id);
     worksheetToolsToggle.hidden = columnPager.hidden = !active;
@@ -1043,7 +1058,8 @@ export function createApplicationShell(document) {
   return Object.freeze({
     recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
-      toolbarButton:quickToolbar,menuButton:quickMenu,pasteButtons:[pasteWelcome,pasteMenu],revealTarget:()=>toggle(top,resultsToggle,true)},
+      toolbarButton:quickToolbar,menuButton:quickMenu,pasteButtons:[pasteWelcome,pasteMenu],
+      blankSheet:{region:blankSheet.region,show(allowed){canPaste=allowed;updateBlankSheet();}},revealTarget:()=>toggle(top,resultsToggle,true)},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.

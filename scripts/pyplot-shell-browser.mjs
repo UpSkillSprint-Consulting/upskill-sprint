@@ -421,6 +421,8 @@ try {
       await page.locator('#pe-edit [type=submit]').click();
       await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v2'));
       assert.equal(await worksheets.getByRole('tab').getAttribute('id'),firstId);
+      // The dataset manager still floats over the worksheet.
+      await closeWindows();
       await page.locator('#pe-column').selectOption({label:'Diameter (mm)'});
       await page.locator('#pe-column-name').fill('Renamed measurement');
       await page.getByRole('button',{name:'Rename column',exact:true}).click();

@@ -200,7 +200,7 @@ export function formattedNumberColumns(text,columns){
  }).map(column=>column.name);
 }
 
-export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,pasteButtons=[],revealTarget=()=>{},api,policy,canImport,onReview,onImported}){
+export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,pasteButtons=[],blankSheet,revealTarget=()=>{},api,policy,canImport,onReview,onImported}){
  const panel=document.createElement('div');
  panel.className='pp-quick-import';
  const picker=document.createElement('input');
@@ -306,7 +306,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(file.size>policy.maxSourceBytes){say('This file exceeds '+policy.maxSourceBytes/1048576+' MiB. Choose a smaller file.');return;}
   await run(()=>file,type);
  }
- async function receivePaste(pasted,fromCells){
+ async function receivePaste(pasted,fromCells,region){
   if(!available()||active)return;
   if(!canImport()){say('Finish the current workspace edit before importing.');return;}
   if(!pasted.trim()){say('There are no cells to paste. Copy them in Excel first.');return;}
@@ -317,12 +317,12 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   closePaste();
   await run(async()=>{
    const names=new Set((await api.list()).datasets.map(({name})=>name));
-   let name='Pasted data';
-   for(let number=2;names.has(name);number++)name='Pasted data '+number;
-   return new File([text],name,{type:'text/plain'});
-  },type,text);
+   let number=1;
+   while(names.has('Worksheet '+number))number++;
+   return new File([text],'Worksheet '+number,{type:'text/plain'});
+  },type,text,region);
  }
- async function run(open,type,pasted){
+ async function run(open,type,pasted,region){
   const controller=new AbortController();
   active=controller;setBusy(true);
   const current=()=>active===controller&&available();
@@ -334,7 +334,15 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
    controller.signal.throwIfAborted();
    const result=await quickImportFile(file,type,api,{
     signal:controller.signal,
-    ask(question,signal){ensureCurrent();return ask(question,signal);},
+    ask(question,signal){
+     ensureCurrent();
+     // Where the cells were pasted already answers the header question, as in Minitab.
+     if(region&&question.kind==='headers'){
+      if(region==='names')return true;
+      if(question.sample[0].some(value=>value.trim()&&Number.isFinite(Number(value))))return false;
+     }
+     return ask(question,signal);
+    },
     progress(message){ensureCurrent();say(message);}
    });
    if(!current())return;
@@ -413,12 +421,16 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
  function pasteOnPage(event){
   if(!available()||active||event.defaultPrevented)return;
   const from=event.target?.closest?event.target:event.target?.parentElement;
-  if(from?.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="grid"], .pp-shell-worksheet'))return;
+  const region=blankSheet?.region(from);
+  if(!region&&from?.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="grid"], .pp-shell-worksheet'))return;
   const {text,fromCells}=clipboardCells(event);
-  if(!fromCells&&!text.includes('\t'))return;
+  if(!fromCells&&!text.includes('\t')&&!(region&&text.trim().includes('\n')))return;
   event.preventDefault();revealTarget();
-  void receivePaste(text,fromCells);
+  void receivePaste(text,fromCells,region);
  }
+ // Safari sends a paste to a page element only when this event is cancelled.
+ function allowPagePaste(event){if(available()&&!active&&blankSheet?.region(event.target))event.preventDefault();}
+ document.addEventListener('beforepaste',allowPagePaste);
  for(const button of pasteButtons)button.addEventListener('click',openPaste);
  document.addEventListener('paste',pasteOnPage);
  welcomeButton?.addEventListener('click',openPicker);
@@ -465,13 +477,15 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
    if(toolbarButton)toolbarButton.hidden=!ready;
    if(menuButton)menuButton.hidden=!ready;
    for(const button of pasteButtons)button.hidden=!ready;
+   blankSheet?.show(ready);
    if(ready)return;
    closePaste();active?.abort();active=null;setBusy(false);
    target.classList.remove('pp-quick-import-hover');say('');
   },
   dispose(){
    ready=false;active?.abort();active=null;pasteBox=null;
-   document.removeEventListener('paste',pasteOnPage);
+   document.removeEventListener('paste',pasteOnPage);document.removeEventListener('beforepaste',allowPagePaste);
+   blankSheet?.show(false);
    for(const button of pasteButtons){button.hidden=true;button.removeEventListener('click',openPaste);}
    if(welcomeButton){welcomeButton.hidden=true;welcomeButton.removeEventListener('click',openPicker);}
    if(toolbarButton){toolbarButton.hidden=true;toolbarButton.removeEventListener('click',openFromToolbar);}
