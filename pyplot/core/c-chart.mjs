@@ -73,6 +73,14 @@ export const normalizeCChartOptions=(input,columnId)=>normalizeDefectChartOption
 export const normalizeUChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,U_CHART);
 export const normalizePChartOptions=(input,columnId)=>normalizeDefectChartOptions(input,columnId,P_CHART);
 
+export function pChartDisplayBoundError(stage,bounds){
+ const {center}=stage.i;
+ if(center===null)return null;
+ if(bounds.lower!==null&&bounds.lower>center)return 'The lower display bound exceeds the center line';
+ if(bounds.upper!==null&&bounds.upper<center)return 'The upper display bound is below the center line';
+ return null;
+}
+
 export function cChartColumns(dataset,request){
  const shared=imrColumns(dataset,request);
  const numericIndex=id=>{
@@ -152,7 +160,8 @@ export async function computeDefectChart(dataset,request,context){
       warnings.add(warningPrefix+'LOW_EXPECTED_COUNT');
      return {...point,exposure:point.exposure??null,value,i,mrSignals:[]};
     });
-    const flags=imrSignals(entries.map(point=>point.value),entries.map(point=>point.i),options.individualRules,{countRuns:true});
+    const flags=imrSignals(entries.map(point=>point.value),entries.map(point=>point.i),options.individualRules,
+     {countRuns:true,pointRuns:proportion});
     if(historical===null&&estimationCount<20)warnings.add(warningPrefix+'PRELIMINARY_BASELINE');
     if(center===null)warnings.add(warningPrefix+'LIMITS_UNAVAILABLE');
     return {...phase,i:{...countLimit,center},estimationCount,historicalMean:historical!==null,

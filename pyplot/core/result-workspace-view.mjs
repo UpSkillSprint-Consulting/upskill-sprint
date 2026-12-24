@@ -1175,7 +1175,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatterMatrix=result.kind===SCATTER_MATRIX,matrixStyle=scatterMatrix?matrixOptions.capture():null;
     const capability=result.kind===CAPABILITY,capabilityStyle=capability?capabilityOptions.capture():null;
     const imr=isControlChart(result.kind),imrStyle=imr?(result.kind===P_CHART?pChartOptions:result.kind===U_CHART?uChartOptions:result.kind===C_CHART?cChartOptions:
-      result.kind===XBAR_S?xbarSOptions:result.kind===XBAR_R?xbarOptions:imrOptions).capture():null;
+      result.kind===XBAR_S?xbarSOptions:result.kind===XBAR_R?xbarOptions:imrOptions).capture(result.graph.formatting?.imr):null;
     if(isPagedControlChart(result.kind)){
       const saved=result.graph.formatting?.imr;
       if(saved?.zoom)imrStyle.zoom=saved.zoom;

@@ -44,6 +44,21 @@ test('Unanswered Calls matches desktop reference limits, pooled center and both 
  assert.deepEqual(stage(guides),observed);
 });
 
+test('P Chart rejects center-crossing display bounds in setup and ignores them in older results',async()=>{
+ const {ids,run}=await fromSample(unansweredCalls);
+ const bounds={lower:.12,upper:.13};
+ const source={exposureColumnId:ids[1],individualBounds:bounds};
+ const data=await run(source);
+ const {pChartDisplayBoundError}=await import('../pyplot/core/c-chart.mjs');
+ assert.match(pChartDisplayBoundError(stage(data),bounds),/lower display bound exceeds/);
+ assert.match(pChartDisplayBoundError(stage(data),{lower:null,upper:.08}),/upper display bound is below/);
+ const {imrFigure}=await import('../pyplot/core/imr-render.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const {traces}=imrFigure(data,defaultGraphOptions(),720,420);
+ close(traces.find(trace=>trace.name==='LCL').y[0],unansweredCalls.firstLimits[0]);
+ close(traces.find(trace=>trace.name==='UCL').y[0],.13);
+});
+
 test('Defective Records reproduces the published diagnostic and retains baseline source rows',async()=>{
  const {ids,run}=await fromSample(defectiveRecords);
  const data=await run({exposureColumnId:ids[1]});
@@ -54,6 +69,13 @@ test('Defective Records reproduces the published diagnostic and retains baseline
  assert.equal(diagnostic.lower,60);
  assert.equal(diagnostic.decision,'over');
  assert.equal(diagnostic.points.filter(point=>point.inFit).length,46);
+ const {P_DIAGNOSTIC_PLOT_METHODS,pDiagnosticPlotScore}=await import('../pyplot/core/u-chart-diagnostic.mjs');
+ const {modelQuantile}=await import('../pyplot/core/distribution-fit.mjs');
+ const quantile=p=>modelQuantile({family:'normal',parameters:{location:0,scale:1}},p);
+ const first=diagnostic.points[0],last=diagnostic.points.at(-1),n=diagnostic.baseline;
+ assert.deepEqual(P_DIAGNOSTIC_PLOT_METHODS.map(([id])=>pDiagnosticPlotScore(first,n,id)),
+  [first.score,quantile(.7/(n+.4)),quantile(1/(n+1)),quantile(.5/n),quantile(1/n)]);
+ close(pDiagnosticPlotScore(last,n,'kaplan-meier'),quantile(1-.1/n));
  const omitted=await run({exposureColumnId:ids[1],estimateMode:'omit',estimateRows:'1'});
  assert.equal(stage(omitted).diagnostic.points.some(point=>point.row===1),false);
  assert.equal(stage(omitted).points[0].row,1);
@@ -82,8 +104,8 @@ test('P Chart validates binomial inputs, clips limits and preserves missing data
 test('all four rules flag known patterns and runs stop at gaps and stage boundaries',async()=>{
  const rows=[
   [100,'A'], ...Array.from({length:9},()=>[55,'Run']),
-  ...[40,41,42,43,44,45,46].map(value=>[value,'Trend']),
-  ...Array.from({length:15},(_,i)=>[i%2?45:55,'Alternating']),
+  ...[40,41,42,43,44,45].map(value=>[value,'Trend']),
+  ...Array.from({length:14},(_,i)=>[i%2?45:55,'Alternating']),
   [55,'Gap'],[55,'Gap'],[null,'Gap'],...Array.from({length:8},()=>[55,'Gap']),
  ];
  const {ids,run}=await setup([number('Rejected'),{name:'Stage',type:'text'}],rows);
@@ -117,6 +139,7 @@ test('P Chart preserves mixed stage proportions, full precision exports, scale a
  assert.match(imrCsv(data)[0],/"Defective count","Subgroup size","Proportion defective","LCL","UCL","Point sigma","Test 1"/);
  assert.deepEqual(imrWorksheet(data,'points').rows.map(row=>row[4]),[1,2,3,4,5,6]);
  const imr={proportionScale:'proportion',split:'stage',splitPage:1,upperLimitColor:'#552299',
+  diagnosticOpen:true,diagnosticStageRow:3,diagnosticPlotMethod:'hazen',
   zoom:[{id:'0/stacked/stage/0/1/pair',axes:{yaxis:[0,.9]}}]};
  const savedGraph={...graph,formatting:{...defaultPlotFormatting(graph.grid),imr}};
  assert.equal(imrFigure(data,savedGraph,720,420).layout.yaxis.title.text,'Proportion defective');

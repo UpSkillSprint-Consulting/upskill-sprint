@@ -307,7 +307,7 @@ function ruleMatches(test,window,lower,upper,value){
  }
 }
 
-export function imrSignals(values,limits,rules,{countRuns=false}={}){
+export function imrSignals(values,limits,rules,{countRuns=false,pointRuns=false}={}){
  const at=index=>Array.isArray(limits)?limits[index]:limits;
  const z=values.map((value,index)=>{
   const {center,scale}=at(index);
@@ -320,7 +320,7 @@ export function imrSignals(values,limits,rules,{countRuns=false}={}){
    if(scale===0&&!countRuns&&test.id!==1)return [];
    // Desktop C Chart counts successive directions for its trend and alternating rules.
    const countDirections=countRuns&&[3,4].includes(test.id);
-   const length=test.id===1?1:test.k+([5,6].includes(test.id)||countDirections?1:0);
+   const length=test.id===1?1:test.k+([5,6].includes(test.id)||countDirections&&!pointRuns?1:0);
    if(index+1<length)return [];
    const start=index+1-length,window=(countDirections?values:z).slice(start,index+1);
    if(window.some(v=>v===null)||!ruleMatches(test,window,lower,upper,value))return [];

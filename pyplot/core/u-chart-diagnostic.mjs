@@ -3,6 +3,22 @@ import {modelQuantile} from './distribution-fit.mjs';
 const normal={family:'normal',parameters:{location:0,scale:1}};
 const score=p=>modelQuantile(normal,p);
 
+export const P_DIAGNOSTIC_PLOT_METHODS=Object.freeze([
+ ['normal-scores','Normal scores (Blom)'],['median-rank','Median rank (Benard)'],
+ ['mean-rank','Mean rank (Herd–Johnson)'],['hazen','Modified Kaplan–Meier (Hazen)'],['kaplan-meier','Kaplan–Meier'],
+]);
+
+export function pDiagnosticPlotScore(point,count,method){
+ const {rank}=point;
+ switch(method){
+ case 'median-rank':return score((rank-.3)/(count+.4));
+ case 'mean-rank':return score(rank/(count+1));
+ case 'hazen':return score((rank-.5)/count);
+ case 'kaplan-meier':return score(rank===count?1-.1/count:rank/count);
+ default:return point.score;
+ }
+}
+
 // Minitab's U Chart Diagnostic uses the Freeman–Tukey transform and Blom normal scores.
 export const uChartDiagnostic=points=>attributeDiagnostic(points,false);
 export const pChartDiagnostic=points=>attributeDiagnostic(points,true);
@@ -52,7 +68,12 @@ function attributeDiagnostic(points,proportion){
   .182+5.75/n+.195/(totalDefects/n));
  const upper=Number.isFinite(upperLimit)?upperLimit:null;
  const stride=Math.ceil(n/5000);
- const pointsForPlot=stride===1?sorted:sorted.filter((_,index)=>index%stride===0||index===n-1);
+ const pointsForPlot=[];
+ for(let index=0;index<n;index+=stride){
+  const point=sorted[index];
+  pointsForPlot.push(proportion?{...point,rank:index+1}:point);
+ }
+ if((n-1)%stride!==0)pointsForPlot.push(proportion?{...sorted.at(-1),rank:n}:sorted.at(-1));
  return {baseline:n,fit,ratio,lower,upper,points:pointsForPlot,
   decision:ratio===null?'unavailable':ratio<lower?'under':upper===null?'unavailable':ratio>upper?'over':'expected'};
 }

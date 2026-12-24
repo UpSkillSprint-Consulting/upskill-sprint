@@ -1,5 +1,5 @@
 import {XBAR_S,controlChartName,isPagedControlChart,isSubgroupChart} from './xbar-r.mjs';
-import {C_CHART,P_CHART,isDefectChart,isRateChart} from './c-chart.mjs';
+import {C_CHART,P_CHART,isDefectChart,isRateChart,pChartDisplayBoundError} from './c-chart.mjs';
 import {IMR_RULES} from './imr.mjs';
 import {IMR_SAVED_ZOOM_LIMIT,imrZoomChanges,normalizeImrStyle} from './imr-style.mjs';
 import {adaptiveFormat,axisTickStyle,axisUnit,categoryTickAngle,plotlyLegendOptions,showChartLegend,tickText} from './adaptive-chart-format.mjs';
@@ -8,7 +8,7 @@ import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
-import {U_DIAGNOSTIC_PERCENTAGES,U_DIAGNOSTIC_TICKS} from './u-chart-diagnostic.mjs';
+import {P_DIAGNOSTIC_PLOT_METHODS,U_DIAGNOSTIC_PERCENTAGES,U_DIAGNOSTIC_TICKS,pDiagnosticPlotScore} from './u-chart-diagnostic.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const label=panel=>panel.measurement+(panel.group?' · '+panel.group:'');
@@ -204,6 +204,7 @@ function subgroupLines(traces,stage,key,x,y,style,color,options,annotate,rate,pr
  const bound=(point,which)=>{
   const fitted=point[key][which],cutoff=display[which];
   if(fitted===null||cutoff===null)return fitted;
+  if(proportion&&(which==='lower'?cutoff>point[key].center:cutoff<point[key].center))return fitted;
   return which==='lower'?Math.max(fitted,cutoff):Math.min(fitted,cutoff);
  };
  const guide=(name,get,stroke,dash,fill=false,width=style.guideWidth)=>{
@@ -542,6 +543,8 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
    MISSING_EXPOSURE:proportion?'Subgroups with missing sizes appear as gaps.':'Subgroups with missing exposure appear as gaps.',
    FIXED_SIZE_VARIATION:'Actual subgroup sizes differ by more than 25% of the largest size. Review the assumed size used for straight limits.'};
   for(const [warning,message] of Object.entries(notes))if(data.warnings.includes(prefix+warning))report.append(node('p',message));
+  if(proportion&&panel.stages.some(stage=>pChartDisplayBoundError(stage,data.request.options.individualBounds)))
+   report.append(node('p','Display bounds that cross a stage center line were ignored. Edit analysis to adjust the bounds.'));
  }else if(defectChart){
   if(data.warnings.includes('C_CHART_PRELIMINARY_BASELINE'))
    report.append(node('p','A stage uses fewer than 20 baseline samples for estimation. Treat its control limits as preliminary.'));
@@ -692,6 +695,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  const diagnosticPlot=rate?node('div'):null;
  const diagnosticStatus=rate?node('p'):null;
  const diagnosticStage=rate?node('select'):null;
+ const diagnosticMethod=proportion?node('select'):null;
  let diagnosticAttached=false;
  if(diagnostic){
   diagnosticPlot.setAttribute('role','region');
@@ -701,11 +705,36 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   diagnosticStage.setAttribute('aria-label','Diagnostic stage');
   diagnosticStage.append(...panel.stages.map((stage,index)=>
    new document.defaultView.Option(stage.label+' · Row '+stage.startRow,index)));
+  if(proportion)diagnosticStage.value=String(Math.max(0,panel.stages.findIndex(stage=>stage.startRow===style.diagnosticStageRow)));
   picker.append(diagnosticStage);
   picker.hidden=panel.stages.length===1;
-  diagnostic.append(node('summary',name+' Diagnostic'),picker,diagnosticStatus,diagnosticPlot);
-  diagnostic.addEventListener('toggle',()=>{if(diagnostic.open)void draw(true);});
-  diagnosticStage.addEventListener('change',()=>void draw(true));
+  diagnostic.append(node('summary',name+' Diagnostic'),picker);
+  if(diagnosticMethod){
+   const label=node('label','Diagnostic plot-point method ');
+   diagnosticMethod.append(...P_DIAGNOSTIC_PLOT_METHODS.map(([value,text])=>new document.defaultView.Option(text,value)));
+   diagnosticMethod.value=style.diagnosticPlotMethod??'normal-scores';
+   label.append(diagnosticMethod);
+   diagnostic.append(label,node('p','The plot-point method changes marker positions. The dispersion fit uses normal scores.'));
+   diagnosticMethod.addEventListener('change',()=>{
+    onChartView?.({diagnosticPlotMethod:diagnosticMethod.value});
+    void draw(true);
+   });
+  }
+  diagnostic.append(diagnosticStatus,diagnosticPlot);
+  let opened=proportion&&Boolean(style.diagnosticOpen);
+  diagnostic.open=opened;
+  diagnostic.addEventListener('toggle',()=>{
+   if(disposed)return;
+   if(proportion&&diagnostic.open!==opened){
+    opened=diagnostic.open;
+    onChartView?.({diagnosticOpen:opened});
+   }
+   if(diagnostic.open)void draw(true);
+  });
+  diagnosticStage.addEventListener('change',()=>{
+   if(proportion)onChartView?.({diagnosticStageRow:panel.stages[Number(diagnosticStage.value)].startRow});
+   void draw(true);
+  });
   report.append(diagnostic);
  }
  async function drawDiagnostic(width){
@@ -727,7 +756,9 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
   const traces=[{
    type:points.length>3000?'scattergl':'scatter',mode:'markers',name:'Baseline subgroups',
-   x:points.map(point=>point.transformed),y:points.map(point=>point.score),customdata:points.map(point=>point.row),
+   x:points.map(point=>point.transformed),
+   y:points.map(point=>diagnosticMethod?pDiagnosticPlotScore(point,baseline,diagnosticMethod.value):point.score),
+   customdata:points.map(point=>point.row),
    marker:{color:template.layout.colorway[0],size:6},
    hovertemplate:'Worksheet row %{customdata}<br>Transformed count %{x:.2f}<extra></extra>',
   }];

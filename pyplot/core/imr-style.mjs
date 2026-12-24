@@ -2,6 +2,7 @@ import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {normalizeChartSize} from './chart-sizing.mjs';
+import {P_DIAGNOSTIC_PLOT_METHODS} from './u-chart-diagnostic.mjs';
 
 export const IMR_ZOOM_AXES=['xaxis','xaxis2','yaxis','yaxis2'];
 export const IMR_SAVED_ZOOM_LIMIT=64;
@@ -27,7 +28,8 @@ export const IMR_STYLE_DEFAULTS=Object.freeze({
 
 export function normalizeImrStyle(input){
  const code='INVALID_RESULT_CONFIGURATION';
- checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),...uLimitStyles,'meanSize','rangeSize','referenceXs','referenceYs','split','splitCount','splitPage','zoom','proportionScale'],code);
+ checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),...uLimitStyles,'meanSize','rangeSize','referenceXs','referenceYs','split','splitCount','splitPage','zoom',
+  'proportionScale','diagnosticOpen','diagnosticStageRow','diagnosticPlotMethod'],code);
  const style={...IMR_STYLE_DEFAULTS,...input};
  const fail=()=>{throw new DataError(code,'Enter valid I-MR chart formatting.');};
  if(!['stacked','side','separate','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
@@ -58,6 +60,9 @@ export function normalizeImrStyle(input){
  }
  if(style.split!==undefined&&!['off','stage','count'].includes(style.split))fail();
  if(style.proportionScale!==undefined&&!['percent','proportion'].includes(style.proportionScale))fail();
+ if(style.diagnosticOpen!==undefined&&typeof style.diagnosticOpen!=='boolean')fail();
+ if(style.diagnosticStageRow!==undefined&&(!Number.isSafeInteger(style.diagnosticStageRow)||style.diagnosticStageRow<1))fail();
+ if(style.diagnosticPlotMethod!==undefined&&!P_DIAGNOSTIC_PLOT_METHODS.some(([key])=>key===style.diagnosticPlotMethod))fail();
  for(const [key,min,max] of [['splitCount',1,500000],['splitPage',0,499999]]){
   if(style[key]!==undefined&&(!Number.isInteger(style[key])||style[key]<min||style[key]>max))fail();
  }
@@ -138,8 +143,10 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
    }
    if(controls.split)controls.splitCount.disabled=controls.split.value!=='count';
   },
-  capture(){
-   return normalizeImrStyle({...sizes,...Object.fromEntries(Object.entries(controls).map(([key,control])=>[key,
+  capture(current){
+   const diagnostic=slug==='p-chart'&&current?Object.fromEntries(['diagnosticOpen','diagnosticStageRow','diagnosticPlotMethod']
+    .filter(key=>Object.hasOwn(current,key)).map(key=>[key,current[key]])):{};
+   return normalizeImrStyle({...sizes,...diagnostic,...Object.fromEntries(Object.entries(controls).map(([key,control])=>[key,
     control.type==='checkbox'?control.checked:control.type==='number'?(control.value===''?(key==='splitCount'?25:null):control.valueAsNumber):
     key==='stream'?Number(control.value):key==='referenceXs'||key==='referenceYs'?
      control.value.trim().split(/\s+/).filter(Boolean).map(Number):control.value]))});

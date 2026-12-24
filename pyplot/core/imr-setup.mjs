@@ -1,7 +1,7 @@
 import {XBAR_S,controlChartName,isSubgroupChart,normalizeXbarOptions} from './xbar-r.mjs';
 import {IMR,IMR_RULES,IMR_RULE_DEFAULTS,IMR_EXTENDED_DEFAULTS,normalizeImrOptions} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
-import {P_CHART,isDefectChart,isRateChart,C_RULE_INTERVALS,normalizeCChartOptions,normalizePChartOptions,normalizeUChartOptions} from './c-chart.mjs';
+import {P_CHART,isDefectChart,isRateChart,C_RULE_INTERVALS,normalizeCChartOptions,normalizePChartOptions,normalizeUChartOptions,pChartDisplayBoundError} from './c-chart.mjs';
 import {createUChartStageSettings} from './u-chart-stage-settings.mjs';
 
 export function createImrSetup({document,api,onResult},kind=IMR){
@@ -383,7 +383,13 @@ export function createImrSetup({document,api,onResult},kind=IMR){
     const data=await api.statisticalComputation({schemaVersion:1,method:kind,methodVersion:1,
      source:{datasetId:id,version,datasetSchemaVersion:schemaVersion,columnId:options.measurements[0]},
      options,selection:edit?.request.selection??null},{signal:controller.signal});
-    if(task===controller)status.textContent=onResult(data.request,data,(name+' · '+(data.result.panels[0]?.measurement??dataset.name)).slice(0,120),edit?.id)?
+    if(task!==controller)return;
+    if(proportion)for(const panel of data.result.panels)for(const stage of panel.stages){
+     const error=pChartDisplayBoundError(stage,options.individualBounds);
+     if(error)throw new Error(error+' for '+panel.measurement+(panel.group?' · '+panel.group:'')+
+      ' · '+stage.label+' (worksheet row '+stage.startRow+'). Adjust the display bounds.');
+    }
+    status.textContent=onResult(data.request,data,(name+' · '+(data.result.panels[0]?.measurement??dataset.name)).slice(0,120),edit?.id)?
      name+' opened in Results.':'The workspace could not add this result.';
    }catch(error){if(task===controller)status.textContent=error.message;}
    finally{if(task===controller){task=null;sync();}}

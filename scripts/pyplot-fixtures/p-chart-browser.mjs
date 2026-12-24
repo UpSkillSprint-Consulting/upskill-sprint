@@ -7,8 +7,8 @@ export async function checkPChart(browser,origin){
  try{
   const {unansweredCalls:sample}=JSON.parse(await readFile(new URL('../../tests/fixtures/pyplot-p-chart-samples.json',import.meta.url),'utf8'));
   const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
-  const columns=sample.names.map(name=>({name,type:'number'}));
-  const rows=sample.defectives.map((count,index)=>[count,sample.sizes[index]]);
+  const columns=[...sample.names.map(name=>({name,type:'number'})),{name:'Stage',type:'text'}];
+  const rows=sample.defectives.map((count,index)=>[count,sample.sizes[index],index<11?'Before':'After']);
   const prepared=source.replace("name:'Sample process measurements'","name:'Unanswered Calls'")
    .replace("{name:'Shift',type:'text'},{name:'Diameter (mm)',type:'number'},{name:'Passed',type:'boolean'}",JSON.stringify(columns).slice(1,-1))
    .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
@@ -60,10 +60,16 @@ export async function checkPChart(browser,origin){
    if(!await section.evaluate(el=>el.closest('details').open))await section.press('Enter');
   };
   await edit.click();
+  await setup.getByLabel('Stage column',{exact:true}).selectOption({label:'Stage'});
   await expand(setup,'Historical parameters');
   await historical.fill('.04');
   await expand(setup,'Control limits and display bounds');
   await assumed.fill('255');
+  const lowerBound=setup.getByLabel('P Chart lower display bound',{exact:true});
+  await lowerBound.fill('.05');
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await setup.getByText(/The lower display bound exceeds the center line/).waitFor();
+  await lowerBound.fill('');
   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});
   await chart.getByText(/^Special-cause signals · /).click();
@@ -72,6 +78,15 @@ export async function checkPChart(browser,origin){
   await selection.getByText(/Defectives: 25 · Inspected: 250/).waitFor();
   await selection.getByRole('button',{name:'Worksheet row 1',exact:true}).click();
   await member.locator('#pp-explorer').getByText('1',{exact:true}).first().waitFor();
+
+  await expand(chart,'P Chart Diagnostic');
+  const diagnosticStage=chart.getByLabel('Diagnostic stage',{exact:true});
+  const method=chart.getByLabel('Diagnostic plot-point method',{exact:true});
+  await diagnosticStage.selectOption({label:'After · Row 12'});
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Binomial probability plot"]')?.data?.[0]?.customdata?.length===10);
+  const scores=await diagnostic.evaluate(el=>el.data[0].y.slice());
+  await method.selectOption('kaplan-meier');
+  await page.waitForFunction(previous=>document.querySelector('[aria-label="Binomial probability plot"]')?.data?.[0]?.y[0]!==previous,scores[0]);
 
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const options=member.locator('#pp-result-graph-options'),inspector=member.locator('#pp-result-inspector');
@@ -125,6 +140,11 @@ export async function checkPChart(browser,origin){
   await page.waitForFunction(expected=>document.querySelector('[aria-label="P Chart"]')?._fullLayout?.xaxis.range[0]===expected,zoom[0]);
   assert.deepEqual(await xRange(),zoom);
   assert.deepEqual(await plot.evaluate(el=>[el._fullLayout.width,el._fullLayout.height]),[730,487]);
+  assert.equal(await chart.getByText('P Chart Diagnostic',{exact:true}).evaluate(el=>el.closest('details').open),true);
+  assert.equal(await diagnosticStage.locator('option:checked').textContent(),'After · Row 12');
+  assert.equal(await method.inputValue(),'kaplan-meier');
+  await diagnostic.locator('.main-svg').first().waitFor();
+  assert.equal(await diagnostic.evaluate(el=>el.data[0].customdata.length),10);
   await edit.click();
   await editor.waitFor();
   await expand(setup,'Historical parameters');
