@@ -140,10 +140,9 @@
 .pp-toolbar-group { display: flex; gap: var(--pp-app-space-1); }
 .pp-shell-toolbar { max-width: 100%; box-sizing: border-box; }
 .pp-shell-toolbar > * { flex: none; }
-.pp-shell-toolbar.pp-toolbar-compact > button:has(svg) > .pp-toolbar-label,
-.pp-shell-toolbar.pp-toolbar-compact > details > summary:has(svg) > .pp-toolbar-label,
-.pp-shell-toolbar.pp-toolbar-compact > .pp-toolbar-group > button:has(svg) > .pp-toolbar-label,
-.pp-shell-toolbar.pp-toolbar-compact > .pp-toolbar-group > details > summary > .pp-toolbar-label { display: none; }
+.pp-shell-toolbar.pp-toolbar-compact :is(.pp-shell-toolbar > button, .pp-shell-toolbar > details > summary, .pp-shell-toolbar > .pp-toolbar-group > button):has(svg):not(.pp-toolbar-key) > .pp-toolbar-label,
+.pp-shell-toolbar.pp-toolbar-icons :is(.pp-shell-toolbar > button, .pp-shell-toolbar > details > summary, .pp-shell-toolbar > .pp-toolbar-group > button):has(svg) > .pp-toolbar-label,
+.pp-shell-toolbar > .pp-toolbar-group > details > summary > .pp-toolbar-label { display: none; }
 .pp-toolbar-more .pp-toolbar-group { display: block; }
 .pp-toolbar-more .pp-shell-menu-items .pp-shell-menu-items {
   position: static;

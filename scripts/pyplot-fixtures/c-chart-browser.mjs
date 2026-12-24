@@ -55,7 +55,7 @@ export async function checkCChart(browser,origin){
   await controls.press('Escape');
   await menu('Stat').press('Escape');
 
-  const statOptions=toolbar.locator('summary[aria-label="Stat options"]');
+  const statOptions=toolbar.locator('summary[aria-label="Stat"]');
   const toolbarControls=statOptions.locator('..').locator('summary').filter({hasText:/^Control Charts$/});
   await statOptions.press('Enter');
   await toolbarControls.press('ArrowRight');

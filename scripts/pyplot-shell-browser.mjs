@@ -239,6 +239,18 @@ try {
       await families.locator('.pp-chart-family[open] > summary').press('Escape');
       assert.equal(await families.locator('.pp-chart-family[open]').count(),0);
       await menu('Graph').press('Escape');
+      // The main commands keep visible labels, each command appears once, and More waits until it is needed.
+      const toolbarLabels=()=>ui.locator('.pp-shell-toolbar').evaluate(bar=>[...bar.querySelectorAll('.pp-toolbar-label')]
+        .filter(label=>label.getClientRects().length).map(label=>label.textContent));
+      const size=page.viewportSize();
+      await page.setViewportSize({width:1440,height:size.height});
+      await page.waitForFunction(()=>!document.querySelector('.pp-shell-toolbar').matches('.pp-toolbar-compact'));
+      assert.deepEqual(await toolbarLabels(),['New','Open','Save','Undo','Redo','Import','Graph','Stat','Capability']);
+      await page.setViewportSize({width:800,height:size.height});
+      await page.waitForFunction(()=>document.querySelector('.pp-shell-toolbar').matches('.pp-toolbar-compact'));
+      assert.deepEqual(await toolbarLabels(),['Import','Graph','Stat','Capability']);
+      assert.equal(await ui.locator('.pp-toolbar-more').isVisible(),false);
+      await page.setViewportSize(size);
       const flatGraph=ui.locator('.pp-shell-toolbar .pp-flat-chart-menu');
       const graphTrigger=flatGraph.locator(':scope > summary');
       await graphTrigger.press('Enter');
@@ -574,14 +586,19 @@ try {
       await reportList.getByRole('button',{name:/Renamed measurement/}).click();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
       await route('Calc','Transform data','#pp-transformation');
-      const analysis = ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Analysis',exact:true});
-      await analysis.click();
+      const stat = ui.locator('.pp-shell-toolbar summary[aria-label="Stat"]');
+      const openAnalysis = async () => {
+        await stat.click();
+        await stat.locator('..').locator('summary').filter({hasText:/^Analysis setup$/}).press('ArrowRight');
+        await stat.locator('..').getByRole('button',{name:'Configure analysis',exact:true}).click();
+      };
+      await openAnalysis();
       const dialog = ui.getByRole('dialog',{name:'Select variables'});
       await dialog.waitFor();
       await page.keyboard.press('Escape');
       await dialog.waitFor({state:'hidden'});
-      assert.equal(await analysis.evaluate(el => el === document.activeElement),true);
-      await analysis.click();
+      assert.equal(await stat.evaluate(el => el === document.activeElement),true);
+      await openAnalysis();
       await dialog.waitFor();
       await dialog.locator('#vs-analysis').selectOption('histogram');
       await dialog.locator('#vs-role').selectOption('measurement');
@@ -595,7 +612,7 @@ try {
       await dialog.waitFor({state:'hidden'});
       await page.getByText('Analyses (1)',{exact:true}).waitFor();
       const savedHistogram = navigator.getByRole('button',{name:/Histogram · Sample process measurements/});
-      await analysis.click();
+      await openAnalysis();
       await dialog.getByText('Choose variables for the new analysis.',{exact:true}).waitFor();
       await dialog.locator('#vs-analysis').selectOption('box-plot');
       await dialog.locator('#vs-role').selectOption('measurement');
@@ -806,7 +823,7 @@ try {
       await waitForSize('row',rowsBefore+1);
       await firstCellMissing();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
-      await analysis.click();
+      await openAnalysis();
       await dialog.waitFor();
       await page.evaluate(() => window.switchAccount());
       await ui.waitFor({state:'hidden'});

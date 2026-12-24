@@ -75,6 +75,10 @@ const paths = new Map([
     ['document', 'M5 20V4a1 1 0 0 1 1-1h8l5 5v3M14 3v5h5M5 20a1 1 0 0 0 1 1h4'],
     ['lightning', 'M16 10l-5 6h4l-1 6 7-8h-5l1-4z'],
   ]],
+  ['format', [
+    ['tracks', 'M3 6h11 M18 6h3 M3 12h3 M10 12h11 M3 18h9 M16 18h5'],
+    ['handles', 'M14 4h4v4h-4z M6 10h4v4h-4z M12 16h4v4h-4z'],
+  ]],
   ['print', [['printer', 'M7 7V3h10v4 M7 17H4V8h16v9h-3 M7 14h10v7H7z M7 11h1']]],
   ['undo', [['arrow', 'M8 5l-5 5 5 5 M3 10h11a5 5 0 1 1 0 10h-3']]],
   ['redo', [['arrow', 'M16 5l5 5-5 5 M21 10H10a5 5 0 1 0 0 10h3']]],
