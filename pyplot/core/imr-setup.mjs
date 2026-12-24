@@ -1,12 +1,12 @@
 import {XBAR_S,controlChartName,isSubgroupChart,normalizeXbarOptions} from './xbar-r.mjs';
 import {IMR,IMR_RULES,IMR_RULE_DEFAULTS,IMR_EXTENDED_DEFAULTS,normalizeImrOptions} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
-import {P_CHART,isDefectChart,isRateChart,C_RULE_INTERVALS,normalizeCChartOptions,normalizePChartOptions,normalizeUChartOptions,pChartDisplayBoundError} from './c-chart.mjs';
+import {NP_CHART,isBinomialChart,isDefectChart,isSizedDefectChart,C_RULE_INTERVALS,normalizeCChartOptions,normalizeNpChartOptions,normalizePChartOptions,normalizeUChartOptions,pChartDisplayBoundError} from './c-chart.mjs';
 import {createUChartStageSettings} from './u-chart-stage-settings.mjs';
 
 export function createImrSetup({document,api,onResult},kind=IMR){
- const sChart=kind===XBAR_S,proportion=kind===P_CHART,rate=isRateChart(kind),defectChart=isDefectChart(kind),subgroupChart=isSubgroupChart(kind),name=controlChartName(kind);
- const normalize=(options,source)=>proportion?normalizePChartOptions(options,source):rate?normalizeUChartOptions(options,source):defectChart?normalizeCChartOptions(options,source):
+ const sChart=kind===XBAR_S,countScale=kind===NP_CHART,proportion=isBinomialChart(kind),rate=isSizedDefectChart(kind),defectChart=isDefectChart(kind),subgroupChart=isSubgroupChart(kind),name=controlChartName(kind);
+ const normalize=(options,source)=>countScale?normalizeNpChartOptions(options,source):proportion?normalizePChartOptions(options,source):rate?normalizeUChartOptions(options,source):defectChart?normalizeCChartOptions(options,source):
   subgroupChart?normalizeXbarOptions(options,source,kind):normalizeImrOptions(options,source);
  const root=document.getElementById('pp-'+kind),form=document.createElement('form');
  const node=(tag,label)=>{const element=document.createElement(tag);if(label)element.textContent=label;return element;};
@@ -151,16 +151,16 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   const size=field(limits,'limitsSize','Assumed subgroup size for straight limits (optional)','number');
   size.step=proportion?1:'any';
   if(proportion)size.min=1;
-  limits.append(node('p','An assumed size changes the control limits. Plotted rates use the actual subgroup sizes.'));
+  limits.append(node('p',countScale?'An assumed size changes the center line and limits. Plotted counts stay the same.':'An assumed size changes the control limits. Plotted rates use the actual subgroup sizes.'));
  }
  const meanTitle=defectChart?name:subgroupChart?'Xbar':'Individuals',rangeTitle=sChart?'S':subgroupChart?'Range':'Moving Range';
  for(const [key,label] of [['i',meanTitle],...(!defectChart?[['mr',rangeTitle]]:[])]){
   const lower=field(limits,key+'Lower',label+' lower display bound','number');
   const upper=field(limits,key+'Upper',label+' upper display bound','number');
-  if(proportion)for(const bound of [lower,upper])Object.assign(bound,{min:0,max:1,step:'any'});
+  if(proportion)for(const bound of [lower,upper])Object.assign(bound,{min:0,...(!countScale?{max:1}:{}),step:'any'});
  }
  limits.append(node('p','Additional guides and displayed bounds leave the special-cause tests unchanged.'));
- if(proportion)limits.append(node('p','Enter display bounds as proportions from 0 to 1.'));
+ if(proportion)limits.append(node('p',countScale?'Enter display bounds in defective-count units.':'Enter display bounds as proportions from 0 to 1.'));
  const ruleFields={};
  for(const [prefix,title,count] of [['individual',meanTitle+' rules',defectChart?4:8],...(!defectChart?[['range',rangeTitle+' rules',4]]:[])]){
   const ruleSection=section(prefix,title);
@@ -385,7 +385,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
      options,selection:edit?.request.selection??null},{signal:controller.signal});
     if(task!==controller)return;
     if(proportion)for(const panel of data.result.panels)for(const stage of panel.stages){
-     const error=pChartDisplayBoundError(stage,options.individualBounds);
+     const error=pChartDisplayBoundError(stage,options.individualBounds,countScale);
      if(error)throw new Error(error+' for '+panel.measurement+(panel.group?' · '+panel.group:'')+
       ' · '+stage.label+' (worksheet row '+stage.startRow+'). Adjust the display bounds.');
     }

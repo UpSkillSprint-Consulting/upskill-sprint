@@ -11,7 +11,7 @@ import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from 
 import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,isCorrelationMatrix,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
 import {XBAR_R,XBAR_S,isSubgroupChart,computeXbar,normalizeXbarOptions} from './xbar-r.mjs';
 import {IMR,computeImr,normalizeImrOptions} from './imr.mjs';
-import {C_CHART,P_CHART,U_CHART,isDefectChart,computeDefectChart,normalizeCChartOptions,normalizePChartOptions,normalizeUChartOptions} from './c-chart.mjs';
+import {C_CHART,NP_CHART,P_CHART,U_CHART,isDefectChart,computeDefectChart,normalizeCChartOptions,normalizeNpChartOptions,normalizePChartOptions,normalizeUChartOptions} from './c-chart.mjs';
 import {CAPABILITY,computeCapability,normalizeCapabilityOptions} from './capability.mjs';
 import {VIOLIN_PLOT,computeViolinPlot,normalizeViolinOptions} from './violin-plot.mjs';
 import {DENSITY_PLOT,computeDensityPlot,normalizeDensityOptions} from './density-plot.mjs';
@@ -60,6 +60,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [C_CHART]:Object.freeze({version:1,measurement:'ordered-defect-counts',referenceTolerance}),
   [U_CHART]:Object.freeze({version:1,measurement:'ordered-defect-rates',referenceTolerance}),
   [P_CHART]:Object.freeze({version:1,measurement:'ordered-defective-proportions',referenceTolerance}),
+  [NP_CHART]:Object.freeze({version:1,measurement:'ordered-defective-counts',referenceTolerance}),
   [CAPABILITY]:Object.freeze({version:1,measurement:'numeric-column',referenceTolerance}),
   [BOX_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [BOX_VIOLIN]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
@@ -291,6 +292,7 @@ export function normalizeStatisticalRequest(input) {
     method===IMR?normalizeImrOptions(input.options??{},source.columnId):
     method===U_CHART?normalizeUChartOptions(input.options??{},source.columnId):
     method===P_CHART?normalizePChartOptions(input.options??{},source.columnId):
+    method===NP_CHART?normalizeNpChartOptions(input.options??{},source.columnId):
     method===C_CHART?normalizeCChartOptions(input.options??{},source.columnId):
     isSubgroupChart(method)?normalizeXbarOptions(input.options??{},source.columnId,method):
     method===CAPABILITY?normalizeCapabilityOptions(input.options??{},source.columnId):

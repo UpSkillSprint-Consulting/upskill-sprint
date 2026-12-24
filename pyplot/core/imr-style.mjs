@@ -2,6 +2,7 @@ import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {normalizeChartSize} from './chart-sizing.mjs';
+import {isBinomialChart,isSizedDefectChart} from './c-chart.mjs';
 import {P_DIAGNOSTIC_PLOT_METHODS} from './u-chart-diagnostic.mjs';
 
 export const IMR_ZOOM_AXES=['xaxis','xaxis2','yaxis','yaxis2'];
@@ -108,7 +109,7 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
  for(const [key,label] of Object.entries({limitDash:'Control limit pattern',centerDash:'Center line pattern',stageDash:'Stage separator pattern'}))
   add(key,label,'select',GUIDE_DASHES.map(dash=>[dash,dash]));
  if(slug==='p-chart')add('proportionScale','Defective scale','select',[['percent','Percent'],['proportion','Proportion']]);
- if(['u-chart','p-chart'].includes(slug))for(const [side,label] of [['lower','Lower limit'],['upper','Upper limit']]){
+ if(isSizedDefectChart(slug))for(const [side,label] of [['lower','Lower limit'],['upper','Upper limit']]){
   add(side+'LimitColor',label+' color (hex, blank for shared style)','text');
   add(side+'LimitDash',label+' pattern','select',[['','Shared style'],...GUIDE_DASHES.map(dash=>[dash,dash])]);
   add(side+'LimitWidth',label+' width (blank for shared style)','number').step='any';
@@ -144,7 +145,7 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
    if(controls.split)controls.splitCount.disabled=controls.split.value!=='count';
   },
   capture(current){
-   const diagnostic=slug==='p-chart'&&current?Object.fromEntries(['diagnosticOpen','diagnosticStageRow','diagnosticPlotMethod']
+   const diagnostic=isBinomialChart(slug)&&current?Object.fromEntries(['diagnosticOpen','diagnosticStageRow','diagnosticPlotMethod']
     .filter(key=>Object.hasOwn(current,key)).map(key=>[key,current[key]])):{};
    return normalizeImrStyle({...sizes,...diagnostic,...Object.fromEntries(Object.entries(controls).map(([key,control])=>[key,
     control.type==='checkbox'?control.checked:control.type==='number'?(control.value===''?(key==='splitCount'?25:null):control.valueAsNumber):

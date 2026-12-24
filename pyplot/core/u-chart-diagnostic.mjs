@@ -30,8 +30,8 @@ function attributeDiagnostic(points,proportion){
  if(n<4||totalDefects===0)return null;
  const meanExposure=baseline.reduce((sum,point)=>sum+point.exposure/n,0);
  const pooled=totalDefects/meanExposure/n;
- const sorted=baseline.map(({row,value})=>{
-  const adjusted=value*meanExposure;
+ const sorted=baseline.map(({row,value,raw,exposure})=>{
+  const adjusted=(proportion?raw/exposure:value)*meanExposure;
   const transformed=proportion?Math.asin(Math.sqrt((adjusted+.375)/(meanExposure+.75))):
    Math.sqrt(adjusted)+Math.sqrt(adjusted+1);
   return {row,transformed};
