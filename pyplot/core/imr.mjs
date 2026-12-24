@@ -90,7 +90,7 @@ function normalizeHistorical(value){
  return {mean:location,sigma};
 }
 
-export function normalizeImrOptions(input,columnId){
+export function normalizeImrOptions(input,columnId,maxMeasurements=12){
  checkFields(input,['measurements','groupColumnId','stageColumnId','stageStart','stageValues','stampColumnIds',
   'rowMode','rows','leaveGaps','condition','estimateMode','estimateRows','method','span','nelson','historical','stageHistorical',
   'boxCox','lambda','stageLambda','roundLambda','extended','alphaWithin','alphaBetween','extremeCount','individualRules','rangeRules',
@@ -102,7 +102,7 @@ export function normalizeImrOptions(input,columnId){
   extremeCount=IMR_EXTENDED_DEFAULTS.extremeCount,
   individualRules=[{id:1,k:3}],rangeRules=[{id:1,k:3}],sigmaGuides=[],individualBounds={},rangeBounds={},
   last=null,allStageLabels=false,testReport=true}=input;
- if(!ids(measurements,12)||measurements[0]!==columnId||!ids(stampColumnIds,3)||
+ if(!ids(measurements,maxMeasurements)||measurements[0]!==columnId||!ids(stampColumnIds,3)||
     [groupColumnId,stageColumnId].some(value=>value!==null&&(!id(value)||measurements.includes(value)))||
     !['change','first'].includes(stageStart)||!Array.isArray(stageValues)||stageValues.length>100||
     stageValues.some(value=>!text(value)||!value.trim())||new Set(stageValues).size!==stageValues.length||

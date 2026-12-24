@@ -233,7 +233,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
       const {scatterMatrix,correlationMatrix,distributionPlot,barChart,pareto,spatial,capability,imr}=series[0];
       if(imr){
         const chart=renderImr(document,host,imr,options,loadRenderer,{onReady,onError,onRows:ranges.jumpToWorksheetRow,
-          onStore:ranges.storeImr,onStream:ranges.onImrStream,onPanelSize:ranges.onXbarPanelSize});
+          onStore:ranges.storeImr,onStream:ranges.onImrStream,onPanelSize:ranges.onXbarPanelSize,onChartView:ranges.onXbarChartView});
         imageSource=chart.image;
         dispose=()=>{imageSource=null;chart.dispose();};
         return;

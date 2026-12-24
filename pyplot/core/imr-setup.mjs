@@ -1,10 +1,10 @@
-import {XBAR_R,XBAR_R_NAME,normalizeXbarROptions} from './xbar-r.mjs';
-import {IMR,IMR_NAME,IMR_RULES,IMR_RULE_DEFAULTS,IMR_EXTENDED_DEFAULTS,normalizeImrOptions} from './imr.mjs';
+import {XBAR_S,controlChartName,isSubgroupChart,normalizeXbarOptions} from './xbar-r.mjs';
+import {IMR,IMR_RULES,IMR_RULE_DEFAULTS,IMR_EXTENDED_DEFAULTS,normalizeImrOptions} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 
 export function createImrSetup({document,api,onResult},kind=IMR){
- const subgroupChart=kind===XBAR_R,name=subgroupChart?XBAR_R_NAME:IMR_NAME;
- const normalize=subgroupChart?normalizeXbarROptions:normalizeImrOptions;
+ const sChart=kind===XBAR_S,subgroupChart=isSubgroupChart(kind),name=controlChartName(kind);
+ const normalize=(options,source)=>subgroupChart?normalizeXbarOptions(options,source,kind):normalizeImrOptions(options,source);
  const root=document.getElementById('pp-'+kind),form=document.createElement('form');
  const node=(tag,label)=>{const element=document.createElement(tag);if(label)element.textContent=label;return element;};
  const Option=document.defaultView.Option;
@@ -59,9 +59,9 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  field(source,'measurements','Measurements','multiple');
  if(subgroupChart){
   field(source,'subgroupColumnId','Subgroup ID','select');
-  const subgroupSize=field(source,'subgroupSize','Fixed subgroup size when there is no ID column','number',[],5);
-  Object.assign(subgroupSize,{min:2,max:100,step:1});
-  source.append(node('p','Select several measurement columns to chart each separately in long layout. In wide layout, the selected columns form one subgroup per row. Worksheet order is preserved. Subgroups of 2–8 readings are recommended.'));
+  const subgroupSize=field(source,'subgroupSize','Fixed subgroup size when there is no ID column','number',[],sChart?10:5);
+  Object.assign(subgroupSize,{min:2,max:sChart?500000:100,step:1});
+  source.append(node('p','Select several measurement columns to chart each separately in long layout. In wide layout, the selected columns form one subgroup per row. Worksheet order is preserved. '+(sChart?'Use Xbar–S for 9 or more readings per subgroup, Xbar–R for 2–8, or I-MR for individual readings.':'Subgroups of 2–8 readings are recommended.')));
  }
  field(source,'groupColumnId','Independent streams','select');
  field(source,'stageColumnId','Stage column','select');
@@ -82,8 +82,9 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  rows.append(node('p','Enter row numbers or ranges such as 3 12:15. If a row list and a condition are both set, either can match. Estimation-only omissions keep observations visible.'));
  const estimate=section('estimate',subgroupChart?'Sigma estimation and historical parameters':'Moving range and historical parameters');
  if(subgroupChart){
-  field(estimate,'estimator','Sigma estimator','select',[['rbar','Rbar (subgroup ranges)'],['pooled','Pooled standard deviation']],'rbar');
-  field(estimate,'unbias','Use unbiasing constant for pooled sigma','checkbox',[],true);
+  const initial=sChart?['sbar','Sbar (subgroup standard deviations)']:['rbar','Rbar (subgroup ranges)'];
+  field(estimate,'estimator','Sigma estimator','select',[initial,['pooled','Pooled standard deviation']],initial[0]);
+  field(estimate,'unbias',sChart?'Use unbiasing constants':'Use unbiasing constant for pooled sigma','checkbox',[],true);
  }else{
   field(estimate,'method','Sigma estimator','select',[['average','Average moving range'],['median','Median moving range']],'average');
   const span=field(estimate,'span','Moving range length','number',[],2);
@@ -99,7 +100,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  field(transform,'boxCox','Box-Cox method','select',[['off','Off'],['manual','Manual lambda'],['auto','Choose lambda'],['auto-stage','Choose lambda for each stage']],'off');
  field(transform,'lambda','Lambda','number',[],.5);
  field(transform,'roundLambda','Round automatic lambda','checkbox',[],true);
- const intervalDescription=subgroupChart?'the 95% λ interval':'the approximate 95% interval';
+ const intervalDescription=sChart?'the estimated 95% λ interval':subgroupChart?'the 95% λ interval':'the approximate 95% interval';
  transform.append(node('p','Automatic rounding checks common values against '+intervalDescription+
   ' shown in the stage report. Add the starting worksheet row to override one occurrence of a repeated stage.'));
  field(transform,'stageLambda','Stage lambdas (stage | lambda | start row)','textarea');
@@ -112,10 +113,10 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  field(limits,'sigmaGuides','Additional sigma guides');
  if(subgroupChart){
   const limitsSize=field(limits,'limitsSize','Assumed subgroup size for straight limits (blank for actual sizes)','number');
-  Object.assign(limitsSize,{min:2,max:100,step:1});
+  Object.assign(limitsSize,{min:2,max:sChart?500000:100,step:1});
   limits.append(node('p','An assumed subgroup size changes the calculated limits and can change signals.'));
  }
- const meanTitle=subgroupChart?'Xbar':'Individuals',rangeTitle=subgroupChart?'Range':'Moving Range';
+ const meanTitle=subgroupChart?'Xbar':'Individuals',rangeTitle=sChart?'S':subgroupChart?'Range':'Moving Range';
  for(const [key,label] of [['i',meanTitle],['mr',rangeTitle]]){
   field(limits,key+'Lower',label+' lower display bound','number');
   field(limits,key+'Upper',label+' upper display bound','number');
@@ -132,9 +133,23 @@ export function createImrSetup({document,api,onResult},kind=IMR){
    k.min=id===1?.01:1;k.step=id===1?'any':'1';
    return {id,enabled,k};
   });
+  if(sChart)for(const [mode,label] of [['all','All tests'],['none','No tests'],['default','Restore default test']]){
+   const button=node('button',label);
+   button.type='button';
+   button.setAttribute('aria-label',title+' · '+label);
+   button.addEventListener('click',()=>{
+    if(task)return;
+    for(const {id,enabled,k} of ruleFields[prefix]){
+     enabled.checked=mode==='all'||mode==='default'&&id===1;
+     if(mode==='default')k.value=IMR_RULE_DEFAULTS[id-1];
+    }
+    sync();
+   });
+   ruleSection.append(button);
+  }
  }
  const display=section('display','Display and reporting');
- field(display,'last','Show last N observations (blank for all)','number');
+ field(display,'last',sChart?'Show last N subgroups (blank for all)':'Show last N observations (blank for all)','number');
  field(display,'allStageLabels','Label limits for every stage','checkbox');
  field(display,'testReport','Show special-cause results','checkbox',[],true);
  const run=node('button','Run '+name),cancel=node('button','Cancel calculation'),status=node('p');
@@ -161,7 +176,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   if(subgroupChart){
    show('subgroupColumnId',value('layout')==='long');
    show('subgroupSize',value('layout')==='long'&&!value('subgroupColumnId'));
-   show('unbias',value('estimator')==='pooled');
+   show('unbias',sChart||value('estimator')==='pooled');
   }else show('nelson',value('method')==='average');
   show('stageHistorical',Boolean(value('stageColumnId')));
   show('lambda',value('boxCox')==='manual');

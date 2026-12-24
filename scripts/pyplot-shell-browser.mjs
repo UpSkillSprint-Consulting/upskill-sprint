@@ -65,6 +65,11 @@ try {
         console.log(name,'Xbar–R separate charts, independent zoom, drill-down and restore passed');
         if(process.env.PYPLOT_XBAR_R_ONLY==='1')continue;
       }
+      if(process.env.PYPLOT_XBAR_S_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkXbarR(browser,origin,{sChart:true});
+        console.log(name,'Xbar–S Can Weight, both layouts, separate plots, drill-down and restore passed');
+        if(process.env.PYPLOT_XBAR_S_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_IMR_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkImr(browser,origin);
         console.log(name,'I-MR Chart, worksheet drill-down, formatting and workspace restore passed');
