@@ -631,7 +631,10 @@ try {
       await dialog.waitFor({state:'hidden'});
       assert.equal(await savedHistogram.getAttribute('data-analysis-id'),histogramId);
       assert.equal(await page.getByText('Analyses (2)',{exact:true}).count(),1);
-      await route('Stat','Prepare analysis data','#pp-analysis-data');
+      await menu('Stat').press('Enter');
+      await ui.locator('.pp-shell-menubar summary').filter({hasText:/^Analysis setup$/}).press('ArrowRight');
+      await ui.locator('.pp-shell-menubar').getByRole('link',{name:'Prepare analysis data',exact:true}).click();
+      await page.locator('#pp-analysis-data').waitFor();
       await page.locator('#adp-plan').click();
       await page.locator('#adp-plan-output').waitFor();
       await route('Data','Datasets','#pp-dataset-manager');

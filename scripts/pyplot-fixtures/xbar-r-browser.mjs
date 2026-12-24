@@ -37,6 +37,7 @@ export async function checkXbarR(browser,origin,{sChart=false}={}){
   await close.press('Enter');
   await menu('Stat').click();
   await member.locator('.pp-shell-menubar summary').filter({hasText:/^Control Charts$/}).click();
+  await member.locator('.pp-shell-menubar summary').filter({hasText:/^Variable Chart$/}).press('ArrowRight');
   await member.getByRole('button',{name:chartName,exact:true}).filter({visible:true}).first().click();
   const setup=member.locator('#pp-'+kind);
   await setup.getByLabel('Measurements',{exact:true}).selectOption((sChart?['Weight']:['Machine 1','Machine 2','Machine 3']).map(label=>({label})));
