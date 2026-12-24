@@ -830,7 +830,8 @@ export async function checkQuantileModel(browser,origin){
   await field(dockSetup,'Validation seed').fill('901');
   await dock.getByRole('button',{name:'Apply changes',exact:true}).click();
   const pooled=result.getByRole('table',{name:'Pooled validation metrics',exact:true});
-  await pooled.waitFor();
+  // Refits 699 resamples and six folds, which takes WebKit several times longer than Chromium.
+  await pooled.waitFor({timeout:60000});
   assert.equal(await pooled.locator('tbody tr').first().locator('td').first().textContent(),'0.20');
   assert.match(await pooled.locator('tbody tr').first().locator('td').nth(2).textContent(),/^\d+\.\d{2}$/);
   assert.equal(await pooled.getByRole('cell',{name:'56',exact:true}).count(),2);
@@ -1050,7 +1051,7 @@ export async function checkQuantileModel(browser,origin){
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
   await close();
-  await models.waitFor();
+  await models.waitFor({timeout:60000});
   assert.equal(await models.textContent(),saved);
   assert.equal(await dashboard.getAttribute('open'),'');
   assert.deepEqual(await cards.evaluateAll(nodes=>nodes.map(node=>node.dataset.quantilePanel)),savedPanelOrder);
