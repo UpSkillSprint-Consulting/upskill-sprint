@@ -13,6 +13,7 @@ import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
 import {checkScatterFusion} from './pyplot-fixtures/scatter-fusion-browser.mjs';
 import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
 import {checkCorrelationBubbleMatrix,checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
+import {checkXbarR} from './pyplot-fixtures/xbar-r-browser.mjs';
 import {checkImr} from './pyplot-fixtures/imr-browser.mjs';
 import {checkCapability} from './pyplot-fixtures/capability-browser.mjs';
 import {checkDistributionPlots} from './pyplot-fixtures/distribution-plots-browser.mjs';
@@ -59,6 +60,11 @@ try {
     const browser = await engine.launch(channel?{channel}:{});
     try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
+      if(process.env.PYPLOT_XBAR_R_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkXbarR(browser,origin);
+        console.log(name,'Xbar–R separate charts, independent zoom, drill-down and restore passed');
+        if(process.env.PYPLOT_XBAR_R_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_IMR_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkImr(browser,origin);
         console.log(name,'I-MR Chart, worksheet drill-down, formatting and workspace restore passed');

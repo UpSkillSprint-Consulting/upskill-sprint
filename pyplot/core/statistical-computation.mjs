@@ -9,6 +9,7 @@ import {BOX_HISTOGRAM,computeBoxHistogram,normalizeBoxHistogramOptions} from './
 import {RAINCLOUD,computeRaincloud,normalizeRaincloudOptions} from './raincloud.mjs';
 import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from './scatter-matrix.mjs';
 import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,isCorrelationMatrix,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
+import {XBAR_R,computeXbarR,normalizeXbarROptions} from './xbar-r.mjs';
 import {IMR,computeImr,normalizeImrOptions} from './imr.mjs';
 import {CAPABILITY,computeCapability,normalizeCapabilityOptions} from './capability.mjs';
 import {VIOLIN_PLOT,computeViolinPlot,normalizeViolinOptions} from './violin-plot.mjs';
@@ -53,6 +54,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [CORRELATION_HEATMAP]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CORRELATION_BUBBLE_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [IMR]:Object.freeze({version:1,measurement:'ordered-numeric-columns',referenceTolerance}),
+  [XBAR_R]:Object.freeze({version:1,measurement:'ordered-numeric-subgroups',referenceTolerance}),
   [CAPABILITY]:Object.freeze({version:1,measurement:'numeric-column',referenceTolerance}),
   [BOX_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [BOX_VIOLIN]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
@@ -282,6 +284,7 @@ export function normalizeStatisticalRequest(input) {
 
   const options=method===MULTIVARIABLE_QUANTILE_METHOD?normalizeQuantileModelOptions(input.options??{},source.columnId):
     method===IMR?normalizeImrOptions(input.options??{},source.columnId):
+    method===XBAR_R?normalizeXbarROptions(input.options??{},source.columnId):
     method===CAPABILITY?normalizeCapabilityOptions(input.options??{},source.columnId):
     method===SCATTER_MATRIX?normalizeScatterMatrixOptions(input.options??{},source.columnId):
     isCorrelationMatrix(method)?normalizeCorrelationOptions(input.options??{},source.columnId,method===CORRELATION_BUBBLE_MATRIX):
@@ -357,6 +360,7 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
       return computeQuantileModel(registry,request,{signal,onProgress,run:runQuantileModel});
     }
     if(method===IMR)return computeImr(dataset,request,{signal,onProgress});
+    if(method===XBAR_R)return computeXbarR(dataset,request,{signal,onProgress});
     if(method===CAPABILITY)return computeCapability(dataset,request,{signal,onProgress});
     if(method===SCATTER_MATRIX)return computeScatterMatrix(dataset,request,{signal,onProgress});
     if(isCorrelationMatrix(method))return computeCorrelationHeatmap(dataset,request,{signal,onProgress});

@@ -1,6 +1,7 @@
 import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
+import {normalizeChartSize} from './chart-sizing.mjs';
 
 export const IMR_STYLE_DEFAULTS=Object.freeze({
  layout:'stacked',stream:0,sharedY:false,connect:true,markers:true,limits:true,center:true,stages:true,labels:true,
@@ -11,7 +12,7 @@ export const IMR_STYLE_DEFAULTS=Object.freeze({
 
 export function normalizeImrStyle(input){
  const code='INVALID_RESULT_CONFIGURATION';
- checkFields(input,Object.keys(IMR_STYLE_DEFAULTS),code);
+ checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),'meanSize','rangeSize'],code);
  const style={...IMR_STYLE_DEFAULTS,...input};
  const fail=()=>{throw new DataError(code,'Enter valid I-MR chart formatting.');};
  if(!['stacked','side','separate','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
@@ -26,23 +27,26 @@ export function normalizeImrStyle(input){
  for(const [key,min,max] of [['guideWidth',.25,10],['lineWidth',.25,10],['markerSize',1,28],['opacity',.05,1]])
   if(!Number.isFinite(style[key])||style[key]<min||style[key]>max)fail();
  if(style.lsl!==null&&style.usl!==null&&style.lsl>=style.usl)fail();
+ for(const key of ['meanSize','rangeSize'])if(Object.hasOwn(style,key))
+  style[key]=style[key]===null?null:normalizeChartSize(style[key]);
  return style;
 }
 
-export function createImrOptions(document,field,parent){
+export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr',mean='Individuals',range='Moving Range'}={}){
  const root=document.createElement('details'),summary=document.createElement('summary');
- summary.textContent='I-MR panels and guides';root.append(summary);parent.append(root);
+ summary.textContent=prefix+' panels and guides';root.append(summary);parent.append(root);
  const controls={};
+ let sizes={};
  const add=(key,label,type,choices)=>{
-  controls[key]=field('I-MR '+label,'imr-'+key,type,choices,root);
+  controls[key]=field(prefix+' '+label,slug+'-'+key,type,choices,root);
   return controls[key];
  };
- add('layout','Panel layout','select',[['stacked','Stacked'],['side','Side by side'],['separate','Separate plots'],['individual','Individuals only'],['range','Moving Range only']]);
+ add('layout','Panel layout','select',[['stacked','Stacked'],['side','Side by side'],['separate','Separate plots'],['individual',mean+' only'],['range',range+' only']]);
  const stream=add('stream','Measurement and stream','select',[]);
  for(const [key,label] of Object.entries({sharedY:'Match Y-scales across comparable streams',connect:'Connect observations',
   markers:'Show observation markers',limits:'Show control limits',center:'Show center lines',stages:'Show stage separators',
   labels:'Show limit labels',shade:'Shade between control limits',alert:'Highlight latest signal'}))add(key,label,'checkbox');
- for(const [key,label] of Object.entries({individualColor:'Individuals color',rangeColor:'Moving Range color',signalColor:'Flagged point color',
+ for(const [key,label] of Object.entries({individualColor:mean+' color',rangeColor:range+' color',signalColor:'Flagged point color',
   centerColor:'Center line color',limitColor:'Control limit color',stageColor:'Stage separator color'})){
   const color=add(key,label+' (hex, blank for theme)','text');
   color.placeholder='Auto';
@@ -53,7 +57,7 @@ export function createImrOptions(document,field,parent){
   target:'Target reference',lsl:'Lower specification reference',usl:'Upper specification reference',event:'Event observation index'})){
   const control=add(key,label,'number');control.step='any';
  }
- for(const [key,label] of Object.entries({rangeLabel:'Moving Range Y-axis label',subtitle:'Chart subtitle',footnote:'Chart footnote',eventLabel:'Event label'}))
+ for(const [key,label] of Object.entries({rangeLabel:range+' Y-axis label',subtitle:'Chart subtitle',footnote:'Chart footnote',eventLabel:'Event label'}))
   add(key,label,'text');
  return {
   load(visible,value,panels=[]){
@@ -62,15 +66,17 @@ export function createImrOptions(document,field,parent){
    stream.replaceChildren(...panels.map((panel,index)=>new document.defaultView.Option(
     panel.measurement+(panel.group?' · '+panel.group:''),index)));
    const style=normalizeImrStyle(value??{});
+   const {meanSize,rangeSize}=style;
+   sizes={...(meanSize!==undefined?{meanSize}:{}),...(rangeSize!==undefined?{rangeSize}:{})};
    for(const [key,control] of Object.entries(controls)){
     if(control.type==='checkbox')control.checked=style[key];
     else control.value=key==='stream'?Math.min(style.stream,Math.max(0,panels.length-1)):style[key]??'';
    }
   },
   capture(){
-   return normalizeImrStyle(Object.fromEntries(Object.entries(controls).map(([key,control])=>[key,
+   return normalizeImrStyle({...sizes,...Object.fromEntries(Object.entries(controls).map(([key,control])=>[key,
     control.type==='checkbox'?control.checked:control.type==='number'?(control.value===''?null:control.valueAsNumber):
-    key==='stream'?Number(control.value):control.value])));
+    key==='stream'?Number(control.value):control.value]))});
   },
  };
 }
