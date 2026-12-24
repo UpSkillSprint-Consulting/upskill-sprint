@@ -87,7 +87,7 @@ export async function checkCChart(browser,origin){
   await setup.getByLabel(/Test 2 ·/).check();
   await setup.getByRole('button',{name:'Run C Chart',exact:true}).click();
   await setup.getByText('C Chart opened in Results.',{exact:true}).waitFor({state:'attached'});
-  if(await dismiss.isVisible())await dismiss.press('Enter');
+  await setup.waitFor({state:'hidden'});
   const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result');
   const plot=chart.getByRole('region',{name:'C Chart',exact:true});
   await plot.locator('.modebar').waitFor();
