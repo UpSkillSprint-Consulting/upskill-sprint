@@ -1,5 +1,5 @@
 import {createApplicationDialog} from './application-dialog.mjs';
-import {APPLICATION_COMMANDS, PLOT_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
+import {APPLICATION_COMMANDS, CONTROL_CHART_GROUPS, PLOT_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {createToolWindowManager} from './tool-windows.mjs';
 import {WORKSHEET_TAB_COLORS} from './worksheet-tab-colors.mjs';
@@ -106,6 +106,7 @@ export function createApplicationShell(document) {
       panel.style.translate = `${x}px ${top - measured.top}px`;
     }
     menu.addEventListener('toggle', placePanel);
+    if (position) panel.addEventListener('toggle', placePanel, true);
     menu.addEventListener('focusout', event => {
       if(event.relatedTarget&&!menu.contains(event.relatedTarget))menu.open=false;
     });
@@ -147,10 +148,8 @@ export function createApplicationShell(document) {
     menu.addEventListener('toggle', () => {
       if (menu.open) {
         for (const other of menus) if (other !== menu && !other.contains(menu) && !menu.contains(other)) other.open = false;
-      } else if (menu.querySelector('.pp-shell-menu[open]')) {
-        for (const nested of menu.querySelectorAll('.pp-shell-menu[open]')) nested.open=false;
-      } else if (menu.classList.contains('pp-chart-picker')) {
-        for (const family of group.querySelectorAll('details[open]')) family.open = false;
+      } else {
+        for (const nested of group.querySelectorAll('details[open]')) nested.open = false;
       }
     });
     menu.addEventListener('keydown', event => {
@@ -162,44 +161,73 @@ export function createApplicationShell(document) {
     return menu;
   }
 
+  function menuFamily(label, icon, items) {
+    const family = node('details', null, 'pp-chart-family');
+    const summary = node('summary', label);
+    summary.prepend(createApplicationIcon(document, icon));
+    const entries = node('div', null, 'pp-chart-family-items');
+    entries.append(...items);
+    family.append(summary, entries);
+    const siblings = () => [...family.parentElement.children].filter(item => item !== family && item.matches('.pp-chart-family[open]'));
+    menuNavigation(family, entries, () => {
+      if (!siblings().some(other => other.contains(document.activeElement))) family.open = true;
+    }, {family:true});
+    family.addEventListener('toggle', () => {
+      if (family.open) for (const other of siblings()) other.open = false;
+    });
+    family.addEventListener('keydown', event => {
+      if (event.defaultPrevented) return;
+      if (event.key === 'ArrowRight' && event.target === summary) {
+        event.preventDefault();
+        family.open = true;
+        (entries.querySelector(':scope > button:not(:disabled), :scope > a, :scope > details > summary') ?? summary).focus();
+        return;
+      }
+      if (!['Escape','ArrowLeft'].includes(event.key) || !family.open) return;
+      event.preventDefault();
+      family.open = false;
+      summary.focus();
+    });
+    return family;
+  }
+
   function plotMenu(label, {buttonStyle = false, scatterLink} = {}) {
     const families = PLOT_FAMILIES.map(({label: familyName, icon, charts, planned}) => {
-      const family = node('details', null, 'pp-chart-family');
-      const summary = node('summary', familyName);
-      summary.prepend(createApplicationIcon(document, icon));
-      const entries = node('div', null, 'pp-chart-family-items');
-      for (const id of charts) {
-        if (id === 'graph.create' && scatterLink) entries.append(scatterLink);
-        else entries.append(commandButton(id));
-      }
+      const entries = charts.map(id => id === 'graph.create' && scatterLink ? scatterLink : commandButton(id));
       for (const chart of planned) {
         const item = node('span', chart, 'pp-chart-planned');
         item.append(node('span', 'Planned'));
-        entries.append(item);
+        entries.push(item);
       }
-      family.append(summary, entries);
-      menuNavigation(family, entries, () => {
-        if (!families.some(other => other !== family && other.open && other.contains(document.activeElement))) family.open = true;
-      }, {family:true});
-      family.addEventListener('toggle', () => {
-        if (family.open) for (const other of families) if (other !== family) other.open = false;
-      });
-      family.addEventListener('keydown', event => {
-        if (event.key === 'ArrowRight' && event.target === summary) {
-          event.preventDefault();
-          family.open = true;
-          (entries.querySelector('button:not(:disabled), a') ?? summary).focus();
-          return;
-        }
-        if (!['Escape','ArrowLeft'].includes(event.key) || !family.open) return;
-        event.preventDefault();
-        family.open = false;
-        summary.focus();
-      });
-      return family;
+      return menuFamily(familyName, icon, entries);
     });
     const menu = disclosure(label, families, {icon: buttonStyle ? 'graph' : undefined, buttonStyle});
     menu.classList.add('pp-chart-picker');
+    return menu;
+  }
+
+  function statMenu(label, buttonStyle = false) {
+    const controlCharts = CONTROL_CHART_GROUPS.flatMap(({label, ids, submenu}) => {
+      const items = ids.map(id => commandButton(id));
+      return submenu ? [menuFamily(label, 'control', items)] : [node('span', label, 'pp-menu-section-label'), ...items];
+    });
+    const menu = disclosure(label, [
+      commandButton('stat.profile'),
+      menuFamily('Control Charts', 'control', controlCharts),
+      commandButton('stat.capability'),
+      menuFamily('Regression', 'regression', [
+        commandButton('stat.regression', 'Simple Linear Regression'),
+        commandButton('stat.quantile-regression'),
+        commandButton('stat.quantile-saved-model'),
+      ]),
+      menuFamily('Analysis setup', 'stat', [
+        commandButton('stat.configure'),
+        commandButton('data.select-variables'),
+        commandButton('data.prepare-analysis'),
+      ]),
+      commandButton('stat.doe'),
+    ], {buttonStyle});
+    menu.classList.add('pp-stat-picker');
     return menu;
   }
 
@@ -210,7 +238,8 @@ export function createApplicationShell(document) {
       if (trigger.disabled === enabled) trigger.disabled = !enabled;
       if (enabled) {
         const command=commandsById.get(id);
-        trigger.title = command.label + (command.key ? ` (${command.key.toUpperCase()} when navigating commands)` : '');
+        if (trigger.closest('.pp-chart-family-items') && !command.key) trigger.removeAttribute('title');
+        else trigger.title = command.label + (command.key ? ` (${command.key.toUpperCase()} when navigating commands)` : '');
         trigger.removeAttribute('aria-description');
       } else {
         trigger.title = reason;
@@ -250,17 +279,13 @@ export function createApplicationShell(document) {
       workspaceNav.append(plotMenu(name, {scatterLink}));
       continue;
     }
+    if (name === 'Stat') {
+      workspaceNav.append(statMenu(name));
+      continue;
+    }
     const category = APPLICATION_COMMANDS.filter(command => (menuOverrides[command.id] ?? command.category) === name);
     if (!category.length) continue;
     const entries = category.flatMap(command => {
-      if(['stat.quantile-regression','stat.quantile-saved-model','stat.xbar-r','stat.xbar-s','stat.c-chart'].includes(command.id))return [];
-      if(command.id==='stat.control')return disclosure('Control Charts',[commandButton(command.id),commandButton('stat.xbar-r'),commandButton('stat.xbar-s'),
-        disclosure('Attributes Charts',[commandButton('stat.c-chart')])]);
-      if(command.id==='stat.regression'){
-        const options=disclosure('Regression',[commandButton(command.id,'Simple Linear Regression'),
-          commandButton('stat.quantile-regression'),commandButton('stat.quantile-saved-model')]);
-        return [options];
-      }
       const link = command.key && originalLinks.find(item => item.hash === '#' + command.target);
       if (!link) return commandButton(command.id);
       if (command.id === 'view.explorer') link.textContent = 'Worksheet';
@@ -361,8 +386,9 @@ export function createApplicationShell(document) {
         refreshChartList();
       });
       toolbarElement.append(graph);
-      toolbarElement.append(toolbarGroup(commandButton(...args),'Stat options',
-        [commandButton('stat.profile'),commandButton('stat.control'),commandButton('stat.xbar-r'),commandButton('stat.xbar-s'),commandButton('stat.c-chart'),commandButton('stat.capability'),commandButton('stat.quantile-regression'),commandButton('data.prepare-analysis')]));
+      const stat = node('div', null, 'pp-toolbar-group');
+      stat.append(commandButton(...args), statMenu('Stat options', true));
+      toolbarElement.append(stat);
       continue;
     }
     if (['stat.doe','stat.control','stat.capability','stat.regression'].includes(args[0])) {

@@ -157,14 +157,14 @@
   background: var(--pp-app-subtle);
 }
 
-.pp-chart-picker > .pp-shell-menu-items {
+:is(.pp-chart-picker, .pp-stat-picker) > .pp-shell-menu-items {
   width: min(18rem, calc(100vw - 2rem));
   min-width: 0;
   max-height: min(26rem, 55dvh);
   overflow: auto;
 }
 
-.pp-chart-picker .pp-chart-family { padding: 0; }
+:is(.pp-chart-picker, .pp-stat-picker) .pp-chart-family { padding: 0; }
 
 .pp-chart-family > summary,
 .pp-chart-family-items > :is(a, button, span) {
@@ -207,9 +207,17 @@
 }
 .pp-chart-planned { color: var(--pp-app-muted); justify-content: space-between; }
 .pp-chart-planned > span { font-size: .82em; }
+.pp-chart-family-items > .pp-menu-section-label {
+  color: var(--pp-app-muted);
+  font-size: .82em;
+  font-weight: 600;
+}
+.pp-stat-picker .pp-chart-family-items > .pp-chart-family {
+  border-top: 1px solid var(--pp-app-border);
+}
 
 @media (hover: hover) and (min-width: 900px) and (min-height: 480px) {
-  .pp-chart-picker > .pp-shell-menu-items { overflow: visible; }
+  :is(.pp-chart-picker, .pp-stat-picker) > .pp-shell-menu-items { overflow: visible; }
   .pp-chart-family { position: relative; }
   .pp-chart-family[open] > summary::after { transform: rotate(-45deg); }
   .pp-chart-family-items {
@@ -226,6 +234,16 @@
     background: var(--pp-app-surface);
   }
   .pp-family-flip > .pp-chart-family-items { inset-inline: auto 100%; }
+  .pp-stat-picker .pp-chart-family-items:has(> .pp-chart-family) { overflow: visible; }
+  .pp-toolbar-more .pp-stat-picker .pp-chart-family-items {
+    position: static;
+    width: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .pp-toolbar-more .pp-stat-picker .pp-chart-family[open] > summary::after {
+    transform: rotate(45deg);
+  }
 }
 
 .pp-shell-toolbar .pp-app-icon, .pp-shell-welcome .pp-app-icon, .pp-shell-menu-items .pp-app-icon {
