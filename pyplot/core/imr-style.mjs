@@ -71,7 +71,7 @@ export function normalizeImrStyle(input){
  return style;
 }
 
-export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr',mean='Individuals',range='Moving Range'}={}){
+export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr',mean='Individuals',range='Moving Range',single=false}={}){
  const root=document.createElement('details'),summary=document.createElement('summary');
  summary.textContent=prefix+' panels and guides';root.append(summary);parent.append(root);
  const controls={};
@@ -80,13 +80,14 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
   controls[key]=field(prefix+' '+label,slug+'-'+key,type,choices,root);
   return controls[key];
  };
- add('layout','Panel layout','select',[['stacked','Stacked'],['side','Side by side'],['separate','Separate plots'],['individual',mean+' only'],['range',range+' only']]);
+ if(!single)add('layout','Panel layout','select',[['stacked','Stacked'],['side','Side by side'],['separate','Separate plots'],['individual',mean+' only'],['range',range+' only']]);
  const stream=add('stream','Measurement and stream','select',[]);
  for(const [key,label] of Object.entries({sharedY:'Match Y-scales across comparable streams',connect:'Connect observations',
   markers:'Show observation markers',limits:'Show control limits',center:'Show center lines',stages:'Show stage separators',
   labels:'Show limit labels',shade:'Shade between control limits',alert:'Highlight latest signal'}))add(key,label,'checkbox');
  for(const [key,label] of Object.entries({individualColor:mean+' color',rangeColor:range+' color',signalColor:'Flagged point color',
   centerColor:'Center line color',limitColor:'Control limit color',stageColor:'Stage separator color'})){
+  if(single&&key==='rangeColor')continue;
   const color=add(key,label+' (hex, blank for theme)','text');
   color.placeholder='Auto';
  }
@@ -97,14 +98,14 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
   const control=add(key,label,'number');control.step='any';
  }
  for(const [key,label] of Object.entries({rangeLabel:range+' Y-axis label',subtitle:'Chart subtitle',footnote:'Chart footnote',eventLabel:'Event label'}))
-  add(key,label,'text');
- if(slug==='xbar-s'){
+  if(!single||key!=='rangeLabel')add(key,label,'text');
+ if(slug==='xbar-s'||single){
   add('split','Split chart','select',[['off','All subgroups together'],['stage','By stage'],['count','By subgroup count']]);
   const splitCount=add('splitCount','Subgroups per page','number');
   Object.assign(splitCount,{min:1,max:500000,step:1});
   controls.split.addEventListener('change',()=>{splitCount.disabled=controls.split.value!=='count';});
-  add('referenceXs','Subgroup index reference lines (space-separated)','text');
-  add('referenceYs','Xbar Y reference lines (space-separated)','text');
+  add('referenceXs',(single?'Sample':'Subgroup')+' index reference lines (space-separated)','text');
+  add('referenceYs',(single?'Defect count':'Xbar Y')+' reference lines (space-separated)','text');
  }
  return {
   load(visible,value,panels=[]){

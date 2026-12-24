@@ -307,20 +307,22 @@ function ruleMatches(test,window,lower,upper,value){
  }
 }
 
-export function imrSignals(values,limits,rules){
+export function imrSignals(values,limits,rules,{countRuns=false}={}){
  const at=index=>Array.isArray(limits)?limits[index]:limits;
  const z=values.map((value,index)=>{
   const {center,scale}=at(index);
-  return value===null||center===null||scale===null?null:scale===0?0:(value-center)/scale;
+  return value===null||center===null||scale===null?null:countRuns?value-center:scale===0?0:(value-center)/scale;
  });
  return values.map((value,index)=>{
   if(z[index]===null)return [];
   const {scale,lower,upper}=at(index);
   return rules.flatMap(test=>{
-   if(scale===0&&test.id!==1)return [];
-   const length=test.id===1?1:test.k+([5,6].includes(test.id)?1:0);
+   if(scale===0&&!countRuns&&test.id!==1)return [];
+   // Desktop C Chart counts successive directions for its trend and alternating rules.
+   const countDirections=countRuns&&[3,4].includes(test.id);
+   const length=test.id===1?1:test.k+([5,6].includes(test.id)||countDirections?1:0);
    if(index+1<length)return [];
-   const start=index+1-length,window=z.slice(start,index+1);
+   const start=index+1-length,window=(countDirections?values:z).slice(start,index+1);
    if(window.some(v=>v===null)||!ruleMatches(test,window,lower,upper,value))return [];
    return [{id:test.id,start,end:index}];
   });
@@ -381,7 +383,7 @@ function processStage(stage,options,sharedLambda){
   i,mr,points:points.map((point,index)=>({...point,value:values[index],range:ranges[index],iSignals:iSignals[index],mrSignals:mrSignals[index]}))};
 }
 
-export async function computeImr(dataset,request,{signal,onProgress}={}){
+export async function collectOrderedControlData(dataset,request,{signal,onProgress}={},validatePoint){
  const {measurements,group,stage,stamps,condition}=imrColumns(dataset,request);
  const reader=datasetReader(dataset),options=request.options;
  const read=(row,column)=>column?reader.value(row,column.index):null;
@@ -404,7 +406,7 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
   }):[];
  };
  const stageOptions={...options,stageHistorical:normalizeOverrides(options.stageHistorical),
-  stageLambda:options.boxCox==='off'?[]:normalizeOverrides(options.stageLambda)};
+  stageLambda:!options.boxCox||options.boxCox==='off'?[]:normalizeOverrides(options.stageLambda)};
  const conditionValue=condition&&isScatterMeasurement(condition.col)?Number(options.condition.value):options.condition?.value;
  if(condition&&isScatterMeasurement(condition.col)&&(!options.condition.value.trim()||!finite(conditionValue)))
   fail('Enter a numeric row condition for the measurement column.');
@@ -412,7 +414,7 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
   if((row-start)%2048===0){
    onProgress?.(row-start,end-start);
    await yieldToEventLoop();
-   if(signal?.aborted)throw new DataError('ABORTED','I-MR calculation cancelled.');
+   if(signal?.aborted)throw new DataError('ABORTED','Control chart calculation cancelled.');
   }
   const sourceRow=row+1,groupValue=read(row,group),stageValue=read(row,stage);
   const found=inRanges(selected,sourceRow)||Boolean(condition&&conditionOps[options.condition.operator](read(row,condition),conditionValue));
@@ -444,8 +446,9 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
   const stamp=stamps.map(column=>String(read(row,column)??'')).join(' / ');
   for(const [index,column] of measurements.entries()){
    const value=read(row,column);
+   if(included&&value!==null)validatePoint?.(value,row,column,current,reader);
    const raw=included&&finite(value)&&validMeasurement[index](value).state==='valid'?value:null;
-   if(options.boxCox!=='off'&&raw!==null&&raw<=0)fail('Box-Cox requires positive measurements. Check worksheet row '+sourceRow+'.');
+   if(options.boxCox&&options.boxCox!=='off'&&raw!==null&&raw<=0)fail('Box-Cox requires positive measurements. Check worksheet row '+sourceRow+'.');
    phase.series[index].push({row:sourceRow,stamp,raw,estimate:included&&baseline});
   }
  }
@@ -457,17 +460,25 @@ export async function computeImr(dataset,request,{signal,onProgress}={}){
  for(const stream of groups.values())for(const [index,{col}] of measurements.entries()){
   const stageList=stream.stages.map(({label,startRow,series})=>({label,startRow,points:series[index]})).filter(phase=>phase.points.length);
   if(!stageList.length)continue;
-  const lambda=options.boxCox==='auto'?optimalLambda(stageList.flatMap(phase=>[...phase.points,{raw:null,estimate:false}]),options.span,options.roundLambda):null;
-  const stages=stageList.map(phase=>processStage(phase,stageOptions,lambda));
   let position=0;
-  for(const phase of stages){
+  for(const phase of stageList){
    for(const point of phase.points)point.position=++position;
   }
-  panels.push({measurement:col.name,columnId:col.id,unit:col.unit??'',group:stream.label,stages});
+  panels.push({measurement:col.name,columnId:col.id,unit:col.unit??'',group:stream.label,stages:stageList});
  }
- if(signal?.aborted)throw new DataError('ABORTED','I-MR calculation cancelled.');
+ if(signal?.aborted)throw new DataError('ABORTED','Control chart calculation cancelled.');
  onProgress?.(end-start,end-start);
- return {schemaVersion:1,request,result:{panels,stampLabels:stamps.map(({col})=>col.name)},
+ return {panels,stageOptions,stampLabels:stamps.map(({col})=>col.name)};
+}
+
+export async function computeImr(dataset,request,context){
+ const {panels,stageOptions,stampLabels}=await collectOrderedControlData(dataset,request,context);
+ const {options}=request;
+ for(const panel of panels){
+  const lambda=options.boxCox==='auto'?optimalLambda(panel.stages.flatMap(phase=>[...phase.points,{raw:null,estimate:false}]),options.span,options.roundLambda):null;
+  panel.stages=panel.stages.map(phase=>processStage(phase,stageOptions,lambda));
+ }
+ return {schemaVersion:1,request,result:{panels,stampLabels},
   observations:{included:panels.reduce((sum,panel)=>sum+panel.stages.reduce((count,phase)=>count+phase.points.filter(point=>point.value!==null).length,0),0)},
   warnings:panels.length?(panels.some(panel=>panel.stages.some(phase=>phase.extendedFallback))?
    ['IMR_EXTENDED_LIMIT_FALLBACK']:[]):['NO_ELIGIBLE_OBSERVATIONS']};

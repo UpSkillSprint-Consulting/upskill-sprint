@@ -14,6 +14,7 @@ import {checkScatterFusion} from './pyplot-fixtures/scatter-fusion-browser.mjs';
 import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
 import {checkCorrelationBubbleMatrix,checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
 import {checkXbarR} from './pyplot-fixtures/xbar-r-browser.mjs';
+import {checkCChart} from './pyplot-fixtures/c-chart-browser.mjs';
 import {checkImr} from './pyplot-fixtures/imr-browser.mjs';
 import {checkCapability} from './pyplot-fixtures/capability-browser.mjs';
 import {checkDistributionPlots} from './pyplot-fixtures/distribution-plots-browser.mjs';
@@ -69,6 +70,11 @@ try {
         await checkXbarR(browser,origin,{sChart:true});
         console.log(name,'Xbar–S Can Weight, both layouts, separate plots, drill-down and restore passed');
         if(process.env.PYPLOT_XBAR_S_ONLY==='1')continue;
+      }
+      if(process.env.PYPLOT_C_CHART_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkCChart(browser,origin);
+        console.log(name,'C Chart Wallpaper Defects, linked worksheet rows, both split modes and zoom restore passed');
+        if(process.env.PYPLOT_C_CHART_ONLY==='1')continue;
       }
       if(process.env.PYPLOT_IMR_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkImr(browser,origin);
