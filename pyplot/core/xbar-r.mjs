@@ -88,7 +88,8 @@ function estimateSigma(subgroups,options){
 }
 
 function pooledBoxCox(baseline,round){
- const groups=baseline.filter(point=>point.estimate&&point.members.length>=2)
+ // A singleton contributes to the geometric mean but has no within-subgroup degrees of freedom.
+ const groups=baseline.filter(point=>point.estimate&&point.members.length>0)
   .map(point=>point.members.map(member=>Math.log(member.raw)));
  const count=groups.reduce((n,values)=>n+values.length,0),df=count-groups.length;
  if(df<1)return UNAVAILABLE_BOX_COX;
@@ -108,7 +109,12 @@ function pooledBoxCox(baseline,round){
   }
   return Number.isFinite(ss)?Math.sqrt(ss/df):Infinity;
  };
- return controlChartBoxCox(score,count,round);
+ const fit=controlChartBoxCox(score,count,round);
+ if(fit.estimate===null)return fit;
+ const edge=fit.estimate<0?-5:5;
+ if(Math.abs(fit.estimate-edge)<.001&&score(edge)<score(fit.estimate))
+  return {lambda:edge,estimate:edge,lower:null,upper:null};
+ return fit;
 }
 
 function extendedEstimates(baseline,sampleMean,sigma,options){
@@ -174,13 +180,18 @@ function finishStage(phase,options,sharedBoxCox){
  const iSignals=imrSignals(points.map(point=>point.value),points.map(point=>point.i),meanRules);
  const mrSignals=imrSignals(points.map(point=>point.range),points.map(point=>point.mr),options.rangeRules);
  for(const [index,point] of points.entries())Object.assign(point,{iSignals:iSignals[index],mrSignals:mrSignals[index]});
+ let minSize=Infinity,maxSize=0;
+ if(options.limitsSize!==null)for(const {n} of points){
+  if(n>0){minSize=Math.min(minSize,n);maxSize=Math.max(maxSize,n);}
+ }
+ const subgroupSizeWarning=maxSize-minSize>maxSize*.25?{min:minSize,max:maxSize}:null;
  const i=points.find(point=>point.i.lower!==null)?.i??points[0].i;
  const mr=points.find(point=>point.mr.lower!==null)?.mr??points[0].mr;
  return {label:phase.label,startRow:phase.startRow,lambda,boxCoxFit,sigma,
   guideSigma:extended?Math.hypot(sigma,extended.between):sigma,
   extendedFallback:options.extended==='off'||extended?null:i.lower===null?'unavailable':'standard',
   estimationCount:baseline.reduce((total,point)=>total+point.n,0),
-  estimatedRanges:baseline.filter(point=>point.n>=2).length,nelsonOmitted:0,
+  estimatedRanges:baseline.filter(point=>point.n>=2).length,nelsonOmitted:0,subgroupSizeWarning,
   historicalMean:historicalMean!==null,historicalSigma:historicalSigma!==null,i,mr,points};
 }
 
@@ -219,14 +230,18 @@ export async function computeXbarR(dataset,request,{signal,onProgress}={}){
    streams.set(streamKey,stream);
   }
   if(firstMarkers.has(marker))foundMarkers.add(marker);
+  const id=read(row,subgroup);
+  if(subgroup&&id===null)fail('Choose a subgroup ID for worksheet row '+sourceRow+'.');
   let phase=stream.stages.at(-1);
   if(!phase||stage&&(options.stageStart==='change'?phase.label!==marker:firstMarkers.has(marker)&&!stream.seen.has(marker))){
+   const previous=phase?.groups.at(-1);
+   if(!wide&&previous&&(subgroup?Object.is(previous.id,id):previous.rows<options.subgroupSize))
+    fail('The stage starting at worksheet row '+sourceRow+' splits the subgroup starting at row '+previous.row+
+     '. Start the stage at a subgroup boundary.');
    if(stream.stages.length>=100)fail('Select no more than 100 stages per stream.');
    phase={label:stage?marker:'All observations',startRow:sourceRow,groups:[]};
    stream.stages.push(phase);stream.seen.add(marker);
   }
-  const id=read(row,subgroup);
-  if(subgroup&&id===null)fail('Choose a subgroup ID for worksheet row '+sourceRow+'.');
   let bucket=phase.groups.at(-1);
   if(!bucket||wide||(subgroup?!Object.is(bucket.id,id):bucket.rows===options.subgroupSize)){
    bucket={row:sourceRow,id,rows:0,include:false,stamp:stamps.map(column=>String(read(row,column)??'')).join(' / '),
@@ -279,6 +294,7 @@ export async function computeXbarR(dataset,request,{signal,onProgress}={}){
  onProgress?.(end-start,end-start);
  const warnings=[];
  if(!panels.length)warnings.push('NO_ELIGIBLE_OBSERVATIONS');
+ if(panels.some(panel=>panel.stages.some(phase=>phase.subgroupSizeWarning)))warnings.push('XBAR_R_ASSUMED_SUBGROUP_SIZE_SPREAD');
  if(panels.some(panel=>panel.stages.some(phase=>phase.extendedFallback)))warnings.push('XBAR_R_EXTENDED_LIMIT_FALLBACK');
  return {schemaVersion:1,request,result:{panels,stampLabels:stamps.length?stamps.map(({col})=>col.name):['Subgroup']},
   observations:{included:panels.reduce((total,panel)=>total+panel.stages.reduce((n,phase)=>n+phase.points.reduce((k,point)=>k+point.n,0),0),0)},

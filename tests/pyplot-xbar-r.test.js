@@ -48,10 +48,44 @@ test('Xbar–R uses actual sizes for limits and supports pooled sigma, baseline 
  const fixed=first(await run({...options,limitsSize:3,historical:{sigma:2}}));
  close(fixed.points[0].i.upper,fixed.points[1].i.upper);
  close(fixed.points[0].mr.center,2*1.693);
+ assert.deepEqual(fixed.subgroupSizeWarning,{min:1,max:3});
+ assert.equal(actual.subgroupSizeWarning,null);
  const baseline=first(await run({...options,estimateMode:'omit',estimateRows:'2'}));
  close(baseline.sigma,Math.sqrt(2));
  assert.equal(baseline.points[1].estimate,false);
  assert.equal(baseline.points[1].value,17);
+});
+
+test('Xbar–R rejects stages that start inside a long-layout subgroup',async()=>{
+ const {run,ids}=await fixture([numeric('Reading'),categorical('Batch'),categorical('Phase')],
+  [[8,'A','Before'],[10,'A','Before'],[14,'A','After'],[16,'A','After']]);
+ const split=/stage starting at worksheet row 3 splits the subgroup starting at row 1/;
+ await assert.rejects(run({stageColumnId:ids[2],subgroupColumnId:ids[1]}),split);
+ await assert.rejects(run({stageColumnId:ids[2],subgroupSize:4,stageStart:'first',stageValues:['After']}),split);
+ const aligned=await run({stageColumnId:ids[2],subgroupSize:2});
+ assert.deepEqual(aligned.result.panels[0].stages.map(stage=>[stage.startRow,stage.points[0].n]),[[1,2],[3,2]]);
+});
+
+test('Xbar–R exports combined stage sigma and Test 1 flags at zero estimated variation',async()=>{
+ const {imrCsv,imrWorksheet}=await import('../pyplot/core/imr-render.mjs');
+ const fixtureA=await fixture([numeric('Reading')],[[8],[10],[14],[16],[23],[25]]);
+ const extended=await fixtureA.run({subgroupSize:2,extended:'between-within'});
+ const stage=first(extended);
+ assert.notEqual(stage.guideSigma,stage.i.scale);
+ const stores=(table,name)=>table.rows.map(row=>row[table.columns.findIndex(column=>column.name===name)]);
+ assert.deepEqual(stores(imrWorksheet(extended,'stages'),'Combined sigma'),[stage.guideSigma]);
+ assert.deepEqual(stores(imrWorksheet(extended,'points'),'Combined sigma'),Array(3).fill(stage.guideSigma));
+ const fixtureB=await fixture([numeric('Reading')],[[10],[10],[11],[12]]);
+ const zero=await fixtureB.run({subgroupSize:2,estimateMode:'include',estimateRows:'1',
+  individualRules:[{id:1,k:3},{id:2,k:2}]});
+ assert.equal(first(zero).sigma,0);
+ const signals=imrWorksheet(zero,'signals');
+ assert.deepEqual(stores(signals,'Xbar test 1'),[1]);
+ assert.deepEqual(stores(signals,'R test 1'),[1]);
+ assert.deepEqual(stores(signals,'Xbar test 2'),[null]);
+ const [header,flagged]=imrCsv(zero,true).join('').trimEnd().split('\r\n').map(line=>line.split(','));
+ assert.equal(flagged[header.indexOf('"Xbar test 1"')],'1');
+ assert.equal(flagged[header.indexOf('"R test 1"')],'1');
 });
 
 test('Xbar–R dates, extended limits, both standalone figures and workspace replay',async()=>{
@@ -98,6 +132,20 @@ test('automatic subgroup Box-Cox reports a fitted lambda on the pooled objective
  assert.ok(phase.boxCoxFit.estimate!==null);
  assert.ok(Math.abs(phase.lambda)<.001);
  assert.ok(phase.boxCoxFit.lower<phase.lambda&&phase.boxCoxFit.upper>phase.lambda);
+});
+
+test('automatic subgroup Box-Cox matches desktop Minitab lambda with a singleton and a boundary optimum',async()=>{
+ const groups=[[1,2],[3,6],[10,20],[40,80],[8,16],[1000000]];
+ const {run,ids}=await fixture([numeric('Reading'),numeric('Batch')],
+  groups.flatMap((group,index)=>group.map(value=>[value,index+1])));
+ const phase=first(await run({subgroupColumnId:ids[1],boxCox:'auto'}));
+ assert.equal(phase.lambda,.5);
+ close(phase.boxCoxFit.estimate,.39,.005);
+ assert.equal(phase.points.at(-1).n,1);
+ assert.equal(phase.points.at(-1).range,null);
+ const camshaftFixture=await fixture(camshaft.columns.map(numeric),camshaft.rows);
+ const camshaftPhase=first(await camshaftFixture.run({subgroupColumnId:camshaftFixture.ids[3],boxCox:'auto'}));
+ assert.deepEqual(camshaftPhase.boxCoxFit,{lambda:5,estimate:5,lower:null,upper:null});
 });
 
 test('Minitab Camshaft Length reference reproduces all published signals',async()=>{

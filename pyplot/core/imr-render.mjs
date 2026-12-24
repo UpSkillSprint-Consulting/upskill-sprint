@@ -34,8 +34,8 @@ const subgroupColumns=[['Subgroup','text'],['Subgroup size','number'],['Workshee
 const rules=Array.from({length:8},(_,index)=>['I test '+(index+1),'number'])
  .concat(Array.from({length:4},(_,index)=>['MR test '+(index+1),'number']));
 const coreRow=(panel,stage,index,point)=>[panel.measurement,panel.group,stage.label,index+1,point?.row??null,point?.position??null,point?.stamp??null];
-const stageRow=stage=>[stage.estimationCount,stage.estimatedRanges,stage.nelsonOmitted,Number(stage.historicalMean),
- Number(stage.historicalSigma),stage.sigma,stage.lambda,stage.startRow,stage.i.scale,
+const stageRow=(stage,subgroup)=>[stage.estimationCount,stage.estimatedRanges,stage.nelsonOmitted,Number(stage.historicalMean),
+ Number(stage.historicalSigma),stage.sigma,stage.lambda,stage.startRow,subgroup?stage.guideSigma:stage.i.scale,
  stage.extendedFallback==='standard'?'Standard limits fallback':stage.extendedFallback==='unavailable'?'Limits unavailable':null,
  stage.boxCoxFit?.estimate??null,stage.boxCoxFit?.lower??null,stage.boxCoxFit?.upper??null];
 const pointRow=(stage,point,index,options)=>[Number(point.estimate),point.raw,point.value,point.range,
@@ -52,20 +52,22 @@ function subgroupRow(point){
  const memberLabel=member=>member?member.name+' · row '+member.row:null;
  return [point.subgroup,point.n,[...new Set(members.map(member=>member.row))].join(' '),memberLabel(low),memberLabel(high)];
 }
-const ruleFlags=(signals,configured,total,available)=>Array.from({length:total},(_,index)=>
- available&&configured.some(rule=>rule.id===index+1)?Number(signals.some(rule=>rule.id===index+1)):null);
+const ruleFlags=(signals,configured,total,value,limits)=>Array.from({length:total},(_,index)=>
+ value!==null&&configured.some(rule=>rule.id===index+1)&&
+ (limits.scale>0||index===0&&limits.lower!==null&&limits.upper!==null)?
+  Number(signals.some(rule=>rule.id===index+1)):null);
 
 function* imrRows(data,{part='points',signals=false}={}){
  const {options,method}=data.request,subgroup=method===XBAR_R;
  for(const panel of data.result.panels)for(const [phase,stage] of panel.stages.entries()){
-  if(part==='stages'){yield [...coreRow(panel,stage,phase),...stageRow(stage)];continue;}
+  if(part==='stages'){yield [...coreRow(panel,stage,phase),...stageRow(stage,subgroup)];continue;}
   for(const [index,point] of stage.points.entries()){
    if(signals&&!point.iSignals.length&&!point.mrSignals.length)continue;
-   yield [...coreRow(panel,stage,phase,point),...stageRow(stage),...pointRow(stage,point,index,options),
+   yield [...coreRow(panel,stage,phase,point),...stageRow(stage,subgroup),...pointRow(stage,point,index,options),
     ...(subgroup?subgroupRow(point):[]),
-    ...ruleFlags(point.iSignals,options.individualRules,8,point.value!==null&&(point.i??stage.i).scale>0)
+    ...ruleFlags(point.iSignals,options.individualRules,8,point.value,point.i??stage.i)
      .map((flag,index)=>options.extended!=='off'&&index>0?null:flag),
-    ...ruleFlags(point.mrSignals,options.rangeRules,4,point.range!==null&&(point.mr??stage.mr).scale>0)];
+    ...ruleFlags(point.mrSignals,options.rangeRules,4,point.range,point.mr??stage.mr)];
   }
  }
 }
@@ -74,8 +76,10 @@ function columnsFor(part,subgroup){
   name.replace('Individual plotted','Subgroup mean').replace('Individuals','Xbar').replace('Moving range','Range')
    .replace('MR source rows','Range source rows'),type]):pointColumns;
  const tests=subgroup?rules.map(([label,type])=>[label.replace(/^I test/,'Xbar test').replace(/^MR test/,'R test'),type]):rules;
- return part==='stages'?[...coreColumns,...stageColumns]:
-  [...coreColumns,...stageColumns,...points,...(subgroup?subgroupColumns:[]),...tests];
+ const stage=subgroup?stageColumns.map(([name,type])=>[
+  name.replace('Individuals guide sigma','Combined sigma').replace('Individuals limit status','Xbar limit status'),type]):stageColumns;
+ return part==='stages'?[...coreColumns,...stage]:
+  [...coreColumns,...stage,...points,...(subgroup?subgroupColumns:[]),...tests];
 }
 export function imrCsv(data,signals=false){
  const encode=row=>row.map(barCsvCell).join(',')+'\r\n';
@@ -368,6 +372,16 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   report.append(node('p',subgroup?'At least one stage has too few eligible subgroups to estimate control limits.':'At least one stage has too few valid moving ranges to estimate control limits.'));
  if(panel.stages.some(stage=>stage.sigma===0))
   report.append(node('p','An estimated stage has zero short-term variation. Run and zone rules are unavailable for that stage.'));
+ const sizeWarnings=panel.stages.filter(stage=>stage.subgroupSizeWarning);
+ if(sizeWarnings.length){
+  const warning=node('div');
+  warning.setAttribute('role','status');
+  warning.append(node('p','Actual subgroup sizes differ by more than 25% in these stages. Use actual sizes for control limits to avoid changing special-cause signals.'));
+  const list=node('ul');
+  for(const {label,startRow,subgroupSizeWarning:{min,max}} of sizeWarnings)
+   list.append(node('li',label+' (worksheet row '+startRow+'). Actual sizes '+min+'–'+max+'. Assumed size '+data.request.options.limitsSize+'.'));
+  warning.append(list);wrapper.append(warning);
+ }
  const fallback=panel.stages.filter(stage=>stage.extendedFallback);
  if(fallback.length){
   const warning=node('div');
