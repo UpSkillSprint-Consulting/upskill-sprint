@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+export async function checkXbarR(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:1050}});
+ page.setDefaultTimeout(20000);
+ try{
+  const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
+  const sample=JSON.parse(await readFile(new URL('../../tests/fixtures/pyplot-camshaft-length.json',import.meta.url),'utf8'));
+  const wide=Array.from({length:5},(_,index)=>'Camshaft '+(index+1));
+  const cols=[...sample.columns,...wide].map(name=>({name,type:'number'}));
+  const wideRows=Array.from({length:20},(_,index)=>sample.rows.slice(index*5,index*5+5).map(row=>row[0]));
+  const rows=sample.rows.map((row,index)=>[...row,...(wideRows[index]??Array(5).fill(null))]);
+  const body=source.replace("name:'Sample process measurements'","name:'Camshaft Length'")
+   .replace("{name:'Shift',type:'text'},{name:'Diameter (mm)',type:'number'},{name:'Passed',type:'boolean'}",JSON.stringify(cols).slice(1,-1))
+   .replace("[['Day',10.06,true],['Night',9.95,true],['Day',10.12,false],['Night',null,null]]",JSON.stringify(rows));
+  assert.notEqual(body,source);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.route('**/pyplot/core/workspace-navigation.mjs',route=>route.fulfill({contentType:'text/javascript',body}));
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-xbar-r-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const member=page.locator('#pyplot-member'),toolbar=member.locator('.pp-shell-toolbar');
+  const menu=label=>member.locator('.pp-shell-menubar summary').filter({hasText:new RegExp('^'+label+'$')});
+  const close=member.getByRole('button',{name:'Close all windows',exact:true});
+  await menu('Data').click();
+  await member.getByRole('link',{name:'Datasets',exact:true}).click();
+  await member.locator('#dm-sample').click();
+  await member.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await close.press('Enter');
+  await menu('Stat').click();
+  await member.locator('.pp-shell-menubar summary').filter({hasText:/^Control Charts$/}).click();
+  await member.getByRole('button',{name:'Xbar–R Chart',exact:true}).filter({visible:true}).first().click();
+  const setup=member.locator('#pp-xbar-r');
+  await setup.getByLabel('Measurements',{exact:true}).selectOption([{label:'Machine 1'},{label:'Machine 2'},{label:'Machine 3'}]);
+  await setup.getByLabel('Subgroup ID',{exact:true}).selectOption({label:'Subgroup ID'});
+  await setup.getByRole('button',{name:'Run Xbar–R Chart',exact:true}).click();
+  await setup.getByText('Xbar–R Chart opened in Results.',{exact:true}).waitFor();
+  await close.press('Enter');
+  const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result');
+  await chart.locator('.modebar').waitFor();
+  await chart.getByText(/Special-cause signals ·/).click();
+  await chart.getByRole('button',{name:'Xbar · Subgroup 8 · Tests 1',exact:true}).click();
+  const selected=chart.getByRole('region',{name:'Selected observation'});
+  await selected.getByText('Subgroup measurements',{exact:true}).click();
+  await selected.getByRole('button',{name:'Machine 1 · row 36',exact:true}).click();
+  await member.locator('#pp-explorer').getByText('36',{exact:true}).first().waitFor();
+
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  const options=member.locator('#pp-result-graph-options');
+  await options.getByText('Xbar–R panels and guides',{exact:true}).click();
+  await options.getByLabel('Xbar–R Panel layout',{exact:true}).selectOption('separate');
+  const inspector=member.locator('#pp-result-inspector');
+  await inspector.getByRole('button',{name:'Apply graph options',exact:true}).click();
+  await inspector.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  const mean=chart.getByRole('region',{name:'Xbar chart',exact:true}),range=chart.getByRole('region',{name:'Range chart',exact:true});
+  const checkLayout=async()=>{
+   for(const [chart,key] of [[mean,'i'],[range,'mr']]){
+    await chart.locator('.modebar').waitFor();
+    assert.deepEqual(await chart.evaluate(el=>[...new Set(el.data.map(trace=>trace.meta).filter(Boolean))]),[key]);
+    assert.equal(await chart.evaluate(el=>Boolean(el._fullLayout.yaxis2)),false);
+   }
+  };
+  await checkLayout();
+  const dimensions=figure=>figure.evaluate(el=>[el._fullLayout.width,el._fullLayout.height]);
+  const meanSize=mean.locator('../../..');
+  await meanSize.getByText('Xbar chart size',{exact:true}).click();
+  await meanSize.getByLabel('Width (px)',{exact:true}).fill('720');
+  await meanSize.getByLabel('Height (px)',{exact:true}).fill('480');
+  await meanSize.getByLabel('Lock aspect ratio',{exact:true}).check();
+  await meanSize.getByRole('button',{name:'Apply size',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Xbar chart"]')?._fullLayout?.width===720);
+  const originalRangeSize=await dimensions(range);
+  await meanSize.getByRole('button',{name:'Resize Xbar chart',exact:true}).press('ArrowRight');
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Xbar chart"]')?._fullLayout?.width===730);
+  assert.deepEqual(await dimensions(mean),[730,487]);
+  assert.deepEqual(await dimensions(range),originalRangeSize);
+  const xRange=figure=>figure.evaluate(el=>el._fullLayout.xaxis.range.slice());
+  const zoomIn=figure=>figure.locator('.modebar-btn[data-attr="zoom"][data-val="in"]').click();
+  const beforeMean=await xRange(mean),beforeRange=await xRange(range);
+  await zoomIn(mean);
+  await page.waitForFunction(initial=>{
+   const axis=document.querySelector('[aria-label="Xbar chart"]')?._fullLayout?.xaxis;
+   return axis?.range[0]!==initial;
+  },beforeMean[0]);
+  assert.deepEqual(await xRange(range),beforeRange);
+  const zoomedMean=await xRange(mean);
+  await zoomIn(range);
+  await page.waitForFunction(initial=>{
+   const axis=document.querySelector('[aria-label="Range chart"]')?._fullLayout?.xaxis;
+   return axis?.range[0]!==initial;
+  },beforeRange[0]);
+  assert.deepEqual(await xRange(mean),zoomedMean);
+  const enable=async()=>{
+   await member.locator('#wp-consent-check').check();
+   await member.locator('#wp-enable').click();
+  };
+  const name='Xbar–R browser sample';
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await member.locator('#wp-name').fill(name);await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+  await member.getByText('Actions for '+name,{exact:true}).click();
+  await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await close.press('Enter');
+  await checkLayout();
+  assert.deepEqual(await dimensions(mean),[730,487]);
+  const longMeans=await mean.evaluate(el=>el.data.find(trace=>trace.meta==='i').y.slice());
+  const longRanges=await range.evaluate(el=>el.data.find(trace=>trace.meta==='mr').y.slice());
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  const editor=result.getByRole('complementary',{name:'Edit Xbar–R Chart',exact:true});
+  await setup.getByLabel('Data layout',{exact:true}).selectOption('wide');
+  await setup.getByLabel('Measurements',{exact:true}).selectOption(wide.map(label=>({label})));
+  await setup.getByText('Row inclusion and estimation',{exact:true}).click();
+  await setup.getByLabel('Rows to chart',{exact:true}).selectOption('include');
+  await setup.getByLabel('Matching worksheet rows',{exact:true}).fill('1:20');
+  await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  await checkLayout();
+  assert.deepEqual(await mean.evaluate(el=>el.data.find(trace=>trace.meta==='i').y.slice()),longMeans);
+  assert.deepEqual(await range.evaluate(el=>el.data.find(trace=>trace.meta==='mr').y.slice()),longRanges);
+  await page.evaluate(async sample=>{
+   const {createWorkerService}=await import('/pyplot/core/worker-service.mjs');
+   const {imrFigure}=await import('/pyplot/core/imr-render.mjs');
+   const {defaultGraphOptions}=await import('/pyplot/core/plot-formatting.mjs');
+   const {loadPlotly}=await import('/pyplot/core/plotly-renderer.mjs');
+   const worker=createWorkerService();
+   const dataset=await worker('register',{input:{name:'Camshaft',source:{kind:'sample'},
+    columns:sample.columns.map(name=>({name,type:'number'})),rows:sample.rows}});
+   const data=await worker('statisticalComputation',{schemaVersion:1,method:'xbar-r',methodVersion:1,
+    source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:dataset.columns[0].id},
+    options:{subgroupColumnId:dataset.columns[3].id,boxCox:'auto'}});
+   const plotly=await loadPlotly(document),host=document.createElement('div');
+   document.body.append(host);
+   try{
+    for(const [width,layout,chart] of [[420,'stacked',null],[960,'side',null],[420,'separate','i']]){
+     const graph={...defaultGraphOptions(),legendTitle:'Camshaft subgroup ID',
+      formatting:{adaptive:{legend:'show',legendPosition:'right'},imr:{layout}}};
+     const figure=imrFigure(data,graph,width,570,null,chart);
+     await plotly.react(host,figure.traces,figure.layout);
+     const legend=host.querySelector('.legend').getBoundingClientRect();
+     const labels=[...host.querySelectorAll('.annotation-text')]
+      .filter(node=>/^(UCL|CL|LCL) /.test(node.textContent));
+     if(!legend.width||labels.length!==(chart?3:6))throw Error('Control limits or legend are missing');
+     if(!labels.some(label=>label.textContent.includes('e+')))throw Error('Large control limits use full-width numbers');
+     for(const label of labels)if(label.getBoundingClientRect().right>=legend.left)
+      throw Error('Control-limit text overlaps the legend at '+width+' px: '+label.textContent);
+    }
+   }finally{plotly.purge(host);host.remove();}
+  },sample);
+ }finally{await page.close();}
+}

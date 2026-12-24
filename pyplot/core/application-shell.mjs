@@ -16,7 +16,7 @@ const tools = [
   'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
   'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
   'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart', 'pp-pareto', 'pp-scatter-3d',
-  'pp-correlation-heatmap','pp-correlation-bubble-matrix','pp-scatter-matrix','pp-i-mr','pp-capability','pp-quantile-model','pp-quantile-saved-model','pp-raincloud','pp-probability-distributions','pp-distribution-fit-comparison','pp-box-histogram',
+  'pp-correlation-heatmap','pp-correlation-bubble-matrix','pp-scatter-matrix','pp-i-mr','pp-xbar-r','pp-capability','pp-quantile-model','pp-quantile-saved-model','pp-raincloud','pp-probability-distributions','pp-distribution-fit-comparison','pp-box-histogram',
 ];
 const graphSetupTools = new Set(PLOT_COMMANDS.map(command=>command.target));
 
@@ -253,8 +253,8 @@ export function createApplicationShell(document) {
     const category = APPLICATION_COMMANDS.filter(command => (menuOverrides[command.id] ?? command.category) === name);
     if (!category.length) continue;
     const entries = category.flatMap(command => {
-      if(['stat.quantile-regression','stat.quantile-saved-model'].includes(command.id))return [];
-      if(command.id==='stat.control')return disclosure('Control Charts',[commandButton(command.id)]);
+      if(['stat.quantile-regression','stat.quantile-saved-model','stat.xbar-r'].includes(command.id))return [];
+      if(command.id==='stat.control')return disclosure('Control Charts',[commandButton(command.id),commandButton('stat.xbar-r')]);
       if(command.id==='stat.regression'){
         const options=disclosure('Regression',[commandButton(command.id,'Simple Linear Regression'),
           commandButton('stat.quantile-regression'),commandButton('stat.quantile-saved-model')]);
@@ -361,7 +361,7 @@ export function createApplicationShell(document) {
       });
       toolbarElement.append(graph);
       toolbarElement.append(toolbarGroup(commandButton(...args),'Stat options',
-        [commandButton('stat.profile'),commandButton('stat.control'),commandButton('stat.capability'),commandButton('stat.quantile-regression'),commandButton('data.prepare-analysis')]));
+        [commandButton('stat.profile'),commandButton('stat.control'),commandButton('stat.xbar-r'),commandButton('stat.capability'),commandButton('stat.quantile-regression'),commandButton('data.prepare-analysis')]));
       continue;
     }
     if (['stat.doe','stat.control','stat.capability','stat.regression'].includes(args[0])) {

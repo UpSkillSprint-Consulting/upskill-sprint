@@ -1,3 +1,4 @@
+import {XBAR_R} from './xbar-r.mjs';
 import {IMR} from './imr.mjs';
 import {createImrSetup} from './imr-setup.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
@@ -25,6 +26,7 @@ import {createQuantileModelSetup} from './quantile-model-setup.mjs';
 export const worksheetPlotSetups=new Map([
  [CAPABILITY,createCapabilitySetup],
  [IMR,createImrSetup],
+ [XBAR_R,config=>createImrSetup(config,XBAR_R)],
  [QUANTILE_MODEL,createQuantileModelSetup],
  [BAR_CHART,createBarChartSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],

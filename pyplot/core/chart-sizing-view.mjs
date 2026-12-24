@@ -1,6 +1,6 @@
 import {applyChartSize,MAX_CHART_SIZE,MIN_CHART_SIZE,resizeChartBox} from './chart-sizing.mjs';
 
-export function createChartSizingView(document,canvas,onChange){
+export function createChartSizingView(document,canvas,onChange,{frameSelector='[data-pp-chart-frame]',label='Resize chart'}={}){
  const view=document.defaultView;
  const node=(tag,text)=>{const element=document.createElement(tag);if(text)element.textContent=text;return element;};
  const controls=node('details'),summary=node('summary','Chart size'),bar=node('form'),viewport=node('div');
@@ -10,7 +10,7 @@ export function createChartSizingView(document,canvas,onChange){
  controls.append(summary,bar);
  viewport.className='pp-chart-viewport';canvas.className='pp-chart-canvas';
  handle.className='pp-chart-resize';handle.type='button';handle.hidden=true;
- handle.setAttribute('aria-label','Resize chart');
+ handle.setAttribute('aria-label',label);
  handle.title='Drag to resize. Arrow keys adjust the chart size. Enter opens size controls.';
  viewport.append(canvas,handle);
  function field(label,element){
@@ -47,7 +47,7 @@ export function createChartSizingView(document,canvas,onChange){
  const mutations=new view.MutationObserver(bindGraphic);
  mutations.observe(canvas,{childList:true,subtree:true});
  function bindGraphic(){
-  const next=active?canvas.querySelector('[data-pp-chart-frame]'):null;
+  const next=active?canvas.querySelector(frameSelector):null;
   if(next===graphic)return;
   if(graphic)observe?.unobserve(graphic);
   graphic=next;

@@ -291,7 +291,8 @@
     "scripts/pyplot-fixtures/workspace-local-browser.mjs",
     "scripts/pyplot-fixtures/workspace-persistence-browser.mjs",
     "scripts/pyplot-fixtures/workspace-portability-operator.mjs",
-    "scripts/pyplot-fixtures/workspace-portability-qualification.mjs"
+    "scripts/pyplot-fixtures/workspace-portability-qualification.mjs",
+    "scripts/pyplot-fixtures/xbar-r-browser.mjs"
   ],
   "localBaseline": {
     "testCommand": "npm run test:pyplot",
