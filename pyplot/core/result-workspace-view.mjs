@@ -109,7 +109,14 @@ function plotEditorName(kind){
   return APPLICATION_COMMANDS.find(command=>command.plotType===plotType)?.label??'analysis';
 }
 
-export function createResultWorkspaceView({document,api,root,navigator,graphNavigator,linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
+// The navigator files a result by what it is: statistical output under Analyses, plots under Graphs.
+function isAnalysis({kind,request}){
+  const options=request?.options;
+  return kind==='profile'||kind===CAPABILITY||kind===QUANTILE_MODEL||isControlChart(kind)||
+    kind===SCATTERPLOT&&!options?.fusion&&Boolean(options?.regression||options?.quantileRegression);
+}
+
+export function createResultWorkspaceView({document,api,root,navigator,graphNavigator=navigator,showResultCounts=()=>{},linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
   const documents=new Map(),latest=new Map(),pending=new Map(),cached=new Map();
   const legendMetadata=new WeakMap();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
@@ -2129,21 +2136,19 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   }
   function render(){
     const focus=document.activeElement?.dataset?.result;
-    const fromTabs=tablist.contains(document.activeElement),fromGraphs=graphNavigator?.contains(document.activeElement);
-    tablist.replaceChildren();navigator.replaceChildren();graphNavigator?.replaceChildren();
+    const fromTabs=tablist.contains(document.activeElement);
+    tablist.replaceChildren();navigator.replaceChildren();graphNavigator.replaceChildren();
+    const counts={analyses:0,graphs:0};
     for(const result of documents.values()){
       const {datasetId}=resultSource(result);
       const nav=button(result.title,()=>select(result.id));nav.dataset.result=result.id;
       if(datasetId)linkWorksheetColor(datasetId,nav);
       if(active===result.id)nav.setAttribute('aria-current','true');
-      navigator.append(nav);
-      if(graphNavigator&&(result.kind===PROBABILITY_DISTRIBUTIONS||result.kind===SCATTERPLOT||resultSeries(cached.get(result.id)).length)){
-        const graph=button(result.title,()=>select(result.id));graph.dataset.result=result.id;
-        if(datasetId)linkWorksheetColor(datasetId,graph);
-        if(active===result.id)graph.setAttribute('aria-current','true');
-        graphNavigator.append(graph);
-      }
+      const analysis=isAnalysis(result);
+      (analysis?navigator:graphNavigator).append(nav);
+      counts[analysis?'analyses':'graphs']++;
     }
+    showResultCounts(counts);
     const tabLabels=open.map(key=>{
       const result=documents.get(key);
       return result.kind===SCATTERPLOT&&hasMarginalLayers(result.request.options)?result.title:result.title.split(' · ').at(-1);
@@ -2169,8 +2174,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     filterNavigator();
     renderBody();
     if(focus){
-      const container=fromTabs?tablist:fromGraphs?graphNavigator:navigator;
-      [...container.querySelectorAll('button')].find(item=>item.dataset.result===focus)?.focus({preventScroll:true});
+      const items=fromTabs?[tablist]:[navigator,graphNavigator];
+      items.flatMap(container=>[...container.querySelectorAll('button')]).find(item=>item.dataset.result===focus)?.focus({preventScroll:true});
     }
   }
   tablist.addEventListener('keydown',event=>{
@@ -2212,7 +2217,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(!active)reveal(false);
     render();changed();
     if(active&&(!cached.has(active)||pendingGroupPanels(documents.get(active),cached.get(active))))void refreshResult(active,false);
-    const next=active?document.getElementById('pp-result-tab-'+active):navigator.querySelector('button');
+    const next=active?document.getElementById('pp-result-tab-'+active):navigator.querySelector('button')??graphNavigator.querySelector('button');
     if(next&&!next.closest('[hidden]'))next.focus();else focusFallback();
   }
   async function refreshResult(key,useLatest){

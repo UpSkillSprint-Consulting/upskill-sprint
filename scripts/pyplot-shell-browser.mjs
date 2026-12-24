@@ -490,6 +490,9 @@ try {
       const reportList = page.locator('.pp-result-navigator');
       const overview = reportList.getByRole('button',{name:/Dataset overview/});
       await overview.waitFor();
+      assert.equal(await overview.count(),1);
+      await page.getByText('Analyses (1)',{exact:true}).waitFor();
+      await page.getByText('No graphs yet',{exact:true}).waitFor();
       await page.locator('#sp-first').selectOption({label:'Renamed measurement · number'});
       await page.locator('#sp-run').click();
       await page.getByRole('button',{name:'Open result document'}).click();
@@ -630,7 +633,7 @@ try {
       await dialog.getByText('Selection reviewed. You can confirm this configuration.',{exact:true}).waitFor();
       await dialog.locator('#vs-confirm').click();
       await dialog.waitFor({state:'hidden'});
-      await page.getByText('Analyses (1)',{exact:true}).waitFor();
+      await page.getByText('Saved setups (1)',{exact:true}).waitFor();
       const savedHistogram = navigator.getByRole('button',{name:/Histogram · Sample process measurements/});
       await openAnalysis();
       await dialog.getByText('Choose variables for the new analysis.',{exact:true}).waitFor();
@@ -642,7 +645,7 @@ try {
       await dialog.getByText('Selection reviewed. You can confirm this configuration.',{exact:true}).waitFor();
       await dialog.locator('#vs-confirm').click();
       await dialog.waitFor({state:'hidden'});
-      await page.getByText('Analyses (2)',{exact:true}).waitFor();
+      await page.getByText('Saved setups (2)',{exact:true}).waitFor();
       const savedBoxPlot = navigator.getByRole('button',{name:/Box plot · Sample process measurements/});
       async function checkSavedAnalysis(entry, kind) {
         await entry.click();
@@ -667,7 +670,7 @@ try {
       await dialog.locator('#vs-confirm').click();
       await dialog.waitFor({state:'hidden'});
       assert.equal(await savedHistogram.getAttribute('data-analysis-id'),histogramId);
-      assert.equal(await page.getByText('Analyses (2)',{exact:true}).count(),1);
+      assert.equal(await page.getByText('Saved setups (2)',{exact:true}).count(),1);
       await menu('Stat').press('Enter');
       await ui.locator('.pp-shell-menubar summary').filter({hasText:/^Analysis setup$/}).press('ArrowRight');
       await ui.locator('.pp-shell-menubar').getByRole('link',{name:'Prepare analysis data',exact:true}).click();
@@ -689,7 +692,7 @@ try {
       const tabColor=ui.getByLabel('Tab color',{exact:true});
       const firstDataset=await firstWorksheet.getAttribute('data-id');
       const navigatorItems=navigator.locator('[data-worksheet-source="'+firstDataset+'"]');
-      for(const section of ['Worksheets','Graphs','Reports']){
+      for(const section of ['Worksheets','Analyses']){
         const items=navigator.locator('details').filter({has:page.locator('summary').filter({hasText:new RegExp('^'+section+'(?: \\(\\d+\\))?$')})})
           .locator('[data-worksheet-source="'+firstDataset+'"]');
         assert.ok(await items.count(),section+' has an entry linked to the first worksheet');
@@ -739,12 +742,12 @@ try {
       await page.locator('#wp-dialog-confirm').click();
       await page.waitForFunction(() => document.querySelector('#wp-dirty').textContent === 'Saved locally');
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'New',exact:true}).click();
-      await page.getByText('Analyses (0)',{exact:true}).waitFor();
+      await page.getByText('Saved setups (0)',{exact:true}).waitFor({state:'hidden'});
       await page.locator('#wp-consent-check').check();
       await page.locator('#wp-enable').click();
       await page.getByText('Actions for Qualification project',{exact:true}).click();
       await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-      await page.getByText('Analyses (2)',{exact:true}).waitFor();
+      await page.getByText('Saved setups (2)',{exact:true}).waitFor();
       await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
       await closeWindows();
       await restoreInspector.waitFor();
@@ -835,7 +838,7 @@ try {
       await save.click();
       await page.waitForFunction(()=>document.querySelector('#wp-dirty').textContent==='Saved locally');
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'New',exact:true}).click();
-      await page.getByText('Analyses (0)',{exact:true}).waitFor();
+      await page.getByText('Saved setups (0)',{exact:true}).waitFor({state:'hidden'});
       await page.locator('#wp-consent-check').check();
       await page.locator('#wp-enable').click();
       await page.getByText('Actions for Qualification project',{exact:true}).click();
