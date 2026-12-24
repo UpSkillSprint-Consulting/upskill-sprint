@@ -711,6 +711,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   diagnostic.append(node('summary',name+' Diagnostic'),picker);
   if(diagnosticMethod){
    const label=node('label','Diagnostic plot-point method ');
+   diagnosticMethod.setAttribute('aria-label','Diagnostic plot-point method');
    diagnosticMethod.append(...P_DIAGNOSTIC_PLOT_METHODS.map(([value,text])=>new document.defaultView.Option(text,value)));
    diagnosticMethod.value=style.diagnosticPlotMethod??'normal-scores';
    label.append(diagnosticMethod);
