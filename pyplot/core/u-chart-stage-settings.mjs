@@ -1,4 +1,4 @@
-export function createUChartStageSettings(document,parent,onPreview){
+export function createUChartStageSettings(document,parent,onPreview,{name='U Chart',proportion=false}={}){
  const node=(tag,text)=>Object.assign(document.createElement(tag),text===undefined?{}:{textContent:text});
  const button=label=>Object.assign(node('button',label),{type:'button'});
  const region=node('div'),scroll=node('div'),table=node('table'),body=node('tbody');
@@ -8,7 +8,7 @@ export function createUChartStageSettings(document,parent,onPreview){
  for(const heading of ['Stage','Start row','Rate source','Historical rate','Actions'])
   headRow.append(Object.assign(node('th',heading),{scope:'col'}));
  head.append(headRow);
- table.setAttribute('aria-label','U Chart stage settings');
+ table.setAttribute('aria-label',name+' stage settings');
  table.append(head,body);
  region.className='pp-u-stage-settings';
  scroll.className='pp-table-scroll';
@@ -33,6 +33,7 @@ export function createUChartStageSettings(document,parent,onPreview){
   source.value=estimate?'estimate':mean===null?'default':'historical';
   const rate=field('Stage historical rate','number',mean);
   rate.min=0;rate.step='any';
+  if(proportion)rate.max=1;
   const worksheetSource=node('span');
   const worksheetRate=node('span');
   const remove=button('Remove');

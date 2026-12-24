@@ -4,15 +4,21 @@ const normal={family:'normal',parameters:{location:0,scale:1}};
 const score=p=>modelQuantile(normal,p);
 
 // Minitab's U Chart Diagnostic uses the Freeman–Tukey transform and Blom normal scores.
-export function uChartDiagnostic(points){
+export const uChartDiagnostic=points=>attributeDiagnostic(points,false);
+export const pChartDiagnostic=points=>attributeDiagnostic(points,true);
+
+function attributeDiagnostic(points,proportion){
  const baseline=points.filter(point=>point.estimate&&point.value!==null);
  const n=baseline.length;
  const totalDefects=baseline.reduce((sum,point)=>sum+point.raw,0);
  if(n<4||totalDefects===0)return null;
  const meanExposure=baseline.reduce((sum,point)=>sum+point.exposure/n,0);
+ const pooled=totalDefects/meanExposure/n;
  const sorted=baseline.map(({row,value})=>{
   const adjusted=value*meanExposure;
-  return {row,transformed:Math.sqrt(adjusted)+Math.sqrt(adjusted+1)};
+  const transformed=proportion?Math.asin(Math.sqrt((adjusted+.375)/(meanExposure+.75))):
+   Math.sqrt(adjusted)+Math.sqrt(adjusted+1);
+  return {row,transformed};
  }).sort((a,b)=>a.transformed-b.transformed);
  if(!Number.isFinite(sorted.at(-1).transformed))return null;
  for(let start=0;start<n;){
@@ -40,8 +46,10 @@ export function uChartDiagnostic(points){
  }
  const slope=xy/xx;
  const fit=slope>0&&Number.isFinite(slope)?{x:xMean,y:yMean,slope}:null;
- const ratio=fit?100/slope:null;
- const lower=60,upperLimit=100*Math.exp(.182+5.75/n+.195/(totalDefects/n));
+ const observedRatio=fit?100/slope*(proportion?2*Math.sqrt(meanExposure):1):null;
+ const ratio=Number.isFinite(observedRatio)?observedRatio:null;
+ const lower=60,upperLimit=100*Math.exp(proportion?.185+5.62/n+.274/(meanExposure*pooled):
+  .182+5.75/n+.195/(totalDefects/n));
  const upper=Number.isFinite(upperLimit)?upperLimit:null;
  const stride=Math.ceil(n/5000);
  const pointsForPlot=stride===1?sorted:sorted.filter((_,index)=>index%stride===0||index===n-1);

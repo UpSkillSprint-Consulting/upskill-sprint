@@ -27,7 +27,7 @@ export const IMR_STYLE_DEFAULTS=Object.freeze({
 
 export function normalizeImrStyle(input){
  const code='INVALID_RESULT_CONFIGURATION';
- checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),...uLimitStyles,'meanSize','rangeSize','referenceXs','referenceYs','split','splitCount','splitPage','zoom'],code);
+ checkFields(input,[...Object.keys(IMR_STYLE_DEFAULTS),...uLimitStyles,'meanSize','rangeSize','referenceXs','referenceYs','split','splitCount','splitPage','zoom','proportionScale'],code);
  const style={...IMR_STYLE_DEFAULTS,...input};
  const fail=()=>{throw new DataError(code,'Enter valid I-MR chart formatting.');};
  if(!['stacked','side','separate','individual','range'].includes(style.layout)||!Number.isInteger(style.stream)||style.stream<0||style.stream>=1200)fail();
@@ -57,6 +57,7 @@ export function normalizeImrStyle(input){
   style[key]=[...new Set(values)];
  }
  if(style.split!==undefined&&!['off','stage','count'].includes(style.split))fail();
+ if(style.proportionScale!==undefined&&!['percent','proportion'].includes(style.proportionScale))fail();
  for(const [key,min,max] of [['splitCount',1,500000],['splitPage',0,499999]]){
   if(style[key]!==undefined&&(!Number.isInteger(style[key])||style[key]<min||style[key]>max))fail();
  }
@@ -101,7 +102,8 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
  }
  for(const [key,label] of Object.entries({limitDash:'Control limit pattern',centerDash:'Center line pattern',stageDash:'Stage separator pattern'}))
   add(key,label,'select',GUIDE_DASHES.map(dash=>[dash,dash]));
- if(slug==='u-chart')for(const [side,label] of [['lower','Lower limit'],['upper','Upper limit']]){
+ if(slug==='p-chart')add('proportionScale','Defective scale','select',[['percent','Percent'],['proportion','Proportion']]);
+ if(['u-chart','p-chart'].includes(slug))for(const [side,label] of [['lower','Lower limit'],['upper','Upper limit']]){
   add(side+'LimitColor',label+' color (hex, blank for shared style)','text');
   add(side+'LimitDash',label+' pattern','select',[['','Shared style'],...GUIDE_DASHES.map(dash=>[dash,dash])]);
   add(side+'LimitWidth',label+' width (blank for shared style)','number').step='any';
@@ -132,7 +134,7 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
    for(const [key,control] of Object.entries(controls)){
     if(control.type==='checkbox')control.checked=style[key];
     else control.value=key==='stream'?Math.min(style.stream,Math.max(0,panels.length-1)):
-     Array.isArray(style[key])?style[key].join(' '):style[key]??({split:'off',splitCount:25}[key]??'');
+     Array.isArray(style[key])?style[key].join(' '):style[key]??({split:'off',splitCount:25,proportionScale:'percent'}[key]??'');
    }
    if(controls.split)controls.splitCount.disabled=controls.split.value!=='count';
   },

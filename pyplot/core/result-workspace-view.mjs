@@ -18,8 +18,8 @@ import {quantileModelReportCsv,renderQuantileModelReport} from './quantile-model
 import {parseRegressionQuantiles} from './quantile-regression.mjs';
 import {quantileRegressionCsv,renderQuantileRegression} from './quantile-regression-report.mjs';
 import {XBAR_R,XBAR_S,controlChartName,isControlChart,isPagedControlChart,isSubgroupChart} from './xbar-r.mjs';
-import {C_CHART,U_CHART,isDefectChart} from './c-chart.mjs';
-import {C_CHART_WORKSPACE_VERSION,U_CHART_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {C_CHART,P_CHART,U_CHART,isDefectChart} from './c-chart.mjs';
+import {C_CHART_WORKSPACE_VERSION,P_CHART_WORKSPACE_VERSION,U_CHART_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {IMR} from './imr.mjs';
 import {createImrOptions,normalizeImrStyle} from './imr-style.mjs';
 import {imrCsv,imrWorksheet} from './imr-render.mjs';
@@ -520,6 +520,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const xbarSOptions=createImrOptions(document,field,layoutGroup,{prefix:'Xbar–S',slug:XBAR_S,mean:'Xbar',range:'S chart'});
   const cChartOptions=createImrOptions(document,field,layoutGroup,{prefix:'C Chart',slug:C_CHART,mean:'Defect count',single:true});
   const uChartOptions=createImrOptions(document,field,layoutGroup,{prefix:'U Chart',slug:U_CHART,mean:'Defect rate',single:true});
+  const pChartOptions=createImrOptions(document,field,layoutGroup,{prefix:'P Chart',slug:P_CHART,mean:'Defective proportion',single:true});
   const capabilityOptions=createCapabilityOptions(document,field,layoutGroup);
   const densityOptions=createDensityOptionsView(document,field,statisticsGroup,axes);
   const distributionOptions=createDistributionOptionsView(document,field,statisticsGroup);
@@ -1121,6 +1122,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     xbarSOptions.load(result.kind===XBAR_S,formatting.imr,data?.result?.panels);
     cChartOptions.load(result.kind===C_CHART,formatting.imr,data?.result?.panels);
     uChartOptions.load(result.kind===U_CHART,formatting.imr,data?.result?.panels);
+    pChartOptions.load(result.kind===P_CHART,formatting.imr,data?.result?.panels);
     densityOptions.load(density,formatting.density,density?data?.result.groups:undefined,distribution);
     distributionOptions.load(distribution?result.kind:null,formatting.distribution);
     barOptions.load(result.kind===BAR_CHART,formatting.barStyle,result.kind===BAR_CHART?data:null);
@@ -1172,7 +1174,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const correlation=isCorrelationMatrix(result.kind),correlationStyle=correlation?correlationOptions.capture():null;
     const scatterMatrix=result.kind===SCATTER_MATRIX,matrixStyle=scatterMatrix?matrixOptions.capture():null;
     const capability=result.kind===CAPABILITY,capabilityStyle=capability?capabilityOptions.capture():null;
-    const imr=isControlChart(result.kind),imrStyle=imr?(result.kind===U_CHART?uChartOptions:result.kind===C_CHART?cChartOptions:
+    const imr=isControlChart(result.kind),imrStyle=imr?(result.kind===P_CHART?pChartOptions:result.kind===U_CHART?uChartOptions:result.kind===C_CHART?cChartOptions:
       result.kind===XBAR_S?xbarSOptions:result.kind===XBAR_R?xbarOptions:imrOptions).capture():null;
     if(isPagedControlChart(result.kind)){
       const saved=result.graph.formatting?.imr;
@@ -2403,6 +2405,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===XBAR_S))schemaVersion=XBAR_S_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===C_CHART))schemaVersion=C_CHART_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===U_CHART))schemaVersion=U_CHART_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===P_CHART))schemaVersion=P_CHART_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{}),...(quantileTemplates.length?{quantileTemplates}:{})},documents:saved,open,active});
     },

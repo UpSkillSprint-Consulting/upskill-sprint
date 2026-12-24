@@ -1,12 +1,12 @@
 import {XBAR_S,controlChartName,isSubgroupChart,normalizeXbarOptions} from './xbar-r.mjs';
 import {IMR,IMR_RULES,IMR_RULE_DEFAULTS,IMR_EXTENDED_DEFAULTS,normalizeImrOptions} from './imr.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
-import {U_CHART,isDefectChart,C_RULE_INTERVALS,normalizeCChartOptions,normalizeUChartOptions} from './c-chart.mjs';
+import {P_CHART,isDefectChart,isRateChart,C_RULE_INTERVALS,normalizeCChartOptions,normalizePChartOptions,normalizeUChartOptions} from './c-chart.mjs';
 import {createUChartStageSettings} from './u-chart-stage-settings.mjs';
 
 export function createImrSetup({document,api,onResult},kind=IMR){
- const sChart=kind===XBAR_S,rate=kind===U_CHART,defectChart=isDefectChart(kind),subgroupChart=isSubgroupChart(kind),name=controlChartName(kind);
- const normalize=(options,source)=>rate?normalizeUChartOptions(options,source):defectChart?normalizeCChartOptions(options,source):
+ const sChart=kind===XBAR_S,proportion=kind===P_CHART,rate=isRateChart(kind),defectChart=isDefectChart(kind),subgroupChart=isSubgroupChart(kind),name=controlChartName(kind);
+ const normalize=(options,source)=>proportion?normalizePChartOptions(options,source):rate?normalizeUChartOptions(options,source):defectChart?normalizeCChartOptions(options,source):
   subgroupChart?normalizeXbarOptions(options,source,kind):normalizeImrOptions(options,source);
  const root=document.getElementById('pp-'+kind),form=document.createElement('form');
  const node=(tag,label)=>{const element=document.createElement(tag);if(label)element.textContent=label;return element;};
@@ -60,13 +60,15 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  }
  const source=section('data','Measurements and order',true);
  if(subgroupChart)field(source,'layout','Data layout','select',[['long','Measurements down one column'],['wide','Subgroups across columns in each row']],'long');
- field(source,'measurements',defectChart?'Defect counts':'Measurements','multiple');
+ field(source,'measurements',proportion?'Defective counts':defectChart?'Defect counts':'Measurements','multiple');
  if(rate){
   field(source,'exposureMode','Subgroup size source','select',[['column','Worksheet column'],['constant','Constant subgroup size']],'column');
   field(source,'exposureColumnId','Subgroup sizes','select');
   const exposure=field(source,'exposureSize','Constant subgroup size','number');
-  exposure.step='any';
-  source.append(node('p','Use one count per subgroup in worksheet order. Subgroup size is the amount inspected, such as pages, hours, or square meters.'));
+  exposure.step=proportion?1:'any';
+  if(proportion)exposure.min=1;
+  source.append(node('p',proportion?'Enter the number of defective units and the total units inspected in each subgroup. Count each defective unit once.':
+   'Use one count per subgroup in worksheet order. Subgroup size is the amount inspected, such as pages, hours, or square meters.'));
  }else if(defectChart){
   field(source,'exposureColumnId','Inspection exposure column (optional)','select');
   source.append(node('p','Use one defect count per sample in worksheet order. Keep inspection exposure constant within each stream. If it varies, use a U Chart.'));
@@ -105,11 +107,13 @@ export function createImrSetup({document,api,onResult},kind=IMR){
   Object.assign(span,{min:2,max:100,step:1});
   field(estimate,'nelson','Use Nelson estimate','checkbox');
  }
- const historicalMean=field(estimate,'mean',rate?'Historical defect rate':'Historical mean','number');
+ const historicalMean=field(estimate,'mean',proportion?'Historical defective proportion (0–1)':rate?'Historical defect rate':'Historical mean','number');
  if(rate)historicalMean.step='any';
- if(defectChart)field(estimate,'historicalMeanColumnId','Historical means from a worksheet column (optional)','select');
+ if(proportion)Object.assign(historicalMean,{min:0,max:1});
+ if(defectChart)field(estimate,'historicalMeanColumnId',proportion?'Historical proportions from a worksheet column (optional)':
+  'Historical means from a worksheet column (optional)','select');
  else field(estimate,'sigma','Historical sigma','number');
- const stageTable=rate?createUChartStageSettings(document,estimate,()=>void previewStages()):null;
+ const stageTable=rate?createUChartStageSettings(document,estimate,()=>void previewStages(),{name,proportion}):null;
  if(!rate){
   field(estimate,'stageHistorical',defectChart?'Historical stage overrides (stage | mean | start row)':
    'Historical stage overrides (stage | mean | sigma | start row)','textarea');
@@ -145,15 +149,18 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  }
  if(rate){
   const size=field(limits,'limitsSize','Assumed subgroup size for straight limits (optional)','number');
-  size.step='any';
+  size.step=proportion?1:'any';
+  if(proportion)size.min=1;
   limits.append(node('p','An assumed size changes the control limits. Plotted rates use the actual subgroup sizes.'));
  }
  const meanTitle=defectChart?name:subgroupChart?'Xbar':'Individuals',rangeTitle=sChart?'S':subgroupChart?'Range':'Moving Range';
  for(const [key,label] of [['i',meanTitle],...(!defectChart?[['mr',rangeTitle]]:[])]){
-  field(limits,key+'Lower',label+' lower display bound','number');
-  field(limits,key+'Upper',label+' upper display bound','number');
+  const lower=field(limits,key+'Lower',label+' lower display bound','number');
+  const upper=field(limits,key+'Upper',label+' upper display bound','number');
+  if(proportion)for(const bound of [lower,upper])Object.assign(bound,{min:0,max:1,step:'any'});
  }
  limits.append(node('p','Additional guides and displayed bounds leave the special-cause tests unchanged.'));
+ if(proportion)limits.append(node('p','Enter display bounds as proportions from 0 to 1.'));
  const ruleFields={};
  for(const [prefix,title,count] of [['individual',meanTitle+' rules',defectChart?4:8],...(!defectChart?[['range',rangeTitle+' rules',4]]:[])]){
   const ruleSection=section(prefix,title);
