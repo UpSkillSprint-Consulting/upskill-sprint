@@ -37,8 +37,8 @@ export async function checkCorrelationHeatmap(browser,origin){
    await setup.getByRole('checkbox',{name,exact:true}).check();
   await setup.getByRole('button',{name:'Move Second diameter up',exact:true}).click();
   await create.click();
-  await setup.getByText('Correlation Heatmap opened in Results.',{exact:true}).waitFor();
-  await close.press('Enter');
+  await setup.getByText('Correlation Heatmap opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const panel=ui.locator('#pp-result-document');
   const cells=panel.locator('[data-role="heatmap-cells"]');
   await cells.locator('[data-row="0"][data-column="1"] > text').getByText('1.00',{exact:true}).waitFor();
@@ -236,8 +236,8 @@ export async function checkCorrelationBubbleMatrix(browser,origin){
   await setup.getByLabel('Current worksheet value',{exact:true}).fill('Day');
   await setup.getByLabel('Prior worksheet value',{exact:true}).fill('Night');
   await setup.getByRole('button',{name:'Create Correlation Bubble Matrix',exact:true}).click();
-  await setup.getByText('Correlation Bubble Matrix opened in Results.',{exact:true}).waitFor();
-  await close.press('Enter');
+  await setup.getByText('Correlation Bubble Matrix opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const frame=panel.getByRole('region',{name:'Correlation Bubble Matrix chart',exact:true});
   const plot=frame.locator('.js-plotly-plot');
   await plot.locator('.main-svg').first().waitFor();

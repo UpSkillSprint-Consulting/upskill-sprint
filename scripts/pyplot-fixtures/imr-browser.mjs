@@ -64,8 +64,8 @@ export async function checkImr(browser,origin){
   await test2.check();
   await threshold.fill('7');
   await setup.getByRole('button',{name:'Run I-MR Chart',exact:true}).click();
-  await setup.getByText('I-MR Chart opened in Results.',{exact:true}).waitFor();
-  await close.press('Enter');
+  await setup.getByText('I-MR Chart opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result'),plot=chart.locator('.pp-imr-canvas');
   await plot.locator('.modebar').waitFor();
   assert.equal(await plot.evaluate(el=>el._fullLayout.yaxis2.title.text),'Moving range');

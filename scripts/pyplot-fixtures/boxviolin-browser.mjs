@@ -33,8 +33,8 @@ export async function checkBoxViolin(browser,origin){
   await setup.getByLabel('Violin summary marks',{exact:true}).selectOption('median');
   await setup.getByLabel('Violin width scaling',{exact:true}).selectOption('area');
   await setup.getByRole('button',{name:'Create BoxViolin',exact:true}).click();
-  await setup.getByText('BoxViolin opened in Results.',{exact:true}).waitFor();
-  await close.press('Enter');
+  await setup.getByText('BoxViolin opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const panel=ui.locator('#pp-result-document');
   await panel.getByRole('button',{name:'Graph Options',exact:true}).click();
   const inspector=ui.getByRole('complementary',{name:'Graph Options'});

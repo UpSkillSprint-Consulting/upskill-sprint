@@ -65,8 +65,8 @@ export async function checkDistributionPlots(browser,origin){
         await setup.getByLabel('Upper specification limit',{exact:true}).fill('5.5');
       }
       await setup.getByRole('button',{name:'Create '+name,exact:true}).click();
-      await setup.getByText(name+' opened in Results.',{exact:true}).waitFor();
-      await close.press('Enter');
+      await setup.getByText(name+' opened in Results.',{exact:true}).waitFor({state:'attached'});
+      await setup.waitFor({state:'hidden'});
       await result.locator('[data-distribution-panel="'+expected[0]+'"]').waitFor();
       assert.deepEqual(await result.locator('[data-distribution-panel]').evaluateAll(panels=>panels.map(panel=>panel.dataset.distributionPanel)),expected);
       if(kind==='probability'){
@@ -200,8 +200,8 @@ export async function checkDistributionPlots(browser,origin){
     const comparisonSetup=ui.locator('#pp-distribution-fit-comparison');
     await comparisonSetup.getByLabel('Measurement 1',{exact:true}).selectOption({label:'Diameter (mm)'});
     await comparisonSetup.getByRole('button',{name:'Create Distribution Fit Comparison',exact:true}).click();
-    await comparisonSetup.getByText('Distribution Fit Comparison opened in Results.',{exact:true}).waitFor();
-    await close.press('Enter');
+    await comparisonSetup.getByText('Distribution Fit Comparison opened in Results.',{exact:true}).waitFor({state:'attached'});
+    await comparisonSetup.waitFor({state:'hidden'});
     const ranked=result.getByRole('table',{name:/^Fits for/});
     await ranked.waitFor();
     assert.equal(await ranked.locator('tbody tr').count(),30);

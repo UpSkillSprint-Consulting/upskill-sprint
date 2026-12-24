@@ -44,8 +44,8 @@ export async function checkBoxPlot(browser,origin){
   }
   async function create(setup,count){
    await setup.getByRole('button',{name:'Create Box Plot',exact:true}).click().catch(async error=>{throw new Error((await setup.getByRole('status').textContent())+' '+error.message);});
-   await setup.getByText('Box Plot opened in Results.',{exact:true}).waitFor();
-   await close.press('Enter');
+   await setup.getByText('Box Plot opened in Results.',{exact:true}).waitFor({state:'attached'});
+   await setup.waitFor({state:'hidden'});
    await page.waitForFunction(n=>{
     const plot=document.querySelector('#pp-result-document .pp-result-plot');
     return plot?.data?.filter(trace=>trace.fill==='toself').length===n&&!!plot.querySelector('.main-svg');

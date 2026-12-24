@@ -44,8 +44,8 @@ export async function checkScatterFusion(browser,origin){
   await setup.getByLabel('Regression fit',{exact:true}).selectOption('linear');
   await setup.getByLabel('Regression intervals',{exact:true}).selectOption('both');
   await setup.getByRole('button',{name:'Create graph',exact:true}).click();
-  await setup.getByText('Scatter & Bubble Fusion opened in Results.',{exact:true}).waitFor();
-  await close.press('Enter');
+  await setup.getByText('Scatter & Bubble Fusion opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const plots=result.locator('.js-plotly-plot');
   const loaded=()=>plots.first().locator('.main-svg').first().waitFor();
   await loaded();

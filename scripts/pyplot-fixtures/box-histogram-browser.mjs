@@ -39,8 +39,8 @@ export async function checkBoxHistogram(browser,origin){
   await setup.getByLabel('Distribution fit',{exact:true}).selectOption('normal');
   await setup.getByLabel('Histogram scale',{exact:true}).selectOption('percent');
   await button(setup,'Create Box Plot + Histogram').click();
-  await setup.getByText('Box Plot + Histogram opened in Results.',{exact:true}).waitFor();
-  await close();
+  await setup.getByText('Box Plot + Histogram opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const sheet=button(ui,'Worksheet');
   if(await ui.locator('#'+await sheet.getAttribute('aria-controls')).isVisible())await sheet.click();
   const plot=panel.locator('.js-plotly-plot');

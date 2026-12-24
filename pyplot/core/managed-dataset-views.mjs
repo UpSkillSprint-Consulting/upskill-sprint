@@ -54,14 +54,19 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   return result;
  }});
  let resultView;
+ // The setup window floats over Results, so close it when its result opens.
+ function showResult(id,setupRoot){
+  resultSurface.closeSetup(setupRoot);
+  resultView.select(id);
+  resultSurface.showStacked();
+ }
  const profile=createProfileView({document,api,authorize,
   ...(resultSurface?{onResult(...args){
    const id=resultView.record(...args);
-   if(id)resultView.completePlotEdit(id);
-   if(id&&args[0].kind===DESCRIPTIVE_STATISTICS){
-    resultSurface.closeSetup(document.getElementById('pp-statistical-profile'));
-    resultView.select(id);
-   }
+   const edited=id&&resultView.completePlotEdit(id);
+   // Other profiles stay open: they show their results in the window and are often run in sequence.
+   if(id&&!edited&&(args[0].kind===DESCRIPTIVE_STATISTICS||args[4]===REFERENCE_HISTOGRAM))
+    showResult(id,document.getElementById('pp-statistical-profile'));
    return id;
   },onOpenResult:id=>resultView.select(id)}:{})});
  if(resultSurface){
@@ -97,7 +102,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  const scatterplot=createScatterplotView({document,api,onResult(request,data){
   const label=scatterPlotName(request.options);
   const id=resultView?.record(request,data,label+' · '+data.yColumn.name+' vs '+data.xColumn.name,null,SCATTERPLOT);
-  if(id)resultView.select(id);
+  if(id)showResult(id,document.getElementById('pp-scatterplot'));
   return id;
  }});
  function plotSetup(method,create){
@@ -110,7 +115,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
     if(!view){
      view=create({document,api,method,onResult(config,data,title,key){
       const resultId=resultView?.record(config,data,title,key,method);
-      if(resultId&&!resultView.completePlotEdit(resultId))resultView.select(resultId);
+      if(resultId&&!resultView.completePlotEdit(resultId))showResult(resultId,root);
       return resultId;
      }});
      view.show('ready');
@@ -131,7 +136,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  const probabilityWorkspace=createProbabilityWorkspace({document,api,authorize,getOwner,...(resultView?{onRecord(request){
   const title=request.settings.label.trim()||'Probability Distributions';
   const id=resultView.record(request,null,title,null,PROBABILITY_DISTRIBUTIONS);
-  if(id){resultSurface.closeSetup(probabilityWorkspace.root);resultView.select(id);}
+  if(id)showResult(id,probabilityWorkspace.root);
   return id;
  }}:{})});
  const transform=createTransformView({document,api});

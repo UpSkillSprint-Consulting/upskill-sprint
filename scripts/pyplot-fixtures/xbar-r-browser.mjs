@@ -42,8 +42,8 @@ export async function checkXbarR(browser,origin,{sChart=false}={}){
   await setup.getByLabel('Measurements',{exact:true}).selectOption((sChart?['Weight']:['Machine 1','Machine 2','Machine 3']).map(label=>({label})));
   await setup.getByLabel('Subgroup ID',{exact:true}).selectOption({label:'Subgroup ID'});
   await setup.getByRole('button',{name:'Run '+chartName,exact:true}).click();
-  await setup.getByText(chartName+' opened in Results.',{exact:true}).waitFor();
-  await close.press('Enter');
+  await setup.getByText(chartName+' opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result');
   await chart.locator('.modebar').waitFor();
   if(sChart){

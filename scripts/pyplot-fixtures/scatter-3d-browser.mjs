@@ -46,8 +46,8 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
   await setup.getByLabel('Group by',{exact:true}).selectOption({label:'Shift'});
   await setup.getByLabel('Tooltip columns',{exact:true}).selectOption({label:'Passed'});
   await setup.getByRole('button',{name:'Create 3D plot',exact:true}).click();
-  await setup.getByText('3D Scatter & Bubble Plot opened in Results.',{exact:true}).waitFor();
-  await close();
+  await setup.getByText('3D Scatter & Bubble Plot opened in Results.',{exact:true}).waitFor({state:'attached'});
+  await setup.waitFor({state:'hidden'});
   const result=ui.locator('#pp-result-document'),views=result.getByRole('group',{name:'Scatter & Bubble views'});
   const frame=result.locator('.pp-spatial-frame');
   await frame.waitFor();
