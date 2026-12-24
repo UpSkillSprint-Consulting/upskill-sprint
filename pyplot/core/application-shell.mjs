@@ -596,12 +596,15 @@ export function createApplicationShell(document) {
   sheetFilters.append(query,byId('pe-rows-prev').parentElement,byId('pe-selection-controls'),byId('pe-rename-column'));
   const profile = byId('pe-profile');
   const validation = byId('pv-panel');
+  // Take these before the rest moves: a detached element can't be found by ID.
+  // The cell editor stays under the grid, so it opens even when the tools are collapsed.
+  const cellEditor = [byId('pe-cell'), byId('pe-edit')];
   worksheetTools.append(...worksheetData.children);
   const advancedSheetTools = node('details');
   advancedSheetTools.id = 'pp-worksheet-advanced';
   advancedSheetTools.append(node('summary', 'Profiles and data validation'), profile.previousElementSibling, profile, validation);
   worksheetTools.append(advancedSheetTools);
-  worksheetData.append(gridScroll, byId('pe-cell'), byId('pe-edit'), worksheetTools);
+  worksheetData.append(gridScroll, ...cellEditor, worksheetTools);
   explorer.prepend(worksheetData);
   explorer.setAttribute('role', 'tabpanel');
   const worksheetHeader = node('div', null, 'pp-shell-pane-heading pp-worksheet-pane-heading');

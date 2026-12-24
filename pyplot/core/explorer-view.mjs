@@ -461,6 +461,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    cell.focus();
    selectCell(point,event.shiftKey);
   });
+  cell.addEventListener('dblclick',()=>editCell(point));
   cell.addEventListener('keydown',event=>{
    const primary=event.ctrlKey||event.metaKey;
    if(primary&&event.key.toLowerCase()==='a'){
@@ -471,10 +472,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    }
    if(event.key==='Enter'||event.key===' '){
     event.preventDefault();
-    if(selectCell(point,false)){
-     if(!el.edit.hidden)el.value.focus();
-     else if(!el.cell.hidden)el.cell.focus();
-    }
+    editCell(point);
     return;
    }
    const move={ArrowRight:[0,1],ArrowLeft:[0,-1],ArrowUp:[-1,0],ArrowDown:[1,0]};
@@ -512,6 +510,11 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  function changeWindow(offset){
   el.scroll.scrollTop=offset*ROW_HEIGHT;
   load(offset);
+ }
+ function editCell(point){
+  if(!selectCell(point,false))return;
+  if(!el.edit.hidden){el.value.focus();el.edit.scrollIntoView?.({block:'nearest'});}
+  else if(!el.cell.hidden)el.cell.focus();
  }
  function showEditor(){
   if(readOnly){el.edit.hidden=el.cell.hidden=true;return;}

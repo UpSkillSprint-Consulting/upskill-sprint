@@ -218,6 +218,9 @@ test('worksheet opens on its data, with tools collapsed and the view state and c
   for (const id of ['pyplot-member', 'pp-explorer', 'pe-work']) element(id).hidden = false;
   const dataset = {id:'218261e2-example', name:'Readings', version:1, rowCount:40, columnCount:30};
   shell.setDatasets({datasets:[dataset], active:{id:dataset.id, version:1}});
+  // Appending a missing element writes the word "null" on the page.
+  const texts = document.createTreeWalker(element('pyplot-member'), window.NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) assert.doesNotMatch(texts.currentNode.data, /^\s*(null|undefined)\s*$/);
   const panels = [element('pp-worksheet-tools'), element('pp-worksheet-view-controls')];
   const toggle = document.querySelector('[aria-controls~=pp-worksheet-tools]');
   const expanded = value => {
@@ -227,9 +230,10 @@ test('worksheet opens on its data, with tools collapsed and the view state and c
   };
   assert.equal(toggle.hidden, false);
   expanded(false);
-  // Collapsing the tools must not hide the data, an applied filter, or columns past the first page.
-  for (const id of ['pe-scroll', 'pp-applied-sheet-view', 'pe-cols-prev', 'pe-cols-next']) {
-    assert.equal(element(id).closest('[hidden]'), null, id + ' stays available');
+  // Collapsing the tools must not hide the data, the cell editor, an applied filter, or columns past the first page.
+  for (const id of ['pe-scroll', 'pe-edit', 'pe-cell', 'pp-applied-sheet-view', 'pe-cols-prev', 'pe-cols-next']) {
+    // The editor hides itself until a cell is chosen, so check what it sits in.
+    assert.equal(element(id).parentElement.closest('[hidden]'), null, id + ' stays available');
   }
   toggle.click();
   expanded(true);
