@@ -270,6 +270,7 @@
     "scripts/pyplot-fixtures/density-browser.mjs",
     "scripts/pyplot-fixtures/distribution-plots-browser.mjs",
     "scripts/pyplot-fixtures/explorer-benchmark.worker.mjs",
+    "scripts/pyplot-fixtures/generalized-scatter-matrix-browser.mjs",
     "scripts/pyplot-fixtures/imr-browser.mjs",
     "scripts/pyplot-fixtures/ingestion-child.mjs",
     "scripts/pyplot-fixtures/ingestion-parent.mjs",

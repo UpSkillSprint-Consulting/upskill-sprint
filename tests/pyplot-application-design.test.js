@@ -26,6 +26,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
       'box-histogram': ['box', 'bars'],
       raincloud: ['cloud', 'box', 'points'],
       violin: ['axes', 'violin'],
+      'generalized-scatter-matrix': ['matrix','bars','box','points','curve'],
       'scatter-matrix': ['matrix', 'points'],
       'correlation-heatmap': ['matrix', 'diagonal'],
       'correlation-bubble-matrix': ['matrix', 'bubbles'],

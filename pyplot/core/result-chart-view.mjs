@@ -9,6 +9,8 @@ import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {adaptiveFormat,applyScatterScale,axisUnit,orderPlotlyLegend,plotlyAdaptiveUpdate,pointDisplay,scatterLogAxes,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 import {boxViolinFigure,boxViolinLayout,stackBoxViolin} from './boxviolin-render.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
+import {GPM} from './generalized-scatter-matrix.mjs';
+import {renderGpm} from './generalized-scatter-matrix-render.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {isControlChart} from './xbar-r.mjs';
 import {renderImr} from './imr-render.mjs';
@@ -66,6 +68,7 @@ export function resultSeries(data){
   if(data?.request?.method===RAINCLOUD)return data.result.boxes.length?[{raincloud:data}]:[];
   if(data?.request?.method===VIOLIN_PLOT)return data.result.boxes.length?[{violinPlot:data}]:[];
   if(isDistributionPlot(data?.request?.method))return data.result.groups.length?[{distributionPlot:data}]:[];
+  if(data?.request?.method===GPM)return [{gpm:data}];
   if(data?.request?.method===SCATTER_MATRIX)return [{scatterMatrix:data}];
   if(isControlChart(data?.request?.method))return [{imr:data}];
   if(data?.request?.method===CAPABILITY)return [{capability:data}];
@@ -234,7 +237,13 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         });
         return;
       }
-      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,pareto,spatial,capability,imr,timeSeries}=series[0];
+      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,pareto,spatial,capability,imr,timeSeries,gpm}=series[0];
+      if(gpm){
+        const chart=renderGpm(document,host,gpm,options,loadRenderer,{onReady,onError,onRow:ranges.jumpToWorksheetRow});
+        imageSource=chart.image;
+        dispose=()=>{imageSource=null;chart.dispose();};
+        return;
+      }
       if(timeSeries){
         const chart=renderTimeSeries(document,host,timeSeries,options,loadRenderer,{onReady,onError,onRow:ranges.jumpToWorksheetRow,view:ranges.timeSeriesView,onView:ranges.onTimeSeriesView});
         imageSource=chart.image;timeSeriesCsv=chart.displayedCsv;

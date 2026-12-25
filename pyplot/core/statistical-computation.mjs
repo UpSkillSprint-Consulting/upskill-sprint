@@ -7,6 +7,7 @@ import {computeHistogramGroups,normalizeHistogramOptions} from './histogram-grou
 import {BOX_VIOLIN,computeBoxViolin,normalizeBoxViolinOptions} from './boxviolin.mjs';
 import {BOX_HISTOGRAM,computeBoxHistogram,normalizeBoxHistogramOptions} from './box-histogram.mjs';
 import {RAINCLOUD,computeRaincloud,normalizeRaincloudOptions} from './raincloud.mjs';
+import {GPM,normalizeGpmOptions,computeGpm} from './generalized-scatter-matrix.mjs';
 import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from './scatter-matrix.mjs';
 import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,isCorrelationMatrix,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
 import {XBAR_R,XBAR_S,isSubgroupChart,computeXbar,normalizeXbarOptions} from './xbar-r.mjs';
@@ -52,6 +53,7 @@ const referenceTolerance = Object.freeze({
 
 export const STATISTICAL_METHODS = Object.freeze({
   [MULTIVARIABLE_QUANTILE_METHOD]:Object.freeze({version:1,measurement:'numeric-and-categorical-design'}),
+  [GPM]:Object.freeze({version:1,measurement:'mixed-column-matrix',referenceTolerance}),
   [SCATTER_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CORRELATION_HEATMAP]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CORRELATION_BUBBLE_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
@@ -298,6 +300,7 @@ export function normalizeStatisticalRequest(input) {
     method===C_CHART?normalizeCChartOptions(input.options??{},source.columnId):
     isSubgroupChart(method)?normalizeXbarOptions(input.options??{},source.columnId,method):
     method===CAPABILITY?normalizeCapabilityOptions(input.options??{},source.columnId):
+    method===GPM?normalizeGpmOptions(input.options??{},source.columnId):
     method===SCATTER_MATRIX?normalizeScatterMatrixOptions(input.options??{},source.columnId):
     isCorrelationMatrix(method)?normalizeCorrelationOptions(input.options??{},source.columnId,method===CORRELATION_BUBBLE_MATRIX):
     method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):
@@ -376,6 +379,7 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
     if(isDefectChart(method))return computeDefectChart(dataset,request,{signal,onProgress});
     if(isSubgroupChart(method))return computeXbar(dataset,request,{signal,onProgress});
     if(method===CAPABILITY)return computeCapability(dataset,request,{signal,onProgress});
+    if(method===GPM)return computeGpm(dataset,request,{signal,onProgress});
     if(method===SCATTER_MATRIX)return computeScatterMatrix(dataset,request,{signal,onProgress});
     if(isCorrelationMatrix(method))return computeCorrelationHeatmap(dataset,request,{signal,onProgress});
     if(method===BOX_PLOT)return computeBoxPlot(dataset,request,{signal,onProgress});
