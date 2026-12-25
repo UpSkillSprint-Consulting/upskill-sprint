@@ -148,7 +148,7 @@ async function openBenchmarkPage(browser,description){
  return page;
 }
 
-const report={version:7,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,gcMethod:'Playwright page.requestGC before every post-delete PSS sample',preImportGcCases:['mixed-5M'],memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; post-delete and mixed-5M pre-import samples follow requested GC; misses short peaks; not a JS heap measurement',engines:[]};
+const report={version:7,label,root,generatedAt:new Date().toISOString(),commit:process.env.PYPLOT_COMMIT??null,trials,repeatWarmups:1,wideRecoveryWarmups:1,wideRecoveryProbes:2,gcMethod:'Playwright page.requestGC before every post-delete PSS sample',preImportGcCases:['mixed-5M'],workerGcEngines:['chromium'],memoryMethod:'sampled whole-browser process-tree PSS (Linux /proc smaps_rollup), 50 ms polling; post-delete and mixed-5M pre-import samples follow requested GC; misses short peaks; not a JS heap measurement',engines:[]};
 try{
  for(const name of engines){
   const engine={chromium,webkit}[name];const entry={engine:name,cases:{}};report.engines.push(entry);
@@ -156,7 +156,7 @@ try{
    const spec={...specs[c],name:c};if(!specs[c])throw Error('Unknown case '+c);entry.cases[c]=[];
    if(!sources.has(c))sources.set(c,await writeSource(c,spec));
    for(let t=0;t<trials;t++){
-    const host=await engine.launchServer({headless:true,...(name==='chromium'?{args:['--enable-blink-features=ForceEagerMeasureMemory'],...(executablePath?{executablePath}:{})}:{})});
+    const host=await engine.launchServer({headless:true,...(name==='chromium'?{args:['--js-flags=--expose-gc','--enable-blink-features=ForceEagerMeasureMemory'],...(executablePath?{executablePath}:{})}:{})});
     const browser=await engine.connect(host.wsEndpoint());const pid=host.process().pid;
     try{try{
      const page=await openBenchmarkPage(browser,label+' '+name+' '+c+' #'+t);entry.version=browser.version();
@@ -165,7 +165,17 @@ try{
      // had an explicit collection opportunity. Without this, WebKit can keep
      // an entire unreachable typed-array store until a later heuristic GC and
      // make collection timing look like a live registry leak.
-     const collect=async()=>{await page.requestGC();await settle(1500);};
+     // The page request does not reach workers. In Chromium the workspace worker
+     // could keep about 50 MiB of finished validation work, or not, so the same
+     // import measured near 95 or 150 MiB. Collect there too, in both trees.
+     const collect=async()=>{
+      await page.requestGC();
+      if(name==='chromium'){
+       const workers=page.workers();if(!workers.length)throw Error('No workspace worker to collect');
+       await Promise.all(workers.map(worker=>worker.evaluate(()=>{globalThis.gc();globalThis.gc();})));
+      }
+      await settle(1500);
+     };
      // A browser's first full import initializes parser modules, workers, JIT
      // code and allocator arenas. Exclude that one-time startup cost from the
      // repeat leak signal, then keep the original five measured cycles and
