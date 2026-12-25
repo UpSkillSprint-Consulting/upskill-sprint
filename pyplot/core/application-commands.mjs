@@ -27,6 +27,7 @@ export const PLOT_COMMANDS = Object.freeze([
   ...Object.entries(DISTRIBUTION_PLOTS).map(([kind,label])=>Object.freeze({id:'graph.'+kind,category:'Graph',label,
     icon:kind,target:'pp-'+kind,plotType:kind,fragment:'plot-'+kind})),
   Object.freeze({id:'graph.pareto',category:'Graph',label:'Pareto Chart',icon:'pareto',target:'pp-pareto',plotType:'pareto',fragment:'plot-pareto'}),
+  Object.freeze({id:'graph.time-series',category:'Graph',label:'Time Series Plot',icon:'time-series',target:'pp-time-series',plotType:'time-series',fragment:'plot-time-series'}),
   Object.freeze({id:'graph.bar-chart',category:'Graph',label:'Bar Chart',icon:'bar-chart',target:'pp-bar-chart',plotType:'bar-chart',fragment:'plot-bar-chart'}),
 ]);
 
@@ -34,7 +35,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Distribution Analysis', icon: 'histogram',
     charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability', 'graph.probability-distributions', 'graph.distribution-fit-comparison']},
   {label: 'Relationship Analysis', icon: 'scatterplot',
-    charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.correlation-bubble-matrix', 'graph.regression', 'graph.quantile-regression']},
+    charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.correlation-bubble-matrix', 'graph.regression', 'graph.quantile-regression', 'graph.time-series']},
   {label: 'Comparison Analysis', icon: 'graph',
     charts: ['graph.bar-chart']},
   {label: 'Quality Analysis', icon: 'control',
@@ -66,6 +67,7 @@ const commands = [
   { id: 'stat.u-chart', category: 'Stat', label: 'U Chart', icon: 'control', target: 'pp-u-chart', plotType: 'u-chart', fragment: 'stat-u-chart' },
   { id: 'stat.p-chart', category: 'Stat', label: 'P Chart', icon: 'control', target: 'pp-p-chart', plotType: 'p-chart', fragment: 'stat-p-chart' },
   { id: 'stat.np-chart', category: 'Stat', label: 'NP Chart', icon: 'control', target: 'pp-np-chart', plotType: 'np-chart', fragment: 'stat-np-chart' },
+  { id:'stat.time-series',category:'Stat',label:'Time Series Plot',icon:'time-series',target:'pp-time-series',plotType:'time-series',fragment:'stat-time-series' },
   { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'stat.quantile-regression', category: 'Stat', label: 'Quantile Regression', icon: 'quantile-regression', target: 'pp-quantile-model', plotType: 'quantile-model', fragment: 'stat-quantile-regression' },

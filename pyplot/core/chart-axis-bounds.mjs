@@ -1,3 +1,4 @@
+import {DAY_MS,parseIsoDate,parseIsoDatetime,parseIsoTime} from './temporal.mjs';
 import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 
@@ -34,6 +35,8 @@ export function adjustableAxes(series){
   plot.imr.request.method==='u-chart'?[['x','Sample axis'],['y','Defect rate axis']]:
   plot.imr.request.method==='c-chart'?[['x','Sample axis'],['y','Defect count axis']]:
   [['x','Observation axis'],['y','Individuals axis'],['secondary','Moving Range axis']];
+ if(plot.timeSeries)return [['x','Time axis',plot.timeSeries.result.timeType==='date'?'datetime':plot.timeSeries.result.timeType==='time'?'time':undefined],['y','Value axis'],
+  ...(plot.timeSeries.request.options.secondary&&plot.timeSeries.request.options.layout==='overlay'?[['secondary','Secondary value axis']]:[])];
  if(plot.capability)return [['x','Measurement axis'],['y','Histogram scale']];
  if(plot.spatial)return [['x','X axis'],['y','Y axis'],...(plot.spatial.request.options.mode==='3d'?[['z','Z axis']]:[])];
  if(plot.pareto)return [['value','Bar value axis'],['probability','Cumulative axis (%)']];
@@ -60,20 +63,20 @@ export function createChartAxisBoundsView(document,onChange){
  form.append(controls,submit,reset,status);
  let chartId,axisFields=[],currentAxes=[],committedValues=[];
  function load(id,axes,bounds={}){
-  const rebuild=chartId!==id||axes.map(([key])=>key).join()!==currentAxes.join();
+  const rebuild=chartId!==id||axes.map(([key,,type])=>key+':'+(type??'')).join()!==axisFields.map(([key,,type])=>key+':'+(type??'')).join();
   chartId=id;currentAxes=axes.map(([key])=>key);panel.hidden=!id||!axes.length;
   if(rebuild){
    controls.replaceChildren();
-   axisFields=axes.map(([axis,name])=>{
+   axisFields=axes.map(([axis,name,type])=>{
     const group=node('fieldset');group.append(node('legend',name));controls.append(group);
     const inputs=['Minimum','Maximum'].map(end=>{
      const wrapper=node('label',end+' '),input=node('input');
-     Object.assign(input,{type:'number',step:'any',placeholder:'Automatic'});
+     Object.assign(input,type?{type:'text',placeholder:type==='time'?'HH:MM:SS':'YYYY-MM-DD or ISO timestamp'}:{type:'number',step:'any',placeholder:'Automatic'});
      input.setAttribute('aria-label',name+' '+end.toLowerCase());
      if(axis==='probability'){input.min='0';input.max='100';}
      wrapper.append(input);group.append(wrapper);return input;
     });
-    return [axis,inputs];
+    return [axis,inputs,type];
    });
   }
   const values=axes.flatMap(([axis])=>bounds[axis]??[null,null]);
@@ -81,10 +84,10 @@ export function createChartAxisBoundsView(document,onChange){
   // Only replace the draft when the selected chart or the saved bounds changed.
   if(rebuild||values.some((value,index)=>value!==committedValues[index])){
    status.textContent='';
-   axisFields.forEach(([,inputs],index)=>{
-    inputs[0].value=values[index*2]??'';
-    inputs[1].value=values[index*2+1]??'';
-   });
+   axisFields.forEach(([,inputs,type],index)=>inputs.forEach((input,end)=>{
+    const value=values[index*2+end];
+    input.value=value==null?'':type==='time'&&Math.abs(value)<=8640000000000000?new Date(value).toISOString().slice(11,23):type==='datetime'&&Math.abs(value)<=8640000000000000?new Date(value).toISOString():value;
+   }));
   }
   committedValues=values;
  }
@@ -100,7 +103,13 @@ export function createChartAxisBoundsView(document,onChange){
   event.stopPropagation();
   if(!chartId)return;
   try{
-   const entered=Object.fromEntries(axisFields.map(([axis,inputs])=>[axis,inputs.map(input=>input.value===''?null:input.valueAsNumber)]));
+   const coordinate=(input,type)=>{
+    if(input.value==='')return null;
+    if(!type)return input.valueAsNumber;
+    try{return type==='time'?parseIsoTime(input.value):input.value.includes('T')?parseIsoDatetime(input.value):DAY_MS*parseIsoDate(input.value);}
+    catch{throw new DataError(code,type==='time'?'Enter a valid time such as 09:30:00.':'Enter a calendar date or an ISO timestamp with a UTC offset.');}
+   };
+   const entered=Object.fromEntries(axisFields.map(([axis,inputs,type])=>[axis,inputs.map(input=>coordinate(input,type))]));
    const next=normalizeChartBounds(entered);
    onChange(chartId,Object.fromEntries(currentAxes.map(axis=>[axis,next[axis]??null])));
    status.textContent='Axis bounds applied.';

@@ -2,6 +2,8 @@ import {XBAR_R,XBAR_S} from './xbar-r.mjs';
 import {C_CHART,NP_CHART,P_CHART,U_CHART} from './c-chart.mjs';
 import {IMR} from './imr.mjs';
 import {createImrSetup} from './imr-setup.mjs';
+import {TIME_SERIES} from './time-series.mjs';
+import {createTimeSeriesSetup} from './time-series-setup.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {CAPABILITY} from './capability.mjs';
 import {createCapabilitySetup} from './capability-setup.mjs';
@@ -35,6 +37,7 @@ export const worksheetPlotSetups=new Map([
  [NP_CHART,config=>createImrSetup(config,NP_CHART)],
  [QUANTILE_MODEL,createQuantileModelSetup],
  [BAR_CHART,createBarChartSetup],
+ [TIME_SERIES,createTimeSeriesSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],
  [BOX_PLOT,createBoxPlotSetup],
  [BOX_VIOLIN,createBoxPlotSetup],

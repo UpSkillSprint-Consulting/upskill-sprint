@@ -45,6 +45,9 @@ import {correlationCsv,renderCorrelationSummary} from './correlation-render.mjs'
 import {createCorrelationOptionsView,normalizeCorrelationFormat} from './correlation-format.mjs';
 import {DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,CORRELATION_WORKSPACE_VERSION,SCATTER_MATRIX_WORKSPACE_VERSION,DISTRIBUTION_WORKSPACE_VERSION,SIMPLE_REGRESSION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
+import {TIME_SERIES,TIME_SERIES_NAME,normalizeTimeSeriesView,timeSeriesSizes} from './time-series.mjs';
+import {renderTimeSeriesSummary,timeSeriesCsv} from './time-series-render.mjs';
+import {TIME_SERIES_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {barChartCsv,renderBarSummary} from './bar-chart-render.mjs';
 import {createBarOptions} from './bar-chart-style.mjs';
@@ -105,6 +108,7 @@ import {GUIDE_DASHES} from './scatter-guides.mjs';
 import {DEFAULT_AVERAGE_WINDOW,DEFAULT_LOWESS_SPAN,MAX_AVERAGE_WINDOW,MIN_LOWESS_SPAN} from './scatter-smooth-fit.mjs';
 
 function plotEditorName(kind){
+  if(kind===TIME_SERIES)return TIME_SERIES_NAME;
   const plotType=kind===REFERENCE_HISTOGRAM?'histogram':kind;
   return APPLICATION_COMMANDS.find(command=>command.plotType===plotType)?.label??'analysis';
 }
@@ -308,6 +312,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(colors?.length)formatting.boxViolin={colors};
       else delete formatting.boxViolin;
     }
+    if(result.kind===TIME_SERIES&&result.timeSeriesView)result.timeSeriesView=timeSeriesSizes(result.timeSeriesView,cached.get(id));
     if(isPagedControlChart(result.kind)&&formatting.imr?.zoom?.length)formatting.imr={...formatting.imr,zoom:[]};
     result.graph={...result.graph,formatting:{...formatting,...(Object.keys(axisBounds).length?{axisBounds}:{})}};
     changed();
@@ -1043,6 +1048,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const correlation=isCorrelationMatrix(result.kind),scatterMatrix=result.kind===SCATTER_MATRIX,capability=result.kind===CAPABILITY,imr=isControlChart(result.kind);
     const series=resultSeries(data);
     const axesForAdaptive=adjustableAxes(series).map(([axis])=>axis);
+    const timeSeries=result.kind===TIME_SERIES;
     const bar=result.kind===BAR_CHART,pareto=result.kind===PARETO,spatial=result.kind===SCATTER_3D;
     const horizontalValue=axesForAdaptive.includes('value')&&(bar?
       loadedGraph.formatting?.barStyle?.orientation==='horizontal':pareto?
@@ -1051,10 +1057,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       x:scatterMatrix||boxHistogram||axesForAdaptive.includes('x')||horizontalValue,
       y:scatterMatrix||axesForAdaptive.some(axis=>['y','secondary','probability'].includes(axis))||axesForAdaptive.includes('value')&&!horizontalValue,
       legendOrder:!correlation&&!capability,probability:distribution,...scatterLogAxes(series[0]),
-      panelLayout:spatial||bar||pareto||distribution||[BOX_VIOLIN,BOX_HISTOGRAM,RAINCLOUD].includes(result.kind)||Boolean(series[0]?.scatterTrio)||Boolean(groupConfiguration(result,data).view),
-      sharedAxes:spatial||bar||pareto||result.kind===RAINCLOUD||Boolean(groupConfiguration(result,data).view),pointChart:spatial||scatterMatrix||result.kind===SCATTERPLOT,
+      panelLayout:timeSeries||spatial||bar||pareto||distribution||[BOX_VIOLIN,BOX_HISTOGRAM,RAINCLOUD].includes(result.kind)||Boolean(series[0]?.scatterTrio)||Boolean(groupConfiguration(result,data).view),
+      sharedAxes:timeSeries||spatial||bar||pareto||result.kind===RAINCLOUD||Boolean(groupConfiguration(result,data).view),pointChart:timeSeries||spatial||scatterMatrix||result.kind===SCATTERPLOT,
     });
-    fields.lineWidth.parentElement.hidden||=correlation||bar||pareto||capability||imr;
+    fields.lineWidth.parentElement.hidden||=timeSeries||correlation||bar||pareto||capability||imr;
     fields.paletteId.parentElement.hidden=correlation;
     fields.horizontalTickAngle.parentElement.hidden=correlation||scatterMatrix||distribution||capability;
     histogramAppearance.root.hidden=!histogram;
@@ -1063,7 +1069,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceValue.parentElement.firstElementChild.textContent=measurementReference?'Reference measurement':density?'Reference density':'Reference count';
     referenceValue.min=measurementReference?'':'0';
     referenceValue.max=measurementReference||density?'':String(MAX_REFERENCE_COUNT);
-    referenceValue.disabled=referenceLabel.disabled=scatter||histogram||correlation||scatterMatrix||distribution||capability||imr||[BAR_CHART,RAINCLOUD,PARETO,SCATTER_3D].includes(result.kind);
+    referenceValue.disabled=referenceLabel.disabled=scatter||timeSeries||histogram||correlation||scatterMatrix||distribution||capability||imr||[BAR_CHART,RAINCLOUD,PARETO,SCATTER_3D].includes(result.kind);
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=referenceValue.disabled;
     if(scatter){
       const options=result.request.options;
@@ -1123,8 +1129,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.horizontalTickAngle.value=formatting.horizontalTickAngle??'';
     referenceValue.value=scatter||histogram?'':formatting.referenceLine?.value??'';
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
-    referenceGuides.load(scatter,formatting,histogram?histogramScaleLabel((boxHistogram?result.request.options.histogram:result.request.options).scale??'count'):undefined,
-      result.kind===BAR_CHART,result.kind===RAINCLOUD,pareto,boxHistogram);
+    referenceGuides.load(scatter||timeSeries,formatting,histogram?histogramScaleLabel((boxHistogram?result.request.options.histogram:result.request.options).scale??'count'):undefined,
+      result.kind===BAR_CHART,result.kind===RAINCLOUD,pareto,boxHistogram,timeSeries&&data?.result.timeType==='date');
     const combined=result.kind===BOX_VIOLIN||boxHistogram;
     correlationOptions.load(correlation,formatting.correlation,result.kind===CORRELATION_BUBBLE_MATRIX);
     matrixOptions.load(scatterMatrix,formatting.scatterMatrix,data);
@@ -1237,11 +1243,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       ...(distributionStyle?{distribution:distributionStyle}:{}),
       ...(correlationStyle?{correlation:correlationStyle}:{}),...(matrixStyle?{scatterMatrix:matrixStyle}:{}),
       ...(capabilityStyle?{capability:capabilityStyle}:{}),...(imrStyle?{imr:imrStyle}:{}),
-      ...(scatter||histogram||result.kind===RAINCLOUD?{guides:referenceGuides.capture()}:{}),
+      ...(scatter||histogram||[RAINCLOUD,TIME_SERIES].includes(result.kind)?{guides:referenceGuides.capture()}:{}),
       ...(appearance?{histogramAppearance:appearance}:{}),...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),
       verticalGrid:fields.verticalGrid.checked,
       horizontalTickAngle:fields.horizontalTickAngle.value===''?null:Number(fields.horizontalTickAngle.value),
-      referenceLine:result.kind===RAINCLOUD||pareto||spatial||referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
+      referenceLine:[RAINCLOUD,TIME_SERIES].includes(result.kind)||pareto||spatial||referenceValue.value===''?null:{value:referenceValue.valueAsNumber,label:referenceLabel.value},
       ...(scatter?{...scatterAxes.formatting(),...scatterPresentation.formatting(),scatterStyle:{mode:fields.mode.value,symbol:fields.symbol.value,
         dash:fields.dash.value,opacity:fields.opacity.value===''?1:fields.opacity.valueAsNumber,
         markerColor:fields.markerColor.value||null,lineColor:fields.lineColor.value||null,
@@ -1253,7 +1259,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     return normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
       verticalLabel:fields.verticalLabel.value,grid,legend:adaptive.legend==='show',
-      presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter&&result.kind!==RAINCLOUD&&!boxHistogram,histogram,measurementZones:boxHistogram,box,violin,combined,density,
+      presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter&&result.kind!==RAINCLOUD&&!boxHistogram&&result.kind!==TIME_SERIES,histogram,measurementZones:boxHistogram,box,violin,combined,density,
       correlation:result.kind===CORRELATION_BUBBLE_MATRIX?'bubble':correlation,scatterMatrix,capability,imr,distribution,bar,pareto,spatial,regression:Boolean(scatter&&result.request.options.regression)});
   }
   form.addEventListener('submit',async event=>{
@@ -1354,7 +1360,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const modelOnly=kind===QUANTILE_MODEL;
     for(const value of ['png','svg','jpeg'])exportFormat.querySelector('[value="'+value+'"]').disabled=modelOnly;
     if(modelOnly&&['png','svg','jpeg'].includes(exportFormat.value))exportFormat.value='csv';
-    const isDistribution=isDistributionPlot(kind);
+    const isDistribution=isDistributionPlot(kind),timeSeries=kind===TIME_SERIES;
     let displayedCsv=exportFormat.querySelector('[value="displayed-csv"]');
     const raincloud=kind===RAINCLOUD;
     const fullCsv=exportFormat.querySelector('[value="raincloud-full-csv"]');
@@ -1363,10 +1369,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(exportFormat.value===fullCsv.value)exportFormat.value='csv';
       fullCsv.remove();
     }
-    if((isDistribution||raincloud)&&!displayedCsv){
+    if((isDistribution||raincloud||timeSeries)&&!displayedCsv){
       displayedCsv=new document.defaultView.Option('Displayed points CSV','displayed-csv');
       exportFormat.querySelector('[value="csv"]').after(displayedCsv);
-    }else if(!isDistribution&&!raincloud&&displayedCsv){
+    }else if(!isDistribution&&!raincloud&&!timeSeries&&displayedCsv){
       if(exportFormat.value==='displayed-csv')exportFormat.value='csv';
       displayedCsv.remove();
     }
@@ -1418,7 +1424,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         option.remove();
       }
     }
-    exportFormat.querySelector('[value="csv"]').textContent=(isCorrelationMatrix(kind)||kind===SCATTER_MATRIX)?'Correlation pairs CSV':isDistribution?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':pareto?'Full category ranking CSV':spatial?'Full eligible rows CSV':isControlChart(kind)?'Full point statistics CSV':
+    exportFormat.querySelector('[value="csv"]').textContent=(isCorrelationMatrix(kind)||kind===SCATTER_MATRIX)?'Correlation pairs CSV':(isDistribution||timeSeries)?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':pareto?'Full category ranking CSV':spatial?'Full eligible rows CSV':isControlChart(kind)?'Full point statistics CSV':
       worksheetPlotSetups.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':residual360?'Residual data CSV':'Paired data CSV';
     const data=cached.get(active),fusion=result?.request.options?.fusion;
     const hasPoints=fusion&&(!fusionAggregate(fusion)||fusion.overlay!=='none');
@@ -1465,7 +1471,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(active),data=cached.get(active);
     if(!ready||result?.kind!==SCATTERPLOT&&result?.kind!==REFERENCE_HISTOGRAM&&!worksheetPlotSetups.has(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView??result.histogramView;
-    const fileName=request.options?.fusion?FUSION_TYPE:result.kind===QUANTILE_MODEL?'quantile-regression':isDefectChart(result.kind)?result.kind:result.kind===IMR?'i-mr-chart':isSubgroupChart(result.kind)?result.kind+'-chart':result.kind===CAPABILITY?'capability-analysis':result.kind===SCATTER_3D?(request.options.mode==='bubble'?'bubble-plot':'scatter-3d'):result.kind===PARETO?'pareto-chart':result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?.dashboard==='residual360'?'residual360':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||result.kind===BOX_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':isCorrelationMatrix(result.kind)?result.kind:result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=request.options?.fusion?FUSION_TYPE:result.kind===QUANTILE_MODEL?'quantile-regression':isDefectChart(result.kind)?result.kind:result.kind===IMR?'i-mr-chart':isSubgroupChart(result.kind)?result.kind+'-chart':result.kind===CAPABILITY?'capability-analysis':result.kind===SCATTER_3D?(request.options.mode==='bubble'?'bubble-plot':'scatter-3d'):result.kind===TIME_SERIES?TIME_SERIES:result.kind===PARETO?'pareto-chart':result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?.dashboard==='residual360'?'residual360':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||result.kind===BOX_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':isCorrelationMatrix(result.kind)?result.kind:result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     const selectedKeys=bubbleSelection?.data===data?bubbleSelection?.keys:undefined;
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
@@ -1586,6 +1592,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
           const parts=request.options?.regression?.dashboard==='residual360'?await regressionResidualCsv(data,current):
             result.kind===QUANTILE_MODEL?quantileModelReportCsv(data):result.kind===CAPABILITY?capabilityCsv(data,graph):isControlChart(result.kind)?imrCsv(data):
             isDistributionPlot(result.kind)?distributionCsv(data,{full:format==='csv'}):result.kind===SCATTER_MATRIX?scatterMatrixCsv(data,graph):isCorrelationMatrix(result.kind)?correlationCsv(data,graph):
+            result.kind===TIME_SERIES?(format==='displayed-csv'?chart.displayedTimeSeriesCsv()??[]:timeSeriesCsv(data)):
             result.kind===PARETO?paretoCsv(data):result.kind===DENSITY_PLOT?densityCurveCsv(data):result.kind===BAR_CHART?barChartCsv(data,graph):
             result.kind===REFERENCE_HISTOGRAM?histogramExportCsv(resultSeries(data)):worksheetPlotSetups.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
@@ -1684,7 +1691,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const legacyRange=result.kind===BOX_HISTOGRAM?graph.formatting?.boxViolin?.range:undefined;
     const residual360=result.request.options?.regression?.dashboard==='residual360';
     const separateResiduals=residual360&&graph.formatting?.regressionStyle?.dashboard?.view==='separate';
-    sizing.load(series.length&&!separateResiduals?result.id:null,separateResiduals?null:graph.formatting?.chartSize);
+    const separateTimeSeries=series[0]?.timeSeries?.request.options.layout==='separate';
+    sizing.load(series.length&&!separateResiduals&&!separateTimeSeries?result.id:null,separateResiduals||separateTimeSeries?null:graph.formatting?.chartSize);
     axisEditor.load(!residual360&&series.length?result.id:null,residual360?[]:adjustableAxes(series),
       legacyRange?{value:legacyRange,...graph.formatting.axisBounds}:graph.formatting?.axisBounds);
     chartHost.tabIndex=series.length?0:-1;
@@ -1700,6 +1708,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       onFusionSelection:updateExports,
       onFusionRow:jumpToWorksheetRow?row=>jumpToWorksheetRow({...result.request.source,columnId:result.request.source.yColumnId},row):undefined,
     }:undefined;
+    const timeSeriesActions=result.kind===TIME_SERIES?{timeSeriesView:result.timeSeriesView,
+      onTimeSeriesView:previewGraph?undefined:view=>{
+        if(documents.get(active)!==result||previewGraph)return;
+        result.timeSeriesView=normalizeTimeSeriesView(view);changed();
+      }}:undefined;
     let renderedSeries=series;
     if(residual360&&data){
       chart.show([{residual360:data,view}],graph,onError,()=>{imageReady=true;updateExports();},{jumpToWorksheetRow,
@@ -1846,7 +1859,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       },
     }:undefined;
     chart.show(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},
-      {...fusionActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,onImrStream,storeImr,onXbarPanelSize,onXbarChartView},view=>{
+      {...fusionActions,...timeSeriesActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,onImrStream,storeImr,onXbarPanelSize,onXbarChartView},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       if(result.kind===PARETO){
@@ -1882,7 +1895,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatter=result?.kind===SCATTERPLOT;
     const boxHistogram=result?.kind===BOX_HISTOGRAM;
     const pooledDashboard=result?.request.options?.regression?.dashboard==='residual360'&&result.request.options.linearFit!=='category';
-    const groups=scatter?(pooledDashboard?[]:scatterGroups(data)):boxHistogram&&(data?.result.groups?.length??0)<2?[]:histogramGroups(data);
+    const groups=result?.kind===TIME_SERIES?[]:scatter?(pooledDashboard?[]:scatterGroups(data)):boxHistogram&&(data?.result.groups?.length??0)<2?[]:histogramGroups(data);
     const field=scatter?'scatterGroupView':'histogramView',savedView=result?.[field]??null;
     const view=groups.length?currentHistogramView(savedView,groups,scatter?(fusionAggregate(result.request.options.fusion)?'grid':'overlay'):boxHistogram?result.request.options.histogram.display:result.request.options.display):null;
     return {scatter,groups,field,savedView,view};
@@ -2006,6 +2019,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       }:{});
     else if(result.kind===SCATTER_MATRIX)scatterMatrixSummary(document,data,result.graph,target);
     else if(isDistributionPlot(result.kind))distributionSummary(document,data,target);
+    else if(result.kind===TIME_SERIES)renderTimeSeriesSummary(document,data,target);
     else if(result.kind===DENSITY_PLOT)renderDensitySummary(document,data,target);
     else if(result.kind===SCATTER_3D)renderScatter3dSummary(document,data,target);
     else if(result.kind===PARETO){
@@ -2106,6 +2120,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       :result.kind===DENSITY_PLOT?'Density Plot · Source version '+source.version
       :result.kind===SCATTER_3D?(result.request.options.mode==='bubble'?BUBBLE_NAME:SCATTER_3D_NAME)+' · Source version '+source.version
       :result.kind===PARETO?PARETO_NAME+' · Source version '+source.version
+      :result.kind===TIME_SERIES?TIME_SERIES_NAME+' · Source version '+source.version
       :result.kind===BAR_CHART?'Bar Chart · Source version '+source.version
       :result.kind===BOX_PLOT?'Box Plot · Source version '+source.version:'Exact statistical profile · Source version '+source.version);
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
@@ -2358,12 +2373,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         comboView={...comboView,mode:normalized.options.histogram.display};
       }
       const id=existing?.id??document.defaultView.crypto.randomUUID();
+      const panelSizes=kind===TIME_SERIES&&existing?.timeSeriesView?timeSeriesSizes(existing.timeSeriesView,cached.get(id)):null;
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
         policy:existing?.policy??(kind===QUANTILE_MODEL?'frozen':'live'),graph:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(comboView?{histogramView:comboView}:{}),
         ...(existing?.quantileDashboard?{quantileDashboard:existing.quantileDashboard}:{}),
+        ...(panelSizes?.sizes?{timeSeriesView:panelSizes}:{}),
         ...(existing?.showDataSummary?{showDataSummary:true}:{})});
       cached.set(id,snapshot??data);changed();render();return id;
     },
@@ -2454,6 +2471,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===U_CHART))schemaVersion=U_CHART_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===P_CHART))schemaVersion=P_CHART_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===NP_CHART))schemaVersion=NP_CHART_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===TIME_SERIES))schemaVersion=TIME_SERIES_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{}),...(quantileTemplates.length?{quantileTemplates}:{})},documents:saved,open,active});
     },

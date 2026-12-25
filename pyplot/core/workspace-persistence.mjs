@@ -12,6 +12,7 @@ import {CAPABILITY,capabilityColumns} from './capability.mjs';
 import {isCorrelationMatrix,correlationColumns} from './correlation-heatmap.mjs';
 import {SCATTER_3D,scatter3dColumns} from './scatter-3d.mjs';
 import {PARETO,paretoColumns} from './pareto.mjs';
+import {TIME_SERIES,timeSeriesColumns} from './time-series.mjs';
 import {BAR_CHART,barChartColumns} from './bar-chart.mjs';
 import {validateScatterSource} from './scatterplot.mjs';
 import {MULTIVARIABLE_QUANTILE_METHOD,validateQuantileModelSource} from './quantile-model-design.mjs';
@@ -119,7 +120,7 @@ function validateConfiguration(input,registry){
       request.method===SCATTER_MATRIX?scatterMatrixColumns(dataset,request):
       isCorrelationMatrix(request.method)?correlationColumns(dataset,request):
       request.method===SCATTER_3D?scatter3dColumns(dataset,request):
-      request.method===PARETO?paretoColumns(dataset,request):request.method===BAR_CHART?barChartColumns(dataset,request):boxPlotColumns(dataset,request);
+      request.method===TIME_SERIES?timeSeriesColumns(dataset,request):request.method===PARETO?paretoColumns(dataset,request):request.method===BAR_CHART?barChartColumns(dataset,request):boxPlotColumns(dataset,request);
   },request=>validateProbabilityResultSource(request,request.source?registry.get(request.source.datasetId,request.source.version):null));
  if(config.analyses!=null)validated.analyses=savedAnalyses(config.analyses,registry);
  return validated;
