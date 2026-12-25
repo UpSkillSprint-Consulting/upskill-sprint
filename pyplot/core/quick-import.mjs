@@ -1,4 +1,4 @@
-import {copiedRows,saveBeforeClicks} from './sheet-size.mjs';
+import {TYPED_NUMBER,copiedRows,saveBeforeClicks} from './sheet-size.mjs';
 import {
  describeImportFile,discoveryNotes,displayCell,exceedsLimits,fileSourceType,importLocations,isWellFormed,
  previewFromDiscovery,reportToDiagnostics,safeText,suggestColumnTypes
@@ -135,6 +135,20 @@ export async function importDraft({names,types,rows},name,api,{signal}={}){
  return dataset;
 }
 
+// The same without the file importer, which only runs on the public site. The cells are registered as they were typed.
+export async function registerDraft({names,types,rows},name,api,{signal}={}){
+ const typed=suggestColumnTypes(rows.map(row=>row.map(value=>value===''?null:value)),names.length);
+ const numeric=names.map((_,index)=>types[index]!=='text'&&['number','integer'].includes(typed[index])&&rows.every(row=>!row[index]||TYPED_NUMBER.test(row[index].trim())));
+ let dataset=await api.register({name,source:{kind:'manual'},columns:names.map((column,index)=>({name:column,type:numeric[index]?'number':'text'})),
+  rows:rows.map(row=>row.map((value,index)=>value===''?null:numeric[index]?Number(value):value))},{registrationKey:crypto.randomUUID(),signal});
+ for(const [index,chosen] of types.entries()){
+  const wanted=chosen||(numeric[index]||['number','integer','mixed','unknown'].includes(typed[index])?'':typed[index]),now=numeric[index]?'number':'text';
+  if(!wanted||wanted===now)continue;
+  dataset=await api.explorerOverride({datasetId:dataset.id,version:dataset.version,columnId:dataset.columns[index].id,type:wanted},{signal});
+ }
+ return dataset;
+}
+
 // Copied cells arrive as tab-separated text. Commas separate columns only in plain text that did not come from a
 // spreadsheet: a single copied column can hold values such as 1,234 or "Smith, John".
 export function pastedSource(text,fromCells=false){
@@ -154,7 +168,7 @@ export function formattedNumberColumns(text,columns){
  }).map(column=>column.name);
 }
 
-export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,pasteButtons=[],blankSheet,revealTarget=()=>{},api,policy,canImport,onReview,onImported}){
+export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,pasteButtons=[],blankSheet,revealTarget=()=>{},api,policy,canImport,onReview,onImported,files:takesFiles=true}){
  const panel=document.createElement('div');
  panel.className='pp-quick-import';
  const picker=document.createElement('input');
@@ -234,7 +248,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(!draft.rows.length){blankSheet.note('Type at least one value below the column names.');return false;}
   const controller=active=new AbortController();setBusy(true);
   try{
-   const dataset=await importDraft(draft,await newName(),api,{signal:controller.signal});
+   const dataset=await (takesFiles?importDraft:registerDraft)(draft,await newName(),api,{signal:controller.signal});
    if(active!==controller)return false;
    blankSheet.clear();
    say('Created '+safeText(dataset.name)+' · '+dataset.rowCount+(dataset.rowCount===1?' row × ':' rows × ')+dataset.columnCount+(dataset.columnCount===1?' column.':' columns.'));
@@ -368,12 +382,12 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(!available()||active||event.defaultPrevented)return;
   const from=event.target?.closest?event.target:event.target?.parentElement;
   const region=blankSheet?.region(from);
-  if(!region&&from?.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="grid"], .pp-shell-worksheet'))return;
+  if(!region&&(!takesFiles||from?.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="grid"], .pp-shell-worksheet')))return;
   const {text,fromCells}=clipboardCells(event);
   if(!fromCells&&!text.includes('\t')&&!(region&&(text.trim().includes('\n')||blankSheet.hasEntries()&&text.trim())))return;
   event.preventDefault();
   // Cells already typed stay: the copied ones join them at the selected cell.
-  if(region&&blankSheet.hasEntries()){void copiedRows(text).then(blankSheet.fill);return;}
+  if(region&&(!takesFiles||blankSheet.hasEntries())){void copiedRows(text).then(blankSheet.fill);return;}
   revealTarget();
   void receivePaste(text,fromCells,region);
  }
@@ -399,7 +413,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
  cancel.addEventListener('click',()=>active?.abort());
  const fileDrag=event=>Array.from(event.dataTransfer?.types??[]).includes('Files');
  function dragover(event){
-  if(!ready||!fileDrag(event))return;
+  if(!ready||!takesFiles||!fileDrag(event))return;
   event.preventDefault();
   event.dataTransfer.dropEffect=available()&&!active?'copy':'none';
   target.classList.toggle('pp-quick-import-hover',available()&&!active);
@@ -408,7 +422,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(!event.relatedTarget?.nodeType||!target.contains(event.relatedTarget))target.classList.remove('pp-quick-import-hover');
  }
  function drop(event){
-  if(!ready||!fileDrag(event))return;
+  if(!ready||!takesFiles||!fileDrag(event))return;
   event.preventDefault();
   target.classList.remove('pp-quick-import-hover');
   void receive(Array.from(event.dataTransfer.files));
@@ -426,10 +440,11 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
    const next=state==='ready';
    if(ready===next)return;
    ready=next;panel.hidden=!ready;
-   if(welcomeButton)welcomeButton.hidden=!ready;
-   if(toolbarButton)toolbarButton.hidden=!ready;
-   if(menuButton)menuButton.hidden=!ready;
-   for(const button of pasteButtons)button.hidden=!ready;
+   const files=ready&&takesFiles;
+   if(welcomeButton)welcomeButton.hidden=!files;
+   if(toolbarButton)toolbarButton.hidden=!files;
+   if(menuButton)menuButton.hidden=!files;
+   for(const button of pasteButtons)button.hidden=!files;
    blankSheet?.show(ready);
    if(ready)return;
    closePaste();active?.abort();active=null;setBusy(false);

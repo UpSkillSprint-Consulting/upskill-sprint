@@ -95,6 +95,8 @@
         "pyplot/core/blank-worksheet.mjs",
         "pyplot/core/sheet-size.mjs",
         "pyplot/core/sheet-extension.mjs",
+        "pyplot/core/sheet-menu.mjs",
+        "pyplot/core/row-filter.mjs",
         "pyplot/core/sheet-tab-menu.mjs",
         "pyplot/core/explorer-data.mjs",
         "pyplot/core/explorer-values.mjs"

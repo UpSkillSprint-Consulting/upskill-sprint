@@ -69,14 +69,13 @@ function init(){
  }:null,
   onClose:()=>shell.windows.close(importRoot.closest('.pp-shell-tool'),{restoreFocus:true}),
   onImported(dataset,message){datasets.revealImportedWorksheet(dataset);quickImport.announce(message);}});
- if(liveImport){
-  quickImport=createQuickImport({document,...shell.quickImportSurface,api:datasets.api,policy:PREVIEW_IMPORT_SOURCE_POLICY,canImport,
-   onReview(...args){
-    if(!importDialog.open(...args))return false;
-    shell.reveal(importRoot);importRoot.focus();return true;
-   },
-   onImported:datasets.revealImportedWorksheet});
- }
+ // The default worksheet opens everywhere. Importing files stays limited to the sites where it is released.
+ quickImport=createQuickImport({document,files:liveImport,...shell.quickImportSurface,api:datasets.api,policy:PREVIEW_IMPORT_SOURCE_POLICY,canImport,
+  onReview(...args){
+   if(!importDialog.open(...args))return false;
+   shell.reveal(importRoot);importRoot.focus();return true;
+  },
+  onImported:datasets.revealImportedWorksheet});
  session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show,
   ...(CLOUD_WORKSPACES_ENABLED?{workerFactory:options=>new DatasetWorkerClient({...options,cloudPersistenceEnabled:true})}:{})});
  binding=bindWorkspace({auth,session,document,window});

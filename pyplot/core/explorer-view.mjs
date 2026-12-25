@@ -3,6 +3,7 @@ import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
 import {SHEET_COLUMNS,saveBeforeClicks} from './sheet-size.mjs';
 import {createSheetExtension} from './sheet-extension.mjs';
+import {createSheetPanels} from './sheet-menu.mjs';
 import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
 import {createValidationView} from './validation-view.mjs';
 import {worksheetPasteCells,worksheetClearCells} from './worksheet-paste.mjs';
@@ -41,8 +42,11 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  const columnName=document.getElementById('pe-column-name');
  const appliedView=document.getElementById('pp-applied-sheet-view');
  function showAppliedView(){
-  if(appliedView)appliedView.textContent=[view.search?.trim()&&'Search active',view.filter&&'Filtered',view.sort&&'Sorted'].filter(Boolean).join(' · ');
+  const shown=current?.rowFilter&&'Filter on'+(tile?.allRows===undefined?'':': '+(viewingRows()?'':tile.total.toLocaleString('en')+' of ')+tile.allRows.toLocaleString('en')+' rows');
+  if(appliedView)appliedView.textContent=[shown,view.search?.trim()&&'Search active',view.filter&&'Filtered',view.sort&&'Sorted'].filter(Boolean).join(' · ');
  }
+ // Another search narrows what is shown, so the row count then says nothing about the filter.
+ const viewingRows=()=>Boolean(view.search?.trim()||view.filter);
  const cache=new Map();
  const currentKey=()=>({datasetId:current.id,version:current.version});
  const chooseColumn=()=>current?.columns.find(c=>c.id===el.column.value);
@@ -73,7 +77,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(el.column.value!==columnId){el.column.value=columnId;el.type.value=chooseColumn().type;validation.columnChanged(chooseColumn());}
    columnOffset=Math.floor(current.columns.findIndex(c=>c.id===columnId)/pageColumns)*pageColumns;
    selected={id:issue.rowId,index:issue.rowIndex};draft=null;
-   changeWindow(Math.floor(issue.rowIndex/STEP)*STEP);
+   goToRow(issue.rowIndex);
    el.scroll.focus({preventScroll:true});
   },
   committed:(next,columnId)=>{
@@ -137,7 +141,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  }
  function choose(dataset,columnId){
   if(dataset?.id===current?.id)extension?.clear();else extension?.forget();
-  clearRange(dataset?.id!==undefined&&dataset.id===current?.id);current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;requestedRow=null;cache.clear();
+  // A sort stays through edits of the same worksheet.
+  const sort=worksheet&&dataset?.id===current?.id&&dataset?.columns.some(column=>column.id===view.sort?.columnId)?view.sort:null;
+  clearRange(dataset?.id!==undefined&&dataset.id===current?.id);current=dataset??null;view=sort?{sort}:{};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;requestedRow=null;cache.clear();
   onDataset(current,{historical:readOnly});
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
   el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
@@ -253,8 +259,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   input.focus();input.select();
  }
  function changeColumn(column,change,{refocus,onError,done=()=>null}={}){
-  // Row positions hold only in the unfiltered sheet.
-  const place=tile&&!view.search?.trim()&&!view.filter&&!view.sort?{offset:tile.offset,columnOffset,top:el.scroll.scrollTop,left:el.scroll.scrollLeft}:null;
+  // Row positions do not hold in a search.
+  const place=tile&&!view.search?.trim()&&!view.filter?{offset:tile.offset,columnOffset,top:el.scroll.scrollTop,left:el.scroll.scrollLeft}:null;
   return run(async(signal,isCurrent)=>{
    const next=await change(signal);
    if(!isCurrent())return;
@@ -284,7 +290,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   });
  }
  if(worksheet){
-  const headingOf=event=>event.target.closest('.pp-column-type')?null:event.target.closest('[data-pe-column-id]');
+  const headingOf=event=>event.target.closest('.pp-column-type, .pp-sheet-open')?null:event.target.closest('[data-pe-column-id]');
   const indexOf=heading=>[...el.head.querySelectorAll('[data-pe-column-id]')].indexOf(heading);
   el.head.addEventListener('click',event=>{
    const heading=headingOf(event);
@@ -406,6 +412,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    menu.hidePopover();
    return true;
   }
+  const panels=createSheetPanels(document,root),commands=node('div');
+  commands.className='pp-sheet-commands';
   const editStructure=node('button','Edit rows or columns'),renameColumn=node('button','Rename column');
   editStructure.type=renameColumn.type='button';
   editStructure.addEventListener('click',()=>{
@@ -421,7 +429,78 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   renameColumn.addEventListener('click',()=>{
    if(chooseContext())document.getElementById('pe-column-name').focus();
   });
-  menu.append(editStructure,renameColumn);
+  menu.append(commands,editStructure,renameColumn);
+  // The rows or columns a command works on: the selection when the menu was opened inside it, otherwise the one clicked.
+  function targets(){
+   const {column,index}=context;
+   if(column){
+    const at=tile.columns.findIndex(item=>item.id===column);
+    if(highlight?.mode==='column'&&range&&at>=range.left&&at<=range.right)return tile.columns.slice(range.left,range.right+1).map((item,i)=>({position:tile.columnOffset+range.left+i,identity:item.id,name:item.name}));
+    return [{position:index,identity:column,name:current.columns[index].name}];
+   }
+   const at=tile.rows.findIndex(row=>row.index===index);
+   const rows=highlight?.mode==='row'&&range&&at>=range.top&&at<=range.bottom?tile.rows.slice(range.top,range.bottom+1):[tile.rows[at]];
+   return rows.map(row=>({position:row.index,identity:row.id})).sort((a,b)=>a.position-b.position);
+  }
+  // Runs one change of the worksheet and keeps the place on screen.
+  function change(job,said){
+   const place={top:el.scroll.scrollTop,left:el.scroll.scrollLeft},from=tile?.offset??0,offset=columnOffset;
+   void run(async(signal,isCurrent)=>{
+    const next=await job(signal);
+    if(!isCurrent())return;
+    if(next.unchanged){status(said(next));return;}
+    edited(next,chooseColumn()?.id);
+    columnOffset=Math.min(offset,Math.floor((next.columnCount-1)/pageColumns)*pageColumns);
+    const last=Math.max(0,(next.shownRows??next.rowCount)-1);
+    wanted=Math.min(from,Math.floor(last/STEP)*STEP);scrollAfterLoad=wanted===from?place:{top:wanted*ROW_HEIGHT,left:place.left};afterLoad=said(next);
+   });
+  }
+  const many=(count,one)=>count.toLocaleString('en')+' '+one+(count===1?'':'s');
+  function bulk(action,chosen,axis,extra={}){
+   const key=currentKey(),done={delete:'Deleted',duplicate:'Duplicated',clear:'Cleared'}[action];
+   change(signal=>api.explorerBulk({...key,axis,action,positions:chosen.map(item=>item.position),identities:chosen.map(item=>item.identity),...extra},{signal}),
+    next=>next.unchanged?action==='replace'?'Nothing matched, so nothing was replaced.':'There was nothing to clear.':
+     (action==='replace'?'Replaced '+many(next.changed,'cell'):done+' '+many(chosen.length,axis))+'. Undo takes this back.');
+  }
+  const filterText=next=>next.shownRows===undefined?'The filter was removed. All '+many(next.rowCount,'row')+' are shown and used in analyses.':
+   'Filter on: '+next.shownRows.toLocaleString('en')+' of '+many(next.rowCount,'row')+' shown. Analyses use only these rows.';
+  const setFilter=request=>{const key=currentKey();change(signal=>api.explorerFilter({...key,...request},{signal}),filterText);};
+  function sortBy(columnId,direction){
+   view={...view};delete view.sort;
+   if(direction)view.sort={columnId,direction};
+   clearRange();cache.clear();selected=null;draft=null;wanted=null;tile=null;el.edit.hidden=el.cell.hidden=true;
+   showAppliedView();afterLoad=direction?'Sorted. Only the order on screen changes, so control charts and subgroups keep the order of the data.':'The rows are back in their original order.';
+   changeWindow(0);onConfigurationChanged();
+  }
+  function showCommands(place){
+   const {column,trigger}=context,axis=column?'column':'row',chosen=targets(),single=chosen.length===1,plural=single?axis:chosen.length+' '+axis+'s';
+   const entry=column&&current.rowFilter?.find(item=>item.columnId===column),sorted=view.sort?.columnId===column&&view.sort?.direction;
+   const name=column?'C'+(context.index+1)+' '+current.columns[context.index].name.slice(0,60):single?'row '+(chosen[0].position+1):plural;
+   const items=[
+    ...(column?[
+     ['Sort smallest to largest (A to Z)',()=>sortBy(column,'asc'),sorted==='asc'],['Sort largest to smallest (Z to A)',()=>sortBy(column,'desc'),sorted==='desc'],
+     ...(view.sort?[['Clear sort',()=>sortBy(column,null)]]:[]),
+     ['Filter…',()=>{const key=currentKey();void panels.filter({name,entry,place,trigger,load:(search,signal)=>api.explorerValues({...key,columnId:column,...(search?{search}:{})},{signal}),
+      apply:({values,condition})=>setFilter({columnId:column,...(values?{values}:{}),...(condition?{condition}:{})}),clear:()=>setFilter({columnId:column})});}],
+     ...(entry?[['Clear filter from this column',()=>setFilter({columnId:column})]]:[]),
+     ...((current.rowFilter?.length??0)>(entry?1:0)?[['Clear all filters',()=>setFilter({})]]:[]),null]:[]),
+    ['Duplicate '+plural,()=>bulk('duplicate',chosen,axis)],
+    ['Replace…',()=>panels.replace({name:column&&!single?plural:name,place,trigger,apply:request=>bulk('replace',chosen,axis,request)})],
+    ['Clear contents',()=>bulk('clear',chosen,axis)],
+    ['Delete '+plural,()=>bulk('delete',chosen,axis)],null,
+   ];
+   commands.replaceChildren(...items.map(item=>{
+    if(!item)return node('hr');
+    const [text,action,on]=item,control=node('button',text);
+    control.type='button';if(on!==undefined)control.setAttribute('aria-pressed',String(on));
+    control.addEventListener('click',()=>{
+     const same=context.dataset===current?.id&&context.version===current.version;
+     menu.hidePopover();
+     if(same&&!active&&!readOnly&&canLeave())action();
+    });
+    return control;
+   }));
+  }
   root.append(menu);
   function openWorksheetContext(event){
    if(event.target.closest('input'))return;
@@ -431,21 +510,35 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     (cell?tile?.columns[Number(cell.dataset.peColumn)]?.id:undefined);
    if(!ready||!current||readOnly||active||!menu.showPopover||(!row&&!column)||!canLeave())return;
    event.preventDefault();
-   context={dataset:current.id,version:current.version,column,trigger:row??cell??el.scroll,
+   context={dataset:current.id,version:current.version,column,trigger:row??cell??event.target.closest('[data-pe-column-id]')??el.scroll,
     index:column?current.columns.findIndex(item=>item.id===column):Number(row.dataset.peRow)};
+   if(!tile)return;
+   // As in Excel, a right-click outside the selection selects what was clicked.
+   const kind=column?'column':'row',at=column?tile.columns.findIndex(item=>item.id===column):tile.rows.findIndex(item=>item.index===context.index);
+   if(!cell&&at>=0&&!(highlight?.mode===kind&&range&&(column?at>=range.left&&at<=range.right:at>=range.top&&at<=range.bottom)))
+    selectRange(column?{row:0,column:at}:{row:at,column:0},false,kind);
    renameColumn.hidden=!column;
    menu.setAttribute('aria-label',column?'Column actions':'Row actions');
-   const rect=event.target.getBoundingClientRect();
-   menu.style.left=Math.max(4,Math.min(event.clientX||rect.left,document.defaultView.innerWidth-210))+'px';
-   menu.style.top=Math.max(4,Math.min(event.clientY||rect.bottom,document.defaultView.innerHeight-110))+'px';
+   const rect=event.target.getBoundingClientRect(),place={x:event.clientX||rect.left,y:event.clientY||rect.bottom};
+   showCommands(place);
    menu.hidden=false;menu.showPopover();
-   editStructure.focus();
+   const box=menu.getBoundingClientRect();
+   menu.style.left=Math.max(4,Math.min(place.x,document.defaultView.innerWidth-box.width-4))+'px';
+   menu.style.top=Math.max(4,Math.min(place.y,document.defaultView.innerHeight-box.height-4))+'px';
+   commands.querySelector('button').focus();
   }
   el.table.addEventListener('contextmenu',openWorksheetContext);
   el.table.addEventListener('keydown',event=>{
    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openWorksheetContext(event);
   });
+  el.head.addEventListener('click',event=>{
+   if(!event.target.closest('.pp-sheet-open'))return;
+   event.stopPropagation();openWorksheetContext(event);
+  },true);
   menu.addEventListener('keydown',event=>{
+   const items=[...menu.querySelectorAll('button')].filter(item=>!item.hidden),index=items.indexOf(document.activeElement);
+   const next={ArrowDown:index+1,ArrowUp:index-1,Home:0,End:items.length-1}[event.key];
+   if(next!==undefined){event.preventDefault();items[(next+items.length)%items.length].focus();return;}
    if(event.key!=='Escape')return;
    event.preventDefault();
    menu.hidePopover();
@@ -463,7 +556,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     if(change.action!=='insert'){
      if(change.axis==='column')change.identity=current.columns[index]?.id;
      else{
-      const page=await api.explorerPage({...key,offset:index,limit:1,columnLimit:1},{signal});
+      const page=await api.explorerPage({...key,offset:index,limit:1,columnLimit:1,allRows:true},{signal});
       if(!isCurrent()||signal.aborted)return;
       change.identity=page.rows[0]?.id;
      }
@@ -535,8 +628,13 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  // Like Excel, a sorted or filtered column says so in its heading.
  const MARKS={asc:['M6 2v8M3 5l3-3 3 3','Sorted ascending'],desc:['M6 2v8M3 7l3 3 3-3','Sorted descending'],filter:['M1.5 2h9L7 6.5V10L5 9V6.5z','Filtered']};
  function markHeading(heading,index,columnId){
-  const sort=view.sort?.columnId===columnId?view.sort.direction:null,active=[sort,view.filter?.columnId===columnId&&'filter'].filter(Boolean);
+  const sort=view.sort?.columnId===columnId?view.sort.direction:null,active=[sort,(view.filter?.columnId===columnId||current.rowFilter?.some(entry=>entry.columnId===columnId))&&'filter'].filter(Boolean);
   if(sort)heading.setAttribute('aria-sort',sort==='asc'?'ascending':'descending');
+  if(!readOnly&&structure){
+   // The arrow opens the same menu as a right-click, so it also works by touch.
+   const open=node('button');open.type='button';open.className='pp-sheet-open';open.tabIndex=-1;open.dataset.peMenu=columnId;open.setAttribute('aria-label','Sort, filter and more for column '+index.textContent);
+   index.append(open);
+  }
   if(!active.length)return;
   const marks=node('span');marks.className='pp-sheet-marks';
   for(const kind of active){
@@ -551,7 +649,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(changed)clearRange(true);
   tile=page;
   const activeRowIndex=Number(document.activeElement?.dataset?.peRow);
-  const headerKey=JSON.stringify([page.columnOffset,page.columns.map(({id,name,type})=>[id,name,type]),view.sort,view.filter,readOnly]);
+  const headerKey=JSON.stringify([page.columnOffset,page.columns.map(({id,name,type})=>[id,name,type]),view.sort,view.filter,current.rowFilter,readOnly]);
   if(visibleHeader!==headerKey||!el.head.firstChild){
    const header=node('tr'),rowHeader=node('th','Source row');rowHeader.scope='col';header.append(rowHeader);
    for(const [i,col] of page.columns.entries()){
@@ -636,6 +734,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   }
   const visible=selected&&page.rows.find(r=>r.id===selected.id);
   if(visible){selected=visible;showEditor();}
+  showAppliedView();
   status(page.rows.length?'Showing rows '+(page.offset+1)+' to '+(page.offset+page.rows.length)+' of '+page.total+' matching.':'No rows match. Change the search or filter.');
   if(changed)describeSelection();
   if(afterLoad){status(afterLoad);afterLoad=null;}
@@ -676,9 +775,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     event.preventDefault();el.head.querySelectorAll('[data-pe-column-id]')[column].focus();return;
    }
    if(extension&&!event.shiftKey){
-    const beyond={row:page.rows[row].index+vertical,column:page.columnOffset+next.column};
-    if(beyond.column>=current.columnCount||beyond.row>=current.rowCount&&!viewing()){
-     event.preventDefault();extension.select(beyond.row,beyond.column);return;
+    const below=vertical===1&&!page.rows[next.row]&&page.offset+page.rows.length>=page.total&&!viewingRows(),column=page.columnOffset+next.column;
+    if(column>=current.columnCount||below){
+     event.preventDefault();extension.select(below?current.rowCount:page.rows[row].index,column);return;
     }
    }
    if(!page.rows[next.row]||!page.columns[next.column])return;
@@ -688,7 +787,6 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    el.body.querySelector('[data-pe-position="'+next.row+'"][data-pe-column="'+next.column+'"]').focus();
   });
  }
- const viewing=()=>Boolean(view.search?.trim()||view.filter||view.sort);
  const idle=async()=>{for(let wait=0;(active||wanted!==null)&&wait<200;wait++)await new Promise(resolve=>setTimeout(resolve,25));return !active;};
  const cellAt=(row,column)=>{
   const position=tile?.rows.findIndex(item=>item.index===row)??-1;
@@ -696,7 +794,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  };
  const extension=worksheet?createSheetExtension(document,{scroll:el.scroll,table:el.table,head:el.head,body:el.body,say:status,
   state(){
-   return {id:current?.id,rowCount:current?.rowCount??0,columnCount:current?.columnCount??0,offset:columnOffset,shown:tile?.columns.length??0,
+   return {id:current?.id,filtered:Boolean(current?.rowFilter||viewingRows()||view.sort),rows:(tile?.rows??[]).map(row=>row.index),complete:Boolean(tile)&&tile.offset+tile.rows.length>=tile.total,rowCount:current?.rowCount??0,columnCount:current?.columnCount??0,offset:columnOffset,shown:tile?.columns.length??0,
     lastPage:columnOffset+pageColumns>=(current?.columnCount??0),editable:ready&&!readOnly,focus:settings.on('focus'),
     columns:(current?.columns??[]).map((column,index)=>tile?.columns[index-columnOffset]??column)};
   },
@@ -731,7 +829,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   within:'button, summary, a[href], td[data-pe-column], th[data-pe-column-id]',skip:control=>extension.bar.contains(control)||Boolean(control.closest('.pp-sheet-more')),
   async find(control){
    if(control.isConnected)return control;
-   const {peColumn,peColumnId,pePosition,peRow}=control.dataset;
+   const {peColumn,peColumnId,pePosition,peRow,peMenu}=control.dataset;
+   if(peMenu)return [...el.head.querySelectorAll('.pp-sheet-open')].find(item=>item.dataset.peMenu===peMenu);
    if(peColumnId)return [...el.head.querySelectorAll('[data-pe-column-id]')].find(item=>item.dataset.peColumnId===peColumnId);
    if(peRow)return el.body.querySelector('[data-pe-row="'+peRow+'"]');
    return pePosition?el.body.querySelector('[data-pe-position="'+pePosition+'"][data-pe-column="'+peColumn+'"]'):null;
@@ -757,6 +856,17 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  function changeWindow(offset){
   el.scroll.scrollTop=offset*ROW_HEIGHT;
   load(offset);
+ }
+ // Shows a source row. A filter can hide it, and then its place is somewhere else.
+ function goToRow(rowIndex){
+  if(!current.rowFilter){changeWindow(Math.floor(rowIndex/STEP)*STEP);return;}
+  void run(async(signal,isCurrent)=>{
+   const {found}=await api.explorerPage({...currentKey(),query:{},offset:0,limit:1,columnLimit:1,find:rowIndex},{signal});
+   if(!isCurrent())return;
+   if(found<0){requestedRow=selected=null;afterLoad='Row '+(rowIndex+1)+' is hidden by a filter. Clear the filter to see it.';}
+   const offset=Math.floor(Math.max(0,found)/STEP)*STEP;
+   el.scroll.scrollTop=offset*ROW_HEIGHT;wanted=offset;
+  });
  }
  function editCell(point){
   if(!selectCell(point,false))return;
@@ -815,6 +925,15 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  });
  el.query.addEventListener('submit',event=>{
   event.preventDefault();if(active||!current||!canLeave())return;
+  // The Clear button has no submitter. It removes the column filters as well.
+  if(!event.submitter&&current.rowFilter&&!readOnly){
+   view={};
+   void run(async(signal,isCurrent)=>{
+    const next=await api.explorerFilter(currentKey(),{signal});
+    if(isCurrent()){view={};edited(next,el.column.value);}
+   });
+   return;
+  }
   const columnId=el.column.value,search=el.search.value;
   view={search,...(el.filter.value?{filter:{columnId,state:el.filter.value}}:{}),
    ...(el.sort.value?{sort:{columnId,direction:el.sort.value}}:{})};
@@ -901,7 +1020,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    validation.columnChanged(chooseColumn());
    columnOffset=Math.floor(index/pageColumns)*pageColumns;
    el.scroll.scrollLeft=0;
-   changeWindow(Math.floor(rowIndex/STEP)*STEP);
+   goToRow(rowIndex);
    onConfigurationChanged();
   },
   getWorkspaceState(){

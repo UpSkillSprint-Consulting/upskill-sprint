@@ -1,9 +1,10 @@
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
-import {storeFromRows,storeFromRowsCooperatively,storeFromComputedRows,isColumnStore,columnBytes,columnValue,createRowsView,storeWithCells,storeWithColumnOrder,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
+import {storeFromRows,storeFromRowsCooperatively,storeFromComputedRows,isColumnStore,columnBytes,columnValue,createRowsView,storeWithCells,storeWithColumnOrder,storeWithColumns,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {normalizeValidationPolicy} from './validation-policy.mjs';
 import {DataError} from './data-error.mjs';
 import {worksheetAxisEdit} from './worksheet-structure.mjs';
+import {hiddenRows,normalizeRowFilter} from './row-filter.mjs';
 export {DataError};
 /* PyPlot dataset core v1: pure, dependency-free, browser/Node-compatible.
  * No DOM, network, persistence, or rendering dependencies. */
@@ -35,7 +36,7 @@ const cell = (v) => {
 };
 const idDefault = () => globalThis.crypto.randomUUID();
 export const DEFAULT_LIMITS = Object.freeze({rows:500000,columns:2000,cells:5000000,stringUnits:16000000,metadataUnits:1000000});
-export const DEFAULT_WORKSPACE_LIMITS = Object.freeze({datasets:32,cells:10000000,stringUnits:32000000,metadataUnits:4000000,versions:100});
+export const DEFAULT_WORKSPACE_LIMITS = Object.freeze({datasets:32,cells:10000000,stringUnits:32000000,metadataUnits:4000000,versions:500});
 function checkedLimits(limits={}) {
   record(limits,'Limits'); const result={...DEFAULT_LIMITS,...limits};
   for(const key of Object.keys(result)) if(!Object.hasOwn(DEFAULT_LIMITS,key)||!Number.isSafeInteger(result[key])||result[key]<1) fail('INVALID_LIMIT','Invalid dataset limit');
@@ -117,20 +118,38 @@ function timestamp(clock) {
   if (!(d instanceof Date) || !Number.isFinite(d.getTime())) fail('INVALID_CLOCK','Invalid timestamp');
   return d.toISOString();
 }
-function snapshot({id,name,source,columns,version,createdAt,updatedAt,parentVersion,operation,validationPolicy},inner) {
+function snapshot({id,name,source,columns,version,createdAt,updatedAt,parentVersion,operation,validationPolicy,rowFilter:filter},inner) {
   if(!OPERATIONS.includes(operation))fail('INVALID_OPERATION','Unsupported dataset operation');
   const {store,namespace}=inner;
+  // A filter goes with its column, so it ends when the column is deleted.
+  const kept=filter?.filter(entry=>columns.some(column=>column.id===entry.columnId)),rowFilter=kept?.length?Object.freeze(kept):undefined;
   const rowId=inner.rowId??(i=>namespace+':'+i);
-  const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows:inner.rows??createRowsView(store,rowId),version,createdAt,updatedAt,parentVersion,operation,rowCount:store.rowCount,columnCount:columns.length,...(validationPolicy?{validationPolicy}:{})});
+  const result=Object.freeze({schemaVersion:SCHEMA_VERSION,id,name,source,columns,rows:inner.rows??createRowsView(store,rowId),version,createdAt,updatedAt,parentVersion,operation,rowCount:store.rowCount,columnCount:columns.length,...(validationPolicy?{validationPolicy}:{}),...(rowFilter?{rowFilter}:{})});
   internals.set(result,{store,namespace,rowId,rowOrigin:inner.rowOrigin??(i=>i),rows:result.rows,
     storedTypes:inner.storedTypes??columns.map(c=>c.type),edit:inner.edit,structure:inner.structure});snapshots.add(result); return result;
+}
+// Rows hidden by the filters of a version, worked out once.
+const hiddenByVersion=new WeakMap();
+function hiddenIn(d){
+  if(!d.rowFilter)return null;
+  if(!hiddenByVersion.has(d)){
+    const {store,storedTypes}=internals.get(d);
+    hiddenByVersion.set(d,hiddenRows(d.rowFilter,d.columns,{rowCount:store.rowCount,value:(i,j)=>columnValue(store.columns[j],i),storedType:j=>storedTypes[j]}));
+  }
+  return hiddenByVersion.get(d);
 }
 /* Column-oriented read access for internal consumers (data access, analysis,
  * provenance). Never materialises rows. */
 export function datasetReader(d){
   const inner=internals.get(d);if(!inner)fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
   const cols=inner.store.columns;
-  return Object.freeze({rowCount:inner.store.rowCount,rowId:inner.rowId,value:(i,j)=>columnValue(cols[j],i),column:j=>cols[j],
+  let mask;
+  const hidden=()=>mask===undefined?mask=hiddenIn(d):mask;
+  return Object.freeze({
+   // Analyses skip hidden rows and count only the rows that are left.
+   hidden:i=>{const rows=hidden();return rows!==null&&rows[i]===1;},
+   shownCount(start=0,end=inner.store.rowCount){const rows=hidden();if(!rows)return end-start;let count=0;for(let i=start;i<end;i++)count+=1-rows[i];return count;},
+   rowCount:inner.store.rowCount,rowId:inner.rowId,value:(i,j)=>columnValue(cols[j],i),column:j=>cols[j],
    storedType:j=>inner.storedTypes[j],bytes:inner.store.bytes,project:indices=>storeFromColumnSelection(inner.store,indices)});
 }
 // Conservative structural units, not bytes: charge every scalar and container.
@@ -219,7 +238,7 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}
   const budget=checkedLimits(limits);
   if (!snapshots.has(previous)) fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
   record(patch,'Patch');
-  if (Object.keys(patch).some(k=>!['name','columns','validationPolicy'].includes(k))) fail('INVALID_PATCH','Only metadata can be revised');
+  if (Object.keys(patch).some(k=>!['name','columns','validationPolicy','rowFilter'].includes(k))) fail('INVALID_PATCH','Only metadata can be revised');
   const changes=patch.columns ?? [];
   if (!Array.isArray(changes)) fail('INVALID_PATCH','Column changes must be an array');
   const byId=new Map();
@@ -241,7 +260,8 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}
   // Cell storage and row identities are shared with the previous version.
   const validationPolicy=patch.validationPolicy===undefined?previous.validationPolicy:
     patch.validationPolicy===null?undefined:normalizeValidationPolicy(patch.validationPolicy);
-  return snapshot({...previous,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,validationPolicy,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},{...internals.get(previous),edit:undefined,structure:undefined});
+  const rowFilter=patch.rowFilter===undefined?previous.rowFilter:normalizeRowFilter(patch.rowFilter,columns);
+  return snapshot({...previous,rowFilter,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,validationPolicy,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},{...internals.get(previous),edit:undefined,structure:undefined});
 }
 function usage(d) {
   const {store}=internals.get(d);
@@ -552,6 +572,65 @@ export class DatasetRegistry {
     return {inner:{...inner,storedTypes:order.map(position=>position===-1?'unknown':inner.storedTypes[position])},columns,rowCount,order,
       cells:action==='insert'?rowCount:0};
   }
+  // Checks a change to several rows or columns and gives new columns their identity.
+  #bulkChange(parent,change){
+    const whole=(value,min,max)=>Number.isSafeInteger(value)&&value>=min&&value<=max,wrong=()=>fail('INVALID_WORKSHEET_EDIT','Choose rows or columns in this worksheet.');
+    const {remove,copy,rewrite}=change??{};
+    if(remove){
+      const {axis,ranges}=remove,size=axis==='row'?parent.rowCount:axis==='column'?parent.columnCount:0;
+      if(!Array.isArray(ranges)||!ranges.length||ranges.length>100_000)wrong();
+      let end=-1;
+      for(const range of ranges){
+        if(!Array.isArray(range)||range.length!==2||!whole(range[0],end+1,size-1)||!whole(range[1],range[0],size-1))wrong();
+        end=range[1];
+      }
+      return {remove:{axis,ranges:ranges.map(([first,last])=>[first,last])}};
+    }
+    if(copy){
+      const {axis,index,count}=copy,size=axis==='row'?parent.rowCount:axis==='column'?parent.columnCount:0;
+      if(!whole(index,0,size-1)||!whole(count,1,size-index))wrong();
+      if(axis==='row')return {copy:{axis,index,count}};
+      const used=new Set(parent.columns.map(column=>column.name.toLowerCase()));
+      const columns=copy.columns??parent.columns.slice(index,index+count).map(({id,...column})=>{
+        const base=column.name.slice(0,4000)+' (copy';let name=base+')',number=2;
+        while(used.has(name.toLowerCase()))name=base+' '+number+++')';
+        used.add(name.toLowerCase());
+        return columnRecord({...column,name},this.#options.idFactory??idDefault);
+      });
+      return {copy:{axis,index,count,columns}};
+    }
+    const columns=rewrite?.columns;
+    if(!Array.isArray(columns)||!columns.length||columns.some((column,i)=>!whole(column,i?columns[i-1]+1:0,parent.columnCount-1)))wrong();
+    return {rewrite:{columns:[...columns]}};
+  }
+  #bulkPlan(parent,{remove,copy,rewrite}){
+    const inner=internals.get(parent),{limits}=this.#options,{rowCount,columnCount}=parent;
+    if(rewrite)return {inner,columns:parent.columns,rowCount,cells:rowCount*rewrite.columns.length};
+    const {axis}=remove??copy,size=axis==='row'?rowCount:columnCount;
+    const removed=remove?.ranges.reduce((sum,[first,last])=>sum+last-first+1,0)??0,order=new Uint32Array(size-removed+(copy?.count??0));
+    if(remove){
+      let at=0,from=0;
+      for(const [first,last] of [...remove.ranges,[size,size]]){while(from<first)order[at++]=from++;from=last+1;}
+    }else for(let at=0;at<order.length;at++)order[at]=at<copy.index+copy.count?at:at-copy.count;
+    const fresh=position=>copy&&position>=copy.index+copy.count&&position<copy.index+2*copy.count;
+    const rows=axis==='row'?order.length:rowCount,width=axis==='column'?order.length:columnCount;
+    if(!width)fail('INVALID_WORKSHEET_EDIT','Keep at least one worksheet column.');
+    if(rows>limits.rows||width>limits.columns||rows*width>limits.cells)fail('DATASET_LIMIT','Worksheet edit exceeds the dataset size limit.');
+    if(axis==='row'){
+      const {namespace,rowId,rowOrigin}=inner;
+      return {inner:{...inner,
+        rowId:position=>fresh(position)?namespace+':v'+(parent.version+1)+':'+(position-copy.index-copy.count):rowId(order[position]),
+        rowOrigin:position=>fresh(position)?-1:rowOrigin(order[position])},
+        columns:parent.columns,rowCount:rows,previousRow:position=>order[position],cells:rows*width};
+    }
+    if(copy){
+      const used=new Set(this.history(parent.id).flatMap(version=>version.columns.map(column=>column.id)));
+      if(copy.columns.length!==copy.count)fail('INVALID_WORKSHEET_EDIT','Choose rows or columns in this worksheet.');
+      for(const {id} of copy.columns){if(used.has(id))fail('DUPLICATE_ID','The new columns need unused column IDs.');used.add(id);}
+    }
+    const columns=Object.freeze(Array.from(order,(from,position)=>fresh(position)?copy.columns[position-copy.index-copy.count]:parent.columns[from]));
+    return {inner:{...inner,storedTypes:Array.from(order,from=>inner.storedTypes[from])},columns,rowCount,order:Array.from(order),cells:copy?rowCount*copy.count:0};
+  }
   // New rows go below the data and new columns to its right. Everything already there keeps its place, identity and value.
   #extensionPlan(parent,{rows,columns}){
     const inner=internals.get(parent),{limits}=this.#options;
@@ -620,9 +699,29 @@ export class DatasetRegistry {
     if(Object.hasOwn(request,'restore')){
       const source=this.get(id,request.restore);
       if(source.version>=version)fail('INVALID_WORKSHEET_EDIT','Choose an earlier worksheet revision.');
-      plan={inner:internals.get(source),columns:source.columns,cells:0};
+      plan={inner:internals.get(source),columns:source.columns,rowFilter:source.rowFilter,restored:true,cells:0};
       store=plan.inner.store;
       structure={restore:source.version};
+    }else if(request.change){
+      // Deletes or copies several rows or columns, or rewrites whole columns, as one step.
+      structure=this.#bulkChange(parent,request.change);
+      plan=this.#bulkPlan(parent,structure);
+      if(this.usage.cells+plan.cells>this.#workspaceLimits.cells)
+        fail('WORKSPACE_LIMIT','Worksheet edit exceeds the workspace cell history budget.');
+      const maxStringUnits=Math.min(this.#options.limits.stringUnits,this.#workspaceLimits.stringUnits-this.usage.stringUnits);
+      const options={maxStringUnits,checkpoint:async()=>{await yieldToEventLoop();checkAbort(signal);}};
+      if(plan.order)store=storeWithColumnOrder(previous.store,plan.order);
+      else if(plan.previousRow)store=await storeFromComputedRows(plan.rowCount,plan.columns.length,row=>{
+        const from=plan.previousRow(row);
+        return previous.store.columns.map(column=>columnValue(column,from));
+      },options);
+      else{
+        const {columns}=structure.rewrite;
+        const changed=await storeFromComputedRows(parent.rowCount,columns.length,row=>columns.map(column=>cell(request.read(row,column,columnValue(previous.store.columns[column],row)))),options);
+        store=storeWithColumns(previous.store,columns,changed);
+        stringUnits=changed.stringUnits;bytes=changed.bytes;
+      }
+      if(plan.previousRow){stringUnits=store.stringUnits;bytes=store.bytes;}
     }else{
       const {axis,action,index,to,identity,name}=request;
       const item=axis==='row'?previous.rowId(index):parent.columns[index]?.id;
@@ -650,7 +749,7 @@ export class DatasetRegistry {
     if(beforeCommit)await beforeCommit();
     checkAbort(signal);
     if(epoch!==this.#epoch||this.get(id)!==parent)fail('VERSION_CONFLICT','Dataset changed before the edit could commit');
-    const next=snapshot({...parent,columns:plan.columns,version:version+1,parentVersion:version,operation:'derived',
+    const next=snapshot({...parent,columns:plan.columns,...(plan.restored?{rowFilter:plan.rowFilter}:{}),version:version+1,parentVersion:version,operation:'derived',
       updatedAt:timestamp(this.#options.clock??(()=>new Date()))},
     {...plan.inner,store,rows:undefined,edit:undefined,structure});
     return this.#chargeStructure(next,plan.cells,stringUnits,bytes);
@@ -719,14 +818,22 @@ export class DatasetRegistry {
     const previous=internals.get(parent);
     if(meta.operation!=='derived'||version.edit!==undefined||meta.name!==parent.name||
        JSON.stringify(meta.validationPolicy)!==JSON.stringify(parent.validationPolicy))invalid();
-    fields(change,['axis','action','index','to','column','restore','extend']);
+    fields(change,['axis','action','index','to','column','restore','extend','remove','copy','rewrite']);
     let plan,strings=0,bytes=0;
     if(Object.hasOwn(change,'restore')){
       fields(change,['restore']);
       if(!Number.isSafeInteger(change.restore)||change.restore<1||change.restore>=parent.version)invalid();
       const source=this.get(meta.id,change.restore),inner=internals.get(source);
       if(store!==inner.store)invalid();
-      plan={inner,columns:source.columns,rowCount:source.rowCount,cells:0};
+      plan={inner,columns:source.columns,rowCount:source.rowCount,rowFilter:source.rowFilter,restored:true,cells:0};
+    }else if(['remove','copy','rewrite'].some(key=>Object.hasOwn(change,key))){
+      const [kind]=Object.keys(change);
+      fields(change,[kind]);
+      fields(change[kind],{remove:['axis','ranges'],copy:['axis','index','count','columns'],rewrite:['columns']}[kind]);
+      if(kind==='copy'&&(change.copy.axis==='column')!==Array.isArray(change.copy.columns))invalid();
+      if(kind==='copy'&&change.copy.columns)change={copy:{...change.copy,columns:change.copy.columns.map(column=>columnRecord(column,idDefault,true))}};
+      change=this.#bulkChange(parent,change);
+      plan=this.#bulkPlan(parent,change);plan.rewritten=change.rewrite?.columns;
     }else if(Object.hasOwn(change,'extend')){
       fields(change,['extend']);fields(change.extend,['rows','columns']);
       const {rows,columns}=change.extend;
@@ -747,7 +854,15 @@ export class DatasetRegistry {
     }
     if(meta.rowCount!==plan.rowCount||JSON.stringify(meta.columns)!==JSON.stringify(plan.columns)||
        JSON.stringify(version.storedTypes)!==JSON.stringify(plan.inner.storedTypes))invalid();
-    if(plan.order){
+    // Except for an undo, a filter stays while its column does.
+    const filter=(plan.restored?plan.rowFilter:parent.rowFilter)?.filter(entry=>plan.columns.some(column=>column.id===entry.columnId));
+    if(JSON.stringify(meta.rowFilter)!==JSON.stringify(filter?.length?filter:undefined))invalid();
+    if(plan.rewritten){
+      for(const [index,column] of store.columns.entries()){
+        if(plan.rewritten.includes(index)){strings+=column.stringUnits;bytes+=columnBytes(column);}
+        else if(column!==previous.store.columns[index])invalid();
+      }
+    }else if(plan.order){
       for(const [index,from] of plan.order.entries()){
         const column=store.columns[index];
         if(from!==-1){if(column!==previous.store.columns[from])invalid();continue;}
@@ -802,12 +917,13 @@ export class DatasetRegistry {
     const sources=['kind','filename','sheet','table','range','encoding','delimiter','parentDatasetId','parentVersion'];
     const normalized=d=>{
       fields(d,['schemaVersion','id','name','source','columns','version','createdAt','updatedAt','parentVersion',
-       'operation','rowCount','columnCount','validationPolicy']);
+       'operation','rowCount','columnCount','validationPolicy','rowFilter']);
       fields(d.source,sources);
       if(d.schemaVersion!==SCHEMA_VERSION||!date(d.createdAt)||!date(d.updatedAt)||!Array.isArray(d.columns))invalid();
       for(const column of d.columns)fields(column,['id','name','type','roles','unit','temporal','levels','validationPolicy']);
+      const columns=columnsRecord(d.columns,idDefault,true,caps.metadataUnits);
       return {...d,id:requireText(d.id,'Dataset ID'),name:requireText(d.name,'Dataset name'),source:sourceRecord(d.source),
-       columns:columnsRecord(d.columns,idDefault,true,caps.metadataUnits),
+       columns,rowFilter:normalizeRowFilter(d.rowFilter,columns),
        validationPolicy:d.validationPolicy===undefined?undefined:normalizeValidationPolicy(d.validationPolicy)};
     };
     for(const group of input.datasets){
@@ -837,7 +953,7 @@ export class DatasetRegistry {
         if(prior&&(meta.rowCount!==prior.snapshot.rowCount||meta.columnCount!==prior.snapshot.columnCount||
            meta.columns.some((c,j)=>c.id!==prior.snapshot.columns[j].id)||version.storedTypes.some((t,j)=>t!==prior.storedTypes[j])))invalid();
         if(!prior){
-          if(namespaces.has(namespace)||version.edit||meta.operation==='metadata')invalid();
+          if(namespaces.has(namespace)||version.edit||meta.operation==='metadata'||meta.rowFilter)invalid();
           namespaces.add(namespace);
         }
         const lineage=prior?internals.get(prior.snapshot):{};
@@ -861,7 +977,7 @@ export class DatasetRegistry {
           this.#usage.get(meta.id).metadataUnits+=units;
           this.#datasets.get(meta.id).push(restored);
         }else if(meta.operation==='derived'&&version.edit){
-          if(JSON.stringify(restored.columns)!==JSON.stringify(prior.snapshot.columns)||
+          if(JSON.stringify(restored.columns)!==JSON.stringify(prior.snapshot.columns)||JSON.stringify(restored.rowFilter)!==JSON.stringify(prior.snapshot.rowFilter)||
              JSON.stringify(restored.validationPolicy)!==JSON.stringify(prior.snapshot.validationPolicy))invalid();
           const batch=Object.hasOwn(version.edit,'cells');
           fields(version.edit,batch?['cells']:['row','column']);

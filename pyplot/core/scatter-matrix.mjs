@@ -104,7 +104,7 @@ async function correlation(x,y,checkpoint){
 export async function computeScatterMatrix(dataset,request,{signal,onProgress}={}){
   const columns=scatterMatrixColumns(dataset,request),reader=datasetReader(dataset);
   const start=request.selection?.start??0,end=request.selection?.end??dataset.rowCount;
-  const rowCount=end-start,size=columns.length;
+  const rowCount=reader.shownCount(start,end),size=columns.length;
   const validators=columns.map(({column,index})=>createObservationValidator(
     column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index)));
   const values=columns.map(()=>new Float64Array(rowCount));
@@ -123,6 +123,7 @@ export async function computeScatterMatrix(dataset,request,{signal,onProgress}={
 
   for(let row=start;row<end;row++){
     if((row-start)%1024===0)await checkpoint();
+    if(reader.hidden(row))continue;
     const at=columns.map(({index},i)=>{
       const value=reader.value(row,index);
       return Number.isFinite(value)&&validators[i](value).state==='valid'?value:NaN;

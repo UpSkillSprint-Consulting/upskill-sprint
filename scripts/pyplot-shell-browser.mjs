@@ -923,6 +923,20 @@ try {
       await page.keyboard.press('Enter');
       await ui.getByRole('button',{name:'Add to worksheet',exact:true}).press('Enter');
       await waitForSize('col',columnsBefore+1);
+      // The column menu filters the rows that analyses use, and removes the filter again.
+      const filterMark=ui.locator('#pe-head [data-mark="filter"]');
+      const columnCommand=async name=>{
+        await ui.locator('#pe-head [data-pe-column-id]').first().press('Shift+F10');
+        await ui.getByRole('group',{name:'Column actions'}).getByRole('button',{name}).press('Enter');
+      };
+      await columnCommand('Filter…');
+      const filterWindow=ui.getByRole('dialog',{name:/^Filter C1/});
+      await filterWindow.getByLabel('Condition',{exact:true}).selectOption('not-equals');
+      await filterWindow.getByLabel('Value',{exact:true}).fill('no such value');
+      await filterWindow.getByRole('button',{name:'OK',exact:true}).press('Enter');
+      await filterMark.waitFor({state:'attached'});
+      await columnCommand('Clear filter from this column');
+      await filterMark.waitFor({state:'detached'});
       await save.click();
       await page.waitForFunction(()=>document.querySelector('#wp-dirty').textContent==='Saved locally');
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'New',exact:true}).click();

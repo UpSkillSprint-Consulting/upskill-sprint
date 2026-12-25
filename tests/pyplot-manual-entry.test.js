@@ -2,13 +2,13 @@
 const test=require('node:test');const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');const path=require('node:path');const {JSDOM}=require('jsdom');
 const html=readFileSync(path.join(__dirname,'../pyplot/index.html'),'utf8');
-async function fixture(t){
+async function fixture(t,options={}){
  const {makeStack}=await import('./helpers/pyplot-ingestion-stack.mjs'),{api,client}=await makeStack({children:12});
  const {createApplicationShell}=await import('../pyplot/core/application-shell.mjs'),{createQuickImport}=await import('../pyplot/core/quick-import.mjs');
  const {window}=new JSDOM(html,{url:'https://example.test/'}),{document}=window,created=[];
  document.getElementById('pyplot-member').hidden=false;
  const shell=createApplicationShell(document);shell.show('ready');
- const quick=createQuickImport({document,...shell.quickImportSurface,api,policy:{kinds:['csv','tsv','excel','json'],maxSourceBytes:5242880},canImport:()=>true,onReview:()=>true,onImported:dataset=>created.push(dataset)});
+ const quick=createQuickImport({document,...shell.quickImportSurface,api,policy:{kinds:['csv','tsv','excel','json'],maxSourceBytes:5242880},canImport:()=>true,onReview:()=>true,onImported:dataset=>created.push(dataset),...options});
  quick.show('ready','ana');t.after(()=>{quick.dispose();window.close();});
  const root=document.querySelector('.pp-blank-sheet'),at=(row,column)=>root.querySelector(`[data-row="${row}"][data-column="${column}"]`);
  const key=(name,options={})=>document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true,...options}));
@@ -79,4 +79,14 @@ test('copied cells join what was typed; clearing and another account leave nothi
  x.quick.show('suspended','ana');x.quick.show('ready','ana');assert.equal(x.at(1,0).textContent,'H1','a short lock keeps the cells');
  x.quick.show('suspended','ana');x.quick.show('ready','ben');assert.equal(x.at(1,0).textContent,'');
  x.at(1,0).focus();x.type('9','Enter');x.button('Clear').click();assert.equal(x.at(1,0).textContent,'');assert.equal(x.button('Use this data').hidden,true);
+});
+
+test('the default worksheet also works where file import is not released, such as a preview',async t=>{
+ const x=await fixture(t,{files:false});
+ assert.equal(x.root.hidden,false);assert.equal(x.document.querySelector('.pp-blank-sheet-tab').textContent,'Worksheet 1');
+ assert.equal([...x.document.querySelectorAll('button')].some(item=>/^(?:Quick Import|Paste data)$/.test(item.textContent)&&!item.hidden),false,'file import stays off');
+ x.at(0,0).focus();x.paste('Heat\tYield\tDay\r\nH1\t450.5\t2026-01-02\r\nH2\t\t2026-01-03\r\n');await new Promise(resolve=>setTimeout(resolve,20));
+ assert.equal(x.at(2,0).textContent,'H2');x.button('Use this data').click();await x.settle(1);
+ const [dataset]=x.created;assert.deepEqual(dataset.columns.map(({name,type})=>name+' '+type),['Heat text','Yield number','Day date']);
+ assert.deepEqual((await x.read(dataset))[1],['Yield',450.5,null]);
 });

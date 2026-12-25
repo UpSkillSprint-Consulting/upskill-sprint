@@ -1388,3 +1388,31 @@
 .pp-shell-worksheet #pe-table tr > th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; }
 .pp-shell-worksheet #pe-head { z-index: 2; }
 .pp-shell-worksheet #pe-head .pp-sheet-extra { vertical-align: top; }
+
+/* The menu of a column or row, its arrow in the heading, and the Filter and Replace windows. */
+.pp-worksheet-context { max-block-size: calc(100dvh - 8px); overflow: auto; min-inline-size: 15rem; padding: 4px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pp-shell-worksheet .pp-worksheet-context button { display: block; inline-size: 100%; min-block-size: 30px; padding: .2rem .6rem; font: inherit; text-align: start; color: inherit; background: none; border: 0; border-radius: 4px; }
+.pp-shell-worksheet .pp-worksheet-context button:is(:hover, :focus-visible) { background: var(--pp-app-canvas); }
+#pyplot-member .pp-worksheet-context button:focus-visible { outline-offset: -2px; }
+.pp-worksheet-context button[aria-pressed="true"]::after { content: " ✓"; }
+.pp-worksheet-context hr { margin: 4px 0; border: 0; border-block-start: 1px solid var(--pp-sheet-line, var(--pp-app-border)); }
+.pp-shell-worksheet #pe-head .pp-sheet-open { position: absolute; inset: 0 1px auto auto; inline-size: 24px; min-inline-size: 0; block-size: 19px; min-block-size: 0; padding: 0; color: var(--pp-app-muted); background: none; border: 0; border-radius: 4px; font-size: .9rem; line-height: 1; cursor: pointer; }
+.pp-shell-worksheet #pe-head .pp-sheet-open:hover { color: var(--pp-app-surface); background: var(--pp-app-accent); }
+.pp-shell-worksheet #pe-head .pp-sheet-marks { inset-inline-end: 26px; }
+.pp-sheet-panel { position: fixed; z-index: 60; box-sizing: border-box; inline-size: min(21rem, calc(100vw - 8px)); max-block-size: calc(100dvh - 8px); overflow: auto; padding: 12px; color: var(--pp-app-text); background: var(--pp-app-surface); border: 1px solid var(--pp-app-border); border-radius: var(--pp-app-control-radius); box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pp-sheet-panel[hidden] { display: none; }
+.pp-sheet-panel h3 { margin: 0 0 8px; font: 600 1rem var(--pp-app-font); overflow-wrap: anywhere; }
+.pp-sheet-panel form { display: grid; gap: 8px; margin: 0; }
+.pp-sheet-panel :is(input:not([type="checkbox"]), select) { box-sizing: border-box; inline-size: 100%; min-block-size: 32px; }
+.pp-sheet-panel p { margin: 0; font-size: .85rem; color: var(--pp-app-muted); }
+.pp-sheet-panel p:empty { display: none; }
+.pp-sheet-panel [role="alert"] { color: var(--pp-app-text); font-weight: 600; }
+.pp-sheet-panel fieldset { display: grid; gap: 6px; margin: 0; padding: 8px; border: 1px solid var(--pp-app-border); border-radius: 6px; }
+.pp-sheet-panel legend { float: none; margin: 0; padding-inline: 4px; font-size: .85rem; }
+.pp-sheet-panel fieldset > [hidden] { display: none; }
+.pp-sheet-values { max-block-size: min(15rem, 32dvh); overflow: auto; border: 1px solid var(--pp-app-border); border-radius: 6px; }
+.pp-sheet-value { display: flex; align-items: center; gap: 8px; min-block-size: 26px; padding-inline: 8px; }
+.pp-sheet-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-sheet-value > small { margin-inline-start: auto; color: var(--pp-app-muted); }
+.pp-sheet-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-sheet-open::before { content: "▾"; }

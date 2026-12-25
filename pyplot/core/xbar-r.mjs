@@ -261,7 +261,7 @@ export async function computeXbar(dataset,request,{signal,onProgress}={}){
  const columns=xbarColumns(dataset,request),options=request.options,reader=datasetReader(dataset);
  const {measurements,group,stage,subgroup,stamps,condition}=columns;
  const start=request.selection?.start??0,end=request.selection?.end??reader.rowCount;
- if((end-start)*measurements.length>500000)fail('Select no more than 500,000 row and measurement combinations.');
+ if(reader.shownCount(start,end)*measurements.length>500000)fail('Select no more than 500,000 row and measurement combinations.');
  const read=(row,column)=>column?reader.value(row,column.index):null;
  const rows=imrRowRanges(options.rows),baseline=imrRowRanges(options.estimateRows);
  const validators=measurements.map(({col,index})=>createObservationValidator(col,col.validationPolicy??dataset.validationPolicy,reader.storedType(index)));
@@ -284,6 +284,7 @@ export async function computeXbar(dataset,request,{signal,onProgress}={}){
    onProgress?.(row-start,end-start);await yieldToEventLoop();
    if(signal?.aborted)throw new DataError('ABORTED',name+' calculation cancelled.');
   }
+  if(reader.hidden(row))continue;
   const sourceRow=row+1,streamKey=read(row,group),marker=stageLabel(read(row,stage),stageType);
   let stream=streams.get(streamKey);
   if(!stream){

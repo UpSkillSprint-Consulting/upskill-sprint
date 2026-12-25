@@ -125,6 +125,8 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
  function select(row,column){
   const {rows,columns}=bounds(),{offset}=state();
   row=Math.max(0,Math.min(rows-1,row));column=Math.max(offset,Math.min(columns-1,column));
+  const {filtered,rows:shownRows,rowCount}=state();
+  if(filtered&&row<rowCount&&!shownRows.includes(row))row=shownRows[0]??rowCount;
   if(isData(row,column)){leave(row,column);return;}
   if(!active)enter();
   active={row,column};editing=null;
@@ -137,6 +139,13 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
  function light(){
   heads().forEach((th,index)=>{if(th.classList.contains('pp-sheet-extra'))th.classList.toggle('pp-sheet-current',Boolean(active)&&state().focus&&index===active.column-state().offset+1);});
   lit?.classList.remove('pp-sheet-current');lit=active&&state().focus?rowOf(active.row)?.cells[0]:null;lit?.classList.add('pp-sheet-current');
+ }
+ // The row above or below on screen. A filter or a sort can put any other row there.
+ function rowBeside(row,step){
+  const {rowCount,rows,complete}=state(),below=row>=rowCount;
+  if(below&&(row+step>=rowCount||!complete))return row+step;
+  const at=below?rows.length:rows.indexOf(row);
+  return at<0?row+step:rows[at+step]??(step>0?complete?rowCount:row+step:row);
  }
  function hide(){active=editing=tabFrom=null;box.hidden=true;light();}
  const alignment=(value,column)=>cellAlignment(value,kinds.get(column)??(TYPED_NUMBER.test(value)?'number':'mixed'));
@@ -219,6 +228,7 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
   if(top+rows.length>Math.max(limit.rows,state().rowCount+20000)||left+Math.max(...rows.map(row=>row.length))>limit.columns){
    say('These cells do not fit in this worksheet. Import them as a file.');return;
   }
+  if(state().filtered&&top<state().rowCount&&rows.length>1){say('Clear the filter and sort before pasting beside your data, so that no value lands in a hidden row.');return;}
   const overlap=rows.some((row,y)=>row.some((_,x)=>isData(top+y,left+x)));
   if(overlap){say('Some of these cells would cover existing data. Start the paste outside your data.');return;}
   editing=null;
@@ -230,7 +240,7 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
   if(event.isComposing)return;
   event.stopPropagation();
   const primary=event.ctrlKey||event.metaKey||event.altKey,{key:name}=event,step=STEPS[name];
-  const move=(row,column)=>{event.preventDefault();finish(true);select(row,column);};
+  const move=(row,column)=>{event.preventDefault();finish(true);select(row===active.row?row:rowBeside(active.row,row-active.row),column);};
   if(name==='Escape'){event.preventDefault();finish(false);return;}
   if(name==='Enter'){const back=tabFrom;move(active.row+(event.shiftKey?-1:1),back??active.column);tabFrom=null;return;}
   if(name==='Tab'&&(editing||tabFrom!==null)){const from=tabFrom??active.column;move(active.row,active.column+(event.shiftKey?-1:1));tabFrom=from;return;}

@@ -237,6 +237,8 @@ test('the applied view label follows the view when a saved filter is restored or
   view.adopt(dataset);
   assert.equal(label.textContent,'Filtered · Sorted');
   view.adopt({...dataset,version:2});
+  assert.equal(label.textContent,'Sorted','a sort stays through edits of the same worksheet');
+  view.adopt({...dataset,id:'other',version:1});
   assert.equal(label.textContent,'');
  }finally{view.show('denied');dom.window.close();}
 });

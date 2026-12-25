@@ -120,11 +120,12 @@ async function summarizeColumn(context,reader,index,work,overview,histogramOnly=
  const {column,validate,format,policy}=columnAt(dataset,reader,index);
  if(histogramOnly&&format!=='numeric')
   fail('INVALID_STATISTICAL_MEASUREMENT','Choose a stored numeric measurement column.');
- const counts=empty(),total=end-start;
+ const counts=empty(),total=reader.shownCount(start,end);
  const frequencies=!overview&&format==='categorical'?createFrequencyCounter():null;
  const values=!overview&&['numeric','temporal'].includes(format)?new Float64Array(total):null;
  let eligible=0,compatibleText=0,first,constant=true,trueCount=0;
  for(let row=start;row<end;row++){
+  if(reader.hidden(row)){if((row-start+1)%SCAN_CHUNK===0){work.advance(SCAN_CHUNK);await work.check();}continue;}
   const value=reader.value(row,index),validated=validate(value);
   counts[validated.state]++;
   if(validated.state==='valid'){
@@ -141,7 +142,7 @@ async function summarizeColumn(context,reader,index,work,overview,histogramOnly=
   }
   if((row-start+1)%SCAN_CHUNK===0){work.advance(SCAN_CHUNK);await work.check();}
  }
- work.advance(total%SCAN_CHUNK);
+ work.advance((end-start)%SCAN_CHUNK);
  const isConstant=eligible>0&&constant;
  let profile=null;
  if(!overview){
@@ -170,7 +171,7 @@ async function jointProfile(context,reader,work,alignment=false,dateX=false){
  const validX=dateX?columns[0].format==='temporal'&&['date','datetime'].includes(dateType):columns[0].format==='numeric';
  if(kind==='pair'&&(!validX||columns[1].format!=='numeric'))
   fail('INVALID_PROFILE_TYPE','Choose two numeric measurement variables for a paired profile');
- const n=end-start,paired=kind==='pair';
+ const n=reader.shownCount(start,end),paired=kind==='pair';
  const x=paired?new Float64Array(n):null,y=paired?new Float64Array(n):null;
  const sourceIndices=alignment?new Uint32Array(n):null;
  const unitsPerRow=alignment?1:indices.length;
@@ -178,6 +179,7 @@ async function jointProfile(context,reader,work,alignment=false,dateX=false){
  const exclusions={missing:0,invalid:0,censored:0,unresolved:0,compatibleText:0};
  let eligible=0;
  for(let row=start;row<end;row++){
+  if(reader.hidden(row)){if((row-start+1)%SCAN_CHUNK===0){work.advance(SCAN_CHUNK*unitsPerRow);await work.check();}continue;}
   const values=indices.map(index=>reader.value(row,index));
   const marks=values.map((value,i)=>columns[i].validate(value).state);
   const reason=exclusionOrder.find(state=>marks.includes(state))??
@@ -196,7 +198,7 @@ async function jointProfile(context,reader,work,alignment=false,dateX=false){
   }
   if((row-start+1)%SCAN_CHUNK===0){work.advance(SCAN_CHUNK*unitsPerRow);await work.check();}
  }
- work.advance((n%SCAN_CHUNK)*unitsPerRow);
+ work.advance(((end-start)%SCAN_CHUNK)*unitsPerRow);
  const base={total:n,eligible,excluded:n-eligible,exclusions};
  if(paired){
   const aligned=alignment?{sourceIndices:sourceIndices.subarray(0,eligible),x:x.subarray(0,eligible),y:y.subarray(0,eligible)}:null;
@@ -265,7 +267,7 @@ export function createStatisticalProfiling(registry){
    else{
     const columns=[];
     for(const index of indices)columns.push(await summarizeColumn(context,reader,index,work,kind==='overview',histogramOnly));
-    if(kind==='overview')result.overview=overviewOf(columns,end-start);
+    if(kind==='overview')result.overview=overviewOf(columns,reader.shownCount(start,end));
     else result.columns=columns;
    }
    work.finish();
