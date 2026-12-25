@@ -522,6 +522,12 @@ try {
       await page.locator('#pv-validate').click();
       await page.getByText('Exact validation ready.',{exact:true}).waitFor();
       await route('Tools','Theme gallery','#pp-theme-gallery');
+      // Every preset shows without a scroll bar of its own, and the chart fills its frame.
+      await page.locator('.pp-theme-plot .main-svg').first().waitFor();
+      await page.waitForFunction(()=>{
+        const frame=document.querySelector('.pp-theme-plot'),chart=frame.querySelector('.main-svg').getBoundingClientRect(),presets=document.getElementById('pp-theme-presets');
+        return presets.scrollHeight<=presets.clientHeight+1&&Math.abs(chart.width-frame.clientWidth)<=2&&Math.abs(chart.height-frame.clientHeight)<=2;
+      });
       const favorite=page.getByRole('button',{name:'Favorite this preset',exact:true});
       await favorite.click();
       await page.waitForFunction(()=>document.getElementById('pp-theme-favorite').getAttribute('aria-pressed')==='true');
@@ -566,7 +572,7 @@ try {
       await page.locator('#sp-results').getByRole('table').first().waitFor();
       const results = page.locator('.pp-result-workspace');
       const reportList = page.locator('.pp-result-navigator');
-      const overview = reportList.getByRole('button',{name:/Dataset overview/});
+      const overview = reportList.locator('[data-result]').filter({hasText:'Dataset overview'});
       await overview.waitFor();
       assert.equal(await overview.count(),1);
       await page.getByText('Analyses (1)',{exact:true}).waitFor();
@@ -600,6 +606,20 @@ try {
       page.once('dialog',dialog=>dialog.accept());
       await context.getByRole('button',{name:'Remove saved result',exact:true}).click();
       await renamed.waitFor({state:'detached'});
+      // The × beside a navigator entry removes the result: a declined question keeps it, a yes takes the tab with it.
+      await context.waitFor({state:'detached'});
+      await chartTab.click();
+      await canvas.press('Shift+F10');
+      await context.getByRole('button',{name:'Duplicate result',exact:true}).click();
+      await copy.waitFor();
+      const listedCopy=reportList.locator('.pp-result-item').filter({hasText:'(copy)'});
+      page.once('dialog',dialog=>dialog.dismiss());
+      await listedCopy.getByRole('button',{name:/^Remove /}).click();
+      assert.equal(await copy.count(),1);
+      page.once('dialog',dialog=>dialog.accept());
+      await listedCopy.getByRole('button',{name:/^Remove /}).click();
+      await listedCopy.waitFor({state:'detached'});
+      await copy.waitFor({state:'detached'});
       await chartTab.click();
       await canvas.press('Shift+F10');
       await context.getByRole('button',{name:'Reset chart size to Auto',exact:true}).waitFor();
@@ -684,7 +704,7 @@ try {
       await chartTab.press('Delete');
       assert.equal(await chartTab.count(),0);
       assert.equal(await results.locator('.pp-result-plot').count(),0);
-      await reportList.getByRole('button',{name:/Renamed measurement/}).click();
+      await reportList.locator('[data-result]').filter({hasText:/Renamed measurement/}).click();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
       await route('Calc','Transform data','#pp-transformation');
       const stat = ui.locator('.pp-shell-toolbar summary[aria-label="Stat"]');

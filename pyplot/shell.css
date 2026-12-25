@@ -551,6 +551,11 @@
   margin-block: var(--pp-app-space-2);
 }
 .pp-result-navigator { flex-direction: column; align-items: flex-start; }
+.pp-result-item { display: flex; gap: var(--pp-app-space-1); align-items: center; max-width: 100%; }
+.pp-result-item[hidden] { display: none; }
+.pp-result-item > [data-result] { min-width: 0; }
+.pp-shell-navigator .pp-result-remove { flex: none; min-width: 32px; min-height: 32px; padding: 0; text-align: center; font-size: 1.15rem; line-height: 1; background: none; border-color: transparent; }
+.pp-shell-navigator .pp-result-remove:hover { border-color: currentColor; }
 .pp-result-workspace button, .pp-result-workspace select, .pp-result-workspace input {
   min-height: var(--pp-app-control-size);
   color: var(--pp-app-text);

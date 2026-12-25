@@ -45,17 +45,18 @@
   <summary>Theme gallery</summary>
   <div class="pp-theme-gallery-grid">
     <section class="pp-theme-preview" aria-labelledby="pp-theme-preview-title">
-      <h2 id="pp-theme-preview-title">Chart preview</h2>
-      <p class="pp-note">Sample data · Monthly output across two lines</p>
-      <p id="pp-theme-preview-status" class="pp-note" role="status"></p>
+      <header class="pp-theme-head">
+        <h2 id="pp-theme-preview-title">Chart preview</h2>
+        <p id="pp-theme-preview-status" class="pp-note" role="status"></p>
+        <button id="pp-theme-print" type="button" disabled>Print sample chart</button>
+      </header>
       <div id="pp-theme-preview-plot"></div>
-      <button id="pp-theme-print" type="button" disabled>Print sample chart</button>
       <div id="pp-theme-print-data" hidden></div>
       <button id="pp-theme-preview-retry" type="button" hidden>Retry chart preview</button>
       <form id="pp-theme-overrides" class="pp-theme-overrides">
         <fieldset>
           <legend>Chart formatting</legend>
-          <p class="pp-note">Blank fields use the selected preset. Use #RRGGBB for colors. Overrides follow this chart when you switch presets.</p>
+          <p class="pp-note">Blank fields use the preset. Colors are #RRGGBB. Your changes stay when you switch presets.</p>
           <div class="pp-theme-override-fields">
             <label>Plot background <input name="plotColor" type="text" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false"></label>
             <label>Text color <input name="textColor" type="text" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false"></label>
@@ -68,6 +69,13 @@
           <button type="reset">Reset to preset</button>
         </fieldset>
       </form>
+    </section>
+    <div class="pp-theme-side">
+    <fieldset>
+      <legend>Built-in presets</legend>
+      <p id="pp-theme-no-favorites" hidden>No favorite presets yet.</p>
+      <div id="pp-theme-presets" class="pp-theme-presets"></div>
+    </fieldset>
       <form id="pp-custom-themes" class="pp-theme-overrides" hidden>
         <fieldset>
           <legend>Custom themes</legend>
@@ -89,12 +97,7 @@
           <p id="pp-custom-theme-status" class="pp-note" role="status"></p>
         </fieldset>
       </form>
-    </section>
-    <fieldset>
-      <legend>Built-in presets</legend>
-      <p id="pp-theme-no-favorites" hidden>No favorite presets yet.</p>
-      <div id="pp-theme-presets" class="pp-theme-presets"></div>
-    </fieldset>
+    </div>
   </div>
 </details>
 <section id="pp-workspace-persistence" class="pp-wizard pp-workspace" aria-labelledby="wp-title" tabindex="-1" hidden>

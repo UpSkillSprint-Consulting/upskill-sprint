@@ -144,10 +144,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const refresh=button('Refresh from current data',()=>active&&refreshResult(active,true));
   const retry=button('Retry loading result',()=>active&&refreshResult(active,false));
   const close=button('Close result tab',()=>closeTab(active));
-  const remove=button('Remove saved result',()=>{
-    if(!active||!document.defaultView.confirm('Remove this saved result from the current project?'))return;
-    const key=active;documents.delete(key);cached.delete(key);closeTab(key);
-  });
+  const remove=button('Remove saved result',()=>removeResult(active));
   const policy=el('select');
   policy.setAttribute('aria-label','Source refresh');
   for(const [id,label] of [['manual','Manual refresh'],['frozen','Frozen snapshot'],['live','Live refresh']]){
@@ -2143,7 +2140,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     return title;
   }
   function render(){
-    const focus=document.activeElement?.dataset?.result;
+    const focus=document.activeElement?.dataset?.result,focusRemove=document.activeElement?.dataset?.remove;
     const fromTabs=tablist.contains(document.activeElement);
     tablist.replaceChildren();navigator.replaceChildren();graphNavigator.replaceChildren();
     const counts={analyses:0,graphs:0};
@@ -2153,7 +2150,13 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(datasetId)linkWorksheetColor(datasetId,nav);
       if(active===result.id)nav.setAttribute('aria-current','true');
       const analysis=isAnalysis(result);
-      (analysis?navigator:graphNavigator).append(nav);
+      const discard=button('×',()=>removeResult(result.id));
+      discard.className='pp-result-remove';discard.dataset.remove=result.id;
+      discard.setAttribute('aria-label','Remove '+result.title);
+      discard.title='Remove from project';
+      const row=el('div');row.className='pp-result-item';
+      row.append(nav,discard);
+      (analysis?navigator:graphNavigator).append(row);
       counts[analysis?'analyses':'graphs']++;
     }
     showResultCounts(counts);
@@ -2183,6 +2186,10 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(current)tablist.scrollLeft+=Math.max(0,current.getBoundingClientRect().right-tablist.getBoundingClientRect().right);
     filterNavigator();
     renderBody();
+    if(focusRemove){
+      [navigator,graphNavigator].flatMap(container=>[...container.querySelectorAll('[data-remove]')])
+        .find(item=>item.dataset.remove===focusRemove)?.focus({preventScroll:true});
+    }
     if(focus){
       const items=fromTabs?[tablist]:[navigator,graphNavigator];
       items.flatMap(container=>[...container.querySelectorAll('button')]).find(item=>item.dataset.result===focus)?.focus({preventScroll:true});
@@ -2209,6 +2216,21 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(focus)document.getElementById('pp-result-tab-'+key)?.focus();
     if(!cached.has(key)||pendingGroupPanels(documents.get(key),cached.get(key)))void refreshResult(key,false);
     queueLive();
+  }
+  // Closing a tab keeps the result in the project. Removing takes it out of the project, tab included.
+  function removeResult(key){
+    const result=documents.get(key);
+    if(!ready||!result||!document.defaultView.confirm('Remove "'+result.title+'" from this project? This cannot be undone.'))return;
+    const names=()=>[...new Set([navigator,graphNavigator])].flatMap(host=>[...host.querySelectorAll('[data-result]')]);
+    const fromList=document.activeElement?.dataset?.remove===key;
+    const index=names().findIndex(item=>item.dataset.result===key);
+    cancel(key);documents.delete(key);cached.delete(key);
+    if(open.includes(key))closeTab(key);
+    else{render();changed();}
+    if(!fromList)return;
+    const left=names().filter(item=>!item.closest('[hidden]'));
+    const next=left[Math.min(index,left.length-1)];
+    if(next)next.focus();else focusFallback();
   }
   function closeTab(key){
     const index=open.indexOf(key);
