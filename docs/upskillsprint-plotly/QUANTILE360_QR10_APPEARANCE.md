@@ -1,6 +1,6 @@
 # Quantile360 QR10 appearance
 
-**Dashboard appearance** uses the shared PyPlot themes and palettes. Font size, line width, marker size, grid lines and legends can inherit their defaults or use an explicit override. Choose **All panels** for the dashboard defaults or **Style panel** on a chart to override those defaults and set its title, axis labels, bounds, scale, mark colors and band opacity.
+**Graph Options** opens the same side panel as other results. It uses the shared PyPlot themes and palettes. Font size, line width, marker size, grid lines and legends can inherit their defaults or use an explicit override. Choose **All graphs** under **Graph to edit** for the dashboard defaults, or **Edit graph** on a chart to override those defaults and set its title, axis labels, bounds, scale, mark colors and band opacity.
 
 Preview renders the draft styling, Apply records it, and Discard restores the saved styling. Reset to Auto clears the selected scope. Categorical axes keep their category scale. Log axes require positive plotted values. Appearance changes reuse the current fitted results.
 

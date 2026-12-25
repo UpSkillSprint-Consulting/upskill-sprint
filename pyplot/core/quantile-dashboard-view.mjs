@@ -15,7 +15,7 @@ import {chartHeight,MIN_CHART_SIZE,observeChartSize} from './chart-sizing.mjs';
 const escape=value=>String(value).replace(/[<>&]/g,char=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[char]));
 
 export function renderQuantileDashboard(document,host,data,{view,graph,onChange,authorize,getOwner,themeStore,
- templates=[],onTemplatesChange,onJumpToRow}){
+ templates=[],onTemplatesChange,onJumpToRow,onEditGraph}){
  const browser=document.defaultView;
  const {fit,terms,columns,scenarios,diagnostics}=data.result;
  const quantiles=fit.models.map(model=>model.q),predictors=Object.keys(diagnostics?.values??{});
@@ -138,38 +138,44 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
    void renderer?.relayout(plot,update)?.catch(()=>{});
   }
  }
- const appearance=add(root,'details','');add(appearance,'summary','Dashboard appearance');
- const styleForm=add(appearance,'form','');styleForm.className=toolbar.className;
- appearance.open=Boolean(settings.appearance);
+ // Graph Options shows this form beside the charts, as it does for every other result.
+ const appearance=document.createElement('section');appearance.className='pp-quantile-graph-options';
+ add(appearance,'h3','Graph Options');
+ const styleForm=add(appearance,'form','');
+ const styleGroup=(label,parent=styleForm)=>{
+  const group=add(parent,'details','');add(group,'summary',label);group.open=true;group.className='pp-graph-option-group';
+  return add(group,'div','');
+ };
  const themeChoices=[['','Inherited theme'],...listThemes().map(({id,name})=>[id,name])];
  const paletteChoices=[['','Auto'],...listPalettes('categorical').map(({id,name})=>[id,name])];
  const visibilityChoices=[['','Auto'],['true','Show'],['false','Hide']];
  let styleTarget='';
- const target=field(styleForm,'Appearance target',[['','All panels'],...Object.entries(QUANTILE_PANELS)],'',input=>changeTarget(input.value));
- const builtInTheme=field(styleForm,'Dashboard theme',themeChoices,'');
- const savedTheme=field(styleForm,'Saved custom theme',[['','Choose a saved theme']],'');
+ const target=field(styleForm,'Graph to edit',[['','All graphs'],...Object.entries(QUANTILE_PANELS)],'',input=>changeTarget(input.value));
+ const titleFields=styleGroup('Chart titles'),themeFields=styleGroup('Theme and appearance'),axisFields=styleGroup('Axes');
+ const builtInTheme=field(themeFields,'Theme',themeChoices,'');
+ const savedTheme=field(themeFields,'Saved custom theme',[['','Choose a saved theme']],'');
  const styleInputs={
   presetId:builtInTheme,
-  paletteId:field(styleForm,'Dashboard palette',paletteChoices,''),
-  fontSize:field(styleForm,'Dashboard font size',null,''),
-  lineWidth:field(styleForm,'Dashboard line width',null,''),
-  markerSize:field(styleForm,'Dashboard marker size',null,''),
-  grid:field(styleForm,'Dashboard grid lines',visibilityChoices,''),
-  legend:field(styleForm,'Dashboard legend',visibilityChoices,''),
+  paletteId:field(themeFields,'Palette',paletteChoices,''),
+  fontSize:field(themeFields,'Font size',null,''),
+  lineWidth:field(themeFields,'Line width',null,''),
+  markerSize:field(themeFields,'Marker size',null,''),
+  grid:field(themeFields,'Grid lines',visibilityChoices,''),
+  legend:field(themeFields,'Legend',visibilityChoices,''),
  };
  for(const [key,min,max] of [['fontSize',8,28],['lineWidth',.5,8],['markerSize',2,18]]){
   Object.assign(styleInputs[key],{min,max,step:'any',placeholder:'Auto'});
  }
  const panelInputs={};
  for(const [key,label,kind] of [
-  ['title','Panel title','text'],['xLabel','Horizontal axis title','text'],['yLabel','Vertical axis title','text'],
+  ['title','Chart title','text'],['xLabel','Horizontal axis title','text'],['yLabel','Vertical axis title','text'],
   ['xScale','Horizontal scale','scale'],['yScale','Vertical scale','scale'],
   ['xMin','Horizontal minimum','number'],['xMax','Horizontal maximum','number'],
   ['yMin','Vertical minimum','number'],['yMax','Vertical maximum','number'],
   ['lineColor','Line color','text'],['markerColor','Marker color','text'],['bandOpacity','Band opacity','number'],
  ]){
   const choices=kind==='scale'?[['','Auto'],['linear','Linear'],['log','Log'],['reversed','Reversed']]:null;
-  const input=field(styleForm,label,choices,'');
+  const input=field(['title','xLabel','yLabel'].includes(key)?titleFields:/^[xy]/.test(key)?axisFields:themeFields,label,choices,'');
   if(!choices)input.type=kind;
   if(kind==='text')input.maxLength=key.endsWith('Color')?7:120;
   if(kind==='number')input.step='any';
@@ -180,6 +186,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
  const themeStatus=add(appearance,'p','');themeStatus.setAttribute('role','status');
  let listedThemes=[],draftTheme,themeTicket=0;
  let previewing=false,appearancePreview;
+ const chartNames=new Map();
  const selectedStyle=()=>styleTarget?settings.panelStyles?.[styleTarget]:settings.appearance;
  function panelStyle(id){
   return previewing&&styleTarget===id?appearancePreview:settings.panelStyles?.[id];
@@ -209,7 +216,6 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
    if(current())themeStatus.textContent='Saved themes are unavailable in this browser.';
   }
  }
- appearance.addEventListener('toggle',()=>{if(appearance.open)void loadSavedThemes();});
  builtInTheme.addEventListener('change',()=>{draftTheme=undefined;renderSavedThemes();});
  savedTheme.addEventListener('change',()=>{
   if(savedTheme.value==='snapshot')return;
@@ -228,10 +234,14 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   for(const input of Object.values(panelInputs)){
    input.disabled=!styleTarget;input.parentElement.hidden=!styleTarget;
   }
+  for(const group of [titleFields,axisFields])group.parentElement.hidden=!styleTarget;
+  // An empty title field shows the title the chart has now.
+  const names=chartNames.get(styleTarget);
+  for(const key of ['title','xLabel','yLabel'])panelInputs[key].placeholder=names?.[key]??'Auto';
  }
  function changeTarget(id){
   const redraw=previewing;previewing=false;styleTarget=id;
-  target.value=id;appearance.open=true;loadAppearance();styleStatus.textContent='';
+  target.value=id;loadAppearance();styleStatus.textContent='';
   if(redraw)draw();
  }
  function readAppearance(){
@@ -250,27 +260,32 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   }else commit({appearance:style});
   loadAppearance();
  }
- button(styleForm,'Preview appearance',()=>{
+ const styleActions=add(styleForm,'div','');styleActions.className='pp-inspector-actions';
+ button(styleActions,'Preview',()=>{
   if(!styleForm.reportValidity())return;
   try{
    appearancePreview=readAppearance();previewing=true;draw();
-   styleStatus.textContent='Appearance preview. Apply to save these settings.';
+   styleStatus.textContent='Preview only. Apply to keep these settings.';
   }catch(error){styleStatus.textContent=error.message;}
  });
- const applyAppearance=add(styleForm,'button','Apply appearance');applyAppearance.type='submit';
+ const applyAppearance=add(styleActions,'button','Apply graph options');applyAppearance.type='submit';
  styleForm.addEventListener('submit',event=>{
   event.preventDefault();
-  try{saveAppearance(readAppearance());styleStatus.textContent='Dashboard appearance applied.';}
+  try{saveAppearance(readAppearance());styleStatus.textContent='Graph options applied.';}
   catch(error){styleStatus.textContent=error.message;}
  });
- button(styleForm,'Discard appearance changes',()=>{
+ function discardAppearance(){
   loadAppearance();
   if(previewing){previewing=false;draw();}
-  styleStatus.textContent='Saved dashboard appearance restored.';
+  styleStatus.textContent='';
+ }
+ button(styleActions,'Discard changes',()=>{
+  discardAppearance();
+  styleStatus.textContent='Saved graph options restored.';
  });
- button(styleForm,'Reset appearance to Auto',()=>{
+ button(styleActions,'Reset to Auto',()=>{
   saveAppearance(undefined);
-  styleStatus.textContent=styleTarget?'Panel appearance uses the dashboard defaults.':'Dashboard appearance uses the inherited theme.';
+  styleStatus.textContent=styleTarget?'This graph uses the settings for all graphs.':'All graphs use the inherited theme.';
  });
  loadAppearance();
  showLinks();
@@ -428,8 +443,9 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
     expanded=expanded?undefined:id;draw();focusPanel(id);
    });
    button(actions,'Close panel',()=>{commit({panels:settings.panels.filter(panel=>panel!==id)});summary.focus();});
-   button(actions,'Style panel',()=>{changeTarget(id);styleInputs.presetId.focus();});
+   if(onEditGraph)button(actions,'Edit graph',()=>onEditGraph(id));
    const figure=quantilePanelFigure(panel);
+   chartNames.set(id,{title:panel.title,xLabel:figure.xaxis?.title.text,yLabel:figure.yaxis?.title.text});
    if(figure.reason){add(card,'p',figure.reason);continue;}
    const canvas=document.createElement('div');
    const plot=add(canvas,'div','');plot.className='pp-quantile-panel-plot';plot.dataset.ppChartFrame='';
@@ -510,7 +526,24 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   commit({open:root.open});
  });
  if(root.open)draw();
- if(appearance.open)void loadSavedThemes();
- return {open(){if(!root.open){root.open=true;commit({open:true});}summary.focus();},
-  destroy(){disposed=true;purge();}};
+ return {
+  // The host is the Graph Options panel, or null when that panel closes: unsaved changes go with it.
+  dock(panel){
+   if(panel){if(appearance.parentElement!==panel){panel.replaceChildren(appearance);void loadSavedThemes();}}
+   else if(appearance.isConnected){discardAppearance();appearance.remove();}
+  },
+  edit(id){
+   if(!root.open){root.open=true;commit({open:true});}
+   const shown=expanded?[expanded]:settings.panels;
+   const next=id??(shown.includes(styleTarget)?styleTarget:shown.length===1?shown[0]:'');
+   if(next!==styleTarget)changeTarget(next);else if(!previewing)loadAppearance();
+   const card=[...grid.children].find(child=>child.dataset.quantilePanel===(next||shown[0]));
+   // Beside the charts, the panel stays put and the chart scrolls to it. Below them, the page goes to the panel.
+   const place=(card??root).getBoundingClientRect(),pane=root.closest('.pp-shell-results');
+   const beside=appearance.getBoundingClientRect().left>=place.right;
+   if(beside&&pane)pane.scrollTop+=place.top-pane.getBoundingClientRect().top-8;
+   target.focus({preventScroll:beside});
+  },
+  open(){if(!root.open){root.open=true;commit({open:true});}summary.focus();},
+  destroy(){disposed=true;appearance.remove();purge();}};
 }
