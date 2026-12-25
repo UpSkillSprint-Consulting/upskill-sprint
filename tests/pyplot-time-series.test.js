@@ -56,7 +56,8 @@ test('Three groups, missing rows, repeated stages and parallel streams use the i
 test('Workspace round trip restores time scale, styles, guides, panel layout and shared formatting',async()=>{
  const {worker,run,ids:[a,b,stage,stamps]}=await fixture(['Center 1','Center 2','Stage','Date labels'],callCenter.publishedRows,
   ['number','number','number','text']);
- const data=await run({preset:'multiple-groups',series:[a,b],groups:[stage],clock:'stamp',stamp:[stamps],layout:'panels',
+ const data=await run({preset:'multiple-groups',series:[a,b],groups:[stage],clock:'stamp',stamp:[stamps,stage],stampStep:2,layout:'panels',scale:'percent-range',
+  tickPositions:'1:4/2',outerTicks:[{positions:'1:2/1'}],
   styles:[{key:'Center 1',color:'#553772',dash:'dash'}],guides:[{axis:'y',kind:'band',label:'Normal traffic',color:null,from:100,to:600,opacity:.2}]});
  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
  const {TIME_SERIES_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
@@ -65,7 +66,8 @@ test('Workspace round trip restores time scale, styles, guides, panel layout and
  const graph={...base,title:'Calls by stage',formatting:{...defaultPlotFormatting(base.grid),
   chartSize:{width:800,height:500,locked:true},axisBounds:{x:[1,4]},adaptive:{legendPosition:'bottom',decimals:2}}};
  const results={schemaVersion:TIME_SERIES_WORKSPACE_VERSION,layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
-  open:['time'],active:'time',documents:[{id:'time',kind:'time-series',title:'Call center',request:data.request,graph,policy:'manual',showDataSummary:true}]};
+  open:['time'],active:'time',documents:[{id:'time',kind:'time-series',title:'Call center',request:data.request,graph,policy:'manual',showDataSummary:true,
+   timeSeriesView:{panels:[],sizes:[{width:410,height:300,locked:true}],sizeKeys:[JSON.stringify(['[]',a])]}}]};
  const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results}});
  const restored=createWorkerService({portableImportsEnabled:true});
  const archive=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
@@ -73,6 +75,7 @@ test('Workspace round trip restores time scale, styles, guides, panel layout and
  assert.equal(saved.graph.title,graph.title);
  assert.deepEqual(saved.graph.formatting,graph.formatting);
  assert.deepEqual(saved.request,data.request);
+ assert.deepEqual(saved.timeSeriesView,results.documents[0].timeSeriesView);
  assert.deepEqual(await restored('statisticalComputation',saved.request),data);
 });
 
@@ -83,4 +86,33 @@ test('Actual timestamp order preserves source rows and CSV keeps signed measurem
  assert.deepEqual(data.result.traces[0].points.map(point=>point.row),[2,1]);
  const {timeSeriesCsv}=await import('../pyplot/core/time-series-render.mjs');
  assert.match(timeSeriesCsv(data).join(''),/1,"2024-01-02T00:00:00.000Z",-2.125,/);
+});
+
+test('Chronological ordering defines stage boundaries per panel before creating traces',async()=>{
+ const {run,ids:[a,time,stage,facet]}=await fixture(['Value','Time','Stage','Panel'],
+  [[30,3,'A','north'],[10,1,'A','north'],[20,2,'B','north'],[21,2,'B','south'],[32,3,'A','south'],[35,3,'A','north']],
+  ['number','number','text','text']);
+ const options={preset:'groups',series:[a],groups:[stage],facets:[facet],clock:'actual',actual:time,order:'time'};
+ const data=await run(options);
+ const north=data.result.traces.find(trace=>trace.facetName==='north'&&trace.groupName==='A');
+ assert.deepEqual(north.points.map(({row,segment})=>[row,segment]),[[2,0],[1,2],[6,2]]);
+ const parallel=await run({...options,stream:'parallel'});
+ assert.deepEqual(parallel.result.traces.find(t=>t.facetName==='north'&&t.groupName==='A').points.map(p=>p.segment),[0,0,0]);
+});
+
+test('Stamp tiers and stepped tick positions label the full timeline independently',async()=>{
+ const {run,ids:[a,s1,s2,s3]}=await fixture(['Value','Shift','Day','Week'],
+  [[1,'AM','Mon','W1'],[2,'PM','Mon','W1'],[3,'AM','Tue','W1'],[4,'PM','Tue','W1'],[5,'AM','Mon','W2']],
+  ['number','text','text','text']);
+ const {timeSeriesAxisTicks,percentOfSeriesRange}=await import('../pyplot/core/time-series-render.mjs');
+ const data=await run({series:[a],clock:'stamp',stamp:[s1,s2,s3],stampStep:2,tickPositions:'1:5/2',
+  outerTicks:[{start:2,step:2},{}]});
+ const points=data.result.traces[0].points;
+ assert.deepEqual(points.map(p=>p.x),[1,3,5,7,9]);
+ const ticks=timeSeriesAxisTicks(new Map(points.map(p=>[p.x,p])),data.request.options,50);
+ assert.deepEqual(ticks.map(({x,labels})=>[x,labels]),[[1,['AM','','W1']],[5,['AM','Tue','']],[9,['AM','','W2']]]);
+ await assert.rejects(run({clock:'stamp',stamp:[s1],tickPositions:'5:30/0'}),/tick positions/);
+ assert.equal(percentOfSeriesRange(15,[10,20]),50);
+ assert.equal(percentOfSeriesRange(8,[8,8]),0);
+ assert.equal(percentOfSeriesRange(0,[-Number.MAX_VALUE,Number.MAX_VALUE]),50);
 });

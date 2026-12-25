@@ -4,7 +4,7 @@ import {GUIDE_DASHES} from './scatter-guides.mjs';
 
 const options=(...labels)=>labels.map(([value,label])=>[value,label]);
 const checks=['leaveGaps','emptyGroups','bridgeMissing','sharedX','sharedY','markers','projection','linked'];
-const numbers=['indexStart','step','projectBase','lowess','columns','tickStart','tickStep'];
+const numbers=['indexStart','step','stampStep','projectBase','lowess','columns','tickStart','tickStep'];
 const symbols=['circle','square','diamond','cross','x','triangle-up','triangle-down'];
 
 export function createTimeSeriesSetup({document,api,onResult}){
@@ -44,11 +44,22 @@ export function createTimeSeriesSetup({document,api,onResult}){
  const actual=column('actual','Timestamp column',timeSeriesMeasurement);
  select('order','Timestamp order',options(['worksheet','Worksheet order'],['time','Chronological order']));
  field('indexStart','First index','number');field('step','Increment','number');
- select('unit','Calendar unit',TIME_UNITS);field('start','Starting date or time').placeholder='YYYY-MM-DD or ISO timestamp';
+ select('unit','Calendar unit',TIME_UNITS);field('start','Starting date or time').placeholder='YYYY-MM-DD, HH:MM:SS, or ISO timestamp';
+ const calendarLevels=[1,2].map(i=>select('calendarLevel'+i,'Calendar outer level '+i,[['','None'],...TIME_UNITS]));
  const startRows=node('div');parent.append(startRows);
  const starts=new Map();let startSelection='';
  levels('stamp','Stamp column');
- field('tickStart','First stamp position','number');field('tickStep','Stamp interval','number');field('tickPositions','Explicit stamp positions').placeholder='1 3 6:10';
+ field('stampStep','Stamp data increment','number');
+ field('tickStart','First tick position','number');field('tickStep','Tick interval','number');
+ field('tickPositions','Explicit tick positions').placeholder='1 3 5:30/5';
+ const tickHelp=node('small','Positions start at 1. Outer levels count consecutive groups of labels. Use a stepped range like 5:30/5.');
+ parent.append(tickHelp);
+ const outerTicks=[2,3].map(i=>({
+  start:field('tickStart'+i,'Level '+i+' first tick position','number'),
+  step:field('tickStep'+i,'Level '+i+' tick interval','number'),
+  positions:field('tickPositions'+i,'Level '+i+' explicit tick positions')
+ }));
+ outerTicks.forEach(level=>{level.positions.placeholder='1 3 5:30/5';});
  section('Layout and scales');
  select('layout','Series layout',options(['overlay','Overlay'],['panels','Panel matrix'],['separate','Separate plots']));
  select('stream','Group connection',options(['stages','Consecutive stages'],['parallel','Parallel streams']));
@@ -56,7 +67,7 @@ export function createTimeSeriesSetup({document,api,onResult}){
  select('facetMode','Panel combinations',options(['combined','Combine panel columns'],['individual','Panel each column independently']));
  field('columns','Plots per row (blank for Auto)','number');
  field('sharedX','Share time axes','checkbox');field('sharedY','Share vertical axes','checkbox');field('linked','Link time zoom and cursor','checkbox');
- select('scale','Vertical scale',options(['original','Original values'],['percent','Percent of first value'],['log','Logarithmic']));
+ select('scale','Vertical scale',options(['original','Original values'],['percent','Percent of first value'],['percent-range','Percent of range'],['log','Logarithmic']));
  column('secondary','Secondary Y series',timeSeriesMeasurement);
  section('Data options');
  select('rowMode','Worksheet rows',options(['all','All rows'],['include','Include matching rows'],['exclude','Exclude matching rows']));
@@ -126,17 +137,21 @@ export function createTimeSeriesSetup({document,api,onResult}){
   const series=chosenSeries().slice(0,12);
   slots.groups.forEach(input=>show(input,grouped));show(fields.stream,grouped);
   slots.stamp.forEach(input=>show(input,clock==='stamp'));show(actual,clock==='actual');show(fields.order,clock==='actual');
-  show(fields.indexStart,clock==='index');show(fields.step,['index','calendar'].includes(clock));
+  show(fields.indexStart,clock==='index');show(fields.step,['index','calendar'].includes(clock));show(fields.stampStep,clock==='stamp');
   for(const key of ['unit','start'])show(fields[key],clock==='calendar');
   listStarts(series);
   startRows.hidden=clock!=='calendar'||series.length<2;
-  for(const key of ['tickStart','tickStep','tickPositions'])show(fields[key],clock==='stamp');
+  calendarLevels.forEach((input,i)=>show(input,clock==='calendar'&&(i===0||Boolean(calendarLevels[0].value))));
+  tickHelp.hidden=clock==='actual';
+  for(const key of ['tickStart','tickStep','tickPositions'])show(fields[key],clock!=='actual');
+  const levelCount=clock==='stamp'?chosen('stamp').length:clock==='calendar'?1+calendarLevels.filter(input=>input.value).length:1;
+  outerTicks.forEach((level,i)=>Object.values(level).forEach(input=>show(input,i+2<=levelCount)));
   for(const key of ['rows','conditionColumn'])show(fields[key],filtered);
   show(fields.conditionOperator,filtered&&Boolean(val('conditionColumn')));
   show(fields.conditionValue,filtered&&Boolean(val('conditionColumn'))&&!['missing','present'].includes(val('conditionOperator')));
   show(fields.facetMode,chosen('facets').length>1);
   show(fields.columns,val('layout')!=='overlay'||Boolean(chosen('facets').length));
-  show(fields.secondary,series.length>1&&val('scale')!=='percent'&&val('layout')==='overlay');
+  show(fields.secondary,series.length>1&&!['percent','percent-range'].includes(val('scale'))&&val('layout')==='overlay');
   for(const key of ['projectBase','projectDirection'])show(fields[key],fields.projection.checked);
   show(fields.labelColumn,val('labelMode')==='column');
   cancel.hidden=!task;run.disabled=!ready||Boolean(task)||!series.length||grouped&&!chosen('groups').length||
@@ -158,6 +173,8 @@ export function createTimeSeriesSetup({document,api,onResult}){
    if(checks.includes(key))input.checked=saved[key];
    else if(Object.hasOwn(saved,key)&&!['series','groups','facets','stamp','starts','guides','styles'].includes(key))input.value=saved[key]??'';
   }
+  calendarLevels.forEach((input,i)=>{input.value=saved.calendarLevels[i]??'';});
+  outerTicks.forEach((level,i)=>Object.entries(level).forEach(([key,input])=>{input.value=saved.outerTicks[i]?.[key]??'';}));
   for(const key of Object.keys(slots))slots[key].forEach((input,i)=>{input.value=saved[key][i]??'';});
   for(const option of measurements.options)option.selected=saved.series.includes(option.value);
   fields.conditionColumn.value=saved.condition?.columnId??'';fields.conditionOperator.value=saved.condition?.operator??'eq';
@@ -175,9 +192,12 @@ export function createTimeSeriesSetup({document,api,onResult}){
    guides:guideView.capture(),styles:styleRows.map(row=>Object.fromEntries(Object.entries(row)
     .map(([key,input])=>[key,input.type==='number'?numeric(input):input.value.trim()])))};
   for(const key of checks)options[key]=fields[key].checked;
-  for(const key of numbers)options[key]=numeric(fields[key])??(['step','indexStart','projectBase'].includes(key)?defaults(dataset)[key]:null);
+  for(const key of numbers)options[key]=numeric(fields[key])??(['step','stampStep','indexStart','projectBase'].includes(key)?defaults(dataset)[key]:null);
   for(const key of ['facetMode','layout','stream','clock','order','unit','start','rows','rowMode','missingGroups','scale','line','projectDirection','labelMode','subtitle','footnote','tickPositions'])
    options[key]=val(key);
+  options.calendarLevels=calendarLevels.filter(input=>!input.disabled&&input.value).map(input=>input.value);
+  options.outerTicks=outerTicks.filter(level=>!level.start.disabled).map(level=>({
+   start:numeric(level.start),step:numeric(level.step),positions:level.positions.value}));
   if(options.clock==='calendar')calendarOrigin(options.start);
   return {schemaVersion:1,method:TIME_SERIES,methodVersion:1,
    source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:series[0]},

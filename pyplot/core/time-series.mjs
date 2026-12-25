@@ -47,37 +47,62 @@ export function calendarPosition(origin,unit,offset){
  return value;
 }
 
+export function timeTickRanges(input){
+ if(!text(input,2000))fail('Enter tick positions such as 1 4 5:30/5.');
+ const ranges=input.trim().split(/[\s,]+/).filter(Boolean).map(token=>{
+  const match=/^(\d+)(?::(\d+)(?:\/(\d+))?)?$/.exec(token);
+  const first=Number(match?.[1]),last=Number(match?.[2]??first),step=Number(match?.[3]??1);
+  if(!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||!Number.isSafeInteger(step)||first<1||last<first||step<1)
+   fail('Enter tick positions such as 1 4 5:30/5.');
+  return [first,last,step];
+ });
+ if(ranges.length>200)fail('Enter no more than 200 tick ranges.');
+ return ranges;
+}
+
 export function normalizeTimeSeriesOptions(input,columnId){
  checkFields(input,['preset','series','groups','facets','facetMode','layout','stream','clock','stamp','actual','order','indexStart','step',
   'unit','start','starts','rows','rowMode','condition','leaveGaps','missingGroups','emptyGroups','bridgeMissing','sharedX','sharedY',
   'scale','secondary','line','markers','projection','projectBase','projectDirection','lowess','labelMode','labelColumn',
-  'subtitle','footnote','guides','styles','linked','columns','tickStart','tickStep','tickPositions'],code);
+  'subtitle','footnote','guides','styles','linked','columns','tickStart','tickStep','tickPositions','outerTicks','calendarLevels','stampStep'],code);
  const {preset='simple',series=[columnId],groups=[],facets=[],facetMode='combined',layout=defaultLayout(preset),stream='stages',
   clock='index',stamp=[],actual=null,order='worksheet',indexStart=1,step=1,unit='month',start='2000-01-01',starts={},
   rows='',rowMode='all',condition=null,leaveGaps=true,missingGroups='include',emptyGroups=false,bridgeMissing=false,
   sharedX=true,sharedY=false,scale='original',secondary=null,line='straight',markers=true,projection=false,projectBase=0,projectDirection='vertical',
   lowess=null,labelMode='none',labelColumn=null,subtitle='',footnote='',guides=[],styles=[],linked=true,columns=null,
-  tickStart=null,tickStep=null,tickPositions=''}=input;
+  tickStart=null,tickStep=null,tickPositions='',outerTicks=[],calendarLevels=[],stampStep=1}=input;
  if(!idList(series,1,12)||!series.includes(columnId)||!idList(groups,0,3)||!idList(facets,0,3)||!idList(stamp,0,3))
   fail('Choose up to 12 measurements, three grouping columns, three panel columns and three stamp columns.');
  if(!TIME_PRESETS.some(([key])=>key===preset)||preset.includes('groups')!==Boolean(groups.length)||preset.startsWith('multiple')&&series.length<2)
   fail('Choose the measurements and grouping columns for the selected preset.');
  if(!choice(layout,['overlay','panels','separate'])||!choice(facetMode,['combined','individual'])||!choice(stream,['stages','parallel'])||
     !choice(clock,['index','calendar','stamp','actual'])||clock==='stamp'&&!stamp.length||clock==='actual'&&!validId(actual)||
-    !choice(order,['worksheet','time'])||!Number.isSafeInteger(indexStart)||!Number.isSafeInteger(step)||step<1||
+    !choice(order,['worksheet','time'])||!Number.isSafeInteger(indexStart)||!Number.isSafeInteger(step)||step<1||!Number.isSafeInteger(stampStep)||stampStep<1||
     !TIME_UNITS.some(([key])=>key===unit)||!text(start,40))fail('Choose a valid time axis and series layout.');
  if(clock==='calendar')calendarOrigin(start);
  checkFields(starts,series,code);
  for(const value of Object.values(starts)){if(!text(value,40))fail('Enter a valid per-series start.');calendarOrigin(value);}
- const ranges=imrRowRanges(rows),ticks=imrRowRanges(tickPositions);
+ const ranges=imrRowRanges(rows);
+ timeTickRanges(tickPositions);
+ const calendarUnits=TIME_UNITS.map(([value])=>value);
+ if(!Array.isArray(calendarLevels)||calendarLevels.length>2||calendarLevels.some((level,i)=>
+  calendarUnits.indexOf(level)<=calendarUnits.indexOf(calendarLevels[i-1]??unit)))fail('Choose calendar levels from the smallest unit to the largest.');
+ if(!Array.isArray(outerTicks)||outerTicks.length>2)fail('Choose up to two outer tick levels.');
+ const levelTicks=outerTicks.map(level=>{
+  checkFields(level,['start','step','positions'],code);
+  const {start=null,step=null,positions=''}=level;
+  if([start,step].some(n=>n!==null&&(!Number.isSafeInteger(n)||n<1)))fail('Tick starts and increments must be positive integers.');
+  timeTickRanges(positions);
+  return {start,step,positions};
+ });
  if(!choice(rowMode,['all','include','exclude'])||rowMode!=='all'&&!ranges.length&&!condition||
-    !choice(missingGroups,['include','exclude'])||!choice(scale,['original','percent','log'])||
-    secondary!==null&&(!series.includes(secondary)||series.length<2||scale==='percent')||
+    !choice(missingGroups,['include','exclude'])||!choice(scale,['original','percent','percent-range','log'])||
+    secondary!==null&&(!series.includes(secondary)||series.length<2||['percent','percent-range'].includes(scale))||
     !choice(line,['none','straight','step'])||!finite(projectBase)||!choice(projectDirection,['vertical','horizontal'])||
     lowess!==null&&(!finite(lowess)||lowess<.05||lowess>1)||
     !choice(labelMode,['none','value','row','column'])||labelMode==='column'&&!validId(labelColumn)||
     !text(subtitle,160)||!text(footnote,240)||columns!==null&&(!Number.isInteger(columns)||columns<1||columns>6)||
-    [tickStart,tickStep].some(n=>n!==null&&(!Number.isSafeInteger(n)||n<1))||ticks.length>200)
+    [tickStart,tickStep].some(n=>n!==null&&(!Number.isSafeInteger(n)||n<1)))
   fail('Choose valid row, label, scale and display options.');
  if([leaveGaps,emptyGroups,bridgeMissing,sharedX,sharedY,markers,projection,linked].some(value=>typeof value!=='boolean'))
   fail('Choose valid time series switches.');
@@ -100,18 +125,20 @@ export function normalizeTimeSeriesOptions(input,columnId){
  return {preset,series:[...series],groups:[...groups],facets:[...facets],facetMode,layout,stream,clock,stamp:[...stamp],actual,order,
   indexStart,step,unit,start,starts:{...starts},rows,rowMode,condition:condition?{...condition}:null,leaveGaps,missingGroups,emptyGroups,bridgeMissing,
   sharedX,sharedY,scale,secondary,line,markers,projection,projectBase,projectDirection,lowess,labelMode,labelColumn,subtitle,footnote,
-  guides:normalizeScatterGuides(guides),styles:normalizedStyles,linked,columns,tickStart,tickStep,tickPositions};
+  guides:normalizeScatterGuides(guides),styles:normalizedStyles,linked,columns,tickStart,tickStep,tickPositions,stampStep,outerTicks:levelTicks,calendarLevels:[...calendarLevels]};
 }
 
 export function normalizeTimeSeriesView(input){
- checkFields(input,['sharedRange','panels','sizes'],code);
+ checkFields(input,['sharedRange','panels','sizes','sizeKeys'],code);
  const range=value=>{
   if(!Array.isArray(value)||value.length!==2||!value.every(item=>finite(item)||
     typeof item==='string'&&/^\d{4}-\d{2}-\d{2}(?:[ T][0-9:.]+Z?)?$/.test(item)&&finite(Date.parse(item))))
    fail('The saved time series zoom is invalid.');
   return [...value];
  };
- const {sharedRange,panels=[],sizes=[]}=input;
+ const {sharedRange,panels=[],sizes=[],sizeKeys}=input;
+ if(sizeKeys!==undefined&&(!Array.isArray(sizeKeys)||sizeKeys.length!==sizes.length||!sizeKeys.every(key=>text(key,32768))||
+    new Set(sizeKeys).size!==sizeKeys.length))fail('The saved time series panel keys are invalid.');
  if(!Array.isArray(sizes)||sizes.length>72)fail('The saved time series sizing is invalid.');
  if(!Array.isArray(panels)||panels.length>288)fail('The saved time series view has too many panels.');
  const normalized=panels.map(axes=>{
@@ -122,7 +149,16 @@ export function normalizeTimeSeriesView(input){
   }));
  });
  return {...(sharedRange?{sharedRange:range(sharedRange)}:{}),panels:normalized,
-  ...(sizes.some(Boolean)?{sizes:sizes.map(size=>size===null?null:normalizeChartSize(size))}:{})};
+  ...(sizes.some(Boolean)?{sizes:sizes.map(size=>size===null?null:normalizeChartSize(size)),...(sizeKeys?{sizeKeys}:{})}:{})};
+}
+
+export function timeSeriesPanelKey(facetId,seriesId){return JSON.stringify([facetId,seriesId]);}
+
+export function timeSeriesSizes(view,previous){
+ if(!view?.sizes?.some(Boolean))return {};
+ const {series,facets}=previous?.result??{};
+ const sizeKeys=view.sizeKeys??(series&&facets?facets.flatMap(([id])=>series.map(column=>timeSeriesPanelKey(id,column.id))):null);
+ return normalizeTimeSeriesView({sizes:view.sizes,...(sizeKeys?.length===view.sizes.length?{sizeKeys}:{})});
 }
 
 export function timeSeriesColumns(dataset,{options:o}){
@@ -190,8 +226,18 @@ export async function computeTimeSeries(dataset,request,{signal,onProgress}={}){
  const conditionValue=readCondition(c.condition?.column,o.condition);
  let position=0,included=0,missingTimes=0,excluded=0;
  const valuesFor=(columns,row)=>columns.map(({index,column})=>tickLabel(reader.value(row,index),column));
- for(let row=from;row<to;row++){
-  if((row-from)%2048===0){onProgress?.(row-from,to-from);await checkpoint();}
+ const chronological=c.actual&&o.order==='time'?[]:null;
+ if(chronological){
+  for(let row=from;row<to;row++){
+   if((row-from)%2048===0)await checkpoint();
+   const timestamp=reader.value(row,c.actual.index);
+   chronological.push({row,time:timeValid(timestamp,c.actual.column.type)?timestamp:Infinity});
+  }
+  chronological.sort((a,b)=>a.time-b.time||a.row-b.row);
+ }
+ for(let offset=0;offset<to-from;offset++){
+  if(offset%2048===0){onProgress?.(offset,to-from);await checkpoint();}
+  const row=chronological?.[offset].row??from+offset;
   const at=row+1;
   const group=valuesFor(c.groups,row),facet=valuesFor(c.facets,row);
   const hit=inRanges(ranges,at)||Boolean(c.condition&&ops[o.condition.operator](reader.value(row,c.condition.index),conditionValue));
@@ -218,8 +264,8 @@ export async function computeTimeSeries(dataset,request,{signal,onProgress}={}){
     const observed=reader.value(row,col);
     const y=keep&&timeValid(observed,column.type)&&validators[index](observed).state==='valid'?observed:null;
     const x=o.clock==='calendar'?calendarPosition(origin[index],o.unit,ordinal*o.step):c.actual?rawTime(actual,c.actual.column.type):
-      o.clock==='index'?o.indexStart+ordinal*o.step:ordinal+1;
-    if(!finite(x)||o.clock==='index'&&!Number.isSafeInteger(x))fail('The observation index exceeds the supported range.');
+      o.clock==='stamp'?1+ordinal*o.stampStep:o.indexStart+ordinal*o.step;
+    if(!finite(x)||['index','stamp'].includes(o.clock)&&!Number.isSafeInteger(x))fail('The observation index exceeds the supported range.');
     const segment=o.stream==='stages'&&c.groups.length?generation:0;
     const key=JSON.stringify([index,facetId,groupId]);
     let trace=traceMap.get(key);
@@ -228,7 +274,7 @@ export async function computeTimeSeries(dataset,request,{signal,onProgress}={}){
      trace={key,index,facetId,facetName,groupId,groupName,points:[]};traceMap.set(key,trace);
     }
     const label=c.label?valuesFor([c.label],row)[0]:null;
-    trace.points.push({row:at,x,y,stamps,label,segment});
+    trace.points.push({row:at,x,y,stamps,label,segment,...(o.clock==='actual'?{}:{position:ordinal+1})});
     if(y!==null&&facetIndex===0)included++;
    }
   }
@@ -242,7 +288,6 @@ export async function computeTimeSeries(dataset,request,{signal,onProgress}={}){
  const traces=[];
  for(const trace of traceMap.values()){
   if(!trace.points.some(point=>point.y!==null))continue;
-  if(o.clock==='actual'&&o.order==='time')trace.points.sort((a,b)=>a.x-b.x||a.row-b.row);
   if(o.lowess!==null){
    trace.smooth=[];
    const segments=new Map();

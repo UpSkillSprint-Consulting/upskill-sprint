@@ -1,4 +1,4 @@
-import {adaptiveFormat,axisUnit,panelColumns,pointDisplay,orderPlotlyLegend,
+import {adaptiveFormat,axisUnit,categoryTickAngle,chartLabel,panelColumns,pointDisplay,orderPlotlyLegend,
  plotlyAdaptiveUpdate,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
@@ -6,8 +6,8 @@ import {createChartSizingView} from './chart-sizing-view.mjs';
 import {CHART_SIZE_EVENT,chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {scatterGuideLayout} from './scatter-guides.mjs';
-import {imrRowRanges} from './imr.mjs';
-import {timeSeriesValue} from './time-series.mjs';
+import {DAY_MS} from './temporal.mjs';
+import {timeSeriesValue,timeSeriesPanelKey,timeTickRanges} from './time-series.mjs';
 
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const format=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
@@ -25,7 +25,7 @@ export function timeSeriesPanels(data){
   if(o.layout==='overlay'){
    panels.push({name,traces:matching,primary:series.find(column=>column.id!==o.secondary)});
   }else for(const [index,column] of series.entries()){
-   panels.push({name:[name,column.name].filter(Boolean).join(' · '),primary:column,traces:matching.filter(trace=>trace.index===index)});
+   panels.push({sizeKey:timeSeriesPanelKey(id,column.id),name:[name,column.name].filter(Boolean).join(' · '),primary:column,traces:matching.filter(trace=>trace.index===index)});
   }
  }
  return panels;
@@ -50,11 +50,78 @@ function sampled(points,max){
  return selected;
 }
 
-function transformed(points,scale){
+export function percentOfSeriesRange(value,[min,max]){
+ if(value===null)return null;
+ if(min===max)return 0;
+ const span=max-min;
+ return Number.isFinite(span)?100*((value-min)/span):100*((value/2-min/2)/(max/2-min/2));
+}
+
+function measurementRanges(traces){
+ const ranges=new Map();
+ for(const trace of traces){
+  const key=JSON.stringify([trace.facetId,trace.index]);
+  if(!ranges.has(key))ranges.set(key,[Infinity,-Infinity]);
+  const range=ranges.get(key);
+  for(const {y} of trace.points)if(y!==null){range[0]=Math.min(range[0],y);range[1]=Math.max(range[1],y);}
+ }
+ return ranges;
+}
+
+const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function calendarTier(time,unit){
+ const date=new Date(time),iso=date.toISOString(),year=date.getUTCFullYear(),month=date.getUTCMonth();
+ switch(unit){
+  case 'year':return [year,String(year)];
+  case 'quarter':{const q=Math.floor(month/3)+1;return [year*4+q,'Q'+q];}
+  case 'month':return [year*12+month,months[month]];
+  case 'week':{const monday=Math.floor(time/DAY_MS)-(date.getUTCDay()+6)%7;return [monday,new Date(monday*DAY_MS).toISOString().slice(0,10)];}
+  case 'day':return [iso.slice(0,10),String(date.getUTCDate())];
+  case 'hour':return [iso.slice(0,13),iso.slice(11,13)+':00'];
+  case 'minute':return [iso.slice(0,16),iso.slice(11,16)];
+  default:return [iso.slice(0,19),iso.slice(11,19)];
+ }
+}
+
+export function timeSeriesAxisTicks(timeline,o,limit){
+ const levels=o.clock==='stamp'?o.stamp.length:1+o.calendarLevels.length;
+ const specs=[{start:o.tickStart,step:o.tickStep,positions:o.tickPositions},...o.outerTicks];
+ const selectors=Array.from({length:levels},(_,i)=>{
+  const {start,step,positions}=specs[i]??{};
+  const ranges=timeTickRanges(positions??'');
+  return ranges.length?at=>ranges.some(([a,b,stride])=>at>=a&&at<=b&&(at-a)%stride===0):
+   start!==null&&start!==undefined||step!==null&&step!==undefined?at=>at>=(start??1)&&(at-(start??1))%(step??1)===0:null;
+ });
+ const entries=[...timeline.values()].sort((a,b)=>a.x-b.x),previous=new Array(levels),positions=new Array(levels).fill(0);
+ const stride=Math.max(1,Math.ceil(entries.length/limit)),ticks=[];
+ for(const [index,point] of entries.entries()){
+  const tiers=o.clock==='stamp'?point.stamps.map(label=>[label,label??'']):
+   o.clock==='calendar'?[o.unit,...o.calendarLevels].map(unit=>calendarTier(point.x,unit)):[[point.x,String(point.x)]];
+  const labels=new Array(levels).fill('');
+  for(let level=levels-1;level>=0;level--){
+   const tier=tiers[level];
+   if(!tier)continue;
+   const key=JSON.stringify(tiers.slice(level).map(([key])=>key));
+   const boundary=key!==previous[level];previous[level]=key;
+   if(boundary)positions[level]++;
+   const selector=selectors[level];
+   const chosen=level===0?(selector?(point.positions??[point.position]).some(selector):index%stride===0):
+    boundary&&(selector?.(positions[level])??true);
+   if(chosen)labels[level]=tier[1];
+  }
+  if(labels.some(Boolean))ticks.push({x:point.x,labels});
+ }
+ // Keep tick payload bounded on dense worksheets, including requests for every tick.
+ const reduce=Math.max(1,Math.ceil(ticks.length/250));
+ return ticks.filter((_,i)=>i%reduce===0);
+}
+
+function transformed(points,scale,range){
  if(scale==='original')return points;
  if(scale==='log')return points.map(point=>point.y!==null&&point.y<=0?{...point,y:null}:point);
  const baseline=points.find(point=>point.y!==null)?.y;
- return points.map(point=>({...point,raw:point.y,y:point.y===null||!baseline?null:100*point.y/baseline}));
+ return points.map(point=>({...point,raw:point.y,y:scale==='percent-range'?percentOfSeriesRange(point.y,range):
+  point.y===null||!baseline?null:100*point.y/baseline}));
 }
 
 export function timeSeriesCsv(data,shown){
@@ -83,13 +150,13 @@ function sharedPanelScales(data,graph){
  const extend=(limits,value)=>{limits[0]=Math.min(limits[0],value);limits[1]=Math.max(limits[1],value);};
  for(const trace of result.traces){
   const column=result.series[trace.index],key=JSON.stringify([options.scale,column.type,column.unit]);
-  if(!y.has(key))y.set(key,[Infinity,-Infinity]);
+  if(!y.has(key))y.set(key,options.scale==='percent-range'?[0,100]:[Infinity,-Infinity]);
   const limits=y.get(key),base=trace.points.find(point=>point.y!==null)?.y;
   for(const point of trace.points){
    const {x:time,y:value}=point;
    if(shareX)extend(x,time);
    if(value===null)continue;
-   if(shareY&&(options.scale!=='log'||value>0)&&(options.scale!=='percent'||base)){
+   if(shareY&&options.scale!=='percent-range'&&(options.scale!=='log'||value>0)&&(options.scale!=='percent'||base)){
     extend(limits,options.scale==='percent'?100*value/base:value);
    }
   }
@@ -100,23 +167,25 @@ function sharedPanelScales(data,graph){
   const gap=(max-min)*.06||Math.max(1,Math.abs(min)*.02);
   return [min-gap,max+gap];
  };
- for(const [key,limits] of y){const padded=pad(limits,options.scale==='log');if(padded)y.set(key,padded);else y.delete(key);}
+ for(const [key,limits] of y){const padded=options.scale==='percent-range'?[-5,105]:pad(limits,options.scale==='log');if(padded)y.set(key,padded);else y.delete(key);}
  return {x:rangeFor(pad(x),result.timeType),y};
 }
 
-function makeFigure(data,graph,panels,{width,height,ranges,sharedRange,visible,commonScales}){
+function makeFigure(data,graph,panels,{width,height,ranges,sharedRange,visible,commonScales,seriesRanges}){
  const {result,request:{options:o}}=data,adaptive=adaptiveFormat(graph);
  const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides),foreign=graph.formatting?.axisBounds??{};
  const axes=graph.formatting??{},palette=template.layout.colorway,ink=template.layout.font.color;
- const style=new Map(o.styles.map(item=>[item.key,item])),legendNames=new Set(),traces=[],annotations=[],shapes=[],categories={};
+ const style=new Map(o.styles.map(item=>[item.key,item])),legendNames=new Set(),traces=[],annotations=[],shapes=[];
  const allGroups=new Map(result.groups.map(([id],index)=>[id,index]));
  const cols=panelColumns(width,panels.length,o.columns&&!adaptive.panelColumns?{...adaptive,panelColumns:o.columns}:adaptive,2,270);
  const rows=Math.ceil(panels.length/cols),panelGap=adaptive.panelGap??20;
- const margin={l:width<450?53:71,r:o.secondary?72:27,t:graph.title||o.subtitle?74:panels.some(p=>p.name)?45:32,b:o.footnote?94:75};
+ const margin={l:width<450?53:71,r:o.secondary?72:27,t:graph.title||o.subtitle?74:panels.some(p=>p.name)?45:32,b:(o.footnote?94:75)+14*Math.max(o.stamp.length-1,o.calendarLevels.length)};
  const layout={template,width,height,margin,annotations,shapes,hovermode:'closest',dragmode:'zoom',
   ...(panels.length>1?{hoverdistance:35}:{}),
   ...(graph.title||o.subtitle?{title:{text:[graph.title,o.subtitle].filter(Boolean).map(esc).join('<br>'),x:.03,xanchor:'left'}}:{})};
  if(o.footnote)annotations.push({xref:'paper',yref:'paper',x:0,y:0,yshift:-margin.b+12,showarrow:false,text:esc(o.footnote),xanchor:'left',yanchor:'bottom'});
+ const tickAxes=new Map();
+ const customTicks=o.clock==='stamp'||['index','calendar'].includes(o.clock)&&(o.tickStart!==null||o.tickStep!==null||o.tickPositions||o.calendarLevels.length);
  const xGap=cols>1?Math.min(.12,(panelGap+52)/Math.max(1,width-margin.l-margin.r)):0;
  const yGap=rows>1?Math.min(.16,(panelGap+62)/Math.max(1,height-margin.t-margin.b)):0;
  const cellX=(1-(cols-1)*xGap)/cols,cellY=Math.max(.02,(1-(rows-1)*yGap)/rows);
@@ -128,7 +197,7 @@ function makeFigure(data,graph,panels,{width,height,ranges,sharedRange,visible,c
  const date=['date','time'].includes(result.timeType),clockOnly=result.timeType==='time'||o.clock==='calendar'&&/^\d{2}:/.test(o.start);
  const valueAxis=(series,isSecondary=false)=>({
   type:o.scale==='log'?'log':'linear',automargin:true,showgrid:!isSecondary&&(axes.verticalGrid??graph.grid),
-  ...(o.scale==='percent'?{ticksuffix:'%',title:{text:'Percent of first value'}}:
+  ...(['percent','percent-range'].includes(o.scale)?{ticksuffix:'%',title:{text:o.scale==='percent-range'?'Percent of range':'Percent of first value'}}:
    {title:{text:axisUnit(esc(isSecondary?series.name:graph.verticalLabel||(panels.length===1&&o.layout==='overlay'&&result.series.length>1?
     'Value':series?.name??'Value')),adaptive,true,esc)}}),
   ...(o.scale==='original'&&series&&['date','datetime'].includes(series.type)?{type:'date'}:{})
@@ -152,7 +221,8 @@ function makeFigure(data,graph,panels,{width,height,ranges,sharedRange,visible,c
   const partner=sharedYAxes.get(shareKey);
   if(!partner)sharedYAxes.set(shareKey,y);
   layout[ya]={...valueAxis(panel.primary),domain:[top-cellY,top],anchor:x,...(yShared&&partner?{matches:partner}:{}),
-   ...plotlyBounds(ranges?.[ya]??yRange(foreign.y,panel.primary),commonScales?.y.get(shareKey)?.map(value=>o.scale==='log'?Math.log10(value):yCoordinate(value,panel.primary)))};
+   ...plotlyBounds(ranges?.[ya]??yRange(foreign.y,panel.primary),o.scale==='percent-range'?[-5,105]:
+    commonScales?.y.get(shareKey)?.map(value=>o.scale==='log'?Math.log10(value):yCoordinate(value,panel.primary)))};
   const secondarySeries=result.series.find(series=>series.id===o.secondary);
   if(secondarySeries&&o.layout==='overlay')layout[sa]={...valueAxis(secondarySeries,true),anchor:x,overlaying:y,side:'right',
    ...plotlyBounds(ranges?.[sa]??yRange(foreign.secondary,secondarySeries))};
@@ -177,7 +247,7 @@ function makeFigure(data,graph,panels,{width,height,ranges,sharedRange,visible,c
    if(date&&label.xref===x)label.x=coord(label.x,'date');
    annotations.push(label);
   }
-  const stamps=new Map();
+  const timeline=new Map();
   for(const trace of panel.traces){
    const series=result.series[trace.index],group=trace.groupName,name=[series.name,group].filter(Boolean).join(' · '),legendKey=keyOf(trace);
    const settings={};
@@ -190,7 +260,16 @@ function makeFigure(data,graph,panels,{width,height,ranges,sharedRange,visible,c
     dash:settings.dash??(['solid','dash','dot','dashdot'][trace.index%4]),shape:o.line==='step'?'hv':'linear'};
    const targetY=o.layout==='overlay'&&series.id===o.secondary?secondary:y;
    const target={type:'scatter',xaxis:x,yaxis:targetY,legendgroup:legendKey,name:esc(name)};
-   const adjusted=transformed(trace.points,o.scale),points=sampled(adjusted,pointLimit.limit);
+   const valueRange=seriesRanges.get(JSON.stringify([trace.facetId,trace.index]));
+   if(customTicks)for(const point of trace.points){
+    const previous=timeline.get(point.x);
+    if(!previous)timeline.set(point.x,point);
+    else if(previous.position!==point.position){
+     const positions=previous.positions??[previous.position];
+     if(!positions.includes(point.position))timeline.set(point.x,{...previous,positions:[...positions,point.position]});
+    }
+   }
+   const adjusted=transformed(trace.points,o.scale,valueRange),points=sampled(adjusted,pointLimit.limit);
    visible.set(trace.key,new Set(points.filter(p=>p.y!==null).map(p=>p.row)));
    const traceX=[],traceY=[],hover=[],labels=[],pointPositions=[];
    let previous=null;
@@ -199,13 +278,13 @@ function makeFigure(data,graph,panels,{width,height,ranges,sharedRange,visible,c
      traceX.push(null);traceY.push(null);hover.push(null);labels.push('');
     }
     previous=point.segment;
-    if(o.clock==='stamp'&&point.stamps.some(Boolean))stamps.set(point.x,point.stamps.map(s=>s??'').join(' / '));
     if(point.y===null&&o.bridgeMissing)continue;
     const at=coord(point.x,result.timeType),value=yCoordinate(point.y,series);
     traceX.push(at);traceY.push(value);
     const raw=pointValue(point.raw??point.y,series.type);
-    hover.push([point.row,series.id,esc(raw),esc(point.stamps.some(Boolean)?point.stamps.join(' / '):date?String(at).replace('T',' ').replace('.000Z',' UTC'):at)]);
-    const label=o.labelMode==='row'?point.row:o.labelMode==='column'?point.label:o.labelMode==='value'?pointValue(point.y,series.type):'';
+    const percentage=['percent','percent-range'].includes(o.scale)&&point.y!==null?format.format(point.y)+'%':'';
+    hover.push([point.row,series.id,esc(raw)+(percentage?' · '+percentage:''),esc(point.stamps.some(Boolean)?point.stamps.join(' / '):date?String(at).replace('T',' ').replace('.000Z',' UTC'):at)]);
+    const label=o.labelMode==='row'?point.row:o.labelMode==='column'?point.label:o.labelMode==='value'?(percentage||pointValue(point.y,series.type)):'';
     labels.push(point.y===null||label===null?'':esc(label));
     if(point.y!==null)pointPositions.push([at,value]);
    }
@@ -226,19 +305,22 @@ function makeFigure(data,graph,panels,{width,height,ranges,sharedRange,visible,c
     const baseline=trace.points.find(point=>point.y!==null)?.y;
     traces.push({...target,name:esc(name+' LOWESS'),mode:'lines',showlegend:false,hoverinfo:'skip',
      x:curve.x.map(x=>coord(x,result.timeType)),y:curve.y.map(y=>o.scale==='percent'?baseline?100*y/baseline:null:
-      o.scale==='log'&&y<=0?null:yCoordinate(y,series)),line:{color,width:2,dash:'dashdot'}});
+      o.scale==='percent-range'?percentOfSeriesRange(y,valueRange):o.scale==='log'&&y<=0?null:yCoordinate(y,series)),line:{color,width:2,dash:'dashdot'}});
    }
   }
-  if(stamps.size){
-   const explicit=imrRowRanges(o.tickPositions),tickStart=o.tickStart??1,tickStep=o.tickStep??1;
-   const candidates=[...stamps].sort(([a],[b])=>a-b).filter(([i])=>explicit.length?explicit.some(([a,b])=>i>=a&&i<=b):i>=tickStart&&(i-tickStart)%tickStep===0);
-   const step=Math.max(1,Math.ceil(candidates.length/250));
-   const ticks=candidates.filter((_,i)=>i%step===0);
-   categories[xa]={values:ticks.map(([i])=>i),labels:ticks.map(([,label])=>label),escape:esc};
-  }
+  if(customTicks&&timeline.size)tickAxes.set(xa,{timeline,length:cellX*(width-margin.l-margin.r)});
  });
- const update=plotlyAdaptiveUpdate({...graph,legendTitle:graph.legendTitle||result.groupNames.join(' / ')},layout,traces,width,height,{categories});
+ const update=plotlyAdaptiveUpdate({...graph,legendTitle:graph.legendTitle||result.groupNames.join(' / ')},layout,traces,width,height);
  setPlotlyAdaptiveLayout(layout,update);
+ for(const [key,{timeline,length}] of tickAxes){
+  const font=adaptive.tickFontSize??template.layout.font.size,labels=adaptive.labels??'auto';
+  const ticks=timeSeriesAxisTicks(timeline,o,labels==='all'?250:Math.max(4,Math.floor(length/(font*3))));
+  const pitch=length/Math.max(1,ticks.length),angle=axes.horizontalTickAngle??categoryTickAngle(ticks.map(tick=>tick.labels.join('\n')),pitch,font);
+  const budget=Math.max(4,Math.floor((angle===0?pitch:120)/(font*.62)));
+  Object.assign(layout[key],{tickmode:'array',tickvals:ticks.map(tick=>coord(tick.x,result.timeType)),
+   ticktext:ticks.map(tick=>tick.labels.map(label=>esc(chartLabel(label,budget,labels)).replaceAll('\n','<br>')||'&#160;').join('<br>')),
+   tickangle:angle});
+ }
  if(!layout.showlegend&&o.emptyGroups&&result.groups.length>1)layout.showlegend=adaptive.legend!=='hide';
  orderPlotlyLegend(traces,graph);
  return {traces,layout};
@@ -255,17 +337,27 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
  toolbar.append(inspector,jump);frame.append(grid,warning,toolbar);host.append(frame);
  let selected=null,disposed=false,renderer,stopResize,rendering=false,queued=false,updating=false,sharedRange=view?.sharedRange;
  let dimensions='',visible=new Map(),crosshairs=[];
+ const sizeByKey=new Map(view?.sizeKeys?.map((key,i)=>[key,view.sizes[i]])??[]);
+ if(separate&&!view?.sizeKeys)view?.sizes?.forEach((size,i)=>{if(size&&allPanels[i])sizeByKey.set(allPanels[i].sizeKey,size);});
  function persist(){
-  onView?.({sharedRange,panels:cards.map(card=>({...card.ranges})),sizes:cards.map(card=>card.size??null)});
+  const sizes=[...sizeByKey.entries()];
+  onView?.({sharedRange,panels:cards.map(card=>({...card.ranges})),sizes:sizes.map(([,size])=>size),sizeKeys:sizes.map(([key])=>key)});
  }
  const cards=panels.map((panel,i)=>{
   const card=node('section'),plot=node('div');
   const title=panel.length===1&&panel[0].name?panel[0].name:'Time Series Plot';
   card.className='pp-time-series-card';plot.setAttribute('aria-label',title===panel[0]?.name?title+' time series':title);
-  const item={panels:panel,card,plot,ranges:{...view?.panels?.[i]},attached:false,size:view?.sizes?.[i]??null};
+  const item={panels:panel,card,plot,ranges:{...view?.panels?.[i]},attached:false,size:sizeByKey.get(panel[0]?.sizeKey)??null};
   if(separate){
    const canvas=node('div');
-   const sizing=createChartSizingView(document,canvas,(_id,size)=>{item.size=size;persist();},{label:'Resize '+title+' chart'});
+   const sizing=createChartSizingView(document,canvas,(_id,size)=>{
+    item.size=size;
+    const key=panel[0].sizeKey;
+    sizeByKey.delete(key);
+    if(size)sizeByKey.set(key,size);
+    if(sizeByKey.size>72)sizeByKey.delete(sizeByKey.keys().next().value);
+    persist();
+   },{label:'Resize '+title+' chart'});
    plot.dataset.ppChartFrame='';canvas.append(plot);
    card.append(sizing.controls,sizing.viewport);
    card.classList.add('pp-time-series-separate');
@@ -293,9 +385,11 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
   if(data.observations.missingTimes)notes.push(data.observations.missingTimes+' rows have missing or invalid timestamps.');
   if(data.warnings.includes('TIME_SERIES_NONPOSITIVE'))notes.push('Nonpositive measurements are hidden on the log scale.');
   if(data.warnings.includes('TIME_SERIES_ZERO_BASE'))notes.push('A series with a zero starting value cannot be indexed to a percentage.');
+  if(options.scale==='percent-range'&&[...seriesRanges.values()].some(([min,max])=>min===max))notes.push('Constant measurements are shown at 0% because their range is zero.');
   warning.textContent=notes.join(' ');warning.hidden=!notes.length;
  }
  const commonScales=sharedPanelScales(data,graph);
+ const seriesRanges=options.scale==='percent-range'?measurementRanges(data.result.traces):new Map();
  const config={displayModeBar:true,displaylogo:false,responsive:false,scrollZoom:false,
   modeBarButtons:[['zoom2d','pan2d','select2d','lasso2d'],['zoomIn2d','zoomOut2d','autoScale2d','resetScale2d']]};
  async function linkRange(source,event){
@@ -377,7 +471,7 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
    for(const [i,card] of cards.entries()){
     if(disposed)break;
     const [plotWidth,plotHeight]=custom[i]??[cardWidth,height];
-    const {traces,layout}=makeFigure(data,graph,card.panels,{width:plotWidth,height:plotHeight,ranges:card.ranges,sharedRange,visible:next,commonScales});
+    const {traces,layout}=makeFigure(data,graph,card.panels,{width:plotWidth,height:plotHeight,ranges:card.ranges,sharedRange,visible:next,commonScales,seriesRanges});
     await renderer.react(card.plot,traces,layout,config);
     if(disposed){renderer.purge(card.plot);break;}
     if(!card.attached)bind(card);
@@ -399,7 +493,7 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
    const plot=node('div');
    try{
     const width=grid.clientWidth||960,height=Math.max(grid.clientHeight,250),{traces,layout}=makeFigure(data,graph,allPanels,
-     {width,height,ranges:cards.length===1?cards[0].ranges:{},sharedRange,visible:new Map(),commonScales});
+     {width,height,ranges:cards.length===1?cards[0].ranges:{},sharedRange,visible:new Map(),commonScales,seriesRanges});
     if(legend==='hide'||legend==='include')layout.showlegend=false;
     await renderer.newPlot(plot,traces,layout,{staticPlot:true});
     return await renderer.toImage(plot,{format,width,height});

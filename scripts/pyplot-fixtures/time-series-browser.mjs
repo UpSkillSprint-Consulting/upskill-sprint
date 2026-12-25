@@ -67,15 +67,22 @@ export async function checkTimeSeries(browser,origin){
   await revise('multiple',['Company A','Company B']);
   await expand(setup,'Time scale');await setupField('Time scale').selectOption('calendar');
   await setupField('Starting date or time').fill('2024-01-01');await setupField('Calendar unit').selectOption('month');
+  await setupField('Calendar outer level 1').selectOption('year');
+  await setupField('Explicit tick positions').fill('1:24/4');
   await expand(setup,'Layout and scales');await setupField('Series layout').selectOption('overlay');
   await apply();
   assert.deepEqual(await allTraces(),[['Company A',stockPrice.a],['Company B',stockPrice.b]]);
   assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis.type),'date');
+  assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis.ticktext[0]),'Jan<br>2024');
 
   await revise('groups',['Center 1']);
   await setupField('Group by 1').selectOption({label:'Stage'});
   await expand(setup,'Time scale');await setupField('Time scale').selectOption('stamp');
   await setupField('Stamp column 1').selectOption({label:'Date labels'});
+  await setupField('Stamp column 2').selectOption({label:'Stage'});
+  await setupField('Stamp data increment').fill('2');
+  await setupField('Explicit tick positions').fill('1:4/2');
+  await setupField('Level 2 explicit tick positions').fill('1:2/1');
   await apply();
   assert.deepEqual(await allTraces(),[['Center 1 · 1',[281,688]],['Center 1 · 2',[687,717]]]);
 
@@ -88,7 +95,7 @@ export async function checkTimeSeries(browser,origin){
   assert.deepEqual(await allTraces(),[['Center 1 · 1',[281,688]],['Center 1 · 2',[687,717]],['Center 2 · 1',[147,354]],['Center 2 · 2',[775,315]]]);
   await checkToolbar(plot);
   assert.equal(await plot.evaluate(el=>el.data[0].line.color),'#553772');
-  assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis.ticktext[0]),'Mar 23');
+  assert.deepEqual(await plot.evaluate(el=>[el._fullLayout.xaxis.tickvals,el._fullLayout.xaxis.ticktext]),[[1,5],['Mar 23<br>1','Apr 7<br>2']]);
   assert.deepEqual(await plot.evaluate(el=>el._fullLayout.xaxis.range),await plot.evaluate(el=>el._fullLayout.xaxis2.range));
   await plot.evaluate(el=>el.emit('plotly_click',{points:[{customdata:el.data[0].customdata[0]}]}));
   await result.getByRole('button',{name:'Go to worksheet row',exact:true}).click();
@@ -102,7 +109,7 @@ export async function checkTimeSeries(browser,origin){
    const [download]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
    const csv=await readFile(await download.path(),'utf8');
    assert.equal(csv.trim().split('\r\n').length,9);
-   assert.match(csv,/"Center 2","","2",4,4,315,"Apr 8"/);
+   assert.match(csv,/"Center 2","","2",4,7,315,"Apr 8","2"/);
   }
   await result.getByText('Export chart',{exact:true}).press('Enter');
 
@@ -141,6 +148,10 @@ export async function checkTimeSeries(browser,origin){
   assert.equal(await setupField('Group by 1').locator('option:checked').textContent(),'Stage');
   await expand(setup,'Time scale');
   assert.equal(await setupField('Stamp column 1').locator('option:checked').textContent(),'Date labels');
+  assert.equal(await setupField('Stamp column 2').locator('option:checked').textContent(),'Stage');
+  assert.equal(await setupField('Explicit tick positions').inputValue(),'1:4/2');
+  assert.equal(await setupField('Stamp data increment').inputValue(),'2');
+  assert.equal(await setupField('Level 2 explicit tick positions').inputValue(),'1:2/1');
   await expand(setup,'Layout and scales');
   assert.equal(await setupField('Plots per row (blank for Auto)').inputValue(),'2');
   await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
@@ -149,6 +160,7 @@ export async function checkTimeSeries(browser,origin){
   await revise('multiple',['Company A','Company B']);
   await expand(setup,'Time scale');await setupField('Time scale').selectOption('index');
   await expand(setup,'Layout and scales');await setupField('Series layout').selectOption('separate');
+  await setupField('Vertical scale').selectOption('percent-range');
   await apply();
   const cards=result.locator('.pp-time-series-card');
   assert.equal(await cards.count(),2);
@@ -156,6 +168,7 @@ export async function checkTimeSeries(browser,origin){
   const firstPlot=first.locator('.js-plotly-plot'),secondPlot=second.locator('.js-plotly-plot');
   await secondPlot.locator('.modebar').waitFor();
   await checkToolbar(firstPlot);await checkToolbar(secondPlot);
+  for(const points of (await allTraces()).map(([,y])=>y))assert.deepEqual([Math.min(...points),Math.max(...points)],[0,100]);
   await expand(first,'Chart size');
   await first.getByLabel('Width (px)',{exact:true}).fill('360');
   await first.getByLabel('Height (px)',{exact:true}).fill('280');
@@ -174,6 +187,16 @@ export async function checkTimeSeries(browser,origin){
   await page.waitForFunction(()=>document.querySelector('[aria-label="Company A time series"]')?._fullLayout?.width===384);
   assert.equal(await firstPlot.evaluate(el=>el._fullLayout.height),299);
   assert.equal(await secondPlot.evaluate(el=>el._fullLayout.width),otherWidth);
+  await edit.click();await editor.waitFor();
+  await expand(setup,'Display and labels');
+  await setupField('Subtitle').fill('StockPrice scaled to each series range');
+  await apply();
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Company A time series"]')?._fullLayout?.width===384);
+  await expand(result,'Axis bounds');
+  await result.getByLabel('Time axis minimum',{exact:true}).fill('2');
+  await result.getByRole('button',{name:'Apply axis bounds',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Company A time series"]')?._fullLayout?.xaxis.range[0]===2);
+  assert.equal(await firstPlot.evaluate(el=>el._fullLayout.width),384);
   await toolbar.getByRole('button',{name:'Save',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
@@ -184,5 +207,10 @@ export async function checkTimeSeries(browser,origin){
   await page.waitForFunction(()=>document.querySelector('[aria-label="Company A time series"]')?._fullLayout?.width===384);
   assert.equal(await firstPlot.evaluate(el=>el._fullLayout.height),299);
   assert.equal(await secondPlot.evaluate(el=>el._fullLayout.width),otherWidth);
+  assert.equal(await firstPlot.evaluate(el=>el._fullLayout.xaxis.range[0]),2);
+  assert.equal(await firstPlot.evaluate(el=>el._fullLayout.yaxis.title.text),'Percent of range');
+  await edit.click();await editor.waitFor();
+  await expand(setup,'Layout and scales');
+  assert.equal(await setupField('Vertical scale').inputValue(),'percent-range');
  }finally{await page.close();}
 }

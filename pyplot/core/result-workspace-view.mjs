@@ -45,7 +45,7 @@ import {correlationCsv,renderCorrelationSummary} from './correlation-render.mjs'
 import {createCorrelationOptionsView,normalizeCorrelationFormat} from './correlation-format.mjs';
 import {DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,CORRELATION_WORKSPACE_VERSION,SCATTER_MATRIX_WORKSPACE_VERSION,DISTRIBUTION_WORKSPACE_VERSION,SIMPLE_REGRESSION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
-import {TIME_SERIES,TIME_SERIES_NAME,normalizeTimeSeriesView} from './time-series.mjs';
+import {TIME_SERIES,TIME_SERIES_NAME,normalizeTimeSeriesView,timeSeriesSizes} from './time-series.mjs';
 import {renderTimeSeriesSummary,timeSeriesCsv} from './time-series-render.mjs';
 import {TIME_SERIES_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
@@ -312,7 +312,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(colors?.length)formatting.boxViolin={colors};
       else delete formatting.boxViolin;
     }
-    if(result.kind===TIME_SERIES)delete result.timeSeriesView;
+    if(result.kind===TIME_SERIES&&result.timeSeriesView)result.timeSeriesView=timeSeriesSizes(result.timeSeriesView,cached.get(id));
     if(isPagedControlChart(result.kind)&&formatting.imr?.zoom?.length)formatting.imr={...formatting.imr,zoom:[]};
     result.graph={...result.graph,formatting:{...formatting,...(Object.keys(axisBounds).length?{axisBounds}:{})}};
     changed();
@@ -2373,12 +2373,14 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
         comboView={...comboView,mode:normalized.options.histogram.display};
       }
       const id=existing?.id??document.defaultView.crypto.randomUUID();
+      const panelSizes=kind===TIME_SERIES&&existing?.timeSeriesView?timeSeriesSizes(existing.timeSeriesView,cached.get(id)):null;
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
         policy:existing?.policy??(kind===QUANTILE_MODEL?'frozen':'live'),graph:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(comboView?{histogramView:comboView}:{}),
         ...(existing?.quantileDashboard?{quantileDashboard:existing.quantileDashboard}:{}),
+        ...(panelSizes?.sizes?{timeSeriesView:panelSizes}:{}),
         ...(existing?.showDataSummary?{showDataSummary:true}:{})});
       cached.set(id,snapshot??data);changed();render();return id;
     },
