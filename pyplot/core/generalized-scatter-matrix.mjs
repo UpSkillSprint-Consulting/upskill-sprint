@@ -23,7 +23,7 @@ export const GPM_CELL_TYPES=[...GPM_PANELS.filter(([key])=>key!=='none'),...GPM_
 export const GPM_RAILS=[['top1','Top layer 1'],['top2','Top layer 2'],['right1','Right layer 1'],['right2','Right layer 2']];
 const invalid=message=>{throw new DataError('INVALID_STATISTICAL_REQUEST',message);};
 const code='INVALID_STATISTICAL_REQUEST';
-const hex=value=>typeof value==='string'&&/"'^#[0-9a-f]{6}$/i.test(value);
+const hex=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 const numeric=(value,min,max)=>Number.isFinite(value)&&value>=min&&value<=max;
 const member=(options,value)=>options.some(([key])=>key===value);
 export const gpmColumn=column=>isScatterMeasurement(column)||isHistogramCategory(column);
