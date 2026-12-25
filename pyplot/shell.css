@@ -1416,3 +1416,6 @@
 .pp-sheet-value > small { margin-inline-start: auto; color: var(--pp-app-muted); }
 .pp-sheet-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pp-sheet-open::before { content: "▾"; }
+
+.pp-shell-worksheet .pp-worksheet-context button:disabled { color: var(--pp-app-muted); opacity: .6; cursor: default; background: none; }
+.pp-worksheet-context p { margin: 4px .6rem; font-size: .85rem; color: var(--pp-app-muted); }

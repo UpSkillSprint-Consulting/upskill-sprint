@@ -168,7 +168,7 @@ export function formattedNumberColumns(text,columns){
  }).map(column=>column.name);
 }
 
-export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,pasteButtons=[],blankSheet,revealTarget=()=>{},api,policy,canImport,onReview,onImported,files:takesFiles=true}){
+export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,pasteButtons=[],blankSheet,revealTarget=()=>{},api,policy,canImport,onReview,onImported,onCommand=()=>{},files:takesFiles=true}){
  const panel=document.createElement('div');
  panel.className='pp-quick-import';
  const picker=document.createElement('input');
@@ -264,6 +264,8 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   within:':is(.pp-shell-menubar, .pp-shell-toolbar, .pp-shell-welcome) :is(button, summary, a[href])',
   skip:control=>pasteButtons.includes(control)||['View','Help'].includes(control.closest('.pp-shell-menubar > *')?.querySelector('summary')?.textContent.trim())});
  blankSheet?.onUse(()=>void useDraft());
+ // A heading command works on a real worksheet, so what was typed becomes one first.
+ blankSheet?.onCommand?.(async command=>{if(await useDraft())await onCommand(command);});
  async function receive(files){
   if(!await useDraft())return;
   if(!available()||active)return;

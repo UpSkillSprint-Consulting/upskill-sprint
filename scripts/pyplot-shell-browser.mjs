@@ -369,8 +369,8 @@ try {
       await rowActions.getByRole('button',{name:'Edit rows or columns'}).waitFor();
       await page.keyboard.press('Escape');
       await rowActions.waitFor({state:'hidden'});
-      const dataCell=ui.locator('#pe-body [data-pe-column]').first();
-      await dataCell.press('Shift+F10');
+      const columnHeading=ui.locator('#pe-head [data-pe-column-id]').first();
+      await columnHeading.press('Shift+F10');
       const columnActions=ui.getByRole('group',{name:'Column actions'});
       await columnActions.getByRole('button',{name:'Rename column'}).click();
       await page.waitForFunction(()=>document.activeElement.id==='pe-column-name');
@@ -936,7 +936,9 @@ try {
       await filterWindow.getByRole('button',{name:'OK',exact:true}).press('Enter');
       await filterMark.waitFor({state:'attached'});
       await columnCommand('Clear filter from this column');
-      await filterMark.waitFor({state:'detached'});
+      await page.waitForFunction(()=>document.getElementById('pe-scroll').getAttribute('aria-busy')==='false'&&
+        /The filter was removed/.test(document.getElementById('pe-status').textContent));
+      assert.equal(await filterMark.count(),0);
       await save.click();
       await page.waitForFunction(()=>document.querySelector('#wp-dirty').textContent==='Saved locally');
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'New',exact:true}).click();

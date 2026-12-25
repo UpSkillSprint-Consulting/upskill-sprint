@@ -745,8 +745,8 @@ export function createApplicationShell(document) {
   // With no data yet, an empty sheet is ready for copied cells. Quick Import turns it on once importing is allowed.
   const blankTab = button('Worksheet 1', () => {});
   blankTab.className = 'pp-blank-sheet-tab';
-  const blankSheet = createBlankWorksheet(document, {onUse: () => useDraft(), onNote: message => { sheetActionStatus.textContent = message; }});
-  let canPaste = false, useDraft = () => {};
+  const blankSheet = createBlankWorksheet(document, {onUse: () => useDraft(), onCommand: command => runCommand(command), onNote: message => { sheetActionStatus.textContent = message; }});
+  let canPaste = false, useDraft = () => {}, runCommand = () => {};
   function updateBlankSheet() {
     const blank = canPaste && !entries.size;
     if (!blank && !blankSheet.root.hidden) sheetActionStatus.textContent = '';
@@ -1066,7 +1066,7 @@ export function createApplicationShell(document) {
     recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
       toolbarButton:quickToolbar,menuButton:quickMenu,pasteButtons:[pasteWelcome,pasteMenu],
-      blankSheet:{...blankSheet,name:()=>blankName,onUse(use){useDraft=use;},show(allowed){canPaste=allowed;updateBlankSheet();}},revealTarget:()=>toggle(top,resultsToggle,true)},
+      blankSheet:{...blankSheet,name:()=>blankName,onUse(use){useDraft=use;},onCommand(run){runCommand=run;},show(allowed){canPaste=allowed;updateBlankSheet();}},revealTarget:()=>toggle(top,resultsToggle,true)},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.

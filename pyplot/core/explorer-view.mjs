@@ -3,7 +3,7 @@ import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
 import {SHEET_COLUMNS,saveBeforeClicks} from './sheet-size.mjs';
 import {createSheetExtension} from './sheet-extension.mjs';
-import {createSheetPanels} from './sheet-menu.mjs';
+import {EMPTY_HEADING,createSheetPanels,menuKeys,placeMenu,sheetCommands} from './sheet-menu.mjs';
 import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
 import {createValidationView} from './validation-view.mjs';
 import {worksheetPasteCells,worksheetClearCells} from './worksheet-paste.mjs';
@@ -29,7 +29,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  let highlight=null,scrollAfterLoad=null,focusHeader=null,afterLoad=null,columnNote='';
  const settings=worksheetSettings(document);
  let visibleHeader=null;
- let requestedRow=null;
+ let requestedRow=null,runCommand=async()=>{};
  const copy=document.getElementById('pe-copy');
  const rangeStatus=document.getElementById('pe-selection');
  const cut=document.getElementById('pe-cut'),paste=document.getElementById('pe-paste');
@@ -427,6 +427,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    position.focus();
   });
   renameColumn.addEventListener('click',()=>{
+   if(context.extra){menu.hidePopover();context.extra.querySelector('.pp-sheet-name').dispatchEvent(new document.defaultView.MouseEvent('dblclick',{bubbles:true}));return;}
    if(chooseContext())document.getElementById('pe-column-name').focus();
   });
   menu.append(commands,editStructure,renameColumn);
@@ -476,58 +477,85 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const {column,trigger}=context,axis=column?'column':'row',chosen=targets(),single=chosen.length===1,plural=single?axis:chosen.length+' '+axis+'s';
    const entry=column&&current.rowFilter?.find(item=>item.columnId===column),sorted=view.sort?.columnId===column&&view.sort?.direction;
    const name=column?'C'+(context.index+1)+' '+current.columns[context.index].name.slice(0,60):single?'row '+(chosen[0].position+1):plural;
+   const text=Object.fromEntries(sheetCommands(axis,plural).filter(Boolean));
    const items=[
     ...(column?[
-     ['Sort smallest to largest (A to Z)',()=>sortBy(column,'asc'),sorted==='asc'],['Sort largest to smallest (Z to A)',()=>sortBy(column,'desc'),sorted==='desc'],
+     [text['sort-asc'],()=>sortBy(column,'asc'),sorted==='asc'],[text['sort-desc'],()=>sortBy(column,'desc'),sorted==='desc'],
      ...(view.sort?[['Clear sort',()=>sortBy(column,null)]]:[]),
-     ['Filter…',()=>{const key=currentKey();void panels.filter({name,entry,place,trigger,load:(search,signal)=>api.explorerValues({...key,columnId:column,...(search?{search}:{})},{signal}),
+     [text.filter,()=>{const key=currentKey();void panels.filter({name,entry,place,trigger,load:(search,signal)=>api.explorerValues({...key,columnId:column,...(search?{search}:{})},{signal}),
       apply:({values,condition})=>setFilter({columnId:column,...(values?{values}:{}),...(condition?{condition}:{})}),clear:()=>setFilter({columnId:column})});}],
      ...(entry?[['Clear filter from this column',()=>setFilter({columnId:column})]]:[]),
      ...((current.rowFilter?.length??0)>(entry?1:0)?[['Clear all filters',()=>setFilter({})]]:[]),null]:[]),
-    ['Duplicate '+plural,()=>bulk('duplicate',chosen,axis)],
-    ['Replace…',()=>panels.replace({name:column&&!single?plural:name,place,trigger,apply:request=>bulk('replace',chosen,axis,request)})],
-    ['Clear contents',()=>bulk('clear',chosen,axis)],
-    ['Delete '+plural,()=>bulk('delete',chosen,axis)],null,
+    [text.duplicate,()=>bulk('duplicate',chosen,axis)],
+    [text.replace,()=>panels.replace({name:column&&!single?plural:name,place,trigger,apply:request=>bulk('replace',chosen,axis,request)})],
+    [text.clear,()=>bulk('clear',chosen,axis)],
+    [text.delete,()=>bulk('delete',chosen,axis)],null,
    ];
    commands.replaceChildren(...items.map(item=>{
     if(!item)return node('hr');
-    const [text,action,on]=item,control=node('button',text);
+    const [label,action,on]=item,control=node('button',label);
     control.type='button';if(on!==undefined)control.setAttribute('aria-pressed',String(on));
     control.addEventListener('click',()=>{
      const same=context.dataset===current?.id&&context.version===current.version;
-     menu.hidePopover();
+     if(!menu.hidden)menu.hidePopover();
      if(same&&!active&&!readOnly&&canLeave())action();
     });
     return control;
    }));
   }
   root.append(menu);
-  function openWorksheetContext(event){
-   if(event.target.closest('input'))return;
-   const row=event.target.closest('th[scope="row"]')?.querySelector('[data-pe-row]');
-   const cell=event.type==='keydown'?event.target.closest('[data-pe-column]'):null;
-   const column=event.target.closest('[data-pe-column-id]')?.dataset.peColumnId??
-    (cell?tile?.columns[Number(cell.dataset.peColumn)]?.id:undefined);
-   if(!ready||!current||readOnly||active||!menu.showPopover||(!row&&!column)||!canLeave())return;
-   event.preventDefault();
-   context={dataset:current.id,version:current.version,column,trigger:row??cell??event.target.closest('[data-pe-column-id]')??el.scroll,
-    index:column?current.columns.findIndex(item=>item.id===column):Number(row.dataset.peRow)};
-   if(!tile)return;
-   // As in Excel, a right-click outside the selection selects what was clicked.
-   const kind=column?'column':'row',at=column?tile.columns.findIndex(item=>item.id===column):tile.rows.findIndex(item=>item.index===context.index);
-   if(!cell&&at>=0&&!(highlight?.mode===kind&&range&&(column?at>=range.left&&at<=range.right:at>=range.top&&at<=range.bottom)))
-    selectRange(column?{row:0,column:at}:{row:at,column:0},false,kind);
-   renameColumn.hidden=!column;
-   menu.setAttribute('aria-label',column?'Column actions':'Row actions');
-   const rect=event.target.getBoundingClientRect(),place={x:event.clientX||rect.left,y:event.clientY||rect.bottom};
-   showCommands(place);
-   menu.hidden=false;menu.showPopover();
-   const box=menu.getBoundingClientRect();
-   menu.style.left=Math.max(4,Math.min(place.x,document.defaultView.innerWidth-box.width-4))+'px';
-   menu.style.top=Math.max(4,Math.min(place.y,document.defaultView.innerHeight-box.height-4))+'px';
-   commands.querySelector('button').focus();
+  // The menu belongs to the headings: C1 with its type and name, and the row numbers, with or without data.
+  function headingAt(target){
+   const row=target.closest('#pe-body th[scope="row"]')?.querySelector('[data-pe-row]'),column=target.closest('[data-pe-column-id]');
+   if(row)return {axis:'row',index:Number(row.dataset.peRow),trigger:row};
+   if(column)return {axis:'column',column:column.dataset.peColumnId,index:current?.columns.findIndex(item=>item.id===column.dataset.peColumnId),trigger:column};
+   const extra=target.closest('#pe-head .pp-sheet-extra'),below=target.closest('.pp-sheet-tail tr > th');
+   return extra?{axis:'column',extra,trigger:el.scroll}:below?{axis:'row',empty:true,trigger:el.scroll}:null;
   }
-  el.table.addEventListener('contextmenu',openWorksheetContext);
+  function openMenu(heading,place){
+   context={dataset:current.id,version:current.version,...heading};
+   const isColumn=heading.axis==='column',empty=Boolean(heading.extra||heading.empty);
+   menu.setAttribute('aria-label',isColumn?'Column actions':'Row actions');
+   editStructure.hidden=empty;renameColumn.hidden=!isColumn;
+   if(empty){
+    commands.replaceChildren(...sheetCommands(heading.axis).map(item=>{
+     if(!item)return node('hr');
+     const control=node('button',item[1]);control.type='button';control.disabled=true;return control;
+    }),node('p',EMPTY_HEADING));
+   }else{
+    // As in Excel, a right-click outside the selection selects what was clicked.
+    const at=isColumn?tile.columns.findIndex(item=>item.id===heading.column):tile.rows.findIndex(item=>item.index===heading.index);
+    if(at>=0&&!(highlight?.mode===heading.axis&&range&&(isColumn?at>=range.left&&at<=range.right:at>=range.top&&at<=range.bottom)))
+     selectRange(isColumn?{row:0,column:at}:{row:at,column:0},false,heading.axis);
+    showCommands(place);
+   }
+   placeMenu(document,menu,place);
+   menu.querySelector('button:not(:disabled):not([hidden])')?.focus();
+  }
+  function openWorksheetContext(event){
+   if(event.target.closest('input')||!headingAt(event.target)||!ready||!current||!menu.showPopover)return;
+   event.preventDefault();
+   if(readOnly){status('This is an earlier version. Open the current one to change it.');return;}
+   const rect=event.target.getBoundingClientRect(),place={x:event.clientX||rect.left,y:event.clientY||rect.bottom},{target}=event;
+   const open=item=>{const heading=item&&tile&&canLeave()?headingAt(item):null;if(heading)openMenu(heading,place);};
+   if(!active&&wanted===null&&!extension?.waiting){open(target);return;}
+   // Typed cells are saved first, and work in progress ends first. The headings can be redrawn in between.
+   void (async()=>{
+    if(extension?.waiting&&!await extension.commit())return;
+    if(await idle())open(target.isConnected?target:document.elementFromPoint(place.x,place.y));
+   })();
+  }
+  // Runs one heading command by name. The empty sheet uses it after its cells have become this worksheet.
+  runCommand=async({axis,index,id})=>{
+   for(let wait=0;(!tile||active||wanted!==null)&&wait<200;wait++)await new Promise(resolve=>setTimeout(resolve,25));
+   if(!tile||readOnly||!canLeave())return;
+   const trigger=axis==='column'?el.head.querySelectorAll('[data-pe-column-id]')[index]:el.body.querySelector('[data-pe-row="'+index+'"]');
+   if(!trigger)return;
+   const heading=headingAt(trigger),box=trigger.getBoundingClientRect(),label=sheetCommands(axis).find(item=>item?.[0]===id)?.[1];
+   context={dataset:current.id,version:current.version,...heading};clearRange();showCommands({x:box.left,y:box.bottom});
+   [...commands.querySelectorAll('button')].find(item=>item.textContent===label)?.click();
+  };
+  el.scroll.addEventListener('contextmenu',openWorksheetContext);
   el.table.addEventListener('keydown',event=>{
    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openWorksheetContext(event);
   });
@@ -535,15 +563,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(!event.target.closest('.pp-sheet-open'))return;
    event.stopPropagation();openWorksheetContext(event);
   },true);
-  menu.addEventListener('keydown',event=>{
-   const items=[...menu.querySelectorAll('button')].filter(item=>!item.hidden),index=items.indexOf(document.activeElement);
-   const next={ArrowDown:index+1,ArrowUp:index-1,Home:0,End:items.length-1}[event.key];
-   if(next!==undefined){event.preventDefault();items[(next+items.length)%items.length].focus();return;}
-   if(event.key!=='Escape')return;
-   event.preventDefault();
-   menu.hidePopover();
-   context?.trigger.focus({preventScroll:true});
-  });
+  menu.addEventListener('keydown',event=>menuKeys(document,menu,event,()=>{menu.hidePopover();context?.trigger.focus({preventScroll:true});}));
   for(const control of [axis,action])control.addEventListener('change',()=>{position.value='';destination.value='';updateStructureControls();});
   form.addEventListener('submit',event=>{
    event.preventDefault();
@@ -1005,6 +1025,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  });
  setBusy(false);
  return Object.freeze({
+  command:command=>runCommand(command),
   canSwitch(){
    if(extension?.waiting){status('Add or discard the new cells first.');return false;}
    return canLeave();

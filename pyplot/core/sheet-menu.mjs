@@ -1,6 +1,49 @@
 // The windows behind the column and row menus: an Excel-style filter, and Replace. Both sit in one floating panel.
 import {FILTER_OPERATORS,filterKey} from './row-filter.mjs';
 
+// The commands of a column or row heading, in menu order. `null` is a line between groups.
+export const sheetCommands=(axis,plural=axis)=>[
+ ...(axis==='column'?[['sort-asc','Sort smallest to largest (A to Z)'],['sort-desc','Sort largest to smallest (Z to A)'],['filter','Filter…'],null]:[]),
+ ['duplicate','Duplicate '+plural],['replace','Replace…'],['clear','Clear contents'],['delete','Delete '+plural],
+];
+export const EMPTY_HEADING='Type or paste data here first.';
+
+// Shows the menu beside a point and keeps it on screen.
+export function placeMenu(document,menu,place){
+ menu.hidden=false;if(!menu.matches(':popover-open'))menu.showPopover();
+ const box=menu.getBoundingClientRect(),view=document.defaultView;
+ menu.style.left=Math.max(4,Math.min(place.x,view.innerWidth-box.width-4))+'px';
+ menu.style.top=Math.max(4,Math.min(place.y,view.innerHeight-box.height-4))+'px';
+}
+export function menuKeys(document,menu,event,close){
+ const items=[...menu.querySelectorAll('button')].filter(item=>!item.hidden&&!item.disabled),index=items.indexOf(document.activeElement);
+ const next={ArrowDown:index+1,ArrowUp:index-1,Home:0,End:items.length-1}[event.key];
+ if(next!==undefined){event.preventDefault();items.at(next%items.length)?.focus();}
+ else if(event.key==='Escape'){event.preventDefault();close();}
+}
+
+// The heading menu of the empty sheet. It has the same commands as the worksheet it becomes.
+export function createEmptySheetMenu(document,host,run){
+ const menu=document.createElement('div');
+ menu.className='pp-worksheet-context';menu.setAttribute('popover','auto');menu.setAttribute('role','group');menu.hidden=true;
+ menu.addEventListener('toggle',event=>{if(event.newState==='closed')menu.hidden=true;});
+ let trigger=null;
+ menu.addEventListener('keydown',event=>{event.stopPropagation();menuKeys(document,menu,event,()=>{menu.hidePopover();trigger?.focus?.({preventScroll:true});});});
+ host.append(menu);
+ return {open({axis,index,filled,place,from}){
+  if(!menu.showPopover)return;
+  trigger=from;menu.setAttribute('aria-label',axis==='column'?'Column actions':'Row actions');
+  menu.replaceChildren(...sheetCommands(axis).map(item=>{
+   if(!item)return document.createElement('hr');
+   const control=document.createElement('button');control.type='button';control.textContent=item[1];control.disabled=!filled;
+   control.addEventListener('click',()=>{menu.hidePopover();run({axis,index,id:item[0]});});
+   return control;
+  }));
+  if(!filled){const note=document.createElement('p');note.textContent=EMPTY_HEADING;menu.append(note);}
+  placeMenu(document,menu,place);menu.querySelector('button:not(:disabled)')?.focus();
+ }};
+}
+
 export function createSheetPanels(document,host){
  const node=(tag,text,className)=>{const item=document.createElement(tag);if(text)item.textContent=text;if(className)item.className=className;return item;};
  const button=(text,type='button')=>{const item=node('button',text);item.type=type;return item;};

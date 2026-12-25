@@ -90,3 +90,17 @@ test('the default worksheet also works where file import is not released, such a
  const [dataset]=x.created;assert.deepEqual(dataset.columns.map(({name,type})=>name+' '+type),['Heat text','Yield number','Day date']);
  assert.deepEqual((await x.read(dataset))[1],['Yield',450.5,null]);
 });
+test('right-click opens the menu on headings of the empty sheet only, and a command runs on the worksheet it becomes',async t=>{
+ const commands=[],x=await fixture(t,{onCommand:command=>{commands.push([command.axis,command.index,command.id]);}});
+ const menu=x.root.querySelector('.pp-worksheet-context');
+ menu.showPopover=()=>{};menu.hidePopover=()=>{menu.hidden=true;};menu.matches=()=>false;
+ const open=target=>{menu.hidden=true;const event=new x.window.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:5,clientY:5});target.dispatchEvent(event);return event.defaultPrevented;};
+ const heading=column=>x.root.querySelectorAll('thead tr:first-child th')[column],number=row=>x.at(row,0).parentElement.cells[0];
+ assert.equal(open(x.at(1,0)),false);assert.equal(menu.hidden,true,'a cell keeps the browser menu');
+ assert.equal(open(heading(0)),true);assert.equal(menu.hidden,false);assert.equal([...menu.querySelectorAll('button')].every(item=>item.disabled),true);assert.match(menu.textContent,/Type or paste data here first/);
+ x.at(0,2).focus();x.type('Yield','Enter');x.type('450','Enter');
+ assert.equal(open(number(2)),true);assert.equal(menu.querySelector('button').disabled,true);
+ assert.equal(open(number(1)),true);assert.equal(menu.querySelector('button').textContent,'Duplicate row');assert.equal(menu.querySelector('button').disabled,false);
+ open(heading(2));[...menu.querySelectorAll('button')].find(item=>item.textContent==='Filter…').click();await x.settle(1);
+ assert.equal(x.created.length,1);assert.deepEqual(commands,[['column',0,'filter']]);
+});

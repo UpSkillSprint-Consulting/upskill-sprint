@@ -3,12 +3,13 @@
 // cells; the values are kept apart, so all 1,000 rows and 100 columns stay quick.
 import {cellAlignment,createTypeSelect,typeSelectKeys} from './column-type.mjs';
 import {SHEET_COLUMNS,SHEET_ROWS,TYPED_NUMBER,moreButton} from './sheet-size.mjs';
+import {createEmptySheetMenu} from './sheet-menu.mjs';
 import {worksheetSettings} from './worksheet-settings.mjs';
 
 const ROW_HEIGHT=24,AROUND=15;
 const STEPS={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
 
-export function createBlankWorksheet(document,{onUse=()=>{},onNote=()=>{}}={}){
+export function createBlankWorksheet(document,{onUse=()=>{},onNote=()=>{},onCommand=()=>{}}={}){
  let columns=SHEET_COLUMNS,rowTotal=SHEET_ROWS;
  const node=(tag,text)=>{const item=document.createElement(tag);if(text)item.textContent=text;return item;};
  const root=node('div'),hint=node('p'),scroll=node('div'),table=node('table'),head=node('thead'),body=node('tbody');
@@ -133,6 +134,23 @@ export function createBlankWorksheet(document,{onUse=()=>{},onNote=()=>{}}={}){
   if(event.target.dataset.row!==undefined&&isCurrent(event.target)&&mode!=='cell'){mode='cell';showHighlight();}
  });
  table.addEventListener('dblclick',event=>{if(event.target.dataset.row!==undefined&&isCurrent(event.target))edit();});
+ // Only headings have the menu: C1 with its type and name, and the row numbers. Cells keep the browser's own menu.
+ const menu=createEmptySheetMenu(document,root,onCommand),usedColumns=()=>[...new Set([...values.values()].flatMap(row=>[...row.keys()]))].sort((a,b)=>a-b);
+ function openMenu(event){
+  if(event.target.closest('input'))return;
+  const line=event.target.closest('tr'),label=event.target.closest('th[scope=row]'),place={x:event.clientX,y:event.clientY};
+  const [row]=label?[...lines].find(([,tr])=>tr.cells[0]===label)??[]:[],inHead=head.contains(line);
+  const column=inHead&&!event.target.closest('.pp-sheet-more')?[...line.children].indexOf(event.target.closest('th, td'))-1:-1;
+  if(row>0){
+   event.preventDefault();finish(true);pick('row',row,current.column);
+   menu.open({axis:'row',index:row-1,filled:values.has(row),place,from:cellAt(row,current.column)});
+  }else if(column>=0){
+   event.preventDefault();finish(true);
+   const used=usedColumns(),filled=used.includes(column)&&[...values].some(([y,line])=>y>0&&line.has(column));
+   pick('column',0,column);menu.open({axis:'column',index:used.indexOf(column),filled,place,from:cellAt(0,column)});
+  }
+ }
+ table.addEventListener('contextmenu',openMenu);
  // A second tap edits, because a phone shows its keyboard only for a text box.
  table.addEventListener('pointerup',event=>{
   if(event.pointerType!=='touch'||event.target.dataset.row===undefined||!isCurrent(event.target))return;
@@ -245,7 +263,7 @@ export function createBlankWorksheet(document,{onUse=()=>{},onNote=()=>{}}={}){
   // Empty rows in between are kept, because their position can matter.
   draft(){
    finish(true);
-   const columns=[...new Set([...values.values()].flatMap(row=>[...row.keys()]))].sort((a,b)=>a-b),used=new Set();
+   const columns=usedColumns(),used=new Set();
    const names=columns.map(column=>{
     const name=valueAt(0,column)||'C'+(column+1);let next=name,number=2;
     while(used.has(next.toLowerCase()))next=name+' ('+number+++')';

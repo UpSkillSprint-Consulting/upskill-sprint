@@ -75,7 +75,7 @@ function init(){
    if(!importDialog.open(...args))return false;
    shell.reveal(importRoot);importRoot.focus();return true;
   },
-  onImported:datasets.revealImportedWorksheet});
+  onImported:datasets.revealImportedWorksheet,onCommand:datasets.worksheetCommand});
  session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show,
   ...(CLOUD_WORKSPACES_ENABLED?{workerFactory:options=>new DatasetWorkerClient({...options,cloudPersistenceEnabled:true})}:{})});
  binding=bindWorkspace({auth,session,document,window});

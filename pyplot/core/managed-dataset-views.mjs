@@ -216,6 +216,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   },
   selectDataset(id,version){manager.select({id,version},'explorer');},
   renameWorksheet:manager.rename,
+  worksheetCommand:explorer.command,
   reviewWorksheetDeletion:manager.reviewWorksheetDeletion,
   canQuickImport:explorer.canSwitch,
   async revealImportedWorksheet(dataset){
