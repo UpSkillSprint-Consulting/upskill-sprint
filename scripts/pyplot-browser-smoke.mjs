@@ -298,25 +298,34 @@ try{
    });
    assert.deepEqual(outcomes,{suspended:true,hidden:true,recovered:true,cancelled:true,retained:true,replay:true,quiet:true,denied:true,isolated:true,closed:true});
    console.log(engine.name()+': real binding focus, online recovery, cooperative cancellation, quiet denial and pagehide passed (simulated role provider)');
-   // Test the real wizard markup and all three production stylesheets.
+   // Test the Open file window's real markup and all three production stylesheets.
    await page.reload();
    await page.evaluate(async()=>{
-    const {createImportWizardView}=await import('/pyplot/core/import-wizard-view.mjs');
+    const {createImportDialog}=await import('/pyplot/core/import-dialog.mjs');
     const {createAccessView}=await import('/pyplot/core/access-view.mjs');
     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');
     const {bindWorkspace}=await import('/pyplot/core/workspace-binding.mjs');
-    let role='administrator',binding;const user={id:'wizard-admin'};
-    const view=createImportWizardView({document});
+    let role='administrator',binding;const user={id:'import-admin'};
+    // The real import engine is covered by the import end-to-end test. This one checks the window itself.
+    const names=['Production','Lab results'],sheet=name=>({id:name.slice(0,3),name});
+    const rows=[['Monthly report',null,null],['Heat','Yield (MPa)','Result'],['H1',451,'Pass'],['H2',462,'Review']];
+    const api={async discoverSource({blob}){return {fingerprint:{size:blob.size,sha256:'a'.repeat(64)},discovery:{
+     locations:names.map(name=>({id:'ws-'+name.slice(0,3),kind:'worksheet',label:name,sheet:sheet(name)})),
+     details:Object.fromEntries(names.map(name=>['ws-'+name.slice(0,3),{visibility:'visible',rows:4,columns:3,usedRange:{firstRow:1,lastRow:4,firstColumn:1,lastColumn:3}}])),
+     previews:Object.fromEntries(names.map(name=>['ws-'+name.slice(0,3),{headers:null,rows,rowCount:4,columnCount:3}]))}};}};
+    const dialog=createImportDialog({document,live:{api,sources:['excel'],maxSourceBytes:5242880}});
     const access=createAccessView({document,request:op=>binding.request(op),redirect:()=>{}});
-    const session=new WorkspaceSession({verify:async()=>({data:role}),onState:s=>{access.show(s);view.show(s);}});
+    const session=new WorkspaceSession({verify:async()=>({data:role}),onState:s=>{access.show(s);dialog.show(s);}});
     binding=bindWorkspace({auth:{getUser:()=>user,onChange:f=>f(user)},session,document,window,intervalMs:600000});
-    window.wizardTest={session,binding,setRole:r=>{role=r;window.dispatchEvent(new Event('focus'));}};
+    window.importTest={session,binding,open:()=>dialog.open(new File(['x'],'book.xlsx')),setRole:r=>{role=r;window.dispatchEvent(new Event('focus'));}};
    });
    await page.addStyleTag({url:'/style.css'});await page.addStyleTag({url:'/site-nav.css'});await page.addStyleTag({url:'/pyplot/wizard.css'});
-   await page.waitForFunction(()=>window.wizardTest.session.state==='ready');
-   const wiz=page.locator('#pyplot-import-wizard'),next=wiz.locator('#pp-next'),panel=wiz.locator('#pp-panel');
+   await page.waitForFunction(()=>window.importTest.session.state==='ready');
+   const wiz=page.locator('#pyplot-import-wizard');
    assert.equal(await wiz.isVisible(),true);
-   assert.equal(await next.isDisabled(),true);
+   await wiz.getByRole('button',{name:'Choose a file…'}).waitFor();
+   assert.equal(await page.evaluate(()=>window.importTest.open()),true);
+   const grid=wiz.locator('.pp-import-grid');await grid.waitFor();
    const lum=rgb=>rgb.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
    for(const width of [320,768,1280]){
     await page.setViewportSize({width,height:900});
@@ -326,76 +335,41 @@ try{
       // Convert computed colors to sRGB using the browser, including CSS Color 4.
       const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});
       const rgba=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle='transparent';ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return Array.from(ctx.getImageData(0,0,1,1).data);};
-      const get=n=>getComputedStyle(n),colors=n=>{const s=get(n);let p=n,bg=rgba(s.backgroundColor);while(p.parentElement&&bg[3]===0){p=p.parentElement;bg=rgba(get(p).backgroundColor);}return {label:n.textContent.trim(),text:rgba(s.color),bg,rawText:s.color,rawBg:get(p).backgroundColor};};
-      return {width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,rootWidth:el.clientWidth,rootScroll:el.scrollWidth,grid:get(el.querySelector('.pp-source-grid')).gridTemplateColumns.split(' ').length,pairs:[...el.querySelectorAll('h2,h3,.pp-note,.pp-source-card strong,.pp-source-card small,[aria-current="step"]')].map(colors)};
+      const colors=n=>{const s=getComputedStyle(n);let p=n,bg=rgba(s.backgroundColor);while(p.parentElement&&bg[3]===0){p=p.parentElement;bg=rgba(getComputedStyle(p).backgroundColor);}return {label:n.textContent.trim(),text:rgba(s.color),bg};};
+      return {width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,rootWidth:el.clientWidth,rootScroll:el.scrollWidth,
+       pairs:[...el.querySelectorAll('h2,.pp-note,[role=tab],.pp-import-check,.pp-import-field,th,td,button:not(:disabled)')].map(colors)};
      });
      assert.ok(metrics.scroll<=metrics.width+1,JSON.stringify({width,theme,metrics}));
      assert.ok(metrics.rootScroll<=metrics.rootWidth+1);
-     assert.equal(metrics.grid,width===320?1:2);
      for(const pair of metrics.pairs){assert.equal(pair.text[3],255,JSON.stringify({theme,pair}));assert.equal(pair.bg[3],255,JSON.stringify({theme,pair}));const a=lum(pair.text),b=lum(pair.bg);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,JSON.stringify({theme,pair}));}
     }
    }
-   const excel=wiz.locator('input[value="excel"]');await excel.focus();await page.keyboard.press('Space');
-   assert.equal(await excel.isChecked(),true);assert.equal(await excel.evaluate(el=>document.activeElement===el),true);
-   await next.click();assert.equal(await panel.locator('h3').textContent(),'Location');
-   assert.equal(await panel.locator('h3').evaluate(el=>document.activeElement===el),true);
-   assert.equal(await panel.locator('.pp-location-list input').count(),5);
-   await panel.locator('[value="demo-sales"]').check();assert.equal(await next.isDisabled(),true);
-   await panel.getByRole('button',{name:'Apply selected locations'}).click();await next.click();
-   const picker=panel.getByLabel('Active dataset');
-   await panel.getByRole('button',{name:'Generate synthetic preview'}).click();assert.equal(await panel.locator('tbody tr').count(),5);assert.equal(await next.isDisabled(),true);
-   await picker.selectOption('demo-sales');await panel.getByRole('button',{name:'Generate synthetic preview'}).click();assert.match(await panel.textContent(),/Revenue/);
-   await picker.selectOption('demo-production');assert.match(await panel.textContent(),/Cycle time/);await next.click();
-   // B9.5: exercise every dirty-control family in the actual browser.
-   const apply=panel.getByRole('button',{name:'Apply configuration',exact:true});
-   const discard=panel.getByRole('button',{name:'Discard unapplied changes',exact:true});
-   const back=wiz.locator('#pp-back'),restart=wiz.locator('#pp-restart');
-   const feedback=wiz.locator('#pp-feedback');
-   const col=panel.locator('details[data-column-index="1"]');
-   const edit=async(label,value)=>{const input=col.getByLabel(label,{exact:true});await input.fill(value);};
-   const open=async(label)=>{const d=label==='Column 2:'?col:panel.locator('details').filter({has:page.locator('summary',{hasText:label})}).first();if(!(await d.evaluate(e=>e.open)))await d.locator(':scope > summary').click();assert.equal(await d.evaluate(e=>e.open),true);return d;};
-   await apply.click();assert.equal(await next.isDisabled(),true);
-   await picker.selectOption('demo-sales');await apply.click();assert.equal(await next.isDisabled(),false);
-   const originalName=await panel.getByLabel('Dataset name').inputValue();
-   async function assertDirty(){
-    assert.equal(await next.isDisabled(),true);
-    await back.click();assert.match(await feedback.textContent(),/Apply or discard/);assert.equal(await panel.locator('h3').textContent(),'Configure');
-    await restart.click();assert.match(await feedback.textContent(),/Apply or discard/);assert.equal(await panel.locator('h3').textContent(),'Configure');
-    await picker.selectOption('demo-production');assert.equal(await picker.inputValue(),'demo-sales');assert.match(await feedback.textContent(),/Apply or discard/);
-   }
-   await panel.getByLabel('Dataset name').fill('Edited demo');
-   await assertDirty();assert.equal(await panel.getByLabel('Dataset name').inputValue(),'Edited demo');
-   await discard.click();assert.equal(await panel.getByLabel('Dataset name').inputValue(),originalName);assert.equal(await next.isDisabled(),false);
-   await panel.getByLabel('First row contains headers').uncheck();await assertDirty();await discard.click();assert.equal(await panel.getByLabel('First row contains headers').isChecked(),true);
-   await open('Column 2:');await edit('Measurement unit','CAD');await assertDirty();await apply.click();await open('Column 2:');assert.equal(await col.getByLabel('Measurement unit',{exact:true}).inputValue(),'CAD');
-   await edit('Decimal places (display only)','2');await assertDirty();await apply.click();
-   await open('Column 2:');await col.getByLabel('Data type',{exact:true}).selectOption('text');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/precision/);assert.equal(await next.isDisabled(),true);assert.equal(await col.getByLabel('Data type',{exact:true}).inputValue(),'text');
-   await discard.click();await open('Column 2:');assert.equal(await col.getByLabel('Data type',{exact:true}).inputValue(),'number');
-   await col.getByLabel('response',{exact:true}).check();await assertDirty();await apply.click();
-   await open('Column 2:');await edit('Category levels (JSON array, in declared order)','[1,2]');await assertDirty();await discard.click();
-   await open('Column 2:');await edit('Missing-value tokens (JSON string array)','["NA"]');await assertDirty();await apply.click();
-   await open('Column 2:');await col.locator('summary',{hasText:'Engineering specifications (optional)'}).click();
-   await edit('Lower specification limit','100');await edit('Upper specification limit','50');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/LSL must be less than USL/);assert.equal(await next.isDisabled(),true);assert.equal(await col.getByLabel('Lower specification limit',{exact:true}).inputValue(),'100');
-   await edit('Upper specification limit','2000');await edit('Target','1000');await apply.click();assert.equal(await next.isDisabled(),false);
-   const orderSection=await open('Observation order and SPC metadata');await orderSection.getByLabel('Ordering column',{exact:true}).selectOption('column-2');await assertDirty();await orderSection.getByLabel('Sort direction',{exact:true}).selectOption('desc');await apply.click();
-   const col3=await open('Column 3:');await col3.getByRole('checkbox',{name:'subgroup',exact:true}).check();const spc=await open('Observation order and SPC metadata');assert.equal(await spc.getByLabel('Sort direction',{exact:true}).inputValue(),'desc');await spc.getByLabel('Subgroup column',{exact:true}).selectOption('column-3');await assertDirty();await apply.click();
-   const stage=await open('Observation order and SPC metadata');await stage.getByLabel('Process stage column',{exact:true}).selectOption('column-3');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/Subgroup and stage/);await discard.click();
-   const parser=await open('Text parsing options');await parser.getByLabel('Encoding',{exact:true}).selectOption('utf-8');await assertDirty();await apply.click();
-   await open('Column 2:');await col.locator('summary',{hasText:'Temporal interpretation (optional)'}).click();await edit('Time zone (IANA)','UTC');await assertDirty();await apply.click();assert.match(await feedback.textContent(),/Temporal settings/);await discard.click();
-   await panel.getByLabel('Dataset name').fill('Edited demo');await apply.click();await picker.selectOption('demo-production');await picker.selectOption('demo-sales');assert.equal(await panel.getByLabel('Dataset name').inputValue(),'Edited demo');
-   await next.click();await panel.getByRole('button',{name:'Run demonstration check'}).click();assert.equal(await next.isDisabled(),true);
-   await picker.selectOption('demo-production');await panel.getByRole('button',{name:'Run demonstration check'}).click();await next.click();assert.match(await panel.textContent(),/Edited demo/);
-   assert.equal(await next.isDisabled(),true);assert.match(await panel.textContent(),/No dataset has been registered/);
-   assert.equal((await page.evaluate(()=>window.wizardTest.binding.request('list'))).datasets.length,0);
-   // Return to Configure, edit, then revoke: the old draft must never reappear.
-   await back.click();await back.click();await panel.getByLabel('Dataset name').fill('Discard on revoke');assert.equal(await next.isDisabled(),true);
-   await page.evaluate(()=>{window.staleWizardInput=document.querySelector('#pp-panel input[type=text]');});
-   console.log(engine.name()+': B9.5 dirty navigation, restart, dataset switching, advanced settings, invalid apply, discard and retained configurations passed');
-   await page.evaluate(()=>window.wizardTest.setRole('premium'));await page.waitForFunction(()=>window.wizardTest.session.state==='denied');assert.equal(await wiz.isVisible(),false);assert.equal(await panel.locator('*').count(),0);
-   await page.evaluate(()=>{window.staleWizardInput.dispatchEvent(new Event('change',{bubbles:true}));window.staleWizardInput.dispatchEvent(new Event('input',{bubbles:true}));});
-   await page.evaluate(()=>window.wizardTest.setRole('administrator'));await page.waitForFunction(()=>window.wizardTest.session.state==='ready');assert.equal(await panel.locator('h3').textContent(),'Source');assert.equal(await wiz.locator('input:checked').count(),0);
-   await page.evaluate(()=>window.wizardTest.binding.dispose());
-   console.log(engine.name()+': wizard responsive layout, contrast, keyboard, demo flow, disabled registration and role reset passed (simulated role provider)');
+   const tabs=wiz.getByRole('tab');
+   await tabs.first().focus();await page.keyboard.press('ArrowRight');
+   assert.equal(await tabs.nth(1).evaluate(el=>document.activeElement===el&&el.getAttribute('aria-selected')),'true');
+   await wiz.getByLabel('Import this sheet').check();
+   await wiz.locator('#pp-import-count').getByText(/2 of 2 sheets will be imported/).waitFor();
+   const first=wiz.getByLabel('First row to import');await first.fill('2');await first.press('Tab');
+   assert.equal(await grid.locator('.pp-import-names').textContent(),'2HeatYield (MPa)Result');
+   assert.equal(await wiz.getByLabel('Type of column B').inputValue(),'number');
+   await wiz.getByLabel('Import column A, Heat').uncheck();
+   await wiz.getByRole('button',{name:'Preview worksheet'}).click();
+   assert.deepEqual(await grid.locator('thead th').allTextContents(),['C1','C2-T']);
+   // Options is a modal window: Escape closes it alone and returns to its button.
+   const options=wiz.getByRole('button',{name:'Options…'});await options.click();
+   const settings=page.getByRole('dialog',{name:'Options'});await settings.getByLabel('Numeric columns').fill('462');
+   await page.keyboard.press('Escape');await settings.waitFor({state:'detached'});
+   assert.equal(await wiz.isVisible(),true);assert.equal(await options.evaluate(el=>document.activeElement===el),true);
+   await options.click();assert.equal(await settings.getByLabel('Numeric columns').inputValue(),'','a cancelled change is not kept');
+   await settings.getByLabel('Numeric columns').fill('462');await settings.getByRole('button',{name:'OK'}).click();
+   assert.equal(await grid.locator('tbody tr').last().locator('td').first().textContent(),'');
+   // Losing access clears the file; it does not come back with the role.
+   await page.evaluate(()=>window.importTest.setRole('premium'));await page.waitForFunction(()=>window.importTest.session.state==='denied');
+   assert.equal(await wiz.isVisible(),false);assert.equal(await wiz.locator('#pp-import-body *').count(),0);
+   await page.evaluate(()=>window.importTest.setRole('administrator'));await page.waitForFunction(()=>window.importTest.session.state==='ready');
+   await wiz.getByRole('button',{name:'Choose a file…'}).waitFor();assert.equal(await grid.count(),0);
+   await page.evaluate(()=>window.importTest.binding.dispose());
+   console.log(engine.name()+': Open file window layout, contrast, keyboard, sheet settings, options and role reset passed (simulated role provider)');
    const explore=await browser.newPage({viewport:{width:390,height:780}});
    explore.on('pageerror',e=>errors.push(e.message));
    await explore.goto('http://127.0.0.1:'+server.address().port);

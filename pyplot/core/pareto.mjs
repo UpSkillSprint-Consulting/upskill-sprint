@@ -128,6 +128,7 @@ export async function computePareto(dataset,request,{signal,onProgress}={}){
  async function scan(first,lastPosition,visit){
   for(let position=first;position<lastPosition;position++){
    if((position-first)%1024===0)await checkpoint(position);
+   if(reader.hidden(position))continue;
    const a=validLevel(reader,primary,position),b=validLevel(reader,nested,position);
    if(a===null||b===null){excluded.missingGroup+=inputs.length;continue;}
    const term=validLevel(reader,periodColumn,position);
@@ -191,7 +192,7 @@ export async function computePareto(dataset,request,{signal,onProgress}={}){
   return {key:bar.key,label:bar.label,parent:{key:panel.key,label:panel.label},entries:[{key:bar.series,value:bar.value}]};
  }));
  return {schemaVersion:1,request,provenance:{selection:request.selection,unit:!rowCount&&units.size===1?[...units][0]:null},
-  observations:{total:(end-start)*inputs.length,included,excluded},warnings:included?[]:['NO_ELIGIBLE_OBSERVATIONS'],
+  observations:{total:reader.shownCount(start,end)*inputs.length,included,excluded},warnings:included?[]:['NO_ELIGIBLE_OBSERVATIONS'],
   result:{categories:chartCategories,series:[...series.values()],panels,measure:'Sum',comparison,
    categoryLabel:wide?'Worksheet column':(nested??primary).column.name}};
 }

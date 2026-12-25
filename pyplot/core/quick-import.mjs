@@ -1,8 +1,8 @@
+import {TYPED_NUMBER,copiedRows,saveBeforeClicks} from './sheet-size.mjs';
 import {
  describeImportFile,discoveryNotes,displayCell,exceedsLimits,fileSourceType,importLocations,isWellFormed,
  previewFromDiscovery,reportToDiagnostics,safeText,suggestColumnTypes
-} from './import-wizard-live.mjs';
-import {MAX_SELECTED_LOCATIONS} from './source-location.mjs';
+} from './import-source.mjs';
 
 function quickLocation(source){
  const locations=importLocations(source);
@@ -18,10 +18,11 @@ function quickLocation(source){
  return sheetRange&&tableRange&&bounds.every(key=>Number.isInteger(sheetRange[key])&&sheetRange[key]===tableRange[key])?table:null;
 }
 
-// Only file formats offered by the isolated preview are accepted here. The
-// worker independently checks the file policy, fingerprint and live role.
-export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}={}){
+// Imports a file in one step when there is nothing to decide. Otherwise returns {message} and the Open file window
+// takes over. The worker independently checks the file policy, fingerprint and live role.
+export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask,types:chosen=new Map()}={}){
  const stage=message=>{progress(message);signal?.throwIfAborted();};
+ const review=message=>({message});
  let options=type.kind==='json'?{hasHeaders:false}:{};
  const discover=async options=>{
   stage('Reading file…');
@@ -30,155 +31,122 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
   return result;
  };
  let loaded;
- try{
-  const result=await discover(options);
-  loaded=describeImportFile({file,...type,options,result});
- }catch(error){
+ try{loaded=describeImportFile({file,...type,options,result:await discover(options)});}
+ catch(error){
   if(signal?.aborted||!['INVALID_SOURCE_DATA','INVALID_SOURCE_LOCATION','UNSUPPORTED_SOURCE','INVALID_ENCODING'].includes(error?.code))throw error;
-  return {message:error.message};
+  return review(error.message);
  }
 
  const discovery=loaded.discovery;
- const review=message=>({loaded,message});
  const delimited=type.kind==='csv'||type.kind==='tsv';
  const {emptyHeaderIndices,duplicateHeaderIndices,...sourceDiagnostics}=discovery.diagnostics??{};
+ if(discovery.selectionRequired)return review('Choose which data to import.');
+ const location=quickLocation(loaded);
+ if(!location)return review('Choose which sheets to import.');
  // The Excel adapter always includes the formula notice, even for plain values.
  const notes=discoveryNotes({
   diagnostics:sourceDiagnostics,
   notes:discovery.notes?.filter(note=>note!=='Formulas are not evaluated; cached values are used')
  });
- if(notes.length&&type.kind!=='excel')return review('Review the source before importing.');
- if(discovery.selectionRequired)return review('Choose which data to import.');
-
- const singleLocation=quickLocation(loaded);
- let locations=singleLocation?[singleLocation]:[];
- if(!locations.length&&type.kind==='excel'&&ask){
-  const sheets=importLocations(loaded).filter(sheet=>{
-   const detail=discovery.details?.[sheet.id],raw=discovery.previews?.[sheet.id];
-   return sheet.kind==='worksheet'&&detail?.visibility==='visible'&&raw?.rowCount>0&&!exceedsLimits(detail);
-  });
-  if(sheets.length){
-   const selection=await ask({kind:'sheet',options:sheets.map(sheet=>({id:sheet.id,label:sheet.label}))},signal);
-   signal?.throwIfAborted();
-   if(selection?.ids?.length){
-    const ids=new Set(selection.ids);
-    locations=sheets.filter(sheet=>ids.has(sheet.id));
-    loaded.selectedLocationIds=locations.map(sheet=>sheet.id);
-   }
-   if(selection?.review||locations.length>MAX_SELECTED_LOCATIONS)return review('Choose which data to import.');
-  }
- }
- // Workbook-wide notices can describe tables or sheets that were not selected.
- // For a batch of worksheets, the per-location validation below is authoritative.
- const worksheetBatch=type.kind==='excel'&&locations.length>1&&locations.every(location=>location.kind==='worksheet');
- if(notes.length&&!worksheetBatch)return review('Review the source before importing.');
- if(!locations.length)return review('Choose which data to import.');
- const prepared=[];
- const issues=[];
- for(const location of locations){
-  const result=await prepare(location);
-  if(result.reviewRequested||!result.args&&!worksheetBatch)return result;
-  if(result.args)prepared.push(result.args);
-  if(!result.args||result.warning)issues.push({
-   label:location.label,message:result.warning??result.message,canImport:!!result.args
-  });
- }
- if(issues.length){
-  if(!ask)return review('Review the selected worksheets before importing.');
-  const proceed=await ask({kind:'sheet-review',issues,ready:prepared.length},signal);
+ if(notes.length)return review('Check the file before importing: '+notes.slice(0,3).join('. ')+'.');
+ const detail=discovery.details?.[location.id];
+ if(detail?.visibility&&detail.visibility!=='visible')return review('Choose which data to import.');
+ let raw=discovery.previews?.[location.id];
+ if(!raw||(!raw.rows.length&&!raw.headers)||exceedsLimits(detail)||detail?.headerMismatches)return review('Check the file before importing.');
+ let {preview,headerRow}=previewFromDiscovery(raw,detail);
+ let rawRows=raw.headers===null&&headerRow?raw.rows.slice(1):raw.rows;
+ let types=suggestColumnTypes(rawRows,preview.columnCount);
+ const inferredHeaders=(raw.headers===null&&headerRow)||delimited;
+ const candidateHeaders=raw.headers??(headerRow?raw.rows[0]:null);
+ const resemblesData=candidateHeaders?.some(name=>typeof name==='string'&&name.trim()&&
+  (Number.isFinite(Number(name))||/^(?:true|false|\d{4}-\d{2}-\d{2})$/i.test(name.trim())));
+ const unnamedOrDuplicate=emptyHeaderIndices?.length||duplicateHeaderIndices?.length;
+ const ambiguous=inferredHeaders&&(resemblesData||types.every(column=>column==='text'))||
+  delimited&&(unnamedOrDuplicate||!raw.rowCount);
+ const unclear='Check the column names and types, then choose OK.';
+ if(ambiguous&&ask){
+  const sample=(raw.headers?[raw.headers,...raw.rows]:raw.rows).slice(0,2)
+   .map(row=>row.slice(0,6).map(cell=>String(displayCell(cell)??'').slice(0,80)));
+  const hasHeaders=await ask({kind:'headers',sample},signal);
   signal?.throwIfAborted();
-  if(!proceed)return review('Review the selected worksheets before importing.');
- }
- // Check every selected worksheet before registering any. Each registration still checks the live role.
- const imported=[];
- let singleResult;
- for(const args of prepared){
-  try{
-   stage(prepared.length===1?'Importing worksheet…':'Importing '+args.location.label+' ('+(imported.length+1)+' of '+prepared.length+')…');
-   singleResult=await api.importSource({...args,registrationKey:crypto.randomUUID()},{signal});
-   imported.push(singleResult.dataset);
-  }catch(error){
-   if(!imported.length)throw error;
-   return {datasets:imported,total:prepared.length,error:signal?.aborted?'Import cancelled.':error.message??'Import failed.'};
-  }
- }
- return locations.length===1?singleResult:{datasets:imported,total:locations.length};
-
- async function prepare(location){
-  const detail=discovery.details?.[location.id];
-  if(detail?.visibility&&detail.visibility!=='visible')return review('Choose which data to import.');
-  let raw=discovery.previews?.[location.id];
-  if(!raw||(!raw.rows.length&&!raw.headers)||exceedsLimits(detail)||detail?.headerMismatches){
-   return review('Review the source before importing.');
-  }
-  let {preview,headerRow}=previewFromDiscovery(raw,detail);
-  let rawRows=raw.headers===null&&headerRow?raw.rows.slice(1):raw.rows;
-  let types=suggestColumnTypes(rawRows,preview.columnCount);
-  const inferredHeaders=(raw.headers===null&&headerRow)||delimited;
-  const candidateHeaders=raw.headers??(headerRow?raw.rows[0]:null);
-  const resemblesData=candidateHeaders?.some(name=>typeof name==='string'&&name.trim()&&
-   (Number.isFinite(Number(name))||/^(?:true|false|\d{4}-\d{2}-\d{2})$/i.test(name.trim())));
-  const unnamedOrDuplicate=emptyHeaderIndices?.length||duplicateHeaderIndices?.length;
-  const ambiguous=inferredHeaders&&(resemblesData||types.every(column=>column==='text'))||
-   delimited&&(unnamedOrDuplicate||!raw.rowCount);
-  if(ambiguous&&ask){
-   const sample=(raw.headers?[raw.headers,...raw.rows]:raw.rows).slice(0,2)
-    .map(row=>row.slice(0,6).map(cell=>String(displayCell(cell)??'').slice(0,80)));
-   const hasHeaders=await ask({kind:'headers',sample,sheet:locations.length>1?location.label:undefined},signal);
-   signal?.throwIfAborted();
-   if(typeof hasHeaders!=='boolean')return {...review('Confirm the headers or column types before importing.'),reviewRequested:true};
-   if(!hasHeaders){
-    if(delimited){
-     options={...options,hasHeaders:false};
-     const result=await discover(options);
-     if(result.fingerprint.size!==loaded.descriptor.fingerprint.size||result.fingerprint.sha256!==loaded.descriptor.fingerprint.sha256){
-      throw new Error('The file changed while it was open. Select it again to import.');
-     }
-     raw=result.discovery.previews[location.id];
-     loaded={...loaded,discovery:result.discovery,options};
+  if(typeof hasHeaders!=='boolean')return review(unclear);
+  if(!hasHeaders){
+   if(delimited){
+    options={...options,hasHeaders:false};
+    const result=await discover(options);
+    if(result.fingerprint.size!==loaded.descriptor.fingerprint.size||result.fingerprint.sha256!==loaded.descriptor.fingerprint.sha256){
+     throw new Error('The file changed while it was open. Select it again to import.');
     }
-    if(type.kind==='excel'){
-     loaded.inferHeadersByLocation??=new Map();
-     loaded.inferHeadersByLocation.set(location.id,false);
-    }else loaded.inferHeaders=false;
-    ({preview,headerRow}=previewFromDiscovery(raw,detail,{inferHeaders:false}));
-    rawRows=raw.rows;
-    types=suggestColumnTypes(rawRows,preview.columnCount);
+    raw=result.discovery.previews[location.id];
    }
-  }else if(ambiguous)return review('Confirm the headers or column types before importing.');
+   ({preview,headerRow}=previewFromDiscovery(raw,detail,{inferHeaders:false}));
+   rawRows=raw.rows;
+   types=suggestColumnTypes(rawRows,preview.columnCount);
+  }
+ }else if(ambiguous)return review(unclear);
 
-  const names=preview.headers.map(name=>name.trim().toLowerCase());
-  if(!preview.rowCount||!rawRows.length||types.includes('mixed')||types.includes('unknown')||
-     new Set(names).size!==names.length||headerRow&&unnamedOrDuplicate){
-   return review('Confirm the headers or column types before importing.');
-  }
-  const configuration={
-   version:1,name:locations.length>1?safeText(file.name).slice(0,200)+' · '+safeText(location.sheet.name).slice(0,48):safeText(file.name).slice(0,255),hasHeaders:headerRow,
-   columns:preview.headers.map((name,index)=>({id:'c'+(index+1),name,type:types[index]}))
-  };
-  const args={blob:file,source:loaded.descriptor,format:type.format,location,options,configuration,preview,filename:file.name};
-  stage('Validating every row…');
-  let report;
-  try{report=await api.validateSource(args,{signal});}
-  catch(error){
-   if(signal?.aborted||!['INVALID_SOURCE_DATA','INVALID_CONFIGURATION'].includes(error?.code))throw error;
-   return review(error.message);
-  }
-  signal?.throwIfAborted();
-  const diagnostics=reportToDiagnostics(report,{locationId:location.id,rowCount:preview.rowCount,names:preview.headers});
-  if(report.rows!==preview.rowCount||report.invalid||diagnostics.omitted.errors||
-     diagnostics.entries.some(entry=>entry.severity==='error')){
-   return review('Review the validation findings before importing.');
-  }
-  const warnings=diagnostics.entries.filter(entry=>entry.severity==='warning');
-  if(warnings.length||diagnostics.omitted.warnings){
-   if(!worksheetBatch)return review('Review the validation findings before importing.');
-   const warning=warnings.slice(0,3).map(entry=>entry.message).join('. ');
-   return {args,warning:(warning||'Validation reported warnings')+
-    (warnings.length>3||diagnostics.omitted.warnings?'. Additional warnings are available in the import wizard.':'')};
-  }
-  return {args};
+ types=types.map((type,index)=>chosen.get(index)??type);
+ const names=preview.headers.map(name=>name.trim().toLowerCase());
+ if(!preview.rowCount||!rawRows.length||types.some((type,index)=>!chosen.has(index)&&['mixed','unknown'].includes(type))||
+    new Set(names).size!==names.length||headerRow&&unnamedOrDuplicate){
+  return review(unclear);
  }
+ const configuration={
+  version:1,name:safeText(file.name).slice(0,255),hasHeaders:headerRow,
+  columns:preview.headers.map((name,index)=>({id:'c'+(index+1),name,type:types[index]}))
+ };
+ const args={blob:file,source:loaded.descriptor,format:type.format,location,options,configuration,preview,filename:file.name};
+ stage('Checking every row…');
+ let report;
+ try{report=await api.validateSource(args,{signal});}
+ catch(error){
+  if(signal?.aborted||!['INVALID_SOURCE_DATA','INVALID_CONFIGURATION'].includes(error?.code))throw error;
+  return review(error.message);
+ }
+ signal?.throwIfAborted();
+ const diagnostics=reportToDiagnostics(report,{locationId:location.id,rowCount:preview.rowCount,names:preview.headers});
+ const problem=diagnostics.entries.find(entry=>entry.severity!=='info');
+ if(report.rows!==preview.rowCount||report.invalid||problem||diagnostics.omitted.errors||diagnostics.omitted.warnings){
+  return review((problem?problem.message+'. ':'')+unclear);
+ }
+ stage('Importing worksheet…');
+ return api.importSource({...args,registrationKey:crypto.randomUUID()},{signal});
+}
+
+// Cells typed into the empty sheet become a worksheet. Their types come from every value, so nothing is refused. A type
+// the person chose is then applied the same way as in the worksheet, where values that do not fit are kept and counted.
+export async function importDraft({names,types,rows},name,api,{signal}={}){
+ const typed=suggestColumnTypes(rows.map(row=>row.map(value=>value===''?null:value)),names.length);
+ const quote=value=>/["\t\r\n]/.test(value)?'"'+value.replaceAll('"','""')+'"':value;
+ const blob=new Blob([[names,...rows].map(row=>row.map(quote).join('\t')).join('\n')+'\n'],{type:'text/plain'});
+ const options={hasHeaders:true},type={kind:'tsv',format:'tsv'};
+ const loaded=describeImportFile({file:new File([blob],name),...type,options,
+  result:await api.discoverSource({blob,source:{kind:type.kind},format:type.format,options},{signal})});
+ const [location]=importLocations(loaded);
+ const configuration={version:1,name,hasHeaders:true,
+  columns:names.map((column,index)=>({id:'c'+(index+1),name:column,type:types[index]==='text'?'text':typed[index]}))};
+ let {dataset}=await api.importSource({blob,source:loaded.descriptor,format:type.format,location,options,configuration,
+  preview:{rowCount:rows.length,columnCount:names.length,headers:names,rows:[]},filename:name,registrationKey:crypto.randomUUID()},{signal});
+ for(const [index,chosen] of types.entries()){
+  const now=typed[index]==='integer'?'number':typed[index];
+  if(!chosen||chosen==='text'||chosen===now)continue;
+  dataset=await api.explorerOverride({datasetId:dataset.id,version:dataset.version,columnId:dataset.columns[index].id,type:chosen},{signal});
+ }
+ return dataset;
+}
+
+// The same without the file importer, which only runs on the public site. The cells are registered as they were typed.
+export async function registerDraft({names,types,rows},name,api,{signal}={}){
+ const typed=suggestColumnTypes(rows.map(row=>row.map(value=>value===''?null:value)),names.length);
+ const numeric=names.map((_,index)=>types[index]!=='text'&&['number','integer'].includes(typed[index])&&rows.every(row=>!row[index]||TYPED_NUMBER.test(row[index].trim())));
+ let dataset=await api.register({name,source:{kind:'manual'},columns:names.map((column,index)=>({name:column,type:numeric[index]?'number':'text'})),
+  rows:rows.map(row=>row.map((value,index)=>value===''?null:numeric[index]?Number(value):value))},{registrationKey:crypto.randomUUID(),signal});
+ for(const [index,chosen] of types.entries()){
+  const wanted=chosen||(numeric[index]||['number','integer','mixed','unknown'].includes(typed[index])?'':typed[index]),now=numeric[index]?'number':'text';
+  if(!wanted||wanted===now)continue;
+  dataset=await api.explorerOverride({datasetId:dataset.id,version:dataset.version,columnId:dataset.columns[index].id,type:wanted},{signal});
+ }
+ return dataset;
 }
 
 // Copied cells arrive as tab-separated text. Commas separate columns only in plain text that did not come from a
@@ -200,7 +168,7 @@ export function formattedNumberColumns(text,columns){
  }).map(column=>column.name);
 }
 
-export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,pasteButtons=[],blankSheet,revealTarget=()=>{},api,policy,canImport,onReview,onImported}){
+export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,pasteButtons=[],blankSheet,revealTarget=()=>{},api,policy,canImport,onReview,onImported,onCommand=()=>{},files:takesFiles=true}){
  const panel=document.createElement('div');
  panel.className='pp-quick-import';
  const picker=document.createElement('input');
@@ -212,7 +180,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
  panel.append(cancel,picker,status);
  toolbar.append(panel);
 
- let ready=false,active,pasteBox,pasteTrigger;
+ let ready=false,active,pasteBox,pasteTrigger,lastOwner;
  const say=message=>{status.textContent=message;};
  const available=()=>ready&&!target.closest('[inert]');
  function setBusy(busy){
@@ -227,8 +195,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   const group=document.createElement('fieldset');
   group.className='pp-quick-import-prompt';
   const legend=document.createElement('legend');
-  legend.textContent=question.kind==='sheet'?'Choose Excel sheets':question.kind==='sheet-review'?
-   'Review selected worksheets':'Does the first row contain column headers?';
+  legend.textContent='Does the first row contain column headers?';
   group.append(legend);
   say('');
   return new Promise((resolve,reject)=>{
@@ -247,56 +214,60 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
     group.append(control);
     return control;
    }
-   let focus,review=()=>answer(undefined);
-   if(question.kind==='sheet'){
-    const list=document.createElement('div');list.className='pp-location-list';
-    const checks=question.options.map(({id,label})=>{
-     const row=document.createElement('label');row.className='pp-location-option';
-     const check=document.createElement('input');check.type='checkbox';check.value=id;
-     row.append(check,safeText(label));list.append(row);return check;
-    });
-    group.append(list);
-    const count=document.createElement('p');count.setAttribute('role','status');group.append(count);
-    const selected=()=>checks.filter(check=>check.checked).map(check=>check.value);
-    const next=button('Import selected sheets',()=>answer({ids:selected()}));
-    const update=()=>{
-     const size=selected().length;
-     next.disabled=size===0||size>MAX_SELECTED_LOCATIONS;
-     count.textContent=size>MAX_SELECTED_LOCATIONS?'Select up to '+MAX_SELECTED_LOCATIONS+' sheets.':size+' sheets selected';
-    };
-    list.addEventListener('change',update);update();
-    review=()=>answer({ids:selected(),review:true});
-    focus=checks[0];
-   }else if(question.kind==='sheet-review'){
-    const list=document.createElement('ul');
-    for(const issue of question.issues){
-     const item=document.createElement('li');
-     item.textContent=safeText(issue.label)+': '+safeText(issue.message)+(issue.canImport?'':' This sheet will be skipped.');
-     list.append(item);
-    }
-    group.append(list);
-    if(question.ready)focus=button('Import '+question.ready+(question.ready===1?' worksheet':' worksheets'),()=>answer(true));
-   }else{
-    if(question.sheet){const label=document.createElement('p');label.textContent=safeText(question.sheet);group.append(label);}
-    const table=document.createElement('table');
-    table.setAttribute('aria-label','First rows in the file');
-    for(const [index,row] of question.sample.entries()){
-     const line=table.insertRow();
-     const label=document.createElement('th');
-     label.scope='row';label.textContent='Row '+(index+1);line.append(label);
-     for(const value of row)line.insertCell().textContent=value;
-    }
-    group.append(table);
-    focus=button('Use first row as headers',()=>answer(true));
-    button('Keep first row as data',()=>answer(false));
+   const table=document.createElement('table');
+   table.setAttribute('aria-label','First rows in the file');
+   for(const [index,row] of question.sample.entries()){
+    const line=table.insertRow();
+    const label=document.createElement('th');
+    label.scope='row';label.textContent='Row '+(index+1);line.append(label);
+    for(const value of row)line.insertCell().textContent=value;
    }
-   const openWizard=button('Open import wizard',review);
+   group.append(table);
+   const focus=button('Use first row as headers',()=>answer(true));
+   button('Keep first row as data',()=>answer(false));
+   button('More import options…',()=>answer(undefined));
    signal.addEventListener('abort',abort,{once:true});
    panel.append(group);
-   (focus??openWizard).focus();
+   focus.focus();
   });
  }
+ const newName=async()=>{
+  const chosen=blankSheet?.name?.();
+  if(chosen)return chosen;
+  const names=new Set((await api.list()).datasets.map(({name})=>name));
+  let number=1;
+  while(names.has('Worksheet '+number))number++;
+  return 'Worksheet '+number;
+ };
+ // Turns typed cells into a worksheet. Resolves true when nothing is left waiting in the empty sheet.
+ async function useDraft(){
+  if(!blankSheet?.hasEntries())return true;
+  if(!available()||active)return false;
+  if(!canImport()){say('Finish the current workspace edit first.');return false;}
+  const draft=blankSheet.draft();
+  if(!draft.rows.length){blankSheet.note('Type at least one value below the column names.');return false;}
+  const controller=active=new AbortController();setBusy(true);
+  try{
+   const dataset=await (takesFiles?importDraft:registerDraft)(draft,await newName(),api,{signal:controller.signal});
+   if(active!==controller)return false;
+   blankSheet.clear();
+   say('Created '+safeText(dataset.name)+' · '+dataset.rowCount+(dataset.rowCount===1?' row × ':' rows × ')+dataset.columnCount+(dataset.columnCount===1?' column.':' columns.'));
+   await onImported(dataset);
+   return true;
+  }catch(error){
+   if(active===controller)blankSheet.note(controller.signal.aborted?'Cancelled. Your cells are still here.':(error.message??'The cells could not be used.')+' Your cells are still here.');
+   return false;
+  }finally{if(active===controller){active=null;setBusy(false);}}
+ }
+ // Choosing a graph, an analysis, Save or Import first turns the typed cells into a worksheet, then goes on.
+ const stopSaving=saveBeforeClicks(document,{waiting:()=>available()&&!!blankSheet?.hasEntries(),save:useDraft,
+  within:':is(.pp-shell-menubar, .pp-shell-toolbar, .pp-shell-welcome) :is(button, summary, a[href])',
+  skip:control=>pasteButtons.includes(control)||['View','Help'].includes(control.closest('.pp-shell-menubar > *')?.querySelector('summary')?.textContent.trim())});
+ blankSheet?.onUse(()=>void useDraft());
+ // A heading command works on a real worksheet, so what was typed becomes one first.
+ blankSheet?.onCommand?.(async command=>{if(await useDraft())await onCommand(command);});
  async function receive(files){
+  if(!await useDraft())return;
   if(!available()||active)return;
   if(!canImport()){say('Finish the current workspace edit before importing.');return;}
   if(files.length!==1){say('Choose one data file at a time.');return;}
@@ -316,10 +287,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(new Blob([text]).size>policy.maxSourceBytes){say('The copied cells exceed '+policy.maxSourceBytes/1048576+' MiB. Copy fewer cells or import the file.');return;}
   closePaste();
   await run(async()=>{
-   const names=new Set((await api.list()).datasets.map(({name})=>name));
-   let number=1;
-   while(names.has('Worksheet '+number))number++;
-   return new File([text],'Worksheet '+number,{type:'text/plain'});
+   return new File([text],await newName(),{type:'text/plain'});
   },type,text,region);
  }
  async function run(open,type,pasted,region){
@@ -329,11 +297,12 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   const ensureCurrent=()=>{
    if(!current()||!canImport())throw new Error('Finish the current workspace edit before importing.');
   };
+  const types=pasted&&region?blankSheet.takeTypes():new Map();
   try{
    const file=await open();
    controller.signal.throwIfAborted();
    const result=await quickImportFile(file,type,api,{
-    signal:controller.signal,
+    signal:controller.signal,types,
     ask(question,signal){
      ensureCurrent();
      // Where the cells were pasted already answers the header question, as in Minitab.
@@ -346,21 +315,14 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
     progress(message){ensureCurrent();say(message);}
    });
    if(!current())return;
-   if(result.datasets){
-    if(result.error)say('Imported '+result.datasets.length+' of '+result.total+' sheets. '+result.error);
-    else{
-     say(result.datasets.length===result.total?'Imported '+result.datasets.length+' worksheets.':
-      'Imported '+result.datasets.length+' of '+result.total+' worksheets. '+(result.total-result.datasets.length)+' skipped.');
-     if(canImport())onImported(result.datasets.at(-1));
-    }
-   }else if(result.dataset){
+   if(result.dataset){
     const formatted=pasted&&type.kind==='tsv'?formattedNumberColumns(pasted,result.dataset.columns??[]):[];
     say('Imported '+safeText(result.dataset.name)+' · '+result.dataset.rowCount+' rows × '+result.dataset.columnCount+' columns.'+
      (formatted.length?' Read as text because of commas or symbols: '+safeText(formatted.slice(0,5).join(', '))+(formatted.length>5?' and '+(formatted.length-5)+' more':'')+
       '. To use them as numbers, set those cells to General in Excel and paste again.':''));
     if(canImport())onImported(result.dataset);
-   }else if(onReview(file,type,result.loaded,result.message))say('Continue in the import wizard.');
-   else say('Finish the open import wizard, then try your file again.');
+   }else if(onReview(file,type,result.message,types))say('Continue in the Open file window.');
+   else say('Finish or cancel the file that is already open, then try again.');
   }catch(error){
    if(current())say(controller.signal.aborted?'Import cancelled.':error.message??'Import failed.');
   }finally{
@@ -422,10 +384,13 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(!available()||active||event.defaultPrevented)return;
   const from=event.target?.closest?event.target:event.target?.parentElement;
   const region=blankSheet?.region(from);
-  if(!region&&from?.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="grid"], .pp-shell-worksheet'))return;
+  if(!region&&(!takesFiles||from?.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="grid"], .pp-shell-worksheet')))return;
   const {text,fromCells}=clipboardCells(event);
-  if(!fromCells&&!text.includes('\t')&&!(region&&text.trim().includes('\n')))return;
-  event.preventDefault();revealTarget();
+  if(!fromCells&&!text.includes('\t')&&!(region&&(text.trim().includes('\n')||blankSheet.hasEntries()&&text.trim())))return;
+  event.preventDefault();
+  // Cells already typed stay: the copied ones join them at the selected cell.
+  if(region&&(!takesFiles||blankSheet.hasEntries())){void copiedRows(text).then(blankSheet.fill);return;}
+  revealTarget();
   void receivePaste(text,fromCells,region);
  }
  // Safari sends a paste to a page element only when this event is cancelled.
@@ -450,7 +415,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
  cancel.addEventListener('click',()=>active?.abort());
  const fileDrag=event=>Array.from(event.dataTransfer?.types??[]).includes('Files');
  function dragover(event){
-  if(!ready||!fileDrag(event))return;
+  if(!ready||!takesFiles||!fileDrag(event))return;
   event.preventDefault();
   event.dataTransfer.dropEffect=available()&&!active?'copy':'none';
   target.classList.toggle('pp-quick-import-hover',available()&&!active);
@@ -459,7 +424,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(!event.relatedTarget?.nodeType||!target.contains(event.relatedTarget))target.classList.remove('pp-quick-import-hover');
  }
  function drop(event){
-  if(!ready||!fileDrag(event))return;
+  if(!ready||!takesFiles||!fileDrag(event))return;
   event.preventDefault();
   target.classList.remove('pp-quick-import-hover');
   void receive(Array.from(event.dataTransfer.files));
@@ -469,14 +434,19 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
  target.addEventListener('drop',drop);
  panel.hidden=true;
  return Object.freeze({
-  show(state){
+  announce:say,
+  show(state,owner){
+   // Typed cells wait through a short lock or a lost connection, but belong to one account.
+   if(['denied','signed-out','closed'].includes(state)||state==='ready'&&owner!==lastOwner)blankSheet?.clear();
+   if(state==='ready')lastOwner=owner;
    const next=state==='ready';
    if(ready===next)return;
    ready=next;panel.hidden=!ready;
-   if(welcomeButton)welcomeButton.hidden=!ready;
-   if(toolbarButton)toolbarButton.hidden=!ready;
-   if(menuButton)menuButton.hidden=!ready;
-   for(const button of pasteButtons)button.hidden=!ready;
+   const files=ready&&takesFiles;
+   if(welcomeButton)welcomeButton.hidden=!files;
+   if(toolbarButton)toolbarButton.hidden=!files;
+   if(menuButton)menuButton.hidden=!files;
+   for(const button of pasteButtons)button.hidden=!files;
    blankSheet?.show(ready);
    if(ready)return;
    closePaste();active?.abort();active=null;setBusy(false);
@@ -484,6 +454,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   },
   dispose(){
    ready=false;active?.abort();active=null;pasteBox=null;
+   stopSaving();blankSheet?.clear();
    document.removeEventListener('paste',pasteOnPage);document.removeEventListener('beforepaste',allowPagePaste);
    blankSheet?.show(false);
    for(const button of pasteButtons){button.hidden=true;button.removeEventListener('click',openPaste);}

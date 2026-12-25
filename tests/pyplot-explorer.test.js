@@ -25,7 +25,7 @@ test('explorer sorts stably, filters independently and returns bounded pinned ti
  assert.deepEqual((await explorer.page({...pin,query:{filter:{columnId:text,state:'blank'}}})).rows.map(r=>r.index),[3]);
  assert.deepEqual((await explorer.page({...pin,query:{search:'absent'}})).rows,[]);
  assert.deepEqual(dataset.rows.map(r=>r.values[0]),['Alpha','beta','alpha','',null]);
- for(const [patch,error] of [[{limit:81},'INVALID_EXPLORER_REQUEST'],[{columnLimit:13},'INVALID_EXPLORER_REQUEST'],
+ for(const [patch,error] of [[{limit:81},'INVALID_EXPLORER_REQUEST'],[{columnLimit:101},'INVALID_EXPLORER_REQUEST'],
   [{offset:-1},'INVALID_EXPLORER_REQUEST'],[{query:{filter:{columnId:text,state:'unknown'}}},'INVALID_EXPLORER_REQUEST'],
   [{query:{sort:{columnId:'foreign',direction:'desc'}}},'UNKNOWN_COLUMN'],[{version:2},'UNKNOWN_VERSION']])
   await assert.rejects(explorer.page({...pin,...patch}),code(error));
@@ -237,6 +237,8 @@ test('the applied view label follows the view when a saved filter is restored or
   view.adopt(dataset);
   assert.equal(label.textContent,'Filtered · Sorted');
   view.adopt({...dataset,version:2});
+  assert.equal(label.textContent,'Sorted','a sort stays through edits of the same worksheet');
+  view.adopt({...dataset,id:'other',version:1});
   assert.equal(label.textContent,'');
  }finally{view.show('denied');dom.window.close();}
 });

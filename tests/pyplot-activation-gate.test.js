@@ -73,9 +73,14 @@ test('attachWorker defaults importsEnabled to false and the test-only enabling w
  const shipped=fs.readdirSync(core,{recursive:true}).filter(f=>/\.m?js$/.test(f));
  for(const f of shipped)assert.doesNotMatch(fs.readFileSync(path.join(core,f),'utf8'),/importsEnabled\s*:\s*true/,f);
 });
-test('wizard default is not live',async()=>{
- const src=read('import-wizard.mjs');assert.match(src,/liveImports/);
- assert.doesNotMatch(src,/liveImports\s*=\s*true/);
+test('the Open file window cannot read a file unless importing is allowed',async()=>{
+ const {JSDOM}=require('jsdom');
+ const {createImportDialog}=await import('../pyplot/core/import-dialog.mjs');
+ const {document}=new JSDOM(fs.readFileSync(path.join(__dirname,'../pyplot/index.html'),'utf8')).window;
+ const dialog=createImportDialog({document});dialog.show('ready');
+ assert.equal(dialog.open(new File(['A\n1\n'],'a.csv')),false);
+ assert.match(document.getElementById('pp-import-body').textContent,/cannot import/);
+ assert.equal(document.querySelectorAll('#pyplot-import-wizard button').length,0);
 });
 test('header drift: blank and whitespace headers are unnamed on both sides (DATA-07)',async()=>{
  const {headerMatches}=await import('../pyplot/core/ingest/headers.mjs');

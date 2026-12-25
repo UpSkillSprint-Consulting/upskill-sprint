@@ -1,5 +1,9 @@
+import {cellAlignment,columnTypeName,createTypeSelect,typeSelectKeys} from './column-type.mjs';
 import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
+import {SHEET_COLUMNS,saveBeforeClicks} from './sheet-size.mjs';
+import {createSheetExtension} from './sheet-extension.mjs';
+import {EMPTY_HEADING,createSheetPanels,menuKeys,placeMenu,sheetCommands} from './sheet-menu.mjs';
 import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
 import {createValidationView} from './validation-view.mjs';
 import {worksheetPasteCells,worksheetClearCells} from './worksheet-paste.mjs';
@@ -22,10 +26,10 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  let ready=false,generation=0,active=null,wanted=null,datasets=[],current=null,view={},tile=null,columnOffset=0,selected=null,draft=null,readOnly=false,restored=null;
  let range=null,anchor=null;
  // What is highlighted, by ID, so it survives scrolling, a rename or an edit: {mode:'cell'|'column'|'row',rowId,columnId}.
- let highlight=null,scrollAfterLoad=null,focusHeader=null,columnNote='';
+ let highlight=null,scrollAfterLoad=null,focusHeader=null,afterLoad=null,columnNote='';
  const settings=worksheetSettings(document);
  let visibleHeader=null;
- let requestedRow=null;
+ let requestedRow=null,runCommand=async()=>{};
  const copy=document.getElementById('pe-copy');
  const rangeStatus=document.getElementById('pe-selection');
  const cut=document.getElementById('pe-cut'),paste=document.getElementById('pe-paste');
@@ -33,12 +37,16 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  const structure=document.getElementById('pe-structure');
  const editHistory=new Map();
  const worksheet=managed&&copy&&rangeStatus;
+ const pageColumns=worksheet?SHEET_COLUMNS:EXPLORER_PAGE_COLUMNS;
  const rename=document.getElementById('pe-rename-column');
  const columnName=document.getElementById('pe-column-name');
  const appliedView=document.getElementById('pp-applied-sheet-view');
  function showAppliedView(){
-  if(appliedView)appliedView.textContent=[view.search?.trim()&&'Search active',view.filter&&'Filtered',view.sort&&'Sorted'].filter(Boolean).join(' · ');
+  const shown=current?.rowFilter&&'Filter on'+(tile?.allRows===undefined?'':': '+(viewingRows()?'':tile.total.toLocaleString('en')+' of ')+tile.allRows.toLocaleString('en')+' rows');
+  if(appliedView)appliedView.textContent=[shown,view.search?.trim()&&'Search active',view.filter&&'Filtered',view.sort&&'Sorted'].filter(Boolean).join(' · ');
  }
+ // Another search narrows what is shown, so the row count then says nothing about the filter.
+ const viewingRows=()=>Boolean(view.search?.trim()||view.filter);
  const cache=new Map();
  const currentKey=()=>({datasetId:current.id,version:current.version});
  const chooseColumn=()=>current?.columns.find(c=>c.id===el.column.value);
@@ -67,9 +75,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(!current||active||!canLeave())return;
    view={};el.search.value=el.filter.value=el.sort.value='';showAppliedView();cache.clear();
    if(el.column.value!==columnId){el.column.value=columnId;el.type.value=chooseColumn().type;validation.columnChanged(chooseColumn());}
-   columnOffset=Math.floor(current.columns.findIndex(c=>c.id===columnId)/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
+   columnOffset=Math.floor(current.columns.findIndex(c=>c.id===columnId)/pageColumns)*pageColumns;
    selected={id:issue.rowId,index:issue.rowIndex};draft=null;
-   changeWindow(Math.floor(issue.rowIndex/STEP)*STEP);
+   goToRow(issue.rowIndex);
    el.scroll.focus({preventScroll:true});
   },
   committed:(next,columnId)=>{
@@ -132,7 +140,10 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   });
  }
  function choose(dataset,columnId){
-  clearRange(dataset?.id!==undefined&&dataset.id===current?.id);current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;requestedRow=null;cache.clear();
+  if(dataset?.id===current?.id)extension?.clear();else extension?.forget();
+  // A sort stays through edits of the same worksheet.
+  const sort=worksheet&&dataset?.id===current?.id&&dataset?.columns.some(column=>column.id===view.sort?.columnId)?view.sort:null;
+  clearRange(dataset?.id!==undefined&&dataset.id===current?.id);current=dataset??null;view=sort?{sort}:{};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;requestedRow=null;cache.clear();
   onDataset(current,{historical:readOnly});
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
   el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
@@ -244,29 +255,64 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(event.key==='Enter'||event.key==='Escape'){event.preventDefault();close(event.key==='Enter',true);}
   });
   input.addEventListener('blur',()=>close(true,false));
-  heading.replaceChildren(...before.filter(item=>item.nodeType===1),input);
+  heading.replaceChildren(...before.filter(item=>!item.classList.contains('pp-sheet-name')),input);
   input.focus();input.select();
  }
- function renameTo(column,name,refocus=false){
-  // Row positions hold only in the unfiltered sheet.
-  const place=tile&&!view.search?.trim()&&!view.filter&&!view.sort?{offset:tile.offset,columnOffset,top:el.scroll.scrollTop,left:el.scroll.scrollLeft}:null;
+ function changeColumn(column,change,{refocus,onError,done=()=>null}={}){
+  // Row positions do not hold in a search.
+  const place=tile&&!view.search?.trim()&&!view.filter?{offset:tile.offset,columnOffset,top:el.scroll.scrollTop,left:el.scroll.scrollLeft}:null;
   return run(async(signal,isCurrent)=>{
-   const next=await api.revise(current.id,current.version,{columns:[{id:column.id,name}]},{signal});
+   const next=await change(signal);
    if(!isCurrent())return;
    choose(next,column.id);wanted=0;
    if(place){columnOffset=place.columnOffset;wanted=place.offset;scrollAfterLoad=place;}
-   if(refocus)focusHeader=column.id;
+   if(refocus)focusHeader=refocus;
+   afterLoad=done(next);
    onChanged();
+  },{onError});
+ }
+ const renameTo=(column,name,refocus=false)=>changeColumn(column,
+  signal=>api.revise(current.id,current.version,{columns:[{id:column.id,name}]},{signal}),{refocus:refocus&&{id:column.id}});
+ // A type says how to read the stored values. The values stay as they are, so any change can be taken back.
+ function changeType(index,select){
+  const column=tile.columns[index],shown=column.type==='integer'?'number':column.type,type=select.value;
+  const restore=()=>{select.value=shown;};
+  if(type===shown)return;
+  if(!ready||active||readOnly||!canLeave()){restore();return;}
+  const name='C'+(tile.columnOffset+index+1)+' ('+column.name.slice(0,80)+')';
+  void changeColumn(column,signal=>api.explorerOverride({datasetId:current.id,version:current.version,columnId:column.id,type},{signal}),{
+   refocus:{id:column.id,type:true},onError:restore,
+   done:({validation})=>{
+    const unread=(validation?.counts?.invalid??0)+(validation?.counts?.unresolved??0);
+    return name+' is now '+columnTypeName(type)+'.'+(unread?' '+unread.toLocaleString('en')+(unread===1?' value does':' values do')+
+     ' not fit and will be left out of analyses. Choose '+columnTypeName(column.type)+' to go back.':'');
+   }
   });
  }
  if(worksheet){
-  const headingOf=event=>event.target.closest('[data-pe-column-id]');
+  const headingOf=event=>event.target.closest('.pp-column-type, .pp-sheet-open')?null:event.target.closest('[data-pe-column-id]');
   const indexOf=heading=>[...el.head.querySelectorAll('[data-pe-column-id]')].indexOf(heading);
   el.head.addEventListener('click',event=>{
    const heading=headingOf(event);
    if(!heading||heading.querySelector('input')||!settings.on('column'))return;
    if(selectHeading(indexOf(heading),event.shiftKey))heading.focus({preventScroll:true});
   });
+  el.head.addEventListener('change',event=>{
+   const select=event.target.closest('.pp-column-type');
+   if(select&&!select.closest('.pp-sheet-extra'))changeType(indexOf(select.closest('[data-pe-column-id]')),select);
+  });
+  el.head.addEventListener('keydown',event=>{
+   const heading=event.target.closest('.pp-column-type')&&event.target.closest('[data-pe-column-id]');
+   if(!heading)return;
+   typeSelectKeys(event,key=>{
+    const index=indexOf(heading);
+    if(key==='ArrowUp')heading.focus();
+    else if(key==='ArrowDown')el.body.querySelector('[data-pe-position="0"][data-pe-column="'+index+'"]')?.focus();
+    else el.head.querySelectorAll('.pp-column-type')[index+(key==='ArrowRight'?1:-1)]?.focus();
+   });
+  },true);
+  const showTypes=()=>el.table.classList.toggle('pp-sheet-no-types',!settings.on('types'));
+  settings.onChange(showTypes);showTypes();
   el.head.addEventListener('dblclick',event=>{
    const heading=headingOf(event);
    if(heading&&settings.on('rename'))renameHeading(indexOf(heading),heading);
@@ -366,6 +412,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    menu.hidePopover();
    return true;
   }
+  const panels=createSheetPanels(document,root),commands=node('div');
+  commands.className='pp-sheet-commands';
   const editStructure=node('button','Edit rows or columns'),renameColumn=node('button','Rename column');
   editStructure.type=renameColumn.type='button';
   editStructure.addEventListener('click',()=>{
@@ -379,38 +427,143 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    position.focus();
   });
   renameColumn.addEventListener('click',()=>{
+   if(context.extra){menu.hidePopover();context.extra.querySelector('.pp-sheet-name').dispatchEvent(new document.defaultView.MouseEvent('dblclick',{bubbles:true}));return;}
    if(chooseContext())document.getElementById('pe-column-name').focus();
   });
-  menu.append(editStructure,renameColumn);
-  root.append(menu);
-  function openWorksheetContext(event){
-   if(event.target.closest('input'))return;
-   const row=event.target.closest('th[scope="row"]')?.querySelector('[data-pe-row]');
-   const cell=event.type==='keydown'?event.target.closest('[data-pe-column]'):null;
-   const column=event.target.closest('[data-pe-column-id]')?.dataset.peColumnId??
-    (cell?tile?.columns[Number(cell.dataset.peColumn)]?.id:undefined);
-   if(!ready||!current||readOnly||active||!menu.showPopover||(!row&&!column)||!canLeave())return;
-   event.preventDefault();
-   context={dataset:current.id,version:current.version,column,trigger:row??cell??el.scroll,
-    index:column?current.columns.findIndex(item=>item.id===column):Number(row.dataset.peRow)};
-   renameColumn.hidden=!column;
-   menu.setAttribute('aria-label',column?'Column actions':'Row actions');
-   const rect=event.target.getBoundingClientRect();
-   menu.style.left=Math.max(4,Math.min(event.clientX||rect.left,document.defaultView.innerWidth-210))+'px';
-   menu.style.top=Math.max(4,Math.min(event.clientY||rect.bottom,document.defaultView.innerHeight-110))+'px';
-   menu.hidden=false;menu.showPopover();
-   editStructure.focus();
+  menu.append(commands,editStructure,renameColumn);
+  // The rows or columns a command works on: the selection when the menu was opened inside it, otherwise the one clicked.
+  function targets(){
+   const {column,index}=context;
+   if(column){
+    const at=tile.columns.findIndex(item=>item.id===column);
+    if(highlight?.mode==='column'&&range&&at>=range.left&&at<=range.right)return tile.columns.slice(range.left,range.right+1).map((item,i)=>({position:tile.columnOffset+range.left+i,identity:item.id,name:item.name}));
+    return [{position:index,identity:column,name:current.columns[index].name}];
+   }
+   const at=tile.rows.findIndex(row=>row.index===index);
+   const rows=highlight?.mode==='row'&&range&&at>=range.top&&at<=range.bottom?tile.rows.slice(range.top,range.bottom+1):[tile.rows[at]];
+   return rows.map(row=>({position:row.index,identity:row.id})).sort((a,b)=>a.position-b.position);
   }
-  el.table.addEventListener('contextmenu',openWorksheetContext);
+  // Runs one change of the worksheet and keeps the place on screen.
+  function change(job,said){
+   const place={top:el.scroll.scrollTop,left:el.scroll.scrollLeft},from=tile?.offset??0,offset=columnOffset;
+   void run(async(signal,isCurrent)=>{
+    const next=await job(signal);
+    if(!isCurrent())return;
+    if(next.unchanged){status(said(next));return;}
+    edited(next,chooseColumn()?.id);
+    columnOffset=Math.min(offset,Math.floor((next.columnCount-1)/pageColumns)*pageColumns);
+    const last=Math.max(0,(next.shownRows??next.rowCount)-1);
+    wanted=Math.min(from,Math.floor(last/STEP)*STEP);scrollAfterLoad=wanted===from?place:{top:wanted*ROW_HEIGHT,left:place.left};afterLoad=said(next);
+   });
+  }
+  const many=(count,one)=>count.toLocaleString('en')+' '+one+(count===1?'':'s');
+  function bulk(action,chosen,axis,extra={}){
+   const key=currentKey(),done={delete:'Deleted',duplicate:'Duplicated',clear:'Cleared'}[action];
+   change(signal=>api.explorerBulk({...key,axis,action,positions:chosen.map(item=>item.position),identities:chosen.map(item=>item.identity),...extra},{signal}),
+    next=>next.unchanged?action==='replace'?'Nothing matched, so nothing was replaced.':'There was nothing to clear.':
+     (action==='replace'?'Replaced '+many(next.changed,'cell'):done+' '+many(chosen.length,axis))+'. Undo takes this back.');
+  }
+  const filterText=next=>next.shownRows===undefined?'The filter was removed. All '+many(next.rowCount,'row')+' are shown and used in analyses.':
+   'Filter on: '+next.shownRows.toLocaleString('en')+' of '+many(next.rowCount,'row')+' shown. Analyses use only these rows.';
+  const setFilter=request=>{const key=currentKey();change(signal=>api.explorerFilter({...key,...request},{signal}),filterText);};
+  function sortBy(columnId,direction){
+   view={...view};delete view.sort;
+   if(direction)view.sort={columnId,direction};
+   clearRange();cache.clear();selected=null;draft=null;wanted=null;tile=null;el.edit.hidden=el.cell.hidden=true;
+   showAppliedView();afterLoad=direction?'Sorted. Only the order on screen changes, so control charts and subgroups keep the order of the data.':'The rows are back in their original order.';
+   changeWindow(0);onConfigurationChanged();
+  }
+  function showCommands(place){
+   const {column,trigger}=context,axis=column?'column':'row',chosen=targets(),single=chosen.length===1,plural=single?axis:chosen.length+' '+axis+'s';
+   const entry=column&&current.rowFilter?.find(item=>item.columnId===column),sorted=view.sort?.columnId===column&&view.sort?.direction;
+   const name=column?'C'+(context.index+1)+' '+current.columns[context.index].name.slice(0,60):single?'row '+(chosen[0].position+1):plural;
+   const text=Object.fromEntries(sheetCommands(axis,plural).filter(Boolean));
+   const items=[
+    ...(column?[
+     [text['sort-asc'],()=>sortBy(column,'asc'),sorted==='asc'],[text['sort-desc'],()=>sortBy(column,'desc'),sorted==='desc'],
+     ...(view.sort?[['Clear sort',()=>sortBy(column,null)]]:[]),
+     [text.filter,()=>{const key=currentKey();void panels.filter({name,entry,place,trigger,load:(search,signal)=>api.explorerValues({...key,columnId:column,...(search?{search}:{})},{signal}),
+      apply:({values,condition})=>setFilter({columnId:column,...(values?{values}:{}),...(condition?{condition}:{})}),clear:()=>setFilter({columnId:column})});}],
+     ...(entry?[['Clear filter from this column',()=>setFilter({columnId:column})]]:[]),
+     ...((current.rowFilter?.length??0)>(entry?1:0)?[['Clear all filters',()=>setFilter({})]]:[]),null]:[]),
+    [text.duplicate,()=>bulk('duplicate',chosen,axis)],
+    [text.replace,()=>panels.replace({name:column&&!single?plural:name,place,trigger,apply:request=>bulk('replace',chosen,axis,request)})],
+    [text.clear,()=>bulk('clear',chosen,axis)],
+    [text.delete,()=>bulk('delete',chosen,axis)],null,
+   ];
+   commands.replaceChildren(...items.map(item=>{
+    if(!item)return node('hr');
+    const [label,action,on]=item,control=node('button',label);
+    control.type='button';if(on!==undefined)control.setAttribute('aria-pressed',String(on));
+    control.addEventListener('click',()=>{
+     const same=context.dataset===current?.id&&context.version===current.version;
+     if(!menu.hidden)menu.hidePopover();
+     if(same&&!active&&!readOnly&&canLeave())action();
+    });
+    return control;
+   }));
+  }
+  root.append(menu);
+  // The menu belongs to the headings: C1 with its type and name, and the row numbers, with or without data.
+  function headingAt(target){
+   const row=target.closest('#pe-body th[scope="row"]')?.querySelector('[data-pe-row]'),column=target.closest('[data-pe-column-id]');
+   if(row)return {axis:'row',index:Number(row.dataset.peRow),trigger:row};
+   if(column)return {axis:'column',column:column.dataset.peColumnId,index:current?.columns.findIndex(item=>item.id===column.dataset.peColumnId),trigger:column};
+   const extra=target.closest('#pe-head .pp-sheet-extra'),below=target.closest('.pp-sheet-tail tr > th');
+   return extra?{axis:'column',extra,trigger:el.scroll}:below?{axis:'row',empty:true,trigger:el.scroll}:null;
+  }
+  function openMenu(heading,place){
+   context={dataset:current.id,version:current.version,...heading};
+   const isColumn=heading.axis==='column',empty=Boolean(heading.extra||heading.empty);
+   menu.setAttribute('aria-label',isColumn?'Column actions':'Row actions');
+   editStructure.hidden=empty;renameColumn.hidden=!isColumn;
+   if(empty){
+    commands.replaceChildren(...sheetCommands(heading.axis).map(item=>{
+     if(!item)return node('hr');
+     const control=node('button',item[1]);control.type='button';control.disabled=true;return control;
+    }),node('p',EMPTY_HEADING));
+   }else{
+    // As in Excel, a right-click outside the selection selects what was clicked.
+    const at=isColumn?tile.columns.findIndex(item=>item.id===heading.column):tile.rows.findIndex(item=>item.index===heading.index);
+    if(at>=0&&!(highlight?.mode===heading.axis&&range&&(isColumn?at>=range.left&&at<=range.right:at>=range.top&&at<=range.bottom)))
+     selectRange(isColumn?{row:0,column:at}:{row:at,column:0},false,heading.axis);
+    showCommands(place);
+   }
+   placeMenu(document,menu,place);
+   menu.querySelector('button:not(:disabled):not([hidden])')?.focus();
+  }
+  function openWorksheetContext(event){
+   if(event.target.closest('input')||!headingAt(event.target)||!ready||!current||!menu.showPopover)return;
+   event.preventDefault();
+   if(readOnly){status('This is an earlier version. Open the current one to change it.');return;}
+   const rect=event.target.getBoundingClientRect(),place={x:event.clientX||rect.left,y:event.clientY||rect.bottom},{target}=event;
+   const open=item=>{const heading=item&&tile&&canLeave()?headingAt(item):null;if(heading)openMenu(heading,place);};
+   if(!active&&wanted===null&&!extension?.waiting){open(target);return;}
+   // Typed cells are saved first, and work in progress ends first. The headings can be redrawn in between.
+   void (async()=>{
+    if(extension?.waiting&&!await extension.commit())return;
+    if(await idle())open(target.isConnected?target:document.elementFromPoint(place.x,place.y));
+   })();
+  }
+  // Runs one heading command by name. The empty sheet uses it after its cells have become this worksheet.
+  runCommand=async({axis,index,id})=>{
+   for(let wait=0;(!tile||active||wanted!==null)&&wait<200;wait++)await new Promise(resolve=>setTimeout(resolve,25));
+   if(!tile||readOnly||!canLeave())return;
+   const trigger=axis==='column'?el.head.querySelectorAll('[data-pe-column-id]')[index]:el.body.querySelector('[data-pe-row="'+index+'"]');
+   if(!trigger)return;
+   const heading=headingAt(trigger),box=trigger.getBoundingClientRect(),label=sheetCommands(axis).find(item=>item?.[0]===id)?.[1];
+   context={dataset:current.id,version:current.version,...heading};clearRange();showCommands({x:box.left,y:box.bottom});
+   [...commands.querySelectorAll('button')].find(item=>item.textContent===label)?.click();
+  };
+  el.scroll.addEventListener('contextmenu',openWorksheetContext);
   el.table.addEventListener('keydown',event=>{
    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openWorksheetContext(event);
   });
-  menu.addEventListener('keydown',event=>{
-   if(event.key!=='Escape')return;
-   event.preventDefault();
-   menu.hidePopover();
-   context?.trigger.focus({preventScroll:true});
-  });
+  el.head.addEventListener('click',event=>{
+   if(!event.target.closest('.pp-sheet-open'))return;
+   event.stopPropagation();openWorksheetContext(event);
+  },true);
+  menu.addEventListener('keydown',event=>menuKeys(document,menu,event,()=>{menu.hidePopover();context?.trigger.focus({preventScroll:true});}));
   for(const control of [axis,action])control.addEventListener('change',()=>{position.value='';destination.value='';updateStructureControls();});
   form.addEventListener('submit',event=>{
    event.preventDefault();
@@ -423,7 +576,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     if(change.action!=='insert'){
      if(change.axis==='column')change.identity=current.columns[index]?.id;
      else{
-      const page=await api.explorerPage({...key,offset:index,limit:1,columnLimit:1},{signal});
+      const page=await api.explorerPage({...key,offset:index,limit:1,columnLimit:1,allRows:true},{signal});
       if(!isCurrent()||signal.aborted)return;
       change.identity=page.rows[0]?.id;
      }
@@ -495,8 +648,13 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  // Like Excel, a sorted or filtered column says so in its heading.
  const MARKS={asc:['M6 2v8M3 5l3-3 3 3','Sorted ascending'],desc:['M6 2v8M3 7l3 3 3-3','Sorted descending'],filter:['M1.5 2h9L7 6.5V10L5 9V6.5z','Filtered']};
  function markHeading(heading,index,columnId){
-  const sort=view.sort?.columnId===columnId?view.sort.direction:null,active=[sort,view.filter?.columnId===columnId&&'filter'].filter(Boolean);
+  const sort=view.sort?.columnId===columnId?view.sort.direction:null,active=[sort,(view.filter?.columnId===columnId||current.rowFilter?.some(entry=>entry.columnId===columnId))&&'filter'].filter(Boolean);
   if(sort)heading.setAttribute('aria-sort',sort==='asc'?'ascending':'descending');
+  if(!readOnly&&structure){
+   // The arrow opens the same menu as a right-click, so it also works by touch.
+   const open=node('button');open.type='button';open.className='pp-sheet-open';open.tabIndex=-1;open.dataset.peMenu=columnId;open.setAttribute('aria-label','Sort, filter and more for column '+index.textContent);
+   index.append(open);
+  }
   if(!active.length)return;
   const marks=node('span');marks.className='pp-sheet-marks';
   for(const kind of active){
@@ -511,12 +669,14 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(changed)clearRange(true);
   tile=page;
   const activeRowIndex=Number(document.activeElement?.dataset?.peRow);
-  const headerKey=JSON.stringify([page.columnOffset,page.columns.map(({id,name})=>[id,name]),view.sort,view.filter]);
+  const headerKey=JSON.stringify([page.columnOffset,page.columns.map(({id,name,type})=>[id,name,type]),view.sort,view.filter,current.rowFilter,readOnly]);
   if(visibleHeader!==headerKey||!el.head.firstChild){
    const header=node('tr'),rowHeader=node('th','Source row');rowHeader.scope='col';header.append(rowHeader);
    for(const [i,col] of page.columns.entries()){
-    const th=node('th',col.name);
-    if(worksheet){const index=node('span','C'+(page.columnOffset+i+1));index.className='pp-worksheet-column-index';th.prepend(index);th.dataset.peColumnId=col.id;th.tabIndex=-1;markHeading(th,index,col.id);}
+    const th=node('th',worksheet?null:col.name);
+    if(worksheet){const index=node('span','C'+(page.columnOffset+i+1));index.className='pp-worksheet-column-index';th.prepend(index);th.dataset.peColumnId=col.id;th.tabIndex=-1;markHeading(th,index,col.id);
+     const type=createTypeSelect(document,{value:col.type,label:'Data type of C'+(page.columnOffset+i+1)+', '+col.name.slice(0,200)});
+     const name=node('span',col.name);name.className='pp-sheet-name';type.disabled=readOnly;th.append(type,name);}
     th.scope='col';th.title=[col.name,...[...th.querySelectorAll('[data-mark]')].map(mark=>mark.getAttribute('aria-label'))].join(' · ');th.setAttribute('aria-colindex',String(page.columnOffset+i+2));header.append(th);
    }
    el.head.replaceChildren(header);
@@ -555,12 +715,14 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     for(const b of el.body.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===pick));
     if(worksheet&&settings.on('row'))selectRange({row:position,column:0},event.shiftKey&&highlight?.mode==='row','row');
    });
+   // The box around a row number marks a row that holds data. Hidden columns may hold some, so those rows keep it.
+   if(worksheet&&page.columns.length===current.columnCount)tr.classList.toggle('pp-row-empty',row.values.every(({value})=>value===null||value===''));
    th.append(pick);tr.append(th);
    for(let i=0;i<row.values.length;i++){
     const c=row.values[i],col=page.columns[i];
     const text=formatExplorerValue(c.value,col.storedType??col.type)+(c.truncated?'…':'');
     const td=node('td',text);td.title=text;td.setAttribute('aria-colindex',String(page.columnOffset+i+2));
-    if(worksheet)bindWorksheetCell(td,page,position,i);
+    if(worksheet){td.dataset.align=cellAlignment(c.value,col.type);bindWorksheetCell(td,page,position,i);}
     if(c.value===null||c.value==='')td.className='pe-empty-value';
     tr.append(td);
    }
@@ -577,7 +739,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   el['rows-prev'].disabled=page.offset===0;
   el['rows-next'].disabled=page.offset+page.rows.length>=page.total;
   el['cols-prev'].disabled=columnOffset===0;
-  el['cols-next'].disabled=columnOffset+EXPLORER_PAGE_COLUMNS>=current.columnCount;
+  el['cols-next'].disabled=columnOffset+pageColumns>=current.columnCount;
   if(changed&&highlight){
    // A whole column or row stays selected on the rows now shown. A single cell keeps only its highlight.
    const {mode,rowId,columnId}=highlight,row=page.rows.findIndex(item=>item.id===rowId),column=page.columns.findIndex(item=>item.id===columnId);
@@ -586,11 +748,17 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    else showHighlight();
   }
   if(scrollAfterLoad){el.scroll.scrollTop=scrollAfterLoad.top;el.scroll.scrollLeft=scrollAfterLoad.left;scrollAfterLoad=null;}
-  if(focusHeader){[...el.head.querySelectorAll('[data-pe-column-id]')].find(item=>item.dataset.peColumnId===focusHeader)?.focus({preventScroll:true});focusHeader=null;}
+  if(focusHeader){
+   const heading=[...el.head.querySelectorAll('[data-pe-column-id]')].find(item=>item.dataset.peColumnId===focusHeader.id);
+   (focusHeader.type?heading?.querySelector('select'):heading)?.focus({preventScroll:true});focusHeader=null;
+  }
   const visible=selected&&page.rows.find(r=>r.id===selected.id);
   if(visible){selected=visible;showEditor();}
+  showAppliedView();
   status(page.rows.length?'Showing rows '+(page.offset+1)+' to '+(page.offset+page.rows.length)+' of '+page.total+' matching.':'No rows match. Change the search or filter.');
   if(changed)describeSelection();
+  if(afterLoad){status(afterLoad);afterLoad=null;}
+  extension?.refresh();
  }
  function bindWorksheetCell(cell,page,row,column){
   const point={row,column};
@@ -626,6 +794,12 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(next.row===-1&&!event.shiftKey&&!page.offset){
     event.preventDefault();el.head.querySelectorAll('[data-pe-column-id]')[column].focus();return;
    }
+   if(extension&&!event.shiftKey){
+    const below=vertical===1&&!page.rows[next.row]&&page.offset+page.rows.length>=page.total&&!viewingRows(),column=page.columnOffset+next.column;
+    if(column>=current.columnCount||below){
+     event.preventDefault();extension.select(below?current.rowCount:page.rows[row].index,column);return;
+    }
+   }
    if(!page.rows[next.row]||!page.columns[next.column])return;
    event.preventDefault();
    if(event.shiftKey&&!anchor)anchor=point;
@@ -633,6 +807,54 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    el.body.querySelector('[data-pe-position="'+next.row+'"][data-pe-column="'+next.column+'"]').focus();
   });
  }
+ const idle=async()=>{for(let wait=0;(active||wanted!==null)&&wait<200;wait++)await new Promise(resolve=>setTimeout(resolve,25));return !active;};
+ const cellAt=(row,column)=>{
+  const position=tile?.rows.findIndex(item=>item.index===row)??-1;
+  return el.body.querySelector('[data-pe-position="'+position+'"][data-pe-column="'+(column-columnOffset)+'"]');
+ };
+ const extension=worksheet?createSheetExtension(document,{scroll:el.scroll,table:el.table,head:el.head,body:el.body,say:status,
+  state(){
+   return {id:current?.id,filtered:Boolean(current?.rowFilter||viewingRows()||view.sort),rows:(tile?.rows??[]).map(row=>row.index),complete:Boolean(tile)&&tile.offset+tile.rows.length>=tile.total,rowCount:current?.rowCount??0,columnCount:current?.columnCount??0,offset:columnOffset,shown:tile?.columns.length??0,
+    lastPage:columnOffset+pageColumns>=(current?.columnCount??0),editable:ready&&!readOnly,focus:settings.on('focus'),
+    columns:(current?.columns??[]).map((column,index)=>tile?.columns[index-columnOffset]??column)};
+  },
+  // Only one cell is active at a time, so moving into an empty cell drops the selection in the data.
+  enter(){
+   clearRange();
+   for(const cell of el.body.querySelectorAll('[data-pe-column]'))cell.setAttribute('aria-selected','false');
+   if(tile)showHighlight();
+  },
+  leaveTo(row,column){
+   const cell=cellAt(row,column);
+   if(cell){cell.focus();cell.click();}
+  },
+  async save(request){
+   if(!await idle()||readOnly||!canLeave())return false;
+   const place={top:el.scroll.scrollTop,left:el.scroll.scrollLeft},from=tile?.offset??0,offset=columnOffset;
+   let done=false;
+   await run(async(signal,isCurrent)=>{
+    let next=await api.explorerExtend({...currentKey(),...request,columns:request.columns.map(({name,type})=>({name,type}))},{signal});
+    // Dates, times and true/false are stored as typed and then read as the chosen type, as in any other column.
+    for(const [index,{then:type}] of request.columns.entries())if(type)
+     next={...await api.explorerOverride({datasetId:next.id,version:next.version,columnId:next.columns[current.columnCount+index].id,type},{signal})};
+    if(!isCurrent())return;
+    done=true;
+    edited(next,chooseColumn()?.id);
+    columnOffset=offset;wanted=from;scrollAfterLoad=place;
+   });
+   if(done)await idle();
+   return done;
+  }}):null;
+ if(extension)saveBeforeClicks(document,{waiting:()=>extension.waiting,save:extension.commit,
+  within:'button, summary, a[href], td[data-pe-column], th[data-pe-column-id]',skip:control=>extension.bar.contains(control)||Boolean(control.closest('.pp-sheet-more')),
+  async find(control){
+   if(control.isConnected)return control;
+   const {peColumn,peColumnId,pePosition,peRow,peMenu}=control.dataset;
+   if(peMenu)return [...el.head.querySelectorAll('.pp-sheet-open')].find(item=>item.dataset.peMenu===peMenu);
+   if(peColumnId)return [...el.head.querySelectorAll('[data-pe-column-id]')].find(item=>item.dataset.peColumnId===peColumnId);
+   if(peRow)return el.body.querySelector('[data-pe-row="'+peRow+'"]');
+   return pePosition?el.body.querySelector('[data-pe-position="'+pePosition+'"][data-pe-column="'+peColumn+'"]'):null;
+  }});
  function load(offset){
   if(!current||!ready)return;
   if(active){wanted=offset;return;}
@@ -640,7 +862,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(stored){showTile(stored);return;}
   const query=view;
   run(async(signal,isCurrent)=>{
-   const page=await api.explorerPage({...currentKey(),query,offset,columnOffset},{signal});
+   const page=await api.explorerPage({...currentKey(),query,offset,columnOffset,columnLimit:pageColumns},{signal});
    if(!isCurrent()||query!==view)return;
    cache.set(key,page);
    if(cache.size>3)cache.delete(cache.keys().next().value);
@@ -654,6 +876,17 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  function changeWindow(offset){
   el.scroll.scrollTop=offset*ROW_HEIGHT;
   load(offset);
+ }
+ // Shows a source row. A filter can hide it, and then its place is somewhere else.
+ function goToRow(rowIndex){
+  if(!current.rowFilter){changeWindow(Math.floor(rowIndex/STEP)*STEP);return;}
+  void run(async(signal,isCurrent)=>{
+   const {found}=await api.explorerPage({...currentKey(),query:{},offset:0,limit:1,columnLimit:1,find:rowIndex},{signal});
+   if(!isCurrent())return;
+   if(found<0){requestedRow=selected=null;afterLoad='Row '+(rowIndex+1)+' is hidden by a filter. Clear the filter to see it.';}
+   const offset=Math.floor(Math.max(0,found)/STEP)*STEP;
+   el.scroll.scrollTop=offset*ROW_HEIGHT;wanted=offset;
+  });
  }
  function editCell(point){
   if(!selectCell(point,false))return;
@@ -698,7 +931,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(worksheet&&columnName)columnName.value=chooseColumn()?.name??'';
   validation.columnChanged(chooseColumn());
   if(tile&&!tile.columns.some(c=>c.id===el.column.value)&&!active){
-   columnOffset=Math.floor(current.columns.findIndex(c=>c.id===el.column.value)/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
+   columnOffset=Math.floor(current.columns.findIndex(c=>c.id===el.column.value)/pageColumns)*pageColumns;
    load(tile.offset);
   }else showEditor();
   onConfigurationChanged();
@@ -712,6 +945,15 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  });
  el.query.addEventListener('submit',event=>{
   event.preventDefault();if(active||!current||!canLeave())return;
+  // The Clear button has no submitter. It removes the column filters as well.
+  if(!event.submitter&&current.rowFilter&&!readOnly){
+   view={};
+   void run(async(signal,isCurrent)=>{
+    const next=await api.explorerFilter(currentKey(),{signal});
+    if(isCurrent()){view={};edited(next,el.column.value);}
+   });
+   return;
+  }
   const columnId=el.column.value,search=el.search.value;
   view={search,...(el.filter.value?{filter:{columnId,state:el.filter.value}}:{}),
    ...(el.sort.value?{sort:{columnId,direction:el.sort.value}}:{})};
@@ -735,7 +977,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  for(const [button,direction] of [['cols-prev',-1],['cols-next',1]])
   el[button].addEventListener('click',()=>{
    if(!tile||active)return;
-   columnOffset+=direction*EXPLORER_PAGE_COLUMNS;el.scroll.scrollLeft=0;load(tile.offset);onConfigurationChanged();
+   columnOffset+=direction*pageColumns;el.scroll.scrollLeft=0;load(tile.offset);onConfigurationChanged();
   });
  for(const [button,isColumn] of [['dataset-profile',false],['column-profile',true]])
   el[button].addEventListener('click',()=>run(async(signal,isCurrent)=>{
@@ -783,7 +1025,11 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  });
  setBusy(false);
  return Object.freeze({
-  canSwitch:canLeave,
+  command:command=>runCommand(command),
+  canSwitch(){
+   if(extension?.waiting){status('Add or discard the new cells first.');return false;}
+   return canLeave();
+  },
   jumpToRow(rowIndex,columnId){
    const index=current?.columns.findIndex(column=>column.id===columnId);
    if(!ready||index==null||index<0||rowIndex<0||rowIndex>=current.rowCount||!canLeave())return;
@@ -793,9 +1039,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    el.column.value=columnId;
    el.type.value=chooseColumn().type;
    validation.columnChanged(chooseColumn());
-   columnOffset=Math.floor(index/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
+   columnOffset=Math.floor(index/pageColumns)*pageColumns;
    el.scroll.scrollLeft=0;
-   changeWindow(Math.floor(rowIndex/STEP)*STEP);
+   goToRow(rowIndex);
    onConfigurationChanged();
   },
   getWorkspaceState(){

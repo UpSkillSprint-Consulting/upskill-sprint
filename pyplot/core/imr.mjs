@@ -396,7 +396,7 @@ export async function collectOrderedControlData(dataset,request,{signal,onProgre
  const selected=imrRowRanges(options.rows),estimated=imrRowRanges(options.estimateRows);
  const validMeasurement=measurements.map(({col,index})=>createObservationValidator(col,col.validationPolicy??dataset.validationPolicy,reader.storedType(index)));
  const start=request.selection?.start??0,end=request.selection?.end??reader.rowCount;
- if((end-start)*measurements.length>500000)fail('Select up to 500,000 row and measurement combinations.');
+ if(reader.shownCount(start,end)*measurements.length>500000)fail('Select up to 500,000 row and measurement combinations.');
  const groups=new Map(),panels=[];
  const stageType=stage?.col.type;
  const stageStarts=new Set(stage&&options.stageStart==='first'?options.stageValues.map(value=>stageInput(value,stageType)):[]);
@@ -422,6 +422,7 @@ export async function collectOrderedControlData(dataset,request,{signal,onProgre
    await yieldToEventLoop();
    if(signal?.aborted)throw new DataError('ABORTED','Control chart calculation cancelled.');
   }
+  if(reader.hidden(row))continue;
   const sourceRow=row+1,groupValue=read(row,group),stageValue=read(row,stage);
   const found=inRanges(selected,sourceRow)||Boolean(condition&&conditionOps[options.condition.operator](read(row,condition),conditionValue));
   const included=options.rowMode==='all'||(options.rowMode==='include'?found:!found);

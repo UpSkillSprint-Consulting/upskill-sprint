@@ -49,7 +49,7 @@ const commands = [
   { id: 'help.connection', category: 'Help', label: 'Check workspace connection', control: 'pyplot-test-workspace' },
   { id: 'file.workspaces', category: 'File', label: 'Workspaces', icon: 'open', target: 'pp-workspace-persistence', key: 'w' },
   { id: 'data.datasets', category: 'Data', label: 'Datasets', target: 'pp-dataset-manager', key: 'd' },
-  { id: 'file.import', category: 'File', label: 'Import wizard', icon: 'import', target: 'pyplot-import-wizard', key: 'i' },
+  { id: 'file.import', category: 'File', label: 'Open file', icon: 'import', target: 'pyplot-import-wizard', key: 'i' },
   { id: 'view.explorer', category: 'View', label: 'Data explorer', target: 'pp-explorer', key: 'e' },
   { id: 'data.validate', category: 'Data', label: 'Data validation', target: 'pv-panel', key: 'v' },
   { id: 'stat.profile', category: 'Stat', label: 'Statistical profile', icon: 'stat', target: 'pp-statistical-profile', key: 'p' },

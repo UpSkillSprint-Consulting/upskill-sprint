@@ -62,7 +62,7 @@ export function normalizeHistogramSnapshot(input, request) {
   const reasons=grouping?[...exclusionKeys,'missingGroup']:exclusionKeys;
   fields(observations.excluded,reasons);
   const excluded=reasons.map(key=>observations.excluded[key]);
-  if (observations.total !== (end - start)*columnCount || !cellCount(observations.included) || excluded.some(value => !cellCount(value)) ||
+  if (observations.total > (end - start)*columnCount || !cellCount(observations.included) || excluded.some(value => !cellCount(value)) ||
       grouping?.kind==='columns'&&observations.excluded.missingGroup!==0 ||
       observations.included + excluded.reduce((sum,value) => sum + value,0) !== observations.total) invalid();
   if (!Array.isArray(warnings) || warnings.length > 16 ||

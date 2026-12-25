@@ -45,14 +45,14 @@ export function projectionReader(plan){
 }
 
 export async function scopeRows(plan,checkpoint){
- const {scope,dataset}=plan;
+ const {scope,dataset,reader}=plan;
  const rows=new Uint32Array(scope.upper);
  const start=scope.mode==='range'?scope.offset:0;
  const end=scope.mode==='range'?scope.offset+scope.upper:dataset.rowCount;
  let count=0;
  for(let row=start;row<end;row++){
   if((row&511)===0)await checkpoint();
-  if(scope.mode==='ids'&&!scope.values.has(row)||scope.mode==='mask'&&!scope.mask[row]||
+  if(reader.hidden(row)||scope.mode==='ids'&&!scope.values.has(row)||scope.mode==='mask'&&!scope.mask[row]||
      scope.mode==='filter'&&!scope.filter.matches(row))continue;
   rows[count++]=row;
  }

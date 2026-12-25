@@ -1,8 +1,11 @@
+import {SHEET_COLUMNS} from './sheet-size.mjs';
 import {DataError,TYPES,MAX_CELL_EDITS} from './dataset.mjs';
 import {rowStore} from './data-access.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {formatExplorerValue} from './explorer-values.mjs';
 import {createObservationValidator} from './validation-values.mjs';
+import {MAX_FILTER_VALUES,filterKey,rowFilterTests} from './row-filter.mjs';
+import {TYPED_NUMBER} from './sheet-size.mjs';
 
 export const EXPLORER_PAGE_ROWS=80;
 export const EXPLORER_PAGE_COLUMNS=12;
@@ -109,9 +112,11 @@ export function createExplorerData(registry){
   editHistory(id,version){const state=editState(id,version);return {undo:!!state.undo.length,redo:!!state.redo.length};},
   async page(request,signal){
    abort(signal);
-   const reader=open(request,['query','offset','limit','columnOffset','columnLimit']),m=reader.metadata;
+   const reader=open(request,['query','offset','limit','columnOffset','columnLimit','allRows','find']),m=reader.metadata;
+   // The worksheet's own filter hides rows, unless a request needs every row.
+   const filtered=Boolean(m.rowFilter)&&request.allRows!==true;
    const offset=integer(request.offset??0,0,m.rowCount),limit=integer(request.limit??EXPLORER_PAGE_ROWS,1,EXPLORER_PAGE_ROWS);
-   const colStart=integer(request.columnOffset??0,0,m.columnCount),width=integer(request.columnLimit??EXPLORER_PAGE_COLUMNS,1,EXPLORER_PAGE_COLUMNS);
+   const colStart=integer(request.columnOffset??0,0,m.columnCount),width=integer(request.columnLimit??EXPLORER_PAGE_COLUMNS,1,SHEET_COLUMNS);
    const q=request.query??{};
    fields(q,['search','searchColumnId','filter','sort']);
    const search=q.search??'';
@@ -126,9 +131,9 @@ export function createExplorerData(registry){
     if(!['asc','desc'].includes(q.sort.direction))fail('INVALID_EXPLORER_REQUEST','Invalid sort direction');
     direction=q.sort.direction==='desc'?-1:1;
    }
-   const key=JSON.stringify([m.id,m.version,needle,searchIndex,filter?.index??-1,filter?.state,sortIndex,direction]);
+   const key=JSON.stringify([m.id,m.version,needle,searchIndex,filter?.index??-1,filter?.state,sortIndex,direction,filtered]);
    let indices=null,total=m.rowCount;
-   if(needle||filter||sortIndex>=0){
+   if(needle||filter||sortIndex>=0||filtered){
     if(cached?.key!==key){
      const checkpoint=checkpoints(signal);
      cached=null;
@@ -136,7 +141,7 @@ export function createExplorerData(registry){
      let work=0;
      for(let i=0;i<m.rowCount;i++){
       if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
-      if(filter&&!filter.matches(i))continue;
+      if(filtered&&reader.hidden(i)||filter&&!filter.matches(i))continue;
       if(needle){
        let found=false;
        const first=searchIndex<0?0:searchIndex,last=searchIndex<0?m.columnCount:searchIndex+1;
@@ -155,6 +160,8 @@ export function createExplorerData(registry){
      cached={key,indices,total};
     }else({indices,total}=cached);
    }
+   // Where one source row is shown, or -1 when a filter hides it.
+   const found=request.find===undefined?null:indices?indices.subarray(0,total).indexOf(integer(request.find,0,m.rowCount)):request.find;
    const columns=m.columns.slice(colStart,colStart+width).map(({id,name,type},i)=>{
     const storedType=reader.storedType(colStart+i);
     return {id,name,type,...(storedType!==type?{storedType}:{})};
@@ -168,7 +175,98 @@ export function createExplorerData(registry){
     });
     rows.push({index,id:reader.rowId(index),values});
    }
-   return {datasetId:m.id,version:m.version,total,offset,columnOffset:colStart,columns,rows};
+   return {datasetId:m.id,version:m.version,total,offset,columnOffset:colStart,columns,rows,...(found===null?{}:{found}),...(m.rowFilter?{allRows:m.rowCount}:{})};
+  },
+  // The distinct values of a column with their counts, as the filter list shows them. Like Excel, only the filters of
+  // the other columns apply.
+  async values(request,signal){
+   abort(signal);
+   const reader=open(request,['columnId','search']),m=reader.metadata,index=columnIndex(m,request.columnId),type=reader.storedType(index);
+   const search=request.search??'';
+   if(typeof search!=='string'||search.length>MAX_TEXT)fail('INVALID_EXPLORER_REQUEST','Search is too long or invalid');
+   const needle=search.trim().toLowerCase(),others=rowFilterTests(m.rowFilter?.filter(entry=>entry.columnId!==request.columnId),m.columns,reader.storedType);
+   const found=new Map(),checkpoint=checkpoints(signal);
+   let blanks=0,more=false,work=0;
+   for(let row=0;row<m.rowCount;row++){
+    if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
+    if(others.some(([column,shown])=>!shown(reader.value(row,column))))continue;
+    const value=reader.value(row,index);
+    if(value===null||value===''){blanks++;continue;}
+    const key=filterKey(value),item=found.get(key);
+    if(item){item.count++;continue;}
+    if(needle&&!formatExplorerValue(value,type).toLowerCase().includes(needle))continue;
+    if(found.size>=MAX_FILTER_VALUES){more=true;continue;}
+    found.set(key,{value,count:1});
+   }
+   const items=[...found.values()].sort((a,b)=>compare(a.value,b.value,1)).map(({value,count})=>({value,count,label:formatExplorerValue(value,type).slice(0,MAX_TEXT)}));
+   return {columnId:request.columnId,items,blanks,more};
+  },
+  // Replaces the filter of one column, or removes it. Without a column, removes all filters.
+  filter(request){
+   const {metadata:m}=open(request,['columnId','values','condition']),{columnId,values,condition}=request;
+   if(columnId!==undefined)columnIndex(m,columnId);
+   const state=editState(m.id,m.version),others=columnId===undefined?[]:(m.rowFilter??[]).filter(entry=>entry.columnId!==columnId);
+   const rowFilter=[...others,...(values||condition?[{columnId,...(values?{values}:{}),...(condition?{condition}:{})}]:[])];
+   const next=registry.revise(m.id,m.version,{rowFilter:rowFilter.length?rowFilter:null});
+   history.set(m.id,{version:next.version,undo:[...state.undo,{before:m.version,after:next.version}],redo:[]});
+   return next;
+  },
+  // Deletes, duplicates, clears or replaces in whole columns or in rows. Rows hidden by a filter are left alone when a
+  // column is cleared or searched, as in Excel.
+  async bulk(request,signal,beforeCommit){
+   const reader=open(request,['axis','action','positions','identities','find','replace','whole','matchCase']),m=reader.metadata;
+   const {axis,action,positions,identities}=request,byRow=axis==='row',size=byRow?m.rowCount:m.columnCount;
+   if(!byRow&&axis!=='column'||!['delete','duplicate','clear','replace'].includes(action)||!Array.isArray(positions)||!positions.length||
+      positions.length>size||!Array.isArray(identities)||identities.length!==positions.length)fail('INVALID_EXPLORER_REQUEST','Choose rows or columns to change.');
+   positions.forEach((position,i)=>{
+    integer(position,i?positions[i-1]+1:0,size-1);
+    if((byRow?reader.rowId(position):m.columns[position].id)!==identities[i])fail('VERSION_CONFLICT','The worksheet row or column changed.');
+   });
+   let change,read,changed=0;
+   if(action==='delete'){
+    const ranges=[];
+    for(const position of positions){const last=ranges.at(-1);if(last&&last[1]===position-1)last[1]=position;else ranges.push([position,position]);}
+    change={remove:{axis,ranges}};
+   }else if(action==='duplicate'){
+    if(positions.at(-1)-positions[0]!==positions.length-1)fail('INVALID_EXPLORER_REQUEST','Choose rows or columns that are next to each other to duplicate them.');
+    change={copy:{axis,index:positions[0],count:positions.length}};
+   }else{
+    const rows=byRow?new Set(positions):null,touches=row=>rows?rows.has(row):!reader.hidden(row);
+    let next=()=>null;
+    if(action==='replace'){
+     const {find,replace,whole=false,matchCase=false}=request;
+     if(typeof find!=='string'||typeof replace!=='string'||find.length>4096||replace.length>4096||typeof whole!=='boolean'||typeof matchCase!=='boolean'||!find&&!whole)
+      fail('INVALID_EXPLORER_REQUEST','Enter the text to find.');
+     const same=text=>matchCase?text:text.toLowerCase(),want=same(find);
+     const pattern=find&&new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),matchCase?'g':'gi');
+     next=(value,column)=>{
+      const type=reader.storedType(column),blank=value===null||value==='',text=blank?'':formatExplorerValue(value,type);
+      if(whole?same(text)!==want:blank||!same(text).includes(want))return value;
+      const result=whole?replace:text.replace(pattern,()=>replace);
+      if(result==='')return null;
+      if(typeof value==='boolean'&&/^(?:true|false)$/i.test(result))return result.toLowerCase()==='true';
+      return TYPED_NUMBER.test(result)&&(typeof value==='number'||['number','integer'].includes(m.columns[column].type))?Number(result):result;
+     };
+    }
+    // Look first, so a search that finds nothing adds no version.
+    const touched=new Set(),checkpoint=checkpoints(signal);
+    let work=0;
+    for(let row=0;row<m.rowCount;row++){
+     if(!touches(row))continue;
+     for(const column of byRow?m.columns.keys():positions){
+      if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
+      const value=reader.value(row,column);
+      if(!Object.is(next(value,column),value)){changed++;touched.add(column);}
+     }
+    }
+    if(!changed)return {dataset:null,changed};
+    change={rewrite:{columns:[...touched].sort((a,b)=>a-b)}};
+    read=(row,column,value)=>touches(row)?next(value,column):value;
+   }
+   const state=editState(m.id,m.version);
+   const dataset=await registry.reviseStructure(m.id,m.version,{change,read},{signal,beforeCommit});
+   history.set(m.id,{version:dataset.version,undo:[...state.undo,{before:m.version,after:dataset.version}],redo:[]});
+   return {dataset,changed};
   },
   cell(request){
    const reader=open(request,['rowIndex','rowId','columnId']),m=reader.metadata;
@@ -214,6 +312,13 @@ export function createExplorerData(registry){
    const {axis,action,index,to,identity,name}=request;
    const state=editState(m.id,m.version);
    const next=await registry.reviseStructure(m.id,m.version,{axis,action,index,to,identity,name},{signal,beforeCommit});
+   history.set(m.id,{version:next.version,undo:[...state.undo,{before:m.version,after:next.version}],redo:[]});
+   return next;
+  },
+  async extend(request,signal,beforeCommit){
+   const {metadata:m}=open(request,['rows','columns','cells']);
+   const {rows,columns,cells}=request,state=editState(m.id,m.version);
+   const next=await registry.extend(m.id,m.version,{rows,columns,cells},{signal,beforeCommit});
    history.set(m.id,{version:next.version,undo:[...state.undo,{before:m.version,after:next.version}],redo:[]});
    return next;
   },

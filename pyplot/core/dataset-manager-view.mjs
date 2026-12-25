@@ -364,6 +364,21 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
  return Object.freeze({
   refresh,
   select,
+  // Renames without the dialog. Resolves to a message when it could not.
+  async rename(id,name){
+   for(let wait=0;active&&wait<100;wait++)await new Promise(resolve=>setTimeout(resolve,50));
+   const dataset=workspace?.datasets.find(item=>item.id===id);
+   if(!ready||!dataset)return 'This worksheet is no longer available.';
+   if(active||el.dialog.open)return 'Wait for the current dataset operation to finish.';
+   if(!explorer.canSwitch())return 'Save or discard the current worksheet edit before renaming a worksheet.';
+   let problem='The worksheet could not be renamed.';
+   await run(async(signal,current)=>{
+    try{await request('rename',{pin:pinOf(dataset),name},signal);problem='';}
+    catch(error){problem=error?.message??problem;throw error;}
+    if(current()){refreshQueued=true;say('Worksheet renamed.');}
+   });
+   return problem;
+  },
   reviewWorksheetDeletion(id,trigger){
    const worksheet=workspace?.datasets.find(dataset=>dataset.id===id);
    if(!ready||!worksheet)return 'This worksheet is no longer available.';

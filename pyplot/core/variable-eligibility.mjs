@@ -49,6 +49,7 @@ export async function inspectEligibility(dataset,assignments,plan,spec,{signal,o
  const observation=new Map();
  for(let sample=0;sample<examinedRows;sample++){
   const row=exact?sample:Math.floor(sample*totalRows/examinedRows);
+  if(reader.hidden(row))continue;
   observation.clear();order.clear();
   for(const [id,c] of cols){
    const source=reader.value(row,c.index),result=c.validate(source);

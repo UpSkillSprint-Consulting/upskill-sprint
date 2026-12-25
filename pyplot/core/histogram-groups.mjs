@@ -74,7 +74,7 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
  const {values,category,unit}=histogramGroupColumns(dataset,request);
  const {bins,fit,grouping}=request.options,reader=datasetReader(dataset);
  const start=request.selection?.start??0,end=request.selection?.end??dataset.rowCount;
- const total=(end-start)*values.length;
+ const total=reader.shownCount(start,end)*values.length;
  const excluded={missing:0,invalid:0,censored:0,unresolved:0,compatibleText:0,missingGroup:0};
  const groups=[],byLabel=new Map(),moments=new Map();
  const fitInputs=new Map();
@@ -97,6 +97,7 @@ export async function computeHistogramGroups(dataset,request,{signal,onProgress}
  let edges,fitScale;
  async function scan(tally){
   for(let row=start;row<end;row++){
+   if(reader.hidden(row)){if((row-start)%2048===2047)await checkpoint();continue;}
    let rowGroup;
    if(category){
     const raw=reader.value(row,category.index);

@@ -8,7 +8,7 @@ const MAX_CELLS=100000;
 export function rowStore(registry){
  return {open(id,version){
   const d=registry.get(id,version),{rows,...metadata}=d,reader=datasetReader(d);
-  return {metadata,rowId:reader.rowId,value:(i,j)=>reader.value(i,j),storedType:reader.storedType};
+  return {metadata,rowId:reader.rowId,value:(i,j)=>reader.value(i,j),storedType:reader.storedType,hidden:reader.hidden,shownCount:reader.shownCount};
  },provenance:(...args)=>registry.provenance(...args)};
 }
 function resolve(store,request){
@@ -53,6 +53,7 @@ export function createDataAccessFromStore(store){
    const validators=indices.map((i,k)=>createObservationValidator(d.columns[i],policies[k],reader.storedType?.(i)??d.columns[i].type));
    let n=0;
    for(let i=0;i<d.rowCount;i++){
+    if(reader.hidden?.(i))continue;
     const values=indices.map(j=>reader.value(i,j));
     const id=reader.rowId(i);
     const classifications=values.map((value,index)=>{

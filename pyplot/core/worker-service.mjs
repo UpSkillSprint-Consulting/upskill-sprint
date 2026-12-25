@@ -1,4 +1,4 @@
-import {DatasetRegistry,matchesRegistration,selectAnalysisData,DataError} from './dataset.mjs';
+import {DatasetRegistry,datasetReader,matchesRegistration,selectAnalysisData,DataError} from './dataset.mjs';
 import {createDataAccess} from './data-access.mjs';
 import {createExplorerData} from './explorer-data.mjs';
 import {createValidationService} from './validation-service.mjs';
@@ -10,7 +10,7 @@ import {createVariableSelection} from './variable-selection-service.mjs';
 import {createAnalysisDataProvider} from './analysis-data-provider.mjs';
 import {createWorkspacePersistence} from './workspace-persistence.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
-const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{})});
+const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{}),...(d.rowFilter?{rowFilter:d.rowFilter,shownRows:datasetReader(d).shownCount()}:{})});
 export function createWorkerService(options={}) {
  const {persistenceOwner=()=>null,portableImportsEnabled=false,cloudPersistenceEnabled=false,localStorageFactory,...registryOptions}=options;
  const stage=()=>new DatasetRegistry(registryOptions);
@@ -75,15 +75,27 @@ function registryDispatch(registry){
    case 'explorerEdit':
    case 'explorerEditBatch':
    case 'explorerEditStructure':
+   case 'explorerExtend':
    case 'explorerReplayEdit': {
     const method={
-     explorerEdit:'edit',explorerEditBatch:'editBatch',explorerEditStructure:'editStructure',explorerReplayEdit:'replayEdit'
+     explorerEdit:'edit',explorerEditBatch:'editBatch',explorerEditStructure:'editStructure',explorerExtend:'extend',explorerReplayEdit:'replayEdit'
     }[operation];
     return explorer[method](args,signal,beforeCommit).then(dataset=>{
      validation.invalidate();invalidateProfile(dataset.id);
      return {...summary(dataset),editHistory:explorer.editHistory(dataset.id,dataset.version)};
     });
    }
+   case 'explorerValues': return explorer.values(args,signal);
+   case 'explorerFilter':{
+    const dataset=explorer.filter(args);
+    validation.invalidate();invalidateProfile(dataset.id);
+    return {...summary(dataset),editHistory:explorer.editHistory(dataset.id,dataset.version)};
+   }
+   case 'explorerBulk':return explorer.bulk(args,signal,beforeCommit).then(({dataset,changed})=>{
+    if(!dataset)return {unchanged:true,changed};
+    validation.invalidate();invalidateProfile(dataset.id);
+    return {...summary(dataset),changed,editHistory:explorer.editHistory(dataset.id,dataset.version)};
+   });
    case 'explorerOverride': {
     const {datasetId,version,columnId,type}=args;
     if(Object.keys(args).some(key=>!['datasetId','version','columnId','type'].includes(key)))throw new DataError('INVALID_VALIDATION_REQUEST','Unexpected request fields');

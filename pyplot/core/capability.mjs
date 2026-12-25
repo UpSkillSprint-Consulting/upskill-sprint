@@ -294,7 +294,9 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
     });
     fixed=parameterValues(Object.fromEntries(entries),definition,true);
   }
-  let excluded=0,otherPeriod=0,last=-Infinity;
+  // Rows are counted as shown, so a filter closes the gaps between rows and fills fixed-size subgroups.
+  const places=new Map();
+  let excluded=0,otherPeriod=0,place=-1,last=-Infinity;
   async function checkpoint(){
     if(signal?.aborted)throw new DataError('ABORTED','Capability Analysis cancelled.');
     if(performance.now()-last>12){
@@ -305,8 +307,10 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
   }
   for(let row=start;row<end;row++){
     if((row-start)%1024===0){onProgress?.(row-start,end-start);await checkpoint();}
+    if(reader.hidden(row))continue;
+    place++;
     const periodValue=period?reader.value(row,period.index):null;
-    const groupValue=wide?row:subgroup?reader.value(row,subgroup.index):opts.subgroupSize?Math.floor((row-start)/opts.subgroupSize):null;
+    const groupValue=wide?row:subgroup?reader.value(row,subgroup.index):opts.subgroupSize?Math.floor(place/opts.subgroupSize):null;
     if(period&&(missing(periodValue)||validPeriod(periodValue).state!=='valid')||
        subgroup&&(missing(groupValue)||validSubgroup(groupValue).state!=='valid')){
       excluded+=measurements.length;continue;
@@ -316,7 +320,7 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
       const value=reader.value(row,measurement.index);
       if(!Number.isFinite(value)||validMeasurements[i](value).state!=='valid'){excluded++;continue;}
       if(!stratum){otherPeriod++;continue;}
-      stratum.values.push(value);stratum.rows.push(row+1);
+      stratum.values.push(value);stratum.rows.push(row+1);places.set(row+1,place);
       if(wide)stratum.measurementIndices.push(i);
       if(groupValue!==null&&opts.mode!=='nonnormal'){
         if(!stratum.groups.has(groupValue))stratum.groups.set(groupValue,[]);
@@ -332,7 +336,7 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
       {within:null,between:null,combined:null,subgroups:groups.size};
     if(!groups.size&&opts.mode==='normal'){
       let sum=0,count=0;
-      for(let i=1;i<n;i++)if(rows[i]===rows[i-1]+1){sum+=Math.abs(values[i]-values[i-1]);count++;}
+      for(let i=1;i<n;i++)if(places.get(rows[i])===places.get(rows[i-1])+1){sum+=Math.abs(values[i]-values[i-1]);count++;}
       if(count)variation.within=finite(sum/count/1.1283791670955126);
     }
     const models={overall:overallModel(mean,overall),

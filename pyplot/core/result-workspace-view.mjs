@@ -117,7 +117,7 @@ function isAnalysis({kind,request}){
 }
 
 export function createResultWorkspaceView({document,api,root,navigator,graphNavigator=navigator,showResultCounts=()=>{},linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
-  const documents=new Map(),latest=new Map(),datasetNames=new Map(),pending=new Map(),cached=new Map();
+  const documents=new Map(),latest=new Map(),datasetNames=new Map(),filters=new Map(),pending=new Map(),cached=new Map();
   const legendMetadata=new WeakMap();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
   let graphEdit,previewGraph,analysisEditor,restoreInspector=false;
@@ -1791,7 +1791,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     };
     const onSpatialRow=result.kind===SCATTER_3D?(row,signal)=>{
       const {datasetId,version}=result.request.source;
-      return api.explorerPage({datasetId,version,offset:row-1,limit:1},{signal});
+      return api.explorerPage({datasetId,version,offset:row-1,limit:1,allRows:true},{signal});
     }:undefined;
     const onImrStream=isControlChart(result.kind)?stream=>{
       if(!ready||documents.get(active)!==result||cached.get(active)!==data||previewGraph)return;
@@ -2093,7 +2093,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     updateExports();
     const source=resultSource(result);
     heading.textContent=result.title;
-    provenance.textContent=result.kind===SCATTERPLOT?scatterPlotName(result.request.options)+' · Paired measurements · Source version '+source.version:result.kind===REFERENCE_HISTOGRAM
+    const filteredRows=filters.get(source.datasetId)?.[source.version];
+    provenance.textContent=(filteredRows===undefined?'':'Filter on: '+filteredRows.toLocaleString('en')+(filteredRows===1?' row':' rows')+' used · ')+(result.kind===SCATTERPLOT?scatterPlotName(result.request.options)+' · Paired measurements · Source version '+source.version:result.kind===REFERENCE_HISTOGRAM
       ?'Reference histogram · Method version '+result.request.methodVersion+' · Source version '+source.version
       :result.kind===BOX_VIOLIN?'BoxViolin · Source version '+source.version
       :result.kind===BOX_HISTOGRAM?BOX_HISTOGRAM_NAME+' · Source version '+source.version
@@ -2109,7 +2110,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       :result.kind===SCATTER_3D?(result.request.options.mode==='bubble'?BUBBLE_NAME:SCATTER_3D_NAME)+' · Source version '+source.version
       :result.kind===PARETO?PARETO_NAME+' · Source version '+source.version
       :result.kind===BAR_CHART?'Bar Chart · Source version '+source.version
-      :result.kind===BOX_PLOT?'Box Plot · Source version '+source.version:'Exact statistical profile · Source version '+source.version;
+      :result.kind===BOX_PLOT?'Box Plot · Source version '+source.version:'Exact statistical profile · Source version '+source.version);
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
     const series=resultSeries(data);
     maximize.hidden=!series.length||!main.requestFullscreen;
@@ -2266,7 +2267,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       else if(!distribution&&(data.datasetId!==source.datasetId||data.version!==version))return;
       result.request=request;cached.set(key,histogram?result.snapshot:data);
       reloadPanels=scatter&&pendingGroupPanels(result,data);
-      if(useLatest)changed();
+      // A live result works itself out again when the project opens, so its refresh is nothing new to save.
+      if(useLatest&&result.policy!=='live')changed();
     }catch(error){
       if(active===key&&pending.get(key)===controller){
         pending.delete(key);renderBody();status.textContent='Result could not refresh. '+(error.message??'Try again.');
@@ -2309,7 +2311,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     visible(show){visible=show;if(!show){cancelGraphEdit();exitAnalysisEditor(false);dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;hover.suspend();}renderBody();},
     datasets(workspace){
       latest.clear();datasetNames.clear();
-      for(const item of workspace?.datasets??[]){latest.set(item.id,item.version);datasetNames.set(item.id,item.name);}
+      for(const item of workspace?.datasets??[]){latest.set(item.id,item.version);datasetNames.set(item.id,item.name);if(item.filters)filters.set(item.id,item.filters);else filters.delete(item.id);}
       for(const [key,result] of documents){
         if(resultSource(result).datasetId&&!latest.has(resultSource(result).datasetId)){
           if(!workspace)continue;
@@ -2336,7 +2338,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       const id=existing?.id??document.defaultView.crypto.randomUUID();
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
-        policy:existing?.policy??(kind===QUANTILE_MODEL?'frozen':'manual'),graph:existing?.graph??defaultGraphOptions(),
+        policy:existing?.policy??(kind===QUANTILE_MODEL?'frozen':'live'),graph:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(comboView?{histogramView:comboView}:{}),
         ...(existing?.quantileDashboard?{quantileDashboard:existing.quantileDashboard}:{}),

@@ -27,7 +27,7 @@
 <p id="pyplot-workspace-status" role="status" aria-live="polite"></p>
 <nav class="pp-explorer-controls" aria-label="PyPlot workspace">
   <a href="#pp-workspace-persistence">Workspaces</a>
-  <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Import wizard</a>
+  <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Open file</a>
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
   <a href="#pp-statistical-profile">Statistical profile</a>
   <a href="#pp-scatterplot">Scatterplot</a>
@@ -204,8 +204,7 @@
   <p id="dm-usage" class="pp-note"></p>
   <div id="dm-empty" hidden>
     <p>No datasets are registered in this workspace.</p>
-    <p><a href="#pyplot-import-wizard">Open import wizard</a> or load a sample dataset.</p>
-    <p class="pp-note">Production source imports are disabled.</p>
+    <p><a href="#pyplot-import-wizard">Open a file</a> or load a sample dataset.</p>
   </div>
   <div id="dm-list" class="pp-table-scroll" role="region" aria-label="Registered datasets" tabindex="0" hidden>
     <table><caption id="dm-caption">Registered datasets</caption><thead><tr><th scope="col">Dataset</th><th scope="col">Source</th>
@@ -263,13 +262,13 @@
         <button id="dm-confirm" type="submit"></button></div>
     </form>
   </dialog>
-<section id="pyplot-import-wizard" class="pp-wizard" aria-labelledby="pp-wizard-title" tabindex="-1" hidden>
-  <div class="pp-wizard-header"><div><p class="pp-kicker">Universal Data Engine</p><h2 id="pp-wizard-title">Import dataset</h2></div><span class="pp-preview-label">Design preview</span></div>
-  <p class="pp-note">Explore the wizard using synthetic demonstration data. Real file selection and imports are disabled.</p>
-  <ol class="pp-steps" id="pp-steps" aria-label="Import steps"></ol>
-  <div id="pp-panel"></div>
-  <p id="pp-feedback" role="status" aria-live="polite"></p>
-  <div class="pp-actions"><button type="button" id="pp-restart">Restart</button><button type="button" id="pp-cancel" hidden>Cancel task</button><span class="pp-spacer"></span><button type="button" id="pp-back">Back</button><button type="button" id="pp-next" class="pp-primary">Next</button></div>
+<section id="pyplot-import-wizard" class="pp-wizard pp-import" aria-labelledby="pp-import-title" tabindex="-1" hidden>
+  <h2 id="pp-import-title">Open file</h2>
+  <div id="pp-import-body"></div>
+  <div class="pp-import-footer">
+    <p id="pp-import-status" role="status"></p>
+    <div id="pp-import-actions" class="pp-import-actions"></div>
+  </div>
 </section>
 <section id="pp-explorer" class="pp-wizard pp-explorer" aria-labelledby="pp-explorer-title" tabindex="-1" hidden>
   <h2 id="pp-explorer-title">Data explorer</h2>
