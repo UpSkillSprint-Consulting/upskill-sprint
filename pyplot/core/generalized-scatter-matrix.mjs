@@ -234,7 +234,7 @@ export async function computeGpm(dataset,request,{signal,onProgress}={}){
    pair.distributions={};
    for(const [side,a,b,cell] of [['upper',y,x,override(i,j)],['lower',x,y,override(j,i)]]){
     const type=cell?.type??o[side],fitScope=cell?.fitScope??o.fitScope,bands=cell?.intervals??o.intervals;
-    const level=cell?.confidenceLevel??o.confidenceLevel;
+    const level=(cell?.confidenceLevel??o.confidenceLevel)/100;
     if(type==='fit'){
      pair.fits[side]=[];
      if(fitScope!=='group'||!group)pair.fits[side].push(...await fitScatterLines({x:a,y:b},null,checkpoint,bands==='none'?null:bands,undefined,level));

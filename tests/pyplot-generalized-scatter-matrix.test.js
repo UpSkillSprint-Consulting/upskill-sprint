@@ -33,7 +33,7 @@ test('Mixed matrix computes categorical counts, mixed distributions, and numeric
  assert.equal(numeric.correlation[0].n,6);
  assert.ok(Math.abs(numeric.correlation[0].r-1)<1e-12);
  assert.equal(numeric.fits.lower.length,3);
- assert.ok(numeric.fits.lower.every(fit=>fit.ok&&fit.intervals.confidence&&fit.intervals.prediction));
+ assert.ok(numeric.fits.lower.every(fit=>fit.ok&&fit.intervalLevel===.95&&fit.intervals.confidence&&fit.intervals.prediction));
  assert.equal(numeric.distributions.upper[0].type,'kde');
  assert.ok(data.result.rails[1].right2.curve.length);
  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');

@@ -160,9 +160,19 @@ export function gpmFigure(data,graph,width,height){
   const [x,y]=makeAxes(xd,yd,xIndex,yIndex,tx,ty);
   if(mode==='density'){
    if(pair.density?.x.length){
-    const density=pair.density;
-    traces.push({type:'heatmap',xaxis:x,yaxis:y,x:flip?density.y:density.x,y:flip?density.x:density.y,
-     z:flip?transpose(density.tiles):density.tiles,showscale:false,name:'Pair density'});
+    const {x:xs,y:ys,tiles}=pair.density;
+    const across=flip?ys:xs,down=flip?xs:ys,counts=flip?transpose(tiles):tiles;
+    const peak=Math.max(1,...counts.flat()),halfX=(across[1]-across[0])/2,halfY=(down[1]-down[0])/2;
+    const centersX=[],centersY=[],totals=[];
+    for(const [i,row] of counts.entries())for(const [j,count] of row.entries()){
+     if(!count)continue;
+     const a=across[j],b=down[i];
+     centersX.push(a);centersY.push(b);totals.push(count);
+     shapes.push({type:'rect',xref:x,yref:y,x0:a-halfX,x1:a+halfX,y0:b-halfY,y1:b+halfY,
+      line:{width:0},fillcolor:options?.color||colors[0],opacity:.12+.83*count/peak,layer:'below'});
+    }
+    traces.push({type:'scatter',mode:'markers',xaxis:x,yaxis:y,x:centersX,y:centersY,customdata:totals,
+     marker:{color:'rgba(0,0,0,0)',size:15},hovertemplate:'%{customdata} pairs<extra></extra>',showlegend:false,name:'Pair density'});
    }
    return;
   }
