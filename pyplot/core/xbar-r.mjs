@@ -4,7 +4,7 @@ import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
 import {modelQuantile} from './distribution-fit.mjs';
-import {C_CHART_NAME,P_CHART,P_CHART_NAME,U_CHART,U_CHART_NAME,isDefectChart} from './c-chart.mjs';
+import {C_CHART_NAME,NP_CHART,NP_CHART_NAME,P_CHART,P_CHART_NAME,U_CHART,U_CHART_NAME,isDefectChart} from './c-chart.mjs';
 import {IMR,IMR_NAME,normalizeImrOptions,imrColumns,imrRowRanges,imrRangeConstants,imrSignals,
  roundControlChartLambda,UNAVAILABLE_BOX_COX,stageLabel,stageInput,stageOverride} from './imr.mjs';
 
@@ -15,7 +15,7 @@ export const XBAR_S_NAME='Xbar–S Chart';
 export const isSubgroupChart=kind=>kind===XBAR_R||kind===XBAR_S;
 export const isPagedControlChart=kind=>kind===XBAR_S||isDefectChart(kind);
 export const isControlChart=kind=>kind===IMR||isDefectChart(kind)||isSubgroupChart(kind);
-export const controlChartName=kind=>kind===P_CHART?P_CHART_NAME:kind===U_CHART?U_CHART_NAME:
+export const controlChartName=kind=>kind===NP_CHART?NP_CHART_NAME:kind===P_CHART?P_CHART_NAME:kind===U_CHART?U_CHART_NAME:
  isDefectChart(kind)?C_CHART_NAME:kind===XBAR_S?XBAR_S_NAME:kind===XBAR_R?XBAR_R_NAME:IMR_NAME;
 const fail=message=>{throw new DataError('INVALID_XBAR_R_OPTIONS',message);};
 const normal={family:'normal',parameters:{location:0,scale:1}};
@@ -261,7 +261,7 @@ export async function computeXbar(dataset,request,{signal,onProgress}={}){
  const columns=xbarColumns(dataset,request),options=request.options,reader=datasetReader(dataset);
  const {measurements,group,stage,subgroup,stamps,condition}=columns;
  const start=request.selection?.start??0,end=request.selection?.end??reader.rowCount;
- if((end-start)*measurements.length>500000)fail('Select no more than 500,000 row and measurement combinations.');
+ if(reader.shownCount(start,end)*measurements.length>500000)fail('Select no more than 500,000 row and measurement combinations.');
  const read=(row,column)=>column?reader.value(row,column.index):null;
  const rows=imrRowRanges(options.rows),baseline=imrRowRanges(options.estimateRows);
  const validators=measurements.map(({col,index})=>createObservationValidator(col,col.validationPolicy??dataset.validationPolicy,reader.storedType(index)));
@@ -284,6 +284,7 @@ export async function computeXbar(dataset,request,{signal,onProgress}={}){
    onProgress?.(row-start,end-start);await yieldToEventLoop();
    if(signal?.aborted)throw new DataError('ABORTED',name+' calculation cancelled.');
   }
+  if(reader.hidden(row))continue;
   const sourceRow=row+1,streamKey=read(row,group),marker=stageLabel(read(row,stage),stageType);
   let stream=streams.get(streamKey);
   if(!stream){

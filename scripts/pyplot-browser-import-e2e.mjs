@@ -72,7 +72,7 @@ try{
      if(!p&&kind==='excel'){const pr=await api.discoverSource({blob,source,format,location:fullLoc,options:{}});p=pr.discovery.previews[loc.id];d.discovery.details={...d.discovery.details,[loc.id]:{rows:loc.address.lastRow-loc.address.firstRow+1,columns:loc.address.lastColumn-loc.address.firstColumn+1}};}
      p??=Object.values(d.discovery.previews)[0];
      const rowCount=d.discovery.details?.[loc.id]?.rows??p.rowCount;
-     const {previewFromDiscovery}=await import('/pyplot/core/import-wizard-live.mjs');
+     const {previewFromDiscovery}=await import('/pyplot/core/import-source.mjs');
      const {preview,headerRow}=previewFromDiscovery(p,d.discovery.details?.[loc.id]);
      const configuration={...configFor(preview,name,types(preview)),hasHeaders:headerRow};
      const args={blob,source,format,location:fullLoc,options,configuration,preview,filename:name+'.'+format};
@@ -130,7 +130,7 @@ try{
     out.xlsxDates=await xlsx('dates1904.xlsx',d=>d.locations.find(l=>l.kind==='worksheet'),p=>['date','datetime'].slice(0,p.columnCount));
     out.xlsxMacro=await xlsx('macro.xlsm',d=>d.locations.find(l=>l.kind==='worksheet'),p=>p.headers.map(()=>'mixed'));
     out.xlsxCustomRange=await xlsx('tables.xlsx',d=>{const ws=d.locations.find(l=>l.kind==='worksheet');return {id:'custom-range',kind:'cell-range',label:'B1:C3',sheet:ws.sheet,address:{firstRow:1,lastRow:3,firstColumn:2,lastColumn:3}};},()=>['number','number']).catch(e=>({error:e.code+' '+e.message}));
-    {const {exceedsLimits}=await import('/pyplot/core/import-wizard-live.mjs');const d=await api.discoverSource({blob:await fetchBlob('/fixtures/xlsx/sparse.xlsx'),source:{kind:'excel'},format:'xlsx',options:{}});const ws=d.discovery.locations.find(l=>l.kind==='worksheet');out.xlsxSparseFlagged={exceeds:exceedsLimits(d.discovery.details[ws.id]),details:d.discovery.details[ws.id]};}
+    {const {exceedsLimits}=await import('/pyplot/core/import-source.mjs');const d=await api.discoverSource({blob:await fetchBlob('/fixtures/xlsx/sparse.xlsx'),source:{kind:'excel'},format:'xlsx',options:{}});const ws=d.discovery.locations.find(l=>l.kind==='worksheet');out.xlsxSparseFlagged={exceeds:exceedsLimits(d.discovery.details[ws.id]),details:d.discovery.details[ws.id]};}
     for(const [k,file] of [['xlsxSparse','sparse.xlsx'],['xlsxBillion','adv-billion-laughs.xlsx'],['xlsxTraversal','adv-traversal.xlsx'],['xlsxOle','legacy-ole.xls']]){
      try{out[k]=await xlsx(file,d=>d.locations.find(l=>l.kind==='worksheet'),p=>p.headers.map(()=>'mixed'));}catch(e){out[k]={error:e.code};}
     }
@@ -156,13 +156,13 @@ try{
    await gatePage.close();
    if(gate.codes.some(c=>c!=='IMPORTS_DISABLED')||gate.listed!==0)throw Error(name+': production gate did not fail closed '+JSON.stringify(gate));
    evidence.engines[name].productionGate=gate;
-   // UI path: the real wizard view in live mode, driven like a user (keyboard-free
+   // UI path: the real Open file window in live mode, driven like a user (keyboard-free
    // clicks plus a real file chooser), against the same enabled worker.
    const page2=await browser.newPage();page2.on('pageerror',e=>errors.push(e.message));
    await page2.goto('http://127.0.0.1:'+port+'/');
    await page2.evaluate(async()=>{
     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
-    const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');const {createImportWizardView}=await import('/pyplot/core/import-wizard-view.mjs');
+    const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');const {createImportDialog}=await import('/pyplot/core/import-dialog.mjs');
     const {PREVIEW_IMPORT_SOURCE_POLICY}=await import('/pyplot/core/csv-preview-config.mjs');
     const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:o=>new DatasetWorkerClient({...o,workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs?preview',{type:'module'})})});
     await session.update({id:'admin-ui'});
@@ -170,40 +170,34 @@ try{
     window.__revealed=[];
     const views=createManagedDatasetViews({document,onReveal:target=>window.__revealed.push(target.id),request:(op,args,opts)=>session.request(op,args,opts)});
     window.__datasetViews=views;
-    const view=createImportWizardView({document,live:{api:views.api,sources:PREVIEW_IMPORT_SOURCE_POLICY.kinds,maxSourceBytes:PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes}});
-    window.__wizard=view;
+    const view=createImportDialog({document,live:{api:views.api,sources:PREVIEW_IMPORT_SOURCE_POLICY.kinds,maxSourceBytes:PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes},
+     onImported(dataset,message){window.__openFileMessage=message;views.revealImportedWorksheet(dataset);}});
+    window.__openFile=view;
     view.show('ready');views.show('ready');
    });
-   const panel=page2.locator('#pp-panel'),next=page2.locator('#pp-next');
-   const click=async t=>{await panel.getByRole('button',{name:t,exact:true}).click();};
-   const step=async()=>{await next.click();};
-   await panel.locator('input[value=csv]').check();await step();
-   await panel.getByLabel('Choose a CSV file (up to 5 MiB)',{exact:true}).setInputFiles({name:'empty.csv',mimeType:'text/csv',buffer:Buffer.alloc(0)});
-   assert.match(await page2.locator('#pp-feedback').textContent(),/This file is empty/);
-   assert.equal(await next.isDisabled(),true);
-   await panel.locator('input[type=file]').setInputFiles({name:'pulls.csv',mimeType:'text/csv',buffer:Buffer.from('Strength,Lot\n500,A\n510,B\nNA,C\n')});
-   await panel.getByRole('button',{name:'Use this data'}).waitFor({timeout:30000});await click('Use this data');await step();
-   await click('Load preview');await panel.locator('table').waitFor();await step();
-   // Suggested type for 'Strength' (500, 510, NA) is mixed; declare number to exercise blocking.
-   {const c0=panel.locator('details[data-column-index="0"]');if(!(await c0.evaluate(e=>e.open)))await c0.locator(':scope > summary').click();await c0.getByLabel('Data type',{exact:true}).selectOption('number');}
-   await click('Apply configuration');await step();
-   await click('Validate all rows');await panel.getByText(/Full check:/).waitFor({timeout:30000}).catch(async e=>{throw Error('UI validation did not complete: '+(await page2.locator('#pp-feedback').textContent())+' | '+(await panel.textContent()).slice(0,300));});
-   const firstValidation=await panel.textContent();
-   // 'NA' in the integer column is an error: blocked, then corrected via a declared missing token.
-   assert.match(firstValidation,/[1-9]\d* errors/);assert.equal(await next.isDisabled(),true);
-   await page2.locator('#pp-back').click();
-   const col0=panel.locator('details[data-column-index="0"]');if(!(await col0.evaluate(e=>e.open)))await col0.locator(':scope > summary').click();
-   await col0.getByLabel('Missing-value tokens (JSON string array)',{exact:true}).fill('["NA"]');
-   await click('Apply configuration');await step();await click('Validate all rows');await panel.getByText(/Full check:/).waitFor({timeout:30000});
-   const uiValidation=await panel.textContent();assert.match(uiValidation,/Full check: 0 errors/);
-   if(await panel.getByRole('button',{name:'Acknowledge warnings'}).count())await click('Acknowledge warnings');
-   await step();await click('Import dataset');await panel.getByText(/^Imported /).waitFor({timeout:60000});await step();
-   const summary=await panel.textContent();
+   const panel=page2.locator('#pyplot-import-wizard'),message=panel.locator('#pp-import-status');
+   const ok=panel.getByRole('button',{name:'OK',exact:true});
+   const openFile=async file=>{const [chooser]=await Promise.all([page2.waitForEvent('filechooser'),panel.getByRole('button',{name:/^Choose (a|another) file…$/}).click()]);await chooser.setFiles(file);};
+   await openFile({name:'empty.csv',mimeType:'text/csv',buffer:Buffer.alloc(0)});
+   assert.match(await message.textContent(),/This file is empty/);
+   await openFile({name:'pulls.csv',mimeType:'text/csv',buffer:Buffer.from('Strength,Lot\n500,A\n510,B\nNA,C\n')});
+   await panel.getByRole('table').waitFor({timeout:30000});
+   // 'NA' in a numeric column is an error: blocked, then corrected with a missing-value code.
+   const strength=panel.getByLabel('Type of column A');
+   assert.equal(await strength.inputValue(),'mixed');await strength.selectOption('number');await ok.click();
+   await message.getByText(/“Strength” has 1 value that cannot be read as numeric\. The first is in row 4/).waitFor({timeout:30000});
+   const blocked=await message.textContent();
+   assert.equal(await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.length),0);
+   await panel.getByRole('button',{name:'Options…'}).click();
+   const settings=page2.getByRole('dialog',{name:'Options'});
+   await settings.getByLabel('Numeric columns').fill('NA');await settings.getByRole('button',{name:'OK'}).click();
+   await ok.click();await page2.waitForFunction(()=>window.__openFileMessage,null,{timeout:60000});
+   const summary=await page2.evaluate(()=>window.__openFileMessage);
    const listed=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.map(d=>({name:d.name,rows:d.rowCount,columns:d.columnCount,kind:d.source.kind,filename:d.source.filename})));
    await page2.waitForFunction(()=>document.querySelector('#dm-caption').textContent.includes('1 of 1')&&
     document.querySelector('#dm-description').textContent.includes('pulls.csv')&&document.querySelector('#pe-caption').textContent.includes('of 3'));
-   evidence.engines[name].ui={validation:uiValidation.slice(0,300),summary:summary.slice(0,300),listed,managerRefreshed:true};
-   assert.match(summary,/Registered "/);assert.equal(listed.length,1);assert.equal(listed[0].rows,3);assert.equal(listed[0].filename,'pulls.csv');
+   evidence.engines[name].ui={validation:blocked.slice(0,300),summary:summary.slice(0,300),listed,managerRefreshed:true};
+   assert.equal(summary,'Imported pulls.csv · 3 rows × 2 columns.');assert.equal(listed.length,1);assert.equal(listed[0].rows,3);assert.equal(listed[0].filename,'pulls.csv');
 
    await page2.evaluate(async()=>{
     const {createQuickImport}=await import('/pyplot/core/quick-import.mjs');
@@ -214,7 +208,7 @@ try{
     const target=document.createElement('section');target.id='quick-import-test';
     document.body.append(target);
     const quick=createQuickImport({document,target,toolbar:target,api,policy,canImport:()=>true,
-     onReview:(...args)=>window.__wizard.reviewFile(...args),
+     onReview:(...args)=>window.__openFile.open(...args),
      onImported:window.__datasetViews.revealImportedWorksheet});
     window.__quickImport=quick;
     quick.show('ready');
@@ -233,6 +227,20 @@ try{
    assert.ok((await plotSetup.getByLabel('X measurement').textContent()).includes('X'));
    assert.ok((await plotSetup.getByLabel('Y measurement').textContent()).includes('Y'));
    assert.ok((await plotSetup.getByLabel('Category (optional)').textContent()).includes('Lot'));
+   // Cells copied from a spreadsheet: tab-separated text plus an HTML table, with a blank last row.
+   const pastePage=(text,html)=>page2.evaluate(([text,html])=>{
+    const event=new Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'clipboardData',{value:{getData:type=>type==='text/html'?html:text}});
+    document.body.dispatchEvent(event);
+    return event.defaultPrevented;
+   },[text,html]);
+   assert.equal(await pastePage('A plain sentence',''),false);
+   assert.equal(await pastePage('Heat\tLoad\tTemp\r\nH1\t1,234.50\t20.5\r\nH2\t2,345.75\t21\r\n\t\t\r\n','<table><tr><td>Heat</td></tr></table>'),true);
+   await quick.getByRole('status').getByText(/Imported Worksheet 1 · 2 rows × 3 columns\. Read as text because of commas or symbols: Load\./).waitFor();
+   assert.equal(await pastePage('X\tY\r\n1\t2\r\n3\t4\r\n',''),true);
+   await quick.getByRole('status').getByText('Imported Worksheet 2 · 2 rows × 2 columns.',{exact:true}).waitFor();
+   const pasted=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.filter(d=>d.name.startsWith('Worksheet ')).map(d=>[d.name,d.source.kind,d.rowCount]));
+   assert.deepEqual(pasted.sort(),[['Worksheet 1','tsv',2],['Worksheet 2','tsv',2]]);
    for(const [name,bytes,mimeType] of [
     ['quick.tsv',Buffer.from(csv.replaceAll(',','\t')),'text/tab-separated-values'],
     ['quick.json',Buffer.from('[{"X":1,"Y":2,"Lot":"North"},{"X":4,"Y":6,"Lot":"South"}]'),'application/json'],
@@ -241,7 +249,7 @@ try{
    ]){
     await quickPicker.setInputFiles({name,buffer:bytes,mimeType});
     await quick.getByRole('status').getByText('Imported '+name,{exact:false}).waitFor({timeout:10000}).catch(async()=>{
-     throw Error(name+' quick import failed: '+await quick.getByRole('status').textContent()+' | '+await page2.locator('#pp-feedback').textContent());
+     throw Error(name+' quick import failed: '+await quick.getByRole('status').textContent()+' | '+await message.textContent());
     });
    }
    const imported=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets
@@ -250,55 +258,28 @@ try{
    assert.equal(imported.find(d=>d.name==='quick-rows.json')?.rows,2);
    const multiSheet={name:'multi.xlsx',buffer:await readFile('tests/fixtures/xlsx/tables.xlsx'),mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
    await quickPicker.setInputFiles(multiSheet);
-   const sheet=quick.getByRole('checkbox',{name:"It's",exact:true});
-   const sales=quick.getByRole('checkbox',{name:'Sales Data',exact:true});
+   const sheet=panel.getByRole('tab',{name:"It's"}),sales=panel.getByRole('tab',{name:'Sales Data'});
    await sheet.waitFor();
-   const importSheets=quick.getByRole('button',{name:'Import selected sheets'});
-   assert.equal(await importSheets.isDisabled(),true);
-   await sheet.check();await sales.check();
-   await importSheets.click();
-   await quick.getByRole('status').getByText('Imported 2 worksheets.').waitFor({timeout:20000}).catch(async error=>{
-    throw Error((await quick.textContent())+' | '+await page2.locator('#pp-feedback').textContent(),{cause:error});
-   });
-   assert.deepEqual(await page2.evaluate(()=>window.__revealed),Array(6).fill('pp-explorer'));
+   assert.match(await message.textContent(),/Choose which sheets to import/);
+   for(const tab of [sheet,sales]){await tab.click();await panel.getByLabel('Import this sheet').check();}
+   await page2.evaluate(()=>{window.__openFileMessage=null;});
+   await ok.click();
+   const anyway=panel.getByRole('button',{name:'Import anyway'});
+   await page2.waitForFunction(()=>window.__openFileMessage||document.querySelector('#pp-import-ok')?.textContent==='Import anyway',null,{timeout:20000});
+   if(await anyway.count())await anyway.click();
+   await page2.waitForFunction(()=>window.__openFileMessage,null,{timeout:20000}).catch(async error=>{throw Error(await message.textContent(),{cause:error});});
+   assert.equal(await page2.evaluate(()=>window.__openFileMessage),'Imported 2 worksheets.');
+   assert.deepEqual(await page2.evaluate(()=>window.__revealed),Array(8).fill('pp-explorer'));
    const fromExcel=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets
     .filter(d=>d.name.startsWith('multi.xlsx · ')).map(d=>d.source.sheet).sort());
    assert.deepEqual(fromExcel,["It's",'Sales Data']);
-   await quickPicker.setInputFiles(multiSheet);
-   await sheet.check();await sales.check();
-   await quick.getByRole('button',{name:'Open import wizard'}).click();
-   await panel.getByRole('button',{name:'Apply selected locations'}).waitFor();
-   assert.equal(await panel.getByRole('checkbox',{checked:true}).count(),2);
-   assert.match(await page2.locator('#pp-feedback').textContent(),/Choose which data to import/);
-   await click('Apply selected locations');await step();
-   await click('Load selected previews');await step();
-   const active=panel.getByLabel('Active dataset');
-   for(const index of [0,1]){
-    await active.selectOption({index});await click('Apply configuration');
-   }
-   await step();await click('Validate selected datasets');
-   await page2.waitForFunction(()=>[...document.querySelectorAll('.pp-dataset-switcher option')]
-    .every(option=>option.textContent.endsWith('complete'))&&document.querySelector('#pp-panel').textContent.includes('Full check:'),
-    null,{timeout:30000});
-   for(const index of [0,1]){
-    await active.selectOption({index});
-    const acknowledge=panel.getByRole('button',{name:'Acknowledge warnings'});
-    if(await acknowledge.isVisible())await acknowledge.click();
-   }
-   const beforeWizardImport=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.map(d=>d.id));
-   await step();await click('Import selected datasets');
-   await panel.locator('.pp-dataset-switcher option').last().filter({hasText:/ — imported$/}).waitFor({state:'attached',timeout:30000});
-   await step();
-   const wizardSheets=await page2.evaluate(async before=>(await window.__datasetViews.api.list()).datasets
-    .filter(d=>!before.includes(d.id)).map(d=>d.source.sheet).sort(),beforeWizardImport);
-   assert.deepEqual(wizardSheets,["It's",'Sales Data']);
-   assert.equal(await panel.getByText(/^Registered /).count(),2);
    await quickPicker.setInputFiles({name:'nested.json',buffer:Buffer.from('[{"X":1,"Y":{"value":2}}]'),'mimeType':'application/json'});
-   await panel.getByRole('button',{name:'Read selected file again'}).waitFor();
-   assert.match(await panel.textContent(),/Selected file: nested\.json/);
-   assert.match(await page2.locator('#pp-feedback').textContent(),/Nested object/);
+   await message.getByText(/Nested object/).waitFor();
+   await panel.getByRole('button',{name:'Cancel',exact:true}).click();
    await quickPicker.setInputFiles({name:'late-invalid.csv',buffer:Buffer.from('X,Y\n'+'1,2\n'.repeat(60)+'3,invalid\n'),'mimeType':'text/csv'});
-   await page2.locator('#pp-feedback').getByText(/Review the validation findings before importing/).waitFor();
+   await message.getByText(/do not match the declared type/).waitFor();
+   await ok.click();await message.getByText(/“Y” has 1 value .* row 62/).waitFor();
+   await panel.getByRole('button',{name:'Cancel',exact:true}).click();
    const unclear={name:'unclear.csv',buffer:Buffer.from('1,2,North\n3,4,South\n'),'mimeType':'text/csv'};
    await quickPicker.setInputFiles(unclear);
    const sample=quick.getByRole('table',{name:'First rows in the file'});
@@ -329,7 +310,7 @@ try{
    await quick.getByRole('status').getByText('Import cancelled.').waitFor();
    await quickPicker.setInputFiles(multiSheet);
    await sheet.waitFor();
-   await page2.evaluate(()=>window.__quickImport.show('suspended'));
+   await page2.evaluate(()=>{window.__quickImport.show('suspended');window.__openFile.show('suspended');});
    assert.equal(await sheet.count(),0);
    assert.ok(await quick.locator('.pp-quick-import').isHidden());
    assert.equal(await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets.length),12);

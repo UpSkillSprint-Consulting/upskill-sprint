@@ -111,6 +111,7 @@ export async function computeBarChart(dataset,request,{signal,onProgress}={}){
  }
  for(position=start;position<end;position++){
   if((position-start)%1024===0)await checkpoint();
+  if(reader.hidden(position))continue;
   const a=level(primary),b=level(nested),s=level(series);
   if(a==null||b==null||s==null){excluded.missingGroup+=inputs.length;continue;}
   for(const input of inputs){
@@ -230,7 +231,7 @@ export async function computeBarChart(dataset,request,{signal,onProgress}={}){
  }
  const label=BAR_AGGREGATIONS.find(([id])=>id===aggregation)[1];
  return {schemaVersion:1,request,provenance:{selection:request.selection,unit:!barCount(aggregation)&&units.size===1?[...units][0]:null},
-  observations:{total:(end-start)*inputs.length,included,excluded},warnings:included?[]:['NO_ELIGIBLE_OBSERVATIONS'],
+  observations:{total:reader.shownCount(start,end)*inputs.length,included,excluded},warnings:included?[]:['NO_ELIGIBLE_OBSERVATIONS'],
   result:{categories:result,series:[...seriesKeys.values()].filter(group=>visibleKeys.has(group.key)),mixedUnits,nested:Boolean(nested),measure:aggregation==='percentile'?label+' '+options.percentile:label,
    categoryLabel:(nested??primary)?.column.name??'Worksheet column',groupLabel:nested?primary.column.name:null}};
 }

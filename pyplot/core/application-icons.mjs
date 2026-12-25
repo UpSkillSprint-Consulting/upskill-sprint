@@ -27,11 +27,13 @@ const paths = new Map([
     ['bars', 'M5 20v-5h4v5 M9 20V9h4v11 M13 20V6h4v14 M17 20v-9h4v9'],
   ]],
   ['pareto', [['axes','M3 3v18h18'],['bars','M6 13h3v5H6z M11 15h3v3h-3z M16 16h3v2h-3z'],['line','M6 10l5-4 5-2h3']]],
+  ['time-series', [['axes','M3 3v18h18'],['trend','M5 16l4-6 4 3 5-7 3 2'],['ticks','M8 21v-2m5 2v-2m5 2v-2']]],
   ['bar-chart', [['axes','M3 3v18h18'],['bars','M6 5h12v3H6z M6 10h8v3H6z M6 15h15v3H6z']]],
   ['boxviolin', [['axes','M2 3v18h20'],['box','M4 9h6v7H4z M4 12h6 M7 5v4m0 7v3'],['violin','M16 4c-1 3-4 5-4 8s3 5 4 7c1-2 4-4 4-7s-3-5-4-8z']]],
   ['box-histogram', [['box','M7 3h10v5H7z M12 3v5 M3 5.5h4m10 0h4M3 4v3m18-3v3'],['bars','M3 21v-5h5v5m0 0V11h8v10m0 0v-7h5v7M2 21h20']]],
   ['raincloud', [['cloud','M3 10c2 0 4-6 8-6 4 0 5 5 9 6H3z'],['box','M8 13h8v4H8z M3 15h5m8 0h5m-9-2v4'],['points','M6 20h.1m4 1h.1m4-1h.1m4 1h.1']]],
   ['violin', [['axes','M3 3v18h18'],['violin','M13 3c-1 4-6 5-6 9s5 5 6 8c1-3 6-4 6-8s-5-5-6-9z M13 8v8']]],
+  ['generalized-scatter-matrix', [['matrix','M3 3h18v18H3z M12 3v18 M3 12h18'],['bars','M5 10V7h2v3z M8 10V5h2v5z'],['box','M14 7h5 M15 5h3v4h-3z'],['points','M5 19h.1 M7 17h.1 M9 15h.1'],['curve','M14 19q2-8 5 0']]],
   ['scatter-matrix', [['matrix','M3 3h18v18H3z M12 3v18 M3 12h18'],['points','M5 8h.1 M8 5h.1 M15 6h.1 M18 9h.1 M6 17h.1 M9 14h.1 M15 18h.1 M18 15h.1']]],
   ['correlation-heatmap', [['matrix','M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18'],['diagonal','M5 7l2-2 M11 13l2-2 M17 19l2-2']]],
   ['correlation-bubble-matrix', [['matrix','M3 3h18v18H3z M3 12h18 M12 3v18'],['bubbles','M9 7.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0 M19 7.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M8 16.5h-1 M19 16.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0']]],
@@ -74,6 +76,10 @@ const paths = new Map([
   ['quick-import', [
     ['document', 'M5 20V4a1 1 0 0 1 1-1h8l5 5v3M14 3v5h5M5 20a1 1 0 0 0 1 1h4'],
     ['lightning', 'M16 10l-5 6h4l-1 6 7-8h-5l1-4z'],
+  ]],
+  ['paste', [
+    ['board', 'M9 4H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3 M9 3h6v4H9z'],
+    ['cells', 'M8 11h8v6H8z M8 14h8 M12 11v6'],
   ]],
   ['format', [
     ['tracks', 'M3 6h11 M18 6h3 M3 12h3 M10 12h11 M3 18h9 M16 18h5'],

@@ -33,7 +33,7 @@ function checkLimits(value){
  for(const [k,v] of Object.entries(value)){if(!Object.hasOwn(DELIMITED_LIMITS,k)||!Number.isSafeInteger(v)||v<1||v>DELIMITED_LIMITS[k])config('Parser limits may only lower the defaults');out[k]=v;}
  return Object.freeze(out);
 }
-const OPTION_KEYS=['format','delimiter','encoding','hasHeaders','raggedRows','trimWhitespace','blankLines','decimalSeparator','limits'];
+const OPTION_KEYS=['format','delimiter','encoding','hasHeaders','raggedRows','trimWhitespace','blankLines','decimalSeparator','limits','skipRows'];
 function checkOptions(v,{text=false,requireHeaders=false}={}){
  if(v===undefined||v===null)v={};
  if(typeof v!=='object'||Array.isArray(v))config('Expected parser options object');
@@ -48,7 +48,8 @@ function checkOptions(v,{text=false,requireHeaders=false}={}){
  if(v.blankLines!==undefined&&!['auto','skip','error'].includes(v.blankLines))config('Invalid blank-line policy');
  if(v.trimWhitespace!==undefined&&typeof v.trimWhitespace!=='boolean')config('Invalid whitespace option');
  if(v.decimalSeparator!==undefined&&!['.',','].includes(v.decimalSeparator))config('Invalid decimal separator');
- return {format:v.format??'csv',delimiter:v.delimiter,encoding:v.encoding,hasHeaders:v.hasHeaders??true,raggedRows:v.raggedRows??'error',trimWhitespace:v.trimWhitespace===true,blankLines:v.blankLines??'auto',limits:checkLimits(v.limits)};
+ if(v.skipRows!==undefined&&(!Number.isSafeInteger(v.skipRows)||v.skipRows<0||v.skipRows>DELIMITED_LIMITS.rows))config('Invalid first row');
+ return {format:v.format??'csv',delimiter:v.delimiter,encoding:v.encoding,hasHeaders:v.hasHeaders??true,raggedRows:v.raggedRows??'error',trimWhitespace:v.trimWhitespace===true,blankLines:v.blankLines??'auto',skipRows:v.skipRows??0,limits:checkLimits(v.limits)};
 }
 // Strict RFC 4180 tokenizer over arbitrary text pieces. onRecord(fields,row,line)
 // receives each non-blank record; row is the 1-based record number (blank lines
@@ -185,6 +186,8 @@ class Assembler{
  //   later record shows that they are interior.
  // - a quoted empty field ("") is a record holding an empty string, never blank.
  record(fields,row,line){
+  // Rows above the data, such as a report title, do not set the number of columns.
+  if(row<=this.o.skipRows)return;
   if(fields===BLANK_RECORD){
    if(this.width!==1){this.skippedBlank=(this.skippedBlank??0)+1;return;}
    this.pendingBlank=(this.pendingBlank??0)+1;return;

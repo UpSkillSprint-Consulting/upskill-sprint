@@ -59,7 +59,7 @@
 
 .pp-shell-menu > summary,
 .pp-shell-toolbar button, .pp-shell-titlebar button, .pp-shell-navigator button,
-.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button, .pp-sheet-column-pager button, .pp-worksheet-tab-color-control select,
+.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button, .pp-sheet-column-pager button, .pp-blank-sheet-bar button,
 #pp-open-analysis {
   background: var(--pp-app-surface);
   color: var(--pp-app-text);
@@ -331,9 +331,11 @@
   min-inline-size: 0;
   margin: 0;
 }
-.pp-quick-import-prompt .pp-location-list { max-block-size: min(45vh, 18rem); overflow: auto; }
 .pp-quick-import-prompt button { margin-inline-end: var(--pp-app-space-2); }
 .pp-quick-import-prompt table { margin-block-end: var(--pp-app-space-2); overflow-wrap: anywhere; }
+.pp-quick-import-prompt button:disabled { opacity: .62; cursor: default; }
+.pp-paste-data p { margin: 0 0 var(--pp-app-space-2); max-inline-size: 70ch; }
+.pp-paste-data textarea { display: block; box-sizing: border-box; inline-size: min(100%, 40rem); margin-block-end: var(--pp-app-space-2); font: inherit; }
 .pp-quick-import-hover { outline: 2px dashed currentColor; outline-offset: -3px; }
 
 .pp-shell-navigator h3 { font-size: 1em; margin-block-start: var(--pp-app-space-4); }
@@ -375,9 +377,19 @@
   font-size: .75rem;
   color: var(--pp-app-muted);
 }
+:is(#pe-table, .pp-import-grid) td[data-align="end"] { text-align: end; font-variant-numeric: tabular-nums; }
+:is(#pe-table, .pp-import-grid) td[data-align="center"] { text-align: center; }
+.pp-sheet-name { display: block; overflow: hidden; text-overflow: ellipsis; }
+/* The data type is its own line between C1 and the column name. */
+.pp-column-type { box-sizing: border-box; font: inherit; font-size: .75rem; font-weight: 400; color: var(--pp-app-text); background: var(--pp-app-surface); border: 0; border-radius: 0; text-align: center; text-align-last: center; cursor: pointer; }
+.pp-column-type:disabled { color: var(--pp-app-muted); cursor: default; opacity: 1; }
+#pyplot-member .pp-column-type:focus-visible { outline: 2px solid var(--pp-app-accent); outline-offset: -2px; }
+.pp-shell-worksheet #pe-head .pp-column-type { display: block; inline-size: calc(100% + 12px); max-inline-size: none; block-size: 24px; min-block-size: 0; margin: 1px -6px; padding: 0 4px; font-size: .8125rem; font-weight: 400; border-radius: 0; border: solid var(--pp-sheet-line); border-width: 1px 0; }
+.pp-sheet-no-types .pp-column-type { display: none !important; }
+.pp-blank-sheet-types .pp-column-type { inline-size: 100%; block-size: 22px; padding: 0; }
+.pp-shell-worksheet .pp-blank-sheet .pp-blank-sheet-types > td { padding: 0; color: var(--pp-app-muted); }
 .pp-shell-tabs { display: flex; overflow: auto; gap: var(--pp-app-space-1); padding: var(--pp-app-space-1); }
 .pp-worksheet-pane-heading { flex-wrap: wrap; gap: var(--pp-app-space-1) var(--pp-app-space-2); }
-.pp-worksheet-tab-color-control { display: inline-flex; align-items: center; gap: var(--pp-app-space-1); }
 :is(.pp-shell-tabs, .pp-shell-navigator) [data-tab-color] {
   border-block-end: 3px solid var(--pp-worksheet-tab-color);
   border-block-end-color: color-mix(in srgb, var(--pp-worksheet-tab-color) 68%, var(--pp-app-text));
@@ -386,11 +398,12 @@
   background: color-mix(in srgb, var(--pp-worksheet-tab-color) 14%, var(--pp-app-surface));
 }
 :is(.pp-shell-tabs [aria-selected="true"], .pp-shell-navigator [aria-current="true"])[data-tab-color] {
-  color: #fff;
+  color: var(--pp-worksheet-tab-text, #fff);
   background: var(--pp-worksheet-tab-color);
   font-weight: 600;
 }
 .pp-shell-tabs button { flex: none; max-width: 25ch; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.pp-shell-tabs .pp-result-tab-item > [role="tab"] { max-width: min(38ch, 70vw); }
 .pp-worksheet-tab-item { display: inline-flex; flex: none; gap: .125rem; }
 .pp-shell-tabs .pp-worksheet-tab-delete { min-inline-size: 1.75rem; padding-inline: .25rem; font-size: 1rem; line-height: 1; }
 .pp-shell-tabs .pp-worksheet-tab-delete:hover { color: var(--pp-app-limit); border-color: var(--pp-app-limit); }
@@ -403,8 +416,58 @@
 .pp-shell-worksheet #pp-explorer > :is(h2, p.pp-note:not([id])) { display: none; }
 .pp-shell-worksheet :is(#pe-status, #pe-pin) { margin: var(--pp-app-space-1) 0; }
 .pp-shell-worksheet #pe-pin { overflow-wrap: anywhere; text-align: end; }
-.pp-shell-worksheet #pe-scroll { height: clamp(105px, 17dvh, 245px); }
+.pp-shell-worksheet #pe-scroll { height: clamp(131px, calc(17dvh + 26px), 271px); }
 .pp-worksheet-only #pe-scroll { height: max(245px, calc(100dvh - 22rem)); }
+.pp-shell-worksheet { --pp-sheet-line: color-mix(in srgb, var(--pp-app-border) 45%, var(--pp-app-surface)); }
+.pp-shell-worksheet #pe-table { min-width: 0; }
+.pp-shell-worksheet #pe-table th { text-align: center; }
+/* The start screen needs little room, so the worksheet gets it until a result opens or the divider is moved. */
+@media (min-width: 751px) {
+  .pp-results-height-default:not(.pp-worksheet-only):has(.pp-shell-welcome:not([hidden])) { --pp-results-height: 42% !important; }
+  .pp-shell-work:not(.pp-worksheet-only):has(.pp-shell-welcome:not([hidden])) :is(#pe-scroll, .pp-blank-sheet .pp-table-scroll) { height: clamp(205px, 30dvh, 480px); }
+}
+.pp-shell-worksheet #pe-table :is(th, td) { border: solid var(--pp-sheet-line); border-width: 0 1px 1px 0; }
+.pp-worksheet-blank #pp-explorer { display: none; }
+.pp-blank-sheet-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pp-app-space-1) var(--pp-app-space-2); min-block-size: 2rem; }
+.pp-blank-sheet-bar button { min-block-size: 0; padding-block: .2rem; }
+.pp-blank-sheet-bar p { margin: 0; color: var(--pp-app-muted); }
+.pp-blank-sheet td[data-row] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 0; text-align: start; }
+.pp-blank-sheet td[data-align="end"] { text-align: end; }
+.pp-blank-sheet td[data-align="center"] { text-align: center; }
+.pp-blank-sheet .pp-blank-sheet-names > td[data-row] { text-align: center; font-weight: 700; }
+.pp-blank-sheet .pp-sheet-rename { block-size: 100%; margin: 0; border: 0; outline: 0; text-align: inherit; }
+.pp-blank-sheet .pp-table-scroll { height: clamp(205px, 26dvh, 420px); border-color: var(--pp-sheet-line); border-radius: 0; }
+.pp-worksheet-only .pp-blank-sheet .pp-table-scroll { height: max(245px, calc(100dvh - 22rem)); }
+.pp-blank-sheet table { width: max-content; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.pp-blank-sheet :is(th, td) {
+  box-sizing: border-box;
+  width: 4.25rem;
+  height: 24px;
+  padding: 0 var(--pp-app-space-1);
+  border: solid var(--pp-sheet-line);
+  border-width: 0 1px 1px 0;
+  text-align: center;
+  background: var(--pp-app-surface);
+}
+.pp-blank-sheet :is(th, tr > :first-child, .pp-blank-sheet-names > td) { background: var(--pp-app-canvas); }
+.pp-blank-sheet tr > :first-child { width: 4rem; white-space: nowrap; position: sticky; inset-inline-start: 0; }
+.pp-blank-sheet thead { position: sticky; inset-block-start: 0; z-index: 1; }
+.pp-blank-sheet :is(thead tr:first-child th, th[scope="row"]) { cursor: pointer; }
+.pp-blank-sheet td[data-row] { cursor: cell; }
+.pp-blank-sheet td[aria-selected="true"] { outline: 2px solid var(--pp-app-accent); outline-offset: -2px; }
+.pp-blank-sheet td[data-row]:focus-visible { outline-width: 3px; outline-offset: -3px; }
+.pp-blank-sheet-tab {
+  padding: var(--pp-app-space-1) var(--pp-app-space-3);
+  color: var(--pp-app-accent);
+  background: none;
+  border: 0;
+  border-block-end: 3px solid var(--pp-app-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pp-blank-sheet-tab[hidden] { display: none; }
+.pp-blank-sheet-tab[data-tab-color] { color: var(--pp-worksheet-tab-text); background: var(--pp-worksheet-tab-color); border-color: var(--pp-worksheet-tab-color); }
 .pp-shell-worksheet #pe-edit { margin-block-start: var(--pp-app-space-2); }
 .pp-shell-status { justify-content: space-between; }
 .pp-shell-status p { margin: 0; }
@@ -439,6 +502,47 @@
 .pp-shell-worksheet .pp-explorer td[data-pe-column][aria-selected="true"] {
   box-shadow: inset 0 0 0 2px var(--pp-app-accent);
 }
+.pp-shell-worksheet .pp-sheet-focus { background: color-mix(in srgb, var(--pp-app-accent) 10%, var(--pp-app-surface)); }
+.pp-shell-worksheet .pp-blank-sheet td.pp-sheet-picked,
+.pp-shell-worksheet .pp-sheet-many td[data-pe-column][aria-selected="true"] {
+  background: color-mix(in srgb, var(--pp-app-accent) 20%, var(--pp-app-surface));
+}
+.pp-shell-worksheet .pp-sheet-many td[data-pe-column][aria-selected="true"]:not(:hover) { box-shadow: none; }
+.pp-shell-worksheet .pp-table-scroll th.pp-sheet-current {
+  background: color-mix(in srgb, var(--pp-app-accent) 26%, var(--pp-app-surface));
+  box-shadow: inset 0 -2px var(--pp-app-accent);
+}
+.pp-shell-worksheet .pp-sheet-current .pp-worksheet-column-index { color: inherit; }
+.pp-shell-worksheet #pe-table th:is([data-pe-column-id], [scope="row"]) { cursor: pointer; }
+.pp-shell-worksheet #pe-head th { position: relative; }
+.pp-sheet-marks { position: absolute; inset: 2px 4px auto auto; display: inline-flex; gap: 2px; color: var(--pp-app-accent); }
+.pp-sheet-marks svg { inline-size: .95rem; block-size: .95rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pp-sheet-marks [data-mark="filter"] { fill: currentColor; stroke-width: 1; }
+.pp-sheet-rename { box-sizing: border-box; inline-size: 100%; block-size: 1.375rem; padding: 0 .2rem; font: inherit; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); outline: none; }
+.pp-sheet-settings { position: relative; }
+.pp-sheet-settings > summary { cursor: pointer; }
+.pp-sheet-settings > fieldset {
+  position: absolute;
+  inset: calc(100% + var(--pp-app-space-1)) 0 auto auto;
+  z-index: 5;
+  display: grid;
+  gap: var(--pp-app-space-2);
+  box-sizing: border-box;
+  inline-size: min(26rem, 84vw);
+  margin: 0;
+  padding: var(--pp-app-space-3);
+  background: var(--pp-app-surface);
+  border: 1px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+}
+@media (max-width: 750px) {
+  .pp-sheet-settings > fieldset { position: static; inline-size: auto; margin-block-start: var(--pp-app-space-1); box-shadow: none; }
+}
+.pp-sheet-settings label { display: flex; gap: var(--pp-app-space-2); align-items: baseline; }
+@media (forced-colors: active) {
+  .pp-shell-worksheet :is(.pp-sheet-current, .pp-sheet-picked, .pp-sheet-many td[aria-selected="true"]) { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 
 .pp-result-actions, .pp-result-navigator {
   display: flex;
@@ -447,6 +551,11 @@
   margin-block: var(--pp-app-space-2);
 }
 .pp-result-navigator { flex-direction: column; align-items: flex-start; }
+.pp-result-item { display: flex; gap: var(--pp-app-space-1); align-items: center; max-width: 100%; }
+.pp-result-item[hidden] { display: none; }
+.pp-result-item > [data-result] { min-width: 0; }
+.pp-shell-navigator .pp-result-remove { flex: none; min-width: 32px; min-height: 32px; padding: 0; text-align: center; font-size: 1.15rem; line-height: 1; background: none; border-color: transparent; }
+.pp-shell-navigator .pp-result-remove:hover { border-color: currentColor; }
 .pp-result-workspace button, .pp-result-workspace select, .pp-result-workspace input {
   min-height: var(--pp-app-control-size);
   color: var(--pp-app-text);
@@ -513,8 +622,19 @@
   color: var(--pp-app-text);
 }
 .pp-worksheet-context > button { display: block; width: 100%; }
-.pp-sheet-tab-actions > div { display: grid; gap: var(--pp-app-space-1); }
-.pp-sheet-tab-actions > summary { cursor: pointer; }
+.pp-sheet-tab-menu { position: fixed; z-index: 60; box-sizing: border-box; min-inline-size: 11rem; max-block-size: calc(100dvh - 8px); overflow: auto; padding: 4px; color: var(--pp-app-text); background: var(--pp-app-surface); border: 1px solid var(--pp-app-border); border-radius: var(--pp-app-control-radius); box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pp-sheet-tab-menu[hidden], .pp-sheet-tab-colors[hidden] { display: none; }
+.pp-sheet-tab-menu button { display: flex; align-items: center; gap: .6rem; inline-size: 100%; min-block-size: 26px; padding: .15rem .6rem; font: inherit; text-align: start; color: inherit; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.pp-sheet-tab-menu > button { min-block-size: 32px; }
+.pp-sheet-tab-menu button:is(:hover, :focus-visible) { background: var(--pp-app-canvas); }
+#pyplot-member .pp-sheet-tab-menu button:focus-visible { outline-offset: -2px; }
+.pp-sheet-tab-menu > [aria-expanded]::after { content: "▸"; margin-inline-start: auto; }
+.pp-sheet-tab-menu > [aria-expanded="true"]::after { content: "▾"; }
+.pp-sheet-tab-colors { display: grid; border-block-start: 1px solid var(--pp-app-border); padding-block-start: 4px; }
+.pp-sheet-tab-colors [aria-checked="true"] { font-weight: 700; }
+.pp-sheet-tab-colors [aria-checked="true"]::after { content: "✓"; margin-inline-start: auto; }
+.pp-sheet-tab-swatch { flex: none; inline-size: 1.6rem; block-size: 1.1rem; border: 1px solid var(--pp-app-border); border-radius: 2px; background: var(--pp-app-accent); }
+.pp-sheet-tab-name { box-sizing: border-box; min-block-size: var(--pp-app-control-size); padding-inline: var(--pp-app-space-2); font: inherit; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); border-radius: var(--pp-app-control-radius); }
 .pp-chart-favorites label { display: block; }
 .pp-shell-navigator > input { max-width: 100%; box-sizing: border-box; }
 .pp-chart-size-options form, .pp-chart-axis-options form, .pp-image-export-options form {
@@ -1236,3 +1356,71 @@
 .pp-imr-status:empty {
   display: none;
 }
+
+/* The empty cells around a worksheet's data are painted: their lines are a pattern as wide as a column. */
+.pp-shell-worksheet :is(#pe-scroll, .pp-blank-sheet .pp-table-scroll) { position: relative; scroll-padding: 80px 0 0 5.5rem; }
+.pp-shell-worksheet .pp-sheet-tail tr:not(.pp-blank-sheet-space) { height: 32px; }
+.pp-shell-worksheet .pp-sheet-tail th { font-weight: 400; color: var(--pp-app-muted); background: var(--pp-soft); }
+.pp-shell-worksheet #pe-table td.pp-sheet-extra { max-width: none; border-inline-end: 0; cursor: cell; background: repeating-linear-gradient(to right, transparent 0 calc(var(--pp-sheet-column, 9rem) - 1px), var(--pp-sheet-line) calc(var(--pp-sheet-column, 9rem) - 1px) var(--pp-sheet-column, 9rem)); }
+/* An empty column keeps a line for its name: double-click it to type one. */
+.pp-shell-worksheet #pe-head th.pp-sheet-extra { cursor: pointer; }
+.pp-shell-worksheet #pe-head .pp-sheet-extra .pp-sheet-name { min-block-size: 1.3em; color: var(--pp-app-accent); }
+.pp-shell-worksheet #pe-head .pp-sheet-extra .pp-column-type { color: var(--pp-app-muted); }
+.pp-sheet-layer { position: absolute; inset: 0 auto auto 0; inline-size: 0; block-size: 0; }
+.pp-sheet-layer > * { position: absolute; box-sizing: border-box; padding: 0 6px; font: inherit; }
+.pp-shell-worksheet .pp-explorer .pp-sheet-box, .pp-shell-worksheet .pp-sheet-box { max-inline-size: none; margin: 0; padding: 0 6px; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); border-radius: 0; }
+#pyplot-member .pp-sheet-box:focus-visible { outline: 0; }
+.pp-sheet-pending { overflow: hidden; line-height: 31px; text-overflow: ellipsis; white-space: nowrap; color: var(--pp-app-accent); pointer-events: none; }
+.pp-sheet-pending[data-align="end"] { text-align: end; }
+.pp-sheet-added { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pp-app-space-2); margin-block-start: var(--pp-app-space-1); }
+.pp-sheet-added[hidden] { display: none; }
+.pp-sheet-added button { min-block-size: 28px !important; padding-block: .2rem !important; }
+.pp-blank-sheet-space td { height: 0; padding: 0 !important; border: 0 !important; }
+
+/* A small box around the row number marks a row that holds data, so empty rows are easy to tell apart. */
+.pp-shell-worksheet :is(.pp-blank-sheet tbody, .pp-sheet-tail) th > span { display: inline-grid; place-items: center; box-sizing: border-box; min-inline-size: 22px; block-size: 20px; padding-inline: 5px; border: 1px solid transparent; border-radius: 6px; }
+.pp-shell-worksheet .pp-sheet-tail th > span { block-size: 24px; }
+.pp-shell-worksheet :is(.pp-blank-sheet tbody, .pp-sheet-tail) .pp-row-filled th > span { border-color: var(--pp-sheet-line); border-radius: 8px; background: var(--pp-app-surface); font-weight: 700; }
+.pp-shell-worksheet #pe-body .pp-row-empty th button { border-color: transparent; background: transparent; font-weight: 400; }
+
+/* The + after the last column and under the last row. */
+.pp-shell-worksheet #pe-table .pp-sheet-more, .pp-shell-worksheet .pp-blank-sheet .pp-sheet-more { width: 4rem; min-width: 4rem; padding: 2px; text-align: center; vertical-align: middle; }
+.pp-shell-worksheet .pp-sheet-more button { inline-size: 28px; min-inline-size: 0; block-size: 24px; min-block-size: 0; padding: 0; color: var(--pp-app-accent); background: var(--pp-app-surface); border: 1px solid var(--pp-app-border); border-radius: 6px; font-size: 1.1rem; font-weight: 700; line-height: 1; }
+.pp-shell-worksheet .pp-sheet-more button:hover:enabled { color: var(--pp-app-surface); background: var(--pp-app-accent); }
+.pp-shell-worksheet .pp-sheet-more-row { height: 32px; }
+.pp-shell-worksheet .pp-sheet-more-row th { position: sticky; inset-inline-start: 0; }
+/* Row numbers stay in view while scrolling across the columns. */
+.pp-shell-worksheet #pe-table tr > th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; }
+.pp-shell-worksheet #pe-head { z-index: 2; }
+.pp-shell-worksheet #pe-head .pp-sheet-extra { vertical-align: top; }
+
+/* The menu of a column or row, its arrow in the heading, and the Filter and Replace windows. */
+.pp-worksheet-context { max-block-size: calc(100dvh - 8px); overflow: auto; min-inline-size: 15rem; padding: 4px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pp-shell-worksheet .pp-worksheet-context button { display: block; inline-size: 100%; min-block-size: 30px; padding: .2rem .6rem; font: inherit; text-align: start; color: inherit; background: none; border: 0; border-radius: 4px; }
+.pp-shell-worksheet .pp-worksheet-context button:is(:hover, :focus-visible) { background: var(--pp-app-canvas); }
+#pyplot-member .pp-worksheet-context button:focus-visible { outline-offset: -2px; }
+.pp-worksheet-context button[aria-pressed="true"]::after { content: " ✓"; }
+.pp-worksheet-context hr { margin: 4px 0; border: 0; border-block-start: 1px solid var(--pp-sheet-line, var(--pp-app-border)); }
+.pp-shell-worksheet #pe-head .pp-sheet-open { position: absolute; inset: 0 1px auto auto; inline-size: 24px; min-inline-size: 0; block-size: 19px; min-block-size: 0; padding: 0; color: var(--pp-app-muted); background: none; border: 0; border-radius: 4px; font-size: .9rem; line-height: 1; cursor: pointer; }
+.pp-shell-worksheet #pe-head .pp-sheet-open:hover { color: var(--pp-app-surface); background: var(--pp-app-accent); }
+.pp-shell-worksheet #pe-head .pp-sheet-marks { inset-inline-end: 26px; }
+.pp-sheet-panel { position: fixed; z-index: 60; box-sizing: border-box; inline-size: min(21rem, calc(100vw - 8px)); max-block-size: calc(100dvh - 8px); overflow: auto; padding: 12px; color: var(--pp-app-text); background: var(--pp-app-surface); border: 1px solid var(--pp-app-border); border-radius: var(--pp-app-control-radius); box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pp-sheet-panel[hidden] { display: none; }
+.pp-sheet-panel h3 { margin: 0 0 8px; font: 600 1rem var(--pp-app-font); overflow-wrap: anywhere; }
+.pp-sheet-panel form { display: grid; gap: 8px; margin: 0; }
+.pp-sheet-panel :is(input:not([type="checkbox"]), select) { box-sizing: border-box; inline-size: 100%; min-block-size: 32px; }
+.pp-sheet-panel p { margin: 0; font-size: .85rem; color: var(--pp-app-muted); }
+.pp-sheet-panel p:empty { display: none; }
+.pp-sheet-panel [role="alert"] { color: var(--pp-app-text); font-weight: 600; }
+.pp-sheet-panel fieldset { display: grid; gap: 6px; margin: 0; padding: 8px; border: 1px solid var(--pp-app-border); border-radius: 6px; }
+.pp-sheet-panel legend { float: none; margin: 0; padding-inline: 4px; font-size: .85rem; }
+.pp-sheet-panel fieldset > [hidden] { display: none; }
+.pp-sheet-values { max-block-size: min(15rem, 32dvh); overflow: auto; border: 1px solid var(--pp-app-border); border-radius: 6px; }
+.pp-sheet-value { display: flex; align-items: center; gap: 8px; min-block-size: 26px; padding-inline: 8px; }
+.pp-sheet-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-sheet-value > small { margin-inline-start: auto; color: var(--pp-app-muted); }
+.pp-sheet-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-sheet-open::before { content: "▾"; }
+
+.pp-shell-worksheet .pp-worksheet-context button:disabled { color: var(--pp-app-muted); opacity: .6; cursor: default; background: none; }
+.pp-worksheet-context p { margin: 4px .6rem; font-size: .85rem; color: var(--pp-app-muted); }

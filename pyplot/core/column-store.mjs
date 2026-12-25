@@ -154,6 +154,14 @@ export function storeWithColumnOrder(store, order){
  return makeStore(order.map(index=>index===-1?blank:store.columns[index]),store.rowCount);
 }
 
+// Puts new columns in place of old ones. The other columns stay shared.
+export function storeWithColumns(store,indices,changed){
+ if(!isColumnStore(changed)||changed.columns.length!==indices.length)fail('INVALID_COLUMNS','Choose existing immutable columns');
+ const columns=store.columns.slice();
+ indices.forEach((index,i)=>{columns[index]=changed.columns[i];});
+ return makeStore(columns,store.rowCount);
+}
+
 // A sparse immutable edit never copies the base column or chains lookups.
 // The registry caps versions and accounts for each retained map and value.
 export function storeWithCells(store,edits){

@@ -139,6 +139,10 @@ export async function computeCorrelationHeatmap(dataset,request,{signal,onProgre
   }
   for(let row=0;row<rows;row++){
     if(row%1024===0)await checkpoint();
+    if(reader.hidden(start+row)){
+      for(const column of values)if(column)column[row]=NaN;
+      progress++;continue;
+    }
     let eligible=true,validCount=0;
     for(let i=0;i<size;i++){
       const value=reader.value(start+row,columns[i].index);
@@ -210,5 +214,5 @@ export async function computeCorrelationHeatmap(dataset,request,{signal,onProgre
     compared.push({key,label,sourceRows:indices.length,...await matrixFor(indices)});
   await checkpoint();
   onProgress?.(total,total);
-  return {request,result:{variables,...pooled,sourceRows:rows,...(compared.length?{cohorts:compared}:{})}};
+  return {request,result:{variables,...pooled,sourceRows:reader.shownCount(start,end),...(compared.length?{cohorts:compared}:{})}};
 }

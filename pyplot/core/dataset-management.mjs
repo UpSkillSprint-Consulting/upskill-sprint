@@ -1,3 +1,4 @@
+import {datasetReader} from './dataset.mjs';
 import {DataError} from './data-error.mjs';
 import {checkFields,VALIDATION_VERSION} from './validation-policy.mjs';
 
@@ -43,7 +44,9 @@ export function createDatasetManagement(registry){
   for(const item of [found?.current,found?.historical])if(item?.version===dataset.version)return item;
   return null;
  };
- const title=dataset=>({id:dataset.id,version:dataset.version,name:dataset.name,rowCount:dataset.rowCount,columnCount:dataset.columnCount,
+ // How many rows each filtered version shows, so a result can say what it used.
+ const filtersOf=id=>{const found=registry.history(id).filter(item=>item.rowFilter);return found.length?{filters:Object.fromEntries(found.map(item=>[item.version,datasetReader(item).shownCount()]))}:{};};
+ const title=dataset=>({...filtersOf(dataset.id),id:dataset.id,version:dataset.version,name:dataset.name,rowCount:dataset.rowCount,columnCount:dataset.columnCount,
   createdAt:dataset.createdAt,updatedAt:dataset.updatedAt,sourceKind:dataset.source.kind,
   origin:registry.replacementOf(dataset.id)?'replacement':dataset.source.kind==='derived'?'derived':'source',
   validation:status(dataset)?.mode??'unchecked'});

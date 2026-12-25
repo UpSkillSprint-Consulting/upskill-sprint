@@ -90,6 +90,7 @@ export async function computeScatter3d(dataset,request,{signal,onProgress}={}){
  })});
  for(;position<stop;position++){
   if((position-start)%1024===0)await checkpoint();
+  if(reader.hidden(position))continue;
   const point={row:position+1};
   let valid=true;
   for(const [key,item] of fields){
@@ -147,7 +148,7 @@ export async function computeScatter3d(dataset,request,{signal,onProgress}={}){
     groups:fitGroups?await fitScatterLines(pairs,fitGroups,checkpoint,intervals,null,options.confidenceLevel??.95):[]};
   }
  }
- return {schemaVersion:1,request,observations:{total:end-first,included,excluded},
+ return {schemaVersion:1,request,observations:{total:reader.shownCount(first,end),included,excluded},
   result:{columns,ranges,positiveMinimum,points:samples,fits,errors:Object.fromEntries(Object.entries(errors).map(([key,{column}])=>[key,hoverColumnLabel(column)])),hover: hover.map(({column})=>hoverColumnLabel(column)),
    groups:all.map(({key,label,count,ranges,positiveMinimum})=>({key,label,count,ranges,positiveMinimum}))}};
 }

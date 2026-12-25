@@ -87,7 +87,7 @@ export class DatasetWorkerClient {
    const task={id,resolve,reject,onProgress,onActivity,cooperative,source:sourceOperation,
     commitCheck:requiresWorkspaceCommitCheck(operation),
     authorizeCommit:operation==='importSource'?authorizeImportCommit:authorizeWorksheetCommit,commitCheckStarted:false,
-    discardOnCancel:operation==='explorerPage'||operation==='explorerProfile'||operation==='statisticalProfile'||operation==='statisticalComputation'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
+    discardOnCancel:operation==='explorerPage'||operation==='explorerValues'||operation==='explorerProfile'||operation==='statisticalProfile'||operation==='statisticalComputation'||isValidationRead(operation)||operation==='validationRevision'&&args.apply===false||
      operation==='manageDatasets'&&['list','details','deletePreview','replacementPreview'].includes(args?.action)||
      operation==='transform'&&args?.action!=='execute'||operation==='variableSelection'||operation==='analysisData'||
      operation==='workspacePersistence'&&['capture','inspectPortable','localList','localHistory','localEstimate','localRead','cloudPendingRead'].includes(args.action),

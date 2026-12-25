@@ -1,7 +1,9 @@
 import {XBAR_R,XBAR_S} from './xbar-r.mjs';
-import {C_CHART,P_CHART,U_CHART} from './c-chart.mjs';
+import {C_CHART,NP_CHART,P_CHART,U_CHART} from './c-chart.mjs';
 import {IMR} from './imr.mjs';
 import {createImrSetup} from './imr-setup.mjs';
+import {TIME_SERIES} from './time-series.mjs';
+import {createTimeSeriesSetup} from './time-series-setup.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {CAPABILITY} from './capability.mjs';
 import {createCapabilitySetup} from './capability-setup.mjs';
@@ -18,6 +20,7 @@ import {PARETO,PARETO_NAME} from './pareto.mjs';
 import {RAINCLOUD} from './raincloud.mjs';
 import {SCATTER_3D} from './scatter-3d.mjs';
 import {createScatter3dSetup} from './scatter-3d-setup.mjs';
+import {GPM} from './generalized-scatter-matrix.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {QUANTILE_MODEL} from './quantile-model-design.mjs';
@@ -32,8 +35,10 @@ export const worksheetPlotSetups=new Map([
  [C_CHART,config=>createImrSetup(config,C_CHART)],
  [U_CHART,config=>createImrSetup(config,U_CHART)],
  [P_CHART,config=>createImrSetup(config,P_CHART)],
+ [NP_CHART,config=>createImrSetup(config,NP_CHART)],
  [QUANTILE_MODEL,createQuantileModelSetup],
  [BAR_CHART,createBarChartSetup],
+ [TIME_SERIES,createTimeSeriesSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],
  [BOX_PLOT,createBoxPlotSetup],
  [BOX_VIOLIN,createBoxPlotSetup],
@@ -43,6 +48,7 @@ export const worksheetPlotSetups=new Map([
  [DENSITY_PLOT,createBoxPlotSetup],
  [RAINCLOUD,createBoxPlotSetup],
  [SCATTER_MATRIX,createCorrelationSetup],
+ [GPM,createCorrelationSetup],
  [SCATTER_3D,createScatter3dSetup],
  [VIOLIN_PLOT,createBoxPlotSetup],
  ...Object.keys(DISTRIBUTION_PLOTS).map(kind=>[kind,createBoxPlotSetup]),

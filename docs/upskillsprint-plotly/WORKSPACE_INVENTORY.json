@@ -70,9 +70,9 @@
         "scripts/pyplot-fixtures/ingestion-child.mjs"
       ],
       "modules": [
-        "pyplot/core/import-wizard-view.mjs",
-        "pyplot/core/import-wizard-live.mjs",
-        "pyplot/core/import-wizard.mjs",
+        "pyplot/core/import-dialog.mjs",
+        "pyplot/core/import-source.mjs",
+        "pyplot/core/ingest/reshape.mjs",
         "pyplot/core/csv-preview-config.mjs"
       ]
     },
@@ -91,6 +91,13 @@
       ],
       "modules": [
         "pyplot/core/explorer-view.mjs",
+        "pyplot/core/column-type.mjs",
+        "pyplot/core/blank-worksheet.mjs",
+        "pyplot/core/sheet-size.mjs",
+        "pyplot/core/sheet-extension.mjs",
+        "pyplot/core/sheet-menu.mjs",
+        "pyplot/core/row-filter.mjs",
+        "pyplot/core/sheet-tab-menu.mjs",
         "pyplot/core/explorer-data.mjs",
         "pyplot/core/explorer-values.mjs"
       ]
@@ -263,11 +270,13 @@
     "scripts/pyplot-fixtures/density-browser.mjs",
     "scripts/pyplot-fixtures/distribution-plots-browser.mjs",
     "scripts/pyplot-fixtures/explorer-benchmark.worker.mjs",
+    "scripts/pyplot-fixtures/generalized-scatter-matrix-browser.mjs",
     "scripts/pyplot-fixtures/imr-browser.mjs",
     "scripts/pyplot-fixtures/ingestion-child.mjs",
     "scripts/pyplot-fixtures/ingestion-parent.mjs",
     "scripts/pyplot-fixtures/live-import.worker.mjs",
     "scripts/pyplot-fixtures/manager-browser-check.mjs",
+    "scripts/pyplot-fixtures/np-chart-browser.mjs",
     "scripts/pyplot-fixtures/p-chart-browser.mjs",
     "scripts/pyplot-fixtures/pareto-browser.mjs",
     "scripts/pyplot-fixtures/preparation-child.mjs",
@@ -281,6 +290,7 @@
     "scripts/pyplot-fixtures/scatter-matrix-browser.mjs",
     "scripts/pyplot-fixtures/scatterplot-browser.mjs",
     "scripts/pyplot-fixtures/theme-presets-browser.mjs",
+    "scripts/pyplot-fixtures/time-series-browser.mjs",
     "scripts/pyplot-fixtures/transform-browser-check.mjs",
     "scripts/pyplot-fixtures/transformation-benchmark.worker.mjs",
     "scripts/pyplot-fixtures/u-chart-browser.mjs",

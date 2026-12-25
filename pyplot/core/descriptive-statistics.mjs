@@ -89,6 +89,10 @@ export async function describeColumns({start,end,options}, reader, measures, lev
   };
   if (!levels.length) addGroup('[]',[]);
   for (let row=start;row<end;row++) {
+    if (reader.hidden(row)) {
+      if ((row-start+1)%2048===0) await work.check();
+      continue;
+    }
     const labels=levels.map(level=>reader.value(row,level.index));
     const excluded=levels.map((level,i)=>level.validate(labels[i]).state).find(state=>state!=='valid');
     if (excluded) excludedGroups[excluded]++;

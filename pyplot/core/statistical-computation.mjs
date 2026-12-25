@@ -7,16 +7,18 @@ import {computeHistogramGroups,normalizeHistogramOptions} from './histogram-grou
 import {BOX_VIOLIN,computeBoxViolin,normalizeBoxViolinOptions} from './boxviolin.mjs';
 import {BOX_HISTOGRAM,computeBoxHistogram,normalizeBoxHistogramOptions} from './box-histogram.mjs';
 import {RAINCLOUD,computeRaincloud,normalizeRaincloudOptions} from './raincloud.mjs';
+import {GPM,normalizeGpmOptions,computeGpm} from './generalized-scatter-matrix.mjs';
 import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from './scatter-matrix.mjs';
 import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,isCorrelationMatrix,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
 import {XBAR_R,XBAR_S,isSubgroupChart,computeXbar,normalizeXbarOptions} from './xbar-r.mjs';
 import {IMR,computeImr,normalizeImrOptions} from './imr.mjs';
-import {C_CHART,P_CHART,U_CHART,isDefectChart,computeDefectChart,normalizeCChartOptions,normalizePChartOptions,normalizeUChartOptions} from './c-chart.mjs';
+import {C_CHART,NP_CHART,P_CHART,U_CHART,isDefectChart,computeDefectChart,normalizeCChartOptions,normalizeNpChartOptions,normalizePChartOptions,normalizeUChartOptions} from './c-chart.mjs';
 import {CAPABILITY,computeCapability,normalizeCapabilityOptions} from './capability.mjs';
 import {VIOLIN_PLOT,computeViolinPlot,normalizeViolinOptions} from './violin-plot.mjs';
 import {DENSITY_PLOT,computeDensityPlot,normalizeDensityOptions} from './density-plot.mjs';
 import {SCATTER_3D,computeScatter3d,normalizeScatter3dOptions} from './scatter-3d.mjs';
 import {PARETO,computePareto,normalizeParetoOptions} from './pareto.mjs';
+import {TIME_SERIES,computeTimeSeries,normalizeTimeSeriesOptions} from './time-series.mjs';
 import {BAR_CHART,computeBarChart,normalizeBarOptions} from './bar-chart.mjs';
 import {DISTRIBUTION_PLOTS,computeDistributionPlot,isDistributionPlot,normalizeDistributionOptions} from './distribution-plot.mjs';
 import {BOX_PLOT,computeBoxPlot,normalizeBoxPlotOptions} from './boxplot.mjs';
@@ -51,6 +53,7 @@ const referenceTolerance = Object.freeze({
 
 export const STATISTICAL_METHODS = Object.freeze({
   [MULTIVARIABLE_QUANTILE_METHOD]:Object.freeze({version:1,measurement:'numeric-and-categorical-design'}),
+  [GPM]:Object.freeze({version:1,measurement:'mixed-column-matrix',referenceTolerance}),
   [SCATTER_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CORRELATION_HEATMAP]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [CORRELATION_BUBBLE_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
@@ -60,6 +63,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [C_CHART]:Object.freeze({version:1,measurement:'ordered-defect-counts',referenceTolerance}),
   [U_CHART]:Object.freeze({version:1,measurement:'ordered-defect-rates',referenceTolerance}),
   [P_CHART]:Object.freeze({version:1,measurement:'ordered-defective-proportions',referenceTolerance}),
+  [NP_CHART]:Object.freeze({version:1,measurement:'ordered-defective-counts',referenceTolerance}),
   [CAPABILITY]:Object.freeze({version:1,measurement:'numeric-column',referenceTolerance}),
   [BOX_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [BOX_VIOLIN]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
@@ -69,6 +73,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [DENSITY_PLOT]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [SCATTER_3D]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [PARETO]:Object.freeze({version:1,measurement:'categorical-aggregate',referenceTolerance}),
+  [TIME_SERIES]:Object.freeze({version:1,measurement:'ordered-series',referenceTolerance}),
   [BAR_CHART]:Object.freeze({version:1,measurement:'categorical-aggregate',referenceTolerance}),
   ...Object.fromEntries(Object.keys(DISTRIBUTION_PLOTS).map(kind=>[kind,Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance})])),
   summary: Object.freeze({
@@ -291,9 +296,11 @@ export function normalizeStatisticalRequest(input) {
     method===IMR?normalizeImrOptions(input.options??{},source.columnId):
     method===U_CHART?normalizeUChartOptions(input.options??{},source.columnId):
     method===P_CHART?normalizePChartOptions(input.options??{},source.columnId):
+    method===NP_CHART?normalizeNpChartOptions(input.options??{},source.columnId):
     method===C_CHART?normalizeCChartOptions(input.options??{},source.columnId):
     isSubgroupChart(method)?normalizeXbarOptions(input.options??{},source.columnId,method):
     method===CAPABILITY?normalizeCapabilityOptions(input.options??{},source.columnId):
+    method===GPM?normalizeGpmOptions(input.options??{},source.columnId):
     method===SCATTER_MATRIX?normalizeScatterMatrixOptions(input.options??{},source.columnId):
     isCorrelationMatrix(method)?normalizeCorrelationOptions(input.options??{},source.columnId,method===CORRELATION_BUBBLE_MATRIX):
     method===BOX_PLOT?normalizeBoxPlotOptions(input.options??{},source.columnId):
@@ -302,6 +309,7 @@ export function normalizeStatisticalRequest(input) {
     method===DENSITY_PLOT?normalizeDensityOptions(input.options??{},source.columnId):
     method===SCATTER_3D?normalizeScatter3dOptions(input.options??{},source.columnId):
     method===PARETO?normalizeParetoOptions(input.options??{},source.columnId):
+    method===TIME_SERIES?normalizeTimeSeriesOptions(input.options??{},source.columnId):
     method===BAR_CHART?normalizeBarOptions(input.options??{},source.columnId):
     method===BOX_VIOLIN?normalizeBoxViolinOptions(input.options??{},source.columnId):
     method===BOX_HISTOGRAM?normalizeBoxHistogramOptions(input.options??{},source.columnId):
@@ -371,6 +379,7 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
     if(isDefectChart(method))return computeDefectChart(dataset,request,{signal,onProgress});
     if(isSubgroupChart(method))return computeXbar(dataset,request,{signal,onProgress});
     if(method===CAPABILITY)return computeCapability(dataset,request,{signal,onProgress});
+    if(method===GPM)return computeGpm(dataset,request,{signal,onProgress});
     if(method===SCATTER_MATRIX)return computeScatterMatrix(dataset,request,{signal,onProgress});
     if(isCorrelationMatrix(method))return computeCorrelationHeatmap(dataset,request,{signal,onProgress});
     if(method===BOX_PLOT)return computeBoxPlot(dataset,request,{signal,onProgress});
@@ -382,6 +391,7 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
     if(method===DENSITY_PLOT)return computeDensityPlot(dataset,request,{signal,onProgress});
     if(method===SCATTER_3D)return computeScatter3d(dataset,request,{signal,onProgress});
     if(method===PARETO)return computePareto(dataset,request,{signal,onProgress});
+    if(method===TIME_SERIES)return computeTimeSeries(dataset,request,{signal,onProgress});
     if(method===BAR_CHART)return computeBarChart(dataset,request,{signal,onProgress});
     if(options.grouping||options.fit){
       const {unit,selection,observations,result}=await computeHistogramGroups(dataset,request,{signal,onProgress});

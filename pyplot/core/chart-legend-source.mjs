@@ -1,6 +1,7 @@
 // Follow the columns that define the legend entries, in the same order as nested group values.
 export function legendSourceColumns(kind,options={}){
  switch(kind){
+  case 'time-series':return options.groups??[];
   case 'bar-chart':return options.series?[options.series]:[];
   case 'pareto':return options.comparison?[options.comparison.columnId]:[];
   case 'scatter-3d':return [options.category,options.subgroup].filter(Boolean);

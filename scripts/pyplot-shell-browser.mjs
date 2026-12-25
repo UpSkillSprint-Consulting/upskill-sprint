@@ -13,9 +13,12 @@ import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
 import {checkScatterFusion} from './pyplot-fixtures/scatter-fusion-browser.mjs';
 import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
 import {checkCorrelationBubbleMatrix,checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
+import {checkGeneralizedScatterMatrix} from './pyplot-fixtures/generalized-scatter-matrix-browser.mjs';
+import {checkTimeSeries} from './pyplot-fixtures/time-series-browser.mjs';
 import {checkXbarR} from './pyplot-fixtures/xbar-r-browser.mjs';
 import {checkCChart} from './pyplot-fixtures/c-chart-browser.mjs';
 import {checkUChart} from './pyplot-fixtures/u-chart-browser.mjs';
+import {checkNpChart} from './pyplot-fixtures/np-chart-browser.mjs';
 import {checkPChart} from './pyplot-fixtures/p-chart-browser.mjs';
 import {checkImr} from './pyplot-fixtures/imr-browser.mjs';
 import {checkCapability} from './pyplot-fixtures/capability-browser.mjs';
@@ -63,6 +66,16 @@ try {
     const browser = await engine.launch(channel?{channel}:{});
     try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
+      if(process.env.PYPLOT_GPM_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkGeneralizedScatterMatrix(browser,origin);
+        console.log(name,'Generalized Scatterplot Matrix, mixed panels, regression, toolbar, resize and save/reopen passed');
+        if(process.env.PYPLOT_GPM_ONLY==='1')continue;
+      }
+      if(process.env.PYPLOT_TIME_SERIES_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkTimeSeries(browser,origin);
+        console.log(name,'Time Series Plot presets, grouped worksheet rows, sizing and save/reopen passed');
+        if(process.env.PYPLOT_TIME_SERIES_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_XBAR_R_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkXbarR(browser,origin);
         console.log(name,'Xbar–R separate charts, independent zoom, drill-down and restore passed');
@@ -87,6 +100,11 @@ try {
         await checkPChart(browser,origin);
         console.log(name,'P Chart Unanswered Calls, diagnostic, worksheet drill-down, customization and save/reopen passed');
         if(process.env.PYPLOT_P_CHART_ONLY==='1')continue;
+      }
+      if(process.env.PYPLOT_NP_CHART_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkNpChart(browser,origin);
+        console.log(name,'NP Chart Defective Light Bulbs, diagnostic, worksheet drill-down, customization and save/reopen passed');
+        if(process.env.PYPLOT_NP_CHART_ONLY==='1')continue;
       }
       if(process.env.PYPLOT_IMR_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkImr(browser,origin);
@@ -235,7 +253,7 @@ try {
       const importOptions=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Import options$/});
       await importOptions.press('End');
       const importMenu=importOptions.locator('..');
-      await importMenu.getByRole('button',{name:'Import Wizard',exact:false}).waitFor();
+      await importMenu.getByRole('button',{name:'Open file',exact:false}).waitFor();
       await page.keyboard.press('Tab');
       assert.equal(await importMenu.evaluate(node=>node.open),false);
       await menu('Graph').hover();
@@ -363,8 +381,8 @@ try {
       await rowActions.getByRole('button',{name:'Edit rows or columns'}).waitFor();
       await page.keyboard.press('Escape');
       await rowActions.waitFor({state:'hidden'});
-      const dataCell=ui.locator('#pe-body [data-pe-column]').first();
-      await dataCell.press('Shift+F10');
+      const columnHeading=ui.locator('#pe-head [data-pe-column-id]').first();
+      await columnHeading.press('Shift+F10');
       const columnActions=ui.getByRole('group',{name:'Column actions'});
       await columnActions.getByRole('button',{name:'Rename column'}).click();
       await page.waitForFunction(()=>document.activeElement.id==='pe-column-name');
@@ -377,13 +395,21 @@ try {
       await ui.getByRole('button',{name:'Add worksheet',exact:true}).click();
       await ui.locator('#pyplot-import-wizard').waitFor();
       await closeWindows();
+      const firstTab=worksheets.getByRole('tab').first(),nameWas=await firstTab.textContent();
       if(engine===chromium)await worksheets.getByRole('tab').click({button:'right'});
       else await ui.getByText('Worksheet tab actions',{exact:true}).click();
-      await ui.getByRole('button',{name:'Rename worksheet',exact:true}).click();
-      const renameWorksheet=ui.getByRole('dialog',{name:'Rename dataset',exact:true});
-      await renameWorksheet.waitFor();
-      await page.keyboard.press('Escape');
-      await renameWorksheet.waitFor({state:'hidden'});
+      const tabMenu=ui.getByRole('menu',{name:'Worksheet tab'});
+      assert.equal(await ui.getByLabel('Tab color',{exact:true}).count(),0);
+      await tabMenu.getByRole('menuitem',{name:'Change sheet name'}).click();
+      const newName=ui.locator('.pp-sheet-tab-name');
+      await newName.fill('Not kept');await newName.press('Escape');
+      assert.equal(await firstTab.textContent(),nameWas);
+      await firstTab.dblclick();
+      await newName.fill('Line 3 trial');await newName.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('.pp-worksheet-tab-item [role=tab]').textContent==='Line 3 trial');
+      await firstTab.press('F2');
+      await newName.fill(nameWas);await newName.press('Enter');
+      await page.waitForFunction(name=>document.querySelector('.pp-worksheet-tab-item [role=tab]').textContent===name,nameWas);
       await closeWindows();
       await route('Data','Datasets','#pp-dataset-manager');
       const worksheetToolsToggle = ui.getByRole('button', {name: /^(Hide|Show) worksheet tools$/});
@@ -413,24 +439,94 @@ try {
       const value = page.locator('#pe-value');
       await value.fill('999');
       await page.locator('#pe-edit [type=submit]').click();
-      await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v2'));
+      await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v4'));
       assert.equal(await worksheets.getByRole('tab').getAttribute('id'),firstId);
+      // The dataset manager still floats over the worksheet.
+      await closeWindows();
       await page.locator('#pe-column').selectOption({label:'Diameter (mm)'});
       await page.locator('#pe-column-name').fill('Renamed measurement');
       await page.getByRole('button',{name:'Rename column',exact:true}).click();
-      await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v3'));
+      await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v5'));
       await page.locator('#pe-head').getByText('Renamed measurement').waitFor();
       await page.locator('#pe-body [data-pe-position="0"][data-pe-column="1"]').click();
       await page.locator('#pe-paste summary').click();
       await page.locator('#pe-paste textarea').fill('12\n13');
       await page.locator('#pe-paste').getByRole('button',{name:'Apply paste'}).click();
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v4'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v6'));
       await menu('Edit').click();
       await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Undo',exact:true}).click();
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v5'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v7'));
       await menu('Edit').click();
       await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Redo',exact:true}).click();
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v6'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v8'));
+      // Headings, row numbers and cells highlight like a spreadsheet, and each action can be switched off.
+      const headings=page.locator('#pe-head [data-pe-column-id]'),sheetCell=(row,column)=>page.locator('#pe-body [data-pe-position="'+row+'"][data-pe-column="'+column+'"]');
+      const nameOf=index=>headings.nth(index).locator('.pp-sheet-name');
+      const lit=()=>page.evaluate(()=>['td[aria-selected=true]','td.pp-sheet-focus','th.pp-sheet-current'].map(query=>document.querySelectorAll('#pe-table '+query).length));
+      await sheetCell(1,1).click();
+      const sheetRows=await rows.count(),sheetColumns=await headings.count();
+      assert.deepEqual(await lit(),[1,sheetRows+sheetColumns-1,2]);
+      await headings.nth(1).getByText(/^C2$/).click();
+      assert.deepEqual(await lit(),[sheetRows,0,1]);
+      assert.equal(await page.locator('#pe-edit').isVisible(),false);
+      await rows.nth(1).click();
+      assert.deepEqual(await lit(),[sheetColumns,0,1]);
+      const heading=await nameOf(0).textContent();
+      await nameOf(0).dblclick();
+      await page.keyboard.type('Not kept');
+      await page.keyboard.press('Escape');
+      assert.equal(await nameOf(0).textContent(),heading);
+      await headings.first().press('F2');
+      await page.keyboard.type('Crew');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v9')&&document.activeElement.querySelector('.pp-sheet-name')?.textContent==='Crew');
+      await nameOf(0).dblclick();
+      await page.keyboard.type(heading);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v10')&&document.activeElement.matches('#pe-head th'));
+      // The data type sits between C1 and the name. Changing it keeps the values and can be taken back.
+      const typeOf=index=>headings.nth(index).getByRole('combobox');
+      const typeWas=await typeOf(1).inputValue(),cellWas=await sheetCell(0,1).textContent();
+      await typeOf(1).selectOption(typeWas==='text'?'number':'text');
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v11')&&document.activeElement.matches('#pe-head select'));
+      assert.match(await page.locator('#pe-status').textContent(),/^C2 \(.+\) is now (Text|Numeric)\./);
+      assert.equal(await sheetCell(0,1).textContent(),cellWas);
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await typeOf(2).evaluate(node=>node===document.activeElement),true);
+      await typeOf(1).selectOption(typeWas);
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v12'));
+      // A sorted or filtered column shows it in its heading, and only there.
+      const marks=()=>headings.evaluateAll(items=>items.map(item=>[...item.querySelectorAll('[data-mark]')].map(mark=>mark.dataset.mark).join('+')));
+      const applyView=async(filter,sort,expected)=>{
+        await page.locator('#pe-filter').selectOption(filter);
+        await page.locator('#pe-sort').selectOption(sort);
+        await page.locator('#pe-query [type=submit]').click();
+        await page.waitForFunction(expected=>[...document.querySelectorAll('#pe-head [data-pe-column-id]')].map(item=>[...item.querySelectorAll('[data-mark]')].map(mark=>mark.dataset.mark).join('+')).join()===expected,expected);
+      };
+      await page.locator('#pe-column').selectOption({index:1});
+      await applyView('valid','desc',',desc+filter,');
+      assert.equal(await headings.nth(1).getAttribute('aria-sort'),'descending');
+      await applyView('','asc',',asc,');
+      await applyView('valid','',',filter,');
+      await page.locator('#pp-clear-worksheet-view').click();
+      await page.waitForFunction(()=>document.querySelector('#pe-head th')&&!document.querySelector('#pe-head [data-mark]'));
+      assert.deepEqual(await marks(),['','','']);
+      const sheetSettings=page.locator('.pp-sheet-settings');
+      await sheetSettings.locator('summary').click();
+      const sheetSwitches=await sheetSettings.getByRole('checkbox').all();
+      assert.equal(sheetSwitches.length,5);
+      for(const item of sheetSwitches){assert.equal(await item.isChecked(),true);await item.uncheck();}
+      await page.keyboard.press('Escape');
+      await sheetCell(0,1).click();
+      assert.deepEqual(await lit(),[1,0,0]);
+      await nameOf(0).dblclick();
+      assert.equal(await page.locator('.pp-sheet-rename').count(),0);
+      assert.deepEqual(await lit(),[1,0,0]);
+      await menu('View').click();
+      await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Worksheet settings',exact:true}).click();
+      for(const item of sheetSwitches)await item.check();
+      assert.ok((await lit())[1]>0,'turning the setting on lights up the selected cell at once');
+      await page.keyboard.press('Escape');
       await worksheetToolsToggle.press('Enter');
       await worksheetTools.waitFor({state:'hidden'});
       await route('Data','Data validation','#pv-panel');
@@ -438,6 +534,12 @@ try {
       await page.locator('#pv-validate').click();
       await page.getByText('Exact validation ready.',{exact:true}).waitFor();
       await route('Tools','Theme gallery','#pp-theme-gallery');
+      // Every preset shows without a scroll bar of its own, and the chart fills its frame.
+      await page.locator('.pp-theme-plot .main-svg').first().waitFor();
+      await page.waitForFunction(()=>{
+        const frame=document.querySelector('.pp-theme-plot'),chart=frame.querySelector('.main-svg').getBoundingClientRect(),presets=document.getElementById('pp-theme-presets');
+        return presets.scrollHeight<=presets.clientHeight+1&&Math.abs(chart.width-frame.clientWidth)<=2&&Math.abs(chart.height-frame.clientHeight)<=2;
+      });
       const favorite=page.getByRole('button',{name:'Favorite this preset',exact:true});
       await favorite.click();
       await page.waitForFunction(()=>document.getElementById('pp-theme-favorite').getAttribute('aria-pressed')==='true');
@@ -482,7 +584,7 @@ try {
       await page.locator('#sp-results').getByRole('table').first().waitFor();
       const results = page.locator('.pp-result-workspace');
       const reportList = page.locator('.pp-result-navigator');
-      const overview = reportList.getByRole('button',{name:/Dataset overview/});
+      const overview = reportList.locator('[data-result]').filter({hasText:'Dataset overview'});
       await overview.waitFor();
       assert.equal(await overview.count(),1);
       await page.getByText('Analyses (1)',{exact:true}).waitFor();
@@ -516,6 +618,20 @@ try {
       page.once('dialog',dialog=>dialog.accept());
       await context.getByRole('button',{name:'Remove saved result',exact:true}).click();
       await renamed.waitFor({state:'detached'});
+      // The × beside a navigator entry removes the result: a declined question keeps it, a yes takes the tab with it.
+      await context.waitFor({state:'detached'});
+      await chartTab.click();
+      await canvas.press('Shift+F10');
+      await context.getByRole('button',{name:'Duplicate result',exact:true}).click();
+      await copy.waitFor();
+      const listedCopy=reportList.locator('.pp-result-item').filter({hasText:'(copy)'});
+      page.once('dialog',dialog=>dialog.dismiss());
+      await listedCopy.getByRole('button',{name:/^Remove /}).click();
+      assert.equal(await copy.count(),1);
+      page.once('dialog',dialog=>dialog.accept());
+      await listedCopy.getByRole('button',{name:/^Remove /}).click();
+      await listedCopy.waitFor({state:'detached'});
+      await copy.waitFor({state:'detached'});
       await chartTab.click();
       await canvas.press('Shift+F10');
       await context.getByRole('button',{name:'Reset chart size to Auto',exact:true}).waitFor();
@@ -600,7 +716,7 @@ try {
       await chartTab.press('Delete');
       assert.equal(await chartTab.count(),0);
       assert.equal(await results.locator('.pp-result-plot').count(),0);
-      await reportList.getByRole('button',{name:/Renamed measurement/}).click();
+      await reportList.locator('[data-result]').filter({hasText:/Renamed measurement/}).click();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
       await route('Calc','Transform data','#pp-transformation');
       const stat = ui.locator('.pp-shell-toolbar summary[aria-label="Stat"]');
@@ -683,7 +799,11 @@ try {
       await deletion.getByRole('button',{name:'Cancel',exact:true}).click();
       await firstWorksheet.click();
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
-      const tabColor=ui.getByLabel('Tab color',{exact:true});
+      const pickColor=async(tab,name)=>{
+        await tab.press('Shift+F10');
+        await page.getByRole('menuitem',{name:'Change color'}).click();
+        await page.getByRole('menuitemradio',{name,exact:true}).click();
+      };
       const firstDataset=await firstWorksheet.getAttribute('data-id');
       const navigatorItems=navigator.locator('[data-worksheet-source="'+firstDataset+'"]');
       for(const section of ['Worksheets','Analyses']){
@@ -691,39 +811,36 @@ try {
           .locator('[data-worksheet-source="'+firstDataset+'"]');
         assert.ok(await items.count(),section+' has an entry linked to the first worksheet');
       }
-      await firstWorksheet.press('Shift+F10');
-      await ui.getByLabel('Worksheet tab color',{exact:true}).selectOption('teal');
+      await pickColor(firstWorksheet,'Teal');
       assert.equal(await firstWorksheet.evaluate(tab=>document.activeElement===tab),true);
-      assert.equal(await firstWorksheet.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(15, 118, 110)');
+      assert.equal(await firstWorksheet.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(0, 180, 137)');
       assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
       assert.equal(await navigatorItems.locator('xpath=self::*[@aria-current="true"]').first()
-        .evaluate(item=>getComputedStyle(item).backgroundColor),'rgb(15, 118, 110)');
+        .evaluate(item=>getComputedStyle(item).backgroundColor),'rgb(0, 180, 137)');
       const overviewTab=results.getByRole('tab',{name:/Dataset overview/});
       assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
       assert.equal(await overviewTab.getAttribute('data-tab-color'),'teal');
       await chartTab.click();
-      assert.equal(await chartTab.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(15, 118, 110)');
-      await tabColor.selectOption('');
+      assert.equal(await chartTab.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(0, 180, 137)');
+      await pickColor(firstWorksheet,'Default');
       assert.equal(await chartTab.getAttribute('data-tab-color'),null);
       assert.equal(await overviewTab.getAttribute('data-tab-color'),null);
-      await tabColor.selectOption('teal');
+      await pickColor(firstWorksheet,'Teal');
       const secondId=await secondWorksheet.getAttribute('id');
       await firstWorksheet.press('ArrowRight');
       assert.equal(await secondWorksheet.evaluate(tab=>document.activeElement===tab),true);
       await page.keyboard.press('Enter');
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',secondId);
-      assert.equal(await tabColor.inputValue(),'');
-      await tabColor.selectOption('purple');
+      await pickColor(secondWorksheet,'Purple');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),'purple');
       assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
-      await tabColor.selectOption('');
+      await pickColor(secondWorksheet,'Default');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),null);
       const secondDataset=await secondWorksheet.getAttribute('data-id');
       assert.equal(await navigator.locator('[data-worksheet-source="'+secondDataset+'"]').first().getAttribute('data-tab-color'),null);
-      await tabColor.selectOption('purple');
+      await pickColor(secondWorksheet,'Purple');
       await firstWorksheet.click();
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
-      assert.equal(await tabColor.inputValue(),'teal');
       await chartTab.click();
       await results.getByRole('button',{name:'Graph Options',exact:true}).click();
       const restoreInspector=results.getByLabel('Open Graph Options when this project is restored',{exact:true});
@@ -751,7 +868,6 @@ try {
       assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
       assert.ok(await navigatorItems.count());
       assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
-      assert.equal(await tabColor.inputValue(),'teal');
       assert.equal(await savedHistogram.getAttribute('data-analysis-id'),histogramId);
       assert.equal(await savedBoxPlot.getAttribute('data-analysis-id'),boxPlotId);
       await checkSavedAnalysis(savedHistogram,'histogram');
@@ -829,6 +945,32 @@ try {
       await waitForSize('col',columnsBefore+1);
       await ui.getByRole('button',{name:'Redo worksheet edit',exact:true}).press('Enter');
       await waitForSize('col',columnsBefore);
+      // An empty column has a type and a name line. Naming it leads to its first row, and the cells are added together.
+      const emptyColumn=ui.locator('#pe-head th.pp-sheet-extra').first();
+      assert.equal(await emptyColumn.locator('select').evaluate(select=>select.selectedOptions[0].textContent),'Auto');
+      await emptyColumn.locator('.pp-sheet-name').dispatchEvent('dblclick');
+      await page.keyboard.type('Shift');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Day');
+      await page.keyboard.press('Enter');
+      await ui.getByRole('button',{name:'Add to worksheet',exact:true}).press('Enter');
+      await waitForSize('col',columnsBefore+1);
+      // The column menu filters the rows that analyses use, and removes the filter again.
+      const filterMark=ui.locator('#pe-head [data-mark="filter"]');
+      const columnCommand=async name=>{
+        await ui.locator('#pe-head [data-pe-column-id]').first().press('Shift+F10');
+        await ui.getByRole('group',{name:'Column actions'}).getByRole('button',{name}).press('Enter');
+      };
+      await columnCommand('Filter…');
+      const filterWindow=ui.getByRole('dialog',{name:/^Filter C1/});
+      await filterWindow.getByLabel('Condition',{exact:true}).selectOption('not-equals');
+      await filterWindow.getByLabel('Value',{exact:true}).fill('no such value');
+      await filterWindow.getByRole('button',{name:'OK',exact:true}).press('Enter');
+      await filterMark.waitFor({state:'attached'});
+      await columnCommand('Clear filter from this column');
+      await page.waitForFunction(()=>document.getElementById('pe-scroll').getAttribute('aria-busy')==='false'&&
+        /The filter was removed/.test(document.getElementById('pe-status').textContent));
+      assert.equal(await filterMark.count(),0);
       await save.click();
       await page.waitForFunction(()=>document.querySelector('#wp-dirty').textContent==='Saved locally');
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'New',exact:true}).click();
@@ -838,6 +980,7 @@ try {
       await page.getByText('Actions for Qualification project',{exact:true}).click();
       await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
       await waitForSize('row',rowsBefore+1);
+      await waitForSize('col',columnsBefore+1);
       await firstCellMissing();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
       await openAnalysis();

@@ -27,7 +27,7 @@
 <p id="pyplot-workspace-status" role="status" aria-live="polite"></p>
 <nav class="pp-explorer-controls" aria-label="PyPlot workspace">
   <a href="#pp-workspace-persistence">Workspaces</a>
-  <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Import wizard</a>
+  <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Open file</a>
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
   <a href="#pp-statistical-profile">Statistical profile</a>
   <a href="#pp-scatterplot">Scatterplot</a>
@@ -45,17 +45,18 @@
   <summary>Theme gallery</summary>
   <div class="pp-theme-gallery-grid">
     <section class="pp-theme-preview" aria-labelledby="pp-theme-preview-title">
-      <h2 id="pp-theme-preview-title">Chart preview</h2>
-      <p class="pp-note">Sample data · Monthly output across two lines</p>
-      <p id="pp-theme-preview-status" class="pp-note" role="status"></p>
+      <header class="pp-theme-head">
+        <h2 id="pp-theme-preview-title">Chart preview</h2>
+        <p id="pp-theme-preview-status" class="pp-note" role="status"></p>
+        <button id="pp-theme-print" type="button" disabled>Print sample chart</button>
+      </header>
       <div id="pp-theme-preview-plot"></div>
-      <button id="pp-theme-print" type="button" disabled>Print sample chart</button>
       <div id="pp-theme-print-data" hidden></div>
       <button id="pp-theme-preview-retry" type="button" hidden>Retry chart preview</button>
       <form id="pp-theme-overrides" class="pp-theme-overrides">
         <fieldset>
           <legend>Chart formatting</legend>
-          <p class="pp-note">Blank fields use the selected preset. Use #RRGGBB for colors. Overrides follow this chart when you switch presets.</p>
+          <p class="pp-note">Blank fields use the preset. Colors are #RRGGBB. Your changes stay when you switch presets.</p>
           <div class="pp-theme-override-fields">
             <label>Plot background <input name="plotColor" type="text" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false"></label>
             <label>Text color <input name="textColor" type="text" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false"></label>
@@ -68,6 +69,13 @@
           <button type="reset">Reset to preset</button>
         </fieldset>
       </form>
+    </section>
+    <div class="pp-theme-side">
+    <fieldset>
+      <legend>Built-in presets</legend>
+      <p id="pp-theme-no-favorites" hidden>No favorite presets yet.</p>
+      <div id="pp-theme-presets" class="pp-theme-presets"></div>
+    </fieldset>
       <form id="pp-custom-themes" class="pp-theme-overrides" hidden>
         <fieldset>
           <legend>Custom themes</legend>
@@ -89,12 +97,7 @@
           <p id="pp-custom-theme-status" class="pp-note" role="status"></p>
         </fieldset>
       </form>
-    </section>
-    <fieldset>
-      <legend>Built-in presets</legend>
-      <p id="pp-theme-no-favorites" hidden>No favorite presets yet.</p>
-      <div id="pp-theme-presets" class="pp-theme-presets"></div>
-    </fieldset>
+    </div>
   </div>
 </details>
 <section id="pp-workspace-persistence" class="pp-wizard pp-workspace" aria-labelledby="wp-title" tabindex="-1" hidden>
@@ -204,8 +207,7 @@
   <p id="dm-usage" class="pp-note"></p>
   <div id="dm-empty" hidden>
     <p>No datasets are registered in this workspace.</p>
-    <p><a href="#pyplot-import-wizard">Open import wizard</a> or load a sample dataset.</p>
-    <p class="pp-note">Production source imports are disabled.</p>
+    <p><a href="#pyplot-import-wizard">Open a file</a> or load a sample dataset.</p>
   </div>
   <div id="dm-list" class="pp-table-scroll" role="region" aria-label="Registered datasets" tabindex="0" hidden>
     <table><caption id="dm-caption">Registered datasets</caption><thead><tr><th scope="col">Dataset</th><th scope="col">Source</th>
@@ -263,13 +265,13 @@
         <button id="dm-confirm" type="submit"></button></div>
     </form>
   </dialog>
-<section id="pyplot-import-wizard" class="pp-wizard" aria-labelledby="pp-wizard-title" tabindex="-1" hidden>
-  <div class="pp-wizard-header"><div><p class="pp-kicker">Universal Data Engine</p><h2 id="pp-wizard-title">Import dataset</h2></div><span class="pp-preview-label">Design preview</span></div>
-  <p class="pp-note">Explore the wizard using synthetic demonstration data. Real file selection and imports are disabled.</p>
-  <ol class="pp-steps" id="pp-steps" aria-label="Import steps"></ol>
-  <div id="pp-panel"></div>
-  <p id="pp-feedback" role="status" aria-live="polite"></p>
-  <div class="pp-actions"><button type="button" id="pp-restart">Restart</button><button type="button" id="pp-cancel" hidden>Cancel task</button><span class="pp-spacer"></span><button type="button" id="pp-back">Back</button><button type="button" id="pp-next" class="pp-primary">Next</button></div>
+<section id="pyplot-import-wizard" class="pp-wizard pp-import" aria-labelledby="pp-import-title" tabindex="-1" hidden>
+  <h2 id="pp-import-title">Open file</h2>
+  <div id="pp-import-body"></div>
+  <div class="pp-import-footer">
+    <p id="pp-import-status" role="status"></p>
+    <div id="pp-import-actions" class="pp-import-actions"></div>
+  </div>
 </section>
 <section id="pp-explorer" class="pp-wizard pp-explorer" aria-labelledby="pp-explorer-title" tabindex="-1" hidden>
   <h2 id="pp-explorer-title">Data explorer</h2>
@@ -546,6 +548,9 @@
 <section id="pp-ecdf-probability" class="pp-wizard" aria-labelledby="pp-ecdf-probability-title" tabindex="-1" hidden>
   <h2 id="pp-ecdf-probability-title">ECDF + Probability Plot</h2>
 </section>
+<section id="pp-generalized-scatter-matrix" class="pp-wizard" aria-labelledby="pp-generalized-scatter-matrix-title" tabindex="-1" hidden>
+  <h2 id="pp-generalized-scatter-matrix-title">Enhanced Generalized Scatterplot Matrix (GPM)</h2>
+</section>
 <section id="pp-scatter-matrix" class="pp-wizard" aria-labelledby="pp-scatter-matrix-title" tabindex="-1" hidden>
   <h2 id="pp-scatter-matrix-title">Scatter Matrix</h2>
 </section>
@@ -563,6 +568,9 @@
 </section>
 <section id="pp-p-chart" class="pp-wizard" aria-labelledby="pp-p-chart-title" tabindex="-1" hidden>
   <h2 id="pp-p-chart-title">P Chart</h2>
+</section>
+<section id="pp-np-chart" class="pp-wizard" aria-labelledby="pp-np-chart-title" tabindex="-1" hidden>
+  <h2 id="pp-np-chart-title">NP Chart</h2>
 </section>
 <section id="pp-i-mr" class="pp-wizard" aria-labelledby="pp-i-mr-title" tabindex="-1" hidden>
   <h2 id="pp-i-mr-title">I-MR Chart</h2>
@@ -589,6 +597,9 @@
 <section id="pp-pareto" class="pp-wizard" aria-labelledby="pp-pareto-title" tabindex="-1" hidden>
   <h2 id="pp-pareto-title">Pareto Chart</h2>
   <p>Rank categories by frequency or total. Top N combines remaining categories as Other.</p>
+</section>
+<section id="pp-time-series" class="pp-wizard" aria-labelledby="pp-time-series-title" tabindex="-1" hidden>
+  <h2 id="pp-time-series-title">Time Series Plot</h2>
 </section>
 <section id="pp-bar-chart" class="pp-wizard" aria-labelledby="pp-bar-chart-title" tabindex="-1" hidden>
   <h2 id="pp-bar-chart-title">Bar Chart</h2>

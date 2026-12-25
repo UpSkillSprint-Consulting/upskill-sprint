@@ -4,7 +4,7 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const path=require('node:path');const {pathToFileURL}=require('node:url');
 const H=import(pathToFileURL(path.join(__dirname,'helpers','pyplot-ingestion-stack.mjs')).href);
 let makeStack,CORE,previewFromDiscovery,discoveryNotes;
-test.before(async()=>{({makeStack,CORE}=await H);({previewFromDiscovery,discoveryNotes}=await import(CORE+'import-wizard-live.mjs'));});
+test.before(async()=>{({makeStack,CORE}=await H);({previewFromDiscovery,discoveryNotes}=await import(CORE+'import-source.mjs'));});
 const csvSource=d=>({version:1,kind:'csv',id:'src-'+crypto.randomUUID().replace(/-/g,''),format:'csv',fingerprint:{size:d.fingerprint.size,lastModified:0,sha256:d.fingerprint.sha256}});
 const key=()=>'k_'+crypto.randomUUID().replace(/-/g,'');
 function crc32(bytes){let c=0xffffffff;for(const x of bytes){c^=x;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;}return (c^0xffffffff)>>>0;}
@@ -127,7 +127,7 @@ test('header matching: trimmed, synthetic and over-long headers (V-01, DATA-07)'
  assert.equal(headerMatches('x'+long.slice(1,4096),long,0),false);
 });
 test('type suggestion: columns beyond the previewed width are suggested as mixed (V-02)',()=>{
- return import(CORE+'import-wizard-live.mjs').then(({suggestColumnTypes})=>{
+ return import(CORE+'import-source.mjs').then(({suggestColumnTypes})=>{
   assert.deepEqual(suggestColumnTypes([['1','a'],['2','b']],4),['integer','text','mixed','mixed']);
  });
 });

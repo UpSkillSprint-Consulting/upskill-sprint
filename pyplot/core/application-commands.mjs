@@ -2,7 +2,7 @@ import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
 
 export const CONTROL_CHART_GROUPS = Object.freeze([
   {label: 'Variable Chart', ids: Object.freeze(['stat.control', 'stat.xbar-r', 'stat.xbar-s'])},
-  {label: 'Attributes Charts', ids: Object.freeze(['stat.c-chart', 'stat.u-chart', 'stat.p-chart'])},
+  {label: 'Attributes Charts', ids: Object.freeze(['stat.c-chart', 'stat.u-chart', 'stat.p-chart', 'stat.np-chart'])},
 ].map(Object.freeze));
 
 export const PLOT_COMMANDS = Object.freeze([
@@ -18,6 +18,7 @@ export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id: 'graph.box-histogram', category: 'Graph', label: 'Box Plot + Histogram', icon: 'box-histogram', target: 'pp-box-histogram', plotType: 'box-histogram', fragment: 'plot-box-histogram'}),
   Object.freeze({id: 'graph.raincloud', category: 'Graph', label: 'Raincloud Plot', icon: 'raincloud', target: 'pp-raincloud', plotType: 'raincloud', fragment: 'plot-raincloud'}),
   Object.freeze({id: 'graph.violin', category: 'Graph', label: 'Violin Plot', icon: 'violin', target: 'pp-violin', plotType: 'violin', fragment: 'plot-violin'}),
+  Object.freeze({id:'graph.generalized-scatter-matrix',category:'Graph',label:'Enhanced Generalized Scatterplot Matrix (GPM)',icon:'generalized-scatter-matrix',target:'pp-generalized-scatter-matrix',plotType:'generalized-scatter-matrix',fragment:'plot-generalized-scatter-matrix'}),
   Object.freeze({id: 'graph.scatter-matrix', category: 'Graph', label: 'Scatter Matrix', icon: 'scatter-matrix', target: 'pp-scatter-matrix', plotType: 'scatter-matrix', fragment: 'plot-scatter-matrix'}),
   Object.freeze({id: 'graph.correlation-heatmap', category: 'Graph', label: 'Correlation Heatmap', icon: 'correlation-heatmap', target: 'pp-correlation-heatmap', plotType: 'correlation-heatmap', fragment: 'plot-correlation-heatmap'}),
   Object.freeze({id: 'graph.correlation-bubble-matrix', category: 'Graph', label: 'Correlation Bubble Matrix', icon: 'correlation-bubble-matrix', target: 'pp-correlation-bubble-matrix', plotType: 'correlation-bubble-matrix', fragment: 'plot-correlation-bubble-matrix'}),
@@ -27,6 +28,7 @@ export const PLOT_COMMANDS = Object.freeze([
   ...Object.entries(DISTRIBUTION_PLOTS).map(([kind,label])=>Object.freeze({id:'graph.'+kind,category:'Graph',label,
     icon:kind,target:'pp-'+kind,plotType:kind,fragment:'plot-'+kind})),
   Object.freeze({id:'graph.pareto',category:'Graph',label:'Pareto Chart',icon:'pareto',target:'pp-pareto',plotType:'pareto',fragment:'plot-pareto'}),
+  Object.freeze({id:'graph.time-series',category:'Graph',label:'Time Series Plot',icon:'time-series',target:'pp-time-series',plotType:'time-series',fragment:'plot-time-series'}),
   Object.freeze({id:'graph.bar-chart',category:'Graph',label:'Bar Chart',icon:'bar-chart',target:'pp-bar-chart',plotType:'bar-chart',fragment:'plot-bar-chart'}),
 ]);
 
@@ -34,7 +36,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Distribution Analysis', icon: 'histogram',
     charts: ['graph.histogram', 'graph.boxplot', 'graph.violin', 'graph.density', 'graph.ecdf', 'graph.probability', 'graph.probability-distributions', 'graph.distribution-fit-comparison']},
   {label: 'Relationship Analysis', icon: 'scatterplot',
-    charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.correlation-heatmap', 'graph.correlation-bubble-matrix', 'graph.regression', 'graph.quantile-regression']},
+    charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.generalized-scatter-matrix', 'graph.correlation-heatmap', 'graph.correlation-bubble-matrix', 'graph.regression', 'graph.quantile-regression', 'graph.time-series']},
   {label: 'Comparison Analysis', icon: 'graph',
     charts: ['graph.bar-chart']},
   {label: 'Quality Analysis', icon: 'control',
@@ -49,7 +51,7 @@ const commands = [
   { id: 'help.connection', category: 'Help', label: 'Check workspace connection', control: 'pyplot-test-workspace' },
   { id: 'file.workspaces', category: 'File', label: 'Workspaces', icon: 'open', target: 'pp-workspace-persistence', key: 'w' },
   { id: 'data.datasets', category: 'Data', label: 'Datasets', target: 'pp-dataset-manager', key: 'd' },
-  { id: 'file.import', category: 'File', label: 'Import wizard', icon: 'import', target: 'pyplot-import-wizard', key: 'i' },
+  { id: 'file.import', category: 'File', label: 'Open file', icon: 'import', target: 'pyplot-import-wizard', key: 'i' },
   { id: 'view.explorer', category: 'View', label: 'Data explorer', target: 'pp-explorer', key: 'e' },
   { id: 'data.validate', category: 'Data', label: 'Data validation', target: 'pv-panel', key: 'v' },
   { id: 'stat.profile', category: 'Stat', label: 'Statistical profile', icon: 'stat', target: 'pp-statistical-profile', key: 'p' },
@@ -65,6 +67,8 @@ const commands = [
   { id: 'stat.c-chart', category: 'Stat', label: 'C Chart', icon: 'control', target: 'pp-c-chart', plotType: 'c-chart', fragment: 'stat-c-chart' },
   { id: 'stat.u-chart', category: 'Stat', label: 'U Chart', icon: 'control', target: 'pp-u-chart', plotType: 'u-chart', fragment: 'stat-u-chart' },
   { id: 'stat.p-chart', category: 'Stat', label: 'P Chart', icon: 'control', target: 'pp-p-chart', plotType: 'p-chart', fragment: 'stat-p-chart' },
+  { id: 'stat.np-chart', category: 'Stat', label: 'NP Chart', icon: 'control', target: 'pp-np-chart', plotType: 'np-chart', fragment: 'stat-np-chart' },
+  { id:'stat.time-series',category:'Stat',label:'Time Series Plot',icon:'time-series',target:'pp-time-series',plotType:'time-series',fragment:'stat-time-series' },
   { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'stat.quantile-regression', category: 'Stat', label: 'Quantile Regression', icon: 'quantile-regression', target: 'pp-quantile-model', plotType: 'quantile-model', fragment: 'stat-quantile-regression' },
@@ -146,7 +150,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, ['stat.capability','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.c-chart','stat.u-chart','stat.p-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
+    reveal(target, ['stat.capability','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();

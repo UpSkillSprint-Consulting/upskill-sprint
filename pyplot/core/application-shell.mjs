@@ -1,8 +1,11 @@
+import {createBlankWorksheet} from './blank-worksheet.mjs';
+import {WORKSHEET_SETTINGS,worksheetSettings} from './worksheet-settings.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
 import {APPLICATION_COMMANDS, CONTROL_CHART_GROUPS, PLOT_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {createToolWindowManager} from './tool-windows.mjs';
-import {WORKSHEET_TAB_COLORS} from './worksheet-tab-colors.mjs';
+import {WORKSHEET_TAB_COLORS,tabTextColor} from './worksheet-tab-colors.mjs';
+import {createSheetTabMenu,editTabName} from './sheet-tab-menu.mjs';
 
 const menuNames = ['File', 'Edit', 'Data', 'Calc', 'Stat', 'Graph', 'View', 'Tools', 'Assistant', 'Help'];
 const toolbar = [
@@ -15,8 +18,8 @@ const labelledToolbarCommands = new Set(['Import', 'Graph', 'Stat', 'Capability'
 const tools = [
   'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
   'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
-  'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart', 'pp-pareto', 'pp-scatter-3d',
-  'pp-correlation-heatmap','pp-correlation-bubble-matrix','pp-scatter-matrix','pp-i-mr','pp-xbar-r','pp-xbar-s','pp-c-chart','pp-u-chart','pp-p-chart','pp-capability','pp-quantile-model','pp-quantile-saved-model','pp-raincloud','pp-probability-distributions','pp-distribution-fit-comparison','pp-box-histogram',
+  'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart', 'pp-time-series', 'pp-pareto', 'pp-scatter-3d',
+  'pp-correlation-heatmap','pp-correlation-bubble-matrix','pp-scatter-matrix','pp-generalized-scatter-matrix','pp-i-mr','pp-xbar-r','pp-xbar-s','pp-c-chart','pp-u-chart','pp-p-chart','pp-np-chart','pp-capability','pp-quantile-model','pp-quantile-saved-model','pp-raincloud','pp-probability-distributions','pp-distribution-fit-comparison','pp-box-histogram',
 ];
 const graphSetupTools = new Set(PLOT_COMMANDS.map(command=>command.target));
 
@@ -65,6 +68,9 @@ export function createApplicationShell(document) {
     buttons.push({id, trigger});
     return trigger;
   }
+  // Opening a window can move the toolbar under a mouse that stays still. Only a mouse that moved is hovering.
+  let pointer = null;
+  document.addEventListener('pointermove', event => { pointer = {x: event.clientX, y: event.clientY}; }, {capture: true, passive: true});
   function menuNavigation(menu, panel, open, {position = false, family = false} = {}) {
     const summary = menu.firstElementChild;
     const view=document.defaultView;
@@ -74,7 +80,7 @@ export function createApplicationShell(document) {
       if (event.pointerType !== 'mouse' || !ready) return;
       clear();
       // The layout moves under a still pointer when a command opens a window. That is not a new hover.
-      if (Date.now() - pickedAt < 500) return;
+      if (Date.now() - pickedAt < 500 || pointer && pointer.x === event.clientX && pointer.y === event.clientY) return;
       if (!menu.open) enterTimer = setTimeout(() => { if (ready) open(); }, 120);
     });
     menu.addEventListener('pointerleave', event => {
@@ -223,6 +229,7 @@ export function createApplicationShell(document) {
       commandEntry('stat.profile'),
       menuFamily('Control Charts', 'control', controlCharts),
       commandButton('stat.capability'),
+      menuFamily('Time Series','time-series',[commandButton('stat.time-series')]),
       menuFamily('Regression', 'regression', [
         commandButton('stat.regression', 'Simple Linear Regression'),
         commandButton('stat.quantile-regression'),
@@ -299,6 +306,11 @@ export function createApplicationShell(document) {
       if (command.id === 'view.explorer') link.textContent = 'Worksheet';
       return link;
     });
+    if (name === 'View') entries.push(button('Worksheet settings', event => {
+      event.stopPropagation();
+      event.currentTarget.closest('.pp-shell-menu').open = false;
+      openSheetSettings();
+    }));
     workspaceNav.append(disclosure(name, entries));
   }
   workspaceNav.addEventListener('click', event => {
@@ -314,14 +326,15 @@ export function createApplicationShell(document) {
   const toolbarElement = node('div', null, 'pp-shell-toolbar');
   toolbarElement.setAttribute('role', 'group');
   toolbarElement.setAttribute('aria-label', 'Workspace and analysis commands');
-  function quickImportTrigger(){
-    const trigger=node('button','Quick Import','pp-shell-quick-import');
+  function quickImportTrigger(label='Quick Import',icon='quick-import'){
+    const trigger=node('button',label,'pp-shell-quick-import');
     trigger.type='button';
     trigger.hidden=true;
-    trigger.prepend(createApplicationIcon(document,'quick-import'));
+    trigger.prepend(createApplicationIcon(document,icon));
     return trigger;
   }
   const quickToolbar=quickImportTrigger(),quickMenu=quickImportTrigger();
+  const pasteMenu=quickImportTrigger('Paste data','paste'),pasteWelcome=quickImportTrigger('Paste data','paste');
   const formatCurrent=button('Format active chart',()=>{
     more.open=false;
     byId('pp-format-active-result')?.click();
@@ -337,7 +350,7 @@ export function createApplicationShell(document) {
   for (const args of toolbar) {
     if (args[0] === 'file.import') {
       toolbarElement.append(toolbarGroup(commandButton('file.import','Import'),'Import options',
-        [quickMenu,commandButton('file.import')]),quickToolbar);
+        [quickMenu,pasteMenu,commandButton('file.import')]),quickToolbar);
       continue;
     }
     if (args[0] === 'stat.profile') {
@@ -518,7 +531,7 @@ export function createApplicationShell(document) {
   navigatorSearch.setAttribute('aria-label','Find in project');
   function filterNavigator(){
     const query=navigatorSearch.value.trim().toLowerCase();
-    for(const item of navigator.querySelectorAll('li, .pp-result-navigator > button')){
+    for(const item of navigator.querySelectorAll('li, .pp-result-item')){
       item.hidden=!item.textContent.toLowerCase().includes(query);
     }
   }
@@ -549,7 +562,7 @@ export function createApplicationShell(document) {
   newProject.classList.add('pp-shell-new-project');
   const quickImportButton=quickImportTrigger();
   welcome.append(welcomeTitle, node('p', 'Data to Insight'),
-    commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton,
+    commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton, pasteWelcome,
     plotMenu('Create Graph', {buttonStyle: true}), commandButton('stat.configure', 'Statistical analysis'),
     newProject);
   const resultHost=node('div',null,'pp-shell-tool pp-result-workspace');
@@ -571,7 +584,7 @@ export function createApplicationShell(document) {
     const target = byId(id);
     host.hidden = true;
     host.append(target);
-    toolWindows.register(host,{onClose:()=>{
+    toolWindows.register(host,{...(id==='pp-theme-gallery'?{size:{w:1480,h:920}}:{}),onClose:()=>{
       host.querySelector('[data-pp-stop-setup]:not([hidden]):not(:disabled)')?.click();
       if(host.contains(target))target.dispatchEvent(new document.defaultView.Event('pp-tool-close'));
     }});
@@ -667,84 +680,99 @@ export function createApplicationShell(document) {
   // Start with the data in view. The tools open on request.
   setWorksheetToolsExpanded(false);
   worksheetLabel.className = '';
-  const tabColorLabel = node('label', null, 'pp-worksheet-tab-color-control');
-  const tabColorCaption = node('span', 'Tab color');
-  tabColorCaption.id = 'pp-worksheet-tab-color-label';
-  const tabColor = node('select');
-  tabColor.setAttribute('aria-labelledby', tabColorCaption.id);
-  const Option = document.defaultView.Option;
-  tabColor.append(new Option('Default (blue)', ''), ...WORKSHEET_TAB_COLORS.map(({id,label}) => new Option(label, id)));
-  tabColorLabel.append(tabColorCaption, tabColor);
-  tabColorLabel.hidden = true;
+  // The empty sheet has no ID yet. Its name and color wait here for the worksheet it becomes.
+  let blankName = '', blankColor = '';
+  const isBlankTab = tab => tab === blankTab;
+  const colorOf = tab => (isBlankTab(tab) ? blankColor : worksheetTabColors.get(tab?.dataset.id)) ?? '';
   function setTabColor(id,color) {
     if (!ready || !entries.has(id) || (worksheetTabColors.get(id) ?? '') === color) return;
     if (color) worksheetTabColors.set(id, color);
     else worksheetTabColors.delete(id);
     syncWorksheetColor(id);
-    syncTabColorControl();
     if (!restoringLayout) onLayoutChange();
   }
-  tabColor.addEventListener('change', () => setTabColor(currentDataset?.id,tabColor.value));
-  const tabMenu=node('details',null,'pp-sheet-tab-actions');
-  const tabMenuTrigger=node('summary','Worksheet tab actions');
-  const tabMenuItems=node('div');
-  tabMenu.hidden=true;
-  const tabMenuLabel=node('label','Worksheet tab color ');
-  const menuColor=tabColor.cloneNode(true);menuColor.removeAttribute('aria-labelledby');
-  menuColor.setAttribute('aria-label','Worksheet tab color');
-  let contextTab;
   let renameWorksheet=()=>{};
   let reviewWorksheetDeletion=()=>{};
-  const renameTab=button('Rename worksheet',async()=>{
-    const tab=contextTab,entry=entries.get(tab?.dataset.id);
-    if(!entry)return;
-    tabMenu.open=false;
-    tab.focus();
-    const {enabled}=await commands.execute('data.datasets');
-    if(enabled&&ready&&entries.get(tab.dataset.id)===entry)await renameWorksheet(tab.dataset.id,entry.version,tab);
-  });
-  tabMenuLabel.append(menuColor);tabMenuItems.append(tabMenuLabel,renameTab);
-  tabMenu.append(tabMenuTrigger,tabMenuItems);
-  function targetTab(tab){
-    contextTab=tab;
-    menuColor.value=worksheetTabColors.get(tab?.dataset.id)??'';
-    renameTab.disabled=menuColor.disabled=!tab;
+  function renameTab(tab){
+    if(!ready||!tab)return;
+    if(isBlankTab(tab)){
+      editTabName(document,tab,tab.textContent,name=>{blankName=tab.textContent=name;});
+      return;
+    }
+    const id=tab.dataset.id,name=entries.get(id)?.name;
+    if(name===undefined)return;
+    editTabName(document,tab,name,async next=>{
+      sheetActionStatus.textContent='';
+      const problem=await renameWorksheet(id,next);
+      if(problem&&ready)sheetActionStatus.textContent=problem;
+    });
   }
-  tabMenuTrigger.addEventListener('click',()=>{
-    if(!tabMenu.open)targetTab(entries.get(currentDataset?.id)?.tab);
+  const tabMenu=createSheetTabMenu(document,{host:member,colorOf,onRename:renameTab,onColor(tab,color){
+    if(!isBlankTab(tab)){setTabColor(tab.dataset.id,color);return;}
+    blankColor=color;syncTabColor(null,tab,color);
+  }});
+  const tabMenuTrigger=button('Worksheet tab actions',()=>{
+    const tab=entries.get(currentDataset?.id)?.tab;
+    if(ready&&tab)tabMenu.open(tab);
   });
-  tabMenu.addEventListener('keydown',event=>{
-    if(event.key!=='Escape'||!tabMenu.open)return;
-    event.preventDefault();tabMenu.open=false;
-    (contextTab??tabMenuTrigger).focus();
-  });
-  menuColor.addEventListener('change',()=>{
-    if(!contextTab)return;
-    setTabColor(contextTab.dataset.id,menuColor.value);
-    tabMenu.open=false;
-    contextTab.focus();
-  });
-  function openWorksheetTabActions(event){
-    const tab=event.target.closest('[role=tab]');
+  tabMenuTrigger.setAttribute('aria-haspopup','menu');tabMenuTrigger.hidden=true;
+  function openTabMenu(event){
+    const tab=event.target.closest('[role=tab], .pp-blank-sheet-tab');
     if(!ready||!tab)return;
     event.preventDefault();
-    targetTab(tab);tabMenu.open=true;menuColor.focus();
+    tabMenu.open(tab,event.type==='contextmenu'&&(event.clientX||event.clientY)?{x:event.clientX,y:event.clientY}:undefined);
   }
-  tabs.addEventListener('contextmenu',openWorksheetTabActions);
-  tabs.addEventListener('keydown',event=>{
-    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openWorksheetTabActions(event);
+  const sheetSettings = node('details', null, 'pp-sheet-settings');
+  const sheetOptions = node('fieldset'), clicks = worksheetSettings(document);
+  sheetOptions.append(node('legend', 'Selecting and renaming'));
+  for (const [id, text] of WORKSHEET_SETTINGS) {
+    const row = node('label'), check = node('input');
+    check.type = 'checkbox'; check.checked = clicks.on(id);
+    check.addEventListener('change', () => clicks.set(id, check.checked));
+    row.append(check, text); sheetOptions.append(row);
+  }
+  sheetSettings.append(node('summary', 'Worksheet settings'), sheetOptions);
+  sheetSettings.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !sheetSettings.open) return;
+    event.preventDefault(); sheetSettings.open = false; sheetSettings.firstElementChild.focus();
   });
-  worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, tabColorLabel, worksheetToolsToggle,tabMenu);
+  document.addEventListener('click', event => {
+    if (sheetSettings.open && !sheetSettings.contains(event.target)) sheetSettings.open = false;
+  });
+  function openSheetSettings() {
+    toggle(worksheet, worksheetToggle, true);
+    sheetSettings.open = true;
+    sheetOptions.querySelector('input').focus();
+  }
+  worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, worksheetToolsToggle,tabMenuTrigger,sheetSettings);
   const sheetTabs = node('div', null, 'pp-sheet-tabs');
-  sheetTabs.append(tabs, addWorksheet, columnPager);
+  // With no data yet, an empty sheet is ready for copied cells. Quick Import turns it on once importing is allowed.
+  const blankTab = button('Worksheet 1', () => {});
+  blankTab.className = 'pp-blank-sheet-tab';
+  const blankSheet = createBlankWorksheet(document, {onUse: () => useDraft(), onCommand: command => runCommand(command), onNote: message => { sheetActionStatus.textContent = message; }});
+  let canPaste = false, useDraft = () => {}, runCommand = () => {};
+  function updateBlankSheet() {
+    const blank = canPaste && !entries.size;
+    if (!blank && !blankSheet.root.hidden) sheetActionStatus.textContent = '';
+    blankSheet.root.hidden = blankTab.hidden = !blank;
+    worksheet.classList.toggle('pp-worksheet-blank', blank);
+    if (blank) blankSheet.resize();
+  }
+  sheetTabs.append(blankTab, tabs, addWorksheet, columnPager);
+  sheetTabs.addEventListener('contextmenu',openTabMenu);
+  sheetTabs.addEventListener('keydown',event=>{
+    if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openTabMenu(event);
+    else if(event.key==='F2'){const tab=event.target.closest('[role=tab], .pp-blank-sheet-tab');if(tab){event.preventDefault();renameTab(tab);}}
+  });
+  sheetTabs.addEventListener('dblclick',event=>renameTab(event.target.closest('[role=tab], .pp-blank-sheet-tab')));
   worksheetData.prepend(sheetFilters);
-  worksheet.append(worksheetHeader, sheetTabs, sheetActionStatus, explorer);
+  worksheet.append(worksheetHeader, sheetTabs, sheetActionStatus, blankSheet.root, explorer);
   explorer.addEventListener('pp-show-worksheet-tools',()=>{
     if(ready)setWorksheetToolsExpanded(true);
   });
 
   function createSplitter({label, controls, min, max, value, axis, container, property}) {
-    const separator = node('div', null, 'pp-shell-divider');
+    const separator = node('div', null, 'pp-shell-divider'), initial = value;
     separator.tabIndex = 0;
     separator.setAttribute('role', 'separator');
     separator.setAttribute('aria-label', label);
@@ -757,6 +785,7 @@ export function createApplicationShell(document) {
       value = Math.max(min, Math.min(max, Math.round(next)));
       container.style.setProperty(property, value + '%');
       separator.setAttribute('aria-valuenow', value);
+      container.classList.toggle(property.slice(2) + '-default', value === initial);
       if(previous!==value&&!restoringLayout)onLayoutChange();
     };
     update(value);
@@ -889,11 +918,12 @@ export function createApplicationShell(document) {
     chooseDataset(id, currentDataset?.id === id ? currentDataset.version : entry.version);
   }
   let chooseDataset = () => {};
-  function syncTabColor(id, tab) {
-    const color = WORKSHEET_TAB_COLORS.find(option => option.id === worksheetTabColors.get(id));
+  function syncTabColor(id, tab, chosen = worksheetTabColors.get(id)) {
+    const color = WORKSHEET_TAB_COLORS.find(option => option.id === chosen);
     if (color) {
       tab.dataset.tabColor = color.id;
       tab.style.setProperty('--pp-worksheet-tab-color', color.fill);
+      tab.style.setProperty('--pp-worksheet-tab-text', tabTextColor(color.fill));
     } else {
       delete tab.dataset.tabColor;
       tab.style.removeProperty('--pp-worksheet-tab-color');
@@ -911,11 +941,6 @@ export function createApplicationShell(document) {
   function syncWorksheetColor(id) {
     syncTabColor(id, entries.get(id).tab);
     syncLinkedWorksheetColors(id);
-  }
-  function syncTabColorControl() {
-    const id = currentDataset?.id;
-    tabColorLabel.hidden = !entries.has(id);
-    tabColor.value = worksheetTabColors.get(id) ?? '';
   }
   function setDatasets(workspace) {
     const datasets = workspace?.datasets ?? [];
@@ -944,9 +969,14 @@ export function createApplicationShell(document) {
         worksheetList.append(row);
         tabs.append(tabItem);
         entry = {row, item, tab, tabItem, remove};
+        if (!blankSheet.root.hidden && !entries.size && datasets.length === 1) {
+          if (blankColor) worksheetTabColors.set(dataset.id, blankColor);
+          blankName = blankColor = ''; blankTab.textContent = 'Worksheet 1'; syncTabColor(null, blankTab, '');
+        }
         entries.set(dataset.id, entry);
       }
       entry.version = dataset.version;
+      entry.name = dataset.name;
       const label = dataset.name + (names.get(dataset.name) > 1 ? ' · ' + dataset.id.slice(0, 8) : '');
       entry.item.textContent = entry.tab.textContent = label;
       entry.remove.title = 'Delete worksheet ' + label;
@@ -980,14 +1010,11 @@ export function createApplicationShell(document) {
     emptyWorksheets.hidden = Boolean(datasets.length);
     worksheetHeading.textContent = 'Worksheets (' + datasets.length + ')';
     tabs.hidden = !datasets.length;
-    syncTabColorControl();
+    updateBlankSheet();
     const active = datasets.find(dataset => dataset.id === currentDataset?.id);
     worksheetToolsToggle.hidden = columnPager.hidden = !active;
-    tabMenu.hidden=!datasets.length;
-    if(contextTab&&!entries.has(contextTab.dataset.id)){
-      tabMenu.open=false;
-      targetTab(entries.get(currentDataset?.id)?.tab);
-    }
+    tabMenuTrigger.hidden=!datasets.length;
+    if(tabMenu.tab&&!tabMenu.tab.isConnected)tabMenu.close();
     dimensions.textContent = active && Number.isInteger(active.rowCount) ?
       active.rowCount.toLocaleString() + ' rows × ' + active.columnCount.toLocaleString() + ' columns' : '';
     updateCapabilities();
@@ -1042,7 +1069,8 @@ export function createApplicationShell(document) {
   return Object.freeze({
     recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
-      toolbarButton:quickToolbar,menuButton:quickMenu,revealTarget:()=>toggle(top,resultsToggle,true)},
+      toolbarButton:quickToolbar,menuButton:quickMenu,pasteButtons:[pasteWelcome,pasteMenu],
+      blankSheet:{...blankSheet,name:()=>blankName,onUse(use){useDraft=use;},onCommand(run){runCommand=run;},show(allowed){canPaste=allowed;updateBlankSheet();}},revealTarget:()=>toggle(top,resultsToggle,true)},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.
@@ -1073,7 +1101,6 @@ export function createApplicationShell(document) {
       for (const {datasetId, color} of layout?.worksheetTabColors ?? []) worksheetTabColors.set(datasetId, color);
       for (const [id, {tab}] of entries) syncTabColor(id, tab);
       syncLinkedWorksheetColors();
-      syncTabColorControl();
       restoringLayout=false;
     }},
     attach(registry, selectDataset, cancelConfiguration, newConfiguration = () => {}, openConfiguration = () => {}, rename = () => {}, reviewDeletion = () => {}) {
@@ -1106,7 +1133,7 @@ export function createApplicationShell(document) {
         recentCharts=[];
         navigatorSearch.value='';
         sheetActionStatus.textContent='';
-        tabMenu.open=false;
+        tabMenu.close();blankName=blankColor='';blankTab.textContent='Worksheet 1';syncTabColor(null,blankTab,'');
         analysisDialog.dismiss({restoreFocus: false});
         toolWindows.closeAll({restoreFocus: false});
         worksheetTabColors.clear();

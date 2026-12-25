@@ -107,6 +107,7 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress,pointLim
  for(let row=start;row<end;row++){
   processed++;
   if((row-start)%2048===0)await checkpoint();
+  if(reader.hidden(row))continue;
   let primary=null,secondary=null;
   if(category){
    const value=categoryValue(category,categoryCheck,row);

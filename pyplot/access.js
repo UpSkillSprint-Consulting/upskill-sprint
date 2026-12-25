@@ -2,7 +2,7 @@
 import {WorkspaceSession} from './core/session.mjs';
 import {bindWorkspace} from './core/workspace-binding.mjs';
 import {createAccessView} from './core/access-view.mjs';
-import {createImportWizardView} from './core/import-wizard-view.mjs';
+import {createImportDialog} from './core/import-dialog.mjs';
 import {createManagedDatasetViews} from './core/managed-dataset-views.mjs';
 import {createThemeGallery} from './core/theme-gallery.mjs';
 import {createApplicationIcon} from './core/application-icons.mjs';
@@ -16,7 +16,7 @@ import {PREVIEW_IMPORT_SOURCE_POLICY,fileImportProject} from './core/csv-preview
 import {createQuickImport} from './core/quick-import.mjs';
 import {createQuantileSavedModelView} from './core/quantile-saved-model-view.mjs';
 import {createWorkspaceCloudPublisher,createWorkspaceCloudStorage} from './core/workspace-cloud-storage.mjs';
-let binding,session,wizardView;
+let binding,session,importDialog;
 let cloudEpoch,cloudRateLimits;
 const cloud=CLOUD_WORKSPACES_ENABLED?{
  get role(){return session?.role;},
@@ -45,10 +45,11 @@ for (const button of document.querySelectorAll('.pp-app [data-pp-icon]')) {
  button.prepend(createApplicationIcon(document,button.dataset.ppIcon));
 }
 const commands=bindApplicationCommands({document,getState:()=>session?.state,authorize:()=>binding.authorize(),reveal:shell.reveal,
- canReveal:shell.canReveal,prepare:datasets.prepareCommand,onExecuted:shell.recordCommand});
+ canReveal:shell.canReveal,prepare:datasets.prepareCommand,
+ onExecuted(id){shell.recordCommand(id);if(id==='file.import')importDialog?.start();}});
 shell.attach(commands,datasets.selectDataset,datasets.cancelAnalysis,datasets.newAnalysis,datasets.editAnalysis,datasets.renameWorksheet,datasets.reviewWorksheetDeletion);
 let quickImport;
-const show=state=>{accessView.show(state);wizardView?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);quantileScoring.show(state);shell.show(state);quickImport?.show(state);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
+const show=state=>{accessView.show(state);importDialog?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);quantileScoring.show(state);shell.show(state);quickImport?.show(state,session?.ownerId);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){
@@ -61,23 +62,24 @@ function init(){
  if(!auth.isConfigured?.()){show('unavailable');return;}
  const importProject=fileImportProject(location);
  const liveImport=!!importProject&&window.UPSKILLSPRINT_SUPABASE_CONFIG?.url===importProject;
- wizardView=createImportWizardView({document,live:liveImport?{
-  api:datasets.api,sources:PREVIEW_IMPORT_SOURCE_POLICY.kinds,maxSourceBytes:PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes
- }:null});
- if(liveImport){
-  const wizardRoot=document.getElementById('pyplot-import-wizard');
-  quickImport=createQuickImport({document,...shell.quickImportSurface,api:datasets.api,policy:PREVIEW_IMPORT_SOURCE_POLICY,
-   canImport:()=>!wizardRoot.inert&&datasets.canQuickImport(),
-   onReview(...args){
-    if(!wizardView.reviewFile(...args))return false;
-    shell.reveal(wizardRoot);wizardRoot.focus();return true;
-   },
-   onImported:datasets.revealImportedWorksheet});
- }
+ const importRoot=document.getElementById('pyplot-import-wizard');
+ const canImport=()=>!importRoot.inert&&datasets.canQuickImport();
+ importDialog=createImportDialog({document,root:importRoot,live:liveImport?{
+  api:datasets.api,sources:PREVIEW_IMPORT_SOURCE_POLICY.kinds,maxSourceBytes:PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes,canImport
+ }:null,
+  onClose:()=>shell.windows.close(importRoot.closest('.pp-shell-tool'),{restoreFocus:true}),
+  onImported(dataset,message){datasets.revealImportedWorksheet(dataset);quickImport.announce(message);}});
+ // The default worksheet opens everywhere. Importing files stays limited to the sites where it is released.
+ quickImport=createQuickImport({document,files:liveImport,...shell.quickImportSurface,api:datasets.api,policy:PREVIEW_IMPORT_SOURCE_POLICY,canImport,
+  onReview(...args){
+   if(!importDialog.open(...args))return false;
+   shell.reveal(importRoot);importRoot.focus();return true;
+  },
+  onImported:datasets.revealImportedWorksheet,onCommand:datasets.worksheetCommand});
  session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show,
   ...(CLOUD_WORKSPACES_ENABLED?{workerFactory:options=>new DatasetWorkerClient({...options,cloudPersistenceEnabled:true})}:{})});
  binding=bindWorkspace({auth,session,document,window});
 }
-window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);commands.dispose();wizardView?.dispose();quickImport?.dispose();show('closed');},{once:true});
+window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(initTimer);commands.dispose();importDialog?.dispose();quickImport?.dispose();show('closed');},{once:true});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 init();
