@@ -411,6 +411,7 @@
 .pp-worksheet-only #pe-scroll { height: max(245px, calc(100dvh - 22rem)); }
 .pp-shell-worksheet { --pp-sheet-line: color-mix(in srgb, var(--pp-app-border) 45%, var(--pp-app-surface)); }
 .pp-shell-worksheet #pe-table { min-width: 0; }
+.pp-shell-worksheet #pe-table th { text-align: center; }
 /* The start screen needs little room, so the worksheet gets it until a result opens or the divider is moved. */
 @media (min-width: 751px) {
   .pp-results-height-default:not(.pp-worksheet-only):has(.pp-shell-welcome:not([hidden])) { --pp-results-height: 42% !important; }
