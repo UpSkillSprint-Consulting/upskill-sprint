@@ -19,6 +19,7 @@ import {DENSITY_PLOT,computeDensityPlot,normalizeDensityOptions} from './density
 import {SCATTER_3D,computeScatter3d,normalizeScatter3dOptions} from './scatter-3d.mjs';
 import {PARETO,computePareto,normalizeParetoOptions} from './pareto.mjs';
 import {TIME_SERIES,computeTimeSeries,normalizeTimeSeriesOptions} from './time-series.mjs';
+import {TORNADO,computeTornado,normalizeTornadoOptions} from './tornado.mjs';
 import {BAR_CHART,computeBarChart,normalizeBarOptions} from './bar-chart.mjs';
 import {DISTRIBUTION_PLOTS,computeDistributionPlot,isDistributionPlot,normalizeDistributionOptions} from './distribution-plot.mjs';
 import {BOX_PLOT,computeBoxPlot,normalizeBoxPlotOptions} from './boxplot.mjs';
@@ -74,6 +75,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [SCATTER_3D]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [PARETO]:Object.freeze({version:1,measurement:'categorical-aggregate',referenceTolerance}),
   [TIME_SERIES]:Object.freeze({version:1,measurement:'ordered-series',referenceTolerance}),
+  [TORNADO]:Object.freeze({version:1,measurement:'categorical-aggregate',referenceTolerance}),
   [BAR_CHART]:Object.freeze({version:1,measurement:'categorical-aggregate',referenceTolerance}),
   ...Object.fromEntries(Object.keys(DISTRIBUTION_PLOTS).map(kind=>[kind,Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance})])),
   summary: Object.freeze({
@@ -310,6 +312,7 @@ export function normalizeStatisticalRequest(input) {
     method===SCATTER_3D?normalizeScatter3dOptions(input.options??{},source.columnId):
     method===PARETO?normalizeParetoOptions(input.options??{},source.columnId):
     method===TIME_SERIES?normalizeTimeSeriesOptions(input.options??{},source.columnId):
+    method===TORNADO?normalizeTornadoOptions(input.options??{},source.columnId):
     method===BAR_CHART?normalizeBarOptions(input.options??{},source.columnId):
     method===BOX_VIOLIN?normalizeBoxViolinOptions(input.options??{},source.columnId):
     method===BOX_HISTOGRAM?normalizeBoxHistogramOptions(input.options??{},source.columnId):
@@ -392,6 +395,7 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
     if(method===SCATTER_3D)return computeScatter3d(dataset,request,{signal,onProgress});
     if(method===PARETO)return computePareto(dataset,request,{signal,onProgress});
     if(method===TIME_SERIES)return computeTimeSeries(dataset,request,{signal,onProgress});
+    if(method===TORNADO)return computeTornado(dataset,request,{signal,onProgress});
     if(method===BAR_CHART)return computeBarChart(dataset,request,{signal,onProgress});
     if(options.grouping||options.fit){
       const {unit,selection,observations,result}=await computeHistogramGroups(dataset,request,{signal,onProgress});

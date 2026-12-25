@@ -8,6 +8,7 @@ import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities
 import {checkBoxViolin} from './pyplot-fixtures/boxviolin-browser.mjs';
 import {checkBoxHistogram} from './pyplot-fixtures/box-histogram-browser.mjs';
 import {checkScatter3d} from './pyplot-fixtures/scatter-3d-browser.mjs';
+import {checkTornado} from './pyplot-fixtures/tornado-browser.mjs';
 import {checkPareto} from './pyplot-fixtures/pareto-browser.mjs';
 import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
 import {checkScatterFusion} from './pyplot-fixtures/scatter-fusion-browser.mjs';
@@ -110,6 +111,11 @@ try {
         await checkImr(browser,origin);
         console.log(name,'I-MR Chart, worksheet drill-down, formatting and workspace restore passed');
         if(process.env.PYPLOT_IMR_ONLY==='1')continue;
+      }
+      if(process.env.PYPLOT_TORNADO_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkTornado(browser,origin);
+        console.log(name,'Tornado Chart sides, options, resizing, source rows, correlation, export and restore passed');
+        if(process.env.PYPLOT_TORNADO_ONLY==='1')continue;
       }
       if(process.env.PYPLOT_FUSION_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkScatterFusion(browser,origin);
