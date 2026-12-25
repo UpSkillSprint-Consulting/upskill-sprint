@@ -441,28 +441,40 @@ try {
       await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v6'));
       // Headings, row numbers and cells highlight like a spreadsheet, and each action can be switched off.
       const headings=page.locator('#pe-head [data-pe-column-id]'),sheetCell=(row,column)=>page.locator('#pe-body [data-pe-position="'+row+'"][data-pe-column="'+column+'"]');
+      const nameOf=index=>headings.nth(index).locator('.pp-sheet-name');
       const lit=()=>page.evaluate(()=>['td[aria-selected=true]','td.pp-sheet-focus','th.pp-sheet-current'].map(query=>document.querySelectorAll('#pe-table '+query).length));
       await sheetCell(1,1).click();
       const sheetRows=await rows.count(),sheetColumns=await headings.count();
       assert.deepEqual(await lit(),[1,sheetRows+sheetColumns-1,2]);
-      await headings.nth(1).click();
+      await headings.nth(1).getByText(/^C2$/).click();
       assert.deepEqual(await lit(),[sheetRows,0,1]);
       assert.equal(await page.locator('#pe-edit').isVisible(),false);
       await rows.nth(1).click();
       assert.deepEqual(await lit(),[sheetColumns,0,1]);
-      const heading=await headings.first().textContent();
-      await headings.first().dblclick();
+      const heading=await nameOf(0).textContent();
+      await nameOf(0).dblclick();
       await page.keyboard.type('Not kept');
       await page.keyboard.press('Escape');
-      assert.equal(await headings.first().textContent(),heading);
+      assert.equal(await nameOf(0).textContent(),heading);
       await headings.first().press('F2');
       await page.keyboard.type('Crew');
       await page.keyboard.press('Enter');
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v7')&&document.activeElement.textContent==='C1Crew');
-      await headings.first().dblclick();
-      await page.keyboard.type(heading.slice(2));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v7')&&document.activeElement.querySelector('.pp-sheet-name')?.textContent==='Crew');
+      await nameOf(0).dblclick();
+      await page.keyboard.type(heading);
       await page.keyboard.press('Enter');
       await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v8')&&document.activeElement.matches('#pe-head th'));
+      // The data type sits between C1 and the name. Changing it keeps the values and can be taken back.
+      const typeOf=index=>headings.nth(index).getByRole('combobox');
+      const typeWas=await typeOf(1).inputValue(),cellWas=await sheetCell(0,1).textContent();
+      await typeOf(1).selectOption(typeWas==='text'?'number':'text');
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v9')&&document.activeElement.matches('#pe-head select'));
+      assert.match(await page.locator('#pe-status').textContent(),/^C2 \(.+\) is now (Text|Numeric)\./);
+      assert.equal(await sheetCell(0,1).textContent(),cellWas);
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await typeOf(2).evaluate(node=>node===document.activeElement),true);
+      await typeOf(1).selectOption(typeWas);
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v10'));
       // A sorted or filtered column shows it in its heading, and only there.
       const marks=()=>headings.evaluateAll(items=>items.map(item=>[...item.querySelectorAll('[data-mark]')].map(mark=>mark.dataset.mark).join('+')));
       const applyView=async(filter,sort,expected)=>{
@@ -482,12 +494,12 @@ try {
       const sheetSettings=page.locator('.pp-sheet-settings');
       await sheetSettings.locator('summary').click();
       const sheetSwitches=await sheetSettings.getByRole('checkbox').all();
-      assert.equal(sheetSwitches.length,4);
+      assert.equal(sheetSwitches.length,5);
       for(const item of sheetSwitches){assert.equal(await item.isChecked(),true);await item.uncheck();}
       await page.keyboard.press('Escape');
       await sheetCell(0,1).click();
       assert.deepEqual(await lit(),[1,0,0]);
-      await headings.first().dblclick();
+      await nameOf(0).dblclick();
       assert.equal(await page.locator('.pp-sheet-rename').count(),0);
       assert.deepEqual(await lit(),[1,0,0]);
       await menu('View').click();

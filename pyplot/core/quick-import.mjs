@@ -19,7 +19,7 @@ function quickLocation(source){
 
 // Imports a file in one step when there is nothing to decide. Otherwise returns {message} and the Open file window
 // takes over. The worker independently checks the file policy, fingerprint and live role.
-export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}={}){
+export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask,types:chosen=new Map()}={}){
  const stage=message=>{progress(message);signal?.throwIfAborted();};
  const review=message=>({message});
  let options=type.kind==='json'?{hasHeaders:false}:{};
@@ -84,8 +84,9 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
   }
  }else if(ambiguous)return review(unclear);
 
+ types=types.map((type,index)=>chosen.get(index)??type);
  const names=preview.headers.map(name=>name.trim().toLowerCase());
- if(!preview.rowCount||!rawRows.length||types.includes('mixed')||types.includes('unknown')||
+ if(!preview.rowCount||!rawRows.length||types.some((type,index)=>!chosen.has(index)&&['mixed','unknown'].includes(type))||
     new Set(names).size!==names.length||headerRow&&unnamedOrDuplicate){
   return review(unclear);
  }
@@ -226,11 +227,12 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   const ensureCurrent=()=>{
    if(!current()||!canImport())throw new Error('Finish the current workspace edit before importing.');
   };
+  const types=pasted&&region?blankSheet.takeTypes():new Map();
   try{
    const file=await open();
    controller.signal.throwIfAborted();
    const result=await quickImportFile(file,type,api,{
-    signal:controller.signal,
+    signal:controller.signal,types,
     ask(question,signal){
      ensureCurrent();
      // Where the cells were pasted already answers the header question, as in Minitab.
@@ -249,7 +251,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
      (formatted.length?' Read as text because of commas or symbols: '+safeText(formatted.slice(0,5).join(', '))+(formatted.length>5?' and '+(formatted.length-5)+' more':'')+
       '. To use them as numbers, set those cells to General in Excel and paste again.':''));
     if(canImport())onImported(result.dataset);
-   }else if(onReview(file,type,result.message))say('Continue in the Open file window.');
+   }else if(onReview(file,type,result.message,types))say('Continue in the Open file window.');
    else say('Finish or cancel the file that is already open, then try again.');
   }catch(error){
    if(current())say(controller.signal.aborted?'Import cancelled.':error.message??'Import failed.');

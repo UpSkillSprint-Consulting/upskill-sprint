@@ -4,10 +4,10 @@ import {
  describeImportFile,discoveryNotes,exceedsLimits,displayCell,fileSourceType,importLocations,
  reportToDiagnostics,safeText,suggestColumnTypes
 } from './import-source.mjs';
+import {COLUMN_TYPES as TYPES,cellAlignment} from './column-type.mjs';
 import {createReshape,headerText} from './ingest/reshape.mjs';
 import {MAX_SELECTED_LOCATIONS,columnLetters} from './source-location.mjs';
 
-const TYPES=[['text','Text'],['number','Numeric'],['date','Date'],['time','Time'],['datetime','Date and time'],['boolean','True or false'],['mixed','Mixed']];
 const TYPE_NAMES=Object.fromEntries(TYPES);
 const SHOWN_COLUMNS=100;
 const DEFAULTS=Object.freeze({numericMissing:'',textMissing:'',skipBlankRows:true,padRows:true,cleanText:false,matchCase:false,
@@ -118,14 +118,15 @@ export function createImportDialog({document,root=document.getElementById('pyplo
  }
 
  function choose(){if(ready&&live&&!task)picker.click();}
- function open(next,nextType=fileSourceType(next.name),message=''){
+ // `types` holds choices already made in the empty sheet, by column position.
+ function open(next,nextType=fileSourceType(next.name),message='',types=new Map()){
   if(!ready||!live||task)return false;
   const problem=!nextType||!live.sources.includes(nextType.kind)?'Choose a CSV, TSV, Excel (.xlsx or .xlsm), or JSON file.':
    !next.size?'This file is empty. Choose a file that contains data.':
    next.size>live.maxSourceBytes?'This file exceeds '+limit+'. Choose a smaller file.':null;
   if(problem){say(problem,true);return false;}
   reset();file=next;type=nextType;
-  void read(message);
+  void read(message,types);
   return true;
  }
  function readerOptions(){
@@ -145,7 +146,7 @@ export function createImportDialog({document,root=document.getElementById('pyplo
   let shown=-1;
   return {onProgress(done,total){const step=10*Math.floor(10*done/total);if(step!==shown){shown=step;say(text+' '+step+'%');}}};
  };
- async function read(message=''){
+ async function read(message='',types=new Map()){
   source=null;sheets=[];active=0;preview=false;approved=null;
   await working('Reading '+safeText(file.name)+'…',async signal=>{
    const discover=()=>api().discoverSource({blob:file,source:{kind:type.kind},format:type.format,options:readerOptions()},{signal,...progress('Reading the file…')});
@@ -158,6 +159,7 @@ export function createImportDialog({document,root=document.getElementById('pyplo
    signal.throwIfAborted();
    source=describeImportFile({file,...type,options:readerOptions(),result});
    sheets=describeSheets(source);
+   if(sheets.length===1)for(const [index,chosen] of types)sheets[0].types.set(index,chosen);
    active=Math.max(0,sheets.findIndex(sheet=>sheet.selected));
    say(sheets.some(sheet=>sheet.usable)?message:'No data was found in this file.',!sheets.some(sheet=>sheet.usable));
   });
@@ -321,7 +323,10 @@ export function createImportDialog({document,root=document.getElementById('pyplo
    const value=result.types[index]==='integer'?'number':result.types[index];
    const kind=select(TYPES,value);kind.disabled=!included;
    kind.setAttribute('aria-label','Type of column '+letter);
-   kind.addEventListener('change',()=>{sheet.types.set(index,kind.value);changed();});
+   kind.addEventListener('change',()=>{
+    sheet.types.set(index,kind.value);changed();
+    for(const cell of cells[index])if(cell.dataset.align)cell.dataset.align=cellAlignment(cell.textContent,kind.value);
+   });
    const cell=el('td');cell.append(kind);types.append(cell);
   }
   head.append(letters,types);table.append(head);
@@ -331,6 +336,7 @@ export function createImportDialog({document,root=document.getElementById('pyplo
    row.append(el('th',number,{scope:'row'}));
    for(let index=0;index<shown;index++){
     const cell=el('td',String(displayCell(values[index]??null)??''));
+    if(!names)cell.dataset.align=cellAlignment(values[index]??null,sheet.types.get(index)??result.types[index]);
     if(sheet.excluded.has(index))cell.classList.add('pp-import-off');
     cells[index].push(cell);row.append(cell);
    }
@@ -355,7 +361,7 @@ export function createImportDialog({document,root=document.getElementById('pyplo
    const line=el('tr');line.append(el('th',String(index+1),{scope:'row'}));
    args.forEach((column,position)=>{
     const value=row[result.columns[position]],missing=value!==null&&column.missingTokens?.includes(String(value));
-    line.append(el('td',missing?'':String(displayCell(value)??'')));
+    const cell=el('td',missing?'':String(displayCell(value)??''));cell.dataset.align=cellAlignment(value,column.type);line.append(cell);
    });
    data.append(line);
   });

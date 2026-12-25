@@ -1,4 +1,5 @@
 // An empty worksheet to paste into. It holds no data: a paste is imported and the real worksheet replaces it.
+import {createTypeSelect,typeSelectKeys} from './column-type.mjs';
 import {worksheetSettings} from './worksheet-settings.mjs';
 
 const COLUMNS=34,ROWS=40;
@@ -18,6 +19,18 @@ export function createBlankWorksheet(document,{onType=()=>{},onRename=()=>{}}={}
   const th=node('th','C'+(column+1));th.scope='col';columnHeads.push(th);top.append(th);
  }
  head.append(top);
+ const typeRow=node('tr'),typeLabel=node('td','Type'),types=[];
+ typeRow.className='pp-blank-sheet-types';typeRow.append(typeLabel);head.append(typeRow);
+ for(let column=0;column<COLUMNS;column++){
+  const cell=node('td'),select=createTypeSelect(document,{value:'',empty:'Auto',label:'Data type of C'+(column+1)});
+  select.tabIndex=-1;
+  cell.append(select);typeRow.append(cell);types.push(select);
+ }
+ typeRow.addEventListener('keydown',event=>typeSelectKeys(event,key=>{
+  const column=types.indexOf(event.target);
+  if(key==='ArrowDown')cells[0][column].focus();
+  else if(key!=='ArrowUp')types[column+(key==='ArrowRight'?1:-1)]?.focus();
+ }));
  for(let row=0;row<=ROWS;row++){
   const line=node('tr'),label=node('th',row?String(row):'Names');
   label.scope='row';rowHeads.push(label);line.append(label);
@@ -62,7 +75,8 @@ export function createBlankWorksheet(document,{onType=()=>{},onRename=()=>{}}={}
   heading.addEventListener('dblclick',()=>{if(settings.on('rename'))onRename();});
  });
  rowHeads.forEach((heading,row)=>heading.addEventListener('click',()=>pick('row',row,0)));
- settings.onChange(showHighlight);
+ const showTypes=()=>{typeRow.hidden=!settings.on('types');};
+ showTypes();settings.onChange(()=>{showTypes();showHighlight();});
  table.addEventListener('click',event=>{if(event.target===current&&mode!=='cell'){mode='cell';showHighlight();}});
  select(0,0);
  body.addEventListener('focusin',choose);head.addEventListener('focusin',choose);
@@ -75,12 +89,19 @@ export function createBlankWorksheet(document,{onType=()=>{},onRename=()=>{}}={}
   const row=Number(current.dataset.row),column=Number(current.dataset.column),step=STEPS[event.key];
   if(step||event.key==='Home'||event.key==='End'){
    event.preventDefault();
+   if(event.key==='ArrowUp'&&row===0&&!typeRow.hidden){types[column].focus();return;}
    const next=step?cells[row+step[0]]?.[column+step[1]]:cells[row][event.key==='Home'?0:COLUMNS-1];
    next?.focus();
   }else if(event.key.length===1&&event.key!==' ')onType();
  });
  return Object.freeze({
   root,
+  // Types chosen before a paste, by column position. A paste uses them once.
+  takeTypes(){
+   const chosen=new Map(types.flatMap((select,index)=>select.value&&!typeRow.hidden?[[index,select.value]]:[]));
+   for(const select of types)select.value='';
+   return chosen;
+  },
   // 'names' when a paste lands in the column-name row, 'data' in the numbered rows, null outside the sheet.
   region(target){
    if(root.hidden||!root.contains(target))return null;

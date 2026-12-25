@@ -4,6 +4,7 @@ export const WORKSHEET_SETTINGS=Object.freeze([
  ['column','Click a column heading to select the whole column'],
  ['row','Click a row number to select the whole row'],
  ['rename','Double-click a column heading to rename it'],
+ ['types','Show each column’s data type under C1, C2 and so on'],
 ]);
 const KEY='pyplot-worksheet-settings',shared=new WeakMap();
 

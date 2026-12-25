@@ -377,6 +377,17 @@
   font-size: .75rem;
   color: var(--pp-app-muted);
 }
+:is(#pe-table, .pp-import-grid) td[data-align="end"] { text-align: end; font-variant-numeric: tabular-nums; }
+:is(#pe-table, .pp-import-grid) td[data-align="center"] { text-align: center; }
+.pp-sheet-name { display: block; overflow: hidden; text-overflow: ellipsis; }
+/* The data type is its own line between C1 and the column name. */
+.pp-column-type { box-sizing: border-box; font: inherit; font-size: .75rem; font-weight: 400; color: var(--pp-app-text); background: var(--pp-app-surface); border: 0; border-radius: 0; text-align: center; text-align-last: center; cursor: pointer; }
+.pp-column-type:disabled { color: var(--pp-app-muted); cursor: default; opacity: 1; }
+#pyplot-member .pp-column-type:focus-visible { outline: 2px solid var(--pp-app-accent); outline-offset: -2px; }
+.pp-shell-worksheet #pe-head .pp-column-type { display: block; inline-size: calc(100% + 12px); max-inline-size: none; block-size: 24px; min-block-size: 0; margin: 1px -6px; padding: 0 4px; font-size: .8125rem; font-weight: 400; border-radius: 0; border: solid var(--pp-sheet-line); border-width: 1px 0; }
+.pp-sheet-no-types .pp-column-type { display: none !important; }
+.pp-blank-sheet-types .pp-column-type { inline-size: 100%; block-size: 22px; padding: 0; }
+.pp-shell-worksheet .pp-blank-sheet .pp-blank-sheet-types > td { padding: 0; color: var(--pp-app-muted); }
 .pp-shell-tabs { display: flex; overflow: auto; gap: var(--pp-app-space-1); padding: var(--pp-app-space-1); }
 .pp-worksheet-pane-heading { flex-wrap: wrap; gap: var(--pp-app-space-1) var(--pp-app-space-2); }
 .pp-worksheet-tab-color-control { display: inline-flex; align-items: center; gap: var(--pp-app-space-1); }
@@ -406,7 +417,7 @@
 .pp-shell-worksheet #pp-explorer > :is(h2, p.pp-note:not([id])) { display: none; }
 .pp-shell-worksheet :is(#pe-status, #pe-pin) { margin: var(--pp-app-space-1) 0; }
 .pp-shell-worksheet #pe-pin { overflow-wrap: anywhere; text-align: end; }
-.pp-shell-worksheet #pe-scroll { height: clamp(105px, 17dvh, 245px); }
+.pp-shell-worksheet #pe-scroll { height: clamp(131px, calc(17dvh + 26px), 271px); }
 .pp-worksheet-only #pe-scroll { height: max(245px, calc(100dvh - 22rem)); }
 .pp-shell-worksheet { --pp-sheet-line: color-mix(in srgb, var(--pp-app-border) 45%, var(--pp-app-surface)); }
 .pp-shell-worksheet #pe-table { min-width: 0; }

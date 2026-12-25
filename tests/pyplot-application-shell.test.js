@@ -502,7 +502,9 @@ test('an empty worksheet is ready for a paste, and the pasted row decides the he
   assert.deepEqual([...grid.querySelectorAll('[tabindex="0"]')], [at(0, 0)]);
   const key = name => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
   at(0, 0).focus();
-  key('ArrowUp'); key('ArrowLeft');
+  key('ArrowUp');
+  assert.equal(document.activeElement.getAttribute('aria-label'), 'Data type of C1');
+  key('ArrowLeft'); key('ArrowDown'); key('ArrowLeft');
   assert.equal(document.activeElement, at(0, 0));
   key('ArrowDown'); key('ArrowRight');
   assert.equal(document.activeElement, at(1, 1));
