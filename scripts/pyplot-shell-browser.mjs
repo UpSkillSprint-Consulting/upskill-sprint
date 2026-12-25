@@ -33,6 +33,46 @@ import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-brows
 
 const repo = new URL('../', import.meta.url);
 const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm' };
+// The longest checks come first so that the two queues finish close together.
+const featureChecks=[
+  {flag:'PYPLOT_QUANTILE_REGRESSION_ONLY',message:'quantile regression fitting, edit, export and restore',
+    run:async(...args)=>{await checkQuantileRegression(...args);await checkQuantileModel(...args);}},
+  {flag:'PYPLOT_SCATTER_ONLY',message:'scatterplot create, edit, save, restore, exports, authorization and accessibility',run:checkScatterplot},
+  {flag:'PYPLOT_BAR_ONLY',message:'Bar Chart, Pareto Chart and Scatter & Bubble layouts, row lookup, exports and restore',
+    run:async(browser,origin,name)=>{
+      await checkBarChart(browser,origin);await checkPareto(browser,origin);
+      await checkScatter3d(browser,origin,{fallback:name!=='Chromium'});
+    }},
+  {flag:'PYPLOT_REFERENCE_ONLY',message:'reference histogram provenance, save, restore, edit and compatibility',run:checkReferenceHistogram},
+  {flag:'PYPLOT_CORRELATION_ONLY',message:'Correlation Heatmap and Bubble Matrix filters, customization, exports and workspace restore',
+    run:async(...args)=>{await checkCorrelationHeatmap(...args);await checkCorrelationBubbleMatrix(...args);}},
+  {flag:'PYPLOT_REGRESSION_ONLY',message:'simple linear regression diagnostics, grouped fits, intervals, exports and restore',run:checkSimpleRegression},
+  {flag:'PYPLOT_SCATTER_MATRIX_ONLY',message:'Scatter Matrix layouts, group styling, intervals, export and restore',run:checkScatterMatrix},
+  {flag:'PYPLOT_FUSION_ONLY',message:'Scatter & Bubble Fusion views, grouped sizes, marginals, exports and restore',run:checkScatterFusion},
+  {flag:'PYPLOT_XBAR_S_ONLY',message:'Xbar–S Can Weight, both layouts, separate plots, drill-down and restore',
+    run:(browser,origin)=>checkXbarR(browser,origin,{sChart:true})},
+  {flag:'PYPLOT_CAPABILITY_ONLY',message:'Capability Analysis methods, reports, source rows and workspace restore',run:checkCapability},
+  {flag:'PYPLOT_DISTRIBUTION_ONLY',message:'ECDF, Probability Plot, and combined distribution workflow',run:checkDistributionPlots},
+  {flag:'PYPLOT_GPM_ONLY',message:'Generalized Scatterplot Matrix, mixed panels, regression, toolbar, resize and save/reopen',run:checkGeneralizedScatterMatrix},
+  {flag:'PYPLOT_IMR_ONLY',message:'I-MR Chart, worksheet drill-down, formatting and workspace restore',run:checkImr},
+  {flag:'PYPLOT_TIME_SERIES_ONLY',message:'Time Series Plot presets, grouped worksheet rows, sizing and save/reopen',run:checkTimeSeries},
+  {flag:'PYPLOT_RAINCLOUD_ONLY',message:'Raincloud Plot reference presets, grouped fits and subject pairing',run:checkRaincloud},
+  {flag:'PYPLOT_XBAR_R_ONLY',message:'Xbar–R separate charts, independent zoom, drill-down and restore',run:(browser,origin)=>checkXbarR(browser,origin)},
+  {flag:'PYPLOT_NP_CHART_ONLY',message:'NP Chart Defective Light Bulbs, diagnostic, worksheet drill-down, customization and save/reopen',run:checkNpChart},
+  {flag:'PYPLOT_P_CHART_ONLY',message:'P Chart Unanswered Calls, diagnostic, worksheet drill-down, customization and save/reopen',run:checkPChart},
+  {flag:'PYPLOT_U_CHART_ONLY',message:'U Chart Transcription Errors, worksheet drill-down, customization and save/reopen',run:checkUChart},
+  {flag:'PYPLOT_BOX_ONLY',message:'Box Plot layouts, point placement, and subgroup means',run:checkBoxPlot},
+  {flag:'PYPLOT_C_CHART_ONLY',message:'C Chart Wallpaper Defects, linked worksheet rows, both split modes and zoom restore',run:checkCChart},
+  {flag:'PYPLOT_BOX_HISTOGRAM_ONLY',message:'Box Plot + Histogram shared axis, grouping, styling and restore',run:checkBoxHistogram},
+  {flag:'PYPLOT_DENSITY_ONLY',message:'Density Plot layouts, smoothing, themes and workspace restore',run:checkDensityPlot},
+  {flag:'PYPLOT_BOXVIOLIN_ONLY',message:'BoxViolin shared scale, independent settings, reflow and restore',run:checkBoxViolin},
+  {flag:'PYPLOT_TORNADO_ONLY',message:'Tornado Chart sides, options, resizing, source rows, correlation, export and restore',run:checkTornado},
+  {flag:'PYPLOT_VIOLIN_ONLY',message:'Violin Plot layouts, smoothing, customization and workspace restore',run:checkViolinPlot},
+  // The Bar Chart group already runs these two.
+  {flag:'PYPLOT_PARETO_ONLY',onlyWhenNamed:true,message:'Pareto Chart setup, styling, row lookup and docked editing',run:checkPareto},
+  {flag:'PYPLOT_SPATIAL_ONLY',onlyWhenNamed:true,message:'Scatter & Bubble linked views, row lookup, settings and CSV',
+    run:(browser,origin,name)=>checkScatter3d(browser,origin,{fallback:name!=='Chromium'})},
+];
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (process.env.PP_DEBUG) console.log('GET',path);
@@ -67,162 +107,24 @@ try {
     const browser = await engine.launch(channel?{channel}:{});
     try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
-      if(process.env.PYPLOT_GPM_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkGeneralizedScatterMatrix(browser,origin);
-        console.log(name,'Generalized Scatterplot Matrix, mixed panels, regression, toolbar, resize and save/reopen passed');
-        if(process.env.PYPLOT_GPM_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_TIME_SERIES_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkTimeSeries(browser,origin);
-        console.log(name,'Time Series Plot presets, grouped worksheet rows, sizing and save/reopen passed');
-        if(process.env.PYPLOT_TIME_SERIES_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_XBAR_R_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkXbarR(browser,origin);
-        console.log(name,'Xbar–R separate charts, independent zoom, drill-down and restore passed');
-        if(process.env.PYPLOT_XBAR_R_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_XBAR_S_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkXbarR(browser,origin,{sChart:true});
-        console.log(name,'Xbar–S Can Weight, both layouts, separate plots, drill-down and restore passed');
-        if(process.env.PYPLOT_XBAR_S_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_C_CHART_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkCChart(browser,origin);
-        console.log(name,'C Chart Wallpaper Defects, linked worksheet rows, both split modes and zoom restore passed');
-        if(process.env.PYPLOT_C_CHART_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_U_CHART_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkUChart(browser,origin);
-        console.log(name+' U Chart Transcription Errors, worksheet drill-down, customization and save/reopen passed');
-        if(process.env.PYPLOT_U_CHART_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_P_CHART_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkPChart(browser,origin);
-        console.log(name,'P Chart Unanswered Calls, diagnostic, worksheet drill-down, customization and save/reopen passed');
-        if(process.env.PYPLOT_P_CHART_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_NP_CHART_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkNpChart(browser,origin);
-        console.log(name,'NP Chart Defective Light Bulbs, diagnostic, worksheet drill-down, customization and save/reopen passed');
-        if(process.env.PYPLOT_NP_CHART_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_IMR_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkImr(browser,origin);
-        console.log(name,'I-MR Chart, worksheet drill-down, formatting and workspace restore passed');
-        if(process.env.PYPLOT_IMR_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_TORNADO_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkTornado(browser,origin);
-        console.log(name,'Tornado Chart sides, options, resizing, source rows, correlation, export and restore passed');
-        if(process.env.PYPLOT_TORNADO_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_FUSION_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkScatterFusion(browser,origin);
-        console.log(name,'Scatter & Bubble Fusion views, grouped sizes, marginals, exports and restore passed');
-        if(process.env.PYPLOT_FUSION_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_QUANTILE_REGRESSION_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkQuantileRegression(browser,origin);
-        await checkQuantileModel(browser,origin);
-        console.log(name,'quantile regression fitting, edit, export and restore passed');
-        if(process.env.PYPLOT_QUANTILE_REGRESSION_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_CAPABILITY_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkCapability(browser,origin);
-        console.log(name,'Capability Analysis methods, reports, source rows and workspace restore passed');
-        if(process.env.PYPLOT_CAPABILITY_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_BOX_HISTOGRAM_ONLY==='1'||!Object.keys(process.env).some(key=>key.startsWith('PYPLOT_')&&key.endsWith('_ONLY')&&process.env[key]==='1')){
-        await checkBoxHistogram(browser,origin);
-        console.log(name,'Box Plot + Histogram shared axis, grouping, styling and restore passed');
-        if(process.env.PYPLOT_BOX_HISTOGRAM_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_SPATIAL_ONLY==='1'){
-        await checkScatter3d(browser,origin,{fallback:name!=='Chromium'});
-        console.log(name,'Scatter & Bubble linked views, row lookup, settings and CSV passed');
-        continue;
-      }
-      if(process.env.PYPLOT_PARETO_ONLY==='1'){
-        await checkPareto(browser,origin);
-        console.log(name,'Pareto Chart setup, styling, row lookup and docked editing passed');
-        continue;
-      }
-      const dedicatedChecks=['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY',
-        'PYPLOT_VIOLIN_ONLY','PYPLOT_BOXVIOLIN_ONLY','PYPLOT_CORRELATION_ONLY','PYPLOT_DENSITY_ONLY','PYPLOT_DISTRIBUTION_ONLY'];
-      if(process.env.PYPLOT_RAINCLOUD_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&
-        !['PYPLOT_SCATTER_MATRIX_ONLY','PYPLOT_BAR_ONLY','PYPLOT_REGRESSION_ONLY'].some(flag=>process.env[flag]==='1')){
-        await checkRaincloud(browser,origin);
-        console.log(name,'Raincloud Plot reference presets, grouped fits and subject pairing passed');
-        if(process.env.PYPLOT_RAINCLOUD_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_BAR_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&process.env.PYPLOT_SCATTER_MATRIX_ONLY!=='1'){
-        await checkBarChart(browser,origin);
-        await checkPareto(browser,origin);
-        await checkScatter3d(browser,origin,{fallback:name!=='Chromium'});
-        console.log(name,'Scatter & Bubble linked views, row lookup, settings and CSV passed');
-        console.log(name,'Bar Chart nested groups, layouts, aggregation, exports and restore passed');
-        if(process.env.PYPLOT_BAR_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_REGRESSION_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&process.env.PYPLOT_SCATTER_MATRIX_ONLY!=='1'){
-        await checkSimpleRegression(browser,origin);
-        console.log(name,'simple linear regression diagnostics, grouped fits, intervals, exports and restore passed');
-        if(process.env.PYPLOT_REGRESSION_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_DISTRIBUTION_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')&&process.env.PYPLOT_SCATTER_MATRIX_ONLY!=='1'){
-        await checkDistributionPlots(browser,origin);
-        console.log(name,'ECDF, Probability Plot, and combined distribution workflow passed');
-        if(process.env.PYPLOT_DISTRIBUTION_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_SCATTER_MATRIX_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')){
-        await checkScatterMatrix(browser,origin);
-        console.log(name,'Scatter Matrix layouts, group styling, intervals, export and restore passed');
-        if(process.env.PYPLOT_SCATTER_MATRIX_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_CORRELATION_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')){
-        await checkCorrelationHeatmap(browser,origin);
-        await checkCorrelationBubbleMatrix(browser,origin);
-        console.log(name,'Correlation Heatmap and Bubble Matrix filters, customization, exports and workspace restore passed');
-        if(process.env.PYPLOT_CORRELATION_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_DENSITY_ONLY==='1'||!dedicatedChecks.some(flag=>process.env[flag]==='1')){
-        await checkDensityPlot(browser,origin);
-        console.log(name,'Density Plot layouts, smoothing, themes and workspace restore passed');
-        if(process.env.PYPLOT_DENSITY_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_BOXVIOLIN_ONLY==='1'||!['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY','PYPLOT_VIOLIN_ONLY'].some(flag=>process.env[flag]==='1')){
-        await checkBoxViolin(browser,origin);
-        console.log(name,'BoxViolin shared scale, independent settings, reflow and restore passed');
-        if(process.env.PYPLOT_BOXVIOLIN_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_VIOLIN_ONLY==='1'||!['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY'].some(flag=>process.env[flag]==='1')){
-        await checkViolinPlot(browser,origin);
-        console.log(name,'Violin Plot layouts, smoothing, customization and workspace restore passed');
-        if(process.env.PYPLOT_BOXVIOLIN_ONLY==='1'||!['PYPLOT_RENDERER_ONLY','PYPLOT_SCATTER_ONLY','PYPLOT_REFERENCE_ONLY','PYPLOT_BOX_ONLY','PYPLOT_VIOLIN_ONLY'].some(flag=>process.env[flag]==='1')){
-        await checkBoxViolin(browser,origin);
-        console.log(name,'BoxViolin shared scale, independent settings, reflow and restore passed');
-        if(process.env.PYPLOT_BOXVIOLIN_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_VIOLIN_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_RENDERER_ONLY!=='1'&&process.env.PYPLOT_SCATTER_ONLY!=='1'&&process.env.PYPLOT_REFERENCE_ONLY!=='1'){
-        await checkBoxPlot(browser,origin);
-        console.log(name,'Box Plot layouts, point placement, and subgroup means passed');
-        if(process.env.PYPLOT_BOX_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_REFERENCE_ONLY!=='1'&&process.env.PYPLOT_RENDERER_ONLY!=='1'){
-        await checkScatterplot(browser,origin);
-        console.log(name,'scatterplot create, edit, save, restore, exports, authorization and accessibility passed');
-        if(process.env.PYPLOT_SCATTER_ONLY==='1')continue;
-      }
-      if(process.env.PYPLOT_RENDERER_ONLY!=='1'){
-        await checkReferenceHistogram(browser,origin);
-        console.log(name, 'reference histogram provenance, save, restore, edit and compatibility passed');
-        if(process.env.PYPLOT_REFERENCE_ONLY==='1')continue;
-      }
-      const renderer=await checkRendererCapabilities(browser,origin);
-      console.log(name, 'renderer capability and lazy loading', JSON.stringify(renderer));
-      if(process.env.PYPLOT_RENDERER_ONLY==='1')continue;
+        const only=Object.keys(process.env).filter(key=>/^PYPLOT_.*_ONLY$/.test(key)&&process.env[key]==='1');
+        assert.ok(only.every(flag=>flag==='PYPLOT_RENDERER_ONLY'||featureChecks.some(check=>check.flag===flag)),'Unknown check: '+only);
+        const selected=featureChecks.filter(check=>only.length?only.includes(check.flag):!check.onlyWhenNamed);
+        // Each check opens its own isolated page, so two can share a browser.
+        const queue=[...selected];
+        await Promise.all(Array.from({length:2},async()=>{
+          for(let check=queue.shift();check;check=queue.shift()){
+            const started=Date.now();
+            try{await check.run(browser,origin,name);}
+            catch(error){queue.length=0;console.error(name,check.flag,'failed');throw error;}
+            console.log(name,check.message,'passed ('+Math.round((Date.now()-started)/1000)+' s)');
+          }
+        }));
+        if(only.length&&!only.includes('PYPLOT_RENDERER_ONLY'))continue;
+        // Renderer and shell checks measure speed, so they run alone.
+        const renderer=await checkRendererCapabilities(browser,origin);
+        console.log(name, 'renderer capability and lazy loading', JSON.stringify(renderer));
+        if(only.length)continue;
       }
       const page = await browser.newPage({viewport:{width:1440,height:920}});
       const errors = [];
