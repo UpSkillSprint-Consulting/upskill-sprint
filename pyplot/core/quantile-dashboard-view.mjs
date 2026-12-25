@@ -444,7 +444,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
    });
    button(actions,'Close panel',()=>{commit({panels:settings.panels.filter(panel=>panel!==id)});summary.focus();});
    if(onEditGraph)button(actions,'Edit graph',()=>onEditGraph(id));
-   const figure=quantilePanelFigure(panel);
+   const figure=quantilePanelFigure(panel,columns[data.request.source.columnId]);
    chartNames.set(id,{title:panel.title,xLabel:figure.xaxis?.title.text,yLabel:figure.yaxis?.title.text});
    if(figure.reason){add(card,'p',figure.reason);continue;}
    const canvas=document.createElement('div');

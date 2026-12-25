@@ -35,7 +35,7 @@ function intervalSegments(points){
   points.flatMap(({lower,upper})=>[lower,upper,null]),'lines',{line:{width:2},hoverinfo:'skip'});
 }
 
-export function quantilePanelFigure(panel){
+export function quantilePanelFigure(panel,response='Response'){
  const {id,points}=panel;
  if(panel.reason||!points.length)return {reason:panel.reason??'No plot values are available.'};
  const values=key=>points.map(point=>point[key]);
@@ -46,7 +46,7 @@ export function quantilePanelFigure(panel){
  let traces,xaxis=axis('Quantile'),yaxis=axis('Value');
  switch(id){
   case 'fan': {
-   xaxis=axis(panel.predictor);yaxis=axis('Response');
+   xaxis=axis(panel.predictor);yaxis=axis(response);
    traces=[...band(coverage+' conditional quantile range'+(panel.corrected?' (corrected)':''),points),
     trace('Observed',panel.observed.map(point=>point.x),panel.observed.map(point=>point.y),'markers',rowMarks(panel.observed)),
     ...panel.quantiles.map((q,i)=>trace('Q('+q+')',values('x'),points.map(point=>point.predictions[i]),'lines+markers',{marker:{size:3}}))];
@@ -95,7 +95,7 @@ export function quantilePanelFigure(panel){
    break;
   case 'prediction-intervals':
   case 'observation-ranges':
-   xaxis=axis(id==='observation-ranges'?'Rows ordered by range midpoint':'Observation order');yaxis=axis('Response');
+   xaxis=axis(id==='observation-ranges'?'Rows ordered by range midpoint':'Observation order');yaxis=axis(response);
    traces=[intervalSegments(points),trace('Observed',values('order'),values('actual'),'markers',linked)];
    if(id==='observation-ranges')traces.push(trace('Selected quantile',values('order'),values('estimate'),'markers',linked));
    break;

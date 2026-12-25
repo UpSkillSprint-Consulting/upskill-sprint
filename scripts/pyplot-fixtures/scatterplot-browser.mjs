@@ -971,6 +971,7 @@ export async function checkQuantileModel(browser,origin){
   });
   await waitForPanelStyles();
   await fan.getByText('Operating envelope',{exact:true}).waitFor();
+  assert.equal(await fanPlot.evaluate(plot=>plot.layout.yaxis.title.text),'Pressure');
   await fan.getByText('Chart data',{exact:true}).click();
   await fan.getByRole('columnheader',{name:'Diameter <mm>',exact:true}).waitFor();
   await dashboard.getByText('Dashboard templates',{exact:true}).click();
