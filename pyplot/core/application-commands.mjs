@@ -30,6 +30,7 @@ export const PLOT_COMMANDS = Object.freeze([
   Object.freeze({id:'graph.pareto',category:'Graph',label:'Pareto Chart',icon:'pareto',target:'pp-pareto',plotType:'pareto',fragment:'plot-pareto'}),
   Object.freeze({id:'graph.time-series',category:'Graph',label:'Time Series Plot',icon:'time-series',target:'pp-time-series',plotType:'time-series',fragment:'plot-time-series'}),
   Object.freeze({id:'graph.bar-chart',category:'Graph',label:'Bar Chart',icon:'bar-chart',target:'pp-bar-chart',plotType:'bar-chart',fragment:'plot-bar-chart'}),
+  Object.freeze({id:'graph.tornado',category:'Graph',label:'Tornado Chart',icon:'tornado',target:'pp-tornado',plotType:'tornado',fragment:'plot-tornado'}),
 ]);
 
 export const PLOT_FAMILIES = Object.freeze([
@@ -38,7 +39,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Relationship Analysis', icon: 'scatterplot',
     charts: ['graph.create', 'graph.scatter-3d', 'graph.scatter-matrix', 'graph.generalized-scatter-matrix', 'graph.correlation-heatmap', 'graph.correlation-bubble-matrix', 'graph.regression', 'graph.quantile-regression', 'graph.time-series']},
   {label: 'Comparison Analysis', icon: 'graph',
-    charts: ['graph.bar-chart']},
+    charts: ['graph.bar-chart', 'graph.tornado']},
   {label: 'Quality Analysis', icon: 'control',
     charts: ['graph.pareto', ...CONTROL_CHART_GROUPS.flatMap(group => group.ids)]},
   {label: 'PlotFusion', icon: 'scatter-trio',

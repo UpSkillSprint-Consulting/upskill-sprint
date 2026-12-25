@@ -30,6 +30,8 @@ import {TIME_SERIES} from './time-series.mjs';
 import {renderTimeSeries} from './time-series-render.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {renderBarChart} from './bar-chart-render.mjs';
+import {TORNADO} from './tornado.mjs';
+import {renderTornado} from './tornado-render.mjs';
 import {isDistributionPlot} from './distribution-plot.mjs';
 import {renderDistributionPlot} from './distribution-render.mjs';
 import {densityPlotFigure,densityPlotNote} from './density-render.mjs';
@@ -63,6 +65,7 @@ export function resultSeries(data){
   if(data?.request?.method===SCATTER_3D)return data.result.points.length?[{spatial:data}]:[];
   if(data?.request?.method===PARETO)return data.result.panels.length?[{pareto:data}]:[];
   if(data?.request?.method===TIME_SERIES)return data.result.traces.length?[{timeSeries:data}]:[];
+  if(data?.request?.method===TORNADO)return data.result.categories.length?[{tornado:data}]:[];
   if(data?.request?.method===BAR_CHART)return data.result.categories.length?[{barChart:data}]:[];
   if(data?.request?.method===BOX_VIOLIN)return data.result.boxes.length?[{boxViolin:data}]:[];
   if(data?.request?.method===BOX_HISTOGRAM)return data.result.boxes.length?[{boxHistogram:data}]:[];
@@ -239,7 +242,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         });
         return;
       }
-      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,pareto,spatial,capability,imr,timeSeries,gpm}=series[0];
+      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,tornado,pareto,spatial,capability,imr,timeSeries,gpm}=series[0];
       if(gpm){
         const chart=renderGpm(document,host,gpm,options,loadRenderer,{onReady,onError,onRow:ranges.jumpToWorksheetRow});
         imageSource=chart.image;
@@ -276,6 +279,11 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         const chart=renderPareto(document,host,pareto,options,onReady,onError,onDistributionView,ranges.barRows);
         paretoCsv=chart.displayedCsv;
         imageSource=chart.image;dispose=()=>{imageSource=null;paretoCsv=null;chart.dispose();};
+        return;
+      }
+      if(tornado){
+        const chart=renderTornado(document,host,tornado,options,onReady,onError,ranges.barRows);
+        imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
         return;
       }
       if(barChart){

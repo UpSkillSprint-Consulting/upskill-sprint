@@ -1956,9 +1956,9 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await plotCommands.locator('.pp-chart-family').count(),0);
   assert.deepEqual(await plotCommands.getByRole('button').allTextContents(),
     ['Scatterplot','3D Scatter & Bubble Plot','Marginal Plot','Residual360','Scatter & Bubble Fusion','ScatterPlot Trio','Histogram','Box Plot','BoxViolin','Box Plot + Histogram','Raincloud Plot','Violin Plot','Enhanced Generalized Scatterplot Matrix (GPM)','Scatter Matrix','Correlation Heatmap','Correlation Bubble Matrix','Density Plot','Simple Linear Regression','Quantile Regression Plot',
-      'ECDF Plot','Probability Plot','Distribution Fit Comparison','ECDF + Probability Plot','Pareto Chart','Time Series Plot','Bar Chart']);
+      'ECDF Plot','Probability Plot','Distribution Fit Comparison','ECDF + Probability Plot','Pareto Chart','Time Series Plot','Bar Chart','Tornado Chart']);
   assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
-    ['scatterplot','scatter-3d','marginal-plot','residual360','scatter-bubble-fusion','scatter-trio','histogram','boxplot','boxviolin','box-histogram','raincloud','violin','generalized-scatter-matrix','scatter-matrix','correlation-heatmap','correlation-bubble-matrix','density','regression','quantile-regression','ecdf','probability','distribution-fit-comparison','ecdf-probability','pareto','time-series','bar-chart']);
+    ['scatterplot','scatter-3d','marginal-plot','residual360','scatter-bubble-fusion','scatter-trio','histogram','boxplot','boxviolin','box-histogram','raincloud','violin','generalized-scatter-matrix','scatter-matrix','correlation-heatmap','correlation-bubble-matrix','density','regression','quantile-regression','ecdf','probability','distribution-fit-comparison','ecdf-probability','pareto','time-series','bar-chart','tornado']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
   await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
