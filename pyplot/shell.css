@@ -492,6 +492,10 @@
 }
 .pp-shell-worksheet .pp-sheet-current .pp-worksheet-column-index { color: inherit; }
 .pp-shell-worksheet #pe-table th:is([data-pe-column-id], [scope="row"]) { cursor: pointer; }
+.pp-shell-worksheet #pe-head th { position: relative; }
+.pp-sheet-marks { position: absolute; inset: 2px 4px auto auto; display: inline-flex; gap: 2px; color: var(--pp-app-accent); }
+.pp-sheet-marks svg { inline-size: .95rem; block-size: .95rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pp-sheet-marks [data-mark="filter"] { fill: currentColor; stroke-width: 1; }
 .pp-sheet-rename { box-sizing: border-box; inline-size: 100%; block-size: 1.375rem; padding: 0 .2rem; font: inherit; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); outline: none; }
 .pp-sheet-settings { position: relative; }
 .pp-sheet-settings > summary { cursor: pointer; }

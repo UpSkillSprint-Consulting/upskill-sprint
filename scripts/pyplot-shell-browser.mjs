@@ -463,6 +463,22 @@ try {
       await page.keyboard.type(heading.slice(2));
       await page.keyboard.press('Enter');
       await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v8')&&document.activeElement.matches('#pe-head th'));
+      // A sorted or filtered column shows it in its heading, and only there.
+      const marks=()=>headings.evaluateAll(items=>items.map(item=>[...item.querySelectorAll('[data-mark]')].map(mark=>mark.dataset.mark).join('+')));
+      const applyView=async(filter,sort,expected)=>{
+        await page.locator('#pe-filter').selectOption(filter);
+        await page.locator('#pe-sort').selectOption(sort);
+        await page.locator('#pe-query [type=submit]').click();
+        await page.waitForFunction(expected=>[...document.querySelectorAll('#pe-head [data-pe-column-id]')].map(item=>[...item.querySelectorAll('[data-mark]')].map(mark=>mark.dataset.mark).join('+')).join()===expected,expected);
+      };
+      await page.locator('#pe-column').selectOption({index:1});
+      await applyView('valid','desc',',desc+filter,');
+      assert.equal(await headings.nth(1).getAttribute('aria-sort'),'descending');
+      await applyView('','asc',',asc,');
+      await applyView('valid','',',filter,');
+      await page.locator('#pp-clear-worksheet-view').click();
+      await page.waitForFunction(()=>document.querySelector('#pe-head th')&&!document.querySelector('#pe-head [data-mark]'));
+      assert.deepEqual(await marks(),['','','']);
       const sheetSettings=page.locator('.pp-sheet-settings');
       await sheetSettings.locator('summary').click();
       const sheetSwitches=await sheetSettings.getByRole('checkbox').all();

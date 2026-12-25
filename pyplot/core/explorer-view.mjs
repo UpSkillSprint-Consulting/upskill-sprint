@@ -492,18 +492,32 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    }
   });
  }
+ // Like Excel, a sorted or filtered column says so in its heading.
+ const MARKS={asc:['M6 2v8M3 5l3-3 3 3','Sorted ascending'],desc:['M6 2v8M3 7l3 3 3-3','Sorted descending'],filter:['M1.5 2h9L7 6.5V10L5 9V6.5z','Filtered']};
+ function markHeading(heading,index,columnId){
+  const sort=view.sort?.columnId===columnId?view.sort.direction:null,active=[sort,view.filter?.columnId===columnId&&'filter'].filter(Boolean);
+  if(sort)heading.setAttribute('aria-sort',sort==='asc'?'ascending':'descending');
+  if(!active.length)return;
+  const marks=node('span');marks.className='pp-sheet-marks';
+  for(const kind of active){
+   const [path,label]=MARKS[kind],svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),line=document.createElementNS('http://www.w3.org/2000/svg','path');
+   for(const [name,value] of [['viewBox','0 0 12 12'],['role','img'],['aria-label',label],['data-mark',kind]])svg.setAttribute(name,value);
+   line.setAttribute('d',path);svg.append(line);marks.append(svg);
+  }
+  index.append(marks);
+ }
  function showTile(page){
   const changed=tile!==page;
   if(changed)clearRange(true);
   tile=page;
   const activeRowIndex=Number(document.activeElement?.dataset?.peRow);
-  const headerKey=JSON.stringify([page.columnOffset,page.columns.map(({id,name})=>[id,name])]);
+  const headerKey=JSON.stringify([page.columnOffset,page.columns.map(({id,name})=>[id,name]),view.sort,view.filter]);
   if(visibleHeader!==headerKey||!el.head.firstChild){
    const header=node('tr'),rowHeader=node('th','Source row');rowHeader.scope='col';header.append(rowHeader);
    for(const [i,col] of page.columns.entries()){
     const th=node('th',col.name);
-    if(worksheet){const index=node('span','C'+(page.columnOffset+i+1));index.className='pp-worksheet-column-index';th.prepend(index);th.dataset.peColumnId=col.id;th.tabIndex=-1;}
-    th.scope='col';th.title=col.name;th.setAttribute('aria-colindex',String(page.columnOffset+i+2));header.append(th);
+    if(worksheet){const index=node('span','C'+(page.columnOffset+i+1));index.className='pp-worksheet-column-index';th.prepend(index);th.dataset.peColumnId=col.id;th.tabIndex=-1;markHeading(th,index,col.id);}
+    th.scope='col';th.title=[col.name,...[...th.querySelectorAll('[data-mark]')].map(mark=>mark.getAttribute('aria-label'))].join(' · ');th.setAttribute('aria-colindex',String(page.columnOffset+i+2));header.append(th);
    }
    el.head.replaceChildren(header);
    visibleHeader=headerKey;
