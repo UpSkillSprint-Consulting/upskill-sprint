@@ -168,7 +168,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     if(documents.get(active)?.kind===PROBABILITY_DISTRIBUTIONS){probabilityView?.format();return;}
     if(analysisEditor){
       closeAnalysisEditor({showInspector:true});
-      fields.title.focus();
+      if(isQuantileModel())quantileDashboard?.edit();
+      else fields.title.focus();
       return;
     }
     if(!inspector.hidden){
@@ -178,6 +179,11 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     }
     inspector.hidden=!inspector.hidden;
     inspect.setAttribute('aria-expanded',String(!inspector.hidden));
+    if(isQuantileModel()){
+      dockQuantileOptions();
+      if(!inspector.hidden)quantileDashboard?.edit();
+      return;
+    }
     if(!inspector.hidden){loadForm(documents.get(active));(groupControls.groupOnly()?groupControls.scope:fields.title).focus();}
   });
   inspect.id='pp-format-active-result';
@@ -358,7 +364,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     else{more.open=false;more.firstElementChild.focus({preventScroll:true});}
   });
   const maximizeAction=button('Maximize or restore chart',()=>maximize.click());
-  const formatAction=button('Format chart',()=>{if(inspector.hidden||analysisEditor)inspect.click();else fields.title.focus();});
+  const formatAction=button('Format chart',()=>{if(inspector.hidden||analysisEditor)inspect.click();else if(isQuantileModel())quantileDashboard?.edit();else fields.title.focus();});
   const resetSize=button('Reset chart size to Auto',()=>sizing.reset());
   chartActions.prepend(button('Edit chart configuration',()=>edit.click()),formatAction,maximizeAction,resetSize);
   document.addEventListener('fullscreenchange',()=>{
@@ -473,6 +479,23 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   keepInspectorLabel.append(keepInspector);
   keepInspector.addEventListener('change',changed);
   inspector.append(inspectorHeader,resizeLabel,keepInspectorLabel);
+  // Quantile regression draws its charts in its dashboard, so its own graph settings take the panel over.
+  const quantileOptions=el('div');quantileOptions.hidden=true;
+  inspector.append(quantileOptions);
+  const isQuantileModel=()=>documents.get(active)?.kind===QUANTILE_MODEL;
+  function dockQuantileOptions(){
+    const docked=isQuantileModel()&&Boolean(quantileDashboard)&&!inspector.hidden&&!analysisEditor;
+    quantileOptions.hidden=!docked;
+    editor.hidden=fullEditor.hidden=docked;
+    quantileDashboard?.dock(docked?quantileOptions:null);
+  }
+  function editQuantileGraph(id){
+    if(analysisEditor)closeAnalysisEditor({showInspector:true});
+    inspector.hidden=false;
+    inspect.setAttribute('aria-expanded','true');
+    dockQuantileOptions();
+    quantileDashboard?.edit(id);
+  }
   resize.addEventListener('input',()=>layout.style.setProperty('--pp-result-inspector-width',resize.value+'px'));
   resize.addEventListener('change',changed);
   const editor=el('section');editor.tabIndex=-1;
@@ -842,7 +865,6 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       resetSearch();
       setupStatus.textContent='Loading plot settings…';
       setupBody.hidden=setupActions.hidden=false;
-      formatSetup.hidden=result.kind===QUANTILE_MODEL;
       setupActions.append(discardSetup,formatSetup);
       editor.dataset.ppSetupEditor='';
     }else{
@@ -853,6 +875,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       for(const section of disclosures.keys())section.open=section===dataSection;
     }
     analysisEditor={inspectorWasOpen,disclosures,plotSetup};
+    dockQuantileOptions();
     layout.classList.add('pp-analysis-editing');
     editorTitle.textContent=title;
     editor.setAttribute('aria-labelledby',editorTitle.id);
@@ -920,6 +943,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     inspect.setAttribute('aria-expanded',String(!inspector.hidden));
     inspector.scrollTop=0;
     dockChartSettings();
+    dockQuantileOptions();
   }
 
   function closeAnalysisEditor({showInspector}={}){
@@ -2004,6 +2028,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
             quantileTemplates=normalizeQuantileTemplates(entries);
             changed();
           },
+          onEditGraph:editQuantileGraph,
           onJumpToRow:jumpToWorksheetRow?row=>jumpToWorksheetRow(data.request.source,row):undefined,
           onChange(view){
             const current=documents.get(active);
@@ -2063,6 +2088,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   function clearQuantileDashboard(){
     quantileDashboard?.destroy();
     quantileDashboard=null;
+    quantileOptions.hidden=true;
+    editor.hidden=fullEditor.hidden=false;
   }
 
   function renderBody(){
@@ -2134,7 +2161,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     maximize.hidden=!series.length||!main.requestFullscreen;
     maximizeAction.hidden=maximize.hidden||result.kind===SCATTER_3D;
     resetSize.hidden=!series.length;
-    inspect.hidden=!series.length&&!data?.result?.groups?.length&&!(result.kind===SCATTERPLOT&&data);
+    inspect.hidden=!series.length&&!data?.result?.groups?.length&&!([SCATTERPLOT,QUANTILE_MODEL].includes(result.kind)&&data);
     formatAction.hidden=inspect.hidden;
     if(inspect.hidden&&!analysisEditor)inspector.hidden=true;
     else if(restoreInspector){
@@ -2151,6 +2178,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       stale(result)?'A newer dataset version is available.':chartUnavailable?chartErrorMessage(result):
       pendingGroupPanels(result,data)?'Updating details from the pinned result.':data?'':'Open or retry to load the pinned result.';
     renderSummary(result,data);
+    dockQuantileOptions();
     renderChart();
   }
   // A tab names the analysis and what it covers. The worksheet name is left out: the heading and tooltip have it.

@@ -120,6 +120,9 @@ test('QR09 builds all fifteen figures from a single fit with ranges, held-out ob
  assert.equal(panels.length,15);
  assert.deepEqual(new Set(panels.map(panel=>panel.id)),new Set(Object.keys(QUANTILE_PANELS)));
  for(const panel of panels)assert.ok(quantilePanelFigure(panel).traces?.length,panel.id);
+ // A vertical axis that shows the response carries the name of its column.
+ for(const id of ['fan','prediction-intervals','observation-ranges'])
+  assert.equal(quantilePanelFigure(panels.find(panel=>panel.id===id),'Yield strength').yaxis.title.text,'Yield strength');
  const actual=panels.find(panel=>panel.id==='actual-predicted');
  assert.equal(actual.observationCount,36);
  assert.ok(actual.points.every(point=>point.fold>=1));

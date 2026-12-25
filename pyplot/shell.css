@@ -1238,6 +1238,13 @@
   container-type: inline-size;
   margin-block: .7rem;
 }
+.pp-quantile-graph-options h3 { margin-block: .5rem .25rem; }
+.pp-quantile-graph-options .pp-inspector-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.pp-quantile-graph-options .pp-inspector-actions button { margin: 0; }
+@media (min-width: 901px) {
+  .pp-shell-results:has(.pp-quantile-graph-options) { container-type: size; }
+  #pp-result-inspector:has(.pp-quantile-graph-options) { position: sticky; top: 0; max-height: min(44rem, calc(100cqh - .25rem)); }
+}
 .pp-quantile-dashboard-controls,
 .pp-quantile-panel-heading,
 .pp-quantile-panel-heading > div {
