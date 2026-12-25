@@ -2267,7 +2267,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       else if(!distribution&&(data.datasetId!==source.datasetId||data.version!==version))return;
       result.request=request;cached.set(key,histogram?result.snapshot:data);
       reloadPanels=scatter&&pendingGroupPanels(result,data);
-      if(useLatest)changed();
+      // A live result works itself out again when the project opens, so its refresh is nothing new to save.
+      if(useLatest&&result.policy!=='live')changed();
     }catch(error){
       if(active===key&&pending.get(key)===controller){
         pending.delete(key);renderBody();status.textContent='Result could not refresh. '+(error.message??'Try again.');
