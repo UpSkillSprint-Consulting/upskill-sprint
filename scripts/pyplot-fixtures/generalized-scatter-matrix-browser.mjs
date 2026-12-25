@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 export async function checkGeneralizedScatterMatrix(browser,origin){
  const page=await browser.newPage({viewport:{width:1440,height:1050}});
  page.setDefaultTimeout(16000);
- if(process.env.PP_DEBUG)page.on('pageerror',error=>console.error(error));
+ const pageErrors=[];
+ page.on('pageerror',error=>pageErrors.push(error.message));
  try{
   const title='Enhanced Generalized Scatterplot Matrix (GPM)';
   const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
@@ -61,7 +62,11 @@ export async function checkGeneralizedScatterMatrix(browser,origin){
   }
   await button(setup,'Create '+title).click();
   try{await plot.locator('.modebar').waitFor();}
-  catch(error){if(process.env.PP_DEBUG)console.error(await setup.locator('[role=status]').allTextContents());throw error;}
+  catch(error){
+   const setupStatus=await setup.locator('[role=status]').allTextContents();
+   const resultText=(await result.textContent())?.trim().slice(0,1300);
+   throw new Error('GPM did not render. '+JSON.stringify({setupStatus,resultText,pageErrors}),{cause:error});
+  }
   assert.deepEqual(await plot.locator('.modebar-btn').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('data-title'))),
    ['Zoom','Pan','Box Select','Lasso Select','Zoom in','Zoom out','Autoscale','Reset axes']);
   assert.ok(await plot.evaluate(el=>el.data.some(trace=>trace.name==='prediction interval')&&el.data.some(trace=>trace.name==='confidence interval')));
