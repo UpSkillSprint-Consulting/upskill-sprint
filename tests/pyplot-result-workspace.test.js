@@ -1212,7 +1212,7 @@ test('the navigator lists each result once, under Analyses or Graphs, with count
  view.show(true);
  view.restore({schemaVersion:2,documents:Object.entries(kinds).map(([id,[kind,options={}]])=>
   ({id,title:id,kind,request:{method:kind,...(kind==='profile'?source:{source}),options},policy:'manual',graph})),open:[],active:null,layout});
- const listed=host=>[...host.querySelectorAll('button')].map(item=>item.dataset.result);
+ const listed=host=>[...host.querySelectorAll('[data-result]')].map(item=>item.dataset.result);
  assert.deepEqual(listed(analyses),expected.analyses);
  assert.deepEqual(listed(graphs),expected.graphs);
  assert.deepEqual(counts,{analyses:9,graphs:5});
@@ -1221,6 +1221,42 @@ test('the navigator lists each result once, under Analyses or Graphs, with count
  assert.equal(document.activeElement.dataset.result,'box');
  view.datasets({datasets:[]});
  assert.deepEqual(counts,{analyses:0,graphs:0});
+});
+
+test('the × beside a navigator entry removes that result from the project after a yes',async t=>{
+ const {createResultWorkspaceView}=await import('../pyplot/core/result-workspace-view.mjs');
+ const {window}=new JSDOM('<main></main><nav id="a"></nav><nav id="g"></nav>',{url:'https://pyplot.invalid/'});t.after(()=>window.close());
+ const {document}=window,root=document.querySelector('main');
+ const analyses=document.getElementById('a'),graphs=document.getElementById('g');
+ let view,counts,edits=0,fallback=0,answer=false,asked='';
+ window.confirm=text=>{asked=text;return answer;};
+ view=createResultWorkspaceView({document,root,navigator:analyses,graphNavigator:graphs,showResultCounts:value=>{counts=value;},
+  reveal(){},changed(){edits++;},focusFallback(){fallback++;},editProfile(){},getOwner:()=>null,renderProfile(){},api:{}});
+ view.show(true);
+ const make=(id,kind)=>({id,title:id+' title',kind,request:{method:kind,source:{datasetId:'data-1',version:1},options:{}},policy:'manual',graph});
+ view.restore({schemaVersion:2,documents:[make('cap','capability'),make('box','pareto'),make('bar','bar-chart')],open:['cap','box'],active:null,layout});
+ const cross=id=>document.querySelector('[data-remove="'+id+'"]');
+ const press=id=>{cross(id).focus();cross(id).click();};
+ const saved=()=>{const {documents,open}=view.capture(layout);return [documents.map(item=>item.id),open];};
+ assert.equal(cross('cap').getAttribute('aria-label'),'Remove cap title');
+ press('box');
+ assert.match(asked,/box title/);
+ assert.deepEqual(saved(),[['cap','box','bar'],['cap','box']]);
+ assert.equal(edits,0);
+ answer=true;
+ press('box');
+ assert.deepEqual(saved(),[['cap','bar'],['cap']]);
+ assert.deepEqual(counts,{analyses:1,graphs:1});
+ assert.equal(document.activeElement.dataset.result,'bar');
+ assert.ok(edits>0);
+ // A result whose tab is closed can be removed too.
+ edits=0;press('bar');
+ assert.deepEqual(saved(),[['cap'],['cap']]);
+ assert.ok(edits>0);
+ press('cap');
+ assert.deepEqual(saved(),[[],[]]);
+ assert.deepEqual(counts,{analyses:0,graphs:0});
+ assert.ok(fallback>0);
 });
 
 test('result tabs name the analysis, leave out the worksheet name and stay distinct',async t=>{

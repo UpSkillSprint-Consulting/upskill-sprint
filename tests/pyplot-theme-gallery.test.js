@@ -230,3 +230,42 @@ test('a late read after access loss cannot reveal a previous account’s themes'
   assert.equal(view.root.querySelector('#pp-custom-themes').hidden, true);
   assert.equal(view.root.querySelector('[name=savedTheme]').options.length, 1);
 });
+
+test('the preview is drawn at the size of its frame and again when the window changes', async t => {
+  const view = await setup(t);
+  const { window } = view.root.ownerDocument.defaultView;
+  let resized;
+  window.ResizeObserver = class { constructor(callback) { resized = callback; } observe() {} disconnect() { resized = null; } };
+  let width = 380;
+  Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width });
+  Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 420 });
+  view.gallery.show('ready');
+  await toggle(view.root, true);
+  assert.deepEqual([view.plots.at(-1).layout.width, view.plots.at(-1).layout.height], [380, 420]);
+  resized();
+  width = 700;
+  resized();
+  await settle();
+  assert.equal(view.plots.at(-1).layout.width, 700);
+  await toggle(view.root, false);
+  assert.equal(resized, null);
+});
+
+test('the preview has the toolbar and the resize handle of a result chart', async t => {
+  const { createThemeGallery } = await import('../pyplot/core/theme-gallery.mjs');
+  const dom = new JSDOM(index);
+  t.after(() => dom.window.close());
+  const root = dom.window.document.getElementById('pp-theme-gallery');
+  let config;
+  createThemeGallery(root, { loadRenderer: () => ({ react(...args) { config = args[3]; }, purge() {} }) }).show('ready');
+  const handle = root.querySelector('.pp-chart-resize');
+  assert.equal(handle.hidden, true);
+  await toggle(root, true);
+  assert.equal(config.displayModeBar, true);
+  assert.deepEqual(config.modeBarButtons.flat(), ['zoom2d', 'pan2d', 'select2d', 'lasso2d', 'zoomIn2d', 'zoomOut2d', 'autoScale2d', 'resetScale2d']);
+  assert.equal(handle.hidden, false);
+  handle.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  assert.match(root.querySelector('#pp-theme-preview-plot').style.getPropertyValue('--pp-chart-height'), /^\d+px$/);
+  await toggle(root, false);
+  assert.equal(handle.hidden, true);
+});

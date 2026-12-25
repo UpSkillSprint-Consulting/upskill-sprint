@@ -68,6 +68,9 @@ export function createApplicationShell(document) {
     buttons.push({id, trigger});
     return trigger;
   }
+  // Opening a window can move the toolbar under a mouse that stays still. Only a mouse that moved is hovering.
+  let pointer = null;
+  document.addEventListener('pointermove', event => { pointer = {x: event.clientX, y: event.clientY}; }, {capture: true, passive: true});
   function menuNavigation(menu, panel, open, {position = false, family = false} = {}) {
     const summary = menu.firstElementChild;
     const view=document.defaultView;
@@ -77,7 +80,7 @@ export function createApplicationShell(document) {
       if (event.pointerType !== 'mouse' || !ready) return;
       clear();
       // The layout moves under a still pointer when a command opens a window. That is not a new hover.
-      if (Date.now() - pickedAt < 500) return;
+      if (Date.now() - pickedAt < 500 || pointer && pointer.x === event.clientX && pointer.y === event.clientY) return;
       if (!menu.open) enterTimer = setTimeout(() => { if (ready) open(); }, 120);
     });
     menu.addEventListener('pointerleave', event => {
@@ -527,7 +530,7 @@ export function createApplicationShell(document) {
   navigatorSearch.setAttribute('aria-label','Find in project');
   function filterNavigator(){
     const query=navigatorSearch.value.trim().toLowerCase();
-    for(const item of navigator.querySelectorAll('li, .pp-result-navigator > button')){
+    for(const item of navigator.querySelectorAll('li, .pp-result-item')){
       item.hidden=!item.textContent.toLowerCase().includes(query);
     }
   }
@@ -580,7 +583,7 @@ export function createApplicationShell(document) {
     const target = byId(id);
     host.hidden = true;
     host.append(target);
-    toolWindows.register(host,{onClose:()=>{
+    toolWindows.register(host,{...(id==='pp-theme-gallery'?{size:{w:1480,h:920}}:{}),onClose:()=>{
       host.querySelector('[data-pp-stop-setup]:not([hidden]):not(:disabled)')?.click();
       if(host.contains(target))target.dispatchEvent(new document.defaultView.Event('pp-tool-close'));
     }});

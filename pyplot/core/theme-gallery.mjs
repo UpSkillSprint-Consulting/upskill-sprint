@@ -3,6 +3,8 @@ import { DEFAULT_THEME_ID, getPalette, getTheme, listPalettes, listThemes } from
 import { decodeTheme,encodeTheme,MAX_THEME_FILE_BYTES } from './theme-exchange.mjs';
 import { createSavedThemeStore } from './saved-themes.mjs';
 
+import { createChartSizingView } from './chart-sizing-view.mjs';
+import { fusionToolbar } from './scatter-fusion-render.mjs';
 import { loadPlotly } from './plotly-renderer.mjs';
 export { loadPlotly } from './plotly-renderer.mjs';
 
@@ -40,6 +42,14 @@ export function createThemeGallery(root, {
   const browser=document.defaultView;
   const clearPrint=()=>document.body.classList.remove('pp-print-theme');
   if(print)browser.addEventListener('afterprint',clearPrint);
+  // The same corner handle and size controls as a result chart. The chosen size lasts until the page closes.
+  let chartSize = null;
+  const place = document.createComment('Chart preview');
+  plot.before(place);
+  const sizing = createChartSizingView(document, plot, (_id, size) => { chartSize = size; }, { label: 'Resize chart preview' });
+  place.replaceWith(sizing.viewport);
+  status.after(sizing.controls);
+  sizing.load(null);
   const overrides = {};
   let ready = false;
   let selected = DEFAULT_THEME_ID;
@@ -250,6 +260,8 @@ export function createThemeGallery(root, {
     const previous = active;
     active = undefined;
     if (previous) {
+      sizing.load(null);
+      previous.resize?.disconnect();
       previous.host.remove();
       if (!previous.rendering) previous.renderer?.purge(previous.host);
     }
@@ -260,7 +272,7 @@ export function createThemeGallery(root, {
   async function render(view) {
     view.rendering = true;
     retry.hidden = true;
-    status.textContent = 'Loading chart preview…';
+    if (view.rendered === undefined) status.textContent = 'Loading chart preview…';
     if(print)print.disabled=true;
     try {
       view.renderer ??= await loadRenderer();
@@ -270,11 +282,16 @@ export function createThemeGallery(root, {
         await view.renderer.react(view.host, sampleTraces(), {
           template: createPlotlyThemeTemplate(theme.id, overrides),
           title: { text: theme.name, x: 0.08 },
-          height: 260,
+          // The chart fills its frame, which grows and shrinks with the window.
+          width: view.host.clientWidth || undefined,
+          height: view.host.clientHeight || 260,
           margin: { l: 44, r: 16, t: 52, b: 54 },
           legend: { orientation: 'h', x: 0, y: -0.19 },
-          dragmode: false,
-        }, { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: false });
+          dragmode: 'zoom',
+          hovermode: 'closest',
+          // A zoom stays while the theme or the size changes.
+          uirevision: 'preview',
+        }, { ...fusionToolbar(true), displayModeBar: true, responsive: false });
         view.rendered = requestedRevision;
       }
       if (view === active) {
@@ -301,8 +318,24 @@ export function createThemeGallery(root, {
     if (!active) {
       const host = document.createElement('div');
       host.className = 'pp-theme-plot';
+      host.dataset.ppChartFrame = '';
       plot.append(host);
       active = { host };
+      sizing.load('theme-preview', chartSize);
+      const view = active;
+      if (browser.ResizeObserver) {
+        let size = '';
+        view.resize = new browser.ResizeObserver(() => {
+          const next = host.clientWidth + 'x' + host.clientHeight;
+          if (view !== active || !host.clientWidth || next === size) return;
+          const first = !size;
+          size = next;
+          if (first && !view.rendering && view.rendered === undefined) return;
+          revision++;
+          updatePreview();
+        });
+        view.resize.observe(host);
+      }
     }
     if (!active.rendering && active.rendered !== revision) void render(active);
   }

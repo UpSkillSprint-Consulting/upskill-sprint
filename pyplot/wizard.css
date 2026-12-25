@@ -14,17 +14,40 @@
 .pp-wizard :focus-visible{outline:3px solid var(--pp-focus);outline-offset:3px}
 
 .pp-theme-gallery > summary{cursor:pointer;font-size:1.2rem;font-weight:700}
-.pp-theme-gallery-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;margin-top:16px;align-items:start}
-.pp-theme-preview h2{margin-bottom:6px}
-.pp-theme-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:340px;overflow:auto;padding:4px}
-.pp-theme-option{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:center;gap:5px 8px;min-height:54px;padding:8px;border:1px solid var(--pp-border);border-radius:8px;background:var(--pp-surface);cursor:pointer;font-size:.875rem;overflow-wrap:anywhere}
+/* The chart takes the height left over by the settings below it, and every preset shows without a scroll bar of its own. */
+.pp-tool-window-body:has(#pp-theme-gallery){container:pp-gallery/size}
+.pp-theme-gallery-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 24px;margin-top:10px;align-items:start}
+.pp-theme-side{min-width:0}
+/* The window already has this title. */
+.pp-tool-window #pp-theme-gallery > summary{display:none}
+.pp-tool-window .pp-theme-gallery-grid{margin-top:0}
+.pp-theme-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-bottom:8px}
+.pp-theme-head :is(h2,p){margin:0}
+.pp-theme-head h2{font-size:1rem;line-height:1.6;font-family:inherit}
+.pp-theme-head button{margin-inline-start:auto}
+.pp-theme-head .pp-chart-size-options{font-size:.875rem}
+.pp-theme-head .pp-chart-size-options[open]{flex:1 0 100%;order:1}
+.pp-theme-preview .pp-chart-viewport{margin-bottom:8px}
+.pp-theme-preview .pp-chart-resize{padding:0;min-height:28px}
+.pp-theme-gallery-grid button{min-height:32px;padding:4px 12px}
+.pp-theme-preview fieldset{position:relative}
+.pp-theme-preview fieldset > button[type=reset]{position:absolute;inset:-34px 0 auto auto}
+.pp-theme-gallery-grid :is(.pp-theme-override-fields input:not([type=file]),.pp-theme-override-fields select){min-height:34px;padding:5px 9px}
+.pp-theme-gallery-grid legend{margin:4px 0;line-height:1.6}
+.pp-theme-gallery-grid .pp-note{margin-bottom:4px}
+.pp-theme-side .pp-explorer-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 6px}
+.pp-theme-side .pp-explorer-controls label{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:.875rem}
+.pp-theme-side .pp-explorer-controls input[type=checkbox]{margin:0;width:auto;min-height:0}
+
+.pp-theme-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 6px}
+.pp-theme-option{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;align-items:center;gap:2px 8px;min-height:36px;padding:2px 8px;line-height:1.2;border:1px solid var(--pp-border);border-radius:8px;background:var(--pp-surface);cursor:pointer;font-size:.875rem;overflow-wrap:anywhere}
 .pp-theme-option input{margin:0;accent-color:var(--pp-accent)}
 .pp-theme-option:has(input:checked){border-color:var(--pp-accent);background:var(--pp-soft);font-weight:650}
 .pp-theme-option:focus-within{outline:2px solid var(--pp-focus);outline-offset:1px}
 .pp-theme-swatches{grid-column:2;display:flex;gap:3px}
 .pp-theme-swatches span{width:12px;height:8px;border-radius:2px;border:1px solid #0003}
-.pp-theme-plot{width:100%;min-width:0;border:1px solid var(--pp-border);border-radius:8px;overflow:hidden}
-.pp-theme-overrides{margin-top:12px}
+.pp-theme-plot{width:100%;height:var(--pp-chart-height,clamp(260px,calc(100cqh - 252px),680px));min-width:0;border:1px solid var(--pp-border);border-radius:8px;overflow:hidden}
+.pp-theme-overrides{margin-top:8px}
 #pp-theme-print-data{display:none}
 #pp-theme-import{max-inline-size:100%}
 @media print{
@@ -38,19 +61,29 @@
  body.pp-print-theme .pp-tool-window > :not(.pp-tool-window-body),
  body.pp-print-theme #pp-theme-gallery > summary,
  body.pp-print-theme .pp-theme-gallery-grid > :not(.pp-theme-preview),
- body.pp-print-theme .pp-theme-preview > :not(#pp-theme-preview-plot,#pp-theme-print-data){display:none!important}
+ body.pp-print-theme .pp-theme-preview > :not(.pp-chart-viewport,#pp-theme-print-data){display:none!important}
  body.pp-print-theme #pp-theme-preview-plot{width:100%;print-color-adjust:exact}
  body.pp-print-theme #pp-theme-print-data{display:block;color:#000;background:#fff}
+ body.pp-print-theme #pp-theme-print-data :is(h1,h2,h3){color:#000}
+ body.pp-print-theme .pp-theme-preview :is(.modebar-container,.pp-chart-resize){display:none!important}
  body.pp-print-theme #pp-theme-print-data table{border-collapse:collapse;width:100%}
  body.pp-print-theme #pp-theme-print-data :is(th,td){border:1px solid #777;padding:4px;text-align:start}
 }
-.pp-theme-override-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 12px}
+.pp-theme-override-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin:4px 0 8px}
+.pp-theme-preview .pp-theme-override-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+@container pp-gallery (max-width:900px){
+  .pp-theme-presets,.pp-theme-preview .pp-theme-override-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container pp-gallery (max-width:650px){
+  .pp-theme-gallery-grid{grid-template-columns:minmax(0,1fr)}
+  .pp-theme-plot{height:var(--pp-chart-height,280px)}
+}
 .pp-theme-override-fields label{display:grid;align-content:start;gap:4px;min-width:0;font-size:.875rem}
 .pp-theme-override-fields input[type=number]{width:100%;min-width:0;padding:9px;border:1px solid var(--pp-border);border-radius:6px;background:var(--pp-surface);color:var(--pp-ink);font:inherit}
 .pp-theme-override-fields [aria-invalid=true]{border-width:2px;border-style:dashed}
 @media(max-width:650px){
   .pp-theme-gallery-grid{grid-template-columns:minmax(0,1fr);gap:12px}
-  .pp-theme-presets{max-height:244px}
+  .pp-theme-presets{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 .pp-actions{border-top:1px solid var(--pp-border);padding-top:16px;margin-top:16px}
 .pp-spacer{flex:1}
