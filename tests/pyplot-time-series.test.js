@@ -75,3 +75,12 @@ test('Workspace round trip restores time scale, styles, guides, panel layout and
  assert.deepEqual(saved.request,data.request);
  assert.deepEqual(await restored('statisticalComputation',saved.request),data);
 });
+
+test('Actual timestamp order preserves source rows and CSV keeps signed measurements numeric',async()=>{
+ const {run,ids:[columnId,actual]}=await fixture(['Error','Time'],[[-2.125,1704153600000],[4,1704067200000]],
+  ['number','datetime']);
+ const data=await run({clock:'actual',actual,order:'time'});
+ assert.deepEqual(data.result.traces[0].points.map(point=>point.row),[2,1]);
+ const {timeSeriesCsv}=await import('../pyplot/core/time-series-render.mjs');
+ assert.match(timeSeriesCsv(data).join(''),/1,"2024-01-02T00:00:00.000Z",-2.125,/);
+});

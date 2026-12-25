@@ -83,11 +83,22 @@ export async function checkTimeSeries(browser,origin){
   assert.deepEqual(await allTraces(),[['Center 1 · 1',[281,688]],['Center 1 · 2',[687,717]],['Center 2 · 1',[147,354]],['Center 2 · 2',[775,315]]]);
   assert.equal(await plot.evaluate(el=>el.data[0].line.color),'#553772');
   assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis.ticktext[0]),'Mar 23');
+  assert.deepEqual(await plot.evaluate(el=>el._fullLayout.xaxis.range),await plot.evaluate(el=>el._fullLayout.xaxis2.range));
   await plot.evaluate(el=>el.emit('plotly_click',{points:[{customdata:el.data[0].customdata[0]}]}));
   await result.getByRole('button',{name:'Go to worksheet row',exact:true}).click();
   await member.locator('#pp-explorer').getByText('1',{exact:true}).first().waitFor();
   await result.getByRole('button',{name:'Show data summary',exact:true}).click();
   await result.getByText('Time series by group and panel',{exact:true}).waitFor();
+  await expand(result,'Export chart');
+  const format=result.getByLabel('Export format',{exact:true});
+  for(const value of ['csv','displayed-csv']){
+   await format.selectOption(value);
+   const [download]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+   const csv=await readFile(await download.path(),'utf8');
+   assert.equal(csv.trim().split('\r\n').length,9);
+   assert.match(csv,/"Center 2","","2",4,4,315,"Apr 8"/);
+  }
+  await result.getByText('Export chart',{exact:true}).press('Enter');
 
   const size=result.locator('.pp-chart-size-options');
   await expand(result,'Chart size');
@@ -99,6 +110,7 @@ export async function checkTimeSeries(browser,origin){
   await result.getByRole('button',{name:'Resize chart',exact:true}).press('ArrowRight');
   await page.waitForFunction(()=>document.querySelector('.pp-time-series-card .js-plotly-plot')?._fullLayout?.width===730);
   await plot.locator('.modebar-btn[data-attr="zoom"][data-val="in"]').click();
+  assert.deepEqual(await plot.evaluate(el=>el._fullLayout.xaxis.range),await plot.evaluate(el=>el._fullLayout.xaxis2.range));
   const before=await plot.evaluate(el=>[el.data[0].line.color,el._fullLayout.width,el._fullLayout.height,[...el._fullLayout.xaxis.range]]);
 
   const name='Time Series samples';

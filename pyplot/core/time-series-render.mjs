@@ -65,8 +65,9 @@ export function timeSeriesCsv(data,shown){
   const selected=shown?.get(trace.key);
   for(const p of trace.points){
    if(p.y===null||(shown&&!selected?.has(p.row)))continue;
-   const x=result.timeType==='date'?coord(p.x,'date'):timeSeriesValue(p.x,result.timeType);
-   block+=[series.name,trace.facetName,trace.groupName,p.row,x,timeSeriesValue(p.y,series.type),...p.stamps,p.label??'']
+   const x=result.timeType==='date'?coord(p.x,'date'):result.timeType==='time'?timeSeriesValue(p.x,'time'):p.x;
+   const y=['date','datetime','time'].includes(series.type)?timeSeriesValue(p.y,series.type):p.y;
+   block+=[series.name,trace.facetName,trace.groupName,p.row,x,y,...p.stamps,p.label??'']
     .map(barCsvCell).join(',')+'\r\n';
    if(block.length>=65536){rows.push(block);block='';}
   }
@@ -85,8 +86,8 @@ function sharedPanelScales(data,graph){
   const limits=y.get(key),base=trace.points.find(point=>point.y!==null)?.y;
   for(const point of trace.points){
    const {x:time,y:value}=point;
-   if(value===null)continue;
    if(shareX)extend(x,time);
+   if(value===null)continue;
    if(shareY&&(options.scale!=='log'||value>0)&&(options.scale!=='percent'||base)){
     extend(limits,options.scale==='percent'?100*value/base:value);
    }
@@ -278,7 +279,7 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
   if(data.warnings.includes('TIME_SERIES_ZERO_BASE'))notes.push('A series with a zero starting value cannot be indexed to a percentage.');
   warning.textContent=notes.join(' ');warning.hidden=!notes.length;
  }
- const commonScales=separate?sharedPanelScales(data,graph):null;
+ const commonScales=sharedPanelScales(data,graph);
  const config={displayModeBar:true,displaylogo:false,responsive:false,scrollZoom:false,modeBarButtonsToRemove:['toImage']};
  async function linkRange(source,event){
   if(updating||disposed||rendering)return;
@@ -373,7 +374,7 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
    const plot=node('div');
    try{
     const width=grid.clientWidth||960,height=Math.max(grid.clientHeight,250),{traces,layout}=makeFigure(data,graph,allPanels,
-     {width,height,ranges:cards.length===1?cards[0].ranges:{},sharedRange,visible:new Map()});
+     {width,height,ranges:cards.length===1?cards[0].ranges:{},sharedRange,visible:new Map(),commonScales});
     if(legend==='hide'||legend==='include')layout.showlegend=false;
     await renderer.newPlot(plot,traces,layout,{staticPlot:true});
     return await renderer.toImage(plot,{format,width,height});
