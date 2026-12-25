@@ -49,7 +49,7 @@ const commands=bindApplicationCommands({document,getState:()=>session?.state,aut
  onExecuted(id){shell.recordCommand(id);if(id==='file.import')importDialog?.start();}});
 shell.attach(commands,datasets.selectDataset,datasets.cancelAnalysis,datasets.newAnalysis,datasets.editAnalysis,datasets.renameWorksheet,datasets.reviewWorksheetDeletion);
 let quickImport;
-const show=state=>{accessView.show(state);importDialog?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);quantileScoring.show(state);shell.show(state);quickImport?.show(state);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
+const show=state=>{accessView.show(state);importDialog?.show(state);datasets.show(state);gallery.show(state,session?.ownerId);quantileScoring.show(state);shell.show(state);quickImport?.show(state,session?.ownerId);if(state!=='ready')commands.clear();else if(binding)commands.routeFragment();};
 const started=Date.now();
 let stopped=false,initTimer;
 function init(){

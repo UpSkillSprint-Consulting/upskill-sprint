@@ -59,7 +59,7 @@
 
 .pp-shell-menu > summary,
 .pp-shell-toolbar button, .pp-shell-titlebar button, .pp-shell-navigator button,
-.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button, .pp-sheet-column-pager button, .pp-worksheet-tab-color-control select,
+.pp-shell-welcome button, .pp-shell-tabs button, .pp-shell-pane-heading button, .pp-sheet-column-pager button, .pp-blank-sheet-bar button,
 #pp-open-analysis {
   background: var(--pp-app-surface);
   color: var(--pp-app-text);
@@ -390,7 +390,6 @@
 .pp-shell-worksheet .pp-blank-sheet .pp-blank-sheet-types > td { padding: 0; color: var(--pp-app-muted); }
 .pp-shell-tabs { display: flex; overflow: auto; gap: var(--pp-app-space-1); padding: var(--pp-app-space-1); }
 .pp-worksheet-pane-heading { flex-wrap: wrap; gap: var(--pp-app-space-1) var(--pp-app-space-2); }
-.pp-worksheet-tab-color-control { display: inline-flex; align-items: center; gap: var(--pp-app-space-1); }
 :is(.pp-shell-tabs, .pp-shell-navigator) [data-tab-color] {
   border-block-end: 3px solid var(--pp-worksheet-tab-color);
   border-block-end-color: color-mix(in srgb, var(--pp-worksheet-tab-color) 68%, var(--pp-app-text));
@@ -399,7 +398,7 @@
   background: color-mix(in srgb, var(--pp-worksheet-tab-color) 14%, var(--pp-app-surface));
 }
 :is(.pp-shell-tabs [aria-selected="true"], .pp-shell-navigator [aria-current="true"])[data-tab-color] {
-  color: #fff;
+  color: var(--pp-worksheet-tab-text, #fff);
   background: var(--pp-worksheet-tab-color);
   font-weight: 600;
 }
@@ -429,7 +428,14 @@
 }
 .pp-shell-worksheet #pe-table :is(th, td) { border: solid var(--pp-sheet-line); border-width: 0 1px 1px 0; }
 .pp-worksheet-blank #pp-explorer { display: none; }
-.pp-blank-sheet > p { margin: var(--pp-app-space-1) 0; color: var(--pp-app-muted); }
+.pp-blank-sheet-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pp-app-space-1) var(--pp-app-space-2); min-block-size: 2rem; }
+.pp-blank-sheet-bar button { min-block-size: 0; padding-block: .2rem; }
+.pp-blank-sheet-bar p { margin: 0; color: var(--pp-app-muted); }
+.pp-blank-sheet td[data-row] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 0; text-align: start; }
+.pp-blank-sheet td[data-align="end"] { text-align: end; }
+.pp-blank-sheet td[data-align="center"] { text-align: center; }
+.pp-blank-sheet .pp-blank-sheet-names > td[data-row] { text-align: center; font-weight: 700; }
+.pp-blank-sheet .pp-sheet-rename { block-size: 100%; margin: 0; border: 0; outline: 0; text-align: inherit; }
 .pp-blank-sheet .pp-table-scroll { height: clamp(205px, 26dvh, 420px); border-color: var(--pp-sheet-line); border-radius: 0; }
 .pp-worksheet-only .pp-blank-sheet .pp-table-scroll { height: max(245px, calc(100dvh - 22rem)); }
 .pp-blank-sheet table { width: max-content; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
@@ -453,9 +459,15 @@
 .pp-blank-sheet-tab {
   padding: var(--pp-app-space-1) var(--pp-app-space-3);
   color: var(--pp-app-accent);
+  background: none;
+  border: 0;
   border-block-end: 3px solid var(--pp-app-accent);
+  font: inherit;
   font-weight: 600;
+  cursor: pointer;
 }
+.pp-blank-sheet-tab[hidden] { display: none; }
+.pp-blank-sheet-tab[data-tab-color] { color: var(--pp-worksheet-tab-text); background: var(--pp-worksheet-tab-color); border-color: var(--pp-worksheet-tab-color); }
 .pp-shell-worksheet #pe-edit { margin-block-start: var(--pp-app-space-2); }
 .pp-shell-status { justify-content: space-between; }
 .pp-shell-status p { margin: 0; }
@@ -605,8 +617,19 @@
   color: var(--pp-app-text);
 }
 .pp-worksheet-context > button { display: block; width: 100%; }
-.pp-sheet-tab-actions > div { display: grid; gap: var(--pp-app-space-1); }
-.pp-sheet-tab-actions > summary { cursor: pointer; }
+.pp-sheet-tab-menu { position: fixed; z-index: 60; box-sizing: border-box; min-inline-size: 11rem; max-block-size: calc(100dvh - 8px); overflow: auto; padding: 4px; color: var(--pp-app-text); background: var(--pp-app-surface); border: 1px solid var(--pp-app-border); border-radius: var(--pp-app-control-radius); box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pp-sheet-tab-menu[hidden], .pp-sheet-tab-colors[hidden] { display: none; }
+.pp-sheet-tab-menu button { display: flex; align-items: center; gap: .6rem; inline-size: 100%; min-block-size: 26px; padding: .15rem .6rem; font: inherit; text-align: start; color: inherit; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.pp-sheet-tab-menu > button { min-block-size: 32px; }
+.pp-sheet-tab-menu button:is(:hover, :focus-visible) { background: var(--pp-app-canvas); }
+#pyplot-member .pp-sheet-tab-menu button:focus-visible { outline-offset: -2px; }
+.pp-sheet-tab-menu > [aria-expanded]::after { content: "▸"; margin-inline-start: auto; }
+.pp-sheet-tab-menu > [aria-expanded="true"]::after { content: "▾"; }
+.pp-sheet-tab-colors { display: grid; border-block-start: 1px solid var(--pp-app-border); padding-block-start: 4px; }
+.pp-sheet-tab-colors [aria-checked="true"] { font-weight: 700; }
+.pp-sheet-tab-colors [aria-checked="true"]::after { content: "✓"; margin-inline-start: auto; }
+.pp-sheet-tab-swatch { flex: none; inline-size: 1.6rem; block-size: 1.1rem; border: 1px solid var(--pp-app-border); border-radius: 2px; background: var(--pp-app-accent); }
+.pp-sheet-tab-name { box-sizing: border-box; min-block-size: var(--pp-app-control-size); padding-inline: var(--pp-app-space-2); font: inherit; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); border-radius: var(--pp-app-control-radius); }
 .pp-chart-favorites label { display: block; }
 .pp-shell-navigator > input { max-width: 100%; box-sizing: border-box; }
 .pp-chart-size-options form, .pp-chart-axis-options form, .pp-image-export-options form {

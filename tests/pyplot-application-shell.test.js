@@ -510,7 +510,10 @@ test('an empty worksheet is ready for a paste, and the pasted row decides the he
   assert.equal(document.activeElement, at(1, 1));
   assert.deepEqual([...grid.querySelectorAll('.pp-sheet-current')].map(item => item.textContent), ['C2', '1']);
   key('5');
-  assert.match(document.querySelector('.pp-shell-worksheet').textContent, /Typing into an empty sheet is not available yet/);
+  assert.equal(document.activeElement.value, '5', 'typing starts an entry');
+  key('Escape');
+  assert.equal(document.activeElement, at(1, 1));
+  assert.equal(at(1, 1).textContent, '');
   const paste = async (element, count) => {
     const event = new window.Event('paste', { bubbles: true, cancelable: true });
     event.clipboardData = { getData: type => type === 'text/html' ? '' : '7\t2.5\r\n8\t3.5\r\n' };
@@ -547,8 +550,8 @@ test('worksheet settings start on, survive a reload, and work when storage is bl
   const document = page(working), settings = worksheetSettings(document);
   assert.equal(worksheetSettings(document), settings);
   for (const [id] of WORKSHEET_SETTINGS) assert.equal(settings.on(id), true);
-  let renames = 0;
-  const sheet = createBlankWorksheet(document, { onRename: () => renames++ });
+  const sheet = createBlankWorksheet(document);
+  const editors = () => sheet.root.querySelectorAll('input').length;
   document.body.append(sheet.root);
   sheet.root.hidden = false;
   const click = (selector, type = 'click') => [...sheet.root.querySelectorAll(selector)][1]
@@ -560,13 +563,14 @@ test('worksheet settings start on, survive a reload, and work when storage is bl
   click('tbody th');
   assert.deepEqual([count('picked'), count('current')], [34, 1]);
   click('thead tr:first-child th', 'dblclick');
-  assert.equal(renames, 1);
+  assert.equal(editors(), 1);
+  sheet.root.querySelector('input').dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   for (const [id] of WORKSHEET_SETTINGS) settings.set(id, false);
   const reloaded = worksheetSettings(page(working));
   for (const [id] of WORKSHEET_SETTINGS) assert.equal(reloaded.on(id), false);
   sheet.root.querySelector('[data-row="3"][data-column="3"]').focus();
   click('thead tr:first-child th'); click('thead tr:first-child th', 'dblclick');
-  assert.deepEqual([count('picked'), count('focus'), count('current'), renames], [0, 0, 0, 1]);
+  assert.deepEqual([count('picked'), count('focus'), count('current'), editors()], [0, 0, 0, 0]);
   settings.set('focus', true);
   assert.equal(count('focus'), 74);
   const blocked = worksheetSettings(page({ get() { throw new Error('Blocked'); } }));

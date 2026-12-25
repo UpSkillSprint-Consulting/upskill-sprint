@@ -215,14 +215,17 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    if(entry){editingAnalysis=id;return selector.edit(entry.specification);}
   },
   selectDataset(id,version){manager.select({id,version},'explorer');},
-  renameWorksheet(id,version,trigger){return manager.select({id,version},null,false,trigger);},
+  renameWorksheet:manager.rename,
   reviewWorksheetDeletion:manager.reviewWorksheetDeletion,
   canQuickImport:explorer.canSwitch,
-  revealImportedWorksheet(){
+  async revealImportedWorksheet(dataset){
    // The dataset manager already refreshes the active sheet after import.
    const target=document.getElementById('pp-explorer');
    onReveal(target);
    target.focus();
+   // A type chosen while typing adds a version after the import. Open that one.
+   if(dataset?.version>1)await Promise.race([new Promise(resolve=>setTimeout(resolve,3000)),
+    new Promise(resolve=>manager.select({id:dataset.id,version:dataset.version},null,false,null,resolve))]);
   },
   show(state){
   const drained=state==='ready'?undefined:operations.invalidate();

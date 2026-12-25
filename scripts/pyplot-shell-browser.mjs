@@ -383,13 +383,21 @@ try {
       await ui.getByRole('button',{name:'Add worksheet',exact:true}).click();
       await ui.locator('#pyplot-import-wizard').waitFor();
       await closeWindows();
+      const firstTab=worksheets.getByRole('tab').first(),nameWas=await firstTab.textContent();
       if(engine===chromium)await worksheets.getByRole('tab').click({button:'right'});
       else await ui.getByText('Worksheet tab actions',{exact:true}).click();
-      await ui.getByRole('button',{name:'Rename worksheet',exact:true}).click();
-      const renameWorksheet=ui.getByRole('dialog',{name:'Rename dataset',exact:true});
-      await renameWorksheet.waitFor();
-      await page.keyboard.press('Escape');
-      await renameWorksheet.waitFor({state:'hidden'});
+      const tabMenu=ui.getByRole('menu',{name:'Worksheet tab'});
+      assert.equal(await ui.getByLabel('Tab color',{exact:true}).count(),0);
+      await tabMenu.getByRole('menuitem',{name:'Change sheet name'}).click();
+      const newName=ui.locator('.pp-sheet-tab-name');
+      await newName.fill('Not kept');await newName.press('Escape');
+      assert.equal(await firstTab.textContent(),nameWas);
+      await firstTab.dblclick();
+      await newName.fill('Line 3 trial');await newName.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('.pp-worksheet-tab-item [role=tab]').textContent==='Line 3 trial');
+      await firstTab.press('F2');
+      await newName.fill(nameWas);await newName.press('Enter');
+      await page.waitForFunction(name=>document.querySelector('.pp-worksheet-tab-item [role=tab]').textContent===name,nameWas);
       await closeWindows();
       await route('Data','Datasets','#pp-dataset-manager');
       const worksheetToolsToggle = ui.getByRole('button', {name: /^(Hide|Show) worksheet tools$/});
@@ -419,26 +427,26 @@ try {
       const value = page.locator('#pe-value');
       await value.fill('999');
       await page.locator('#pe-edit [type=submit]').click();
-      await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v2'));
+      await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v4'));
       assert.equal(await worksheets.getByRole('tab').getAttribute('id'),firstId);
       // The dataset manager still floats over the worksheet.
       await closeWindows();
       await page.locator('#pe-column').selectOption({label:'Diameter (mm)'});
       await page.locator('#pe-column-name').fill('Renamed measurement');
       await page.getByRole('button',{name:'Rename column',exact:true}).click();
-      await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v3'));
+      await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v5'));
       await page.locator('#pe-head').getByText('Renamed measurement').waitFor();
       await page.locator('#pe-body [data-pe-position="0"][data-pe-column="1"]').click();
       await page.locator('#pe-paste summary').click();
       await page.locator('#pe-paste textarea').fill('12\n13');
       await page.locator('#pe-paste').getByRole('button',{name:'Apply paste'}).click();
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v4'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v6'));
       await menu('Edit').click();
       await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Undo',exact:true}).click();
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v5'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v7'));
       await menu('Edit').click();
       await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Redo',exact:true}).click();
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v6'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v8'));
       // Headings, row numbers and cells highlight like a spreadsheet, and each action can be switched off.
       const headings=page.locator('#pe-head [data-pe-column-id]'),sheetCell=(row,column)=>page.locator('#pe-body [data-pe-position="'+row+'"][data-pe-column="'+column+'"]');
       const nameOf=index=>headings.nth(index).locator('.pp-sheet-name');
@@ -459,22 +467,22 @@ try {
       await headings.first().press('F2');
       await page.keyboard.type('Crew');
       await page.keyboard.press('Enter');
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v7')&&document.activeElement.querySelector('.pp-sheet-name')?.textContent==='Crew');
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v9')&&document.activeElement.querySelector('.pp-sheet-name')?.textContent==='Crew');
       await nameOf(0).dblclick();
       await page.keyboard.type(heading);
       await page.keyboard.press('Enter');
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v8')&&document.activeElement.matches('#pe-head th'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v10')&&document.activeElement.matches('#pe-head th'));
       // The data type sits between C1 and the name. Changing it keeps the values and can be taken back.
       const typeOf=index=>headings.nth(index).getByRole('combobox');
       const typeWas=await typeOf(1).inputValue(),cellWas=await sheetCell(0,1).textContent();
       await typeOf(1).selectOption(typeWas==='text'?'number':'text');
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v9')&&document.activeElement.matches('#pe-head select'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v11')&&document.activeElement.matches('#pe-head select'));
       assert.match(await page.locator('#pe-status').textContent(),/^C2 \(.+\) is now (Text|Numeric)\./);
       assert.equal(await sheetCell(0,1).textContent(),cellWas);
       await page.keyboard.press('ArrowRight');
       assert.equal(await typeOf(2).evaluate(node=>node===document.activeElement),true);
       await typeOf(1).selectOption(typeWas);
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v10'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v12'));
       // A sorted or filtered column shows it in its heading, and only there.
       const marks=()=>headings.evaluateAll(items=>items.map(item=>[...item.querySelectorAll('[data-mark]')].map(mark=>mark.dataset.mark).join('+')));
       const applyView=async(filter,sort,expected)=>{
@@ -759,7 +767,11 @@ try {
       await deletion.getByRole('button',{name:'Cancel',exact:true}).click();
       await firstWorksheet.click();
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
-      const tabColor=ui.getByLabel('Tab color',{exact:true});
+      const pickColor=async(tab,name)=>{
+        await tab.press('Shift+F10');
+        await page.getByRole('menuitem',{name:'Change color'}).click();
+        await page.getByRole('menuitemradio',{name,exact:true}).click();
+      };
       const firstDataset=await firstWorksheet.getAttribute('data-id');
       const navigatorItems=navigator.locator('[data-worksheet-source="'+firstDataset+'"]');
       for(const section of ['Worksheets','Analyses']){
@@ -767,39 +779,36 @@ try {
           .locator('[data-worksheet-source="'+firstDataset+'"]');
         assert.ok(await items.count(),section+' has an entry linked to the first worksheet');
       }
-      await firstWorksheet.press('Shift+F10');
-      await ui.getByLabel('Worksheet tab color',{exact:true}).selectOption('teal');
+      await pickColor(firstWorksheet,'Teal');
       assert.equal(await firstWorksheet.evaluate(tab=>document.activeElement===tab),true);
-      assert.equal(await firstWorksheet.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(15, 118, 110)');
+      assert.equal(await firstWorksheet.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(0, 180, 137)');
       assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
       assert.equal(await navigatorItems.locator('xpath=self::*[@aria-current="true"]').first()
-        .evaluate(item=>getComputedStyle(item).backgroundColor),'rgb(15, 118, 110)');
+        .evaluate(item=>getComputedStyle(item).backgroundColor),'rgb(0, 180, 137)');
       const overviewTab=results.getByRole('tab',{name:/Dataset overview/});
       assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
       assert.equal(await overviewTab.getAttribute('data-tab-color'),'teal');
       await chartTab.click();
-      assert.equal(await chartTab.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(15, 118, 110)');
-      await tabColor.selectOption('');
+      assert.equal(await chartTab.evaluate(tab=>getComputedStyle(tab).backgroundColor),'rgb(0, 180, 137)');
+      await pickColor(firstWorksheet,'Default');
       assert.equal(await chartTab.getAttribute('data-tab-color'),null);
       assert.equal(await overviewTab.getAttribute('data-tab-color'),null);
-      await tabColor.selectOption('teal');
+      await pickColor(firstWorksheet,'Teal');
       const secondId=await secondWorksheet.getAttribute('id');
       await firstWorksheet.press('ArrowRight');
       assert.equal(await secondWorksheet.evaluate(tab=>document.activeElement===tab),true);
       await page.keyboard.press('Enter');
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',secondId);
-      assert.equal(await tabColor.inputValue(),'');
-      await tabColor.selectOption('purple');
+      await pickColor(secondWorksheet,'Purple');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),'purple');
       assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
-      await tabColor.selectOption('');
+      await pickColor(secondWorksheet,'Default');
       assert.equal(await secondWorksheet.getAttribute('data-tab-color'),null);
       const secondDataset=await secondWorksheet.getAttribute('data-id');
       assert.equal(await navigator.locator('[data-worksheet-source="'+secondDataset+'"]').first().getAttribute('data-tab-color'),null);
-      await tabColor.selectOption('purple');
+      await pickColor(secondWorksheet,'Purple');
       await firstWorksheet.click();
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
-      assert.equal(await tabColor.inputValue(),'teal');
       await chartTab.click();
       await results.getByRole('button',{name:'Graph Options',exact:true}).click();
       const restoreInspector=results.getByLabel('Open Graph Options when this project is restored',{exact:true});
@@ -827,7 +836,6 @@ try {
       assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
       assert.ok(await navigatorItems.count());
       assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
-      assert.equal(await tabColor.inputValue(),'teal');
       assert.equal(await savedHistogram.getAttribute('data-analysis-id'),histogramId);
       assert.equal(await savedBoxPlot.getAttribute('data-analysis-id'),boxPlotId);
       await checkSavedAnalysis(savedHistogram,'histogram');
