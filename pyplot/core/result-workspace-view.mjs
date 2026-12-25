@@ -1691,7 +1691,8 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const legacyRange=result.kind===BOX_HISTOGRAM?graph.formatting?.boxViolin?.range:undefined;
     const residual360=result.request.options?.regression?.dashboard==='residual360';
     const separateResiduals=residual360&&graph.formatting?.regressionStyle?.dashboard?.view==='separate';
-    sizing.load(series.length&&!separateResiduals?result.id:null,separateResiduals?null:graph.formatting?.chartSize);
+    const separateTimeSeries=series[0]?.timeSeries?.request.options.layout==='separate';
+    sizing.load(series.length&&!separateResiduals&&!separateTimeSeries?result.id:null,separateResiduals||separateTimeSeries?null:graph.formatting?.chartSize);
     axisEditor.load(!residual360&&series.length?result.id:null,residual360?[]:adjustableAxes(series),
       legacyRange?{value:legacyRange,...graph.formatting.axisBounds}:graph.formatting?.axisBounds);
     chartHost.tabIndex=series.length?0:-1;

@@ -96,6 +96,7 @@
   margin-inline: auto;
 }
 .pp-time-series-card { min-width: 0; position: relative; }
+.pp-time-series-separate .pp-chart-viewport { min-width: 0; overflow: auto; }
 .pp-time-series-cursor { position: absolute; border-left: 1px dotted currentColor; opacity: .7; pointer-events: none; }
 .pp-time-series-inspector {
   display: flex;

@@ -48,6 +48,11 @@ export async function checkTimeSeries(browser,origin){
   await setupField('Series columns').selectOption({label:'Company A'});
   await setup.getByRole('button',{name:'Create Time Series Plot',exact:true}).click();
   await plot.locator('.modebar').waitFor();
+  const checkToolbar=async target=>{
+   assert.deepEqual(await target.locator('.modebar-btn').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('data-title'))),
+    ['Zoom','Pan','Box Select','Lasso Select','Zoom in','Zoom out','Autoscale','Reset axes']);
+  };
+  await checkToolbar(plot);
   assert.deepEqual(await allTraces(),[['Company A',stockPrice.a]]);
   const revise=async(preset,series)=>{
    await edit.click();await editor.waitFor();
@@ -81,6 +86,7 @@ export async function checkTimeSeries(browser,origin){
   await setupField('Style target').fill('Center 1');await setupField('Style color').fill('#553772');
   await apply();
   assert.deepEqual(await allTraces(),[['Center 1 · 1',[281,688]],['Center 1 · 2',[687,717]],['Center 2 · 1',[147,354]],['Center 2 · 2',[775,315]]]);
+  await checkToolbar(plot);
   assert.equal(await plot.evaluate(el=>el.data[0].line.color),'#553772');
   assert.equal(await plot.evaluate(el=>el._fullLayout.xaxis.ticktext[0]),'Mar 23');
   assert.deepEqual(await plot.evaluate(el=>el._fullLayout.xaxis.range),await plot.evaluate(el=>el._fullLayout.xaxis2.range));
@@ -138,5 +144,45 @@ export async function checkTimeSeries(browser,origin){
   await expand(setup,'Layout and scales');
   assert.equal(await setupField('Plots per row (blank for Auto)').inputValue(),'2');
   await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+
+  await revise('multiple',['Company A','Company B']);
+  await expand(setup,'Time scale');await setupField('Time scale').selectOption('index');
+  await expand(setup,'Layout and scales');await setupField('Series layout').selectOption('separate');
+  await apply();
+  const cards=result.locator('.pp-time-series-card');
+  assert.equal(await cards.count(),2);
+  const first=cards.nth(0),second=cards.nth(1);
+  const firstPlot=first.locator('.js-plotly-plot'),secondPlot=second.locator('.js-plotly-plot');
+  await secondPlot.locator('.modebar').waitFor();
+  await checkToolbar(firstPlot);await checkToolbar(secondPlot);
+  await expand(first,'Chart size');
+  await first.getByLabel('Width (px)',{exact:true}).fill('360');
+  await first.getByLabel('Height (px)',{exact:true}).fill('280');
+  await first.getByLabel('Lock aspect ratio',{exact:true}).check();
+  await first.getByRole('button',{name:'Apply size',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Company A time series"]')?._fullLayout?.width===360);
+  const otherWidth=await secondPlot.evaluate(el=>el._fullLayout.width);
+  const handle=first.getByRole('button',{name:'Resize Company A chart',exact:true});
+  await handle.scrollIntoViewIfNeeded();
+  const rect=await handle.boundingBox();
+  assert.ok(rect);
+  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x+rect.width/2+24,rect.y+rect.height/2,{steps:4});
+  await page.mouse.up();
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Company A time series"]')?._fullLayout?.width===384);
+  assert.equal(await firstPlot.evaluate(el=>el._fullLayout.height),299);
+  assert.equal(await secondPlot.evaluate(el=>el._fullLayout.width),otherWidth);
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+  await member.getByText('Actions for '+name,{exact:true}).click();
+  await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  if(await dismiss.isVisible())await dismiss.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Company A time series"]')?._fullLayout?.width===384);
+  assert.equal(await firstPlot.evaluate(el=>el._fullLayout.height),299);
+  assert.equal(await secondPlot.evaluate(el=>el._fullLayout.width),otherWidth);
  }finally{await page.close();}
 }

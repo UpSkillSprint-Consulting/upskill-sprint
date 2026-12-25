@@ -1,3 +1,4 @@
+import {normalizeChartSize} from './chart-sizing.mjs';
 import {DataError} from './data-error.mjs';
 import {datasetReader} from './dataset.mjs';
 import {createObservationValidator} from './validation-values.mjs';
@@ -103,14 +104,15 @@ export function normalizeTimeSeriesOptions(input,columnId){
 }
 
 export function normalizeTimeSeriesView(input){
- checkFields(input,['sharedRange','panels'],code);
+ checkFields(input,['sharedRange','panels','sizes'],code);
  const range=value=>{
   if(!Array.isArray(value)||value.length!==2||!value.every(item=>finite(item)||
     typeof item==='string'&&/^\d{4}-\d{2}-\d{2}(?:[ T][0-9:.]+Z?)?$/.test(item)&&finite(Date.parse(item))))
    fail('The saved time series zoom is invalid.');
   return [...value];
  };
- const {sharedRange,panels=[]}=input;
+ const {sharedRange,panels=[],sizes=[]}=input;
+ if(!Array.isArray(sizes)||sizes.length>72)fail('The saved time series sizing is invalid.');
  if(!Array.isArray(panels)||panels.length>288)fail('The saved time series view has too many panels.');
  const normalized=panels.map(axes=>{
   if(!axes||Object.keys(axes).length>864)fail('The saved time series axes are invalid.');
@@ -119,7 +121,8 @@ export function normalizeTimeSeriesView(input){
    return [axis,range(value)];
   }));
  });
- return {...(sharedRange?{sharedRange:range(sharedRange)}:{}),panels:normalized};
+ return {...(sharedRange?{sharedRange:range(sharedRange)}:{}),panels:normalized,
+  ...(sizes.some(Boolean)?{sizes:sizes.map(size=>size===null?null:normalizeChartSize(size))}:{})};
 }
 
 export function timeSeriesColumns(dataset,{options:o}){

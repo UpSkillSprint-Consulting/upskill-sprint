@@ -2,7 +2,8 @@ import {adaptiveFormat,axisUnit,panelColumns,pointDisplay,orderPlotlyLegend,
  plotlyAdaptiveUpdate,setPlotlyAdaptiveLayout} from './adaptive-chart-format.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
-import {chartHeight,observeChartSize} from './chart-sizing.mjs';
+import {createChartSizingView} from './chart-sizing-view.mjs';
+import {CHART_SIZE_EVENT,chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {scatterGuideLayout} from './scatter-guides.mjs';
 import {imrRowRanges} from './imr.mjs';
@@ -248,17 +249,32 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
  const frame=node('div'),toolbar=node('div'),grid=node('div'),inspector=node('output'),jump=node('button','Go to worksheet row');
  const warning=node('p'),{options}=data.request,allPanels=timeSeriesPanels(data);
  const separate=options.layout==='separate',panels=separate?allPanels.map(panel=>[panel]):[allPanels];
- frame.className='pp-time-series-frame';grid.className='pp-time-series-grid';grid.dataset.ppChartFrame='';
+ if(!separate)grid.dataset.ppChartFrame='';
+ frame.className='pp-time-series-frame';grid.className='pp-time-series-grid';
  toolbar.className='pp-time-series-inspector';inspector.setAttribute('role','status');jump.type='button';jump.hidden=true;
  toolbar.append(inspector,jump);frame.append(grid,warning,toolbar);host.append(frame);
  let selected=null,disposed=false,renderer,stopResize,rendering=false,queued=false,updating=false,sharedRange=view?.sharedRange;
  let dimensions='',visible=new Map(),crosshairs=[];
+ function persist(){
+  onView?.({sharedRange,panels:cards.map(card=>({...card.ranges})),sizes:cards.map(card=>card.size??null)});
+ }
  const cards=panels.map((panel,i)=>{
   const card=node('section'),plot=node('div');
-  card.className='pp-time-series-card';plot.setAttribute('aria-label',panel.length===1&&panel[0].name?panel[0].name+' time series':'Time Series Plot');
-  card.append(plot);grid.append(card);
-  return {panels:panel,card,plot,ranges:{...view?.panels?.[i]},attached:false};
+  const title=panel.length===1&&panel[0].name?panel[0].name:'Time Series Plot';
+  card.className='pp-time-series-card';plot.setAttribute('aria-label',title===panel[0]?.name?title+' time series':title);
+  const item={panels:panel,card,plot,ranges:{...view?.panels?.[i]},attached:false,size:view?.sizes?.[i]??null};
+  if(separate){
+   const canvas=node('div');
+   const sizing=createChartSizingView(document,canvas,(_id,size)=>{item.size=size;persist();},{label:'Resize '+title+' chart'});
+   plot.dataset.ppChartFrame='';canvas.append(plot);
+   card.append(sizing.controls,sizing.viewport);
+   card.classList.add('pp-time-series-separate');
+   canvas.addEventListener(CHART_SIZE_EVENT,()=>void draw());
+   item.sizing=sizing;item.canvas=canvas;
+  }else card.append(plot);
+  grid.append(card);return item;
  });
+ cards.forEach((item,i)=>item.sizing?.load(String(i),item.size));
  jump.addEventListener('click',()=>{if(selected)onRow?.({...data.request.source,columnId:selected[1]},selected[0]);});
  function announce(point){
   if(!point?.[0])return;
@@ -280,7 +296,8 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
   warning.textContent=notes.join(' ');warning.hidden=!notes.length;
  }
  const commonScales=sharedPanelScales(data,graph);
- const config={displayModeBar:true,displaylogo:false,responsive:false,scrollZoom:false,modeBarButtonsToRemove:['toImage']};
+ const config={displayModeBar:true,displaylogo:false,responsive:false,scrollZoom:false,
+  modeBarButtons:[['zoom2d','pan2d','select2d','lasso2d'],['zoomIn2d','zoomOut2d','autoScale2d','resetScale2d']]};
  async function linkRange(source,event){
   if(updating||disposed||rendering)return;
   const reset=Object.keys(event).some(key=>/^xaxis\d*\.autorange$/.test(key)&&event[key]===true);
@@ -297,7 +314,6 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
    if(range.every(value=>value!==undefined))source.ranges[key]=range;
    if(event[key+'.autorange'])delete source.ranges[key];
   }
-  const persist=()=>onView?.({sharedRange,panels:cards.map(card=>({...card.ranges}))});
   if(!options.linked||!(adaptiveFormat(graph).panelAxes?adaptiveFormat(graph).panelAxes==='shared':options.sharedX)||!reset&&!next){persist();return;}
   sharedRange=reset?undefined:next;updating=true;
   try{
@@ -316,6 +332,11 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
  function bind(card){
   card.attached=true;
   card.plot.on('plotly_click',event=>announce(event.points[0]?.customdata));
+  card.plot.on('plotly_selected',event=>{
+   const points=event?.points?.filter(point=>point.customdata?.[0])??[];
+   if(points.length===1)announce(points[0].customdata);
+   else if(points.length){inspector.textContent=new Set(points.map(point=>point.customdata[0])).size+' worksheet rows selected.';jump.hidden=true;}
+  });
   card.plot.on('plotly_relayout',event=>void linkRange(card,event).catch(onError));
   card.plot.on('plotly_hover',event=>{
    if(!options.linked||!event.points[0]?.customdata)return;
@@ -326,7 +347,8 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
      const y=layout['yaxis'+key.slice(5)],pixel=x.d2p(point.x);
      if(!y||!Number.isFinite(pixel)||pixel<0||pixel>x._length)continue;
      const line=node('span');line.className='pp-time-series-cursor';
-     Object.assign(line.style,{left:x._offset+pixel+'px',top:y._offset+'px',height:y._length+'px',color:layout.font.color});
+     const offset=target.plot.getBoundingClientRect().top-target.card.getBoundingClientRect().top;
+     Object.assign(line.style,{left:x._offset+pixel+'px',top:offset+y._offset+'px',height:y._length+'px',color:layout.font.color});
      line.setAttribute('aria-hidden','true');target.card.append(line);crosshairs.push(line);
     }
    }
@@ -339,7 +361,9 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
   const width=Math.max(240,Math.min(chartHeight(frame)?2400:1360,frame.clientWidth||900)),manual=chartHeight(frame);
   const settings=adaptiveFormat(graph),gap=settings.panelGap??16;
   const columns=separate?panelColumns(width,cards.length,options.columns&&!settings.panelColumns?{...settings,panelColumns:options.columns}:settings,1,275):1;
-  const key=[width,manual,columns].join('/');
+  const custom=cards.map(card=>card.canvas?.hasAttribute('data-pp-sized')?
+   [Number.parseInt(card.canvas.style.getPropertyValue('--pp-chart-width'),10),chartHeight(card.plot)]:null);
+  const key=JSON.stringify([width,manual,columns,custom]);
   if(key===dimensions)return;
   dimensions=key;rendering=true;clearCursors();
   grid.style.width=width+'px';grid.style.gap=gap+'px';grid.style.gridTemplateColumns='repeat('+columns+', minmax(0,1fr))';
@@ -350,9 +374,10 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
     manual??Math.min(580,Math.max(315,Math.round(width*.57))));
   const next=new Map();
   try{
-   for(const card of cards){
+   for(const [i,card] of cards.entries()){
     if(disposed)break;
-    const {traces,layout}=makeFigure(data,graph,card.panels,{width:cardWidth,height,ranges:card.ranges,sharedRange,visible:next,commonScales});
+    const [plotWidth,plotHeight]=custom[i]??[cardWidth,height];
+    const {traces,layout}=makeFigure(data,graph,card.panels,{width:plotWidth,height:plotHeight,ranges:card.ranges,sharedRange,visible:next,commonScales});
     await renderer.react(card.plot,traces,layout,config);
     if(disposed){renderer.purge(card.plot);break;}
     if(!card.attached)bind(card);
@@ -367,7 +392,7 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
  }).catch(error=>{if(!disposed)onError?.(error);});
  return {
   displayedCsv:()=>timeSeriesCsv(data,visible),
-  dispose(){disposed=true;stopResize?.();for(const card of cards)if(card.attached)renderer?.purge(card.plot);frame.remove();},
+  dispose(){disposed=true;stopResize?.();for(const card of cards){card.sizing?.destroy();if(card.attached)renderer?.purge(card.plot);}frame.remove();},
   async image(format,legend){
    if(disposed||rendering||!renderer)throw new Error('Wait for the Time Series Plot to finish rendering.');
    if(cards.length===1&&(!legend||legend==='auto'))return renderer.toImage(cards[0].plot,{format});
