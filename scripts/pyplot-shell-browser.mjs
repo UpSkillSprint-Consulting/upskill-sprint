@@ -396,11 +396,14 @@ try {
       const typeOf=index=>headings.nth(index).getByRole('combobox');
       const typeWas=await typeOf(1).inputValue(),cellWas=await sheetCell(0,1).textContent();
       await typeOf(1).selectOption(typeWas==='text'?'number':'text');
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v11')&&document.activeElement.matches('#pe-head select'));
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v11')&&document.activeElement.matches('#pe-head select')&&
+        document.querySelector('#pe-status').textContent.includes(' is now '));
       assert.match(await page.locator('#pe-status').textContent(),/^C2 \(.+\) is now (Text|Numeric)\./);
       assert.equal(await sheetCell(0,1).textContent(),cellWas);
       await page.keyboard.press('ArrowRight');
-      assert.equal(await typeOf(2).evaluate(node=>node===document.activeElement),true);
+      await page.waitForFunction(()=>document.activeElement===document.querySelectorAll('#pe-head [data-pe-column-id] select')[2],null,{timeout:5000})
+        .catch(async()=>assert.fail('Right arrow should reach the next data type. Focus is on '+
+          await page.evaluate(()=>document.activeElement.getAttribute('aria-label')||document.activeElement.id||document.activeElement.tagName)));
       await typeOf(1).selectOption(typeWas);
       await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v12'));
       // A sorted or filtered column shows it in its heading, and only there.
