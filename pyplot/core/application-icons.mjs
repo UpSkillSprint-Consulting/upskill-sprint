@@ -33,6 +33,7 @@ const paths = new Map([
   ['box-histogram', [['box','M7 3h10v5H7z M12 3v5 M3 5.5h4m10 0h4M3 4v3m18-3v3'],['bars','M3 21v-5h5v5m0 0V11h8v10m0 0v-7h5v7M2 21h20']]],
   ['raincloud', [['cloud','M3 10c2 0 4-6 8-6 4 0 5 5 9 6H3z'],['box','M8 13h8v4H8z M3 15h5m8 0h5m-9-2v4'],['points','M6 20h.1m4 1h.1m4-1h.1m4 1h.1']]],
   ['violin', [['axes','M3 3v18h18'],['violin','M13 3c-1 4-6 5-6 9s5 5 6 8c1-3 6-4 6-8s-5-5-6-9z M13 8v8']]],
+  ['generalized-scatter-matrix', [['matrix','M3 3h18v18H3z M12 3v18 M3 12h18'],['bars','M5 10V7h2v3z M8 10V5h2v5z'],['box','M14 7h5 M15 5h3v4h-3z'],['points','M5 19h.1 M7 17h.1 M9 15h.1'],['curve','M14 19q2-8 5 0']]],
   ['scatter-matrix', [['matrix','M3 3h18v18H3z M12 3v18 M3 12h18'],['points','M5 8h.1 M8 5h.1 M15 6h.1 M18 9h.1 M6 17h.1 M9 14h.1 M15 18h.1 M18 15h.1']]],
   ['correlation-heatmap', [['matrix','M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18'],['diagonal','M5 7l2-2 M11 13l2-2 M17 19l2-2']]],
   ['correlation-bubble-matrix', [['matrix','M3 3h18v18H3z M3 12h18 M12 3v18'],['bubbles','M9 7.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0 M19 7.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M8 16.5h-1 M19 16.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0']]],

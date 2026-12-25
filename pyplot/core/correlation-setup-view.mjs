@@ -1,12 +1,14 @@
+import {GPM,GPM_NAME,GPM_LIMIT,gpmColumn,normalizeGpmOptions} from './generalized-scatter-matrix.mjs';
+import {createGpmControls} from './generalized-scatter-controls.mjs';
 import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,MAX_CORRELATION_VARIABLES} from './correlation-heatmap.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterCategory,isScatterMeasurement} from './scatter-design.mjs';
 import {MATRIX_HOVER_LIMIT,MAX_SCATTER_MATRIX_VARIABLES,SCATTER_MATRIX} from './scatter-matrix.mjs';
 
 export function createCorrelationSetup({document,api,onResult,method=CORRELATION_HEATMAP}){
-  const matrix=method===SCATTER_MATRIX,bubble=method===CORRELATION_BUBBLE_MATRIX;
-  const title=matrix?'Scatter Matrix':method===CORRELATION_BUBBLE_MATRIX?'Correlation Bubble Matrix':'Correlation Heatmap';
-  const variableLimit=matrix?MAX_SCATTER_MATRIX_VARIABLES:MAX_CORRELATION_VARIABLES;
+  const gpm=method===GPM,matrix=method===SCATTER_MATRIX,bubble=method===CORRELATION_BUBBLE_MATRIX;
+  const title=gpm?GPM_NAME:matrix?'Scatter Matrix':method===CORRELATION_BUBBLE_MATRIX?'Correlation Bubble Matrix':'Correlation Heatmap';
+  const variableLimit=gpm?GPM_LIMIT:matrix?MAX_SCATTER_MATRIX_VARIABLES:MAX_CORRELATION_VARIABLES;
   const root=document.getElementById('pp-'+method);
   const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
   const label=(text,input)=>{const wrap=el('label',text+' ');wrap.className='pp-field';input.setAttribute('aria-label',text);wrap.append(input);return wrap;};
@@ -19,7 +21,7 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
   search.type='search';
   missing.append(new document.defaultView.Option('Pairwise complete','pairwise'),new document.defaultView.Option('Listwise complete','listwise'));
   const available=el('fieldset'),selected=el('fieldset');
-  available.append(el('legend','Available numeric variables'),label('Search variables',search),choices);
+  available.append(el('legend',gpm?'Available numeric and categorical variables':'Available numeric variables'),label('Search variables',search),choices);
   choices.className='pp-histogram-columns';
   const count=el('p');count.setAttribute('role','status');
   selected.append(el('legend','Selected variables in matrix order'),count,selectedList);
@@ -39,13 +41,15 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
       input.required=Boolean(period.value);
     }
   }
-  if(matrix||bubble)form.append(label('Group by (optional)',category));
-  if(matrix)form.append(hover);
+  if(matrix||bubble||gpm)form.append(label('Group by (optional)',category));
+  if(matrix||gpm)form.append(hover);
   if(bubble)form.append(comparison);
+  const gpmOptions=gpm?createGpmControls(document,form):null;
+  const gpmDefaults=gpm?normalizeGpmOptions({columnIds:['x','y']},'x'):null;
   form.append(actions,status);
   root.append(form);
   let ready=false,dataset=null,selection=[],hoverIds=[],editing=null,task=null;
-  const availableColumns=()=>dataset?.columns.filter(isScatterMeasurement)??[];
+  const availableColumns=()=>dataset?.columns.filter(gpm?gpmColumn:isScatterMeasurement)??[];
 
   function sync(){
     const columns=availableColumns(),names=new Map(columns.map(column=>[column.id,column.name]));
@@ -82,8 +86,8 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
       return row;
     }));
     count.textContent=selection.length+' selected. Choose 2–'+variableLimit+' variables.';
-    if(matrix||bubble){
-      const eligible=bubble?isHistogramCategory:isScatterCategory;
+    if(matrix||bubble||gpm){
+      const eligible=gpm?gpmColumn:bubble?isHistogramCategory:isScatterCategory;
       const categories=dataset?.columns.filter(column=>eligible(column)&&!selection.includes(column.id))??[];
       for(const control of bubble?[category,period]:[category]){
         const previous=control.value;
@@ -93,7 +97,7 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
       }
       syncComparison();
     }
-    if(matrix){
+    if(matrix||gpm){
       hoverChoices.replaceChildren(...(dataset?.columns??[]).map(({id,name})=>{
         const input=el('input');
         input.type='checkbox';input.checked=hoverIds.includes(id);input.dataset.hoverColumn=id;
@@ -108,6 +112,7 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
         return wrap;
       }));
     }
+    gpmOptions?.updateColumns(selection.map(id=>columns.find(column=>column.id===id)).filter(Boolean),Boolean(category.value));
     run.disabled=!ready||!dataset||selection.length<2||Boolean(task);
     missing.disabled=Boolean(task);cancel.hidden=!task;
   }
@@ -129,13 +134,13 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
     if(run.disabled)return;
     const controller=new AbortController();task=controller;sync();
     const edit=editing,source=dataset;
-    status.textContent=matrix?'Preparing scatter panels…':'Computing Pearson correlations…';
+    status.textContent=matrix||gpm?'Preparing scatter panels…':'Computing Pearson correlations…';
     try{
       const data=await api.statisticalComputation({schemaVersion:1,method,methodVersion:1,
         source:{datasetId:source.id,version:source.version,datasetSchemaVersion:source.schemaVersion,columnId:selection[0]},
-        options:{columnIds:selection,missing:missing.value,...((matrix||bubble)&&category.value?{categoryColumnId:category.value}:{}),
+        options:{columnIds:selection,missing:missing.value,...((matrix||bubble||gpm)&&category.value?{categoryColumnId:category.value}:{}),
           ...(bubble&&period.value?{comparison:{columnId:period.value,current:current.value,prior:prior.value}}:{}),
-          ...(matrix&&hoverIds.length?{hoverColumnIds:hoverIds}:{})},selection:edit?.selection??null},{signal:controller.signal});
+          ...((matrix||gpm)&&hoverIds.length?{hoverColumnIds:hoverIds}:{}),...(gpmOptions?.capture()??{})},selection:edit?.selection??null},{signal:controller.signal});
       if(task!==controller)return;
       status.textContent=onResult(data.request,data,(title+' · '+source.name).slice(0,120),edit?.id)?
         title+' opened in Results.':'The workspace could not add this result.';
@@ -143,6 +148,7 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
     finally{if(task===controller){task=null;sync();}}
   });
   search.addEventListener('input',sync);
+  if(gpm)category.addEventListener('change',sync);
   return {
     adopt,
     open(source,request,id){
@@ -152,7 +158,11 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
         missing.value=request.options.missing;
       }
       search.value='';run.textContent=(editing?'Update ':'Create ')+title;sync();
-      if((matrix||bubble)&&request)category.value=request.options.categoryColumnId??'';
+      if((matrix||bubble||gpm)&&request)category.value=request.options.categoryColumnId??'';
+      if(gpm){
+        gpmOptions.updateColumns(selection.map(id=>availableColumns().find(column=>column.id===id)).filter(Boolean),Boolean(category.value));
+        gpmOptions.load(request?.options??gpmDefaults);
+      }
       if(bubble){
         period.value=request?.options.comparison?.columnId??'';
         current.value=request?.options.comparison?.current??'';

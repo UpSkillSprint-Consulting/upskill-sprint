@@ -4,6 +4,7 @@ import {normalizeResultWorkspace,resultSource} from './result-workspace-contract
 import {validateHistogramSource} from './reference-histogram.mjs';
 import {boxPlotColumns} from './boxplot.mjs';
 import {RAINCLOUD,raincloudSubjectColumn} from './raincloud.mjs';
+import {GPM,gpmColumns} from './generalized-scatter-matrix.mjs';
 import {SCATTER_MATRIX,scatterMatrixColumns} from './scatter-matrix.mjs';
 import {isSubgroupChart,xbarColumns} from './xbar-r.mjs';
 import {IMR,imrColumns} from './imr.mjs';
@@ -117,7 +118,7 @@ function validateConfiguration(input,registry){
     if(request.method===RAINCLOUD)raincloudSubjectColumn(dataset,request);
     return isSubgroupChart(request.method)?xbarColumns(dataset,request):request.method===IMR?imrColumns(dataset,request):
       isDefectChart(request.method)?cChartColumns(dataset,request):request.method===CAPABILITY?capabilityColumns(dataset,request):
-      request.method===SCATTER_MATRIX?scatterMatrixColumns(dataset,request):
+      request.method===GPM?gpmColumns(dataset,request):request.method===SCATTER_MATRIX?scatterMatrixColumns(dataset,request):
       isCorrelationMatrix(request.method)?correlationColumns(dataset,request):
       request.method===SCATTER_3D?scatter3dColumns(dataset,request):
       request.method===TIME_SERIES?timeSeriesColumns(dataset,request):request.method===PARETO?paretoColumns(dataset,request):request.method===BAR_CHART?barChartColumns(dataset,request):boxPlotColumns(dataset,request);
