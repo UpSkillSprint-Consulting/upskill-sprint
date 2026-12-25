@@ -93,6 +93,8 @@
         "pyplot/core/explorer-view.mjs",
         "pyplot/core/column-type.mjs",
         "pyplot/core/blank-worksheet.mjs",
+        "pyplot/core/sheet-size.mjs",
+        "pyplot/core/sheet-extension.mjs",
         "pyplot/core/sheet-tab-menu.mjs",
         "pyplot/core/explorer-data.mjs",
         "pyplot/core/explorer-values.mjs"

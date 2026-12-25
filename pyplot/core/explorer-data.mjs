@@ -1,3 +1,4 @@
+import {SHEET_COLUMNS} from './sheet-size.mjs';
 import {DataError,TYPES,MAX_CELL_EDITS} from './dataset.mjs';
 import {rowStore} from './data-access.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
@@ -111,7 +112,7 @@ export function createExplorerData(registry){
    abort(signal);
    const reader=open(request,['query','offset','limit','columnOffset','columnLimit']),m=reader.metadata;
    const offset=integer(request.offset??0,0,m.rowCount),limit=integer(request.limit??EXPLORER_PAGE_ROWS,1,EXPLORER_PAGE_ROWS);
-   const colStart=integer(request.columnOffset??0,0,m.columnCount),width=integer(request.columnLimit??EXPLORER_PAGE_COLUMNS,1,EXPLORER_PAGE_COLUMNS);
+   const colStart=integer(request.columnOffset??0,0,m.columnCount),width=integer(request.columnLimit??EXPLORER_PAGE_COLUMNS,1,SHEET_COLUMNS);
    const q=request.query??{};
    fields(q,['search','searchColumnId','filter','sort']);
    const search=q.search??'';
@@ -214,6 +215,13 @@ export function createExplorerData(registry){
    const {axis,action,index,to,identity,name}=request;
    const state=editState(m.id,m.version);
    const next=await registry.reviseStructure(m.id,m.version,{axis,action,index,to,identity,name},{signal,beforeCommit});
+   history.set(m.id,{version:next.version,undo:[...state.undo,{before:m.version,after:next.version}],redo:[]});
+   return next;
+  },
+  async extend(request,signal,beforeCommit){
+   const {metadata:m}=open(request,['rows','columns','cells']);
+   const {rows,columns,cells}=request,state=editState(m.id,m.version);
+   const next=await registry.extend(m.id,m.version,{rows,columns,cells},{signal,beforeCommit});
    history.set(m.id,{version:next.version,undo:[...state.undo,{before:m.version,after:next.version}],redo:[]});
    return next;
   },

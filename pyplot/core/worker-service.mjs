@@ -75,9 +75,10 @@ function registryDispatch(registry){
    case 'explorerEdit':
    case 'explorerEditBatch':
    case 'explorerEditStructure':
+   case 'explorerExtend':
    case 'explorerReplayEdit': {
     const method={
-     explorerEdit:'edit',explorerEditBatch:'editBatch',explorerEditStructure:'editStructure',explorerReplayEdit:'replayEdit'
+     explorerEdit:'edit',explorerEditBatch:'editBatch',explorerEditStructure:'editStructure',explorerExtend:'extend',explorerReplayEdit:'replayEdit'
     }[operation];
     return explorer[method](args,signal,beforeCommit).then(dataset=>{
      validation.invalidate();invalidateProfile(dataset.id);

@@ -42,7 +42,7 @@ test('types chosen in the empty sheet are used by the next paste, once',async()=
  const {document}=new JSDOM('<body></body>',{url:'https://example.test/'}).window;
  const {createBlankWorksheet}=await import('../pyplot/core/blank-worksheet.mjs'),{quickImportFile}=await import('../pyplot/core/quick-import.mjs');
  const blank=createBlankWorksheet(document),selects=blank.root.querySelectorAll('.pp-column-type');
- assert.equal(selects.length,34);assert.equal(selects[0].value,'');
+ assert.equal(selects.length,100);assert.equal(selects[0].value,'');
  selects[0].value='text';
  const types=blank.takeTypes();assert.deepEqual([...types],[[0,'text']]);assert.equal(blank.takeTypes().size,0);
  const {makeStack}=await import('./helpers/pyplot-ingestion-stack.mjs'),{api}=await makeStack();

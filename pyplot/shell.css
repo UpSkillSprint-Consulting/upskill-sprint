@@ -1351,3 +1351,40 @@
 .pp-imr-status:empty {
   display: none;
 }
+
+/* The empty cells around a worksheet's data are painted: their lines are a pattern as wide as a column. */
+.pp-shell-worksheet :is(#pe-scroll, .pp-blank-sheet .pp-table-scroll) { position: relative; scroll-padding: 80px 0 0 5.5rem; }
+.pp-shell-worksheet .pp-sheet-tail tr { height: 32px; }
+.pp-shell-worksheet .pp-sheet-tail th { font-weight: 400; color: var(--pp-app-muted); background: var(--pp-soft); }
+.pp-shell-worksheet #pe-table td.pp-sheet-extra { max-width: none; border-inline-end: 0; cursor: cell; background: repeating-linear-gradient(to right, transparent 0 calc(var(--pp-sheet-column, 9rem) - 1px), var(--pp-sheet-line) calc(var(--pp-sheet-column, 9rem) - 1px) var(--pp-sheet-column, 9rem)); }
+/* An empty column keeps a line for its name: double-click it to type one. */
+.pp-shell-worksheet #pe-head th.pp-sheet-extra { cursor: pointer; }
+.pp-shell-worksheet #pe-head .pp-sheet-extra .pp-sheet-name { min-block-size: 1.3em; color: var(--pp-app-accent); }
+.pp-shell-worksheet #pe-head .pp-sheet-extra .pp-column-type { color: var(--pp-app-muted); }
+.pp-sheet-layer { position: absolute; inset: 0 auto auto 0; inline-size: 0; block-size: 0; }
+.pp-sheet-layer > * { position: absolute; box-sizing: border-box; padding: 0 6px; font: inherit; }
+.pp-shell-worksheet .pp-explorer .pp-sheet-box, .pp-shell-worksheet .pp-sheet-box { max-inline-size: none; margin: 0; padding: 0 6px; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); border-radius: 0; }
+#pyplot-member .pp-sheet-box:focus-visible { outline: 0; }
+.pp-sheet-pending { overflow: hidden; line-height: 31px; text-overflow: ellipsis; white-space: nowrap; color: var(--pp-app-accent); pointer-events: none; }
+.pp-sheet-pending[data-align="end"] { text-align: end; }
+.pp-sheet-added { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pp-app-space-2); margin-block-start: var(--pp-app-space-1); }
+.pp-sheet-added[hidden] { display: none; }
+.pp-sheet-added button { min-block-size: 28px !important; padding-block: .2rem !important; }
+.pp-blank-sheet-space td { height: 0; padding: 0 !important; border: 0 !important; }
+
+/* A small box around the row number marks a row that holds data, so empty rows are easy to tell apart. */
+.pp-shell-worksheet :is(.pp-blank-sheet tbody, .pp-sheet-tail) th > span { display: inline-grid; place-items: center; box-sizing: border-box; min-inline-size: 22px; block-size: 20px; padding-inline: 5px; border: 1px solid transparent; border-radius: 6px; }
+.pp-shell-worksheet .pp-sheet-tail th > span { block-size: 24px; }
+.pp-shell-worksheet :is(.pp-blank-sheet tbody, .pp-sheet-tail) .pp-row-filled th > span { border-color: var(--pp-sheet-line); border-radius: 8px; background: var(--pp-app-surface); font-weight: 700; }
+.pp-shell-worksheet #pe-body .pp-row-empty th button { border-color: transparent; background: transparent; font-weight: 400; }
+
+/* The + after the last column and under the last row. */
+.pp-shell-worksheet #pe-table .pp-sheet-more, .pp-shell-worksheet .pp-blank-sheet .pp-sheet-more { width: 4rem; min-width: 4rem; padding: 2px; text-align: center; vertical-align: middle; }
+.pp-shell-worksheet .pp-sheet-more button { inline-size: 28px; min-inline-size: 0; block-size: 24px; min-block-size: 0; padding: 0; color: var(--pp-app-accent); background: var(--pp-app-surface); border: 1px solid var(--pp-app-border); border-radius: 6px; font-size: 1.1rem; font-weight: 700; line-height: 1; }
+.pp-shell-worksheet .pp-sheet-more button:hover:enabled { color: var(--pp-app-surface); background: var(--pp-app-accent); }
+.pp-shell-worksheet .pp-sheet-more-row { height: 32px; }
+.pp-shell-worksheet .pp-sheet-more-row th { position: sticky; inset-inline-start: 0; }
+/* Row numbers stay in view while scrolling across the columns. */
+.pp-shell-worksheet #pe-table tr > th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; }
+.pp-shell-worksheet #pe-head { z-index: 2; }
+.pp-shell-worksheet #pe-head .pp-sheet-extra { vertical-align: top; }

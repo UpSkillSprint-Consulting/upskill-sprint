@@ -913,6 +913,16 @@ try {
       await waitForSize('col',columnsBefore+1);
       await ui.getByRole('button',{name:'Redo worksheet edit',exact:true}).press('Enter');
       await waitForSize('col',columnsBefore);
+      // An empty column has a type and a name line. Naming it leads to its first row, and the cells are added together.
+      const emptyColumn=ui.locator('#pe-head th.pp-sheet-extra').first();
+      assert.equal(await emptyColumn.locator('select').evaluate(select=>select.selectedOptions[0].textContent),'Auto');
+      await emptyColumn.locator('.pp-sheet-name').dispatchEvent('dblclick');
+      await page.keyboard.type('Shift');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Day');
+      await page.keyboard.press('Enter');
+      await ui.getByRole('button',{name:'Add to worksheet',exact:true}).press('Enter');
+      await waitForSize('col',columnsBefore+1);
       await save.click();
       await page.waitForFunction(()=>document.querySelector('#wp-dirty').textContent==='Saved locally');
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'New',exact:true}).click();
@@ -922,6 +932,7 @@ try {
       await page.getByText('Actions for Qualification project',{exact:true}).click();
       await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
       await waitForSize('row',rowsBefore+1);
+      await waitForSize('col',columnsBefore+1);
       await firstCellMissing();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
       await openAnalysis();

@@ -1,6 +1,8 @@
 import {cellAlignment,columnTypeName,createTypeSelect,typeSelectKeys} from './column-type.mjs';
 import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
+import {SHEET_COLUMNS,saveBeforeClicks} from './sheet-size.mjs';
+import {createSheetExtension} from './sheet-extension.mjs';
 import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
 import {createValidationView} from './validation-view.mjs';
 import {worksheetPasteCells,worksheetClearCells} from './worksheet-paste.mjs';
@@ -34,6 +36,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  const structure=document.getElementById('pe-structure');
  const editHistory=new Map();
  const worksheet=managed&&copy&&rangeStatus;
+ const pageColumns=worksheet?SHEET_COLUMNS:EXPLORER_PAGE_COLUMNS;
  const rename=document.getElementById('pe-rename-column');
  const columnName=document.getElementById('pe-column-name');
  const appliedView=document.getElementById('pp-applied-sheet-view');
@@ -68,7 +71,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(!current||active||!canLeave())return;
    view={};el.search.value=el.filter.value=el.sort.value='';showAppliedView();cache.clear();
    if(el.column.value!==columnId){el.column.value=columnId;el.type.value=chooseColumn().type;validation.columnChanged(chooseColumn());}
-   columnOffset=Math.floor(current.columns.findIndex(c=>c.id===columnId)/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
+   columnOffset=Math.floor(current.columns.findIndex(c=>c.id===columnId)/pageColumns)*pageColumns;
    selected={id:issue.rowId,index:issue.rowIndex};draft=null;
    changeWindow(Math.floor(issue.rowIndex/STEP)*STEP);
    el.scroll.focus({preventScroll:true});
@@ -133,6 +136,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   });
  }
  function choose(dataset,columnId){
+  if(dataset?.id===current?.id)extension?.clear();else extension?.forget();
   clearRange(dataset?.id!==undefined&&dataset.id===current?.id);current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;requestedRow=null;cache.clear();
   onDataset(current,{historical:readOnly});
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
@@ -289,7 +293,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   });
   el.head.addEventListener('change',event=>{
    const select=event.target.closest('.pp-column-type');
-   if(select)changeType(indexOf(select.closest('[data-pe-column-id]')),select);
+   if(select&&!select.closest('.pp-sheet-extra'))changeType(indexOf(select.closest('[data-pe-column-id]')),select);
   });
   el.head.addEventListener('keydown',event=>{
    const heading=event.target.closest('.pp-column-type')&&event.target.closest('[data-pe-column-id]');
@@ -593,6 +597,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     for(const b of el.body.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===pick));
     if(worksheet&&settings.on('row'))selectRange({row:position,column:0},event.shiftKey&&highlight?.mode==='row','row');
    });
+   // The box around a row number marks a row that holds data. Hidden columns may hold some, so those rows keep it.
+   if(worksheet&&page.columns.length===current.columnCount)tr.classList.toggle('pp-row-empty',row.values.every(({value})=>value===null||value===''));
    th.append(pick);tr.append(th);
    for(let i=0;i<row.values.length;i++){
     const c=row.values[i],col=page.columns[i];
@@ -615,7 +621,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   el['rows-prev'].disabled=page.offset===0;
   el['rows-next'].disabled=page.offset+page.rows.length>=page.total;
   el['cols-prev'].disabled=columnOffset===0;
-  el['cols-next'].disabled=columnOffset+EXPLORER_PAGE_COLUMNS>=current.columnCount;
+  el['cols-next'].disabled=columnOffset+pageColumns>=current.columnCount;
   if(changed&&highlight){
    // A whole column or row stays selected on the rows now shown. A single cell keeps only its highlight.
    const {mode,rowId,columnId}=highlight,row=page.rows.findIndex(item=>item.id===rowId),column=page.columns.findIndex(item=>item.id===columnId);
@@ -633,6 +639,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   status(page.rows.length?'Showing rows '+(page.offset+1)+' to '+(page.offset+page.rows.length)+' of '+page.total+' matching.':'No rows match. Change the search or filter.');
   if(changed)describeSelection();
   if(afterLoad){status(afterLoad);afterLoad=null;}
+  extension?.refresh();
  }
  function bindWorksheetCell(cell,page,row,column){
   const point={row,column};
@@ -668,6 +675,12 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(next.row===-1&&!event.shiftKey&&!page.offset){
     event.preventDefault();el.head.querySelectorAll('[data-pe-column-id]')[column].focus();return;
    }
+   if(extension&&!event.shiftKey){
+    const beyond={row:page.rows[row].index+vertical,column:page.columnOffset+next.column};
+    if(beyond.column>=current.columnCount||beyond.row>=current.rowCount&&!viewing()){
+     event.preventDefault();extension.select(beyond.row,beyond.column);return;
+    }
+   }
    if(!page.rows[next.row]||!page.columns[next.column])return;
    event.preventDefault();
    if(event.shiftKey&&!anchor)anchor=point;
@@ -675,6 +688,54 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    el.body.querySelector('[data-pe-position="'+next.row+'"][data-pe-column="'+next.column+'"]').focus();
   });
  }
+ const viewing=()=>Boolean(view.search?.trim()||view.filter||view.sort);
+ const idle=async()=>{for(let wait=0;(active||wanted!==null)&&wait<200;wait++)await new Promise(resolve=>setTimeout(resolve,25));return !active;};
+ const cellAt=(row,column)=>{
+  const position=tile?.rows.findIndex(item=>item.index===row)??-1;
+  return el.body.querySelector('[data-pe-position="'+position+'"][data-pe-column="'+(column-columnOffset)+'"]');
+ };
+ const extension=worksheet?createSheetExtension(document,{scroll:el.scroll,table:el.table,head:el.head,body:el.body,say:status,
+  state(){
+   return {id:current?.id,rowCount:current?.rowCount??0,columnCount:current?.columnCount??0,offset:columnOffset,shown:tile?.columns.length??0,
+    lastPage:columnOffset+pageColumns>=(current?.columnCount??0),editable:ready&&!readOnly,focus:settings.on('focus'),
+    columns:(current?.columns??[]).map((column,index)=>tile?.columns[index-columnOffset]??column)};
+  },
+  // Only one cell is active at a time, so moving into an empty cell drops the selection in the data.
+  enter(){
+   clearRange();
+   for(const cell of el.body.querySelectorAll('[data-pe-column]'))cell.setAttribute('aria-selected','false');
+   if(tile)showHighlight();
+  },
+  leaveTo(row,column){
+   const cell=cellAt(row,column);
+   if(cell){cell.focus();cell.click();}
+  },
+  async save(request){
+   if(!await idle()||readOnly||!canLeave())return false;
+   const place={top:el.scroll.scrollTop,left:el.scroll.scrollLeft},from=tile?.offset??0,offset=columnOffset;
+   let done=false;
+   await run(async(signal,isCurrent)=>{
+    let next=await api.explorerExtend({...currentKey(),...request,columns:request.columns.map(({name,type})=>({name,type}))},{signal});
+    // Dates, times and true/false are stored as typed and then read as the chosen type, as in any other column.
+    for(const [index,{then:type}] of request.columns.entries())if(type)
+     next={...await api.explorerOverride({datasetId:next.id,version:next.version,columnId:next.columns[current.columnCount+index].id,type},{signal})};
+    if(!isCurrent())return;
+    done=true;
+    edited(next,chooseColumn()?.id);
+    columnOffset=offset;wanted=from;scrollAfterLoad=place;
+   });
+   if(done)await idle();
+   return done;
+  }}):null;
+ if(extension)saveBeforeClicks(document,{waiting:()=>extension.waiting,save:extension.commit,
+  within:'button, summary, a[href], td[data-pe-column], th[data-pe-column-id]',skip:control=>extension.bar.contains(control)||Boolean(control.closest('.pp-sheet-more')),
+  async find(control){
+   if(control.isConnected)return control;
+   const {peColumn,peColumnId,pePosition,peRow}=control.dataset;
+   if(peColumnId)return [...el.head.querySelectorAll('[data-pe-column-id]')].find(item=>item.dataset.peColumnId===peColumnId);
+   if(peRow)return el.body.querySelector('[data-pe-row="'+peRow+'"]');
+   return pePosition?el.body.querySelector('[data-pe-position="'+pePosition+'"][data-pe-column="'+peColumn+'"]'):null;
+  }});
  function load(offset){
   if(!current||!ready)return;
   if(active){wanted=offset;return;}
@@ -682,7 +743,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(stored){showTile(stored);return;}
   const query=view;
   run(async(signal,isCurrent)=>{
-   const page=await api.explorerPage({...currentKey(),query,offset,columnOffset},{signal});
+   const page=await api.explorerPage({...currentKey(),query,offset,columnOffset,columnLimit:pageColumns},{signal});
    if(!isCurrent()||query!==view)return;
    cache.set(key,page);
    if(cache.size>3)cache.delete(cache.keys().next().value);
@@ -740,7 +801,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(worksheet&&columnName)columnName.value=chooseColumn()?.name??'';
   validation.columnChanged(chooseColumn());
   if(tile&&!tile.columns.some(c=>c.id===el.column.value)&&!active){
-   columnOffset=Math.floor(current.columns.findIndex(c=>c.id===el.column.value)/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
+   columnOffset=Math.floor(current.columns.findIndex(c=>c.id===el.column.value)/pageColumns)*pageColumns;
    load(tile.offset);
   }else showEditor();
   onConfigurationChanged();
@@ -777,7 +838,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  for(const [button,direction] of [['cols-prev',-1],['cols-next',1]])
   el[button].addEventListener('click',()=>{
    if(!tile||active)return;
-   columnOffset+=direction*EXPLORER_PAGE_COLUMNS;el.scroll.scrollLeft=0;load(tile.offset);onConfigurationChanged();
+   columnOffset+=direction*pageColumns;el.scroll.scrollLeft=0;load(tile.offset);onConfigurationChanged();
   });
  for(const [button,isColumn] of [['dataset-profile',false],['column-profile',true]])
   el[button].addEventListener('click',()=>run(async(signal,isCurrent)=>{
@@ -825,7 +886,10 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  });
  setBusy(false);
  return Object.freeze({
-  canSwitch:canLeave,
+  canSwitch(){
+   if(extension?.waiting){status('Add or discard the new cells first.');return false;}
+   return canLeave();
+  },
   jumpToRow(rowIndex,columnId){
    const index=current?.columns.findIndex(column=>column.id===columnId);
    if(!ready||index==null||index<0||rowIndex<0||rowIndex>=current.rowCount||!canLeave())return;
@@ -835,7 +899,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    el.column.value=columnId;
    el.type.value=chooseColumn().type;
    validation.columnChanged(chooseColumn());
-   columnOffset=Math.floor(index/EXPLORER_PAGE_COLUMNS)*EXPLORER_PAGE_COLUMNS;
+   columnOffset=Math.floor(index/pageColumns)*pageColumns;
    el.scroll.scrollLeft=0;
    changeWindow(Math.floor(rowIndex/STEP)*STEP);
    onConfigurationChanged();

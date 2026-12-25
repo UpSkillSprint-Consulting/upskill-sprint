@@ -556,12 +556,15 @@ test('worksheet settings start on, survive a reload, and work when storage is bl
   sheet.root.hidden = false;
   const click = (selector, type = 'click') => [...sheet.root.querySelectorAll(selector)][1]
     .dispatchEvent(new document.defaultView.MouseEvent(type, { bubbles: true }));
+  // Only the rows on screen exist, plus the names row.
+  const rows = sheet.root.querySelectorAll('[data-column="0"]').length;
+  assert.ok(rows > 20 && rows < 80);
   const count = name => sheet.root.querySelectorAll('.pp-sheet-' + name).length;
-  assert.deepEqual([count('focus'), count('current')], [74, 2]);
+  assert.deepEqual([count('focus'), count('current')], [rows + 100 - 1, 2]);
   click('thead tr:first-child th');
-  assert.deepEqual([count('picked'), count('focus'), count('current')], [41, 0, 1]);
+  assert.deepEqual([count('picked'), count('focus'), count('current')], [rows, 0, 1]);
   click('tbody th');
-  assert.deepEqual([count('picked'), count('current')], [34, 1]);
+  assert.deepEqual([count('picked'), count('current')], [100, 1]);
   click('thead tr:first-child th', 'dblclick');
   assert.equal(editors(), 1);
   sheet.root.querySelector('input').dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -572,7 +575,7 @@ test('worksheet settings start on, survive a reload, and work when storage is bl
   click('thead tr:first-child th'); click('thead tr:first-child th', 'dblclick');
   assert.deepEqual([count('picked'), count('focus'), count('current'), editors()], [0, 0, 0, 0]);
   settings.set('focus', true);
-  assert.equal(count('focus'), 74);
+  assert.equal(count('focus'), rows + 100 - 1);
   const blocked = worksheetSettings(page({ get() { throw new Error('Blocked'); } }));
   blocked.set('row', false);
   assert.deepEqual([blocked.on('row'), blocked.on('focus')], [false, true]);

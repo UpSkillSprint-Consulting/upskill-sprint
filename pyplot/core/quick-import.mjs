@@ -1,4 +1,4 @@
-import {tokenizeDelimited} from './ingest/delimited-adapter.mjs';
+import {copiedRows,saveBeforeClicks} from './sheet-size.mjs';
 import {
  describeImportFile,discoveryNotes,displayCell,exceedsLimits,fileSourceType,importLocations,isWellFormed,
  previewFromDiscovery,reportToDiagnostics,safeText,suggestColumnTypes
@@ -111,13 +111,6 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask,
  }
  stage('Importing worksheet…');
  return api.importSource({...args,registrationKey:crypto.randomUUID()},{signal});
-}
-
-// Copied cells as rows of text. Quotes appear only when a cell holds a tab, a line break or a quote.
-function pastedRows(text){
- const cells=text.replace(/\r?\n$/,'');
- if(!cells.includes('"'))return cells.split(/\r?\n/).map(row=>row.split('\t'));
- return tokenizeDelimited(cells,{delimiter:'\t'}).records.map(row=>row.map(value=>value??''));
 }
 
 // Cells typed into the empty sheet become a worksheet. Their types come from every value, so nothing is refused. A type
@@ -253,20 +246,9 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   }finally{if(active===controller){active=null;setBusy(false);}}
  }
  // Choosing a graph, an analysis, Save or Import first turns the typed cells into a worksheet, then goes on.
- let replaying=false;
- function useBeforeCommand(event){
-  if(replaying||!available()||!blankSheet?.hasEntries())return;
-  const control=event.target.closest?.('button, summary, a[href]'),menu=control?.closest('.pp-shell-menubar > *');
-  if(!control?.closest('.pp-shell-menubar, .pp-shell-toolbar, .pp-shell-welcome')||pasteButtons.includes(control))return;
-  if(menu&&['View','Help'].includes(menu.querySelector('summary')?.textContent.trim()))return;
-  event.preventDefault();event.stopImmediatePropagation();
-  void useDraft().then(done=>{
-   if(!done||!control.isConnected)return;
-   replaying=true;
-   try{control.click();}finally{replaying=false;}
-  });
- }
- document.addEventListener('click',useBeforeCommand,true);
+ const stopSaving=saveBeforeClicks(document,{waiting:()=>available()&&!!blankSheet?.hasEntries(),save:useDraft,
+  within:':is(.pp-shell-menubar, .pp-shell-toolbar, .pp-shell-welcome) :is(button, summary, a[href])',
+  skip:control=>pasteButtons.includes(control)||['View','Help'].includes(control.closest('.pp-shell-menubar > *')?.querySelector('summary')?.textContent.trim())});
  blankSheet?.onUse(()=>void useDraft());
  async function receive(files){
   if(!await useDraft())return;
@@ -391,7 +373,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(!fromCells&&!text.includes('\t')&&!(region&&(text.trim().includes('\n')||blankSheet.hasEntries()&&text.trim())))return;
   event.preventDefault();
   // Cells already typed stay: the copied ones join them at the selected cell.
-  if(region&&blankSheet.hasEntries()){blankSheet.fill(pastedRows(text));return;}
+  if(region&&blankSheet.hasEntries()){void copiedRows(text).then(blankSheet.fill);return;}
   revealTarget();
   void receivePaste(text,fromCells,region);
  }
@@ -455,7 +437,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   },
   dispose(){
    ready=false;active?.abort();active=null;pasteBox=null;
-   document.removeEventListener('click',useBeforeCommand,true);blankSheet?.clear();
+   stopSaving();blankSheet?.clear();
    document.removeEventListener('paste',pasteOnPage);document.removeEventListener('beforepaste',allowPagePaste);
    blankSheet?.show(false);
    for(const button of pasteButtons){button.hidden=true;button.removeEventListener('click',openPaste);}

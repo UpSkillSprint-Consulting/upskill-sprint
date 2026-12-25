@@ -752,6 +752,7 @@ export function createApplicationShell(document) {
     if (!blank && !blankSheet.root.hidden) sheetActionStatus.textContent = '';
     blankSheet.root.hidden = blankTab.hidden = !blank;
     worksheet.classList.toggle('pp-worksheet-blank', blank);
+    if (blank) blankSheet.resize();
   }
   sheetTabs.append(blankTab, tabs, addWorksheet, columnPager);
   sheetTabs.addEventListener('contextmenu',openTabMenu);

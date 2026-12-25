@@ -40,6 +40,24 @@ test('edit, cancel and delete work on a cell, and gaps and missing names are kep
  x.button('Use this data').click();await x.settle(1);
  assert.deepEqual(await x.read(x.created[0]),[['C2',5,null,7]]);
 });
+test('the empty sheet runs to C100 and row 1,000, and values survive scrolling away',async t=>{
+ const x=await fixture(t);assert.equal(x.root.querySelectorAll('thead tr:first-child th:not(.pp-sheet-more)').length,100);
+ x.at(1,0).focus();x.type('first','Enter');
+ for(let i=0;i<60;i++)x.key('PageDown');
+ assert.equal(x.document.activeElement,x.at(1000,0));assert.equal(x.at(1,0),null,'rows off screen are not kept as cells');
+ x.key('End');assert.equal(x.document.activeElement,x.at(1000,99));x.type('9','Enter');x.key('Home');
+ for(let i=0;i<60;i++)x.key('PageUp');x.key('ArrowDown');assert.equal(x.at(1,0).textContent,'first');
+ x.button('Use this data').click();await x.settle(1);
+ assert.equal(x.created[0].rowCount,1000);assert.deepEqual(x.created[0].columns.map(({name})=>name),['C1','C100']);
+});
+test('the + buttons lengthen the empty sheet, and a row number is boxed once its row holds data',async t=>{
+ const x=await fixture(t),press=axis=>x.root.querySelector('[aria-label="Add a '+axis+'"]').click(),boxed=()=>[...x.root.querySelectorAll('.pp-row-filled')].map(row=>row.cells[0].textContent);
+ press('column');assert.equal(x.document.activeElement,x.at(1-1,100));x.type('Extra','Enter');
+ press('row');assert.equal(x.document.activeElement,x.at(1001,100));assert.deepEqual(boxed(),[]);
+ x.type('7','Enter');assert.deepEqual(boxed(),['1001']);
+ x.button('Use this data').click();await x.settle(1);
+ assert.equal(x.created[0].rowCount,1001);assert.deepEqual(x.created[0].columns.map(({name})=>name),['Extra']);
+});
 test('a chosen type is kept even when some values do not fit',async t=>{
  const x=await fixture(t);const [first,second]=x.root.querySelectorAll('.pp-column-type');first.value='number';second.value='text';
  x.at(1,0).focus();x.type('5','Tab');x.type('1001','Enter');x.type('bad','Tab');x.type('1002','Enter');
@@ -56,7 +74,7 @@ test('choosing a command uses the typed cells first and then runs the command',a
 });
 test('copied cells join what was typed; clearing and another account leave nothing',async t=>{
  const x=await fixture(t);x.at(0,0).focus();x.type('Heat','Enter');x.at(1,0).focus();
- x.paste('H1\t5\r\n\t\r\nH3\t7\r\n');
+ x.paste('H1\t5\r\n\t\r\nH3\t7\r\n');await new Promise(resolve=>setTimeout(resolve,20));
  assert.equal(x.created.length,0);assert.deepEqual([x.at(1,0),x.at(3,0),x.at(3,1)].map(cell=>cell.textContent),['H1','H3','7']);
  x.quick.show('suspended','ana');x.quick.show('ready','ana');assert.equal(x.at(1,0).textContent,'H1','a short lock keeps the cells');
  x.quick.show('suspended','ana');x.quick.show('ready','ben');assert.equal(x.at(1,0).textContent,'');

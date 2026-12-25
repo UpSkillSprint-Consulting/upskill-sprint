@@ -9,6 +9,9 @@ export {DataError};
  * No DOM, network, persistence, or rendering dependencies. */
 export const SCHEMA_VERSION = 1;
 export const MAX_CELL_EDITS = 512;
+// Cells typed or pasted beyond the data in one step.
+export const MAX_EXTENSION_CELLS = 100_000;
+const EXTENSION_TYPES = ['number','text','mixed','unknown'];
 export const TYPES = Object.freeze(['unknown','number','integer','text','boolean','date','time','datetime','duration','mixed']);
 export const ROLES = Object.freeze(['continuous','discrete','nominal','ordinal','identifier','time','group','weight','frequency','response','predictor','subgroup','label']);
 export const OPERATIONS = Object.freeze(['import','duplicate','derived','metadata','replacement']);
@@ -549,6 +552,52 @@ export class DatasetRegistry {
     return {inner:{...inner,storedTypes:order.map(position=>position===-1?'unknown':inner.storedTypes[position])},columns,rowCount,order,
       cells:action==='insert'?rowCount:0};
   }
+  // New rows go below the data and new columns to its right. Everything already there keeps its place, identity and value.
+  #extensionPlan(parent,{rows,columns}){
+    const inner=internals.get(parent),{limits}=this.#options;
+    const rowCount=parent.rowCount+rows,columnCount=parent.columnCount+columns.length;
+    if(rowCount>limits.rows||columnCount>limits.columns||rowCount*columnCount>limits.cells)
+      fail('DATASET_LIMIT','The new cells exceed the dataset size limit.');
+    const used=new Set(this.history(parent.id).flatMap(version=>version.columns.map(column=>column.id)));
+    for(const {id} of columns){if(used.has(id))fail('DUPLICATE_ID','The new columns need unused column IDs.');used.add(id);}
+    const {namespace,rowId,rowOrigin}=inner,old=parent.rowCount;
+    return {inner:{...inner,storedTypes:[...inner.storedTypes,...columns.map(column=>column.type)],
+      rowId:position=>position<old?rowId(position):namespace+':v'+(parent.version+1)+':'+(position-old),
+      rowOrigin:position=>position<old?rowOrigin(position):-1},
+      columns:Object.freeze([...parent.columns,...columns]),rowCount,cells:rowCount*columnCount};
+  }
+  async extend(id,version,{rows,columns,cells},{signal,beforeCommit}={}){
+    const parent=this.get(id);
+    if(parent.version!==version)fail('VERSION_CONFLICT','Dataset changed; reload before editing');
+    if(version>=this.#workspaceLimits.versions)fail('WORKSPACE_LIMIT','Dataset version limit reached');
+    if(!Number.isSafeInteger(rows)||rows<0||!Array.isArray(columns)||columns.length>this.#options.limits.columns||!rows&&!columns.length||
+       !Array.isArray(cells)||cells.length>MAX_EXTENSION_CELLS)fail('INVALID_WORKSHEET_EDIT','Choose rows or columns to add.');
+    checkAbort(signal);
+    if(columns.some(({type})=>!EXTENSION_TYPES.includes(type)))fail('INVALID_TYPE','Unsupported type for a new column');
+    const added=columns.map(({name,type})=>columnRecord({name,type},this.#options.idFactory??idDefault));
+    const plan=this.#extensionPlan(parent,{rows,columns:added}),values=new Map();
+    for(const {row,column,value} of cells){
+      if(!Number.isSafeInteger(row)||row<0||row>=plan.rowCount||!Number.isSafeInteger(column)||column<0||column>=plan.columns.length||
+         row<parent.rowCount&&column<parent.columnCount)fail('INVALID_CELL','A new cell must be outside the existing data.');
+      cell(value);
+      if(!values.has(row))values.set(row,new Map());
+      values.get(row).set(column,value);
+    }
+    if(this.usage.cells+plan.cells>this.#workspaceLimits.cells)fail('WORKSPACE_LIMIT','Worksheet edit exceeds the workspace cell history budget.');
+    const epoch=this.#epoch,previous=internals.get(parent).store;
+    const maxStringUnits=Math.min(this.#options.limits.stringUnits,this.#workspaceLimits.stringUnits-this.usage.stringUnits);
+    const store=await storeFromComputedRows(plan.rowCount,plan.columns.length,row=>{
+      const next=values.get(row);
+      return plan.columns.map((_,column)=>row<parent.rowCount&&column<parent.columnCount?columnValue(previous.columns[column],row):next?.get(column)??null);
+    },{maxStringUnits,checkpoint:async()=>{await yieldToEventLoop();checkAbort(signal);}});
+    if(beforeCommit)await beforeCommit();
+    checkAbort(signal);
+    if(epoch!==this.#epoch||this.get(id)!==parent)fail('VERSION_CONFLICT','Dataset changed before the edit could commit');
+    const next=snapshot({...parent,columns:plan.columns,version:version+1,parentVersion:version,operation:'derived',
+      updatedAt:timestamp(this.#options.clock??(()=>new Date()))},
+    {...plan.inner,store,rows:undefined,edit:undefined,structure:{extend:{rows,columns:added}}});
+    return this.#chargeStructure(next,plan.cells,store.stringUnits,store.bytes);
+  }
   #chargeStructure(next,cells,stringUnits,bytes){
     const units=snapshotMetadataUnits(next)+metadataUnits(internals.get(next).structure);
     const current=this.usage,limits=this.#workspaceLimits;
@@ -670,7 +719,7 @@ export class DatasetRegistry {
     const previous=internals.get(parent);
     if(meta.operation!=='derived'||version.edit!==undefined||meta.name!==parent.name||
        JSON.stringify(meta.validationPolicy)!==JSON.stringify(parent.validationPolicy))invalid();
-    fields(change,['axis','action','index','to','column','restore']);
+    fields(change,['axis','action','index','to','column','restore','extend']);
     let plan,strings=0,bytes=0;
     if(Object.hasOwn(change,'restore')){
       fields(change,['restore']);
@@ -678,6 +727,16 @@ export class DatasetRegistry {
       const source=this.get(meta.id,change.restore),inner=internals.get(source);
       if(store!==inner.store)invalid();
       plan={inner,columns:source.columns,rowCount:source.rowCount,cells:0};
+    }else if(Object.hasOwn(change,'extend')){
+      fields(change,['extend']);fields(change.extend,['rows','columns']);
+      const {rows,columns}=change.extend;
+      if(!Number.isSafeInteger(rows)||rows<0||!Array.isArray(columns)||!rows&&!columns.length)invalid();
+      for(const column of columns){
+        fields(column,['id','name','type','roles']);
+        if(!EXTENSION_TYPES.includes(column.type)||!Array.isArray(column.roles)||column.roles.length)invalid();
+      }
+      change={extend:{rows,columns:columns.map(column=>columnRecord(column,idDefault,true))}};
+      plan=this.#extensionPlan(parent,change.extend);plan.extended=true;
     }else{
       if(change.axis==='column'&&change.action==='insert'){
         fields(change.column,['id','name','type','roles']);
@@ -698,6 +757,13 @@ export class DatasetRegistry {
         }
         bytes=columnBytes(column);
       }
+    }else if(plan.extended){
+      let work=0;
+      for(let row=0;row<parent.rowCount;row++)for(const [index,column] of previous.store.columns.entries()){
+        if(!Object.is(columnValue(store.columns[index],row),columnValue(column,row)))invalid();
+        if((++work&8191)===0)await checkpoint();
+      }
+      strings=store.stringUnits;bytes=store.bytes;
     }else if(plan.previousRow){
       let work=0;
       for(let row=0;row<store.rowCount;row++){
