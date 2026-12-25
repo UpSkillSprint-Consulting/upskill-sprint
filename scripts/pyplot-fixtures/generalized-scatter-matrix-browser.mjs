@@ -60,11 +60,11 @@ export async function checkGeneralizedScatterMatrix(browser,origin){
   for(const [title,type] of [['Top layer 1','normal'],['Top layer 2','rug'],['Right layer 1','box'],['Right layer 2','ecdf']]){
    await expand(setup,title);await field(setup,title+' plot').selectOption(type);
   }
-  await button(setup,'Create '+title).click();
+  await button(setup,'Create '+title).press('Enter');
   try{await plot.locator('.modebar').waitFor();}
   catch(error){
    const setupStatus=await setup.locator('[role=status]').allTextContents();
-   const resultText=(await result.textContent())?.trim().slice(0,1300);
+   const resultText=(await result.innerText()).trim().slice(0,2200);
    throw new Error('GPM did not render. '+JSON.stringify({setupStatus,resultText,pageErrors}),{cause:error});
   }
   assert.deepEqual(await plot.locator('.modebar-btn').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('data-title'))),
