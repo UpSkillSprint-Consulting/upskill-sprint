@@ -20,6 +20,7 @@ import {PARETO,PARETO_NAME} from './pareto.mjs';
 import {RAINCLOUD} from './raincloud.mjs';
 import {SCATTER_3D} from './scatter-3d.mjs';
 import {createScatter3dSetup} from './scatter-3d-setup.mjs';
+import {GPM} from './generalized-scatter-matrix.mjs';
 import {SCATTER_MATRIX} from './scatter-matrix.mjs';
 import {VIOLIN_PLOT} from './violin-plot.mjs';
 import {QUANTILE_MODEL} from './quantile-model-design.mjs';
@@ -47,6 +48,7 @@ export const worksheetPlotSetups=new Map([
  [DENSITY_PLOT,createBoxPlotSetup],
  [RAINCLOUD,createBoxPlotSetup],
  [SCATTER_MATRIX,createCorrelationSetup],
+ [GPM,createCorrelationSetup],
  [SCATTER_3D,createScatter3dSetup],
  [VIOLIN_PLOT,createBoxPlotSetup],
  ...Object.keys(DISTRIBUTION_PLOTS).map(kind=>[kind,createBoxPlotSetup]),
