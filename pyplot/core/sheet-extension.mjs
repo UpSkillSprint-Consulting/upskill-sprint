@@ -5,6 +5,8 @@ import {createTypeSelect,cellAlignment,typeSelectKeys} from './column-type.mjs';
 import {parseExplorerEdit} from './explorer-values.mjs';
 import {TYPED_NUMBER,copiedRows,moreButton,sheetColumns,sheetRows} from './sheet-size.mjs';
 
+// Only the empty rows near the visible part exist, so a sheet of 1,000 rows costs no more than a short one.
+const ROW_HEIGHT=32,AROUND=10;
 const STEPS={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
 
 export function createSheetExtension(document,{scroll,table,head,body,state,enter,leaveTo,save,say}){
@@ -20,6 +22,9 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
  const pending=new Map(),names=new Map(),labels=new Map();
  // Types chosen for empty columns, by position. Choosing one adds nothing until the column is used.
  const kinds=new Map();
+ const space=()=>{const row=node('tr','pp-blank-sheet-space'),cell=node('td');row.append(cell);return row;};
+ const above=space(),below=space(),lines=new Map();tail.append(above,below);
+ let from=0,to=0;
  let lit=null,active=null,editing=null,tabFrom=null,built='';
  const key=(row,column)=>row+':'+column;
  const heads=()=>[...head.querySelectorAll('tr > th:not(.pp-sheet-more)')];
@@ -52,16 +57,39 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
   const next=[rowCount,rows,shown,extra].join();
   if(built!==next){
    built=next;
-   tail.replaceChildren(...Array.from({length:rows-rowCount},(_,index)=>{
-    const row=node('tr'),number=node('th'),cell=node('td','pp-sheet-extra');
-    number.append(node('span',null,String(rowCount+index+1)));cell.colSpan=shown+extra;row.append(number,cell);return row;
-   }));
-   for(const id of pending.keys())tail.rows[parseInt(id,10)-rowCount]?.classList.add('pp-row-filled');
+   for(const line of lines.values())line.remove();
+   lines.clear();from=to=0;
+   above.cells[0].colSpan=below.cells[0].colSpan=shown+1+extra;
   }
+  draw();
   const width=heads()[1]?.getBoundingClientRect().width;
   if(width)table.style.setProperty('--pp-sheet-column',width+'px');
   place();
  }
+ const holds=row=>[...pending.keys()].some(id=>id.startsWith(row+':'));
+ function draw(center){
+  const {rowCount,shown}=state(),{rows}=bounds(),seen=Math.ceil((scroll.clientHeight||ROW_HEIGHT*20)/ROW_HEIGHT);
+  const top=scroll.getBoundingClientRect().top-tail.getBoundingClientRect().top;
+  const first=center===undefined?rowCount+Math.floor(top/ROW_HEIGHT):center-Math.floor(seen/2);
+  const start=Math.max(rowCount,Math.min(rows,first-AROUND)),end=Math.max(start,Math.min(rows,first+seen+AROUND));
+  if(start===from&&end===to&&lines.size)return;
+  for(const [row,line] of lines)if(row<start||row>=end){line.remove();lines.delete(row);}
+  let after=above;
+  for(let row=start;row<end;row++){
+   let line=lines.get(row);
+   if(!line){
+    line=node('tr');const number=node('th'),cell=node('td','pp-sheet-extra');
+    line.dataset.row=row;line.classList.toggle('pp-row-filled',holds(row));
+    number.append(node('span',null,String(row+1)));cell.colSpan=above.cells[0].colSpan-1;line.append(number,cell);lines.set(row,line);
+   }
+   if(after.nextSibling!==line)after.after(line);
+   after=line;
+  }
+  from=start;to=end;
+  above.cells[0].style.height=(start-rowCount)*ROW_HEIGHT+'px';below.cells[0].style.height=(rows-end)*ROW_HEIGHT+'px';
+  light();
+ }
+ scroll.addEventListener('scroll',()=>draw());
  function more(rows,columns){
   finish(true);
   const now=bounds(),{id}=state();
@@ -71,12 +99,14 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
  }
  function rowOf(row){
   const {rowCount}=state();
-  return row>=rowCount?tail.rows[row-rowCount]:body.querySelector('[data-pe-row="'+row+'"]')?.closest('tr');
+  return row>=rowCount?lines.get(row):body.querySelector('[data-pe-row="'+row+'"]')?.closest('tr');
  }
  function put(item,row,column){
-  const {offset}=state(),line=rowOf(row),top=heads()[column-offset+1];
+  const {offset,rowCount}=state(),below=row>=rowCount,line=below?tail:rowOf(row),top=heads()[column-offset+1];
   if(!line||!top||column<offset){item.style.visibility='hidden';return;}
-  const base=scroll.getBoundingClientRect(),y=line.getBoundingClientRect(),x=top.getBoundingClientRect();
+  const base=scroll.getBoundingClientRect(),place=line.getBoundingClientRect(),x=top.getBoundingClientRect();
+  // Empty rows all have one height, so a row that is not drawn has a place too.
+  const y=below?{top:place.top+(row-rowCount)*ROW_HEIGHT,height:ROW_HEIGHT}:place;
   item.style.visibility='';
   item.style.left=x.left-base.left-scroll.clientLeft+scroll.scrollLeft+'px';item.style.top=y.top-base.top-scroll.clientTop+scroll.scrollTop+'px';
   item.style.width=x.width+'px';item.style.height=y.height+'px';
@@ -101,6 +131,7 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
   box.hidden=false;box.value=pending.get(key(row,column))??'';box.readOnly=!state().editable;
   box.setAttribute('aria-label','Row '+(row+1)+', C'+(column+1)+', new cell');
   put(box,row,column);box.focus({preventScroll:true});box.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  if(row>=state().rowCount&&!lines.has(row))draw(row);
   light();
  }
  function light(){
@@ -113,8 +144,7 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
   const id=key(row,column),value=text.trim();
   if(value)pending.set(id,value);else pending.delete(id);
   // A row number is boxed as soon as its row holds a value.
-  const line=row>=state().rowCount?tail.rows[row-state().rowCount]:null;
-  line?.classList.toggle('pp-row-filled',Boolean(value)||[...pending.keys()].some(other=>other.startsWith(row+':')));
+  lines.get(row)?.classList.toggle('pp-row-filled',Boolean(value)||holds(row));
   let label=labels.get(id);
   if(!value){label?.remove();labels.delete(id);}
   else{
@@ -141,7 +171,7 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
   leaveTo(target.row,target.column);
  }
  function clear(){
-  for(const row of tail.rows)row.classList.remove('pp-row-filled');
+  for(const line of lines.values())line.classList.remove('pp-row-filled');
   pending.clear();names.clear();for(const label of labels.values())label.remove();labels.clear();
   for(const name of head.querySelectorAll('.pp-sheet-extra .pp-sheet-name'))name.textContent='';
   hide();count();
@@ -223,7 +253,7 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
  const spot=event=>{
   const cell=event.target.closest?.('td.pp-sheet-extra');
   if(!cell)return null;
-  const line=cell.parentElement,row=line.parentElement===tail?state().rowCount+line.sectionRowIndex:Number(line.querySelector('[data-pe-row]')?.dataset.peRow);
+  const line=cell.parentElement,row=line.parentElement===tail?Number(line.dataset.row):Number(line.querySelector('[data-pe-row]')?.dataset.peRow);
   const index=heads().findIndex(th=>{const rect=th.getBoundingClientRect();return event.clientX>=rect.left&&event.clientX<rect.right;});
   return Number.isInteger(row)&&index>0?{row,column:state().offset+index-1}:null;
  };

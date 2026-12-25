@@ -1354,7 +1354,7 @@
 
 /* The empty cells around a worksheet's data are painted: their lines are a pattern as wide as a column. */
 .pp-shell-worksheet :is(#pe-scroll, .pp-blank-sheet .pp-table-scroll) { position: relative; scroll-padding: 80px 0 0 5.5rem; }
-.pp-shell-worksheet .pp-sheet-tail tr { height: 32px; }
+.pp-shell-worksheet .pp-sheet-tail tr:not(.pp-blank-sheet-space) { height: 32px; }
 .pp-shell-worksheet .pp-sheet-tail th { font-weight: 400; color: var(--pp-app-muted); background: var(--pp-soft); }
 .pp-shell-worksheet #pe-table td.pp-sheet-extra { max-width: none; border-inline-end: 0; cursor: cell; background: repeating-linear-gradient(to right, transparent 0 calc(var(--pp-sheet-column, 9rem) - 1px), var(--pp-sheet-line) calc(var(--pp-sheet-column, 9rem) - 1px) var(--pp-sheet-column, 9rem)); }
 /* An empty column keeps a line for its name: double-click it to type one. */

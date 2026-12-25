@@ -47,7 +47,9 @@ test('a worksheet with data still shows C1 to C100 and rows 1 to 1,000',async t=
  const x=await sheet(t),heads=[...x.document.querySelectorAll('#pe-head tr > th:not(.pp-sheet-more)')];
  assert.equal(heads.length,101);
  for(const head of [heads[3],heads.at(-1)])assert.deepEqual([head.children[0].textContent,head.children[1].selectedOptions[0].textContent,head.children[2].textContent],[head===heads[3]?'C3':'C100','Auto','']);
- const tail=x.document.querySelectorAll('.pp-sheet-tail tr');assert.equal(tail[0].cells[0].textContent,'3');assert.equal(tail[tail.length-1].cells[0].textContent,'1000');
+ const tail=[...x.document.querySelectorAll('.pp-sheet-tail th')];assert.equal(tail[0].textContent,'3');
+ const below=parseInt(x.document.querySelector('.pp-sheet-tail').lastElementChild.cells[0].style.height,10)/32;
+ assert.equal(Number(tail.at(-1).textContent)+below,1000);assert.ok(tail.length<60,'only the rows near the screen are drawn');
 });
 test('typing below and beside the data adds rows and columns together',async t=>{
  const x=await sheet(t);x.cell(1,0).focus();x.key('ArrowDown');
@@ -89,7 +91,7 @@ test('the + buttons add a column after the last one and a row under the last one
  press('column');assert.equal(x.document.activeElement.getAttribute('aria-label'),'Row 1, C101, new cell');
  x.type('A','Tab');press('row');
  assert.equal(x.document.activeElement.getAttribute('aria-label').startsWith('Row 1001, '),true);
- assert.equal(x.document.querySelector('.pp-sheet-tail').rows.length,999);assert.match(x.document.querySelector('.pp-sheet-added').textContent,/1 new cell/,'waiting cells stay');
+ assert.equal([...x.document.querySelectorAll('.pp-sheet-tail th')].at(-1).textContent,'1001');assert.match(x.document.querySelector('.pp-sheet-added').textContent,/1 new cell/,'waiting cells stay');
  assert.equal(x.document.querySelectorAll('#pe-head [aria-label="Add a column"]').length,1);
 });
 test('a click elsewhere saves the new cells first; discard and Escape drop them',async t=>{
