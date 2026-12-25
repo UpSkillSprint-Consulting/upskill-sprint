@@ -37,6 +37,18 @@ export function createGpmControls(document,form){
   const button=node('button',text);button.type='button';button.addEventListener('click',action);parent.append(button);return button;
  }
  const panels=section('Matrix panels and appearance');
+ const preset=select(panels,{},'preset','Matrix layout preset',picks(['','Choose a layout'],['summary','Relationship summary'],
+  ['curves','Grouped points and density'],['histograms','Grouped points and histograms'],['normal','Grouped histograms with normal fit'],
+  ['fits','Fits and correlations'],['compact','Lower triangle only']));
+ const layouts={summary:['full','correlation','points','kde'],curves:['full','points','points','kde'],
+  histograms:['full','points','points','histogram'],normal:['full','points','points','normal'],
+  fits:['full','correlation','fit','histogram-kde'],compact:['lower','none','points','histogram']};
+ preset.addEventListener('change',()=>{
+  if(!preset.value)return;
+  [settings.layout.value,settings.upper.value,settings.lower.value,settings.diagonal.value]=layouts[preset.value];
+  settings.densityFill.checked=['curves','fits'].includes(preset.value);
+  preset.value='';
+ });
  panels.open=true;
  select(panels,settings,'layout','Matrix layout',picks(['full','Full matrix'],['upper','Upper triangle'],['lower','Lower triangle']));
  select(panels,settings,'upper','Numeric upper triangle',GPM_PANELS);
@@ -46,6 +58,9 @@ export function createGpmControls(document,form){
  select(panels,settings,'mixedLower','Mixed lower triangle',GPM_MIXED);
  select(panels,settings,'categoricalPair','Categorical pairs',picks(['heatmap','Contingency heatmap'],['mosaic','Mosaic'],['none','Hide']));
  select(panels,settings,'histogramScale','Histogram scale',counts);
+ number(panels,settings,'cellSize','Panel size (px)',100,260);
+ check(panels,settings,'ticks','Show outer tick values');
+ check(panels,settings,'densityFill','Fill density curves');
  number(panels,settings,'bins','Histogram bins',4,64);
  number(panels,settings,'smoothing','Density bandwidth multiplier',.25,4,.05);
  select(panels,settings,'marker','Marker shape',markers);
@@ -58,6 +73,11 @@ export function createGpmControls(document,form){
  const fitPanel=section('Correlation and regression');
  select(fitPanel,settings,'significance','Correlation significance',picks(['stars','Significance stars'],['p','Two-sided p-value'],['q','Adjusted q-value'],['none','Hide']));
  number(fitPanel,settings,'decimals','Correlation decimals',1,6);
+ check(fitPanel,settings,'showR','Show Pearson r');
+ check(fitPanel,settings,'showEquation','Show regression equation');
+ check(fitPanel,settings,'showR2','Show R²');
+ check(fitPanel,settings,'includeFitBands','Include fit bands in auto range');
+ color(fitPanel,settings,'fitColor','Fit line color');
  check(fitPanel,settings,'showN','Show eligible pair count');
  select(fitPanel,settings,'correlationScope','Correlation grouping',fitScopes);
  select(fitPanel,settings,'fitScope','Regression grouping',fitScopes);
@@ -73,6 +93,7 @@ export function createGpmControls(document,form){
  colorPanel.append(colors);
  button(colorPanel,'Add group color',()=>addColor({}));
 
+ const rangeFields={};
  const railPanel=section('Two marginal layers on each side');
  for(const [key,title] of GPM_RAILS){
   const details=node('details'),heading=node('summary',title),state={};
@@ -82,7 +103,18 @@ export function createGpmControls(document,form){
   color(details,state,'color',title+' color');
   number(details,state,'opacity',title+' opacity',.1,1,.01);
   number(details,state,'width',title+' line width',.5,6,.1);
-  number(details,state,'bins',title+' bins',4,64);
+  const bins=number(details,state,'bins',title+' bins',1,80);
+  const range=rangeFields[key]={};
+  for(const [field,label] of [['start','bin start'],['end','bin end'],['width','bin width']])
+   number(details,range,field,title+' '+label,undefined,undefined,'any');
+  const syncRange=()=>{
+   const histogram=['histogram','normal','histogram-kde','distribution'].includes(state.type.value);
+   for(const control of [range.start,range.end,range.width])control.disabled=control.parentElement.hidden=!histogram;
+   bins.disabled=bins.parentElement.hidden=!histogram||range.width.value!=='';
+  };
+  state.type.addEventListener('change',syncRange);
+  range.width.addEventListener('input',syncRange);
+  range.sync=syncRange;
   number(details,state,'smoothing',title+' bandwidth multiplier',.25,4,.05);
   select(details,state,'scale',title+' scale',counts.slice(0,2));
   check(details,state,'cumulative',title+' cumulative histogram');
@@ -158,7 +190,11 @@ export function createGpmControls(document,form){
  return {
   load(options){
    load(settings,options);
-   for(const [key] of GPM_RAILS)load(railSettings[key],options.rails[key]);
+   for(const [key] of GPM_RAILS){
+    load(railSettings[key],options.rails[key]);
+    const {sync,...fields}=rangeFields[key];
+    load(fields,options.rails[key].range??{});sync();
+   }
    variableFields.clear();variables.replaceChildren();
    overrides.length=colorOverrides.length=0;cells.replaceChildren();colors.replaceChildren();
    this.updateColumns(columns,grouped,options);
@@ -203,7 +239,11 @@ export function createGpmControls(document,form){
      const entry=values(fields);
      return {...entry,fitScope:entry.fitScope||null,intervals:entry.intervals||null};
     }),colors:colorOverrides.map(({fields})=>values(fields)),
-    rails:Object.fromEntries(Object.entries(railSettings).map(([key,fields])=>[key,{...values(fields),grouped:grouped&&fields.grouped.checked}]))};
+    rails:Object.fromEntries(Object.entries(railSettings).map(([key,fields])=>{
+     const {start,end,width}=rangeFields[key],range=[start,end,width].some(control=>!control.disabled&&control.value!=='')
+      ?{start:val(start),end:val(end),...(width.value!==''?{width:val(width)}:{})}:null;
+     return [key,{...values(fields),bins:fields.bins.disabled?null:val(fields.bins),grouped:grouped&&fields.grouped.checked,...(range?{range}:{})}];
+    }))};
   },
  };
 }

@@ -67,8 +67,14 @@ export function gpmFigure(data,graph,width,height){
   const root=axisRoots.get(index);
   const linked=o.linkedAxes&&root;
   if(!root)axisRoots.set(index,ref);
-  const side=ref[0],range=settings&&settings.min!==null?[settings.min,settings.max]:null;
-  const axis={type:'linear',domain,anchor,automargin:false,showticklabels:ticks&&adaptive.labels!=='hide',showgrid:graph.grid,
+  const side=ref[0];
+  let range=settings&&settings.min!==null?[settings.min,settings.max]:null;
+  if(!range&&!o.includeFitBands&&variable.bounds){
+   const [min,max]=variable.bounds;
+   const padding=max===min?(Math.abs(min)||1)*.05:Math.abs(max/2-min/2)*.1;
+   range=[Number.isFinite(min-padding)?min-padding:min,Number.isFinite(max+padding)?max+padding:max];
+  }
+  const axis={type:'linear',domain,anchor,automargin:false,showticklabels:o.ticks&&ticks&&adaptive.labels!=='hide',showgrid:graph.grid,
    showline:true,linecolor:template.layout.xaxis.linecolor,zeroline:false,ticks:ticks?'outside':'',
    ...(variable.categorical?{range:[-.5,Math.max(.5,variable.levels.length-.5)],tickmode:'array',
     tickvals:variable.levels.map((_,i)=>i),ticktext:variable.levels.map(name=>escape(name.length>15?name.slice(0,14)+'…':name))}:
@@ -102,6 +108,8 @@ export function gpmFigure(data,graph,width,height){
    };
    plot=plot.groups?{...plot,groups:plot.groups.map(group=>({...group,plot:normalize(group.plot)}))}:normalize(plot);
   }
+  const boxMean=part=>part.box&&!settings.showMean?{...part,box:{...part.box,mean:null}}:part;
+  plot=plot.groups?{...plot,groups:plot.groups.map(group=>({...group,plot:boxMean(group.plot)}))}:boxMean(plot);
   const side=orientation(dimension),local={xaxis:{},yaxis:{},template},normalized={...plot,type};
   const parts=addMarginalHistograms(local,{[side]:normalized},localColors,false,{},null,
    normalized.groups?undefined:localColors[0],{[side]:{color:settings.color||undefined,opacity:settings.opacity??undefined,width:settings.width??undefined}});
@@ -114,7 +122,8 @@ export function gpmFigure(data,graph,width,height){
    const group=normalized.groups?groups.findIndex(label=>trace.name.startsWith((horizontal?'Top':'Right')+' · '+escape(label)+' ')):-1;
    const showlegend=groups.length>1&&group>=0&&!legendNames.has(group);
    if(showlegend)legendNames.add(group);
-   traces.push({...trace,xaxis:x,yaxis:y,name:showlegend?escape(groups[group]):escape(variables[index].label)+' · '+trace.name,
+   const fill=o.densityFill&&type==='kde'?{fill:horizontal?'tozeroy':'tozerox'}:{};
+   traces.push({...trace,...fill,xaxis:x,yaxis:y,name:showlegend?escape(groups[group]):escape(variables[index].label)+' · '+trace.name,
     ...(group>=0?{legendgroup:'group'+group,showlegend}:{})});
   }
  }
@@ -142,9 +151,9 @@ export function gpmFigure(data,graph,width,height){
     pair.correlation;
    const rows=(stats.length?stats:pair.correlation.slice(0,1)).slice(0,groups.length>4?4:6);
    const lines=rows.map(({label,r,p,q,n})=>{
-    const coefficient=r===null?'Unavailable':r.toFixed(o.decimals);
+    const coefficient=o.showR?(r===null?'r unavailable':'r = '+r.toFixed(o.decimals)):'';
     const significance=o.significance==='stars'?stars(p):o.significance==='p'?' · p='+compact(p):o.significance==='q'?' · q='+compact(q):'';
-    return (rows.length>1?escape(label)+' · ':'')+'r = '+coefficient+significance+(o.showN?' · n='+n:'');
+    return (rows.length>1?escape(label)+' · ':'')+[coefficient,significance.replace(/^ · /,''),o.showN?'n='+n:''].filter(Boolean).join(' · ');
    });
    note(center(xd),center(yd),lines.join('<br>'),{font:{size:Math.max(8,Math.min(13,Math.floor(width/gridSize/11)))},align:'center'});
    return;
@@ -188,9 +197,13 @@ export function gpmFigure(data,graph,width,height){
     selected:{marker:{opacity:1}},unselected:{marker:{opacity:.18}},
     hovertemplate:'%{customdata[1]}: %{x}<br>%{customdata[2]}: %{y}<br>Worksheet row %{customdata[0]}<br>%{customdata[3]}<extra>%{fullData.name}</extra>'});
   }
+  const descriptions=[];
   for(const fit of pair.fits?.[side]??[]){
    if(!fit.ok)continue;
-   const color=options?.color||(palette[groups.indexOf(fit.label)]??ink);
+   const color=options?.color||o.fitColor||(palette[groups.indexOf(fit.label)]??ink);
+   const equation='y = '+compact(fit.slope)+'x '+(fit.intercept<0?'−':'+')+' '+compact(Math.abs(fit.intercept));
+   const description=[o.showEquation?equation:'',o.showR2?'R² = '+compact(fit.rSquared):''].filter(Boolean).join(' · ');
+   if(description)descriptions.push(escape(fit.label)+' · '+description);
    if(fit.intervals)for(const [kind,band] of Object.entries(fit.intervals)){
     if(kind==='x')continue;
     const index=kind==='confidence'?0:1;
@@ -201,6 +214,7 @@ export function gpmFigure(data,graph,width,height){
    traces.push({type:'scatter',mode:'lines',xaxis:x,yaxis:y,x:fit.x,y:fit.y,name:escape(fit.label)+' linear fit',
     showlegend:false,line:{color,width:options?.width??graph.overrides?.lineWidth??2},hovertemplate:'Linear fit<extra></extra>'});
   }
+  if(descriptions.length)note(xd[0]+.006,yd[1]-.008,descriptions.join('<br>'),{xanchor:'left',yanchor:'top',align:'left',font:{size:9}});
  }
 
  function drawCategorical(pair,xd,yd,i,j,tx,ty,options){
@@ -214,9 +228,15 @@ export function gpmFigure(data,graph,width,height){
   if(type==='heatmap'){
    const [x,y]=makeAxes(xd,yd,i,j,tx,ty);
    const labelsX=variables[i].levels,labelsY=variables[j].levels;
-   traces.push({type:'heatmap',xaxis:x,yaxis:y,x:labelsX.map((_,i)=>i),y:labelsY.map((_,i)=>i),z:table,showscale:false,
-    customdata:table.map((row,r)=>row.map((_,c)=>escape(labelsX[c])+' · '+escape(labelsY[r]))),
-    hovertemplate:'%{customdata}<br>Count: %{z}<extra></extra>'});
+   const peak=Math.max(1,...table.flat()),pointsX=[],pointsY=[],descriptions=[];
+   for(const [row,counts] of table.entries())for(const [column,count] of counts.entries()){
+    const text=escape(labelsX[column])+' · '+escape(labelsY[row])+'<br>Count: '+count;
+    pointsX.push(column);pointsY.push(row);descriptions.push(text);
+    shapes.push({type:'rect',xref:x,yref:y,x0:column-.5,x1:column+.5,y0:row-.5,y1:row+.5,
+     line:{color:template.layout.plot_bgcolor,width:1},fillcolor:options?.color||colors[0],opacity:.07+.88*count/peak,layer:'below'});
+   }
+   traces.push({type:'scatter',mode:'markers',xaxis:x,yaxis:y,x:pointsX,y:pointsY,customdata:descriptions,
+    marker:{color:'rgba(0,0,0,0)',size:15},hovertemplate:'%{customdata}<extra></extra>',showlegend:false,name:'Contingency heatmap'});
    return;
   }
   let left=0;
@@ -244,6 +264,7 @@ export function gpmFigure(data,graph,width,height){
   if(row!==col&&o.layout!=='full'&&o.layout!==side)continue;
   const xd=xDomain(col),yd=yDomain(row),tx=row===gridSize-1,ty=col===0;
   if(row===col){
+   if((options?.type??o.diagonal)==='label'){note(center(xd),center(yd),escape(variables[col].label));continue;}
    if((options?.type??o.diagonal)!=='none'){
     if(variables[col].categorical)drawCounts(diagonal[col].counts,'x',xd,yd,col,tx,options??{});
     else for(const [slot,{type,plot}] of diagonal[col].plots.entries()){
@@ -298,7 +319,7 @@ export function gpmFigure(data,graph,width,height){
  if(!traces.length){const [x,y]=makeAxes([0,1],[0,1],null,null,false,false);traces.push({type:'scatter',x:[null],y:[null],xaxis:x,yaxis:y,showlegend:false});}
  layout.barmode='group';
  layout.showlegend=showChartLegend(graph,groups.length);
- layout.legend={...plotlyLegendOptions(graph,width,traces.filter(trace=>trace.showlegend)),x:0,y:-.12,orientation:'h'};
+ layout.legend={x:0,y:-.12,orientation:'h',...plotlyLegendOptions(graph,width,traces.filter(trace=>trace.showlegend))};
  orderPlotlyLegend(traces,graph);
  return {traces,layout};
 }
@@ -345,8 +366,8 @@ export function renderGpm(document,host,data,graph,loadRenderer,{onReady,onError
   if(!renderer||disposed)return;
   if(rendering){queued=true;return;}
   const count=data.result.variables.length,manual=chartHeight(frame),available=frame.clientWidth||900;
-  const width=Math.min(2400,manual?Math.max(240,available):Math.max(Math.min(available,1400),count*145+95));
-  const height=manual??Math.min(2300,Math.max(365,count*140+125));
+  const width=Math.min(2400,manual?Math.max(240,available):Math.max(Math.min(available,1400),count*(data.request.options.cellSize+5)+95));
+  const height=manual??Math.min(2300,Math.max(365,count*data.request.options.cellSize+125));
   const size=width+':'+height;
   if(lastSize===size)return;
   lastSize=size;rendering=true;

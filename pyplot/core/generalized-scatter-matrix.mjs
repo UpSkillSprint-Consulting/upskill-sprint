@@ -10,7 +10,7 @@ import {pearsonCorrelation} from './profile-paired.mjs';
 import {fitScatterLines} from './scatter-linear-fit.mjs';
 import {formatHoverValue} from './scatter-hover.mjs';
 import {computeScatterMarginal,computeGroupedScatterMarginal} from './scatter-marginal-statistics.mjs';
-import {MARGINAL_CHOICES,isHistogramMarginal} from './scatter-marginal-options.mjs';
+import {MARGINAL_CHOICES,isHistogramMarginal,marginalEdges,MAX_MARGINAL_BINS} from './scatter-marginal-options.mjs';
 
 export const GPM='generalized-scatter-matrix';
 export const GPM_NAME='Enhanced Generalized Scatterplot Matrix (GPM)';
@@ -18,7 +18,7 @@ export const GPM_LIMIT=12;
 export const GPM_MARGINALS=[['none','None'],...MARGINAL_CHOICES];
 export const GPM_PANELS=[['correlation','Pearson correlation'],['points','Scatter points'],['fit','Scatter and linear fit'],['density','2D density bins'],['none','Hide']];
 export const GPM_MIXED=[['box','Box plot'],['histogram','Histogram by level'],['violin','Violin'],['strip','Strip'],['raincloud','Raincloud'],['none','Hide']];
-export const GPM_DIAGONALS=[...GPM_MARGINALS,['box-kde','Box Plot + Density'],['box-violin','Box Plot + Violin'],['box-histogram','Box Plot + Histogram'],['box-normal','Box Plot + Histogram with normal fit'],['box-ecdf','Box Plot + ECDF'],['density-rug','Density + Rug']];
+export const GPM_DIAGONALS=[...GPM_MARGINALS,['box-kde','Box Plot + Density'],['box-violin','Box Plot + Violin'],['box-histogram','Box Plot + Histogram'],['box-normal','Box Plot + Histogram with normal fit'],['box-ecdf','Box Plot + ECDF'],['density-rug','Density + Rug'],['violin-histogram','Violin + Histogram'],['label','Variable name']];
 export const GPM_CELL_TYPES=[...GPM_PANELS.filter(([key])=>key!=='none'),...GPM_DIAGONALS,['bars','Category bars'],['heatmap','Contingency heatmap'],['mosaic','Mosaic']];
 export const GPM_RAILS=[['top1','Top layer 1'],['top2','Top layer 2'],['right1','Right layer 1'],['right2','Right layer 2']];
 const invalid=message=>{throw new DataError('INVALID_STATISTICAL_REQUEST',message);};
@@ -28,16 +28,16 @@ const numeric=(value,min,max)=>Number.isFinite(value)&&value>=min&&value<=max;
 const member=(options,value)=>options.some(([key])=>key===value);
 export const gpmColumn=column=>isScatterMeasurement(column)||isHistogramCategory(column);
 export const gpmDiagonalTypes=type=>({ 'box-kde':['box','kde'],'box-violin':['box','violin'],'box-histogram':['box','histogram'],
- 'box-normal':['box','normal'],'box-ecdf':['box','ecdf'],'density-rug':['kde','rug'] })[type]??(type==='none'?[]:[type]);
+ 'box-normal':['box','normal'],'box-ecdf':['box','ecdf'],'density-rug':['kde','rug'],'violin-histogram':['violin','histogram'] })[type]??(type==='none'?[]:[type]);
 
 export function normalizeGpmOptions(input,columnId){
  checkFields(input,['columnIds','missing','categoryColumnId','categoricalIds','hoverColumnIds','upper','lower','diagonal','mixedUpper',
   'mixedLower','categoricalPair','layout','correlationScope','significance','showN','decimals','fitScope','intervals','confidenceLevel','bins','smoothing',
-  'marker','pointSize','opacity','pointLimit','colors','axes','cells','rails','linkedAxes','linkedSelection','histogramScale'],code);
+  'marker','pointSize','opacity','pointLimit','colors','axes','cells','rails','linkedAxes','linkedSelection','histogramScale','cellSize','ticks','showR','showEquation','showR2','fitColor','densityFill','includeFitBands'],code);
  const {columnIds,missing='pairwise',categoryColumnId=null,categoricalIds=[],hoverColumnIds=[],upper='correlation',lower='points',
   diagonal='kde',mixedUpper='box',mixedLower='histogram',categoricalPair='heatmap',layout='full',correlationScope='pooled',significance='stars',showN=true,
   decimals=3,fitScope='pooled',intervals='none',confidenceLevel=95,bins=16,smoothing=1,marker='circle',pointSize=5,opacity=.72,pointLimit=400,
-  colors=[],axes=[],cells=[],rails={},linkedAxes=true,linkedSelection=true,histogramScale='count'}=input;
+  colors=[],axes=[],cells=[],rails={},linkedAxes=true,linkedSelection=true,histogramScale='count',cellSize=140,ticks=true,showR=true,showEquation=false,showR2=false,fitColor='',densityFill=false,includeFitBands=true}=input;
  const base=normalizeCorrelationOptions({columnIds,missing},columnId);
  const ids=(list,max)=>Array.isArray(list)&&list.length<=max&&new Set(list).size===list.length&&
   list.every(id=>typeof id==='string'&&id.trim()&&id.length<=4096);
@@ -51,7 +51,7 @@ export function normalizeGpmOptions(input,columnId){
    !['count','density','percent'].includes(histogramScale)||!['circle','square','diamond','cross','x','triangle-up','triangle-down'].includes(marker)||
    !numeric(confidenceLevel,50,99.9)||!Number.isInteger(decimals)||!numeric(decimals,1,6)||!Number.isInteger(bins)||!numeric(bins,4,64)||
    !Number.isInteger(pointLimit)||!numeric(pointLimit,50,1200)||!numeric(smoothing,.25,4)||!numeric(pointSize,2,14)||
-   !numeric(opacity,.1,1)||[showN,linkedAxes,linkedSelection].some(value=>typeof value!=='boolean'))invalid('Choose valid matrix and display settings.');
+   !numeric(opacity,.1,1)||(!Number.isInteger(cellSize)||!numeric(cellSize,100,260))||fitColor!==''&&!hex(fitColor)||[showN,linkedAxes,linkedSelection,ticks,showR,showEquation,showR2,densityFill,includeFitBands].some(value=>typeof value!=='boolean'))invalid('Choose valid matrix and display settings.');
  if(!Array.isArray(colors)||colors.length>12||!Array.isArray(axes)||axes.length>GPM_LIMIT)invalid('Choose valid matrix colors and axis ranges.');
  const colorKeys=new Set(),axisKeys=new Set();
  const palette=colors.map(entry=>{
@@ -89,18 +89,25 @@ export function normalizeGpmOptions(input,columnId){
  const layers={};
  for(const [key] of GPM_RAILS){
   const rail=rails[key]??{};
-  checkFields(rail,['type','grouped','bins','smoothing','color','opacity','width','scale','cumulative','quartiles','showOutliers','showPoints','showMean','distribution'],code);
+  checkFields(rail,['type','grouped','bins','smoothing','color','opacity','width','scale','cumulative','quartiles','showOutliers','showPoints','showMean','distribution','range'],code);
   const {type='none',grouped=false,bins=null,smoothing=1,color='',opacity=1,width=1.5,scale='count',cumulative=false,
-   quartiles='linear',showOutliers=false,showPoints=false,showMean=false,distribution='logistic'}=rail;
-  if(!member(GPM_MARGINALS,type)||bins!==null&&(!Number.isInteger(bins)||!numeric(bins,4,64))||!numeric(smoothing,.25,4)||
+   quartiles='linear',showOutliers=false,showPoints=false,showMean=false,distribution='logistic',range=null}=rail;
+  if(!member(GPM_MARGINALS,type)||bins!==null&&(!Number.isInteger(bins)||!numeric(bins,1,MAX_MARGINAL_BINS))||!numeric(smoothing,.25,4)||
     color!==''&&!hex(color)||!numeric(opacity,.1,1)||!numeric(width,.5,6)||!['count','density'].includes(scale)||
     !['linear','inclusive','exclusive'].includes(quartiles)||!['logistic','uniform'].includes(distribution)||
     [grouped,cumulative,showOutliers,showPoints,showMean].some(value=>typeof value!=='boolean'))invalid('Choose valid settings for each marginal layer.');
-  layers[key]={type,grouped,bins,smoothing,color,opacity,width,scale,cumulative,quartiles,showOutliers,showPoints,showMean,distribution};
+  if(range!==null){
+   checkFields(range,['start','end','width'],code);
+   const {start,end,width}=range;
+   if(!isHistogramMarginal(type)||!Number.isFinite(start)||!Number.isFinite(end)||start>=end||
+     width!==undefined&&(!Number.isFinite(width)||width<=0||bins!==null))invalid('Enter increasing histogram bounds and use either a positive bin width or a fixed bin count.');
+   marginalEdges(start,end,width,bins??16);
+  }
+  layers[key]={type,grouped,bins,smoothing,color,opacity,width,scale,cumulative,quartiles,showOutliers,showPoints,showMean,distribution,...(range?{range:{...range}}:{})};
  }
  return {...base,categoryColumnId,categoricalIds:[...categoricalIds],hoverColumnIds:[...hoverColumnIds],upper,lower,diagonal,mixedUpper,mixedLower,
   categoricalPair,layout,correlationScope,significance,showN,decimals,fitScope,intervals,confidenceLevel,bins,smoothing,marker,pointSize,opacity,pointLimit,
-  colors:palette,axes:ranges,cells:overrides,rails:layers,linkedAxes,linkedSelection,histogramScale};
+  colors:palette,axes:ranges,cells:overrides,rails:layers,linkedAxes,linkedSelection,histogramScale,cellSize,ticks,showR,showEquation,showR2,fitColor,densityFill,includeFitBands};
 }
 
 export function gpmColumns(dataset,request){
@@ -186,6 +193,11 @@ export async function computeGpm(dataset,request,{signal,onProgress}={}){
    if(!Number.isFinite(value))continue;
    if(variable.categorical)counts[membership[j]][value]++;
    else{input.push(value);memberIds.push(membership[j]);}
+  }
+  if(input.length){
+   let min=Infinity,max=-Infinity;
+   for(const value of input){min=Math.min(min,value);max=Math.max(max,value);}
+   variable.bounds=[min,max];
   }
   const plots=[],cell=override(i,i);
   if(!variable.categorical)for(const type of gpmDiagonalTypes(cell?.type??o.diagonal).filter(type=>member(GPM_MARGINALS,type)))plots.push({

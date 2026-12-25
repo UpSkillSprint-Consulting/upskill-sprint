@@ -20,7 +20,7 @@ async function setup(){
 
 test('Mixed matrix computes categorical counts, mixed distributions, and numeric associations from eligible rows',async()=>{
  const {run,ids:[sex,weight,height]}=await setup();
- const data=await run({lower:'fit',fitScope:'both',intervals:'both',hoverColumnIds:[sex],
+ const data=await run({lower:'fit',fitScope:'both',intervals:'both',hoverColumnIds:[sex],showR:false,includeFitBands:false,showEquation:true,showR2:true,fitColor:'#234567',
   cells:[{row:weight,column:height,type:'kde',variable:'y'}],
   rails:{top1:{type:'normal',grouped:true},top2:{type:'rug'},right1:{type:'box'},right2:{type:'ecdf'}}});
  assert.equal(data.result.eligibleRows,7);
@@ -39,9 +39,13 @@ test('Mixed matrix computes categorical counts, mixed distributions, and numeric
  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
  const {gpmFigure,gpmCsv}=await import('../pyplot/core/generalized-scatter-matrix-render.mjs');
  const figure=gpmFigure(data,defaultGraphOptions(),1000,800);
+ assert.ok(Object.values(figure.layout).some(axis=>axis?.range?.[0]===1.5&&axis.range[1]===12.5));
  assert.ok(figure.traces.some(trace=>trace.name==='confidence interval'));
  assert.ok(figure.traces.some(trace=>trace.name==='prediction interval'));
- assert.ok(figure.traces.some(trace=>trace.type==='heatmap'));
+ assert.ok(figure.layout.annotations.some(item=>item.text.includes('y = ')&&item.text.includes('R² = ')));
+ assert.ok(figure.layout.annotations.every(item=>!item.text.includes('r = ')));
+ assert.ok(figure.traces.some(trace=>trace.name.endsWith('linear fit')&&trace.line.color==='#234567'));
+ assert.ok(figure.traces.some(trace=>trace.name==='Contingency heatmap'));
  assert.ok(figure.traces.some(trace=>trace.customdata?.some(point=>point?.[0]===1)));
  assert.match(gpmCsv(data).join(''),/"Weight","Height","Pooled",6/);
  assert.equal((await run({missing:'listwise'})).result.eligibleRows,6);
@@ -50,7 +54,8 @@ test('Mixed matrix computes categorical counts, mixed distributions, and numeric
 test('GPM configuration and selected plot choices survive local archive replay',async()=>{
  const {worker,run,ids:[sex,weight,height],createWorkerService}=await setup();
  const data=await run({cells:[{row:height,column:weight,type:'fit',fitScope:'group',intervals:'prediction',color:'#aa204a'}],
-  axes:[{id:weight,min:1,max:15,reference:8}],rails:{right2:{type:'box',showMean:true}},linkedAxes:false,layout:'lower'});
+  axes:[{id:weight,min:1,max:15,reference:8}],rails:{top1:{type:'histogram',range:{start:2,end:12,width:2}},right2:{type:'box',showMean:true}},cellSize:180,linkedAxes:false,layout:'lower'});
+ assert.equal(data.result.rails[1].top1.bins.length,5);
  const {GPM_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
  const graph={...defaultGraphOptions(),title:'Mixed relationships',formatting:{...defaultPlotFormatting(true),chartSize:{width:950,height:740,locked:true}}};

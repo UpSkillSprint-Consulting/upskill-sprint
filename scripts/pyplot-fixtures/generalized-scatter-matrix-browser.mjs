@@ -5,7 +5,7 @@ export async function checkGeneralizedScatterMatrix(browser,origin){
  const page=await browser.newPage({viewport:{width:1440,height:1050}});
  page.setDefaultTimeout(16000);
  const pageErrors=[];
- page.on('pageerror',error=>pageErrors.push(error.message));
+ page.on('pageerror',error=>{pageErrors.push(error.message);console.error(error);});
  try{
   const title='Enhanced Generalized Scatterplot Matrix (GPM)';
   const source=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
@@ -60,6 +60,10 @@ export async function checkGeneralizedScatterMatrix(browser,origin){
   for(const [title,type] of [['Top layer 1','normal'],['Top layer 2','rug'],['Right layer 1','box'],['Right layer 2','ecdf']]){
    await expand(setup,title);await field(setup,title+' plot').selectOption(type);
   }
+  await field(setup,'Top layer 1 bin start').fill('8');
+  await field(setup,'Top layer 1 bin end').fill('40');
+  await field(setup,'Top layer 1 bin width').fill('4');
+  await field(setup,'Show regression equation').check();
   await button(setup,'Create '+title).press('Enter');
   try{await plot.locator('.modebar').waitFor();}
   catch(error){
@@ -94,6 +98,9 @@ export async function checkGeneralizedScatterMatrix(browser,origin){
   await button(result,'Edit analysis').click();await editor.waitFor();
   await expand(setup,'Customize individual cells');
   assert.equal(await field(setup,'Cell regression intervals').inputValue(),'both');
+  await expand(setup,'Two marginal layers on each side');
+  await expand(setup,'Top layer 1');
+  assert.equal(await field(setup,'Top layer 1 bin width').inputValue(),'4');
   await field(setup,'Cell color').fill('#aa204a');
   await button(editor,'Apply changes').click();
   await editor.waitFor({state:'hidden'});
