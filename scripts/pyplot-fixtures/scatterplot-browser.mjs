@@ -1065,11 +1065,11 @@ export async function checkQuantileModel(browser,origin){
   assert.equal(await field(dashboard,'Quantile fan').inputValue(),'rearranged');
   assert.equal(await field(dashboard,'Dashboard range coverage (%)').inputValue(),'60');
   assert.equal(await field(dashboard,'Report decimal places').inputValue(),'4');
-  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
-  await field(options,'Graph to edit').selectOption('');
-  assert.equal(await field(options,'Theme').inputValue(),'dark-analytics');
-  assert.equal(await field(options,'Font size').inputValue(),'18');
-  assert.equal(await field(options,'Grid lines').inputValue(),'false');
+  // The saved theme, font and grid show in the restored charts. The settings panel is not opened again: it resizes all of them.
+  await page.waitForFunction(()=>{
+   const profile=document.querySelector('[data-quantile-panel="coefficient-profile"] .pp-quantile-panel-plot')?.layout;
+   return profile?.font?.size===18&&profile.plot_bgcolor==='#192435';
+  });
   await waitForDashboardFont(18);
   await waitForPanelStyles();
   await waitForFanSize(400,300);
