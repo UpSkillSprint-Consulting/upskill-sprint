@@ -1,5 +1,5 @@
 import {listPalettes} from './theme-catalog.mjs';
-import {FUSION_VIEWS,normalizeFusion} from './scatter-fusion.mjs';
+import {FUSION_VIEWS,normalizeFusion,parseSizeValues} from './scatter-fusion.mjs';
 
 export function createFusionControls(document,field,container,prefix){
  const panel=document.createElement('details'),summary=document.createElement('summary');
@@ -14,6 +14,21 @@ export function createFusionControls(document,field,container,prefix){
  };
  const minSize=number('Minimum bubble diameter (px)','minSize',2,60,'any','5');
  const maxSize=number('Maximum bubble diameter (px)','maxSize',2,100,'any','28');
+ const bubbleOpacity=number('Bubble opacity','bubbleOpacity',.05,1,'any','Use point opacity');
+ const outline=add('Bubble outline','outline','',[['theme','Use theme'],['match','Match bubble color'],['none','None']]);
+ const keyPanel=document.createElement('details'),keyHeading=document.createElement('summary');
+ keyHeading.textContent='Bubble size key';keyPanel.append(keyHeading);
+ const keyText=(label,key,maxLength,placeholder)=>Object.assign(add(label,key,'text',null,keyPanel),{maxLength,placeholder});
+ const sizeKey={
+  visible:add('Show size key','keyVisible','checkbox',null,keyPanel),
+  title:keyText('Size key title','keyTitle',80,'Column name'),
+  values:keyText('Size key values','keyValues',160,'Auto, or 50k, 100k, 150k'),
+  prefix:keyText('Text before each value','keyPrefix',8,'For example $'),
+  suffix:keyText('Text after each value','keySuffix',8,'For example kg'),
+  compact:add('Shorten large values (50,000 as 50k)','keyCompact','checkbox',null,keyPanel),
+  position:add('Size key position','keyPosition','',[['auto','Auto'],['right','Right'],['top','Above chart']],keyPanel),
+ };
+ panel.append(keyPanel);
  const bins=number('Hexagon resolution','bins',6,44,1,'Auto');
  const metric=add('Hexagon scale','metric','',[['count','Count'],['percent','Percentage of observations']]);
  const minCount=number('Minimum observations per hexagon','minCount',1,1_000_000,1,'1');
@@ -25,6 +40,7 @@ export function createFusionControls(document,field,container,prefix){
  const overlay=add('Observation overlay','overlay','',[['none','None'],['scatter','Points'],['bubble','Bubbles']]);
  const palette=add('Aggregate color palette','palette','',[['','Use theme'],...listPalettes('sequential').map(({id,name})=>[id,name])]);
  const opacity=number('Aggregate layer opacity','opacity',.05,1,'any','0.8');
+ const frame=add('Frame around chart','frame','checkbox'),minorGrid=add('Minor grid lines','minorGrid','checkbox');
  const appearances={};
  const details=document.createElement('details'),heading=document.createElement('summary');
  heading.textContent='Marginal appearance';details.append(heading);panel.append(details);
@@ -44,7 +60,11 @@ export function createFusionControls(document,field,container,prefix){
   show([bins,metric,minCount],active&&mode.value==='hexbin');
   show([bandwidth,levels,contours,densityScale,densityRange],active&&mode.value==='density');
   show([overlay,opacity,palette],active&&aggregate);
-  show([minSize,maxSize],active&&(mode.value==='bubble'||aggregate&&overlay.value==='bubble'));
+  const bubbles=active&&(mode.value==='bubble'||aggregate&&overlay.value==='bubble');
+  show([minSize,maxSize,bubbleOpacity,outline],bubbles);
+  keyPanel.hidden=!bubbles;
+  for(const [key,control] of Object.entries(sizeKey))control.disabled=!bubbles||key!=='visible'&&!sizeKey.visible.checked;
+  show([frame,minorGrid],active);
   show([size],active&&(!aggregate||overlay.value==='bubble'));
   mode.disabled=!active;
   hint.hidden=!active||!aggregate;
@@ -57,7 +77,7 @@ export function createFusionControls(document,field,container,prefix){
   if(!size.value&&mode.value==='bubble')mode.value='scatter';
   sync();
  });
- for(const control of [mode,overlay])control.addEventListener('change',sync);
+ for(const control of [mode,overlay,sizeKey.visible])control.addEventListener('change',sync);
  function setColumns(columns){
   const previous=size.value,Option=document.defaultView.Option;
   size.replaceChildren(new Option('None',''),...columns.map(column=>new Option(column.name+(column.unit?' ('+column.unit+')':''),column.id)));
@@ -66,13 +86,20 @@ export function createFusionControls(document,field,container,prefix){
  function load(enabled,settings,columns=[]){
   active=enabled;panel.hidden=!enabled;
   setColumns(columns);
-  const values=normalizeFusion(settings??{});
-  for(const [key,control] of Object.entries({mode,bins,metric,minCount,bandwidth,levels,contours,overlay,opacity,minSize,maxSize}))
+  // New charts start with see-through bubbles, so overlapping points stay visible.
+  const values=normalizeFusion(settings??{outline:'match',bubbleOpacity:.7});
+  for(const [key,control] of Object.entries({mode,bins,metric,minCount,bandwidth,levels,contours,overlay,opacity,minSize,maxSize,bubbleOpacity}))
    control.value=values[key]??'';
   densityScale.value=values.densityScale??'group';
   densityRange.value=values.densityRange??'auto';
   size.value=values.sizeColumnId??'';
   palette.value=values.palette??'';
+  outline.value=values.outline??'theme';
+  frame.checked=Boolean(values.frame);minorGrid.checked=Boolean(values.minorGrid);
+  const key=values.sizeKey??{};
+  sizeKey.visible.checked=key.visible!==false;sizeKey.compact.checked=Boolean(key.compact);
+  sizeKey.position.value=key.position??'auto';sizeKey.values.value=key.values?.join(', ')??'';
+  for(const name of ['title','prefix','suffix'])sizeKey[name].value=key[name]??'';
   for(const [key,entry] of Object.entries(appearances))for(const [name,control] of Object.entries(entry))
    control.value=values.marginalAppearance?.[key]?.[name]??'';
   sync();
@@ -84,9 +111,12 @@ export function createFusionControls(document,field,container,prefix){
     .map(([prop,control])=>[prop,prop==='color'?control.value:control.valueAsNumber]));
    if(Object.keys(values).length)marginalAppearance[key]=values;
   }
-  const nums={bins,minCount,bandwidth,levels,opacity,minSize,maxSize};
+  const nums={bins,minCount,bandwidth,levels,opacity,minSize,maxSize,bubbleOpacity};
+  const keySettings={visible:sizeKey.visible.checked,compact:sizeKey.compact.checked,position:sizeKey.position.value,
+   title:sizeKey.title.value,prefix:sizeKey.prefix.value,suffix:sizeKey.suffix.value,values:parseSizeValues(sizeKey.values.value)};
   return normalizeFusion({mode:mode.value,...(size.value?{sizeColumnId:size.value}:{}),
    metric:metric.value,densityScale:densityScale.value,densityRange:densityRange.value,contours:contours.value,overlay:overlay.value,palette:palette.value,marginalAppearance,
+   sizeKey:keySettings,outline:outline.value,frame:frame.checked,minorGrid:minorGrid.checked,
    ...Object.fromEntries(Object.entries(nums).filter(([,control])=>control.value!=='').map(([key,control])=>[key,control.valueAsNumber]))});
  }
  return {panel,load,capture,setColumns,view:()=>active?{mode:mode.value,overlay:overlay.value}:null,

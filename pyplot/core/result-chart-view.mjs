@@ -52,8 +52,9 @@ import {histogramAppearanceFor} from './histogram-appearance.mjs';
 import {histogramAxes,histogramFit,histogramFitExtent,showHistogramFit} from './histogram-group-fit.mjs';
 import {histogramBarHeight,histogramBinWidth,histogramScaleLabel} from './histogram-scale.mjs';
 import {createScatterPresentation} from './scatter-presentation.mjs';
-import {bubbleDiameter,fusionAggregate,fusionHasBubbles,fusionHasObservations} from './scatter-fusion.mjs';
-import {createFusionHexInspector,createFusionPointInspector,fusionBackground,fusionBubbleKey,fusionToolbar} from './scatter-fusion-render.mjs';
+import {bubbleDiameter,formatBubbleSize,fusionAggregate,fusionHasBubbles,fusionHasObservations} from './scatter-fusion.mjs';
+import {applyFusionSizeKey,fusionSizeKey} from './scatter-fusion-key.mjs';
+import {applyFusionFrame,createFusionHexInspector,createFusionPointInspector,fusionBackground,fusionToolbar,styleFusionBubbles} from './scatter-fusion-render.mjs';
 import {createScatterTrioView} from './scatter-trio-view.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -126,7 +127,7 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
     const marker={color:appearance?.markerColor??appearance?.color??style.markerColor??color,
       opacity:manualOpacity??display.factor??1,size:manualSize??Math.max(2,defaults.marker.size*(display.factor??1)),
       symbol:appearance?.symbol??(secondaryAxis?'diamond-open':style.symbol)};
-    if(bubble)marker.size=[];
+    if(bubble){marker.size=[];styleFusionBubbles(marker,settings,appearance?.opacity??manualOpacity);}
     else markerRules?.set(marker,{size:manualSize,opacity:manualOpacity,defaultSize:defaults.marker.size});
     return {mode,name:escape(secondaryAxis&&categories?scatter.yLabel+' · '+name:name),
       legendrank:index+(secondaryAxis?100:0),...(appearance?.opacity!=null?{opacity:appearance.opacity}:{}),
@@ -171,7 +172,8 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
     if(bubble)group.marker.size.push(source===null?0:bubbleDiameter(sizes.values[source],sizes,settings));
     if(group.text){
       const lines=source===null?[]:(hover?.fields??[]).map(field=>escape(field.name+': '+field.values[index]));
-      if(bubble&&source!==null)lines.push(escape(sizes.label+': '+sizes.values[source]));
+      if(bubble&&source!==null)lines.push(escape(sizes.label+': '+(settings.sizeKey?.prefix||settings.sizeKey?.suffix?
+        formatBubbleSize(sizes.values[source],{...settings.sizeKey,compact:false}):sizes.values[source])));
       group.text.push(lines.join('<br>'));
     }
     for(const [axis,error] of errorEntries){
@@ -536,7 +538,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
           layout.hovermode='closest';layout.dragmode='zoom';
         }
         let selection,svgTraces,resizeMarkers=[];
-        let currentFactor=1,visiblePointCount=0,backgroundTraces=[];
+        let currentFactor=1,visiblePointCount=0,backgroundTraces=[],placeSizeKey=null,keyBase=null,sizeKey=null;
         if(scatter){
           const {x}=scatter.alignment;
           if(style.equalScale&&!scatter.dateType&&!ranges.manual&&!bounds?.x&&!bounds?.y){layout.yaxis.scaleanchor='x';layout.yaxis.scaleratio=1;}
@@ -573,7 +575,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
           if(fusion&&!timeSlider){layout.hovermode='closest';layout.dragmode='zoom';}
           backgroundTraces=aggregateFusion?fusionBackground(scatter,template):[];
           if(backgroundTraces.length)layout.margin.r=Math.max(layout.margin.r,84);
-          if(fusionHasBubbles(fusion?.settings))layout.showlegend=true;
+          if(fusion)applyFusionFrame(layout,fusion.settings,template);
           const display=pointDisplay(adaptive,limit,x.length,width*height);
           const markerRules=new WeakMap();
           if(options.overrides?.markerSize&&!adaptive.pointSize)display.size=options.overrides.markerSize;
@@ -595,7 +597,16 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
             plot.classList.add('pp-scatter-top-marginal');
             layout.height=height=plot.clientHeight;
           }
-          const overlays=[...fitOverlay.traces,...marginals,...fusionBubbleKey(scatter,template,escape)];
+          const overlays=[...fitOverlay.traces,...marginals];
+          if(fusionHasBubbles(fusion?.settings)&&showPanelLegend){
+            const legendCount=new Set([...traces,...overlays].filter(trace=>trace.showlegend!==false&&trace.name).map(trace=>trace.name)).size;
+            keyBase={margin:layout.margin,shapes:layout.shapes??[],annotations:layout.annotations??[]};
+            placeSizeKey=target=>{
+              sizeKey=fusionSizeKey(scatter,options,template,escape,{width,height,margin:keyBase.margin,legendCount,secondary:hasSecondary});
+              applyFusionSizeKey(target,keyBase,sizeKey,height);
+            };
+            placeSizeKey(layout);
+          }
           updateFormatting([...backgroundTraces,...traces,...overlays]);
           renderer=await renderScatter(plot,traces,layout,config,{
             extraTraces:overlays,backgroundTraces,
@@ -609,7 +620,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
                 'Density uses all eligible primary X–Y pairs.'):'';
               const modeNote=aggregateFusion?(density?densityNote:'Hexbin uses all eligible primary X–Y pairs.')+
                 (scatter.frames||options.formatting?.presentation?.facetColumns?' Use Scatter or Bubble to show animation or scatter facets.':''):fusion?.sizes&&fusionHasBubbles(fusion.settings)?
-                'Bubble area scales with '+fusion.sizes.label+'. '+fusion.sizes.excluded+' primary pairs have no usable size.':'';
+                'Bubble area scales with '+fusion.sizes.label+'. '+fusion.sizes.excluded+' primary pairs have no usable size.'+(sizeKey?.note?' '+sizeKey.note:''):'';
               updateNote([scaleNote,modeNote,observationOverlay&&count<total?'Showing '+count.toLocaleString()+' of '+
                 total.toLocaleString()+' eligible pairs as an evenly spaced display sample.':''].filter(Boolean).join(' '));
             },
@@ -660,13 +671,15 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         }
         if(fusion?.aggregate)hexInspector=createFusionHexInspector(document,plot,fusion,ranges.onFusionRow);
         if(renderer.toImage){
-          imageSource=async format=>{
+          imageSource=async (format,exportLegend)=>{
             await selectionControls?.settled();
             if(!active)throw new Error('The plotted result changed.');
             const sized=Boolean(plot.closest('.pp-chart-canvas[data-pp-sized]'));
             const w=sized?plot.clientWidth:width,h=sized?plot.clientHeight:height;
             const scale=sized?1:Math.max(1,640/w,400/h);
-            return renderer.toImage(plot,{format,width:Math.round(w*scale),height:Math.round(h*scale)});
+            const {margin,shapes,annotations}=keyBase??{};
+            const source=sizeKey&&exportLegend==='hide'?{data:plot.data,layout:{...plot.layout,margin,shapes,annotations}}:plot;
+            return renderer.toImage(source,{format,width:Math.round(w*scale),height:Math.round(h*scale)});
           };
           onReady?.();
         }
@@ -691,11 +704,12 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
             width=nextWidth;height=nextHeight;
             const panels=comparisonChanged?(raincloud?raincloudPanels(boxFigure,raincloudBase,options,escape,width):
               boxViolinLayout(boxFigure,comparisonBase,options,escape,width)):{};
+            if(placeSizeKey)placeSizeKey(layout);
             const next={...layout,...panels};
             const formatting=plotlyAdaptiveUpdate(options,next,plot.data??traces,width,height,{
               categories:categoryAxes,legend:showPanelLegend,
             });
-            let newLayout={width,height,...formatting};
+            let newLayout={width,height,...formatting,...(placeSizeKey?{margin:layout.margin,shapes:layout.shapes,annotations:layout.annotations,title:layout.title}:{})};
             if(comparisonChanged){
               // Plotly relayout cannot update an axis object and its child keys in one call.
               setPlotlyAdaptiveLayout(next,formatting);

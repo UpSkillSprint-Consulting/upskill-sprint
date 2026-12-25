@@ -14,9 +14,11 @@ const inRange=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
 const integer=(n,min,max)=>Number.isInteger(n)&&inRange(n,min,max);
 
 export function normalizeFusion(input){
- checkFields(input,['mode','sizeColumnId','minSize','maxSize','bins','metric','minCount','bandwidth','densityScale','densityRange','levels','contours','overlay','opacity','palette','marginalAppearance'],code);
+ checkFields(input,['mode','sizeColumnId','minSize','maxSize','bins','metric','minCount','bandwidth','densityScale','densityRange','levels','contours','overlay','opacity','palette','marginalAppearance',
+  'sizeKey','outline','bubbleOpacity','frame','minorGrid'],code);
  const {mode='scatter',sizeColumnId,minSize=5,maxSize=28,bins=null,metric='count',minCount=1,
-  bandwidth=null,densityScale='group',densityRange='auto',levels=7,contours='filled',overlay='none',opacity=.8,palette='',marginalAppearance}=input;
+  bandwidth=null,densityScale='group',densityRange='auto',levels=7,contours='filled',overlay='none',opacity=.8,palette='',marginalAppearance,
+  sizeKey,outline='theme',bubbleOpacity=null,frame=false,minorGrid=false}=input;
  if(!FUSION_VIEWS.some(([id])=>id===mode)||!['none','scatter','bubble'].includes(overlay)||
     sizeColumnId!==undefined&&(typeof sizeColumnId!=='string'||!sizeColumnId.trim()||sizeColumnId.length>4096)||
     !sizeColumnId&&(mode==='bubble'||overlay==='bubble'))invalid('Choose a numeric bubble-size column.');
@@ -26,6 +28,9 @@ export function normalizeFusion(input){
     bandwidth!==null&&!inRange(bandwidth,.25,4)||!integer(levels,3,12)||!['filled','lines'].includes(contours)||!inRange(opacity,.05,1)||typeof palette!=='string'||palette&&getPalette(palette)?.kind!=='sequential')
   invalid('Choose valid hexbin or density settings.');
  if(!['group','shared'].includes(densityScale)||!['auto','full'].includes(densityRange))invalid('Choose a valid density scale and range.');
+ if(!['theme','match','none'].includes(outline)||bubbleOpacity!==null&&!inRange(bubbleOpacity,.05,1)||
+    typeof frame!=='boolean'||typeof minorGrid!=='boolean')invalid('Choose a bubble opacity from 0.05 to 1 and a valid outline.');
+ const key=normalizeSizeKey(sizeKey);
  const appearance={};
  if(marginalAppearance!==undefined){
   checkFields(marginalAppearance,['top','right','outerTop','outerRight'],code);
@@ -38,7 +43,58 @@ export function normalizeFusion(input){
   }
  }
  return {mode,...(sizeColumnId?{sizeColumnId}:{}),minSize,maxSize,bins,metric,minCount,
-  bandwidth,...(densityScale==='shared'?{densityScale}:{}),...(densityRange==='full'?{densityRange}:{}),levels,contours,overlay,opacity,...(palette?{palette}:{}),...(Object.keys(appearance).length?{marginalAppearance:appearance}:{})};
+  bandwidth,...(densityScale==='shared'?{densityScale}:{}),...(densityRange==='full'?{densityRange}:{}),levels,contours,overlay,opacity,...(palette?{palette}:{}),...(Object.keys(appearance).length?{marginalAppearance:appearance}:{}),
+  ...(key?{sizeKey:key}:{}),...(outline==='theme'?{}:{outline}),...(bubbleOpacity===null?{}:{bubbleOpacity}),
+  ...(frame?{frame}:{}),...(minorGrid?{minorGrid}:{})};
+}
+
+export const MAX_SIZE_KEY_VALUES=10;
+const sizeKeyText=(value,length)=>typeof value==='string'&&value.length<=length&&!/[\u0000-\u001f]/u.test(value);
+
+/** Keeps only the settings that differ from the automatic key, so older projects stay unchanged. */
+function normalizeSizeKey(input){
+ if(input===undefined)return null;
+ checkFields(input,['visible','title','values','prefix','suffix','compact','position'],code);
+ const {visible=true,title='',values=null,prefix='',suffix='',compact=false,position='auto'}=input;
+ if(typeof visible!=='boolean'||typeof compact!=='boolean'||!['auto','right','top'].includes(position)||
+    !sizeKeyText(title,80)||!sizeKeyText(prefix,8)||!sizeKeyText(suffix,8))
+  invalid('Use up to 80 characters for the size key title and 8 for a prefix or suffix.');
+ if(values!==null&&(!Array.isArray(values)||!values.length||values.length>MAX_SIZE_KEY_VALUES||
+    values.some(value=>!Number.isFinite(value)||value<0)))
+  invalid('Enter 1 to '+MAX_SIZE_KEY_VALUES+' size key values of zero or more.');
+ const key={...(visible?{}:{visible}),...(title.trim()?{title:title.trim()}:{}),
+  ...(values?{values:[...new Set(values)].sort((a,b)=>a-b)}:{}),...(prefix?{prefix}:{}),...(suffix?{suffix}:{}),
+  ...(compact?{compact}:{}),...(position==='auto'?{}:{position})};
+ return Object.keys(key).length?key:null;
+}
+
+/** Reads "50k, 100k, $150,": numbers separated by commas, semicolons or spaces, with k, M or B. */
+export function parseSizeValues(input){
+ const parts=input.split(/[,;\s]+/u).filter(Boolean);
+ if(!parts.length)return null;
+ return parts.map(part=>{
+  const match=/^[^\d.+-]*(\d+\.?\d*|\.\d+)([kmb])?[^\da-z.]*$/iu.exec(part);
+  // "50,000" splits into 50 and 000.
+  if(!match||/^0\d+$/.test(match[1]))
+   invalid('Enter size key values such as 50k, 100k, 150k. Write 50000 without a thousands separator.');
+  return Number(match[1])*({k:1e3,m:1e6,b:1e9}[match[2]?.toLowerCase()]??1);
+ });
+}
+
+export function formatBubbleSize(value,{prefix='',suffix='',compact=false}={}){
+ const [unit,letter]=compact?[[1e9,'B'],[1e6,'M'],[1e3,'k']].find(([size])=>value>=size)??[1,'']:[1,''];
+ const scaled=Number((value/unit).toPrecision(6));
+ const digits=scaled&&(scaled<1e-3||scaled>=1e15)?String(scaled):scaled.toLocaleString('en-US',{maximumFractionDigits:6});
+ return prefix+digits+letter+suffix;
+}
+
+/** Round values up to the largest measurement: 50, 100, 150 and so on. */
+export function niceSizeValues(max){
+ if(!max)return [0];
+ const rough=max/4,power=10**Math.floor(Math.log10(rough));
+ const step=[1,2,2.5,5,10].find(size=>size*power>=rough*(1-1e-9))*power;
+ const count=Math.floor(max/step*(1+1e-9));
+ return Array.from({length:count},(_,index)=>Number(((index+1)*step).toPrecision(12)));
 }
 
 export const fusionAggregate=fusion=>['hexbin','density'].includes(fusion?.mode);

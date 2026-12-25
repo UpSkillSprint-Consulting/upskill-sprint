@@ -1,4 +1,5 @@
-import {fusionToolbar} from './scatter-fusion-render.mjs';
+import {applyFusionSizeKey,fusionSizeKey} from './scatter-fusion-key.mjs';
+import {applyFusionFrame,fusionToolbar} from './scatter-fusion-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {defaultScatterStyle,mergeScatterCategories,scatterSampleIndex,scatterSeriesOrder,SCATTER_DUAL_AXIS_LIMIT,SCATTER_SVG_LIMIT} from './scatter-design.mjs';
 import {formatScatterX,scatterTimeLayout} from './scatter-axes.mjs';
@@ -204,6 +205,14 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
      const requested=options.formatting?.axisBounds?.[key[0]];
      delete axis.range;delete axis.autorange;
      Object.assign(axis,plotlyBounds(requested));
+    }
+   }
+   if(interactive){
+    applyFusionFrame(layout,scatter.fusion.settings,theme);
+    if(!facets){
+     const legendCount=new Set(traces.filter(trace=>trace.showlegend!==false&&trace.name).map(trace=>trace.name)).size;
+     const key=fusionSizeKey(scatter,options,theme,escape,{width,height,margin:base.margin,legendCount,secondary:Boolean(secondary)});
+     applyFusionSizeKey(layout,{margin:base.margin,shapes:[],annotations:[]},key,height);
     }
    }
    setPlotlyAdaptiveLayout(layout,plotlyAdaptiveUpdate(options,layout,traces,width,height));

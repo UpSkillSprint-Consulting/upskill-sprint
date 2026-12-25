@@ -68,6 +68,14 @@ export async function checkScatterFusion(browser,origin){
   assert.equal(raw.reduce((n,trace)=>n+trace.size.length,0),35);
   assert.equal(Math.min(...raw.flatMap(trace=>trace.size)),5);
   assert.equal(Math.max(...raw.flatMap(trace=>trace.size)),28);
+  const sizeKey=()=>plots.first().evaluate(node=>({circles:node.layout.shapes.filter(shape=>shape.type==='circle').map(shape=>shape.x1-shape.x0),
+   labels:node.layout.annotations.map(item=>item.text),drawn:node.querySelectorAll('.shapelayer path').length,
+   legend:[...node.querySelectorAll('.legendtext')].map(item=>item.textContent)}));
+  const key=await sizeKey();
+  assert.deepEqual(key.labels.filter(label=>/^(Volume|\d+)$/.test(label)),['Volume','10','20','30']);
+  assert.equal(key.drawn,3);
+  assert.ok(key.legend.every(label=>!label.includes('Volume')));
+  assert.ok((await plots.first().evaluate(node=>node.data.filter(trace=>['Day','Night'].includes(trace.name)).every(trace=>trace.marker.color.startsWith('rgba(')&&trace.marker.line.width===1.5))));
   assert.ok((await traces()).some(trace=>trace.yaxis==='y2')&&(await traces()).some(trace=>trace.yaxis==='y4'));
   assert.ok((await traces()).some(trace=>/prediction/i.test(trace.name)));
   await result.getByText('Select displayed source rows',{exact:false}).locator('input').fill('1, 3');

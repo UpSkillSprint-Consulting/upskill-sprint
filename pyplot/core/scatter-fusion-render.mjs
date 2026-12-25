@@ -1,6 +1,5 @@
 import {getPalette} from './theme-catalog.mjs';
 import {formatScatterX} from './scatter-axes.mjs';
-import {bubbleDiameter,fusionHasBubbles} from './scatter-fusion.mjs';
 
 export function fusionToolbar(selectable=false){
  return {staticPlot:false,displayModeBar:'hover',displaylogo:false,scrollZoom:false,
@@ -100,14 +99,21 @@ export function fusionBackground(scatter,template){
   keyTrace(1,scale,shared?'Shared relative density':scope?'Within-group relative density':'Relative density',anchor)];
 }
 
-export function fusionBubbleKey(scatter,template,escape){
- const {settings,sizes}=scatter.fusion??{};
- if(!sizes||!fusionHasBubbles(settings))return [];
- const ticks=sizes.max?[sizes.max/4,sizes.max/2,sizes.max]:[0];
- return ticks.map(value=>({type:'scatter',mode:'markers',x:[null],y:[null],hoverinfo:'skip',
-  name:escape(sizes.label+' '+Number(value.toPrecision(3))),legendgroup:'bubble-size',
-  legendgrouptitle:{text:'Bubble size'},legendrank:1000+value/(sizes.max||1),
-  marker:{color:template.layout.font.color,size:bubbleDiameter(value,sizes,settings),symbol:'circle'}}));
+/** Bubbles keep a solid outline when only their fill is see-through. */
+export function styleFusionBubbles(marker,settings,manualOpacity){
+ const color=marker.color,hex=/^#([0-9a-f]{6})$/i.exec(color)?.[1];
+ if(settings.bubbleOpacity!=null&&manualOpacity==null&&hex)
+  marker.color='rgba('+[0,2,4].map(at=>parseInt(hex.slice(at,at+2),16)).join(',')+','+settings.bubbleOpacity+')';
+ if(settings.outline==='match')marker.line={color,width:1.5};
+ if(settings.outline==='none')marker.line={width:0};
+}
+
+export function applyFusionFrame(layout,settings,template){
+ for(const [key,axis] of Object.entries(layout)){
+  if(!/^[xy]axis$/.test(key))continue;
+  if(settings?.frame)Object.assign(axis,{showline:true,mirror:true,linewidth:1.5,linecolor:template.layout[key]?.linecolor??template.layout.font.color});
+  if(settings?.minorGrid)axis.minor={showgrid:true,nticks:2};
+ }
 }
 
 export function createFusionHexInspector(document,plot,data,jumpToRow){
