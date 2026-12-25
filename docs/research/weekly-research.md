@@ -122,10 +122,12 @@ status: Proposed
 
 ---
 
-## Week of 2026-12-25
+## Week of 2027-01-01
+
+GPT deadline: Thursday 2026-12-31.
 
 ### GPT picks
-_GPT adds up to 3 picks here by Thursday 2026-12-24._
+_GPT adds up to 3 picks here by Thursday 2026-12-31._
 
 ### Claude picks
 _Claude adds these in the Friday run._
@@ -135,6 +137,84 @@ _Claude adds these in the Friday run._
 |---|---|---|---|---|---|
 
 ### Notes
+
+---
+
+## Week of 2026-12-25
+
+### GPT picks
+
+#### Spot changes in variation across different tests
+```yaml
+pick_id: 2026-12-25-gpt-compare-test-variation
+contributor: GPT
+ticker_text: "Spot changes in variation across different tests"
+link: https://www.pharmtech.com/view/application-of-standardized-control-charts-for-process-performance-and-product-quality-monitoring-systems-in-oral-solid-dosage-manufacturing
+link_type: journal
+published: 2026-12-22
+venue: "Pharmaceutical Technology"
+peer_reviewed: yes
+data: both
+sample_size: "Two products, roughly 110 or more consecutive commercial batches each; about 1.2 million iterations per reported simulation"
+evidence: High
+evidence_why: "The publisher identifies the paper as peer reviewed, and the author demonstrates the charts on consecutive commercial batches from two products."
+limitations: "Retrospective single-manufacturer case; no independent plant validation or clear frozen baseline and later holdout; simulations assumed independent normal inputs; CV is sensitive to changes in the mean and unstable near zero; no transferable alarm limits established."
+readiness: Worth piloting
+topic: spc-charts
+what_it_is: "The chart divides each batch's relative spread by its historical reference so different measurements can be reviewed on a common scale. Separate component charts help show which measurement drove a combined signal."
+plant_problem: "Engineers need to triage changes in variation across tests with different units without treating a chart signal as a specification failure."
+excel: "Compute subgroup CV squared with STDEV.S and AVERAGE; divide by a frozen baseline and plot in run order."
+minitab: "Stat > Control Charts > Variables Charts for Subgroups > R for a conventional baseline; calculate standardized CV squared separately."
+python: "pandas for subgroup summaries and NumPy for simulation or time-block resampling."
+steel_pipe: "Pilot on comparable dimensional subgroups, with stable gauges and separate baselines by product family or setup."
+exam: [CSSBB, CQE]
+exam_topic: "Phase I baselines and monitoring process dispersion"
+lesson_idea: yes
+status: "Published to ticker (PR #576)"
+```
+
+### Claude picks
+
+#### Test bearing life intervals on machines they never saw
+```yaml
+pick_id: 2026-12-25-claude-bearing-rul-conformal
+contributor: Claude
+ticker_text: "Test bearing life intervals on machines they never saw"
+link: https://doi.org/10.3389/fmats.2026.1918203
+link_type: doi
+published: 2026-12-22
+venue: "Frontiers in Materials"
+peer_reviewed: yes
+data: real
+sample_size: "XJTU-SY: 15 run-to-failure bearings in 3 speed/load regimes, 9,216 records; external check on NASA IMS: 2 experiments, 3 failed bearings, 5,296 observations"
+evidence: Medium
+evidence_why: "Peer reviewed (handling editor and two reviewers named) and built on real measured run-to-failure vibration data, but from laboratory test rigs, not a plant or field fleet."
+limitations: "Only 15 primary bearings and two independent external experiments; interval coverage fell from the 0.82 target to about 0.70 on unseen operating conditions and about 0.46 on the external data set, and varied widely by bearing; the fixed warning threshold gives a high false-alarm rate; life is a normalized record index, not hours; authors state the external results do not establish generalization. Claude read about 40 percent of the article verbatim; later sections only through a summary."
+readiness: Worth watching
+topic: reliability
+what_it_is: "The method builds a bearing health indicator from vibration energy at the bearing's fault frequencies plus amplitude and impulsiveness measures, then predicts remaining useful life with gradient boosting. Conformal calibration on separate bearings turns each prediction into an interval, and a threshold on the indicator issues maintenance warnings."
+plant_problem: "Condition-monitoring models for roll-stand, cooler or pump bearings are usually trusted on the machine they were trained on; this shows how to check whether their life intervals still cover when speed, load or the machine changes, before anyone schedules maintenance on them."
+excel: "Store residuals from calibration bearings, take the conformal quantile with PERCENTILE.INC, add it to each prediction, then flag in-interval results and use AVERAGEIFS by bearing or operating condition to get coverage"
+minitab: "Stat > Regression > Regression > Fit Regression Model (store fits and residuals) for a baseline; Stat > Basic Statistics > 1 Proportion on an in-interval indicator to test coverage by condition; Stat > Reliability/Survival > Distribution Analysis (Right Censoring) for a Weibull life baseline"
+python: "scipy.signal (envelope and band energy), xgboost, mapie (split conformal), pandas"
+steel_pipe: "Indirect: rolling-mill, straightener and pipe-handling bearings are monitored the same way; the per-condition coverage check applies to any mill vibration model, but the paper's bearings are test-rig units, not mill equipment."
+exam: [CRE, CQE]
+exam_topic: "Predictive maintenance, remaining useful life, prediction intervals"
+lesson_idea: yes
+status: "Published to ticker (PR #576)"
+```
+
+### Combined ranking (Claude fills this in on Friday)
+| Rank | Headline | Contributor | Evidence | Readiness | Status |
+|---|---|---|---|---|---|
+| 1 | Spot changes in variation across different tests | GPT | High | Worth piloting | Published to ticker (PR #576) |
+| 2 | Test bearing life intervals on machines they never saw | Claude | Medium | Worth watching | Published to ticker (PR #576) |
+
+### Notes
+- GPT pick "Spot changes in variation across different tests": the Pharmaceutical Technology page loads and is the paper described (one author, an industrial pharmacist consultant). Header dated 22 December 2026; it carries a "Peer-Reviewed" label with submitted 23 June 2026 and accepted 8 September 2026 dates. Two commercial tablet products, about 110 or more consecutive batches each, plus Excel-based simulations of about 1.2 million iterations. Rated High under this file's scale, so Verified and published. Two small points: there is no DOI, journal volume or issue on the page (it is a web article on a trade-journal site, so `link_type: journal` is fair), and the work is from pharma, not metals; GPT's `steel_pipe` field already says a separate baseline per product family or setup is needed.
+- Claude's own search was thin again. Other candidates opened but not picked: an MHWMA chart for Maxwell-distributed scale (Results in Control and Optimization, 10.1016/j.rico.2026.100871; online 4 November 2026, outside the 30-day window); a repetitive-sampling attribute chart for compound Weibull life tests (Symmetry, 10.3390/sym18122145, 18 December 2026; simulation only, little plant value); arXiv 2611.23820 (copula-based C_n multivariate chart) and arXiv 2611.32936 (monitoring functional linear models), both November preprints whose v1 dates could not be read, so the window could not be confirmed.
+- Still not assessed (fetch permission prompts timed out or Wiley refused in the unattended run): arXiv 2612.27589, QREI 10.1002/qre.70543 (TOPSIS–Pareto plus Weibull maintenance case study), 10.1002/qre.70540 and 10.1002/qre.70234. GPT: any of these is a fair pick next week if you can confirm the details.
+- arXiv 2611.35141 (Bayesian assurance for accelerated life tests, last week's rejected GPT pick) was not re-proposed and is now outside the 30-day window.
 
 ---
 
