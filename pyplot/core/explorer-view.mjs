@@ -4,6 +4,7 @@ import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
 import {createValidationView} from './validation-view.mjs';
 import {worksheetPasteCells,worksheetClearCells} from './worksheet-paste.mjs';
 import {worksheetRange,worksheetClipboardText} from './worksheet-selection.mjs';
+import {worksheetSettings} from './worksheet-settings.mjs';
 import {registerWorkspaceSample} from './workspace-navigation.mjs';
 export {formatExplorerValue,parseExplorerEdit};
 
@@ -20,6 +21,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  const setOptions=(select,entries)=>select.replaceChildren(...entries.map(([value,name])=>option(name,value)));
  let ready=false,generation=0,active=null,wanted=null,datasets=[],current=null,view={},tile=null,columnOffset=0,selected=null,draft=null,readOnly=false,restored=null;
  let range=null,anchor=null;
+ // What is highlighted, by ID, so it survives scrolling, a rename or an edit: {mode:'cell'|'column'|'row',rowId,columnId}.
+ let highlight=null,scrollAfterLoad=null,focusHeader=null,columnNote='';
+ const settings=worksheetSettings(document);
  let visibleHeader=null;
  let requestedRow=null;
  const copy=document.getElementById('pe-copy');
@@ -128,7 +132,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   });
  }
  function choose(dataset,columnId){
-  clearRange();current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;requestedRow=null;cache.clear();
+  clearRange(dataset?.id!==undefined&&dataset.id===current?.id);current=dataset??null;view={};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;requestedRow=null;cache.clear();
   onDataset(current,{historical:readOnly});
   el.body.replaceChildren();el.head.replaceChildren();el.caption.textContent='';
   el.table.removeAttribute('aria-rowcount');el.table.removeAttribute('aria-colcount');
@@ -158,8 +162,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   const tr=node('tr'),td=node('td');tr.className='pe-spacer';tr.setAttribute('aria-hidden','true');td.colSpan=width;
   td.style.height=height+'px';tr.append(td);return tr;
  }
- function clearRange(){
+ function clearRange(keepHighlight=false){
   range=anchor=null;
+  if(!keepHighlight)highlight=null;
   if(worksheet){
    if(paste){paste.open=false;paste.querySelector('form').reset();}
    rangeStatus.textContent='';updateWorksheetControls();
@@ -173,8 +178,117 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const row=Number(cell.dataset.pePosition),column=Number(cell.dataset.peColumn);
    cell.setAttribute('aria-selected',String(inRange(row,column)));
   }
+  highlight=mode==='page'?null:{mode:mode??'cell',rowId:tile.rows[point.row].id,columnId:tile.columns[point.column].id};
+  if(mode!=='column'&&columnNote&&el.status.textContent===columnNote)status('');
+  showHighlight();
   updateWorksheetControls();
   rangeStatus.textContent=(range.bottom-range.top+1)+' × '+(range.right-range.left+1)+' cells selected in this page';
+ }
+ // Headings and row numbers are marked for the whole selection. One selected cell also lights up its row and column.
+ function showHighlight(){
+  if(!worksheet)return;
+  const {mode}=highlight??{},focus=mode==='cell'&&settings.on('focus');
+  const row=mode&&mode!=='column'?tile.rows.findIndex(item=>item.id===highlight.rowId):-1;
+  const column=mode&&mode!=='row'?tile.columns.findIndex(item=>item.id===highlight.columnId):-1;
+  const many=range&&(range.top!==range.bottom||range.left!==range.right);
+  el.table.classList.toggle('pp-sheet-many',Boolean(many));
+  for(const cell of el.body.querySelectorAll('[data-pe-column]'))
+   cell.classList.toggle('pp-sheet-focus',focus&&(Number(cell.dataset.pePosition)===row||Number(cell.dataset.peColumn)===column));
+  [...el.head.querySelectorAll('[data-pe-column-id]')].forEach((heading,index)=>{
+   heading.classList.toggle('pp-sheet-current',focus&&index===column||mode!=='row'&&Boolean(many)&&index>=range.left&&index<=range.right||mode==='column'&&index===column);
+   heading.setAttribute('aria-selected',String(mode==='column'&&(index===column||Boolean(range)&&index>=range.left&&index<=range.right)));
+  });
+  [...el.body.querySelectorAll('th[scope="row"]')].forEach((heading,index)=>{
+   heading.classList.toggle('pp-sheet-current',focus&&index===row||mode!=='column'&&Boolean(many)&&index>=range.top&&index<=range.bottom||mode==='row'&&index===row);
+  });
+ }
+ function selectHeading(index,extend){
+  if(!tile?.rows.length||!ready||active||!canLeave())return false;
+  selectRange({row:0,column:index},extend&&highlight?.mode==='column','column');
+  // The cell editor belongs to one cell, so it closes. The column tools follow the heading.
+  selected=null;draft=null;el.edit.hidden=el.cell.hidden=true;
+  for(const pick of el.body.querySelectorAll('[data-pe-row]'))pick.setAttribute('aria-pressed','false');
+  const {id}=tile.columns[index];
+  if(el.column.value!==id){el.column.value=id;el.column.dispatchEvent(new document.defaultView.Event('change'));}
+  describeSelection();
+  return true;
+ }
+ function describeSelection(){
+  if(!range||!tile)return;
+  const count=range.bottom-range.top+1,all=count===tile.total;
+  if(highlight?.mode==='column')status(columnNote=rangeStatus.textContent=(range.left===range.right?'Column C'+(tile.columnOffset+range.left+1):(range.right-range.left+1)+' columns')+
+   ' selected. '+(all?'Copy takes all '+count+' rows.':'Copy takes the '+count+' rows loaded here, not all '+tile.total+'.'));
+ }
+ function copiedMessage(){
+  const count=range.bottom-range.top+1;
+  return highlight?.mode==='column'&&count<tile.total?'Copied '+count+' of '+tile.total+' rows. Scroll to load and copy the others.':'Worksheet selection copied.';
+ }
+ function renameHeading(index,heading){
+  if(!tile||!ready||active||heading.querySelector('input')||!canLeave())return;
+  if(readOnly){status('This is an earlier version. Open the current one to rename a column.');return;}
+  const column=tile.columns[index],before=[...heading.childNodes],input=node('input');
+  input.type='text';input.value=column.name;input.maxLength=4096;input.className='pp-sheet-rename';
+  input.setAttribute('aria-label','New name for column C'+(tile.columnOffset+index+1));
+  let open=true;
+  const close=(save,byKey)=>{
+   if(!open)return;
+   open=false;
+   const name=input.value.trim();
+   heading.replaceChildren(...before);
+   if(byKey)heading.focus({preventScroll:true});
+   if(save&&name&&name!==column.name)renameTo(column,name,byKey);
+   else if(save&&!name)status('A column needs a name. The old one was kept.');
+  };
+  input.addEventListener('keydown',event=>{
+   event.stopPropagation();
+   if(event.key==='Enter'||event.key==='Escape'){event.preventDefault();close(event.key==='Enter',true);}
+  });
+  input.addEventListener('blur',()=>close(true,false));
+  heading.replaceChildren(...before.filter(item=>item.nodeType===1),input);
+  input.focus();input.select();
+ }
+ function renameTo(column,name,refocus=false){
+  // Row positions hold only in the unfiltered sheet.
+  const place=tile&&!view.search?.trim()&&!view.filter&&!view.sort?{offset:tile.offset,columnOffset,top:el.scroll.scrollTop,left:el.scroll.scrollLeft}:null;
+  return run(async(signal,isCurrent)=>{
+   const next=await api.revise(current.id,current.version,{columns:[{id:column.id,name}]},{signal});
+   if(!isCurrent())return;
+   choose(next,column.id);wanted=0;
+   if(place){columnOffset=place.columnOffset;wanted=place.offset;scrollAfterLoad=place;}
+   if(refocus)focusHeader=column.id;
+   onChanged();
+  });
+ }
+ if(worksheet){
+  const headingOf=event=>event.target.closest('[data-pe-column-id]');
+  const indexOf=heading=>[...el.head.querySelectorAll('[data-pe-column-id]')].indexOf(heading);
+  el.head.addEventListener('click',event=>{
+   const heading=headingOf(event);
+   if(!heading||heading.querySelector('input')||!settings.on('column'))return;
+   if(selectHeading(indexOf(heading),event.shiftKey))heading.focus({preventScroll:true});
+  });
+  el.head.addEventListener('dblclick',event=>{
+   const heading=headingOf(event);
+   if(heading&&settings.on('rename'))renameHeading(indexOf(heading),heading);
+  });
+  el.head.addEventListener('keydown',event=>{
+   const heading=headingOf(event);
+   if(!heading||event.ctrlKey||event.metaKey||event.altKey)return;
+   const index=indexOf(heading);
+   if(event.key==='F2'&&settings.on('rename')){event.preventDefault();renameHeading(index,heading);}
+   else if((event.key==='Enter'||event.key===' ')&&settings.on('column')){event.preventDefault();selectHeading(index,event.shiftKey);}
+   else if(event.key==='ArrowDown'){event.preventDefault();el.body.querySelector('[data-pe-position="0"][data-pe-column="'+index+'"]')?.focus();}
+   else if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+    event.preventDefault();
+    el.head.querySelectorAll('[data-pe-column-id]')[index+(event.key==='ArrowRight'?1:-1)]?.focus();
+   }
+  });
+  // The row number is a small button. The rest of its cell works too.
+  el.body.addEventListener('click',event=>{
+   const heading=event.target.closest('th[scope="row"]');
+   if(heading&&event.target===heading)heading.querySelector('[data-pe-row]').click();
+  });
+  settings.onChange(()=>{if(tile)showHighlight();});
  }
  function inRange(row,column){
   return Boolean(range&&row>=range.top&&row<=range.bottom&&column>=range.left&&column<=range.right);
@@ -270,6 +384,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   menu.append(editStructure,renameColumn);
   root.append(menu);
   function openWorksheetContext(event){
+   if(event.target.closest('input'))return;
    const row=event.target.closest('th[scope="row"]')?.querySelector('[data-pe-row]');
    const cell=event.type==='keydown'?event.target.closest('[data-pe-column]'):null;
    const column=event.target.closest('[data-pe-column-id]')?.dataset.peColumnId??
@@ -359,10 +474,10 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  }
  if(worksheet){
   el.table.addEventListener('copy',event=>{
-   if(!ready||!range||!event.clipboardData)return;
+   if(!ready||!range||!event.clipboardData||event.target.closest?.('input'))return;
    event.preventDefault();
    const text=clipboardText();
-   if(text!==null){event.clipboardData.setData('text/plain',text);status('Worksheet selection copied.');}
+   if(text!==null){event.clipboardData.setData('text/plain',text);status(copiedMessage());}
   });
   copy.addEventListener('click',async()=>{
    if(!ready||!range)return;
@@ -371,14 +486,15 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const ticket=generation;
    try{
     await document.defaultView.navigator.clipboard.writeText(text);
-    if(ready&&ticket===generation)status('Worksheet selection copied.');
+    if(ready&&ticket===generation&&range)status(copiedMessage());
    }catch{
     if(ready&&ticket===generation)status('Clipboard access is unavailable. Select cells and use the browser Copy command.');
    }
   });
  }
  function showTile(page){
-  if(tile!==page)clearRange();
+  const changed=tile!==page;
+  if(changed)clearRange(true);
   tile=page;
   const activeRowIndex=Number(document.activeElement?.dataset?.peRow);
   const headerKey=JSON.stringify([page.columnOffset,page.columns.map(({id,name})=>[id,name])]);
@@ -386,7 +502,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const header=node('tr'),rowHeader=node('th','Source row');rowHeader.scope='col';header.append(rowHeader);
    for(const [i,col] of page.columns.entries()){
     const th=node('th',col.name);
-    if(worksheet){const index=node('span','C'+(page.columnOffset+i+1));index.className='pp-worksheet-column-index';th.prepend(index);th.dataset.peColumnId=col.id;}
+    if(worksheet){const index=node('span','C'+(page.columnOffset+i+1));index.className='pp-worksheet-column-index';th.prepend(index);th.dataset.peColumnId=col.id;th.tabIndex=-1;}
     th.scope='col';th.title=col.name;th.setAttribute('aria-colindex',String(page.columnOffset+i+2));header.append(th);
    }
    el.head.replaceChildren(header);
@@ -419,10 +535,11 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     const target=page.rows[position+(event.key==='ArrowDown'?1:-1)];
     if(target){event.preventDefault();el.body.querySelector('[data-pe-row="'+target.index+'"]').focus();}
    });
-   pick.addEventListener('click',()=>{
+   pick.addEventListener('click',event=>{
     if(active||selected?.id!==row.id&&!canLeave())return;
     selected=row;showEditor();
     for(const b of el.body.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===pick));
+    if(worksheet&&settings.on('row'))selectRange({row:position,column:0},event.shiftKey&&highlight?.mode==='row','row');
    });
    th.append(pick);tr.append(th);
    for(let i=0;i<row.values.length;i++){
@@ -447,9 +564,19 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   el['rows-next'].disabled=page.offset+page.rows.length>=page.total;
   el['cols-prev'].disabled=columnOffset===0;
   el['cols-next'].disabled=columnOffset+EXPLORER_PAGE_COLUMNS>=current.columnCount;
+  if(changed&&highlight){
+   // A whole column or row stays selected on the rows now shown. A single cell keeps only its highlight.
+   const {mode,rowId,columnId}=highlight,row=page.rows.findIndex(item=>item.id===rowId),column=page.columns.findIndex(item=>item.id===columnId);
+   if(mode==='column'&&column>=0&&page.rows.length)selectRange({row:0,column},false,'column');
+   else if(mode==='row'&&row>=0)selectRange({row,column:0},false,'row');
+   else showHighlight();
+  }
+  if(scrollAfterLoad){el.scroll.scrollTop=scrollAfterLoad.top;el.scroll.scrollLeft=scrollAfterLoad.left;scrollAfterLoad=null;}
+  if(focusHeader){[...el.head.querySelectorAll('[data-pe-column-id]')].find(item=>item.dataset.peColumnId===focusHeader)?.focus({preventScroll:true});focusHeader=null;}
   const visible=selected&&page.rows.find(r=>r.id===selected.id);
   if(visible){selected=visible;showEditor();}
   status(page.rows.length?'Showing rows '+(page.offset+1)+' to '+(page.offset+page.rows.length)+' of '+page.total+' matching.':'No rows match. Change the search or filter.');
+  if(changed)describeSelection();
  }
  function bindWorksheetCell(cell,page,row,column){
   const point={row,column};
@@ -481,6 +608,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const next={row:row+vertical,column:column+horizontal};
    if(next.column===-1&&!event.shiftKey){
     event.preventDefault();cell.parentElement.querySelector('[data-pe-row]').focus();return;
+   }
+   if(next.row===-1&&!event.shiftKey&&!page.offset){
+    event.preventDefault();el.head.querySelectorAll('[data-pe-column-id]')[column].focus();return;
    }
    if(!page.rows[next.row]||!page.columns[next.column])return;
    event.preventDefault();
@@ -564,11 +694,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(readOnly||!canLeave())return;
   const column=chooseColumn(),name=columnName.value.trim();
   if(!column||!name||name===column.name)return;
-  run(async(signal,isCurrent)=>{
-   const next=await api.revise(current.id,current.version,{columns:[{id:column.id,name}]},{signal});
-   if(!isCurrent())return;
-   choose(next,column.id);wanted=0;onChanged();
-  });
+  renameTo(column,name);
  });
  el.query.addEventListener('submit',event=>{
   event.preventDefault();if(active||!current||!canLeave())return;

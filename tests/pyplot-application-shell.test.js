@@ -506,7 +506,7 @@ test('an empty worksheet is ready for a paste, and the pasted row decides the he
   assert.equal(document.activeElement, at(0, 0));
   key('ArrowDown'); key('ArrowRight');
   assert.equal(document.activeElement, at(1, 1));
-  assert.deepEqual([...grid.querySelectorAll('.pp-current')].map(item => item.textContent), ['C2', '1']);
+  assert.deepEqual([...grid.querySelectorAll('.pp-sheet-current')].map(item => item.textContent), ['C2', '1']);
   key('5');
   assert.match(document.querySelector('.pp-shell-worksheet').textContent, /Typing into an empty sheet is not available yet/);
   const paste = async (element, count) => {
@@ -530,4 +530,44 @@ test('an empty worksheet is ready for a paste, and the pasted row decides the he
   assert.equal(sheet.hidden, false, 'deleting the last worksheet brings the empty one back');
   quick.show('suspended');
   assert.equal(sheet.hidden, true);
+});
+
+test('worksheet settings start on, survive a reload, and work when storage is blocked', async () => {
+  const { WORKSHEET_SETTINGS, worksheetSettings } = await import('../pyplot/core/worksheet-settings.mjs');
+  const { createBlankWorksheet } = await import('../pyplot/core/blank-worksheet.mjs');
+  const stored = new Map();
+  const page = storage => {
+    const { window } = new JSDOM('<body></body>', { url: 'https://pyplot.invalid/' });
+    Object.defineProperty(window, 'localStorage', storage);
+    return window.document;
+  };
+  const working = { value: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) } };
+  const document = page(working), settings = worksheetSettings(document);
+  assert.equal(worksheetSettings(document), settings);
+  for (const [id] of WORKSHEET_SETTINGS) assert.equal(settings.on(id), true);
+  let renames = 0;
+  const sheet = createBlankWorksheet(document, { onRename: () => renames++ });
+  document.body.append(sheet.root);
+  sheet.root.hidden = false;
+  const click = (selector, type = 'click') => [...sheet.root.querySelectorAll(selector)][1]
+    .dispatchEvent(new document.defaultView.MouseEvent(type, { bubbles: true }));
+  const count = name => sheet.root.querySelectorAll('.pp-sheet-' + name).length;
+  assert.deepEqual([count('focus'), count('current')], [74, 2]);
+  click('thead tr:first-child th');
+  assert.deepEqual([count('picked'), count('focus'), count('current')], [41, 0, 1]);
+  click('tbody th');
+  assert.deepEqual([count('picked'), count('current')], [34, 1]);
+  click('thead tr:first-child th', 'dblclick');
+  assert.equal(renames, 1);
+  for (const [id] of WORKSHEET_SETTINGS) settings.set(id, false);
+  const reloaded = worksheetSettings(page(working));
+  for (const [id] of WORKSHEET_SETTINGS) assert.equal(reloaded.on(id), false);
+  sheet.root.querySelector('[data-row="3"][data-column="3"]').focus();
+  click('thead tr:first-child th'); click('thead tr:first-child th', 'dblclick');
+  assert.deepEqual([count('picked'), count('focus'), count('current'), renames], [0, 0, 0, 1]);
+  settings.set('focus', true);
+  assert.equal(count('focus'), 74);
+  const blocked = worksheetSettings(page({ get() { throw new Error('Blocked'); } }));
+  blocked.set('row', false);
+  assert.deepEqual([blocked.on('row'), blocked.on('focus')], [false, true]);
 });

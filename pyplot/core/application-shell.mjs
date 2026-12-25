@@ -1,4 +1,5 @@
 import {createBlankWorksheet} from './blank-worksheet.mjs';
+import {WORKSHEET_SETTINGS,worksheetSettings} from './worksheet-settings.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
 import {APPLICATION_COMMANDS, CONTROL_CHART_GROUPS, PLOT_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
@@ -300,6 +301,11 @@ export function createApplicationShell(document) {
       if (command.id === 'view.explorer') link.textContent = 'Worksheet';
       return link;
     });
+    if (name === 'View') entries.push(button('Worksheet settings', event => {
+      event.stopPropagation();
+      event.currentTarget.closest('.pp-shell-menu').open = false;
+      openSheetSettings();
+    }));
     workspaceNav.append(disclosure(name, entries));
   }
   workspaceNav.addEventListener('click', event => {
@@ -736,12 +742,36 @@ export function createApplicationShell(document) {
   tabs.addEventListener('keydown',event=>{
     if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openWorksheetTabActions(event);
   });
-  worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, tabColorLabel, worksheetToolsToggle,tabMenu);
+  const sheetSettings = node('details', null, 'pp-sheet-settings');
+  const sheetOptions = node('fieldset'), clicks = worksheetSettings(document);
+  sheetOptions.append(node('legend', 'Selecting and renaming'));
+  for (const [id, text] of WORKSHEET_SETTINGS) {
+    const row = node('label'), check = node('input');
+    check.type = 'checkbox'; check.checked = clicks.on(id);
+    check.addEventListener('change', () => clicks.set(id, check.checked));
+    row.append(check, text); sheetOptions.append(row);
+  }
+  sheetSettings.append(node('summary', 'Worksheet settings'), sheetOptions);
+  sheetSettings.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !sheetSettings.open) return;
+    event.preventDefault(); sheetSettings.open = false; sheetSettings.firstElementChild.focus();
+  });
+  document.addEventListener('click', event => {
+    if (sheetSettings.open && !sheetSettings.contains(event.target)) sheetSettings.open = false;
+  });
+  function openSheetSettings() {
+    toggle(worksheet, worksheetToggle, true);
+    sheetSettings.open = true;
+    sheetOptions.querySelector('input').focus();
+  }
+  worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, tabColorLabel, worksheetToolsToggle,tabMenu,sheetSettings);
   const sheetTabs = node('div', null, 'pp-sheet-tabs');
   // With no data yet, an empty sheet is ready for copied cells. Quick Import turns it on once importing is allowed.
   const blankTab = node('span', 'Worksheet 1', 'pp-blank-sheet-tab');
   const blankSheet = createBlankWorksheet(document, {onType: () => {
     sheetActionStatus.textContent = 'Typing into an empty sheet is not available yet. Paste copied cells, then double-click a cell to edit it.';
+  }, onRename: () => {
+    sheetActionStatus.textContent = 'Paste your data first. Then double-click a column heading to rename it.';
   }});
   let canPaste = false;
   function updateBlankSheet() {
