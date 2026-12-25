@@ -374,3 +374,200 @@ test('the navigator explains empty groups and shows saved setups only when there
   shell.setAnalysis([]);
   assert.ok(!groups().some(label => label.startsWith('Saved setups')));
 });
+
+test('copied cells keep commas, lose blank edge rows, and flag numbers Excel copied as text', async () => {
+  const { pastedSource, formattedNumberColumns } = await import('../pyplot/core/quick-import.mjs');
+  assert.deepEqual(pastedSource('\t\r\nA\tB\r\n1\t2\r\n\t\r\n\t\r\n', true), { text: 'A\tB\r\n1\t2', type: { kind: 'tsv', format: 'tsv' } });
+  assert.equal(pastedSource('A\tB\n1\t\n', true).text, 'A\tB\n1\t', 'a blank last cell stays');
+  assert.equal(pastedSource('Load\n1,234\n', true).type.kind, 'tsv', 'one copied column is not split at its commas');
+  assert.equal(pastedSource('Load,Lot\n1,A\n').type.kind, 'csv');
+  assert.equal(pastedSource('Load\n1,234\n').type.kind, 'tsv');
+  const columns = [['Load', 'text'], ['Share', 'text'], ['Lot', 'text'], ['Cost', 'text'], ['Temp', 'number'], ['Empty', 'text'], ['Code', 'text']]
+    .map(([name, type]) => ({ name, type }));
+  const rows = ['Load\tShare\tLot\tCost\tTemp\tEmpty\tCode', '1,234.5\t12%\tA,1\t$5.00\t7\t\t007', '980\t3%\tB\t($1.25)\t8\t\t010'];
+  assert.deepEqual(formattedNumberColumns(rows.join('\r\n'), columns), ['Load', 'Share', 'Cost']);
+});
+
+test('Paste data imports copied cells through Quick Import, and page paste leaves text boxes and the worksheet alone', async t => {
+  const [{ createApplicationShell }] = await modules;
+  const { createQuickImport } = await import('../pyplot/core/quick-import.mjs');
+  const { window } = new JSDOM(markup);
+  t.after(() => window.close());
+  const { document } = window;
+  document.getElementById('pyplot-member').hidden = false;
+  const surface = createApplicationShell(document).quickImportSurface;
+  const sent = [], imported = [], datasets = [{ name: 'Worksheet 1' }];
+  let allowed = true;
+  const cells = 'Heat\tLoad\r\n1\t2.5\r\n2\t3.5\r\n';
+  const api = {
+    list: async () => ({ datasets }),
+    async discoverSource({ blob, source }) {
+      sent.push({ name: blob.name, kind: source.kind, text: await blob.text() });
+      return { fingerprint: { size: blob.size, sha256: 'a'.repeat(64) }, discovery: { locations: [],
+        previews: { file: { headers: ['Heat', 'Load'], rows: [['1', '2.5'], ['2', '3.5']], rowCount: 2, columnCount: 2 } }, details: {}, diagnostics: {} } };
+    },
+    validateSource: async () => ({ rows: 2, invalid: 0, columns: [], examples: [] }),
+    async importSource({ configuration }) {
+      datasets.push({ name: configuration.name });
+      return { dataset: { name: configuration.name, rowCount: 2, columnCount: 2, columns: configuration.columns } };
+    },
+  };
+  const quick = createQuickImport({ document, ...surface, api, policy: { kinds: ['csv', 'tsv'], maxSourceBytes: 200 },
+    canImport: () => allowed, onReview: () => true, onImported: dataset => imported.push(dataset.name) });
+  t.after(() => quick.dispose());
+  const [welcome, menu] = surface.pasteButtons;
+  const status = surface.toolbar.querySelector('.pp-quick-import > [role=status]');
+  const paste = (element, text, html = '') => {
+    const event = new window.Event('paste', { bubbles: true, cancelable: true });
+    event.clipboardData = { getData: type => type === 'text/html' ? html : text };
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const settle = async count => {
+    for (let turn = 0; turn < 200 && imported.length < count; turn++) await new Promise(resolve => setTimeout(resolve, 5));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(imported.length, count, status.textContent);
+  };
+  assert.ok(welcome.hidden && menu.hidden);
+  assert.equal(paste(document.body, cells), false, 'nothing is read before access is confirmed');
+  quick.show('ready');
+  assert.ok(!welcome.hidden && !menu.hidden);
+
+  welcome.click();
+  const area = document.querySelector('.pp-paste-data textarea');
+  assert.equal(document.activeElement, area);
+  paste(area, '  ');
+  assert.match(status.textContent, /no cells to paste/);
+  paste(area, 'x'.repeat(300));
+  assert.match(status.textContent, /exceed/);
+  allowed = false; paste(area, cells); allowed = true;
+  assert.match(status.textContent, /Finish the current workspace edit/);
+  assert.equal(sent.length, 0);
+  paste(area, cells, '<table><tr><td>');
+  await settle(1);
+  assert.deepEqual(sent[0], { name: 'Worksheet 2', kind: 'tsv', text: cells.trimEnd() });
+  assert.match(status.textContent, /Imported Worksheet 2 · 2 rows × 2 columns\./);
+  assert.equal(document.querySelector('.pp-paste-data'), null);
+
+  menu.click();
+  const typed = document.querySelector('.pp-paste-data textarea');
+  typed.value = cells; typed.dispatchEvent(new window.Event('input'));
+  [...document.querySelectorAll('.pp-paste-data button')].find(item => item.textContent === 'Import pasted data').click();
+  await settle(2);
+  welcome.click();
+  document.querySelector('.pp-paste-data textarea').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(document.querySelector('.pp-paste-data'), null);
+
+  assert.equal(paste(document.body, 'an ordinary sentence\nand another'), false);
+  assert.equal(paste(document.querySelector('.pp-shell-worksheet'), cells), false);
+  assert.equal(paste(document.querySelector('[aria-label="Find in project"]'), cells), false);
+  assert.equal(imported.length, 2);
+  assert.equal(paste(document.body, cells), true);
+  await settle(3);
+  assert.deepEqual(imported, ['Worksheet 2', 'Worksheet 3', 'Worksheet 4']);
+  quick.show('suspended');
+  assert.ok(welcome.hidden && menu.hidden);
+  assert.equal(paste(document.body, cells), false);
+});
+
+test('an empty worksheet is ready for a paste, and the pasted row decides the headers', async t => {
+  const [{ createApplicationShell }] = await modules;
+  const { createQuickImport } = await import('../pyplot/core/quick-import.mjs');
+  const { window } = new JSDOM(markup);
+  t.after(() => window.close());
+  const { document } = window;
+  document.getElementById('pyplot-member').hidden = false;
+  const shell = createApplicationShell(document), surface = shell.quickImportSurface;
+  shell.show('ready');
+  const sheet = document.querySelector('.pp-blank-sheet'), grid = sheet.querySelector('[role=grid]');
+  assert.equal(sheet.hidden, true, 'no paste target before importing is allowed');
+  const imported = [];
+  const discovery = headers => ({ locations: [], details: {}, diagnostics: {}, previews: { file: headers
+    ? { headers: ['7', '2.5'], rows: [['8', '3.5']], rowCount: 1, columnCount: 2 }
+    : { headers: null, rows: [['7', '2.5'], ['8', '3.5']], rowCount: 2, columnCount: 2 } } });
+  const api = {
+    list: async () => ({ datasets: [] }),
+    discoverSource: async ({ blob, options }) => ({ fingerprint: { size: blob.size, sha256: 'a'.repeat(64) }, discovery: discovery(options.hasHeaders !== false) }),
+    validateSource: async ({ preview }) => ({ rows: preview.rowCount, invalid: 0, columns: [], examples: [] }),
+    importSource: async ({ configuration, preview }) => ({ dataset: { name: configuration.name, rowCount: preview.rowCount, columnCount: 2, columns: configuration.columns } }),
+  };
+  const quick = createQuickImport({ document, ...surface, api, policy: { kinds: ['csv', 'tsv'], maxSourceBytes: 200 },
+    canImport: () => true, onReview: () => true, onImported: dataset => imported.push(dataset) });
+  t.after(() => quick.dispose());
+  quick.show('ready');
+  assert.equal(sheet.hidden, false);
+  assert.equal(document.querySelector('.pp-blank-sheet-tab').textContent, 'Worksheet 1');
+  const at = (row, column) => grid.querySelector(`[data-row="${row}"][data-column="${column}"]`);
+  assert.equal(grid.querySelector('[aria-selected]'), at(0, 0));
+  assert.deepEqual([...grid.querySelectorAll('[tabindex="0"]')], [at(0, 0)]);
+  const key = name => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+  at(0, 0).focus();
+  key('ArrowUp'); key('ArrowLeft');
+  assert.equal(document.activeElement, at(0, 0));
+  key('ArrowDown'); key('ArrowRight');
+  assert.equal(document.activeElement, at(1, 1));
+  assert.deepEqual([...grid.querySelectorAll('.pp-sheet-current')].map(item => item.textContent), ['C2', '1']);
+  key('5');
+  assert.match(document.querySelector('.pp-shell-worksheet').textContent, /Typing into an empty sheet is not available yet/);
+  const paste = async (element, count) => {
+    const event = new window.Event('paste', { bubbles: true, cancelable: true });
+    event.clipboardData = { getData: type => type === 'text/html' ? '' : '7\t2.5\r\n8\t3.5\r\n' };
+    element.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, true);
+    for (let turn = 0; turn < 200 && imported.length < count; turn++) await new Promise(resolve => setTimeout(resolve, 5));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(imported.length, count, surface.toolbar.textContent);
+  };
+  await paste(at(1, 1), 1);
+  assert.deepEqual([imported[0].name, imported[0].rowCount, imported[0].columns.map(({ name }) => name)], ['Worksheet 1', 2, ['Column 1', 'Column 2']]);
+  at(0, 0).focus();
+  await paste(at(0, 0), 2);
+  assert.deepEqual([imported[1].rowCount, imported[1].columns.map(({ name }) => name)], [1, ['7', '2.5']]);
+  const dataset = { id: 'one', name: 'Worksheet 1', version: 1, rowCount: 1, columnCount: 2 };
+  shell.setDatasets({ datasets: [dataset], active: dataset });
+  assert.ok(sheet.hidden && document.querySelector('.pp-blank-sheet-tab').hidden);
+  shell.setDatasets({ datasets: [], active: null });
+  assert.equal(sheet.hidden, false, 'deleting the last worksheet brings the empty one back');
+  quick.show('suspended');
+  assert.equal(sheet.hidden, true);
+});
+
+test('worksheet settings start on, survive a reload, and work when storage is blocked', async () => {
+  const { WORKSHEET_SETTINGS, worksheetSettings } = await import('../pyplot/core/worksheet-settings.mjs');
+  const { createBlankWorksheet } = await import('../pyplot/core/blank-worksheet.mjs');
+  const stored = new Map();
+  const page = storage => {
+    const { window } = new JSDOM('<body></body>', { url: 'https://pyplot.invalid/' });
+    Object.defineProperty(window, 'localStorage', storage);
+    return window.document;
+  };
+  const working = { value: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) } };
+  const document = page(working), settings = worksheetSettings(document);
+  assert.equal(worksheetSettings(document), settings);
+  for (const [id] of WORKSHEET_SETTINGS) assert.equal(settings.on(id), true);
+  let renames = 0;
+  const sheet = createBlankWorksheet(document, { onRename: () => renames++ });
+  document.body.append(sheet.root);
+  sheet.root.hidden = false;
+  const click = (selector, type = 'click') => [...sheet.root.querySelectorAll(selector)][1]
+    .dispatchEvent(new document.defaultView.MouseEvent(type, { bubbles: true }));
+  const count = name => sheet.root.querySelectorAll('.pp-sheet-' + name).length;
+  assert.deepEqual([count('focus'), count('current')], [74, 2]);
+  click('thead tr:first-child th');
+  assert.deepEqual([count('picked'), count('focus'), count('current')], [41, 0, 1]);
+  click('tbody th');
+  assert.deepEqual([count('picked'), count('current')], [34, 1]);
+  click('thead tr:first-child th', 'dblclick');
+  assert.equal(renames, 1);
+  for (const [id] of WORKSHEET_SETTINGS) settings.set(id, false);
+  const reloaded = worksheetSettings(page(working));
+  for (const [id] of WORKSHEET_SETTINGS) assert.equal(reloaded.on(id), false);
+  sheet.root.querySelector('[data-row="3"][data-column="3"]').focus();
+  click('thead tr:first-child th'); click('thead tr:first-child th', 'dblclick');
+  assert.deepEqual([count('picked'), count('focus'), count('current'), renames], [0, 0, 0, 1]);
+  settings.set('focus', true);
+  assert.equal(count('focus'), 74);
+  const blocked = worksheetSettings(page({ get() { throw new Error('Blocked'); } }));
+  blocked.set('row', false);
+  assert.deepEqual([blocked.on('row'), blocked.on('focus')], [false, true]);
+});

@@ -421,6 +421,8 @@ try {
       await page.locator('#pe-edit [type=submit]').click();
       await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v2'));
       assert.equal(await worksheets.getByRole('tab').getAttribute('id'),firstId);
+      // The dataset manager still floats over the worksheet.
+      await closeWindows();
       await page.locator('#pe-column').selectOption({label:'Diameter (mm)'});
       await page.locator('#pe-column-name').fill('Renamed measurement');
       await page.getByRole('button',{name:'Rename column',exact:true}).click();
@@ -437,6 +439,62 @@ try {
       await menu('Edit').click();
       await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Redo',exact:true}).click();
       await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v6'));
+      // Headings, row numbers and cells highlight like a spreadsheet, and each action can be switched off.
+      const headings=page.locator('#pe-head [data-pe-column-id]'),sheetCell=(row,column)=>page.locator('#pe-body [data-pe-position="'+row+'"][data-pe-column="'+column+'"]');
+      const lit=()=>page.evaluate(()=>['td[aria-selected=true]','td.pp-sheet-focus','th.pp-sheet-current'].map(query=>document.querySelectorAll('#pe-table '+query).length));
+      await sheetCell(1,1).click();
+      const sheetRows=await rows.count(),sheetColumns=await headings.count();
+      assert.deepEqual(await lit(),[1,sheetRows+sheetColumns-1,2]);
+      await headings.nth(1).click();
+      assert.deepEqual(await lit(),[sheetRows,0,1]);
+      assert.equal(await page.locator('#pe-edit').isVisible(),false);
+      await rows.nth(1).click();
+      assert.deepEqual(await lit(),[sheetColumns,0,1]);
+      const heading=await headings.first().textContent();
+      await headings.first().dblclick();
+      await page.keyboard.type('Not kept');
+      await page.keyboard.press('Escape');
+      assert.equal(await headings.first().textContent(),heading);
+      await headings.first().press('F2');
+      await page.keyboard.type('Crew');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v7')&&document.activeElement.textContent==='C1Crew');
+      await headings.first().dblclick();
+      await page.keyboard.type(heading.slice(2));
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v8')&&document.activeElement.matches('#pe-head th'));
+      // A sorted or filtered column shows it in its heading, and only there.
+      const marks=()=>headings.evaluateAll(items=>items.map(item=>[...item.querySelectorAll('[data-mark]')].map(mark=>mark.dataset.mark).join('+')));
+      const applyView=async(filter,sort,expected)=>{
+        await page.locator('#pe-filter').selectOption(filter);
+        await page.locator('#pe-sort').selectOption(sort);
+        await page.locator('#pe-query [type=submit]').click();
+        await page.waitForFunction(expected=>[...document.querySelectorAll('#pe-head [data-pe-column-id]')].map(item=>[...item.querySelectorAll('[data-mark]')].map(mark=>mark.dataset.mark).join('+')).join()===expected,expected);
+      };
+      await page.locator('#pe-column').selectOption({index:1});
+      await applyView('valid','desc',',desc+filter,');
+      assert.equal(await headings.nth(1).getAttribute('aria-sort'),'descending');
+      await applyView('','asc',',asc,');
+      await applyView('valid','',',filter,');
+      await page.locator('#pp-clear-worksheet-view').click();
+      await page.waitForFunction(()=>document.querySelector('#pe-head th')&&!document.querySelector('#pe-head [data-mark]'));
+      assert.deepEqual(await marks(),['','','']);
+      const sheetSettings=page.locator('.pp-sheet-settings');
+      await sheetSettings.locator('summary').click();
+      const sheetSwitches=await sheetSettings.getByRole('checkbox').all();
+      assert.equal(sheetSwitches.length,4);
+      for(const item of sheetSwitches){assert.equal(await item.isChecked(),true);await item.uncheck();}
+      await page.keyboard.press('Escape');
+      await sheetCell(0,1).click();
+      assert.deepEqual(await lit(),[1,0,0]);
+      await headings.first().dblclick();
+      assert.equal(await page.locator('.pp-sheet-rename').count(),0);
+      assert.deepEqual(await lit(),[1,0,0]);
+      await menu('View').click();
+      await ui.locator('.pp-shell-menu-items').getByRole('button',{name:'Worksheet settings',exact:true}).click();
+      for(const item of sheetSwitches)await item.check();
+      assert.ok((await lit())[1]>0,'turning the setting on lights up the selected cell at once');
+      await page.keyboard.press('Escape');
       await worksheetToolsToggle.press('Enter');
       await worksheetTools.waitFor({state:'hidden'});
       await route('Data','Data validation','#pv-panel');

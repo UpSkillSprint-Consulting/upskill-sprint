@@ -1,3 +1,5 @@
+import {createBlankWorksheet} from './blank-worksheet.mjs';
+import {WORKSHEET_SETTINGS,worksheetSettings} from './worksheet-settings.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
 import {APPLICATION_COMMANDS, CONTROL_CHART_GROUPS, PLOT_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
@@ -299,6 +301,11 @@ export function createApplicationShell(document) {
       if (command.id === 'view.explorer') link.textContent = 'Worksheet';
       return link;
     });
+    if (name === 'View') entries.push(button('Worksheet settings', event => {
+      event.stopPropagation();
+      event.currentTarget.closest('.pp-shell-menu').open = false;
+      openSheetSettings();
+    }));
     workspaceNav.append(disclosure(name, entries));
   }
   workspaceNav.addEventListener('click', event => {
@@ -314,14 +321,15 @@ export function createApplicationShell(document) {
   const toolbarElement = node('div', null, 'pp-shell-toolbar');
   toolbarElement.setAttribute('role', 'group');
   toolbarElement.setAttribute('aria-label', 'Workspace and analysis commands');
-  function quickImportTrigger(){
-    const trigger=node('button','Quick Import','pp-shell-quick-import');
+  function quickImportTrigger(label='Quick Import',icon='quick-import'){
+    const trigger=node('button',label,'pp-shell-quick-import');
     trigger.type='button';
     trigger.hidden=true;
-    trigger.prepend(createApplicationIcon(document,'quick-import'));
+    trigger.prepend(createApplicationIcon(document,icon));
     return trigger;
   }
   const quickToolbar=quickImportTrigger(),quickMenu=quickImportTrigger();
+  const pasteMenu=quickImportTrigger('Paste data','paste'),pasteWelcome=quickImportTrigger('Paste data','paste');
   const formatCurrent=button('Format active chart',()=>{
     more.open=false;
     byId('pp-format-active-result')?.click();
@@ -337,7 +345,7 @@ export function createApplicationShell(document) {
   for (const args of toolbar) {
     if (args[0] === 'file.import') {
       toolbarElement.append(toolbarGroup(commandButton('file.import','Import'),'Import options',
-        [quickMenu,commandButton('file.import')]),quickToolbar);
+        [quickMenu,pasteMenu,commandButton('file.import')]),quickToolbar);
       continue;
     }
     if (args[0] === 'stat.profile') {
@@ -549,7 +557,7 @@ export function createApplicationShell(document) {
   newProject.classList.add('pp-shell-new-project');
   const quickImportButton=quickImportTrigger();
   welcome.append(welcomeTitle, node('p', 'Data to Insight'),
-    commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton,
+    commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton, pasteWelcome,
     plotMenu('Create Graph', {buttonStyle: true}), commandButton('stat.configure', 'Statistical analysis'),
     newProject);
   const resultHost=node('div',null,'pp-shell-tool pp-result-workspace');
@@ -734,17 +742,53 @@ export function createApplicationShell(document) {
   tabs.addEventListener('keydown',event=>{
     if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openWorksheetTabActions(event);
   });
-  worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, tabColorLabel, worksheetToolsToggle,tabMenu);
+  const sheetSettings = node('details', null, 'pp-sheet-settings');
+  const sheetOptions = node('fieldset'), clicks = worksheetSettings(document);
+  sheetOptions.append(node('legend', 'Selecting and renaming'));
+  for (const [id, text] of WORKSHEET_SETTINGS) {
+    const row = node('label'), check = node('input');
+    check.type = 'checkbox'; check.checked = clicks.on(id);
+    check.addEventListener('change', () => clicks.set(id, check.checked));
+    row.append(check, text); sheetOptions.append(row);
+  }
+  sheetSettings.append(node('summary', 'Worksheet settings'), sheetOptions);
+  sheetSettings.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !sheetSettings.open) return;
+    event.preventDefault(); sheetSettings.open = false; sheetSettings.firstElementChild.focus();
+  });
+  document.addEventListener('click', event => {
+    if (sheetSettings.open && !sheetSettings.contains(event.target)) sheetSettings.open = false;
+  });
+  function openSheetSettings() {
+    toggle(worksheet, worksheetToggle, true);
+    sheetSettings.open = true;
+    sheetOptions.querySelector('input').focus();
+  }
+  worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, tabColorLabel, worksheetToolsToggle,tabMenu,sheetSettings);
   const sheetTabs = node('div', null, 'pp-sheet-tabs');
-  sheetTabs.append(tabs, addWorksheet, columnPager);
+  // With no data yet, an empty sheet is ready for copied cells. Quick Import turns it on once importing is allowed.
+  const blankTab = node('span', 'Worksheet 1', 'pp-blank-sheet-tab');
+  const blankSheet = createBlankWorksheet(document, {onType: () => {
+    sheetActionStatus.textContent = 'Typing into an empty sheet is not available yet. Paste copied cells, then double-click a cell to edit it.';
+  }, onRename: () => {
+    sheetActionStatus.textContent = 'Paste your data first. Then double-click a column heading to rename it.';
+  }});
+  let canPaste = false;
+  function updateBlankSheet() {
+    const blank = canPaste && !entries.size;
+    if (!blank && !blankSheet.root.hidden) sheetActionStatus.textContent = '';
+    blankSheet.root.hidden = blankTab.hidden = !blank;
+    worksheet.classList.toggle('pp-worksheet-blank', blank);
+  }
+  sheetTabs.append(blankTab, tabs, addWorksheet, columnPager);
   worksheetData.prepend(sheetFilters);
-  worksheet.append(worksheetHeader, sheetTabs, sheetActionStatus, explorer);
+  worksheet.append(worksheetHeader, sheetTabs, sheetActionStatus, blankSheet.root, explorer);
   explorer.addEventListener('pp-show-worksheet-tools',()=>{
     if(ready)setWorksheetToolsExpanded(true);
   });
 
   function createSplitter({label, controls, min, max, value, axis, container, property}) {
-    const separator = node('div', null, 'pp-shell-divider');
+    const separator = node('div', null, 'pp-shell-divider'), initial = value;
     separator.tabIndex = 0;
     separator.setAttribute('role', 'separator');
     separator.setAttribute('aria-label', label);
@@ -757,6 +801,7 @@ export function createApplicationShell(document) {
       value = Math.max(min, Math.min(max, Math.round(next)));
       container.style.setProperty(property, value + '%');
       separator.setAttribute('aria-valuenow', value);
+      container.classList.toggle(property.slice(2) + '-default', value === initial);
       if(previous!==value&&!restoringLayout)onLayoutChange();
     };
     update(value);
@@ -980,6 +1025,7 @@ export function createApplicationShell(document) {
     emptyWorksheets.hidden = Boolean(datasets.length);
     worksheetHeading.textContent = 'Worksheets (' + datasets.length + ')';
     tabs.hidden = !datasets.length;
+    updateBlankSheet();
     syncTabColorControl();
     const active = datasets.find(dataset => dataset.id === currentDataset?.id);
     worksheetToolsToggle.hidden = columnPager.hidden = !active;
@@ -1042,7 +1088,8 @@ export function createApplicationShell(document) {
   return Object.freeze({
     recordCommand:rememberChart,
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
-      toolbarButton:quickToolbar,menuButton:quickMenu,revealTarget:()=>toggle(top,resultsToggle,true)},
+      toolbarButton:quickToolbar,menuButton:quickMenu,pasteButtons:[pasteWelcome,pasteMenu],
+      blankSheet:{region:blankSheet.region,show(allowed){canPaste=allowed;updateBlankSheet();}},revealTarget:()=>toggle(top,resultsToggle,true)},
     resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.

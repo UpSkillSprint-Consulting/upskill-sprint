@@ -1,5 +1,5 @@
 import {
- describeImportFile,discoveryNotes,displayCell,exceedsLimits,fileSourceType,importLocations,
+ describeImportFile,discoveryNotes,displayCell,exceedsLimits,fileSourceType,importLocations,isWellFormed,
  previewFromDiscovery,reportToDiagnostics,safeText,suggestColumnTypes
 } from './import-wizard-live.mjs';
 import {MAX_SELECTED_LOCATIONS} from './source-location.mjs';
@@ -181,7 +181,26 @@ export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask}
  }
 }
 
-export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,revealTarget=()=>{},api,policy,canImport,onReview,onImported}){
+// Copied cells arrive as tab-separated text. Commas separate columns only in plain text that did not come from a
+// spreadsheet: a single copied column can hold values such as 1,234 or "Smith, John".
+export function pastedSource(text,fromCells=false){
+ const data=text.replace(/^(?:[\t ]*\r?\n)+/,'').replace(/(?:\r?\n[\t ]*)+$/,'');
+ const lines=data.split(/\r?\n/,50);
+ const commas=!fromCells&&!data.includes('\t')&&lines.every(line=>line.includes(','));
+ return {text:data,type:commas?{kind:'csv',format:'csv'}:{kind:'tsv',format:'tsv'}};
+}
+
+// Excel copies a number as it is displayed, so 1,234.50 or 12% arrives as text. Name those columns.
+export function formattedNumberColumns(text,columns){
+ const rows=text.split(/\r?\n/,200).slice(1).map(line=>line.split('\t'));
+ return columns.filter((column,index)=>{
+  if(column.type!=='text')return false;
+  const values=rows.map(row=>row[index]?.trim()).filter(Boolean);
+  return values.length>0&&values.every(value=>/^[-+(]?[$€£]?\s?-?\d[\d,.\s]*%?\)?$/.test(value))&&values.some(value=>/[,$€£%()]/.test(value));
+ }).map(column=>column.name);
+}
+
+export function createQuickImport({document,target,toolbar,welcomeButton,toolbarButton,menuButton,pasteButtons=[],blankSheet,revealTarget=()=>{},api,policy,canImport,onReview,onImported}){
  const panel=document.createElement('div');
  panel.className='pp-quick-import';
  const picker=document.createElement('input');
@@ -193,13 +212,14 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
  panel.append(cancel,picker,status);
  toolbar.append(panel);
 
- let ready=false,active;
+ let ready=false,active,pasteBox,pasteTrigger;
  const say=message=>{status.textContent=message;};
  const available=()=>ready&&!target.closest('[inert]');
  function setBusy(busy){
   if(welcomeButton)welcomeButton.disabled=busy;
   if(toolbarButton)toolbarButton.disabled=busy;
   if(menuButton)menuButton.disabled=busy;
+  for(const button of pasteButtons)button.disabled=busy;
   cancel.hidden=!busy;
  }
  function ask(question,signal){
@@ -284,6 +304,25 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(!type||!policy.kinds.includes(type.kind)){say('Choose a CSV, TSV, Excel (.xlsx or .xlsm), or JSON file.');return;}
   if(!file.size){say('This file is empty. Choose a file that contains data.');return;}
   if(file.size>policy.maxSourceBytes){say('This file exceeds '+policy.maxSourceBytes/1048576+' MiB. Choose a smaller file.');return;}
+  await run(()=>file,type);
+ }
+ async function receivePaste(pasted,fromCells,region){
+  if(!available()||active)return;
+  if(!canImport()){say('Finish the current workspace edit before importing.');return;}
+  if(!pasted.trim()){say('There are no cells to paste. Copy them in Excel first.');return;}
+  if(!isWellFormed(pasted)){say('Some copied characters are broken. Copy the cells again.');return;}
+  const {text,type}=pastedSource(pasted,fromCells);
+  if(!policy.kinds.includes(type.kind)){say('Pasting data is not available here.');return;}
+  if(new Blob([text]).size>policy.maxSourceBytes){say('The copied cells exceed '+policy.maxSourceBytes/1048576+' MiB. Copy fewer cells or import the file.');return;}
+  closePaste();
+  await run(async()=>{
+   const names=new Set((await api.list()).datasets.map(({name})=>name));
+   let number=1;
+   while(names.has('Worksheet '+number))number++;
+   return new File([text],'Worksheet '+number,{type:'text/plain'});
+  },type,text,region);
+ }
+ async function run(open,type,pasted,region){
   const controller=new AbortController();
   active=controller;setBusy(true);
   const current=()=>active===controller&&available();
@@ -291,9 +330,19 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
    if(!current()||!canImport())throw new Error('Finish the current workspace edit before importing.');
   };
   try{
+   const file=await open();
+   controller.signal.throwIfAborted();
    const result=await quickImportFile(file,type,api,{
     signal:controller.signal,
-    ask(question,signal){ensureCurrent();return ask(question,signal);},
+    ask(question,signal){
+     ensureCurrent();
+     // Where the cells were pasted already answers the header question, as in Minitab.
+     if(region&&question.kind==='headers'){
+      if(region==='names')return true;
+      if(question.sample[0].some(value=>value.trim()&&Number.isFinite(Number(value))))return false;
+     }
+     return ask(question,signal);
+    },
     progress(message){ensureCurrent();say(message);}
    });
    if(!current())return;
@@ -305,7 +354,10 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
      if(canImport())onImported(result.datasets.at(-1));
     }
    }else if(result.dataset){
-    say('Imported '+safeText(result.dataset.name)+' · '+result.dataset.rowCount+' rows × '+result.dataset.columnCount+' columns.');
+    const formatted=pasted&&type.kind==='tsv'?formattedNumberColumns(pasted,result.dataset.columns??[]):[];
+    say('Imported '+safeText(result.dataset.name)+' · '+result.dataset.rowCount+' rows × '+result.dataset.columnCount+' columns.'+
+     (formatted.length?' Read as text because of commas or symbols: '+safeText(formatted.slice(0,5).join(', '))+(formatted.length>5?' and '+(formatted.length-5)+' more':'')+
+      '. To use them as numbers, set those cells to General in Excel and paste again.':''));
     if(canImport())onImported(result.dataset);
    }else if(onReview(file,type,result.loaded,result.message))say('Continue in the import wizard.');
    else say('Finish the open import wizard, then try your file again.');
@@ -325,16 +377,73 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
   if(canImport()){revealTarget();picker.click();}
   else say('Finish the current workspace edit before importing.');
  }
+ function closePaste(){
+  if(!pasteBox)return;
+  const hadFocus=pasteBox.contains(document.activeElement);
+  pasteBox.remove();pasteBox=null;
+  if(hadFocus)(pasteTrigger&&!pasteTrigger.closest('[hidden]')?pasteTrigger:target).focus();
+ }
+ const clipboardCells=event=>{
+  const html=event.clipboardData?.getData('text/html')??'';
+  return {text:event.clipboardData?.getData('text/plain')??'',fromCells:/<table[\s>]/i.test(html)};
+ };
+ function openPaste(event){
+  pasteTrigger=closeMenus(event)??event.currentTarget;
+  if(!available()||active)return;
+  if(!canImport()){say('Finish the current workspace edit before importing.');return;}
+  revealTarget();say('');
+  if(!pasteBox){
+   const box=pasteBox=document.createElement('fieldset');
+   box.className='pp-quick-import-prompt pp-paste-data';
+   const legend=document.createElement('legend');legend.textContent='Paste data';
+   const help=document.createElement('p');help.id='pp-paste-help';
+   help.textContent='Copy cells in Excel, with the header row, and paste them here (Ctrl+V, or ⌘V on a Mac). '+
+    'Excel copies numbers as displayed. If you need every decimal, use Quick Import with the file.';
+   const area=document.createElement('textarea');
+   area.rows=3;area.spellcheck=false;area.setAttribute('aria-label','Cells to import');area.setAttribute('aria-describedby',help.id);
+   area.addEventListener('paste',event=>{
+    const {text,fromCells}=clipboardCells(event);
+    event.preventDefault();
+    void receivePaste(text,fromCells);
+   });
+   const submit=document.createElement('button');submit.type='button';submit.textContent='Import pasted data';submit.disabled=true;
+   area.addEventListener('input',()=>{submit.disabled=!area.value.trim();});
+   submit.addEventListener('click',()=>void receivePaste(area.value,false));
+   const close=document.createElement('button');close.type='button';close.textContent='Close';
+   close.addEventListener('click',closePaste);
+   box.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closePaste();}});
+   box.append(legend,help,area,submit,close);
+   panel.append(box);
+  }
+  pasteBox.querySelector('textarea').focus();
+ }
+ // Ctrl+V works on the page itself for copied cells. Text boxes, the worksheet and tool windows keep their own paste.
+ function pasteOnPage(event){
+  if(!available()||active||event.defaultPrevented)return;
+  const from=event.target?.closest?event.target:event.target?.parentElement;
+  const region=blankSheet?.region(from);
+  if(!region&&from?.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="grid"], .pp-shell-worksheet'))return;
+  const {text,fromCells}=clipboardCells(event);
+  if(!fromCells&&!text.includes('\t')&&!(region&&text.trim().includes('\n')))return;
+  event.preventDefault();revealTarget();
+  void receivePaste(text,fromCells,region);
+ }
+ // Safari sends a paste to a page element only when this event is cancelled.
+ function allowPagePaste(event){if(available()&&!active&&blankSheet?.region(event.target))event.preventDefault();}
+ document.addEventListener('beforepaste',allowPagePaste);
+ for(const button of pasteButtons)button.addEventListener('click',openPaste);
+ document.addEventListener('paste',pasteOnPage);
  welcomeButton?.addEventListener('click',openPicker);
- function openFromToolbar(event){
+ function closeMenus(event){
   let focus;
   for(let menu=event.currentTarget.closest('details');menu;menu=menu.parentElement.closest('details')){
    menu.open=false;
    focus=menu.firstElementChild;
   }
   focus?.focus();
-  openPicker();
+  return focus;
  }
+ function openFromToolbar(event){closeMenus(event);openPicker();}
  toolbarButton?.addEventListener('click',openFromToolbar);
  menuButton?.addEventListener('click',openFromToolbar);
  picker.addEventListener('change',()=>{const files=Array.from(picker.files);picker.value='';void receive(files);});
@@ -367,12 +476,17 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
    if(welcomeButton)welcomeButton.hidden=!ready;
    if(toolbarButton)toolbarButton.hidden=!ready;
    if(menuButton)menuButton.hidden=!ready;
+   for(const button of pasteButtons)button.hidden=!ready;
+   blankSheet?.show(ready);
    if(ready)return;
-   active?.abort();active=null;setBusy(false);
+   closePaste();active?.abort();active=null;setBusy(false);
    target.classList.remove('pp-quick-import-hover');say('');
   },
   dispose(){
-   ready=false;active?.abort();active=null;
+   ready=false;active?.abort();active=null;pasteBox=null;
+   document.removeEventListener('paste',pasteOnPage);document.removeEventListener('beforepaste',allowPagePaste);
+   blankSheet?.show(false);
+   for(const button of pasteButtons){button.hidden=true;button.removeEventListener('click',openPaste);}
    if(welcomeButton){welcomeButton.hidden=true;welcomeButton.removeEventListener('click',openPicker);}
    if(toolbarButton){toolbarButton.hidden=true;toolbarButton.removeEventListener('click',openFromToolbar);}
    if(menuButton){menuButton.hidden=true;menuButton.removeEventListener('click',openFromToolbar);}
