@@ -98,3 +98,64 @@ test('Fusion density resists extreme rows and keeps the diffuse group visible on
   assert.equal(traces.at(-1).marker.colorbar.title.text,densityScale==='shared'?'Shared relative density':'Within-group relative density');
  }
 });
+
+test('The bubble size key reads typed values, picks round ones, and leaves older settings unchanged',async()=>{
+ const {formatBubbleSize,niceSizeValues,normalizeFusion,parseSizeValues}=await import('../pyplot/core/scatter-fusion.mjs');
+ assert.deepEqual(parseSizeValues('50k, $100k; 150K 0.2M'),[50000,100000,150000,200000]);
+ assert.equal(parseSizeValues('  '),null);
+ for(const text of ['50,000','ten','-5'])assert.throws(()=>parseSizeValues(text),{code:'INVALID_STATISTICAL_REQUEST'},text);
+ assert.deepEqual(niceSizeValues(302000),[100000,200000,300000]);
+ assert.deepEqual(niceSizeValues(1),[.25,.5,.75,1]);
+ assert.deepEqual(niceSizeValues(0),[0]);
+ assert.deepEqual(niceSizeValues(302000,6),[50000,100000,150000,200000,250000,300000]);
+ for(const max of [.037,1,36,99.9,1000,302000,7.3e8])for(let count=1;count<=10;count++){
+  const values=niceSizeValues(max,count);
+  assert.equal(values.length,count);
+  assert.ok(values.at(-1)<=max*(1+1e-9)&&values.at(-1)>max*.75,max+' in '+count);
+ }
+ assert.deepEqual(normalizeFusion({mode:'bubble',sizeColumnId:'size',sizeKey:{count:6}}).sizeKey,{count:6});
+ assert.equal(formatBubbleSize(50000,{prefix:'$',compact:true}),'$50k');
+ assert.equal(formatBubbleSize(1250000,{suffix:' kg'}),'1,250,000 kg');
+ assert.equal(formatBubbleSize(2500000,{compact:true}),'2.5M');
+ const old=normalizeFusion({mode:'bubble',sizeColumnId:'size'});
+ for(const key of ['sizeKey','outline','bubbleOpacity','frame','minorGrid'])assert.equal(Object.hasOwn(old,key),false,key);
+ assert.deepEqual(normalizeFusion({mode:'bubble',sizeColumnId:'size',sizeKey:{visible:true,title:' ',values:null,position:'auto'}}),old);
+ assert.deepEqual(normalizeFusion({mode:'bubble',sizeColumnId:'size',sizeKey:{values:[3,1,3]}}).sizeKey,{values:[1,3]});
+ for(const extra of [{sizeKey:{values:[]}},{sizeKey:{count:0}},{sizeKey:{count:11}},{sizeKey:{count:2.5}},{sizeKey:{values:[-1]}},{sizeKey:{prefix:'too long to use'}},{sizeKey:{position:'left'}},{outline:'thick'},{bubbleOpacity:0},{frame:1}])
+  assert.throws(()=>normalizeFusion({mode:'bubble',sizeColumnId:'size',...extra}),{code:'INVALID_STATISTICAL_REQUEST'});
+});
+
+test('Size key circles match the bubbles, stay clear of the legend, and move above a narrow chart',async()=>{
+ const {bubbleDiameter,normalizeFusion}=await import('../pyplot/core/scatter-fusion.mjs');
+ const {fusionSizeKey}=await import('../pyplot/core/scatter-fusion-key.mjs');
+ const {createPlotlyThemeTemplate}=await import('../pyplot/core/plotly-theme-adapter.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const graph=defaultGraphOptions(),template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
+ const sizes={values:new Float64Array([302000]),max:302000,excluded:0,label:'Earnings'};
+ const values=[50000,100000,150000,200000,250000,300000];
+ const make=(size,changes={},options=graph)=>{
+  const settings=normalizeFusion({mode:'bubble',sizeColumnId:'size',maxSize:70,sizeKey:{values,prefix:'$',compact:true},...changes});
+  return {settings,key:fusionSizeKey({fusion:{settings,sizes}},options,template,String,{...size,margin:{l:56,r:22,t:16,b:62},legendCount:3})};
+ };
+ const {settings,key}=make({width:900,height:600});
+ const diameters=shapes=>shapes.map(shape=>shape.x1-shape.x0);
+ assert.equal(key.shapes.length,6);
+ diameters(key.shapes).forEach((size,i)=>assert.ok(Math.abs(size-bubbleDiameter(values[i],sizes,settings))<1e-9));
+ assert.deepEqual(key.annotations.map(item=>item.text),['Earnings','$50k','$100k','$150k','$200k','$250k','$300k']);
+ for(let i=1;i<6;i++)assert.ok(key.shapes[i].y1<key.shapes[i-1].y0,'Circles do not overlap');
+ assert.ok(key.shapes[0].y1<-60,'The key starts below three legend entries');
+ assert.ok(key.margin.r>70);
+ assert.ok(-key.shapes[5].y0<=600-16,'The last circle stays inside the chart');
+ const tight=make({width:900,height:490}).key;
+ assert.equal(tight.shapes.length,6);
+ assert.ok(tight.margin.r>70,'The key stays on the right while it fits');
+ const narrow=make({width:380,height:700}).key;
+ assert.equal(narrow.margin.r,22);
+ assert.ok(narrow.margin.t>16);
+ assert.match(make({width:380,height:290}).key.note,/Make the chart larger/);
+ const far=make({width:900,height:600},{sizeKey:{values:[100000,9e6]}}).key;
+ assert.equal(far.shapes.length,1);
+ assert.match(far.note,/too far above the largest Earnings/);
+ assert.equal(make({width:900,height:600},{sizeKey:{visible:false}}).key,null);
+ assert.equal(make({width:900,height:600},{},{...graph,formatting:{adaptive:{legend:'hide'}}}).key,null);
+});
