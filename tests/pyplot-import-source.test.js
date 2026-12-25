@@ -1,0 +1,17 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const live=import('../pyplot/core/import-source.mjs');
+test('preview conversion displays raw cells without interpreting them and reports map to diagnostics',async()=>{const m=await live;assert.deepEqual(m.previewFromDiscovery({headers:[null,'B'],rows:[[{error:'#N/A'},{serial:45000,kind:'date'}]],columnCount:2,rowCount:9}),{preview:{rowCount:9,columnCount:2,headers:['Column 1','B'],rows:[['#N/A',45000]]},headerRow:true});
+ assert.deepEqual(m.previewFromDiscovery({headers:null,rows:[['Region','Units'],['N',1]],columnCount:2,rowCount:5}),{preview:{rowCount:4,columnCount:2,headers:['Region','Units'],rows:[['N',1]]},headerRow:true});
+ assert.deepEqual(m.previewFromDiscovery({headers:null,rows:[[1,2],[3,4]],columnCount:2,rowCount:2}).headerRow,false);
+ const d=m.reportToDiagnostics({rows:3,invalid:2,columns:[{index:0,name:'X',invalid:2,error:0,uncached:1,blank:0,convertedText:0}],examples:[{row:3,column:0,reason:'not a number'}]},{locationId:'l',rowCount:3});assert.equal(d.scope,'full');assert.equal(d.entries[0].occurrences,2);assert.equal(d.entries[0].rowIndex,2);assert.equal(d.entries[1].severity,'warning');});
+test('type suggestions come from preview rows and keep identifiers as text',async()=>{const m=await live;assert.deepEqual(m.suggestColumnTypes([['500','A','001',true,'2026-01-01',{serial:1,kind:'date'},1.5],['NA','B','002','false','',{serial:2,kind:'date'},2],['1.5',null,'3','x','2026-01-02',null,null]],7),['mixed','text','text','mixed','date','date','number']);assert.deepEqual(m.suggestColumnTypes([[1],[2]],1),['integer']);assert.deepEqual(m.suggestColumnTypes([[null]],1),['text']);});
+test('discovery notes are explained in plain language',async()=>{const m=await live;
+ const notes=m.discoveryNotes({diagnostics:{blankLines:3,duplicateHeaderIndices:[0,2],raggedRows:{short:1,long:2},macroProject:true,uncachedFormulaCells:2,delimiterDetection:{ambiguous:true}}});
+ assert.equal(notes.length,6);assert.match(notes.join(' '),/3 rows have a different number/);assert.match(notes.join(' '),/macros; they are ignored/);});
+test('DATA-03 date cells kept as serial numbers are reported to the user',async()=>{const m=await live;
+ const d=m.reportToDiagnostics({rows:4,invalid:0,columns:[{index:0,name:'When',invalid:0,error:0,uncached:0,blank:0,convertedText:0,dateAsNumber:3}],examples:[]},{locationId:'l',rowCount:4});
+ const e=d.entries.find(x=>x.code==='DATE_AS_NUMBER');assert.equal(e.occurrences,3);assert.equal(e.severity,'warning');assert.match(e.message,/serial numbers/);});
+test('XS-06/XS-07 bidi controls are neutralised for display and ill-formed text is refused',async()=>{const m=await live;
+ assert.equal(m.displayCell('a‮txt.exe'),'a�txt.exe');assert.equal(m.safeText('Sheet⁦x⁩'),'Sheet�x�');assert.equal(m.displayCell(5),5);
+ for(const t of ['ok','emoji 😀'])assert.equal(m.isWellFormed(t),true,t);
+ for(const t of ['\uD83D','x\uDE00y','\uDE00\uD83D'])assert.equal(m.isWellFormed(t),false,JSON.stringify(t));});

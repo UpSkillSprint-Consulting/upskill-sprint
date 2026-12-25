@@ -70,9 +70,9 @@
         "scripts/pyplot-fixtures/ingestion-child.mjs"
       ],
       "modules": [
-        "pyplot/core/import-wizard-view.mjs",
-        "pyplot/core/import-wizard-live.mjs",
-        "pyplot/core/import-wizard.mjs",
+        "pyplot/core/import-dialog.mjs",
+        "pyplot/core/import-source.mjs",
+        "pyplot/core/ingest/reshape.mjs",
         "pyplot/core/csv-preview-config.mjs"
       ]
     },

@@ -241,7 +241,7 @@ try {
       const importOptions=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Import options$/});
       await importOptions.press('End');
       const importMenu=importOptions.locator('..');
-      await importMenu.getByRole('button',{name:'Import Wizard',exact:false}).waitFor();
+      await importMenu.getByRole('button',{name:'Open file',exact:false}).waitFor();
       await page.keyboard.press('Tab');
       assert.equal(await importMenu.evaluate(node=>node.open),false);
       await menu('Graph').hover();

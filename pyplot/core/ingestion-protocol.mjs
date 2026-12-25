@@ -1,3 +1,4 @@
+import {normalizeReshape} from './ingest/reshape.mjs';
 import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 import {EXCEL_ERRORS} from './ingest/cells.mjs';
@@ -123,7 +124,7 @@ export function normalizeIngestionRequest(v){
  if(!options||typeof options!=='object'||Array.isArray(options))fail('Invalid adapter options');
  const out={mode:v.mode,format:v.format,options};
  if(v.mode==='import'||v.mode==='validate'){
-  const i=v.import;exact(i,['columns','headers','parser']);
+  const i=v.import;exact(i,i?.reshape===undefined?['columns','headers','parser']:['columns','headers','parser','reshape']);
   if(!Array.isArray(i.columns)||!i.columns.length||i.columns.length>DEFAULT_LIMITS.columns||!Array.isArray(i.headers)||i.headers.length!==i.columns.length)fail('Invalid import columns');
   dense(i.columns);dense(i.headers);
   const columns=Array.from(i.columns,c=>{
@@ -137,7 +138,9 @@ export function normalizeIngestionRequest(v){
   const headers=Array.from(i.headers,h=>{if(h!==null&&(typeof h!=='string'||h.length>32767))fail('Invalid expected header');return h;});
   const parser=plainData(i.parser,{nodes:8,textUnits:64,depth:1});
   if(Object.keys(parser).some(k=>!['decimalSeparator','trimWhitespace'].includes(k))||parser.decimalSeparator!==undefined&&!['.',','].includes(parser.decimalSeparator)||parser.trimWhitespace!==undefined&&typeof parser.trimWhitespace!=='boolean')fail('Invalid parser options');
-  out.import=Object.freeze({columns:Object.freeze(columns),headers:Object.freeze(headers),parser:Object.freeze(parser)});
+  const reshape=i.reshape===undefined?undefined:normalizeReshape(i.reshape);
+  if(reshape&&reshape.columns.length!==columns.length)fail('Import layout does not match the columns');
+  out.import=Object.freeze({columns:Object.freeze(columns),headers:Object.freeze(headers),parser:Object.freeze(parser),...(reshape?{reshape}:{})});
  }
  return Object.freeze(out);
 }
@@ -212,7 +215,7 @@ export function validateReport(v,identity){
   invalidSum+=c.invalid;
  }
  if(invalidSum!==r.invalid||r.examples.length>Math.min(20,r.invalid))fail('Inconsistent validation report counters');
- for(const e of r.examples)if(!e||typeof e!=='object'||Object.keys(e).sort().join()!=='column,reason,row'||!Number.isSafeInteger(e.row)||e.row<1||!Number.isSafeInteger(e.column)||e.column<0||e.column>=r.columns.length||typeof e.reason!=='string'||e.reason.length>200)fail('Invalid validation example');
+ for(const e of r.examples)if(!e||typeof e!=='object'||!['column,reason,row','column,reason,row,sourceRow'].includes(Object.keys(e).sort().join())||e.sourceRow!==undefined&&(!Number.isSafeInteger(e.sourceRow)||e.sourceRow<e.row)||!Number.isSafeInteger(e.row)||e.row<1||!Number.isSafeInteger(e.column)||e.column<0||e.column>=r.columns.length||typeof e.reason!=='string'||e.reason.length>200)fail('Invalid validation example');
  for(const e of r.examples)if(e.row>r.rows||r.columns[e.column].invalid<1)fail('Inconsistent validation report examples');
  return Object.freeze(r);
 }

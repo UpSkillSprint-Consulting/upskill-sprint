@@ -6,6 +6,7 @@ import {DataError,DEFAULT_LIMITS} from './dataset.mjs';
 import {storeFromChunks} from './column-store.mjs';
 import {normalizeSource,normalizeLocation,columnLetters} from './source-location.mjs';
 import {planConfigurationMapping,bindConfigurationColumnIds} from './configuration-mapping.mjs';
+import {normalizeReshape} from './ingest/reshape.mjs';
 import {DELIMITERS,INGESTION_CEILINGS,TEXT_ENCODINGS} from './ingestion-policy.mjs';
 
 const fail=(code,message)=>{throw new DataError(code,message);};
@@ -112,7 +113,14 @@ export function createIngestionService({prepare,dispatch,isCurrent,importsEnable
   }
   // Whitespace trimming happens in the delimited adapter (unquoted fields only).
   if(plan.configuration.parser?.trimWhitespace!==undefined){if(!delimited)fail('INVALID_CONFIGURATION','Whitespace trimming applies only to delimited text');options.trimWhitespace=plan.configuration.parser.trimWhitespace;}
-  return {plan,location,request:{format:s.format,options,import:{columns,headers,parser}}};
+  const layout=args.reshape===undefined?undefined:normalizeReshape(args.reshape);
+  if(!layout)return {plan,location,request:{format:s.format,options,import:{columns,headers,parser}}};
+  if((layout.headers!=='none')!==plan.configuration.hasHeaders)fail('INVALID_INGESTION_REQUEST','Column name settings do not match');
+  // The layout step takes the names from the first imported row, so the reader returns that row as data.
+  options.hasHeaders=layout.headers==='source';
+  if(!delimited)return {plan,location,request:{format:s.format,options,import:{columns,headers,parser,reshape:layout}}};
+  options.skipRows=layout.firstRow-1;
+  return {plan,location,request:{format:s.format,options,import:{columns,headers,parser,reshape:{...layout,firstRow:1}}}};
  }
  function expectedOf(s,args){
   if(s.source)return {size:s.source.fingerprint.size,sha256:s.source.fingerprint.sha256};

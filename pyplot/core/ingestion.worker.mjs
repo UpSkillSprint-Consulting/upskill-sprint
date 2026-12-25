@@ -4,6 +4,7 @@
 // network, DOM or storage access and never evaluates formulas or scripts.
 import {DataError} from './dataset.mjs';
 import {headerMatches} from './ingest/headers.mjs';
+import {createReshape} from './ingest/reshape.mjs';
 import {normalizeTaskIdentity,normalizeIngestionRequest,normalizeIngestionFailure} from './ingestion-protocol.mjs';
 import {createBatchSender} from './ingestion-sender.mjs';
 import {createTyping} from './ingest/typing.mjs';
@@ -69,29 +70,32 @@ async function run(m){
   }
   const spec=request.import,width=spec.columns.length;
   let typing=null,encoder=null,sender=null,rows=0;
+  const sourceRows=new Map();
   const onStart=({headers,columns,dateSystem='1900'})=>{
    if(columns!==width)throw new DataError('INVALID_CONFIGURATION','Selected data has '+columns+' columns; configuration expects '+width);
-   for(let j=0;j<width;j++)if(!headerMatches(spec.headers[j],headers?.[j],j))throw new DataError('INVALID_CONFIGURATION','Column '+(j+1)+' header changed since preview');
+   for(let j=0;j<width;j++)if(!headerMatches(spec.headers[j],headers?.[j],spec.reshape?.columns[j]??j))throw new DataError('INVALID_CONFIGURATION','Column '+(j+1)+' header changed since preview');
    typing=createTyping({columns:spec.columns},{parser:spec.parser,dateSystem});
    if(request.mode==='import'){
     encoder=createBatchEncoder({encodings:typing.columns.map(c=>c.encoding),maxBatchBytes:m.batchBytes});
     sender=createBatchSender({identity,port:self,width,maxBatchBytes:m.batchBytes,signal,dictionaryScope:'task'});
    }
   };
-  const onRow=async cells=>{
+  const onRow=async (cells,sourceRow)=>{
    if(!typing)throw new DataError('INVALID_SOURCE_DATA','Adapter emitted rows before start');
-   rows++;onActivity();const typed=typing.row(cells,rows);
+   rows++;onActivity();const invalid=typing.invalidCount,typed=typing.row(cells,rows);
+   if(sourceRow&&typing.invalidCount>invalid&&sourceRows.size<20)sourceRows.set(rows,sourceRow+(options.skipRows??0));
    if(request.mode!=='import')return;
-   if(typing.invalidCount){const e=typing.report().examples[0];throw new DataError('INVALID_SOURCE_DATA','Row '+e.row+', column "'+e.columnName.slice(0,64)+'": '+e.reason+'. Fix the source, add a missing-value token or change the column type.');}
+   if(typing.invalidCount){const e=typing.report().examples[0];throw new DataError('INVALID_SOURCE_DATA','Row '+(sourceRows.get(e.row)??e.row)+', column "'+e.columnName.slice(0,64)+'": '+e.reason+'. Fix the source, add a missing-value token or change the column type.');}
    const batch=encoder.push(typed);
    if(batch)await sender.send(batch.columns,batch.rowCount);
   };
-  await runAdapter(request.format,'read',blob,options,{signal,onProgress,onStart,onRow,onActivity});
+  const reshape=spec.reshape?createReshape(spec.reshape,spec.columns.map(column=>column.type),{onStart,onRow}):{start:onStart,row:onRow};
+  await runAdapter(request.format,'read',blob,options,{signal,onProgress,onStart:reshape.start,onRow:reshape.row,onActivity});
   if(!typing)throw new DataError('INVALID_SOURCE_DATA','No data found in the selected location');
   if(request.mode==='validate'){
    // Column names are known to the parent; send counts only (bounded for 2,000 columns).
    const r=typing.report();
-   finishProgress();post(message('report',{report:{rows,invalid:r.invalid,columns:r.columns.map(({name:_n,...counts})=>counts),examples:r.examples.map(e=>({row:e.row,column:e.column,reason:e.reason}))}}));return;
+   finishProgress();post(message('report',{report:{rows,invalid:r.invalid,columns:r.columns.map(({name:_n,...counts})=>counts),examples:r.examples.map(e=>({row:e.row,column:e.column,reason:e.reason,...(sourceRows.has(e.row)?{sourceRow:sourceRows.get(e.row)}:{})}))}}));return;
   }
   const last=encoder.flush();if(last)await sender.send(last.columns,last.rowCount);
   if(!rows)throw new DataError('INVALID_SOURCE_DATA','The selected location contains no data rows');
