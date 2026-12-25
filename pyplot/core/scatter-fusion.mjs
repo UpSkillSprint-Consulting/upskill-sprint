@@ -54,16 +54,17 @@ const sizeKeyText=(value,length)=>typeof value==='string'&&value.length<=length&
 /** Keeps only the settings that differ from the automatic key, so older projects stay unchanged. */
 function normalizeSizeKey(input){
  if(input===undefined)return null;
- checkFields(input,['visible','title','values','prefix','suffix','compact','position'],code);
- const {visible=true,title='',values=null,prefix='',suffix='',compact=false,position='auto'}=input;
+ checkFields(input,['visible','title','count','values','prefix','suffix','compact','position'],code);
+ const {visible=true,title='',count=null,values=null,prefix='',suffix='',compact=false,position='auto'}=input;
  if(typeof visible!=='boolean'||typeof compact!=='boolean'||!['auto','right','top'].includes(position)||
     !sizeKeyText(title,80)||!sizeKeyText(prefix,8)||!sizeKeyText(suffix,8))
   invalid('Use up to 80 characters for the size key title and 8 for a prefix or suffix.');
  if(values!==null&&(!Array.isArray(values)||!values.length||values.length>MAX_SIZE_KEY_VALUES||
     values.some(value=>!Number.isFinite(value)||value<0)))
   invalid('Enter 1 to '+MAX_SIZE_KEY_VALUES+' size key values of zero or more.');
+ if(count!==null&&!integer(count,1,MAX_SIZE_KEY_VALUES))invalid('Enter 1 to '+MAX_SIZE_KEY_VALUES+' size categories.');
  const key={...(visible?{}:{visible}),...(title.trim()?{title:title.trim()}:{}),
-  ...(values?{values:[...new Set(values)].sort((a,b)=>a-b)}:{}),...(prefix?{prefix}:{}),...(suffix?{suffix}:{}),
+  ...(count===null?{}:{count}),...(values?{values:[...new Set(values)].sort((a,b)=>a-b)}:{}),...(prefix?{prefix}:{}),...(suffix?{suffix}:{}),
   ...(compact?{compact}:{}),...(position==='auto'?{}:{position})};
  return Object.keys(key).length?key:null;
 }
@@ -88,12 +89,15 @@ export function formatBubbleSize(value,{prefix='',suffix='',compact=false}={}){
  return prefix+digits+letter+suffix;
 }
 
-/** Round values up to the largest measurement: 50, 100, 150 and so on. */
-export function niceSizeValues(max){
+const STEPS=[1,1.2,1.5,1.75,2,2.5,3,3.5,4,4.5,5,6,7,7.5,8,9];
+
+/** Evenly spaced round values up to the largest measurement: 50, 100, 150 and so on. `requested` sets how many. */
+export function niceSizeValues(max,requested=null){
  if(!max)return [0];
- const rough=max/4,power=10**Math.floor(Math.log10(rough));
- const step=[1,2,2.5,5,10].find(size=>size*power>=rough*(1-1e-9))*power;
- const count=Math.floor(max/step*(1+1e-9));
+ const rough=max/(requested??4),power=10**Math.floor(Math.log10(rough));
+ const step=(requested?STEPS.findLast(size=>size*power<=rough*(1+1e-9))??1:
+  [1,2,2.5,5,10].find(size=>size*power>=rough*(1-1e-9)))*power;
+ const count=requested??Math.floor(max/step*(1+1e-9));
  return Array.from({length:count},(_,index)=>Number(((index+1)*step).toPrecision(12)));
 }
 

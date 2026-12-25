@@ -38,6 +38,7 @@ export async function checkScatterFusion(browser,origin){
   const sizeField=setup.getByLabel('Bubble size measurement',{exact:true});
   await sizeField.selectOption({label:'Volume'});
   assert.equal(await setup.getByLabel('Main view',{exact:true}).inputValue(),'bubble');
+  await setup.getByLabel('Number of size categories',{exact:true}).fill('5');
   await setup.getByLabel('Layer 1 Top marginal (X)',{exact:true}).selectOption('normal');
   await setup.getByLabel('Layer 2 Top marginal (X)',{exact:true}).selectOption('kde');
   await setup.getByLabel('Layer 2 Top bandwidth multiplier',{exact:true}).fill('1.4');
@@ -72,8 +73,8 @@ export async function checkScatterFusion(browser,origin){
    labels:node.layout.annotations.map(item=>item.text),drawn:node.querySelectorAll('.shapelayer path').length,
    legend:[...node.querySelectorAll('.legendtext')].map(item=>item.textContent)}));
   const key=await sizeKey();
-  assert.deepEqual(key.labels.filter(label=>/^(Volume|\d+)$/.test(label)),['Volume','10','20','30']);
-  assert.equal(key.drawn,3);
+  assert.deepEqual(key.labels.filter(label=>/^(Volume|\d+)$/.test(label)),['Volume','7','14','21','28','35']);
+  assert.equal(key.drawn,5);
   assert.ok(key.legend.every(label=>!label.includes('Volume')));
   assert.ok((await plots.first().evaluate(node=>node.data.filter(trace=>['Day','Night'].includes(trace.name)).every(trace=>trace.marker.color.startsWith('rgba(')&&trace.marker.line.width===1.5))));
   assert.ok((await traces()).some(trace=>trace.yaxis==='y2')&&(await traces()).some(trace=>trace.yaxis==='y4'));

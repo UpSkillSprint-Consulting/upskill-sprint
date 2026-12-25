@@ -107,6 +107,13 @@ test('The bubble size key reads typed values, picks round ones, and leaves older
  assert.deepEqual(niceSizeValues(302000),[100000,200000,300000]);
  assert.deepEqual(niceSizeValues(1),[.25,.5,.75,1]);
  assert.deepEqual(niceSizeValues(0),[0]);
+ assert.deepEqual(niceSizeValues(302000,6),[50000,100000,150000,200000,250000,300000]);
+ for(const max of [.037,1,36,99.9,1000,302000,7.3e8])for(let count=1;count<=10;count++){
+  const values=niceSizeValues(max,count);
+  assert.equal(values.length,count);
+  assert.ok(values.at(-1)<=max*(1+1e-9)&&values.at(-1)>max*.75,max+' in '+count);
+ }
+ assert.deepEqual(normalizeFusion({mode:'bubble',sizeColumnId:'size',sizeKey:{count:6}}).sizeKey,{count:6});
  assert.equal(formatBubbleSize(50000,{prefix:'$',compact:true}),'$50k');
  assert.equal(formatBubbleSize(1250000,{suffix:' kg'}),'1,250,000 kg');
  assert.equal(formatBubbleSize(2500000,{compact:true}),'2.5M');
@@ -114,7 +121,7 @@ test('The bubble size key reads typed values, picks round ones, and leaves older
  for(const key of ['sizeKey','outline','bubbleOpacity','frame','minorGrid'])assert.equal(Object.hasOwn(old,key),false,key);
  assert.deepEqual(normalizeFusion({mode:'bubble',sizeColumnId:'size',sizeKey:{visible:true,title:' ',values:null,position:'auto'}}),old);
  assert.deepEqual(normalizeFusion({mode:'bubble',sizeColumnId:'size',sizeKey:{values:[3,1,3]}}).sizeKey,{values:[1,3]});
- for(const extra of [{sizeKey:{values:[]}},{sizeKey:{values:[-1]}},{sizeKey:{prefix:'too long to use'}},{sizeKey:{position:'left'}},{outline:'thick'},{bubbleOpacity:0},{frame:1}])
+ for(const extra of [{sizeKey:{values:[]}},{sizeKey:{count:0}},{sizeKey:{count:11}},{sizeKey:{count:2.5}},{sizeKey:{values:[-1]}},{sizeKey:{prefix:'too long to use'}},{sizeKey:{position:'left'}},{outline:'thick'},{bubbleOpacity:0},{frame:1}])
   assert.throws(()=>normalizeFusion({mode:'bubble',sizeColumnId:'size',...extra}),{code:'INVALID_STATISTICAL_REQUEST'});
 });
 

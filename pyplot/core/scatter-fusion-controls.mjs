@@ -1,5 +1,5 @@
 import {listPalettes} from './theme-catalog.mjs';
-import {FUSION_VIEWS,normalizeFusion,parseSizeValues} from './scatter-fusion.mjs';
+import {FUSION_VIEWS,MAX_SIZE_KEY_VALUES,normalizeFusion,parseSizeValues} from './scatter-fusion.mjs';
 
 export function createFusionControls(document,field,container,prefix){
  const panel=document.createElement('details'),summary=document.createElement('summary');
@@ -12,6 +12,7 @@ export function createFusionControls(document,field,container,prefix){
   const input=add(label,key,'number',null,parent);
   Object.assign(input,{min,max,step,placeholder});return input;
  };
+ const sizeCount=number('Number of size categories','sizeCount',1,MAX_SIZE_KEY_VALUES,1,'Auto');
  const minSize=number('Minimum bubble diameter (px)','minSize',2,60,'any','5');
  const maxSize=number('Maximum bubble diameter (px)','maxSize',2,100,'any','28');
  const bubbleOpacity=number('Bubble opacity','bubbleOpacity',.05,1,'any','Use point opacity');
@@ -63,6 +64,11 @@ export function createFusionControls(document,field,container,prefix){
   const bubbles=active&&(mode.value==='bubble'||aggregate&&overlay.value==='bubble');
   show([minSize,maxSize,bubbleOpacity,outline],bubbles);
   keyPanel.hidden=!bubbles;
+  show([sizeCount],bubbles);
+  // Values typed by hand already set how many sizes there are.
+  const typed=Boolean(sizeKey.values.value.trim());
+  sizeCount.disabled=!bubbles||!sizeKey.visible.checked||typed;
+  sizeCount.placeholder=typed?'Set by size key values':'Auto';
   for(const [key,control] of Object.entries(sizeKey))control.disabled=!bubbles||key!=='visible'&&!sizeKey.visible.checked;
   show([frame,minorGrid],active);
   show([size],active&&(!aggregate||overlay.value==='bubble'));
@@ -77,6 +83,7 @@ export function createFusionControls(document,field,container,prefix){
   if(!size.value&&mode.value==='bubble')mode.value='scatter';
   sync();
  });
+ sizeKey.values.addEventListener('input',sync);
  for(const control of [mode,overlay,sizeKey.visible])control.addEventListener('change',sync);
  function setColumns(columns){
   const previous=size.value,Option=document.defaultView.Option;
@@ -98,7 +105,7 @@ export function createFusionControls(document,field,container,prefix){
   frame.checked=Boolean(values.frame);minorGrid.checked=Boolean(values.minorGrid);
   const key=values.sizeKey??{};
   sizeKey.visible.checked=key.visible!==false;sizeKey.compact.checked=Boolean(key.compact);
-  sizeKey.position.value=key.position??'auto';sizeKey.values.value=key.values?.join(', ')??'';
+  sizeKey.position.value=key.position??'auto';sizeKey.values.value=key.values?.join(', ')??'';sizeCount.value=key.count??'';
   for(const name of ['title','prefix','suffix'])sizeKey[name].value=key[name]??'';
   for(const [key,entry] of Object.entries(appearances))for(const [name,control] of Object.entries(entry))
    control.value=values.marginalAppearance?.[key]?.[name]??'';
@@ -113,7 +120,8 @@ export function createFusionControls(document,field,container,prefix){
   }
   const nums={bins,minCount,bandwidth,levels,opacity,minSize,maxSize,bubbleOpacity};
   const keySettings={visible:sizeKey.visible.checked,compact:sizeKey.compact.checked,position:sizeKey.position.value,
-   title:sizeKey.title.value,prefix:sizeKey.prefix.value,suffix:sizeKey.suffix.value,values:parseSizeValues(sizeKey.values.value)};
+   title:sizeKey.title.value,prefix:sizeKey.prefix.value,suffix:sizeKey.suffix.value,values:parseSizeValues(sizeKey.values.value),
+   count:sizeCount.value===''&&!sizeCount.validity.badInput?null:sizeCount.valueAsNumber};
   return normalizeFusion({mode:mode.value,...(size.value?{sizeColumnId:size.value}:{}),
    metric:metric.value,densityScale:densityScale.value,densityRange:densityRange.value,contours:contours.value,overlay:overlay.value,palette:palette.value,marginalAppearance,
    sizeKey:keySettings,outline:outline.value,frame:frame.checked,minorGrid:minorGrid.checked,

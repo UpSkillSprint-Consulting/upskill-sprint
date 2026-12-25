@@ -71,7 +71,7 @@ export function fusionSizeKey(scatter,options,template,escape,{width,height,marg
  if(!sizes||!fusionHasBubbles(settings)||settings.sizeKey?.visible===false||adaptiveFormat(options).legend==='hide')return null;
  const key=settings.sizeKey??{},font=template.layout.font.size??12,color=template.layout.font.color;
  const measure=label=>Math.ceil([...label].length*font*.6);
- const all=key.values??niceSizeValues(sizes.max);
+ const all=key.values??niceSizeValues(sizes.max,key.count);
  const values=all.filter(value=>bubbleDiameter(value,sizes,settings)<=settings.maxSize*MAX_GROWTH);
  const items=values.map(value=>{
   const label=formatBubbleSize(value,key);
