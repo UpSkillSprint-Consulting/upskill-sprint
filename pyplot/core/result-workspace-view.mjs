@@ -1899,7 +1899,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatter=result?.kind===SCATTERPLOT;
     const boxHistogram=result?.kind===BOX_HISTOGRAM;
     const pooledDashboard=result?.request.options?.regression?.dashboard==='residual360'&&result.request.options.linearFit!=='category';
-    const groups=result?.kind===TIME_SERIES?[]:scatter?(pooledDashboard?[]:scatterGroups(data)):boxHistogram&&(data?.result.groups?.length??0)<2?[]:histogramGroups(data);
+    const groups=result?.kind===TIME_SERIES||result?.kind===GPM?[]:scatter?(pooledDashboard?[]:scatterGroups(data)):boxHistogram&&(data?.result.groups?.length??0)<2?[]:histogramGroups(data);
     const field=scatter?'scatterGroupView':'histogramView',savedView=result?.[field]??null;
     const view=groups.length?currentHistogramView(savedView,groups,scatter?(fusionAggregate(result.request.options.fusion)?'grid':'overlay'):boxHistogram?result.request.options.histogram.display:result.request.options.display):null;
     return {scatter,groups,field,savedView,view};
