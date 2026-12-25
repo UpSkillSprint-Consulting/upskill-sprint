@@ -27,6 +27,7 @@ const paths = new Map([
     ['bars', 'M5 20v-5h4v5 M9 20V9h4v11 M13 20V6h4v14 M17 20v-9h4v9'],
   ]],
   ['pareto', [['axes','M3 3v18h18'],['bars','M6 13h3v5H6z M11 15h3v3h-3z M16 16h3v2h-3z'],['line','M6 10l5-4 5-2h3']]],
+  ['time-series', [['axes','M3 3v18h18'],['trend','M5 16l4-6 4 3 5-7 3 2'],['ticks','M8 21v-2m5 2v-2m5 2v-2']]],
   ['bar-chart', [['axes','M3 3v18h18'],['bars','M6 5h12v3H6z M6 10h8v3H6z M6 15h15v3H6z']]],
   ['boxviolin', [['axes','M2 3v18h20'],['box','M4 9h6v7H4z M4 12h6 M7 5v4m0 7v3'],['violin','M16 4c-1 3-4 5-4 8s3 5 4 7c1-2 4-4 4-7s-3-5-4-8z']]],
   ['box-histogram', [['box','M7 3h10v5H7z M12 3v5 M3 5.5h4m10 0h4M3 4v3m18-3v3'],['bars','M3 21v-5h5v5m0 0V11h8v10m0 0v-7h5v7M2 21h20']]],

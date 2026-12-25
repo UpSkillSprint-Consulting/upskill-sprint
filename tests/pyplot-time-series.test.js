@@ -1,0 +1,77 @@
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const {stockPrice,callCenter}=require('./fixtures/pyplot-time-series-samples.json');
+
+async function fixture(names,rows,types=[]){
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const worker=createWorkerService();
+ const dataset=await worker('register',{input:{name:'Time series sample',source:{kind:'sample'},
+  columns:names.map((name,i)=>({name,type:types[i]??'number'})),rows}});
+ const ids=dataset.columns.map(column=>column.id);
+ const request=options=>({schemaVersion:1,method:'time-series',methodVersion:1,
+  source:{datasetId:dataset.id,version:dataset.version,datasetSchemaVersion:dataset.schemaVersion,columnId:ids[0]},options});
+ return {worker,ids,run:options=>worker('statisticalComputation',request(options))};
+}
+
+test('StockPrice reproduces Minitab’s 24 monthly observations for both stocks',async()=>{
+ const {run,ids}=await fixture(['Company A','Company B'],stockPrice.a.map((value,i)=>[value,stockPrice.b[i]]));
+ const single=await run({});
+ assert.deepEqual(single.result.traces[0].points.map(p=>p.y),stockPrice.a);
+ const multiple=await run({preset:'multiple',series:ids,clock:'calendar',start:'2024-01-31',unit:'month'});
+ assert.equal(multiple.observations.included,48);
+ assert.deepEqual(multiple.result.traces.map(trace=>trace.points.map(p=>p.y)),[stockPrice.a,stockPrice.b]);
+ const dates=multiple.result.traces[0].points.map(p=>new Date(p.x).toISOString().slice(0,10));
+ assert.deepEqual(dates.slice(0,3),['2024-01-31','2024-02-29','2024-03-31']);
+ assert.equal(dates.at(-1),'2025-12-31');
+ const {timeSeriesCsv}=await import('../pyplot/core/time-series-render.mjs');
+ assert.equal(timeSeriesCsv(multiple).join('').trim().split('\r\n').length,49);
+ const selected=new Map([[multiple.result.traces[0].key,new Set([1,24])]]);
+ assert.equal(timeSeriesCsv(multiple,selected).join('').trim().split('\r\n').length,3);
+});
+
+test('The published call-center rows preserve both stages, date labels and worksheet row indexes',async()=>{
+ const {run,ids:[a,b,stage,stamps]}=await fixture(['Center 1','Center 2','Stage','Date labels'],callCenter.publishedRows,
+  ['number','number','number','text']);
+ const one=await run({preset:'groups',series:[a],groups:[stage]});
+ assert.deepEqual(one.result.traces.map(trace=>trace.groupName),['1','2']);
+ const many=await run({preset:'multiple-groups',series:[a,b],groups:[stage],clock:'stamp',stamp:[stamps]});
+ assert.deepEqual(many.result.traces.map(trace=>trace.points.map(p=>p.y)),[[281,688],[147,354],[687,717],[775,315]]);
+ assert.deepEqual(many.result.traces.map(trace=>trace.points.map(p=>[p.row,p.stamps[0]])),
+  [[[1,'Mar 23'],[2,'Mar 24']],[[1,'Mar 23'],[2,'Mar 24']],[[3,'Apr 7'],[4,'Apr 8']],[[3,'Apr 7'],[4,'Apr 8']]]);
+});
+
+test('Three groups, missing rows, repeated stages and parallel streams use the intended grouping',async()=>{
+ const {run,ids:[a,stage,line,shift]}=await fixture(['Value','Stage','Line','Shift'],
+  [[2,'a','X','Day'],[8,'b','X','Day'],[null,'a','X','Day'],[4,'a','X','Day'],[5,'a','Y','Night'],[9,'a','X','Day']],
+  ['number','text','text','text']);
+ const settings={preset:'groups',series:[a],groups:[stage,line,shift],rowMode:'exclude',rows:'6',facets:[line,shift],facetMode:'individual'};
+ const split=await run(settings);
+ assert.equal(split.observations.included,4);
+ const trace=split.result.traces.find(trace=>trace.groupName==='a / X / Day');
+ assert.deepEqual(trace.points.map(p=>[p.row,p.y,p.segment]),[[1,2,0],[3,null,2],[4,4,2],[6,null,2]]);
+ const parallel=await run({...settings,stream:'parallel',leaveGaps:false});
+ assert.deepEqual(parallel.result.traces[0].points.map(p=>[p.row,p.segment]),[[1,0],[3,0],[4,0]]);
+});
+
+test('Workspace round trip restores time scale, styles, guides, panel layout and shared formatting',async()=>{
+ const {worker,run,ids:[a,b,stage,stamps]}=await fixture(['Center 1','Center 2','Stage','Date labels'],callCenter.publishedRows,
+  ['number','number','number','text']);
+ const data=await run({preset:'multiple-groups',series:[a,b],groups:[stage],clock:'stamp',stamp:[stamps],layout:'panels',
+  styles:[{key:'Center 1',color:'#553772',dash:'dash'}],guides:[{axis:'y',kind:'band',label:'Normal traffic',color:null,from:100,to:600,opacity:.2}]});
+ const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
+ const {TIME_SERIES_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const base=defaultGraphOptions();
+ const graph={...base,title:'Calls by stage',formatting:{...defaultPlotFormatting(base.grid),
+  chartSize:{width:800,height:500,locked:true},axisBounds:{x:[1,4]},adaptive:{legendPosition:'bottom',decimals:2}}};
+ const results={schemaVersion:TIME_SERIES_WORKSPACE_VERSION,layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
+  open:['time'],active:'time',documents:[{id:'time',kind:'time-series',title:'Call center',request:data.request,graph,policy:'manual',showDataSummary:true}]};
+ const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results}});
+ const restored=createWorkerService({portableImportsEnabled:true});
+ const archive=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ const [saved]=archive.configuration.results.documents;
+ assert.equal(saved.graph.title,graph.title);
+ assert.deepEqual(saved.graph.formatting,graph.formatting);
+ assert.deepEqual(saved.request,data.request);
+ assert.deepEqual(await restored('statisticalComputation',saved.request),data);
+});

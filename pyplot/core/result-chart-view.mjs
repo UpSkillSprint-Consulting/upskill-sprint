@@ -24,6 +24,8 @@ import {SCATTER_3D} from './scatter-3d.mjs';
 import {renderScatter3d} from './scatter-3d-render.mjs';
 import {PARETO} from './pareto.mjs';
 import {renderPareto} from './pareto-render.mjs';
+import {TIME_SERIES} from './time-series.mjs';
+import {renderTimeSeries} from './time-series-render.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {renderBarChart} from './bar-chart-render.mjs';
 import {isDistributionPlot} from './distribution-plot.mjs';
@@ -57,6 +59,7 @@ const binNumber=new Intl.NumberFormat('en',{maximumSignificantDigits:12,useGroup
 export function resultSeries(data){
   if(data?.request?.method===SCATTER_3D)return data.result.points.length?[{spatial:data}]:[];
   if(data?.request?.method===PARETO)return data.result.panels.length?[{pareto:data}]:[];
+  if(data?.request?.method===TIME_SERIES)return data.result.traces.length?[{timeSeries:data}]:[];
   if(data?.request?.method===BAR_CHART)return data.result.categories.length?[{barChart:data}]:[];
   if(data?.request?.method===BOX_VIOLIN)return data.result.boxes.length?[{boxViolin:data}]:[];
   if(data?.request?.method===BOX_HISTOGRAM)return data.result.boxes.length?[{boxHistogram:data}]:[];
@@ -195,7 +198,7 @@ function scatterTraces(scatter,template,style,limit,selection=null,positions=nul
 }
 
 export function createResultChartView({document,host,loadRenderer=options=>loadPlotly(document,options)}){
-  let raincloudCsv=null,raincloudHighlight=null,paretoCsv=null,spatialRows=null,fusionRows=null;
+  let timeSeriesCsv=null,raincloudCsv=null,raincloudHighlight=null,paretoCsv=null,spatialRows=null,fusionRows=null;
   let dispose=()=>{};
   let imageSource,inspectCorrelationPair;
   const selections=new WeakMap();
@@ -204,6 +207,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
     fusionRows(selected){return fusionRows?.(selected)??[];},
     clear(){dispose();raincloudCsv=raincloudHighlight=paretoCsv=spatialRows=null;},
     spatialRows(selected){return spatialRows?.(selected);},
+    displayedTimeSeriesCsv(){return timeSeriesCsv?.();},
     displayedParetoCsv(){return paretoCsv?.();},
     displayedRaincloudCsv(){return raincloudCsv?.();},
     highlightRaincloudSubject(path){raincloudHighlight?.(path);},
@@ -230,7 +234,13 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         });
         return;
       }
-      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,pareto,spatial,capability,imr}=series[0];
+      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,pareto,spatial,capability,imr,timeSeries}=series[0];
+      if(timeSeries){
+        const chart=renderTimeSeries(document,host,timeSeries,options,loadRenderer,{onReady,onError,onRow:ranges.jumpToWorksheetRow,view:ranges.timeSeriesView,onView:ranges.onTimeSeriesView});
+        imageSource=chart.image;timeSeriesCsv=chart.displayedCsv;
+        dispose=()=>{imageSource=timeSeriesCsv=null;chart.dispose();};
+        return;
+      }
       if(imr){
         const chart=renderImr(document,host,imr,options,loadRenderer,{onReady,onError,onRows:ranges.jumpToWorksheetRow,
           onStore:ranges.storeImr,onStream:ranges.onImrStream,onPanelSize:ranges.onXbarPanelSize,onChartView:ranges.onXbarChartView});

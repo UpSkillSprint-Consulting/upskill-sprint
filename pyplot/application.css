@@ -73,3 +73,33 @@
     stroke: currentColor;
   }
 }
+.pp-time-series-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr));
+  gap: .55rem .8rem;
+  padding-block: .5rem;
+}
+.pp-time-series-fields .pp-field {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  min-width: 0;
+}
+.pp-time-series-fields .pp-field[hidden] { display: none; }
+.pp-time-series-fields select,
+.pp-time-series-fields input { max-width: 100%; }
+.pp-time-series-frame { min-width: 0; }
+.pp-time-series-grid {
+  display: grid;
+  align-items: start;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.pp-time-series-card { min-width: 0; position: relative; }
+.pp-time-series-cursor { position: absolute; border-left: 1px dotted currentColor; opacity: .7; pointer-events: none; }
+.pp-time-series-inspector {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}

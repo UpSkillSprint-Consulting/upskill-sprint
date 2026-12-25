@@ -1,0 +1,11 @@
+{
+  "stockPrice": {
+    "source": "https://support.minitab.com/en-us/minitab/help-and-how-to/graphs/time-series-plot/before-you-start/example/",
+    "a": [36.25,37.25,37.75,38.25,39.88,40.88,39.13,40,41.5,38.63,40.13,41.88,40.5,42.75,42.88,42.5,41.13,43.5,42.88,43.75,44,44.5,43.88,45.5],
+    "b": [30,31.13,29.63,29.75,34.25,32.13,30.88,39.13,42.38,35.88,32,46.13,42.88,47.5,49.25,46.5,45.25,54.88,48.88,56.25,60.13,56.88,59.75,60.25]
+  },
+  "callCenter": {
+    "source": "https://support.minitab.com/en-us/minitab/help-and-how-to/graphs/time-series-plot/create-the-graph/multiple-time-series-plot-with-groups/",
+    "publishedRows": [[281,147,1,"Mar 23"],[688,354,1,"Mar 24"],[687,775,2,"Apr 7"],[717,315,2,"Apr 8"]]
+  }
+}

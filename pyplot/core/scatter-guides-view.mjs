@@ -1,3 +1,4 @@
+import {DAY_MS,parseIsoDate,parseIsoDatetime} from './temporal.mjs';
 import {GUIDE_DASHES,MAX_SCATTER_GUIDES} from './scatter-guides.mjs';
 
 export function createScatterGuidesView(document){
@@ -5,7 +6,7 @@ export function createScatterGuidesView(document){
   const panel=node('details',''),rows=node('div','');
   panel.className='pp-scatter-guides';
   let histogramMetric;
-  let valueAxisOnly=false,paretoAxes=false,measurementZones=false;
+  let valueAxisOnly=false,paretoAxes=false,measurementZones=false,dateTimeX=false;
   const heading=node('summary','Reference lines and target bands');
   const addLine=button('Add reference line',()=>add({kind:'line',axis:histogramMetric?'x':'y',label:'',color:null,width:2,dash:'dash'},true));
   const addBand=button('Add target band',()=>add({kind:'band',axis:measurementZones?'x':'y',label:'',color:null,opacity:.2},true));
@@ -52,6 +53,20 @@ export function createScatterGuidesView(document){
     }
     field('label','Label ',{type:'text',maxLength:80});
     field('color','Color ',{type:'text',pattern:'#[a-fA-F0-9]{6}',maxLength:7,placeholder:'Use theme'});
+    function syncCoordinates(previousAxis){
+      if(!dateTimeX)return;
+      const horizontal=inputs.axis.value==='x';
+      for(const input of [inputs.from,inputs.to,inputs.value].filter(Boolean)){
+        const prior=input.value;
+        input.type=horizontal?'text':'number';
+        input.placeholder=horizontal?'YYYY-MM-DD or ISO timestamp':'';
+        input.value=previousAxis&&previousAxis!==inputs.axis.value?'':horizontal&&prior&&Number.isFinite(Number(prior))&&Math.abs(Number(prior))<=8640000000000000?
+          new Date(Number(prior)).toISOString():prior;
+      }
+    }
+    let previousAxis;
+    inputs.axis.addEventListener('change',()=>{syncCoordinates(previousAxis);previousAxis=inputs.axis.value;});
+    syncCoordinates();previousAxis=inputs.axis.value;
     const entry={kind,legend,inputs};
     fieldset.append(button(isZone?'Remove zone':histogramMetric?'Remove reference line':'Remove guide',()=>{
       const index=entries.indexOf(entry);
@@ -63,7 +78,8 @@ export function createScatterGuidesView(document){
   }
   return {
     panel,
-    load(scatter,formatting,metric,bar=false,measurement=false,pareto=false,zones=false){
+    load(scatter,formatting,metric,bar=false,measurement=false,pareto=false,zones=false,calendar=false){
+      dateTimeX=calendar;
       paretoAxes=pareto;
       measurementZones=zones;
       histogramMetric=metric;
@@ -85,11 +101,22 @@ export function createScatterGuidesView(document){
       }
       update();
     },
+    setDateTimeX(calendar){
+      if(calendar===dateTimeX)return;
+      let drafts;
+      try{drafts=this.capture();}catch{drafts=[];}
+      this.load(true,{guides:drafts},undefined,false,false,false,false,calendar);
+    },
     capture(){
+      const coordinate=(input,axis)=>{
+        if(!dateTimeX||axis!=='x')return input.valueAsNumber;
+        try{return input.value.includes('T')?parseIsoDatetime(input.value):DAY_MS*parseIsoDate(input.value);}
+        catch{throw new Error('Enter a date or an ISO timestamp with a UTC offset for the time guide.');}
+      };
       return entries.map(({kind,inputs})=>{
         const common={kind,axis:inputs.axis.value,label:inputs.label.value,color:inputs.color.value||null};
-        return kind==='band'?{...common,from:inputs.from.valueAsNumber,to:inputs.to.valueAsNumber,opacity:inputs.opacity.valueAsNumber}:
-          {...common,value:inputs.value.valueAsNumber,width:inputs.width.valueAsNumber,dash:inputs.dash.value};
+        return kind==='band'?{...common,from:coordinate(inputs.from,common.axis),to:coordinate(inputs.to,common.axis),opacity:inputs.opacity.valueAsNumber}:
+          {...common,value:coordinate(inputs.value,common.axis),width:inputs.width.valueAsNumber,dash:inputs.dash.value};
       });
     },
   };

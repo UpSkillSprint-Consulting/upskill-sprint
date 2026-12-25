@@ -13,6 +13,7 @@ import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
 import {checkScatterFusion} from './pyplot-fixtures/scatter-fusion-browser.mjs';
 import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
 import {checkCorrelationBubbleMatrix,checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
+import {checkTimeSeries} from './pyplot-fixtures/time-series-browser.mjs';
 import {checkXbarR} from './pyplot-fixtures/xbar-r-browser.mjs';
 import {checkCChart} from './pyplot-fixtures/c-chart-browser.mjs';
 import {checkUChart} from './pyplot-fixtures/u-chart-browser.mjs';
@@ -64,6 +65,11 @@ try {
     const browser = await engine.launch(channel?{channel}:{});
     try {
       if(process.env.PYPLOT_SHELL_ONLY!=='1'){
+      if(process.env.PYPLOT_TIME_SERIES_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
+        await checkTimeSeries(browser,origin);
+        console.log(name,'Time Series Plot presets, grouped worksheet rows, sizing and save/reopen passed');
+        if(process.env.PYPLOT_TIME_SERIES_ONLY==='1')continue;
+      }
       if(process.env.PYPLOT_XBAR_R_ONLY==='1'||!Object.keys(process.env).some(key=>key.endsWith('_ONLY')&&process.env[key]==='1')){
         await checkXbarR(browser,origin);
         console.log(name,'Xbar–R separate charts, independent zoom, drill-down and restore passed');
