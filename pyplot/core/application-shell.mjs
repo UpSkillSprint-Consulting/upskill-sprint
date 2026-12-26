@@ -529,6 +529,11 @@ export function createApplicationShell(document) {
     emptyResults.hidden = analyses > 0;
     emptyGraphs.hidden = graphs > 0;
   }
+  // Results taken out of the project can be put back from here while the project is open.
+  const removedHosts = {heading: node('summary', 'Removed (0)'), list: node('ul'), notice: node('div', null, 'pp-undo-notice')};
+  removedHosts.group = group(removedHosts.heading, [removedHosts.list], true);
+  removedHosts.group.hidden = true;
+  removedHosts.notice.setAttribute('role', 'status');
   const navigatorSearch=node('input');navigatorSearch.type='search';navigatorSearch.placeholder='Find in project';
   navigatorSearch.setAttribute('aria-label','Find in project');
   function filterNavigator(){
@@ -542,7 +547,7 @@ export function createApplicationShell(document) {
     group(worksheetHeading, [emptyWorksheets, worksheetList], true),
     group(resultHeading, [emptyResults, resultNavigator], true),
     group(graphHeading, [emptyGraphs, graphNavigator], true),
-    setupGroup);
+    setupGroup, removedHosts.group);
   const work = node('div', null, 'pp-shell-work');
   // The plot area stays docked above the worksheet and shows output only;
   // menu tools open as floating windows over both (owner request 2026-12-14).
@@ -847,7 +852,7 @@ export function createApplicationShell(document) {
   const worksheetDivider = createSplitter({label: 'Results pane height', controls: worksheet.id,
     axis: 'y', min: 30, max: 82, value: 62, container: work, property: '--pp-results-height'});
   work.append(top, worksheetDivider, worksheet);
-  split.append(navigator, navDivider, work, windowLayer);
+  split.append(navigator, navDivider, work, windowLayer, removedHosts.notice);
 
   const status = node('footer', null, 'pp-shell-status');
   const statusText = node('span', 'Ready');
@@ -1101,7 +1106,7 @@ export function createApplicationShell(document) {
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
       toolbarButton:quickToolbar,menuButton:quickMenu,pasteButtons:[pasteWelcome,pasteMenu],
       blankSheet:{...blankSheet,name:()=>blankName,onUse(use){useDraft=use;},onCommand(run){runCommand=run;},show(allowed){canPaste=allowed;updateBlankSheet();}},revealTarget:()=>toggle(top,resultsToggle,true)},
-    resultSurface:{root:resultHost,tabHost:resultTabs,showSuggestions,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
+    resultSurface:{root:resultHost,tabHost:resultTabs,removedHosts,showSuggestions,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.
     showStacked(){
