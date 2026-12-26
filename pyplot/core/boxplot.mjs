@@ -70,7 +70,7 @@ export function boxPlotColumns(dataset,request){
  return {measurements,category,subgroup,grouping,hover,unit:measurements[0].column.unit??null};
 }
 
-export async function computeBoxPlot(dataset,request,{signal,onProgress,pointLimit=MAX_POINTS,recordOnly=false,markSubject,groupLimit=MAX_BOX_GROUPS}={},density,prepareRecords){
+export async function computeBoxPlot(dataset,request,{signal,onProgress,pointLimit=MAX_POINTS,recordOnly=false,markSubject,groupLimit=MAX_BOX_GROUPS,subgroupLimit=MAX_BOX_SUBGROUPS}={},density,prepareRecords){
  const {options,selection}=request;
  const {measurements,category,subgroup,grouping,hover,unit}=boxPlotColumns(dataset,request);
  const reader=datasetReader(dataset),start=selection?.start??0,end=selection?.end??dataset.rowCount;
@@ -133,7 +133,7 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress,pointLim
    }
    if(!options.listGroups){
     if(selectedSubgroups.size&&!selectedSubgroups.has(secondary.key)){excluded.unselectedSubgroup+=observationsPerRow;continue;}
-    if(!selectedSubgroups.size&&subgroups.size>MAX_BOX_SUBGROUPS)fail('Select up to '+MAX_BOX_SUBGROUPS+' subgroup values.');
+    if(!selectedSubgroups.size&&subgroups.size>subgroupLimit)fail(subgroupLimit===MAX_BOX_SUBGROUPS?'Select up to '+MAX_BOX_SUBGROUPS+' subgroup values.':'“'+subgroup.column.name+'” has more than '+subgroupLimit+' levels. Filter the worksheet, or choose a column with fewer levels.');
    }
   }
   if(options.listGroups&&!grouping.length)continue;

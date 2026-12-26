@@ -299,6 +299,7 @@
     "scripts/pyplot-fixtures/transform-browser-check.mjs",
     "scripts/pyplot-fixtures/transformation-benchmark.worker.mjs",
     "scripts/pyplot-fixtures/two-sample-t-browser.mjs",
+    "scripts/pyplot-fixtures/two-way-anova-browser.mjs",
     "scripts/pyplot-fixtures/u-chart-browser.mjs",
     "scripts/pyplot-fixtures/validation-benchmark.worker.mjs",
     "scripts/pyplot-fixtures/variable-selector-browser.mjs",

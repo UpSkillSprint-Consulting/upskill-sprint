@@ -85,8 +85,8 @@ export function leveneTest(groups){
  try{const {f,p}=oneWayAnova(gaps);return {f,p};}catch{return null;}
 }
 
-const amount=(value,decimals)=>Math.abs(value)<1e9?value.toFixed(decimals):value.toExponential(3);
-const list=items=>items.length<3?items.join(' and '):items.slice(0,-1).join(', ')+' and '+items.at(-1);
+export const amount=(value,decimals)=>Math.abs(value)<1e9?value.toFixed(decimals):value.toExponential(3);
+export const list=items=>items.length<3?items.join(' and '):items.slice(0,-1).join(', ')+' and '+items.at(-1);
 export const anovaDecimals=samples=>testDecimals({se:Math.min(...samples.map(sample=>sample.se))});
 
 function conclude(samples,test,comparisons,{confidence,comparison,best,layout},{unit,measurementLabel,categoryLabel}){
@@ -134,14 +134,13 @@ function checks(samples,skipped,residuals,levene,comparisons,{equalVariances,com
  return items;
 }
 
-/** What each value misses its level mean by, with normal scores. Large worksheets are thinned for drawing only. */
-function residualsOf(records,samples,equalVariances){
- const all=records.flatMap(({values,rows},sample)=>values.map((value,index)=>({residual:value-samples[sample].mean,sample,row:rows[index]+1})));
+/** Residuals with normal scores. Large worksheets are thinned for drawing only. */
+export function summarizeResiduals(all,scale){
  all.sort((a,b)=>a.residual-b.residual);
  const last=all.length-1,picks=all.length<=MAX_RESIDUALS?all.map((_,index)=>index):Array.from({length:MAX_RESIDUALS},(_,index)=>Math.round(index*last/(MAX_RESIDUALS-1)));
  const normal={family:'normal',parameters:{location:0,scale:1}};
  // Without equal variances, residuals are put on one scale before the normality check.
- const checked=equalVariances?all.map(item=>item.residual):all.map(item=>item.residual/samples[item.sample].sd);
+ const checked=scale?all.map(item=>item.residual/scale(item)):all.map(item=>item.residual);
  return {total:all.length,normality:normalityTest(checked),sd:moments(all.map(item=>item.residual)).sd,histogram:histogramSteps([all.map(item=>item.residual)]),
   points:picks.map(index=>({...all[index],score:modelQuantile(normal,(index+.7)/(all.length+.4))}))};
 }
@@ -190,7 +189,7 @@ export async function computeOneWayAnova(dataset,request,{signal,onProgress}={})
   comparisons.pairs=comparisons.pairs.map(pair=>({...pair,effect:pair.estimate/(pooled??Math.sqrt((samples[pair.from].sd**2+samples[pair.to].sd**2)/2))}));
   comparisons.order=order;
  }
- const residuals=residualsOf(records,samples,options.equalVariances),levene=leveneTest(records.map(record=>record.values));
+ const residuals=summarizeResiduals(records.flatMap(({values,rows},sample)=>values.map((value,index)=>({residual:value-samples[sample].mean,sample,row:rows[index]+1}))),options.equalVariances?null:item=>samples[item.sample].sd),levene=leveneTest(records.map(record=>record.values));
  const {unit,categoryLabel}=data.result,names={unit,categoryLabel:categoryLabel??'',measurementLabel:data.result.measurementLabel??(samples.length>3?'Response':samples.map(sample=>sample.label).join(' / '))};
  return {schemaVersion:1,request,provenance:{selection:request.selection,unit},observations:data.observations,warnings:[],
   result:{samples,test,comparisons,levene,residuals,conclusion:conclude(samples,test,comparisons,options,names),checks:checks(samples,skipped,residuals,levene,comparisons,options),...names}};

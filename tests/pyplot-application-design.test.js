@@ -24,6 +24,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
       'bar-chart': ['axes', 'bars'],
       'tornado': ['axes', 'bars'],
       'one-way-anova': ['axes', 'boxes', 'means'],
+      'two-way-anova': ['axes', 'first', 'second'],
       'one-sample-t': ['axes', 'box', 'target'],
       'two-sample-t': ['axes', 'boxes', 'difference'],
       'paired-t': ['axes', 'points', 'pairs'],
