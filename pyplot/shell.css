@@ -370,6 +370,12 @@
   color: var(--pp-app-accent);
   text-decoration: underline;
 }
+.pp-suggested-steps:not([hidden]) { flex: 0 0 100%; min-inline-size: 0; }
+.pp-suggested-steps:not([hidden]) ~ .pp-shell-new-project { flex: 0 0 auto; }
+.pp-suggested-steps ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--pp-app-space-2); max-inline-size: min(100%, 70rem); margin: var(--pp-app-space-2) auto 0; padding: 0; list-style: none; }
+.pp-suggested-steps button { display: grid; grid-template-columns: auto 1fr; align-content: start; column-gap: var(--pp-app-space-1); inline-size: 100%; block-size: 100%; padding-block: var(--pp-app-space-2); border-color: var(--pp-app-accent); text-align: start; }
+.pp-suggested-steps button svg { color: var(--pp-app-accent); }
+.pp-suggested-steps button span { grid-column: 1 / -1; color: var(--pp-app-muted); overflow-wrap: anywhere; }
 .pp-shell-navigator details { margin-block-start: var(--pp-app-space-3); }
 .pp-shell-navigator summary { cursor: pointer; }
 .pp-worksheet-column-index {

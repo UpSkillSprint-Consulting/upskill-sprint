@@ -565,7 +565,28 @@ export function createApplicationShell(document) {
   const newProject = commandButton('file.new', 'New project');
   newProject.classList.add('pp-shell-new-project');
   const quickImportButton=quickImportTrigger();
-  welcome.append(welcomeTitle, node('p', 'Data to Insight'),
+  const tagline = node('p', 'Data to Insight');
+  const suggestions = node('div', null, 'pp-suggested-steps');
+  suggestions.hidden = true;
+  function showSuggestions(name, steps = [], choose = () => {}) {
+    const title = node('h3', 'Suggested next steps'), list = node('ul');
+    title.id = 'pp-suggested-title';
+    list.setAttribute('aria-labelledby', title.id);
+    list.append(...steps.map(step => {
+      const item = node('li'), open = button('', () => {
+        choose(step);
+        void commands.execute(step.id);
+      });
+      open.append(createApplicationIcon(document, commandsById.get(step.id).icon), node('strong', step.title), node('span', step.reason));
+      item.append(open);
+      return item;
+    }));
+    suggestions.replaceChildren(...(steps.length ? [title, list] : []));
+    if (steps.length) title.title = name;
+    suggestions.hidden = !steps.length;
+    welcomeTitle.hidden = tagline.hidden = Boolean(steps.length);
+  }
+  welcome.append(suggestions, welcomeTitle, tagline,
     commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton, pasteWelcome,
     plotMenu('Create Graph', {buttonStyle: true}), commandButton('stat.configure', 'Statistical analysis'),
     newProject);
@@ -1080,7 +1101,7 @@ export function createApplicationShell(document) {
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
       toolbarButton:quickToolbar,menuButton:quickMenu,pasteButtons:[pasteWelcome,pasteMenu],
       blankSheet:{...blankSheet,name:()=>blankName,onUse(use){useDraft=use;},onCommand(run){runCommand=run;},show(allowed){canPaste=allowed;updateBlankSheet();}},revealTarget:()=>toggle(top,resultsToggle,true)},
-    resultSurface:{root:resultHost,tabHost:resultTabs,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
+    resultSurface:{root:resultHost,tabHost:resultTabs,showSuggestions,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.
     showStacked(){

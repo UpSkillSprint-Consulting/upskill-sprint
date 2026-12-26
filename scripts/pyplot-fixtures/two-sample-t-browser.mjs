@@ -27,6 +27,14 @@ export async function checkTwoSampleT(browser,origin){
   await ui.locator('#dm-sample').click();
   await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
   await close.press('Enter');
+  // The start screen suggests steps for this worksheet. One click opens a setup with its columns.
+  const steps=ui.getByRole('list',{name:'Suggested next steps'});
+  await steps.getByRole('button',{name:/^2-Sample t/}).click();
+  await ui.locator('#pp-two-sample-t').waitFor();
+  assert.deepEqual(await ui.locator('#pp-two-sample-t').evaluate(root=>['Samples','Sample IDs'].map(name=>root.querySelector('[aria-label="'+name+'"]').selectedOptions[0].textContent)),['Diameter (mm)','Shift']);
+  assert.equal(await steps.isVisible(),true);
+  await page.evaluate(()=>{for(const name of ['Samples','Sample IDs']){const input=document.querySelector('#pp-two-sample-t [aria-label="'+name+'"]');input.value='';input.dispatchEvent(new Event('change',{bubbles:true}));}});
+  await close.press('Enter');
   await menu('Stat').click();
   await menu('Basic Statistics').click();
   const command=ui.locator('.pp-shell-menubar').getByRole('button',{name:'2-Sample t',exact:true});
