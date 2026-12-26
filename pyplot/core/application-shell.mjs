@@ -1,3 +1,4 @@
+import {createToolFinder} from './tool-finder.mjs';
 import {createBlankWorksheet} from './blank-worksheet.mjs';
 import {WORKSHEET_SETTINGS,worksheetSettings} from './worksheet-settings.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
@@ -284,7 +285,42 @@ export function createApplicationShell(document) {
     button('Worksheet only', () => selectLayout(false,false,true)),
     button('Split view', () => selectLayout(false,true,true)),
   ], {buttonStyle:true});
-  titleBar.append(layouts, navToggle, resultsToggle, worksheetToggle);
+  const toolFinder = createToolFinder({document, getTools: findableTools, createIcon: icon => createApplicationIcon(document, icon)});
+  titleBar.append(toolFinder.root, layouts, navToggle, resultsToggle, worksheetToggle);
+  document.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;
+    // A modal dialog keeps the keyboard to itself.
+    if (!ready || member.hidden || document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    toolFinder.focus();
+  });
+  // The path under each tool is where it sits in the menus.
+  function menuPath(element) {
+    const names = [];
+    for (let menu = element?.closest('details'); menu; menu = menu.parentElement.closest('details')) names.unshift(menu.firstElementChild.textContent);
+    return names.join(' › ');
+  }
+  function findableTools() {
+    const listed = new Set(), tools = [];
+    for (const command of APPLICATION_COMMANDS) {
+      if (command.reason) continue;
+      // The same tool can sit in two menus. One result is enough.
+      const key = command.plotType ?? command.control ?? command.target;
+      const entry = buttons.find(({id, trigger}) => id === command.id && workspaceNav.contains(trigger))?.trigger ??
+        [...workspaceNav.querySelectorAll('a')].find(link => link.hash === '#' + command.target);
+      if (!entry || listed.has(key)) continue;
+      listed.add(key);
+      const {enabled, reason} = commands?.capability(command.id) ?? {enabled: false, reason: 'Not available yet.'};
+      tools.push({id: command.id, label: entry.textContent, path: menuPath(entry), icon: command.icon, reason: enabled ? null : reason, run() {
+        if (command.id === 'stat.configure') analysisTrigger = toolFinder.root.firstElementChild;
+        void commands.execute(command.id);
+      }});
+    }
+    for (const entry of [quickMenu, pasteMenu]) if (!entry.hidden) tools.push({id: '', label: entry.textContent, path: 'File', icon: entry === pasteMenu ? 'paste' : 'quick-import', run: () => entry.click()});
+    for (const entry of layouts.querySelectorAll('button')) tools.push({id: '', label: entry.textContent + ' layout', path: 'Layout', run: () => entry.click()});
+    tools.push({id: '', label: 'Worksheet settings', path: 'View', run: openSheetSettings});
+    return tools;
+  }
 
   workspaceNav.className = 'pp-shell-menubar';
   const originalLinks = [...workspaceNav.querySelectorAll('a')];
