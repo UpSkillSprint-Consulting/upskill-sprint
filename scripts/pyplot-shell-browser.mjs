@@ -211,6 +211,18 @@ try {
       await flatGraph.getByRole('button',{name:'Density Plot',exact:true}).click();
       await ui.locator('#pp-density').waitFor();
       await closeWindows();
+      // Find a tool: the shortcut, a common word, the arrow keys and Enter. The box keeps the title bar on one line.
+      await page.keyboard.press('ControlOrMeta+k');
+      const finder=ui.getByRole('combobox',{name:'Find a tool'});
+      assert.equal(await finder.evaluate(node=>node===document.activeElement),true);
+      await page.keyboard.type('t test');
+      await ui.getByRole('listbox',{name:'Tools'}).getByRole('option').nth(2).waitFor();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await ui.getByRole('dialog',{name:'2-Sample t',exact:true}).waitFor();
+      await closeWindows();
+      assert.equal(await finder.inputValue(),'');
+      assert.equal(await ui.locator('.pp-shell-titlebar').evaluate(node=>node.clientHeight<=48),true);
       await graphTrigger.press('Enter');
       await flatGraph.locator('summary').filter({hasText:/^Manage favorites$/}).click();
       await flatGraph.getByRole('checkbox',{name:'Histogram',exact:true}).check();
