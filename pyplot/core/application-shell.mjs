@@ -531,7 +531,7 @@ export function createApplicationShell(document) {
   }
   // Results taken out of the project can be put back from here while the project is open.
   const removedHosts = {heading: node('summary', 'Removed (0)'), list: node('ul'), notice: node('div', null, 'pp-undo-notice')};
-  removedHosts.group = group(removedHosts.heading, [removedHosts.list]);
+  removedHosts.group = group(removedHosts.heading, [removedHosts.list], true);
   removedHosts.group.hidden = true;
   removedHosts.notice.setAttribute('role', 'status');
   const navigatorSearch=node('input');navigatorSearch.type='search';navigatorSearch.placeholder='Find in project';

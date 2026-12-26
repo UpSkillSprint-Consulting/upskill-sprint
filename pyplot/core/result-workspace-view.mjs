@@ -1,4 +1,5 @@
 import {createRemovedResults} from './removed-results.mjs';
+import {repeatNames} from './repeat-names.mjs';
 import {reportBlocks,resultClipboard} from './result-copy.mjs';
 import {RUN_CHART} from './run-chart.mjs';
 import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
@@ -2301,20 +2302,40 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     if(name&&title.endsWith(' · '+name))return title.slice(0,-name.length-3);
     return title;
   }
-  function render(){
+  // Column names, by worksheet. They load when repeated results need them to tell their columns apart.
+  const columnNames=new Map();
+  function repeats(){
+    const results=[...documents.values()],repeated=results.filter(({title})=>results.filter(item=>item.title===title).length>1);
+    if(!repeated.length)return new Map();
+    for(const result of repeated){
+      const {datasetId}=resultSource(result),version=latest.get(datasetId);
+      if(!datasetId||version===undefined||columnNames.get(datasetId)?.version===version)continue;
+      const entry={version,names:columnNames.get(datasetId)?.names??new Map()};
+      columnNames.set(datasetId,entry);
+      void Promise.resolve(api.metadata?.({datasetId,version})).then(source=>{
+        if(!source||columnNames.get(datasetId)!==entry)return;
+        entry.names=new Map(source.columns.map(({id,name})=>[id,name]));
+        if(ready)render({body:false});
+      }).catch(()=>{});
+    }
+    const names=new Map(repeated.flatMap(result=>[...(columnNames.get(resultSource(result).datasetId)?.names??[])]));
+    return repeatNames(repeated,id=>names.get(id));
+  }
+  function render({body=true}={}){
     const focus=document.activeElement?.dataset?.result,focusRemove=document.activeElement?.dataset?.remove;
     const fromTabs=tablist.contains(document.activeElement);
     tablist.replaceChildren();navigator.replaceChildren();graphNavigator.replaceChildren();
-    const counts={analyses:0,graphs:0};
+    const counts={analyses:0,graphs:0},apart=repeats();
+    const fullTitle=result=>result.title+(apart.has(result.id)?' · '+apart.get(result.id).label:'');
     for(const result of documents.values()){
       const {datasetId}=resultSource(result);
-      const nav=button(result.title,()=>select(result.id));nav.dataset.result=result.id;
+      const nav=button(fullTitle(result),()=>select(result.id));nav.dataset.result=result.id;
       if(datasetId)linkWorksheetColor(datasetId,nav);
       if(active===result.id)nav.setAttribute('aria-current','true');
       const analysis=isAnalysis(result);
       const discard=button('×',()=>removeResult(result.id));
       discard.className='pp-result-remove';discard.dataset.remove=result.id;
-      discard.setAttribute('aria-label','Remove '+result.title);
+      discard.setAttribute('aria-label','Remove '+fullTitle(result));
       discard.title='Remove from project';
       const row=el('div');row.className='pp-result-item';
       row.append(nav,discard);
@@ -2323,21 +2344,26 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     }
     showResultCounts(counts);
     const shortLabels=open.map(key=>tabLabel(documents.get(key)));
-    // Two tabs that would read the same show their full titles instead.
-    const tabLabels=open.map((key,index)=>shortLabels.filter(item=>item===shortLabels[index]).length>1?documents.get(key).title:shortLabels[index]);
+    // Tabs that would read the same show what differs, or their full titles when those differ.
+    const tabLabels=open.map((key,index)=>!apart.has(key)&&shortLabels.filter(item=>item===shortLabels[index]).length>1?documents.get(key).title:shortLabels[index]);
     for(const [index,key] of open.entries()){
       const result=documents.get(key),name=tabLabels[index];
-      const label=tabLabels.filter(item=>item===name).length>1?name+' · '+(index+1):name;
-      const tab=button(label,()=>select(key));
-      tab.title=result.title;
-      tab.setAttribute('aria-label',label===name?result.title:result.title+' · '+(index+1));
+      const tab=button(name,()=>select(key)),difference=apart.get(key);
+      if(difference){
+        // The name can be cut short on a narrow tab. The difference is not.
+        const start=el('span',name),end=el('span',' · '+difference.label);
+        start.className='pp-tab-name';end.className='pp-tab-difference';
+        tab.classList.add('pp-tab-repeated');tab.replaceChildren(start,end);
+      }
+      tab.title=result.title+(difference?'\n'+difference.details:'');
+      tab.setAttribute('aria-label',fullTitle(result));
       tab.id='pp-result-tab-'+key;tab.dataset.result=key;tab.setAttribute('role','tab');
       tab.setAttribute('aria-selected',String(active===key));tab.setAttribute('aria-controls',panel.id);
       tab.tabIndex=active===key?0:-1;
       if(resultSource(result).datasetId)linkWorksheetColor(resultSource(result).datasetId,tab);
       const item=el('div');item.className='pp-result-tab-item';item.setAttribute('role','presentation');
       const dismiss=button('×',()=>closeTab(key));
-      dismiss.setAttribute('aria-label','Close '+result.title+' tab');
+      dismiss.setAttribute('aria-label','Close '+fullTitle(result)+' tab');
       dismiss.title='Close tab';
       item.append(tab,dismiss);
       tablist.append(item);
@@ -2347,7 +2373,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     const current=tablist.querySelector('[aria-selected="true"]')?.parentElement;
     if(current)tablist.scrollLeft+=Math.max(0,current.getBoundingClientRect().right-tablist.getBoundingClientRect().right);
     filterNavigator();
-    renderBody();
+    if(body)renderBody();
     if(focusRemove){
       [navigator,graphNavigator].flatMap(container=>[...container.querySelectorAll('[data-remove]')])
         .find(item=>item.dataset.remove===focusRemove)?.focus({preventScroll:true});
@@ -2394,7 +2420,8 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   function removeResult(key){
     const result=documents.get(key);
     if(!ready||!result)return;
-    const entry={title:result.title,result,data:cached.get(key),index:[...documents.keys()].indexOf(key),tab:open.indexOf(key)};
+    const difference=repeats().get(key);
+    const entry={title:result.title+(difference?' · '+difference.label:''),result,data:cached.get(key),index:[...documents.keys()].indexOf(key),tab:open.indexOf(key)};
     const names=()=>[...new Set([navigator,graphNavigator])].flatMap(host=>[...host.querySelectorAll('[data-result]')]);
     const fromList=document.activeElement?.dataset?.remove===key;
     const index=names().findIndex(item=>item.dataset.result===key);
