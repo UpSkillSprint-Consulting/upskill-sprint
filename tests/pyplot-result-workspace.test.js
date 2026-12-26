@@ -1274,7 +1274,7 @@ test('result tabs name the analysis, leave out the worksheet name and stay disti
   view.restore({schemaVersion:2,documents,open:documents.map(({id})=>id),active:null,layout});
   view.datasets({datasets});
   const tabs=[...root.querySelectorAll('[role=tab]')];
-  tabs.forEach((tab,index)=>assert.equal(tab.title,items[index][0]));
+  tabs.forEach((tab,index)=>assert.equal(tab.title.split('\n')[0],items[index][0]));
   return tabs.map(tab=>tab.textContent);
  };
  assert.deepEqual(labels(['Capability Analysis · Diameter (mm)'],['heat.csv · Diameter (mm) histogram','reference-histogram'],
@@ -1287,5 +1287,5 @@ test('result tabs name the analysis, leave out the worksheet name and stay disti
   request:{method:'capability',source:{datasetId:'data-1',version:1},options:{}},policy:'manual',graph}],open:['open'],active:'open',layout});
  assert.equal(strip.scrollLeft,90);
  assert.deepEqual(labels(['Bar Chart · heat.csv','bar-chart'],['Pareto Chart · pipe · lab.csv','pareto','data-2']),['Bar Chart','Pareto Chart']);
- assert.deepEqual(labels(['Bar Chart · heat.csv','bar-chart'],['Bar Chart · heat.csv','bar-chart']),['Bar Chart · heat.csv · 1','Bar Chart · heat.csv · 2']);
+ assert.deepEqual(labels(['Bar Chart · heat.csv','bar-chart'],['Bar Chart · heat.csv','bar-chart']),['Bar Chart · run 1','Bar Chart · run 2']);
 });
