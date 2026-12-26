@@ -3,6 +3,7 @@ export function legendSourceColumns(kind,options={}){
  switch(kind){
   case 'time-series':return options.groups??[];
   case 'bar-chart':return options.series?[options.series]:[];
+  case 'one-sample-t':return options.categoryColumnId?[options.categoryColumnId]:[];
   case 'paired-t':return options.groupColumnId?[options.groupColumnId]:[];
   case 'two-sample-t':return options.categoryColumnId?[options.categoryColumnId]:[];
   case 'tornado':return options.side?[options.side]:[];

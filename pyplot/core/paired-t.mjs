@@ -1,6 +1,7 @@
 import {computeBoxPlot} from './boxplot.mjs';
 import {DataError} from './data-error.mjs';
 import {gaussianDensity} from './density-kernel.mjs';
+import {histogramSteps} from './t-test-histogram.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {boxPlot} from './scatter-marginal-statistics.mjs';
@@ -117,16 +118,6 @@ async function pairedCloud(pairs,keys,labels,groups,checkpoint){
  return {boxes,paths,stages:keys,groupLabels:groups.map(({key,label})=>[key,label])};
 }
 
-function differenceHistogram(values){
- let low=Infinity,high=-Infinity;
- for(const value of values){low=Math.min(low,value);high=Math.max(high,value);}
- if(!(low<high))return null;
- const rough=(high-low)/Math.min(40,Math.ceil(1+Math.log2(values.length))),power=10**Math.floor(Math.log10(rough));
- const step=[1,2,2.5,5,10].map(size=>size*power).findLast(size=>size<=rough*1.0000001),start=Math.floor(low/step),counts=[];
- for(const value of values){const bin=Math.floor(value/step)-start;counts[bin]=(counts[bin]??0)+1;}
- return {step,bins:Array.from(counts,(count,index)=>({from:(start+index)*step,count:count??0}))};
-}
-
 function checks({n,normality,outliers,marks},{options,correlation,incomplete,names}){
  const list=[],add=(name,ok,message)=>list.push({name,ok,message}),small=n<PAIRED_ROBUST_SIZE;
  if(options.layout==='summary'){
@@ -201,7 +192,7 @@ export async function computePairedT(dataset,request,{signal,onProgress}={}){
   result:{names:labels,samples,differences,test,conclusion:conclusion(labels,test,unit),checks:checks(differences,{options,correlation,incomplete,names:labels}),
    ...(groupSummary.length?{pairGroups:groupSummary}:{}),
    ...(options.graphs.includes('raincloud')?{cloud:await pairedCloud(pairs,keys,labels,groups,checkpoint)}:{}),
-   ...(options.graphs.includes('histogram')?{histogram:differenceHistogram(values)}:{}),
+   ...(options.graphs.includes('histogram')?{histogram:histogramSteps([values])}:{}),
    unit,measurementLabel:data.result.measurementLabel??labels.join(' / '),categoryLabel:data.result.categoryLabel??'',
    groupLabel:columns.group<0?'':dataset.columns[columns.group].name}};
 }

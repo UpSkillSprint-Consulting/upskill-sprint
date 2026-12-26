@@ -76,7 +76,7 @@ export function pairedTFigure(data,graph,width,requestedHeight=graph.formatting?
   const main=beam?'x2':'x3',[from,to]=test.interval,text=value=>numberText(value,decimals),units=unit?' '+escape(unit):'';
   const reach=[...(interval?[test.estimate,from,to]:style.showMeans===false?[]:[test.estimate]),...(style.showHypothesis===false?[]:[options.difference]),
    ...(points?differences.marks.map(mark=>mark.value):[]),...(box?[differences.box.lowerWhisker,differences.box.upperWhisker,...differences.marks.filter(mark=>mark.outlier).map(mark=>mark.value)]:[]),
-   ...(bars?[histogram.bins[0].from,histogram.bins.at(-1).from+histogram.step]:[])].filter(value=>value!==null);
+   ...(bars?[histogram.edges[0],histogram.edges.at(-1)+histogram.step]:[])].filter(value=>value!==null);
   const min=Math.min(...reach),max=Math.max(...reach),pad=(max-min||Math.abs(max)||1)*(points||box||bars?.06:.18),range=[min-pad,max+pad];
   layout.yaxis2={type:'linear',range,showgrid,zeroline:false,automargin:true,domain:panelY,anchor:main,side:cloud&&beside?'right':'left',...tickSize,
    title:{text:escape('Difference'+(unit?' ('+unit+')':'')),standoff:8}};
@@ -85,9 +85,9 @@ export function pairedTFigure(data,graph,width,requestedHeight=graph.formatting?
   if(beam)layout.xaxis2={type:'linear',range:[-1,1],domain:beamX,anchor:'y2',showgrid:false,zeroline:false,fixedrange:true,tickmode:'array',tickvals:[0],ticktext:[name],...tickSize};
   if(bars){
    layout.xaxis3={type:'linear',domain:barX,anchor:'y2',showgrid:false,zeroline:false,rangemode:'tozero',nticks:4,...tickSize,title:{text:'Pairs',standoff:8}};
-   traces.push({type:'bar',orientation:'h',name:'Differences',showlegend:false,xaxis:'x3',yaxis:'y2',x:histogram.bins.map(bin=>bin.count),y:histogram.bins.map(bin=>bin.from+histogram.step/2),
+   traces.push({type:'bar',orientation:'h',name:'Differences',showlegend:false,xaxis:'x3',yaxis:'y2',x:histogram.counts[0],y:histogram.edges.map(edge=>edge+histogram.step/2),
     width:histogram.step*.94,marker:{color:alpha(palette[2%palette.length],.55),line:{color:palette[2%palette.length],width:1}},
-    customdata:histogram.bins.map(bin=>text(bin.from)+' to '+text(bin.from+histogram.step)),hovertemplate:'%{customdata}'+units+'<br>%{x} pairs<extra></extra>'});
+    customdata:histogram.edges.map(edge=>text(edge)+' to '+text(edge+histogram.step)),hovertemplate:'%{customdata}'+units+'<br>%{x} pairs<extra></extra>'});
   }
   const axes={xaxis:'x2',yaxis:'y2',showlegend:false},neutral=groups?ink:palette[2%palette.length];
   if(box){
