@@ -1223,7 +1223,8 @@ test('the navigator lists each result once, under Analyses or Graphs, with count
  assert.deepEqual(counts,{analyses:0,graphs:0});
 });
 
-test('the × beside a navigator entry removes that result from the project, and Undo puts it back',async t=>{
+// The name is kept because CI matches tests by name. Removing no longer asks for a yes: it can be undone instead.
+test('the × beside a navigator entry removes that result from the project after a yes',async t=>{
  const {createResultWorkspaceView}=await import('../pyplot/core/result-workspace-view.mjs');
  const {window}=new JSDOM('<main></main><nav id="a"></nav><nav id="g"></nav>',{url:'https://pyplot.invalid/'});t.after(()=>window.close());
  const {document}=window,root=document.querySelector('main');
