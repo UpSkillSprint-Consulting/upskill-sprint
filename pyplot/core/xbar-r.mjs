@@ -8,6 +8,8 @@ import {C_CHART_NAME,NP_CHART,NP_CHART_NAME,P_CHART,P_CHART_NAME,U_CHART,U_CHART
 import {IMR,IMR_NAME,normalizeImrOptions,imrColumns,imrRowRanges,imrRangeConstants,imrSignals,
  roundControlChartLambda,UNAVAILABLE_BOX_COX,stageLabel,stageInput,stageOverride} from './imr.mjs';
 
+import {RUN_CHART,RUN_CHART_NAME,runChartStage} from './run-chart.mjs';
+
 export const MEDIAN_R='median-r';
 export const MEDIAN_R_NAME='Median–R Chart';
 // ISO 7870-2:2013, table 4. Three-sigma factors relative to the expected subgroup range.
@@ -18,11 +20,11 @@ export const XBAR_R='xbar-r';
 export const XBAR_R_NAME='Xbar–R Chart';
 export const XBAR_S='xbar-s';
 export const XBAR_S_NAME='Xbar–S Chart';
-export const isSubgroupChart=kind=>kind===XBAR_R||kind===XBAR_S||kind===MEDIAN_R;
-export const isPagedControlChart=kind=>kind===XBAR_S||kind===MEDIAN_R||isDefectChart(kind);
+export const isSubgroupChart=kind=>kind===XBAR_R||kind===XBAR_S||kind===MEDIAN_R||kind===RUN_CHART;
+export const isPagedControlChart=kind=>kind===XBAR_S||kind===MEDIAN_R||kind===RUN_CHART||isDefectChart(kind);
 export const isControlChart=kind=>kind===IMR||isDefectChart(kind)||isSubgroupChart(kind);
 export const controlChartName=kind=>kind===NP_CHART?NP_CHART_NAME:kind===P_CHART?P_CHART_NAME:kind===U_CHART?U_CHART_NAME:
- kind===MEDIAN_R?MEDIAN_R_NAME:isDefectChart(kind)?C_CHART_NAME:kind===XBAR_S?XBAR_S_NAME:kind===XBAR_R?XBAR_R_NAME:IMR_NAME;
+ kind===RUN_CHART?RUN_CHART_NAME:kind===MEDIAN_R?MEDIAN_R_NAME:isDefectChart(kind)?C_CHART_NAME:kind===XBAR_S?XBAR_S_NAME:kind===XBAR_R?XBAR_R_NAME:IMR_NAME;
 const fail=message=>{throw new DataError('INVALID_XBAR_R_OPTIONS',message);};
 const normal={family:'normal',parameters:{location:0,scale:1}};
 const normalQuantile=p=>modelQuantile(normal,p);
@@ -30,19 +32,26 @@ const inRanges=(ranges,row)=>ranges.some(([start,end])=>row>=start&&row<=end);
 const conditionOps={eq:(a,b)=>a===b,ne:(a,b)=>a!==b,lt:(a,b)=>a<b,le:(a,b)=>a<=b,gt:(a,b)=>a>b,ge:(a,b)=>a>=b};
 
 export function normalizeXbarOptions(input,columnId,kind){
- const sChart=kind===XBAR_S,defaultEstimator=sChart?'sbar':'rbar',maximum=sChart?500000:kind===MEDIAN_R?10:100;
- const {layout='long',subgroupColumnId=null,subgroupSize=sChart?10:5,limitsSize=null,estimator=defaultEstimator,unbias=true,showSubgroupObservations=false,...common}=input;
+ const runChart=kind===RUN_CHART,sChart=kind===XBAR_S,defaultEstimator=sChart?'sbar':'rbar',maximum=sChart?500000:kind===MEDIAN_R?10:100;
+ const {layout='long',subgroupColumnId=null,subgroupSize=runChart?1:sChart?10:5,limitsSize=null,estimator=defaultEstimator,unbias=true,showSubgroupObservations=runChart,...remaining}=input;
+ const {statistic='mean',alpha=.05,...common}=remaining;
+ if(runChart&&(!['mean','median'].includes(statistic)||!Number.isFinite(alpha)||alpha<=0||alpha>=1))
+  fail('Choose a subgroup statistic and a significance level between 0 and 1.');
+ if(!runChart&&(Object.hasOwn(remaining,'statistic')||Object.hasOwn(remaining,'alpha')))fail('Choose valid subgroup options.');
  if(!['long','wide'].includes(layout)||![defaultEstimator,'pooled'].includes(estimator)||typeof unbias!=='boolean'||
-    !Number.isInteger(subgroupSize)||subgroupSize<2||subgroupSize>maximum||
+    !Number.isInteger(subgroupSize)||subgroupSize<(runChart?1:2)||subgroupSize>maximum||
     limitsSize!==null&&(!Number.isInteger(limitsSize)||limitsSize<2||limitsSize>maximum))
-  fail('Choose a subgroup layout, estimator and subgroup sizes from 2 to '+maximum+'.');
+  fail('Choose a subgroup layout, estimator and subgroup sizes from '+(runChart?1:2)+' to '+maximum+'.');
  if(common.method!==undefined&&common.method!=='average'||common.nelson||common.span!==undefined&&common.span!==2)
   fail('Choose a subgroup estimator for '+controlChartName(kind)+'.');
- if(typeof showSubgroupObservations!=='boolean'||showSubgroupObservations&&kind!==MEDIAN_R)
-  fail('Subgroup observation overlays are available for Median–R.');
+ if(typeof showSubgroupObservations!=='boolean'||showSubgroupObservations&&kind!==MEDIAN_R&&!runChart)
+  fail('Choose valid subgroup observation settings.');
  if(kind===MEDIAN_R&&((common.boxCox??'off')!=='off'||(common.extended??'off')!=='off'||common.stageLambda?.length))
   fail('Median–R uses standard Shewhart limits on the original measurements.');
  const base=normalizeImrOptions(common,columnId,sChart&&layout==='wide'?500:12);
+ if(runChart&&(limitsSize!==null||base.boxCox!=='off'||base.extended!=='off'||base.stageLambda.length||
+  base.stageHistorical.length||base.historical.mean!==null||base.historical.sigma!==null||
+  base.estimateMode!=='all'||base.sigmaGuides.length))fail('Run Chart uses the median of the selected sequence.');
  if(kind===MEDIAN_R&&layout==='wide'&&base.measurements.length>maximum)
   fail('Choose at most 10 measurement columns for Median–R.');
  if(!base.measurements.length||layout==='wide'&&base.measurements.length<2)
@@ -50,7 +59,7 @@ export function normalizeXbarOptions(input,columnId,kind){
  if(subgroupColumnId!==null&&(typeof subgroupColumnId!=='string'||!subgroupColumnId.trim()||
     base.measurements.includes(subgroupColumnId)||base.groupColumnId===subgroupColumnId))
   fail('Choose a separate subgroup ID column.');
- return {...base,layout,subgroupColumnId:layout==='long'?subgroupColumnId:null,subgroupSize,limitsSize,estimator,unbias,...(kind===MEDIAN_R?{showSubgroupObservations}:{})};
+ return {...base,layout,subgroupColumnId:layout==='long'?subgroupColumnId:null,subgroupSize,limitsSize,estimator,unbias,...((kind===MEDIAN_R||runChart)?{showSubgroupObservations}:{}),...(runChart?{statistic,alpha}:{})};
 }
 
 export function xbarColumns(dataset,request){
@@ -369,7 +378,8 @@ export async function computeXbar(dataset,request,{signal,onProgress}={}){
    }))}));
    if(!phaseList.length)continue;
    const fit=options.boxCox==='auto'?pooledBoxCox(phaseList.flatMap(phase=>phase.points),options.roundLambda):null;
-   const stages=phaseList.map(phase=>finishStage(phase,stageOptions,fit,sChart,medianChart));
+   const stages=phaseList.map(phase=>request.method===RUN_CHART?runChartStage(phase,stageOptions):
+    finishStage(phase,stageOptions,fit,sChart,medianChart));
    panels.push({measurement:wide?'Subgroup measurements':col.name,columnId:col.id,unit:col.unit??'',group:stream.label,stages});
   }
  }

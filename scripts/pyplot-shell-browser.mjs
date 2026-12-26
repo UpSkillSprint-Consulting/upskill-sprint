@@ -20,6 +20,7 @@ import {checkScatterMatrix} from './pyplot-fixtures/scatter-matrix-browser.mjs';
 import {checkCorrelationBubbleMatrix,checkCorrelationHeatmap} from './pyplot-fixtures/correlation-heatmap-browser.mjs';
 import {checkGeneralizedScatterMatrix} from './pyplot-fixtures/generalized-scatter-matrix-browser.mjs';
 import {checkTimeSeries} from './pyplot-fixtures/time-series-browser.mjs';
+import {checkRunChart} from './pyplot-fixtures/run-chart-browser.mjs';
 import {checkXbarR} from './pyplot-fixtures/xbar-r-browser.mjs';
 import {checkCChart} from './pyplot-fixtures/c-chart-browser.mjs';
 import {checkUChart} from './pyplot-fixtures/u-chart-browser.mjs';
@@ -61,6 +62,7 @@ const featureChecks=[
   {flag:'PYPLOT_IMR_ONLY',message:'I-MR Chart, worksheet drill-down, formatting and workspace restore',run:checkImr},
   {flag:'PYPLOT_TIME_SERIES_ONLY',message:'Time Series Plot presets, grouped worksheet rows, sizing and save/reopen',run:checkTimeSeries},
   {flag:'PYPLOT_RAINCLOUD_ONLY',message:'Raincloud Plot reference presets, grouped fits and subject pairing',run:checkRaincloud},
+  {flag:'PYPLOT_RUN_CHART_ONLY',message:'Run Chart Radon Time, randomness tests, layouts, stages, drill-down and restore',run:checkRunChart},
   {flag:'PYPLOT_MEDIAN_R_ONLY',message:'Median–R Camshaft, both layouts, separate plots, drill-down and restore',
     run:(browser,origin)=>checkXbarR(browser,origin,{medianChart:true})},
   {flag:'PYPLOT_XBAR_R_ONLY',message:'Xbar–R separate charts, independent zoom, drill-down and restore',run:(browser,origin)=>checkXbarR(browser,origin)},

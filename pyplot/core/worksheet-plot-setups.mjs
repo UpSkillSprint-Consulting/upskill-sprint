@@ -1,3 +1,4 @@
+import {RUN_CHART} from './run-chart.mjs';
 import {MEDIAN_R,XBAR_R,XBAR_S} from './xbar-r.mjs';
 import {C_CHART,NP_CHART,P_CHART,U_CHART} from './c-chart.mjs';
 import {IMR} from './imr.mjs';
@@ -40,6 +41,7 @@ export const worksheetPlotSetups=new Map([
  [CAPABILITY,createCapabilitySetup],
  [IMR,createImrSetup],
  [XBAR_R,config=>createImrSetup(config,XBAR_R)],
+ [RUN_CHART,config=>createImrSetup(config,RUN_CHART)],
  [MEDIAN_R,config=>createImrSetup(config,MEDIAN_R)],
  [XBAR_S,config=>createImrSetup(config,XBAR_S)],
  [C_CHART,config=>createImrSetup(config,C_CHART)],

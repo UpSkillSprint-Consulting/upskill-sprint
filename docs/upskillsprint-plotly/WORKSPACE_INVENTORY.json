@@ -288,6 +288,7 @@
     "scripts/pyplot-fixtures/raincloud-browser.mjs",
     "scripts/pyplot-fixtures/reference-histogram-browser.mjs",
     "scripts/pyplot-fixtures/renderer-capabilities-browser.mjs",
+    "scripts/pyplot-fixtures/run-chart-browser.mjs",
     "scripts/pyplot-fixtures/scatter-3d-browser.mjs",
     "scripts/pyplot-fixtures/scatter-fusion-browser.mjs",
     "scripts/pyplot-fixtures/scatter-matrix-browser.mjs",

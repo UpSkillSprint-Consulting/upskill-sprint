@@ -1,3 +1,4 @@
+import {RUN_CHART} from './run-chart.mjs';
 import {fusionAggregate,fusionSizes,normalizeFusion} from './scatter-fusion.mjs';
 import {computeFusionAggregate} from './scatter-fusion-aggregate.mjs';
 import { DataError } from './data-error.mjs';
@@ -64,6 +65,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [CORRELATION_BUBBLE_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [IMR]:Object.freeze({version:1,measurement:'ordered-numeric-columns',referenceTolerance}),
   [XBAR_R]:Object.freeze({version:1,measurement:'ordered-numeric-subgroups',referenceTolerance}),
+  [RUN_CHART]:Object.freeze({version:1,measurement:'ordered-numeric-subgroups',referenceTolerance}),
   [MEDIAN_R]:Object.freeze({version:1,measurement:'ordered-numeric-subgroups',referenceTolerance}),
   [XBAR_S]:Object.freeze({version:1,measurement:'ordered-numeric-subgroups',referenceTolerance}),
   [C_CHART]:Object.freeze({version:1,measurement:'ordered-defect-counts',referenceTolerance}),

@@ -78,7 +78,7 @@ export async function checkCChart(browser,origin){
   await menu('Graph').press('Enter');
   await menu('Quality Analysis').press('ArrowRight');
   const qualityItems=menu('Quality Analysis').locator('..').locator('.pp-chart-family-items');
-  assert.deepEqual(await qualityItems.getByRole('button').allTextContents(),['Pareto Chart',...variableNames,'C Chart','U Chart','P Chart','NP Chart']);
+  assert.deepEqual(await qualityItems.getByRole('button').allTextContents(),['Pareto Chart','Run Chart',...variableNames,'C Chart','U Chart','P Chart','NP Chart']);
   await qualityItems.getByRole('button',{name:'C Chart',exact:true}).click();
   const setup=member.locator('#pp-c-chart');
   await setup.getByLabel('Defect counts',{exact:true}).selectOption({label:'Defects'});
