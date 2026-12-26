@@ -5,7 +5,7 @@ import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.m
 import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME,boxHistogramGroup} from './box-histogram.mjs';
 import {boxHistogramSeries,boxHistogramSummary} from './box-histogram-render.mjs';
 import {BOX_HISTOGRAM_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
-import {XBAR_S_WORKSPACE_VERSION,XBAR_R_WORKSPACE_VERSION,IMR_WORKSPACE_VERSION,CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION,QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
+import {MEDIAN_R_WORKSPACE_VERSION,XBAR_S_WORKSPACE_VERSION,XBAR_R_WORKSPACE_VERSION,IMR_WORKSPACE_VERSION,CAPABILITY_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION,QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {hasQuantileDashboardSettings,normalizeQuantileDashboard,normalizeQuantileTemplates} from './quantile-dashboard-options.mjs';
 import {renderQuantileDashboard} from './quantile-dashboard-view.mjs';
 import {dashboardObservationsCsv,dashboardSummaryCsv} from './quantile-dashboard-reports.mjs';
@@ -17,7 +17,7 @@ import {quantilePythonScript} from './quantile-python-export.mjs';
 import {quantileModelReportCsv,renderQuantileModelReport} from './quantile-model-report.mjs';
 import {parseRegressionQuantiles} from './quantile-regression.mjs';
 import {quantileRegressionCsv,renderQuantileRegression} from './quantile-regression-report.mjs';
-import {XBAR_R,XBAR_S,controlChartName,isControlChart,isPagedControlChart,isSubgroupChart} from './xbar-r.mjs';
+import {MEDIAN_R,XBAR_R,XBAR_S,controlChartName,isControlChart,isPagedControlChart,isSubgroupChart} from './xbar-r.mjs';
 import {C_CHART,NP_CHART,P_CHART,U_CHART,isDefectChart} from './c-chart.mjs';
 import {C_CHART_WORKSPACE_VERSION,NP_CHART_WORKSPACE_VERSION,P_CHART_WORKSPACE_VERSION,U_CHART_WORKSPACE_VERSION} from './result-workspace-contract.mjs';
 import {IMR} from './imr.mjs';
@@ -572,6 +572,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const matrixOptions=createScatterMatrixOptions(document,field,layoutGroup);
   const imrOptions=createImrOptions(document,field,layoutGroup);
   const xbarOptions=createImrOptions(document,field,layoutGroup,{prefix:'Xbar–R',slug:XBAR_R,mean:'Xbar',range:'Range'});
+  const medianROptions=createImrOptions(document,field,layoutGroup,{prefix:'Median–R',slug:MEDIAN_R,mean:'Median',range:'Range'});
   const xbarSOptions=createImrOptions(document,field,layoutGroup,{prefix:'Xbar–S',slug:XBAR_S,mean:'Xbar',range:'S chart'});
   const cChartOptions=createImrOptions(document,field,layoutGroup,{prefix:'C Chart',slug:C_CHART,mean:'Defect count',single:true});
   const uChartOptions=createImrOptions(document,field,layoutGroup,{prefix:'U Chart',slug:U_CHART,mean:'Defect rate',single:true});
@@ -1182,6 +1183,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     capabilityOptions.load(capability,formatting.capability);
     imrOptions.load(result.kind===IMR,formatting.imr,data?.result?.panels);
     xbarOptions.load(result.kind===XBAR_R,formatting.imr,data?.result?.panels);
+    medianROptions.load(result.kind===MEDIAN_R,formatting.imr,data?.result?.panels);
     xbarSOptions.load(result.kind===XBAR_S,formatting.imr,data?.result?.panels);
     cChartOptions.load(result.kind===C_CHART,formatting.imr,data?.result?.panels);
     uChartOptions.load(result.kind===U_CHART,formatting.imr,data?.result?.panels);
@@ -1243,7 +1245,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const scatterMatrix=result.kind===SCATTER_MATRIX,matrixStyle=scatterMatrix?matrixOptions.capture():null;
     const capability=result.kind===CAPABILITY,capabilityStyle=capability?capabilityOptions.capture():null;
     const imr=isControlChart(result.kind),imrStyle=imr?(result.kind===NP_CHART?npChartOptions:result.kind===P_CHART?pChartOptions:result.kind===U_CHART?uChartOptions:result.kind===C_CHART?cChartOptions:
-      result.kind===XBAR_S?xbarSOptions:result.kind===XBAR_R?xbarOptions:imrOptions).capture(result.graph.formatting?.imr):null;
+      result.kind===MEDIAN_R?medianROptions:result.kind===XBAR_S?xbarSOptions:result.kind===XBAR_R?xbarOptions:imrOptions).capture(result.graph.formatting?.imr):null;
     if(isPagedControlChart(result.kind)){
       const saved=result.graph.formatting?.imr;
       if(saved?.zoom)imrStyle.zoom=saved.zoom;
@@ -2541,6 +2543,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===TWO_SAMPLE_T))schemaVersion=TWO_SAMPLE_T_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===PAIRED_T))schemaVersion=PAIRED_T_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===ONE_SAMPLE_T))schemaVersion=ONE_SAMPLE_T_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===MEDIAN_R))schemaVersion=MEDIAN_R_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{}),...(quantileTemplates.length?{quantileTemplates}:{})},documents:saved,open,active});
     },

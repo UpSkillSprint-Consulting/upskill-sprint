@@ -60,6 +60,8 @@ const featureChecks=[
   {flag:'PYPLOT_IMR_ONLY',message:'I-MR Chart, worksheet drill-down, formatting and workspace restore',run:checkImr},
   {flag:'PYPLOT_TIME_SERIES_ONLY',message:'Time Series Plot presets, grouped worksheet rows, sizing and save/reopen',run:checkTimeSeries},
   {flag:'PYPLOT_RAINCLOUD_ONLY',message:'Raincloud Plot reference presets, grouped fits and subject pairing',run:checkRaincloud},
+  {flag:'PYPLOT_MEDIAN_R_ONLY',message:'Median–R Camshaft, both layouts, separate plots, drill-down and restore',
+    run:(browser,origin)=>checkXbarR(browser,origin,{medianChart:true})},
   {flag:'PYPLOT_XBAR_R_ONLY',message:'Xbar–R separate charts, independent zoom, drill-down and restore',run:(browser,origin)=>checkXbarR(browser,origin)},
   {flag:'PYPLOT_NP_CHART_ONLY',message:'NP Chart Defective Light Bulbs, diagnostic, worksheet drill-down, customization and save/reopen',run:checkNpChart},
   {flag:'PYPLOT_P_CHART_ONLY',message:'P Chart Unanswered Calls, diagnostic, worksheet drill-down, customization and save/reopen',run:checkPChart},

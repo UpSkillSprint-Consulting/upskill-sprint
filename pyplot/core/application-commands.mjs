@@ -1,7 +1,7 @@
 import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
 
 export const CONTROL_CHART_GROUPS = Object.freeze([
-  {label: 'Variable Chart', ids: Object.freeze(['stat.control', 'stat.xbar-r', 'stat.xbar-s'])},
+  {label: 'Variable Chart', ids: Object.freeze(['stat.control', 'stat.xbar-r', 'stat.xbar-s', 'stat.median-r'])},
   {label: 'Attributes Charts', ids: Object.freeze(['stat.c-chart', 'stat.u-chart', 'stat.p-chart', 'stat.np-chart'])},
 ].map(Object.freeze));
 
@@ -64,6 +64,7 @@ const commands = [
   { id: 'stat.doe', category: 'Stat', label: 'DOE', icon: 'doe', reason: 'Design of experiments is planned for Phase 9.' },
   { id: 'stat.control', category: 'Stat', label: 'I-MR Chart', icon: 'control', target: 'pp-i-mr', plotType: 'i-mr', fragment: 'stat-i-mr' },
   { id: 'stat.xbar-r', category: 'Stat', label: 'Xbar–R Chart', icon: 'control', target: 'pp-xbar-r', plotType: 'xbar-r', fragment: 'stat-xbar-r' },
+  { id: 'stat.median-r', category: 'Stat', label: 'Median–R Chart', icon: 'control', target: 'pp-median-r', plotType: 'median-r', fragment: 'stat-median-r' },
   { id: 'stat.xbar-s', category: 'Stat', label: 'Xbar–S Chart', icon: 'control', target: 'pp-xbar-s', plotType: 'xbar-s', fragment: 'stat-xbar-s' },
   { id: 'stat.c-chart', category: 'Stat', label: 'C Chart', icon: 'control', target: 'pp-c-chart', plotType: 'c-chart', fragment: 'stat-c-chart' },
   { id: 'stat.u-chart', category: 'Stat', label: 'U Chart', icon: 'control', target: 'pp-u-chart', plotType: 'u-chart', fragment: 'stat-u-chart' },
@@ -154,7 +155,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, ['stat.capability','stat.one-sample-t','stat.two-sample-t','stat.paired-t','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
+    reveal(target, ['stat.capability','stat.one-sample-t','stat.two-sample-t','stat.paired-t','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.median-r','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();

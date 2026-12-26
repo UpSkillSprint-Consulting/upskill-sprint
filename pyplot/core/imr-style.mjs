@@ -138,13 +138,13 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
  }
  for(const [key,label] of Object.entries({rangeLabel:range+' Y-axis label',subtitle:'Chart subtitle',footnote:'Chart footnote',eventLabel:'Event label'}))
   if(!single||key!=='rangeLabel')add(key,label,'text');
- if(slug==='xbar-s'||single){
+ if(slug==='xbar-s'||slug==='median-r'||single){
   add('split','Split chart','select',[['off','All subgroups together'],['stage','By stage'],['count','By subgroup count']]);
   const splitCount=add('splitCount','Subgroups per page','number');
   Object.assign(splitCount,{min:1,max:500000,step:1});
   controls.split.addEventListener('change',()=>{splitCount.disabled=controls.split.value!=='count';});
   add('referenceXs',(single?'Sample':'Subgroup')+' index reference lines (space-separated)','text');
-  add('referenceYs',(single?mean:'Xbar Y')+' reference lines (space-separated)','text');
+  add('referenceYs',(single?mean:slug==='median-r'?'Median Y':'Xbar Y')+' reference lines (space-separated)','text');
  }
  return {
   load(visible,value,panels=[]){

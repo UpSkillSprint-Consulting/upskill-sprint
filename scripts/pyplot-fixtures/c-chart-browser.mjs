@@ -32,7 +32,7 @@ export async function checkCChart(browser,origin){
   await loadSample.press('Enter');
   await member.getByText('Worksheets (1)',{exact:true}).waitFor();
   await dismiss.press('Enter');
-  const variableNames=['I-MR Chart','Xbar–R Chart','Xbar–S Chart'];
+  const variableNames=['I-MR Chart','Xbar–R Chart','Xbar–S Chart','Median–R Chart'];
   await menu('Stat').hover();
   const controls=menu('Control Charts');
   await controls.hover();
