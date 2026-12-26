@@ -177,3 +177,21 @@ test('every analysis setup keeps its run button in a footer', async t => {
     assert.ok(target.querySelector('.pp-plot-setup-footer button[type=submit]'), id);
   }
 });
+
+test('each setup window and its button carry the name of the tool that opened it', async t => {
+  const { document, commands } = await setup(t);
+  const { PLOT_COMMANDS } = await import('../pyplot/core/application-commands.mjs');
+  for (const { id, label, target } of PLOT_COMMANDS) {
+    const section = document.getElementById(target);
+    section.hidden = false;
+    await commands.execute(id);
+    const shown = section.closest('.pp-tool-window');
+    assert.equal(shown.hidden, false, id);
+    assert.equal(document.getElementById(shown.getAttribute('aria-labelledby')).textContent, label);
+  }
+  // One name for importing and one for projects, wherever they appear.
+  const words = [...document.querySelectorAll('.pp-shell-menubar button, .pp-shell-menubar a, .pp-shell-navigator button, .pp-shell-welcome button, #pp-workspace-persistence')].map(item => item.textContent).join('\n');
+  assert.doesNotMatch(words, /(New|Save|Saved|this|Export|Untitled) workspace|Workspaces|Workspace settings|Open file/);
+  assert.match(words, /Import data/);
+  assert.match(words, /Open project/);
+});

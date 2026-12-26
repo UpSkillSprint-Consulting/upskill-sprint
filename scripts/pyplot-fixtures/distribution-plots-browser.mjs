@@ -183,7 +183,7 @@ export async function checkDistributionPlots(browser,origin){
     await enable();
     await ui.getByText('Actions for Distribution example',{exact:true}).click();
     await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
     await close.press('Enter');
     await result.locator('[data-distribution-panel="probability"]').waitFor();
     assert.equal(await graphSvg.getAttribute('height'),'480');
@@ -229,7 +229,7 @@ export async function checkDistributionPlots(browser,origin){
     await enable();
     await ui.getByText('Actions for Distribution example',{exact:true}).click();
     await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
     await close.press('Enter');
     await band.first().waitFor();
     assert.equal(await result.getByRole('combobox',{name:'Probability panels'}).inputValue(),'selected');

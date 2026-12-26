@@ -139,7 +139,7 @@ export async function checkCorrelationHeatmap(browser,origin){
   await enable();
   await ui.getByText('Actions for '+workspace,{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   await check();
   assert.equal(await width.inputValue(),'504');
@@ -352,7 +352,7 @@ export async function checkCorrelationBubbleMatrix(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await ui.getByText('Actions for Saved correlation bubble matrix',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   await check();
   if(!await width.isVisible())await panel.getByText('Chart size',{exact:true}).click();
@@ -393,7 +393,7 @@ export async function checkCorrelationBubbleMatrix(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await ui.getByText('Actions for Saved correlation bubble matrix',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   assert.equal(await view.inputValue(),'comparison');
  }finally{await page.close();}

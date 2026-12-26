@@ -15,7 +15,6 @@ const numericPredictor=type=>isRegression(type)||type===QUANTILE_PLOT;
 export function createScatterplotView({document,api,onResult}){
  const root=document.getElementById('pp-scatterplot'),form=root.querySelector('form');
  const x=form.elements.x,y=form.elements.y,category=form.elements.category,run=form.querySelector('[type=submit]');
- const runLabel=run.textContent;
  const cancel=form.querySelector('[type=button]'),status=root.querySelector('[role=status]');
  const heading=root.querySelector('#pp-plot-heading');
  let plotType='scatter',layers,regression,quantiles,quantileHint,fusion;
@@ -114,7 +113,7 @@ export function createScatterplotView({document,api,onResult}){
   if(heading){
    const {label,icon}=PLOT_COMMANDS.find(plot=>plot.plotType===type);
    heading.replaceChildren(createApplicationIcon(document,icon),document.createTextNode(label));
-   run.textContent=type===QUANTILE_PLOT?'Fit quantile regression':type==='residual360'?'Create Residual360':type==='regression'?'Fit simple linear regression':runLabel;
+   run.textContent=type===QUANTILE_PLOT?'Fit quantile regression':type==='regression'?'Fit simple linear regression':'Create '+label;
   }
   stop();
   if(dataset)form.dispatchEvent(new document.defaultView.Event('change'));

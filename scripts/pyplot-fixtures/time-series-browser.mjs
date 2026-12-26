@@ -139,7 +139,7 @@ export async function checkTimeSeries(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await member.getByText('Actions for '+name,{exact:true}).click();
   await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   if(await dismiss.isVisible())await dismiss.press('Enter');
   await plot.locator('.modebar').waitFor();
   assert.deepEqual(await plot.evaluate(el=>[el.data[0].line.color,el._fullLayout.width,el._fullLayout.height,[...el._fullLayout.xaxis.range]]),before);
@@ -202,7 +202,7 @@ export async function checkTimeSeries(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await member.getByText('Actions for '+name,{exact:true}).click();
   await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   if(await dismiss.isVisible())await dismiss.press('Enter');
   await page.waitForFunction(()=>document.querySelector('[aria-label="Company A time series"]')?._fullLayout?.width===384);
   assert.equal(await firstPlot.evaluate(el=>el._fullLayout.height),299);

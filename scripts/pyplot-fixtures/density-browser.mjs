@@ -117,7 +117,7 @@ export async function checkDensityPlot(browser,origin){
   await enable();
   await ui.getByText('Actions for Density sample workspace',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   await expectCurves(['Day','Night']);
   await checkStyle();

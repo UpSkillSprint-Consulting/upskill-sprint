@@ -64,7 +64,7 @@ export async function checkImr(browser,origin){
   const threshold=setup.getByLabel('Individuals rules test 2 threshold',{exact:true});
   await test2.check();
   await threshold.fill('7');
-  await setup.getByRole('button',{name:'Run I-MR Chart',exact:true}).click();
+  await setup.getByRole('button',{name:'Create I-MR Chart',exact:true}).click();
   await setup.getByText('I-MR Chart opened in Results.',{exact:true}).waitFor({state:'attached'});
   await setup.waitFor({state:'hidden'});
   const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result'),plot=chart.locator('.pp-imr-canvas');
@@ -155,7 +155,7 @@ export async function checkImr(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await member.getByText('Actions for '+name,{exact:true}).click();
   await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   await checkSeparate();
   await chart.getByText(/2026-11-08 \(worksheet row 1\)\. Showing standard Individuals limits/).waitFor();

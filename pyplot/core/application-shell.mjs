@@ -255,7 +255,7 @@ export function createApplicationShell(document) {
       if (enabled) {
         const command=commandsById.get(id);
         if (trigger.closest('.pp-chart-family-items') && !command.key) trigger.removeAttribute('title');
-        else trigger.title = command.label + (command.key ? ` (${command.key.toUpperCase()} when navigating commands)` : '');
+        else trigger.title = (command.hint ?? command.label) + (command.key ? ` (${command.key.toUpperCase()} when navigating commands)` : '');
         trigger.removeAttribute('aria-description');
       } else {
         trigger.title = reason;
@@ -332,6 +332,7 @@ export function createApplicationShell(document) {
     const trigger=node('button',label,'pp-shell-quick-import');
     trigger.type='button';
     trigger.hidden=true;
+    trigger.title=icon==='paste'?'Paste cells copied from Excel or another program':'Quick Import: load a file straight away with automatic settings';
     trigger.prepend(createApplicationIcon(document,icon));
     return trigger;
   }
@@ -543,7 +544,7 @@ export function createApplicationShell(document) {
     }
   }
   navigatorSearch.addEventListener('input',filterNavigator);
-  navigator.append(node('h2', 'Project'), commandButton('file.workspaces', 'Workspace settings'),navigatorSearch,
+  navigator.append(node('h2', 'Project'), commandButton('file.workspaces', 'Project settings'),navigatorSearch,
     group(worksheetHeading, [emptyWorksheets, worksheetList], true),
     group(resultHeading, [emptyResults, resultNavigator], true),
     group(graphHeading, [emptyGraphs, graphNavigator], true),
@@ -593,7 +594,7 @@ export function createApplicationShell(document) {
   }
   welcome.append(suggestions, welcomeTitle, tagline,
     commandButton('file.workspaces', 'Open project'), commandButton('file.import', 'Import data'), quickImportButton, pasteWelcome,
-    plotMenu('Create Graph', {buttonStyle: true}), commandButton('stat.configure', 'Statistical analysis'),
+    plotMenu('Create Graph', {buttonStyle: true}), statMenu('Statistical analysis', {buttonStyle: true}),
     newProject);
   const resultHost=node('div',null,'pp-shell-tool pp-result-workspace');
   resultHost.hidden=true;
@@ -1066,7 +1067,7 @@ export function createApplicationShell(document) {
   });
 
   const workspaceName = byId('wp-name');
-  function setName(name) { project.textContent = name.trim() || 'Untitled workspace'; }
+  function setName(name) { project.textContent = name.trim() || 'Untitled project'; }
   function setAnalysis(configurations = []) {
     const remaining = new Set();
     for (const [index, configuration] of configurations.entries()) {

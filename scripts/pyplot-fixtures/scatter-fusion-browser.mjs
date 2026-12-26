@@ -44,7 +44,7 @@ export async function checkScatterFusion(browser,origin){
   await setup.getByLabel('Layer 2 Top bandwidth multiplier',{exact:true}).fill('1.4');
   await setup.getByLabel('Regression fit',{exact:true}).selectOption('linear');
   await setup.getByLabel('Regression intervals',{exact:true}).selectOption('both');
-  await setup.getByRole('button',{name:'Create graph',exact:true}).click();
+  await setup.getByRole('button',{name:'Create Scatter & Bubble Fusion',exact:true}).click();
   await setup.getByText('Scatter & Bubble Fusion opened in Results.',{exact:true}).waitFor({state:'attached'});
   await setup.waitFor({state:'hidden'});
   const plots=result.locator('.js-plotly-plot');
@@ -175,7 +175,7 @@ export async function checkScatterFusion(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await ui.getByText('Actions for Fusion verification',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');await loaded();
   assert.ok((await traces()).some(trace=>trace.name?.startsWith('Density level')));
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();

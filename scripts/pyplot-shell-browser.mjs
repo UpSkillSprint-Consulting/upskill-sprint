@@ -175,7 +175,7 @@ try {
       const importOptions=ui.locator('.pp-shell-toolbar summary').filter({hasText:/^Import options$/});
       await importOptions.press('End');
       const importMenu=importOptions.locator('..');
-      await importMenu.getByRole('button',{name:'Open file',exact:false}).waitFor();
+      await importMenu.getByRole('button',{name:'Import data',exact:false}).waitFor();
       await page.keyboard.press('Tab');
       assert.equal(await importMenu.evaluate(node=>node.open),false);
       await menu('Graph').hover();
@@ -785,7 +785,7 @@ try {
       await page.getByText('Actions for Qualification project',{exact:true}).click();
       await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
       await page.getByText('Saved setups (2)',{exact:true}).waitFor();
-      await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+      await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
       await closeWindows();
       await restoreInspector.waitFor();
       assert.equal(await restoreInspector.isChecked(),true);
@@ -832,7 +832,7 @@ try {
       await page.setViewportSize({width:1120,height:640});
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Open',exact:true}).click();
       await page.getByLabel('Compatible copy for older PyPlot builds').check();
-      await page.getByRole('button',{name:'Export workspace',exact:true}).click();
+      await page.getByRole('button',{name:'Export project',exact:true}).click();
       const [compatibilityDownload]=await Promise.all([
         page.waitForEvent('download',{timeout:12000}).catch(async error=>{
           throw new Error('Compatible export failed. '+await page.locator('#wp-status').textContent()+' '+

@@ -24,9 +24,9 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
  };
  function update(){
   const busy=isBusy();
-  const wait=busy?'Wait for the workspace operation to finish.':'';
-  const contact=wait||(!online()?'Reconnect before using cloud workspaces.':'');
-  const consentNeeded=!hasConsent()?'Allow workspace uploads to this account first.':'';
+  const wait=busy?'Wait for the project operation to finish.':'';
+  const contact=wait||(!online()?'Reconnect before using cloud projects.':'');
+  const consentNeeded=!hasConsent()?'Allow project uploads to this account first.':'';
   const pendingUpload=pending?'Retry or discard the pending upload first.':'';
   const upload=contact||consentNeeded||pendingUpload;
   el('enable').hidden=!isReady()||enabled||!eligible();
@@ -34,8 +34,8 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
   if(allowance)allowance.textContent=cloud.role==='premium'?'50 MB per account, including revision history and pending uploads.':
    '512 MiB per administrator, including revision history and pending uploads.';
   setWorkspaceControlDisabled(el('enable'),contact);
-  if(note)note.textContent=!eligible()?'Open a .ppw file to transfer your workspace between browser profiles.':online()?'Open .ppw files locally. Cloud uploads require separate consent.':
-   'Offline. Reconnect before using cloud workspaces.';
+  if(note)note.textContent=!eligible()?'Open a .ppw file to transfer your project between browser profiles.':online()?'Open .ppw files locally. Cloud uploads require separate consent.':
+   'Offline. Reconnect before using cloud projects.';
   el().hidden=!enabled||!eligible();
   el('consent').checked=consent;
   setWorkspaceControlDisabled(el('consent'),wait);
@@ -69,7 +69,7 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
  function perform(message,action,options={}){
   return run(message,async(opts,current,committed)=>{
    try{
-    if(!online())throw new Error('Offline. Reconnect to use cloud workspaces.');
+    if(!online())throw new Error('Offline. Reconnect to use cloud projects.');
     const store=cloud.createStore(current,hasConsent);
     await action(store,opts,current,committed);
    }catch(error){
@@ -77,10 +77,10 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
     if(error.code==='CLOUD_PERSISTENCE_DISABLED'||error.code==='ACCESS_DENIED'){
      if(selected)onDetach();
      reset();
-     throw new Error('Cloud workspaces are unavailable for this project.');
+     throw new Error('Cloud projects are unavailable here.');
     }
     if(!enabled)throw error;
-    say(error.message||'Cloud workspace operation failed.');
+    say(error.message||'Cloud project operation failed.');
    }
   },options);
  }
@@ -101,12 +101,12 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
     button('Delete '+row.name+' from cloud',event=>remove(row,event.currentTarget),{key:key('delete')}));
    entry.append(details,controls);return entry;
   }));
-  if(!rows.length)el('items').append(label('li','No cloud workspaces saved.'));
+  if(!rows.length)el('items').append(label('li','No cloud projects saved.'));
   return rows;
  }
  function open(row,source){
   if(!canReplace()){say('Save or discard the current cell edit first.');return;}
-  const action=()=>perform('Downloading cloud workspace…',async(store,opts,current,committed)=>{
+  const action=()=>perform('Downloading cloud project…',async(store,opts,current,committed)=>{
    say('Downloading cloud revision…');
    const {blob,name,workspaceId,revision}=await store.read(row.workspaceId,{...opts,revision:row.revision});
    if(!current())return;
@@ -117,9 +117,9 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
    committed();
    await onRestore(restored,remote,current);
    if(!current())return;
-   restoring=null;selected=remote;say('Cloud workspace restored.');
+   restoring=null;selected=remote;say('Cloud project restored.');
   },{returnFocus:source,progress:true,replacing:true});
-  if(isDirty())ask({title:'Replace unsaved workspace changes?',message:'The cloud revision replaces the active workspace only after validation. Saved copies remain available.',button:'Open cloud revision',run:action},source);
+  if(isDirty())ask({title:'Replace unsaved project changes?',message:'The cloud revision replaces the active project only after validation. Saved copies remain available.',button:'Open cloud revision',run:action},source);
   else action();
  }
  function history(row,source){
@@ -186,24 +186,24 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
   if(!hasConsent()||pending&&!(copy&&conflict))return;
   if(!pending&&!canReplace()){say('Save or discard the current cell edit first.');return;}
   const name=document.getElementById('wp-name').value.trim();
-  if(!name){say('Enter a workspace name before saving.');return;}
+  if(!name){say('Enter a project name before saving.');return;}
   const previous=pending,version=previous?.version??getVersion();
-  perform('Preparing cloud workspace…',async(store,opts,current,committed)=>{
+  perform('Preparing cloud project…',async(store,opts,current,committed)=>{
    const snapshot=previous?.entry.blob??(await request('capture',{configuration:captureConfiguration(),confirmed:true},opts)).blob;
    if(current())await publish(makeJob(snapshot,name,{head:copy?null:selected,live:previous?.live??true,version,previous}),store,opts,current,committed);
   },{returnFocus:source,progress:true});
  }
  function copyStored(row,source,kind){
   const rename=kind==='rename',name=rename?row.name:(row.name+' copy').slice(0,100);
-  ask({title:rename?'Rename cloud workspace':'Duplicate cloud workspace',name,
-   message:rename?'Publish a new revision with the updated name. Earlier revisions remain subject to the retention limit.':'The existing cloud workspace stays available.',
+  ask({title:rename?'Rename cloud project':'Duplicate cloud project',name,
+   message:rename?'Publish a new revision with the updated name. Earlier revisions remain subject to the retention limit.':'The existing cloud project stays available.',
    button:rename?'Rename in cloud':'Duplicate in cloud',run:value=>perform('Preparing cloud copy…',async(store,opts,current,committed)=>{
     const item=await store.read(row.workspaceId,{...opts,revision:row.revision});
     if(current())await publish(makeJob(item.blob,value,{head:rename?row:null}),store,opts,current,committed);
    },{returnFocus:source,progress:true})},source);
  }
  function copyToLocal(row,source){
-  ask({title:'Copy cloud workspace to this browser?',message:'The cloud copy remains available. Your browser-local saving consent applies to the new copy.',button:'Save browser-local copy',
+  ask({title:'Copy cloud project to this browser?',message:'The cloud copy remains available. Your browser-local saving consent applies to the new copy.',button:'Save browser-local copy',
    run:()=>perform('Downloading cloud copy…',async(store,opts,current,committed)=>{
     const remote=await store.read(row.workspaceId,{...opts,revision:row.revision});
     if(!current())return;
@@ -212,8 +212,8 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
    },{returnFocus:source,progress:true})},source);
  }
  function remove(row,source){
-  ask({title:'Delete this cloud workspace?',message:'This permanently removes all saved versions and pending uploads for this cloud workspace and frees its quota. Browser-local and exported copies remain available.',button:'Delete cloud workspace',
-   run:()=>perform('Deleting cloud workspace…',async(store,opts,current,committed)=>{
+  ask({title:'Delete this cloud project?',message:'This permanently removes all saved versions and pending uploads for this cloud project and frees its quota. Browser-local and exported copies remain available.',button:'Delete cloud project',
+   run:()=>perform('Deleting cloud project…',async(store,opts,current,committed)=>{
     const result=await store.delete(row.workspaceId,row.revision,opts);
     if(!current())return;
     committed();if(selected?.workspaceId===row.workspaceId){selected=null;onDetach();}
@@ -221,17 +221,17 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
     if(pending?.entry.workspaceId===row.workspaceId){
      pending=null;conflict=false;
     }
-    say(result==='cleanup-pending'?'Workspace deleted and quota released. Cloud file cleanup is pending.':'Cloud workspace deleted.');
+    say(result==='cleanup-pending'?'Project deleted and quota released. Cloud file cleanup is pending.':'Cloud project deleted.');
     await refresh(store,opts,current);
   },{returnFocus:el('refresh')})},source);
  }
 
  el('enable').addEventListener('click',()=>perform('Checking cloud availability…',async(store,opts,current)=>{
   await refresh(store,opts,current);
-  if(current()){enabled=true;say('Cloud workspaces available.');}
+  if(current()){enabled=true;say('Cloud projects available.');}
  },{returnFocus:el('refresh')}));
- el('refresh').addEventListener('click',()=>perform('Refreshing cloud workspaces…',async(store,opts,current)=>{
-  await refresh(store,opts,current);if(current())say('Cloud workspace list refreshed.');
+ el('refresh').addEventListener('click',()=>perform('Refreshing cloud projects…',async(store,opts,current)=>{
+  await refresh(store,opts,current);if(current())say('Cloud project list refreshed.');
  },{returnFocus:el('refresh')}));
  el('consent').addEventListener('change',()=>{consent=el('consent').checked;onControlsChanged();});
  el('retain').addEventListener('change',()=>{retain=el('retain').checked;onControlsChanged();});
@@ -257,8 +257,8 @@ export function createWorkspaceCloudView({document,cloud,run,ask,request,capture
    if(current()){pending=null;conflict=false;say(published?'This cloud revision already committed.':'Pending upload discarded.');await refresh(store,opts,current);}
   },{returnFocus:el('refresh')})},event.currentTarget));
  el('stop').addEventListener('click',()=>{if(!pending){if(selected)onDetach();reset();onControlsChanged();el('enable').focus();}});
- win.addEventListener('offline',()=>{if(enabled)say(pending?'Offline. Cloud publication is unconfirmed.':'Offline. Cloud workspaces cannot be changed.');onControlsChanged();});
- win.addEventListener('online',()=>{if(enabled)say(pending?'Online. Retry the pending upload or discard it.':'Online. Refresh cloud workspaces.');onControlsChanged();});
+ win.addEventListener('offline',()=>{if(enabled)say(pending?'Offline. Cloud publication is unconfirmed.':'Offline. Cloud projects cannot be changed.');onControlsChanged();});
+ win.addEventListener('online',()=>{if(enabled)say(pending?'Online. Retry the pending upload or discard it.':'Online. Refresh cloud projects.');onControlsChanged();});
  return {update,reset,canCopyLocal,get active(){return selected;},get hasPending(){return Boolean(pending);},
   resumeRestore(result){
    if(restoring&&result.restoreId===restoring.restoreId){selected=restoring.remote;restoring=null;return selected;}

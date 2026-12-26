@@ -45,7 +45,7 @@ export async function checkCapability(browser,origin){
     await setup.getByLabel('Period column',{exact:true}).selectOption({label:'Shift'});
     await setup.getByLabel('Prior level',{exact:true}).fill('Prior');
     await setup.getByLabel('Current level',{exact:true}).fill('Current');
-    await setup.getByRole('button',{name:'Run Capability Analysis',exact:true}).click();
+    await setup.getByRole('button',{name:'Create Capability Analysis',exact:true}).click();
     await setup.getByText('Capability Analysis opened in Results.',{exact:true}).waitFor({state:'attached'});
     await setup.waitFor({state:'hidden'});
     const result=ui.locator('#pp-result-document'),chart=result.locator('.pp-capability-chart');
@@ -203,7 +203,7 @@ export async function checkCapability(browser,origin){
     await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
     await ui.getByText('Actions for '+name,{exact:true}).click();
     await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
     await close.press('Enter');
     await chart.getByText(/Normal · Between\/Within/).waitFor();
     await chart.getByText('Prior vs. Current and What-if',{exact:true}).waitFor();
@@ -252,7 +252,7 @@ export async function checkCapability(browser,origin){
     await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
     await ui.getByText('Actions for '+name,{exact:true}).click();
     await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
     await close.press('Enter');
     await fittedBound.waitFor();
     assert.equal(await fittedBound.textContent(),boundBeforeSave);

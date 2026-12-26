@@ -26,8 +26,8 @@
 <button id="pyplot-test-workspace" type="button" disabled>Check workspace connection</button>
 <p id="pyplot-workspace-status" role="status" aria-live="polite"></p>
 <nav class="pp-explorer-controls" aria-label="PyPlot workspace">
-  <a href="#pp-workspace-persistence">Workspaces</a>
-  <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Open file</a>
+  <a href="#pp-workspace-persistence">Open project</a>
+  <a href="#pp-dataset-manager">Datasets</a><a href="#pyplot-import-wizard">Import data</a>
   <a href="#pp-explorer">Data explorer</a><a href="#pv-panel">Data validation</a>
   <a href="#pp-statistical-profile">Statistical profile</a>
   <a href="#pp-scatterplot">Scatterplot</a>
@@ -102,43 +102,43 @@
 </details>
 <section id="pp-workspace-persistence" class="pp-wizard pp-workspace" aria-labelledby="wp-title" tabindex="-1" hidden>
   <header>
-    <h2 id="wp-title" tabindex="-1">Workspace</h2>
+    <h2 id="wp-title" tabindex="-1">Project</h2>
     <p id="wp-mode" class="pp-note"></p>
   </header>
   <div class="pp-explorer-controls">
-    <label>Workspace name <input id="wp-name" type="text" maxlength="100" value="Untitled workspace"></label>
-    <button id="wp-new" type="button" data-pp-icon="new">New workspace</button>
+    <label>Project name <input id="wp-name" type="text" maxlength="100" value="Untitled project"></label>
+    <button id="wp-new" type="button" data-pp-icon="new">New project</button>
     <button id="wp-save" type="button" data-pp-icon="save">Save</button>
     <button id="wp-save-as" type="button" data-pp-icon="save">Save As</button>
     <button id="wp-session-only" type="button" hidden>Use session only</button>
-    <label id="wp-autosave-label" hidden><input id="wp-autosave" type="checkbox"> Autosave this workspace</label>
+    <label id="wp-autosave-label" hidden><input id="wp-autosave" type="checkbox"> Autosave this project</label>
   </div>
   <p class="pp-workspace-state"><span id="wp-dirty"></span><span id="wp-revision"></span></p>
   <p id="wp-status" role="status" aria-live="polite"></p>
   <p id="wp-error" role="alert" hidden></p>
-  <progress id="wp-progress" aria-label="Workspace operation progress" hidden></progress>
+  <progress id="wp-progress" aria-label="Project operation progress" hidden></progress>
   <div class="pp-explorer-controls">
-    <button id="wp-cancel" type="button" hidden>Cancel workspace operation</button>
-    <button id="wp-retry" type="button" hidden>Retry or refresh saved workspaces</button>
+    <button id="wp-cancel" type="button" hidden>Cancel project operation</button>
+    <button id="wp-retry" type="button" hidden>Retry or refresh saved projects</button>
   </div>
   <section id="wp-consent" aria-labelledby="wp-consent-title">
     <h3 id="wp-consent-title">Save in this browser</h3>
-    <p id="wp-consent-note">Local copies can contain raw observations and settings. They can survive closing the browser, remain on this device, and may be evicted by the browser. Avoid saving on a shared device. Delete copies from Saved workspaces when they are no longer needed.</p>
-    <label><input id="wp-consent-check" type="checkbox" aria-describedby="wp-consent-note"> I agree to store local workspace copies in this browser</label>
+    <p id="wp-consent-note">Local copies can contain raw observations and settings. They can survive closing the browser, remain on this device, and may be evicted by the browser. Avoid saving on a shared device. Delete copies from Saved projects when they are no longer needed.</p>
+    <label><input id="wp-consent-check" type="checkbox" aria-describedby="wp-consent-note"> I agree to store local project copies in this browser</label>
     <button id="wp-enable" type="button" disabled>Enable local saving</button>
   </section>
   <section id="wp-library" aria-labelledby="wp-library-title" hidden>
-    <h3 id="wp-library-title">Saved workspaces</h3>
+    <h3 id="wp-library-title">Saved projects</h3>
     <form id="wp-filter" class="pp-explorer-controls">
-      <label>Search by workspace name <input id="wp-search" type="search" maxlength="100"></label>
-      <label>Order saved workspaces <select id="wp-sort"><option value="updated">Recently updated</option><option value="name">Name</option><option value="size">Stored size</option></select></label>
+      <label>Search by project name <input id="wp-search" type="search" maxlength="100"></label>
+      <label>Order saved projects <select id="wp-sort"><option value="updated">Recently updated</option><option value="name">Name</option><option value="size">Stored size</option></select></label>
       <button type="submit">Apply search</button>
-      <button id="wp-refresh" type="button">Refresh saved workspaces</button>
+      <button id="wp-refresh" type="button">Refresh saved projects</button>
     </form>
-    <p id="wp-no-results" hidden>No saved workspaces match this view.</p>
+    <p id="wp-no-results" hidden>No saved projects match this view.</p>
     <div id="wp-list" hidden>
-      <p id="wp-list-caption">Local workspace copies</p>
-      <div class="pp-table-scroll" role="region" aria-label="Saved workspaces table" tabindex="0">
+      <p id="wp-list-caption">Local project copies</p>
+      <div class="pp-table-scroll" role="region" aria-label="Saved projects table" tabindex="0">
         <table aria-labelledby="wp-list-caption">
           <thead><tr><th scope="col">Name</th><th scope="col">Storage</th><th scope="col">Modified</th>
             <th scope="col">Datasets</th><th scope="col">Size</th><th scope="col">Revision</th><th scope="col">Actions</th></tr></thead>
@@ -149,42 +149,42 @@
     <details id="wp-history-panel" hidden><summary id="wp-history-title">Saved revisions</summary><ul id="wp-history"></ul></details>
   </section>
   <section id="wp-cloud" aria-labelledby="wp-cloud-title" hidden>
-    <h3 id="wp-cloud-title">Cloud workspaces</h3>
+    <h3 id="wp-cloud-title">Cloud projects</h3>
     <p id="wp-cloud-allowance"></p>
     <p id="wp-cloud-note">Cloud copies may contain raw observations and settings. Allow uploads only for data you are authorized to store in this account.</p>
-    <label><input id="wp-cloud-consent" type="checkbox" aria-describedby="wp-cloud-note"> Allow workspace uploads to this account</label>
+    <label><input id="wp-cloud-consent" type="checkbox" aria-describedby="wp-cloud-note"> Allow project uploads to this account</label>
     <label id="wp-cloud-retain-label" hidden><input id="wp-cloud-retain" type="checkbox"> Keep a pending upload in this browser for recovery</label>
     <div class="pp-explorer-controls">
-      <button id="wp-cloud-refresh" type="button">Refresh cloud workspaces</button>
+      <button id="wp-cloud-refresh" type="button">Refresh cloud projects</button>
       <button id="wp-cloud-save" type="button">Save to cloud</button>
       <button id="wp-cloud-copy" type="button">Save a new cloud copy</button>
       <button id="wp-cloud-retry" type="button" hidden>Retry the pending upload</button>
       <button id="wp-cloud-recover" type="button" hidden>Recover a pending upload from this browser</button>
       <button id="wp-cloud-discard" type="button" hidden>Discard the pending upload</button>
-      <button id="wp-cloud-stop" type="button">Stop using cloud workspaces</button>
+      <button id="wp-cloud-stop" type="button">Stop using cloud projects</button>
     </div>
     <p id="wp-cloud-status" role="status" aria-live="polite"></p>
-    <ul id="wp-cloud-items" aria-label="Cloud workspace copies"></ul>
+    <ul id="wp-cloud-items" aria-label="Cloud project copies"></ul>
     <section id="wp-cloud-history" aria-labelledby="wp-cloud-history-title" hidden>
       <h4 id="wp-cloud-history-title" tabindex="-1">Cloud revision history</h4>
       <ul id="wp-cloud-revisions"></ul>
     </section>
   </section>
-  <button id="wp-cloud-enable" type="button" hidden>Use cloud workspaces</button>
+  <button id="wp-cloud-enable" type="button" hidden>Use cloud projects</button>
   <section aria-labelledby="wp-portable-title">
     <h3 id="wp-portable-title">Portable copy</h3>
     <div class="pp-explorer-controls">
-      <label>Export contents <select id="wp-export-mode"><option value="complete">Complete workspace</option>
+      <label>Export contents <select id="wp-export-mode"><option value="complete">Complete project</option>
         <option value="configuration">Configuration only</option><option value="selected">Current dataset and dependencies</option></select></label>
       <label><input id="wp-export-compatible" type="checkbox"> Compatible copy for older PyPlot builds</label>
-      <button id="wp-export" type="button">Export workspace</button>
+      <button id="wp-export" type="button">Export project</button>
     </div>
-    <p id="wp-portable-note" class="pp-note">Export a .ppw backup. Use the local library to reopen workspaces saved in this browser profile and account.</p>
+    <p id="wp-portable-note" class="pp-note">Export a .ppw backup. Use the local library to reopen projects saved in this browser profile and account.</p>
   </section>
   <dialog id="wp-dialog" aria-labelledby="wp-dialog-title" aria-describedby="wp-dialog-note">
     <form id="wp-dialog-form">
       <h3 id="wp-dialog-title"></h3><p id="wp-dialog-note"></p>
-      <label id="wp-dialog-name-label">Workspace name <input id="wp-dialog-name" type="text" maxlength="100"></label>
+      <label id="wp-dialog-name-label">Project name <input id="wp-dialog-name" type="text" maxlength="100"></label>
       <div class="pp-explorer-controls">
         <button id="wp-dialog-cancel" type="button">Cancel</button>
         <button id="wp-dialog-confirm" type="submit"></button>
@@ -206,7 +206,7 @@
   </div>
   <p id="dm-usage" class="pp-note"></p>
   <div id="dm-empty" hidden>
-    <p>No datasets are registered in this workspace.</p>
+    <p>No datasets are registered in this project.</p>
     <p><a href="#pyplot-import-wizard">Open a file</a> or load a sample dataset.</p>
   </div>
   <div id="dm-list" class="pp-table-scroll" role="region" aria-label="Registered datasets" tabindex="0" hidden>
@@ -266,7 +266,7 @@
     </form>
   </dialog>
 <section id="pyplot-import-wizard" class="pp-wizard pp-import" aria-labelledby="pp-import-title" tabindex="-1" hidden>
-  <h2 id="pp-import-title">Open file</h2>
+  <h2 id="pp-import-title">Import data</h2>
   <div id="pp-import-body"></div>
   <div class="pp-import-footer">
     <p id="pp-import-status" role="status"></p>
@@ -635,14 +635,14 @@
   <p>Compare two sides, rank what matters most, or draw a population pyramid.</p>
 </section>
 <section id="pp-scatterplot" class="pp-wizard" aria-labelledby="pp-scatterplot-title" tabindex="-1" hidden>
-  <h2 id="pp-scatterplot-title">Create Graph</h2>
+  <h2 id="pp-scatterplot-title">Scatterplot</h2>
   <h3 id="pp-plot-heading">Scatterplot</h3>
   <p role="status">Choose a worksheet with compatible X and Y columns.</p>
   <form>
     <label>X measurement <select name="x"></select></label>
     <label>Y measurement <select name="y"></select></label>
     <label>Category (optional) <select name="category"></select></label>
-    <button type="submit">Create graph</button>
+    <button type="submit">Create Scatterplot</button>
     <button type="button" hidden>Cancel</button>
   </form>
 </section>

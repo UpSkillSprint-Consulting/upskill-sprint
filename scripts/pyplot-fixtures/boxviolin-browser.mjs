@@ -97,7 +97,7 @@ export async function checkBoxViolin(browser,origin){
   await enable();
   await ui.getByText('Actions for '+workspace,{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   await check(false);
   await panel.getByRole('button',{name:'Edit analysis',exact:true}).click();

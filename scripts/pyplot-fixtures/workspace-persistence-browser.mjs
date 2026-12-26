@@ -67,7 +67,7 @@ export async function checkWorkspacePersistence(browser,address,errors){
  const checkSavedTable=async()=>{
   const caption=wp('list-caption');
   await caption.waitFor();
-  await wp('list').getByRole('table',{name:'Local workspace copies'}).waitFor();
+  await wp('list').getByRole('table',{name:'Local project copies'}).waitFor();
   for(const width of [1280,320]){
    await page.setViewportSize({width,height:860});
    for(const theme of ['light','dark']){
@@ -150,21 +150,21 @@ export async function checkWorkspacePersistence(browser,address,errors){
    observer.observe(status,{childList:true,subtree:true,characterData:true});
    window.workspaceFixture.saveAnnouncements=()=>{observer.disconnect();return announcements;};
   });
-  await wp('save').press('Enter');await status('Workspace saved locally');
+  await wp('save').press('Enter');await status('Project saved locally');
   const announcements=await page.evaluate(()=>window.workspaceFixture.saveAnnouncements());
-  assert.deepEqual(announcements.filter(value=>/Preparing workspace|Serializing workspace|Validating workspace|Writing workspace|Committing workspace revision|Workspace saved locally/.test(value)),
-   ['Preparing workspace…','Serializing workspace…','Validating workspace…','Writing workspace…','Committing workspace revision…','Workspace saved locally.']);
+  assert.deepEqual(announcements.filter(value=>/Preparing project|Serializing project|Validating project|Writing project|Committing project revision|Project saved locally/.test(value)),
+   ['Preparing project…','Serializing project…','Validating project…','Writing project…','Committing project revision…','Project saved locally.']);
   await focused('save');
   const saved=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
   assert.equal(saved.workspace.datasetCount,2);
   await checkSavedTable();
-  await wp('refresh').press('Enter');await status('Saved workspaces refreshed.');
+  await wp('refresh').press('Enter');await status('Saved projects refreshed.');
   await focused('refresh');
   await wp('save-as').press('Enter');
   await focused('dialog-name');
   await wp('dialog-name').fill('  ');
   await wp('dialog-confirm').press('Enter');
-  assert.equal(await wp('dialog-name').evaluate(input=>input.validationMessage),'Enter a workspace name with up to 100 characters.');
+  assert.equal(await wp('dialog-name').evaluate(input=>input.validationMessage),'Enter a project name with up to 100 characters.');
   await focused('dialog-name');
   await page.keyboard.press('Escape');
   await focused('save-as');
@@ -175,7 +175,7 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await focused('name');
   const active=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
   assert.equal(active.revision.parentRevision,saved.revision.id);
-  await wp('new').press('Enter');await status('New session-only workspace');
+  await wp('new').press('Enter');await status('New session-only project');
   assert.equal((await page.evaluate(()=>window.workspaceFixture.api.list())).datasets.length,0);
   await openFixture(page,address);
   assert.deepEqual(await page.evaluate(()=>window.workspaceFixture.calls),[]);
@@ -186,7 +186,7 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await status('Choose a saved revision to restore.');
   await focused('history-title');
   assert.equal(await wp('history').getByRole('button',{name:/Open revision/}).count(),2);
-  await row.getByRole('button',{name:'Open'}).press('Enter');await status('Workspace restored');
+  await row.getByRole('button',{name:'Open'}).press('Enter');await status('Project restored');
   await focused('title');
   const loaded=await page.evaluate(async({first,original})=>{
    const api=window.workspaceFixture.api,ds=await api.manageDatasets({action:'list'});
@@ -216,7 +216,7 @@ export async function checkWorkspacePersistence(browser,address,errors){
   await wp('export').press('Enter');
   const download=page.waitForEvent('download');await wp('dialog-confirm').press('Enter');
   const exported=await download;assert.equal(exported.suggestedFilename(),'pyplot-workspace.ppw');
-  await status('Portable workspace export created.');
+  await status('Portable project export created.');
   await focused('export');
   assert.equal(await wp('import').count(),0);
   assert.equal(await wp('cloud-enable').isVisible(),false);
@@ -265,33 +265,33 @@ export async function checkWorkspacePersistence(browser,address,errors){
    await page.evaluate(()=>window.workspaceFixture.suspend());
    await page.locator('#pp-workspace-persistence').waitFor({state:'hidden'});
    await page.evaluate(()=>window.workspaceFixture.resume());
-   await status('Workspace available again after authorization recovery');
+   await status('Project available again after authorization recovery');
    await has('wp-dirty','Unsaved changes');
    assert.equal(await wp('name').inputValue(),'Unsaved name in original tab');
    await wp('new').press('Enter');
-   await has('wp-dialog-title','Start a new workspace?');
+   await has('wp-dialog-title','Start a new project?');
    await wp('dialog-cancel').press('Enter');
    const dialog=page.waitForEvent('dialog');
    const signOut=page.evaluate(()=>window.dispatchEvent(new Event('upskill:before-signout',{cancelable:true})));
    const confirmation=await dialog;
-   assert.match(confirmation.message(),/discard unsaved PyPlot workspace changes/);
+   assert.match(confirmation.message(),/discard unsaved PyPlot project changes/);
    await confirmation.dismiss();
    assert.equal(await signOut,false);
    await wp('save').press('Enter');await status('Save conflict');
    assert.equal(await wp('name').inputValue(),'Unsaved name in original tab');
    await wp('save-as').press('Enter');
    await wp('dialog-name').fill('Separate conflict copy');
-   await wp('dialog-confirm').press('Enter');await status('Workspace saved locally');
+   await wp('dialog-confirm').press('Enter');await status('Project saved locally');
    const copy=wp('rows').getByRole('row').filter({hasText:'Separate conflict copy'});
    await copy.locator('summary').press('Enter');
    await copy.getByRole('button',{name:'Delete',exact:true}).press('Enter');
-   await wp('dialog-confirm').press('Enter');await status('Local workspace deleted');
+   await wp('dialog-confirm').press('Enter');await status('Local project deleted');
    await focused('title');
    assert.equal(await wp('rows').getByRole('row').filter({hasText:'Renamed in another tab'}).count(),1);
   }finally{await secondPage.close();}
   await page.evaluate(id=>window.workspaceFixture.api.manageDatasets({action:'delete',pin:{id,version:2},confirmed:true}),seed.first.id);
   await wp('name').fill('Workspace after removing a configured dataset');
-  await wp('save').press('Enter');await status('Workspace saved locally');
+  await wp('save').press('Enter');await status('Project saved locally');
   const afterDelete=await page.evaluate(()=>window.workspaceFixture.outcomes.findLast(item=>item.action==='localSave').result);
   assert.equal(afterDelete.workspace.datasetCount,1);
   await wp('session-only').press('Enter');

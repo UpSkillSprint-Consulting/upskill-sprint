@@ -37,7 +37,7 @@ export async function checkNpChart(browser,origin){
   const setup=member.locator('#pp-np-chart');
   await setup.getByLabel('Defective counts',{exact:true}).selectOption({label:sample.names[0]});
   await setup.getByLabel('Subgroup sizes',{exact:true}).selectOption({label:sample.names[1]});
-  await setup.getByRole('button',{name:'Run NP Chart',exact:true}).click();
+  await setup.getByRole('button',{name:'Create NP Chart',exact:true}).click();
   await setup.waitFor({state:'hidden'});
   const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result');
   const plot=chart.getByRole('region',{name:'NP Chart',exact:true});
@@ -162,7 +162,7 @@ export async function checkNpChart(browser,origin){
   await enable();
   await member.getByText('Actions for '+name,{exact:true}).click();
   await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   if(await dismiss.isVisible())await dismiss.press('Enter');
   await pageLabel.waitFor();
   await page.waitForFunction(()=>{

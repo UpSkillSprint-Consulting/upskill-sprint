@@ -103,7 +103,7 @@ try{
     await page.goto(base+'/pyplot/?actor='+actor);
     if(actor!=='premium')await openLibrary(page);
    };
-   const cloud=async()=>{await workspace('cloud-enable').click();await status('cloud-status','Cloud workspaces available');await idle();};
+   const cloud=async()=>{await workspace('cloud-enable').click();await status('cloud-status','Cloud projects available');await idle();};
    const uploadConsent=async()=>{
     const control=workspace('cloud-consent');
     await control.waitFor();await idle();
@@ -118,14 +118,14 @@ try{
    const openCloud=async name=>{
     await cloudRow(name).getByRole('button',{name:'Open '+name+' from cloud',exact:true}).click();
     if(await workspace('dialog-confirm').isVisible())await workspace('dialog-confirm').click();
-    await status('cloud-status','Cloud workspace restored');await idle();
+    await status('cloud-status','Cloud project restored');await idle();
    };
    await enqueue(()=>db.exec('truncate pyplot_workspace_private.workspaces cascade; update pyplot_workspace_private.activation set enabled=false'));
    requests=[];allowCloud=false;await open();
    assert.equal(await workspace('cloud-enable').isVisible(),false);
    assert.deepEqual(requests,[]);
    allowCloud=true;await open();
-   await workspace('cloud-enable').click();await status('error','Cloud workspaces are unavailable');await idle();
+   await workspace('cloud-enable').click();await status('error','Cloud projects are unavailable');await idle();
    assert.equal(await workspace('cloud').isVisible(),false);
    await enqueue(()=>db.exec('update pyplot_workspace_private.activation set enabled=true'));
    await cloud();
@@ -156,7 +156,7 @@ try{
     await openLibrary(secondPage);
     await secondWorkspace('cloud-enable').click();
     await secondPage.getByRole('button',{name:'Open Synthetic cloud workspace from cloud',exact:true}).click();
-    await secondWorkspace('cloud-status').getByText('Cloud workspace restored.').waitFor();
+    await secondWorkspace('cloud-status').getByText('Cloud project restored.').waitFor();
     await secondPage.getByRole('tab',{name:'Sample process measurements',exact:true}).waitFor();
     assert.equal(await secondWorkspace('name').inputValue(),first.name);
 
@@ -170,14 +170,14 @@ try{
     await secondWorkspace('save-as').click();
     await secondWorkspace('dialog-name').fill('Pilot browser-local fallback');
     await secondWorkspace('dialog-confirm').click();
-    await secondWorkspace('status').getByText('Workspace saved locally.',{exact:true}).waitFor();
+    await secondWorkspace('status').getByText('Project saved locally.',{exact:true}).waitFor();
     await secondPage.reload();
     await openLibrary(secondPage);
     await secondWorkspace('consent-check').check();
     await secondWorkspace('enable').click();
     await secondPage.getByText('Actions for Pilot browser-local fallback',{exact:true}).click();
     await secondWorkspace('rows').getByRole('button',{name:'Open',exact:true}).click();
-    await secondWorkspace('status').filter({hasText:'Workspace restored.'}).waitFor();
+    await secondWorkspace('status').filter({hasText:'Project restored.'}).waitFor();
     await secondPage.getByRole('tab',{name:'Sample process measurements',exact:true}).waitFor();
    }finally{await secondBrowser.close();}
 
@@ -208,7 +208,7 @@ try{
 
    await open('other');await cloud();assert.equal(await cloudRow(second.name).count(),0);
    await open('nonPilot');
-   await workspace('cloud-enable').click();await status('error','Cloud workspaces are unavailable');await idle();
+   await workspace('cloud-enable').click();await status('error','Cloud projects are unavailable');await idle();
    assert.equal(await workspace('cloud').isVisible(),false);
    await open('premium');
    await page.locator('#pyplot-access-status').getByText('This account does not have administrator access.',{exact:true}).waitFor();
@@ -230,7 +230,7 @@ try{
    await workspace('dialog-name').fill(duplicate);await workspace('dialog-name').press('Enter');
    await status('cloud-status','Cloud revision saved');await idle();
    await cloudRow(duplicate).getByRole('button',{name:'Delete '+duplicate+' from cloud',exact:true}).click();
-   await workspace('dialog-confirm').click();await status('cloud-status','Cloud workspace deleted');await idle();
+   await workspace('dialog-confirm').click();await status('cloud-status','Cloud project deleted');await idle();
    assert.equal(await cloudRow(duplicate).count(),0);
 
    const concurrent=await context.newPage();
@@ -254,7 +254,7 @@ try{
    assert.equal(await cloudRow('Concurrent cloud head').count(),1);
    assert.equal(await cloudRow('Conflicting snapshot copy').count(),1);
    await cloudRow('Conflicting snapshot copy').getByRole('button',{name:'Delete Conflicting snapshot copy from cloud',exact:true}).click();
-   await workspace('dialog-confirm').click();await status('cloud-status','Cloud workspace deleted');await idle();
+   await workspace('dialog-confirm').click();await status('cloud-status','Cloud project deleted');await idle();
    await status('dirty','Unsaved changes');
    await workspace('cloud-stop').click();
    assert.equal(await workspace('cloud').isVisible(),false);

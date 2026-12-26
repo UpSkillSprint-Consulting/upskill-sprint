@@ -75,7 +75,7 @@ export async function checkBoxPlot(browser,origin){
   await applyEdit.waitFor();
   const [plotBounds,editorBounds]=await Promise.all([plot.boundingBox(),editor.boundingBox()]);
   assert.ok(plotBounds.x+plotBounds.width<=editorBounds.x+1&&plotBounds.y<editorBounds.y+editorBounds.height);
-  assert.equal(await ui.getByRole('dialog',{name:'Create Graph',exact:true}).isVisible(),false);
+  assert.equal(await ui.getByRole('dialog',{name:'Box Plot',exact:true}).isVisible(),false);
   await editor.getByRole('searchbox',{name:'Find a setting',exact:true}).fill('Box summary');
   await mode.waitFor();
   assert.equal(await setup.getByLabel('Data layout',{exact:true}).isVisible(),false);
@@ -174,7 +174,7 @@ export async function checkBoxPlot(browser,origin){
   await enableLocal();
   await ui.getByText('Actions for '+workspace,{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   await checkStyle();
   setup=await open();

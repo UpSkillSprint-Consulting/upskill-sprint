@@ -74,7 +74,7 @@ export async function checkRaincloud(browser,origin){
   await applyChanges.waitFor();
   const [plotBounds,editorBounds]=await Promise.all([result.locator('.pp-result-plot').boundingBox(),editor.boundingBox()]);
   assert.ok(plotBounds.x+plotBounds.width<=editorBounds.x+1&&plotBounds.y<editorBounds.y+editorBounds.height);
-  assert.equal(await ui.getByRole('dialog',{name:'Create Graph',exact:true}).isVisible(),false);
+  assert.equal(await ui.getByRole('dialog',{name:'Raincloud Plot',exact:true}).isVisible(),false);
   await preset.selectOption('horizontal');
   await editor.getByRole('button',{name:'Discard changes',exact:true}).press('Escape');
   await editor.waitFor({state:'hidden'});
@@ -191,7 +191,7 @@ export async function checkRaincloud(browser,origin){
   await enable();
   await ui.getByText('Actions for '+workspace,{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .pp-result-plot')?.data?.filter(trace=>trace.name==='Subject').length===2);
   await editAnalysis.click();
