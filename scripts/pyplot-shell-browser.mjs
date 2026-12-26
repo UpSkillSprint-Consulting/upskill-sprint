@@ -519,7 +519,7 @@ try {
       await page.getByRole('button',{name:'Open result document'}).click();
       // Tool windows float over the plot area; close them to work with the output.
       await closeWindows();
-      const chartTab = results.getByRole('tab',{name:/Renamed measurement/});
+      const chartTab = page.locator('.pp-result-tabs').getByRole('tab',{name:/Renamed measurement/});
       await chartTab.waitFor();
       await results.locator('.pp-result-plot .main-svg').first().waitFor();
       const canvas=results.getByRole('region',{name:'Chart canvas'});
@@ -532,12 +532,12 @@ try {
         return left>=0&&top>=0&&right<=innerWidth&&bottom<=innerHeight;
       }),true);
       await context.getByRole('button',{name:'Duplicate result',exact:true}).click();
-      const copy=results.getByRole('tab',{name:/\(copy\)/});
+      const copy=page.locator('.pp-result-tabs').getByRole('tab',{name:/\(copy\)/});
       await copy.waitFor();
       await canvas.press('Shift+F10');
       page.once('dialog',dialog=>dialog.accept('UI audit chart copy'));
       await context.getByRole('button',{name:'Rename result',exact:true}).click();
-      const renamed=results.getByRole('tab',{name:'UI audit chart copy',exact:true});
+      const renamed=page.locator('.pp-result-tabs').getByRole('tab',{name:'UI audit chart copy',exact:true});
       await renamed.waitFor();
       await canvas.press('Shift+F10');
       page.once('dialog',dialog=>dialog.accept());
@@ -635,7 +635,7 @@ try {
       await overview.click();
       await results.getByRole('tabpanel').getByRole('table',{name:'Dataset overview'}).waitFor();
       assert.equal(await results.locator('.pp-result-plot').count(),0);
-      await results.getByRole('tab',{name:/Dataset overview/}).press('ArrowLeft');
+      await page.locator('.pp-result-tabs').getByRole('tab',{name:/Dataset overview/}).press('ArrowLeft');
       assert.equal(await chartTab.evaluate(element=>element===document.activeElement),true);
       await chartTab.press('Enter');
       await chartTab.press('Delete');
@@ -742,7 +742,7 @@ try {
       assert.ok((await navigatorItems.evaluateAll(items=>items.map(item=>item.dataset.tabColor))).every(color=>color==='teal'));
       assert.equal(await navigatorItems.locator('xpath=self::*[@aria-current="true"]').first()
         .evaluate(item=>getComputedStyle(item).backgroundColor),'rgb(0, 180, 137)');
-      const overviewTab=results.getByRole('tab',{name:/Dataset overview/});
+      const overviewTab=page.locator('.pp-result-tabs').getByRole('tab',{name:/Dataset overview/});
       assert.equal(await chartTab.getAttribute('data-tab-color'),'teal');
       assert.equal(await overviewTab.getAttribute('data-tab-color'),'teal');
       await chartTab.click();

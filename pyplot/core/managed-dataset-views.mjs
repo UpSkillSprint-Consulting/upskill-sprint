@@ -1,3 +1,4 @@
+import {createSelectedColumns} from './selected-columns.mjs';
 import {createWorkspaceApi} from './workspace-api.mjs';
 import {createExplorerView} from './explorer-view.mjs';
 import {createDatasetManagerView} from './dataset-manager-view.mjs';
@@ -161,6 +162,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    probabilityWorkspace.adopt(dataset);
    for(const view of plotSetups.values())view.adopt(dataset);
   }});
+ const fillSelected=createSelectedColumns(explorer.getSelectedColumns);
  const manager=createDatasetManagerView({document,api,explorer,onReveal,onWorkspaceChange(workspace){onWorkspaceChange?.(workspace);resultView?.datasets(workspace);}});
  const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,...plotSetups.values()];
  const persistence=createWorkspacePersistenceView({
@@ -171,7 +173,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
     const view=document.getElementById(id);
     if(view)view.inert=replacing;
    }
-   if(resultSurface)resultSurface.root.inert=replacing;
+   for(const area of [resultSurface?.root,resultSurface?.tabHost])if(area)area.inert=replacing;
   },
   captureConfiguration:()=>({explorer:explorer.getWorkspaceState(),selector:selector.getConfirmed()??analyses.at(-1)?.specification??null,provider:analysis.getWorkspaceState(),
    ...(analyses.length?{analyses}:{}),
@@ -208,6 +210,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    else if(plotSetups.has(plotType))plotSetups.get(plotType).open(activeDataset);
    else if(plotType)scatterplot.configure(plotType);
    else if(id==='stat.profile')profile.openStat();
+   if(plotType||id==='stat.profile')fillSelected(document.getElementById(command.target));
   },
   newAnalysis(){editingAnalysis=null;return selector.newSelection();},
   editAnalysis(id){

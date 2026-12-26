@@ -390,6 +390,12 @@
 .pp-shell-worksheet .pp-blank-sheet .pp-blank-sheet-types > td { padding: 0; color: var(--pp-app-muted); }
 .pp-shell-tabs { display: flex; overflow: auto; gap: var(--pp-app-space-1); padding: var(--pp-app-space-1); }
 .pp-worksheet-pane-heading { flex-wrap: wrap; gap: var(--pp-app-space-1) var(--pp-app-space-2); }
+.pp-worksheet-pane-heading .pp-sheet-tabs { flex: 1 1 18rem; min-inline-size: 0; }
+.pp-worksheet-pane-heading .pp-shell-tabs { min-inline-size: 0; }
+/* Its panel opens toward the left, so it stays at the right when the heading wraps. */
+@media (min-width: 751px) { .pp-worksheet-pane-heading .pp-sheet-settings { margin-inline-start: auto; } }
+/* The active tab already shows this name, and its tooltip has the version. */
+@media (min-width: 751px) and (max-width: 1439px) { .pp-worksheet-pane-heading > #pe-pin { display: none; } }
 :is(.pp-shell-tabs, .pp-shell-navigator) [data-tab-color] {
   border-block-end: 3px solid var(--pp-worksheet-tab-color);
   border-block-end-color: color-mix(in srgb, var(--pp-worksheet-tab-color) 68%, var(--pp-app-text));
@@ -424,6 +430,8 @@
 /* The start screen needs little room, so the worksheet gets it until a result opens or the divider is moved. */
 @media (min-width: 751px) {
   .pp-results-height-default:not(.pp-worksheet-only):has(.pp-shell-welcome:not([hidden])) { --pp-results-height: 42% !important; }
+  /* A result needs the height more than the worksheet does. */
+  .pp-results-height-default:not(.pp-worksheet-only):has(.pp-shell-welcome[hidden]) { --pp-results-height: 78% !important; }
   .pp-shell-work:not(.pp-worksheet-only):has(.pp-shell-welcome:not([hidden])) :is(#pe-scroll, .pp-blank-sheet .pp-table-scroll) { height: clamp(205px, 30dvh, 480px); }
 }
 .pp-shell-worksheet #pe-table :is(th, td) { border: solid var(--pp-sheet-line); border-width: 0 1px 1px 0; }
@@ -883,7 +891,13 @@
 .pp-frame-controls { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .pp-frame-controls p { flex-basis: 100%; margin: 0; }
 .pp-presentation > ul { display: flex; flex-wrap: wrap; gap: .45rem 1.5rem; padding-inline-start: 1.25rem; }
-#pp-result-document > :is(h3,p) { margin-block: var(--pp-app-space-1); }
+#pp-result-document > p { margin-block: var(--pp-app-space-1); }
+#pp-result-document > p:empty { display: none; }
+.pp-result-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--pp-app-space-3); margin-block-start: var(--pp-app-space-1); }
+.pp-result-title > :is(h3, p) { margin: 0; }
+.pp-result-title > p { color: var(--pp-app-muted); }
+.pp-result-tabs { flex: 1 1 12rem; min-inline-size: 0; }
+.pp-shell-pane-heading:has(.pp-result-tabs:not([hidden])) { gap: 0 var(--pp-app-space-3); padding-block-end: var(--pp-app-space-1); }
 .pp-result-workspace h3, .pp-result-workspace h4, .pp-result-workspace p { overflow-wrap: anywhere; }
 #pp-result-inspector { width: min(var(--pp-result-inspector-width, 272px), 32vw); border-inline-start: 1px solid var(--pp-app-border); padding-inline-start: .75rem; }
 #pp-result-inspector {
@@ -913,6 +927,11 @@
   background: var(--pp-app-surface);
   z-index: 2;
 }
+.pp-plot-setup-footer [type=submit] { color: var(--pp-app-on-accent); background: var(--pp-app-accent); border-color: var(--pp-app-accent); }
+/* Reach the window's edge, so the form does not show through below the buttons. */
+.pp-tool-window-body .pp-plot-setup-footer { bottom: calc(-1 * var(--pp-app-space-3)); margin-block-end: calc(-1 * var(--pp-app-space-3)); padding-block-end: var(--pp-app-space-3); }
+/* What went wrong belongs beside the button that was pressed. */
+.pp-tool-window-body form > [role="status"]:not(:empty):has(+ .pp-plot-setup-footer) { position: sticky; bottom: calc(var(--pp-app-control-size) + 2 * var(--pp-app-space-2)); z-index: 2; margin: 0; padding-block: var(--pp-app-space-1); background: var(--pp-app-surface); }
 .pp-option-filtered { display: none !important; }
 .pp-analysis-editor-body > p[role="status"]:empty { display: none; }
 #pp-result-inspector details > div { padding-block: var(--pp-app-space-1); }
@@ -1163,6 +1182,8 @@
     inset-inline-start: var(--pp-app-space-4);
   }
   .pp-shell-results, .pp-shell-worksheet { border-block-end: 1px solid var(--pp-app-border); }
+  .pp-shell-pane-heading:has(.pp-result-tabs:not([hidden])) { flex-wrap: wrap; }
+  .pp-result-tabs, .pp-worksheet-pane-heading .pp-sheet-tabs { order: 1; flex-basis: 100%; }
   /* Small screens: a window fills the viewport and cannot be dragged. */
   .pp-tool-window-layer { position: fixed; z-index: 50; }
   .pp-tool-window { inset: var(--pp-app-space-2) !important; width: auto !important; height: auto !important; }

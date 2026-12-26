@@ -144,7 +144,7 @@ function isAnalysis({kind,request}){
     kind===SCATTERPLOT&&!options?.fusion&&Boolean(options?.regression||options?.quantileRegression);
 }
 
-export function createResultWorkspaceView({document,api,root,navigator,graphNavigator=navigator,showResultCounts=()=>{},linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
+export function createResultWorkspaceView({document,api,root,tabHost,navigator,graphNavigator=navigator,showResultCounts=()=>{},linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
   const documents=new Map(),latest=new Map(),datasetNames=new Map(),filters=new Map(),pending=new Map(),cached=new Map();
   const legendMetadata=new WeakMap();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
@@ -1034,8 +1034,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   form.addEventListener('change',queuePreview);
   groupControls.visibleScope(syncGroupScope);
   layout.append(main,inspector);
-  panel.append(heading,provenance,status,controls,groupControls.toolbar,layout);
-  root.append(tablist,panel);
+  const title=el('div');title.className='pp-result-title';title.append(heading,provenance);
+  panel.append(title,status,controls,groupControls.toolbar,layout);
+  (tabHost??root).append(tablist);root.append(panel);
   const dialog=createApplicationDialog({document,panel:editor,labelId:editorTitle.id,onCancel:()=>{
     cancelGraphEdit();
     if(active){loadForm(documents.get(active),false);renderChart();}
