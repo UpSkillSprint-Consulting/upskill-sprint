@@ -8,6 +8,7 @@ import {betaQuantile} from './probability-distributions.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {matrixDomain,matrixValue,matrixPosition} from './scatter-matrix.mjs';
 import {adaptiveFormat,chartLabel,legendEntries,legendPosition,numericTicks,showChartLegend,tickText} from './adaptive-chart-format.mjs';
+import {describeDrawing} from './result-copy.mjs';
 import {imageDimensions,renderSvgImage,svgDataUrl} from './chart-image-export.mjs';
 
 const number=value=>Number.isFinite(value)?Math.abs(value)>0&&Math.abs(value)<.01?value.toExponential(2):String(Number(value.toFixed(2))):'—';
@@ -252,7 +253,10 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     drilldowns.push({period,description,matches,buttonLabel});
     return drilldowns.length-1;
   };
+  const copied=[];
   function drawTable(x,y,title,rows,columns,heading){
+    const words=value=>typeof value==='string'?value:number(value);
+    copied.push({type:'table',caption:title,rows:[...(heading?[{head:true,cells:heading}]:[]),...rows.map(row=>({head:false,cells:row.map(words)}))]});
     svg.append(text(x,y,title,{'font-weight':700,'font-size':font+1}));
     let rowY=y+lineHeight;
     if(compact&&heading&&heading.length>4){
@@ -653,7 +657,9 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     const paper=rect(0,0,width,0,{fill:theme.paper_bgcolor});
     svg.replaceChildren(paper);
     drilldowns.length=defectDrills;
+    copied.length=0;
     function reportText(value,y,size,bold=false){
+      if(!bold)copied.push({type:'text',text:value});
       const count=Math.max(20,Math.floor((width-2*margin)/(size*.6)));
       const chunks=[];
       for(const part of value.split(' ')){
@@ -673,6 +679,7 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     nextY+=12;
     for(const [index,period] of result.periods.entries()){
       svg.append(text(margin,nextY,periodLabel(period),{'font-weight':700,'font-size':font+3}));
+      copied.push({type:'heading',text:periodLabel(period)});
       nextY+=28;
       if(settings.layout==='dashboard'){
         const gauges=[];
@@ -738,7 +745,7 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     svg.setAttribute('width',width);svg.setAttribute('height',height);svg.setAttribute('viewBox','0 0 '+width+' '+height);
     svg.dataset.capabilityLayout=compact?'stacked':'wide';
   }
-  frame.append(svg);
+  describeDrawing(frame,copied);frame.append(svg);
   const root=el('section');root.className='pp-capability-result';root.append(frame,drill);
   if(mode==='nonnormal'&&settings.fitDetails){
     const fitReport=el('details');

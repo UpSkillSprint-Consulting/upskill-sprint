@@ -1,3 +1,4 @@
+import {reportBlocks,resultClipboard} from './result-copy.mjs';
 import {RUN_CHART} from './run-chart.mjs';
 import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
 import {PROBABILITY_DISTRIBUTIONS,PROBABILITY_WORKSPACE_VERSION,normalizeProbabilityResult} from './probability-result-contract.mjs';
@@ -443,7 +444,20 @@ export function createResultWorkspaceView({document,api,root,tabHost,navigator,g
   const exportMenu=disclosure('Export chart',exportControls);
   exportMenu.className='pp-result-disclosure';
   more.className='pp-result-disclosure';
-  controls.append(exportMenu,more);
+  const copyResults=button('Copy results',()=>void copyReport()),copyStatus=el('span');
+  copyResults.title='Copy the conclusion and tables to paste into Excel, Word or an email';
+  copyStatus.setAttribute('role','status');
+  // Success shows on the button, so the chart below does not move. Only a problem needs a line of its own.
+  function showCopied(message='',done=true){
+    document.defaultView.clearTimeout(copyTimer);
+    copyStatus.className=done?'pp-visually-hidden':'';copyStatus.textContent=message;
+    copyResults.style.minInlineSize=message&&done?copyResults.offsetWidth+'px':'';
+    copyResults.textContent=message&&done?'Copied':'Copy results';
+    if(message)copyTimer=document.defaultView.setTimeout(showCopied,done?2500:8000);
+  }
+  let copyTimer;
+  showCopied();
+  controls.append(exportMenu,copyResults,more,copyStatus);
   exportFormat.addEventListener('change',updateExports);
   let imageReady=false,exportTask,capabilityStorageBusy=false;
   main.append(raincloudResults.root,sizing.viewport,diagnosticsHost,body);
@@ -1528,6 +1542,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,navigator,g
       scenariosCsv.remove();
     }
     exportMenu.hidden=!exportable||!authorize;
+    copyResults.hidden=!authorize||!cached.get(active);
     imageExport.load(result?.id,result?adaptiveFormat(result.graph):{});
     imageExport.panel.hidden=!['png','svg','jpeg'].includes(exportFormat.value);
     exportButton.disabled=Boolean(exportTask||previewGraph)||(!imageReady&&['png','svg','jpeg','pareto-displayed-csv','spatial-visible-csv','spatial-selected-csv'].includes(exportFormat.value))||
@@ -1539,6 +1554,37 @@ export function createResultWorkspaceView({document,api,root,tabHost,navigator,g
         (!imageReady||!(groupPanels.active?groupPanels:chart).fusionRows(exportFormat.value==='fusion-selected-csv').length);
     copyButton.hidden=!(document.defaultView.ClipboardItem&&document.defaultView.navigator.clipboard?.write);
     copyButton.disabled=printButton.disabled=Boolean(exportTask||previewGraph)||!imageReady;
+  }
+  // The report beside the chart, then the data summary, which is built here when it is not on screen.
+  async function copyReport(){
+    const result=documents.get(active),data=cached.get(active);
+    if(!ready||!result||!data||!authorize)return;
+    const browser=document.defaultView,summary=el('div');
+    showCopied();
+    const same=()=>ready&&visible&&active===result.id&&documents.get(active)===result;
+    try{
+      const authorization=authorize();
+      populateSummary(result,data,summary);
+      const copy=resultClipboard(result.title,copySource(result),[...reportBlocks(chartHost),...reportBlocks(summary)]);
+      const allowed=(async()=>{if(!(await authorization)()||!same())throw new Error('The workspace changed before copying.');})();
+      void allowed.catch(()=>{});
+      const {clipboard}=browser.navigator;
+      if(browser.ClipboardItem&&clipboard?.write){
+        // ClipboardItem must be constructed within the click gesture on WebKit.
+        const part=(type,value)=>{const blob=allowed.then(()=>new browser.Blob([value],{type}));void blob.catch(()=>{});return blob;};
+        await clipboard.write([new browser.ClipboardItem({'text/html':part('text/html',copy.html),'text/plain':part('text/plain',copy.text)})]);
+      }else{
+        await allowed;
+        await clipboard.writeText(copy.text);
+      }
+      if(same())showCopied('Results copied. Paste them into Excel, Word or an email.');
+    }catch(error){
+      if(same())showCopied(error.message==='The workspace changed before copying.'?error.message:'The browser did not allow copying. Click the page and try again.',false);
+    }
+  }
+  function copySource(result){
+    const {datasetId,version}=resultSource(result),rows=filters.get(datasetId)?.[version];
+    return 'Source: '+(datasetNames.get(datasetId)??'worksheet')+', version '+version+(rows===undefined?'':' · Filter on: '+rows.toLocaleString('en')+(rows===1?' row':' rows')+' used');
   }
   async function exportScatter(format){
     const result=documents.get(active),data=cached.get(active);

@@ -98,6 +98,16 @@ export async function checkTwoSampleT(browser,origin){
   assert.equal(download.suggestedFilename(),'two-sample-t.csv');
   assert.match(await readFile(await download.path(),'utf8'),/"Day",4,10\.3/);
   await result.getByText('Export chart',{exact:true}).click();
+  // Copy the conclusion and tables
+  await page.evaluate(()=>Object.defineProperty(navigator.clipboard,'write',{configurable:true,value:async([item])=>{
+   window.copiedReport={};for(const type of item.types)window.copiedReport[type]=await(await item.getType(type)).text();
+  }}));
+  await result.getByRole('button',{name:'Copy results',exact:true}).click();
+  await result.getByRole('button',{name:'Copied',exact:true}).waitFor();
+  const copied=await page.evaluate(()=>window.copiedReport);
+  assert.match(copied['text/plain'],/^2-Sample t: Day and Night[^\n]*\nSource: [^\n]+, version 1\n\nThere is evidence that the means of Day and Night differ/);
+  assert.match(copied['text/plain'],/\nTest\nDifference\t95% CI\tT-Value\tDF\tP-Value\t[^\n]+\n-1\.05\t/);
+  assert.match(copied['text/html'],/<b>Descriptive statistics<\/b>[^]*<table/);
   // Edit: a one-sided test on two columns
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   const editor=ui.getByRole('complementary',{name:'Edit 2-Sample t',exact:true});
