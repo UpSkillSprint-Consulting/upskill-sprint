@@ -1,4 +1,5 @@
-import {createSelectedColumns} from './selected-columns.mjs';
+import {createSelectedColumns,fillSelectedColumns} from './selected-columns.mjs';
+import {suggestSteps,suggestionColumns} from './suggested-steps.mjs';
 import {createWorkspaceApi} from './workspace-api.mjs';
 import {createExplorerView} from './explorer-view.mjs';
 import {createDatasetManagerView} from './dataset-manager-view.mjs';
@@ -161,7 +162,35 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    activeDataset=dataset;profile.adopt(dataset,options);transform.adopt(dataset,options);selector.adopt(dataset,options);scatterplot.adopt(dataset);
    probabilityWorkspace.adopt(dataset);
    for(const view of plotSetups.values())view.adopt(dataset);
+   suggest(dataset);
   }});
+ // A suggested step opens its setup with its own columns, whatever is selected in the worksheet.
+ let suggestion=null,suggesting=null,suggestTimer,suggestedFor=null;
+ function suggest(dataset){
+  const browser=document.defaultView;
+  suggesting?.abort();suggesting=null;browser?.clearTimeout(suggestTimer);
+  if(!resultSurface?.showSuggestions)return;
+  // An edit keeps the current suggestions in place until the new ones are ready.
+  if(!dataset||dataset.id!==suggestedFor)resultSurface.showSuggestions(null);
+  suggestedFor=dataset?.id??null;
+  if(!dataset)return;
+  const task=suggesting=new AbortController();
+  // Counting waits until the worksheet itself has loaded.
+  suggestTimer=browser.setTimeout(async()=>{
+   try{
+    const counts=new Map();
+    for(const {id} of suggestionColumns(dataset.columns)){
+     if(task.signal.aborted)return;
+     counts.set(id,await api.explorerValues({datasetId:dataset.id,version:dataset.version,columnId:id},{signal:task.signal}));
+    }
+    if(task.signal.aborted||suggesting!==task)return;
+    const steps=suggestSteps(dataset.columns,counts);
+    resultSurface.showSuggestions(dataset.name,steps,step=>{
+     suggestion={id:step.id,columns:step.columnIds.flatMap(id=>activeDataset?.columns.find(column=>column.id===id)??[])};
+    });
+   }catch{/* The start screen works without suggestions. */}
+  },400);
+ }
  const fillSelected=createSelectedColumns(explorer.getSelectedColumns);
  const manager=createDatasetManagerView({document,api,explorer,onReveal,onWorkspaceChange(workspace){onWorkspaceChange?.(workspace);resultView?.datasets(workspace);}});
  const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,...plotSetups.values()];
@@ -210,7 +239,9 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    else if(plotSetups.has(plotType))plotSetups.get(plotType).open(activeDataset);
    else if(plotType)scatterplot.configure(plotType);
    else if(id==='stat.profile')profile.openStat();
-   if(plotType||id==='stat.profile')fillSelected(document.getElementById(command.target));
+   const step=suggestion;suggestion=null;
+   if(step?.id===id)fillSelectedColumns(document.getElementById(command.target),step.columns);
+   else if(plotType||id==='stat.profile')fillSelected(document.getElementById(command.target));
   },
   newAnalysis(){editingAnalysis=null;return selector.newSelection();},
   editAnalysis(id){
