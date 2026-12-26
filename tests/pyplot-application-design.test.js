@@ -23,6 +23,7 @@ test('application icon IDs use original, distinct, decorative SVG drawings', asy
       'time-series': ['axes', 'trend', 'ticks'],
       'bar-chart': ['axes', 'bars'],
       'tornado': ['axes', 'bars'],
+      'one-sample-t': ['axes', 'box', 'target'],
       'two-sample-t': ['axes', 'boxes', 'difference'],
       'paired-t': ['axes', 'points', 'pairs'],
       boxviolin: ['axes', 'box', 'violin'],

@@ -20,6 +20,8 @@ import {PARETO,PARETO_NAME} from './pareto.mjs';
 import {TWO_SAMPLE_T} from './two-sample-t.mjs';
 import {createPairedTSetup,createTwoSampleTSetup} from './t-test-setup.mjs';
 import {PAIRED_T} from './paired-t.mjs';
+import {ONE_SAMPLE_T} from './one-sample-t.mjs';
+import {createOneSampleTSetup} from './one-sample-t-setup.mjs';
 import {TORNADO} from './tornado.mjs';
 import {createTornadoSetup} from './tornado-setup.mjs';
 import {RAINCLOUD} from './raincloud.mjs';
@@ -47,6 +49,7 @@ export const worksheetPlotSetups=new Map([
  [TORNADO,createTornadoSetup],
  [TWO_SAMPLE_T,createTwoSampleTSetup],
  [PAIRED_T,createPairedTSetup],
+ [ONE_SAMPLE_T,createOneSampleTSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],
  [BOX_PLOT,createBoxPlotSetup],
  [BOX_VIOLIN,createBoxPlotSetup],

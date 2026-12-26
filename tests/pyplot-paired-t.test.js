@@ -65,7 +65,7 @@ test('The raincloud joins each pair, colors groups, and sits beside the differen
  const data=await run({...base,groupColumnId:id('Crew'),graphs:['raincloud','points','box','histogram','difference']}),{cloud,pairGroups,histogram}=data.result;
  assert.deepEqual(pairGroups.map(group=>[group.label,group.n]),[['Day',5],['Night',5]]);
  assert.equal(cloud.paths.length,10);assert.ok(cloud.paths.every(path=>path.points[0].value===BEFORE[path.points[0].row-1]&&path.points[1].value===AFTER[path.points[1].row-1]));
- assert.equal(histogram.bins.reduce((sum,bin)=>sum+bin.count,0),10);
+ assert.equal(histogram.counts[0].reduce((sum,count)=>sum+count,0),10);
  const {pairedTFigure,pairedTCsv}=await import('../pyplot/core/paired-t-render.mjs');
  const {traces,layout}=pairedTFigure(data,await graphOf({color1:'#aa2244'}),1000);
  const lines=traces.filter(trace=>trace.connectgaps===false&&trace.name==='Subject');
