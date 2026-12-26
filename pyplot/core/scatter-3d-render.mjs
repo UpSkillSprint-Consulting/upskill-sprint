@@ -65,6 +65,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
  canvas.className='pp-spatial-panels';canvas.dataset.ppChartFrame='';status.setAttribute('role','status');
  const detail=node('details'),rowSelect=node('select'),rowRead=node('p'),openRow=node('button','Read worksheet row'),sourceRow=node('div');
  rowSelect.setAttribute('aria-label','Inspect source row');openRow.type='button';openRow.hidden=!onRow;
+ detail.dataset.ppCopy='skip';
  detail.append(node('summary','Inspect a plotted row'),rowSelect,rowRead,openRow,sourceRow);
  const probeStatus=node('output');probeStatus.setAttribute('aria-label','Coordinate probe');probeStatus.hidden=true;
  const probeLine=node('div');probeLine.className='pp-spatial-probe';probeLine.append(probeStatus);

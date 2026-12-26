@@ -219,6 +219,7 @@ export function renderScatterDetails(document,data,host){
    ' eligible pairs of '+observations.total.toLocaleString()+' source rows.');
   if(observations.included){
    const table=append(host,'table','');
+   if(observations.included>25)table.dataset.ppCopy='skip';
    append(table,'caption',observations.included>25?'First 25 secondary Y pairs':'Secondary Y pairs');
    const headers=append(append(table,'thead',''),'tr','');
    for(const label of ['Source row',scatterLabel(data.xColumn),scatterLabel(data.secondaryColumn)])append(headers,'th',label).scope='col';
@@ -231,6 +232,8 @@ export function renderScatterDetails(document,data,host){
  }
  if(!included)return;
  const pairs=append(host,'table','');
+ // A cut-off list of raw rows does not belong in a copied report.
+ if(included>25)pairs.dataset.ppCopy='skip';
  append(pairs,'caption',included>25?'First 25 eligible pairs':'Eligible pairs');
  const headings=append(append(pairs,'thead',''),'tr','');
  const hoverFields=data.result.hover?.fields??[];
