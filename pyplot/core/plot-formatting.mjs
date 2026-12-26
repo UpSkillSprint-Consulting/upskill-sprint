@@ -7,6 +7,7 @@ import {normalizeDensityFormat} from './density-format.mjs';
 import {normalizeScatter3dStyle} from './scatter-3d-style.mjs';
 import {normalizeParetoStyle} from './pareto-style.mjs';
 import {normalizeTornadoStyle} from './tornado-style.mjs';
+import {normalizeOneWayAnovaStyle} from './one-way-anova-style.mjs';
 import {normalizeOneSampleTStyle} from './one-sample-t-style.mjs';
 import {normalizePairedTStyle} from './paired-t-style.mjs';
 import {normalizeTwoSampleTStyle} from './two-sample-t-style.mjs';
@@ -42,7 +43,7 @@ function invalid(){
   throw new DataError('INVALID_RESULT_CONFIGURATION','Enter plain labels and valid chart settings.');
 }
 
-export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false,measurementZones=false,violin=false,combined=false,correlation=false,scatterMatrix=false,capability=false,imr=false,density=false,distribution=false,bar=false,tornado=false,twoSampleT=false,pairedT=false,oneSampleT=false,pareto=false,spatial=false,regression=false}={}){
+export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=false,measurementZones=false,violin=false,combined=false,correlation=false,scatterMatrix=false,capability=false,imr=false,density=false,distribution=false,bar=false,tornado=false,twoSampleT=false,pairedT=false,oneSampleT=false,oneWayAnova=false,pareto=false,spatial=false,regression=false}={}){
   fields(input,['title','horizontalLabel','verticalLabel','grid','legend','presetId','overrides','formatting']);
   const {title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides,formatting}=input;
   if(![title,horizontalLabel,verticalLabel].every(value=>label(value,120))||
@@ -53,7 +54,7 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const graph={title,horizontalLabel,verticalLabel,grid,legend,presetId,overrides:validated};
   if(!Object.hasOwn(input,'formatting'))return graph;
 
-  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle','violinStyle','boxViolin','correlation','scatterMatrix','capability','imr','density','distribution','barStyle','tornadoStyle','twoSampleTStyle','pairedTStyle','oneSampleTStyle','paretoStyle','scatter3d','regressionStyle','chartSize','axisBounds','adaptive']);
+  fields(formatting,['schemaVersion','horizontalGrid','verticalGrid','horizontalTickAngle','referenceLine','histogramXReference','guides','scatterStyle','timeAxis','presentation','histogramAppearance','boxStyle','violinStyle','boxViolin','correlation','scatterMatrix','capability','imr','density','distribution','barStyle','tornadoStyle','twoSampleTStyle','pairedTStyle','oneSampleTStyle','oneWayAnovaStyle','paretoStyle','scatter3d','regressionStyle','chartSize','axisBounds','adaptive']);
   const {schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine}=formatting;
   if(schemaVersion!==GRAPH_FORMATTING_VERSION||typeof horizontalGrid!=='boolean'||typeof verticalGrid!=='boolean'||
      ![null,0,45,90].includes(horizontalTickAngle))invalid();
@@ -116,6 +117,9 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   if(Object.hasOwn(formatting,'oneSampleTStyle')&&!oneSampleT)invalid();
   const oneSampleTSettings=Object.hasOwn(formatting,'oneSampleTStyle')?normalizeOneSampleTStyle(formatting.oneSampleTStyle):{};
   const oneSampleTStyle=Object.keys(oneSampleTSettings).length?oneSampleTSettings:null;
+  if(Object.hasOwn(formatting,'oneWayAnovaStyle')&&!oneWayAnova)invalid();
+  const oneWayAnovaSettings=Object.hasOwn(formatting,'oneWayAnovaStyle')?normalizeOneWayAnovaStyle(formatting.oneWayAnovaStyle):{};
+  const oneWayAnovaStyle=Object.keys(oneWayAnovaSettings).length?oneWayAnovaSettings:null;
   if(Object.hasOwn(formatting,'paretoStyle')&&!pareto)invalid();
   if(Object.hasOwn(formatting,'scatter3d')&&!spatial)invalid();
   const scatter3d=Object.hasOwn(formatting,'scatter3d')?normalizeScatter3dStyle(formatting.scatter3d):null;
@@ -136,14 +140,14 @@ export function normalizeGraphOptions(input,{countAxis=true,box=false,histogram=
   const axisBounds=Object.keys(bounds).length?bounds:null;
   const adaptive=Object.hasOwn(formatting,'adaptive')?normalizeAdaptiveFormat(formatting.adaptive):{};
   if(horizontalGrid!==grid||verticalGrid!==grid||horizontalTickAngle!==null||line||histogramXReference||guides.length||
-     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle||violinStyle||boxViolin||correlationStyle||matrixStyle||capabilityStyle||imrStyle||densityStyle||distributionStyle||barStyle||tornadoStyle||twoSampleTStyle||pairedTStyle||oneSampleTStyle||paretoStyle||scatter3d||regressionStyle||chartSize||axisBounds||Object.keys(adaptive).length){
+     scatterStyle||timeAxis||presentation||histogramAppearance||boxStyle||violinStyle||boxViolin||correlationStyle||matrixStyle||capabilityStyle||imrStyle||densityStyle||distributionStyle||barStyle||tornadoStyle||twoSampleTStyle||pairedTStyle||oneSampleTStyle||oneWayAnovaStyle||paretoStyle||scatter3d||regressionStyle||chartSize||axisBounds||Object.keys(adaptive).length){
     graph.formatting={schemaVersion,horizontalGrid,verticalGrid,horizontalTickAngle,referenceLine:line,
       ...(histogramXReference?{histogramXReference}:{}),...(guides.length?{guides}:{}),...(scatterStyle?{scatterStyle}:{}),
       ...(timeAxis?{timeAxis}:{}),...(presentation?{presentation}:{}),...(histogramAppearance?{histogramAppearance}:{}),
       ...(boxStyle?{boxStyle}:{}),...(violinStyle?{violinStyle}:{}),...(boxViolin?{boxViolin}:{}),
       ...(correlationStyle?{correlation:correlationStyle}:{}),...(matrixStyle?{scatterMatrix:matrixStyle}:{}),...(densityStyle?{density:densityStyle}:{}),
       ...(capabilityStyle?{capability:capabilityStyle}:{}),...(imrStyle?{imr:imrStyle}:{}),
-      ...(distributionStyle?{distribution:distributionStyle}:{}),...(barStyle?{barStyle}:{}),...(tornadoStyle?{tornadoStyle}:{}),...(twoSampleTStyle?{twoSampleTStyle}:{}),...(pairedTStyle?{pairedTStyle}:{}),...(oneSampleTStyle?{oneSampleTStyle}:{}),...(paretoStyle?{paretoStyle}:{}),...(scatter3d?{scatter3d}:{}),...(regressionStyle?{regressionStyle}:{}),
+      ...(distributionStyle?{distribution:distributionStyle}:{}),...(barStyle?{barStyle}:{}),...(tornadoStyle?{tornadoStyle}:{}),...(twoSampleTStyle?{twoSampleTStyle}:{}),...(pairedTStyle?{pairedTStyle}:{}),...(oneSampleTStyle?{oneSampleTStyle}:{}),...(oneWayAnovaStyle?{oneWayAnovaStyle}:{}),...(paretoStyle?{paretoStyle}:{}),...(scatter3d?{scatter3d}:{}),...(regressionStyle?{regressionStyle}:{}),
       ...(chartSize?{chartSize}:{}),...(axisBounds?{axisBounds}:{}),...(Object.keys(adaptive).length?{adaptive}:{})};
   }
   return graph;

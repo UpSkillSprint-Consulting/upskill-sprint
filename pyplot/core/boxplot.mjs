@@ -70,7 +70,7 @@ export function boxPlotColumns(dataset,request){
  return {measurements,category,subgroup,grouping,hover,unit:measurements[0].column.unit??null};
 }
 
-export async function computeBoxPlot(dataset,request,{signal,onProgress,pointLimit=MAX_POINTS,recordOnly=false,markSubject}={},density,prepareRecords){
+export async function computeBoxPlot(dataset,request,{signal,onProgress,pointLimit=MAX_POINTS,recordOnly=false,markSubject,groupLimit=MAX_BOX_GROUPS}={},density,prepareRecords){
  const {options,selection}=request;
  const {measurements,category,subgroup,grouping,hover,unit}=boxPlotColumns(dataset,request);
  const reader=datasetReader(dataset),start=selection?.start??0,end=selection?.end??dataset.rowCount;
@@ -120,7 +120,7 @@ export async function computeBoxPlot(dataset,request,{signal,onProgress,pointLim
    }
    if(options.listGroups&&!subgroup)continue;
    if(selected.size&&!selected.has(primary.key)){excluded.unselectedGroup++;continue;}
-   if(!options.listGroups&&!selected.size&&levels.length>MAX_BOX_GROUPS)fail('Select up to '+MAX_BOX_GROUPS+' category values.');
+   if(!options.listGroups&&!selected.size&&levels.length>groupLimit)fail(groupLimit===MAX_BOX_GROUPS?'Select up to '+MAX_BOX_GROUPS+' category values.':'“'+category.column.name+'” has more than '+groupLimit+' levels. Filter the worksheet, or choose a column with fewer levels.');
   }
   if(subgroup){
    const value=categoryValue(subgroup,subgroupCheck,row);

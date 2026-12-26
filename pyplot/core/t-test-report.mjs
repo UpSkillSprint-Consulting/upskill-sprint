@@ -30,8 +30,8 @@ export function resultLine(data,decimals=decimalsFor(data),name='Difference'){
 /** Light text means a dark theme, which needs a lighter red. */
 export const hypothesisShade=ink=>/^#[0-9a-f]{6}$/i.test(ink)&&[1,3,5].reduce((sum,at)=>sum+parseInt(ink.slice(at,at+2),16),0)>382?'#ff9d94':'#b83227';
 
-/** The report around a t-test chart: conclusion, chart, tables, method and data checks. `test` supplies what differs between the tests. */
-export function renderTTest(document,host,data,graph,{name,figure,tables,advice,limited,columnOf},{onReady,onError,onRow}){
+/** The report around a t-test or ANOVA chart: conclusion, chart, tables, method and data checks. `test` supplies what differs between the tests. */
+export function renderTTest(document,host,data,graph,{name,figure,tables,advice,limited,columnOf,withoutGroup='rows without a sample ID'},{onReady,onError,onRow}){
  const el=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;};
  const {conclusion,checks}=data.result,shown=tables;
  const table=({caption,headers,rows})=>{
@@ -58,7 +58,7 @@ export function renderTTest(document,host,data,graph,{name,figure,tables,advice,
  const excluded=Object.entries(data.observations.excluded).filter(([key,count])=>count>0&&key!=='unselectedGroup');
  frame.append(verdict,note,surface,jump,...shown.tables.map(table),details);
  if(limited)frame.append(el('p',limited,'pp-note'));
- if(excluded.length)frame.append(el('p','Left out · '+excluded.map(([label,count])=>({missing:'missing values',invalid:'invalid values',missingGroup:'rows without a sample ID',missingPairId:'values without a pair ID',incompletePair:'incomplete pairs',compatibleText:'text values'}[label]??label)+' '+count).join(' · '),'pp-note'));
+ if(excluded.length)frame.append(el('p','Left out · '+excluded.map(([label,count])=>({missing:'missing values',invalid:'invalid values',missingGroup:withoutGroup,missingPairId:'values without a pair ID',incompletePair:'incomplete pairs',compatibleText:'text values'}[label]??label)+' '+count).join(' · '),'pp-note'));
  host.append(frame);
  let disposed=false,renderer,stopResize,width=0,height,pending=false,again=false,attached=false,picked;
  jump.addEventListener('click',()=>onRow?.({...data.request.source,columnId:picked.columnId},picked.row));

@@ -31,6 +31,8 @@ import {renderTimeSeries} from './time-series-render.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {renderBarChart} from './bar-chart-render.mjs';
 import {TORNADO} from './tornado.mjs';
+import {ONE_WAY_ANOVA} from './one-way-anova.mjs';
+import {renderOneWayAnova} from './one-way-anova-render.mjs';
 import {ONE_SAMPLE_T} from './one-sample-t.mjs';
 import {renderOneSampleT} from './one-sample-t-render.mjs';
 import {PAIRED_T} from './paired-t.mjs';
@@ -71,6 +73,7 @@ export function resultSeries(data){
   if(data?.request?.method===SCATTER_3D)return data.result.points.length?[{spatial:data}]:[];
   if(data?.request?.method===PARETO)return data.result.panels.length?[{pareto:data}]:[];
   if(data?.request?.method===TIME_SERIES)return data.result.traces.length?[{timeSeries:data}]:[];
+  if(data?.request?.method===ONE_WAY_ANOVA)return [{oneWayAnova:data}];
   if(data?.request?.method===ONE_SAMPLE_T)return [{oneSampleT:data}];
   if(data?.request?.method===PAIRED_T)return [{pairedT:data}];
   if(data?.request?.method===TWO_SAMPLE_T)return [{twoSampleT:data}];
@@ -251,7 +254,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         });
         return;
       }
-      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,tornado,twoSampleT,pairedT,oneSampleT,pareto,spatial,capability,imr,timeSeries,gpm}=series[0];
+      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,tornado,twoSampleT,pairedT,oneSampleT,oneWayAnova,pareto,spatial,capability,imr,timeSeries,gpm}=series[0];
       if(gpm){
         const chart=renderGpm(document,host,gpm,options,loadRenderer,{onReady,onError,onRow:ranges.jumpToWorksheetRow});
         imageSource=chart.image;
@@ -290,8 +293,8 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         imageSource=chart.image;dispose=()=>{imageSource=null;paretoCsv=null;chart.dispose();};
         return;
       }
-      if(twoSampleT||pairedT||oneSampleT){
-        const chart=(oneSampleT?renderOneSampleT:pairedT?renderPairedT:renderTwoSampleT)(document,host,oneSampleT??pairedT??twoSampleT,options,onReady,onError,ranges.jumpToWorksheetRow);
+      if(twoSampleT||pairedT||oneSampleT||oneWayAnova){
+        const chart=(oneWayAnova?renderOneWayAnova:oneSampleT?renderOneSampleT:pairedT?renderPairedT:renderTwoSampleT)(document,host,oneWayAnova??oneSampleT??pairedT??twoSampleT,options,onReady,onError,ranges.jumpToWorksheetRow);
         imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
         return;
       }
