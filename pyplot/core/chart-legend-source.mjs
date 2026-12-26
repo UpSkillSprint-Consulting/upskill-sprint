@@ -3,6 +3,7 @@ export function legendSourceColumns(kind,options={}){
  switch(kind){
   case 'time-series':return options.groups??[];
   case 'bar-chart':return options.series?[options.series]:[];
+  case 'tornado':return options.side?[options.side]:[];
   case 'pareto':return options.comparison?[options.comparison.columnId]:[];
   case 'scatter-3d':return [options.category,options.subgroup].filter(Boolean);
   case 'reference-histogram':return options.grouping?.kind==='category'?[options.grouping.columnId]:[];
@@ -15,6 +16,6 @@ export function legendSourceTitle(kind,options,columns=[]){
  const names=ids.map(id=>columns.find(column=>column.id===id)?.name);
  if(names.length)return names.every(Boolean)?names.join(' › '):'';
  const wideColumns=options?.grouping?.kind==='columns'?options.grouping.columnIds:
-  options?.layout==='columns'?options.columnIds:undefined;
+  options?.layout==='columns'&&kind!=='tornado'?options.columnIds:undefined;
  return wideColumns?.length>1?'Worksheet columns':'';
 }

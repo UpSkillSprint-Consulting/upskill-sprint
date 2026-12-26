@@ -83,7 +83,7 @@ export function barChartColumns(dataset,request){
  return {reader,values,units,mixedUnits,categories:[options.category,options.thenBy,options.series].map(id=>get(id,isHistogramCategory))};
 }
 
-export async function computeBarChart(dataset,request,{signal,onProgress}={}){
+export async function computeBarChart(dataset,request,{signal,onProgress,maxDisplay=120}={}){
  const options=request.options,{reader,values,categories,units,mixedUnits}=barChartColumns(dataset,request);
  const [primary,nested,series]=categories,wide=options.layout==='columns',rowCount=options.aggregation==='rows';
  const start=request.selection?.start??0,end=request.selection?.end??dataset.rowCount;
@@ -202,7 +202,7 @@ export async function computeBarChart(dataset,request,{signal,onProgress}={}){
    display.push({key:parent.key+'-remainder',label:'Other (remaining categories)',parent,series:remainder});
   }
  }
- if(display.length>120)limit('Show up to 120 categories. Use Top N or filter the chart.');
+ if(display.length>maxDisplay)limit('Show up to 120 categories. Use Top N or filter the chart.');
  const visibleKeys=new Set(display.flatMap(bucket=>[...bucket.series.keys()]));
  if(visibleKeys.size>BAR_MAX_SERIES)limit('Choose at most 12 displayed series. Filter the worksheet or choose a different series column.');
  if(drill){

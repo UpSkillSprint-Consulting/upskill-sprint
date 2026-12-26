@@ -18,7 +18,7 @@ const labelledToolbarCommands = new Set(['Import', 'Graph', 'Stat', 'Capability'
 const tools = [
   'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
   'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
-  'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart', 'pp-time-series', 'pp-pareto', 'pp-scatter-3d',
+  'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart', 'pp-tornado', 'pp-time-series', 'pp-pareto', 'pp-scatter-3d',
   'pp-correlation-heatmap','pp-correlation-bubble-matrix','pp-scatter-matrix','pp-generalized-scatter-matrix','pp-i-mr','pp-xbar-r','pp-xbar-s','pp-c-chart','pp-u-chart','pp-p-chart','pp-np-chart','pp-capability','pp-quantile-model','pp-quantile-saved-model','pp-raincloud','pp-probability-distributions','pp-distribution-fit-comparison','pp-box-histogram',
 ];
 const graphSetupTools = new Set(PLOT_COMMANDS.map(command=>command.target));
