@@ -10,7 +10,7 @@ import {RAINCLOUD,computeRaincloud,normalizeRaincloudOptions} from './raincloud.
 import {GPM,normalizeGpmOptions,computeGpm} from './generalized-scatter-matrix.mjs';
 import {SCATTER_MATRIX,computeScatterMatrix,normalizeScatterMatrixOptions} from './scatter-matrix.mjs';
 import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,isCorrelationMatrix,computeCorrelationHeatmap,normalizeCorrelationOptions} from './correlation-heatmap.mjs';
-import {XBAR_R,XBAR_S,isSubgroupChart,computeXbar,normalizeXbarOptions} from './xbar-r.mjs';
+import {MEDIAN_R,XBAR_R,XBAR_S,isSubgroupChart,computeXbar,normalizeXbarOptions} from './xbar-r.mjs';
 import {IMR,computeImr,normalizeImrOptions} from './imr.mjs';
 import {C_CHART,NP_CHART,P_CHART,U_CHART,isDefectChart,computeDefectChart,normalizeCChartOptions,normalizeNpChartOptions,normalizePChartOptions,normalizeUChartOptions} from './c-chart.mjs';
 import {CAPABILITY,computeCapability,normalizeCapabilityOptions} from './capability.mjs';
@@ -64,6 +64,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [CORRELATION_BUBBLE_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
   [IMR]:Object.freeze({version:1,measurement:'ordered-numeric-columns',referenceTolerance}),
   [XBAR_R]:Object.freeze({version:1,measurement:'ordered-numeric-subgroups',referenceTolerance}),
+  [MEDIAN_R]:Object.freeze({version:1,measurement:'ordered-numeric-subgroups',referenceTolerance}),
   [XBAR_S]:Object.freeze({version:1,measurement:'ordered-numeric-subgroups',referenceTolerance}),
   [C_CHART]:Object.freeze({version:1,measurement:'ordered-defect-counts',referenceTolerance}),
   [U_CHART]:Object.freeze({version:1,measurement:'ordered-defect-rates',referenceTolerance}),
