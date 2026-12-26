@@ -17,6 +17,8 @@ import {createCorrelationSetup} from './correlation-setup-view.mjs';
 import {DENSITY_PLOT} from './density-plot.mjs';
 import {DISTRIBUTION_PLOTS} from './distribution-plot-kinds.mjs';
 import {PARETO,PARETO_NAME} from './pareto.mjs';
+import {TWO_SAMPLE_T} from './two-sample-t.mjs';
+import {createTwoSampleTSetup} from './two-sample-t-setup.mjs';
 import {TORNADO} from './tornado.mjs';
 import {createTornadoSetup} from './tornado-setup.mjs';
 import {RAINCLOUD} from './raincloud.mjs';
@@ -42,6 +44,7 @@ export const worksheetPlotSetups=new Map([
  [BAR_CHART,createBarChartSetup],
  [TIME_SERIES,createTimeSeriesSetup],
  [TORNADO,createTornadoSetup],
+ [TWO_SAMPLE_T,createTwoSampleTSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],
  [BOX_PLOT,createBoxPlotSetup],
  [BOX_VIOLIN,createBoxPlotSetup],
