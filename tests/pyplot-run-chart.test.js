@@ -31,7 +31,7 @@ test('Radon Time matches the Minitab Run Chart reference in both subgroup layout
   assert.deepEqual([medianRuns.observed,medianRuns.expected,medianRuns.longest],[7,11,5]);
   close(medianRuns.lower,.033,.0005);
   close(medianRuns.upper,.967,.0005);
-  assert.deepEqual([directionRuns.observed,directionRuns.expected,directionRuns.longest],[12,13,4]);
+  assert.deepEqual([directionRuns.observed,directionRuns.expected,directionRuns.longest],[12,13,3]);
   close(directionRuns.lower,.289,.001);
   close(directionRuns.lower+directionRuns.upper,1);
  }
@@ -50,7 +50,9 @@ test('Run Chart handles stages, uneven subgroup sizes, ties, gaps and unavailabl
  const [stage,constant]=(await long.run(options)).result.panels[0].stages;
  assert.deepEqual(stage.points.map(point=>point.value),[9,9,null,9,13]);
  assert.equal(stage.i.center,9);
- assert.equal(stage.randomness.ties,2);
+ assert.equal(stage.randomness.ties,1);
+ assert.equal(stage.randomness.interiorGaps,1);
+ assert.equal(stage.randomness.missing,1);
  assert.deepEqual(stage.randomness.observedPositions,[1,2,4,5]);
  assert.equal(stage.randomness.medianRuns.observed,2);
  assert.equal(constant.randomness.medianRuns.lower,null);
@@ -64,7 +66,7 @@ test('Run Chart handles stages, uneven subgroup sizes, ties, gaps and unavailabl
 test('Run Chart workspace replay preserves parameters, stage charts, saved zoom and guides',async()=>{
  const {run,ids,worker,createWorkerService}=await fixture([numeric('Reading'),numeric('Stage')],[[1,1],[2,1],[1,2],[3,2]]);
  const data=await run({stageColumnId:ids[1],alpha:.1,statistic:'median',showSubgroupObservations:false});
- const {RUN_CHART_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {RUN_CHART_WORKSPACE_VERSION,normalizeResultWorkspace}=await import('../pyplot/core/result-workspace-contract.mjs');
  const {defaultGraphOptions,defaultPlotFormatting}=await import('../pyplot/core/plot-formatting.mjs');
  const {imrFigure}=await import('../pyplot/core/imr-render.mjs');
  const graph={...defaultGraphOptions(),formatting:{...defaultPlotFormatting(true),
@@ -72,6 +74,7 @@ test('Run Chart workspace replay preserves parameters, stage charts, saved zoom 
  const results={schemaVersion:RUN_CHART_WORKSPACE_VERSION,open:['run'],active:'run',
   layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
   documents:[{id:'run',kind:'run-chart',title:'Run Chart',request:data.request,policy:'manual',graph}]};
+ assert.equal(normalizeResultWorkspace({...results,schemaVersion:68}).documents[0].request.method,'run-chart');
  const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results}});
  const restored=createWorkerService({portableImportsEnabled:true});
  const archive=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob});
@@ -83,4 +86,29 @@ test('Run Chart workspace replay preserves parameters, stage charts, saved zoom 
  assert.equal(chart.layout.yaxis2,undefined);
  assert.deepEqual(chart.traces.find(trace=>trace.name==='Subgroup median').x,[3,4]);
  assert.deepEqual(chart.traces.find(trace=>trace.name==='Median').line.dash,'dash');
+});
+
+test('Run Chart matches desktop Minitab 22.21 for directional ties, worksheet gaps and short series',async()=>{
+ const cases=[
+  {rows:[1,1,2,2,3,2,2,1,1,4,4,5],median:[4,19/3,4,.054,.946],direction:[8,23/3,4,.598,.402]},
+  {rows:[1,1,2,null,3,2,2,1,1,null,4,5],median:[4,5.2,4,.163,.837],direction:[4,19/3,6,.027,.973]},
+  {rows:[1,2,null,null,3,4],median:[2,3,2,.110,.890],direction:[3,7/3,1,.857,.143]},
+  {rows:[null,1,2,3,4,null],median:[2,3,2,.110,.890],direction:[1,7/3,3,.016,.984]},
+  {rows:[1,null,2,null,3,null,4],median:[2,3,2,.110,.890],direction:[1,7/3,3,.016,.984]},
+  {rows:[1,2,3],median:[2,7/3,2,.240,.760],direction:[1,5/3,2,.073,.927]},
+  {rows:[2,null,null,2,null,2,2],median:[1,1,4,1,0],direction:[1,7/3,3,.016,.984]},
+ ];
+ for(const {rows,median,direction} of cases){
+  const long=await fixture([numeric('Reading')],rows.map(value=>[value]));
+  const wide=await fixture([numeric('Reading 1'),numeric('Reading 2')],rows.map(value=>[value,null]));
+  const stage=first(await long.run()),result=stage.randomness;
+  assert.deepEqual(first(await wide.run({layout:'wide',measurements:wide.ids})).randomness,result);
+  for(const [stats,expected] of [[result.medianRuns,median],[result.directionRuns,direction]]){
+   assert.equal(stats.observed,expected[0]);
+   close(stats.expected,expected[1]);
+   assert.equal(stats.longest,expected[2]);
+   close(stats.lower,expected[3],.0005);
+   close(stats.upper,expected[4],.0005);
+  }
+ }
 });

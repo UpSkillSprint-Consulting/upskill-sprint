@@ -13,15 +13,17 @@ export const runSummaryColumns=[
  ['Pattern','text'],['Approximate p-value','number'],['Significance level','number'],['Evidence','text'],
 ];
 
+const evidence=(p,alpha,degenerate)=>p===null?'Unavailable':degenerate?'No variation':p<=alpha?'Detected':'No evidence';
+
 export function* runChartRows(data,report){
  const {statistic,alpha}=data.request.options;
  for(const panel of data.result.panels)for(const stage of panel.stages){
   if(report){
    for(const [key,family,low,high] of families){
-    const {observed,expected,longest,lower,upper}=stage.randomness[key];
+    const {observed,expected,longest,lower,upper,degenerate}=stage.randomness[key];
     for(const [name,p] of [[low,lower],[high,upper]])
      yield [panel.measurement,panel.group,stage.label,stage.startRow,stage.i.center,
-      family,observed,expected,longest,name,p,alpha,p===null?'Unavailable':p<=alpha?'Detected':'No evidence'];
+      family,observed,expected,longest,name,p,alpha,evidence(p,alpha,degenerate)];
    }
   }else for(const point of stage.points){
    yield [panel.measurement,panel.group,stage.label,point.subgroup,point.position,point.stamp,
@@ -44,11 +46,11 @@ export function renderRunChartReport(document,panel,options,selectRun){
    heading.append(node('th',header));
   const random=stage.randomness;
   for(const [key,family,low,high] of families){
-   const {observed,expected,longest,lower,upper}=random[key];
+   const {observed,expected,longest,lower,upper,degenerate}=random[key];
    for(const [name,p] of [[low,lower],[high,upper]]){
     const row=body.insertRow();
     [name,observed,expected===null?'Unavailable':expected.toFixed(2),longest,p===null?'Unavailable':p<.001?'<0.001':p.toFixed(3),
-     p===null?'Insufficient variation or observations':p<=options.alpha?'Detected':'No evidence'].forEach(value=>row.append(node('td',value)));
+     p===null?'Insufficient observations':evidence(p,options.alpha,degenerate)].forEach(value=>row.append(node('td',value)));
    }
    const positions=random.observedPositions,runs=random[key].runs;
    const name=family+' · '+stage.label+' · row '+stage.startRow;
@@ -83,7 +85,10 @@ export function renderRunChartReport(document,panel,options,selectRun){
    section.append(label);
   }
   section.append(stats);
-  if(random.ties)section.append(node('p',random.ties+' equal adjacent values were collapsed for the up/down test.'));
+  if(random.ties)section.append(node('p',random.ties+' equal adjacent values count in the down direction.'));
+  if(random.missing)section.append(node('p',random.missing+' missing '+(random.missing===1?'subgroup':'subgroups')+
+   ' excluded from the sample size.'+(random.interiorGaps?' Interior gaps count in the down direction.':'')));
+  if(random.medianRuns.degenerate)section.append(node('p','All plotted values are on the median. The median-side test has no variation.'));
   report.append(section);
  }
  return report;

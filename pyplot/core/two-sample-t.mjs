@@ -199,11 +199,11 @@ function pairedRows([a,b]){
  return studentTail(t,x.length-2)<.05?{r,n:x.length}:null;
 }
 
-export function chooseMarks({values,rows,ids,groups},box){
+export function chooseMarks({values,rows,ids,groups},box,limit=MAX_MARKS){
  const all=values.map((value,index)=>({value,row:rows[index]+1,outlier:value<box.lowerWhisker||value>box.upperWhisker,
   ...(ids?{id:ids[index],group:groups[index]}:{})}));
- if(all.length<=MAX_MARKS)return all;
- const outliers=all.filter(mark=>mark.outlier).slice(0,MAX_OUTLIERS),usual=all.filter(mark=>!mark.outlier),room=MAX_MARKS-outliers.length;
+ if(all.length<=limit)return all;
+ const outliers=all.filter(mark=>mark.outlier).slice(0,Math.min(MAX_OUTLIERS,limit/2)),usual=all.filter(mark=>!mark.outlier),room=limit-outliers.length;
  return [...Array.from({length:Math.min(room,usual.length)},(_,index)=>usual[Math.floor(index*usual.length/room)]),...outliers];
 }
 

@@ -39,7 +39,7 @@ export async function checkRunChart(browser,origin){
   await setup.getByRole('button',{name:'Create Run Chart',exact:true}).click();
   await setup.waitFor({state:'hidden'});
   const result=member.locator('#pp-result-document');
-  const chart=result.getByRole('region',{name:'Run Chart',exact:true});
+  const chart=result.locator('.pp-imr-canvas[aria-label="Run Chart"]');
   const tests=result.getByRole('region',{name:'Randomness tests'});
   const medianTrace='Subgroup mean';
   const values=()=>chart.evaluate((el,name)=>el.data.find(trace=>trace.name===name).y.filter(Number.isFinite),medianTrace);
@@ -65,6 +65,7 @@ export async function checkRunChart(browser,origin){
   await setup.getByLabel('Rows to chart',{exact:true}).selectOption('include');
   await setup.getByLabel('Matching worksheet rows',{exact:true}).fill('1:20');
   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
   await chart.locator('.modebar').waitFor();
   assert.deepEqual(await values(),expected);
   await tests.getByRole('cell',{name:'0.033',exact:true}).waitFor();
@@ -72,6 +73,7 @@ export async function checkRunChart(browser,origin){
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   await setup.getByLabel('Stage column',{exact:true}).selectOption({label:'Batch'});
   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
   await chart.locator('.modebar').waitFor();
   await result.getByRole('button',{name:'Graph Options',exact:true}).click();
   const options=member.locator('#pp-result-graph-options');
@@ -106,7 +108,9 @@ export async function checkRunChart(browser,origin){
   await chart.locator('.modebar').waitFor();
   assert.deepEqual(await values(),expected.slice(10));
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
-  assert.equal(await setup.getByLabel('Data layout',{exact:true}).inputValue(),'wide');
-  assert.equal(await setup.getByLabel('Stage column',{exact:true}).locator('option:checked').textContent(),'Batch');
+  const dockedSetup=editor.locator('#pp-run-chart');
+  await dockedSetup.waitFor();
+  assert.equal(await dockedSetup.getByLabel('Data layout',{exact:true}).inputValue(),'wide');
+  assert.equal(await dockedSetup.getByLabel('Stage column',{exact:true}).locator('option:checked').textContent(),'Batch');
  }finally{await page.close();}
 }

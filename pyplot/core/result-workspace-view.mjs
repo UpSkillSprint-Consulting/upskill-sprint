@@ -56,6 +56,9 @@ import {BAR_CHART} from './bar-chart.mjs';
 import {TORNADO,TORNADO_NAME} from './tornado.mjs';
 import {renderTornadoSummary,tornadoCsv} from './tornado-render.mjs';
 import {createTornadoOptions} from './tornado-style.mjs';
+import {ONE_WAY_ANOVA,ONE_WAY_ANOVA_NAME} from './one-way-anova.mjs';
+import {oneWayAnovaCsv} from './one-way-anova-render.mjs';
+import {anovaCharts,createOneWayAnovaOptions,normalizeOneWayAnovaStyle} from './one-way-anova-style.mjs';
 import {ONE_SAMPLE_T,ONE_SAMPLE_T_NAME} from './one-sample-t.mjs';
 import {oneSampleTCsv} from './one-sample-t-render.mjs';
 import {createOneSampleTOptions} from './one-sample-t-style.mjs';
@@ -67,7 +70,7 @@ import {twoSampleTCsv} from './two-sample-t-render.mjs';
 import {createTwoSampleTOptions} from './two-sample-t-style.mjs';
 import {barChartCsv,renderBarSummary} from './bar-chart-render.mjs';
 import {createBarOptions} from './bar-chart-style.mjs';
-import {ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION} from './result-workspace-contract.mjs';
+import {ONE_WAY_ANOVA_WORKSPACE_VERSION,ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION} from './result-workspace-contract.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {adjustableAxes,createChartAxisBoundsView} from './chart-axis-bounds.mjs';
 import {createAdaptiveFormatView} from './adaptive-chart-format-view.mjs';
@@ -133,7 +136,7 @@ function plotEditorName(kind){
 // The navigator files a result by what it is: statistical output under Analyses, plots under Graphs.
 function isAnalysis({kind,request}){
   const options=request?.options;
-  return kind==='profile'||kind===CAPABILITY||kind===TWO_SAMPLE_T||kind===PAIRED_T||kind===ONE_SAMPLE_T||kind===QUANTILE_MODEL||isControlChart(kind)||
+  return kind==='profile'||kind===CAPABILITY||kind===TWO_SAMPLE_T||kind===PAIRED_T||kind===ONE_SAMPLE_T||kind===ONE_WAY_ANOVA||kind===QUANTILE_MODEL||isControlChart(kind)||
     kind===SCATTERPLOT&&!options?.fusion&&Boolean(options?.regression||options?.quantileRegression);
 }
 
@@ -588,6 +591,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
   const twoSampleTOptions=createTwoSampleTOptions(document,field,layoutGroup);
   const pairedTOptions=createPairedTOptions(document,field,layoutGroup);
   const oneSampleTOptions=createOneSampleTOptions(document,field,layoutGroup);
+  const oneWayAnovaOptions=createOneWayAnovaOptions(document,field,layoutGroup);
   const paretoOptions=createParetoOptions(document,field,layoutGroup);
   const spatialOptions=createScatter3dStyleView(document,field,layoutGroup);
   const comparisonRange=el('fieldset');comparisonRange.append(el('legend','Shared measurement range'));axes.append(comparisonRange);
@@ -1096,7 +1100,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const series=resultSeries(data);
     const axesForAdaptive=adjustableAxes(series).map(([axis])=>axis);
     const timeSeries=result.kind===TIME_SERIES,gpm=result.kind===GPM;
-    const bar=result.kind===BAR_CHART,tornado=result.kind===TORNADO,twoSampleT=result.kind===TWO_SAMPLE_T,pairedT=result.kind===PAIRED_T,oneSampleT=result.kind===ONE_SAMPLE_T,pareto=result.kind===PARETO,spatial=result.kind===SCATTER_3D;
+    const bar=result.kind===BAR_CHART,tornado=result.kind===TORNADO,twoSampleT=result.kind===TWO_SAMPLE_T,pairedT=result.kind===PAIRED_T,oneSampleT=result.kind===ONE_SAMPLE_T,oneWayAnova=result.kind===ONE_WAY_ANOVA,pareto=result.kind===PARETO,spatial=result.kind===SCATTER_3D;
     const horizontalValue=axesForAdaptive.includes('value')&&(tornado?true:bar?
       loadedGraph.formatting?.barStyle?.orientation==='horizontal':pareto?
       loadedGraph.formatting?.paretoStyle?.orientation==='horizontal':data?.request.options.orientation==='horizontal');
@@ -1107,7 +1111,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       panelLayout:timeSeries||spatial||bar||pareto||distribution||[BOX_VIOLIN,BOX_HISTOGRAM,RAINCLOUD].includes(result.kind)||Boolean(series[0]?.scatterTrio)||Boolean(groupConfiguration(result,data).view),
       sharedAxes:timeSeries||spatial||bar||pareto||result.kind===RAINCLOUD||Boolean(groupConfiguration(result,data).view),pointChart:gpm||timeSeries||spatial||scatterMatrix||result.kind===SCATTERPLOT,
     });
-    fields.lineWidth.parentElement.hidden||=timeSeries||correlation||bar||tornado||twoSampleT||pairedT||oneSampleT||pareto||capability||imr;
+    fields.lineWidth.parentElement.hidden||=timeSeries||correlation||bar||tornado||twoSampleT||pairedT||oneSampleT||oneWayAnova||pareto||capability||imr;
     fields.paletteId.parentElement.hidden=correlation;
     fields.horizontalTickAngle.parentElement.hidden=correlation||scatterMatrix||distribution||capability;
     histogramAppearance.root.hidden=!histogram;
@@ -1116,7 +1120,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     referenceValue.parentElement.firstElementChild.textContent=measurementReference?'Reference measurement':density?'Reference density':'Reference count';
     referenceValue.min=measurementReference?'':'0';
     referenceValue.max=measurementReference||density?'':String(MAX_REFERENCE_COUNT);
-    referenceValue.disabled=referenceLabel.disabled=gpm||scatter||timeSeries||histogram||correlation||scatterMatrix||distribution||capability||imr||[BAR_CHART,TORNADO,TWO_SAMPLE_T,PAIRED_T,ONE_SAMPLE_T,RAINCLOUD,PARETO,SCATTER_3D].includes(result.kind);
+    referenceValue.disabled=referenceLabel.disabled=gpm||scatter||timeSeries||histogram||correlation||scatterMatrix||distribution||capability||imr||[BAR_CHART,TORNADO,TWO_SAMPLE_T,PAIRED_T,ONE_SAMPLE_T,ONE_WAY_ANOVA,RAINCLOUD,PARETO,SCATTER_3D].includes(result.kind);
     referenceValue.parentElement.hidden=referenceLabel.parentElement.hidden=referenceValue.disabled;
     if(scatter){
       const options=result.request.options;
@@ -1173,12 +1177,12 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     fields.scatterLineWidth.value=style.lineWidth??'';
     fields.horizontalGrid.checked=formatting.horizontalGrid;
     fields.verticalGrid.checked=formatting.verticalGrid;
-    fields.verticalGrid.parentElement.hidden=tornado||twoSampleT||pairedT||oneSampleT;
+    fields.verticalGrid.parentElement.hidden=tornado||twoSampleT||pairedT||oneSampleT||oneWayAnova;
     fields.horizontalTickAngle.value=formatting.horizontalTickAngle??'';
     referenceValue.value=scatter||histogram?'':formatting.referenceLine?.value??'';
     referenceLabel.value=scatter||histogram?'':formatting.referenceLine?.label??'';
     referenceGuides.load(scatter||timeSeries,formatting,histogram?histogramScaleLabel((boxHistogram?result.request.options.histogram:result.request.options).scale??'count'):undefined,
-      bar||tornado||twoSampleT||oneSampleT||pairedT&&Boolean(data?.result.cloud),result.kind===RAINCLOUD,pareto,boxHistogram,timeSeries&&data?.result.timeType==='date');
+      bar||tornado||twoSampleT||oneSampleT||oneWayAnova&&result.request.options.graphs.some(graph=>['points','box','interval'].includes(graph))||pairedT&&Boolean(data?.result.cloud),result.kind===RAINCLOUD,pareto,boxHistogram,timeSeries&&data?.result.timeType==='date');
     const combined=result.kind===BOX_VIOLIN||boxHistogram;
     correlationOptions.load(correlation,formatting.correlation,result.kind===CORRELATION_BUBBLE_MATRIX);
     matrixOptions.load(scatterMatrix,formatting.scatterMatrix,data);
@@ -1199,6 +1203,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     twoSampleTOptions.load(twoSampleT,formatting.twoSampleTStyle,twoSampleT?data:null);
     pairedTOptions.load(pairedT,formatting.pairedTStyle,pairedT?data:null);
     oneSampleTOptions.load(oneSampleT,formatting.oneSampleTStyle,oneSampleT?data:null);
+    oneWayAnovaOptions.load(oneWayAnova,formatting.oneWayAnovaStyle,oneWayAnova?data:null);
     const paretoData=pareto?data?.result:null;
     paretoOptions.load(pareto,formatting.paretoStyle,paretoData?.panels,Boolean(paretoData?.comparison));
     spatialOptions.load(spatial?data:null,formatting.scatter3d);
@@ -1264,6 +1269,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const twoSampleTStyle=result.kind===TWO_SAMPLE_T?twoSampleTOptions.capture(referenceGuides.capture()):null;
     const pairedTStyle=result.kind===PAIRED_T?pairedTOptions.capture(referenceGuides.capture()):null;
     const oneSampleTStyle=result.kind===ONE_SAMPLE_T?oneSampleTOptions.capture(referenceGuides.capture()):null;
+    const oneWayAnovaStyle=result.kind===ONE_WAY_ANOVA?oneWayAnovaOptions.capture(referenceGuides.capture()):null;
     const pareto=result.kind===PARETO,paretoStyle=pareto?paretoOptions.capture(referenceGuides.capture()):null;
     const spatial=result.kind===SCATTER_3D,scatter3d=spatial?spatialOptions.capture():null;
     const box=result.kind===BOX_PLOT||combined,violin=result.kind===VIOLIN_PLOT||result.kind===BOX_VIOLIN;
@@ -1296,7 +1302,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const formatting={...defaultPlotFormatting(grid),...(comparison?{boxViolin:comparison}:{}),...(densityStyle?{density:densityStyle}:{}),
       ...(chartSize?{chartSize}:{}),...(axisBounds?{axisBounds}:{}),
       ...(Object.keys(adaptive).length?{adaptive}:{}),
-      ...(barStyle?{barStyle}:{}),...(tornadoStyle?{tornadoStyle}:{}),...(twoSampleTStyle?{twoSampleTStyle}:{}),...(pairedTStyle?{pairedTStyle}:{}),...(oneSampleTStyle?{oneSampleTStyle}:{}),...(paretoStyle?{paretoStyle}:{}),...(scatter3d?{scatter3d}:{}),
+      ...(barStyle?{barStyle}:{}),...(tornadoStyle?{tornadoStyle}:{}),...(twoSampleTStyle?{twoSampleTStyle}:{}),...(pairedTStyle?{pairedTStyle}:{}),...(oneSampleTStyle?{oneSampleTStyle}:{}),...(oneWayAnovaStyle?{oneWayAnovaStyle}:{}),...(paretoStyle?{paretoStyle}:{}),...(scatter3d?{scatter3d}:{}),
       ...(regressionStyle?{regressionStyle}:{}),
       ...(distributionStyle?{distribution:distributionStyle}:{}),
       ...(correlationStyle?{correlation:correlationStyle}:{}),...(matrixStyle?{scatterMatrix:matrixStyle}:{}),
@@ -1318,7 +1324,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     return normalizeGraphOptions({title:fields.title.value,horizontalLabel:fields.horizontalLabel.value,
       verticalLabel:fields.verticalLabel.value,grid,legend:adaptive.legend==='show',
       presetId:fields.presetId.value,overrides,formatting},{countAxis:!scatter&&result.kind!==RAINCLOUD&&!boxHistogram&&result.kind!==TIME_SERIES,histogram,measurementZones:boxHistogram,box,violin,combined,density,
-      correlation:result.kind===CORRELATION_BUBBLE_MATRIX?'bubble':correlation,scatterMatrix,capability,imr,distribution,bar,tornado:result.kind===TORNADO,twoSampleT:result.kind===TWO_SAMPLE_T,pairedT:result.kind===PAIRED_T,oneSampleT:result.kind===ONE_SAMPLE_T,pareto,spatial,regression:Boolean(scatter&&result.request.options.regression)});
+      correlation:result.kind===CORRELATION_BUBBLE_MATRIX?'bubble':correlation,scatterMatrix,capability,imr,distribution,bar,tornado:result.kind===TORNADO,twoSampleT:result.kind===TWO_SAMPLE_T,pairedT:result.kind===PAIRED_T,oneSampleT:result.kind===ONE_SAMPLE_T,oneWayAnova:result.kind===ONE_WAY_ANOVA,pareto,spatial,regression:Boolean(scatter&&result.request.options.regression)});
   }
   form.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -1531,7 +1537,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const result=documents.get(active),data=cached.get(active);
     if(!ready||result?.kind!==SCATTERPLOT&&result?.kind!==REFERENCE_HISTOGRAM&&!worksheetPlotSetups.has(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView??result.histogramView;
-    const fileName=request.options?.fusion?FUSION_TYPE:result.kind===QUANTILE_MODEL?'quantile-regression':isDefectChart(result.kind)?result.kind:result.kind===IMR?'i-mr-chart':result.kind===RUN_CHART?RUN_CHART:isSubgroupChart(result.kind)?result.kind+'-chart':result.kind===CAPABILITY?'capability-analysis':result.kind===SCATTER_3D?(request.options.mode==='bubble'?'bubble-plot':'scatter-3d'):result.kind===GPM?GPM:result.kind===TIME_SERIES?TIME_SERIES:result.kind===PARETO?'pareto-chart':result.kind===TORNADO?'tornado-chart':result.kind===TWO_SAMPLE_T?'two-sample-t':result.kind===PAIRED_T?'paired-t':result.kind===ONE_SAMPLE_T?'one-sample-t':result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?.dashboard==='residual360'?'residual360':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||result.kind===BOX_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':isCorrelationMatrix(result.kind)?result.kind:result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=request.options?.fusion?FUSION_TYPE:result.kind===QUANTILE_MODEL?'quantile-regression':isDefectChart(result.kind)?result.kind:result.kind===IMR?'i-mr-chart':result.kind===RUN_CHART?RUN_CHART:isSubgroupChart(result.kind)?result.kind+'-chart':result.kind===CAPABILITY?'capability-analysis':result.kind===SCATTER_3D?(request.options.mode==='bubble'?'bubble-plot':'scatter-3d'):result.kind===GPM?GPM:result.kind===TIME_SERIES?TIME_SERIES:result.kind===PARETO?'pareto-chart':result.kind===TORNADO?'tornado-chart':result.kind===TWO_SAMPLE_T?'two-sample-t':result.kind===PAIRED_T?'paired-t':result.kind===ONE_SAMPLE_T?'one-sample-t':result.kind===ONE_WAY_ANOVA?'one-way-anova':result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?.dashboard==='residual360'?'residual360':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||result.kind===BOX_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':isCorrelationMatrix(result.kind)?result.kind:result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     const selectedKeys=bubbleSelection?.data===data?bubbleSelection?.keys:undefined;
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
@@ -1653,7 +1659,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
             result.kind===QUANTILE_MODEL?quantileModelReportCsv(data):result.kind===CAPABILITY?capabilityCsv(data,graph):isControlChart(result.kind)?imrCsv(data):
             isDistributionPlot(result.kind)?distributionCsv(data,{full:format==='csv'}):result.kind===GPM?gpmCsv(data):result.kind===SCATTER_MATRIX?scatterMatrixCsv(data,graph):isCorrelationMatrix(result.kind)?correlationCsv(data,graph):
             result.kind===TIME_SERIES?(format==='displayed-csv'?chart.displayedTimeSeriesCsv()??[]:timeSeriesCsv(data)):
-            result.kind===PARETO?paretoCsv(data):result.kind===DENSITY_PLOT?densityCurveCsv(data):result.kind===BAR_CHART?barChartCsv(data,graph):result.kind===TORNADO?tornadoCsv(data):result.kind===TWO_SAMPLE_T?twoSampleTCsv(data):result.kind===PAIRED_T?pairedTCsv(data):result.kind===ONE_SAMPLE_T?oneSampleTCsv(data):
+            result.kind===PARETO?paretoCsv(data):result.kind===DENSITY_PLOT?densityCurveCsv(data):result.kind===BAR_CHART?barChartCsv(data,graph):result.kind===TORNADO?tornadoCsv(data):result.kind===TWO_SAMPLE_T?twoSampleTCsv(data):result.kind===PAIRED_T?pairedTCsv(data):result.kind===ONE_SAMPLE_T?oneSampleTCsv(data):result.kind===ONE_WAY_ANOVA?oneWayAnovaCsv(data):
             result.kind===REFERENCE_HISTOGRAM?histogramExportCsv(resultSeries(data)):worksheetPlotSetups.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+(format==='displayed-csv'?'-displayed':'')+'.csv',new browser.Blob(parts,{type:'text/csv'}));
@@ -1752,7 +1758,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const residual360=result.request.options?.regression?.dashboard==='residual360';
     const separateResiduals=residual360&&graph.formatting?.regressionStyle?.dashboard?.view==='separate';
     const separateTimeSeries=series[0]?.timeSeries?.request.options.layout==='separate';
-    sizing.load(series.length&&!separateResiduals&&!separateTimeSeries?result.id:null,separateResiduals||separateTimeSeries?null:graph.formatting?.chartSize);
+    const separateAnova=result.kind===ONE_WAY_ANOVA&&Boolean(data)&&!graph.formatting?.oneWayAnovaStyle?.combined&&anovaCharts(data).length>1;
+    const separateCharts=separateResiduals||separateTimeSeries||separateAnova;
+    sizing.load(series.length&&!separateCharts?result.id:null,separateCharts?null:graph.formatting?.chartSize);
     axisEditor.load(!residual360&&series.length?result.id:null,residual360?[]:adjustableAxes(series),
       legacyRange?{value:legacyRange,...graph.formatting.axisBounds}:graph.formatting?.axisBounds);
     chartHost.tabIndex=series.length?0:-1;
@@ -1879,6 +1887,16 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     };
     const onXbarPanelSize=isSubgroupChart(result.kind)?(key,size)=>saveSubgroupView({[key]:size}):undefined;
     const onXbarChartView=isPagedControlChart(result.kind)?saveSubgroupView:undefined;
+    const onAnovaStyle=result.kind===ONE_WAY_ANOVA?patch=>{
+      if(!ready||documents.get(active)!==result||cached.get(active)!==data||previewGraph)return;
+      const formatting=result.graph.formatting??defaultPlotFormatting(result.graph.grid),oneWayAnovaStyle=normalizeOneWayAnovaStyle({...formatting.oneWayAnovaStyle,...patch});
+      result.graph={...result.graph,formatting:{...formatting,oneWayAnovaStyle}};
+      changed();
+      if(!inspector.hidden)oneWayAnovaOptions.load(true,oneWayAnovaStyle,data);
+      if(!Object.hasOwn(patch,'combined'))return;
+      renderBody();
+      chartHost.querySelector('.pp-ttest-layout select')?.focus({preventScroll:true});
+    }:undefined;
     const storeImr=isControlChart(result.kind)&&authorize?async part=>{
       const current=await authorize();
       if(!current()||!ready||documents.get(active)!==result||cached.get(active)!==data||previewGraph)
@@ -1919,7 +1937,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       },
     }:undefined;
     chart.show(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},
-      {...fusionActions,...timeSeriesActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,onImrStream,storeImr,onXbarPanelSize,onXbarChartView},view=>{
+      {...fusionActions,...timeSeriesActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,onImrStream,storeImr,onXbarPanelSize,onXbarChartView,onAnovaStyle},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       if(result.kind===PARETO){
@@ -2187,6 +2205,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       :result.kind===SCATTER_3D?(result.request.options.mode==='bubble'?BUBBLE_NAME:SCATTER_3D_NAME)+' · Source version '+source.version
       :result.kind===PARETO?PARETO_NAME+' · Source version '+source.version
       :result.kind===TIME_SERIES?TIME_SERIES_NAME+' · Source version '+source.version
+      :result.kind===ONE_WAY_ANOVA?ONE_WAY_ANOVA_NAME+' · Source version '+source.version
       :result.kind===ONE_SAMPLE_T?ONE_SAMPLE_T_NAME+' · Source version '+source.version
       :result.kind===PAIRED_T?PAIRED_T_NAME+' · Source version '+source.version
       :result.kind===TWO_SAMPLE_T?TWO_SAMPLE_T_NAME+' · Source version '+source.version
@@ -2549,6 +2568,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       if(saved.some(item=>item.kind===PAIRED_T))schemaVersion=PAIRED_T_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===ONE_SAMPLE_T))schemaVersion=ONE_SAMPLE_T_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===MEDIAN_R))schemaVersion=MEDIAN_R_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===ONE_WAY_ANOVA))schemaVersion=ONE_WAY_ANOVA_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===RUN_CHART))schemaVersion=RUN_CHART_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{}),...(quantileTemplates.length?{quantileTemplates}:{})},documents:saved,open,active});
