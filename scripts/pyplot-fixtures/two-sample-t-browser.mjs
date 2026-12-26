@@ -123,8 +123,8 @@ export async function checkTwoSampleT(browser,origin){
   const tabs=ui.locator('.pp-result-tabs [role=tab]');
   await tabs.filter({hasText:/ · equal variances$/}).waitFor();
   assert.deepEqual((await tabs.allTextContents()).map(text=>text.split(' · ')[1]),['unequal variances','equal variances']);
-  page.once('dialog',dialog=>dialog.accept());
   await ui.getByRole('button',{name:/^Remove 2-Sample t.* · equal variances$/}).click();
+  await ui.getByText(/^Removed "2-Sample t.* · equal variances"\.$/).waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('.pp-result-tabs [role=tab]').length===1);
   assert.doesNotMatch(await tabs.first().textContent(),/variances/);
   await tabs.first().click();

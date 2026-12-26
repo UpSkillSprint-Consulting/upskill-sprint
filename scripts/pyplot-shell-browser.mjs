@@ -552,21 +552,22 @@ try {
       const renamed=page.locator('.pp-result-tabs').getByRole('tab',{name:'UI audit chart copy',exact:true});
       await renamed.waitFor();
       await canvas.press('Shift+F10');
-      page.once('dialog',dialog=>dialog.accept());
       await context.getByRole('button',{name:'Remove saved result',exact:true}).click();
       await renamed.waitFor({state:'detached'});
-      // The × beside a navigator entry removes the result: a declined question keeps it, a yes takes the tab with it.
+      // The × beside a navigator entry removes the result, tab included. Undo brings both back.
       await context.waitFor({state:'detached'});
       await chartTab.click();
       await canvas.press('Shift+F10');
       await context.getByRole('button',{name:'Duplicate result',exact:true}).click();
       await copy.waitFor();
       const listedCopy=reportList.locator('.pp-result-item').filter({hasText:'(copy)'});
-      page.once('dialog',dialog=>dialog.dismiss());
       await listedCopy.getByRole('button',{name:/^Remove /}).click();
-      assert.equal(await copy.count(),1);
-      page.once('dialog',dialog=>dialog.accept());
+      await copy.waitFor({state:'detached'});
+      await page.getByRole('button',{name:/^Undo removing /}).click();
+      await copy.waitFor();
+      await results.locator('.pp-result-plot .main-svg').first().waitFor();
       await listedCopy.getByRole('button',{name:/^Remove /}).click();
+      await page.getByRole('button',{name:'Dismiss message',exact:true}).click();
       await listedCopy.waitFor({state:'detached'});
       await copy.waitFor({state:'detached'});
       await chartTab.click();

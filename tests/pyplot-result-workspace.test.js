@@ -1223,14 +1223,16 @@ test('the navigator lists each result once, under Analyses or Graphs, with count
  assert.deepEqual(counts,{analyses:0,graphs:0});
 });
 
+// The name is kept because CI matches tests by name. Removing no longer asks for a yes: it can be undone instead.
 test('the × beside a navigator entry removes that result from the project after a yes',async t=>{
  const {createResultWorkspaceView}=await import('../pyplot/core/result-workspace-view.mjs');
  const {window}=new JSDOM('<main></main><nav id="a"></nav><nav id="g"></nav>',{url:'https://pyplot.invalid/'});t.after(()=>window.close());
  const {document}=window,root=document.querySelector('main');
  const analyses=document.getElementById('a'),graphs=document.getElementById('g');
- let view,counts,edits=0,fallback=0,answer=false,asked='';
- window.confirm=text=>{asked=text;return answer;};
- view=createResultWorkspaceView({document,root,navigator:analyses,graphNavigator:graphs,showResultCounts:value=>{counts=value;},
+ let view,counts,edits=0,fallback=0;
+ window.confirm=()=>assert.fail('removing asks nothing, because it can be undone');
+ const removedHosts=Object.fromEntries(['group','heading','list','notice'].map(key=>[key,document.body.appendChild(document.createElement('div'))]));
+ view=createResultWorkspaceView({document,root,removedHosts,navigator:analyses,graphNavigator:graphs,showResultCounts:value=>{counts=value;},
   reveal(){},changed(){edits++;},focusFallback(){fallback++;},editProfile(){},getOwner:()=>null,renderProfile(){},api:{}});
  view.show(true);
  const make=(id,kind)=>({id,title:id+' title',kind,request:{method:kind,source:{datasetId:'data-1',version:1},options:{}},policy:'manual',graph});
@@ -1239,11 +1241,6 @@ test('the × beside a navigator entry removes that result from the project after
  const press=id=>{cross(id).focus();cross(id).click();};
  const saved=()=>{const {documents,open}=view.capture(layout);return [documents.map(item=>item.id),open];};
  assert.equal(cross('cap').getAttribute('aria-label'),'Remove cap title');
- press('box');
- assert.match(asked,/box title/);
- assert.deepEqual(saved(),[['cap','box','bar'],['cap','box']]);
- assert.equal(edits,0);
- answer=true;
  press('box');
  assert.deepEqual(saved(),[['cap','bar'],['cap']]);
  assert.deepEqual(counts,{analyses:1,graphs:1});
@@ -1257,6 +1254,43 @@ test('the × beside a navigator entry removes that result from the project after
  assert.deepEqual(saved(),[[],[]]);
  assert.deepEqual(counts,{analyses:0,graphs:0});
  assert.ok(fallback>0);
+ // The message undoes the last removal, and the list keeps the others. Each result returns to its place, tab included.
+ const act=(host,label)=>host.querySelector('[aria-label="'+label+'"]').click();
+ const {group,heading,list,notice}=removedHosts;
+ assert.equal(heading.textContent,'Removed (3)');
+ assert.match(notice.textContent,/^Removed "cap title"\./);
+ edits=0;act(notice,'Undo removing cap title');
+ assert.deepEqual(saved(),[['cap'],['cap']]);
+ assert.ok(edits>0);
+ assert.equal(notice.hidden,true);
+ act(list,'Restore bar title');act(list,'Restore box title');
+ assert.deepEqual(saved()[0],['cap','box','bar']);
+ assert.deepEqual(counts,{analyses:1,graphs:2});
+ assert.equal(group.hidden,true);
+ // A result cannot return without its worksheet, nor into another project.
+ press('bar');view.datasets({datasets:[{id:'data-1',version:1}]});
+ assert.equal(heading.textContent,'Removed (1)');
+ view.datasets({datasets:[{id:'data-2',version:1}]});
+ assert.equal(group.hidden,true);
+ view.restore({schemaVersion:2,documents:[make('cap','capability')],open:[],active:null,layout});
+ press('cap');view.restore({schemaVersion:2,documents:[],open:[],active:null,layout});
+ assert.equal(group.hidden,true);assert.equal(notice.hidden,true);
+});
+
+test('a full project keeps a removed result until there is room',async()=>{
+ const {createRemovedResults}=await import('../pyplot/core/removed-results.mjs');
+ const {window}=new JSDOM('');const {document}=window;
+ const hosts=Object.fromEntries(['group','heading','list','notice'].map(key=>[key,document.createElement('div')]));
+ let answer='A project holds up to 12 results.';
+ const removed=createRemovedResults({document,hosts,restore:()=>answer});
+ for(const title of ['one','two','three'])removed.add({title},2);
+ assert.deepEqual([...hosts.list.querySelectorAll('span')].map(item=>item.textContent),['three','two']);
+ hosts.notice.querySelector('button').click();
+ assert.match(hosts.notice.textContent,/^A project holds/);
+ assert.equal(hosts.list.children.length,2);
+ answer=true;hosts.list.querySelector('button').click();
+ assert.equal(hosts.list.children.length,1);
+ removed.clear();window.close();
 });
 
 test('result tabs name the analysis, leave out the worksheet name and stay distinct',async t=>{
