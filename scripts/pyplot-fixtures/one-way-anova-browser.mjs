@@ -64,6 +64,9 @@ export async function checkOneWayAnova(browser,origin){
   await options.getByRole('button',{name:'Apply graph options',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.pp-ttest-figure').data.find(trace=>trace.fill==='toself').line.color==='#aa2244');
   await options.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  // The charts widen when the options close. Wait until every one fills its space again.
+  await page.waitForFunction(()=>{const nodes=[...document.querySelectorAll('.pp-ttest-figure')],room=nodes[0]?.closest('.pp-ttest').clientWidth;
+   return document.querySelector('#pp-result-inspector').hidden&&nodes.length===2&&nodes.every(node=>node._fullLayout?.width===Math.min(1000,room));});
   const before=(await figure()).width;
   await result.getByRole('button',{name:'Resize Means',exact:true}).press('ArrowLeft');
   await page.waitForFunction(width=>document.querySelector('.pp-ttest-figure')._fullLayout.width!==width,before);
