@@ -1,43 +1,15 @@
 import {barCsvCell} from './bar-chart-render.mjs';
-import {loadPlotly} from './plotly-renderer.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {scatterGuideLayout} from './scatter-guides.mjs';
-import {fusionToolbar} from './scatter-fusion-render.mjs';
-import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {adaptiveFormat,axisTickStyle,axisUnit,plotlyLegendOptions,showChartLegend} from './adaptive-chart-format.mjs';
-import {TWO_SAMPLE_T_NAME,effectSize,formatP,pText,testDecimals} from './two-sample-t.mjs';
+import {alpha,decimalsFor,escape,hypothesisShade,intervalText,numberText,percent,renderTTest,resultLine,short} from './t-test-report.mjs';
+import {TWO_SAMPLE_T_NAME,effectSize,formatP} from './two-sample-t.mjs';
 import {normalizeTwoSampleTStyle} from './two-sample-t-style.mjs';
-
-const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const short=(value,length=28)=>[...value].length>length?[...value].slice(0,length-1).join('')+'…':value;
-const alpha=(hex,opacity)=>'rgba('+[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)).join(',')+','+opacity+')';
-
-const decimalsFor=data=>testDecimals(data.result.test);
-const numberText=(value,decimals)=>{
- if(value===null||!Number.isFinite(value))return '—';
- if(value!==0&&(Math.abs(value)>=1e9||Math.abs(value)<1e-7))return value.toExponential(3);
- const text=value.toFixed(decimals);
- return Number(text)===0?text.replace('-',''):text;
-};
-const percent=value=>Number(value.toPrecision(6))+'%';
-
-function intervalText({interval:[low,high]},{confidence},decimals){
- const name=percent(confidence);
- return low===null?{name:name+' upper bound',value:numberText(high,decimals)}:high===null?{name:name+' lower bound',value:numberText(low,decimals)}:
-  {name:name+' CI',value:'('+numberText(low,decimals)+', '+numberText(high,decimals)+')'};
-}
-
-export function resultLine(data,decimals=decimalsFor(data)){
- const {test,unit}=data.result,interval=intervalText(test,data.request.options,decimals);
- return 'Difference '+numberText(test.estimate,decimals)+(unit?' '+unit:'')+' · '+interval.name+' '+interval.value+' · '+pText(test.p);
-}
 
 export function twoSampleTFigure(data,graph,width,requestedHeight=graph.formatting?.chartSize?.height){
  const style=normalizeTwoSampleTStyle(graph.formatting?.twoSampleTStyle??{}),{result,request:{options}}=data;
  const {samples:groups,test,unit}=result,template=createPlotlyThemeTemplate(graph.presetId,graph.overrides),ink=template.layout.font.color;
- // Light text means a dark theme, which needs a lighter red.
- const lightInk=/^#[0-9a-f]{6}$/i.test(ink)&&[1,3,5].reduce((sum,at)=>sum+parseInt(ink.slice(at,at+2),16),0)>382;
  const adaptive=adaptiveFormat(graph),decimals=style.decimals??decimalsFor(data);
  const colors=[style.firstColor??template.layout.colorway[0],style.secondColor??template.layout.colorway[1%template.layout.colorway.length]];
  const has=name=>options.graphs.includes(name),summary=options.layout==='summary',difference=has('difference');
@@ -126,7 +98,7 @@ export function twoSampleTFigure(data,graph,width,requestedHeight=graph.formatti
   traces.push({type:'scatter',mode:'markers',name:'Difference',showlegend:false,xaxis:'x2',yaxis:'y2',x:[point.x],y:[point.y],marker:{symbol:'diamond',size:11,color},
    [beside?'error_y':'error_x']:errors,hovertemplate:'<b>'+escape(groups[0].label)+' − '+escape(groups[1].label)+'</b><br>'+numberText(test.estimate,decimals)+'<br>'+interval.name+' '+interval.value+'<extra></extra>'});
   if(style.showHypothesis!==false){
-   const shade=style.hypothesisColor??(lightInk?'#ff9d94':'#b83227');
+   const shade=style.hypothesisColor??hypothesisShade(ink);
    layout.shapes.push({type:'line',xref:'x2',yref:'y2',...line([-1,1],[options.difference,options.difference]),line:{color:shade,width:1.8,dash:'dash'}});
    layout.annotations.push({xref:'x2',yref:'y2',...at(beside?-.95:.95,options.difference),xanchor:beside?'left':'center',yanchor:'bottom',showarrow:false,text:'H₀: '+numberText(options.difference,Number.isInteger(options.difference)?0:decimals),font:{color:shade,size:Math.max(10,font-1)}});
   }
@@ -143,10 +115,10 @@ function tables(data,decimals=decimalsFor(data)){
  const text=value=>numberText(value,decimals),null0='H₀: μ₁ − μ₂ = '+Number(options.difference.toPrecision(7));
  const sign={less:'<','two-sided':'≠',greater:'>'}[options.alternative];
  return {
-  samples:{caption:'Descriptive statistics'+(unit?' ('+unit+')':''),headers:['Sample','N','Mean','StDev','SE Mean'],
-   rows:[a,b].map(group=>[group.label,group.n.toLocaleString('en'),text(group.mean),numberText(group.sd,Math.min(8,decimals+1)),numberText(group.se,Math.min(8,decimals+1))])},
-  result:{caption:'Test',headers:['Difference',interval.name,'T-Value','DF','P-Value','Cohen’s d'],
+  tables:[{caption:'Test',headers:['Difference',interval.name,'T-Value','DF','P-Value','Cohen’s d'],
    rows:[[text(test.estimate),interval.value,test.t.toFixed(2),Number(test.df.toFixed(2)).toString(),formatP(test.p),test.effect.toFixed(2)+' ('+effectSize(test.effect)+')']]},
+   {caption:'Descriptive statistics'+(unit?' ('+unit+')':''),headers:['Sample','N','Mean','StDev','SE Mean'],
+   rows:[a,b].map(group=>[group.label,group.n.toLocaleString('en'),text(group.mean),numberText(group.sd,Math.min(8,decimals+1)),numberText(group.se,Math.min(8,decimals+1))])}],
   method:[['μ₁','population mean of '+a.label],['μ₂','population mean of '+b.label],['Difference','μ₁ − μ₂'],['Null hypothesis',null0],
    ['Alternative hypothesis',null0.replace('H₀','H₁').replace(' = ',' '+sign+' ')],
    ['Equal variances',options.equalVariances?'Assumed. Pooled StDev = '+numberText(test.pooledSd,decimals):'Not assumed (Welch)']],
@@ -163,72 +135,10 @@ export function twoSampleTCsv(data){
 }
 
 export function renderTwoSampleT(document,host,data,graph,onReady,onError,onRow){
- const el=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;};
- const {conclusion,checks,samples:groups}=data.result,style=graph.formatting?.twoSampleTStyle??{};
- const shown=tables(data,style.decimals??decimalsFor(data));
- const table=({caption,headers,rows})=>{
-  const wrap=el('div',undefined,'pp-table-scroll'),node=el('table'),head=el('thead'),top=el('tr'),body=el('tbody');
-  for(const label of headers){const th=el('th',label);th.scope='col';top.append(th);}
-  for(const row of rows){const tr=el('tr');tr.append(...row.map(value=>el('td',value)));body.append(tr);}
-  head.append(top);node.append(el('caption',caption),head,body);wrap.append(node);return wrap;
- };
- const frame=el('div',undefined,'pp-bar-frame pp-ttest'),plot=el('div',undefined,'pp-ttest-figure'),note=el('p');
- const verdict=el('p',conclusion.text,'pp-ttest-verdict');verdict.dataset.significant=String(conclusion.significant);
- plot.setAttribute('role','region');plot.setAttribute('aria-label',TWO_SAMPLE_T_NAME+' chart');plot.dataset.ppChartFrame='';note.hidden=true;
- const method=el('dl',undefined,'pp-ttest-method');
- for(const [term,value] of shown.method)method.append(el('dt',term),el('dd',value));
- const review=el('section',undefined,'pp-ttest-checks'),list=el('ul');
- for(const check of checks){
-  const item=el('li');item.dataset.ok=String(check.ok);
-  item.append(el('strong',(check.ok?'✓ ':'⚠ ')+check.name+': '),document.createTextNode(check.message));list.append(item);
- }
- review.append(el('h4','Data checks'),list,el('p','The worksheet cannot show whether values were collected independently. Confirm that yourself.'));
- const methodBox=el('section');methodBox.append(el('h4','Method'),method);
- const details=el('div',undefined,'pp-ttest-details');details.append(methodBox,review);
- const jump=el('button');jump.type='button';jump.hidden=true;
- const surface=el('div',undefined,'pp-bar-surface');surface.append(plot);
- const excluded=Object.entries(data.observations.excluded).filter(([key,count])=>count>0&&key!=='unselectedGroup');
- const limited=groups.some(group=>group.marks&&group.marks.length<group.n)&&data.request.options.graphs.includes('points');
- frame.append(verdict,note,surface,jump,table(shown.result),table(shown.samples),details);
- if(limited)frame.append(el('p','The chart draws up to 500 points per sample. The test uses every value.','pp-note'));
- if(excluded.length)frame.append(el('p','Left out · '+excluded.map(([label,count])=>({missing:'missing values',invalid:'invalid values',missingGroup:'rows without a sample ID',compatibleText:'text values'}[label]??label)+' '+count).join(' · '),'pp-note'));
- host.append(frame);
- let disposed=false,renderer,stopResize,width=0,height,pending=false,again=false,attached=false,picked;
- jump.addEventListener('click',()=>onRow?.({...data.request.source,columnId:picked.columnId},picked.row));
- async function draw(){
-  if(disposed||!renderer)return;
-  if(pending){again=true;return;}
-  const nextHeight=chartHeight(frame),next=Math.max(300,Math.min(nextHeight?2400:1000,frame.clientWidth||800));
-  if(next===width&&nextHeight===height)return;
-  width=next;height=nextHeight;pending=true;
-  try{
-   const figure=twoSampleTFigure(data,graph,width,height??undefined);
-   await renderer.react(plot,figure.traces,figure.layout,{...fusionToolbar(),displayModeBar:true,responsive:false});
-   if(disposed){renderer.purge(plot);return;}
-   if(!attached){
-    attached=true;
-    plot.on('plotly_click',event=>{
-     const mark=event.points[0]?.customdata;
-     if(!Array.isArray(mark)||!onRow)return;
-     const {layout,columnIds}=data.request.options;
-     picked={row:mark[0],columnId:columnIds[layout==='columns'?mark[1]:0]};
-     jump.textContent='Go to worksheet row '+mark[0];jump.hidden=false;
-    });
-   }
-   onReady?.();
-  }catch(error){if(!disposed){note.textContent='The 2-Sample t chart could not render.';note.hidden=false;onError?.(error);}}
-  finally{pending=false;if(again){again=false;void draw();}}
- }
- loadPlotly(document).then(library=>{
-  if(disposed)return;
-  renderer=library;void draw();
-  stopResize=observeChartSize(frame,()=>void draw());
- }).catch(error=>{if(!disposed){note.textContent='The chart renderer could not load.';note.hidden=false;onError?.(error);}});
- return {
-  dispose(){disposed=true;stopResize?.();if(!pending)renderer?.purge(plot);frame.remove();},
-  async image(format){
-   if(disposed||pending||!renderer)throw new Error('Wait for the chart to finish rendering.');
-   return renderer.toImage(plot,{format,width:plot._fullLayout.width,height:plot._fullLayout.height});
-  },
- };
+ const {layout,columnIds,graphs}=data.request.options,style=graph.formatting?.twoSampleTStyle??{};
+ return renderTTest(document,host,data,graph,{name:TWO_SAMPLE_T_NAME,figure:(width,height)=>twoSampleTFigure(data,graph,width,height),
+  tables:tables(data,style.decimals??decimalsFor(data)),
+  advice:'The worksheet cannot show whether values were collected independently. Confirm that yourself.',
+  limited:graphs.includes('points')&&data.result.samples.some(sample=>sample.marks&&sample.marks.length<sample.n)?'The chart draws up to 500 points per sample. The test uses every value.':'',
+  columnOf:sample=>columnIds[layout==='columns'?sample:0]},{onReady,onError,onRow});
 }

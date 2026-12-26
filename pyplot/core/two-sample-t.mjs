@@ -25,13 +25,16 @@ const invalid=(message,errorCode=code)=>{throw new DataError(errorCode,message);
 const has=(choices,value)=>choices.some(([key])=>key===value);
 const text=(value,max=160)=>typeof value==='string'&&value.length<=max;
 
+export function checkTestOptions({confidence,difference}){
+ if(!Number.isFinite(confidence)||confidence<51||confidence>99.99)invalid('Enter a confidence level from 51 to 99.99.');
+ if(!Number.isFinite(difference))invalid('Enter a numeric hypothesized difference.');
+}
 export function normalizeTwoSampleTOptions(input,columnId){
  checkFields(input,['layout','columnIds','categoryColumnId','firstGroup','secondGroup','samples','confidence','difference','alternative','equalVariances','graphs'],code);
  const {layout='category',columnIds=[columnId],categoryColumnId,firstGroup='',secondGroup='',samples,confidence=95,difference=0,
   alternative='two-sided',equalVariances=false,graphs=T_GRAPHS.map(([key])=>key)}=input;
  if(!has(T_LAYOUTS,layout)||!has(T_ALTERNATIVES,alternative)||typeof equalVariances!=='boolean')invalid('Choose valid 2-Sample t settings.');
- if(!Number.isFinite(confidence)||confidence<51||confidence>99.99)invalid('Enter a confidence level from 51 to 99.99.');
- if(!Number.isFinite(difference))invalid('Enter a numeric hypothesized difference.');
+ checkTestOptions({confidence,difference});
  if(!Array.isArray(graphs)||!graphs.length||graphs.some(graph=>!has(T_GRAPHS,graph)))invalid('Choose at least one graph.');
  const common={layout,columnIds:[...columnIds],confidence,difference,alternative,equalVariances,graphs:T_GRAPHS.map(([key])=>key).filter(key=>graphs.includes(key))};
  if(layout==='summary'){
@@ -54,17 +57,17 @@ export function normalizeTwoSampleTOptions(input,columnId){
 }
 
 const boxOptions=({layout,columnIds,categoryColumnId},extra={})=>({layout,columnIds,...(layout==='category'?{categoryColumnId}:{}),points:'hidden',...extra});
-const boxRequest=(request,extra)=>({...request,method:BOX_PLOT,options:normalizeBoxPlotOptions(boxOptions(request.options,extra),request.source.columnId)});
+export const tBoxRequest=(request,extra)=>({...request,method:BOX_PLOT,options:normalizeBoxPlotOptions(boxOptions(request.options,extra),request.source.columnId)});
 
 export function twoSampleTColumns(dataset,request){
- if(request.options.layout!=='summary')return boxPlotColumns(dataset,boxRequest(request));
+ if(request.options.layout!=='summary')return boxPlotColumns(dataset,tBoxRequest(request));
  // Summary statistics are typed in. The worksheet only anchors the result.
  if(dataset.schemaVersion!==request.source.datasetSchemaVersion||!dataset.columns.some(column=>column.id===request.source.columnId))
   invalid('The worksheet for this 2-Sample t is unavailable.');
  return {};
 }
 
-function moments(values){
+export function moments(values){
  let scale=0,mean=0,squares=0;
  for(const value of values)scale=Math.max(scale,Math.abs(value));
  if(!scale)return {n:values.length,mean:0,sd:0};
@@ -104,6 +107,15 @@ export function normalityTest(values){
  return {statistic,p:a>13?0:Math.max(0,Math.min(1,p))};
 }
 
+/** The p-value and the interval of any t statistic. */
+export function tInference({estimate,se,t,df},{level,alternative}){
+ const both=studentTail(t,df),above=t>0?both/2:1-both/2;
+ const margin=studentCritical(df,alternative==='two-sided'?level:2*level-1)*se;
+ return {p:alternative==='two-sided'?both:alternative==='greater'?above:t>0?1-both/2:both/2,
+  // A one-sided test has one bound. The other end is open.
+  interval:[alternative==='less'?null:estimate-margin,alternative==='greater'?null:estimate+margin]};
+}
+
 /** The 2-sample t-test and its interval, from two sample sizes, means and standard deviations. */
 export function twoSampleT([a,b],{confidence=95,difference=0,alternative='two-sided',equalVariances=false}={}){
  const pooledSd=Math.sqrt(((a.n-1)*a.sd**2+(b.n-1)*b.sd**2)/(a.n+b.n-2));
@@ -113,12 +125,7 @@ export function twoSampleT([a,b],{confidence=95,difference=0,alternative='two-si
  const estimate=a.mean-b.mean,t=(estimate-difference)/se,level=confidence/100;
  if(![se,df,t].every(Number.isFinite)||!(se>0))
   invalid('The values have no spread, or are too extreme, so a t-test cannot be calculated.','STATISTICAL_NUMERIC_FAILURE');
- const both=studentTail(t,df),above=t>0?both/2:1-both/2;
- const p=alternative==='two-sided'?both:alternative==='greater'?above:t>0?1-both/2:both/2;
- const margin=studentCritical(df,alternative==='two-sided'?level:2*level-1)*se;
- return {estimate,se,t,df,p,pooledSd,effect:estimate/pooledSd,
-  // A one-sided test has one bound. The other end is open.
-  interval:[alternative==='less'?null:estimate-margin,alternative==='greater'?null:estimate+margin]};
+ return {estimate,se,t,df,...tInference({estimate,se,t,df},{level,alternative}),pooledSd,effect:estimate/pooledSd};
 }
 
 export const formatP=p=>p<.001?'< 0.001':p.toFixed(3);
@@ -165,18 +172,18 @@ function checks(groups,options,pairing){
   'One standard deviation is '+(Number.isFinite(ratio)?plain(ratio)+' times the other':'zero')+'. Clear “Assume equal variances”.':
   'The standard deviations are similar enough (ratio '+plain(ratio)+').');
  else add('Equal variances',true,'Not needed. This test allows different spreads.');
- if(pairing)add('Pairing',false,'Values on the same worksheet row move together (correlation '+pairing.r.toFixed(2)+'). If each row is the same part or person measured twice, the samples are not independent and a paired t-test fits better.');
+ if(pairing)add('Pairing',false,'Values on the same worksheet row move together (correlation '+pairing.r.toFixed(2)+'). If each row is the same part or person measured twice, the samples are not independent. Use Paired t instead (Stat > Basic Statistics).');
  return list;
 }
 
 const byName=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
-async function chooseGroups(dataset,request,control){
+export async function chooseGroups(dataset,request,control){
  const {options}=request;
- const {result:{levels}}=await computeBoxPlot(dataset,boxRequest(request,{listGroups:true}),control);
+ const {result:{levels}}=await computeBoxPlot(dataset,tBoxRequest(request,{listGroups:true}),control);
  const sorted=[...levels].sort((a,b)=>byName.compare(a.label,b.label)),listed=sorted.slice(0,8).map(level=>level.label).join(', ')+(sorted.length>8?', …':'');
  const find=label=>sorted.find(level=>level.label===label)??invalid('The sample “'+label+'” is not in the worksheet. Samples found: '+(listed||'none')+'.');
  const first=options.firstGroup&&find(options.firstGroup),second=options.secondGroup&&find(options.secondGroup);
- if(sorted.length<2)invalid('A 2-Sample t needs two samples. Samples found: '+(listed||'none')+'.');
+ if(sorted.length<2)invalid('This test needs two samples. Samples found: '+(listed||'none')+'.');
  if(sorted.length>2&&!(first&&second))invalid('The sample ID column has '+sorted.length+' samples ('+listed+'). Choose which two to compare.');
  return first&&second?[first,second]:first?[first,sorted.find(level=>level!==first)]:second?[sorted.find(level=>level!==second),second]:sorted;
 }
@@ -192,8 +199,9 @@ function pairedRows([a,b]){
  return studentTail(t,x.length-2)<.05?{r,n:x.length}:null;
 }
 
-function chooseMarks({values,rows},box){
- const all=values.map((value,index)=>({value,row:rows[index]+1,outlier:value<box.lowerWhisker||value>box.upperWhisker}));
+export function chooseMarks({values,rows,ids,groups},box){
+ const all=values.map((value,index)=>({value,row:rows[index]+1,outlier:value<box.lowerWhisker||value>box.upperWhisker,
+  ...(ids?{id:ids[index],group:groups[index]}:{})}));
  if(all.length<=MAX_MARKS)return all;
  const outliers=all.filter(mark=>mark.outlier).slice(0,MAX_OUTLIERS),usual=all.filter(mark=>!mark.outlier),room=MAX_MARKS-outliers.length;
  return [...Array.from({length:Math.min(room,usual.length)},(_,index)=>usual[Math.floor(index*usual.length/room)]),...outliers];
@@ -210,7 +218,7 @@ export async function computeTwoSampleT(dataset,request,{signal,onProgress}={}){
  }else{
   const chosen=options.layout==='category'?await chooseGroups(dataset,request,{signal}):null;
   let records;
-  const data=await computeBoxPlot(dataset,boxRequest(request,chosen?{groupKeys:chosen.map(level=>level.key)}:{}),{signal,onProgress},undefined,
+  const data=await computeBoxPlot(dataset,tBoxRequest(request,chosen?{groupKeys:chosen.map(level=>level.key)}:{}),{signal,onProgress},undefined,
    async input=>{records=new Map([...input.records.values()].map(record=>[record.primary.key,record]));});
   const {boxes}=data.result,keys=chosen?chosen.map(level=>level.key):options.columnIds;
   const short=keys.map((key,index)=>({label:chosen?chosen[index].label:records.get(key).primary.label,n:records.get(key)?.values.length??0})).filter(group=>group.n<2);

@@ -83,7 +83,7 @@ export async function checkTwoSampleT(browser,origin){
   await editor.waitFor({state:'hidden'});
   await verdict.filter({hasText:'Not enough evidence that the mean of Before is less than the mean of After'}).waitFor();
   await result.getByRole('columnheader',{name:'95% upper bound',exact:true}).waitFor();
-  await result.getByText(/a paired t-test fits better/).waitFor();
+  await result.getByText(/Use Paired t instead/).waitFor();
   // Save and reopen
   const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();

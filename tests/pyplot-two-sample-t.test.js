@@ -93,7 +93,7 @@ test('Checks flag skew in small samples, outliers, unequal spread and rows that 
 test('The chart shows samples and difference, and the report exports and reopens',async()=>{
  const {worker,id,request,run}=await sheet([['Line','text'],['Diameter','number','mm']],[...A.map(value=>['Line 1',value]),...B.map(value=>['Line 2',value])]);
  const base={layout:'category',columnIds:[id('Diameter')],categoryColumnId:id('Line')},data=await run(base);
- const {twoSampleTFigure,twoSampleTCsv,resultLine}=await import('../pyplot/core/two-sample-t-render.mjs');
+ const {twoSampleTFigure,twoSampleTCsv}=await import('../pyplot/core/two-sample-t-render.mjs'),{resultLine}=await import('../pyplot/core/t-test-report.mjs');
  const wide=twoSampleTFigure(data,await graphOf({firstColor:'#aa2244'}),1000);
  assert.equal(wide.layout.yaxis.title.text,'Diameter (mm)');assert.equal(wide.layout.xaxis.title.text,'Line');
  assert.deepEqual(wide.layout.xaxis.ticktext,['Line 1<br>n = 8','Line 2<br>n = 9']);
