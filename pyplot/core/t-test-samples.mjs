@@ -1,17 +1,17 @@
 import {axisUnit,categoryTickLabels} from './adaptive-chart-format.mjs';
 import {alpha,escape,short} from './t-test-report.mjs';
 
-/** Draws one column per sample: its box, its values, and its mean with the confidence interval. Fills `layout.xaxis`, `layout.shapes` and `layout.annotations`. */
-export function drawSamples(layout,traces,{samples,colors,style,graph,adaptive,template,text,units,labelSize,meanColor,range,points,box,interval,right,pixels,title,boxWidth,describe,extra}){
+/** Draws one column per sample: its box, its values, and its mean with the confidence interval. Fills the x-axis numbered `at`, `layout.shapes` and `layout.annotations`. */
+export function drawSamples(layout,traces,{samples,colors,style,graph,adaptive,template,text,units,labelSize,meanColor,range,points,box,interval,right,pixels,title,boxWidth,describe,extra,at=''}){
  const count=samples.length,tickSize=adaptive.tickFontSize?{tickfont:{size:labelSize}}:{};
  const pitch=pixels*right/count,room=Math.max(4,Math.floor(pitch/(labelSize*.58))-1);
  const labels=categoryTickLabels(samples.map(sample=>sample.label),pitch,{mode:adaptive.labels??'auto',font:labelSize,pitch}).map((label,index)=>label===''?'':label.includes('\n')?label.split('\n').map(escape).join('<br>'):escape(short(samples[index].label,room)));
- layout.xaxis={type:'linear',domain:[0,right],anchor:'y',range:[-.6,count-.4],showgrid:false,zeroline:false,tickmode:'array',tickvals:samples.map((_,index)=>index),...tickSize,
+ layout['xaxis'+at]={type:'linear',domain:[0,right],anchor:'y'+at,range:[-.6,count-.4],showgrid:false,zeroline:false,tickmode:'array',tickvals:samples.map((_,index)=>index),...tickSize,
   ticktext:samples.map((sample,index)=>labels[index]+(style.showSampleSize===false||!labels[index]?'':'<br>n = '+sample.n.toLocaleString('en'))),showticklabels:adaptive.labels!=='hide',
   title:{text:escape(axisUnit(graph.horizontalLabel||title,adaptive,false)),standoff:8}};
  const half=(style.boxWidth??boxWidth)/2,spread=(style.pointSpread??.5)*.4;
  samples.forEach((sample,index)=>{
-  const color=colors[index],shared={legendgroup:sample.key,name:escape(sample.label),showlegend:false};
+  const color=colors[index],shared={legendgroup:sample.key,name:escape(sample.label),showlegend:false,...(at?{xaxis:'x'+at,yaxis:'y'+at}:{})};
   if(box){
    // This Plotly build has no box trace, so draw the box, the median and the whiskers.
    const {q1,median,q3,lowerWhisker,upperWhisker}=sample.box,cap=half*.4,line={color,width:1.6},parts={type:'scatter',mode:'lines',...shared,line,hoverinfo:'skip'};
@@ -29,11 +29,11 @@ export function drawSamples(layout,traces,{samples,colors,style,graph,adaptive,t
   if(interval||style.showMeans!==false){
    const [from,to]=sample.interval,limits=describe(sample),note=extra(sample);
    // An open end runs to the edge of the chart.
-   if(interval&&(from===null||to===null))layout.shapes.push({type:'line',xref:'x',yref:'y',x0:index,x1:index,y0:sample.mean,y1:from===null?range[0]:range[1],line:{color:meanColor,width:2,dash:'dot'}});
+   if(interval&&(from===null||to===null))layout.shapes.push({type:'line',xref:'x'+at,yref:'y'+at,x0:index,x1:index,y0:sample.mean,y1:from===null?range[0]:range[1],line:{color:meanColor,width:2,dash:'dot'}});
    traces.push({type:'scatter',mode:'markers',...shared,x:[index],y:[sample.mean],marker:{symbol:'diamond',size:10,color:meanColor,line:{color:template.layout.plot_bgcolor??'#ffffff',width:1}},
     ...(interval?{error_y:{type:'data',symmetric:false,array:[to===null?0:to-sample.mean],arrayminus:[from===null?0:sample.mean-from],color:meanColor,thickness:2,width:7}}:{}),
     hovertemplate:'<b>'+escape(sample.label)+'</b><br>Mean '+text(sample.mean)+units+(interval?'<br>'+limits.name+' '+limits.value:'')+(note?'<br>'+escape(note):'')+'<extra></extra>'});
-   if(style.showMeans!==false&&style.showMeanLabels!==false&&pitch>90)layout.annotations.push({xref:'x',yref:'y',x:index+Math.max(box?half:0,points?spread:0,.04)+.02,y:sample.mean,xanchor:'left',showarrow:false,
+   if(style.showMeans!==false&&style.showMeanLabels!==false&&pitch>90)layout.annotations.push({xref:'x'+at,yref:'y'+at,x:index+Math.max(box?half:0,points?spread:0,.04)+.02,y:sample.mean,xanchor:'left',showarrow:false,
     text:'<b>'+text(sample.mean)+'</b>',font:{color:meanColor}});
   }
  });

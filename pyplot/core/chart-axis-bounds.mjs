@@ -44,6 +44,10 @@ export function adjustableAxes(series){
   const {graphs,comparison}=plot.oneWayAnova.request.options;
   return [...(graphs.some(graph=>['points','box','interval'].includes(graph))?[['value','Measurement axis']]:[]),...(graphs.includes('differences')&&comparison!=='none'?[['secondary','Difference axis']]:[])];
  }
+ if(plot.twoWayAnova){
+  const {graphs,comparison}=plot.twoWayAnova.request.options;
+  return [...(graphs.some(graph=>['interaction','effects','points','box'].includes(graph))?[['value','Measurement axis']]:[]),...(graphs.includes('differences')&&comparison!=='none'?[['secondary','Difference axis']]:[])];
+ }
  if(plot.oneSampleT)return [['value','Measurement axis']];
  if(plot.pairedT)return plot.pairedT.result.cloud?[['value','Measurement axis']]:[];
  if(plot.twoSampleT)return [['value','Measurement axis']];

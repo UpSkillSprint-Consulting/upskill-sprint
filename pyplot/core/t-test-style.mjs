@@ -1,3 +1,4 @@
+import {normalizeChartSize} from './chart-sizing.mjs';
 import {DataError} from './data-error.mjs';
 import {normalizeScatterGuides} from './scatter-guides.mjs';
 import {checkFields} from './validation-policy.mjs';
@@ -67,6 +68,27 @@ export function defineTTestStyle({name,id,numbers,colors,flags,sections}){
      input.type==='checkbox'?[[key,input.checked]]:input.value===''&&!input.validity.badInput?[]:
       [[key,input.type==='number'?input.valueAsNumber:input.value.trim()]]))});
    },
+  };
+ }
+ return {normalize,createOptions};
+}
+
+/** For reports with several charts: `combined` puts them all in one figure, and `sizes` keeps the size of each separate chart. */
+export function withSeparateCharts({name,keys,normalize:normalizeLook,createOptions:createLook}){
+ function normalize({combined,sizes,...input}){
+  const style=normalizeLook(input),wrong=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Choose a valid '+name+' chart layout.');};
+  if(combined!==undefined&&typeof combined!=='boolean')wrong();
+  if(sizes!==undefined&&(!sizes||typeof sizes!=='object'||Array.isArray(sizes)||Object.keys(sizes).some(key=>!keys.includes(key))))wrong();
+  const kept=keys.filter(key=>sizes?.[key]).map(key=>[key,normalizeChartSize(sizes[key])]);
+  return {...style,...(combined?{combined:true}:{}),...(kept.length?{sizes:Object.fromEntries(kept)}:{})};
+ }
+ function createOptions(document,field,form){
+  const options=createLook(document,field,form);
+  let layout={};
+  return {
+   load(active,style,data){layout={combined:style?.combined,sizes:style?.sizes};options.load(active,style,data);},
+   // The charts themselves change the layout, so the form only carries it along.
+   capture:guides=>normalize({...options.capture(guides),...layout}),
   };
  }
  return {normalize,createOptions};

@@ -73,6 +73,7 @@ const commands = [
   { id: 'stat.np-chart', category: 'Stat', label: 'NP Chart', icon: 'control', target: 'pp-np-chart', plotType: 'np-chart', fragment: 'stat-np-chart' },
   { id:'stat.time-series',category:'Stat',label:'Time Series Plot',icon:'time-series',target:'pp-time-series',plotType:'time-series',fragment:'stat-time-series' },
   { id: 'stat.one-way-anova', category: 'Stat', label: 'One-Way ANOVA', icon: 'one-way-anova', target: 'pp-one-way-anova', plotType: 'one-way-anova', fragment: 'stat-one-way-anova' },
+  { id: 'stat.two-way-anova', category: 'Stat', label: 'Two-Way ANOVA', icon: 'two-way-anova', target: 'pp-two-way-anova', plotType: 'two-way-anova', fragment: 'stat-two-way-anova' },
   { id: 'stat.one-sample-t', category: 'Stat', label: '1-Sample t', icon: 'one-sample-t', target: 'pp-one-sample-t', plotType: 'one-sample-t', fragment: 'stat-one-sample-t' },
   { id: 'stat.two-sample-t', category: 'Stat', label: '2-Sample t', icon: 'two-sample-t', target: 'pp-two-sample-t', plotType: 'two-sample-t', fragment: 'stat-two-sample-t' },
   { id: 'stat.paired-t', category: 'Stat', label: 'Paired t', icon: 'paired-t', target: 'pp-paired-t', plotType: 'paired-t', fragment: 'stat-paired-t' },
@@ -157,7 +158,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, ['stat.capability','stat.one-way-anova','stat.one-sample-t','stat.two-sample-t','stat.paired-t','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.median-r','stat.run-chart','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
+    reveal(target, ['stat.capability','stat.one-way-anova','stat.two-way-anova','stat.one-sample-t','stat.two-sample-t','stat.paired-t','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.median-r','stat.run-chart','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();

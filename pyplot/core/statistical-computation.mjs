@@ -20,6 +20,7 @@ import {DENSITY_PLOT,computeDensityPlot,normalizeDensityOptions} from './density
 import {SCATTER_3D,computeScatter3d,normalizeScatter3dOptions} from './scatter-3d.mjs';
 import {PARETO,computePareto,normalizeParetoOptions} from './pareto.mjs';
 import {TIME_SERIES,computeTimeSeries,normalizeTimeSeriesOptions} from './time-series.mjs';
+import {TWO_WAY_ANOVA,computeTwoWayAnova,normalizeTwoWayAnovaOptions} from './two-way-anova.mjs';
 import {ONE_WAY_ANOVA,computeOneWayAnova,normalizeOneWayAnovaOptions} from './one-way-anova.mjs';
 import {ONE_SAMPLE_T,computeOneSampleT,normalizeOneSampleTOptions} from './one-sample-t.mjs';
 import {PAIRED_T,computePairedT,normalizePairedTOptions} from './paired-t.mjs';
@@ -82,6 +83,7 @@ export const STATISTICAL_METHODS = Object.freeze({
   [SCATTER_3D]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [PARETO]:Object.freeze({version:1,measurement:'categorical-aggregate',referenceTolerance}),
   [TIME_SERIES]:Object.freeze({version:1,measurement:'ordered-series',referenceTolerance}),
+  [TWO_WAY_ANOVA]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [ONE_WAY_ANOVA]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [ONE_SAMPLE_T]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
   [PAIRED_T]:Object.freeze({version:1,measurement:'grouped-numeric-columns',referenceTolerance}),
@@ -323,6 +325,7 @@ export function normalizeStatisticalRequest(input) {
     method===SCATTER_3D?normalizeScatter3dOptions(input.options??{},source.columnId):
     method===PARETO?normalizeParetoOptions(input.options??{},source.columnId):
     method===TIME_SERIES?normalizeTimeSeriesOptions(input.options??{},source.columnId):
+    method===TWO_WAY_ANOVA?normalizeTwoWayAnovaOptions(input.options??{},source.columnId):
     method===ONE_WAY_ANOVA?normalizeOneWayAnovaOptions(input.options??{},source.columnId):
     method===ONE_SAMPLE_T?normalizeOneSampleTOptions(input.options??{},source.columnId):
     method===PAIRED_T?normalizePairedTOptions(input.options??{},source.columnId):
@@ -410,6 +413,7 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
     if(method===SCATTER_3D)return computeScatter3d(dataset,request,{signal,onProgress});
     if(method===PARETO)return computePareto(dataset,request,{signal,onProgress});
     if(method===TIME_SERIES)return computeTimeSeries(dataset,request,{signal,onProgress});
+    if(method===TWO_WAY_ANOVA)return computeTwoWayAnova(dataset,request,{signal,onProgress});
     if(method===ONE_WAY_ANOVA)return computeOneWayAnova(dataset,request,{signal,onProgress});
     if(method===ONE_SAMPLE_T)return computeOneSampleT(dataset,request,{signal,onProgress});
     if(method===PAIRED_T)return computePairedT(dataset,request,{signal,onProgress});

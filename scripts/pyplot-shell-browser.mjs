@@ -8,6 +8,7 @@ import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities
 import {checkBoxViolin} from './pyplot-fixtures/boxviolin-browser.mjs';
 import {checkBoxHistogram} from './pyplot-fixtures/box-histogram-browser.mjs';
 import {checkScatter3d} from './pyplot-fixtures/scatter-3d-browser.mjs';
+import {checkTwoWayAnova} from './pyplot-fixtures/two-way-anova-browser.mjs';
 import {checkOneWayAnova} from './pyplot-fixtures/one-way-anova-browser.mjs';
 import {checkOneSampleT} from './pyplot-fixtures/one-sample-t-browser.mjs';
 import {checkPairedT} from './pyplot-fixtures/paired-t-browser.mjs';
@@ -77,6 +78,7 @@ const featureChecks=[
   {flag:'PYPLOT_TORNADO_ONLY',message:'Tornado Chart sides, options, resizing, source rows, correlation, export and restore',run:checkTornado},
   {flag:'PYPLOT_TWO_SAMPLE_T_ONLY',message:'2-Sample t setup, report, options, resizing, export, editing and restore',run:checkTwoSampleT},
   {flag:'PYPLOT_PAIRED_T_ONLY',message:'Paired t raincloud, report, options, resizing, export, editing and restore',run:checkPairedT},
+  {flag:'PYPLOT_TWO_WAY_ANOVA_ONLY',message:'Two-Way ANOVA with and without replication, separate charts, options, export, editing and restore',run:checkTwoWayAnova},
   {flag:'PYPLOT_ONE_WAY_ANOVA_ONLY',message:'One-Way ANOVA setup, comparisons, report, options, resizing, export, editing and restore',run:checkOneWayAnova},
   {flag:'PYPLOT_ONE_SAMPLE_T_ONLY',message:'1-Sample t setup, report, options, resizing, export, editing and restore',run:checkOneSampleT},
   {flag:'PYPLOT_VIOLIN_ONLY',message:'Violin Plot layouts, smoothing, customization and workspace restore',run:checkViolinPlot},
