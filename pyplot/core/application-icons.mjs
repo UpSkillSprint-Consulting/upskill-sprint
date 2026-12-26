@@ -31,6 +31,7 @@ const paths = new Map([
   ['bar-chart', [['axes','M3 3v18h18'],['bars','M6 5h12v3H6z M6 10h8v3H6z M6 15h15v3H6z']]],
   ['tornado', [['axes','M12 3v18'],['bars','M3 4h9v3H3z M12 4h9v3h-9z M6 10h6v3H6z M12 10h6v3h-6z M9 16h3v3H9z M12 16h2v3h-2z']]],
   ['two-sample-t', [['axes','M3 3v18h18'],['boxes','M6 11h4v6H6z M8 8v3m0 6v2 M15 6h4v6h-4z M17 4v2m0 6v3'],['difference','M8 14l9-5']]],
+  ['paired-t', [['axes','M3 3v18h18'],['points','M8 8h.1M8 12h.1M8 16h.1M18 5h.1M18 9h.1M18 13h.1'],['pairs','M8 8l10-3M8 12l10-3M8 16l10-3']]],
   ['boxviolin', [['axes','M2 3v18h20'],['box','M4 9h6v7H4z M4 12h6 M7 5v4m0 7v3'],['violin','M16 4c-1 3-4 5-4 8s3 5 4 7c1-2 4-4 4-7s-3-5-4-8z']]],
   ['box-histogram', [['box','M7 3h10v5H7z M12 3v5 M3 5.5h4m10 0h4M3 4v3m18-3v3'],['bars','M3 21v-5h5v5m0 0V11h8v10m0 0v-7h5v7M2 21h20']]],
   ['raincloud', [['cloud','M3 10c2 0 4-6 8-6 4 0 5 5 9 6H3z'],['box','M8 13h8v4H8z M3 15h5m8 0h5m-9-2v4'],['points','M6 20h.1m4 1h.1m4-1h.1m4 1h.1']]],

@@ -71,6 +71,7 @@ const commands = [
   { id: 'stat.np-chart', category: 'Stat', label: 'NP Chart', icon: 'control', target: 'pp-np-chart', plotType: 'np-chart', fragment: 'stat-np-chart' },
   { id:'stat.time-series',category:'Stat',label:'Time Series Plot',icon:'time-series',target:'pp-time-series',plotType:'time-series',fragment:'stat-time-series' },
   { id: 'stat.two-sample-t', category: 'Stat', label: '2-Sample t', icon: 'two-sample-t', target: 'pp-two-sample-t', plotType: 'two-sample-t', fragment: 'stat-two-sample-t' },
+  { id: 'stat.paired-t', category: 'Stat', label: 'Paired t', icon: 'paired-t', target: 'pp-paired-t', plotType: 'paired-t', fragment: 'stat-paired-t' },
   { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
   { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'stat.quantile-regression', category: 'Stat', label: 'Quantile Regression', icon: 'quantile-regression', target: 'pp-quantile-model', plotType: 'quantile-model', fragment: 'stat-quantile-regression' },
@@ -152,7 +153,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, ['stat.capability','stat.two-sample-t','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
+    reveal(target, ['stat.capability','stat.two-sample-t','stat.paired-t','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();

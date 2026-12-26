@@ -31,6 +31,8 @@ import {renderTimeSeries} from './time-series-render.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {renderBarChart} from './bar-chart-render.mjs';
 import {TORNADO} from './tornado.mjs';
+import {PAIRED_T} from './paired-t.mjs';
+import {renderPairedT} from './paired-t-render.mjs';
 import {TWO_SAMPLE_T} from './two-sample-t.mjs';
 import {renderTwoSampleT} from './two-sample-t-render.mjs';
 import {renderTornado} from './tornado-render.mjs';
@@ -67,6 +69,7 @@ export function resultSeries(data){
   if(data?.request?.method===SCATTER_3D)return data.result.points.length?[{spatial:data}]:[];
   if(data?.request?.method===PARETO)return data.result.panels.length?[{pareto:data}]:[];
   if(data?.request?.method===TIME_SERIES)return data.result.traces.length?[{timeSeries:data}]:[];
+  if(data?.request?.method===PAIRED_T)return [{pairedT:data}];
   if(data?.request?.method===TWO_SAMPLE_T)return [{twoSampleT:data}];
   if(data?.request?.method===TORNADO)return data.result.categories.length?[{tornado:data}]:[];
   if(data?.request?.method===BAR_CHART)return data.result.categories.length?[{barChart:data}]:[];
@@ -245,7 +248,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         });
         return;
       }
-      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,tornado,twoSampleT,pareto,spatial,capability,imr,timeSeries,gpm}=series[0];
+      const {scatterMatrix,correlationMatrix,distributionPlot,barChart,tornado,twoSampleT,pairedT,pareto,spatial,capability,imr,timeSeries,gpm}=series[0];
       if(gpm){
         const chart=renderGpm(document,host,gpm,options,loadRenderer,{onReady,onError,onRow:ranges.jumpToWorksheetRow});
         imageSource=chart.image;
@@ -284,8 +287,8 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         imageSource=chart.image;dispose=()=>{imageSource=null;paretoCsv=null;chart.dispose();};
         return;
       }
-      if(twoSampleT){
-        const chart=renderTwoSampleT(document,host,twoSampleT,options,onReady,onError,ranges.jumpToWorksheetRow);
+      if(twoSampleT||pairedT){
+        const chart=(pairedT?renderPairedT:renderTwoSampleT)(document,host,pairedT??twoSampleT,options,onReady,onError,ranges.jumpToWorksheetRow);
         imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
         return;
       }
