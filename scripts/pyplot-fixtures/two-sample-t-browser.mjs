@@ -37,8 +37,20 @@ export async function checkTwoSampleT(browser,origin){
   await input('Samples').selectOption({label:'Diameter (mm)'});
   await input('Sample IDs').selectOption({label:'Shift'});
   await setup.getByText('Difference = mean of Day − mean of Night.',{exact:true}).waitFor();
+  // On a laptop screen the button stays in view without scrolling the setup, and the chart gets most of the height.
+  await page.setViewportSize({width:1366,height:768});
+  await page.waitForFunction(()=>{
+   const button=document.querySelector('#pp-two-sample-t [type=submit]').getBoundingClientRect(),pane=document.querySelector('.pp-tool-window:not([hidden])').getBoundingClientRect();
+   return button.bottom<=Math.min(innerHeight,pane.bottom)&&button.top>=pane.top;
+  });
   await setup.getByRole('button',{name:'Create 2-Sample t',exact:true}).click();
   await setup.waitFor({state:'hidden'});
+  await result.locator('.pp-ttest-figure .main-svg').first().waitFor();
+  await page.waitForFunction(()=>{
+   const chart=document.querySelector('#pp-result-document .pp-ttest-figure').getBoundingClientRect(),pane=document.querySelector('#pp-results-pane').getBoundingClientRect();
+   return Math.min(chart.bottom,pane.bottom,innerHeight)-chart.top>=250;
+  });
+  await page.setViewportSize({width:1440,height:1000});
   const plot=result.locator('.pp-ttest-figure'),verdict=result.locator('.pp-ttest-verdict');
   await plot.locator('.main-svg').first().waitFor();
   assert.match(await verdict.textContent(),/^There is evidence that the means of Day and Night differ \(p = 0\.0\d\d\)\. Day averages 1\.05 lower than Night\.$/);

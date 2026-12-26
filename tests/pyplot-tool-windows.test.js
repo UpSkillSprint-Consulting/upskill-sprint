@@ -164,3 +164,16 @@ test('opening a tool scrolls inside its window and never lifts its title bar off
   await commands.execute('view.explorer');
   assert.deepEqual(scrolled.map(([, block]) => block), ['start']);
 });
+
+test('every analysis setup keeps its run button in a footer', async t => {
+  const { document, shell } = await setup(t);
+  for (const id of ['pp-one-sample-t', 'pp-two-sample-t', 'pp-paired-t', 'pp-one-way-anova', 'pp-two-way-anova', 'pp-capability', 'pp-run-chart']) {
+    const target = document.getElementById(id);
+    assert.ok(target, id);
+    if (!target.querySelector('form')) target.insertAdjacentHTML('beforeend', '<form><button type="submit">Create</button><button type="button">Cancel calculation</button></form>');
+    shell.reveal(target);
+    shell.reveal(target);
+    assert.equal(target.querySelectorAll('.pp-plot-setup-footer').length, 1, id);
+    assert.ok(target.querySelector('.pp-plot-setup-footer button[type=submit]'), id);
+  }
+});

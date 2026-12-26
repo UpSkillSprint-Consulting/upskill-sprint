@@ -41,6 +41,12 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     const r = layer.getBoundingClientRect();
     return {width: Math.max(r.width, MIN_W), height: Math.max(r.height, MIN_H)};
   };
+  // On a short screen the workspace runs past the bottom edge. A new window stays in the part on screen.
+  function room() {
+    const {width, height} = bounds(), {top} = layer.getBoundingClientRect();
+    const onScreen = document.defaultView.innerHeight - top;
+    return {width, height: top >= 0 && onScreen >= MIN_H + 32 ? Math.min(height, onScreen) : height};
+  }
   function clampGeometry(g) {
     const {width, height} = bounds();
     const w = Math.max(MIN_W, Math.min(g.w, width));
@@ -75,7 +81,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     for (const other of windows.values()) other.host.classList.toggle('pp-tool-window-active', other === win);
   }
   function defaultGeometry(size = {}) {
-    const {width, height} = bounds();
+    const {width, height} = room();
     const w = Math.min(size.w ?? 760, width - 32), h = Math.min(size.h ?? 560, height - 32);
     const step = (opened++ % 8) * CASCADE;
     // A new window opens fully inside the workspace, so every control in it can be reached.
@@ -85,7 +91,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
   // gets its real size (a window opened during first layout must not stay at the minimum).
   function fitPreferred(win) {
     if (win.userSized || win.maximized || !win.geometry) return;
-    const {width, height} = bounds();
+    const {width, height} = room();
     if (!width || !height) return;
     const w = Math.min(win.size?.w ?? 760, width - 32), h = Math.min(win.size?.h ?? 560, height - 32);
     win.geometry = {x: Math.max(0, Math.min(win.geometry.x, width - w)), y: Math.max(0, Math.min(win.geometry.y, height - h)), w, h};
@@ -250,7 +256,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
   }
   function cascade() {
     let i = 0;
-    const {width, height} = bounds();
+    const {width, height} = room();
     for (const win of [...windows.values()].filter(w => !w.host.hidden).sort((a, b) => a.host.style.zIndex - b.host.style.zIndex)) {
       win.maximized = false;
       const w = Math.min(760, width - 32), h = Math.min(560, height - 32);

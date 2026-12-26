@@ -264,7 +264,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     ...(input.schemaVersion>=INSPECTOR_PREFERENCE_VERSION?['openInspector']:[]),
     ...(allowsResultVisibility?['resultsCollapsed']:[]),
     ...(input.schemaVersion>=WORKSHEET_TAB_COLORS_VERSION?['worksheetTabColors']:[])]);
-  if(!integer(layout.navigator,14,38)||!integer(layout.results,30,74)||
+  if(!integer(layout.navigator,14,38)||!integer(layout.results,30,82)||
      (layout.inspector!==undefined&&!integer(layout.inspector,200,380))||typeof layout.navigatorCollapsed!=='boolean'||typeof layout.worksheetCollapsed!=='boolean'||
      (Object.hasOwn(layout,'resultsCollapsed')&&typeof layout.resultsCollapsed!=='boolean')||
      (Object.hasOwn(layout,'openInspector')&&typeof layout.openInspector!=='boolean')||

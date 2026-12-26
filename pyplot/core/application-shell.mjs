@@ -21,7 +21,6 @@ const tools = [
   'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart', 'pp-tornado', 'pp-time-series', 'pp-pareto', 'pp-scatter-3d',
   'pp-correlation-heatmap','pp-correlation-bubble-matrix','pp-scatter-matrix','pp-generalized-scatter-matrix','pp-i-mr','pp-xbar-r','pp-xbar-s','pp-median-r','pp-run-chart','pp-c-chart','pp-u-chart','pp-p-chart','pp-np-chart','pp-capability','pp-one-way-anova','pp-two-way-anova','pp-one-sample-t','pp-two-sample-t','pp-paired-t','pp-quantile-model','pp-quantile-saved-model','pp-raincloud','pp-probability-distributions','pp-distribution-fit-comparison','pp-box-histogram',
 ];
-const graphSetupTools = new Set(PLOT_COMMANDS.map(command=>command.target));
 
 export function createApplicationShell(document) {
   const byId = id => document.getElementById(id);
@@ -557,7 +556,9 @@ export function createApplicationShell(document) {
     (welcome.querySelector('button:not(:disabled)') ?? worksheetToggle).focus();
   });
   // Tool windows float over the workspace (owner request 2026-12-14).
-  resultHeader.append(node('h2', 'Results'), closeTool);
+  // The result tabs share this line, which leaves more height for the chart.
+  const resultTabs = node('div', null, 'pp-result-tabs');
+  resultHeader.append(node('h2', 'Results'), resultTabs, closeTool);
   const welcome = node('div', null, 'pp-shell-welcome');
   const welcomeTitle = node('h3', 'PyPlot');
   welcomeTitle.prepend(createApplicationIcon(document, 'graph'));
@@ -592,8 +593,8 @@ export function createApplicationShell(document) {
       if(host.contains(target))target.dispatchEvent(new document.defaultView.Event('pp-tool-close'));
     }});
   }
-  function styleGraphSetup(target,host){
-    if(!graphSetupTools.has(target.id))return;
+  // Every setup window keeps its run button in view, however long the form is.
+  function pinSetupActions(target,host){
     const form=target.querySelector('button[type=submit]')?.form;
     const submit=form?.querySelector('button[type=submit]');
     if(!submit||form.querySelector('.pp-plot-setup-footer'))return;
@@ -769,7 +770,9 @@ export function createApplicationShell(document) {
   });
   sheetTabs.addEventListener('dblclick',event=>renameTab(event.target.closest('[role=tab], .pp-blank-sheet-tab')));
   worksheetData.prepend(sheetFilters);
-  worksheet.append(worksheetHeader, sheetTabs, sheetActionStatus, blankSheet.root, explorer);
+  // The worksheet tabs share the heading's line, which leaves more rows in view.
+  worksheetLabel.after(sheetTabs);
+  worksheet.append(worksheetHeader, sheetActionStatus, blankSheet.root, explorer);
   explorer.addEventListener('pp-show-worksheet-tools',()=>{
     if(ready)setWorksheetToolsExpanded(true);
   });
@@ -797,7 +800,9 @@ export function createApplicationShell(document) {
       const index = arrows.indexOf(event.key);
       if (index === -1 && event.key !== 'Home' && event.key !== 'End') return;
       event.preventDefault();
-      update(event.key === 'Home' ? min : event.key === 'End' ? max : value + (index === 0 ? -2 : 2));
+      // Until it is moved, the style sheet may give the pane another size. Start from what is on screen.
+      const {height}=container.getBoundingClientRect(),shown=axis==='y'&&value===initial&&height?100*separator.previousElementSibling.getBoundingClientRect().height/height:value;
+      update(event.key === 'Home' ? min : event.key === 'End' ? max : shown + (index === 0 ? -2 : 2));
     });
     function drag(event) {
       const bounds = container.getBoundingClientRect();
@@ -819,7 +824,7 @@ export function createApplicationShell(document) {
   const navDivider = createSplitter({label: 'Project navigator width', controls: navigator.id,
     axis: 'x', min: 14, max: 38, value: 17, container: split, property: '--pp-navigator-width'});
   const worksheetDivider = createSplitter({label: 'Results pane height', controls: worksheet.id,
-    axis: 'y', min: 30, max: 74, value: 62, container: work, property: '--pp-results-height'});
+    axis: 'y', min: 30, max: 82, value: 62, container: work, property: '--pp-results-height'});
   work.append(top, worksheetDivider, worksheet);
   split.append(navigator, navDivider, work, windowLayer);
 
@@ -890,6 +895,7 @@ export function createApplicationShell(document) {
     }
     welcome.hidden = Boolean(host);
     closeTool.hidden = !host;
+    resultTabs.hidden = host !== resultHost;
     if(previouslyShowing||host===resultHost)onResultVisibility(host===resultHost&&!top.hidden);
   }
   selectView(null);
@@ -909,7 +915,7 @@ export function createApplicationShell(document) {
     }
     // Configure analysis opens the modal dialog; it does not also open the panel's window.
     else if (host && target !== configure) {
-      styleGraphSetup(target,host);
+      pinSetupActions(target,host);
       toolWindows.open(host, {trigger: document.activeElement, title});
     }
     const connectionPanel = target.closest('.pp-shell-status details');
@@ -1074,7 +1080,7 @@ export function createApplicationShell(document) {
     quickImportSurface:{target:top,toolbar:resultHeader,welcomeButton:quickImportButton,
       toolbarButton:quickToolbar,menuButton:quickMenu,pasteButtons:[pasteWelcome,pasteMenu],
       blankSheet:{...blankSheet,name:()=>blankName,onUse(use){useDraft=use;},onCommand(run){runCommand=run;},show(allowed){canPaste=allowed;updateBlankSheet();}},revealTarget:()=>toggle(top,resultsToggle,true)},
-    resultSurface:{root:resultHost,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
+    resultSurface:{root:resultHost,tabHost:resultTabs,navigator:resultNavigator,graphNavigator,showResultCounts,linkWorksheetColor,filterNavigator,
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.
     showStacked(){
