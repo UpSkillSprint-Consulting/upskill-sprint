@@ -1,4 +1,6 @@
-import {MAX_ANOVA_LEVELS} from './one-way-anova.mjs';
+import {ANOVA_RESIDUAL_GRAPHS,MAX_ANOVA_LEVELS} from './one-way-anova.mjs';
+import {normalizeChartSize} from './chart-sizing.mjs';
+import {DataError} from './data-error.mjs';
 import {defineTTestStyle} from './t-test-style.mjs';
 
 export const ANOVA_COLORS=Object.freeze(Array.from({length:MAX_ANOVA_LEVELS},(_,index)=>'color'+(index+1)));
@@ -14,9 +16,27 @@ const {normalize,createOptions}=defineTTestStyle({
    ['showLetters','Show grouping letters'],['showResult','Show the test result above the chart'],['significantColor','Significant difference color'],['differenceColor','Other difference color']]],
  ],
 });
-export const normalizeOneWayAnovaStyle=normalize;
-const main=graphs=>['points','box','interval'].some(graph=>graphs.includes(graph));
-export const createOneWayAnovaOptions=(document,field,form)=>createOptions(document,field,form,{
+const main=graphs=>['points','box','interval'].some(graph=>graphs.includes(graph)),keys=['main','differences',...ANOVA_RESIDUAL_GRAPHS];
+/** The charts a result draws. Values, boxes and means share the first one. */
+export const anovaCharts=({request:{options:{graphs}},result:{comparisons}})=>keys.filter(key=>key==='main'?main(graphs):graphs.includes(key)&&(key!=='differences'||comparisons));
+/** Besides the look, `combined` puts every chart in one figure, and `sizes` keeps the size of each separate chart. */
+export function normalizeOneWayAnovaStyle({combined,sizes,...input}){
+ const style=normalize(input),wrong=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Choose a valid One-Way ANOVA chart layout.');};
+ if(combined!==undefined&&typeof combined!=='boolean')wrong();
+ if(sizes!==undefined&&(!sizes||typeof sizes!=='object'||Array.isArray(sizes)||Object.keys(sizes).some(key=>!keys.includes(key))))wrong();
+ const kept=keys.filter(key=>sizes?.[key]).map(key=>[key,normalizeChartSize(sizes[key])]);
+ return {...style,...(combined?{combined:true}:{}),...(kept.length?{sizes:Object.fromEntries(kept)}:{})};
+}
+export function createOneWayAnovaOptions(document,field,form){
+ const options=createLook(document,field,form);
+ let layout={};
+ return {
+  load(active,style,data){layout={combined:style?.combined,sizes:style?.sizes};options.load(active,style,data);},
+  // The charts themselves change the layout, so the form only carries it along.
+  capture:guides=>normalizeOneWayAnovaStyle({...options.capture(guides),...layout}),
+ };
+}
+const createLook=(document,field,form)=>createOptions(document,field,form,{
  visible(key,data,inputs){
   if(!data)return false;
   const {graphs}=data.request.options,color=ANOVA_COLORS.indexOf(key),{comparisons}=data.result;

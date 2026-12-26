@@ -43,7 +43,7 @@ export async function checkOneWayAnova(browser,origin){
   assert.equal(await input('Comparison method').inputValue(),'tukey');
   await setup.getByRole('button',{name:'Create One-Way ANOVA',exact:true}).click();
   await setup.waitFor({state:'hidden'});
-  const plot=result.locator('.pp-ttest-figure'),verdict=result.locator('.pp-ttest-verdict');
+  const plots=result.locator('.pp-ttest-figure'),plot=plots.first(),verdict=result.locator('.pp-ttest-verdict');
   await plot.locator('.main-svg').first().waitFor();
   assert.match(await verdict.textContent(),/^There is evidence that mean Diameter \(mm\) differs between levels of Shift \(p = 0\.0\d\d\)\. Shift explains \d\d% of the variation\. Tukey: Night averages 1\.0\d higher than Day\.$/);
   const figure=()=>plot.evaluate(node=>({colors:node.data.filter(trace=>trace.fill==='toself').map(trace=>trace.line.color),width:node._fullLayout.width,axis:node.layout.yaxis.title.text}));
@@ -65,8 +65,13 @@ export async function checkOneWayAnova(browser,origin){
   await page.waitForFunction(()=>document.querySelector('.pp-ttest-figure').data.find(trace=>trace.fill==='toself').line.color==='#aa2244');
   await options.getByRole('button',{name:'Close Graph Options',exact:true}).click();
   const before=(await figure()).width;
-  await result.getByRole('button',{name:'Resize chart',exact:true}).press('ArrowLeft');
+  await result.getByRole('button',{name:'Resize Means',exact:true}).press('ArrowLeft');
   await page.waitForFunction(width=>document.querySelector('.pp-ttest-figure')._fullLayout.width!==width,before);
+  // Each chart stands alone: its own size and its own image.
+  assert.equal(await plots.count(),2);
+  assert.equal(await plots.nth(1).evaluate(node=>node._fullLayout.width),before);
+  const [image]=await Promise.all([page.waitForEvent('download'),plots.nth(1).locator('.modebar-btn[data-title="Download plot as a PNG"], .modebar-btn[data-title="Download plot as a png"]').click()]);
+  assert.equal(image.suggestedFilename(),'differences-of-means.png');
   // A point leads back to its worksheet row.
   await plot.evaluate(node=>node.emit('plotly_click',{points:[{customdata:[3,0]}]}));
   await result.getByRole('button',{name:'Go to worksheet row 3',exact:true}).waitFor();
@@ -88,7 +93,18 @@ export async function checkOneWayAnova(browser,origin){
   await editor.waitFor({state:'hidden'});
   await verdict.filter({hasText:/Dunnett: Day \(1\.0\d lower\) differs from Night\./}).waitFor();
   await result.getByRole('cell',{name:'Night (control)',exact:true}).waitFor();
-  assert.equal(await plot.evaluate(node=>Boolean(node.layout.xaxis2&&node.layout.xaxis3)),true);
+  await plots.nth(2).locator('.main-svg').first().waitFor();
+  assert.deepEqual(await plots.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Means','Differences of means','Residuals versus order']);
+  // The option puts them all in one figure.
+  await result.getByLabel('Charts',{exact:true}).selectOption('combined');
+  await page.waitForFunction(()=>{const nodes=document.querySelectorAll('.pp-ttest-figure');return nodes.length===1&&nodes[0].layout?.xaxis2&&nodes[0].layout.xaxis3;});
+  // The size box follows the taller chart instead of the frame it starts in.
+  await result.getByRole('button',{name:'Graph Options',exact:true}).click();
+  await options.getByRole('button',{name:'Close Graph Options',exact:true}).click();
+  await result.getByText('Chart size',{exact:true}).click();
+  await result.getByRole('button',{name:'Reset to automatic',exact:true}).click();
+  await page.waitForFunction(()=>{const figure=document.querySelector('.pp-ttest-figure'),box=[...document.querySelectorAll('.pp-field input,label input')].find(input=>input.parentElement.textContent.startsWith('Height (px)'));
+   return figure._fullLayout.height>600&&Math.abs(box.valueAsNumber-figure._fullLayout.height)<=2;});
   // Save and reopen
   const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();
@@ -103,5 +119,8 @@ export async function checkOneWayAnova(browser,origin){
   await plot.locator('.main-svg').first().waitFor();
   assert.equal((await figure()).colors[0],'#aa2244');
   await verdict.filter({hasText:/differs from Night/}).waitFor();
+  assert.equal(await plots.count(),1);
+  await result.getByLabel('Charts',{exact:true}).selectOption('separate');
+  await page.waitForFunction(width=>{const nodes=document.querySelectorAll('.pp-ttest-figure');return nodes.length===3&&nodes[0]._fullLayout?.width===width-10;},before);
  }finally{await page.close();}
 }

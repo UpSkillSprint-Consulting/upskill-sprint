@@ -106,6 +106,13 @@ test('The chart stacks its panels and marks the pairs that differ',async()=>{
   assert.equal(drawn.reduce((sum,trace)=>sum+trace.x.length,0),3);
   assert.equal(drawn.find(trace=>trace.name==='Significant').x.length,data.result.comparisons.pairs.filter(pair=>pair.significant).length);
  }
+ // On its own, each chart fills its figure and keeps its own title.
+ const {anovaCharts}=await import('../pyplot/core/one-way-anova-style.mjs'),charts=anovaCharts(data);
+ assert.deepEqual(charts,['main','differences','probability','residuals','fits','order']);
+ for(const [index,key] of charts.entries()){
+  const {traces,layout}=oneWayAnovaFigure(data,{...await graphOf(),title:'Runs'},800,null,key),axes=Object.keys(layout).filter(name=>/^yaxis/.test(name));
+  assert.deepEqual(axes,['yaxis'+['',2,3,3,3,3][index]]);assert.ok(traces.length&&layout[axes[0]].domain[1]>.8);assert.equal(layout.title.text,index?'':'Runs');
+ }
  const lone=oneWayAnovaFigure(await run({...options,comparison:'none',graphs:['fits']}),await graphOf(),700);
  assert.equal(lone.layout.xaxis,undefined);assert.deepEqual(lone.traces[0].customdata.length,18);
  assert.match(oneWayAnovaCsv(data).join(''),/"Error",15,/);
@@ -113,12 +120,12 @@ test('The chart stacks its panels and marks the pairs that differ',async()=>{
 
 test('One-Way ANOVA settings are checked, saved and restored',async()=>{
  const {normalizeOneWayAnovaStyle}=await import('../pyplot/core/one-way-anova-style.mjs');
- assert.deepEqual(normalizeOneWayAnovaStyle({showLetters:true,guides:[]}),{});
- for(const style of [{color21:'#aa2244'},{boxWidth:2},{showLetters:1}])assert.throws(()=>normalizeOneWayAnovaStyle(style),{code:'INVALID_RESULT_CONFIGURATION'});
+ assert.deepEqual(normalizeOneWayAnovaStyle({showLetters:true,combined:false,sizes:{main:null},guides:[]}),{});
+ for(const style of [{color21:'#aa2244'},{combined:'yes'},{sizes:{other:{width:500,height:400}}},{sizes:{main:{width:5,height:400}}},{boxWidth:2},{showLetters:1}])assert.throws(()=>normalizeOneWayAnovaStyle(style),{code:'INVALID_RESULT_CONFIGURATION'});
  const {worker,request,options}=await stacked(),output=await worker('statisticalComputation',request({...options,comparison:'dunnett',control:'B'}));
  const {ONE_WAY_ANOVA_WORKSPACE_VERSION,normalizeResultWorkspace}=await import('../pyplot/core/result-workspace-contract.mjs');
  const results={schemaVersion:ONE_WAY_ANOVA_WORKSPACE_VERSION,open:['a'],active:'a',layout:{navigator:22,results:55,navigatorCollapsed:false,worksheetCollapsed:false},
-  documents:[{id:'a',kind:'one-way-anova',title:'One-Way ANOVA',policy:'manual',graph:await graphOf({color1:'#aa2244',showLetters:false}),request:output.request}]};
+  documents:[{id:'a',kind:'one-way-anova',title:'One-Way ANOVA',policy:'manual',graph:await graphOf({color1:'#aa2244',showLetters:false,combined:true,sizes:{fits:{width:500,height:400,locked:false}}}),request:output.request}]};
  const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results}});
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs'),reopened=createWorkerService({portableImportsEnabled:true});
  const payload=await reopened('workspacePersistence',{action:'importPortable',confirmed:true,blob});

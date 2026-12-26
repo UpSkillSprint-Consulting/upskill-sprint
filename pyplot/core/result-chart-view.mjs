@@ -294,7 +294,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         return;
       }
       if(twoSampleT||pairedT||oneSampleT||oneWayAnova){
-        const chart=(oneWayAnova?renderOneWayAnova:oneSampleT?renderOneSampleT:pairedT?renderPairedT:renderTwoSampleT)(document,host,oneWayAnova??oneSampleT??pairedT??twoSampleT,options,onReady,onError,ranges.jumpToWorksheetRow);
+        const chart=(oneWayAnova?renderOneWayAnova:oneSampleT?renderOneSampleT:pairedT?renderPairedT:renderTwoSampleT)(document,host,oneWayAnova??oneSampleT??pairedT??twoSampleT,options,onReady,onError,ranges.jumpToWorksheetRow,ranges.onAnovaStyle);
         imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
         return;
       }

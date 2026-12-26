@@ -2,7 +2,7 @@ import {adaptiveFormat,axisTickStyle,axisUnit,panelColumns} from './adaptive-cha
 import {barCsvCell} from './bar-chart-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {ANOVA_RESIDUAL_GRAPHS,ONE_WAY_ANOVA_NAME,anovaDecimals,comparisonName} from './one-way-anova.mjs';
-import {ANOVA_COLORS,normalizeOneWayAnovaStyle} from './one-way-anova-style.mjs';
+import {ANOVA_COLORS,anovaCharts,normalizeOneWayAnovaStyle} from './one-way-anova-style.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {scatterGuideLayout} from './scatter-guides.mjs';
 import {alpha,escape,hypothesisShade,intervalText,numberText,percent,renderTTest,short} from './t-test-report.mjs';
@@ -11,6 +11,7 @@ import {effectSize,formatP,pText} from './two-sample-t.mjs';
 
 /** The chart draws the pairs with the smallest p-values. The table lists every pair. */
 export const MAX_DRAWN_PAIRS=30;
+const CHART_NAMES={main:'Means',differences:'Differences of means',probability:'Normal probability plot of residuals',residuals:'Histogram of residuals',fits:'Residuals versus fits',order:'Residuals versus order'};
 const digits=value=>value===null||!Number.isFinite(value)?'—':value===0?'0':Math.abs(value)>=1e9||Math.abs(value)<1e-6?value.toExponential(3):value.toFixed(Math.max(0,Math.min(9,3-Math.floor(Math.log10(Math.abs(value))))));
 const share=value=>value===null?'—':(100*value).toFixed(2)+'%';
 const degrees=value=>Number.isInteger(value)?value.toLocaleString('en'):value.toFixed(2);
@@ -19,18 +20,20 @@ const level=options=>percent(100-options.errorRate);
 const intervalTitle=options=>comparisonName(options.comparison)+': differences of means with '+level(options)+(options.comparison==='fisher'?' individual':' simultaneous')+' intervals';
 const drawnPairs=pairs=>pairs.length<=MAX_DRAWN_PAIRS?pairs:pairs.map((pair,index)=>({pair,index})).sort((a,b)=>a.pair.p-b.pair.p).slice(0,MAX_DRAWN_PAIRS).sort((a,b)=>a.index-b.index).map(({pair})=>pair);
 
-export function oneWayAnovaFigure(data,graph,width,requestedHeight=graph.formatting?.chartSize?.height){
+/** Draws every chart in one figure, or a single one when `only` names it. */
+export function oneWayAnovaFigure(data,graph,width,requestedHeight=graph.formatting?.chartSize?.height,only=null){
+ const charts=anovaCharts(data),shown=key=>charts.includes(key)&&(!only||only===key),lead=!only||only===charts[0];
  const style=normalizeOneWayAnovaStyle(graph.formatting?.oneWayAnovaStyle??{}),{result,request:{options}}=data,{samples,test,comparisons,residuals,unit}=result;
  const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides),ink=template.layout.font.color,palette=template.layout.colorway,font=template.layout.font.size;
  const adaptive=adaptiveFormat(graph),formatting=graph.formatting,decimals=style.decimals??anovaDecimals(samples),text=value=>numberText(value,decimals),units=unit?' '+escape(unit):'';
  const colors=samples.map((_,index)=>style[ANOVA_COLORS[index]]??palette[index%palette.length]),meanColor=style.meanColor??ink,labelSize=adaptive.tickFontSize??font,tickSize=adaptive.tickFontSize?{tickfont:{size:labelSize}}:{};
- const has=name=>options.graphs.includes(name),points=has('points'),box=has('box'),interval=has('interval'),main=points||box||interval;
- const pairs=has('differences')&&comparisons?drawnPairs(comparisons.pairs):[],panels=ANOVA_RESIDUAL_GRAPHS.filter(has);
- const title=graph.title,showResult=style.showResult!==false,margin={l:64,r:28,t:(title?44:16)+(showResult?26:8)+(width<640?22:0),b:8},guides=main?style.guides??[]:[];
+ const has=name=>options.graphs.includes(name),points=has('points'),box=has('box'),interval=has('interval'),main=shown('main');
+ const pairs=shown('differences')?drawnPairs(comparisons.pairs):[],panels=ANOVA_RESIDUAL_GRAPHS.filter(shown);
+ const title=lead?graph.title:'',showResult=lead&&style.showResult!==false,margin={l:64,r:28,t:(title?44:16)+(showResult?26:8)+(width<640?22:0),b:8},guides=main?style.guides??[]:[];
  const pixels=width-margin.l-margin.r,columns=Math.min(panels.length,panelColumns(width,panels.length,adaptive,2,300)),rows=columns?Math.ceil(panels.length/columns):0;
 
  // Stack the panels in rows. Each row keeps room above for its title and below for its axis.
- const bands=[...(main?[{size:330,above:0,below:result.categoryLabel?74:58}]:[]),...(pairs.length?[{size:Math.max(90,pairs.length*26+16),above:34,below:58}]:[]),...Array.from({length:rows},()=>({size:210,above:34,below:58}))];
+ const bands=[...(main?[{size:330,above:0,below:result.categoryLabel?74:58}]:[]),...(pairs.length?[{size:Math.max(90,pairs.length*26+16),above:34,below:58}]:[]),...Array.from({length:rows},()=>({size:only?300:210,above:34,below:58}))];
  const fixed=bands.reduce((sum,band)=>sum+band.above+band.below,0),natural=bands.reduce((sum,band)=>sum+band.size,0),wanted=requestedHeight?Math.max(240,requestedHeight):margin.t+margin.b+fixed+natural;
  const scale=Math.max(.2,(wanted-margin.t-margin.b-fixed)/natural),height=Math.round(Math.max(wanted,margin.t+margin.b+fixed+natural*scale)),inside=height-margin.t-margin.b;
  let used=0;
@@ -79,8 +82,8 @@ export function oneWayAnovaFigure(data,graph,width,requestedHeight=graph.formatt
   if(!column)band=nextBand();
   const x={type:'linear',anchor:'y'+at,domain:[x0,Math.min(1,x1)],zeroline:false,showgrid:false,nticks:6,...tickSize},y={type:'linear',anchor:'x'+at,domain:[band.bottom,band.top],zeroline:false,showgrid:grid,automargin:!column,nticks:6,...tickSize};
   layout['xaxis'+at]=x;layout['yaxis'+at]=y;
-  const titles={probability:'Normal probability plot of residuals',residuals:'Histogram of residuals',fits:'Residuals versus fits',order:'Residuals versus order'},label=(node,value)=>{node.title={text:value,standoff:6};};
-  heading(band,x0,titles[panel]);
+  const label=(node,value)=>{node.title={text:value,standoff:6};};
+  heading(band,x0,CHART_NAMES[panel]);
   if(panel==='residuals'){
    const {histogram}=residuals;
    label(x,residualName);label(y,'Count');
@@ -143,12 +146,15 @@ export function oneWayAnovaCsv(data){
    ...(comparisons?[['Comparisons',comparisonName(options.comparison)],['Error rate (%)',options.errorRate]]:[]),['Conclusion',conclusion.text],...checks.map(check=>['Check: '+check.name,check.message])].map(line)];
 }
 
-export function renderOneWayAnova(document,host,data,graph,onReady,onError,onRow){
- const {columnIds,graphs}=data.request.options,{samples,comparisons,residuals}=data.result;
+export function renderOneWayAnova(document,host,data,graph,onReady,onError,onRow,onStyle){
+ const {columnIds,graphs}=data.request.options,{samples,comparisons,residuals}=data.result,{combined=false,sizes:saved}=graph.formatting?.oneWayAnovaStyle??{},charts=anovaCharts(data);
+ let sizes={...saved};
  return renderTTest(document,host,data,graph,{name:ONE_WAY_ANOVA_NAME,figure:(width,height)=>oneWayAnovaFigure(data,graph,width,height),
   tables:tables(data,graph.formatting?.oneWayAnovaStyle?.decimals??anovaDecimals(samples)),withoutGroup:'rows without a factor level',
   advice:'The worksheet cannot show whether values were collected independently and in random order. Confirm that yourself.',
   limited:[graphs.includes('differences')&&comparisons?.pairs.length>MAX_DRAWN_PAIRS?'The chart draws the '+MAX_DRAWN_PAIRS+' pairs with the smallest p-values. The table lists all '+comparisons.pairs.length+'.':'',
    graphs.includes('points')&&samples.some(sample=>sample.marks.length<sample.n)||residuals.points.length<residuals.total&&graphs.some(item=>['probability','fits','order'].includes(item))?'The chart draws a sample of the points. The results use every value.':''].filter(Boolean).join(' '),
+  charts:charts.length>1?{combined,onCombined:onStyle&&(value=>onStyle({combined:value})),items:charts.map(key=>({key,name:CHART_NAMES[key],size:sizes[key]??null,figure:(width,height)=>oneWayAnovaFigure(data,graph,width,height??null,key)})),
+   onSize(key,size){sizes={...sizes,[key]:size};onStyle?.({sizes});}}:null,
   columnOf:sample=>columnIds[sample]},{onReady,onError,onRow});
 }

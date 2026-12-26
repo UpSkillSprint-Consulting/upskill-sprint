@@ -57,7 +57,7 @@ import {renderTornadoSummary,tornadoCsv} from './tornado-render.mjs';
 import {createTornadoOptions} from './tornado-style.mjs';
 import {ONE_WAY_ANOVA,ONE_WAY_ANOVA_NAME} from './one-way-anova.mjs';
 import {oneWayAnovaCsv} from './one-way-anova-render.mjs';
-import {createOneWayAnovaOptions} from './one-way-anova-style.mjs';
+import {anovaCharts,createOneWayAnovaOptions,normalizeOneWayAnovaStyle} from './one-way-anova-style.mjs';
 import {ONE_SAMPLE_T,ONE_SAMPLE_T_NAME} from './one-sample-t.mjs';
 import {oneSampleTCsv} from './one-sample-t-render.mjs';
 import {createOneSampleTOptions} from './one-sample-t-style.mjs';
@@ -1751,7 +1751,9 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     const residual360=result.request.options?.regression?.dashboard==='residual360';
     const separateResiduals=residual360&&graph.formatting?.regressionStyle?.dashboard?.view==='separate';
     const separateTimeSeries=series[0]?.timeSeries?.request.options.layout==='separate';
-    sizing.load(series.length&&!separateResiduals&&!separateTimeSeries?result.id:null,separateResiduals||separateTimeSeries?null:graph.formatting?.chartSize);
+    const separateAnova=result.kind===ONE_WAY_ANOVA&&Boolean(data)&&!graph.formatting?.oneWayAnovaStyle?.combined&&anovaCharts(data).length>1;
+    const separateCharts=separateResiduals||separateTimeSeries||separateAnova;
+    sizing.load(series.length&&!separateCharts?result.id:null,separateCharts?null:graph.formatting?.chartSize);
     axisEditor.load(!residual360&&series.length?result.id:null,residual360?[]:adjustableAxes(series),
       legacyRange?{value:legacyRange,...graph.formatting.axisBounds}:graph.formatting?.axisBounds);
     chartHost.tabIndex=series.length?0:-1;
@@ -1878,6 +1880,16 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
     };
     const onXbarPanelSize=isSubgroupChart(result.kind)?(key,size)=>saveSubgroupView({[key]:size}):undefined;
     const onXbarChartView=isPagedControlChart(result.kind)?saveSubgroupView:undefined;
+    const onAnovaStyle=result.kind===ONE_WAY_ANOVA?patch=>{
+      if(!ready||documents.get(active)!==result||cached.get(active)!==data||previewGraph)return;
+      const formatting=result.graph.formatting??defaultPlotFormatting(result.graph.grid),oneWayAnovaStyle=normalizeOneWayAnovaStyle({...formatting.oneWayAnovaStyle,...patch});
+      result.graph={...result.graph,formatting:{...formatting,oneWayAnovaStyle}};
+      changed();
+      if(!inspector.hidden)oneWayAnovaOptions.load(true,oneWayAnovaStyle,data);
+      if(!Object.hasOwn(patch,'combined'))return;
+      renderBody();
+      chartHost.querySelector('.pp-ttest-layout select')?.focus({preventScroll:true});
+    }:undefined;
     const storeImr=isControlChart(result.kind)&&authorize?async part=>{
       const current=await authorize();
       if(!current()||!ready||documents.get(active)!==result||cached.get(active)!==data||previewGraph)
@@ -1918,7 +1930,7 @@ export function createResultWorkspaceView({document,api,root,navigator,graphNavi
       },
     }:undefined;
     chart.show(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},
-      {...fusionActions,...timeSeriesActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,onImrStream,storeImr,onXbarPanelSize,onXbarChartView},view=>{
+      {...fusionActions,...timeSeriesActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,onImrStream,storeImr,onXbarPanelSize,onXbarChartView,onAnovaStyle},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       if(result.kind===PARETO){
