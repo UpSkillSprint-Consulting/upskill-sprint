@@ -20,6 +20,8 @@ import {PARETO,PARETO_NAME} from './pareto.mjs';
 import {TWO_SAMPLE_T} from './two-sample-t.mjs';
 import {createPairedTSetup,createTwoSampleTSetup} from './t-test-setup.mjs';
 import {PAIRED_T} from './paired-t.mjs';
+import {ONE_WAY_ANOVA} from './one-way-anova.mjs';
+import {createOneWayAnovaSetup} from './one-way-anova-setup.mjs';
 import {ONE_SAMPLE_T} from './one-sample-t.mjs';
 import {createOneSampleTSetup} from './one-sample-t-setup.mjs';
 import {TORNADO} from './tornado.mjs';
@@ -51,6 +53,7 @@ export const worksheetPlotSetups=new Map([
  [TWO_SAMPLE_T,createTwoSampleTSetup],
  [PAIRED_T,createPairedTSetup],
  [ONE_SAMPLE_T,createOneSampleTSetup],
+ [ONE_WAY_ANOVA,createOneWayAnovaSetup],
  [PARETO,config=>createBarChartSetup(config,{method:PARETO,name:PARETO_NAME})],
  [BOX_PLOT,createBoxPlotSetup],
  [BOX_VIOLIN,createBoxPlotSetup],

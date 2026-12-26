@@ -794,6 +794,9 @@
 .pp-ttest { max-width: 62rem; }
 .pp-ttest-verdict { margin-block: .25rem .75rem; padding: .6rem .8rem; border-inline-start: 4px solid var(--pp-app-muted); background: var(--pp-app-subtle); font-weight: 600; }
 .pp-ttest-verdict[data-significant="true"] { border-inline-start-color: var(--pp-app-accent); }
+.pp-ttest-layout { display: inline-flex; align-items: center; gap: .4rem; margin-block-end: .6rem; }
+.pp-ttest-layout[hidden] { display: none; }
+.pp-ttest-chart { margin-block-end: 1.1rem; }
 .pp-ttest .pp-table-scroll { margin-block: .5rem; }
 .pp-ttest .pp-table-scroll :is(th, td) { white-space: nowrap; }
 .pp-ttest-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .5rem 1.5rem; }

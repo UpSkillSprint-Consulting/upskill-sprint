@@ -53,11 +53,12 @@ export function createChartSizingView(document,canvas,onChange,{frameSelector='[
   graphic=next;
   if(graphic)observe?.observe(graphic);
   position();
-  if(graphic&&controls.open&&!size&&!editing)syncFields();
  }
  function position(){
   handle.hidden=!graphic||!active;
   if(handle.hidden)return;
+  // A chart can settle on its real size after it is added, so keep the automatic size up to date.
+  if(controls.open&&!size&&!editing&&!drag)syncFields();
   const target=graphic.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
   handle.style.left=(target.right-frame.left+viewport.scrollLeft)+'px';
   handle.style.top=(target.bottom-frame.top+viewport.scrollTop)+'px';

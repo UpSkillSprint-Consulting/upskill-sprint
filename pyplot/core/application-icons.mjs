@@ -30,6 +30,7 @@ const paths = new Map([
   ['time-series', [['axes','M3 3v18h18'],['trend','M5 16l4-6 4 3 5-7 3 2'],['ticks','M8 21v-2m5 2v-2m5 2v-2']]],
   ['bar-chart', [['axes','M3 3v18h18'],['bars','M6 5h12v3H6z M6 10h8v3H6z M6 15h15v3H6z']]],
   ['tornado', [['axes','M12 3v18'],['bars','M3 4h9v3H3z M12 4h9v3h-9z M6 10h6v3H6z M12 10h6v3h-6z M9 16h3v3H9z M12 16h2v3h-2z']]],
+  ['one-way-anova', [['axes','M3 3v18h18'],['boxes','M5 12h3v5H5z M10.5 7h3v6h-3z M16 9h3v5h-3z'],['means','M5 14.5h3 M10.5 10h3 M16 11.5h3']]],
   ['one-sample-t', [['axes','M3 3v18h18'],['box','M9 8h7v7H9z M9 11h7 M12.5 5v3m0 7v3'],['target','M5 13h2m2 0h2m2 0h2m2 0h2m2 0h1']]],
   ['two-sample-t', [['axes','M3 3v18h18'],['boxes','M6 11h4v6H6z M8 8v3m0 6v2 M15 6h4v6h-4z M17 4v2m0 6v3'],['difference','M8 14l9-5']]],
   ['paired-t', [['axes','M3 3v18h18'],['points','M8 8h.1M8 12h.1M8 16h.1M18 5h.1M18 9h.1M18 13h.1'],['pairs','M8 8l10-3M8 12l10-3M8 16l10-3']]],

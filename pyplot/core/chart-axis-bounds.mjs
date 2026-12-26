@@ -40,6 +40,10 @@ export function adjustableAxes(series){
  if(plot.capability)return [['x','Measurement axis'],['y','Histogram scale']];
  if(plot.spatial)return [['x','X axis'],['y','Y axis'],...(plot.spatial.request.options.mode==='3d'?[['z','Z axis']]:[])];
  if(plot.pareto)return [['value','Bar value axis'],['probability','Cumulative axis (%)']];
+ if(plot.oneWayAnova){
+  const {graphs,comparison}=plot.oneWayAnova.request.options;
+  return [...(graphs.some(graph=>['points','box','interval'].includes(graph))?[['value','Measurement axis']]:[]),...(graphs.includes('differences')&&comparison!=='none'?[['secondary','Difference axis']]:[])];
+ }
  if(plot.oneSampleT)return [['value','Measurement axis']];
  if(plot.pairedT)return plot.pairedT.result.cloud?[['value','Measurement axis']]:[];
  if(plot.twoSampleT)return [['value','Measurement axis']];

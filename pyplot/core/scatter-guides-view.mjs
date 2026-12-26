@@ -90,7 +90,7 @@ export function createScatterGuidesView(document){
       heading.textContent=measurementZones?'Reference lines and zones':histogramMetric?'Reference lines':'Reference lines and target bands';
       entries.length=0;rows.replaceChildren();
       if(!panel.hidden){
-        if(bar)formatting=formatting.barStyle??formatting.tornadoStyle??formatting.twoSampleTStyle??formatting.pairedTStyle??formatting.oneSampleTStyle??{};
+        if(bar)formatting=formatting.barStyle??formatting.tornadoStyle??formatting.twoSampleTStyle??formatting.pairedTStyle??formatting.oneSampleTStyle??formatting.oneWayAnovaStyle??{};
         if(paretoAxes)formatting=formatting.paretoStyle??{};
         for(const guide of formatting.guides??[])add(guide);
         if(bar&&formatting.reference!==undefined&&!formatting.guides?.length)
