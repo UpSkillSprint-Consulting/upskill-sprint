@@ -791,6 +791,17 @@
 .pp-bar-category-list li { margin-block: .25rem; }
 .pp-bar-category-list button { margin-inline: .2rem; }
 .pp-bar-surface { position: relative; }
+.pp-ttest { max-width: 62rem; }
+.pp-ttest-verdict { margin-block: .25rem .75rem; padding: .6rem .8rem; border-inline-start: 4px solid var(--pp-app-muted); background: var(--pp-app-subtle); font-weight: 600; }
+.pp-ttest-verdict[data-significant="true"] { border-inline-start-color: var(--pp-app-accent); }
+.pp-ttest .pp-table-scroll { margin-block: .5rem; }
+.pp-ttest .pp-table-scroll :is(th, td) { white-space: nowrap; }
+.pp-ttest-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .5rem 1.5rem; }
+.pp-ttest-details h4 { margin-block: .75rem .35rem; }
+.pp-ttest-method { display: grid; grid-template-columns: auto 1fr; gap: .2rem .9rem; margin: 0; }
+.pp-ttest-method dd { margin: 0; }
+.pp-ttest-checks ul { margin: 0; padding: 0; list-style: none; }
+.pp-ttest-checks li { margin-block: .35rem; }
 .pp-bar-panel-open { position: absolute; transform: translate(-100%, calc(-100% - 2px)); }
 .pp-regression-residuals { width: min(100%, 75rem); margin-inline: auto; }
 .pp-residual360-view { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: .5rem; }

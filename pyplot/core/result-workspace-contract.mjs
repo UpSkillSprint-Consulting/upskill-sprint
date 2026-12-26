@@ -18,6 +18,7 @@ import {CORRELATION_BUBBLE_MATRIX,isCorrelationMatrix} from './correlation-heatm
 import {DENSITY_PLOT,densityGroupingRequest} from './density-plot.mjs';
 import {TIME_SERIES,normalizeTimeSeriesView} from './time-series.mjs';
 import {TORNADO} from './tornado.mjs';
+import {TWO_SAMPLE_T} from './two-sample-t.mjs';
 import {BAR_CHART} from './bar-chart.mjs';
 import {distributionGroupingRequest,isDistributionPlot} from './distribution-plot.mjs';
 import {BOX_PLOT,usesExpandedBoxPlotGroups} from './boxplot.mjs';
@@ -94,6 +95,7 @@ export const NP_CHART_WORKSPACE_VERSION=60;
 export const TIME_SERIES_WORKSPACE_VERSION=61;
 export const GPM_WORKSPACE_VERSION=62;
 export const TORNADO_WORKSPACE_VERSION=63;
+export const TWO_SAMPLE_T_WORKSPACE_VERSION=64;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -108,7 +110,7 @@ export function resultSource(result) {
 
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{},validateBox=()=>{},validateProbability=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
-  if(![TORNADO_WORKSPACE_VERSION,GPM_WORKSPACE_VERSION,TIME_SERIES_WORKSPACE_VERSION,NP_CHART_WORKSPACE_VERSION,P_CHART_WORKSPACE_VERSION,U_CHART_WORKSPACE_VERSION,INITIAL_U_CHART_WORKSPACE_VERSION,C_CHART_WORKSPACE_VERSION,XBAR_S_WORKSPACE_VERSION,XBAR_R_WORKSPACE_VERSION,IMR_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,CAPABILITY_WORKSPACE_VERSION,BOX_HISTOGRAM_WORKSPACE_VERSION,DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,PROBABILITY_WORKSPACE_VERSION,SCATTER_3D_WORKSPACE_VERSION,PARETO_WORKSPACE_VERSION,RAINCLOUD_WORKSPACE_VERSION,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
+  if(![TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,GPM_WORKSPACE_VERSION,TIME_SERIES_WORKSPACE_VERSION,NP_CHART_WORKSPACE_VERSION,P_CHART_WORKSPACE_VERSION,U_CHART_WORKSPACE_VERSION,INITIAL_U_CHART_WORKSPACE_VERSION,C_CHART_WORKSPACE_VERSION,XBAR_S_WORKSPACE_VERSION,XBAR_R_WORKSPACE_VERSION,IMR_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,CAPABILITY_WORKSPACE_VERSION,BOX_HISTOGRAM_WORKSPACE_VERSION,DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,PROBABILITY_WORKSPACE_VERSION,SCATTER_3D_WORKSPACE_VERSION,PARETO_WORKSPACE_VERSION,RAINCLOUD_WORKSPACE_VERSION,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
        MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,BOX_PLOT_WORKSPACE_VERSION,EXPANDED_BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,VIOLIN_PLOT_WORKSPACE_VERSION,BOX_VIOLIN_WORKSPACE_VERSION,DENSITY_PLOT_WORKSPACE_VERSION,CORRELATION_WORKSPACE_VERSION,SCATTER_MATRIX_WORKSPACE_VERSION,DISTRIBUTION_WORKSPACE_VERSION,SIMPLE_REGRESSION_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
@@ -139,6 +141,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     const timeSeries=input.schemaVersion>=TIME_SERIES_WORKSPACE_VERSION&&document?.kind===TIME_SERIES;
     const bar=input.schemaVersion>=BAR_CHART_WORKSPACE_VERSION&&document?.kind===BAR_CHART;
     const tornado=input.schemaVersion>=TORNADO_WORKSPACE_VERSION&&document?.kind===TORNADO;
+    const twoSampleT=input.schemaVersion>=TWO_SAMPLE_T_WORKSPACE_VERSION&&document?.kind===TWO_SAMPLE_T;
     const pareto=input.schemaVersion>=PARETO_WORKSPACE_VERSION&&document?.kind===PARETO;
     const spatial=input.schemaVersion>=SCATTER_3D_WORKSPACE_VERSION&&document?.kind===SCATTER_3D;
     const probability=input.schemaVersion>=PROBABILITY_WORKSPACE_VERSION&&document?.kind===PROBABILITY_DISTRIBUTIONS;
@@ -151,11 +154,11 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       ...(timeSeries?['timeSeriesView']:[]),...(allowsSummary?['showDataSummary']:[]),...(allowsHistogramView?['histogramView']:[]),...(allowsScatterGroupView?['scatterGroupView']:[])]);
     if(allowsSummary&&Object.hasOwn(document,'showDataSummary')&&typeof document.showDataSummary!=='boolean')invalid();
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
-       document.title.length>120||(!histogram&&!scatter&&!box&&!violin&&!combined&&!boxHistogram&&!raincloud&&!density&&!correlation&&!scatterMatrix&&!distribution&&!bar&&!tornado&&!pareto&&!spatial&&!probability&&!capability&&!imr&&!quantileModel&&!timeSeries&&!gpm&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
+       document.title.length>120||(!histogram&&!scatter&&!box&&!violin&&!combined&&!boxHistogram&&!raincloud&&!density&&!correlation&&!scatterMatrix&&!distribution&&!bar&&!tornado&&!twoSampleT&&!pareto&&!spatial&&!probability&&!capability&&!imr&&!quantileModel&&!timeSeries&&!gpm&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
     const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter&&!raincloud&&!boxHistogram&&!timeSeries,histogram:histogram||boxHistogram,measurementZones:boxHistogram,box:box||combined||boxHistogram,
       violin:violin||combined,combined:combined||boxHistogram,density:density||distribution,
-      correlation:document.kind===CORRELATION_BUBBLE_MATRIX?'bubble':correlation,scatterMatrix,capability,imr,distribution,bar,tornado,pareto,spatial,regression:scatter&&input.schemaVersion>=SIMPLE_REGRESSION_WORKSPACE_VERSION&&Boolean(document.request?.options?.regression)});
+      correlation:document.kind===CORRELATION_BUBBLE_MATRIX?'bubble':correlation,scatterMatrix,capability,imr,distribution,bar,tornado,twoSampleT,pareto,spatial,regression:scatter&&input.schemaVersion>=SIMPLE_REGRESSION_WORKSPACE_VERSION&&Boolean(document.request?.options?.regression)});
     if((graph.formatting?.chartSize||graph.formatting?.axisBounds||graph.formatting?.adaptive)&&input.schemaVersion<CHART_SIZE_WORKSPACE_VERSION)invalid();
     if(graph.formatting?.boxStyle&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION)invalid();
     if(input.schemaVersion<HISTOGRAM_APPEARANCE_WORKSPACE_VERSION&&(graph.formatting?.histogramAppearance||graph.formatting?.histogramXReference||
@@ -221,7 +224,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       return {...document,request,graph,...(document.quantileDashboard===undefined?{}:
        {quantileDashboard:normalizeQuantileDashboard(document.quantileDashboard)})};
     }
-    if(box||violin||combined||boxHistogram||raincloud||density||correlation||scatterMatrix||distribution||bar||tornado||pareto||spatial||capability||imr||timeSeries||gpm){
+    if(box||violin||combined||boxHistogram||raincloud||density||correlation||scatterMatrix||distribution||bar||tornado||twoSampleT||pareto||spatial||capability||imr||timeSeries||gpm){
       const request=normalizeStatisticalRequest(document.request);
       if(request.method!==document.kind||request.options.listGroups||request.options.categoryCatalog||request.options.drilldown||request.options.inspectPair||request.options.rowPage!==undefined||request.options.raincloudRead||
          !correlation&&!scatterMatrix&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION&&usesExpandedBoxPlotGroups(request.options))invalid();

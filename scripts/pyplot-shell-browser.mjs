@@ -8,6 +8,7 @@ import {checkRendererCapabilities} from './pyplot-fixtures/renderer-capabilities
 import {checkBoxViolin} from './pyplot-fixtures/boxviolin-browser.mjs';
 import {checkBoxHistogram} from './pyplot-fixtures/box-histogram-browser.mjs';
 import {checkScatter3d} from './pyplot-fixtures/scatter-3d-browser.mjs';
+import {checkTwoSampleT} from './pyplot-fixtures/two-sample-t-browser.mjs';
 import {checkTornado} from './pyplot-fixtures/tornado-browser.mjs';
 import {checkPareto} from './pyplot-fixtures/pareto-browser.mjs';
 import {checkRaincloud} from './pyplot-fixtures/raincloud-browser.mjs';
@@ -67,6 +68,7 @@ const featureChecks=[
   {flag:'PYPLOT_DENSITY_ONLY',message:'Density Plot layouts, smoothing, themes and workspace restore',run:checkDensityPlot},
   {flag:'PYPLOT_BOXVIOLIN_ONLY',message:'BoxViolin shared scale, independent settings, reflow and restore',run:checkBoxViolin},
   {flag:'PYPLOT_TORNADO_ONLY',message:'Tornado Chart sides, options, resizing, source rows, correlation, export and restore',run:checkTornado},
+  {flag:'PYPLOT_TWO_SAMPLE_T_ONLY',message:'2-Sample t setup, report, options, resizing, export, editing and restore',run:checkTwoSampleT},
   {flag:'PYPLOT_VIOLIN_ONLY',message:'Violin Plot layouts, smoothing, customization and workspace restore',run:checkViolinPlot},
   // The Bar Chart group already runs these two.
   {flag:'PYPLOT_PARETO_ONLY',onlyWhenNamed:true,message:'Pareto Chart setup, styling, row lookup and docked editing',run:checkPareto},
