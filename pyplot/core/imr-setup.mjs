@@ -422,7 +422,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
     ...(defectChart?['exposureColumnId','historicalMeanColumnId']:[])])fields[key].value='';
    for(const [index,option] of [...fields.measurements.options].entries())option.selected=index===0;
    if(request)restore(request.options);
-   run.textContent=(request?'Update ':'Run ')+name;status.textContent='';sync();
+   run.textContent=(request?'Update ':runChart?'Create ':'Run ')+name;status.textContent='';sync();
    if(rate&&request?.options.stageColumnId)void previewStages();
   },
   willSelect:stop,
