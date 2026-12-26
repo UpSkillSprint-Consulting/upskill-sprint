@@ -1,3 +1,4 @@
+import {createRemovedResults} from './removed-results.mjs';
 import {reportBlocks,resultClipboard} from './result-copy.mjs';
 import {RUN_CHART} from './run-chart.mjs';
 import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
@@ -144,7 +145,7 @@ function isAnalysis({kind,request}){
     kind===SCATTERPLOT&&!options?.fusion&&Boolean(options?.regression||options?.quantileRegression);
 }
 
-export function createResultWorkspaceView({document,api,root,tabHost,navigator,graphNavigator=navigator,showResultCounts=()=>{},linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
+export function createResultWorkspaceView({document,api,root,tabHost,removedHosts,navigator,graphNavigator=navigator,showResultCounts=()=>{},linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
   const documents=new Map(),latest=new Map(),datasetNames=new Map(),filters=new Map(),pending=new Map(),cached=new Map();
   const legendMetadata=new WeakMap();
   let open=[],active=null,ready=false,visible=false,timer,themeTicket=0;
@@ -2378,16 +2379,29 @@ export function createResultWorkspaceView({document,api,root,tabHost,navigator,g
     if(!cached.has(key)||pendingGroupPanels(documents.get(key),cached.get(key)))void refreshResult(key,false);
     queueLive();
   }
-  // Closing a tab keeps the result in the project. Removing takes it out of the project, tab included.
+  const removed=createRemovedResults({document,hosts:removedHosts??Object.fromEntries(['group','heading','list','notice'].map(key=>[key,el('div')])),restore(entry){
+    const {result,data,index,tab}=entry;
+    if(!ready)return 'The project is not open.';
+    if(documents.size>=MAX_RESULTS)return 'A project holds up to '+MAX_RESULTS+' results. Remove one before you restore another.';
+    const saved=[...documents];saved.splice(index,0,[result.id,result]);
+    documents.clear();for(const [id,item] of saved)documents.set(id,item);
+    if(data)cached.set(result.id,data);
+    if(tab>=0)open.splice(Math.min(tab,open.length),0,result.id);
+    changed();select(result.id);
+    return true;
+  }});
+  // Closing a tab keeps the result in the project. Removing takes it out of the project, tab included, until it is undone.
   function removeResult(key){
     const result=documents.get(key);
-    if(!ready||!result||!document.defaultView.confirm('Remove "'+result.title+'" from this project? This cannot be undone.'))return;
+    if(!ready||!result)return;
+    const entry={title:result.title,result,data:cached.get(key),index:[...documents.keys()].indexOf(key),tab:open.indexOf(key)};
     const names=()=>[...new Set([navigator,graphNavigator])].flatMap(host=>[...host.querySelectorAll('[data-result]')]);
     const fromList=document.activeElement?.dataset?.remove===key;
     const index=names().findIndex(item=>item.dataset.result===key);
     cancel(key);documents.delete(key);cached.delete(key);
     if(open.includes(key))closeTab(key);
     else{render();changed();}
+    removed.add(entry,MAX_RESULTS);
     if(!fromList)return;
     const left=names().filter(item=>!item.closest('[hidden]'));
     const next=left[Math.min(index,left.length-1)];
@@ -2480,7 +2494,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,navigator,g
     hover.suspend();hover.load(false,null,undefined);
     clearExport();
     for(const key of pending.keys())cancel(key);
-    dismissProbability();documents.clear();cached.clear();latest.clear();datasetNames.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
+    dismissProbability();removed.clear();documents.clear();cached.clear();latest.clear();datasetNames.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
     keepInspector.checked=false;restoreInspector=false;
     quantileTemplates=[];
     resize.value='272';layout.style.removeProperty('--pp-result-inspector-width');
@@ -2502,6 +2516,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,navigator,g
           changed();
         }
       }
+      if(workspace)removed.keep(({result})=>!resultSource(result).datasetId||latest.has(resultSource(result).datasetId));
       if(active&&(!cached.has(active)||pendingGroupPanels(documents.get(active),cached.get(active)))&&
          latest.has(resultSource(documents.get(active)).datasetId))void refreshResult(active,false);
       render();queueLive();
