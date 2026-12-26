@@ -189,7 +189,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    const row=Number(cell.dataset.pePosition),column=Number(cell.dataset.peColumn);
    cell.setAttribute('aria-selected',String(inRange(row,column)));
   }
-  highlight=mode==='page'?null:{mode:mode??'cell',rowId:tile.rows[point.row].id,columnId:tile.columns[point.column].id};
+  highlight=mode==='page'?null:{mode:mode??'cell',rowId:tile.rows[point.row].id,columnId:tile.columns[point.column].id,
+   ...(mode==='column'?{columnIds:tile.columns.slice(range.left,range.right+1).map(({id})=>id)}:{})};
   if(mode!=='column'&&columnNote&&el.status.textContent===columnNote)status('');
   showHighlight();
   updateWorksheetControls();
@@ -1043,6 +1044,11 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    el.scroll.scrollLeft=0;
    goToRow(rowIndex);
    onConfigurationChanged();
+  },
+  /** Columns selected by their headings. The key changes with every new selection. */
+  getSelectedColumns(){
+   if(!current||highlight?.mode!=='column')return null;
+   return {key:highlight,columns:highlight.columnIds.flatMap(id=>current.columns.find(column=>column.id===id)??[])};
   },
   getWorkspaceState(){
    return current?{datasetPin:currentKey(),query:structuredClone(view),columnId:chooseColumn()?.id,columnOffset}:null;

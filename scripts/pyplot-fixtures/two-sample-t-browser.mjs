@@ -34,8 +34,22 @@ export async function checkTwoSampleT(browser,origin){
   await command.click();
   await ui.getByRole('dialog',{name:'2-Sample t',exact:true}).waitFor();
   const setup=ui.locator('#pp-two-sample-t'),input=name=>setup.getByLabel(name,{exact:true});
+  // Columns selected by their headings are already filled in. A later choice in the window is kept.
+  const chosen=name=>input(name).evaluate(node=>node.selectedOptions[0]?.textContent);
+  const open=async()=>{await menu('Stat').click();await menu('Basic Statistics').click();await command.click();await setup.waitFor();};
+  const heading=name=>ui.locator('#pe-table [data-pe-column-id]').filter({hasText:name}).first().locator('.pp-worksheet-column-index');
+  assert.equal(await input('Samples').inputValue(),'');
+  await close.press('Enter');
+  await heading('Shift').click();
+  await heading('Diameter').click({modifiers:['Shift']});
+  await open();
+  assert.equal(await chosen('Samples'),'Diameter (mm)');
+  assert.equal(await chosen('Sample IDs'),'Shift');
+  await input('Samples').selectOption({label:'After'});
+  await close.press('Enter');
+  await open();
+  assert.equal(await chosen('Samples'),'After');
   await input('Samples').selectOption({label:'Diameter (mm)'});
-  await input('Sample IDs').selectOption({label:'Shift'});
   await setup.getByText('Difference = mean of Day − mean of Night.',{exact:true}).waitFor();
   await setup.getByRole('button',{name:'Create 2-Sample t',exact:true}).click();
   await setup.waitFor({state:'hidden'});
