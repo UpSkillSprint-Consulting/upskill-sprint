@@ -171,7 +171,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
     const view=document.getElementById(id);
     if(view)view.inert=replacing;
    }
-   if(resultSurface)resultSurface.root.inert=replacing;
+   for(const area of [resultSurface?.root,resultSurface?.tabHost])if(area)area.inert=replacing;
   },
   captureConfiguration:()=>({explorer:explorer.getWorkspaceState(),selector:selector.getConfirmed()??analyses.at(-1)?.specification??null,provider:analysis.getWorkspaceState(),
    ...(analyses.length?{analyses}:{}),

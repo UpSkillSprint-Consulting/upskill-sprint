@@ -250,7 +250,7 @@ test('a chart opens in Results as soon as it is created and its setup window clo
   assert.fail(message+': '+el('sp-state').textContent);
  };
  const setup=el('pp-statistical-profile'),host=setup.closest('.pp-shell-tool');
- const tabs=()=>[...document.querySelectorAll('.pp-result-workspace [role=tab]')];
+ const tabs=()=>[...document.querySelectorAll('.pp-result-tabs [role=tab]')];
  const runWith=async kind=>{
   shell.reveal(setup);
   el('sp-kind').value=kind;el('sp-kind').dispatchEvent(new Event('change'));
