@@ -24,7 +24,7 @@ const WORDS={
  'graph.regression':'fitted line plot linear model least squares ols trend r squared','graph.quantile-regression':'percentile lines',
  'graph.residual360':'residual plots diagnostics regression','graph.pareto':'80 20 vital few defects ranking','graph.time-series':'trend line chart over time',
  'graph.bar-chart':'column chart bars totals counts','graph.tornado':'sensitivity butterfly diverging bars','graph.raincloud':'half violin distribution points','graph.marginal':'scatter histogram',
- 'file.import':'import data excel csv load upload','file.workspaces':'open project saved cloud','file.new':'new project','file.save':'save project',
+ 'file.import':'open file excel csv load upload','file.workspaces':'workspace saved cloud export','file.new':'workspace','file.save':'workspace',
  'data.datasets':'worksheets versions delete rename','data.transform':'calculator formula recode merge join stack filter derive','data.validate':'missing data quality rules check','view.explorer':'grid sheet cells table',
  'view.theme-gallery':'colors colours style palette appearance','edit.undo':'back revert','help.connection':'status online',
 };
