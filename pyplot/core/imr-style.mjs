@@ -1,3 +1,4 @@
+import {RUN_CHART} from './run-chart.mjs';
 import {DataError} from './data-error.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {GUIDE_DASHES} from './scatter-guides.mjs';
@@ -105,6 +106,7 @@ export function normalizeImrStyle(input){
 }
 
 export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr',mean='Individuals',range='Moving Range',single=false}={}){
+ const runChart=slug===RUN_CHART;
  const root=document.createElement('details'),summary=document.createElement('summary');
  summary.textContent=prefix+' panels and guides';root.append(summary);parent.append(root);
  const controls={};
@@ -117,15 +119,16 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
  const stream=add('stream','Measurement and stream','select',[]);
  for(const [key,label] of Object.entries({sharedY:'Match Y-scales across comparable streams',connect:'Connect observations',
   markers:'Show observation markers',limits:'Show control limits',center:'Show center lines',stages:'Show stage separators',
-  labels:'Show limit labels',shade:'Shade between control limits',alert:'Highlight latest signal'}))add(key,label,'checkbox');
- for(const [key,label] of Object.entries({individualColor:mean+' color',rangeColor:range+' color',signalColor:'Flagged point color',
+  labels:runChart?'Show median labels':'Show limit labels',shade:'Shade between control limits',alert:'Highlight latest signal'}))
+  if(!runChart||!['limits','shade','alert'].includes(key))add(key,label,'checkbox');
+ for(const [key,label] of Object.entries({individualColor:mean+' color',rangeColor:runChart?'Individual measurements color':range+' color',signalColor:'Flagged point color',
   centerColor:'Center line color',limitColor:'Control limit color',stageColor:'Stage separator color'})){
-  if(single&&key==='rangeColor')continue;
+  if(single&&!runChart&&key==='rangeColor'||runChart&&['signalColor','limitColor'].includes(key))continue;
   const color=add(key,label+' (hex, blank for theme)','text');
   color.placeholder='Auto';
  }
  for(const [key,label] of Object.entries({limitDash:'Control limit pattern',centerDash:'Center line pattern',stageDash:'Stage separator pattern'}))
-  add(key,label,'select',GUIDE_DASHES.map(dash=>[dash,dash]));
+  if(!runChart||key!=='limitDash')add(key,label,'select',GUIDE_DASHES.map(dash=>[dash,dash]));
  if(slug==='p-chart')add('proportionScale','Defective scale','select',[['percent','Percent'],['proportion','Proportion']]);
  if(isSizedDefectChart(slug))for(const [side,label] of [['lower','Lower limit'],['upper','Upper limit']]){
   add(side+'LimitColor',label+' color (hex, blank for shared style)','text');
@@ -139,7 +142,7 @@ export function createImrOptions(document,field,parent,{prefix='I-MR',slug='imr'
  for(const [key,label] of Object.entries({rangeLabel:range+' Y-axis label',subtitle:'Chart subtitle',footnote:'Chart footnote',eventLabel:'Event label'}))
   if(!single||key!=='rangeLabel')add(key,label,'text');
  if(slug==='xbar-s'||slug==='median-r'||single){
-  add('split','Split chart','select',[['off','All subgroups together'],['stage','By stage'],['count','By subgroup count']]);
+  add('split','Split chart','select',[['off','All subgroups together'],['stage',runChart?'Separate stage plots':'By stage'],['count','By subgroup count']]);
   const splitCount=add('splitCount','Subgroups per page','number');
   Object.assign(splitCount,{min:1,max:500000,step:1});
   controls.split.addEventListener('change',()=>{splitCount.disabled=controls.split.value!=='count';});

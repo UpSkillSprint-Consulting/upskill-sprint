@@ -41,7 +41,7 @@ export const PLOT_FAMILIES = Object.freeze([
   {label: 'Comparison Analysis', icon: 'graph',
     charts: ['graph.bar-chart', 'graph.tornado']},
   {label: 'Quality Analysis', icon: 'control',
-    charts: ['graph.pareto', ...CONTROL_CHART_GROUPS.flatMap(group => group.ids)]},
+    charts: ['graph.pareto', 'stat.run-chart', ...CONTROL_CHART_GROUPS.flatMap(group => group.ids)]},
   {label: 'PlotFusion', icon: 'scatter-trio',
     charts: ['graph.scatter-bubble-fusion', 'graph.scatter-trio', 'graph.boxviolin', 'graph.box-histogram', 'graph.marginal', 'graph.ecdf-probability', 'graph.raincloud', 'graph.residual360']},
 ].map(({charts, ...family}) => Object.freeze({...family, charts: Object.freeze(charts)})));
@@ -64,6 +64,7 @@ const commands = [
   { id: 'stat.doe', category: 'Stat', label: 'DOE', icon: 'doe', reason: 'Design of experiments is planned for Phase 9.' },
   { id: 'stat.control', category: 'Stat', label: 'I-MR Chart', icon: 'control', target: 'pp-i-mr', plotType: 'i-mr', fragment: 'stat-i-mr' },
   { id: 'stat.xbar-r', category: 'Stat', label: 'Xbar–R Chart', icon: 'control', target: 'pp-xbar-r', plotType: 'xbar-r', fragment: 'stat-xbar-r' },
+  { id: 'stat.run-chart', category: 'Stat', label: 'Run Chart', icon: 'time-series', target: 'pp-run-chart', plotType: 'run-chart', fragment: 'stat-run-chart' },
   { id: 'stat.median-r', category: 'Stat', label: 'Median–R Chart', icon: 'control', target: 'pp-median-r', plotType: 'median-r', fragment: 'stat-median-r' },
   { id: 'stat.xbar-s', category: 'Stat', label: 'Xbar–S Chart', icon: 'control', target: 'pp-xbar-s', plotType: 'xbar-s', fragment: 'stat-xbar-s' },
   { id: 'stat.c-chart', category: 'Stat', label: 'C Chart', icon: 'control', target: 'pp-c-chart', plotType: 'c-chart', fragment: 'stat-c-chart' },
@@ -155,7 +156,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, ['stat.capability','stat.one-sample-t','stat.two-sample-t','stat.paired-t','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.median-r','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
+    reveal(target, ['stat.capability','stat.one-sample-t','stat.two-sample-t','stat.paired-t','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.median-r','stat.run-chart','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();
