@@ -361,8 +361,9 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
    const {profileVersion,validationVersion,selection}=data.provenance;
    const intervals=data.result.histogram.bins;
    const bins=data.request.options.bins;
-   results.append(node('p','Statistical schema '+data.schemaVersion+' · Profiling algorithm '+profileVersion+
-    ' · Validation '+validationVersion+' · '+(bins===null?'Automatic bins (Sturges)':bins+' requested bins')),
+   const versions=node('p','Statistical schema '+data.schemaVersion+' · Profiling algorithm '+profileVersion+
+    ' · Validation '+validationVersion+' · '+(bins===null?'Automatic bins (Sturges)':bins+' requested bins'));
+   versions.dataset.ppCopy='skip';results.append(versions,
     node('p','Source row interval ['+selection.start+', '+selection.end+') · '+total+
       (data.request.options.grouping?.kind==='columns'?' measurement cells':' source rows')+' · '+included+' included'),
     table('Histogram exclusions',['Reason','Rows'],Object.entries(excluded).map(([why,count])=>[label(why),formatted(count)])));
@@ -421,7 +422,8 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   const method=node('p','Exact results for the selected version. Numerical statistics use stored measurements that qualify as valid under the dataset’s validation policy. '+
    (data.kind==='column'?'Quantiles use Hyndman–Fan Type 7, which interpolates between adjacent sorted values. ':'')+
    (data.kind==='column'||data.kind==='pair'?'Sample variance and covariance divide by n−1. Population variance and covariance divide by n.':''));
-  method.className='pp-note';results.append(method);
+  method.className='pp-note';if(data.kind!=='column'&&data.kind!=='pair')method.dataset.ppCopy='skip';
+  results.append(method);
  }
  function updateControls(){
   const active=Boolean(pending);

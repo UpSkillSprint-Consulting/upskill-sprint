@@ -29,7 +29,7 @@ export function createScatterSelection({document,plot,traces,selection,renderer,
  select.type=clear.type='button';
  const status=element('p');status.setAttribute('role','status');
  const help=element('p','Drag a box on the chart or enter source rows from the worksheet.');
- group.append(help,label,select,clear,status);
+ group.dataset.ppCopy='skip';group.append(help,label,select,clear,status);
  plot.after(group);
  const displayed=new Set(traces.flatMap(trace=>trace.customdata.filter(Number.isInteger)));
  const traceIndices=traces.map((_,index)=>offset+index);
