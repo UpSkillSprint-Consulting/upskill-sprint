@@ -213,11 +213,13 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     if(!inspector.hidden){loadForm(documents.get(active));settingsNav.select(general);(groupControls.groupOnly()?groupControls.scope:fields.title).focus();}
   });
   inspect.id='pp-format-active-result';
+  const hasDockedSetup=({kind,request})=>kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(kind)||
+    kind==='profile'&&request.kind!=='overview';
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
     if(!result)return;
     if(result.kind===PROBABILITY_DISTRIBUTIONS){probabilityView?.edit();return;}
-    if(result.kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(result.kind)){
+    if(hasDockedSetup(result)){
       if(preparePlotEdit)void openPlotEditor(result);
       else void editProfile(result.request,result.id,result.kind);
       return;
@@ -231,9 +233,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       status.textContent='No setup is registered for this analysis.';
       return;
     }
-    loadForm(result);
-    if(resultSeries(cached.get(active)).length){inspector.hidden=false;dialog.show(edit);}
-    else void editProfile(result.request,result.id);
+    void editProfile(result.request,result.id);
   });
   const editInference=button('Inference options',()=>{
     const result=documents.get(active);
@@ -743,7 +743,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     const result=documents.get(active);
     if(!result)return;
     dialog.dismiss({cancel:true,restoreFocus:false});
-    if(preparePlotEdit&&(result.kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(result.kind)))void openPlotEditor(result);
+    if(preparePlotEdit&&hasDockedSetup(result))void openPlotEditor(result);
     else if(result.kind==='profile')void editProfile(result.request,result.id,result.kind);
   });
   const reset=button('Reset theme to preset',()=>{
@@ -946,7 +946,8 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   async function openPlotEditor(result,initialField){
     if(analysisEditor){(initialField&&setupBody.querySelector(initialField)||editor).focus();return;}
     const kind=result.kind;
-    const session=startAnalysisEditor('Edit '+plotEditorName(kind),result,true);
+    const name=kind==='profile'?(result.request.kind==='descriptive'?'Descriptive Statistics':'Statistical Profile'):plotEditorName(kind);
+    const session=startAnalysisEditor('Edit '+name,result,true);
     try{
       const setup=await preparePlotEdit(result.request,result.id,kind);
       if(analysisEditor!==session)return;
@@ -967,6 +968,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   function exitAnalysisEditor(showInspector=analysisEditor?.inspectorWasOpen){
     if(!analysisEditor)return;
     resetSearch();
+    settingsNav.select(null);
     analysisEditor.stopSetup?.();
     analysisEditor.restoreSetup?.();
     delete editor.dataset.ppSetupEditor;

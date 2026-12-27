@@ -112,7 +112,8 @@ export function createChartSizingView(document,canvas,onChange,{frameSelector='[
  summary.addEventListener('click',()=>{if(!controls.open)syncFields();});
  handle.addEventListener('click',event=>{
   if(event.detail!==0&&dragged)return;
-  controls.open=true;syncFields();width.focus();
+  controls.open=true;syncFields();
+  if(width.dispatchEvent(new view.Event('pp-focus-setting',{bubbles:true,cancelable:true})))width.focus();
  });
  handle.addEventListener('keydown',event=>{
   const {key}=event;

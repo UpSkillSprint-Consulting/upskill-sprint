@@ -9,7 +9,11 @@ export function createScatterMarginalsView(document,field,category,{title='Margi
  summary.textContent=title;panel.append(summary);
  const sides={};
  for(const [side,label,axis] of [['top','Top','X'],['right','Right','Y']]){
-  const input=(title,key,type,options)=>field(labelPrefix+label+' '+title,prefix+side+key,type,options,panel);
+  const group=document.createElement('fieldset'),legend=document.createElement('legend');
+  group.className='pp-marginal-axis-settings';
+  legend.textContent=label+' ('+axis+')';
+  group.append(legend);panel.append(group);
+  const input=(title,key,type,options)=>field(labelPrefix+label+' '+title,prefix+side+key,type,options,group);
   const choice=input('marginal ('+axis+')','Marginal','',types);
   const grouping=input('marginal grouping','Grouping','',[['pooled','All usable pairs'],['grouped','By scatter category']]);
   const distribution=input('fitted distribution','Distribution','',MARGINAL_DISTRIBUTIONS);

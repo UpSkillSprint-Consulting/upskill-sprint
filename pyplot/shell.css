@@ -701,8 +701,7 @@
 }
 .pp-chart-axis-options form > div { display: flex; flex-wrap: wrap; gap: .45rem; }
 .pp-chart-axis-options fieldset { display: flex; flex-wrap: wrap; gap: .45rem; }
-.pp-chart-viewport { position: relative; }
-.pp-chart-viewport:has(> .pp-chart-canvas[data-pp-sized]) { overflow: auto; }
+.pp-chart-viewport { position: relative; min-inline-size: 0; max-inline-size: 100%; overflow: auto; isolation: isolate; }
 .pp-chart-canvas { width: var(--pp-chart-width, 100%); }
 .pp-chart-resize {
   position: absolute;
@@ -974,6 +973,7 @@
 .pp-tool-window-body:has(.pp-plot-setup-footer) { scroll-padding-block-end: 110px; }
 .pp-tool-window-body form > [role="status"]:not(:empty):has(+ .pp-plot-setup-footer) { position: sticky; bottom: calc(var(--pp-app-control-size) + 2 * var(--pp-app-space-2)); z-index: 2; margin: 0; padding-block: var(--pp-app-space-1); background: var(--pp-app-surface); }
 .pp-option-filtered { display: none !important; }
+[data-pp-setting-excluded] { display: none !important; }
 .pp-settings-stage, .pp-settings-surface {
   display: grid;
   grid-template-columns: minmax(7rem, 34%) minmax(0, 1fr);
@@ -1014,7 +1014,8 @@
 }
 #pyplot-member .pp-settings-link[data-depth="0"] { font-weight: 650; }
 #pyplot-member .pp-settings-link:hover,
-#pyplot-member .pp-settings-link[aria-current="location"] {
+#pyplot-member .pp-settings-link[aria-current="location"],
+#pyplot-member .pp-settings-link[data-pp-focused-setting] {
   border-color: var(--pp-app-accent);
   background: var(--pp-app-surface);
 }
@@ -1106,6 +1107,16 @@ dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
 .pp-marginal-setup-layer { margin: .5rem 0; padding: .5rem; border: 1px solid var(--pp-app-border); }
 .pp-marginal-setup-layer .pp-field { margin: .35rem 0; }
 .pp-marginal-setup-layer select { max-width: 100%; }
+.pp-marginal-axis-settings {
+  display: grid;
+  gap: .45rem;
+  min-inline-size: 0;
+  margin: .65rem 0;
+  padding: .5rem .65rem .65rem;
+  border: 1px solid var(--pp-app-border);
+  border-radius: var(--pp-app-control-radius);
+}
+.pp-marginal-axis-settings legend { padding-inline: .25rem; font-weight: 650; }
 .pp-scatter-guides fieldset { min-width: 0; margin: .4rem 0; padding: .45rem; border: 1px solid var(--pp-app-border); }
 .pp-scatter-guides button { margin: .2rem .2rem .2rem 0; }
 [aria-label="Series from back to front"] li { margin-block: .35rem; }

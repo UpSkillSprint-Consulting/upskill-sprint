@@ -655,6 +655,7 @@ export function createApplicationShell(document) {
     host.hidden = true;
     host.append(target);
     toolWindows.register(host,{...(id==='pp-theme-gallery'?{size:{w:1480,h:920}}:{}),onClose:()=>{
+      toolSettings.get(host)?.reset();
       host.querySelector('[data-pp-stop-setup]:not([hidden]):not(:disabled)')?.click();
       if(host.contains(target))target.dispatchEvent(new document.defaultView.Event('pp-tool-close'));
     }});

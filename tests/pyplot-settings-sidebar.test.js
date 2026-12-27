@@ -10,6 +10,8 @@ test('the sidebar opens nested settings and searches the visible controls withou
     <select><option value="linear">Linear regression</option></select>
    </label><label hidden>Span <input type="number"></label></fieldset>
   </details>
+  <details open><summary>Axes</summary><label>Minimum <input type="number" required></label></details>
+  <button type="submit">Apply</button>
  </form></main>`);
  t.after(()=>window.close());
  const document=window.document,container=document.querySelector('main'),form=document.querySelector('form');
@@ -25,6 +27,9 @@ test('the sidebar opens nested settings and searches the visible controls withou
  assert.equal(document.activeElement.tabIndex,0);
  find('Trendlines').click();
  assert.equal(details.open,true);
+ assert.equal(find('Trendlines').getAttribute('aria-current'),'location');
+ assert.ok(form.querySelector('details:last-of-type').hasAttribute('data-pp-setting-excluded'));
+ assert.ok(!form.querySelector('button[type=submit]').hasAttribute('data-pp-setting-excluded'));
  const direct=find('Fit method');
  assert.equal(direct.dataset.depth,'2');
  direct.click();
@@ -43,6 +48,13 @@ test('the sidebar opens nested settings and searches the visible controls withou
  assert.equal(search.value,'');
  assert.equal(document.activeElement,span);
  assert.equal(span.form,form);
+ const minimum=form.querySelector('input[required]');
+ minimum.reportValidity();
+ assert.equal(document.activeElement,minimum);
+ assert.equal(find('Axes').getAttribute('aria-current'),'location');
+ assert.ok(details.hasAttribute('data-pp-setting-excluded'));
+ find('All settings').click();
+ assert.equal(form.querySelectorAll('[data-pp-setting-excluded]').length,0);
 });
 
 test('a tool sidebar appears when an initially empty settings surface gains controls',async t=>{
