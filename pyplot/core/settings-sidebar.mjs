@@ -1,6 +1,7 @@
 const CONTROLS='input:not([type=hidden],[type=submit],[type=button],[type=reset]), select, textarea';
 const GROUPS='details, fieldset, [data-pp-setting-section]';
 const clean=value=>(value??'').replace(/\s+/gu,' ').trim();
+let settingsNavId=0;
 
 export function settingName(control){
  const explicit=control.getAttribute('aria-label');
@@ -30,18 +31,84 @@ export function revealSetting(target,viewport){
   viewport.scrollTop+=offset-12;
 }
 
+function createSettingsDivider(container,nav,viewport){
+ const document=container.ownerDocument,view=document.defaultView;
+ const divider=document.createElement('div');
+ divider.className='pp-settings-divider';
+ divider.hidden=true;
+ divider.tabIndex=0;
+ divider.setAttribute('role','separator');
+ divider.setAttribute('aria-label','Settings sidebar width');
+ divider.setAttribute('aria-orientation','vertical');
+ divider.setAttribute('aria-controls',nav.id);
+ let drag;
+ function dimensions(){
+  const style=view.getComputedStyle(container);
+  const measuredWidth=nav.getBoundingClientRect().width;
+  const available=measuredWidth+viewport.getBoundingClientRect().width;
+  const min=parseFloat(style.getPropertyValue('--pp-settings-nav-min'))||120;
+  const max=Math.max(min,Math.round(available-(parseFloat(style.getPropertyValue('--pp-settings-form-min'))||184)));
+  return {width:Math.round(measuredWidth),min,max,direction:style.direction==='rtl'?-1:1};
+ }
+ function reportWidth(){
+  const {width,min,max}=dimensions();
+  if(!width||!divider.offsetWidth)return;
+  divider.setAttribute('aria-valuemin',min);
+  divider.setAttribute('aria-valuemax',max);
+  divider.setAttribute('aria-valuenow',width);
+  divider.setAttribute('aria-valuetext',width+' pixels');
+ }
+ function resize(next,{min,max}){
+  container.style.setProperty('--pp-settings-nav-width',Math.round(Math.max(min,Math.min(max,next)))+'px');
+  reportWidth();
+ }
+ if(view.ResizeObserver)new view.ResizeObserver(reportWidth).observe(container);
+ divider.addEventListener('focus',reportWidth);
+ divider.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  event.preventDefault();
+  const bounds=dimensions();
+  const next=event.key==='Home'?bounds.min:event.key==='End'?bounds.max:
+   bounds.width+(event.key==='ArrowLeft'?-16:16)*bounds.direction;
+  resize(next,bounds);
+ });
+ divider.addEventListener('pointerdown',event=>{
+  if(event.button!==0)return;
+  event.preventDefault();
+  divider.focus({preventScroll:true});
+  divider.setPointerCapture(event.pointerId);
+  drag={x:event.clientX,...dimensions()};
+ });
+ divider.addEventListener('pointermove',event=>{
+  if(drag&&divider.hasPointerCapture(event.pointerId))
+   resize(drag.width+(event.clientX-drag.x)*drag.direction,dimensions());
+ });
+ divider.addEventListener('lostpointercapture',()=>{drag=null;});
+ return {divider,reportWidth};
+}
+
 // Index the live form. Collapsed disclosures are searchable; inapplicable settings are excluded.
-export function createSettingsNavigation({viewport,search,sources,searchDescription}){
+export function createSettingsNavigation({container,viewport,search,sources,searchDescription,onSearch}){
  const document=viewport.ownerDocument;
  const nav=document.createElement('nav');
  nav.className='pp-settings-nav';
+ nav.id='pp-settings-nav-'+(++settingsNavId);
+ nav.hidden=true;
+ const {divider,reportWidth}=createSettingsDivider(container,nav,viewport);
  nav.setAttribute('aria-label','Analysis settings');
  nav.setAttribute('aria-description','Use arrow keys to move between sections. Press Enter to open the selected item.');
  let selected=null, pending=false, invalid=false;
  let excluded=new Set();
- const visible=node=>!node.closest('[hidden], [inert]');
  function index(){
-  const groups=new Map();
+  const groups=new Map(), visibility=new Map();
+  function visible(node){
+   if(!node)return true;
+   if(visibility.has(node))return visibility.get(node);
+   const shown=!node.matches('[hidden], [inert]')&&visible(node.parentElement)&&
+    (node.matches('[data-pp-setting-excluded], .pp-option-filtered')||document.defaultView.getComputedStyle(node).display!=='none');
+   visibility.set(node,shown);
+   return shown;
+  }
   for(const {root,label,subsection} of sources()){
    if(!visible(root))continue;
    for(const control of root.querySelectorAll(CONTROLS)){
@@ -137,11 +204,14 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
  function refresh(){
   const groups=index(), nodes=[], query=clean(search.value).toLowerCase();
   const section=applySection(groups,query);
+  const fields=[],matches=[];
   if(query){
    const visit=(group,parents)=>{
     const path=[...parents,group.name];
     for(const field of group.fields){
+     fields.push(field.target);
      if(![...path,field.name].join(' ').toLowerCase().includes(query))continue;
+     matches.push(field.target);
      const result=jump(field.name,field.target,0,group,path,true);
      const context=document.createElement('small');context.textContent=path.join(' › ');result.append(context);
      nodes.push(result);
@@ -154,26 +224,31 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
    }
    if(searchDescription)searchDescription.textContent=nodes[0]?.localName==='button'?nodes.length+' matching settings':'No matching settings';
   }else{
+   const hasAll=groups.length>1||Boolean(groups[0]?.children.size);
    const visit=(group,parents)=>{
     const branch=document.createElement('div');
     branch.className='pp-settings-branch';
     if(parents.length)branch.dataset.nested='';
     const button=jump(group.name,group.target,parents.length,group,parents);
-    if(group===section)button.setAttribute('aria-current','location');
+    if(group===section||!hasAll)button.setAttribute('aria-current','location');
     branch.append(button);
     const path=[...parents,group.name];
     for(const child of group.children.values())branch.append(visit(child,path));
     return branch;
    };
-   if(groups.length){
+   if(hasAll){
     const all=jump('All settings',null,0);
     if(!section)all.setAttribute('aria-current','location');
-    nodes.push(all);
-   }
-   for(const group of groups)nodes.push(visit(group,[]));
+    const sections=document.createElement('div');
+    sections.className='pp-settings-branch';sections.dataset.nested='';
+    sections.append(...groups.map(group=>visit(group,[])));
+    nodes.push(all,sections);
+   }else if(groups.length)nodes.push(visit(groups[0],[]));
    if(searchDescription)searchDescription.textContent='';
   }
-  if(nav.hidden===Boolean(groups.length))nav.hidden=!groups.length;
+  onSearch?.({query,fields,matches});
+  const visibilityChanged=nav.hidden===Boolean(groups.length);
+  if(visibilityChanged)nav.hidden=divider.hidden=!groups.length;
   const active=document.activeElement;
   const scroll=nav.scrollTop;
   // Keep keyboard position when a live setting changes the available rows.
@@ -184,7 +259,8 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
   const previousLink=previous&&links.find(button=>button.dataset.settingsPath===previous);
   const tabStop=previousLink??links.find(button=>button.hasAttribute('aria-current'))??links[0];
   for(const link of links)link.tabIndex=link===tabStop?0:-1;
-  if(previousLink)previousLink.focus({preventScroll:true});
+  if(previous)tabStop?.focus({preventScroll:true});
+  if(visibilityChanged&&!nav.hidden)document.defaultView.requestAnimationFrame?.(reportWidth);
  }
  function schedule(){
   if(pending)return;
@@ -231,7 +307,7 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
   refresh();
   revealSetting(event.target,viewport);
  },true);
- return {nav,refresh,reset(){selected=null;refresh();}};
+ return {nav,divider,refresh,reset(){selected=null;refresh();}};
 }
 
 // Attach to standalone configuration surfaces without moving fields out of their forms.
@@ -239,10 +315,10 @@ export function addSettingsSidebar({document,container,content,sources=()=>[{roo
  const search=document.createElement('input');
  search.type='search';search.placeholder='Find a setting';search.setAttribute('aria-label','Find a setting');
  search.className='pp-settings-search';
- const navigation=createSettingsNavigation({viewport:content,search,sources});
+ const navigation=createSettingsNavigation({container,viewport:content,search,sources});
  container.classList.add('pp-settings-surface');
  content.classList.add('pp-settings-content');
- content.before(search,navigation.nav);
+ content.before(search,navigation.nav,navigation.divider);
  navigation.refresh();
  const update=()=>{
   navigation.refresh();

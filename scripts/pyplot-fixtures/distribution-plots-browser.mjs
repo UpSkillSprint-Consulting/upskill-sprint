@@ -327,6 +327,8 @@ export async function checkDistributionPlots(browser,origin){
     const duplicateEditor=result.getByRole('complementary',{name:'Edit Statistical Profile'});
     await duplicateEditor.locator('#sp-kind').waitFor({state:'attached'});
     assert.equal(await duplicateEditor.locator('#sp-kind').inputValue(),'duplicates');
+    await duplicateEditor.getByRole('searchbox',{name:'Find a setting'}).fill('Profile type');
+    await duplicateEditor.getByText('No matching settings',{exact:true}).waitFor();
     assert.equal(await duplicateEditor.locator('#sp-first option:checked').textContent(),await key.textContent());
     await duplicateEditor.getByRole('button',{name:'Apply changes',exact:true}).click();
     await duplicateEditor.waitFor({state:'hidden'});

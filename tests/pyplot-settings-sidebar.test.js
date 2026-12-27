@@ -2,13 +2,42 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {JSDOM}=require('jsdom');
 
+test('the separator reaches its announced maximum with fractional grid widths',async t=>{
+ const {addSettingsSidebar}=await import('../pyplot/core/settings-sidebar.mjs');
+ const {window}=new JSDOM('<main><form><label>Width <input></label></form></main>');
+ t.after(()=>window.close());
+ const document=window.document,container=document.querySelector('main'),form=document.querySelector('form');
+ let resized;
+ window.ResizeObserver=class {constructor(callback){resized=callback;} observe(){}};
+ addSettingsSidebar({document,container,content:form});
+ const nav=container.querySelector('nav'),divider=container.querySelector('[role=separator]');
+ let available=1145.4;
+ const navWidth=()=>Math.min(parseFloat(container.style.getPropertyValue('--pp-settings-nav-width'))||371.6,available-184);
+ nav.getBoundingClientRect=()=>({width:navWidth()});
+ form.getBoundingClientRect=()=>({width:available-navWidth()});
+ Object.defineProperty(divider,'offsetWidth',{value:14});
+ const press=key=>divider.dispatchEvent(new window.KeyboardEvent('keydown',{key,cancelable:true}));
+ resized();
+ press('End');
+ assert.equal(divider.getAttribute('aria-valuemax'),'961');
+ assert.equal(divider.getAttribute('aria-valuenow'),'961');
+ press('Home');
+ assert.equal(divider.getAttribute('aria-valuenow'),'120');
+ available=1145.6;
+ resized();
+ press('End');
+ assert.equal(divider.getAttribute('aria-valuemax'),'962');
+ assert.equal(divider.getAttribute('aria-valuenow'),'962');
+});
+
 test('the sidebar opens nested settings and searches the visible controls without changing their form',async t=>{
  const {addSettingsSidebar}=await import('../pyplot/core/settings-sidebar.mjs');
  const {window}=new JSDOM(`<main><form>
   <details><summary>Statistics</summary>
    <fieldset><legend>Trendlines</legend><label>Fit method
     <select name="method"><option value="linear">Linear regression</option></select>
-   </label><label hidden>Span <input type="number"></label></fieldset>
+   </label><label hidden>Span <input type="number"></label>
+   <label style="display:none">Hidden method <input type="text"></label></fieldset>
   </details>
   <details open><summary>Axes</summary><label>Minimum <input name="minimum" type="number" required></label></details>
   <button type="submit">Apply</button>
@@ -40,6 +69,8 @@ test('the sidebar opens nested settings and searches the visible controls withou
  assert.equal(control.form,form);
  assert.equal(find('Fit method'),undefined);
  assert.equal(container.querySelectorAll('nav [aria-current]').length,1);
+ query('hidden method');
+ assert.match(container.querySelector('nav').textContent,/No matching settings/);
  query('span');
  assert.match(container.querySelector('nav').textContent,/No matching settings/);
  const span=form.querySelector('input');
@@ -67,8 +98,23 @@ test('a tool sidebar appears when an initially empty settings surface gains cont
  const document=window.document,container=document.querySelector('main'),content=document.querySelector('section');
  addSettingsSidebar({document,container,content});
  assert.equal(container.querySelector('nav').hidden,true);
+ assert.equal(container.querySelector('[role=separator]').hidden,true);
  content.innerHTML='<label>Range <input></label>';
  await new Promise(resolve=>setImmediate(resolve));
- assert.equal(container.querySelector('nav').hidden,false);
+ const nav=container.querySelector('nav');
+ assert.equal(nav.hidden,false);
+ assert.equal(container.querySelector('[role=separator]').hidden,false);
  assert.equal(container.querySelector('[type=search]').hidden,false);
+ assert.deepEqual([...nav.querySelectorAll('button')].map(node=>node.title),['Settings']);
+ assert.equal(nav.querySelector('button').closest('[data-nested]'),null);
+ content.insertAdjacentHTML('beforeend','<fieldset><legend>Export</legend><label>Width <input></label></fieldset>');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual([...nav.querySelectorAll('button')].map(node=>node.title),['All settings','Settings','Export']);
+ assert.equal(nav.querySelector('[title="Settings"]').closest('[data-nested]').previousElementSibling.title,'All settings');
+ nav.querySelector('[title="Export"]').click();
+ content.querySelector('fieldset').hidden=true;
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual([...nav.querySelectorAll('button')].map(node=>node.title),['Settings']);
+ assert.equal(nav.querySelector('[aria-current]').title,'Settings');
+ assert.equal(content.querySelector('[data-pp-setting-excluded]'),null);
 });

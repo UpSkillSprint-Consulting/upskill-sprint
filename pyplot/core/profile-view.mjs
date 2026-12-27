@@ -437,8 +437,9 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   run.textContent=editing?.docked?'Apply changes':graphMode?'Create Histogram':histogram?'Run histogram':
    descriptive?'Run descriptive statistics':'Run profile';
   overview.disabled=active||!dataset||histogram;
-  overview.hidden=graphMode;
-  kind.closest('label').hidden=graphMode;
+  overview.hidden=graphMode||Boolean(editing?.docked&&!editing.overview);
+  form.hidden=Boolean(editing?.docked&&editing.overview);
+  kind.closest('label').hidden=graphMode||Boolean(editing?.docked);
   settingsTitle.textContent=graphMode?'Histogram settings':'Profile settings';
   if(graphHeading)graphHeading.hidden=!graphMode;
   if(ratioHelp)ratioHelp.hidden=histogram;
@@ -669,9 +670,9 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
    detail.value=request.detail??'distribution';
    percentiles.value=request.percentiles?.length===3?'quartiles':'standard';
    bins.value=request.bins??'';ratio.checked=request.ratioScale??false;
-   editing={id,kind:resultKind,docked};
+   editing={id,kind:resultKind,docked,overview:request.kind==='overview'};
    search.value='';selectOptions();configure();
-   state.textContent=request.kind==='overview'?'Use Check dataset quality to update this result.':'Run profile to update this result.';
+   state.textContent=request.kind==='overview'?(docked?'Apply changes to run the quality check again.':'Use Check dataset quality to update this result.'):'Run profile to update this result.';
    (request.kind==='overview'?overview:first).focus();
   },
   adopt,willSelect(pin){if(!samePin(dataset,pin))stop('Profile cancelled while changing datasets.');},

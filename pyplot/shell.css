@@ -563,14 +563,14 @@
 .pp-sheet-rename { box-sizing: border-box; inline-size: 100%; block-size: 1.375rem; padding: 0 .2rem; font: inherit; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); outline: none; }
 .pp-sheet-settings { position: relative; }
 .pp-sheet-settings > summary { cursor: pointer; }
-.pp-sheet-settings > fieldset {
+.pp-sheet-settings-panel {
   position: absolute;
   inset: calc(100% + var(--pp-app-space-1)) 0 auto auto;
   z-index: 5;
-  display: grid;
-  gap: var(--pp-app-space-2);
   box-sizing: border-box;
-  inline-size: min(26rem, 84vw);
+  inline-size: min(34rem, 84vw);
+  max-block-size: min(26rem, 65dvh);
+  overflow: auto;
   margin: 0;
   padding: var(--pp-app-space-3);
   background: var(--pp-app-surface);
@@ -579,8 +579,9 @@
   box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
 }
 @media (max-width: 750px) {
-  .pp-sheet-settings > fieldset { position: static; inline-size: auto; margin-block-start: var(--pp-app-space-1); box-shadow: none; }
+  .pp-sheet-settings-panel { position: static; inline-size: min(34rem, 84vw); margin-block-start: var(--pp-app-space-1); box-shadow: none; }
 }
+.pp-sheet-settings fieldset { min-inline-size: 0; margin-block-end: var(--pp-app-space-2); }
 .pp-sheet-settings label { display: flex; gap: var(--pp-app-space-2); align-items: baseline; }
 @media (forced-colors: active) {
   .pp-shell-worksheet :is(.pp-sheet-current, .pp-sheet-picked, .pp-sheet-many td[aria-selected="true"]) { outline: 2px solid Highlight; outline-offset: -2px; }
@@ -664,6 +665,7 @@
 }
 .pp-result-tab-item { flex-wrap: nowrap; }
 .pp-sheet-filters { margin-block-end: var(--pp-app-space-2); }
+.pp-sheet-filters[hidden] { display: none; }
 .pp-sheet-column-pager { display: flex; flex-wrap: wrap; gap: var(--pp-app-space-1); margin-inline-start: auto; }
 .pp-sheet-column-pager:is([hidden], :not(:has(button:enabled))) { display: none; }
 #pp-applied-sheet-view:not(:empty) { font-weight: 600; }
@@ -986,15 +988,20 @@
 }
 [data-pp-setting-excluded] { display: none !important; }
 .pp-settings-stage, .pp-settings-surface {
+  --pp-settings-nav-min: 120px;
+  --pp-settings-form-min: 184px;
+  --pp-settings-divider-width: .875rem;
   display: grid;
-  grid-template-columns: minmax(7rem, 34%) minmax(0, 1fr);
+  grid-template-columns:
+    clamp(var(--pp-settings-nav-min), var(--pp-settings-nav-width, 32%), calc(100% - var(--pp-settings-form-min) - var(--pp-settings-divider-width)))
+    var(--pp-settings-divider-width) minmax(0, 1fr);
   min-inline-size: 0;
   min-block-size: 0;
   container-type: inline-size;
 }
 .pp-settings-surface { grid-template-rows: auto minmax(0, 1fr); }
 .pp-settings-surface:has(> .pp-settings-nav[hidden]) { display: block; }
-.pp-settings-surface > :not(.pp-settings-nav, .pp-settings-content) { grid-column: 1 / -1; }
+.pp-settings-surface > :not(.pp-settings-nav, .pp-settings-divider, .pp-settings-content) { grid-column: 1 / -1; }
 .pp-settings-stage { grid-template-rows: minmax(0, 1fr); }
 .pp-settings-stage:has(> .pp-settings-nav[hidden]) { grid-template-columns: minmax(0, 1fr); }
 .pp-settings-nav {
@@ -1002,9 +1009,33 @@
   min-inline-size: 0;
   padding: .45rem .35rem;
   background: var(--pp-app-subtle);
-  border-inline-end: 1px solid var(--pp-app-border);
 }
-.pp-settings-nav[hidden], .pp-settings-search[hidden] { display: none; }
+.pp-settings-divider {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  background: var(--pp-app-subtle);
+  cursor: col-resize;
+  touch-action: none;
+}
+.pp-settings-divider::before, .pp-settings-divider::after { content: ''; background: var(--pp-app-border); }
+.pp-settings-divider::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(50% - .5px);
+  inline-size: 1px;
+}
+.pp-settings-divider::after {
+  position: relative;
+  inline-size: .25rem;
+  block-size: 1.75rem;
+  border-radius: var(--pp-app-control-radius);
+}
+.pp-settings-divider:is(:hover, :active, :focus-visible)::before,
+.pp-settings-divider:is(:hover, :active, :focus-visible)::after { background: var(--pp-app-accent); }
+.pp-settings-divider:focus-visible { outline: 2px solid var(--pp-app-accent); outline-offset: -2px; }
+.pp-settings-nav[hidden], .pp-settings-divider[hidden], .pp-settings-search[hidden] { display: none; }
 .pp-settings-branch + .pp-settings-branch:not([data-nested]) { margin-block-start: .35rem; }
 .pp-settings-branch[data-nested] {
   margin-inline-start: .35rem;
@@ -1032,7 +1063,12 @@
 .pp-settings-link small { display: block; color: var(--pp-app-muted); font-weight: 400; }
 .pp-settings-surface > .pp-settings-search { margin-block-end: .5rem; width: 100%; }
 .pp-settings-content, .pp-analysis-editor-body { overflow: auto; min-inline-size: 0; min-block-size: 0; }
-.pp-settings-surface > .pp-settings-content { padding-inline: .65rem .25rem; }
+.pp-settings-surface > .pp-settings-content,
+.pp-settings-stage > .pp-analysis-editor-body { padding-inline: 1rem .5rem; }
+:is(.pp-settings-content, .pp-analysis-editor-body) details > :where(details, section, fieldset, div, label),
+:is(.pp-settings-content, .pp-analysis-editor-body) details > .pp-field {
+  margin-inline-start: 1.25rem;
+}
 .pp-tool-window-body.pp-settings-surface { overflow: hidden; }
 .pp-tool-window-body.pp-settings-surface:has(> .pp-settings-nav[hidden]) { overflow: auto; }
 .pp-tool-window-body.pp-settings-surface .pp-plot-setup-footer { bottom: 0; margin-block-end: 0; }
@@ -1048,7 +1084,8 @@ dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
 .pp-probability-settings > form { display: grid; gap: .65rem; align-content: start; }
 .pp-quantile-graph-options.pp-settings-surface { grid-template-rows: auto auto minmax(0, 1fr) auto auto; max-block-size: min(42rem, 70dvh); }
 @container (max-width: 22rem) {
-  .pp-settings-nav { grid-column: 1 / -1; max-block-size: 9rem; border-inline-end: 0; border-block-end: 1px solid var(--pp-app-border); }
+  .pp-settings-nav { grid-column: 1 / -1; max-block-size: 9rem; border-block-end: 1px solid var(--pp-app-border); }
+  .pp-settings-divider { display: none; }
   .pp-settings-content, .pp-analysis-editor-body { grid-column: 1 / -1; }
 }
 .pp-settings-stage:has(> .pp-settings-nav:not([hidden])) { grid-auto-rows: minmax(0, 1fr); }
@@ -1187,7 +1224,6 @@ dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
   .pp-inspector-actions > :not(.pp-analysis-setup-actions),
   .pp-analysis-setup > p:empty, .pp-analysis-setup .pp-wizard > h2,
   .pp-analysis-setup .pp-plot-setup-footer,
-  .pp-analysis-setup #sp-kind, .pp-analysis-setup label:has(> #sp-kind),
   .pp-analysis-setup a[href="#pp-dataset-manager"]) { display: none; }
 .pp-analysis-editing .pp-analysis-setup .pp-wizard { margin: 0; border: 0; padding: 0; max-width: none; }
 .pp-analysis-editing .pp-analysis-setup :is(fieldset, .pp-field, .pp-explorer-controls) { min-width: 0; }
@@ -1281,7 +1317,8 @@ dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
 .pp-tool-window-actions button:hover { background: var(--pp-app-surface); border-color: var(--pp-app-border); }
 .pp-tool-window-icon { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pp-tool-window-body { min-height: 0; overflow: auto; padding: var(--pp-app-space-3); }
-.pp-tool-window-body > .pp-wizard { margin: 0; border: 0; border-radius: 0; padding: 0; }
+.pp-tool-window-body > .pp-wizard { margin: 0; border: 0; border-radius: 0; padding-block: 0; }
+.pp-tool-window-body > .pp-wizard:not(.pp-settings-content) { padding-inline: 0; }
 /* The title bar names the window; keep the tool's own first heading for
    screen-reader heading navigation without showing it twice. */
 .pp-tool-window-body > section > :is(h2:first-child, #pp-plot-heading, #sp-graph-heading:not([hidden])) {

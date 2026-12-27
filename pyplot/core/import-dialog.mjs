@@ -283,8 +283,8 @@ export function createImportDialog({document,root=document.getElementById('pyplo
   box.addEventListener('cancel',event=>{event.preventDefault();close();});
   box.addEventListener('keydown',event=>event.stopPropagation());
   box.append(form);root.append(box);
-  addSettingsSidebar({document,container:box,content:form});
   if(box.showModal)box.showModal();else box.setAttribute('open','');
+  addSettingsSidebar({document,container:box,content:form});
   form.querySelector('input').focus();
  }
 

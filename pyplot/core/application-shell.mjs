@@ -707,7 +707,9 @@ export function createApplicationShell(document) {
   worksheetTools.id = 'pp-worksheet-tools';
   const sheetFilters = node('div', null, 'pp-sheet-filters');
   sheetFilters.id = 'pp-worksheet-view-controls';
+  const viewControls = node('div');
   const query = byId('pe-query');
+  query.dataset.ppSettingSection = 'Filter and sort';
   const clearFilters = button('Clear filters and sort', () => {
     if (query.querySelector('button[type=submit]').disabled) return;
     for (const id of ['pe-search','pe-filter','pe-sort']) byId(id).value='';
@@ -721,7 +723,10 @@ export function createApplicationShell(document) {
   const columnPager = node('div', null, 'pp-sheet-column-pager');
   columnPager.hidden = true;
   columnPager.append(byId('pe-cols-prev'), byId('pe-cols-next'));
-  sheetFilters.append(query,byId('pe-rows-prev').parentElement,byId('pe-selection-controls'),byId('pe-rename-column'));
+  const renameColumn = byId('pe-rename-column');
+  renameColumn.dataset.ppSettingSection = 'Column name';
+  viewControls.append(query,byId('pe-rows-prev').parentElement,byId('pe-selection-controls'),renameColumn);
+  sheetFilters.append(viewControls);
   const profile = byId('pe-profile');
   const validation = byId('pv-panel');
   // Take these before the rest moves: a detached element can't be found by ID.
@@ -730,11 +735,16 @@ export function createApplicationShell(document) {
   worksheetTools.append(...worksheetData.children);
   const advancedSheetTools = node('details');
   advancedSheetTools.id = 'pp-worksheet-advanced';
-  advancedSheetTools.append(node('summary', 'Profiles and data validation'), profile.previousElementSibling, profile, validation);
+  const validationSettings = node('div');
+  validationSettings.append(validation);
+  advancedSheetTools.append(node('summary', 'Profiles and data validation'), profile.previousElementSibling, profile, validationSettings);
   worksheetTools.append(advancedSheetTools);
   worksheetData.append(gridScroll, ...cellEditor, worksheetTools);
   explorer.prepend(worksheetData);
   explorer.setAttribute('role', 'tabpanel');
+  const explorerSidebar=addSettingsSidebar({document,container:sheetFilters,content:viewControls});
+  const validationSidebar=addSettingsSidebar({document,container:validationSettings,content:validation});
+  advancedSheetTools.addEventListener('toggle',()=>{if(advancedSheetTools.open)validationSidebar.refresh();});
   const worksheetHeader = node('div', null, 'pp-shell-pane-heading pp-worksheet-pane-heading');
   const addWorksheet = commandButton('file.import', 'Add worksheet');
   addWorksheet.setAttribute('aria-label', 'Add worksheet');
@@ -746,6 +756,8 @@ export function createApplicationShell(document) {
     if (!expand && [worksheetTools,sheetFilters].some(area=>area.contains(document.activeElement))) worksheetToolsToggle.focus();
     worksheetTools.hidden = !expand;
     sheetFilters.hidden = !expand;
+    explorerSidebar.reset();
+    validationSidebar.reset();
     worksheetToolsToggle.textContent = expand ? 'Hide worksheet tools' : 'Show worksheet tools';
     worksheetToolsToggle.setAttribute('aria-expanded', String(expand));
   }
@@ -795,26 +807,36 @@ export function createApplicationShell(document) {
     tabMenu.open(tab,event.type==='contextmenu'&&(event.clientX||event.clientY)?{x:event.clientX,y:event.clientY}:undefined);
   }
   const sheetSettings = node('details', null, 'pp-sheet-settings');
-  const sheetOptions = node('fieldset'), clicks = worksheetSettings(document);
-  sheetOptions.append(node('legend', 'Selecting and renaming'));
+  const sheetSettingsPanel = node('div', null, 'pp-sheet-settings-panel');
+  const sheetOptions = node('div'), clicks = worksheetSettings(document);
+  const selectionSettings = node('fieldset');
+  selectionSettings.append(node('legend', 'Selection and highlighting'));
+  const columnSettings = node('fieldset');
+  columnSettings.append(node('legend', 'Column headings'));
+  sheetOptions.append(selectionSettings, columnSettings);
   for (const [id, text] of WORKSHEET_SETTINGS) {
     const row = node('label'), check = node('input');
     check.type = 'checkbox'; check.checked = clicks.on(id);
     check.addEventListener('change', () => clicks.set(id, check.checked));
-    row.append(check, text); sheetOptions.append(row);
+    row.append(check, text);
+    (id === 'rename' || id === 'types' ? columnSettings : selectionSettings).append(row);
   }
-  sheetSettings.append(node('summary', 'Worksheet settings'), sheetOptions);
+  sheetSettingsPanel.append(sheetOptions);
+  const sheetPreferences = addSettingsSidebar({document,container:sheetSettingsPanel,content:sheetOptions});
+  sheetSettings.append(node('summary', 'Worksheet settings'), sheetSettingsPanel);
+  sheetSettings.addEventListener('toggle', () => { if (sheetSettings.open) sheetPreferences.reset(); });
   sheetSettings.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !sheetSettings.open) return;
     event.preventDefault(); sheetSettings.open = false; sheetSettings.firstElementChild.focus();
   });
   document.addEventListener('click', event => {
-    if (sheetSettings.open && !sheetSettings.contains(event.target)) sheetSettings.open = false;
+    if (sheetSettings.open && !event.composedPath().includes(sheetSettings)) sheetSettings.open = false;
   });
   function openSheetSettings() {
     toggle(worksheet, worksheetToggle, true);
     sheetSettings.open = true;
-    sheetOptions.querySelector('input').focus();
+    sheetPreferences.refresh();
+    sheetSettingsPanel.querySelector('input[type="search"]').focus();
   }
   worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, worksheetToolsToggle,tabMenuTrigger,sheetSettings);
   const sheetTabs = node('div', null, 'pp-sheet-tabs');
@@ -1004,7 +1026,7 @@ export function createApplicationShell(document) {
     if (analysisDialog.isOpen() && !selector.contains(target)) analysisDialog.dismiss({cancel: true, restoreFocus: false});
     if (worksheet.contains(target)) {
       toggle(worksheet, worksheetToggle, true);
-      if (worksheetTools.contains(target)||sheetFilters.contains(target)) setWorksheetToolsExpanded(true);
+      if (target===explorer||worksheetTools.contains(target)||sheetFilters.contains(target)) setWorksheetToolsExpanded(true);
       if (advancedSheetTools.contains(target)) advancedSheetTools.open = true;
       return;
     }
