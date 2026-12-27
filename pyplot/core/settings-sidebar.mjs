@@ -36,6 +36,7 @@ export function createSettingsNavigation({viewport,search,sources,activate,searc
  const nav=document.createElement('nav');
  nav.className='pp-settings-nav';
  nav.setAttribute('aria-label','Analysis settings');
+ nav.setAttribute('aria-description','Use arrow keys to move between settings. Press Enter to open a setting.');
  let current=null, pending=false;
  const visible=node=>!node.closest('[hidden], [inert]');
  function index(){
@@ -135,7 +136,11 @@ export function createSettingsNavigation({viewport,search,sources,activate,searc
   const previous=nav.contains(active)?active.title:null;
   nav.replaceChildren(...nodes);
   nav.scrollTop=scroll;
-  if(previous)[...nav.querySelectorAll('button')].find(button=>button.title===previous)?.focus({preventScroll:true});
+  const links=[...nav.querySelectorAll('button')];
+  const previousLink=previous&&links.find(button=>button.title===previous);
+  const tabStop=previousLink??links.find(button=>button.hasAttribute('aria-current'))??links[0];
+  for(const link of links)link.tabIndex=link===tabStop?0:-1;
+  if(previousLink)previousLink.focus({preventScroll:true});
  }
  function schedule(){
   if(pending)return;
@@ -143,6 +148,17 @@ export function createSettingsNavigation({viewport,search,sources,activate,searc
   queueMicrotask(()=>{pending=false;if(nav.isConnected&&!viewport.closest('[hidden]'))refresh();});
  }
  search.addEventListener('input',refresh);
+ nav.addEventListener('keydown',event=>{
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+  const links=[...nav.querySelectorAll('button')], index=links.indexOf(event.target);
+  if(index<0)return;
+  event.preventDefault();
+  const next=event.key==='Home'?0:event.key==='End'?links.length-1:
+   Math.max(0,Math.min(links.length-1,index+(event.key==='ArrowDown'?1:-1)));
+  links[index].tabIndex=-1;
+  links[next].tabIndex=0;
+  links[next].focus();
+ });
  viewport.addEventListener('change',schedule);
  viewport.addEventListener('focusin',event=>{
   if(event.target.matches(CONTROLS)){

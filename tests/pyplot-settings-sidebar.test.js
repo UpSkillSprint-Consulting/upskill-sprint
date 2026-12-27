@@ -17,6 +17,12 @@ test('the sidebar opens nested settings and searches the visible controls withou
  addSettingsSidebar({document,container,content:form});
  const find=label=>[...container.querySelectorAll('nav button')].find(button=>button.title===label);
  assert.ok(find('Statistics'));
+ assert.equal(container.querySelectorAll('nav button[tabindex="0"]').length,1);
+ const statistics=find('Statistics');
+ statistics.focus();
+ statistics.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+ assert.equal(document.activeElement,find('Trendlines'));
+ assert.equal(document.activeElement.tabIndex,0);
  find('Trendlines').click();
  assert.equal(details.open,true);
  const direct=find('Fit method');
