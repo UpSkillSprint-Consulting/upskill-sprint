@@ -541,6 +541,10 @@
   box-shadow: inset 0 0 0 2px var(--pp-app-accent);
 }
 .pp-shell-worksheet .pp-sheet-focus { background: color-mix(in srgb, var(--pp-app-accent) 10%, var(--pp-app-surface)); }
+/* Cells a Clean changed. The tooltip and the description for screen readers say so without color. */
+.pp-shell-worksheet td.pp-clean-mark { --pp-mark: #23935a; background: color-mix(in srgb, var(--pp-mark) 24%, var(--pp-app-surface)); }
+.pp-shell-worksheet td.pp-clean-mark[data-mark="limit"] { --pp-mark: #d38b00; }
+.pp-shell-worksheet td.pp-clean-mark:is([data-mark="removed"], [data-mark="emptied"]) { --pp-mark: #d43f3f; }
 .pp-shell-worksheet .pp-blank-sheet td.pp-sheet-picked,
 .pp-shell-worksheet .pp-sheet-many td[data-pe-column][aria-selected="true"] {
   background: color-mix(in srgb, var(--pp-app-accent) 20%, var(--pp-app-surface));
@@ -1624,9 +1628,16 @@ dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
 .pp-shell-worksheet #pe-head .pp-sheet-marks { inset-inline-end: 26px; }
 .pp-sheet-panel { position: fixed; z-index: 60; box-sizing: border-box; inline-size: min(21rem, calc(100vw - 8px)); max-block-size: calc(100dvh - 8px); overflow: auto; padding: 12px; color: var(--pp-app-text); background: var(--pp-app-surface); border: 1px solid var(--pp-app-border); border-radius: var(--pp-app-control-radius); box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
 .pp-sheet-panel[hidden] { display: none; }
+.pp-sheet-panel:has(> .pp-sheet-clean) { inline-size: min(26rem, calc(100vw - 8px)); }
+.pp-clean-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center; }
+.pp-sheet-clean fieldset .pp-sheet-value { padding-inline: 0; }
+.pp-sheet-clean > label:has(> :is(select, input:not([type="checkbox"]))) { display: grid; gap: 6px; }
+.pp-sheet-clean select { max-inline-size: none; max-width: none; }
+.pp-sheet-panel .pp-sheet-clean label[hidden] { display: none; }
+.pp-sheet-panel .pp-clean-preview { padding: 8px; color: var(--pp-app-text); background: var(--pp-app-canvas); border-radius: 6px; overflow-wrap: anywhere; }
 .pp-sheet-panel h3 { margin: 0 0 8px; font: 600 1rem var(--pp-app-font); overflow-wrap: anywhere; }
 .pp-sheet-panel form { display: grid; gap: 8px; margin: 0; }
-.pp-sheet-panel :is(input:not([type="checkbox"]), select) { box-sizing: border-box; inline-size: 100%; min-block-size: 32px; }
+.pp-sheet-panel :is(input:not([type="checkbox"], [type="radio"]), select) { box-sizing: border-box; inline-size: 100%; min-block-size: 32px; }
 .pp-sheet-panel p { margin: 0; font-size: .85rem; color: var(--pp-app-muted); }
 .pp-sheet-panel p:empty { display: none; }
 .pp-sheet-panel [role="alert"] { color: var(--pp-app-text); font-weight: 600; }

@@ -1,11 +1,15 @@
-// The windows behind the column and row menus: an Excel-style filter, and Replace. Both sit in one floating panel.
+// The windows behind the column and row menus: an Excel-style filter, Replace and Clean. They sit in one floating panel.
 import {FILTER_OPERATORS,filterKey} from './row-filter.mjs';
+import {CLEAN_FILLS,cleanOptions,describeClean} from './column-clean.mjs';
+import {TYPED_NUMBER} from './sheet-size.mjs';
 
 // The commands of a column or row heading, in menu order. `null` is a line between groups.
 export const sheetCommands=(axis,plural=axis)=>[
- ...(axis==='column'?[['sort-asc','Sort smallest to largest (A to Z)'],['sort-desc','Sort largest to smallest (Z to A)'],['filter','Filter…'],null]:[]),
+ ...(axis==='column'?[['sort-asc','Sort smallest to largest (A to Z)'],['sort-desc','Sort largest to smallest (Z to A)'],['filter','Filter…'],null,['clean','Clean ▸'],null]:[]),
  ['duplicate','Duplicate '+plural],['replace','Replace…'],['clear','Clear contents'],['delete','Delete '+plural],
 ];
+// What Clean ▸ offers. It takes the place of the list it was opened from.
+export const CLEAN_COMMANDS=[['missing','Replace missing / NA…'],['winsorize','Winsorize…'],['truncate','Truncate…']];
 export const EMPTY_HEADING='Type or paste data here first.';
 
 // Shows the menu beside a point and keeps it on screen.
@@ -168,5 +172,85 @@ export function createSheetPanels(document,host){
   });
   show('Replace in '+name,form,place,trigger);find.focus();
  }
- return Object.freeze({filter,replace,close,root});
+ // `preview(clean,signal)` returns what a Clean would do. `names` are the columns the worksheet has.
+ function clean({name,method,column,names,preview,apply,place,trigger}){
+  const form=node('form',null,'pp-sheet-clean'),missing=method==='missing',taken=new Set(names.map(item=>item.trim().toLowerCase()));
+  const check=(text,label,on)=>{const box=input(label??text,'checkbox'),row=field('',box);row.className='pp-sheet-value';row.append(text);box.checked=on;return {box,row};};
+  const radio=(group,text,on)=>{const box=input(text,'radio'),row=field('',box);box.name='pp-clean-'+group;box.checked=on;row.className='pp-sheet-value';row.append(text);return {box,row};};
+  const group=(title,...items)=>{const set=node('fieldset');set.append(node('legend',title),...items);return set;};
+  const number=label=>{const item=input(label);item.inputMode='decimal';item.maxLength=40;return item;};
+  const read=(box,label)=>{
+   const text=box.value.trim();
+   if(!text)return null;
+   if(!TYPED_NUMBER.test(text)||!Number.isFinite(Number(text)))throw Object.assign(new Error('Enter '+label+' as a number.'),{box});
+   return Number(text);
+  };
+  let request;
+  if(missing){
+   const blank=check('Blank cells',null,true),na=check('NA, N/A, #N/A or NaN',null,true),other=check('Other text:','Other text',false),texts=input('Other texts that mean missing'),fill=node('select'),custom=number('Custom number');
+   texts.placeholder='For example -, ?';other.row.className+=' pp-clean-other';
+   const extra=node('div',null,'pp-clean-pair');extra.append(other.row,texts);
+   for(const [id,label] of CLEAN_FILLS){const option=node('option',label);option.value=id;fill.append(option);}
+   const customLabel=field('Number',custom),showCustom=()=>{customLabel.hidden=fill.value!=='custom';};
+   texts.addEventListener('input',()=>{other.box.checked=Boolean(texts.value.trim());});
+   other.box.addEventListener('change',()=>{if(other.box.checked)texts.focus();});
+   fill.addEventListener('change',()=>{showCustom();put();if(fill.value==='custom')custom.focus();});showCustom();
+   form.append(group('Count as missing',blank.row,na.row,extra),field('Replace with',fill),customLabel);
+   request=()=>{
+    const list=other.box.checked?texts.value.split(',').map(text=>text.trim()).filter(Boolean):[];
+    if(other.box.checked&&!list.length)throw Object.assign(new Error('Enter the other text that means missing.'),{box:texts});
+    const value=fill.value==='custom'?read(custom,'the number'):undefined;
+    if(value===null)throw Object.assign(new Error('Enter the number to use.'),{box:custom});
+    return {method,blank:blank.box.checked,na:na.box.checked,other:list,fill:fill.value,...(value===undefined?{}:{custom:value})};
+   };
+  }else{
+   const percent=radio('by','Percentiles',true),actual=radio('by','Actual values',false),lower=number('Lower limit'),upper=number('Upper limit'),pair=node('div',null,'pp-clean-pair');
+   lower.value='5';upper.value='95';pair.append(field('Lower',lower),field('Upper',upper));
+   const reset=()=>{[lower.value,upper.value]=percent.box.checked?['5','95']:['',''];if(actual.box.checked)lower.focus();};
+   percent.box.addEventListener('change',reset);actual.box.addEventListener('change',reset);
+   form.append(node('p',method==='winsorize'?'Values outside the limits are pulled back to the limit. Every row keeps a value.':'Values outside the limits are removed and their cells left blank, so n drops. This does not shorten decimals.'),
+    group('Limits',percent.row,actual.row,pair,node('p','Leave one side empty to limit only the other. Percentiles match Excel’s PERCENTILE.INC.')));
+   request=()=>({method,by:percent.box.checked?'percentile':'value',lower:read(lower,'the lower limit'),upper:read(upper,'the upper limit')});
+  }
+  let free=column.slice(0,4000)+' clean';
+  for(let number=2;taken.has(free.trim().toLowerCase());number++)free=column.slice(0,4000)+' clean '+number;
+  const fresh=radio('to','A new column',true),same=radio('to','This column',false),title=input('Name of the new column'),target=node('div',null,'pp-clean-pair');
+  title.value=free;target.append(fresh.row,title);
+  const showTitle=()=>{title.disabled=same.box.checked;};fresh.box.addEventListener('change',showTitle);same.box.addEventListener('change',showTitle);
+  const colour=check('Colour the cells that change',null,true),shown=node('p',null,'pp-clean-preview'),error=node('p');
+  shown.setAttribute('role','status');error.setAttribute('role','alert');
+  const ok=button('OK','submit'),cancel=button('Cancel'),actions=node('div',null,'pp-sheet-panel-actions');actions.append(ok,cancel);
+  form.append(group('Put the result in',target,same.row),colour.row,shown,error,actions);
+  let timer=null,wanted=null;
+  async function look(){
+   const mine=++ticket;abort?.abort();abort=new AbortController();wanted=null;ok.disabled=true;error.textContent='';
+   try{
+    const next=request();cleanOptions(next);
+    if(!shown.textContent)shown.textContent='Checking the column…';
+    const result=await preview(next,abort.signal);
+    if(mine!==ticket)return;
+    wanted=next;shown.textContent=describeClean(result);ok.disabled=false;
+   }catch(problem){if(mine!==ticket)return;shown.textContent='';error.textContent=problem?.message??'The preview could not be loaded.';}
+   put();
+  }
+  const later=event=>{
+   if([title,fresh.box,same.box,colour.box].includes(event.target))return;
+   ok.disabled=true;ticket++;abort?.abort();clearTimeout(timer);
+   timer=setTimeout(()=>{if(form.isConnected)void look();},event.type==='input'&&event.target.type==='text'?250:0);
+  };
+  form.addEventListener('input',later);form.addEventListener('change',event=>{if(event.target.type!=='text')later(event);});
+  cancel.addEventListener('click',()=>close());
+  form.addEventListener('submit',event=>{
+   event.preventDefault();
+   if(ok.disabled||!wanted)return;
+   const as=title.value.trim();
+   if(fresh.box.checked&&(!as||taken.has(as.toLowerCase()))){error.textContent=as?'This worksheet already has a column named '+as+'.':'Name the new column.';put();title.focus();return;}
+   const done={clean:wanted,colour:colour.box.checked,...(fresh.box.checked?{name:as}:{})};
+   close();apply(done);
+  });
+  show((missing?'Replace missing in ':method==='winsorize'?'Winsorize ':'Truncate ')+name,form,place,trigger);
+  form.querySelector(missing?'select':'input[type=text]').focus();
+  return look();
+ }
+ return Object.freeze({filter,replace,clean,close,root});
 }

@@ -83,7 +83,10 @@
         "explorerCell",
         "explorerEdit",
         "explorerOverride",
-        "explorerProfile"
+        "explorerProfile",
+        "explorerCleanPreview",
+        "explorerClean",
+        "explorerClearMarks"
       ],
       "package": "2A.06",
       "fixtures": [
@@ -92,6 +95,8 @@
       "modules": [
         "pyplot/core/explorer-view.mjs",
         "pyplot/core/column-type.mjs",
+        "pyplot/core/column-clean.mjs",
+        "pyplot/core/column-marks.mjs",
         "pyplot/core/blank-worksheet.mjs",
         "pyplot/core/sheet-size.mjs",
         "pyplot/core/sheet-extension.mjs",
@@ -265,6 +270,7 @@
     "scripts/pyplot-fixtures/boxviolin-browser.mjs",
     "scripts/pyplot-fixtures/c-chart-browser.mjs",
     "scripts/pyplot-fixtures/capability-browser.mjs",
+    "scripts/pyplot-fixtures/clean-column-browser.mjs",
     "scripts/pyplot-fixtures/correlation-heatmap-browser.mjs",
     "scripts/pyplot-fixtures/dark-charts-browser.mjs",
     "scripts/pyplot-fixtures/dense-scatter-browser.mjs",
