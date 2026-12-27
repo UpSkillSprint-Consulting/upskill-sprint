@@ -671,7 +671,11 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   const changed=tile!==page;
   if(changed)clearRange(true);
   tile=page;
-  const activeRowIndex=Number(document.activeElement?.dataset?.peRow);
+  const activeElement=document.activeElement;
+  const activeRowIndex=Number(activeElement?.dataset?.peRow);
+  const activeHeading=el.head.contains(activeElement)?activeElement.closest('[data-pe-column-id]'):null;
+  const restoreHeading=activeHeading&&(activeElement===activeHeading||activeElement.matches('.pp-column-type'))
+   ?{id:activeHeading.dataset.peColumnId,type:activeElement!==activeHeading}:null;
   const headerKey=JSON.stringify([page.columnOffset,page.columns.map(({id,name,type})=>[id,name,type]),view.sort,view.filter,current.rowFilter,readOnly]);
   if(visibleHeader!==headerKey||!el.head.firstChild){
    const header=node('tr'),rowHeader=node('th','Source row');rowHeader.scope='col';header.append(rowHeader);
@@ -751,10 +755,6 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    else showHighlight();
   }
   if(scrollAfterLoad){el.scroll.scrollTop=scrollAfterLoad.top;el.scroll.scrollLeft=scrollAfterLoad.left;scrollAfterLoad=null;}
-  if(focusHeader){
-   const heading=[...el.head.querySelectorAll('[data-pe-column-id]')].find(item=>item.dataset.peColumnId===focusHeader.id);
-   (focusHeader.type?heading?.querySelector('select'):heading)?.focus({preventScroll:true});focusHeader=null;
-  }
   const visible=selected&&page.rows.find(r=>r.id===selected.id);
   if(visible){selected=visible;showEditor();}
   showAppliedView();
@@ -763,6 +763,13 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(changed)describeSelection();
   if(said){status(said);notice={view,text:said};}
   extension?.refresh();
+  // Keep the same column control focused if refreshing the grid replaced its heading.
+  const target=focusHeader??(!activeElement?.isConnected&&document.activeElement===document.body?restoreHeading:null);
+  focusHeader=null;
+  if(target){
+   const heading=[...el.head.querySelectorAll('[data-pe-column-id]')].find(item=>item.dataset.peColumnId===target.id);
+   (target.type?heading?.querySelector('select'):heading)?.focus({preventScroll:true});
+  }
  }
  function bindWorksheetCell(cell,page,row,column){
   const point={row,column};
