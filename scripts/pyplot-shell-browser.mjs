@@ -259,7 +259,7 @@ try {
       await navigator.waitFor({state:'hidden'});
       await ui.getByRole('button',{name:'Project navigator',exact:true}).click();
       await navigator.waitFor();
-      const worksheets = ui.getByRole('tablist',{name:'Worksheets'});
+      const worksheets = ui.locator('.pp-shell-worksheet .pp-shell-tabs');
       const save = ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Save',exact:true});
       assert.equal(await save.isEnabled(),true);
       await ui.locator('.pp-shell-toolbar').getByRole('button',{name:'Import',exact:true}).click();

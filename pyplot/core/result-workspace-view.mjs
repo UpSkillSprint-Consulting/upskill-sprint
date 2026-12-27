@@ -1,3 +1,4 @@
+import {createTabOwner} from './tab-owner.mjs';
 import {createRemovedResults} from './removed-results.mjs';
 import {repeatNames} from './repeat-names.mjs';
 import {reportBlocks,resultClipboard} from './result-copy.mjs';
@@ -161,7 +162,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   const button=(text,click)=>{const item=el('button',text);item.type='button';item.addEventListener('click',click);return item;};
   const tablist=el('div');
   tablist.className='pp-shell-tabs';
-  tablist.setAttribute('role','tablist');tablist.setAttribute('aria-label','Result documents');
+  const tabOwner=createTabOwner(document,'Result documents');
   const panel=el('section');panel.id='pp-result-document';panel.tabIndex=-1;panel.setAttribute('role','tabpanel');
   const heading=el('h3'),provenance=el('p'),status=el('p');status.setAttribute('role','status');
   const controls=el('div');controls.className='pp-result-actions';
@@ -2350,7 +2351,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   function render({body=true}={}){
     const focus=document.activeElement?.dataset?.result,focusRemove=document.activeElement?.dataset?.remove;
     const fromTabs=tablist.contains(document.activeElement);
-    tablist.replaceChildren();navigator.replaceChildren();graphNavigator.replaceChildren();
+    tablist.replaceChildren(tabOwner.root);navigator.replaceChildren();graphNavigator.replaceChildren();
     const counts={analyses:0,graphs:0},apart=repeats();
     const fullTitle=result=>result.title+(apart.has(result.id)?' · '+apart.get(result.id).label:'');
     for(const result of documents.values()){
@@ -2384,7 +2385,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       tab.title=result.title+(difference?'\n'+difference.details:'');
       tab.setAttribute('aria-label',fullTitle(result));
       tab.id='pp-result-tab-'+key;tab.dataset.result=key;tab.setAttribute('role','tab');
-      tab.setAttribute('aria-selected',String(active===key));tab.setAttribute('aria-controls',panel.id);
+      tab.setAttribute('aria-selected',String(active===key));tab.setAttribute('aria-controls',panel.id);tab.setAttribute('aria-keyshortcuts','Delete');
       tab.tabIndex=active===key?0:-1;
       if(resultSource(result).datasetId)linkWorksheetColor(resultSource(result).datasetId,tab);
       const item=el('div');item.className='pp-result-tab-item';item.setAttribute('role','presentation');
@@ -2394,6 +2395,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       item.append(tab,dismiss);
       tablist.append(item);
     }
+    tabOwner.own([...tablist.querySelectorAll('[role=tab]')]);
     tablist.hidden=!open.length;
     // Scroll only the tab strip, so the open tab and its close button are never cut off.
     const current=tablist.querySelector('[aria-selected="true"]')?.parentElement;

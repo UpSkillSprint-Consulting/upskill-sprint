@@ -537,6 +537,8 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
  const formatted=value=>chartValue(value,format,percent);
  const stageReport=node('details'),stageSummary=node('summary','Stage estimates and control limits');
  const stagesTable=node('table'),thead=node('thead'),head=node('tr');
+ // The table scrolls sideways when it is narrow, so the arrow keys need to reach it.
+ stagesTable.tabIndex=0;stagesTable.setAttribute('aria-label','Stage estimates and control limits');
  const showLambdaInterval=!defectChart&&panel.stages.some(stage=>stage.boxCoxFit!==null);
  const headings=['Stage','Start row','Baseline observations',sChart?'Baseline standard deviations':'Baseline ranges',...(!subgroup?['Nelson omissions']:[]),(method===MEDIAN_R?'Median source':'Mean source'),'Sigma source',
   'Within σ',subgroup?'Combined σ':'Individuals guide σ','λ'];
