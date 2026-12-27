@@ -82,7 +82,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
     const {datasetId,version}=request.source??request;
     const source=await api.metadata({datasetId,version});
     const root=setup?.root??document.getElementById('pp-statistical-profile');
-    return {root,open(){
+    const action=kind==='profile'&&request.kind==='overview'?root.querySelector('#sp-overview'):undefined;
+    return {root,action,open(){
      resultSurface.closeSetup(root);
      if(setup)setup.open(source,request,id);
      else profile.editResult(source,request,id,kind,{docked:true});

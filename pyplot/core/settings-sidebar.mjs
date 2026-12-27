@@ -62,6 +62,7 @@ function createSettingsDivider(container,nav,viewport){
   container.style.setProperty('--pp-settings-nav-width',Math.round(Math.max(min,Math.min(max,next)))+'px');
   reportWidth();
  }
+ if(view.ResizeObserver)new view.ResizeObserver(reportWidth).observe(container);
  divider.addEventListener('focus',reportWidth);
  divider.addEventListener('keydown',event=>{
   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
@@ -98,9 +99,16 @@ export function createSettingsNavigation({container,viewport,search,sources,sear
  nav.setAttribute('aria-description','Use arrow keys to move between sections. Press Enter to open the selected item.');
  let selected=null, pending=false, invalid=false;
  let excluded=new Set();
- const visible=node=>!node.closest('[hidden], [inert]');
  function index(){
-  const groups=new Map();
+  const groups=new Map(), visibility=new Map();
+  function visible(node){
+   if(!node)return true;
+   if(visibility.has(node))return visibility.get(node);
+   const shown=!node.matches('[hidden], [inert]')&&visible(node.parentElement)&&
+    (node.matches('[data-pp-setting-excluded], .pp-option-filtered')||document.defaultView.getComputedStyle(node).display!=='none');
+   visibility.set(node,shown);
+   return shown;
+  }
   for(const {root,label,subsection} of sources()){
    if(!visible(root))continue;
    for(const control of root.querySelectorAll(CONTROLS)){

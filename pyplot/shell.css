@@ -660,6 +660,7 @@
 }
 .pp-result-tab-item { flex-wrap: nowrap; }
 .pp-sheet-filters { margin-block-end: var(--pp-app-space-2); }
+.pp-sheet-filters[hidden] { display: none; }
 .pp-sheet-column-pager { display: flex; flex-wrap: wrap; gap: var(--pp-app-space-1); margin-inline-start: auto; }
 .pp-sheet-column-pager:is([hidden], :not(:has(button:enabled))) { display: none; }
 #pp-applied-sheet-view:not(:empty) { font-weight: 600; }
@@ -1218,7 +1219,6 @@ dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
   .pp-inspector-actions > :not(.pp-analysis-setup-actions),
   .pp-analysis-setup > p:empty, .pp-analysis-setup .pp-wizard > h2,
   .pp-analysis-setup .pp-plot-setup-footer,
-  .pp-analysis-setup #sp-kind, .pp-analysis-setup label:has(> #sp-kind),
   .pp-analysis-setup a[href="#pp-dataset-manager"]) { display: none; }
 .pp-analysis-editing .pp-analysis-setup .pp-wizard { margin: 0; border: 0; padding: 0; max-width: none; }
 .pp-analysis-editing .pp-analysis-setup :is(fieldset, .pp-field, .pp-explorer-controls) { min-width: 0; }

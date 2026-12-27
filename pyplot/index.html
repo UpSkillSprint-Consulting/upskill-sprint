@@ -340,7 +340,7 @@
     <section id="pv-panel" aria-labelledby="pv-title" tabindex="-1">
       <h3 id="pv-title">Data validation</h3>
       <p class="pp-note">Review the selected dataset version. Declarations and policies preserve stored observations. A censored value records a bound on a measurement.</p>
-      <div class="pp-explorer-controls">
+      <div class="pp-explorer-controls" data-pp-setting-section="Validation and column order">
         <button id="pv-infer" type="button">Infer types</button>
         <button id="pv-validate" type="button">Validate dataset</button>
         <label>Show columns <select id="pv-filter">
@@ -363,7 +363,7 @@
         <button id="pv-next" type="button" hidden>Next validation columns</button>
       </div>
       <form id="pe-override">
-        <div class="pp-explorer-controls">
+        <div class="pp-explorer-controls" data-pp-setting-section="Declared type">
           <label>Selected column’s declared type <select id="pe-type"></select></label>
           <button type="submit">Check proposed declaration</button>
           <button id="pv-apply" type="button" disabled>Save declaration and policy</button>
@@ -390,7 +390,7 @@
         </details>
       </form>
       <p id="pv-preview" role="status"></p>
-      <div class="pp-explorer-controls">
+      <div class="pp-explorer-controls" data-pp-setting-section="Inspect observations">
         <label>Observations <select id="pv-state"><option value="invalid,unresolved,censored">Invalid, unresolved, or censored</option><option value="invalid">Invalid</option><option value="unresolved">Unresolved</option><option value="censored">Censored</option><option value="missing">Missing</option></select></label>
         <button id="pv-inspect" type="button">Inspect selected column</button>
         <button id="pv-more" type="button" hidden>Next observations</button>

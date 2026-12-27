@@ -71,6 +71,11 @@ export async function checkOneWayAnova(browser,origin){
   await page.setViewportSize({width:1440,height:1000});
   await divider.waitFor();
   assert.equal((await setupNav.boundingBox()).width,136);
+  await divider.press('End');
+  const initialMax=Number(await divider.getAttribute('aria-valuemax'));
+  await setupDialog.getByRole('button',{name:/^Maximize/}).first().click();
+  await page.waitForFunction(previous=>Number(document.querySelector('.pp-tool-window:has(#pp-one-way-anova) .pp-settings-divider')?.getAttribute('aria-valuemax'))>previous,initialMax);
+  await setupDialog.getByRole('button',{name:/^Restore/}).first().click();
   await input('Response').selectOption({label:'Diameter (mm)'});
   await input('Factor').selectOption({label:'Shift'});
   // Without equal variances only Games-Howell applies, as in Minitab.

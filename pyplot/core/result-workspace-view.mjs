@@ -213,8 +213,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     if(!inspector.hidden){loadForm(documents.get(active));settingsNav.reset();(groupControls.groupOnly()?groupControls.scope:fields.title).focus();}
   });
   inspect.id='pp-format-active-result';
-  const hasDockedSetup=({kind,request})=>kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(kind)||
-    kind==='profile'&&request.kind!=='overview';
+  const hasDockedSetup=({kind})=>kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(kind)||kind==='profile';
   const edit=button('Edit analysis',()=>{
     const result=documents.get(active);
     if(!result)return;
@@ -946,14 +945,15 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   async function openPlotEditor(result,initialField){
     if(analysisEditor){(initialField&&setupBody.querySelector(initialField)||editor).focus();return;}
     const kind=result.kind;
-    const name=kind==='profile'?(result.request.kind==='descriptive'?'Descriptive Statistics':'Statistical Profile'):plotEditorName(kind);
+    const profileName={overview:'Dataset Overview',descriptive:'Descriptive Statistics'}[result.request.kind]??'Statistical Profile';
+    const name=kind==='profile'?profileName:plotEditorName(kind);
     const session=startAnalysisEditor('Edit '+name,result,true);
     try{
       const setup=await preparePlotEdit(result.request,result.id,kind);
       if(analysisEditor!==session)return;
       session.stopSetup=setup.cancel;
       setup.open();
-      session.restoreSetup=dockPlotSetup({document,root:setup.root,body:setupBody,actions:setupActions});
+      session.restoreSetup=dockPlotSetup({document,root:setup.root,body:setupBody,actions:setupActions,action:setup.action});
       filterSettings();
       settingsNav.refresh();
       setupActions.append(discardSetup,formatSetup);

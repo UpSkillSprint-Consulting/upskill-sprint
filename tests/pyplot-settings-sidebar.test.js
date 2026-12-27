@@ -8,7 +8,8 @@ test('the sidebar opens nested settings and searches the visible controls withou
   <details><summary>Statistics</summary>
    <fieldset><legend>Trendlines</legend><label>Fit method
     <select name="method"><option value="linear">Linear regression</option></select>
-   </label><label hidden>Span <input type="number"></label></fieldset>
+   </label><label hidden>Span <input type="number"></label>
+   <label style="display:none">Hidden method <input type="text"></label></fieldset>
   </details>
   <details open><summary>Axes</summary><label>Minimum <input name="minimum" type="number" required></label></details>
   <button type="submit">Apply</button>
@@ -40,6 +41,8 @@ test('the sidebar opens nested settings and searches the visible controls withou
  assert.equal(control.form,form);
  assert.equal(find('Fit method'),undefined);
  assert.equal(container.querySelectorAll('nav [aria-current]').length,1);
+ query('hidden method');
+ assert.match(container.querySelector('nav').textContent,/No matching settings/);
  query('span');
  assert.match(container.querySelector('nav').textContent,/No matching settings/);
  const span=form.querySelector('input');
