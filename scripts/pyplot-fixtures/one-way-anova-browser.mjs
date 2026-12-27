@@ -53,6 +53,11 @@ export async function checkOneWayAnova(browser,origin){
   const all=setupNav.getByRole('button',{name:'All settings',exact:true});
   const graphs=setupNav.getByRole('button',{name:'Graphs',exact:true});
   assert.ok((await graphs.boundingBox()).x>(await all.boundingBox()).x);
+  await graphs.press('Enter');
+  const graphsHeading=setup.locator('summary').filter({hasText:/^Graphs$/});
+  const graphField=input('Individual value plot').locator('..');
+  assert.ok((await graphField.boundingBox()).x>=(await graphsHeading.boundingBox()).x+17);
+  await all.press('Enter');
   await page.mouse.move(0,0);
   const lineColor=()=>divider.evaluate(node=>getComputedStyle(node,'::before').backgroundColor);
   const originalTheme=await page.evaluate(()=>document.documentElement.getAttribute('data-theme'));

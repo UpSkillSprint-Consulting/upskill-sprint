@@ -1702,6 +1702,14 @@ export async function checkScatterplot(browser,origin){
   const [plotBox,editorBox]=await Promise.all([chartSurface.boundingBox(),analysisEditor.boundingBox()]);
   assert.ok(plotBox.x+plotBox.width<=editorBox.x+1,'The chart and editor must not overlap');
   assert.ok(plotBox.y<editorBox.y+editorBox.height,'The chart should remain beside the editor');
+  const settingsDivider=analysisEditor.getByRole('separator',{name:'Settings sidebar width',exact:true});
+  const originalSidebarWidth=(await analysisSections.boundingBox()).width;
+  await settingsDivider.press('ArrowRight');
+  assert.ok((await analysisSections.boundingBox()).width>originalSidebarWidth);
+  await settingsDivider.press('ArrowLeft');
+  assert.ok(Math.abs((await analysisSections.boundingBox()).width-originalSidebarWidth)<=1);
+  const chartAfterResize=await chartSurface.boundingBox();
+  assert.ok(chartAfterResize.width>0&&chartAfterResize.x+chartAfterResize.width<=editorBox.x+1);
   const search=analysisEditor.getByRole('searchbox',{name:'Find a setting'});
   const trendlines=analysisSections.getByRole('button',{name:'Trendlines ›',exact:true});
   await trendlines.press('Enter');

@@ -1059,8 +1059,9 @@
 .pp-settings-content, .pp-analysis-editor-body { overflow: auto; min-inline-size: 0; min-block-size: 0; }
 .pp-settings-surface > .pp-settings-content,
 .pp-settings-stage > .pp-analysis-editor-body { padding-inline: 1rem .5rem; }
-:is(.pp-settings-content, .pp-analysis-editor-body) details > :where(details, section, fieldset, div, label) {
-  margin-inline-start: .65rem;
+:is(.pp-settings-content, .pp-analysis-editor-body) details > :where(details, section, fieldset, div, label),
+:is(.pp-settings-content, .pp-analysis-editor-body) details > .pp-field {
+  margin-inline-start: 1.25rem;
 }
 .pp-tool-window-body.pp-settings-surface { overflow: hidden; }
 .pp-tool-window-body.pp-settings-surface:has(> .pp-settings-nav[hidden]) { overflow: auto; }
