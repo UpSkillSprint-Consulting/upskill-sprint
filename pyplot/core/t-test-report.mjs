@@ -1,3 +1,4 @@
+import {pictureButton} from './light-picture.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {fusionToolbar} from './scatter-fusion-render.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
@@ -81,7 +82,11 @@ export function renderTTest(document,host,data,graph,{name,figure,tables,advice,
  let disposed=false,renderer,waiting=plots.length,picked;
  jump.addEventListener('click',()=>onRow?.({...data.request.source,columnId:picked.columnId},picked.row));
  const fail=error=>{if(!disposed){note.textContent='The '+name+' chart could not render.';note.hidden=false;onError?.(error);}};
- const toolbarOf=item=>separate?{...fusionToolbar(),modeBarButtons:[['toImage'],...fusionToolbar().modeBarButtons],toImageButtonOptions:{format:'png',scale:2,filename:item.name.toLowerCase().replaceAll(' ','-')}}:fusionToolbar();
+ const toolbarOf=item=>{
+  if(!separate)return fusionToolbar();
+  const filename=item.name.toLowerCase().replaceAll(' ','-'),picture=pictureButton(document,renderer,(width,height)=>item.figure(width,height),{filename,scale:2});
+  return {...fusionToolbar(),modeBarButtons:[[picture??'toImage'],...fusionToolbar().modeBarButtons],toImageButtonOptions:{format:'png',scale:2,filename}};
+ };
  for(const item of plots)Object.assign(item,{width:0,height:undefined,pending:false,again:false,attached:false});
  async function draw(item){
   if(disposed||!renderer)return;

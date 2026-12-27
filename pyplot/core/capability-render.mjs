@@ -5,7 +5,7 @@ import {observeChartSize} from './chart-sizing.mjs';
 import {modelCdf,modelDensity,modelQuantile,probabilityScore,probabilityUsesLogX,probabilityX,distributionDefinition,DISTRIBUTIONS} from './distribution-fit.mjs';
 import {weibullPercentileBand} from './capability-weibull-band.mjs';
 import {betaQuantile} from './probability-distributions.mjs';
-import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
+import {createPlotlyThemeTemplate,markColor} from './plotly-theme-adapter.mjs';
 import {matrixDomain,matrixValue,matrixPosition} from './scatter-matrix.mjs';
 import {adaptiveFormat,chartLabel,legendEntries,legendPosition,numericTicks,showChartLegend,tickText} from './adaptive-chart-format.mjs';
 import {describeDrawing} from './result-copy.mjs';
@@ -224,9 +224,10 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
   const acrossColumns=Boolean(result.measurementColumns);
   const theme=createPlotlyThemeTemplate(options.presetId,options.overrides).layout;
   const font=Math.max(10,Math.min(22,theme.font.size));
+  const visible=fallback=>markColor(fallback,theme.plot_bgcolor);
   const colors={bars:settings.barColor||theme.colorway[0],overall:settings.overallColor||theme.colorway[1],
-    potential:settings.potentialColor||theme.colorway[2],spec:settings.specColor||'#bb4351',target:settings.targetColor||'#258462',
-    scenario:settings.scenarioColor||'#8c519e',scenarioTarget:settings.scenarioTargetColor||'#246d8a'};
+    potential:settings.potentialColor||theme.colorway[2],spec:settings.specColor||visible('#bb4351'),target:settings.targetColor||visible('#258462'),
+    scenario:settings.scenarioColor||visible('#8c519e'),scenarioTarget:settings.scenarioTargetColor||visible('#246d8a')};
   const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
   const s=(tag,attrs={},value)=>{
     const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
