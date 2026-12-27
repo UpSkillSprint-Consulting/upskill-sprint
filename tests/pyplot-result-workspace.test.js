@@ -1315,7 +1315,7 @@ test('result tabs name the analysis, leave out the worksheet name and stay disti
   ['Bar Chart · heat.csv','bar-chart'],['Bar Chart · pipe · lab.csv','pareto','data-2'],['Line 2 · morning shift'],['Scatterplot · Y vs X','scatterplot']),
  ['Capability Analysis · Diameter (mm)','Diameter (mm) histogram','Bar Chart · heat.csv','Bar Chart · pipe · lab.csv','Line 2 · morning shift','Scatterplot · Y vs X']);
  // Redrawing the strip scrolls it so the open tab's right edge, 90px out of view here, is back in view.
- const strip=root.querySelector('[role=tablist]');
+ const strip=root.querySelector('.pp-shell-tabs');
  window.HTMLElement.prototype.getBoundingClientRect=function(){return {left:0,top:0,width:0,height:0,bottom:0,right:this===strip?300:390};};
  view.restore({schemaVersion:2,documents:[{id:'open',title:'Capability Analysis · X',kind:'capability',
   request:{method:'capability',source:{datasetId:'data-1',version:1},options:{}},policy:'manual',graph}],open:['open'],active:'open',layout});

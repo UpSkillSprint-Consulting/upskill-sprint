@@ -169,7 +169,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const run=element('button','Analyze distributions');run.type='submit';
  const cancel=element('button','Cancel calculation');cancel.type='button';cancel.hidden=true;
  const status=element('p');status.setAttribute('role','status');
- const plot=element('div');plot.setAttribute('aria-label','Probability distribution chart');
+ const plot=element('div');plot.setAttribute('role','group');plot.setAttribute('aria-label','Probability distribution chart');
  plot.dataset.ppChartFrame='';
  const summary=element('div'),actions=element('div'),simulation=controls();
  const exportActions=disclosure('Export and worksheet');
