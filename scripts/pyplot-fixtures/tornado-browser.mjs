@@ -76,9 +76,15 @@ export async function checkTornado(browser,origin){
   // Edit: correlation of the inputs with an outcome
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
   const editor=ui.getByRole('complementary',{name:'Edit Tornado Chart',exact:true});
+  const tornadoSections=editor.getByRole('navigation',{name:'Analysis settings'});
+  await tornadoSections.getByRole('button',{name:'Data',exact:true}).press('Enter');
   await input('Chart data').selectOption('correlation');
   await input('Outcome column').selectOption({label:'High'});
   await input('Input columns').selectOption([{label:'Low'},{label:'Diameter (mm)'}]);
+  await tornadoSections.getByRole('button',{name:'Calculation',exact:true}).press('Enter');
+  assert.equal(await input('Outcome column').isVisible(),false);
+  assert.equal(await input('Bar order').isVisible(),false);
+  assert.equal(await input('Correlation method').isVisible(),true);
   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('.pp-tornado-figure')?.layout?.yaxis.ticktext.length===2);

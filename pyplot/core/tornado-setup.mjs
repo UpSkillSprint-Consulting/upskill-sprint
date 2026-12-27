@@ -14,6 +14,11 @@ const HINTS={
 
 export function createTornadoSetup({document,api,onResult}){
  const root=document.getElementById('pp-'+TORNADO),form=document.createElement('form'),Option=document.defaultView.Option;
+ function section(title,...content){
+  const group=document.createElement('fieldset'),legend=document.createElement('legend');
+  legend.textContent=title;group.append(legend,...content.map(node=>node.closest('label')??node));form.append(group);
+  return group;
+ }
  function field(label,type,choices){
   const wrap=document.createElement('label'),input=document.createElement(choices?'select':'input');
   wrap.className='pp-field';wrap.append(document.createTextNode(label+' '),input);form.append(wrap);
@@ -36,6 +41,10 @@ export function createTornadoSetup({document,api,onResult}){
  const sort=field('Bar order','',TORNADO_SORTS),top=field('Number of bars to show','number'),other=field('Combine the rest as Other','checkbox');
  Object.assign(top,{min:1,max:TORNADO_MAX_BARS,step:1,placeholder:'All'});
  const filter=field('Filter categories','search');filter.maxLength=160;
+ section('Data',layout,hint,category,left,right,side,leftValue,rightValue,value,outcome,inputs);
+ section('Calculation',aggregation,method);
+ const display=section('Bar display',scale,direction,baseline);
+ section('Categories and ordering',sort,top,other,filter);
  const run=document.createElement('button'),cancel=document.createElement('button'),status=document.createElement('p');
  run.type='submit';run.textContent='Create '+TORNADO_NAME;cancel.type='button';cancel.textContent='Cancel calculation';
  status.setAttribute('role','status');form.append(run,cancel,status);root.append(form);
@@ -45,6 +54,7 @@ export function createTornadoSetup({document,api,onResult}){
  function sync(){
   const kind=layout.value,correlation=kind==='correlation',rows=aggregation.value==='rows';
   hint.textContent=HINTS[kind];
+  display.hidden=correlation;
   const rowCount=[...aggregation.options].find(option=>option.value==='rows');
   rowCount.disabled=kind==='columns';
   if(kind==='columns'&&rows)aggregation.value='sum';

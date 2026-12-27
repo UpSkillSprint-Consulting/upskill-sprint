@@ -247,6 +247,90 @@ export async function checkDistributionPlots(browser,origin){
       await ranking.evaluate(element=>{element.scrollLeft=0;element.scrollTop=0;});
       await comparison.screenshot({path:process.env.PYPLOT_FIT_COMPARISON_SCREENSHOT});
     }
+
+    const finder=ui.locator('.pp-tool-finder input');
+    const findTool=async name=>{await finder.fill(name);await finder.press('Enter');};
+    await findTool('Probability Distributions');
+    const probability=ui.locator('#pp-probability-distributions');
+    await probability.getByLabel('Calculation',{exact:true}).selectOption('right');
+    await probability.getByLabel('Input values',{exact:true}).fill('1');
+    await probability.getByRole('button',{name:'Analyze distributions',exact:true}).click();
+    await probability.getByRole('button',{name:'Save chart to Results',exact:true}).click();
+    const probabilityTab=ui.getByRole('tab',{name:'Probability Distributions',exact:true});
+    await probabilityTab.waitFor();
+    if(await close.count())await close.press('Enter');
+    await probabilityTab.click();
+    const saved=result.getByRole('region',{name:'Saved Probability Distributions'});
+    const plot=saved.locator('.js-plotly-plot');
+    const chartInput=saved.getByLabel('Input values',{exact:true});
+    const areaLabels=saved.getByLabel('Show probability labels on chart',{exact:true});
+    const editProbability=result.getByRole('button',{name:'Edit analysis',exact:true});
+    const graphOptions=result.getByRole('button',{name:'Graph Options',exact:true});
+    const openFormatting=async()=>{
+      await graphOptions.click();
+      await saved.getByRole('navigation',{name:'Analysis settings'}).getByRole('button',{name:'Probability areas ›',exact:true}).press('Enter');
+    };
+    await plot.locator('.main-svg').first().waitFor();
+    await editProbability.click();
+    await chartInput.fill('2');
+    await openFormatting();
+    await areaLabels.check();
+    await saved.getByRole('button',{name:'Discard changes',exact:true}).click();
+    await saved.getByRole('navigation',{name:'Analysis settings'}).waitFor({state:'hidden'});
+    assert.ok(await plot.isVisible());
+    await editProbability.click();
+    assert.equal(await chartInput.inputValue(),'1');
+    await chartInput.fill('invalid');
+    await saved.getByRole('button',{name:'Apply changes',exact:true}).click();
+    await saved.getByText('Enter up to 10,000 finite numbers.',{exact:true}).waitFor();
+    assert.ok(await plot.isVisible());
+    await saved.getByRole('button',{name:'Discard changes',exact:true}).click();
+    await openFormatting();
+    assert.equal(await areaLabels.isChecked(),false);
+    await areaLabels.check();
+    await saved.getByRole('button',{name:'Apply changes',exact:true}).click();
+    await saved.getByRole('navigation',{name:'Analysis settings'}).waitFor({state:'hidden'});
+    assert.ok(await plot.isVisible());
+    await openFormatting();
+    assert.equal(await areaLabels.isChecked(),true);
+    await areaLabels.uncheck();
+    await page.keyboard.press('Escape');
+    await saved.getByRole('navigation',{name:'Analysis settings'}).waitFor({state:'hidden'});
+    await openFormatting();
+    assert.equal(await areaLabels.isChecked(),true);
+    await areaLabels.uncheck();
+    // Saving while a preview is open must serialize only the last applied values.
+    await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+    await toolbar.getByRole('button',{name:'New',exact:true}).click();
+    await enable();
+    await ui.getByText('Actions for Distribution example',{exact:true}).click();
+    await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
+    await close.press('Enter');
+    await probabilityTab.click();
+    await plot.locator('.main-svg').first().waitFor();
+    await openFormatting();
+    assert.equal(await areaLabels.isChecked(),true);
+    await saved.getByRole('button',{name:'Discard changes',exact:true}).click();
+
+    await findTool('Statistical profile');
+    const profile=ui.locator('#pp-statistical-profile'),kind=profile.locator('#sp-kind');
+    await kind.selectOption('duplicates');
+    const key=profile.locator('#sp-first option').filter({hasText:/^Shift ·/});
+    await profile.locator('#sp-first').selectOption(await key.getAttribute('value'));
+    await profile.getByRole('button',{name:'Run profile',exact:true}).click();
+    await profile.getByRole('table',{name:'Duplicate keys',exact:true}).waitFor();
+    await profile.getByRole('button',{name:'Open result document',exact:true}).click();
+    if(await close.count())await close.press('Enter');
+    await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+    const duplicateEditor=result.getByRole('complementary',{name:'Edit Statistical Profile'});
+    await duplicateEditor.locator('#sp-kind').waitFor({state:'attached'});
+    assert.equal(await duplicateEditor.locator('#sp-kind').inputValue(),'duplicates');
+    assert.equal(await duplicateEditor.locator('#sp-first option:checked').textContent(),await key.textContent());
+    await duplicateEditor.getByRole('button',{name:'Apply changes',exact:true}).click();
+    await duplicateEditor.waitFor({state:'hidden'});
+    await result.getByRole('table',{name:'Duplicate keys',exact:true}).waitFor();
   }finally{await page.close();}
 }
 

@@ -92,6 +92,9 @@ export async function checkBarChart(browser,origin){
   await groupColor('Shoes').fill('#227744');
   await apply();
   await edit();
+  const barSections=editor.getByRole('navigation',{name:'Analysis settings'});
+  await barSections.getByRole('button',{name:'Categories and ordering',exact:true}).press('Enter');
+  assert.equal(await setup.getByLabel('Data layout',{exact:true}).isVisible(),false);
   await setup.getByLabel('Filter categories or series',{exact:true}).fill('Clothing');
   await calculate();
   await groupColor('Clothing').fill('#884488');

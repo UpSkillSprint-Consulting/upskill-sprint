@@ -664,7 +664,7 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
     descriptiveSetup.focus();
     return;
    }
-   kind.value=request.kind==='pair'?'pair':'column';
+   kind.value=['pair','duplicates'].includes(request.kind)?request.kind:'column';
    query={first:request.columnIds[0]??'',second:request.columnIds[1]??''};
    detail.value=request.detail??'distribution';
    percentiles.value=request.percentiles?.length===3?'quartiles':'standard';

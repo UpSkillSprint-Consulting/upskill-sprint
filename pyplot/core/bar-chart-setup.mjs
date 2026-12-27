@@ -7,6 +7,10 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
  const pareto=method!==BAR_CHART;
  const root=document.getElementById('pp-'+method),form=document.createElement('form');
  const Option=document.defaultView.Option;
+ function section(title,...content){
+  const group=document.createElement('fieldset'),legend=document.createElement('legend');
+  legend.textContent=title;group.append(legend,...content.map(node=>node.closest('label')??node));form.append(group);
+ }
  function field(label,type,choices){
   const wrap=document.createElement('label'),input=document.createElement(choices?'select':'input');
   wrap.className='pp-field';wrap.append(document.createTextNode(label+' '),input);form.append(wrap);
@@ -48,6 +52,10 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
  const resetOrder=pickerButton('Reset category order',()=>{manual=[];drawCategories();});
  resetOrder.hidden=pareto;
  picker.append(pickerStatus,categoryList);
+ section('Data',layout,category,thenBy,series,measurement,columns);
+ section('Aggregation',aggregation,percentile,uncertainty);
+ section('Categories and ordering',sort,filter,top,other,rank,picker);
+ if(compare)section('Current vs Prior',compare.enabled,compare.column,compare.current,compare.prior,compare.rank);
  Object.assign(percentile,{min:0,max:100,step:'any',value:50,required:true});
  Object.assign(top,{min:1,max:100,step:1});filter.maxLength=160;
  const run=document.createElement('button'),cancel=document.createElement('button'),status=document.createElement('p');
