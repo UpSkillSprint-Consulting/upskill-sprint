@@ -1,3 +1,4 @@
+import {normalizeMarks} from './column-marks.mjs';
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 import {storeFromRows,storeFromRowsCooperatively,storeFromComputedRows,isColumnStore,columnBytes,columnValue,createRowsView,storeWithCells,storeWithColumnOrder,storeWithColumns,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
@@ -104,12 +105,16 @@ function columnRecord(c, factory, assigned = false) {
     if (levels.includes(null) || levels.includes('')) fail('INVALID_LEVELS','Category levels must be nonempty');
     unique(levels,'Levels'); result.levels = Object.freeze(levels);
   }
+  const marks=normalizeMarks(c.marks);
+  if(marks)result.marks=marks;
   return Object.freeze(result);
 }
 function columnsRecord(columns, factory, assigned = false, maxMetadata=DEFAULT_LIMITS.metadataUnits) {
   if (!Array.isArray(columns) || columns.length === 0) fail('INVALID_COLUMNS','At least one column is required');
   let units=1;
-  const result = Array.from(columns,c=>{const value=columnRecord(c,factory,assigned);units+=metadataUnits(value);if(units>maxMetadata)fail('DATASET_LIMIT','Column metadata exceeds configured budget');return value;});
+  const result = Array.from(columns,c=>{
+    // A new dataset has new row identities, so marks from another one do not apply to it.
+    const value=columnRecord(assigned||!c?.marks?c:{...c,marks:undefined},factory,assigned);units+=metadataUnits(value);if(units>maxMetadata)fail('DATASET_LIMIT','Column metadata exceeds configured budget');return value;});
   unique(result.map(c=>c.id),'Column IDs');
   return Object.freeze(result);
 }
@@ -244,7 +249,7 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}
   const byId=new Map();
   for (const change of changes) {
     record(change,'Column patch');
-    if (Object.keys(change).some(k=>!['id','name','type','roles','unit','levels','temporal','validationPolicy'].includes(k))) fail('INVALID_PATCH','Unknown column patch property');
+    if (Object.keys(change).some(k=>!['id','name','type','roles','unit','levels','temporal','validationPolicy','marks'].includes(k))) fail('INVALID_PATCH','Unknown column patch property');
     if (byId.has(change.id)) fail('DUPLICATE_ID','Duplicate column patch');
     if (!previous.columns.some(c=>c.id===change.id)) fail('UNKNOWN_COLUMN','Column ID not found');
     byId.set(change.id,change);
@@ -920,7 +925,7 @@ export class DatasetRegistry {
        'operation','rowCount','columnCount','validationPolicy','rowFilter']);
       fields(d.source,sources);
       if(d.schemaVersion!==SCHEMA_VERSION||!date(d.createdAt)||!date(d.updatedAt)||!Array.isArray(d.columns))invalid();
-      for(const column of d.columns)fields(column,['id','name','type','roles','unit','temporal','levels','validationPolicy']);
+      for(const column of d.columns)fields(column,['id','name','type','roles','unit','temporal','levels','validationPolicy','marks']);
       const columns=columnsRecord(d.columns,idDefault,true,caps.metadataUnits);
       return {...d,id:requireText(d.id,'Dataset ID'),name:requireText(d.name,'Dataset name'),source:sourceRecord(d.source),
        columns,rowFilter:normalizeRowFilter(d.rowFilter,columns),
