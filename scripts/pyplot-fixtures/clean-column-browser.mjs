@@ -76,7 +76,7 @@ export async function checkCleanColumn(browser,origin){
   await status(/Removed 2 cells, leaving them blank/);await marked(6);
   await openClean('Heat');await page.keyboard.press('Escape');
 
-  // Every tint differs from a plain cell and from the others, and has its edge, on both themes.
+  // Every tint differs from a plain cell and from the others, on both themes.
   await page.mouse.move(2,2);
   for(const theme of ['light','dark']){
    await page.evaluate(name=>{document.querySelector('#pyplot-member').closest('[data-theme]')?.setAttribute('data-theme',name);document.documentElement.dataset.theme=name;},theme);
@@ -85,7 +85,7 @@ export async function checkCleanColumn(browser,origin){
     return {plain:style(document.querySelector('#pe-body td:not(.pp-clean-mark):not([aria-selected="true"])'))[0],limit:style(document.querySelector('[data-mark="limit"]')),removed:style(document.querySelector('[data-mark="removed"]'))};
    });
    assert.equal(new Set([look.plain,look.limit[0],look.removed[0]]).size,3,theme+': '+JSON.stringify(look));
-   for(const [,edge] of [look.limit,look.removed])assert.match(edge,/inset/,theme);
+   for(const [,edge] of [look.limit,look.removed])assert.equal(edge,'none',theme+': a plain tint, with no edge');
    await shot('cells-'+theme);
   }
   await page.evaluate(()=>{document.querySelector('#pyplot-member').closest('[data-theme]')?.setAttribute('data-theme','light');document.documentElement.dataset.theme='light';});

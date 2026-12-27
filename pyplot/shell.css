@@ -541,11 +541,10 @@
   box-shadow: inset 0 0 0 2px var(--pp-app-accent);
 }
 .pp-shell-worksheet .pp-sheet-focus { background: color-mix(in srgb, var(--pp-app-accent) 10%, var(--pp-app-surface)); }
-/* Cells a Clean changed. The solid edge and the tooltip say so without color. */
+/* Cells a Clean changed. The tooltip and the description for screen readers say so without color. */
 .pp-shell-worksheet td.pp-clean-mark { --pp-mark: #23935a; background: color-mix(in srgb, var(--pp-mark) 24%, var(--pp-app-surface)); }
 .pp-shell-worksheet td.pp-clean-mark[data-mark="limit"] { --pp-mark: #d38b00; }
 .pp-shell-worksheet td.pp-clean-mark:is([data-mark="removed"], [data-mark="emptied"]) { --pp-mark: #d43f3f; }
-.pp-shell-worksheet td.pp-clean-mark:not(:hover, [aria-selected="true"]) { box-shadow: inset 4px 0 0 var(--pp-mark); }
 .pp-shell-worksheet .pp-blank-sheet td.pp-sheet-picked,
 .pp-shell-worksheet .pp-sheet-many td[data-pe-column][aria-selected="true"] {
   background: color-mix(in srgb, var(--pp-app-accent) 20%, var(--pp-app-surface));
