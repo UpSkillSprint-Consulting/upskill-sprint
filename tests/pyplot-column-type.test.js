@@ -61,3 +61,19 @@ test('changing the type moves the values to the right side',async t=>{
  assert.deepEqual(sides(),['start','start']);
  await x.choose(0,'number','is now Numeric');assert.deepEqual(sides(),['end','start']);
 });
+test('what a change did stays on screen while more rows load',async t=>{
+ const x=await sheet(t,Array.from({length:300},(_,index)=>index===2?'bad':String(index)));
+ await x.choose(0,'number','C1 (Load) is now Numeric.');
+ const said=x.status();assert.match(said,/1 value does not fit/);
+ const seen=new Set(),node=x.document.getElementById('pe-status');
+ const observer=new x.document.defaultView.MutationObserver(()=>seen.add(node.textContent));observer.observe(node,{childList:true});
+ const scroll=x.document.getElementById('pe-scroll'),caption=x.document.getElementById('pe-caption');
+ const before=caption.textContent;
+ scroll.scrollTop=32*150;scroll.dispatchEvent(new x.document.defaultView.Event('scroll'));
+ await x.until(()=>caption.textContent!==before&&!x.document.getElementById('pe-refresh').disabled);
+ observer.disconnect();
+ assert.equal(x.status(),said);assert.deepEqual([...seen].filter(text=>text!==said),[]);
+ // Asking for other rows is a new action, so it reports itself.
+ x.document.getElementById('pe-rows-prev').click();
+ await x.until(()=>x.status().startsWith('Showing rows '));
+});

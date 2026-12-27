@@ -50,7 +50,9 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  const cache=new Map();
  const currentKey=()=>({datasetId:current.id,version:current.version});
  const chooseColumn=()=>current?.columns.find(c=>c.id===el.column.value);
- const status=text=>{el.status.textContent=text;};
+ // What a change did, and the view it belongs to. Loading more rows of that view, as scrolling does, keeps it.
+ let notice=null;
+ const status=text=>{notice=null;el.status.textContent=text;};
  const dirty=()=>draft&&(draft.kind!==el.kind.value||draft.initial!==el.value.value);
  const canLeave=()=>{
   if(!dirty())return true;
@@ -103,12 +105,12 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   updateWorksheetControls();
   validation.setBusy(busy);
  }
- function run(job,{cancellable=true,onError}={}){
+ function run(job,{cancellable=true,onError,keepNotice=false}={}){
   if(!ready||active)return;
   const controller=new AbortController(),ticket=generation;
   const startFocus=document.activeElement;
   const currentView=()=>ready&&ticket===generation;
-  active=controller;setBusy(true,cancellable);status('Working…');
+  active=controller;setBusy(true,cancellable);if(!keepNotice||notice?.view!==view)status('Working…');
   if(cancellable&&root.contains(startFocus)&&startFocus.disabled)el.cancel.focus({preventScroll:true});
   return Promise.resolve().then(()=>job(controller.signal,currentView)).catch(error=>{
    if(currentView()){
@@ -756,9 +758,10 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   const visible=selected&&page.rows.find(r=>r.id===selected.id);
   if(visible){selected=visible;showEditor();}
   showAppliedView();
+  const said=afterLoad??(notice?.view===view?notice.text:null);afterLoad=null;
   status(page.rows.length?'Showing rows '+(page.offset+1)+' to '+(page.offset+page.rows.length)+' of '+page.total+' matching.':'No rows match. Change the search or filter.');
   if(changed)describeSelection();
-  if(afterLoad){status(afterLoad);afterLoad=null;}
+  if(said){status(said);notice={view,text:said};}
   extension?.refresh();
  }
  function bindWorksheetCell(cell,page,row,column){
@@ -868,13 +871,14 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    cache.set(key,page);
    if(cache.size>3)cache.delete(cache.keys().next().value);
    showTile(page);
-  },{onError:cancelled=>{
+  },{keepNotice:true,onError:cancelled=>{
    if(query!==view)return;
    wanted=null;
    if(!tile)el.caption.textContent=cancelled?'View cancelled. Apply the view to try again.':'Rows could not be loaded. Apply the view to try again.';
   }});
  }
  function changeWindow(offset){
+  notice=null;
   el.scroll.scrollTop=offset*ROW_HEIGHT;
   load(offset);
  }
@@ -978,7 +982,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  for(const [button,direction] of [['cols-prev',-1],['cols-next',1]])
   el[button].addEventListener('click',()=>{
    if(!tile||active)return;
-   columnOffset+=direction*pageColumns;el.scroll.scrollLeft=0;load(tile.offset);onConfigurationChanged();
+   notice=null;columnOffset+=direction*pageColumns;el.scroll.scrollLeft=0;load(tile.offset);onConfigurationChanged();
   });
  for(const [button,isColumn] of [['dataset-profile',false],['column-profile',true]])
   el[button].addEventListener('click',()=>run(async(signal,isCurrent)=>{
