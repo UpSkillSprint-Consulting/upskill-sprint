@@ -34,6 +34,8 @@ export async function checkRunChart(browser,origin){
   await menu('Quality Tools').press('ArrowRight');
   await member.getByRole('button',{name:'Run Chart',exact:true}).filter({visible:true}).first().click();
   const setup=member.locator('#pp-run-chart');
+  const setupNavigation=setup.locator('..').getByRole('navigation',{name:'Analysis settings'});
+  await setupNavigation.getByRole('button',{name:'Measurements and order',exact:true}).waitFor();
   await setup.getByLabel('Measurements',{exact:true}).selectOption({label:'Radon Level'});
   await setup.getByLabel('Subgroup ID',{exact:true}).selectOption({label:'Day'});
   await setup.getByRole('button',{name:'Create Run Chart',exact:true}).click();

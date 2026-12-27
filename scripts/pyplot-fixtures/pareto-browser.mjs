@@ -58,7 +58,11 @@ export async function checkPareto(browser,origin){
   await edit.waitFor();
   assert.equal(await plot.isVisible(),true);
   assert.equal(await setup.getByLabel('Defect category',{exact:true}).evaluate(input=>input.selectedOptions[0].textContent),'Shift');
+  const paretoSections=edit.getByRole('navigation',{name:'Analysis settings'});
+  await paretoSections.getByRole('button',{name:'Aggregation',exact:true}).press('Enter');
+  assert.equal(await setup.getByLabel('Defect category',{exact:true}).isVisible(),false);
   await setup.getByLabel('Summarize by',{exact:true}).selectOption('sum');
+  await paretoSections.getByRole('button',{name:'Data',exact:true}).press('Enter');
   await setup.getByLabel('Value column',{exact:true}).selectOption({label:'Diameter (mm)'});
   await edit.getByRole('button',{name:'Apply changes',exact:true}).click();
   await edit.waitFor({state:'hidden'});

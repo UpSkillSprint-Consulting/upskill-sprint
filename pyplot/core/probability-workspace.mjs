@@ -36,6 +36,8 @@ function selectedNumbers(sorted,count=401){
  return Array.from({length:count},(_,i)=>sorted[Math.round(i*(sorted.length-1)/(count-1))]);
 }
 
+import {addSettingsSidebar} from './settings-sidebar.mjs';
+
 export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>null,host,onRecord,onChange}){
  const root=host??document.getElementById('pp-probability-distributions'),browser=document.defaultView;
  const element=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el;};
@@ -164,7 +166,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    }};
  };
  const first=modelControls(primary),second=modelControls(secondary);
- const run=element('button','Analyze distributions');run.type='submit';
+ const run=element('button',host?'Apply changes':'Analyze distributions');run.type='submit';
+ const discard=element('button','Discard changes');discard.type='button';discard.hidden=true;
  const cancel=element('button','Cancel calculation');cancel.type='button';cancel.hidden=true;
  const status=element('p');status.setAttribute('role','status');
  const plot=element('div');plot.setAttribute('role','group');plot.setAttribute('aria-label','Probability distribution chart');
@@ -198,17 +201,21 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  }
  summaryToggle.addEventListener('click',()=>{showSummary(summary.hidden);saveFormatting();});
  const runActions=element('div');runActions.className='pp-probability-actions';
- runActions.append(run,cancel);
- analysis.append(worksheet,primary,secondary,spec,runActions);
- form.append(analysis,formatting);
+ runActions.append(run,discard,cancel);
+ analysis.append(worksheet,primary,secondary,spec);
+ runActions.classList.add('pp-plot-setup-footer');
+ form.append(analysis,formatting,runActions);
  exportActions.append(actions);simulationOptions.append(simulation);
  resultTools.append(summaryToggle,saveActions,exportActions,simulationOptions,sizing.controls);
- result.append(status,sizing.viewport,resultTools,summary);dashboard.append(form,result);root.append(dashboard);
+ const settingsPanel=element('div');settingsPanel.className='pp-probability-settings';settingsPanel.hidden=Boolean(host);settingsPanel.append(form);
+ result.append(status,sizing.viewport,resultTools,summary);dashboard.append(settingsPanel,result);root.append(dashboard);
+ const settingsSidebar=addSettingsSidebar({document,container:settingsPanel,content:form});
  const groupColors=new Map(),modelColors=['#126d8a','#a04924'];
  const numeric=control=>Number.isFinite(control.valueAsNumber)?control.valueAsNumber:undefined;
  const tickPlaces=()=>Math.max(0,Math.min(Math.trunc(numeric(decimals)??MAX_PROBABILITY_DISPLAY_DECIMALS),MAX_PROBABILITY_DISPLAY_DECIMALS));
  let dataset=null,ready=false,revision=0,renderer,output=null,running=false,drawQueue=Promise.resolve();
  let committed=null,restoreGroup=null,restoring=false,completion;
+ let editing=false,editTrigger;
  const themeStore=createSavedThemeStore(()=>browser.indexedDB.open('pyplot-saved-themes',1));
  let pickedTheme=null,listedThemes=[],themeTicket=0;
  function renderThemePicker(){
@@ -258,7 +265,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    groupColors:[...groupColors],showSummary:!summary.hidden,formattingOpen:formatting.open,canvasWidth:canvas.style.width,customTheme:pickedTheme,chartSize});
  }
  function saveFormatting(){
-  if(!committed||!output||running||restoring)return;
+  if(!committed||!output||running||restoring||editing)return;
   try{
    const values=settings();
    const next=normalizeProbabilityResult({...committed,
@@ -282,7 +289,37 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   restoreGroup=saved.settings.activeGroup;
   showSummary(saved.showSummary);formatting.open=saved.formattingOpen;canvas.style.width=saved.canvasWidth;chartSize=saved.chartSize??null;
   update();
+  return saved;
  }
+ function openSettings(section,focus){
+  if(host&&!editing){
+   if(!committed||running)return;
+   editing=true;editTrigger=document.activeElement;
+   settingsPanel.hidden=false;discard.hidden=false;
+  }
+  section.open=true;settingsSidebar.reset();settingsSidebar.refresh();focus.focus();
+ }
+ function endEdit({restoreFocus=true}={}){
+  if(!editing)return;
+  editing=false;discard.hidden=true;settingsPanel.hidden=true;settingsSidebar.reset();
+  if(restoreFocus&&editTrigger?.isConnected)editTrigger.focus({preventScroll:true});
+  editTrigger=null;
+ }
+ function discardEdit(){
+  if(!editing||!committed)return;
+  revision++;running=false;
+  restoreSettings(committed,dataset);
+  selectObservedGroup(output?.empirical??[]);
+  sizing.load(output?'probability':null,chartSize);
+  endEdit();
+  redraw();
+ }
+ discard.addEventListener('click',discardEdit);
+ settingsPanel.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&editing){
+   event.preventDefault();event.stopPropagation();discardEdit();
+  }
+ });
  const observed=()=>['empirical','observed'].includes(mode.value);
  const theoretical=()=>mode.value!=='empirical';
  const pair=()=>['compare','vary'].includes(mode.value);
@@ -327,11 +364,12 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   if(columns.some(column=>column.id===prior))control.value=prior;
  }
  function clear(){
+  endEdit({restoreFocus:false});
   revision++;running=false;output=null;committed=null;restoring=false;restoreGroup=null;renderer?.purge(plot);plot.replaceChildren();
   sizing.load(null);
   actions.replaceChildren();saveActions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;probeReadout.textContent='';status.textContent='';update();
  }
- cancel.addEventListener('click',clear);
+ cancel.addEventListener('click',()=>editing?discardEdit():clear());
  function adopt(next){
   if(dataset?.id===next?.id&&dataset?.version===next?.version)return;
   clear();dataset=next;groupColors.clear();activeGroup.replaceChildren();
@@ -682,6 +720,16 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   event.preventDefault();if(!ready||running)return;
   completion=calculate();
  });
+ function selectObservedGroup(empirical){
+  const previous=activeGroup.selectedOptions[0]?.textContent;
+  activeGroup.replaceChildren(...empirical.flatMap((series,index)=>series.n?[option(String(index),series.label)]:[]));
+  const match=Array.from(activeGroup.options).find(item=>item.textContent===previous);
+  if(restoreGroup!==null&&Array.from(activeGroup.options).some(item=>item.value===restoreGroup))activeGroup.value=restoreGroup;
+  else if(match)activeGroup.value=match.value;
+  else if(empirical.length>1&&activeGroup.options.length>1)activeGroup.selectedIndex=1;
+  restoreGroup=null;
+  groupColor.value=groupColors.get(activeGroup.selectedOptions[0]?.textContent)??'';
+ }
  async function calculate(){
   if(!ready||running)return false;
   const token=++revision;
@@ -694,7 +742,9 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const scheme=mode.value,level=hasEmpirical?Number(confidence.value)/100||0:0;
   const lower=hasEmpirical?numeric(specLower)??null:null;
   const limit=hasEmpirical?numeric(specUpper)??null:null;
-  running=true;output=null;actions.replaceChildren();saveActions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;status.textContent='Calculating…';update();
+  running=true;
+  if(!editing){output=null;actions.replaceChildren();saveActions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;}
+  status.textContent='Calculating…';update();
   try{
    if(lower!==null&&limit!==null&&lower>limit)throw new RangeError('Lower specification limit cannot exceed the upper limit.');
    let allowed=await authorize();
@@ -762,14 +812,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
       pct(tails.outside-predicted),...(level?(interval??[null,null]).map(pct):[])]);
     }
    }
-   const previous=activeGroup.selectedOptions[0]?.textContent;
-   activeGroup.replaceChildren(...empirical.flatMap((series,index)=>series.n?[option(String(index),series.label)]:[]));
-   const match=Array.from(activeGroup.options).find(item=>item.textContent===previous);
-   if(restoreGroup!==null&&Array.from(activeGroup.options).some(item=>item.value===restoreGroup))activeGroup.value=restoreGroup;
-   else if(match)activeGroup.value=match.value;
-   else if(empirical.length>1&&activeGroup.options.length>1)activeGroup.selectedIndex=1;
-   restoreGroup=null;
-   groupColor.value=groupColors.get(activeGroup.selectedOptions[0]?.textContent)??'';
+   selectObservedGroup(empirical);
    const data={models,empirical,metric:chosenChart(models,empirical),op,args:args.length?args:[0],cutoff,rows,
     legendTitle:hasEmpirical&&groupBy?source?.columns.find(column=>column.id===groupBy)?.name:undefined,
     hasRowNumbers:useQuery,source:hasEmpirical||useQuery||controls.some(control=>control.family.value==='custom-discrete'&&control.origin.value==='worksheet')?source:null,confidence:level,spec:{lower,upper:limit},specRows};
@@ -777,7 +820,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     (data.metric==='cdf'&&curve.value==='pdf'?' CDF used to keep series comparable.':'')+
     (fitted?' Distribution A is fitted to these same observations. Differences are descriptive.':'')+
     (scheme==='observed'&&op==='pdf'&&!models[0].discrete?' Observed point mass and theoretical density use different units.':'');
-   const chart=figure(data);
+   const next=capture(),chart=figure(data);
    const engine=await loadPlotly(document);
    if(!await permitted())return;
    drawQueue=drawQueue.catch(()=>{}).then(async()=>{
@@ -785,10 +828,11 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     renderer=engine;
     await renderer.react(plot,chart.traces,chart.layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage']});
     if(!await permitted()){renderer.purge(plot);return;}
-    committed=capture();
+    committed=next;
     output=data;sizing.load('probability',chartSize);makeTable(data);
     report(data,chart);
     if(!restoring)onChange?.(committed);
+    endEdit();
    });
    await drawQueue;
    return current()&&output!==null;
@@ -823,12 +867,13 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  update();
  return {root,adopt,willSelect:clear,show(state){ready=state==='ready';if(!ready){themeTicket++;listedThemes=[];pickedTheme=null;renderThemePicker();clear();adopt(null);}root.hidden=!ready;update();},
   recolor(){redraw();},
-  open(next){adopt(next);update();void loadThemes();},
-  edit(){form.hidden=false;analysis.open=true;mode.focus();},
-  format(){form.hidden=false;formatting.open=true;void loadThemes();theme.focus();},
+  open(next){adopt(next);update();settingsSidebar.refresh();void loadThemes();},
+  edit(){openSettings(analysis,mode);},
+  format(){openSettings(formatting,theme);void loadThemes();},
   capture(){saveFormatting();return committed&&structuredClone(committed);},
   async restore(request,source,{publish=false}={}){
-   clear();ready=true;root.hidden=false;analysis.open=false;restoreSettings(request,source);restoring=!publish;
+   clear();ready=true;root.hidden=false;analysis.open=false;
+   committed=restoreSettings(request,source);restoring=!publish;
    const task=calculate();completion=task;
    try{return await task;}
    finally{if(completion===task){restoring=false;void loadThemes();}}

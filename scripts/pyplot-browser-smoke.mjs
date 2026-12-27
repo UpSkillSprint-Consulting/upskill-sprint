@@ -357,7 +357,13 @@ try{
    assert.deepEqual(await grid.locator('thead th').allTextContents(),['C1','C2-T']);
    // Options is a modal window: Escape closes it alone and returns to its button.
    const options=wiz.getByRole('button',{name:'Options…'});await options.click();
-   const settings=page.getByRole('dialog',{name:'Options'});await settings.getByLabel('Numeric columns').fill('462');
+   const settings=page.getByRole('dialog',{name:'Options'});
+   const settingSearch=settings.getByRole('searchbox',{name:'Find a setting'});
+   await settingSearch.fill('Numeric columns');
+   await settings.getByRole('navigation',{name:'Analysis settings'}).getByRole('button',{name:/Numeric columns/}).press('Enter');
+   const numericColumns=settings.getByLabel('Numeric columns',{exact:true});
+   assert.equal(await numericColumns.evaluate(el=>document.activeElement===el),true);
+   await numericColumns.fill('462');
    await page.keyboard.press('Escape');await settings.waitFor({state:'detached'});
    assert.equal(await wiz.isVisible(),true);assert.equal(await options.evaluate(el=>document.activeElement===el),true);
    await options.click();assert.equal(await settings.getByLabel('Numeric columns').inputValue(),'','a cancelled change is not kept');

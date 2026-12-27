@@ -12,6 +12,7 @@ import {lightPicture} from './light-picture.mjs';
 import {renderQuantileDashboardReports} from './quantile-dashboard-reports.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {chartHeight,MIN_CHART_SIZE,observeChartSize} from './chart-sizing.mjs';
+import {addSettingsSidebar} from './settings-sidebar.mjs';
 
 const escape=value=>String(value).replace(/[<>&]/g,char=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[char]));
 
@@ -288,6 +289,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   saveAppearance(undefined);
   styleStatus.textContent=styleTarget?'This graph uses the settings for all graphs.':'All graphs use the inherited theme.';
  });
+ const appearanceNavigation=addSettingsSidebar({document,container:appearance,content:styleForm});
  loadAppearance();
  showLinks();
  const templateDetails=add(root,'details','');add(templateDetails,'summary','Dashboard templates');
@@ -533,7 +535,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
   recolor(){if(root.open)draw();},
   // The host is the Graph Options panel, or null when that panel closes: unsaved changes go with it.
   dock(panel){
-   if(panel){if(appearance.parentElement!==panel){panel.replaceChildren(appearance);void loadSavedThemes();}}
+   if(panel){if(appearance.parentElement!==panel){panel.replaceChildren(appearance);appearanceNavigation.refresh();void loadSavedThemes();}}
    else if(appearance.isConnected){discardAppearance();appearance.remove();}
   },
   edit(id){

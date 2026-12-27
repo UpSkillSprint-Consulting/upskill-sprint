@@ -78,8 +78,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    },
    async preparePlotEdit(request,id,kind){
     const setup=plotSetups.get(kind);
-    if(!setup&&kind!==REFERENCE_HISTOGRAM)throw new Error('No setup is registered for this analysis.');
-    const {datasetId,version}=request.source;
+    if(!setup&&kind!==REFERENCE_HISTOGRAM&&kind!=='profile')throw new Error('No setup is registered for this analysis.');
+    const {datasetId,version}=request.source??request;
     const source=await api.metadata({datasetId,version});
     const root=setup?.root??document.getElementById('pp-statistical-profile');
     return {root,open(){

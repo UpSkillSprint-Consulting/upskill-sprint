@@ -639,12 +639,12 @@ try {
         }
       }
       await results.getByRole('button',{name:'Edit analysis',exact:true}).click();
-      const graphDialog = results.getByRole('dialog',{name:'Graph Options'});
-      await graphDialog.waitFor();
-      assert.equal(await graphDialog.getByLabel('Chart title',{exact:true}).inputValue(),'Qualified measurement result');
-      await graphDialog.getByLabel('Chart title',{exact:true}).fill('Discard me');
-      await page.keyboard.press('Escape');
-      await graphDialog.waitFor({state:'hidden'});
+      const profileEditor = results.getByRole('complementary',{name:'Edit Statistical Profile'});
+      await profileEditor.getByRole('navigation',{name:'Analysis settings'}).waitFor();
+      await profileEditor.getByRole('button',{name:'Apply changes',exact:true}).waitFor();
+      assert.ok(await results.locator('.pp-result-plot').first().isVisible());
+      await profileEditor.getByRole('button',{name:'Discard changes',exact:true}).click();
+      await profileEditor.waitFor({state:'hidden'});
       assert.equal(await results.getByLabel('Chart title',{exact:true}).inputValue(),'Qualified measurement result');
       await overview.click();
       await results.getByRole('tabpanel').getByRole('table',{name:'Dataset overview'}).waitFor();

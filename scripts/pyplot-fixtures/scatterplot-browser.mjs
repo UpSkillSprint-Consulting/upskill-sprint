@@ -92,6 +92,9 @@ export async function checkBarChart(browser,origin){
   await groupColor('Shoes').fill('#227744');
   await apply();
   await edit();
+  const barSections=editor.getByRole('navigation',{name:'Analysis settings'});
+  await barSections.getByRole('button',{name:'Categories and ordering',exact:true}).press('Enter');
+  assert.equal(await setup.getByLabel('Data layout',{exact:true}).isVisible(),false);
   await setup.getByLabel('Filter categories or series',{exact:true}).fill('Clothing');
   await calculate();
   await groupColor('Clothing').fill('#884488');
@@ -1700,6 +1703,13 @@ export async function checkScatterplot(browser,origin){
   assert.ok(plotBox.x+plotBox.width<=editorBox.x+1,'The chart and editor must not overlap');
   assert.ok(plotBox.y<editorBox.y+editorBox.height,'The chart should remain beside the editor');
   const search=analysisEditor.getByRole('searchbox',{name:'Find a setting'});
+  const trendlines=analysisSections.getByRole('button',{name:'Trendlines ›',exact:true});
+  await trendlines.press('Enter');
+  assert.equal(await analysisSections.getByRole('button',{name:'Trendline method ›',exact:true}).count(),0);
+  await search.fill('Trendline method');
+  await analysisSections.getByTitle('Statistics › Trendlines › Trendline method',{exact:true}).click();
+  assert.equal(await analysisEditor.getByLabel('Trendline method',{exact:true}).evaluate(node=>node===document.activeElement),true);
+  if(process.env.PP_SHELL_SCREENSHOTS)await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/scatterplot-settings-sidebar.png'});
   await search.fill('theme marker size');
   assert.equal(await analysisEditor.getByLabel('Theme marker size',{exact:true}).inputValue(),'15');
   const applyChanges=analysisEditor.getByRole('button',{name:'Apply changes',exact:true});
@@ -1978,13 +1988,50 @@ export async function checkScatterplot(browser,origin){
   const marginalConfig=JSON.parse(await exportFile('json','json','marginal-plot'));
   assert.equal(marginalConfig.request.options.marginalPlot,true);
   assert.deepEqual(marginalConfig.request.options.outerMarginals.marginalTypes,{top:'kde',right:'ecdf'});
+  await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+  const marginalEditor=result.getByRole('complementary',{name:'Edit Marginal Plot'});
+  const sidebar=marginalEditor.getByRole('navigation',{name:'Analysis settings'});
+  const layerOneNav=sidebar.getByRole('button',{name:'Marginal layer 1 ›',exact:true});
+  const layerTwoNav=sidebar.getByRole('button',{name:'Marginal layer 2 ›',exact:true});
+  const layerOneTop=marginalEditor.getByLabel('Top marginal (X)',{exact:true});
+  const outerTop=marginalEditor.getByLabel('Layer 2 Top marginal (X)',{exact:true});
+  await layerOneNav.press('Enter');
+  const firstTopSection=sidebar.locator('[data-settings-path="Layout › Marginal layer 1 › Top (X)"]');
+  const secondTopSection=sidebar.locator('[data-settings-path="Layout › Marginal layer 2 › Top (X)"]');
+  assert.equal(await firstTopSection.getAttribute('data-depth'),'2');
+  await firstTopSection.press('Enter');
+  assert.equal(await firstTopSection.getAttribute('aria-current'),'location');
+  assert.equal(await secondTopSection.getAttribute('aria-current'),null);
+  assert.equal(await marginalEditor.getByLabel('Right marginal (Y)',{exact:true}).isVisible(),false);
+  await layerOneTop.selectOption('normal');
+  assert.equal(await sidebar.locator('[aria-current="location"]').count(),1);
+  assert.equal(await sidebar.getByRole('button',{name:'Top marginal (X) ›',exact:true}).count(),0);
+  assert.equal(await outerTop.isVisible(),false);
+  await layerTwoNav.press('Enter');
+  assert.equal(await layerTwoNav.getAttribute('aria-current'),'location');
+  assert.equal(await layerOneTop.isVisible(),false);
+  await outerTop.selectOption('violin');
+  const marginalPlot=result.locator('.js-plotly-plot:visible').first();
+  const [plotViewport,marginalBounds,handleBounds]=await Promise.all([
+   marginalPlot.locator('xpath=ancestor::*[contains(@class,"pp-chart-viewport")][1]').boundingBox(),
+   marginalEditor.boundingBox(),
+   result.getByRole('button',{name:'Resize chart',exact:true}).boundingBox(),
+  ]);
+  assert.ok(plotViewport.x+plotViewport.width<=marginalBounds.x+1);
+  assert.ok(handleBounds.x+handleBounds.width<=marginalBounds.x+1);
+  if(process.env.PP_SHELL_SCREENSHOTS)await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/marginal-layer-isolated.png'});
+  await marginalEditor.getByRole('button',{name:'Apply changes',exact:true}).click();
+  await marginalEditor.waitFor({state:'hidden'});
+  const appliedMarginals=JSON.parse(await exportFile('json','json','marginal-plot')).request.options;
+  assert.equal(appliedMarginals.marginalTypes.top,'normal');
+  assert.equal(appliedMarginals.outerMarginals.marginalTypes.top,'violin');
   const graphOptions=result.getByRole('button',{name:'Graph Options',exact:true});
   if(await graphOptions.getAttribute('aria-expanded')!=='true')await graphOptions.click();
   await checkThemePresets(inspector);
   const secondLayer=inspector.getByText('Marginal layer 2',{exact:true});
   if(!await secondLayer.evaluate(summary=>summary.parentElement.open))await secondLayer.click();
   const secondX=inspector.getByLabel('Layer 2 Top marginal (X)',{exact:true});
-  assert.equal(await secondX.inputValue(),'kde');
+  assert.equal(await secondX.inputValue(),'violin');
   await secondX.selectOption('rug');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
   await page.waitForFunction(()=>document.querySelector('#pp-result-document .js-plotly-plot')?.data

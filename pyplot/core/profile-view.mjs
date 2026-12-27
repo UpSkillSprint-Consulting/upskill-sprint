@@ -659,16 +659,18 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
     kind.value=DESCRIPTIVE_STATISTICS;
     search.value='';
     descriptiveSetup.load(request);
-    selectOptions();configure();editing={id,kind:resultKind};
+    editing={id,kind:resultKind,docked};
+    selectOptions();configure();
     descriptiveSetup.focus();
     return;
    }
-   kind.value=request.kind==='pair'?'pair':'column';
+   kind.value=['pair','duplicates'].includes(request.kind)?request.kind:'column';
    query={first:request.columnIds[0]??'',second:request.columnIds[1]??''};
    detail.value=request.detail??'distribution';
    percentiles.value=request.percentiles?.length===3?'quartiles':'standard';
    bins.value=request.bins??'';ratio.checked=request.ratioScale??false;
-   search.value='';selectOptions();configure();editing={id,kind:resultKind};
+   editing={id,kind:resultKind,docked};
+   search.value='';selectOptions();configure();
    state.textContent=request.kind==='overview'?'Use Check dataset quality to update this result.':'Run profile to update this result.';
    (request.kind==='overview'?overview:first).focus();
   },
