@@ -33,6 +33,32 @@ test('the data type sits between C1 and the column name, and changing it keeps t
  assert.doesNotMatch(x.status(),/not fit/);
  assert.deepEqual([...x.document.querySelectorAll('#pe-body [data-pe-column="0"]')].map(cell=>cell.textContent),['1.5','2','bad','4']);
 });
+test('a background dataset refresh does not replace a newer worksheet revision', {timeout:5000}, async t=>{
+ const {createDatasetManagerView}=await import('../pyplot/core/dataset-manager-view.mjs');
+ const x=await sheet(t,['1','2']);
+ let worksheetPin=null;
+ const adopted=[];
+ let reachedOldDetails,releaseOldDetails;
+ const oldDetailsStarted=new Promise(resolve=>{reachedOldDetails=resolve;});
+ const release=new Promise(resolve=>{releaseOldDetails=resolve;});
+ const manager=createDatasetManagerView({document:x.document,api:{...x.api,
+  async manageDatasets(args,options){
+   const result=await x.api.manageDatasets(args,options);
+   if(args.action==='details'&&args.pin.version===2){reachedOldDetails();await release;}
+   return result;
+  }},explorer:{canSwitch:()=>true,getWorkspaceState:()=>({datasetPin:worksheetPin}),
+  adopt(dataset){worksheetPin={id:dataset.id,version:dataset.version};adopted.push(dataset.version);}}});
+ manager.show('ready');
+ await x.until(()=>adopted.includes(1)&&!x.document.getElementById('dm-refresh').disabled);
+ await x.api.revise(x.dataset.id,1,{name:'Intermediate version'});
+ manager.refresh();
+ await oldDetailsStarted;
+ const latest=await x.api.revise(x.dataset.id,2,{name:'Latest version'});
+ worksheetPin={id:latest.id,version:latest.version};
+ releaseOldDetails();
+ await x.until(()=>adopted.includes(3)&&!x.document.getElementById('dm-refresh').disabled);
+ assert.deepEqual(adopted,[1,3]);
+});
 test('a failed change puts the shown type back',async t=>{
  const x=await sheet(t,['1','2']);await x.api.revise(x.dataset.id,1,{name:'Changed elsewhere'},{signal:new AbortController().signal});
  await x.choose(0,'number','changed').catch(()=>{});

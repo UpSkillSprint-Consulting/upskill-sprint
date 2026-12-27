@@ -229,10 +229,18 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
   if(!ready)return;
   if(active||el.dialog.open){refreshQueued=true;return;}
   run(async(signal,current)=>{
+   const startingPin=explorer.getWorkspaceState()?.datasetPin;
+   // A worksheet edit can publish a new revision while this refresh still holds an older list.
+   function stillCurrent(){
+    if(!current())return false;
+    if(same(startingPin,explorer.getWorkspaceState()?.datasetPin))return true;
+    refreshQueued=true;
+    return false;
+   }
    const next=await request('list',{},signal);
-   if(!current()||desired)return;
+   if(!stillCurrent()||desired)return;
    if(!same(workspace?.active,next.active)){columns=0;history=0;}
-   const presented=await view(next.active,signal,current,null,next);
+   const presented=await view(next.active,signal,stillCurrent,null,next);
    if(presented&&current()&&!desired)say(next.datasets.length?'Workspace ready.':'Workspace is empty.');
   });
  }
