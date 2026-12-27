@@ -210,7 +210,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(!inspector.hidden)quantileDashboard?.edit();
       return;
     }
-    if(!inspector.hidden){loadForm(documents.get(active));settingsNav.select(general);(groupControls.groupOnly()?groupControls.scope:fields.title).focus();}
+    if(!inspector.hidden){loadForm(documents.get(active));settingsNav.reset();(groupControls.groupOnly()?groupControls.scope:fields.title).focus();}
   });
   inspect.id='pp-format-active-result';
   const hasDockedSetup=({kind,request})=>kind===REFERENCE_HISTOGRAM||worksheetPlotSetups.has(kind)||
@@ -932,7 +932,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     inspector.setAttribute('aria-labelledby',editorTitle.id);
     inspect.setAttribute('aria-expanded','false');
     dockChartSettings();
-    settingsNav.select(plotSetup?null:dataSection);
+    settingsNav.reset();
     if(hadPreview)renderChart();
     editorBody.scrollTop=0;
     const resultsPane=root.closest('.pp-shell-results');
@@ -968,7 +968,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   function exitAnalysisEditor(showInspector=analysisEditor?.inspectorWasOpen){
     if(!analysisEditor)return;
     resetSearch();
-    settingsNav.select(null);
+    settingsNav.reset();
     analysisEditor.stopSetup?.();
     analysisEditor.restoreSetup?.();
     delete editor.dataset.ppSetupEditor;
@@ -991,7 +991,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     inspector.scrollTop=0;
     dockChartSettings();
     dockQuantileOptions();
-    if(!inspector.hidden)settingsNav.select(general);
+    if(!inspector.hidden)settingsNav.reset();
   }
 
   function closeAnalysisEditor({showInspector}={}){

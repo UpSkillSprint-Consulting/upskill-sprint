@@ -7,10 +7,10 @@ test('the sidebar opens nested settings and searches the visible controls withou
  const {window}=new JSDOM(`<main><form>
   <details><summary>Statistics</summary>
    <fieldset><legend>Trendlines</legend><label>Fit method
-    <select><option value="linear">Linear regression</option></select>
+    <select name="method"><option value="linear">Linear regression</option></select>
    </label><label hidden>Span <input type="number"></label></fieldset>
   </details>
-  <details open><summary>Axes</summary><label>Minimum <input type="number" required></label></details>
+  <details open><summary>Axes</summary><label>Minimum <input name="minimum" type="number" required></label></details>
   <button type="submit">Apply</button>
  </form></main>`);
  t.after(()=>window.close());
@@ -30,14 +30,16 @@ test('the sidebar opens nested settings and searches the visible controls withou
  assert.equal(find('Trendlines').getAttribute('aria-current'),'location');
  assert.ok(form.querySelector('details:last-of-type').hasAttribute('data-pp-setting-excluded'));
  assert.ok(!form.querySelector('button[type=submit]').hasAttribute('data-pp-setting-excluded'));
- const direct=find('Fit method');
- assert.equal(direct.dataset.depth,'2');
- direct.click();
+ assert.equal(find('Fit method'),undefined);
+ const search=container.querySelector('[type=search]');
+ function query(value){search.value=value;search.dispatchEvent(new window.Event('input',{bubbles:true}));}
+ query('Fit method');
+ find('Statistics › Trendlines › Fit method').click();
  assert.equal(document.activeElement,control);
  assert.equal(control.value,'linear');
  assert.equal(control.form,form);
- const search=container.querySelector('[type=search]');
- function query(value){search.value=value;search.dispatchEvent(new window.Event('input',{bubbles:true}));}
+ assert.equal(find('Fit method'),undefined);
+ assert.equal(container.querySelectorAll('nav [aria-current]').length,1);
  query('span');
  assert.match(container.querySelector('nav').textContent,/No matching settings/);
  const span=form.querySelector('input');
@@ -53,6 +55,7 @@ test('the sidebar opens nested settings and searches the visible controls withou
  assert.equal(document.activeElement,minimum);
  assert.equal(find('Axes').getAttribute('aria-current'),'location');
  assert.ok(details.hasAttribute('data-pp-setting-excluded'));
+ assert.equal(new window.FormData(form).get('method'),'linear');
  find('All settings').click();
  assert.equal(form.querySelectorAll('[data-pp-setting-excluded]').length,0);
 });

@@ -997,7 +997,7 @@
 .pp-settings-branch + .pp-settings-branch:not([data-nested]) { margin-block-start: .35rem; }
 .pp-settings-branch[data-nested] {
   margin-inline-start: .35rem;
-  padding-inline-start: .45rem;
+  padding-inline-start: .65rem;
   border-inline-start: 1px solid var(--pp-app-border);
 }
 #pyplot-member .pp-settings-nav .pp-settings-link {
@@ -1014,8 +1014,7 @@
 }
 #pyplot-member .pp-settings-link[data-depth="0"] { font-weight: 650; }
 #pyplot-member .pp-settings-link:hover,
-#pyplot-member .pp-settings-link[aria-current="location"],
-#pyplot-member .pp-settings-link[data-pp-focused-setting] {
+#pyplot-member .pp-settings-link[aria-current="location"] {
   border-color: var(--pp-app-accent);
   background: var(--pp-app-surface);
 }

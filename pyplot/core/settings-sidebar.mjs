@@ -36,8 +36,8 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
  const nav=document.createElement('nav');
  nav.className='pp-settings-nav';
  nav.setAttribute('aria-label','Analysis settings');
- nav.setAttribute('aria-description','Use arrow keys to move between settings. Press Enter to open a setting.');
- let current=null, selected=null, pending=false, invalid=false;
+ nav.setAttribute('aria-description','Use arrow keys to move between sections. Press Enter to open the selected item.');
+ let selected=null, pending=false, invalid=false;
  let excluded=new Set();
  const visible=node=>!node.closest('[hidden], [inert]');
  function index(){
@@ -114,7 +114,6 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
    search.dispatchEvent(new document.defaultView.Event('input',{bubbles:true}));
   }
   selected=group??null;
-  current=target;
   refresh();
   if(target)revealSetting(target,viewport);
   else{
@@ -122,26 +121,28 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
    nav.querySelector('button')?.focus();
   }
  }
- function jump(label,target,depth,group,description){
+ function jump(label,target,depth,group,parents=[],searchResult=false){
   const button=document.createElement('button');
   button.type='button';button.className='pp-settings-link';
   button.dataset.depth=String(depth);
   button.textContent=label+' ›';
-  if(!depth&&!description)button.setAttribute('aria-label',label);
-  button.title=description?description+' › '+label:label;
+  if(!depth&&!searchResult)button.setAttribute('aria-label',label);
+  const path=[...parents,label].join(' › ');
+  button.dataset.settingsPath=path;
+  button.title=searchResult?path:label;
+  if(parents.length&&!searchResult)button.setAttribute('aria-description',path);
   button.addEventListener('click',()=>navigate(target,group));
   return button;
  }
  function refresh(){
   const groups=index(), nodes=[], query=clean(search.value).toLowerCase();
   const section=applySection(groups,query);
-  if(!current||!viewport.contains(current))current=groups[0]?.target??null;
   if(query){
    const visit=(group,parents)=>{
     const path=[...parents,group.name];
     for(const field of group.fields){
      if(![...path,field.name].join(' ').toLowerCase().includes(query))continue;
-     const result=jump(field.name,field.target,0,group,path.join(' › '));
+     const result=jump(field.name,field.target,0,group,path,true);
      const context=document.createElement('small');context.textContent=path.join(' › ');result.append(context);
      nodes.push(result);
     }
@@ -153,23 +154,15 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
    }
    if(searchDescription)searchDescription.textContent=nodes[0]?.localName==='button'?nodes.length+' matching settings':'No matching settings';
   }else{
-   const visit=(group,depth)=>{
+   const visit=(group,parents)=>{
     const branch=document.createElement('div');
     branch.className='pp-settings-branch';
-    if(depth)branch.dataset.nested='';
-    const button=jump(group.name,group.target,depth,group);
+    if(parents.length)branch.dataset.nested='';
+    const button=jump(group.name,group.target,parents.length,group,parents);
     if(group===section)button.setAttribute('aria-current','location');
     branch.append(button);
-    for(const child of group.children.values())branch.append(visit(child,depth+1));
-    if(group.fields.length&&(group===section||!section&&group.target===current||group.fields.some(field=>field.target===current))){
-     const fields=document.createElement('div');fields.className='pp-settings-branch';fields.dataset.nested='';
-     for(const field of group.fields){
-      const link=jump(field.name,field.target,depth+1,group);
-      if(field.target===current)link.dataset.ppFocusedSetting='';
-      fields.append(link);
-     }
-     branch.append(fields);
-    }
+    const path=[...parents,group.name];
+    for(const child of group.children.values())branch.append(visit(child,path));
     return branch;
    };
    if(groups.length){
@@ -177,18 +170,18 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
     if(!section)all.setAttribute('aria-current','location');
     nodes.push(all);
    }
-   for(const group of groups)nodes.push(visit(group,0));
+   for(const group of groups)nodes.push(visit(group,[]));
    if(searchDescription)searchDescription.textContent='';
   }
   if(nav.hidden===Boolean(groups.length))nav.hidden=!groups.length;
   const active=document.activeElement;
   const scroll=nav.scrollTop;
   // Keep keyboard position when a live setting changes the available rows.
-  const previous=nav.contains(active)?active.title:null;
+  const previous=nav.contains(active)?active.dataset.settingsPath:null;
   nav.replaceChildren(...nodes);
   nav.scrollTop=scroll;
   const links=[...nav.querySelectorAll('button')];
-  const previousLink=previous&&links.find(button=>button.title===previous);
+  const previousLink=previous&&links.find(button=>button.dataset.settingsPath===previous);
   const tabStop=previousLink??links.find(button=>button.hasAttribute('aria-current'))??links[0];
   for(const link of links)link.tabIndex=link===tabStop?0:-1;
   if(previousLink)previousLink.focus({preventScroll:true});
@@ -218,12 +211,6 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
   links[next].focus();
  });
  viewport.addEventListener('change',schedule);
- viewport.addEventListener('focusin',event=>{
-  if(event.target.matches(CONTROLS)){
-   current=event.target;
-   schedule();
-  }
- });
  const observer=new document.defaultView.MutationObserver(schedule);
  observer.observe(viewport,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','aria-label','aria-labelledby','data-pp-setting-section']});
  viewport.addEventListener('pp-focus-setting',event=>{
@@ -237,7 +224,6 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
   invalid=true;
   queueMicrotask(()=>{invalid=false;});
   selected=sectionFor(event.target,index())??null;
-  current=event.target;
   if(search.value){
    search.value='';
    search.dispatchEvent(new document.defaultView.Event('input',{bubbles:true}));
@@ -245,7 +231,7 @@ export function createSettingsNavigation({viewport,search,sources,searchDescript
   refresh();
   revealSetting(event.target,viewport);
  },true);
- return {nav,refresh,select(target){selected=null;current=target;refresh();}};
+ return {nav,refresh,reset(){selected=null;refresh();}};
 }
 
 // Attach to standalone configuration surfaces without moving fields out of their forms.
@@ -268,6 +254,6 @@ export function addSettingsSidebar({document,container,content,sources=()=>[{roo
  update();
  return {refresh:update,reset(){
   search.value='';
-  navigation.select(null);
+  navigation.reset();
  }};
 }
