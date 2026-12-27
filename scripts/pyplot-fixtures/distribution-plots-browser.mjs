@@ -294,7 +294,7 @@ export async function checkDistributionPlots(browser,origin){
     await openFormatting();
     assert.equal(await areaLabels.isChecked(),true);
     await areaLabels.uncheck();
-    await page.keyboard.press('Escape');
+    await areaLabels.press('Escape');
     await saved.getByRole('navigation',{name:'Analysis settings'}).waitFor({state:'hidden'});
     await openFormatting();
     assert.equal(await areaLabels.isChecked(),true);
