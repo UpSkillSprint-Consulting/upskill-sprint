@@ -833,6 +833,18 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
       if(process.env.PP_SHELL_SCREENSHOTS&&name==='Chromium')
         await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/results-restored-320.png'});
+      // Results come first on a phone, the project list last and in full, and the pane buttons go to each.
+      const tops=await page.evaluate(()=>['pp-results-pane','pp-worksheet-pane','pp-project-navigator'].map(id=>document.getElementById(id).getBoundingClientRect().top));
+      assert.deepEqual(tops,[...tops].sort((a,b)=>a-b));
+      assert.ok(await navigator.evaluate(node=>node.scrollHeight-node.clientHeight)<=1);
+      const inView=id=>page.waitForFunction(id=>{
+        const box=document.getElementById(id).getBoundingClientRect();
+        return box.top>=-1&&box.top<innerHeight*.95;
+      },id);
+      await ui.getByRole('button',{name:'Project navigator',exact:true}).click();
+      await inView('pp-project-navigator');
+      await navigator.locator('.pp-result-navigator [data-result]').last().click();
+      await inView('pp-results-pane');
       if(process.env.PYPLOT_AXE_SCRIPT){
         await page.addScriptTag({path:process.env.PYPLOT_AXE_SCRIPT});
         const violations=await page.evaluate(async()=>{
