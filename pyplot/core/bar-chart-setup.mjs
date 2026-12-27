@@ -1,3 +1,4 @@
+import {worksheetSummary} from './worksheet-words.mjs';
 import {BAR_AGGREGATIONS,BAR_CHART,BAR_MAX_SERIES,BAR_SORTS,barCount} from './bar-chart.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
@@ -104,7 +105,7 @@ export function createBarChartSetup({document,api,onResult},{method=BAR_CHART,na
   const selected=new Set(Array.from(columns.selectedOptions,option=>option.value));
   options(columns,mappings(isScatterMeasurement));
   for(const option of columns.options)option.selected=selected.has(option.value);
-  status.textContent=next?next.name+' · Source version '+next.version:'Choose a worksheet first.';
+  status.textContent=next?worksheetSummary(next):'Choose a worksheet first.';
   sync();
  }
  function stop(){task?.abort();task=null;sync();}

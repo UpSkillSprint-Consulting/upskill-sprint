@@ -43,7 +43,7 @@ export function sampleCorrelationRamp(colors,r){
 }
 
 function unavailableReason({n,reason}){
-  return reason==='CONSTANT_VARIABLE'?'Constant variable':n<2?'Fewer than two eligible pairs':'Coefficient unavailable';
+  return reason==='CONSTANT_VARIABLE'?'Constant variable':n<2?'Fewer than two usable pairs':'Coefficient unavailable';
 }
 
 export function correlationPairDescription(cell,a,b,settings,state){
@@ -66,7 +66,7 @@ export function correlationDescription(data,settings){
     ' complete rows · '+testedPairs+' tested pairs. '+(filter.length?'Filter '+filter.join(' and ')+'. ':'')+
     (pairCount?pairCount+' visible pairs.':'No off-diagonal pairs are visible. Check your filter or the worksheet data.')+
     ' '+(settings.adjust==='bh'?'q adjusts the tested pairs for multiple comparisons.':'Raw p-values are two-sided and unadjusted for multiple comparisons.')+
-    ' Significance requires at least three eligible pairs.';
+    ' Significance requires at least three usable pairs.';
 }
 
 export function renderCorrelationHeatmap(document,host,data,options){
@@ -259,7 +259,7 @@ export function renderCorrelationSummary(document,data,graph,host,{inspect,selec
     ['Weakest correlation (|r|)',cell=>cell.r===null?Infinity:Math.abs(cell.r)],
     ['Smallest p-value',cell=>cell.p??Infinity],
     ['Smallest adjusted q-value',cell=>cell.q??Infinity],
-    ['Most eligible pairs',cell=>-cell.n],
+    ['Most usable pairs',cell=>-cell.n],
   ];
   for(const [index,[label]] of sortOptions.entries()){
     const option=document.createElement('option');
@@ -278,7 +278,7 @@ export function renderCorrelationSummary(document,data,graph,host,{inspect,selec
   caption.textContent='Pearson correlation pairs';
   const hasCohorts=Boolean(data.result.cohorts?.length);
   const hasComparison=Boolean(data.request?.options?.comparison);
-  for(const label of [...(hasCohorts?['Cohort']:[]),'Variable 1','Variable 2','Eligible pairs','Pearson r','Two-sided p','BH q','Display',
+  for(const label of [...(hasCohorts?['Cohort']:[]),'Variable 1','Variable 2','Usable pairs','Pearson r','Two-sided p','BH q','Display',
     ...(hasComparison?['Δr (Current − Prior)']:[]),...(inspect?['Pair scatterplot']:[])]){
     const cell=document.createElement('th');cell.textContent=label;cell.scope='col';head.append(cell);
   }

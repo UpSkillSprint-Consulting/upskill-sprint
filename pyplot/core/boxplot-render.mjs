@@ -178,7 +178,7 @@ export function renderBoxPlotSummary(document,data,host){
   marks.length<(data.request.options.points==='outliers'?(meanMode?box.outside:box.below+box.above):n));
  details.textContent=included+' measurements included. '+omitted+' excluded.'+
   (meanMode?' The interval uses the sample standard deviation. Groups with fewer than two observations show the mean only.':'')+
-  (sampled?' A sample of observation points is drawn in large groups. Box statistics use all eligible measurements.':'');
+  (sampled?' A sample of observation points is drawn in large groups. Box statistics use all usable measurements.':'');
  host.append(table,details);
  const pairing=data.result.pairing;
  if(pairing){
@@ -190,7 +190,7 @@ export function renderBoxPlotSummary(document,data,host){
    summary.append(row);
   }
   const drawn=document.createElement('p');
-  drawn.textContent=pairing.drawn+' of '+pairing.eligible+' eligible connector paths prepared for display. '+pairing.missingId+' observations without a subject ID.';
+  drawn.textContent=pairing.drawn+' of '+pairing.eligible+' usable connector paths prepared for display. '+pairing.missingId+' observations without a subject ID.';
   host.append(drawn,summary);
   if(data.result.changeSummary?.length){
    const labels=new Map(data.result.labels),groupLabels=new Map(data.result.groupLabels);

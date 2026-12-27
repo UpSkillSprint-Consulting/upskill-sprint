@@ -67,7 +67,7 @@ export function createGroupPanelView({document,host,selectGroup,openGroup}){
     panel.append(heading);grid.append(panel);
     if(!group.included){
      const note=document.createElement('p');
-     note.textContent='No eligible measurements in this group.';panel.append(note);
+     note.textContent='No usable measurements in this group.';panel.append(note);
      continue;
     }
     const unavailable=scatter?group.fits?.find(fit=>!fit.ok)?.reason:

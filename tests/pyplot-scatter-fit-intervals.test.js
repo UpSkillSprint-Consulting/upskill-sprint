@@ -17,7 +17,7 @@ test('linear fit uses pointwise Student t intervals and supports each display mo
  assert.equal((await compute()).intervals,undefined);
  const [short]=await fitScatterLines({x:[1,2],y:[1,2]},null,async()=>{},'both');
  assert.equal(short.ok,true);
- assert.match(short.intervalReason,/three eligible pairs/);
+ assert.match(short.intervalReason,/three usable pairs/);
  for(const [n,expected] of [[57,2.004044783289146],[102,1.9839715184496334]]){
   const x=Array.from({length:n},(_,i)=>i);
   const y=x.map(i=>i%3);

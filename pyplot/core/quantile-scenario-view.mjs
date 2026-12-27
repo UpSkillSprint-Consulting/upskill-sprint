@@ -35,7 +35,7 @@ export function renderQuantileScenarioResults(document,data,host,add,label='Scen
  const {rows,predictors,quantiles}=scenarios;
  const range=data.request.options.scenarios.range;
  const available=rows.filter(row=>row.status==='scored').length;
- add(host,'p',available+' of '+rows.length+' scenarios scored. Predictions use the pinned model coefficients.');
+ add(host,'p',available+' of '+rows.length+' scenarios scored. Predictions use the saved model.');
  if(range)add(host,'p',formatQuantileSummaryValue(range.coverage*100)+'% '+rangeLabels[range.kind].toLowerCase()+' from fitted conditional quantiles.');
  const scroll=add(host,'div','');scroll.className='pp-result-table-scroll';
  const table=add(scroll,'table','');table.setAttribute('aria-label',label);

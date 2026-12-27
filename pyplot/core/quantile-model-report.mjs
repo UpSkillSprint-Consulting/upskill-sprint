@@ -67,7 +67,7 @@ function reportValidation(data,host,add){
  add(section,'h4','Model validation');
  const column=columns[data.request.options.validation.columnId];
  add(section,'p',QUANTILE_VALIDATION_LABELS[kind]+' · '+folds.length+' fold'+(folds.length===1?'':'s')+(column?' · '+column:''));
- add(section,'p','Each validation fit learns preprocessing and its baseline from training rows. The coefficient table below fits all eligible rows.');
+ add(section,'p','Each validation fit learns preprocessing and its baseline from training rows. The coefficient table below fits all usable rows.');
  add(section,'p','Strict coverage counts observations below the prediction. Inclusive coverage also counts ties.');
  reportTable(section,add,'Pooled validation metrics',[...metricLabels,'Scored folds'],
   pooled.map(metric=>[...metricRow(metric),metric.successfulFolds]));

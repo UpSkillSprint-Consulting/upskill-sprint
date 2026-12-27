@@ -45,7 +45,7 @@ export async function fitAdditionalCandidate(prepared,id,checkpoint){
   }
   if(id==='beta'&&(min<=0||max>=1)||['chi-square','f'].includes(id)&&min<=0)
     return unavailable('Observations must lie strictly inside this distribution’s support.');
-  if(min===max)return unavailable('All eligible observations are equal.');
+  if(min===max)return unavailable('All usable observations are equal.');
   if(numerical.has(id))return fitNumericalCandidate(prepared,id,continuous,checkpoint);
   let values;
   if(id==='laplace'){
@@ -68,7 +68,7 @@ export async function fitAdditionalCandidate(prepared,id,checkpoint){
   else values=[mean*magnitude];
   const k=values.length;
   if(n<=k+1)return unavailable('Too few observations for this model.');
-  if(min===max)return unavailable('All eligible observations are equal.');
+  if(min===max)return unavailable('All usable observations are equal.');
   const definition={id,family:'catalog',parameters:{values},discrete:!continuous};
   try{
     const model=probabilityModel(definition);

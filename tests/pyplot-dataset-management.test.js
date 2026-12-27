@@ -277,7 +277,7 @@ test('a chart opens in Results as soon as it is created and its setup window clo
   await until(()=>tabs().length===2,'The second histogram did not open');
   assert.deepEqual(scrolled,['pp-results-pane'],'stacked panes bring the result into view');
   await runWith('column');
-  await until(()=>/profile complete/.test(el('sp-state').textContent),'The profile did not finish');
+  await until(()=>/profile complete/i.test(el('sp-state').textContent),'The profile did not finish');
   assert.equal(host.hidden,false,'a profile keeps showing its results in the window');
   assert.equal(tabs().length,2);
  }finally{views.show('closed');shell.show('closed');dom.window.close();}

@@ -38,7 +38,7 @@ export async function fitQuantileBootstrap(input,options,{signal,onProgress}={})
   throw new DataError(requestError,'The selected interval scope needs at least '+Math.ceil(4/tail-1e-9)+
    ' resamples. Increase resamples, lower confidence or reduce the coefficient family.');
  if(draws*rowCount*design.length*quantiles.length>maximumWork)
-  throw new DataError('STATISTICAL_RESOURCE_LIMIT','This bootstrap exceeds its fit budget. Reduce draws, terms, quantiles or eligible rows.');
+  throw new DataError('STATISTICAL_RESOURCE_LIMIT','This bootstrap exceeds its fit budget. Reduce draws, terms, quantiles or usable rows.');
  const checkpoint=()=>{
   if(signal?.aborted)throw new DataError('ABORTED','Quantile bootstrap cancelled.');
  };

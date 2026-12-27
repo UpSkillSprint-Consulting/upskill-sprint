@@ -21,7 +21,7 @@ export const DESCRIPTIVE_METRICS = [
     ['sampleExcessKurtosis','Excess kurtosis'], ['mssd','MSSD']
   ]],
   ['Counts and percentages', [
-    ['eligible','N eligible',true], ['nonmissing','N nonmissing'], ['missing','N missing',true], ['total','N total'],
+    ['eligible','N usable',true], ['nonmissing','N nonmissing'], ['missing','N missing',true], ['total','N total'],
     ['cumulativeN','Cumulative N'], ['percent','Percent'], ['cumulativePercent','Cumulative percent']
   ]]
 ];

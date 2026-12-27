@@ -30,7 +30,7 @@ export const IMR_STYLE_DEFAULTS=Object.freeze({
 });
 
 export const NP_DIAGNOSTIC_BASELINES=[
- ['chart','Chart baseline'],['all','All eligible subgroups in this stage'],
+ ['chart','Chart baseline'],['all','All usable subgroups in this stage'],
  ['include','Use only these worksheet rows'],['omit','Omit these worksheet rows'],
 ];
 export function normalizeNpDiagnosticBaseline(input){

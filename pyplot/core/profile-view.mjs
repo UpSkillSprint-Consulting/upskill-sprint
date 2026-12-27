@@ -13,8 +13,8 @@ const VARIABLE_LIMIT=60;
 const STATES=['valid','missing','invalid','censored','unresolved'];
 const STANDARD_PERCENTILES=[0.01,0.05,0.1,0.25,0.5,0.75,0.9,0.95,0.99];
 const REASONS={
- INSUFFICIENT_OBSERVATIONS:'Too few eligible observations',NO_ELIGIBLE_OBSERVATIONS:'No eligible observations',
- NO_OBSERVATIONS:'No eligible observations',CONSTANT_DATA:'Constant observations',CONSTANT_OBSERVATIONS:'Constant observations',
+ INSUFFICIENT_OBSERVATIONS:'Too few usable observations',NO_ELIGIBLE_OBSERVATIONS:'No usable observations',
+ NO_OBSERVATIONS:'No usable observations',CONSTANT_DATA:'Constant observations',CONSTANT_OBSERVATIONS:'Constant observations',
  CONSTANT_VARIABLE:'At least one variable is constant',UNREPRESENTABLE_SPAN:'Outside the numeric range',
  NONPOSITIVE_OBSERVATIONS:'Requires positive observations',NONPOSITIVE_OBSERVATION:'Requires positive observations',
  NONFINITE_RESULT:'Outside the numeric range',OVERFLOW:'Outside the numeric range',UNDERFLOW:'Below the representable numeric range',
@@ -32,14 +32,14 @@ const WARNINGS={
  HIGH_MISSINGNESS:'This variable has substantial missingness.',
  CHECK_VALIDATION:'Some observations are invalid or unresolved under the selected validation policy.',
  MIXED_OR_UNDECLARED:'This variable has mixed or undeclared types.',
- CONSTANT:'All eligible observations have the same value.',
- NEAR_CONSTANT:'Eligible observations have very little spread.',
+ CONSTANT:'All usable observations have the same value.',
+ NEAR_CONSTANT:'Usable observations have very little spread.',
  HIGH_CARDINALITY:'Many distinct values were observed.',
  CENSORED_EXCLUDED:'Censored observations were excluded from numerical statistics.',
- INSUFFICIENT_OBSERVATIONS:'There are too few eligible observations for some statistics.',
+ INSUFFICIENT_OBSERVATIONS:'There are too few usable observations for some statistics.',
  NO_OBSERVATIONS:'The selected dataset has no observations.',
  COMPATIBLE_TEXT_EXCLUDED:'Compatible text values were excluded. Convert them explicitly before numerical profiling.',
- NO_ELIGIBLE_OBSERVATIONS:'No observations meet this profile’s eligibility rule.'
+ NO_ELIGIBLE_OBSERVATIONS:'No observations meet this profile’s rules for usable values.'
 };
 const number=new Intl.NumberFormat(undefined,{maximumSignificantDigits:10});
 const percent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:2});
@@ -181,7 +181,7 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
    ['Observations above fence',box.above]];
   figure.append(node('figcaption','Box plot · Tukey whiskers'),graphic??chart,
    disclosure('View box plot statistics',table('Box plot statistics',['Statistic','Result'],rows.map(([key,value])=>[key,displayMetric(value)]))),
-   node('p','Tukey flags identify unusually distant observations. Flagged values remain eligible for other statistics.'));
+   node('p','Tukey flags identify unusually distant observations. Flagged values remain usable for other statistics.'));
   container.append(figure);
  }
  function duplicateRows(value){
@@ -192,7 +192,7 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   const panel=node('section'),profile=column.profile??{};
   panel.className='pp-sp-result-block';
   panel.append(node('h3',column.name+' · '+column.type+(column.unit?' · '+column.unit:'')),
-   node('p',formatted(column.eligible)+' eligible · '+formatted(column.excluded)+' excluded'+
+   node('p',formatted(column.eligible)+' usable · '+formatted(column.excluded)+' excluded'+
     (column.compatibleText?' · '+formatted(column.compatibleText)+' compatible text values excluded':'')));
   const total=column.total??STATES.reduce((sum,name)=>sum+(column.counts?.[name]??0),0);
   if(column.counts)panel.append(composition(column.counts,total,column.fractions));
@@ -224,13 +224,13 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
     valid:column.eligible?profile.otherCount/column.eligible:null,total:total?profile.otherCount/total:null});
    const heading=column.format==='boolean'?'Boolean distribution':'Category frequency';
    panel.append(node('h4',heading),bars(rows),
-    table(heading,['Value','Count','Share of eligible','Share of all'],rows.map(row=>
+    table(heading,['Value','Count','Share of usable','Share of all'],rows.map(row=>
      [row.label,formatted(row.count),ratioText(row.valid),ratioText(row.total)])));
   }
   if(profile.leastFrequent?.length)panel.append(disclosure('Least frequent categories',
-   table('Least frequent categories',['Value','Count','Share of eligible','Share of all'],profile.leastFrequent.map(item=>
+   table('Least frequent categories',['Value','Count','Share of usable','Share of all'],profile.leastFrequent.map(item=>
     [categoryLabel(item),formatted(item.count),ratioText(item.validFraction),ratioText(item.totalFraction)]))));
-  if(profile.limited)panel.append(node('p','The exact profiling limit was reached. The observation quality totals are still available.'));
+  if(profile.limited)panel.append(node('p','This column has too many different values for a full breakdown. The counts of valid and missing values are still available.'));
   if(column.format==='temporal'&&profile.earliest!=null){
    panel.append(table('Temporal coverage',['Statistic','Result'],[
     ['Earliest',formatExplorerValue(profile.earliest,column.type)],['Latest',formatExplorerValue(profile.latest,column.type)],
@@ -263,13 +263,13 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
  }
  function renderPair(pair,results){
   const names=pair.columns.map(column=>column.name+(column.unit?' ('+column.unit+')':'')).join(' and ');
-  results.append(node('h3',names),node('p','Complete eligible pairs · '+formatted(pair.eligible)+' · '+formatted(pair.excluded)+' excluded'));
+  results.append(node('h3',names),node('p','Complete usable pairs · '+formatted(pair.eligible)+' · '+formatted(pair.excluded)+' excluded'));
   if(pair.exclusions)results.append(table('Pair exclusions',['First applicable reason','Pairs'],Object.entries(pair.exclusions).map(
    ([why,count])=>[label(why),formatted(count)])));
   const units=pair.columns.map(column=>column.unit);
   results.append(table('Relationship statistics',['Statistic','Result'],Object.entries(pair.metrics).map(([name,value])=>
    [label(name)+(name.endsWith('Covariance')&&units.every(Boolean)?' ('+units.join(' × ')+')':''),displayMetric(value)])),
-   node('p','Pairs use two eligible measurements from the same source row. Rows with either measurement missing or excluded are left out. '+
+   node('p','Pairs use two usable measurements from the same source row. Rows with either measurement missing or excluded are left out. '+
     'Covariance describes how the measurements vary together and uses the product of their units. Correlation is unitless.'));
  }
  function renderDescriptive(data,results){
@@ -296,7 +296,7 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   const singleVariable=byMeasurement.size===1;
   results.append(node('h3','Descriptive statistics'+(singleVariable?' · '+descriptiveVariableLabel(rows[0]):'')));
   if(details.length)results.append(node('p',details.join(' ')));
-  if(!rows.length){results.append(node('p','No source rows have eligible grouping values.'));return;}
+  if(!rows.length){results.append(node('p','No source rows have usable grouping values.'));return;}
   if(authorize){
    const download=node('button','Summary CSV'),status=node('p');
    download.type='button';status.setAttribute('role','status');
@@ -323,10 +323,10 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
    }
   }
   results.append(table('Descriptive statistics by variable',headers,cells,{groupSpans:spans,rowHeader:false}));
-  const notes=['Quartiles use Type 7. N eligible counts valid stored measurements. N nonmissing also counts values excluded by validation.'];
+  const notes=['Quartiles use Type 7. N usable counts valid stored measurements. N nonmissing also counts values excluded by validation.'];
   if(metrics.some(key=>['percent','cumulativePercent','cumulativeN'].includes(key)))
-   notes.push('Percentages use the eligible measurements for each variable. Cumulative values follow the displayed subgroup order.');
-  if(metrics.includes('mssd'))notes.push('MSSD is half the mean squared difference between successive eligible measurements within each subgroup, in worksheet order.');
+   notes.push('Percentages use the usable measurements for each variable. Cumulative values follow the displayed subgroup order.');
+  if(metrics.includes('mssd'))notes.push('MSSD is half the mean squared difference between successive usable measurements within each subgroup, in worksheet order.');
   if(metrics.includes('trimmedMean'))notes.push('The trimmed mean removes the nearest whole number of observations to 5% from each end.');
   const note=node('p',notes.join(' '));note.className='pp-note';results.append(note);
   if(graphs.length){
@@ -358,29 +358,26 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   if(data.descriptive){renderDescriptive(data.descriptive,results);return;}
   if(data.request?.method==='histogram'){
    const {total,included,excluded}=data.observations;
-   const {profileVersion,validationVersion,selection}=data.provenance;
    const intervals=data.result.histogram.bins;
    const bins=data.request.options.bins;
-   const versions=node('p','Statistical schema '+data.schemaVersion+' · Profiling algorithm '+profileVersion+
-    ' · Validation '+validationVersion+' · '+(bins===null?'Automatic bins (Sturges)':bins+' requested bins'));
+   const versions=node('p',bins===null?'Automatic bins (Sturges)':bins+' requested bins');
    versions.dataset.ppCopy='skip';results.append(versions,
-    node('p','Source row interval ['+selection.start+', '+selection.end+') · '+total+
-      (data.request.options.grouping?.kind==='columns'?' measurement cells':' source rows')+' · '+included+' included'),
+    node('p',formatted(included)+' of '+formatted(total)+(data.request.options.grouping?.kind==='columns'?' measurements':' rows')+' used'),
     table('Histogram exclusions',['Reason','Rows'],Object.entries(excluded).map(([why,count])=>[label(why),formatted(count)])));
    const groups=data.result.groups;
    const scale=data.request.options.scale,percentMode=scale==='percent';
    results.append(node('p','Y-axis metric · '+histogramScaleLabel(scale,Boolean(groups))));
-   if(groups?.length)results.append(table('Histogram groups',['Group','Eligible measurements'],
+   if(groups?.length)results.append(table('Histogram groups',['Group','Usable measurements'],
     groups.map(group=>[group.label,formatted(group.included)])));
    const fitChoice=data.request.options.fit;
    if(fitChoice){
     const automatic=fitChoice==='auto';
     const fits=groups??[{label:'Histogram',distributionFit:data.result.distributionFit}];
     results.append(node('h3',automatic?'Auto fit comparison':'Distribution fit'));
-    if(automatic)results.append(node('p','Auto fit ranks eligible distributions for each group by AICc. A difference of 0 marks the best candidate. Small differences indicate a close comparison. Weibull, Lognormal, Gamma, and Exponential are considered only when every eligible value is positive.'));
+    if(automatic)results.append(node('p','Auto fit ranks usable distributions for each group by AICc. A difference of 0 marks the best candidate. Small differences indicate a close comparison. Weibull, Lognormal, Gamma, and Exponential are considered only when every usable value is positive.'));
     for(const {label:group,distributionFit:fit} of fits){
      if(!fit){
-      results.append(node('p',group+' · No fit available. Fits require varying measurements and enough eligible values. Weibull, Lognormal, Gamma, and Exponential require strictly positive values.'));
+      results.append(node('p',group+' · No fit available. Fits require varying measurements and enough usable values. Weibull, Lognormal, Gamma, and Exponential require strictly positive values.'));
       continue;
      }
      results.append(node('p',group+' · '+histogramDistributionName(fit.method)+' fit'));
@@ -398,15 +395,15 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
     const height=formatted(value);
     return percentMode?height+'%':height;
    }
-   if(!intervals.length)results.append(node('p','No observations meet the histogram eligibility rule.'));
+   if(!intervals.length)results.append(node('p','No observations meet the histogram rules for usable values.'));
    return;
   }
   if(data.kind==='overview')renderOverview(data.overview,results);
   if(data.pair)renderPair(data.pair,results);
   if(data.duplicates){
    const value=data.duplicates;
-   results.append(node('h3','Duplicate selected keys'),node('p',formatted(value.eligible)+' eligible rows · '+formatted(value.excluded)+' excluded'));
-   if(value.limited)results.append(node('p','The exact distinct-key limit was reached.'));
+   results.append(node('h3','Duplicate selected keys'),node('p',formatted(value.eligible)+' usable rows · '+formatted(value.excluded)+' excluded'));
+   if(value.limited)results.append(node('p','There are too many different keys to count them all.'));
    else results.append(table('Duplicate keys',['Statistic','Count'],duplicateRows(value)));
   }
   if(data.kind==='column'&&data.columns?.length>1){
@@ -414,12 +411,12 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
    const compare=['mean','median','sampleStdDev','sampleVariance'].filter(
     metric=>columns.some(column=>Object.hasOwn(column.profile?.metrics??{},metric)));
    results.append(table('Variable comparison',['Measure',...columns.map(c=>c.name+(c.unit?' ('+c.unit+')':''))],
-    [['Eligible observations',...columns.map(c=>formatted(c.eligible))],
+    [['Usable observations',...columns.map(c=>formatted(c.eligible))],
      ...compare.map(metric=>[label(metric),...columns.map(c=>displayMetric(c.profile?.metrics?.[metric]))])]),
     node('p','The comparison summarizes each variable independently. Read the summaries in their displayed units.'));
   }
   if(data.kind==='column')for(const column of data.columns??[])results.append(renderColumn(column));
-  const method=node('p','Exact results for the selected version. Numerical statistics use stored measurements that qualify as valid under the dataset’s validation policy. '+
+  const method=node('p','Missing and invalid values are left out. '+
    (data.kind==='column'?'Quantiles use Hyndman–Fan Type 7, which interpolates between adjacent sorted values. ':'')+
    (data.kind==='column'||data.kind==='pair'?'Sample variance and covariance divide by n−1. Population variance and covariance divide by n.':''));
   method.className='pp-note';if(data.kind!=='column'&&data.kind!=='pair')method.dataset.ppCopy='skip';
@@ -548,7 +545,7 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   if(openResult)openResult.hidden=true;
   const moveFocus=document.activeElement===trigger;
   pending=task;results.replaceChildren();progress.removeAttribute('value');progress.removeAttribute('max');
-  state.textContent=histogram?(params.options.fit?'Computing histogram and distribution fits…':'Computing exact histogram…'):'Computing exact profile…';updateControls();
+  state.textContent=histogram?(params.options.fit?'Computing histogram and distribution fits…':'Computing histogram…'):'Computing profile…';updateControls();
   if(moveFocus)cancel.focus();
   const current=()=>ready&&pending===task&&!task.controller.signal.aborted;
   const compute=histogram?api.statisticalComputation:api.statisticalProfile;
@@ -577,9 +574,9 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
    render(data);
    if(openResult)openResult.hidden=!resultId;
    editing=null;
-   if(histogram){state.textContent=resultId?'Exact histogram complete.':'Histogram computed. The result could not be added.';return;}
+   if(histogram){state.textContent=resultId?'Histogram complete.':'Histogram computed. The result could not be added.';return;}
    const limited=data.columns.some(column=>column.profile?.limited)||data.duplicates?.limited;
-   state.textContent=(data.cached?'Cached exact profile loaded.':'Exact profile complete.')+
+   state.textContent=(data.cached?'Saved profile loaded.':'Profile complete.')+
     (dataset.rowCount===0?' The dataset has no observations.':'')+
     (limited?' Some breakdowns reached the workspace limit.':'');
   }).catch(error=>{

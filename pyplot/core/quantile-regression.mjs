@@ -86,10 +86,10 @@ async function fitProfile(x,y,q,checkpoint){
 export async function fitQuantileRegression({x,y},config,checkpoint){
  const n=x.length,{method,version,quantiles}=config;
  if(n>10000||n*quantiles.length>70000)throw new DataError('STATISTICAL_RESOURCE_LIMIT',
-  'Quantile regression supports up to 10,000 eligible rows and 70,000 row–quantile combinations. Select fewer quantiles or a smaller worksheet.');
+  'Quantile regression supports up to 10,000 usable rows and 70,000 row–quantile combinations. Select fewer quantiles or a smaller worksheet.');
  const result={method,version,engine:'bounded bivariate quantile-loss minimization',tolerance,n,models:[]};
  const unavailable=reason=>({...result,models:quantiles.map(q=>({q,reason}))});
- if(n<3)return unavailable('At least three eligible pairs are required.');
+ if(n<3)return unavailable('At least three usable pairs are required.');
  let xMin=Infinity,xMax=-Infinity,yScale=0;
  for(let i=0;i<n;i++){
   xMin=Math.min(xMin,x[i]);xMax=Math.max(xMax,x[i]);yScale=Math.max(yScale,Math.abs(y[i]));

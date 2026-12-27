@@ -75,7 +75,7 @@ export function createRaincloudControls({document,form,field,isGrouped,keepSubje
  choice(pairing,'connector','Connect',[['none','No lines'],['summary','Group summaries'],['individual','Individual observations'],['both','Both']]);
  choice(pairing,'connectorDensity','Connector density',[['auto','Auto'],['light','Fewer subjects'],['full','More subjects']]);
  choice(pairing,'location','Group connector statistic',[['mean','Mean'],['median','Median']]);
- choice(pairing,'scope','Summary observations',[['available','All eligible observations'],['complete','Complete subjects only']]);
+ choice(pairing,'scope','Summary observations',[['available','All usable observations'],['complete','Complete subjects only']]);
  const subject=select('Subject ID column',[['','Choose a column']],pairing);
  let subjectId='';
  const note=node('p');pairing.append(note);

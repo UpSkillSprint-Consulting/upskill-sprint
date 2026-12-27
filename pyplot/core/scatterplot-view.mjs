@@ -1,3 +1,4 @@
+import {worksheetSummary} from './worksheet-words.mjs';
 import {computeScatter,fillScatterColumns,measurementColumns,horizontalMeasurements,normalizeScatterRequest,scatterPlotName,scatterRequest} from './scatterplot.mjs';
 import {FUSION_TYPE} from './scatter-fusion.mjs';
 import {createFusionControls} from './scatter-fusion-controls.mjs';
@@ -42,7 +43,7 @@ export function createScatterplotView({document,api,onResult}){
   quantiles=field('Quantiles','quantiles','text',null,form);
   Object.assign(quantiles,{value:DEFAULT_REGRESSION_QUANTILES.join(', '),maxLength:300});
   quantileHint=document.createElement('p');
-  quantileHint.textContent='Enter decimals between 0 and 1, separated by commas or spaces. Fits use all eligible pairs, up to 10,000 rows and 70,000 row–quantile combinations.';
+  quantileHint.textContent='Enter decimals between 0 and 1, separated by commas or spaces. Fits use all usable pairs, up to 10,000 rows and 70,000 row–quantile combinations.';
   form.insertBefore(quantiles.parentElement,run);
   form.insertBefore(quantileHint,run);
   layers=[1,2].map(index=>createScatterMarginalsView(document,field,category,{title:'Marginal layer '+index,prefix:'setup'+index,labelPrefix:'Layer '+index+' '}));
@@ -132,12 +133,12 @@ export function createScatterplotView({document,api,onResult}){
   category.options[0].textContent='None';
   category.dispatchEvent(new document.defaultView.Event('change'));
   status.textContent=!next?'Choose a worksheet with compatible X and Y columns.':!columns.length||xColumns.length<2?
-   'Select a worksheet with a numeric Y and a separate numeric, date, or datetime X.':next.name+' · Source version '+next.version;
+   'Select a worksheet with a numeric Y and a separate numeric, date, or datetime X.':worksheetSummary(next);
   controls();
  }
  form.addEventListener('change',()=>{
   if(x.value&&x.value===y.value)status.textContent='Choose different X and Y measurements.';
-  else if(dataset)status.textContent=dataset.name+' · Source version '+dataset.version;
+  else if(dataset)status.textContent=worksheetSummary(dataset);
   controls();
  });
  cancel.addEventListener('click',()=>{stop();status.textContent='Scatterplot cancelled.';run.focus();});

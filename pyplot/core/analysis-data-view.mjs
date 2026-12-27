@@ -253,7 +253,7 @@ export function createAnalysisDataView({document,api,editSelection,onConfigurati
    const entries=structure?.[key]??[];
    if(!entries.length)continue;
    const details=node('details'),summary=node('summary',label+' ('+count(entries.length)+')');
-   details.append(summary,table(label+' in this output',['ID','Values','Source rows','Eligible','Excluded','Status'],
+   details.append(summary,table(label+' in this output',['ID','Values','Source rows','Usable','Excluded','Status'],
     entries.slice(0,PAIR_SUMMARY_LIMIT).map(item=>[
      item.id,(item.values??[]).map(value=>value===null?'Missing':formatCell({state:'valid',value})).join(' · '),
      count(item.sourceCount),count(item.eligibleCount),count(item.excludedCount),
@@ -277,7 +277,7 @@ export function createAnalysisDataView({document,api,editSelection,onConfigurati
    ['Source observations',count(d.sourceRows)],
    ['Selected observations',count(d.selectedRows)],
    ['Outside row scope',count(d.excludedByScope)],
-   ['Eligible',combined?count(combined.eligible):undefined],
+   ['Usable',combined?count(combined.eligible):undefined],
    ['Excluded by eligibility',combined?count(combined.excluded):undefined],
    ['Outputs',count(outputs.length)],
    ['Groups',structure?.groups?.length?count(structure.groups.length):undefined],
@@ -305,7 +305,7 @@ export function createAnalysisDataView({document,api,editSelection,onConfigurati
   });
   el('pairs').replaceChildren();
   if(pairs.length)el('pairs').append(table('Observation eligibility by output',
-   ['Output','Eligible','Excluded','Groups','Primary exclusions','Example source rows'],pairs));
+   ['Output','Usable','Excluded','Groups','Primary exclusions','Example source rows'],pairs));
   el('pairs-note').hidden=outputs.length<=PAIR_SUMMARY_LIMIT;
   if(!el('pairs-note').hidden)el('pairs-note').textContent='Showing '+PAIR_SUMMARY_LIMIT+' of '+outputs.length+' output summaries.';
   const options=outputs.filter(entry=>entry.eligible>0);
@@ -352,7 +352,7 @@ export function createAnalysisDataView({document,api,editSelection,onConfigurati
   el('page').replaceChildren(table('Bounded prepared observations',headings,values));
   const columnRange=page.columnTotal>columns.length?' Selected columns '+count(page.columnOffset+1)+'–'+
    count(page.columnOffset+columns.length)+' of '+count(page.columnTotal)+'.':'';
-  el('page-status').textContent='Preview rows '+count(page.offset+1)+'–'+count(page.offset+rows.length)+' of '+count(page.total)+' eligible observations.'+columnRange;
+  el('page-status').textContent='Preview rows '+count(page.offset+1)+'–'+count(page.offset+rows.length)+' of '+count(page.total)+' usable observations.'+columnRange;
  }
  async function fetchPage(offset,opts,current){
   const handle=prepared,pairId=selectedPair;
@@ -408,7 +408,7 @@ export function createAnalysisDataView({document,api,editSelection,onConfigurati
    if(!prepared)release(result.handle);
    renderOutput(result);
    if(result.status==='rejected'){error('Preparation was rejected. Review the output diagnostics.');return;}
-   if(result.status==='empty'){status('Preparation completed with no eligible observations.');return;}
+   if(result.status==='empty'){status('Preparation completed with no usable observations.');return;}
    status('Exact preparation complete.');
    if(!el('preview').hidden)await fetchPage(0,opts,current);
   },{progress:true,focus:el('result-title')});

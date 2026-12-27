@@ -176,11 +176,11 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   const close=button('Close result tab',()=>closeTab(active));
   const remove=button('Remove saved result',()=>removeResult(active));
   const policy=el('select');
-  policy.setAttribute('aria-label','Source refresh');
-  for(const [id,label] of [['manual','Manual refresh'],['frozen','Frozen snapshot'],['live','Live refresh']]){
+  policy.setAttribute('aria-label','When the data changes');
+  for(const [id,label] of [['manual','Update when I choose'],['frozen','Never update'],['live','Update automatically']]){
     const option=el('option',label);option.value=id;policy.append(option);
   }
-  const policyLabel=el('label','Source refresh ');policyLabel.append(policy);
+  const policyLabel=el('label','When the data changes ');policyLabel.append(policy);
   policy.addEventListener('change',()=>{
     const result=documents.get(active);
     if(!result)return;
@@ -1422,7 +1422,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
           try{
             const data=await api.statisticalComputation(request,{signal:controller.signal});
             if(graphEdit!==controller||!ready||active!==result.id||result.request!==previous)return;
-            if(!data.result.boxes.length){editStatus.textContent='No eligible measurements match these raincloud settings.';return;}
+            if(!data.result.boxes.length){editStatus.textContent='No usable measurements match these raincloud settings.';return;}
             result.request=data.request;cached.set(result.id,data);
           }finally{if(graphEdit===controller)cancelGraphEdit();}
         }
@@ -1513,7 +1513,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
         option.remove();
       }
     }
-    exportFormat.querySelector('[value="csv"]').textContent=(isCorrelationMatrix(kind)||kind===SCATTER_MATRIX)?'Correlation pairs CSV':(isDistribution||timeSeries)?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':pareto?'Full category ranking CSV':spatial?'Full eligible rows CSV':isControlChart(kind)?'Full point statistics CSV':
+    exportFormat.querySelector('[value="csv"]').textContent=(isCorrelationMatrix(kind)||kind===SCATTER_MATRIX)?'Correlation pairs CSV':(isDistribution||timeSeries)?'Full data CSV':kind===DENSITY_PLOT?'Curve data CSV':pareto?'Full category ranking CSV':spatial?'Full usable rows CSV':isControlChart(kind)?'Full point statistics CSV':
       worksheetPlotSetups.has(kind)||kind===REFERENCE_HISTOGRAM?'Summary CSV':residual360?'Residual data CSV':'Paired data CSV';
     const data=cached.get(active),fusion=result?.request.options?.fusion;
     const hasPoints=fusion&&(!fusionAggregate(fusion)||fusion.overlay!=='none');
@@ -1523,7 +1523,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(show&&!option)exportFormat.add(new document.defaultView.Option(label,value));
       if(!show&&option){if(exportFormat.value===value)exportFormat.value='csv';option.remove();}
     }
-    if(fusion)exportFormat.querySelector('[value="csv"]').textContent='Full eligible pairs CSV';
+    if(fusion)exportFormat.querySelector('[value="csv"]').textContent='Full usable pairs CSV';
     for(const [value,label] of [['quantile-dashboard-audit-csv','Quantile360 data audit CSV'],
       ['quantile-dashboard-model-csv','Quantile360 model summary CSV'],
       ['quantile-fitted-model-json','Fitted model JSON (without training rows)'],
@@ -1586,7 +1586,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   }
   function copySource(result){
     const {datasetId,version}=resultSource(result),rows=filters.get(datasetId)?.[version];
-    return 'Source: '+(datasetNames.get(datasetId)??'worksheet')+', version '+version+(rows===undefined?'':' · Filter on: '+rows.toLocaleString('en')+(rows===1?' row':' rows')+' used');
+    return 'Source: '+(datasetNames.get(datasetId)??'worksheet')+(version>1?', version '+version:'')+(rows===undefined?'':' · Filter on: '+rows.toLocaleString('en')+(rows===1?' row':' rows')+' used');
   }
   async function exportScatter(format){
     const result=documents.get(active),data=cached.get(active);
@@ -2228,12 +2228,12 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       inspector.hidden=true;summaryToggle.hidden=true;exportMenu.hidden=true;maximize.hidden=!main.requestFullscreen;
       maximizeAction.hidden=maximize.hidden;resetSize.hidden=true;inspect.hidden=false;formatAction.hidden=false;
       groupControls.show([],null,false);
-      heading.textContent=result.title;provenance.textContent='Probability Distributions'+(source.datasetId?' · Source version '+source.version:' · Theoretical distribution');
+      heading.textContent=result.title;provenance.title='';provenance.textContent='Probability Distributions'+(source.datasetId?' · From '+(datasetNames.get(source.datasetId)??'the worksheet'):' · Theoretical distribution');
       panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
       policyLabel.hidden=!source.datasetId;policy.value=result.policy;
       refresh.hidden=!source.datasetId;refresh.disabled=!stale(result)||result.policy==='frozen';
       retry.hidden=true;
-      if(stale(result))status.textContent='A newer dataset version is available.';
+      if(stale(result))status.textContent='The worksheet changed after this result was made. To update it, choose More result actions, then Refresh from current data.';
       if(!probabilityHost.isConnected)main.append(probabilityHost);
       probabilityHost.hidden=false;openProbability(result);
       return;
@@ -2245,31 +2245,33 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     const source=resultSource(result);
     heading.textContent=result.title;
     const filteredRows=filters.get(source.datasetId)?.[source.version];
-    provenance.textContent=(filteredRows===undefined?'':'Filter on: '+filteredRows.toLocaleString('en')+(filteredRows===1?' row':' rows')+' used · ')+(result.kind===SCATTERPLOT?scatterPlotName(result.request.options)+' · Paired measurements · Source version '+source.version:result.kind===REFERENCE_HISTOGRAM
-      ?'Reference histogram · Method version '+result.request.methodVersion+' · Source version '+source.version
-      :result.kind===BOX_VIOLIN?'BoxViolin · Source version '+source.version
-      :result.kind===BOX_HISTOGRAM?BOX_HISTOGRAM_NAME+' · Source version '+source.version
-      :result.kind===RAINCLOUD?'Raincloud Plot · Source version '+source.version
-      :result.kind===VIOLIN_PLOT?'Violin Plot · Source version '+source.version
-      :isCorrelationMatrix(result.kind)?'Pearson correlation · Source version '+source.version
-      :result.kind===GPM?GPM_NAME+' · Source version '+source.version
-      :result.kind===SCATTER_MATRIX?'Scatter Matrix · Source version '+source.version
-      :result.kind===QUANTILE_MODEL?QUANTILE_MODEL_NAME+' · Source version '+source.version
-      :isControlChart(result.kind)?controlChartName(result.kind)+' · Source version '+source.version
-      :result.kind===CAPABILITY?'Capability Analysis · Source version '+source.version
-      :isDistributionPlot(result.kind)?DISTRIBUTION_PLOTS[result.kind]+' · Source version '+source.version
-      :result.kind===DENSITY_PLOT?'Density Plot · Source version '+source.version
-      :result.kind===SCATTER_3D?(result.request.options.mode==='bubble'?BUBBLE_NAME:SCATTER_3D_NAME)+' · Source version '+source.version
-      :result.kind===PARETO?PARETO_NAME+' · Source version '+source.version
-      :result.kind===TIME_SERIES?TIME_SERIES_NAME+' · Source version '+source.version
-      :result.kind===TWO_WAY_ANOVA?TWO_WAY_ANOVA_NAME+' · Source version '+source.version
-      :result.kind===ONE_WAY_ANOVA?ONE_WAY_ANOVA_NAME+' · Source version '+source.version
-      :result.kind===ONE_SAMPLE_T?ONE_SAMPLE_T_NAME+' · Source version '+source.version
-      :result.kind===PAIRED_T?PAIRED_T_NAME+' · Source version '+source.version
-      :result.kind===TWO_SAMPLE_T?TWO_SAMPLE_T_NAME+' · Source version '+source.version
-      :result.kind===TORNADO?TORNADO_NAME+' · Source version '+source.version
-      :result.kind===BAR_CHART?'Bar Chart · Source version '+source.version
-      :result.kind===BOX_PLOT?'Box Plot · Source version '+source.version:'Exact statistical profile · Source version '+source.version);
+    const from='From '+(datasetNames.get(source.datasetId)??'the worksheet');
+    provenance.title='Worksheet version '+source.version;
+    provenance.textContent=(filteredRows===undefined?'':'Filter on: '+filteredRows.toLocaleString('en')+(filteredRows===1?' row':' rows')+' used · ')+(result.kind===SCATTERPLOT?scatterPlotName(result.request.options)+' · '+from:result.kind===REFERENCE_HISTOGRAM
+      ?'Histogram · '+from
+      :result.kind===BOX_VIOLIN?'BoxViolin · '+from
+      :result.kind===BOX_HISTOGRAM?BOX_HISTOGRAM_NAME+' · '+from
+      :result.kind===RAINCLOUD?'Raincloud Plot · '+from
+      :result.kind===VIOLIN_PLOT?'Violin Plot · '+from
+      :isCorrelationMatrix(result.kind)?'Pearson correlation · '+from
+      :result.kind===GPM?GPM_NAME+' · '+from
+      :result.kind===SCATTER_MATRIX?'Scatter Matrix · '+from
+      :result.kind===QUANTILE_MODEL?QUANTILE_MODEL_NAME+' · '+from
+      :isControlChart(result.kind)?controlChartName(result.kind)+' · '+from
+      :result.kind===CAPABILITY?'Capability Analysis · '+from
+      :isDistributionPlot(result.kind)?DISTRIBUTION_PLOTS[result.kind]+' · '+from
+      :result.kind===DENSITY_PLOT?'Density Plot · '+from
+      :result.kind===SCATTER_3D?(result.request.options.mode==='bubble'?BUBBLE_NAME:SCATTER_3D_NAME)+' · '+from
+      :result.kind===PARETO?PARETO_NAME+' · '+from
+      :result.kind===TIME_SERIES?TIME_SERIES_NAME+' · '+from
+      :result.kind===TWO_WAY_ANOVA?TWO_WAY_ANOVA_NAME+' · '+from
+      :result.kind===ONE_WAY_ANOVA?ONE_WAY_ANOVA_NAME+' · '+from
+      :result.kind===ONE_SAMPLE_T?ONE_SAMPLE_T_NAME+' · '+from
+      :result.kind===PAIRED_T?PAIRED_T_NAME+' · '+from
+      :result.kind===TWO_SAMPLE_T?TWO_SAMPLE_T_NAME+' · '+from
+      :result.kind===TORNADO?TORNADO_NAME+' · '+from
+      :result.kind===BAR_CHART?'Bar Chart · '+from
+      :result.kind===BOX_PLOT?'Box Plot · '+from:'Statistical profile · '+from);
     panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
     const series=resultSeries(data);
     maximize.hidden=!series.length||!main.requestFullscreen;
@@ -2289,8 +2291,8 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     refresh.disabled=!sourcePresent||!stale(result)||pending.has(active)||result.policy==='frozen';
     retry.hidden=Boolean(data)&&!pendingGroupPanels(result,data)||!sourcePresent||pending.has(active);
     status.textContent=pending.has(active)?'Preparing result…':!sourcePresent?'Source dataset is unavailable.':
-      stale(result)?'A newer dataset version is available.':chartUnavailable?chartErrorMessage(result):
-      pendingGroupPanels(result,data)?'Updating details from the pinned result.':data?'':'Open or retry to load the pinned result.';
+      stale(result)?'The worksheet changed after this result was made. To update it, choose More result actions, then Refresh from current data.':chartUnavailable?chartErrorMessage(result):
+      pendingGroupPanels(result,data)?'Updating details…':data?'':'This result has not loaded. Choose More result actions, then Retry loading result.';
     renderSummary(result,data);
     dockQuantileOptions();
     renderChart();

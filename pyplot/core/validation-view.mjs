@@ -166,7 +166,7 @@ export function createValidationView({document, api, context, run, setStatus, se
     const fraction = report.compatibleFraction;
     el.preview.textContent = (saved ? 'Saved v' + response.version : 'Proposed ' + report.declaredType) +
       ' · inferred ' + report.inference.type + ' · ' + countText(report.counts) +
-      (fraction === null ? '' : ' · ' + (fraction * 100).toFixed(1) + '% compatible among ' + report.eligible + ' eligible observations') +
+      (fraction === null ? '' : ' · ' + (fraction * 100).toFixed(1) + '% compatible among ' + report.eligible + ' usable observations') +
       (report.unusedLevelCount ? ' · ' + report.unusedLevelCount + ' unused declared levels' : '') +
       (report.counts.invalid || report.counts.unresolved ? ' · Review incompatible or unresolved observations.' : '');
   }

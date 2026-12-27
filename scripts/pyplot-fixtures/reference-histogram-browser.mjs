@@ -62,7 +62,7 @@ export async function checkReferenceHistogram(browser,origin) {
     }
     async function waitForResult(binCount) {
       await tab.waitFor();
-      await panel.getByText('Reference histogram · Method version 1 · Source version 1',{exact:true}).waitFor();
+      await panel.getByText(/^Histogram · From .+/).waitFor();
       await intervals.waitFor();
       await page.waitForFunction(count=>document.querySelector('#pp-result-document table caption')&&
         [...document.querySelectorAll('#pp-result-document table')]

@@ -85,7 +85,7 @@ export function createScatterMatrixOptions(document,field,form){
     densityFill:check('Fill density curves','density-fill'),ticks:check('Show outer tick values','ticks'),
     marker:select('Marker shape','marker',SCATTER_SYMBOLS.map(value=>[value,value.replaceAll('-',' ')])),
     markerSize:number('Marker size','marker-size',2,12,.5),opacity:number('Marker opacity','opacity',.1,1,.01),
-    showR:check('Show Pearson r','r'),showN:check('Show eligible pair count','n'),
+    showR:check('Show Pearson r','r'),showN:check('Show usable pair count','n'),
     decimals:number('Correlation decimals','decimals',1,5,1),
     correlationScope:select('Correlation labels','correlation-scope',[
       ['pooled','Pooled'],['group','Per group'],['both','Pooled and per group'],

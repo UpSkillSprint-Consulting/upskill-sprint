@@ -90,7 +90,7 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
   for(const label of labels)panelList.append(element('li',label));
   group.append(panelList);
  }
- if(frames&&!count)group.append(element('p','No eligible pairs have an animation time.'));
+ if(frames&&!count)group.append(element('p','No usable pairs have an animation time.'));
  const controls=element('div');controls.className='pp-frame-controls';controls.setAttribute('role','group');
  controls.setAttribute('aria-label','Time animation');
  const button=text=>{const item=element('button',text);item.type='button';return item;};
@@ -135,10 +135,10 @@ export function createScatterPresentation({document,host,scatter,options,makeTra
  }
  function showFrame(at,pairs,raw){
   sampling.hidden=pairs>=raw;
-  sampling.textContent=sampling.hidden?'':'Showing '+pairs.toLocaleString()+' of '+raw.toLocaleString()+' eligible pairs as a display sample.';
+  sampling.textContent=sampling.hidden?'':'Showing '+pairs.toLocaleString()+' of '+raw.toLocaleString()+' usable pairs as a display sample.';
   if(!count)return;
   slider.setAttribute('aria-valuetext',frameTitle(at));
-  status.textContent='Frame '+(at+1)+' of '+count+' · '+frameTitle(at)+' · '+raw.toLocaleString()+' eligible pairs.';
+  status.textContent='Frame '+(at+1)+' of '+count+' · '+frameTitle(at)+' · '+raw.toLocaleString()+' usable pairs.';
  }
  function updateControls(){
   slider.value=String(index+1);slider.disabled=!ready||count<2;

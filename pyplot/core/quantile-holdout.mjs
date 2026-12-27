@@ -55,7 +55,7 @@ function shuffle(items,random,count=items.length){
 function partitionRows(rows,classify){
  const partition={train:[],test:[],gap:[]};
  for(const row of rows)partition[classify(row)]?.push(row.rowId);
- if(!partition.train.length||!partition.test.length)fail('The holdout must leave eligible rows in both training and test.');
+ if(!partition.train.length||!partition.test.length)fail('The holdout must leave usable rows in both training and test.');
  return partition;
 }
 
@@ -70,14 +70,14 @@ export function planQuantileHoldout(rows,options){
  if(!Object.hasOwn(fields,options?.kind))fail('Choose an explicit, random, grouped or ordered holdout.');
  checkFields(options,fields[options.kind],code);
  if(!Array.isArray(rows)||rows.length<2||rows.length>limits.maxRows)
-  fail('Holdout needs 2 to '+limits.maxRows+' eligible rows.');
+  fail('Holdout needs 2 to '+limits.maxRows+' usable rows.');
  const rowIds=Array.from(rows,row=>row?.rowId);
  const ids=new Set(rowIds);
  if(ids.size!==rows.length||rowIds.some(id=>typeof id!=='string'||!id))
   fail('Holdout rows need distinct worksheet row identifiers.');
  let classify;
  if(options.kind==='explicit'){
-  const test=knownSelection(options.testRows,ids,'Choose distinct eligible test rows.');
+  const test=knownSelection(options.testRows,ids,'Choose distinct usable test rows.');
   classify=row=>test.has(row.rowId)?'test':'train';
  }else if(options.kind==='random'){
   const {testFraction,seed}=options;
@@ -88,9 +88,9 @@ export function planQuantileHoldout(rows,options){
   const test=new Set(rowIds.slice(0,count));
   classify=row=>test.has(row.rowId)?'test':'train';
  }else if(options.kind==='group'){
-  if(rows.some(row=>!groupKey(row.group)))fail('Every eligible row needs a valid group for grouped holdout.');
+  if(rows.some(row=>!groupKey(row.group)))fail('Every usable row needs a valid group for grouped holdout.');
   const groups=new Set(rows.map(row=>row.group));
-  const test=knownSelection(options.testGroups,groups,'Choose distinct test groups found among eligible rows.');
+  const test=knownSelection(options.testGroups,groups,'Choose distinct test groups found among usable rows.');
   classify=row=>test.has(row.group)?'test':'train';
  }else{
   const {cutoff,gap=0}=options;
@@ -117,7 +117,7 @@ export function planQuantileValidation(rows,options){
  const random=quantileRandom(seed);
  const splits=[];
  if(kind==='rolling'){
-  if(rows.some(row=>!Number.isFinite(row.time)))fail('Every eligible row needs a finite order value.');
+  if(rows.some(row=>!Number.isFinite(row.time)))fail('Every usable row needs a finite order value.');
   const times=[...new Set(rows.map(row=>row.time))].sort((a,b)=>a-b);
   if(times.length<=folds)fail('Rolling validation needs at least one more distinct order value than folds.');
   for(let i=1;i<=folds;i++){
@@ -131,7 +131,7 @@ export function planQuantileValidation(rows,options){
  const groups=new Map();
  for(const row of rows){
   const key=kind==='group-kfold'?row.group:row.rowId;
-  if(!groupKey(key))fail('Every eligible row needs a valid grouping value.');
+  if(!groupKey(key))fail('Every usable row needs a valid grouping value.');
   groups.set(key,(groups.get(key)??0)+1);
  }
  if(groups.size<folds)fail('Choose at least as many rows or groups as folds.');

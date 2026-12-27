@@ -204,10 +204,10 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
    histogramFitExtent(traces.filter(trace=>trace.xaxis===axis('x',histogramIndex)&&trace.mode==='lines')
     .map(trace=>({values:trace.y})))):null;
   if(dashboard){
-   if(panels.some(([id])=>id==='acf'))bandNotes.add('ACF follows eligible worksheet order within each fit. Dashed bounds are approximate white-noise guides.');
+   if(panels.some(([id])=>id==='acf'))bandNotes.add('ACF follows usable worksheet order within each fit. Dashed bounds are approximate white-noise guides.');
    if(panels.some(([id])=>id==='cook')&&settings.guides!==false)bandNotes.add(settings.cookLimit===undefined?
     'Cook’s distance guide uses 4/n for each fit.':'Cook’s distance uses the configured guide.');
-   if(data.result.alignment.x.length>displayLimit)bandNotes.add('Dense panels display sampled points. Fits, histogram counts and ACF use all eligible rows.');
+   if(data.result.alignment.x.length>displayLimit)bandNotes.add('Dense panels display sampled points. Fits, histogram counts and ACF use all usable rows.');
    if(histogramRange?.range.some((value,index)=>value!==histogramBounds[index]))
     bandNotes.add('The residual histogram scale expands to keep the normal fit visible.');
   }

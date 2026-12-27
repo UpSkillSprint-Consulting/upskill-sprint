@@ -32,7 +32,7 @@ export async function computeViolinPlot(dataset,request,control){
  const output=await computeBoxPlot(dataset,request,control,violinDensity);
  if(!request.options.listGroups&&request.options.arrangement==='split'){
   const two=new Set(output.result.boxes.map(item=>item.secondary?.key??item.primary.key));
-  if(two.size!==2||request.options.splitLeft!==undefined&&!two.has(request.options.splitLeft))invalid('Split violins require eligible measurements in both selected groups.');
+  if(two.size!==2||request.options.splitLeft!==undefined&&!two.has(request.options.splitLeft))invalid('Split violins require usable measurements in both selected groups.');
  }
  return output;
 }

@@ -100,7 +100,7 @@ export function renderScatterDetails(document,data,host){
  const append=(parent,tag,text)=>{const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;};
  const dateType=data.request?.options?.dateX?data.xColumn.type:null;
  const horizontal=value=>formatScatterX(value,dateType);
- append(host,'p',included.toLocaleString()+' eligible pairs of '+total.toLocaleString()+' source rows.');
+ append(host,'p',included.toLocaleString()+' usable pairs of '+total.toLocaleString()+' source rows.');
  if(data.result.fusion?.sizes){
   const {label,excluded}=data.result.fusion.sizes;
   append(host,'p',label+' sets bubble size. '+excluded+' pairs have missing, invalid, or negative size values. Those pairs still contribute to statistics and marginals.');
@@ -119,12 +119,12 @@ export function renderScatterDetails(document,data,host){
   const counts=new Uint32Array(data.result.categories.labels.length);
   for(const group of data.result.categories.membership)counts[group]++;
   const list=append(host,'ul','');list.setAttribute('aria-label','Scatterplot categories');
-  data.result.categories.labels.forEach((label,index)=>append(list,'li',label+': '+counts[index]+' eligible pairs'));
+  data.result.categories.labels.forEach((label,index)=>append(list,'li',label+': '+counts[index]+' usable pairs'));
  }
  if(data.result.frames){
   const {times,name,primary,secondary}=data.result.frames;
   append(host,'p','Animation using '+name+': '+times.length+' time frames. '+(primary.missing+(secondary?.missing??0))+
-   ' eligible pairs have no usable animation time.');
+   ' usable pairs have no usable animation time.');
  }
  if(data.result.fits?.length){
   const list=append(host,'ul','');list.setAttribute('aria-label',data.result.fits[0].method?'Smoothed trendlines':'Linear fits');
@@ -165,13 +165,13 @@ export function renderScatterDetails(document,data,host){
   const label=position+' '+typeLabel[0].toLowerCase()+typeLabel.slice(1)+' ('+axis+')';
   if(!histogram.bins){
    const detail=histogram.marks?' · '+histogram.marks.length+' of '+pairCount+' observations shown':
-    histogram.curve?' · '+pairCount+' eligible pairs':' · a density curve requires distinct values';
+    histogram.curve?' · '+pairCount+' usable pairs':' · a density curve requires distinct values';
    append(section,'p',label+detail+'.');return;
   }
   if(histogram.scope)append(section,'p',position+' histogram range: '+histogram.scope.included+' pairs inside, '+
     histogram.scope.excluded+' outside.');
   if(!histogram.bins.length){
-   append(section,'p',label+(histogram.scope?': no eligible pairs in this range.':': no eligible pairs.'));return;
+   append(section,'p',label+(histogram.scope?': no usable pairs in this range.':': no usable pairs.'));return;
   }
   if(histogram.unavailable)append(section,'p',position+' density is unavailable for '+histogram.unavailable+
    ' bins with zero width or an unrepresentable density.');
@@ -207,7 +207,7 @@ export function renderScatterDetails(document,data,host){
    if(!marginal.groups)renderMarginal(marginal,side,axis,detailHost,included);
    else for(const group of marginal.groups){
     const section=append(detailHost,'section','');
-    append(section,'h4',(side==='top'?'Top':'Right')+' marginal · '+group.label+' · '+group.count+' eligible pairs');
+    append(section,'h4',(side==='top'?'Top':'Right')+' marginal · '+group.label+' · '+group.count+' usable pairs');
     renderMarginal(group.plot,side,axis,section,group.count);
    }
   }
@@ -216,7 +216,7 @@ export function renderScatterDetails(document,data,host){
  if(secondary){
   const {alignment,observations}=secondary;
   append(host,'p','Secondary Y ('+scatterLabel(data.secondaryColumn)+'): '+observations.included.toLocaleString()+
-   ' eligible pairs of '+observations.total.toLocaleString()+' source rows.');
+   ' usable pairs of '+observations.total.toLocaleString()+' source rows.');
   if(observations.included){
    const table=append(host,'table','');
    if(observations.included>25)table.dataset.ppCopy='skip';
@@ -234,7 +234,7 @@ export function renderScatterDetails(document,data,host){
  const pairs=append(host,'table','');
  // A cut-off list of raw rows does not belong in a copied report.
  if(included>25)pairs.dataset.ppCopy='skip';
- append(pairs,'caption',included>25?'First 25 eligible pairs':'Eligible pairs');
+ append(pairs,'caption',included>25?'First 25 usable pairs':'Usable pairs');
  const headings=append(append(pairs,'thead',''),'tr','');
  const hoverFields=data.result.hover?.fields??[];
  for(const label of ['Source row',scatterLabel(data.xColumn),scatterLabel(data.yColumn),...hoverFields.map(field=>field.name)])

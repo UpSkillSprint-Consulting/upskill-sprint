@@ -316,7 +316,7 @@ export function renderDistributionPlot(document,host,data,graph,onViewChange){
       notices.push('Probability panels use adjusted scale or threshold estimates where applicable.');
     if(!ranked&&hasProbability&&probabilityView==='probability'&&!allComparable)notices.push('These fits use different probability axes. Choose one group or separate panels.');
     if(displayed.some(group=>group.rankPoints?.length<group.n||group.points.reduce((sum,point)=>sum+point[2],0)<group.n))
-      notices.push('Large groups display selected ranks. Fits, lookups, and ranks use all eligible observations.');
+      notices.push('Large groups display selected ranks. Fits, lookups, and ranks use all usable observations.');
     if(displayed.some(group=>group.support))notices.push('Some values are outside the historical distribution support and cannot appear on its probability axes.');
     if(hasProbability&&probabilityView==='probability'&&displayed.some(group=>group.probabilityModel&&
       group.points.some(([x])=>Number.isNaN(probabilityX(group.probabilityModel,x)))))
@@ -774,7 +774,7 @@ export function distributionSummary(document,data,host){
   if(exclusions.length)host.append(node('p','Excluded measurements · '+exclusions.map(([reason,count])=>reason.replace(/([A-Z])/g,' $1').toLowerCase()+': '+count).join(' · ')));
   for(const group of data.result.groups){
     const {model,ranking,n}=group;
-    host.append(node('h4',group.label),node('p',n+' eligible observations · '+(model?modelName(model.id):'No model fitted')));
+    host.append(node('h4',group.label),node('p',n+' usable observations · '+(model?modelName(model.id):'No model fitted')));
     if(model){
       const parameters=Object.entries(model.parameters).map(([key,value])=>key+' '+(Array.isArray(value)?value.map(number).join(', '):number(value))).join(' · ');
       host.append(node('p',parameters+(model.historical?' · Known parameters':'')+(group.ad===null?'':' · Anderson–Darling '+number(group.ad))));
