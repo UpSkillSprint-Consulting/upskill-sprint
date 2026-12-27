@@ -1205,7 +1205,10 @@
   .pp-shell-menubar summary { padding-inline: var(--pp-app-space-2); }
   .pp-tool-finder { order: 1; flex: 1 1 100%; max-inline-size: none; }
   .pp-shell-split, .pp-shell-work { display: block; height: auto; }
-  .pp-shell-navigator { max-height: 240px; border-block-end: 1px solid var(--pp-app-border); }
+  /* Last on the page, so the list shows in full without a scroll bar of its own. */
+  .pp-shell-navigator { max-height: none; }
+  .pp-shell-navigator > input { display: block; inline-size: 100%; margin-block-start: var(--pp-app-space-2); }
+  :is(.pp-shell-navigator, .pp-shell-worksheet, .pp-shell-results):focus { outline: none; }
   .pp-shell-work > .pp-shell-divider, .pp-shell-split > .pp-shell-divider { display: none; }
   .pp-shell-menu:not(.pp-plot-menu) { position: static; }
   .pp-shell-menubar { position: relative; }

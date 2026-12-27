@@ -276,9 +276,9 @@ export function createApplicationShell(document) {
   const project = node('span');
   const titleBar = node('div', null, 'pp-shell-titlebar');
   titleBar.append(title, project);
-  const navToggle = button('Project navigator', () => toggle(navigator, navToggle));
-  const resultsToggle = button('Results', () => toggle(top, resultsToggle));
-  const worksheetToggle = button('Worksheet', () => toggle(worksheet, worksheetToggle));
+  const navToggle = button('Project navigator', () => paneButton(navigator, navToggle));
+  const resultsToggle = button('Results', () => paneButton(top, resultsToggle));
+  const worksheetToggle = button('Worksheet', () => paneButton(worksheet, worksheetToggle));
   const layouts = disclosure('Layout', [
     button('Standard', () => selectLayout(true,true,true)),
     button('Chart only', () => selectLayout(false,true,false)),
@@ -890,6 +890,38 @@ export function createApplicationShell(document) {
     axis: 'y', min: 30, max: 82, value: 62, container: work, property: '--pp-results-height'});
   work.append(top, worksheetDivider, worksheet);
   split.append(navigator, navDivider, work, windowLayer, removedHosts.notice);
+  // Panes stack on a phone. Results come first there, and the project list last, in reading and Tab order too.
+  const phoneWidth = () => document.defaultView.matchMedia?.('(max-width: 750px)');
+  const isPhone = () => Boolean(phoneWidth()?.matches);
+  function placeNavigator() {
+    const focused = navigator.contains(document.activeElement) ? document.activeElement : null;
+    if (isPhone()) work.after(navigator);
+    else split.prepend(navigator);
+    focused?.focus({preventScroll: true});
+  }
+  placeNavigator();
+  phoneWidth()?.addEventListener?.('change', placeNavigator);
+  navigator.tabIndex = worksheet.tabIndex = -1;
+  function scrollToPane(pane) {
+    // The site's header stays at the top of the screen, so the pane stops just below it.
+    pane.style.scrollMarginTop = (document.querySelector('header.site')?.offsetHeight ?? 0) + 'px';
+    pane.scrollIntoView({block: 'start'});
+  }
+  function goTo(pane) {
+    scrollToPane(pane);
+    pane.focus({preventScroll: true});
+  }
+  // On a phone the other panes are off the screen, so these buttons go to one. The Layout menu still hides them.
+  function paneButton(pane, trigger) {
+    if (!isPhone()) { toggle(pane, trigger); return; }
+    toggle(pane, trigger, true);
+    goTo(pane);
+  }
+  navigator.addEventListener('click', event => {
+    if (!isPhone()) return;
+    if (event.target.closest('[data-result]')) goTo(top);
+    else if (worksheetList.contains(event.target.closest('button'))) goTo(worksheet);
+  });
 
   const status = node('footer', null, 'pp-shell-status');
   const statusText = node('span', 'Ready');
@@ -1147,7 +1179,7 @@ export function createApplicationShell(document) {
     closeSetup(target){toolWindows.close(target.closest('.pp-shell-tool'),{restoreFocus:false});},
     // Panes stack on narrow screens, where a new result can open below the fold.
     showStacked(){
-      if(document.defaultView.matchMedia?.('(max-width: 750px)').matches)top.scrollIntoView({block:'start'});
+      if(isPhone())scrollToPane(top);
     },
     reveal(show=true,{expand=true}={}){
       if(show){
