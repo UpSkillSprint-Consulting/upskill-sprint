@@ -830,7 +830,7 @@ export function createApplicationShell(document) {
     event.preventDefault(); sheetSettings.open = false; sheetSettings.firstElementChild.focus();
   });
   document.addEventListener('click', event => {
-    if (sheetSettings.open && !sheetSettings.contains(event.target)) sheetSettings.open = false;
+    if (sheetSettings.open && !event.composedPath().includes(sheetSettings)) sheetSettings.open = false;
   });
   function openSheetSettings() {
     toggle(worksheet, worksheetToggle, true);
