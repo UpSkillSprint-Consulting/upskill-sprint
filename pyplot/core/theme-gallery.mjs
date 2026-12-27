@@ -1,4 +1,5 @@
 import { createPlotlyThemeTemplate } from './plotly-theme-adapter.mjs';
+import { LIGHT_STANDARD_ID } from './page-colors.mjs';
 import { DEFAULT_THEME_ID, getPalette, getTheme, listPalettes, listThemes } from './theme-catalog.mjs';
 import { decodeTheme,encodeTheme,MAX_THEME_FILE_BYTES } from './theme-exchange.mjs';
 import { createSavedThemeStore } from './saved-themes.mjs';
@@ -280,7 +281,7 @@ export function createThemeGallery(root, {
         const requestedRevision = revision;
         const theme = getTheme(selected);
         await view.renderer.react(view.host, sampleTraces(), {
-          template: createPlotlyThemeTemplate(theme.id, overrides),
+          template: createPlotlyThemeTemplate(theme.id === DEFAULT_THEME_ID ? LIGHT_STANDARD_ID : theme.id, overrides),
           title: { text: theme.name, x: 0.08 },
           // The chart fills its frame, which grows and shrinks with the window.
           width: view.host.clientWidth || undefined,

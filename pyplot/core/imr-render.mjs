@@ -1,3 +1,4 @@
+import {pictureButton} from './light-picture.mjs';
 import {RUN_CHART} from './run-chart.mjs';
 import {runChartRows,runPointColumns,runSummaryColumns,renderRunChartReport} from './run-chart-report.mjs';
 import {MEDIAN_R,XBAR_S,subgroupLocationName,subgroupStatisticName,controlChartName,isPagedControlChart,isSubgroupChart} from './xbar-r.mjs';
@@ -9,7 +10,7 @@ import {barCsvCell} from './bar-chart-render.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {chartHeight,observeChartSize} from './chart-sizing.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
-import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
+import {createPlotlyThemeTemplate,markColor} from './plotly-theme-adapter.mjs';
 import {P_DIAGNOSTIC_PLOT_METHODS,U_DIAGNOSTIC_PERCENTAGES,U_DIAGNOSTIC_TICKS,pChartDiagnostic,pDiagnosticPlotScore} from './u-chart-diagnostic.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -281,8 +282,9 @@ export function imrFigure(data,graph,width,height,selection=null,chart=null){
  const keys=defectChart||runChart?['i']:chart?[chart]:style.layout==='individual'?['i']:style.layout==='range'?['mr']:['i','mr'];
  const one=keys.length===1,heightNeeded=one?345:side?390:570;
  const exactHeight=height??heightNeeded;
- const color={i:style.individualColor||primary,mr:style.rangeColor||secondary,signal:style.signalColor||'#c63a45',
-  center:style.centerColor||template.layout.font.color,limit:style.limitColor||'#a54b49',stage:style.stageColor||'#8193a3'};
+ const visible=fallback=>markColor(fallback,template.layout.plot_bgcolor);
+ const color={i:style.individualColor||primary,mr:style.rangeColor||secondary,signal:style.signalColor||visible('#c63a45'),
+  center:style.centerColor||template.layout.font.color,limit:style.limitColor||visible('#a54b49'),stage:style.stageColor||'#8193a3'};
  const lastPoint=stages.at(-1)?.shown.at(-1);
  const latestAlarm=lastPoint&&keys.some(key=>lastPoint[key==='i'?'iSignals':'mrSignals'].length);
  const chartTitle=chart==='i'?firstName:chart==='mr'?secondName:controlChartName(method);
@@ -835,6 +837,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
    '95% reference limits: '+num(lower)+'% to '+num(upper)+'%.';
   diagnosticStatus.textContent='Observed / expected variation: '+(ratio===null?'Unavailable':num(ratio)+'%')+
    ' · '+limits+' '+baseline+' baseline subgroups. '+(decision==='unavailable'&&ratio!==null?'':message[decision]);
+  const diagnosticFigure=()=>{
   const template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
   const traces=[{
    type:points.length>3000?'scattergl':'scatter',mode:'markers',name:'Baseline subgroups',
@@ -847,12 +850,15 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   if(fit){
    const x=[points[0].transformed,points.at(-1).transformed];
    traces.push({type:'scatter',mode:'lines',name:'Middle 50% fit',x,
-    y:x.map(value=>fit.y+(value-fit.x)*fit.slope),line:{color:'#a54b49'},hoverinfo:'skip'});
+    y:x.map(value=>fit.y+(value-fit.x)*fit.slope),line:{color:markColor('#a54b49',template.layout.plot_bgcolor)},hoverinfo:'skip'});
   }
-  await library.react(diagnosticPlot,traces,{template,width,height:350,margin:{l:68,r:24,t:36,b:58},
+  return {traces,layout:{template,width,height:350,margin:{l:68,r:24,t:36,b:58},
    xaxis:{title:{text:binomial?'Transformed defective count':'Transformed defect count'}},
-   yaxis:{title:{text:'Normal probability (%)'},tickvals:U_DIAGNOSTIC_TICKS,ticktext:U_DIAGNOSTIC_PERCENTAGES.map(String)}},
-  {displaylogo:false,scrollZoom:false,toImageButtonOptions:{filename:method+'-diagnostic'}});
+   yaxis:{title:{text:'Normal probability (%)'},tickvals:U_DIAGNOSTIC_TICKS,ticktext:U_DIAGNOSTIC_PERCENTAGES.map(String)}}};
+  };
+  const drawn=diagnosticFigure(),filename=method+'-diagnostic',picture=pictureButton(document,library,diagnosticFigure,{filename});
+  await library.react(diagnosticPlot,drawn.traces,drawn.layout,{displaylogo:false,scrollZoom:false,toImageButtonOptions:{filename},
+   ...(picture?{modeBarButtonsToRemove:['toImage'],modeBarButtonsToAdd:[picture]}:{})});
   if(!disposed&&!diagnosticAttached&&onRows){
    diagnosticAttached=true;
    diagnosticPlot.on('plotly_click',event=>{
@@ -882,7 +888,9 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
     const currentView=zoomId(key);
     const figure=imrFigure(data,figureGraph(),plotWidth,plotHeight,selected,key);
     const filename=key==='i'?(subgroup?subgroupLocationName(method).toLowerCase()+'-chart':'individuals-chart'):(sChart?'s-chart':subgroup?'range-chart':'moving-range-chart');
+    const picture=pictureButton(document,library,(w,h)=>imrFigure(data,figureGraph(),w,h,selected,key),{filename:key?filename:method+'-chart'});
     await library.react(plot,figure.traces,figure.layout,{displayModeBar:true,displaylogo:false,scrollZoom:false,responsive:false,
+     ...(picture?{modeBarButtonsToRemove:['toImage'],modeBarButtonsToAdd:[picture]}:{}),
      ...(key?{toImageButtonOptions:{filename}}:{})});
     if(disposed)return;
     if(paged){

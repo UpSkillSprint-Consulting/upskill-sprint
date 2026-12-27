@@ -111,6 +111,8 @@ import {applyRegressionReportTheme,regressionSummaryText,renderRegressionSummary
 import {regressionSummaryPng} from './simple-regression-report-png.mjs';
 import {createRegressionOptions} from './simple-regression-style.mjs';
 import {scatterPanelRanges,scatterPanelSeries} from './scatter-panel-layout.mjs';
+import {lightGraph,watchPageColors} from './page-colors.mjs';
+import {lightChartImage} from './light-chart-image.mjs';
 import {createResultChartView,resultSeries} from './result-chart-view.mjs';
 import {defaultGraphOptions,defaultPlotFormatting,MAX_REFERENCE_COUNT,normalizeGraphOptions} from './plot-formatting.mjs';
 import {CORRELATION_BUBBLE_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,MARGINAL_RESULT_WORKSPACE_VERSION,MAX_RESULTS,resultSource,RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,WORKSHEET_TAB_COLORS_VERSION} from './result-workspace-contract.mjs';
@@ -461,7 +463,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   showCopied();
   controls.append(exportMenu,copyResults,more,copyStatus);
   exportFormat.addEventListener('change',updateExports);
-  let imageReady=false,exportTask,capabilityStorageBusy=false;
+  let imageReady=false,shownChart=null,exportTask,capabilityStorageBusy=false;
   main.append(raincloudResults.root,sizing.viewport,diagnosticsHost,body);
   const probabilityHost=el('section');probabilityHost.hidden=true;probabilityHost.setAttribute('aria-label','Saved Probability Distributions');
   main.append(probabilityHost);
@@ -1633,7 +1635,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
         }else if(format==='regression-report'){
           downloadScatterFile(document,fileName+'-summary.txt',new browser.Blob([regressionSummaryText(data)],{type:'text/plain'}));
         }else if(format==='regression-report-png'){
-          const report=await regressionSummaryPng(document,data,graph);
+          const report=await regressionSummaryPng(document,data,lightGraph(graph));
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+'-summary.png',report);
         }else if(format==='regression-residuals'){
@@ -1641,7 +1643,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+'-residuals.csv',new browser.Blob(rows,{type:'text/csv'}));
         }else if(format==='regression-diagnostics'){
-          const url=request.options.regression?.dashboard==='residual360'?await resultImage(result,'svg'):await diagnostics.image();
+          const url=request.options.regression?.dashboard==='residual360'?await resultImage(result,'svg'):await diagnosticsImage(result,data);
           if(!current())throw new Error('The workspace changed before export.');
           downloadScatterFile(document,fileName+'-diagnostics.svg',url);
         }else if(result.kind===RAINCLOUD&&['raincloud-full-csv','displayed-csv'].includes(format)){
@@ -1734,9 +1736,18 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     return ['Group,Bin start,Bin end,Value\r\n',...series.flatMap(({name,points})=>
       points.map(point=>[quote(name),point.lower,point.upper,point.count].join(',')+'\r\n'))];
   }
+  function diagnosticsImage(result,data){
+    const graph={...result.graph,legendTitle:chartLegendTitle(result,data)};
+    if(lightGraph(graph)===graph)return diagnostics.image();
+    return lightChartImage(document,diagnosticsHost,{diagnostics:true,args:[data,graph,groupConfiguration(result,data).view]},view=>view.image());
+  }
   async function resultImage(result,format){
+    const graph=shownChart?.args[1];
+    if(graph&&lightGraph(graph)!==graph)return lightChartImage(document,chartHost,shownChart,view=>rendererImage(result,format,view));
+    return rendererImage(result,format,groupPanels.active?groupPanels:chart);
+  }
+  async function rendererImage(result,format,renderer){
     const settings=adaptiveFormat(result.graph);
-    const renderer=groupPanels.active?groupPanels:chart;
     if(!hasImageOptions(settings))return renderer.image(format);
     const summary=[],data=cached.get(result.id);
     if(settings.exportSummary==='include'){
@@ -1750,6 +1761,16 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     }
     const legend=settings.exportLegend==='include'?chartLegendEntries(chartHost):[];
     return customizeChartImage(document,await renderer.image('svg',settings.exportLegend),format,settings,summary,legend,{keepColorScale:result.kind===SCATTER_3D,legendTitle:chartLegendTitle(result,data)});
+  }
+  function recolor(){
+    if(!ready)return;
+    probabilityView?.recolor();
+    quantileDashboard?.recolor();
+    if(!active||!visible||documents.get(active)?.kind===PROBABILITY_DISTRIBUTIONS)return;
+    displayedGraph=null;
+    // The quantile dashboard recolors itself, and rebuilding it would drop unsaved choices.
+    if(documents.get(active).kind!==QUANTILE_MODEL)displayedTable=null;
+    renderBody();
   }
   function clearExport(){
     exportTask=null;exportStatus.textContent='';printView.clear();updateExports();
@@ -1793,6 +1814,9 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     }
     return legendMetadata.get(data);
   }
+  // Remembers what was drawn, so an export can draw it again in light colors.
+  function drawChart(...args){shownChart={args};chart.show(...args);}
+  function drawPanels(...args){shownChart={panels:true,args};groupPanels.show(...args);}
   function renderChart(){
     const data=cached.get(active),result=documents.get(active),savedGraph=previewGraph??result.graph;
     const {savedView,scatter,groups,view:originalView}=groupConfiguration(result,data);
@@ -1839,7 +1863,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       }}:undefined;
     let renderedSeries=series;
     if(residual360&&data){
-      chart.show([{residual360:data,view}],graph,onError,()=>{imageReady=true;updateExports();},{jumpToWorksheetRow,
+      drawChart([{residual360:data,view}],graph,onError,()=>{imageReady=true;updateExports();},{jumpToWorksheetRow,
         onResidual360Change:previewGraph?undefined:patch=>{
           if(documents.get(active)!==result||previewGraph)return;
           const formatting=result.graph.formatting??defaultPlotFormatting(result.graph.grid);
@@ -1864,7 +1888,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(usesGroupPanels(view.mode)){
         chart.clear();
         if(data.result.groupPanels&&!pendingGroupPanels(result,data)){
-          groupPanels.show(scatterPanelSeries(paired,data.result.groupPanels,view),graph,view,onError,
+          drawPanels(scatterPanelSeries(paired,data.result.groupPanels,view),graph,view,onError,
             view.sharedAxis?scatterPanelRanges(paired,data.result.groupPanels,graph.formatting):{},()=>{imageReady=true;updateExports();},fusionActions);
         }
         return;
@@ -1896,7 +1920,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
           if(!box.bounds)continue;
           ends[0]=Math.min(ends[0],box.bounds[0]);ends[1]=Math.max(ends[1],box.bounds[1]);
         }
-        groupPanels.show(panels,graph,view,onError,ends[0]<ends[1]?{x:ends}:{},()=>{imageReady=true;updateExports();});
+        drawPanels(panels,graph,view,onError,ends[0]<ends[1]?{x:ends}:{},()=>{imageReady=true;updateExports();});
         return;
       }
     }else if(groups.length&&view){
@@ -1908,7 +1932,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(usesGroupPanels(view.mode)){
         chart.clear();
         if(!renderedSeries.length)renderedSeries=groups.map(group=>({...group,points:[]}));
-        groupPanels.show(renderedSeries,graph,view,onError,{},()=>{imageReady=true;updateExports();});
+        drawPanels(renderedSeries,graph,view,onError,{},()=>{imageReady=true;updateExports();});
         return;
       }
     }
@@ -1993,7 +2017,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
         chartHost.querySelector('select')?.focus({preventScroll:true});
       },
     }:undefined;
-    chart.show(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},
+    drawChart(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},
       {...fusionActions,...timeSeriesActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,onImrStream,storeImr,onXbarPanelSize,onXbarChartView,onAnovaStyle},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
@@ -2532,6 +2556,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     document.defaultView.clearTimeout(timer);
     dialog.dismiss({restoreFocus:false});render();
   }
+  watchPageColors(document,recolor);
   return {
     show(allowed){ready=allowed;if(!allowed)resetWorkspace();},
     visible(show){visible=show;if(!show){cancelGraphEdit();exitAnalysisEditor(false);dialog.dismiss({cancel:true,restoreFocus:false});inspector.hidden=true;hover.suspend();}renderBody();},
