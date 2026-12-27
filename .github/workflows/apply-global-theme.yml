@@ -58,7 +58,17 @@ jobs:
                   print(f'Skipping {path}: no closing head tag')
                   continue
 
-              missing_tags = [tag for tag in script_tags if tag not in text]
+              # Detect each shared script by its src, so a tag that carries
+              # extra attributes (for example defer) still counts as present.
+              missing_tags = [
+                  tag for tag in script_tags
+                  if not re.search(
+                      r'<script\b[^>]*\ssrc=["\']'
+                      + re.escape(re.search(r'src="([^"]+)"', tag).group(1))
+                      + r'["\']',
+                      text,
+                  )
+              ]
               if missing_tags:
                   insertion = ''.join(f'  {tag}\n' for tag in missing_tags)
                   text = text.replace('</head>', insertion + '</head>', 1)
