@@ -6,6 +6,9 @@ import {formatExplorerValue} from './explorer-values.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 import {MAX_FILTER_VALUES,filterKey,rowFilterTests} from './row-filter.mjs';
 import {TYPED_NUMBER} from './sheet-size.mjs';
+import {cleanOptions,planClean} from './column-clean.mjs';
+import {markOf,mergeMarks} from './column-marks.mjs';
+import {TEMPORAL_TYPES} from './temporal.mjs';
 
 export const EXPLORER_PAGE_ROWS=80;
 export const EXPLORER_PAGE_COLUMNS=12;
@@ -101,6 +104,27 @@ export function createExplorerData(registry){
   history.set(id,{version:next.version,undo:[...state.undo,{before:version,after:next.version,coordinates}],redo:[]});
   return next;
  }
+ // The changes one Clean would make. Hidden rows are left out, so they neither change nor count.
+ async function cleanPlan(reader,request,signal){
+  const m=reader.metadata,index=columnIndex(m,request.columnId),column=m.columns[index],options=cleanOptions(request.clean);
+  const type=[column.type,reader.storedType(index)].find(item=>item==='boolean'||TEMPORAL_TYPES.includes(item));
+  if(type)fail('INVALID_CLEAN_REQUEST','Clean works on numbers, and this column holds '+(type==='boolean'?'true and false':type==='duration'?'durations':'dates or times')+'.');
+  // Numbers that the column's own rules call missing or invalid are not in analyses, so they do not count here either.
+  const policy=column.validationPolicy??m.validationPolicy;
+  const check=policy&&['number','integer'].includes(column.type)?createObservationValidator(column,policy,reader.storedType(index)):null;
+  const cells=[],checkpoint=checkpoints(signal);let work=0,hidden=0;
+  for(let row=0;row<m.rowCount;row++){
+   if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
+   if(reader.hidden(row)){hidden++;continue;}
+   const value=reader.value(row,index);
+   cells.push({row,id:reader.rowId(row),value,...(check&&typeof value==='number'&&check(value).state!=='valid'?{skip:true}:{})});
+  }
+  abort(signal);
+  const {changes,summary}=planClean(cells,options);
+  // A text column keeps its numbers as text.
+  if(column.type==='text')for(const change of changes)if(typeof change.to==='number')change.to=String(change.to);
+  return {index,column,changes,summary,hidden};
+ }
  const open=(request,keys)=>{
   fields(request,['datasetId','version',...keys]);
   integer(request.version,1,Number.MAX_SAFE_INTEGER);
@@ -170,8 +194,8 @@ export function createExplorerData(registry){
    for(let i=offset;i<Math.min(total,offset+limit);i++){
     const index=indices?indices[i]:i;
     const values=columns.map((_,j)=>{
-     const value=reader.value(index,colStart+j);
-     return typeof value==='string'&&value.length>MAX_TEXT?{value:value.slice(0,MAX_TEXT),truncated:true}:{value,truncated:false};
+     const value=reader.value(index,colStart+j),mark=markOf(m.columns[colStart+j].marks,reader.rowId(index));
+     return {...(typeof value==='string'&&value.length>MAX_TEXT?{value:value.slice(0,MAX_TEXT),truncated:true}:{value,truncated:false}),...(mark?{mark}:{})};
     });
     rows.push({index,id:reader.rowId(index),values});
    }
@@ -267,6 +291,56 @@ export function createExplorerData(registry){
    const dataset=await registry.reviseStructure(m.id,m.version,{change,read},{signal,beforeCommit});
    history.set(m.id,{version:dataset.version,undo:[...state.undo,{before:m.version,after:dataset.version}],redo:[]});
    return {dataset,changed};
+  },
+  // What a Clean would do, without doing it.
+  async cleanPreview(request,signal){
+   abort(signal);
+   const {changes,summary,hidden}=await cleanPlan(open(request,['columnId','clean']),request,signal);
+   return {summary,changed:changes.length,hidden,examples:changes.slice(0,3).map(({row,from,to,kind})=>({row,from:typeof from==='string'?from.slice(0,MAX_TEXT):from,to,kind}))};
+  },
+  // Cleans a column in place, or into a new column beside it. It takes several versions but is one step to undo.
+  async clean(request,signal,beforeCommit){
+   const reader=open(request,['columnId','clean','name','colour']),m=reader.metadata,{name,colour=true}=request,created=name!==undefined;
+   if(typeof colour!=='boolean'||created&&(typeof name!=='string'||!name.trim()||name.length>4096))fail('INVALID_CLEAN_REQUEST','Name the new column.');
+   if(created&&m.columns.some(column=>column.name.trim().toLowerCase()===name.trim().toLowerCase()))
+    fail('INVALID_CLEAN_REQUEST','This worksheet already has a column named '+name.trim().slice(0,60)+'.');
+   const {index,column,changes,summary}=await cleanPlan(reader,request,signal),result={changed:changes.length,summary,created,colour,column:created?name.trim():column.name};
+   if(!changes.length)return {...result,dataset:null,coloured:false};
+   // Room for every step, and for going back if one fails.
+   if(m.version+(created?4:3)>registry.limits.versions)fail('WORKSPACE_LIMIT','Dataset version limit reached');
+   const state=editState(m.id,m.version),target=created?index+1:index,to=new Map(changes.map(change=>[change.row,change.to]));
+   const change={rewrite:{columns:[target]}},read=(row,_column,value)=>to.has(row)?to.get(row):value;
+   // Only the first step asks whether it may commit and can be cancelled. The rest belong to it.
+   let next=await registry.reviseStructure(m.id,m.version,created?{change:{copy:{axis:'column',index,count:1}}}:{change,read},{signal,beforeCommit});
+   try{
+    if(created)next=await registry.reviseStructure(m.id,next.version,{change,read},{});
+    const {marks,coloured}=mergeMarks(created?null:column.marks,changes,colour);
+    // Whole numbers no longer describe a column that gets 9.74, and analyses would leave that value out.
+    const type=column.type==='integer'&&changes.some(item=>item.to!==null&&!Number.isSafeInteger(item.to))?{type:'number'}:{};
+    const patch={id:next.columns[target].id,...(created?{name:name.trim()}:{}),...type};
+    const revise=extra=>registry.revise(m.id,next.version,{columns:[{...patch,...extra}]});
+    result.coloured=coloured;
+    if(created||type.type||marks||column.marks){
+     try{next=revise({marks});}
+     catch(error){
+      if(!marks||!['DATASET_LIMIT','WORKSPACE_LIMIT'].includes(error?.code))throw error;
+      next=revise({marks:null});result.coloured=false;
+     }
+    }
+   }catch(error){
+    next=await registry.reviseStructure(m.id,next.version,{restore:m.version},{});
+    history.set(m.id,{...state,version:next.version});
+    return {...result,dataset:next,changed:0,coloured:false,failed:error?.message??'The column could not be cleaned.'};
+   }
+   history.set(m.id,{version:next.version,undo:[...state.undo,{before:m.version,after:next.version}],redo:[]});
+   return {...result,dataset:next};
+  },
+  clearMarks(request){
+   const {metadata:m}=open(request,['columnId']),column=m.columns[columnIndex(m,request.columnId)];
+   if(!column.marks)return null;
+   const state=editState(m.id,m.version),next=registry.revise(m.id,m.version,{columns:[{id:column.id,marks:null}]});
+   history.set(m.id,{version:next.version,undo:[...state.undo,{before:m.version,after:next.version}],redo:[]});
+   return next;
   },
   cell(request){
    const reader=open(request,['rowIndex','rowId','columnId']),m=reader.metadata;

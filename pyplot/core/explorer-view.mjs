@@ -3,7 +3,10 @@ import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
 import {SHEET_COLUMNS,saveBeforeClicks} from './sheet-size.mjs';
 import {createSheetExtension} from './sheet-extension.mjs';
-import {EMPTY_HEADING,createSheetPanels,menuKeys,placeMenu,sheetCommands} from './sheet-menu.mjs';
+import {EMPTY_HEADING,createSheetPanels,menuKeys,placeMenu,sheetCommands,CLEAN_COMMANDS} from './sheet-menu.mjs';
+import {cleanMessage} from './column-clean.mjs';
+import {MARK_KINDS} from './column-marks.mjs';
+import {TEMPORAL_TYPES} from './temporal.mjs';
 import {formatExplorerValue,parseExplorerEdit} from './explorer-values.mjs';
 import {createValidationView} from './validation-view.mjs';
 import {worksheetPasteCells,worksheetClearCells} from './worksheet-paste.mjs';
@@ -476,6 +479,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    showAppliedView();afterLoad=direction?'Sorted. Only the order on screen changes, so control charts and subgroups keep the order of the data.':'The rows are back in their original order.';
    changeWindow(0);onConfigurationChanged();
   }
+  const cleanable=column=>column.type!=='boolean'&&!TEMPORAL_TYPES.includes(column.type);
   function showCommands(place){
    const {column,trigger}=context,axis=column?'column':'row',chosen=targets(),single=chosen.length===1,plural=single?axis:chosen.length+' '+axis+'s';
    const entry=column&&current.rowFilter?.find(item=>item.columnId===column),sorted=view.sort?.columnId===column&&view.sort?.direction;
@@ -488,23 +492,45 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
      [text.filter,()=>{const key=currentKey();void panels.filter({name,entry,place,trigger,load:(search,signal)=>api.explorerValues({...key,columnId:column,...(search?{search}:{})},{signal}),
       apply:({values,condition})=>setFilter({columnId:column,...(values?{values}:{}),...(condition?{condition}:{})}),clear:()=>setFilter({columnId:column})});}],
      ...(entry?[['Clear filter from this column',()=>setFilter({columnId:column})]]:[]),
-     ...((current.rowFilter?.length??0)>(entry?1:0)?[['Clear all filters',()=>setFilter({})]]:[]),null]:[]),
+     ...((current.rowFilter?.length??0)>(entry?1:0)?[['Clear all filters',()=>setFilter({})]]:[]),null,
+     [text.clean,()=>cleanCommands(place),undefined,{stay:true,off:single?cleanable(current.columns[context.index])?'':'Clean works on numbers.':'Select one column to clean it.'}],null]:[]),
     [text.duplicate,()=>bulk('duplicate',chosen,axis)],
     [text.replace,()=>panels.replace({name:column&&!single?plural:name,place,trigger,apply:request=>bulk('replace',chosen,axis,request)})],
     [text.clear,()=>bulk('clear',chosen,axis)],
     [text.delete,()=>bulk('delete',chosen,axis)],null,
    ];
+   listCommands(items);
+  }
+  // `stay` keeps the menu open, for an item that only changes its list. `off` says why an item cannot be used.
+  function listCommands(items){
    commands.replaceChildren(...items.map(item=>{
     if(!item)return node('hr');
-    const [label,action,on]=item,control=node('button',label);
+    const [label,action,on,{stay=false,off=''}={}]=item,control=node('button',label);
     control.type='button';if(on!==undefined)control.setAttribute('aria-pressed',String(on));
+    if(off){control.disabled=true;control.title=off;}
+    if(stay)control.dataset.stay='';
     control.addEventListener('click',()=>{
      const same=context.dataset===current?.id&&context.version===current.version;
-     if(!menu.hidden)menu.hidePopover();
-     if(same&&!active&&!readOnly&&canLeave())action();
+     if(!stay&&!menu.hidden)menu.hidePopover();
+     if(same&&!active&&!readOnly&&canLeave())action();else if(stay&&!menu.hidden)menu.hidePopover();
     });
     return control;
    }));
+  }
+  function cleanCommands(place){
+   const {column,trigger}=context,meta=current.columns[context.index],key=currentKey(),name='C'+(context.index+1)+' '+meta.name.slice(0,60);
+   const back=()=>{
+    showCommands(place);editStructure.hidden=renameColumn.hidden=false;placeMenu(document,menu,place);
+    [...commands.querySelectorAll('button')].find(item=>item.textContent===text.clean)?.focus();
+   };
+   const text=Object.fromEntries(sheetCommands('column').filter(Boolean));
+   listCommands([['‹ Back',back,undefined,{stay:true}],null,
+    ...CLEAN_COMMANDS.map(([method,label])=>[label,()=>void panels.clean({name,method,column:meta.name,names:current.columns.map(item=>item.name),place,trigger,
+     preview:(clean,signal)=>api.explorerCleanPreview({...key,columnId:column,clean},{signal}),
+     apply:request=>change(signal=>api.explorerClean({...key,columnId:column,...request},{signal}),next=>{const done=next.clean??next;return done.failed??cleanMessage(done);})})]),
+    ...(meta.marks?[null,['Clear highlights',()=>change(signal=>api.explorerClearMarks({...key,columnId:column},{signal}),()=>'The highlights in '+meta.name+' were cleared. Undo brings them back.')]]:[])]);
+   editStructure.hidden=renameColumn.hidden=true;placeMenu(document,menu,place);
+   commands.querySelectorAll('button')[1]?.focus();
   }
   root.append(menu);
   // The menu belongs to the headings: C1 with its type and name, and the row numbers, with or without data.
@@ -556,6 +582,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(!trigger)return;
    const heading=headingAt(trigger),box=trigger.getBoundingClientRect(),label=sheetCommands(axis).find(item=>item?.[0]===id)?.[1];
    context={dataset:current.id,version:current.version,...heading};clearRange();showCommands({x:box.left,y:box.bottom});
+   // Clean opens a list, so its menu has to be on screen.
+   if(id==='clean'){if(!menu.showPopover)return;placeMenu(document,menu,{x:box.left,y:box.bottom});}
    [...commands.querySelectorAll('button')].find(item=>item.textContent===label)?.click();
   };
   el.scroll.addEventListener('contextmenu',openWorksheetContext);
@@ -726,7 +754,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
     const text=formatExplorerValue(c.value,col.storedType??col.type)+(c.truncated?'…':'');
     const td=node('td',text);td.title=text;td.setAttribute('aria-colindex',String(page.columnOffset+i+2));
     if(worksheet){td.dataset.align=cellAlignment(c.value,col.type);bindWorksheetCell(td,page,position,i);}
-    if(c.value===null||c.value==='')td.className='pe-empty-value';
+    if(c.value===null||c.value==='')td.classList.add('pe-empty-value');
+    if(c.mark){td.classList.add('pp-clean-mark');td.dataset.mark=c.mark;td.title=text+' · '+MARK_KINDS[c.mark];td.setAttribute('aria-description',MARK_KINDS[c.mark]);}
     tr.append(td);
    }
    rows.append(tr);

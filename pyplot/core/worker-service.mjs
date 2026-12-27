@@ -96,6 +96,17 @@ function registryDispatch(registry){
     validation.invalidate();invalidateProfile(dataset.id);
     return {...summary(dataset),changed,editHistory:explorer.editHistory(dataset.id,dataset.version)};
    });
+   case 'explorerCleanPreview':return explorer.cleanPreview(args,signal);
+   case 'explorerClean':return explorer.clean(args,signal,beforeCommit).then(({dataset,...result})=>{
+    if(!dataset)return {unchanged:true,...result};
+    validation.invalidate();invalidateProfile(dataset.id);
+    return {...summary(dataset),clean:result,editHistory:explorer.editHistory(dataset.id,dataset.version)};
+   });
+   case 'explorerClearMarks':{
+    const dataset=explorer.clearMarks(args);
+    if(!dataset)return {unchanged:true};
+    return {...summary(dataset),editHistory:explorer.editHistory(dataset.id,dataset.version)};
+   }
    case 'explorerOverride': {
     const {datasetId,version,columnId,type}=args;
     if(Object.keys(args).some(key=>!['datasetId','version','columnId','type'].includes(key)))throw new DataError('INVALID_VALIDATION_REQUEST','Unexpected request fields');
