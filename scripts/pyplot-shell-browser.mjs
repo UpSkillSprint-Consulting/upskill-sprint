@@ -422,9 +422,10 @@ try {
       const typeOf=index=>headings.nth(index).getByRole('combobox');
       const typeWas=await typeOf(1).inputValue(),cellWas=await sheetCell(0,1).textContent();
       await typeOf(1).selectOption(typeWas==='text'?'number':'text');
-      await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v11')&&document.activeElement.matches('#pe-head select')&&
-        document.querySelector('#pe-status').textContent.includes(' is now '));
-      assert.match(await page.locator('#pe-status').textContent(),/^C2 \(.+\) is now (Text|Numeric)\./);
+      // Takes the message in the same step that finds it, so nothing can replace it in between.
+      const typeMessage=await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v11')&&document.activeElement.matches('#pe-head select')&&
+        document.querySelector('#pe-status').textContent.match(/^.* is now .*$/)?.[0]);
+      assert.match(await typeMessage.jsonValue(),/^C2 \(.+\) is now (Text|Numeric)\./);
       assert.equal(await sheetCell(0,1).textContent(),cellWas);
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(()=>document.activeElement===document.querySelectorAll('#pe-head [data-pe-column-id] select')[2],null,{timeout:5000})
