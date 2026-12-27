@@ -1018,6 +1018,12 @@
 .pp-tool-window-body.pp-settings-surface:has(> .pp-settings-nav[hidden]) { overflow: auto; }
 .pp-tool-window-body.pp-settings-surface .pp-plot-setup-footer { bottom: 0; margin-block-end: 0; }
 .pp-shell-dialog-content.pp-settings-surface { max-block-size: 75dvh; }
+dialog.pp-import-options.pp-settings-surface[open] {
+  inline-size: min(49rem, calc(100vw - 2rem));
+  max-block-size: 80dvh;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
 .pp-probability-settings { max-block-size: min(42rem, 70dvh); }
 .pp-probability-settings > form { display: grid; gap: .65rem; align-content: start; }
 .pp-quantile-graph-options.pp-settings-surface { grid-template-rows: auto auto minmax(0, 1fr) auto auto; max-block-size: min(42rem, 70dvh); }

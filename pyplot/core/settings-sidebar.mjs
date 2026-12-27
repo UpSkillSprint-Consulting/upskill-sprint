@@ -45,6 +45,8 @@ export function createSettingsNavigation({viewport,search,sources,activate,searc
    if(!visible(root))continue;
    for(const control of root.querySelectorAll(CONTROLS)){
     if(!visible(control)||control.closest('table'))continue;
+    const dialog=control.closest('dialog');
+    if(dialog&&dialog!==root&&root.contains(dialog))continue;
     const name=settingName(control);
     if(!name)continue;
     const path=[];

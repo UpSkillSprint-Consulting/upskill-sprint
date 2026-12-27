@@ -7,6 +7,7 @@ import {
 import {COLUMN_TYPES as TYPES,cellAlignment} from './column-type.mjs';
 import {createReshape,headerText} from './ingest/reshape.mjs';
 import {MAX_SELECTED_LOCATIONS,columnLetters} from './source-location.mjs';
+import {addSettingsSidebar} from './settings-sidebar.mjs';
 
 const TYPE_NAMES=Object.fromEntries(TYPES);
 const SHOWN_COLUMNS=100;
@@ -250,15 +251,15 @@ export function createImportDialog({document,root=document.getElementById('pyplo
   reset();render();onClose();
  }
 
- function openOptions(){
+ function openOptions(event){
   if(task||!file)return;
-  const trigger=document.activeElement,box=optionsBox=el('dialog',null,{class:'pp-wizard pp-import-options','aria-labelledby':'pp-import-options-title'});
+  const trigger=event.currentTarget,box=optionsBox=el('dialog',null,{class:'pp-wizard pp-import-options','aria-labelledby':'pp-import-options-title'});
   const draft={...options},form=el('form',null,{method:'dialog'});
   const text=(label,key,hint)=>{const input=el('input',null,{type:'text',maxlength:'500',placeholder:hint,autocomplete:'off'});input.value=draft[key];input.addEventListener('input',()=>{draft[key]=input.value;});return field(label,input);};
   const flag=(label,key)=>check(label,draft[key],value=>{draft[key]=value;}).label;
   const list=(label,key,choices)=>{const input=select(choices,draft[key]);input.addEventListener('change',()=>{draft[key]=input.value;});return field(label,input);};
   const group=(title,...items)=>{const set=el('fieldset');set.append(el('legend',title),...items);form.append(set);};
-  form.append(el('h2','Options',{id:'pp-import-options-title'}));
+  box.append(el('h2','Options',{id:'pp-import-options-title'}));
   group('Missing data',el('p','What values represent missing data in your file? Separate them with commas. Empty cells are always missing.',{class:'pp-note'}),
    text('Numeric columns','numericMissing','For example: *, NA, -999'),text('Text columns','textMissing','For example: N/A, none'),
    flag('Do not import blank rows','skipBlankRows'),
@@ -271,7 +272,7 @@ export function createImportDialog({document,root=document.getElementById('pyplo
    list('Text encoding','encoding',[['','UTF-8 (default)'],['windows-1252','Windows-1252 (older Excel CSV)'],['utf-16le','UTF-16 LE'],['utf-16be','UTF-16 BE']]));
   if(type.kind==='json')group('JSON file',list('Values that contain other values','nested',[['reject','Do not import'],['json-text','Keep as text']]));
   const close=()=>{if(optionsBox===box)optionsBox=null;box.close?.();box.remove();if(trigger?.isConnected)trigger.focus();else root.querySelector('#pp-import-options')?.focus();};
-  const buttons=el('div',null,{class:'pp-import-actions'});
+  const buttons=el('div',null,{class:'pp-import-actions pp-plot-setup-footer'});
   buttons.append(el('span',null,{class:'pp-spacer'}),el('button','OK',{type:'submit',class:'pp-primary'}),button('Cancel',close));form.append(buttons);
   form.addEventListener('submit',event=>{
    event.preventDefault();
@@ -282,6 +283,7 @@ export function createImportDialog({document,root=document.getElementById('pyplo
   box.addEventListener('cancel',event=>{event.preventDefault();close();});
   box.addEventListener('keydown',event=>event.stopPropagation());
   box.append(form);root.append(box);
+  addSettingsSidebar({document,container:box,content:form});
   if(box.showModal)box.showModal();else box.setAttribute('open','');
   form.querySelector('input').focus();
  }
