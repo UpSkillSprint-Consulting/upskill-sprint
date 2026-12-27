@@ -870,8 +870,9 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   footer.append(setupActions);
   const dataSection=dataGroup.parentElement;
   const statisticsSection=statisticsGroup.parentElement;
+  const editorStage=el('div');editorStage.className='pp-settings-stage';
   const settingsNav=createSettingsNavigation({
-    viewport:editorBody,search:findSetting,
+    container:editorStage,viewport:editorBody,search:findSetting,
     sources:()=>analysisEditor?.plotSetup?[{root:setupBody}]:[
       {label:'Data',root:dataSection},{label:'Statistics',root:statisticsSection},
       {label:'Layout',root:layoutGroup.parentElement},
@@ -882,8 +883,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       {label:'Legend',root:legendGroup.parentElement},{label:'Export',root:exportOptions},
     ],
   });
-  const editorStage=el('div');editorStage.className='pp-settings-stage';
-  editorStage.append(settingsNav.nav,editorBody);
+  editorStage.append(settingsNav.nav,settingsNav.divider,editorBody);
   const editorHeader=el('div');editorHeader.className='pp-analysis-editor-header';
   editorHeader.append(editorHeading,findSetting);
   editorBody.append(searchMessage,groupControls.scopeBar,form,groupControls.form,sizeOptions,exportOptions,setupBody);
