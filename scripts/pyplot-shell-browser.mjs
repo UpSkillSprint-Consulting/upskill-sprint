@@ -467,7 +467,7 @@ try {
       await page.keyboard.press('Escape');
       await worksheetToolsToggle.press('Enter');
       await worksheetTools.waitFor({state:'hidden'});
-      await route('View','Data explorer','#pp-explorer');
+      await route('View','Worksheet','#pp-explorer');
       const explorerNav=page.locator('#pp-worksheet-view-controls').getByRole('navigation',{name:'Analysis settings'});
       await explorerNav.getByRole('button',{name:'Filter and sort',exact:true}).press('Enter');
       assert.ok(await page.locator('#pe-search').isVisible());
