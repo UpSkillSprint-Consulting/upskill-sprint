@@ -195,3 +195,52 @@ test('each setup window and its button carry the name of the tool that opened it
   assert.match(words, /Import data/);
   assert.match(words, /Open project/);
 });
+
+test('Escape closes a window from any field in it, and clears a filled search box first', async t => {
+  const { window, document, commands, win } = await setup(t);
+  await commands.execute('data.datasets');
+  const manager = win('pp-dataset-manager'), search = manager.querySelector('input[type="search"]');
+  const escape = target => {
+    const event = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  let searched = 0;
+  search.addEventListener('input', () => { searched++; });
+  search.value = 'pipe';
+  escape(search);
+  assert.equal(manager.hidden, false);
+  assert.deepEqual([search.value, searched], ['', 1]);
+  const inner = manager.querySelector('select');
+  inner.addEventListener('keydown', event => event.preventDefault(), { once: true });
+  escape(inner);
+  assert.equal(manager.hidden, false, 'a control that used Escape keeps the window open');
+  assert.equal(escape(inner), true);
+  assert.equal(manager.hidden, true);
+});
+
+test('a reopened window, and the one behind a closed window, show the active edge', async t => {
+  const { document, commands, win } = await setup(t);
+  const active = () => [...document.querySelectorAll('.pp-tool-window-active')];
+  await commands.execute('data.datasets');
+  const manager = win('pp-dataset-manager');
+  manager.querySelector('[title^="Close"]').click();
+  assert.deepEqual(active(), []);
+  await commands.execute('data.datasets');
+  assert.deepEqual(active(), [manager]);
+  await commands.execute('graph.histogram');
+  const histogram = win('pp-statistical-profile');
+  assert.deepEqual(active(), [histogram]);
+  histogram.querySelector('[title^="Close"]').click();
+  assert.deepEqual(active(), [manager]);
+});
+
+test('windows share one accent, one font and one input style', () => {
+  const css = name => readFileSync(join(__dirname, '../pyplot', name), 'utf8');
+  const [wizard, app] = [css('wizard.css'), css('application.css')];
+  const accents = [...app.matchAll(/--pp-app-accent: (#\w+)/g)].map(match => match[1]);
+  assert.deepEqual([...wizard.matchAll(/--pp-accent:(#\w+)/g)].map(match => match[1]), accents.slice(0, 2));
+  assert.match(wizard, /button\.pp-primary\{background:var\(--pp-accent\);color:var\(--pp-on-accent\)/);
+  assert.match(app, /\.pp-app :is\(h1, h2, h3, h4, h5, h6\) \{ font-family: inherit; \}/);
+  assert.match(wizard, /:where\(\.pp-wizard\) :where\(input:not\(/);
+});

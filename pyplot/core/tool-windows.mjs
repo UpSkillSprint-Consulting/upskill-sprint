@@ -8,7 +8,8 @@
  * front (click anywhere in them) and closed. Several can be open at once.
  *
  * Keyboard: the title bar is focusable. Arrow keys move the window, Shift+arrow
- * keys resize it, Enter or F11 toggles maximize, Escape closes it. Window chrome
+ * keys resize it, Enter or F11 toggles maximize. Escape closes the window from
+ * anywhere in it, as its Close button does. Window chrome
  * uses PyPlot's own controls and labels rather than imitating an OS.
  *
  * Window geometry lives for the session only; it is not written to saved
@@ -76,8 +77,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     win.maxButton.setAttribute('aria-pressed', String(win.maximized));
   }
   function front(win) {
-    if (win.host.style.zIndex === String(z)) return;
-    win.host.style.zIndex = String(++z);
+    if (win.host.style.zIndex !== String(z)) win.host.style.zIndex = String(++z);
     for (const other of windows.values()) other.host.classList.toggle('pp-tool-window-active', other === win);
   }
   function defaultGeometry(size = {}) {
@@ -111,6 +111,8 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     host.setAttribute('aria-labelledby', titleId);
     const body = document.createElement('div');
     body.className = 'pp-tool-window-body';
+    // A click on an empty part, or on a button in Safari, keeps focus in the window, so Escape still reaches it.
+    body.tabIndex = -1;
     body.append(...host.childNodes);
     const bar = document.createElement('div');
     bar.className = 'pp-tool-window-titlebar';
@@ -128,7 +130,7 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
     closeButton.setAttribute('aria-label', 'Close ' + title + ' window');
-    closeButton.title = 'Close';
+    closeButton.title = 'Close (Esc)';
     closeButton.append(icon(document, 'close'));
     actions.append(maxButton, closeButton);
     bar.append(label, actions);
@@ -199,10 +201,16 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
       } else if (event.key === 'Enter' || event.key === 'F11') {
         event.preventDefault();
         toggleMaximize(win);
-      } else if (event.key === 'Escape') {
-        event.preventDefault();
-        close(host);
       }
+    });
+    // A control that uses Escape itself, such as an open menu, handles it first.
+    host.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.target.closest('dialog')) return;
+      event.preventDefault();
+      if (event.target.matches('input[type="search"]') && event.target.value) {
+        event.target.value = '';
+        event.target.dispatchEvent(new document.defaultView.Event('input', {bubbles: true}));
+      } else close(host);
     });
     return win;
   }
@@ -244,10 +252,11 @@ export function createToolWindowManager({document, layer, onFocusFallback = () =
     if (gallery) gallery.open = false;
     host.hidden = true;
     host.classList.remove('pp-tool-window-active');
+    const next = [...windows.values()].filter(w => !w.host.hidden).sort((a, b) => b.host.style.zIndex - a.host.style.zIndex)[0];
+    if (next) front(next);
     try { win.onClose?.(); } catch {}
     onChange();
     if (!restoreFocus || !hadFocus) return;
-    const next = [...windows.values()].filter(w => !w.host.hidden).sort((a, b) => b.host.style.zIndex - a.host.style.zIndex)[0];
     const trigger = win.trigger;
     win.trigger = null;
     if (trigger?.isConnected && !trigger.disabled && !trigger.closest('[hidden], [inert]') && trigger.getClientRects().length) trigger.focus();
