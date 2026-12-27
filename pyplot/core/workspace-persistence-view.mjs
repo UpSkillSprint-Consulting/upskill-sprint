@@ -5,7 +5,7 @@ import {setWorkspaceControlDisabled} from './workspace-control.mjs';
 
 const AUTO_DELAY=1800,AUTO_INTERVAL=5000;
 const conflictCodes=new Set(['WORKSPACE_CONFLICT','WORKSPACE_REVISION_CONFLICT','REVISION_CONFLICT','VERSION_CONFLICT']);
-const saveProgressMessages={serializing:'Serializing workspace…',validating:'Validating workspace…',writing:'Writing workspace…',committing:'Committing workspace revision…'};
+const saveProgressMessages={serializing:'Serializing project…',validating:'Validating project…',writing:'Writing project…',committing:'Committing project revision…'};
 const cancelled=error=>error?.code==='ABORTED'||error?.name==='AbortError';
 const validName=value=>value.trim().length>0&&value.trim().length<=100;
 const shortId=value=>String(value??'').slice(0,8);
@@ -47,11 +47,11 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  function update(){
   onNameChange(el('name').value);
   const busy=Boolean(operation),recovering=Boolean(suspended);
-  const wait=busy?'Wait for the workspace operation to finish.':recovering?'Retry workspace recovery first.':'';
+  const wait=busy?'Wait for the project operation to finish.':recovering?'Retry project recovery first.':'';
   root.setAttribute('aria-busy',String(busy));
   const cloudActive=cloudView.active;
   el('mode').textContent=local?(cloudActive?'Browser-local saving enabled · Cloud revision linked':'Browser-local saving enabled'):
-   cloudActive?'Cloud workspace':'Session only';
+   cloudActive?'Cloud project':'Session only';
   el('dirty').textContent=dirty?'Unsaved changes':active?'Saved locally':cloudActive?'Saved to cloud':'No unsaved changes';
   onSaveState(dirty||active||cloudActive?el('dirty').textContent:'');
   el('revision').textContent=active?'Saved revision '+shortId(loadedRevision??active.revision):cloudActive?'Cloud revision '+shortId(cloudActive.revision):'';
@@ -68,9 +68,9 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   el('cancel').hidden=!busy||operation.committed;
   el('progress').hidden=!busy;
   el('retry').hidden=!recovering&&!conflicted&&!autoBlocked;
-  el('retry').textContent=recovering?'Retry workspace recovery':'Retry or refresh saved workspaces';
+  el('retry').textContent=recovering?'Retry project recovery':'Retry or refresh saved projects';
   setWorkspaceControlDisabled(el('retry'),busy?wait:'');
-  for(const id of ['search','sort'])setWorkspaceControlDisabled(el(id),recovering?'Retry workspace recovery first.':'');
+  for(const id of ['search','sort'])setWorkspaceControlDisabled(el(id),recovering?'Retry project recovery first.':'');
   for(const control of root.querySelectorAll('#wp-rows button, #wp-history button'))
    setWorkspaceControlDisabled(control,wait);
   cloudView.update();
@@ -157,13 +157,13 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
     local=autosave=conflicted=autoBlocked=false;
     active=null;loadedRevision=null;retrySave=null;items=[];historyWorkspace=null;history=[];queryPending=false;
     el('consent-check').checked=false;
-    problem('Browser-local saving is no longer enabled. Your current workspace remains open. Enable local saving again or export a portable copy.');
+    problem('Browser-local saving is no longer enabled. Your current project remains open. Enable local saving again or export a portable copy.');
     say('Session only.');return;
    }
    conflicted=conflicted||conflictCodes.has(error?.code);
    if(conflicted)problem('Conflict detected. Open the latest revision or save a separate copy. Your current changes are still here.');
-   else problem(error?.message??'The workspace operation failed.');
-   say(conflicted?'Save conflict.':'Workspace operation failed.');
+   else problem(error?.message??'The project operation failed.');
+   say(conflicted?'Save conflict.':'Project operation failed.');
   }finally{
    if(current()){
     operation=null;
@@ -185,12 +185,12 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   group.append(
    makeButton('Open',event=>openPrompt(row,null,event.currentTarget)),
    makeButton('History',()=>void viewHistory(row)),
-   makeButton('Rename',event=>ask({title:'Rename saved workspace',message:'Change the local workspace name. Its analytical data and revision history remain available.',button:'Rename',name:row.name,
-    run:name=>void mutate('localRename',{id:row.id,name,expectedRevision:row.revision,requestId:crypto.randomUUID()},'Workspace renamed.')},event.currentTarget)),
-   makeButton('Duplicate',event=>ask({title:'Duplicate saved workspace',message:'Copy this saved revision to a new local workspace. The original stays on this device.',button:'Duplicate',name:(row.name+' copy').slice(0,100),
-    run:name=>void mutate('localDuplicate',{id:row.id,name,expectedRevision:row.revision,requestId:crypto.randomUUID()},'Workspace duplicated.')},event.currentTarget)),
-   makeButton('Delete',event=>ask({title:'Delete this local workspace?',message:'This removes this workspace’s saved revisions and data from this browser. Portable files and copies on other devices stay available.',button:'Delete saved workspace',
-    run:()=>void mutate('localRemove',{id:row.id,expectedRevision:row.revision,confirmed:true},'Local workspace deleted.')},event.currentTarget))
+   makeButton('Rename',event=>ask({title:'Rename saved project',message:'Change the local project name. Its analytical data and revision history remain available.',button:'Rename',name:row.name,
+    run:name=>void mutate('localRename',{id:row.id,name,expectedRevision:row.revision,requestId:crypto.randomUUID()},'Project renamed.')},event.currentTarget)),
+   makeButton('Duplicate',event=>ask({title:'Duplicate saved project',message:'Copy this saved revision to a new local project. The original stays on this device.',button:'Duplicate',name:(row.name+' copy').slice(0,100),
+    run:name=>void mutate('localDuplicate',{id:row.id,name,expectedRevision:row.revision,requestId:crypto.randomUUID()},'Project duplicated.')},event.currentTarget)),
+   makeButton('Delete',event=>ask({title:'Delete this local project?',message:'This removes this project’s saved revisions and data from this browser. Portable files and copies on other devices stay available.',button:'Delete saved project',
+    run:()=>void mutate('localRemove',{id:row.id,expectedRevision:row.revision,confirmed:true},'Local project deleted.')},event.currentTarget))
   );
   ['open','history','rename','duplicate','delete'].forEach((id,index)=>{group.children[index].dataset.wpFocus=row.id+':'+id;});
   if(cloudView.canCopyLocal()){
@@ -211,7 +211,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    for(const value of ['Browser-local',date(row.updatedAt),String(row.datasetCount??0),size(row.byteLength),shortId(row.revision)])tr.append(node('td',value));
    const actions=node('td');actions.append(configureActions(row,open.has(row.id)));tr.append(actions);
    if(operation||suspended)for(const button of actions.querySelectorAll('button'))
-    setWorkspaceControlDisabled(button,operation?'Wait for the workspace operation to finish.':'Retry workspace recovery first.');
+    setWorkspaceControlDisabled(button,operation?'Wait for the project operation to finish.':'Retry project recovery first.');
    tbody.append(tr);
   }
   if(focused)focus(findFocus(tbody,focused));
@@ -226,7 +226,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   for(const revision of history){
    const item=node('li'),label=shortId(revision.id)+' · '+date(revision.createdAt)+' · '+String(revision.datasetCount??0)+' datasets';
    const open=makeButton('Open revision '+shortId(revision.id),event=>openPrompt(historyWorkspace,revision.id,event.currentTarget));
-   setWorkspaceControlDisabled(open,operation?'Wait for the workspace operation to finish.':suspended?'Retry workspace recovery first.':'');
+   setWorkspaceControlDisabled(open,operation?'Wait for the project operation to finish.':suspended?'Retry project recovery first.':'');
    open.dataset.wpFocus=historyWorkspace.id+':revision:'+revision.id;
    item.append(node('span',label+' '),open);
    container.append(item);
@@ -243,9 +243,9 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  function refresh(announce=true){
   if(!ready||suspended||!local)return;
   if(operation){queryPending=true;return;}
-  return run('Loading saved workspaces…',async(opts,current)=>{
+  return run('Loading saved projects…',async(opts,current)=>{
    await fetchList(opts,current);
-   if(current())say(announce?'Saved workspaces refreshed.':'Saved workspace list updated.');
+   if(current())say(announce?'Saved projects refreshed.':'Saved project list updated.');
   },{returnFocus:el('refresh')});
  }
  function viewHistory(row){
@@ -261,7 +261,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   cloudView.clearSelection?.();
   replacementGeneration=result.generation;
   active=result.workspace??null;loadedRevision=result.revision?.id??active?.revision??null;
-  el('name').value=active?.name??'Untitled workspace';
+  el('name').value=active?.name??'Untitled project';
   dirty=conflicted=autoBlocked=autosave=false;retrySave=null;changes++;
   if(result.action==='new'){
    local=false;items=[];historyWorkspace=null;history=[];el('consent-check').checked=false;
@@ -269,22 +269,22 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  }
  function openPrompt(row,revision,source){
   if(!canReplace())return;
-  const runOpen=()=>void run('Validating and restoring workspace…',async(opts,current,committed)=>{
+  const runOpen=()=>void run('Validating and restoring project…',async(opts,current,committed)=>{
    const result=await request('localRestore',{id:row.id,confirmed:true,...(revision?{revision}:{})},opts);
    if(!current())return;
-   if(result?.status!=='restored')throw new DataError('RESTORE_FAILED','The saved workspace could not be restored.');
+   if(result?.status!=='restored')throw new DataError('RESTORE_FAILED','The saved project could not be restored.');
    committed();
    await applyConfiguration(result,current);
    if(!current())return;
    useReplacement(result);
-   say('Workspace restored. Review the saved configuration before preparing new analytical results.');
+   say('Project restored. Review the saved configuration before preparing new analytical results.');
    focus(el('title'),false);
   },{returnFocus:source,progress:true,replacing:true});
   if(!dirty){runOpen();return;}
-  ask({title:'Open another saved workspace?',message:'Current unsaved changes will be replaced only after the saved revision is validated. You can cancel to save your current work first.',button:'Open saved workspace',run:runOpen},source);
+  ask({title:'Open another saved project?',message:'Current unsaved changes will be replaced only after the saved revision is validated. You can cancel to save your current work first.',button:'Open saved project',run:runOpen},source);
  }
  function mutate(action,args,message){
-  return run('Updating saved workspace…',async(opts,current)=>{
+  return run('Updating saved project…',async(opts,current)=>{
    const result=await request(action,args,opts);
    if(!current())return;
    if(action==='localRemove'&&active?.id===args.id){
@@ -322,24 +322,24 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  function save(asCopy=false,automatic=false,copyName=null){
   if(!local||suspended||operation||conflicted&&!asCopy||!canReplace())return;
   const name=(copyName??el('name').value).trim();
-  if(!validName(name)){problem('Enter a workspace name with up to 100 characters.');focus(el('name'));return;}
+  if(!validName(name)){problem('Enter a project name with up to 100 characters.');focus(el('name'));return;}
   const snapshot=changes,configuration=captureConfiguration(),previous=asCopy?null:active;
   const saveKey=JSON.stringify([previous?.id??null,previous?.revision??null,name,configuration,snapshot]);
   const requestId=retrySave?.key===saveKey?retrySave.id:crypto.randomUUID();
   retrySave={key:saveKey,id:requestId};
-  return run(automatic?'Preparing workspace for autosave…':'Preparing workspace…',async(opts,current,committed)=>{
+  return run(automatic?'Preparing project for autosave…':'Preparing project…',async(opts,current,committed)=>{
    let result;
    try{
     result=await request('localSave',{...(previous?{id:previous.id}:{}),name,expectedRevision:previous?.revision??null,
      requestId,configuration},opts);
    }catch(error){if(!cancelled(error))autoBlocked=true;throw error;}
    if(!current())return;
-   if(!result?.workspace||!result?.revision)throw new DataError('SAVE_FAILED','No committed workspace revision was returned.');
+   if(!result?.workspace||!result?.revision)throw new DataError('SAVE_FAILED','No committed project revision was returned.');
    committed();
    active=result.workspace;loadedRevision=result.revision.id;lastSave=Date.now();
    retrySave=null;conflicted=autoBlocked=false;dirty=changes!==snapshot;
    if(!dirty)el('name').value=active.name;
-   say(dirty?'A revision was saved locally. Newer changes remain unsaved.':automatic?'Autosave committed locally.':'Workspace saved locally.');
+   say(dirty?'A revision was saved locally. Newer changes remain unsaved.':automatic?'Autosave committed locally.':'Project saved locally.');
    await fetchList({signal:undefined},current).catch(()=>{});
   },{returnFocus:automatic?document.activeElement:el(asCopy?'save-as':'save'),progress:true,saveProgress:true});
  }
@@ -348,8 +348,8 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   const privacyMessage=mode==='configuration'?
    'This file will contain configuration and dataset references. Keep it private if it identifies your datasets.':
    'This unencrypted file can contain raw observations. Keep it private and share it only with people authorized to see the data.';
-  ask({title:'Export a portable workspace?',message:privacyMessage+(compatible?' This compatible copy keeps the latest analysis configuration and excludes other saved analyses, result documents, and layout preferences.':''),
-   button:'Export file',run:()=>void run('Checking portable workspace…',async(opts,current)=>{
+  ask({title:'Export a portable project?',message:privacyMessage+(compatible?' This compatible copy keeps the latest analysis configuration and excludes other saved analyses, result documents, and layout preferences.':''),
+   button:'Export file',run:()=>void run('Checking portable project…',async(opts,current)=>{
     let datasetIds;
     const configuration={...captureConfiguration()};
     if(compatible){
@@ -363,32 +363,32 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
     }
     const result=await request('capture',{confirmed:true,configuration,mode,...(compatible?{compatible:true}:{}),...(datasetIds?{datasetIds}:{})},opts);
     if(!current())return;
-    if(!(result?.blob instanceof Blob))throw new DataError('EXPORT_FAILED','No portable workspace file was returned.');
+    if(!(result?.blob instanceof Blob))throw new DataError('EXPORT_FAILED','No portable project file was returned.');
     const link=node('a'),url=win.URL.createObjectURL(result.blob);
     link.href=url;link.download=compatible?'pyplot-workspace-compatible.ppw':'pyplot-workspace.ppw';document.body.append(link);link.click();link.remove();
     win.setTimeout(()=>win.URL.revokeObjectURL(url),1000);
-    say('Portable workspace export created.');
+    say('Portable project export created.');
    },{returnFocus:el('export'),progress:true})});
  }
  function newWorkspace(){
   if(!canReplace())return;
-  const discard=()=>void run('Opening a new session workspace…',async(opts,current,committed)=>{
+  const discard=()=>void run('Opening a new session project…',async(opts,current,committed)=>{
    const result=await request('new',{confirmed:true},opts);
    if(!current())return;
    committed();
    await applyConfiguration(result,current);
    if(!current())return;
    useReplacement(result);
-   say('New session-only workspace. Saved copies are still on this device.');focus(el('title'),false);
+   say('New session-only project. Saved copies are still on this device.');focus(el('title'),false);
   },{replacing:true});
-  if(dirty)ask({title:'Start a new workspace?',message:'Unsaved changes in the current workspace will be replaced. Previously saved local workspaces stay available.',button:'Start new workspace',run:discard});
+  if(dirty)ask({title:'Start a new project?',message:'Unsaved changes in the current project will be replaced. Previously saved local projects stay available.',button:'Start new project',run:discard});
   else discard();
  }
 
  function resumeWorkspace(){
   const resume=suspended;
   if(!resume)return;
-  return run('Checking the workspace after authorization recovery…',async(opts,current)=>{
+  return run('Checking the project after authorization recovery…',async(opts,current)=>{
    const {replacement,consent}=await request('recoveryState',{},opts);
    if(!current())return;
    const changedWorkspace=replacement&&replacement.generation!==replacementGeneration;
@@ -405,13 +405,13 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    if(local)await fetchList(opts,current);
    if(!current())return;
    suspended=null;
-   say('Workspace available again after authorization recovery.');
+   say('Project available again after authorization recovery.');
   },{replacing:true});
  }
  el('consent-check').addEventListener('change',update);
  el('enable').addEventListener('click',()=>{
   if(!el('consent-check').checked)return;
-  void enableLocal('Browser-local saving enabled. Choose Save to store this workspace.',el('enable'))
+  void enableLocal('Browser-local saving enabled. Choose Save to store this project.',el('enable'))
    .then(enabled=>{if(enabled)focus(el('title'),false);});
  });
  el('session-only').addEventListener('click',()=>ask({
@@ -431,7 +431,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   })}));
  el('new').addEventListener('click',newWorkspace);
  el('save').addEventListener('click',()=>{if(local)void save();else saveFirstCopy();});
- el('save-as').addEventListener('click',()=>ask({title:'Save a separate workspace',message:'Create a local copy of this workspace and its analytical configuration.',button:'Save separate copy',name:el('name').value,
+ el('save-as').addEventListener('click',()=>ask({title:'Save a separate project',message:'Create a local copy of this project and its analytical configuration.',button:'Save separate copy',name:el('name').value,
   run:name=>void save(true,false,name)}));
  el('retry').addEventListener('click',()=>{if(suspended){void resumeWorkspace();return;}if(conflicted){void refresh();return;}autoBlocked=false;void save();});
  el('cancel').addEventListener('click',()=>{
@@ -439,7 +439,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   autoBlocked=true;operation.controller.abort();say('Cancelling before commit…');
  });
  el('name').addEventListener('input',changed);
- el('autosave').addEventListener('change',()=>{autosave=el('autosave').checked;say(autosave?'Autosave enabled for this saved workspace.':'Autosave off. Use Save to commit changes.');schedule();});
+ el('autosave').addEventListener('change',()=>{autosave=el('autosave').checked;say(autosave?'Autosave enabled for this saved project.':'Autosave off. Use Save to commit changes.');schedule();});
  el('refresh').addEventListener('click',()=>void refresh());
  el('filter').addEventListener('submit',event=>{event.preventDefault();void refresh();});
  el('export').addEventListener('click',exportWorkspace);
@@ -450,7 +450,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
   event.preventDefault();const next=prompt,name=el('dialog-name').value.trim();
   if(!next)return;
   if(next.requiresName&&!validName(name)){
-   el('dialog-name').setCustomValidity('Enter a workspace name with up to 100 characters.');
+   el('dialog-name').setCustomValidity('Enter a project name with up to 100 characters.');
    el('dialog-name').reportValidity();
    return;
   }
@@ -458,7 +458,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
  });
  const hasUnsavedWorkspace=()=>(dirty||cloudView.hasPending)&&(ready||viewState==='suspended');
  win.addEventListener('upskill:before-signout',event=>{
-  if(hasUnsavedWorkspace()&&!win.confirm('Sign out and discard unsaved PyPlot workspace changes?'))event.preventDefault();
+  if(hasUnsavedWorkspace()&&!win.confirm('Sign out and discard unsaved PyPlot project changes?'))event.preventDefault();
  });
  win.addEventListener('beforeunload',event=>{
   if(!hasUnsavedWorkspace())return;
@@ -479,7 +479,7 @@ export function createWorkspacePersistenceView({document,api,captureConfiguratio
    suspended=null;replacementGeneration=0;
    local=dirty=autosave=conflicted=autoBlocked=queryPending=false;
    active=null;loadedRevision=null;retrySave=null;items=[];changes++;
-   el('name').value='Untitled workspace';
+   el('name').value='Untitled project';
    el('export-compatible').checked=false;
    el('session-only').textContent=cloud?'Stop browser-local saving':'Use session only';
    el('consent-check').checked=false;el('search').value='';el('sort').value='updated';

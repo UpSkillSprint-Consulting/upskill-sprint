@@ -47,7 +47,7 @@ export async function checkReferenceHistogram(browser,origin) {
     const hideSummary=result=>result.getByRole('button',{name:'Hide data summary',exact:true});
     const histogramEditor=ui.getByRole('complementary',{name:'Edit Histogram',exact:true});
     async function runHistogram() {
-      await ui.getByRole('button',{name:/^(Run histogram|Create graph)$/}).click();
+      await ui.getByRole('button',{name:/^(Run histogram|Create Histogram)$/}).click();
       const state=page.locator('#sp-state');
       // The setup window closes when the histogram opens in Results.
       await page.locator('#pp-statistical-profile').waitFor({state:'hidden'}).catch(async error=>{
@@ -208,7 +208,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await graph.press('Enter');
     await distribution.press('Enter');
     await choices.getByRole('button',{name:'Histogram',exact:true}).press('Enter');
-    const setup=ui.getByRole('dialog',{name:'Create Graph',exact:true});
+    const setup=ui.getByRole('dialog',{name:'Histogram',exact:true});
     await setup.getByRole('heading',{name:'Histogram',exact:true}).waitFor();
     assert.deepEqual(await setup.getByLabel('Histogram scale',{exact:true}).locator('option').allTextContents(),
       ['Frequency (Count)','Relative Frequency (Proportion)','Percentage','Probability Density']);
@@ -301,7 +301,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await save();
 
     await ui.getByLabel('Compatible copy for older PyPlot builds').check();
-    await ui.getByRole('button',{name:'Export workspace',exact:true}).click();
+    await ui.getByRole('button',{name:'Export project',exact:true}).click();
     const [download]=await Promise.all([
       page.waitForEvent('download'),ui.getByRole('button',{name:'Export file',exact:true}).press('Enter'),
     ]);
@@ -313,7 +313,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await enableLocal();
     await ui.getByText('Actions for '+name,{exact:true}).click();
     await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
     await closeTools();
     await waitForResult(2);
     assert.equal(await tab.getAttribute('id'),resultId);
@@ -330,7 +330,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await enableLocal();
     await ui.getByText('Actions for '+name,{exact:true}).click();
     await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
     await closeTools();
     await verifyProbability();
     assert.equal(await probabilityTab.getAttribute('aria-selected'),'true');
@@ -478,7 +478,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await enableLocal();
     await ui.getByText('Actions for '+name,{exact:true}).click();
     await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+    await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
     await closeTools();
     await showSummary(grouped).waitFor();
     assert.equal(await grouped.getByRole('table',{name:'Histogram groups'}).isVisible(),false);

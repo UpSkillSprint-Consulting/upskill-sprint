@@ -244,7 +244,7 @@ export async function checkBarChart(browser,origin){
   await enable();
   await ui.getByText('Actions for Saved nested bars',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close();
   await chart.getByText('Last period · Selected',{exact:true}).waitFor();
   await result.getByRole('table',{name:'Bar Chart summary'}).waitFor();
@@ -423,7 +423,7 @@ export async function checkSimpleRegression(browser,origin){
   await enable();
   await ui.getByText('Actions for Saved simple regression',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close();
   await waitFits(2,2,2);
   await diagnostics.getByText('Standardized residual',{exact:true}).first().waitFor();
@@ -570,7 +570,7 @@ export async function checkSimpleRegression(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await ui.getByText('Actions for Saved simple regression',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close();
   assert.equal(await display.inputValue(),'separate');
   assert.equal(await perRow.inputValue(),'2');
@@ -703,7 +703,7 @@ export async function checkQuantileRegression(browser,origin){
   await enable();
   await ui.getByText('Actions for Saved quantile regression',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close();
   await waitForFits(changed);
   await result.getByText('Conditional pressure quantiles',{exact:true}).waitFor();
@@ -1055,7 +1055,7 @@ export async function checkQuantileModel(browser,origin){
   await enable();
   await ui.getByText('Actions for Saved multivariable quantiles',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close();
   await models.waitFor({timeout:60000});
   assert.equal(await models.textContent(),saved);
@@ -1278,7 +1278,7 @@ export async function checkScatterplot(browser,origin){
   const setup=ui.locator('#pp-scatterplot');
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
   await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
-  await setup.getByRole('button',{name:'Create graph',exact:true}).click();
+  await setup.getByRole('button',{name:'Create Scatterplot',exact:true}).click();
   const result=ui.locator('#pp-result-document'),tab=ui.getByRole('tab',{name:/Scatterplot.*Pressure/});
   await tab.waitFor().catch(async error=>{throw Error(await setup.getByRole('status').textContent(),{cause:error});});
   const id=await tab.getAttribute('id');
@@ -1673,7 +1673,7 @@ export async function checkScatterplot(browser,origin){
   await enableLocal();
   await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await closeWindows();
   await resultsPane.waitFor({state:'hidden'});
   await worksheet.waitFor();
@@ -1839,7 +1839,7 @@ export async function checkScatterplot(browser,origin){
   await enableLocal();
   await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await closeWindows();
   await assertAxes();
   assert.equal(await axisRange(),originalRange);
@@ -1918,7 +1918,7 @@ export async function checkScatterplot(browser,origin){
   await enableLocal();
   await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await closeWindows();
   await animation.getByText(/Frame 1 of 4 · 2024-01-01/).waitFor();
   await checkFacets();
@@ -1960,13 +1960,13 @@ export async function checkScatterplot(browser,origin){
   assert.deepEqual(await plotCommands.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.dataset.icon)),
     ['scatterplot','scatter-3d','marginal-plot','residual360','scatter-bubble-fusion','scatter-trio','histogram','boxplot','boxviolin','box-histogram','raincloud','violin','generalized-scatter-matrix','scatter-matrix','correlation-heatmap','correlation-bubble-matrix','density','regression','quantile-regression','ecdf','probability','distribution-fit-comparison','ecdf-probability','pareto','time-series','bar-chart','tornado']);
   await plotCommands.getByRole('button',{name:'Marginal Plot',exact:true}).press('Enter');
-  await ui.getByRole('dialog',{name:'Create Graph',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
+  await ui.getByRole('dialog',{name:'Marginal Plot',exact:true}).getByRole('heading',{name:'Marginal Plot',exact:true}).waitFor();
   await setup.getByLabel('X measurement').selectOption({label:'Diameter (mm)'});
   await setup.getByLabel('Y measurement').selectOption({label:'Pressure'});
   await setup.getByLabel('Category (optional)').selectOption({label:'Shift'});
   await setup.getByLabel('Layer 2 Top marginal (X)',{exact:true}).selectOption('kde');
   await setup.getByLabel('Layer 2 Right marginal (Y)',{exact:true}).selectOption('ecdf');
-  await setup.getByRole('button',{name:'Create graph',exact:true}).click();
+  await setup.getByRole('button',{name:'Create Marginal Plot',exact:true}).click();
   const marginalTab=ui.getByRole('tab',{name:/Marginal Plot.*Pressure/});
   await marginalTab.waitFor();
   await closeWindows();
@@ -2064,7 +2064,7 @@ export async function checkScatterplot(browser,origin){
   await enableLocal();
   await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await closeWindows();
   await day.waitFor();
   assert.equal(await panelLayout.inputValue(),'single');
@@ -2084,7 +2084,7 @@ export async function checkScatterplot(browser,origin){
   await setup.getByLabel('Regression scope',{exact:true}).selectOption('all');
   await setup.getByLabel('Regression intervals',{exact:true}).selectOption('both');
   await setup.getByRole('checkbox',{name:'Show R²',exact:true}).check();
-  await setup.getByRole('button',{name:'Create graph',exact:true}).click();
+  await setup.getByRole('button',{name:'Create ScatterPlot Trio',exact:true}).click();
   const trioTab=ui.getByRole('tab',{name:/ScatterPlot Trio.*Pressure/});
   await trioTab.waitFor();
   await closeWindows();
@@ -2118,7 +2118,7 @@ export async function checkScatterplot(browser,origin){
   await enableLocal();
   await ui.getByText('Actions for Scatterplot workspace',{exact:true}).click();
   await page.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await closeWindows();
   await trio.locator('section').nth(2).locator('.js-plotly-plot .main-svg').first().waitFor();
   await chooseFormat.selectOption('json');

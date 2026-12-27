@@ -162,7 +162,7 @@ export async function checkBoxHistogram(browser,origin){
   await button(toolbar,'New').click();await enable();
   await ui.getByText('Actions for '+workspace,{exact:true}).click();
   await button(ui.locator('#wp-rows'),'Open').click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close();
   await verify(1);
   assert.equal(await layout.inputValue(),'single');

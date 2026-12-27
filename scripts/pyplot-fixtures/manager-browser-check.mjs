@@ -25,7 +25,7 @@ export async function checkDatasetManager(browser,address,errors){
   const dialogButton=name=>dialog.getByRole('button',{name,exact:true});
   const act=async(id,description)=>page.waitForFunction(({id,description})=>
    document.getElementById(id).textContent.includes(description),{id,description});
-  await manager.getByText('No datasets are registered in this workspace.').waitFor({timeout:10000}).catch(async error=>{
+  await manager.getByText('No datasets are registered in this project.').waitFor({timeout:10000}).catch(async error=>{
    throw new Error('Dataset manager did not initialize: '+(await page.locator('#dm-status').textContent())+
     ' | '+errors.join(' | '),{cause:error});
   });

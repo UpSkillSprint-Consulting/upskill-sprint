@@ -85,7 +85,7 @@ export async function checkCChart(browser,origin){
   await setup.getByLabel('Inspection exposure column (optional)',{exact:true}).selectOption({label:'Feet inspected'});
   await setup.getByText('C Chart rules',{exact:true}).click();
   await setup.getByLabel(/Test 2 ·/).check();
-  await setup.getByRole('button',{name:'Run C Chart',exact:true}).click();
+  await setup.getByRole('button',{name:'Create C Chart',exact:true}).click();
   await setup.getByText('C Chart opened in Results.',{exact:true}).waitFor({state:'attached'});
   await setup.waitFor({state:'hidden'});
   const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result');
@@ -156,7 +156,7 @@ export async function checkCChart(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await member.getByText('Actions for '+name,{exact:true}).click();
   await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await dismiss.press('Enter');
   await pageText.waitFor();
   await page.waitForFunction(expected=>document.querySelector('[aria-label="C Chart"]')?._fullLayout?.xaxis.range[0]===expected,zoom[0]);

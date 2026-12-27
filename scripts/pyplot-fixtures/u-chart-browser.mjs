@@ -42,7 +42,7 @@ export async function checkUChart(browser,origin){
   await setup.getByLabel('Subgroup sizes',{exact:true}).selectOption({label:'Number of Pages'});
   await setup.getByText('U Chart rules',{exact:true}).press('Enter');
   await setup.getByLabel(/Test 2 ·/).check();
-  await setup.getByRole('button',{name:'Run U Chart',exact:true}).click();
+  await setup.getByRole('button',{name:'Create U Chart',exact:true}).click();
   await setup.waitFor({state:'hidden'});
 
   const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result');
@@ -146,7 +146,7 @@ export async function checkUChart(browser,origin){
   await enable();
   await member.getByText('Actions for '+name,{exact:true}).click();
   await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   if(await dismiss.isVisible())await dismiss.press('Enter');
   await pageLabel.waitFor();
   await page.waitForFunction(()=>document.querySelector('[aria-label="U Chart"]')?.data?.find(trace=>trace.name==='UCL')?.line.color==='#552299');

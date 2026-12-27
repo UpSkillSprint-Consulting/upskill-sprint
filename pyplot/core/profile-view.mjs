@@ -437,7 +437,7 @@ export function createProfileView({document,api,onResult,onOpenResult,authorize}
   descriptiveSetup?.update(descriptive);
   first.closest('label').hidden=multipleColumns||descriptive;
   run.disabled=active||!valid||(kind.value==='pair'&&!query.second)||Boolean(!histogram&&!descriptive&&query.second&&query.first===query.second);
-  run.textContent=editing?.docked?'Apply changes':graphMode?'Create graph':histogram?'Run histogram':
+  run.textContent=editing?.docked?'Apply changes':graphMode?'Create Histogram':histogram?'Run histogram':
    descriptive?'Run descriptive statistics':'Run profile';
   overview.disabled=active||!dataset||histogram;
   overview.hidden=graphMode;

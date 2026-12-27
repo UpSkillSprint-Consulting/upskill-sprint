@@ -68,8 +68,8 @@ try{
        await by('name').fill('Synthetic accessibility workspace');
        await by('consent-check').press('Space');
        await by('enable').press('Enter');await status('Browser-local saving enabled');
-       await by('save').press('Enter');await status('Workspace saved locally.');
-       states.push(await scan(page,'saved workspaces'));
+       await by('save').press('Enter');await status('Project saved locally.');
+       states.push(await scan(page,'saved projects'));
        await by('export').press('Enter');
        await by('dialog').waitFor();
        states.push(await scan(page,'export confirmation'));

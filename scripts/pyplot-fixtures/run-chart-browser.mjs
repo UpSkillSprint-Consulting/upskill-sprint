@@ -103,7 +103,7 @@ export async function checkRunChart(browser,origin){
   await enable();
   await member.getByText('Actions for '+name,{exact:true}).click();
   await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   await chart.locator('.modebar').waitFor();
   assert.deepEqual(await values(),expected.slice(10));

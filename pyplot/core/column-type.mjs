@@ -1,4 +1,4 @@
-// The data type list shown for a column in the worksheet, the empty sheet and the Open file window.
+// The data type list shown for a column in the worksheet, the empty sheet and the Import data window.
 export const COLUMN_TYPES=Object.freeze([['text','Text'],['number','Numeric'],['date','Date'],['time','Time'],['datetime','Date and time'],['boolean','True or false'],['mixed','Mixed']]);
 const OTHER={integer:'Numeric',duration:'Duration',unknown:'Not set'};
 const NAMES=Object.fromEntries(COLUMN_TYPES);

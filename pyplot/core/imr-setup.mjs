@@ -204,7 +204,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  field(display,'last',subgroupChart||defectChart?'Show last N subgroups (blank for all)':'Show last N observations (blank for all)','number');
  field(display,'allStageLabels',runChart?'Label the median of every stage':'Label limits for every stage','checkbox');
  field(display,'testReport',runChart?'Show randomness tests':'Show special-cause results','checkbox',[],true);
- const run=node('button',runChart?'Create Run Chart':'Run '+name),cancel=node('button','Cancel calculation'),status=node('p');
+ const run=node('button','Create '+name),cancel=node('button','Cancel calculation'),status=node('p');
  run.type='submit';cancel.type='button';status.setAttribute('role','status');
  form.className='pp-capability-setup pp-imr-setup';
  form.append(run,cancel,status);root.append(form);
@@ -422,7 +422,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
     ...(defectChart?['exposureColumnId','historicalMeanColumnId']:[])])fields[key].value='';
    for(const [index,option] of [...fields.measurements.options].entries())option.selected=index===0;
    if(request)restore(request.options);
-   run.textContent=(request?'Update ':runChart?'Create ':'Run ')+name;status.textContent='';sync();
+   run.textContent=(request?'Update ':'Create ')+name;status.textContent='';sync();
    if(rate&&request?.options.stageColumnId)void previewStages();
   },
   willSelect:stop,

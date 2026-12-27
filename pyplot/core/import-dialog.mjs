@@ -1,4 +1,4 @@
-// The Open file window: one tab per sheet, with the first row, column names, columns and types to import, plus an
+// The Import data window: one tab per sheet, with the first row, column names, columns and types to import, plus an
 // Options window. It works on a bounded preview; the workspace worker reads and checks every row on OK.
 import {
  describeImportFile,discoveryNotes,exceedsLimits,displayCell,fileSourceType,importLocations,

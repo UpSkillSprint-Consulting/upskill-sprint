@@ -373,6 +373,8 @@
 
 .pp-shell-welcome :is(h3, p, .pp-shell-new-project) { flex: 0 0 100%; text-align: center; margin: 0; }
 .pp-shell-welcome h3 { font-size: 1.3rem; }
+/* The Results pane scrolls, and would cut off a menu taller than the space left in it. */
+@media (min-width: 751px) { .pp-shell-welcome .pp-shell-menu > .pp-shell-menu-items { position: fixed; inset: auto; } }
 .pp-shell-welcome h3 svg { color: var(--pp-app-accent); }
 .pp-shell-welcome .pp-shell-quick-import {
   border-color: var(--pp-app-accent);
@@ -1182,7 +1184,7 @@
 .pp-tool-window-body > .pp-wizard { margin: 0; border: 0; border-radius: 0; padding: 0; }
 /* The title bar names the window; keep the tool's own first heading for
    screen-reader heading navigation without showing it twice. */
-.pp-tool-window-body > section > h2:first-child {
+.pp-tool-window-body > section > :is(h2:first-child, #pp-plot-heading, #sp-graph-heading:not([hidden])) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .pp-tool-window-moving { opacity: .94; }
@@ -1214,6 +1216,7 @@
     inset-inline-start: var(--pp-app-space-4);
   }
   .pp-shell-results, .pp-shell-worksheet { border-block-end: 1px solid var(--pp-app-border); }
+  .pp-shell-results:has(.pp-shell-welcome:not([hidden])) { overflow: visible; }
   .pp-shell-pane-heading:has(.pp-result-tabs:not([hidden])) { flex-wrap: wrap; }
   .pp-result-tabs, .pp-worksheet-pane-heading .pp-sheet-tabs { order: 1; flex-basis: 100%; }
   /* Small screens: a window fills the viewport and cannot be dragged. */

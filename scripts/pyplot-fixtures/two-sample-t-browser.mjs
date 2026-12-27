@@ -149,7 +149,7 @@ export async function checkTwoSampleT(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await ui.getByText('Actions for T-test verification',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   await close.press('Enter');
   await plot.locator('.main-svg').first().waitFor();
   assert.equal((await figure()).colors[0],'#aa2244');

@@ -64,7 +64,7 @@ export function createCapabilitySetup({document,api,onResult}){
   const period=field(comparison,'Period column','select');
   const prior=field(comparison,'Prior level','text'),current=field(comparison,'Current level','text');
   comparison.append(node('p','Enter the exact two values from the period column. Other levels are excluded.'));
-  const run=node('button','Run Capability Analysis'),cancel=node('button','Cancel calculation');
+  const run=node('button','Create Capability Analysis'),cancel=node('button','Cancel calculation');
   run.type='submit';cancel.type='button';
   form.append(run,cancel,status);root.append(form);
   let ready=false,dataset=null,editing=null,task=null;
@@ -189,7 +189,7 @@ export function createCapabilitySetup({document,api,onResult}){
         if(source?.columns.filter(isScatterMeasurement).length===1)
           measurement.value=source.columns.find(isScatterMeasurement).id;
       }
-      run.textContent=request?'Update Capability Analysis':'Run Capability Analysis';status.textContent='';sync();
+      run.textContent=request?'Update Capability Analysis':'Create Capability Analysis';status.textContent='';sync();
     },
     willSelect(){task?.abort();task=null;sync();},
     show(state){ready=state==='ready';root.hidden=!ready;if(!ready){editing=null;adopt(null);}sync();},

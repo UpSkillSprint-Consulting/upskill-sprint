@@ -47,12 +47,12 @@ export const PLOT_FAMILIES = Object.freeze([
 ].map(({charts, ...family}) => Object.freeze({...family, charts: Object.freeze(charts)})));
 
 const commands = [
-  { id: 'file.new', category: 'File', label: 'New workspace', icon: 'new', control: 'wp-new' },
-  { id: 'file.save', category: 'File', label: 'Save workspace', icon: 'save', control: 'wp-save' },
+  { id: 'file.new', category: 'File', label: 'New project', icon: 'new', control: 'wp-new' },
+  { id: 'file.save', category: 'File', label: 'Save project', icon: 'save', control: 'wp-save' },
   { id: 'help.connection', category: 'Help', label: 'Check workspace connection', control: 'pyplot-test-workspace' },
-  { id: 'file.workspaces', category: 'File', label: 'Workspaces', icon: 'open', target: 'pp-workspace-persistence', key: 'w' },
+  { id: 'file.workspaces', category: 'File', label: 'Open project', hint: 'Open, rename or export a saved project', icon: 'open', target: 'pp-workspace-persistence', key: 'w' },
   { id: 'data.datasets', category: 'Data', label: 'Datasets', target: 'pp-dataset-manager', key: 'd' },
-  { id: 'file.import', category: 'File', label: 'Open file', icon: 'import', target: 'pyplot-import-wizard', key: 'i' },
+  { id: 'file.import', category: 'File', label: 'Import data', hint: 'Import data: choose the sheets, columns and data types first', icon: 'import', target: 'pyplot-import-wizard', key: 'i' },
   { id: 'view.explorer', category: 'View', label: 'Data explorer', target: 'pp-explorer', key: 'e' },
   { id: 'data.validate', category: 'Data', label: 'Data validation', target: 'pv-panel', key: 'v' },
   { id: 'stat.profile', category: 'Stat', label: 'Statistical profile', icon: 'stat', target: 'pp-statistical-profile', key: 'p' },
@@ -78,7 +78,7 @@ const commands = [
   { id: 'stat.two-sample-t', category: 'Stat', label: '2-Sample t', icon: 'two-sample-t', target: 'pp-two-sample-t', plotType: 'two-sample-t', fragment: 'stat-two-sample-t' },
   { id: 'stat.paired-t', category: 'Stat', label: 'Paired t', icon: 'paired-t', target: 'pp-paired-t', plotType: 'paired-t', fragment: 'stat-paired-t' },
   { id: 'stat.capability', category: 'Stat', label: 'Capability Analysis', icon: 'capability', target: 'pp-capability', plotType: 'capability', fragment: 'stat-capability' },
-  { id: 'stat.regression', category: 'Stat', label: 'Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
+  { id: 'stat.regression', category: 'Stat', label: 'Simple Linear Regression', icon: 'regression', target: 'pp-scatterplot', plotType: 'regression' },
   { id: 'stat.quantile-regression', category: 'Stat', label: 'Quantile Regression', icon: 'quantile-regression', target: 'pp-quantile-model', plotType: 'quantile-model', fragment: 'stat-quantile-regression' },
   { id: 'stat.quantile-saved-model', category: 'Stat', label: 'Score saved quantile model', icon: 'quantile-regression', target: 'pp-quantile-saved-model' },
   { id: 'edit.undo', category: 'Edit', label: 'Undo', icon: 'undo', control: 'pe-undo' },
@@ -158,7 +158,8 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     const target = findTarget(command);
     prepare(command);
-    reveal(target, ['stat.capability','stat.one-way-anova','stat.two-way-anova','stat.one-sample-t','stat.two-sample-t','stat.paired-t','stat.quantile-regression','stat.control','stat.xbar-r','stat.xbar-s','stat.median-r','stat.run-chart','stat.c-chart','stat.u-chart','stat.p-chart','stat.np-chart'].includes(command.id)?command.label:command.plotType?'Create Graph':undefined);
+    // The window is named after the tool, so several open windows can be told apart.
+    reveal(target, command.plotType || command.id === 'stat.quantile-regression' ? command.label : undefined);
     if (command.control) {
       target.focus({ preventScroll: true });
       target.click();

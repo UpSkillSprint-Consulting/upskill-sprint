@@ -18,7 +18,7 @@ function quickLocation(source){
  return sheetRange&&tableRange&&bounds.every(key=>Number.isInteger(sheetRange[key])&&sheetRange[key]===tableRange[key])?table:null;
 }
 
-// Imports a file in one step when there is nothing to decide. Otherwise returns {message} and the Open file window
+// Imports a file in one step when there is nothing to decide. Otherwise returns {message} and the Import data window
 // takes over. The worker independently checks the file policy, fingerprint and live role.
 export async function quickImportFile(file,type,api,{signal,progress=()=>{},ask,types:chosen=new Map()}={}){
  const stage=message=>{progress(message);signal?.throwIfAborted();};
@@ -321,7 +321,7 @@ export function createQuickImport({document,target,toolbar,welcomeButton,toolbar
      (formatted.length?' Read as text because of commas or symbols: '+safeText(formatted.slice(0,5).join(', '))+(formatted.length>5?' and '+(formatted.length-5)+' more':'')+
       '. To use them as numbers, set those cells to General in Excel and paste again.':''));
     if(canImport())onImported(result.dataset);
-   }else if(onReview(file,type,result.message,types))say('Continue in the Open file window.');
+   }else if(onReview(file,type,result.message,types))say('Continue in the Import data window.');
    else say('Finish or cancel the file that is already open, then try again.');
   }catch(error){
    if(current())say(controller.signal.aborted?'Import cancelled.':error.message??'Import failed.');

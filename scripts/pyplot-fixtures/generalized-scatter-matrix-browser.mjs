@@ -114,7 +114,7 @@ export async function checkGeneralizedScatterMatrix(browser,origin){
   await button(toolbar,'New').click();await enable();
   await member.getByText('Actions for '+name,{exact:true}).click();
   await button(member.locator('#wp-rows'),'Open').click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
   if(await dismiss.isVisible())await dismiss.press('Enter');
   await page.waitForFunction(()=>document.querySelector('.pp-gpm .js-plotly-plot')?._fullLayout?.width===780);
   assert.ok(await plot.evaluate(el=>el.data.some(trace=>trace.line?.color==='#aa204a')&&el.data.some(trace=>trace.name==='prediction interval')));

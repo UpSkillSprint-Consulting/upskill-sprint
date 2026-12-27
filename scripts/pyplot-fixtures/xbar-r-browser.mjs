@@ -47,7 +47,7 @@ export async function checkXbarR(browser,origin,{sChart=false,medianChart=false}
    await setup.getByText('Display and reporting',{exact:true}).click();
    await setup.getByLabel('Show measurements on the Median plot',{exact:true}).check();
   }
-  await setup.getByRole('button',{name:'Run '+chartName,exact:true}).click();
+  await setup.getByRole('button',{name:'Create '+chartName,exact:true}).click();
   await setup.getByText(chartName+' opened in Results.',{exact:true}).waitFor({state:'attached'});
   await setup.waitFor({state:'hidden'});
   const result=member.locator('#pp-result-document'),chart=result.locator('.pp-imr-result');
@@ -144,7 +144,7 @@ export async function checkXbarR(browser,origin,{sChart=false,medianChart=false}
    await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
    await member.getByText('Actions for '+name,{exact:true}).click();
    await member.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Workspace restored.'));
+   await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
    await close.press('Enter');
   };
   await saveAndReopen();
