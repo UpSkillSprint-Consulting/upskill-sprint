@@ -580,3 +580,30 @@ test('worksheet settings start on, survive a reload, and work when storage is bl
   blocked.set('row', false);
   assert.deepEqual([blocked.on('row'), blocked.on('focus')], [false, true]);
 });
+
+test('a phone shows results first and the project list last, and the pane buttons go there', async t => {
+  const [{ createApplicationShell }] = await modules;
+  const { window } = new JSDOM(markup, { url: 'https://pyplot.invalid/pyplot/', pretendToBeVisual: true });
+  t.after(() => window.close());
+  const { document } = window, scrolled = [];
+  const phone = { matches: true, addEventListener(type, listener) { this.change = listener; } };
+  window.matchMedia = query => query === '(max-width: 750px)' ? phone : { matches: false, addEventListener() {} };
+  window.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.id); };
+  const shell = createApplicationShell(document);
+  document.getElementById('pyplot-member').hidden = false;
+  shell.show('ready');
+  const panes = () => [...document.querySelectorAll('#pp-results-pane, #pp-worksheet-pane, #pp-project-navigator')].map(pane => pane.id);
+  const button = name => [...document.querySelectorAll('.pp-shell-titlebar button')].find(item => item.textContent === name);
+  assert.deepEqual(panes(), ['pp-results-pane', 'pp-worksheet-pane', 'pp-project-navigator']);
+  button('Project navigator').click();
+  assert.deepEqual(scrolled, ['pp-project-navigator']);
+  const navigator = document.getElementById('pp-project-navigator');
+  assert.equal(navigator.hidden, false, 'a pane further down is shown, not hidden out of sight');
+  assert.equal(document.activeElement, navigator);
+  phone.matches = false;
+  phone.change();
+  assert.equal(panes()[0], 'pp-project-navigator', 'a wide screen keeps the list on the left');
+  button('Project navigator').click();
+  assert.equal(navigator.hidden, true);
+  assert.equal(scrolled.length, 1);
+});
