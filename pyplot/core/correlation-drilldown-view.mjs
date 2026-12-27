@@ -25,14 +25,14 @@ export function createCorrelationDrillDown(document,host,{readPair,loadRenderer,
     section.hidden=false;
     title.textContent='Pair scatterplot';
     section.scrollIntoView({block:'nearest'});
-    message.textContent='Reading the eligible rows from the pinned worksheet…';
+    message.textContent='Reading the worksheet rows…';
     try{
       const data=await readPair(pair,controller.signal);
       if(task!==controller)return;
       const {xLabel,yLabel,n,cohort,points}=data;
       pairSource=pair.j;
       title.textContent=yLabel+' vs. '+xLabel+' · '+cohort;
-      message.textContent=n+' eligible worksheet rows.'+(points.length<n?' Showing '+points.length+' sampled observations.':'');
+      message.textContent=n+' usable worksheet rows.'+(points.length<n?' Showing '+points.length+' sampled observations.':'');
       if(!points.length)return;
       const library=await loadRenderer();
       if(task!==controller)return;

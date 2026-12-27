@@ -93,7 +93,7 @@ function numericColumns(values,definition,id){
  const magnitude=transformed.reduce((max,value)=>Math.max(max,Math.abs(value)),0)||1;
  const center=standardize?transformed.reduce((sum,value)=>sum+(value/magnitude)/values.length,0):0;
  const scale=standardize?Math.sqrt(transformed.reduce((sum,value)=>sum+(value/magnitude-center)**2/values.length,0)):1;
- if(scale===0)fail('A standardized predictor must vary across eligible rows.');
+ if(scale===0)fail('A standardized predictor must vary across usable rows.');
  const basis=standardize?Float64Array.from(transformed,value=>(value/magnitude-center)/scale):transformed;
  const columns=quantileContinuousTerms(id,degree).map(term=>({
   term,values:Float64Array.from(basis,value=>value**term.degree),
@@ -104,8 +104,8 @@ function numericColumns(values,definition,id){
 function factorColumns(values,id,reference,intercept){
  const levels=[...new Set(values)];
  if(levels.length<2||levels.length>LIMITS.maxTerms||levels.some(value=>!validLevel(value)))
-  fail('Each categorical predictor needs two to sixteen eligible levels.');
- if(reference!==undefined&&!levels.includes(reference))fail('The selected reference level has no eligible observations.');
+  fail('Each categorical predictor needs two to sixteen usable levels.');
+ if(reference!==undefined&&!levels.includes(reference))fail('The selected reference level has no usable observations.');
  // With an intercept, use treatment coding. Without one, use full indicators
  // for the first factor and treatment coding for subsequent factors.
  const baseline=intercept?(reference??levels[0]):null;
@@ -132,7 +132,7 @@ async function readQuantileModelRows(registry,input,{signal,onProgress}={}){
  await checkpoint();
  const candidates=await scopeRows(plan,checkpoint),get=projectionReader(plan);
  const [{rows,eligible,excluded,primaryReasons}]=await buildEligibility(plan,candidates,get,checkpoint,onProgress);
- if(eligible>LIMITS.maxRows)throw new DataError('STATISTICAL_RESOURCE_LIMIT','Select at most 2,000 eligible worksheet rows.');
+ if(eligible>LIMITS.maxRows)throw new DataError('STATISTICAL_RESOURCE_LIMIT','Select at most 2,000 usable worksheet rows.');
  if(!eligible)fail('The worksheet selection has no complete rows.');
  const values=new Map([responseId,...numbers,...factors].map(id=>[id,Array.from(rows,row=>get(row,id).value)]));
  return {datasetPin:plan.specification.datasetPin,sourceIndices:rows,rowIds:Array.from(rows,row=>plan.reader.rowId(row)),

@@ -78,7 +78,7 @@ export function createGpmControls(document,form){
  check(fitPanel,settings,'showR2','Show R²');
  check(fitPanel,settings,'includeFitBands','Include fit bands in auto range');
  color(fitPanel,settings,'fitColor','Fit line color');
- check(fitPanel,settings,'showN','Show eligible pair count');
+ check(fitPanel,settings,'showN','Show usable pair count');
  select(fitPanel,settings,'correlationScope','Correlation grouping',fitScopes);
  select(fitPanel,settings,'fitScope','Regression grouping',fitScopes);
  select(fitPanel,settings,'intervals','Regression intervals',intervals);

@@ -113,7 +113,7 @@ export async function checkTwoSampleT(browser,origin){
   await result.getByRole('button',{name:'Copy results',exact:true}).click();
   await result.getByRole('button',{name:'Copied',exact:true}).waitFor();
   const copied=await page.evaluate(()=>window.copiedReport);
-  assert.match(copied['text/plain'],/^2-Sample t: Day and Night[^\n]*\nSource: [^\n]+, version 1\n\nThere is evidence that the means of Day and Night differ/);
+  assert.match(copied['text/plain'],/^2-Sample t: Day and Night[^\n]*\nSource: (?![^\n]*version)[^\n]+\n\nThere is evidence that the means of Day and Night differ/);
   assert.match(copied['text/plain'],/\nTest\nDifference\t95% CI\tT-Value\tDF\tP-Value\t[^\n]+\n-1\.05\t/);
   assert.match(copied['text/html'],/<b>Descriptive statistics<\/b>[^]*<table/);
   // A second run with one other setting: both tabs say what differs, and removing it brings the plain name back

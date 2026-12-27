@@ -1,3 +1,4 @@
+import {worksheetSummary} from './worksheet-words.mjs';
 import {GPM,GPM_NAME,GPM_LIMIT,gpmColumn,normalizeGpmOptions} from './generalized-scatter-matrix.mjs';
 import {createGpmControls} from './generalized-scatter-controls.mjs';
 import {CORRELATION_BUBBLE_MATRIX,CORRELATION_HEATMAP,MAX_CORRELATION_VARIABLES} from './correlation-heatmap.mjs';
@@ -125,7 +126,7 @@ export function createCorrelationSetup({document,api,onResult,method=CORRELATION
     const ids=new Set(availableColumns().map(({id})=>id));
     selection=selection.filter(id=>ids.has(id));
     hoverIds=hoverIds.filter(id=>dataset?.columns.some(column=>column.id===id));
-    status.textContent=dataset?dataset.name+' · Source version '+dataset.version:'Choose a worksheet first.';
+    status.textContent=dataset?worksheetSummary(dataset):'Choose a worksheet first.';
     sync();
   }
 

@@ -82,7 +82,7 @@ function moments(values,sChart,medianChart){
  if(sChart&&!Number.isFinite(ss))fail('The values are too large to calculate subgroup variation.');
  let location=n?average:null;
  if(medianChart&&n){
-  if(n>10)fail('Median–R supports subgroups of at most 10 eligible readings.');
+  if(n>10)fail('Median–R supports subgroups of at most 10 usable readings.');
   const sorted=values.toSorted((a,b)=>a-b),mid=Math.floor(n/2);
   location=n%2?sorted[mid]:sorted[mid-1]/2+sorted[mid]/2;
  }

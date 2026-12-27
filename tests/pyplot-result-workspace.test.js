@@ -714,7 +714,7 @@ test('restored histogram snapshots open without recomputing and survive failed e
  view.datasets({datasets:[{id:dataset.id,version:2}]});
  await tick();
  assert.equal(calls,0);
- assert.match(root.textContent,/Reference histogram · Method version 1 · Source version 1/);
+ assert.match(root.textContent,/Histogram · From /);
  const click=label=>[...root.querySelectorAll('button')].find(button=>button.textContent===label).click();
  const summary=root.querySelector('#pp-result-data-summary');
  assert.equal(summary.hidden,true);
@@ -780,14 +780,14 @@ test('manual refresh preserves the previous output on failure and live refresh c
  const key=view.record({datasetId:'input',version:1,kind:'overview',columnIds:[]},data(1),'Overview');
  view.select(key,false);
  view.datasets({datasets:[{id:'input',version:2}]});
- assert.match(root.textContent,/newer dataset version/);
+ assert.match(root.textContent,/worksheet changed after this result/);
  assert.deepEqual(calls,[]);
  [...root.querySelectorAll('button')].find(button=>button.textContent==='Refresh from current data').click();
  await tick();
  assert.match(root.textContent,/Synthetic failure/);
  assert.match(root.textContent,/Profile version 1/);
  rejectRefresh=false;
- const policy=root.querySelector('[aria-label="Source refresh"]');
+ const policy=root.querySelector('[aria-label="When the data changes"]');
  policy.value='live';policy.dispatchEvent(new window.Event('change'));
  view.datasets({datasets:[{id:'input',version:3}]});
  view.datasets({datasets:[{id:'input',version:4}]});

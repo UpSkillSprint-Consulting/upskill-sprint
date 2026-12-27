@@ -52,7 +52,7 @@ export function studentCritical(df,level){
 
 export function scatterFitIntervals(group,gradient,mode,level){
  const {n,xx,scaleX,scaleY,min,max,sse}=group;
- if(n<3)return {intervalReason:'At least three eligible pairs are required for fit intervals.'};
+ if(n<3)return {intervalReason:'At least three usable pairs are required for fit intervals.'};
  const multiplier=(level===undefined?critical95(n-2):studentCritical(n-2,level))*Math.sqrt(sse/(n-2));
  const x=[],intervals={};
  if(mode!=='prediction')intervals.confidence={lower:[],upper:[]};

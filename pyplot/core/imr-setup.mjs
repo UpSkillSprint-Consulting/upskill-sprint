@@ -95,7 +95,7 @@ export function createImrSetup({document,api,onResult},kind=IMR){
  field(rows,'conditionOperator','Condition operator','select',[['eq','Equals'],['ne','Does not equal'],['lt','Less than'],['le','At most'],['gt','Greater than'],['ge','At least']],'eq');
  field(rows,'conditionValue','Condition value');
  field(rows,'leaveGaps','Leave gaps for excluded rows','checkbox');
- field(rows,'estimateMode','Rows to estimate limits','select',[['all','All eligible observations'],['include','Use only these rows'],['omit','Omit these rows']],'all');
+ field(rows,'estimateMode','Rows to estimate limits','select',[['all','All usable observations'],['include','Use only these rows'],['omit','Omit these rows']],'all');
  field(rows,'estimateRows',subgroupChart?'Baseline subgroup numbers':'Baseline worksheet rows');
  rows.append(node('p','Enter row numbers or ranges such as 3 12:15. If a row list and a condition are both set, either can match. Estimation-only omissions keep observations visible.'));
  const estimate=section('estimate',defectChart?'Historical parameters':subgroupChart?'Sigma estimation and historical parameters':'Moving range and historical parameters');

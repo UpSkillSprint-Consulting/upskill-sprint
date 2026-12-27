@@ -354,11 +354,11 @@ export async function computeCapability(dataset,request,{signal,onProgress}={}){
       rankings.sort((a,b)=>(a.aicc??Infinity)-(b.aicc??Infinity));
       models.overall=rankings.find(model=>!model.reason&&(model.historical||Number.isFinite(model.aicc)))??null;
       if(!models.overall)warnings.push(opts.fitParameters&&rankings[0]?.reason?
-        rankings[0].reason:'No eligible distribution could be fitted.');
+        rankings[0].reason:'No usable distribution could be fitted.');
       else if(opts.diagnostics)diagnostics=await distributionDiagnostics(sorted,models.overall,models.overall.ad??null,
         {level:.95,test:'ad'},checkpoint);
     }
-    if(!n)warnings.push('No eligible measurements for this period.');
+    if(!n)warnings.push('No usable measurements for this period.');
     else if(opts.mode!=='nonnormal'&&!models.overall)warnings.push('Overall capability requires nonzero variation and at least two measurements.');
     if(opts.mode!=='nonnormal'&&!models.potential)warnings.push('The requested potential capability estimate could not be calculated.');
     const target=opts.specifications.target;

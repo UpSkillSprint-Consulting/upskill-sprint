@@ -1,3 +1,4 @@
+import {worksheetSummary} from './worksheet-words.mjs';
 import {SCATTER_3D,SCATTER_3D_NAME,BUBBLE_NAME} from './scatter-3d.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
@@ -92,7 +93,7 @@ export function createScatter3dSetup({document,api,onResult}){
    input.value=available.some(item=>item.id===value)?value:available[index]?.id??'';
   }
   hover.replaceChildren(...columns.map(({id,name})=>new Option(name,id)));
-  status.textContent=next?next.name+' · Source version '+next.version:'Choose a worksheet first.';
+  status.textContent=next?worksheetSummary(next):'Choose a worksheet first.';
   sync();
  }
  form.addEventListener('change',()=>{sync();void updatePreview();});
@@ -112,7 +113,7 @@ export function createScatter3dSetup({document,api,onResult}){
   try{
    const data=await api.statisticalComputation(request,{signal:controller.signal});
    if(task!==controller||!ready)return;
-   if(!data.result.points.length){status.textContent='No worksheet rows have eligible coordinates and encodings.';return;}
+   if(!data.result.points.length){status.textContent='No worksheet rows have usable coordinates and encodings.';return;}
    const label=options.mode==='bubble'?BUBBLE_NAME:SCATTER_3D_NAME;
    status.textContent=onResult(data.request,data,(label+' · '+name).slice(0,120),editId)?label+' opened in Results.':'The workspace could not add this result.';
   }catch(error){if(task===controller)status.textContent=error.message;}

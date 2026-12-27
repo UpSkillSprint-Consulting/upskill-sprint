@@ -13,10 +13,12 @@ const sum=counts=>counts.reduce((a,b)=>a+b,0);
 const transpose=table=>table[0]?.map((_,i)=>table.map(row=>row[i]))??[];
 const compact=value=>value===null?'—':Number(value.toPrecision(4)).toString();
 const stars=p=>p===null?'':p<.001?'***':p<.01?'**':p<.05?'*':'';
-const headings=['X variable','Y variable','Group','Eligible pairs','Pearson r','Two-sided p','Adjusted q'];
+const headings=['X variable','Y variable','Group','Usable pairs','Pearson r','Two-sided p','Adjusted q'];
+// Downloaded files keep their column names, so scripts that read them still work.
+const csvHeadings=headings.map(name=>name==='Usable pairs'?'Eligible pairs':name);
 
 export function gpmCsv(data){
- const {result}=data,rows=[headings];
+ const {result}=data,rows=[csvHeadings];
  for(const pair of result.pairs){
   const x=result.variables[pair.i].label,y=result.variables[pair.j].label;
   if(pair.correlation)for(const stat of pair.correlation)rows.push([x,y,stat.label,stat.n,stat.r,stat.p,stat.q]);
@@ -27,7 +29,7 @@ export function gpmCsv(data){
 
 export function showGpmSummary(document,target,data){
  const table=document.createElement('table'),caption=table.createCaption();
- caption.textContent=data.result.eligibleRows+' eligible worksheet rows. Counts apply to each pair.';
+ caption.textContent=data.result.eligibleRows+' usable worksheet rows. Counts apply to each pair.';
  const header=table.createTHead().insertRow();
  for(const text of headings){
   const th=document.createElement('th');th.scope='col';th.textContent=text;header.append(th);

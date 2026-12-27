@@ -18,8 +18,8 @@ export function regressionReport(data){
  return {
   title:'OLS Regression Results',
   comparison:yColumn.name+' vs '+xColumn.name,
-  context:[grouped?'Separate models by group':'Pooled model','Source version '+request.source.version,
-   observations.included+' of '+observations.total+' eligible pairs'],
+  context:[grouped?'Separate models by group':'Pooled model',
+   observations.included+' of '+observations.total+' usable pairs'],
   source:request.source.datasetId,
   exclusions:excluded.length?'Excluded rows · '+excluded.map(([reason,n])=>reason.replace(/([A-Z])/g,' $1').toLowerCase()+' '+n).join(' · '):null,
   assumptions,
@@ -62,7 +62,7 @@ export function regressionSummaryText(data){
  const lines=[report.title,report.comparison,report.context.join(' · '),'Source: '+report.source];
  if(report.exclusions)lines.push(report.exclusions);
  for(const model of report.models){
-  lines.push('',model.title,'Eligible observations\t'+model.observations);
+  lines.push('',model.title,'Usable observations\t'+model.observations);
   if(model.warning)lines.push(model.warning);
   if(!model.model)continue;
   lines.push(...[...model.model,...model.fit].map(row=>row.join('\t')));

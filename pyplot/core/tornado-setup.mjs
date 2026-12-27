@@ -1,3 +1,4 @@
+import {worksheetSummary} from './worksheet-words.mjs';
 import {additiveBar} from './bar-chart.mjs';
 import {isHistogramCategory} from './histogram-groups.mjs';
 import {isScatterMeasurement} from './scatter-design.mjs';
@@ -73,7 +74,7 @@ export function createTornadoSetup({document,api,onResult}){
   const selected=new Set([...inputs.selectedOptions].map(option=>option.value));
   inputs.replaceChildren(...list(isScatterMeasurement));
   for(const option of inputs.options)option.selected=selected.has(option.value);
-  status.textContent=next?next.name+' · Source version '+next.version:'Choose a worksheet first.';
+  status.textContent=next?worksheetSummary(next):'Choose a worksheet first.';
   sync();
  }
  function query(){

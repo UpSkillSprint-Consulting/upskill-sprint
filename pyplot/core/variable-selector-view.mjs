@@ -482,9 +482,9 @@ export function createVariableSelectorView({document,api,onConfirm=()=>{},onCanc
    const rows=d.rows??d.totalRows??d.inspectedRows??d.scannedRows;
    const inspected=d.examinedRows??rows;
    if(Number.isInteger(inspected))issues.append(node('p',labelWords(d.mode??'')+' eligibility review · '+inspected+' of '+(d.totalRows??inspected)+' source rows examined.'));
-   if(d.pairs?.length)issues.append(diagnosticTable('Observation eligibility by pair',['Pair','Eligible','Excluded','Missing','Invalid','Unresolved','Censored'],d.pairs.slice(0,24).map(pair=>[
+   if(d.pairs?.length)issues.append(diagnosticTable('Observation eligibility by pair',['Pair','Usable','Excluded','Missing','Invalid','Unresolved','Censored'],d.pairs.slice(0,24).map(pair=>[
     [pair.x,pair.y].filter(Boolean).map(columnLabel).join(' → ')||'Selection',pair.eligible,pair.excluded,pair.counts?.missing,pair.counts?.invalid,pair.counts?.unresolved,pair.counts?.censored])));
-   if(d.roleChecks?.length)issues.append(diagnosticTable('Eligible observations by role',['Role and variable','Eligible','Missing','Invalid','Censored','Rule violations'],d.roleChecks.slice(0,48).map(role=>[
+   if(d.roleChecks?.length)issues.append(diagnosticTable('Usable observations by role',['Role and variable','Usable','Missing','Invalid','Censored','Rule violations'],d.roleChecks.slice(0,48).map(role=>[
     (roles().find(rule=>rule.id===role.roleId)?.label??labelWords(role.roleId))+' · '+columnLabel(role.columnId),role.eligible,role.missing,role.invalid,role.censored,role.violations])));
   }
   if(result.remapping?.length)issues.append(diagnosticTable('Column remapping',['Source column ID','Target column ID','Outcome','Type or unit changes'],result.remapping.slice(0,96).map(item=>[

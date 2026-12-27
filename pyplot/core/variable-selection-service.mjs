@@ -164,7 +164,7 @@ function inspectOutcomes(result,spec,diagnostics){
    else if(mode!=='allow')warnings.push(issue('DUPLICATE_TIME','Duplicate times may affect observation order.',key));
   }
  }
- if(pairs.some(pair=>!pair.eligible))warnings.push(issue('NO_ELIGIBLE_OBSERVATIONS','One or more selections have no eligible observations in the inspected scope.'));
+ if(pairs.some(pair=>!pair.eligible))warnings.push(issue('NO_ELIGIBLE_OBSERVATIONS','One or more selections have no usable observations in the inspected scope.'));
 }
 function workingSet(dataset,analysisId,roleId,query,options){
  fields(query,['search','offset','limit','types','measurementLevels','sort','selectedIds','selection','assignableOnly']);

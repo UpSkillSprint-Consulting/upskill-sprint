@@ -237,7 +237,7 @@ function makeFigure(data,graph,panels,{width,height,ranges,sharedRange,visible,c
    traces.push({type:'scatter',mode:'lines',xaxis:x,yaxis:y,x:[null],y:[null],name:esc(groupName+' (empty)'),
     line:{color:palette[(allGroups.get(groupId)??0)%palette.length]},hoverinfo:'skip',showlegend:true});
   }
-  if(!panel.traces.length)annotations.push({xref:x+' domain',yref:y+' domain',x:.5,y:.5,showarrow:false,text:'No eligible observations'});
+  if(!panel.traces.length)annotations.push({xref:x+' domain',yref:y+' domain',x:.5,y:.5,showarrow:false,text:'No usable observations'});
   const guideData=scatterGuideLayout(guides,ink,esc,{xAxis:x,yAxis:y});
   for(const shape of guideData.shapes){
    if(date&&shape.xref===x){shape.x0=coord(shape.x0,'date');shape.x1=coord(shape.x1,'date');}
@@ -381,7 +381,7 @@ export function renderTimeSeries(document,host,data,graph,loadRenderer,{onReady,
   }
   const count=[...shown.values()].reduce((sum,rows)=>sum+rows.size,0);
   const notes=[];
-  if(count<data.observations.included&&!data.warnings.includes('TIME_SERIES_NONPOSITIVE')&&!data.warnings.includes('TIME_SERIES_ZERO_BASE'))notes.push('Showing '+count+' of '+data.observations.included+' eligible observations. Full data CSV includes all eligible observations.');
+  if(count<data.observations.included&&!data.warnings.includes('TIME_SERIES_NONPOSITIVE')&&!data.warnings.includes('TIME_SERIES_ZERO_BASE'))notes.push('Showing '+count+' of '+data.observations.included+' usable observations. Full data CSV includes all usable observations.');
   if(data.observations.missingTimes)notes.push(data.observations.missingTimes+' rows have missing or invalid timestamps.');
   if(data.warnings.includes('TIME_SERIES_NONPOSITIVE'))notes.push('Nonpositive measurements are hidden on the log scale.');
   if(data.warnings.includes('TIME_SERIES_ZERO_BASE'))notes.push('A series with a zero starting value cannot be indexed to a percentage.');
@@ -506,7 +506,7 @@ export function renderTimeSeriesSummary(document,data,target){
  const node=(tag,label)=>{const element=document.createElement(tag);if(label)element.textContent=label;return element;};
  const {result,observations,request:{options}}=data;
  const table=node('table'),head=node('thead'),body=node('tbody');
- const totals=node('p',observations.included+' eligible measurements · '+observations.excluded+' excluded rows · '+
+ const totals=node('p',observations.included+' usable measurements · '+observations.excluded+' excluded rows · '+
   observations.missingTimes+' rows without a valid timestamp');
  const header=node('tr');
  for(const label of ['Series',...(options.facets.length?['Panel']:[]),...(options.groups.length?['Group']:[]),'N','Minimum','Maximum','Mean']){
