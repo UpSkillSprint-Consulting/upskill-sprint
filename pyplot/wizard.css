@@ -97,6 +97,9 @@
 .pp-table-scroll th,.pp-table-scroll td{text-align:left;padding:8px;border-bottom:1px solid var(--pp-border);overflow-wrap:anywhere}
 .pp-table-scroll th{background:var(--pp-soft)}
 .pp-explorer-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.pp-explorer-controls>a{padding-block:4px}
+/* These labels sit in a line of text, where the shared 2px is not enough for 24px. */
+:is(.pp-transform,.pp-vs-panel,#pp-theme-gallery) label:has(input:is([type=checkbox],[type=file])){padding-block:4px}
 .pp-explorer-controls label{display:grid;gap:4px;min-width:0;color:var(--pp-ink)}
 .pp-explorer select{max-width:min(100%,22rem)}
 .pp-explorer input[type="search"],.pp-explorer textarea{max-width:100%;padding:8px;color:var(--pp-ink);background:var(--pp-surface);border:1px solid var(--pp-border);border-radius:6px;font:inherit}

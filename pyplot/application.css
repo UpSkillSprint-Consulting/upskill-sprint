@@ -39,6 +39,18 @@
 /* The site sets headings in a serif face for lessons. The workspace uses one font throughout. */
 .pp-app :is(h1, h2, h3, h4, h5, h6) { font-family: inherit; }
 
+/* Click targets are at least 24px high (WCAG 2.2), and taller for fingers. :where() lets a tool set its own size. */
+:where(.pp-app) :where(button, select, summary) { min-block-size: 24px; }
+:where(.pp-app) :where(summary) { padding-block: 2.5px; }
+:where(.pp-app) :where(label:has(input:is([type="checkbox"], [type="radio"], [type="file"]))) { padding-block: 2px; }
+/* In a setup these rows have space around them, so the larger target uses that and nothing moves down. */
+:where(.pp-tool-window .pp-field:not(fieldset *)) > label:has(input:is([type="checkbox"], [type="radio"])) { margin-block: -2px; }
+:where(.pp-tool-window form) summary { margin-block: -2.5px; }
+@media (pointer: coarse) {
+  :where(.pp-app) :where(button, select) { min-block-size: 32px; }
+  :where(.pp-app) :where(summary, label:has(input:is([type="checkbox"], [type="radio"]))) { padding-block: 9px; }
+}
+
 .pp-app .pp-app-icon {
   width: var(--pp-app-icon-size);
   height: var(--pp-app-icon-size);

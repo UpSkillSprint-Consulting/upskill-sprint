@@ -1,3 +1,4 @@
+import {createTabOwner} from './tab-owner.mjs';
 import {createToolFinder} from './tool-finder.mjs';
 import {createBlankWorksheet} from './blank-worksheet.mjs';
 import {WORKSHEET_SETTINGS,worksheetSettings} from './worksheet-settings.mjs';
@@ -691,8 +692,8 @@ export function createApplicationShell(document) {
   const worksheetLabel = node('h2', 'Worksheet', 'pp-shell-pane-heading');
   worksheetLabel.id = 'pp-worksheet-label';
   const tabs = node('div', null, 'pp-shell-tabs');
-  tabs.setAttribute('role', 'tablist');
-  tabs.setAttribute('aria-label', 'Worksheets');
+  const tabOwner = createTabOwner(document, 'Worksheets');
+  tabs.append(tabOwner.root);
   const sheetActionStatus = node('div');
   sheetActionStatus.setAttribute('role', 'status');
   const explorer = byId('pp-explorer');
@@ -1113,6 +1114,7 @@ export function createApplicationShell(document) {
     if (!entries.has(currentDataset?.id)) explorer.setAttribute('aria-labelledby', 'pp-explorer-title');
     emptyWorksheets.hidden = Boolean(datasets.length);
     worksheetHeading.textContent = 'Worksheets (' + datasets.length + ')';
+    tabOwner.own([...entries.values()].map(entry => entry.tab));
     tabs.hidden = !datasets.length;
     updateBlankSheet();
     const active = datasets.find(dataset => dataset.id === currentDataset?.id);

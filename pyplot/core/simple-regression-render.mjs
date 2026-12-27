@@ -170,7 +170,7 @@ export function createRegressionDiagnostics({document,host,loadRenderer=()=>load
   const heading=document.createElement('h4');
   heading.textContent=dashboard?'Residual360':'Residual diagnostics';
   const target=document.createElement('div');
-  target.className='pp-regression-residuals';target.setAttribute('aria-label',dashboard?'Residual360 dashboard':'Four-in-one residual diagnostics');
+  target.className='pp-regression-residuals';target.setAttribute('role','group');target.setAttribute('aria-label',dashboard?'Residual360 dashboard':'Four-in-one residual diagnostics');
   const chartSize=graph.formatting?.chartSize;
   if(!dashboard&&chartSize)target.style.width='min(100%, '+chartSize.width+'px)';
   host.append(heading,target);
