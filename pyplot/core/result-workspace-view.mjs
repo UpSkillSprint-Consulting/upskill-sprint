@@ -95,7 +95,7 @@ import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
 import {dockPlotSetup} from './docked-plot-setup.mjs';
-import {createSettingsNavigation,settingName} from './settings-sidebar.mjs';
+import {createSettingsNavigation} from './settings-sidebar.mjs';
 import {APPLICATION_COMMANDS} from './application-commands.mjs';
 import {worksheetPlotSetups} from './worksheet-plot-setups.mjs';
 import {createResultGroupControls} from './result-group-controls.mjs';
@@ -813,44 +813,34 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   const setupBody=el('div');setupBody.className='pp-analysis-setup';
   setupBody.hidden=true;
   const setupStatus=el('p');setupStatus.setAttribute('role','status');
-  const setupSearchStatus=el('p');setupSearchStatus.setAttribute('role','status');
-  setupBody.append(setupStatus,setupSearchStatus);
-  const settingSections=[form,groupControls.form,sizeOptions,exportOptions];
-  function clearSearchMatches(){
-    for(const section of [...settingSections,setupBody])
-      for(const item of section.querySelectorAll('.pp-option-filtered'))item.classList.remove('pp-option-filtered');
-    for(const section of openedForSearch)section.open=false;
-    openedForSearch.clear();
-    searchMessage.textContent='';
-    setupSearchStatus.textContent='';
+  setupBody.append(setupStatus);
+  let filteredRows=new Set();
+  function showSearchMatches({query='',fields=[],matches=[]}={}){
+    const row=control=>[...control.labels??[]].find(label=>label.contains(control))??control;
+    const matchingRows=new Set(matches.map(row));
+    const hiddenRows=new Set(fields.map(row).filter(item=>!matchingRows.has(item)));
+    for(const item of filteredRows)if(!hiddenRows.has(item))item.classList.remove('pp-option-filtered');
+    for(const item of hiddenRows)item.classList.add('pp-option-filtered');
+    filteredRows=hiddenRows;
+    const matchingDisclosures=new Set();
+    for(const control of matches){
+      for(let parent=control.parentElement;parent&&parent!==editor;parent=parent.parentElement){
+        if(parent.localName==='details')matchingDisclosures.add(parent);
+      }
+    }
+    for(const section of openedForSearch){
+      if(!matchingDisclosures.has(section)){section.open=false;openedForSearch.delete(section);}
+    }
+    for(const section of matchingDisclosures){
+      if(!section.open){section.open=true;openedForSearch.add(section);}
+    }
+    const message=query?(matches.length?matches.length+' matching settings':'No matching settings for this chart'):'';
+    if(searchMessage.textContent!==message)searchMessage.textContent=message;
   }
   function resetSearch(){
     findSetting.value='';
-    clearSearchMatches();
+    showSearchMatches();
   }
-  function filterSettings(){
-    clearSearchMatches();
-    const query=findSetting.value.trim().toLowerCase();
-    if(!query)return;
-    let matches=0;
-    const setupMode=Boolean(analysisEditor?.plotSetup);
-    for(const section of setupMode?[setupBody]:settingSections){
-      for(const label of section.querySelectorAll('label')){
-        if(label.closest('[hidden]'))continue;
-        const name=label.control?settingName(label.control):label.textContent;
-        const match=name.toLowerCase().includes(query);
-        label.classList.toggle('pp-option-filtered',!match);
-        if(!match)continue;
-        matches++;
-        for(let parent=label.parentElement;parent!==editor;parent=parent.parentElement){
-          if(parent.localName==='details'&&!parent.open){parent.open=true;openedForSearch.add(parent);}
-        }
-      }
-    }
-    const message=setupMode?setupSearchStatus:searchMessage;
-    message.textContent=matches?matches+' matching settings':'No matching settings for this chart';
-  }
-  findSetting.addEventListener('input',filterSettings);
   function showInvalidSetting(event){
     resetSearch();
     for(let parent=event.target.parentElement;parent!==event.currentTarget;parent=parent.parentElement){
@@ -871,7 +861,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   const statisticsSection=statisticsGroup.parentElement;
   const editorStage=el('div');editorStage.className='pp-settings-stage';
   const settingsNav=createSettingsNavigation({
-    container:editorStage,viewport:editorBody,search:findSetting,
+    container:editorStage,viewport:editorBody,search:findSetting,onSearch:showSearchMatches,
     sources:()=>analysisEditor?.plotSetup?[{root:setupBody}]:[
       {label:'Data',root:dataSection},{label:'Statistics',root:statisticsSection},
       {label:'Layout',root:layoutGroup.parentElement},
@@ -954,7 +944,6 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       session.stopSetup=setup.cancel;
       setup.open();
       session.restoreSetup=dockPlotSetup({document,root:setup.root,body:setupBody,actions:setupActions,action:setup.action});
-      filterSettings();
       settingsNav.refresh();
       setupActions.append(discardSetup,formatSetup);
       setupStatus.textContent='';
@@ -2051,7 +2040,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     groupControls.form.hidden=!groupOnly;
     allGroupActions.hidden=groupOnly;
     groupControls.actions.hidden=!groupOnly;
-    if(findSetting.value)filterSettings();
+    if(findSetting.value)settingsNav.refresh();
   }
   function groupConfiguration(result,data){
     const scatter=result?.kind===SCATTERPLOT;

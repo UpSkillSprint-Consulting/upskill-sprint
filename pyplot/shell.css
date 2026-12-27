@@ -559,14 +559,14 @@
 .pp-sheet-rename { box-sizing: border-box; inline-size: 100%; block-size: 1.375rem; padding: 0 .2rem; font: inherit; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); outline: none; }
 .pp-sheet-settings { position: relative; }
 .pp-sheet-settings > summary { cursor: pointer; }
-.pp-sheet-settings > fieldset {
+.pp-sheet-settings-panel {
   position: absolute;
   inset: calc(100% + var(--pp-app-space-1)) 0 auto auto;
   z-index: 5;
-  display: grid;
-  gap: var(--pp-app-space-2);
   box-sizing: border-box;
-  inline-size: min(26rem, 84vw);
+  inline-size: min(34rem, 84vw);
+  max-block-size: min(26rem, 65dvh);
+  overflow: auto;
   margin: 0;
   padding: var(--pp-app-space-3);
   background: var(--pp-app-surface);
@@ -575,8 +575,9 @@
   box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
 }
 @media (max-width: 750px) {
-  .pp-sheet-settings > fieldset { position: static; inline-size: auto; margin-block-start: var(--pp-app-space-1); box-shadow: none; }
+  .pp-sheet-settings-panel { position: static; inline-size: min(34rem, 84vw); margin-block-start: var(--pp-app-space-1); box-shadow: none; }
 }
+.pp-sheet-settings fieldset { min-inline-size: 0; margin-block-end: var(--pp-app-space-2); }
 .pp-sheet-settings label { display: flex; gap: var(--pp-app-space-2); align-items: baseline; }
 @media (forced-colors: active) {
   .pp-shell-worksheet :is(.pp-sheet-current, .pp-sheet-picked, .pp-sheet-many td[aria-selected="true"]) { outline: 2px solid Highlight; outline-offset: -2px; }

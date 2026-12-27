@@ -451,6 +451,19 @@ try {
       assert.deepEqual(await marks(),['','','']);
       const sheetSettings=page.locator('.pp-sheet-settings');
       await sheetSettings.locator('summary').click();
+      const sheetNav=sheetSettings.getByRole('navigation',{name:'Analysis settings'});
+      await sheetNav.getByRole('button',{name:'Column headings',exact:true}).press('Enter');
+      assert.equal(await sheetSettings.getByRole('checkbox').count(),2);
+      const sheetSearch=sheetSettings.getByRole('searchbox',{name:'Find a setting'});
+      await sheetSearch.fill('Selection and highlighting');
+      assert.equal(await sheetNav.locator('button').count(),3);
+      await sheetNav.locator('button').first().press('Enter');
+      assert.equal(await sheetSettings.getByRole('checkbox').count(),3);
+      await sheetNav.getByRole('button',{name:'All settings',exact:true}).press('Enter');
+      const sheetDivider=sheetSettings.getByRole('separator',{name:'Settings sidebar width'});
+      await sheetDivider.press('End');
+      assert.equal(await sheetDivider.getAttribute('aria-valuenow'),await sheetDivider.getAttribute('aria-valuemax'));
+      await sheetDivider.press('Home');
       const sheetSwitches=await sheetSettings.getByRole('checkbox').all();
       assert.equal(sheetSwitches.length,5);
       for(const item of sheetSwitches){assert.equal(await item.isChecked(),true);await item.uncheck();}
@@ -481,6 +494,11 @@ try {
       await validationNav.getByRole('button',{name:'All settings',exact:true}).press('Enter');
       const worksheetControls=page.locator('#pp-worksheet-view-controls');
       const worksheetDivider=worksheetControls.getByRole('separator',{name:'Settings sidebar width',exact:true});
+      await worksheetDivider.press('End');
+      assert.equal(await worksheetDivider.getAttribute('aria-valuenow'),await worksheetDivider.getAttribute('aria-valuemax'));
+      const worksheetNavWidth=await explorerNav.evaluate(nav=>Math.round(nav.getBoundingClientRect().width));
+      assert.equal(Number(await worksheetDivider.getAttribute('aria-valuenow')),worksheetNavWidth);
+      await worksheetDivider.press('Home');
       await worksheetDivider.press('ArrowRight');
       assert.ok(Number(await worksheetDivider.getAttribute('aria-valuenow'))>120);
       assert.ok(await page.locator('#pe-search').isVisible());

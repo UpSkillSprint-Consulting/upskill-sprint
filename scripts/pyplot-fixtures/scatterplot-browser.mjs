@@ -1714,7 +1714,12 @@ export async function checkScatterplot(browser,origin){
   const trendlines=analysisSections.getByRole('button',{name:'Trendlines ›',exact:true});
   await trendlines.press('Enter');
   assert.equal(await analysisSections.getByRole('button',{name:'Trendline method ›',exact:true}).count(),0);
-  await search.fill('Trendline method');
+  await search.fill('Statistics Trendlines');
+  const matchingSettings=await analysisSections.locator('button').count();
+  assert.ok(matchingSettings>0,'A section-name search finds its controls');
+  assert.ok(await analysisEditor.getByText(matchingSettings+' matching settings',{exact:true}).isVisible());
+  assert.ok(await analysisEditor.getByLabel('Trendline method',{exact:true}).isVisible());
+  assert.equal(await analysisEditor.getByLabel('X measurement',{exact:true}).isVisible(),false);
   await analysisSections.getByTitle('Statistics › Trendlines › Trendline method',{exact:true}).click();
   assert.equal(await analysisEditor.getByLabel('Trendline method',{exact:true}).evaluate(node=>node===document.activeElement),true);
   if(process.env.PP_SHELL_SCREENSHOTS)await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/scatterplot-settings-sidebar.png'});

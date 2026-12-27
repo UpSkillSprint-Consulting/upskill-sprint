@@ -44,11 +44,11 @@ function createSettingsDivider(container,nav,viewport){
  let drag;
  function dimensions(){
   const style=view.getComputedStyle(container);
-  const width=Math.round(nav.getBoundingClientRect().width);
-  const available=width+viewport.getBoundingClientRect().width;
+  const measuredWidth=nav.getBoundingClientRect().width;
+  const available=measuredWidth+viewport.getBoundingClientRect().width;
   const min=parseFloat(style.getPropertyValue('--pp-settings-nav-min'))||120;
-  const max=Math.max(min,Math.floor(available-(parseFloat(style.getPropertyValue('--pp-settings-form-min'))||184)));
-  return {width,min,max,direction:style.direction==='rtl'?-1:1};
+  const max=Math.max(min,Math.round(available-(parseFloat(style.getPropertyValue('--pp-settings-form-min'))||184)));
+  return {width:Math.round(measuredWidth),min,max,direction:style.direction==='rtl'?-1:1};
  }
  function reportWidth(){
   const {width,min,max}=dimensions();
@@ -88,7 +88,7 @@ function createSettingsDivider(container,nav,viewport){
 }
 
 // Index the live form. Collapsed disclosures are searchable; inapplicable settings are excluded.
-export function createSettingsNavigation({container,viewport,search,sources,searchDescription}){
+export function createSettingsNavigation({container,viewport,search,sources,searchDescription,onSearch}){
  const document=viewport.ownerDocument;
  const nav=document.createElement('nav');
  nav.className='pp-settings-nav';
@@ -204,11 +204,14 @@ export function createSettingsNavigation({container,viewport,search,sources,sear
  function refresh(){
   const groups=index(), nodes=[], query=clean(search.value).toLowerCase();
   const section=applySection(groups,query);
+  const fields=[],matches=[];
   if(query){
    const visit=(group,parents)=>{
     const path=[...parents,group.name];
     for(const field of group.fields){
+     fields.push(field.target);
      if(![...path,field.name].join(' ').toLowerCase().includes(query))continue;
+     matches.push(field.target);
      const result=jump(field.name,field.target,0,group,path,true);
      const context=document.createElement('small');context.textContent=path.join(' › ');result.append(context);
      nodes.push(result);
@@ -243,6 +246,7 @@ export function createSettingsNavigation({container,viewport,search,sources,sear
    }else if(groups.length)nodes.push(visit(groups[0],[]));
    if(searchDescription)searchDescription.textContent='';
   }
+  onSearch?.({query,fields,matches});
   const visibilityChanged=nav.hidden===Boolean(groups.length);
   if(visibilityChanged)nav.hidden=divider.hidden=!groups.length;
   const active=document.activeElement;

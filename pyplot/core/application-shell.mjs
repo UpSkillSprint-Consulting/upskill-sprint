@@ -807,15 +807,24 @@ export function createApplicationShell(document) {
     tabMenu.open(tab,event.type==='contextmenu'&&(event.clientX||event.clientY)?{x:event.clientX,y:event.clientY}:undefined);
   }
   const sheetSettings = node('details', null, 'pp-sheet-settings');
-  const sheetOptions = node('fieldset'), clicks = worksheetSettings(document);
-  sheetOptions.append(node('legend', 'Selecting and renaming'));
+  const sheetSettingsPanel = node('div', null, 'pp-sheet-settings-panel');
+  const sheetOptions = node('div'), clicks = worksheetSettings(document);
+  const selectionSettings = node('fieldset');
+  selectionSettings.append(node('legend', 'Selection and highlighting'));
+  const columnSettings = node('fieldset');
+  columnSettings.append(node('legend', 'Column headings'));
+  sheetOptions.append(selectionSettings, columnSettings);
   for (const [id, text] of WORKSHEET_SETTINGS) {
     const row = node('label'), check = node('input');
     check.type = 'checkbox'; check.checked = clicks.on(id);
     check.addEventListener('change', () => clicks.set(id, check.checked));
-    row.append(check, text); sheetOptions.append(row);
+    row.append(check, text);
+    (id === 'rename' || id === 'types' ? columnSettings : selectionSettings).append(row);
   }
-  sheetSettings.append(node('summary', 'Worksheet settings'), sheetOptions);
+  sheetSettingsPanel.append(sheetOptions);
+  const sheetPreferences = addSettingsSidebar({document,container:sheetSettingsPanel,content:sheetOptions});
+  sheetSettings.append(node('summary', 'Worksheet settings'), sheetSettingsPanel);
+  sheetSettings.addEventListener('toggle', () => { if (sheetSettings.open) sheetPreferences.reset(); });
   sheetSettings.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !sheetSettings.open) return;
     event.preventDefault(); sheetSettings.open = false; sheetSettings.firstElementChild.focus();
@@ -826,7 +835,8 @@ export function createApplicationShell(document) {
   function openSheetSettings() {
     toggle(worksheet, worksheetToggle, true);
     sheetSettings.open = true;
-    sheetOptions.querySelector('input').focus();
+    sheetPreferences.refresh();
+    sheetSettingsPanel.querySelector('input[type="search"]').focus();
   }
   worksheetHeader.append(worksheetLabel, byId('pe-pin'), appliedView, worksheetToolsToggle,tabMenuTrigger,sheetSettings);
   const sheetTabs = node('div', null, 'pp-sheet-tabs');

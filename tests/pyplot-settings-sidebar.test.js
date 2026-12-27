@@ -2,6 +2,34 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {JSDOM}=require('jsdom');
 
+test('the separator reaches its announced maximum with fractional grid widths',async t=>{
+ const {addSettingsSidebar}=await import('../pyplot/core/settings-sidebar.mjs');
+ const {window}=new JSDOM('<main><form><label>Width <input></label></form></main>');
+ t.after(()=>window.close());
+ const document=window.document,container=document.querySelector('main'),form=document.querySelector('form');
+ let resized;
+ window.ResizeObserver=class {constructor(callback){resized=callback;} observe(){}};
+ addSettingsSidebar({document,container,content:form});
+ const nav=container.querySelector('nav'),divider=container.querySelector('[role=separator]');
+ let available=1145.4;
+ const navWidth=()=>Math.min(parseFloat(container.style.getPropertyValue('--pp-settings-nav-width'))||371.6,available-184);
+ nav.getBoundingClientRect=()=>({width:navWidth()});
+ form.getBoundingClientRect=()=>({width:available-navWidth()});
+ Object.defineProperty(divider,'offsetWidth',{value:14});
+ const press=key=>divider.dispatchEvent(new window.KeyboardEvent('keydown',{key,cancelable:true}));
+ resized();
+ press('End');
+ assert.equal(divider.getAttribute('aria-valuemax'),'961');
+ assert.equal(divider.getAttribute('aria-valuenow'),'961');
+ press('Home');
+ assert.equal(divider.getAttribute('aria-valuenow'),'120');
+ available=1145.6;
+ resized();
+ press('End');
+ assert.equal(divider.getAttribute('aria-valuemax'),'962');
+ assert.equal(divider.getAttribute('aria-valuenow'),'962');
+});
+
 test('the sidebar opens nested settings and searches the visible controls without changing their form',async t=>{
  const {addSettingsSidebar}=await import('../pyplot/core/settings-sidebar.mjs');
  const {window}=new JSDOM(`<main><form>
