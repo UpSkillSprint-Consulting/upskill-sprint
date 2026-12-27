@@ -15,7 +15,7 @@ export function densityPlotNote(data,formatting){
     bandwidths.length?'Effective bandwidth by group: '+bandwidths.join('; ')+'.':'',
     missing.length?'Density unavailable for '+missing.join(', ')+'. A curve requires varying measurements and a finite density scale.':'',
     groups.some(group=>rugs.has(group.key)&&group.n>DENSITY_RUG_LIMIT)?
-      'Rug marks show up to '+DENSITY_RUG_LIMIT+' observations per group. Density uses all eligible observations.':'',
+      'Rug marks show up to '+DENSITY_RUG_LIMIT+' observations per group. Density uses all usable observations.':'',
   ].filter(Boolean).join(' ');
 }
 

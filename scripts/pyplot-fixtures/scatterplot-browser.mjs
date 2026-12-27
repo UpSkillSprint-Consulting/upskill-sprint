@@ -1341,7 +1341,7 @@ export async function checkScatterplot(browser,origin){
   await result.getByText('Chart size',{exact:true}).click();
   const showSummary=result.getByRole('button',{name:'Show data summary',exact:true});
   const hideSummary=result.getByRole('button',{name:'Hide data summary',exact:true});
-  const summary=result.getByRole('table',{name:'Eligible pairs'});
+  const summary=result.getByRole('table',{name:'Usable pairs'});
   const plot=result.locator('.pp-result-plot');
   await plot.locator('.main-svg').first().waitFor();
   assert.equal(await showSummary.getAttribute('aria-expanded'),'false');
@@ -1354,7 +1354,7 @@ export async function checkScatterplot(browser,origin){
   await summary.waitFor({state:'hidden'});
   assert.equal(await chartNode.evaluate(node=>node.isConnected),true);
   await showSummary.press('Enter');
-  await result.getByText('3 eligible pairs of 4 source rows.').waitFor();
+  await result.getByText('3 usable pairs of 4 source rows.').waitFor();
   assert.equal(await result.getByRole('row',{name:'Missing 1',exact:true}).count(),1);
   const checkChart=async(y,size)=>page.waitForFunction(({y,size})=>{
    const graph=document.querySelector('#pp-result-document .pp-result-plot');
@@ -1398,7 +1398,7 @@ export async function checkScatterplot(browser,origin){
   assert.equal(await editor.getByLabel('Theme marker size',{exact:true}).inputValue(),'15');
   await page.keyboard.press('Escape');
   await editor.waitFor({state:'hidden'});
-  assert.equal(await result.getByRole('table',{name:'Eligible pairs'}).innerText(),original);
+  assert.equal(await result.getByRole('table',{name:'Usable pairs'}).innerText(),original);
   await inspector.getByLabel('Y measurement',{exact:true}).selectOption({label:'Temperature'});
   await inspector.getByLabel('Theme marker size',{exact:true}).fill('15');
   await inspector.getByText('Marginal plots',{exact:true}).click();
@@ -1498,7 +1498,7 @@ export async function checkScatterplot(browser,origin){
   await inspector.getByLabel('X and Y decimal places').fill('2');
   await inspector.getByRole('button',{name:'Apply graph options'}).press('Enter');
   const checkDesign=async(method='linear',layered=false)=>{
-   await result.getByRole('list',{name:'Scatterplot categories'}).getByText('Day: 2 eligible pairs').waitFor();
+   await result.getByRole('list',{name:'Scatterplot categories'}).getByText('Day: 2 usable pairs').waitFor();
    await result.getByText(/Top box plot \(X\): median 2/).waitFor();
    await result.getByText('Top box quartile method: exclusive median of halves.').waitFor();
    await result.getByText('Right histogram range: 3 pairs inside, 0 outside.').waitFor();
@@ -1511,7 +1511,7 @@ export async function checkScatterplot(browser,origin){
     await result.getByRole('list',{name:'Smoothed trendlines'}).getByText(/Night: This series has fewer pairs/).waitFor();
    }
    await result.getByText(/Y error bars: 3 pairs with asymmetric errors/).waitFor();
-   await result.getByRole('table',{name:'Eligible pairs'}).getByRole('columnheader',{name:'Passed'}).waitFor();
+   await result.getByRole('table',{name:'Usable pairs'}).getByRole('columnheader',{name:'Passed'}).waitFor();
    await page.waitForFunction(({method,layered})=>{
     const graph=document.querySelector('#pp-result-document .pp-result-plot');
     const traces=graph?._fullData;
@@ -1628,7 +1628,7 @@ export async function checkScatterplot(browser,origin){
     traces.some(trace=>trace.name==='Right · Day raincloud observations'&&trace.xaxis==='x2')&&
     traces.some(trace=>trace.name==='Right · Night box mean'&&trace.marker.symbol==='diamond'&&trace.xaxis==='x2');
   });
-  await result.getByRole('heading',{name:/Right marginal · Day · 2 eligible pairs/}).waitFor();
+  await result.getByRole('heading',{name:/Right marginal · Day · 2 usable pairs/}).waitFor();
   const scatterLayout=result.getByLabel('Group layout',{exact:true});
   await scatterLayout.selectOption('grid');
   const scatterCards=result.locator('.pp-scatter-panel-grid > section');

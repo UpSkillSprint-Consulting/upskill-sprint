@@ -67,7 +67,7 @@ test('nonnormal capability computes exponential tail PPM directly and supports b
   const constant=await fixture(Array.from({length:5},()=>[4,'A','P']));
   const {result}=await constant.run({mode:'nonnormal'});
   assert.equal(result.periods[0].models.overall,null);
-  assert.match(result.periods[0].warnings[0],/No eligible distribution/);
+  assert.match(result.periods[0].warnings[0],/No usable distribution/);
 });
 
 test('custom tolerance rescales normal and nonnormal indices while preserving fitted defect rates',async()=>{

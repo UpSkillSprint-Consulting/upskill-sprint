@@ -673,7 +673,7 @@ export function renderCapability(document,host,data,options,onWorksheetRow,onSto
     const headerEnd=reportText(title,32,font+7,true);
     const observation=acrossColumns?'measurements':'rows';
     const stage=request.options.indexNaming==='aiag-vda'?' · AIAG/VDA '+CAPABILITY_STAGES[request.options.processStage]:'';
-    let nextY=reportText(description+stage+' · '+number(sigmaMultiple)+' × σ tolerance · '+result.excluded+' ineligible '+observation+
+    let nextY=reportText(description+stage+' · '+number(sigmaMultiple)+' × σ tolerance · '+result.excluded+' unusable '+observation+
       ' · '+result.otherPeriod+' '+observation+' outside selected periods',headerEnd,font);
     if(acrossColumns)nextY=reportText('Subgroup columns · '+result.measurementColumns.map(({name})=>name).join(', '),nextY,font);
     nextY+=12;

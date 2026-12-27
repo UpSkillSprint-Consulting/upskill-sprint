@@ -116,7 +116,7 @@ export async function groupScatterRows(dataset,columnId,indices,checkpoint){
  for(let index=0;index<indices.length;index++){
   const raw=reader.value(indices[index],column),key=raw===''?null:raw;
   if(!values.has(key)){
-   if(labels.length===12)throw new DataError('STATISTICAL_RESOURCE_LIMIT','Choose a column with at most 12 categories among eligible pairs.');
+   if(labels.length===12)throw new DataError('STATISTICAL_RESOURCE_LIMIT','Choose a column with at most 12 categories among usable pairs.');
    values.set(key,labels.length);
    labels.push(key===null?'(Missing category)':String(key).slice(0,120));
    const digest=createSha256();

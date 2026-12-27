@@ -65,11 +65,11 @@ export async function checkStatisticalProfile(browser,address,errors){
   assert.equal(await page.evaluate(()=>window.profileTest.profiles()),0);
   await control('overview').focus();
   await page.keyboard.press('Enter');
-  await status('Exact profile complete.');
+  await status('Profile complete.');
   assert.match(await results.getByRole('table',{name:'Dataset overview',exact:true}).textContent(),/Cells15/);
   assert.equal(await page.evaluate(()=>document.activeElement.id),'sp-overview');
   await control('overview').click();
-  await status('Cached exact profile loaded.');
+  await status('Saved profile loaded.');
 
   await control('search').fill('control');
   assert.equal(await control('first').locator('option').count(),2);
@@ -80,7 +80,7 @@ export async function checkStatisticalProfile(browser,address,errors){
   await control('bins').fill('3');
   await control('run').focus();
   await page.keyboard.press('Enter');
-  await status('Exact profile complete.');
+  await status('Profile complete.');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'sp-run');
   assert.equal(await results.getByRole('table',{name:'Variable comparison',exact:true}).getByRole('columnheader',{name:'Assay (mg/L)'}).count(),1);
   assert.equal(await results.locator('.pp-sp-histogram[aria-hidden="true"]').count(),2);
@@ -98,7 +98,7 @@ export async function checkStatisticalProfile(browser,address,errors){
   await control('second').selectOption('');
   assert.equal(await control('bins').isDisabled(),true);
   await control('run').click();
-  await status('Exact profile complete.');
+  await status('Profile complete.');
   assert.match(await results.getByRole('table',{name:'Category frequency',exact:true}).textContent(),/Repeated/);
   assert.equal(await results.locator('img').count(),0);
   assert.match(await results.textContent(),/<img onerror=x>/);
@@ -109,14 +109,14 @@ export async function checkStatisticalProfile(browser,address,errors){
   await control('first').selectOption(assay);
   await control('second').selectOption(comparison);
   await control('run').click();
-  await status('Exact profile complete.');
+  await status('Profile complete.');
   assert.match(await results.getByRole('table',{name:'Relationship statistics',exact:true}).textContent(),/Pearson correlation1/);
 
   await control('kind').selectOption('duplicates');
   await control('first').selectOption(categorical);
   await control('second').selectOption('');
   await control('run').click();
-  await status('Exact profile complete.');
+  await status('Profile complete.');
   assert.match(await results.getByRole('table',{name:'Duplicate keys',exact:true}).textContent(),/Repeated key groups1/);
 
   await page.evaluate(()=>window.profileTest.fail());
@@ -124,7 +124,7 @@ export async function checkStatisticalProfile(browser,address,errors){
   await status('Profile could not finish. Simulated worker error.');
   assert.equal(await results.textContent(),'');
   await control('overview').click();
-  await status('Cached exact profile loaded.');
+  await status('Saved profile loaded.');
 
   await page.evaluate(()=>window.profileTest.hold());
   await control('overview').click();
@@ -149,7 +149,7 @@ export async function checkStatisticalProfile(browser,address,errors){
   await page.keyboard.press('Enter');
   await contains('sp-context','Statistical profile browser fixture · v1 · Historical version');
   await control('overview').click();
-  await status('Exact profile complete.');
+  await status('Profile complete.');
   assert.match(await results.textContent(),/Cells15/);
 
   await control('kind').selectOption('column');

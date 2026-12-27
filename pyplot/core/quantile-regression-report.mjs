@@ -10,7 +10,7 @@ export function renderQuantileRegression(document,data,target){
  const result=data.result.quantileRegression;
  const append=(parent,tag,text)=>{const element=document.createElement(tag);element.textContent=text;parent.append(element);return element;};
  append(target,'h4','Quantile Regression');
- append(target,'p',result.n.toLocaleString()+' eligible pairs of '+data.observations.total.toLocaleString()+
+ append(target,'p',result.n.toLocaleString()+' usable pairs of '+data.observations.total.toLocaleString()+
   ' source rows. One numeric predictor, pooled fit, unpenalized mean pinball loss.');
  const exclusions=Object.entries(data.observations.excluded).filter(([,count])=>count>0);
  if(exclusions.length)append(target,'p','Excluded pairs · '+exclusions.map(([reason,count])=>reason+' '+count.toLocaleString()).join(', '));

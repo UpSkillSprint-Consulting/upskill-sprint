@@ -465,7 +465,7 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         });
         if(histogram){
           traces.sort((a,b)=>Number(a.type==='scatter')-Number(b.type==='scatter'));
-          if(unavailableFits.length)updateNote('Fit unavailable for '+unavailableFits.join(', ')+'. Choose a distribution fit with eligible measurements.');
+          if(unavailableFits.length)updateNote('Fit unavailable for '+unavailableFits.join(', ')+'. Choose a distribution fit with usable measurements.');
         }
         const measurementGuides=raincloud||boxHistogram?guides?.map(guide=>
           raincloud||guide.kind==='band'?{...guide,axis:boxFigure.horizontal?'x':'y'}:guide):guides;
@@ -644,13 +644,13 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
               visiblePointCount=count;
               const total=x.length+(scatter.secondary?.alignment.x.length??0);
               const densityNote=density?(densityScope.outside?
-                densityScope.outside.toLocaleString()+' of '+densityScope.n.toLocaleString()+' eligible pairs fall outside the automatic density grid. Choose Full data range to include them in the contours.':
-                'Density uses all eligible primary X–Y pairs.'):'';
-              const modeNote=aggregateFusion?(density?densityNote:'Hexbin uses all eligible primary X–Y pairs.')+
+                densityScope.outside.toLocaleString()+' of '+densityScope.n.toLocaleString()+' usable pairs fall outside the automatic density grid. Choose Full data range to include them in the contours.':
+                'Density uses all usable primary X–Y pairs.'):'';
+              const modeNote=aggregateFusion?(density?densityNote:'Hexbin uses all usable primary X–Y pairs.')+
                 (scatter.frames||options.formatting?.presentation?.facetColumns?' Use Scatter or Bubble to show animation or scatter facets.':''):fusion?.sizes&&fusionHasBubbles(fusion.settings)?
                 'Bubble area scales with '+fusion.sizes.label+'. '+fusion.sizes.excluded+' primary pairs have no usable size.'+(sizeKey?.note?' '+sizeKey.note:''):'';
               updateNote([scaleNote,modeNote,observationOverlay&&count<total?'Showing '+count.toLocaleString()+' of '+
-                total.toLocaleString()+' eligible pairs as an evenly spaced display sample.':''].filter(Boolean).join(' '));
+                total.toLocaleString()+' usable pairs as an evenly spaced display sample.':''].filter(Boolean).join(' '));
             },
           });
           currentFactor=display.factor;

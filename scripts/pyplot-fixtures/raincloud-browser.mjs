@@ -107,7 +107,7 @@ export async function checkRaincloud(browser,origin){
   await result.getByRole('button',{name:'Show data summary',exact:true}).click();
   await result.getByRole('table',{name:'Raincloud Plot statistics',exact:true}).waitFor();
   await result.getByRole('table',{name:'Paired changes between consecutive conditions',exact:true}).waitFor();
-  await result.getByText(/26 of 26 eligible connector paths/).waitFor();
+  await result.getByText(/26 of 26 usable connector paths/).waitFor();
   await result.getByText('Find a subject',{exact:true}).click();
   await result.getByRole('searchbox',{name:'Subject ID',exact:true}).fill('Subject 12');
   await result.getByRole('button',{name:'Find subjects',exact:true}).press('Enter');

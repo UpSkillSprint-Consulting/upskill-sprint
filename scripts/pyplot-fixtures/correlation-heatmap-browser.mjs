@@ -256,7 +256,7 @@ export async function checkCorrelationBubbleMatrix(browser,origin){
   await page.mouse.click(mark.x+mark.width/2,mark.y+mark.height/2);
   await panel.locator('output.pp-note').filter({hasText:/Diameter \(mm\) × Pressure \(bar\): r = 1/}).waitFor();
   await panel.getByRole('button',{name:'Inspect selected pair',exact:true}).click();
-  await panel.getByText('24 eligible worksheet rows.',{exact:true}).waitFor();
+  await panel.getByText('24 usable worksheet rows.',{exact:true}).waitFor();
   await panel.locator('.pp-correlation-drilldown .main-svg').first().waitFor();
   await panel.getByRole('button',{name:'Close pair scatterplot',exact:true}).click();
   await panel.getByRole('button',{name:'Show data summary',exact:true}).click();

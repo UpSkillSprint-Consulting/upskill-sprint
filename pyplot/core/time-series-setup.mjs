@@ -222,7 +222,7 @@ export function createTimeSeriesSetup({document,api,onResult}){
   try{
    const data=await api.statisticalComputation(query,{signal:controller.signal});
    if(task!==controller||!ready)return;
-   if(!data.result.traces.length){status.textContent='No eligible observations match the selected columns and rows.';return;}
+   if(!data.result.traces.length){status.textContent='No usable observations match the selected columns and rows.';return;}
    task=null;sync();
    const currentResult=onResult(data.request,data,(TIME_SERIES_NAME+' · '+name).slice(0,120),editing?.id);
    status.textContent=currentResult?'Time Series Plot opened in Results.':'The workspace could not add this result.';

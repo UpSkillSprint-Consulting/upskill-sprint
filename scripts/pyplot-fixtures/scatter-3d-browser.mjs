@@ -195,7 +195,7 @@ export async function checkScatter3d(browser,origin,{fallback=false}={}){
   await editor.waitFor({state:'hidden'});
   await frame.locator('[data-spatial-view="xy"] .main-svg').first().waitFor();
   await result.getByRole('button',{name:'Show data summary',exact:true}).click();
-  await result.getByText(/4 of 4 eligible rows/).waitFor();
+  await result.getByText(/4 of 4 usable rows/).waitFor();
   await result.getByText('Export chart',{exact:true}).click();
   await result.getByLabel('Export format',{exact:true}).selectOption('csv');
   const [download]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);

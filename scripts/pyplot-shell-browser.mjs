@@ -626,9 +626,9 @@ try {
       await page.waitForFunction(()=>document.querySelector('.pp-result-plot')?._fullLayout?.plot_bgcolor==='#f0f1f2');
       const originalPlot=await results.locator('.pp-result-plot').elementHandle();
       await results.locator('summary').filter({hasText:/^More result actions$/}).click();
-      await results.getByRole('combobox',{name:'Source refresh'}).selectOption('frozen');
+      await results.getByRole('combobox',{name:'When the data changes'}).selectOption('frozen');
       assert.equal(await originalPlot.evaluate(plot=>plot.isConnected),true);
-      await results.getByRole('combobox',{name:'Source refresh'}).selectOption('manual');
+      await results.getByRole('combobox',{name:'When the data changes'}).selectOption('manual');
       if(process.env.PP_SHELL_SCREENSHOTS&&name==='Chromium'){
         for(const [width,height] of [[1120,640],[1600,900]]){
           await page.setViewportSize({width,height});

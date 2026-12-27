@@ -23,12 +23,12 @@ export function scatter3dCsvRows(data,points){
 export function renderScatter3dSummary(document,data,host){
  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  const {total,included,excluded}=data.observations,{groups,points,fits}=data.result;
- const report=node('section'),summary=node('p',included.toLocaleString()+' of '+total.toLocaleString()+' eligible rows. '+
+ const report=node('section'),summary=node('p',included.toLocaleString()+' of '+total.toLocaleString()+' usable rows. '+
   points.length.toLocaleString()+' available to display. '+excluded.coordinates.toLocaleString()+
   ' excluded for coordinates, '+excluded.encoding.toLocaleString()+' for size or color.');
  report.append(summary);
  const table=node('table'),head=node('thead'),body=node('tbody'),header=node('tr');
- for(const label of ['Group','Eligible rows','Display sample']){
+ for(const label of ['Group','Usable rows','Display sample']){
   const cell=node('th',label);cell.scope='col';header.append(cell);
  }
  head.append(header);table.append(head,body);
@@ -338,7 +338,7 @@ export function renderScatter3d(document,host,data,graph,onReady,onError,onSetti
   const grid=style.groupMode==='grid'&&view!=='linked'&&groups.length>pageSize;
   previous.hidden=next.hidden=!grid;previous.disabled=page===0;next.disabled=(page+1)*pageSize>=groups.length;
   status.textContent=(fallback?'3D rendering is unavailable here. Flat and linked plane views are available. ':'')+
-   (visibleRows().size<data.observations.included?visibleRows().size.toLocaleString()+' displayed of '+data.observations.included.toLocaleString()+' eligible rows.':'');
+   (visibleRows().size<data.observations.included?visibleRows().size.toLocaleString()+' displayed of '+data.observations.included.toLocaleString()+' usable rows.':'');
  }
  function attach(slot){
   if(slot.attached)return;

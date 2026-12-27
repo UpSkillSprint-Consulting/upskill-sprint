@@ -278,7 +278,7 @@ export async function fitPreparedDistribution(sample,id,checkpoint,fixed={}){
   const failure=reason=>({id,reason});
   const free=keys.filter(key=>!Object.hasOwn(fixed,key)),constrained=free.length!==keys.length;
   if(!n||free.length&&n<=free.length+1)return failure('Too few observations for this model.');
-  if(free.length&&min===max)return failure('All eligible observations are equal.');
+  if(free.length&&min===max)return failure('All usable observations are equal.');
   if(positive&&!shifted&&(family==='exponential'?min<0:min<=0))
     return failure(family==='exponential'?'Requires nonnegative observations.':'Requires positive observations.');
 

@@ -111,7 +111,7 @@ export function boxHistogramSummary(document,data,host){
  }
  if(data.request.options.histogram.fit)table('Histogram fit rankings',['Group','Distribution','ΔAICc'],
   series.flatMap(group=>group.distributionFit?.ranking?.map(item=>[group.label,histogramDistributionName(item.method),item.delta])??
-   [[group.label,'No eligible fit',null]]));
+   [[group.label,'No usable fit',null]]));
  table('Histogram bins',['Group','Lower edge','Upper edge',histogramScaleLabel(data.request.options.histogram.scale,series.length>1)],
   series.flatMap(group=>group.points.map(bin=>[group.label,bin.lower,bin.upper,bin.count])));
 }

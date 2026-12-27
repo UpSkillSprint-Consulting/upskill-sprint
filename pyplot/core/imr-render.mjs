@@ -571,7 +571,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   const notes={PRELIMINARY_BASELINE:'A stage uses fewer than 20 baseline subgroups. Treat its estimated limits as preliminary.',
    LOW_EXPECTED_COUNT:binomial?'At least one subgroup has fewer than 0.5 expected defective or nondefective units. Interpret its binomial limits with care.':
     'At least one subgroup has fewer than 0.5 expected defects. Interpret its Poisson limits with care.',
-   LIMITS_UNAVAILABLE:'A stage has no eligible baseline. Select a baseline or enter a historical '+(binomial?'defective proportion.':'defect rate.'),
+   LIMITS_UNAVAILABLE:'A stage has no usable baseline. Select a baseline or enter a historical '+(binomial?'defective proportion.':'defect rate.'),
    MISSING_EXPOSURE:binomial?'Subgroups with missing sizes appear as gaps.':'Subgroups with missing exposure appear as gaps.',
    FIXED_SIZE_VARIATION:'Actual subgroup sizes differ by more than 25% of the largest size. Review the assumed size used for straight limits.'};
   for(const [warning,message] of Object.entries(notes))if(data.warnings.includes(prefix+warning))report.append(node('p',message));
@@ -583,7 +583,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   if(data.warnings.includes('C_CHART_LOW_MEAN'))
    report.append(node('p','A stage averages fewer than 0.5 defects per sample. For low counts, assess the inspection exposure and precision before interpreting signals.'));
   if(data.warnings.includes('C_CHART_LIMITS_UNAVAILABLE'))
-   report.append(node('p','A stage has no eligible baseline counts. Select a baseline or enter a historical mean to calculate its limits.'));
+   report.append(node('p','A stage has no usable baseline counts. Select a baseline or enter a historical mean to calculate its limits.'));
  }
  if(sChart){
   let small=0,singletons=0;
@@ -612,7 +612,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   report.append(node('p',sChart?'An estimated stage has fewer than 60 baseline observations. Its limits are preliminary.':
    'An estimated stage has fewer than 100 baseline observations. Its limits are preliminary.'));
  if(!defectChart&&!runChart&&panel.stages.some(stage=>stage.sigma===null))
-  report.append(node('p',subgroup?'At least one stage has too few eligible subgroups to estimate control limits.':'At least one stage has too few valid moving ranges to estimate control limits.'));
+  report.append(node('p',subgroup?'At least one stage has too few usable subgroups to estimate control limits.':'At least one stage has too few valid moving ranges to estimate control limits.'));
  if(panel.stages.some(stage=>stage.sigma===0))
   report.append(node('p','An estimated stage has zero short-term variation. Run and zone rules are unavailable for that stage.'));
  const sizeWarnings=panel.stages.filter(stage=>stage.subgroupSizeWarning);
@@ -824,7 +824,7 @@ export function renderImr(document,host,data,graph,loadRenderer,{onReady,onError
   const analysis=countScale&&diagnosticBaseline.mode!=='chart'?diagnosticCache.get(stage.startRow):stage.diagnostic;
   diagnosticPlot.hidden=!analysis;
   if(!analysis){
-   diagnosticStatus.textContent='The diagnostic requires at least four eligible baseline subgroups and a positive '+(binomial?'defective':'defect')+' count.';
+   diagnosticStatus.textContent='The diagnostic requires at least four usable baseline subgroups and a positive '+(binomial?'defective':'defect')+' count.';
    return;
   }
   const {ratio,lower,upper,decision,points,fit,baseline}=analysis;

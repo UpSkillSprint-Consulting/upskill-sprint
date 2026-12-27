@@ -149,7 +149,7 @@ export function scatterMatrixSummary(document,data,graph,host){
   summary.textContent='Per-group correlation pairs';
   const table=document.createElement('table'),head=table.createTHead().insertRow(),body=table.createTBody();
   table.createCaption().textContent='Pearson correlations within each group';
-  for(const label of ['Variable 1','Variable 2','Group','Eligible pairs','Pearson r','Two-sided p','BH q']){
+  for(const label of ['Variable 1','Variable 2','Group','Usable pairs','Pearson r','Two-sided p','BH q']){
     const heading=document.createElement('th');heading.textContent=label;heading.scope='col';head.append(heading);
   }
   for(let i=0;i<variables.length;i++)for(let j=0;j<i;j++){
@@ -211,7 +211,7 @@ export function renderScatterMatrix(document,host,data,options){
   const sampling=pairs.some(row=>row.some(pair=>pair&&pair.samples.reduce((sum,group)=>sum+group.length,0)<pair.n));
   notes.textContent=(data.request.options.missing==='listwise'?'Listwise':'Pairwise')+
     ' complete observations · '+eligibleRows+' of '+sourceRows+' rows contribute · '+testedPairs+' tested pairs.'+
-    (sampling?' Scatter points are sampled by category in large panels. Fits, bins, and correlations use all eligible rows.':'')+
+    (sampling?' Scatter points are sampled by category in large panels. Fits, bins, and correlations use all usable rows.':'')+
     (settings.significance==='stars'?' * p < .05, ** p < .01, *** p < .001 (raw, two-sided).':'')+
     (diagonalPrimary==='normal'?' Normal fits use each group’s sample mean and standard deviation. A fit requires at least two distinct values.':'')+
     (diagonalPrimary==='ecdf'?' ECDF steps use full-data proportions and may be thinned for display.':'')+
@@ -428,7 +428,7 @@ export function renderScatterMatrix(document,host,data,options){
           const minX=x(matrixValue(column/bins,domains[j])),maxX=x(matrixValue((column+1)/bins,domains[j]));
           const maxY=y(matrixValue(row/bins,domains[i])),minY=y(matrixValue((row+1)/bins,domains[i]));
           const tile=rect(minX,minY,maxX-minX,maxY-minY,{fill:colors[0],'fill-opacity':Math.sqrt(count/max)});
-          tile.append(node('title',{},count+' eligible observations'));plot.append(tile);
+          tile.append(node('title',{},count+' usable observations'));plot.append(tile);
         });
       }else{
         const markers=[];

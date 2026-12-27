@@ -129,7 +129,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
       if (!target || target.closest('[inert]') ||
           (target.closest('[hidden]') && !canReveal(target))) reason = 'This workspace view is unavailable.';
       else if (command.control && (target.disabled || target.getAttribute('aria-disabled') === 'true')) {
-        reason = target.getAttribute('aria-description') || 'This workspace action is unavailable.';
+        reason = target.getAttribute('aria-description') || 'Not available right now.';
       }
     }
     return { enabled: !reason, reason: reason ?? null };

@@ -54,7 +54,7 @@ export function createScatterHoverView(document,field,api,xMeasurement,yMeasurem
   const row=data?.result?.alignment.sourceIndices[0];
   const source=data?.request?.source;
   if(row===undefined||!source){
-   cancelPreview();values.replaceChildren();status.textContent='No eligible points to preview.';return;
+   cancelPreview();values.replaceChildren();status.textContent='No usable points to preview.';return;
   }
   const {datasetId,version}=source;
   const ids=[...new Set([...chosen,...(requestSettings.showX?[xMeasurement.value]:[]),

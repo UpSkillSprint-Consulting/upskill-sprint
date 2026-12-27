@@ -1,3 +1,4 @@
+import {worksheetSummary} from './worksheet-words.mjs';
 import {BOX_VIOLIN} from './boxviolin.mjs';
 import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME} from './box-histogram.mjs';
 import {HISTOGRAM_FIT_CHOICES} from './histogram-distribution-fit.mjs';
@@ -191,7 +192,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   splitLeft.disabled=!split||invalid;
   splitNote.hidden=!split;
   splitNote.textContent=nested&&discovery?'Finding ordered subgroup combinations…':
-   invalid&&nested?'Split halves require exactly two eligible ordered subgroup combinations.':
+   invalid&&nested?'Split halves require exactly two usable ordered subgroup combinations.':
    invalid?'Select exactly two measurements, categories, or subgroup levels to split.':'Choose the group for the left half (bottom half in horizontal plots).';
   return invalid;
  }
@@ -251,11 +252,11 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
  }
  function selectionStatus(){
   if(isGrouped()){
-   if(!groups.options.length)return 'There are no eligible category levels.';
+   if(!groups.options.length)return 'There are no usable category levels.';
    if(!values(groups).length||values(groups).length>MAX_BOX_GROUPS)return 'Choose 1 to '+MAX_BOX_GROUPS+' category groups.';
   }
   if(subgroup.value){
-   if(!subgroupGroups.options.length)return 'There are no eligible subgroups in the selected categories.';
+   if(!subgroupGroups.options.length)return 'There are no usable subgroups in the selected categories.';
    if(!values(subgroupGroups).length||values(subgroupGroups).length>MAX_BOX_SUBGROUPS)return 'Choose 1 to '+MAX_BOX_SUBGROUPS+' subgroups.';
   }
   return '';
@@ -267,7 +268,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   const grouped=isGrouped();
   const findPaths=!grouped&&grouping[0].value&&(raincloud||combined&&arrangement.value==='split');
   if(!dataset||!columns[0].value||grouped&&!category.value||!grouped&&!findPaths&&(!usesSubgroupPicker()||!subgroup.value)){
-   status.textContent=dataset?dataset.name+' · Source version '+dataset.version:'Choose a worksheet first.';
+   status.textContent=dataset?worksheetSummary(dataset):'Choose a worksheet first.';
    update();return;
   }
   const controller=new AbortController();discovery=controller;update();
@@ -306,7 +307,7 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
   }
   populate(hover,choices(()=>true));
   rainControls?.adopt(choices(()=>true));
-  status.textContent=next?next.name+' · Source version '+next.version:'Choose a worksheet first.';
+  status.textContent=next?worksheetSummary(next):'Choose a worksheet first.';
   void discover();
  }
  function open(source,previous,id){
@@ -398,11 +399,11 @@ export function createBoxPlotSetup({document,api,onResult,method=BOX_PLOT}){
     variableWidth:variableWidth.checked,hoverColumns:values(hover),...(raincloud?{raincloud:rainControls.capture()}:{})});
    const data=await api.statisticalComputation(config,{signal:controller.signal,
     ...(distribution&&config.options.distribution==='auto'?{onProgress(completed,total){
-     if(task===controller)status.textContent=completed===0?'Preparing eligible measurements…':
+     if(task===controller)status.textContent=completed===0?'Preparing usable measurements…':
        'Comparing distributions · '+(completed-1)+' of '+(total-(method==='distribution-fit-comparison'?2:1))+' candidate fits';
     }}:{})});
    if(task!==controller)return;
-   if(!(simple?data.result.groups:data.result.boxes).length){status.textContent='No eligible measurements match the selected groups.';return;}
+   if(!(simple?data.result.groups:data.result.boxes).length){status.textContent='No usable measurements match the selected groups.';return;}
    const title=isGrouped()?columns[0].selectedOptions[0].textContent:dataset.name;
    status.textContent=onResult(data.request,data,name+' · '+title,editing?.id)?name+' opened in Results.':'The workspace could not add this result.';
   }catch(error){if(task===controller)status.textContent=error.message;}

@@ -154,7 +154,7 @@ export async function computeCorrelationHeatmap(dataset,request,{signal,onProgre
     if(category&&(complete?eligible:validCount>=1)){
       const value=level(category,row);
       if(!groups.has(value)){
-        if(groups.size===12)throw new DataError('STATISTICAL_RESOURCE_LIMIT','Choose a group column with up to 12 eligible categories.');
+        if(groups.size===12)throw new DataError('STATISTICAL_RESOURCE_LIMIT','Choose a group column with up to 12 usable categories.');
         groups.set(value,{key:histogramCategoryKey(categoryColumnId,value),label:value===null?'(Missing category)':String(value),indices:[]});
       }
       groups.get(value).indices.push(row);

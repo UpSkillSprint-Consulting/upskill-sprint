@@ -1,3 +1,4 @@
+import {worksheetSummary} from './worksheet-words.mjs';
 /** The setup window frame shared by the t-tests: fields, sections, the run and cancel buttons, and the calculation itself. */
 export function createTestForm({document,api,onResult},{method,name}){
  const root=document.getElementById('pp-'+method),form=document.createElement('form'),Option=document.defaultView.Option;
@@ -43,7 +44,7 @@ export function createTestForm({document,api,onResult},{method,name}){
    if(next?.id===dataset?.id&&next?.version===dataset?.version)return;
    stop();dataset=next;
    refill(dataset);
-   status.textContent=next?next.name+' · Source version '+next.version:'Choose a worksheet first.';
+   status.textContent=next?worksheetSummary(next):'Choose a worksheet first.';
    sync();
   }
   form.addEventListener('input',sync);form.addEventListener('change',sync);
