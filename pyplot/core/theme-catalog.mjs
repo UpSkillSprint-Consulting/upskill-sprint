@@ -272,6 +272,13 @@ const themes = Object.freeze([
   },
 ].map(defineTheme));
 
+// The standard theme on a dark page. It is not a choice of its own: saved results keep the standard theme.
+export const DARK_STANDARD_THEME = defineTheme({
+  id: DEFAULT_THEME_ID, name: 'QAT Professional', colorScheme: 'dark',
+  colors: { paper: '#172438', plot: '#1D2C44', text: '#F1F5F9', mutedText: '#CBD5E1', axis: '#8FA1BA', grid: '#35475F' },
+  paletteIds: { categorical: 'dark-and-bold' },
+});
+
 const themesById = new Map(themes.map(theme => [theme.id, theme]));
 const palettesById = new Map(palettes.map(palette => [palette.id, palette]));
 

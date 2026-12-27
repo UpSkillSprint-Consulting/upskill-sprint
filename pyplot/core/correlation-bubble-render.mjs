@@ -3,7 +3,7 @@ import {chartHeight,MAX_CHART_SIZE,observeChartSize} from './chart-sizing.mjs';
 import {CORRELATION_BUBBLE_DEFAULTS,correlationCellState,correlationCohorts,correlationPairKey} from './correlation-format.mjs';
 import {correlationDescription,correlationPairDescription,correlationPText,correlationRamp} from './correlation-render.mjs';
 import {createCorrelationDrillDown} from './correlation-drilldown-view.mjs';
-import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
+import {createPlotlyThemeTemplate,markColor} from './plotly-theme-adapter.mjs';
 
 const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const toolbar={displaylogo:false,displayModeBar:'hover',scrollZoom:false,modeBarButtons:[
@@ -150,12 +150,14 @@ export function renderCorrelationBubbleMatrix(document,host,data,graph,loadRende
     layout.yaxis={...axis,range:fixed.slice().reverse(),scaleanchor:'x',scaleratio:1,
       showgrid:graph.formatting?.horizontalGrid??graph.grid,title:{text:escape(graph.verticalLabel)}};
     if(position&&settings.showSizeLegend)sizeKey(layout,maxDiameter,template.layout.font.color,position);
+    // Strong correlations have deep colors, which need an edge on a dark chart.
+    const outline=markColor('#000000',template.layout.plot_bgcolor)==='#000000'?0:1;
     const marks={type:'scatter',mode:'markers',showlegend:false,x:points.map(point=>point.x),y:points.map(point=>point.y),
       customdata:points.map(point=>point.detail),text:points.map(point=>escape(point.detail)),hovertemplate:'%{text}<extra></extra>',
       marker:{size:points.map(({r})=>r===null||r===0?Math.min(5,cell*.45):bubbleDiameter(r,maxDiameter)),
         opacity:points.map(point=>settings.bubbleOpacity*(point.state==='filtered' ? .22 : 1)),
         symbol:points.map(point=>point.r===null?'x':'circle'),color:points.map(point=>point.r??0),
-        coloraxis:'coloraxis',line:{color:template.layout.font.color,width:points.map(point=>point.r===null||point.r===0?1:0)}}};
+        coloraxis:'coloraxis',line:{color:template.layout.font.color,width:points.map(point=>point.r===null||point.r===0?1:outline)}}};
     // Put labels on a theme-colored backing so their contrast does not depend on the bubble hue or opacity.
     if((settings.showR||settings.showP)&&labels){
       const size=Math.max(7,Math.min(fontSize,cell/(settings.showP?4:3)));

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {checkThemePresets} from './theme-presets-browser.mjs';
+import {checkDarkCharts} from './dark-charts-browser.mjs';
 import { readFile } from 'node:fs/promises';
 import { deserializeWorkspace } from '../../pyplot/core/workspace-portable.mjs';
 
@@ -234,6 +235,7 @@ export async function checkReferenceHistogram(browser,origin) {
     assert.equal(await histogramChart.evaluate(node=>node.isConnected),true);
     await showSummary(panel).click();
     await waitForResult(2);
+    await checkDarkCharts(page,panel);
     const resultId=await tab.getAttribute('id');
     const original=await intervals.locator('tbody').innerText();
     const inspector=ui.getByRole('complementary',{name:'Graph Options'});

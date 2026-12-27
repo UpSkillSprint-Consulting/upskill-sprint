@@ -4,7 +4,8 @@ import {customizeChartImage,chartLegendEntries,hasImageOptions,imageDimensions} 
 import {MAX_PROBABILITY_DISPLAY_DECIMALS,normalizeProbabilityResult,probabilityFormattingKeys,PROBABILITY_AREA_COLORS} from './probability-result-contract.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
-import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
+import {lightPicture} from './light-picture.mjs';
+import {createPlotlyThemeTemplate,markColor} from './plotly-theme-adapter.mjs';
 import {DEFAULT_THEME_ID,listThemes} from './theme-catalog.mjs';
 import {distributionDefinition,fitDistribution} from './distribution-fit.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
@@ -401,7 +402,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const template=createPlotlyThemeTemplate(theme.value||undefined,overrides);
   const palettes=template.layout.colorway;
   const colors=[first.color.value,second.color.value].map((color,index)=>
-   overrides.paletteId&&color===modelColors[index]?palettes[index]:color);
+   color!==modelColors[index]?color:overrides.paletteId?palettes[index]:markColor(color,template.layout.plot_bgcolor));
   const traces=[],areaLabels=[];
   const lo=xMin.valueAsNumber,hi=xMax.valueAsNumber;
   if(Number.isFinite(lo)&&Number.isFinite(hi)&&lo>=hi)throw new RangeError('Chart X minimum must be less than the maximum.');
@@ -664,7 +665,9 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
      exportBackground:exportBackground.value,exportLegend:exportLegend.value,exportSummary:exportSummary.value}).filter(([,value])=>value!==undefined&&value!=='auto'));
     imageDimensions(plot.clientWidth||680,plot.clientHeight||410,settings,type==='png');
     const styled=hasImageOptions(settings);
-    const raw=await renderer.toImage(plot,{format:styled?'svg':type});
+    const drawn=lightPicture(plot,()=>figure(data));
+    Object.assign(drawn.layout,{width:plot.clientWidth||680,height:plot.clientHeight||410});
+    const raw=await renderer.toImage(drawn,{format:styled?'svg':type});
     const summaryLines=settings.exportSummary==='include'?[
      data.message,...data.specRows.map(row=>row[0]+' · Observed outside '+(Number.isFinite(row[5])?format(row[5])+'%':'—')+
       ' · Theoretical outside '+(Number.isFinite(row[6])?format(row[6])+'%':'—')),
@@ -819,6 +822,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  });
  update();
  return {root,adopt,willSelect:clear,show(state){ready=state==='ready';if(!ready){themeTicket++;listedThemes=[];pickedTheme=null;renderThemePicker();clear();adopt(null);}root.hidden=!ready;update();},
+  recolor(){redraw();},
   open(next){adopt(next);update();void loadThemes();},
   edit(){form.hidden=false;analysis.open=true;mode.focus();},
   format(){form.hidden=false;formatting.open=true;void loadThemes();theme.focus();},

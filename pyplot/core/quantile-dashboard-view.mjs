@@ -8,6 +8,7 @@ import {QUANTILE_LINKED_AXES,linkedQuantileRange,linkedWorksheetPoints} from './
 import {renderQuantilePanelData} from './quantile-dashboard-accessibility.mjs';
 import {listPalettes,listThemes} from './theme-catalog.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
+import {lightPicture} from './light-picture.mjs';
 import {renderQuantileDashboardReports} from './quantile-dashboard-reports.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {chartHeight,MIN_CHART_SIZE,observeChartSize} from './chart-sizing.mjs';
@@ -378,14 +379,16 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
    legend:{...layout.legend,orientation:'h',y:-.25},shapes:figure.shapes},zoom,
    notes:[axisX.note,axisY.note].filter(Boolean)};
  }
- async function exportPanel(id,plot,format,ticket,copy=false){
+ async function exportPanel(id,plot,figure,format,ticket,copy=false){
   if(!authorize||!alive(ticket)||!plot.data)return;
   const verify=authorize();
   const image=(async()=>{
    const current=await verify;
    if(!alive(ticket)||!current())throw new Error('The active dashboard changed.');
    const {width,height}=plot.layout;
-   const url=await renderer.toImage(plot,{format,width,height});
+   const picture=lightPicture(plot,()=>configFigure(figure,id));
+   Object.assign(picture.layout,{width,height});
+   const url=await renderer.toImage(picture,{format,width,height});
    if(!alive(ticket)||!current())throw new Error('The active dashboard changed.');
    return url;
   })();
@@ -474,9 +477,9 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
    });
    const exports=[];
    if(authorize){
-    for(const format of ['png','svg'])exports.push(button(actions,'Save '+format.toUpperCase(),()=>void exportPanel(id,plot,format,ticket)));
+    for(const format of ['png','svg'])exports.push(button(actions,'Save '+format.toUpperCase(),()=>void exportPanel(id,plot,figure,format,ticket)));
     if(browser.ClipboardItem&&browser.navigator.clipboard?.write)
-     exports.push(button(actions,'Copy panel',()=>void exportPanel(id,plot,'png',ticket,true)));
+     exports.push(button(actions,'Copy panel',()=>void exportPanel(id,plot,figure,'png',ticket,true)));
    }
    for(const node of exports)node.disabled=true;
    pending.push({plot,figure,exports,id,card,canvas});plots.push(plot);
@@ -527,6 +530,7 @@ export function renderQuantileDashboard(document,host,data,{view,graph,onChange,
  });
  if(root.open)draw();
  return {
+  recolor(){if(root.open)draw();},
   // The host is the Graph Options panel, or null when that panel closes: unsaved changes go with it.
   dock(panel){
    if(panel){if(appearance.parentElement!==panel){panel.replaceChildren(appearance);void loadSavedThemes();}}
