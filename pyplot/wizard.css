@@ -1,6 +1,6 @@
 /* Scoped import-wizard styles; no overrides of global navigation or controls. */
-.pp-wizard{--pp-border:#c7ceda;--pp-muted:#475569;--pp-accent:#4f46a5;--pp-surface:#fff;--pp-ink:#172033;--pp-soft:#f4f5fa;--pp-focus:#2459bb;box-sizing:border-box;margin:28px 0;padding:clamp(16px,3vw,28px);border:1px solid var(--pp-border);border-radius:16px;background:var(--pp-surface);color:var(--pp-ink)}
-[data-theme="dark"] .pp-wizard,.dark .pp-wizard{--pp-border:#64748b;--pp-muted:#cbd5e1;--pp-accent:#c4b5fd;--pp-surface:#172033;--pp-ink:#f1f5f9;--pp-soft:#202b40;--pp-focus:#a5b4fc}
+.pp-wizard{--pp-border:#c7ceda;--pp-muted:#475569;--pp-accent:#2459bb;--pp-on-accent:#fff;--pp-surface:#fff;--pp-ink:#172033;--pp-soft:#f4f5fa;--pp-focus:#2459bb;box-sizing:border-box;margin:28px 0;padding:clamp(16px,3vw,28px);border:1px solid var(--pp-border);border-radius:16px;background:var(--pp-surface);color:var(--pp-ink)}
+[data-theme="dark"] .pp-wizard,.dark .pp-wizard{--pp-border:#64748b;--pp-muted:#cbd5e1;--pp-accent:#a9c7ff;--pp-on-accent:#172a42;--pp-surface:#172033;--pp-ink:#f1f5f9;--pp-soft:#202b40;--pp-focus:#a5b4fc}
 .pp-wizard[hidden],.pp-wizard [hidden]{display:none!important}
 .pp-wizard *{box-sizing:border-box}
 .pp-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -9,7 +9,10 @@
 .pp-wizard fieldset{margin:0;padding:0;border:0;min-width:0}
 .pp-wizard legend{font-size:1rem;font-weight:600;margin:12px 0;color:var(--pp-ink)}
 .pp-wizard button{font:inherit;min-height:40px;padding:8px 15px;border:1px solid var(--pp-border);border-radius:8px;background:var(--pp-surface);color:var(--pp-ink);cursor:pointer}
-.pp-wizard button.pp-primary{background:#4f46a5;color:white;border-color:#4f46a5}
+.pp-wizard button.pp-primary{background:var(--pp-accent);color:var(--pp-on-accent);border-color:var(--pp-accent)}
+/* Every box that takes typing looks like the lists beside it. :where() lets a tool set its own size. */
+:where(.pp-wizard) :where(input:not([type=checkbox],[type=radio],[type=color],[type=range],[type=file]),textarea){max-width:100%;padding:8px 9px;border:1px solid var(--pp-border);border-radius:6px;background:var(--pp-surface);color:var(--pp-ink);font:inherit}
+:where(.pp-wizard) :where(input:not([type=checkbox],[type=radio],[type=color],[type=range],[type=file]),textarea):where(:disabled){background:var(--pp-soft);color:var(--pp-muted)}
 .pp-wizard button:disabled{opacity:.55;cursor:not-allowed}
 .pp-wizard :focus-visible{outline:3px solid var(--pp-focus);outline-offset:3px}
 

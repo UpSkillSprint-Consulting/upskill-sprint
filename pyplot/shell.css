@@ -682,7 +682,7 @@
 .pp-sheet-tab-swatch { flex: none; inline-size: 1.6rem; block-size: 1.1rem; border: 1px solid var(--pp-app-border); border-radius: 2px; background: var(--pp-app-accent); }
 .pp-sheet-tab-name { box-sizing: border-box; min-block-size: var(--pp-app-control-size); padding-inline: var(--pp-app-space-2); font: inherit; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); border-radius: var(--pp-app-control-radius); }
 .pp-chart-favorites label { display: block; }
-.pp-shell-navigator > input { max-width: 100%; box-sizing: border-box; }
+.pp-shell-navigator > input { max-width: 100%; box-sizing: border-box; min-block-size: var(--pp-app-control-size); padding-inline: var(--pp-app-space-2); font: inherit; color: var(--pp-app-text); background: var(--pp-app-surface); border: 1px solid var(--pp-app-border); border-radius: var(--pp-app-control-radius); }
 .pp-chart-size-options form, .pp-chart-axis-options form, .pp-image-export-options form {
   display: flex;
   flex-wrap: wrap;

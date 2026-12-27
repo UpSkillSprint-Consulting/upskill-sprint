@@ -36,6 +36,9 @@
   --pp-app-limit: #f0a3a7;
 }
 
+/* The site sets headings in a serif face for lessons. The workspace uses one font throughout. */
+.pp-app :is(h1, h2, h3, h4, h5, h6) { font-family: inherit; }
+
 .pp-app .pp-app-icon {
   width: var(--pp-app-icon-size);
   height: var(--pp-app-icon-size);
