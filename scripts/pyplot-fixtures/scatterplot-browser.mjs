@@ -1700,6 +1700,13 @@ export async function checkScatterplot(browser,origin){
   assert.ok(plotBox.x+plotBox.width<=editorBox.x+1,'The chart and editor must not overlap');
   assert.ok(plotBox.y<editorBox.y+editorBox.height,'The chart should remain beside the editor');
   const search=analysisEditor.getByRole('searchbox',{name:'Find a setting'});
+  const trendlines=analysisSections.getByRole('button',{name:'Trendlines ›',exact:true});
+  await trendlines.press('Enter');
+  const trendlineSetting=analysisSections.getByRole('button',{name:'Trendline method ›',exact:true});
+  assert.equal(await trendlineSetting.getAttribute('data-depth'),'2');
+  await trendlineSetting.press('Enter');
+  assert.equal(await analysisEditor.getByLabel('Trendline method',{exact:true}).evaluate(node=>node===document.activeElement),true);
+  if(process.env.PP_SHELL_SCREENSHOTS)await page.screenshot({path:process.env.PP_SHELL_SCREENSHOTS+'/scatterplot-settings-sidebar.png'});
   await search.fill('theme marker size');
   assert.equal(await analysisEditor.getByLabel('Theme marker size',{exact:true}).inputValue(),'15');
   const applyChanges=analysisEditor.getByRole('button',{name:'Apply changes',exact:true});

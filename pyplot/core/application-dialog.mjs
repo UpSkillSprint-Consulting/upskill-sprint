@@ -1,5 +1,7 @@
+import {addSettingsSidebar} from './settings-sidebar.mjs';
+
 // A controller can edit in its existing panel or reuse it in a native modal.
-export function createApplicationDialog({document, panel, labelId, onCancel, onReturn = () => {}}) {
+export function createApplicationDialog({document, panel, labelId, onCancel, onReturn = () => {}, settingsSidebar=false}) {
   const dialog = document.createElement('dialog');
   dialog.className = 'pp-shell-dialog';
   dialog.setAttribute('aria-labelledby', labelId);
@@ -13,7 +15,7 @@ export function createApplicationDialog({document, panel, labelId, onCancel, onR
   panel.after(dialog);
   const home = document.createComment('Application dialog panel');
   panel.before(home);
-  let returnTo;
+  let returnTo, sidebar;
   function dismiss({cancel = false, restoreFocus = true} = {}) {
     if (!dialog.open) return;
     dialog.close();
@@ -37,6 +39,10 @@ export function createApplicationDialog({document, panel, labelId, onCancel, onR
       content.append(panel);
       content.scrollTop = 0;
       dialog.showModal();
+      if(settingsSidebar){
+        sidebar??=addSettingsSidebar({document,container:content,content:panel});
+        sidebar.refresh();
+      }
       panel.focus();
     },
     dismiss,

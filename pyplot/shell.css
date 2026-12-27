@@ -932,7 +932,7 @@
 .pp-result-tabs { flex: 1 1 12rem; min-inline-size: 0; }
 .pp-shell-pane-heading:has(.pp-result-tabs:not([hidden])) { gap: 0 var(--pp-app-space-3); padding-block-end: var(--pp-app-space-1); }
 .pp-result-workspace h3, .pp-result-workspace h4, .pp-result-workspace p { overflow-wrap: anywhere; }
-#pp-result-inspector { width: min(var(--pp-result-inspector-width, 272px), 32vw); border-inline-start: 1px solid var(--pp-app-border); padding-inline-start: .75rem; }
+#pp-result-inspector { width: min(calc(var(--pp-result-inspector-width, 272px) + 8rem), 43vw); border-inline-start: 1px solid var(--pp-app-border); padding-inline-start: .75rem; }
 #pp-result-inspector {
   max-height: min(65dvh, 44rem);
   overflow: auto;
@@ -966,6 +966,70 @@
 /* What went wrong belongs beside the button that was pressed. */
 .pp-tool-window-body form > [role="status"]:not(:empty):has(+ .pp-plot-setup-footer) { position: sticky; bottom: calc(var(--pp-app-control-size) + 2 * var(--pp-app-space-2)); z-index: 2; margin: 0; padding-block: var(--pp-app-space-1); background: var(--pp-app-surface); }
 .pp-option-filtered { display: none !important; }
+.pp-settings-stage, .pp-settings-surface {
+  display: grid;
+  grid-template-columns: minmax(7rem, 34%) minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+  container-type: inline-size;
+}
+.pp-settings-surface { grid-template-rows: auto minmax(0, 1fr); }
+.pp-settings-surface:has(> .pp-settings-nav[hidden]) { display: block; }
+.pp-settings-surface > :not(.pp-settings-nav, .pp-settings-content) { grid-column: 1 / -1; }
+.pp-settings-stage { grid-template-rows: minmax(0, 1fr); }
+.pp-settings-stage:has(> .pp-settings-nav[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.pp-settings-nav {
+  overflow: auto;
+  min-inline-size: 0;
+  padding: .45rem .35rem;
+  background: var(--pp-app-subtle);
+  border-inline-end: 1px solid var(--pp-app-border);
+}
+.pp-settings-nav[hidden], .pp-settings-search[hidden] { display: none; }
+.pp-settings-branch + .pp-settings-branch:not([data-nested]) { margin-block-start: .35rem; }
+.pp-settings-branch[data-nested] {
+  margin-inline-start: .35rem;
+  padding-inline-start: .45rem;
+  border-inline-start: 1px solid var(--pp-app-border);
+}
+#pyplot-member .pp-settings-nav .pp-settings-link {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--pp-app-control-size);
+  text-align: start;
+  padding: .25rem .4rem;
+  font-size: .82rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border-color: transparent;
+}
+#pyplot-member .pp-settings-link[data-depth="0"] { font-weight: 650; }
+#pyplot-member .pp-settings-link:hover,
+#pyplot-member .pp-settings-link[aria-current="location"] {
+  border-color: var(--pp-app-accent);
+  background: var(--pp-app-surface);
+}
+.pp-settings-link small { display: block; color: var(--pp-app-muted); font-weight: 400; }
+.pp-settings-surface > .pp-settings-search { margin-block-end: .5rem; width: 100%; }
+.pp-settings-content, .pp-analysis-editor-body { overflow: auto; min-inline-size: 0; min-block-size: 0; }
+.pp-settings-surface > .pp-settings-content { padding-inline: .65rem .25rem; }
+.pp-tool-window-body.pp-settings-surface { overflow: hidden; }
+.pp-tool-window-body.pp-settings-surface:has(> .pp-settings-nav[hidden]) { overflow: auto; }
+.pp-tool-window-body.pp-settings-surface .pp-plot-setup-footer { bottom: 0; margin-block-end: 0; }
+.pp-shell-dialog-content.pp-settings-surface { max-block-size: 75dvh; }
+.pp-probability-settings { max-block-size: min(42rem, 70dvh); }
+.pp-probability-settings > form { display: grid; gap: .65rem; align-content: start; }
+.pp-quantile-graph-options.pp-settings-surface { grid-template-rows: auto auto minmax(0, 1fr) auto auto; max-block-size: min(42rem, 70dvh); }
+@container (max-width: 22rem) {
+  .pp-settings-nav { grid-column: 1 / -1; max-block-size: 9rem; border-inline-end: 0; border-block-end: 1px solid var(--pp-app-border); }
+  .pp-settings-content, .pp-analysis-editor-body { grid-column: 1 / -1; }
+}
+.pp-settings-stage:has(> .pp-settings-nav:not([hidden])) { grid-auto-rows: minmax(0, 1fr); }
+.pp-analysis-editor-header { border-block-end: 1px solid var(--pp-app-border); padding-block: .5rem; }
+.pp-analysis-editor-header input { width: 100%; }
+#pp-result-inspector > section,
+.pp-shell-dialog-content > section:has(> .pp-settings-stage) { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-block-size: min(56dvh, 39rem); }
 .pp-analysis-editor-body > p[role="status"]:empty { display: none; }
 #pp-result-inspector details > div { padding-block: var(--pp-app-space-1); }
 #pp-result-inspector form, .pp-result-workspace dialog form { display: grid; gap: .4rem; }
@@ -1073,7 +1137,7 @@
   padding: .75rem 1rem;
 }
 .pp-analysis-editing .pp-analysis-editor-header { border-bottom: 1px solid var(--pp-app-border); }
-.pp-analysis-editing .pp-analysis-editor-heading, .pp-analysis-editing .pp-analysis-editor-nav {
+.pp-analysis-editing .pp-analysis-editor-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1117,7 +1181,7 @@
     max-height: max(16rem, min(65dvh, calc(100cqh - .25rem)));
   }
   @container pp-analysis (min-width: 46rem) {
-    .pp-result-layout.pp-analysis-editing { grid-template-columns: minmax(0, 1fr) minmax(22rem, 39%); }
+    .pp-result-layout.pp-analysis-editing { grid-template-columns: minmax(0, 1fr) minmax(27rem, 48%); }
     .pp-analysis-editing #pp-result-inspector { grid-column: 2; }
     .pp-analysis-editing #pp-result-graph-options > details:first-child > div {
       grid-template-columns: repeat(2, minmax(0, 1fr));

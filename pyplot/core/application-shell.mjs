@@ -5,6 +5,7 @@ import {createApplicationDialog} from './application-dialog.mjs';
 import {APPLICATION_COMMANDS, CONTROL_CHART_GROUPS, PLOT_COMMANDS, PLOT_FAMILIES} from './application-commands.mjs';
 import {createApplicationIcon} from './application-icons.mjs';
 import {createToolWindowManager} from './tool-windows.mjs';
+import {addSettingsSidebar} from './settings-sidebar.mjs';
 import {WORKSHEET_TAB_COLORS,tabTextColor} from './worksheet-tab-colors.mjs';
 import {createSheetTabMenu,editTabName} from './sheet-tab-menu.mjs';
 
@@ -646,6 +647,7 @@ export function createApplicationShell(document) {
       if(windowControls.hidden!==hidden){windowControls.hidden=hidden;scheduleToolbarFit();}
     },
   });
+  const toolSettings=new Map();
   for (const id of tools) {
     const host = node('div', null, 'pp-shell-tool');
     const target = byId(id);
@@ -679,6 +681,7 @@ export function createApplicationShell(document) {
   let analysisTrigger, cancelAnalysis = () => {}, startAnalysis = () => {}, editAnalysis = () => {};
   const analysisDialog = createApplicationDialog({
     document, panel: selector, labelId: 'vs-title',
+    settingsSidebar: true,
     onCancel: () => cancelAnalysis(),
     onReturn: () => configure.focus(),
   });
@@ -1012,6 +1015,11 @@ export function createApplicationShell(document) {
     else if (host && target !== configure) {
       pinSetupActions(target,host);
       toolWindows.open(host, {trigger: document.activeElement, title});
+      const body=host.querySelector('.pp-tool-window-body');
+      if(!toolSettings.has(host)&&body.contains(target)&&!target.querySelector('.pp-settings-surface')){
+        toolSettings.set(host,addSettingsSidebar({document,container:body,content:target}));
+      }
+      toolSettings.get(host)?.refresh();
     }
     const connectionPanel = target.closest('.pp-shell-status details');
     if (connectionPanel) connectionPanel.open = true;

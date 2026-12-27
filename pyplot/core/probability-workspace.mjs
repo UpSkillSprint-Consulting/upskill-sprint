@@ -36,6 +36,8 @@ function selectedNumbers(sorted,count=401){
  return Array.from({length:count},(_,i)=>sorted[Math.round(i*(sorted.length-1)/(count-1))]);
 }
 
+import {addSettingsSidebar} from './settings-sidebar.mjs';
+
 export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>null,host,onRecord,onChange}){
  const root=host??document.getElementById('pp-probability-distributions'),browser=document.defaultView;
  const element=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el;};
@@ -199,11 +201,14 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  summaryToggle.addEventListener('click',()=>{showSummary(summary.hidden);saveFormatting();});
  const runActions=element('div');runActions.className='pp-probability-actions';
  runActions.append(run,cancel);
- analysis.append(worksheet,primary,secondary,spec,runActions);
- form.append(analysis,formatting);
+ analysis.append(worksheet,primary,secondary,spec);
+ runActions.classList.add('pp-plot-setup-footer');
+ form.append(analysis,formatting,runActions);
  exportActions.append(actions);simulationOptions.append(simulation);
  resultTools.append(summaryToggle,saveActions,exportActions,simulationOptions,sizing.controls);
- result.append(status,sizing.viewport,resultTools,summary);dashboard.append(form,result);root.append(dashboard);
+ const settingsPanel=element('div');settingsPanel.className='pp-probability-settings';settingsPanel.append(form);
+ result.append(status,sizing.viewport,resultTools,summary);dashboard.append(settingsPanel,result);root.append(dashboard);
+ const settingsSidebar=addSettingsSidebar({document,container:settingsPanel,content:form});
  const groupColors=new Map(),modelColors=['#126d8a','#a04924'];
  const numeric=control=>Number.isFinite(control.valueAsNumber)?control.valueAsNumber:undefined;
  const tickPlaces=()=>Math.max(0,Math.min(Math.trunc(numeric(decimals)??MAX_PROBABILITY_DISPLAY_DECIMALS),MAX_PROBABILITY_DISPLAY_DECIMALS));
@@ -823,9 +828,9 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  update();
  return {root,adopt,willSelect:clear,show(state){ready=state==='ready';if(!ready){themeTicket++;listedThemes=[];pickedTheme=null;renderThemePicker();clear();adopt(null);}root.hidden=!ready;update();},
   recolor(){redraw();},
-  open(next){adopt(next);update();void loadThemes();},
-  edit(){form.hidden=false;analysis.open=true;mode.focus();},
-  format(){form.hidden=false;formatting.open=true;void loadThemes();theme.focus();},
+  open(next){adopt(next);update();settingsSidebar.refresh();void loadThemes();},
+  edit(){form.hidden=false;analysis.open=true;settingsSidebar.refresh();mode.focus();},
+  format(){form.hidden=false;formatting.open=true;settingsSidebar.refresh();void loadThemes();theme.focus();},
   capture(){saveFormatting();return committed&&structuredClone(committed);},
   async restore(request,source,{publish=false}={}){
    clear();ready=true;root.hidden=false;analysis.open=false;restoreSettings(request,source);restoring=!publish;

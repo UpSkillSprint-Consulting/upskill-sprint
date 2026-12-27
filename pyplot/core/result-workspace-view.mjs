@@ -94,6 +94,7 @@ import {boxPlotCsv,renderBoxPlotSummary} from './boxplot-render.mjs';
 import {normalizeStatisticalRequest} from './statistical-computation.mjs';
 import {createApplicationDialog} from './application-dialog.mjs';
 import {dockPlotSetup} from './docked-plot-setup.mjs';
+import {createSettingsNavigation,settingName} from './settings-sidebar.mjs';
 import {APPLICATION_COMMANDS} from './application-commands.mjs';
 import {worksheetPlotSetups} from './worksheet-plot-setups.mjs';
 import {createResultGroupControls} from './result-group-controls.mjs';
@@ -208,7 +209,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(!inspector.hidden)quantileDashboard?.edit();
       return;
     }
-    if(!inspector.hidden){loadForm(documents.get(active));(groupControls.groupOnly()?groupControls.scope:fields.title).focus();}
+    if(!inspector.hidden){loadForm(documents.get(active));settingsNav.select(general);(groupControls.groupOnly()?groupControls.scope:fields.title).focus();}
   });
   inspect.id='pp-format-active-result';
   const edit=button('Edit analysis',()=>{
@@ -836,8 +837,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     for(const section of setupMode?[setupBody]:settingSections){
       for(const label of section.querySelectorAll('label')){
         if(label.closest('[hidden]'))continue;
-        const name=[...label.childNodes].filter(node=>!node.matches?.('input,select,textarea'))
-          .map(node=>node.textContent).join(' ');
+        const name=label.control?settingName(label.control):label.textContent;
         const match=name.toLowerCase().includes(query);
         label.classList.toggle('pp-option-filtered',!match);
         if(!match)continue;
@@ -862,8 +862,6 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   setupBody.addEventListener('invalid',showInvalidSetting,true);
   sizeOptions.open=exportOptions.open=true;
   dataGroup.append(editSetup);
-  const editorNav=el('nav');editorNav.className='pp-analysis-editor-nav';
-  editorNav.setAttribute('aria-label','Analysis settings');editorNav.hidden=true;
   const editorBody=el('div');editorBody.className='pp-analysis-editor-body';
   const setupActions=el('div');setupActions.className='pp-analysis-setup-actions';setupActions.hidden=true;
   const discardSetup=button('Discard changes',()=>closeAnalysisEditor());
@@ -871,24 +869,24 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   footer.append(setupActions);
   const dataSection=dataGroup.parentElement;
   const statisticsSection=statisticsGroup.parentElement;
-  for(const [label,section] of [
-    ['Data',dataSection],['Statistics',statisticsSection],['Layout',layoutGroup.parentElement],
-    ['Style',general],['Axes',axesGroup.parentElement],['Legend',legendGroup.parentElement],['Export',exportOptions],
-  ]){
-    editorNav.append(button(label,()=>{
-      resetSearch();
-      if(form.contains(section)&&groupControls.groupOnly()){
-        groupControls.allGroups();syncGroupScope();
-      }
-      section.open=true;
-      section.firstElementChild.focus();
-      section.scrollIntoView({block:'nearest'});
-    }));
-  }
+  const settingsNav=createSettingsNavigation({
+    viewport:editorBody,search:findSetting,
+    sources:()=>analysisEditor?.plotSetup?[{root:setupBody}]:[
+      {label:'Data',root:dataSection},{label:'Statistics',root:statisticsSection},
+      {label:'Layout',root:layoutGroup.parentElement},
+      {label:'Style',root:general,subsection:'Chart titles'},
+      {label:'Style',root:themeSettings,subsection:'Theme and appearance'},
+      {label:'Style',root:groupControls.form,subsection:'Selected group'},
+      {label:'Axes',root:axesGroup.parentElement},{label:'Axes',root:sizeOptions,subsection:'Size and axis bounds'},
+      {label:'Legend',root:legendGroup.parentElement},{label:'Export',root:exportOptions},
+    ],
+  });
+  const editorStage=el('div');editorStage.className='pp-settings-stage';
+  editorStage.append(settingsNav.nav,editorBody);
   const editorHeader=el('div');editorHeader.className='pp-analysis-editor-header';
-  editorHeader.append(editorHeading,findSetting,editorNav);
+  editorHeader.append(editorHeading,findSetting);
   editorBody.append(searchMessage,groupControls.scopeBar,form,groupControls.form,sizeOptions,exportOptions,setupBody);
-  editor.append(editorHeader,editorBody,footer);inspector.append(editor);
+  editor.append(editorHeader,editorStage,footer);inspector.append(editor);
   editor.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&analysisEditor&&!event.defaultPrevented){
       event.preventDefault();
@@ -925,7 +923,6 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     editorTitle.textContent=title;
     editor.setAttribute('aria-labelledby',editorTitle.id);
     closeAnalysis.hidden=false;
-    editorNav.hidden=Boolean(plotSetup);
     edit.setAttribute('aria-controls',inspector.id);
     edit.setAttribute('aria-expanded','true');
     if(!plotSetup)apply.textContent='Apply changes';
@@ -934,6 +931,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     inspector.setAttribute('aria-labelledby',editorTitle.id);
     inspect.setAttribute('aria-expanded','false');
     dockChartSettings();
+    settingsNav.select(plotSetup?null:dataSection);
     if(hadPreview)renderChart();
     editorBody.scrollTop=0;
     const resultsPane=root.closest('.pp-shell-results');
@@ -955,6 +953,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       setup.open();
       session.restoreSetup=dockPlotSetup({document,root:setup.root,body:setupBody,actions:setupActions});
       filterSettings();
+      settingsNav.refresh();
       setupActions.append(discardSetup,formatSetup);
       setupStatus.textContent='';
       editorBody.scrollTop=0;
@@ -978,7 +977,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     layout.classList.remove('pp-analysis-editing');
     editorTitle.textContent='Graph Options';
     editor.removeAttribute('aria-labelledby');
-    closeAnalysis.hidden=editorNav.hidden=true;
+    closeAnalysis.hidden=true;
     edit.removeAttribute('aria-controls');
     edit.removeAttribute('aria-expanded');
     apply.textContent='Apply graph options';
@@ -989,6 +988,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     inspector.scrollTop=0;
     dockChartSettings();
     dockQuantileOptions();
+    if(!inspector.hidden)settingsNav.select(general);
   }
 
   function closeAnalysisEditor({showInspector}={}){
