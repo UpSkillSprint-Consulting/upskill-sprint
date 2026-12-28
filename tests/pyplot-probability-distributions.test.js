@@ -126,12 +126,16 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
  };
  try{
   view.show('ready');view.adopt({id:'sheet',version:2,rowCount:4,columns:cols});
+  const dashboard=view.root.querySelector('.pp-probability-dashboard'),settings=view.root.querySelector('form > details');
+  assert.equal(dashboard.dataset.ppResult,'none','no room is kept for a chart that is not there');
+  settings.open=false;view.open({id:'sheet',version:2,rowCount:4,columns:cols});assert.equal(settings.open,true);
   change('Analysis mode','observed');change('Measurement or calculation column','measure');change('Group by','group');
   change('Lower specification limit','-0.5');change('Upper specification limit','0.5');change('Empirical confidence level','95');
   view.root.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
   for(let i=0;i<30&&!view.root.querySelector('table');i++)await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(requests.length,1);
   assert.deepEqual(requests[0],{datasetId:'sheet',version:2,offset:0,limit:1000,columnIds:['measure','group']});
+  assert.equal(dashboard.dataset.ppResult,'shown');
   const table=view.root.querySelector('table');
   assert.ok(table,view.root.querySelector('[role=status]').textContent);
   assert.equal(table.tBodies[0].rows.length,4);

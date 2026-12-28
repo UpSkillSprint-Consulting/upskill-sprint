@@ -190,6 +190,9 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const dashboard=element('div');
  dashboard.className='pp-probability-dashboard';
  const result=element('div');result.className='pp-probability-result';
+ // The settings use the whole width until there is a chart to put beside them.
+ const showResult=on=>{dashboard.dataset.ppResult=on?'shown':'none';};
+ showResult(Boolean(host));
  actions.className='pp-probability-actions';summary.className='pp-probability-summary';
  const summaryToggle=element('button','Show data summary');summaryToggle.type='button';summaryToggle.hidden=true;
  summaryToggle.setAttribute('aria-expanded','false');
@@ -365,6 +368,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  }
  function clear(){
   endEdit({restoreFocus:false});
+  showResult(Boolean(host));
   revision++;running=false;output=null;committed=null;restoring=false;restoreGroup=null;renderer?.purge(plot);plot.replaceChildren();
   sizing.load(null);
   actions.replaceChildren();saveActions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;probeReadout.textContent='';status.textContent='';update();
@@ -719,6 +723,11 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  form.addEventListener('submit',event=>{
   event.preventDefault();if(!ready||running)return;
   completion=calculate();
+  void completion.then(()=>{
+   // In a narrow window the chart, or the reason there is none, comes below the settings. Bring it into view.
+   const body=host?null:root.closest('.pp-tool-window-body');
+   if(body&&result.offsetTop>=settingsPanel.offsetTop+settingsPanel.offsetHeight)body.scrollTop+=result.getBoundingClientRect().top-body.getBoundingClientRect().top-8;
+  });
  });
  function selectObservedGroup(empirical){
   const previous=activeGroup.selectedOptions[0]?.textContent;
@@ -826,6 +835,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    drawQueue=drawQueue.catch(()=>{}).then(async()=>{
     if(!await permitted())return;
     renderer=engine;
+    // Before drawing, so that the chart gets its real width.
+    showResult(true);
     await renderer.react(plot,chart.traces,chart.layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage']});
     if(!await permitted()){renderer.purge(plot);return;}
     committed=next;
@@ -867,7 +878,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  update();
  return {root,adopt,willSelect:clear,show(state){ready=state==='ready';if(!ready){themeTicket++;listedThemes=[];pickedTheme=null;renderThemePicker();clear();adopt(null);}root.hidden=!ready;update();},
   recolor(){redraw();},
-  open(next){adopt(next);update();settingsSidebar.refresh();void loadThemes();},
+  open(next){adopt(next);if(!output&&!running)analysis.open=true;update();settingsSidebar.refresh();void loadThemes();},
   edit(){openSettings(analysis,mode);},
   format(){openSettings(formatting,theme);void loadThemes();},
   capture(){saveFormatting();return committed&&structuredClone(committed);},
