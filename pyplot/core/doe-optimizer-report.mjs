@@ -209,14 +209,23 @@ export function renderOptimizer(document,host,data,graph,onReady,onError,actions
   };
   slider.addEventListener('input',update);update();label.append(slider,reading);toolbar.append(label,use);
   const comparables=el('select'),target=el('label','Confirmation worksheet ');
-  comparables.setAttribute('aria-label','Confirmation worksheet');target.hidden=true;target.append(comparables);
-  const compare=button('Compare confirmation',()=>actions.compare(JSON.parse(comparables.value)));compare.hidden=true;
-  toolbar.append(button('Create confirmation worksheet',actions.create),button('Find confirmation worksheets',async ()=>{
-   const rows=await actions.list();
-   comparables.replaceChildren(...rows.map(({id,version,name})=>new document.defaultView.Option(name+' · v'+version,JSON.stringify({datasetId:id,version}))));
-   target.hidden=compare.hidden=!rows.length;
-   return rows.length?'Choose a worksheet and compare its measurements.':'Create a confirmation worksheet for this experiment first.';
-  }),target,compare);
+  const picker=actions.picker,find=button('Find confirmation worksheets',actions.list);
+  comparables.setAttribute('aria-label','Confirmation worksheet');target.append(comparables);
+  comparables.addEventListener('change',()=>{picker.selected=comparables.value;});
+  const compare=button('Compare confirmation',()=>{
+   const pin=picker.worksheets[comparables.selectedIndex];
+   return actions.compare({datasetId:pin.id,version:pin.version});
+  });
+  picker.update=moveFocus=>{
+   const {worksheets,selected}=picker;
+   comparables.replaceChildren(...(worksheets??[]).map(({id,version,name})=>
+    new document.defaultView.Option(name+' · v'+version,id+':'+version)));
+   if(selected)comparables.value=selected;
+   target.hidden=compare.hidden=!worksheets?.length;
+   if(moveFocus&&!target.hidden)comparables.focus({preventScroll:true});
+  };
+  picker.update(false);
+  toolbar.append(button('Create confirmation worksheet',actions.create),find,target,compare);
  }
  toolbar.append(status);
  host.lastElementChild?.querySelector('.pp-bar-surface')?.after(toolbar);

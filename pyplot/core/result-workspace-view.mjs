@@ -1825,8 +1825,11 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   // Remembers what was drawn, so an export can draw it again in light colors.
   function drawChart(...args){shownChart={args};chart.show(...args);}
   function drawPanels(...args){shownChart={panels:true,args};groupPanels.show(...args);}
+  const optimizerPickers=new WeakMap();
   function optimizerCallbacks(result,data){
     const request=result.request;
+    const picker=optimizerPickers.get(data)??{worksheets:null,selected:null};
+    optimizerPickers.set(data,picker);
     const shown=()=>ready&&visible&&documents.get(active)===result&&cached.get(active)===data&&!previewGraph;
     async function allowed(){
       const token=await authorize();
@@ -1842,6 +1845,8 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       chartHost.querySelector('button')?.focus({preventScroll:true});
     }
     return {
+      picker,
+      choose(key){picker.selected=key;},
       async use(scenario){const current=await allowed();await update({scenario},current);},
       async create(){
         const current=await allowed(),worksheet=optimizerConfirmationWorksheet(data);
@@ -1852,7 +1857,10 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       async list(){
         const current=await allowed(),workspace=await api.list();
         if(!current())throw new Error('The optimizer changed while looking for worksheets.');
-        return workspace.datasets.filter(worksheet=>isOptimizerConfirmation(data,worksheet));
+        picker.worksheets=workspace.datasets.filter(worksheet=>isOptimizerConfirmation(data,worksheet));
+        if(!picker.worksheets.some(({id,version})=>picker.selected===id+':'+version))picker.selected=null;
+        picker.update?.(true);
+        return picker.worksheets.length?'Choose a worksheet and compare its measurements.':'Create a confirmation worksheet for this experiment first.';
       },
       async compare(confirmationPin){
         const current=await allowed(),confirmation=await readOptimizerConfirmation(api,data,confirmationPin);
@@ -2055,7 +2063,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(!visibleResult())throw new Error('The Optimal Design result changed while preparing the worksheet.');
       await api.register(worksheet,{registrationKey:document.defaultView.crypto.randomUUID()});
     }:undefined;
-    const optimizerActions=result.kind===OPTIMIZER&&authorize&&!previewGraph?optimizerCallbacks(result,data):undefined;
+    const optimizerActions=result.kind===OPTIMIZER&&data&&authorize&&!previewGraph?optimizerCallbacks(result,data):undefined;
     const correlation=result.kind===CORRELATION_BUBBLE_MATRIX?{
       readPair:async (inspectPair,signal)=>(await api.statisticalComputation({
         ...result.request,options:{...result.request.options,inspectPair},
