@@ -83,6 +83,8 @@ export function normalizeProbabilityResult(input){
   const [min,max]=shadowNumbers[key]??[],n=Number(value);
   if(min!==undefined&&value!==''&&!(n>=min&&n<=max)||key==='shadowBins'&&value!==''&&!Number.isInteger(n))fail();
  }
+ // Fitting a column in these modes came with Distribution Shadowing. Before that the box was hidden and had no effect.
+ const fit=settings.fit&&(Object.hasOwn(settings,'shadowTail')||settings.query!=='column'||!['single','compare'].includes(settings.mode));
  if(settings.mode==='shadow'&&(!(Number(shadow.shadowTarget)>0&&Number(shadow.shadowTarget)<100)||settings.specLower===''&&settings.specUpper===''))fail();
  for(const [key,options] of Object.entries(choices))if(!options.includes(settings[key]))fail();
  for(const [key,[min,max]] of Object.entries(numbers)){
@@ -123,7 +125,7 @@ export function normalizeProbabilityResult(input){
  }
  // Older saved charts can request more than two decimals. Restore them with the current display limit.
  const decimals=settings.decimals===''?'':String(Math.min(Number(settings.decimals),MAX_PROBABILITY_DISPLAY_DECIMALS));
- return {source:source?{...source}:null,settings:{...settings,...areas,...shadow,decimals},models:normalizedModels,groupColors:structuredClone(groupColors),showSummary,formattingOpen,canvasWidth,
+ return {source:source?{...source}:null,settings:{...settings,...areas,...shadow,fit,decimals},models:normalizedModels,groupColors:structuredClone(groupColors),showSummary,formattingOpen,canvasWidth,
   ...(theme?{customTheme:theme}:{}),...(chartSize==null?{}:{chartSize:normalizeChartSize(chartSize)})};
 }
 export function validateProbabilityResultSource(request,dataset){

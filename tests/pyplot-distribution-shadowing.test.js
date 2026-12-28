@@ -136,3 +136,14 @@ test('in Results the choice of shift, the target and the looks redraw at once, w
  [...x.view.root.querySelectorAll('button')].find(item=>item.textContent==='Save results to new worksheet').click();await x.until(()=>x.registered.length);
  assert.deepEqual(x.registered[0].columns.map(item=>item.name),['Statistic','Observed data','Original fit','Shadow']);assert.equal(x.registered[0].source.parentDatasetId,'sheet');assert.equal(x.dataset.version,1);
 });
+test('a worksheet column in the other modes is fitted, not looked up on a standard curve',async()=>{
+ const x=await tool();x.set('Input source','column');assert.equal(x.control('Fit distribution A from the active worksheet').checked,true);assert.equal(seen(x.control('Mean')),false);
+ x.set('Measurement or calculation column','wall');await x.run(()=>x.recorded.length===1);
+ const y=await tool({host:true});assert.equal(await y.view.restore(x.recorded[0],y.dataset),true,y.status());
+ assert.match(y.status(),/^200 calculations\. Distribution A is fitted to Yield strength \(MPa\): mean 450, standard deviation 14\.9\d*\.$/);
+ const [curve]=y.charts.at(-1).traces;assert.ok(curve.x[0]>390&&curve.x.at(-1)<510,'the chart is where the data are');
+ x.set('Fit distribution A from the active worksheet',false);assert.ok(seen(x.control('Mean')));await x.run(()=>x.recorded.length===2);
+ await y.view.restore(x.recorded[1],y.dataset);assert.match(y.status(),/It is not fitted to the column/);
+ const {normalizeProbabilityResult,SHADOW_DEFAULTS}=await load('probability-result-contract'),old=structuredClone(x.recorded[0]);for(const key of Object.keys(SHADOW_DEFAULTS))delete old.settings[key];
+ assert.equal(normalizeProbabilityResult(old).settings.fit,false,'an older chart keeps its numbers');
+});

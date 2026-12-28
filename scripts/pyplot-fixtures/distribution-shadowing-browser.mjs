@@ -59,6 +59,12 @@ export async function checkDistributionShadowing(browser,origin){
   await result.getByText('Export and worksheet',{exact:true}).click();
   const [file]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Summary CSV',exact:true}).click()]);
   assert.equal(file.suggestedFilename(),'distribution-shadowing.csv');assert.match(await readFile(await file.path(),'utf8'),/^"Statistic","Observed data","Original fit","Shadow"\r\n"Mean",/);
+  // A column chosen as input in another mode is fitted, and its chart opens in Results as well.
+  await finder.fill('shadowing');await finder.press('Enter');
+  await setup.getByLabel('Analysis mode').selectOption('single');await setup.getByLabel('Input source').selectOption('column');await analyze.click();
+  await page.getByRole('tab',{name:'Probability Distributions',exact:true}).waitFor();
+  await message.filter({hasText:'Distribution A is fitted to Yield strength (MPa): mean 450'}).waitFor();
+  await page.getByRole('tab',{name:/^Distribution Shadowing/}).click();await message.filter({hasText:'for 5.5% below the LSL'}).waitFor();
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>{const plot=document.querySelector('[aria-label="Saved Probability Distributions"] .js-plotly-plot'),box=plot.getBoundingClientRect();return box.width<390&&plot._fullLayout.width<390;});
   const table=result.getByRole('table',{name:/^Distribution Shadowing/});

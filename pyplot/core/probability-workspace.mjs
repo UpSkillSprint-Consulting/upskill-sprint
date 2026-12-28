@@ -369,8 +369,6 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   // A discrete distribution cannot slide by any amount.
   for(const item of first.family.options)item.disabled=item.hidden=shadow&&!canShadow(item.value);
   if(shadow&&!canShadow(first.family.value)){first.family.value='normal';first.update();}
-  // The numbers come from the data, so the ones typed for another chart would mislead.
-  first.box.hidden=shadow&&fit.checked;
   if(shadowTarget.value!==''&&Number(shadowTarget.value)>=.5&&Number(shadowTarget.value)<=25)shadowSlider.value=shadowTarget.value;
   groups.hidden=!observed();
   regions.hidden=shadow||!theoretical()||!areaOperations.includes(operation.value);
@@ -386,8 +384,12 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   middleAreaColor.parentElement.hidden=!allRegions&&operation.value!=='between';
   upperAreaColor.parentElement.hidden=!allRegions&&!['right','outside'].includes(operation.value);
   const useQuery=hasColumnQuery();
-  const canFit=shadow||mode.value==='observed'&&Boolean(distributionDefinition(first.family.value));
+  // A column of measurements means little on a curve with typed parameters, so these modes can fit it as well.
+  const fitQuery=useQuery&&mode.value!=='vary'&&!['hypergeometric','custom-discrete'].includes(first.family.value);
+  const canFit=shadow||fitQuery||mode.value==='observed'&&Boolean(distributionDefinition(first.family.value));
   fit.parentElement.hidden=!canFit;fit.disabled=running||!canFit;
+  // The numbers come from the data, so the ones typed for another chart would mislead.
+  first.box.hidden=(shadow||fitQuery)&&fit.checked;
   query.parentElement.hidden=shadow||observed()||mode.value==='region';upper.parentElement.hidden=shadow||!region;
   worksheet.hidden=!useQuery&&!observed()&&!shadow;group.parentElement.hidden=!observed();
   argumentsInput.parentElement.hidden=shadow||useQuery;
@@ -400,6 +402,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  }
  form.addEventListener('change',event=>{
   if(event.target===mode&&mode.value==='region')operation.value='left';
+  if(event.target===query&&query.value==='column')fit.checked=true;
   if(event.target===mode&&shadowed()){fit.checked=true;if(!editing)showSummary(true);}
   if(event.target===operation&&operation.value==='pdf'&&observed())curve.value='cdf';
   update();
@@ -890,7 +893,15 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    let fitted=false;
    for(const [modelIndex,{control,id,parameters}] of settings.entries()){
     let values=parameters;
-    if(fitWorksheet&&modelIndex===0){
+    if(fitWorksheet&&modelIndex===0&&useQuery){
+     status.textContent='Fitting distribution A to the selected column…';
+     values=await fitColumn(empiricalDistributions(columns[0])[0],id,async()=>{
+      if(!await permitted())throw new Error('Calculation cancelled.');
+      await new Promise(resolve=>browser.setTimeout(resolve,0));
+     });
+     if(!await permitted())return;
+     fitted=true;
+    }else if(fitWorksheet&&modelIndex===0){
      status.textContent='Fitting distribution A to the selected measurement column…';
      const model=await fitDistribution(empirical[0].points,id,async()=>{
       if(!await permitted())throw new Error('Calculation cancelled.');
@@ -945,7 +956,9 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     hasRowNumbers:useQuery,source:hasEmpirical||useQuery||controls.some(control=>control.family.value==='custom-discrete'&&control.origin.value==='worksheet')?source:null,confidence:level,spec:{lower,upper:limit},specRows};
    data.message=rows.length.toLocaleString()+(rows.length===1?' calculation.':' calculations.')+
     (data.metric==='cdf'&&curve.value==='pdf'?' CDF used to keep series comparable.':'')+
-    (fitted?' Distribution A is fitted to these same observations. Differences are descriptive.':'')+
+    (fitted&&useQuery?' Distribution A is fitted to '+source.columns.find(column=>column.id===measurement).name+': '+catalog.get(models[0].id).parameters.map((item,i)=>item.label.toLowerCase()+' '+Number(models[0].values[i].toPrecision(5))).join(', ')+'.':
+     fitted?' Distribution A is fitted to these same observations. Differences are descriptive.':
+     useQuery?' The curve uses the parameters you entered. It is not fitted to the column.':'')+
     (scheme==='observed'&&op==='pdf'&&!models[0].discrete?' Observed point mass and theoretical density use different units.':'');
    return await publish(data,permitted,current);
   }catch(error){if(current())status.textContent=error.message||'Could not analyze these distributions.';return false;}
@@ -976,6 +989,14 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   await drawQueue;
   return current()&&output!==null;
  }
+ async function fitColumn({points,n},id,pause){
+  const known=distributionDefinition(id);
+  let model=known?await fitDistribution(points,id,pause):await fitAdditionalCandidate(await prepareDistributionSample(points,pause),id,pause);
+  if(!model.parameters)throw new RangeError(model.reason||'The selected distribution did not fit this column.');
+  // The same standard deviation as Capability and the probability plot: n − 1 for Normal and Lognormal.
+  if(known)model=probabilityFitModel(model,n);
+  return known?known.parameters.map(key=>model.parameters[key]):model.parameters.values;
+ }
  async function finishShadow(sample,{id,parameters},fitted,source,measurement,permitted,current){
   if(!sample.n)throw new RangeError('The measurement column has no usable numbers.');
   let values=parameters;
@@ -985,13 +1006,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     if(!await permitted())throw new Error('Calculation cancelled.');
     await new Promise(resolve=>browser.setTimeout(resolve,0));
    };
-   const known=distributionDefinition(id);
-   let model=known?await fitDistribution(sample.points,id,pause):await fitAdditionalCandidate(await prepareDistributionSample(sample.points,pause),id,pause);
+   values=await fitColumn(sample,id,pause);
    if(!await permitted())return;
-   if(!model.parameters)throw new RangeError(model.reason||'The selected distribution did not fit this column.');
-   // The same standard deviation as Capability and the probability plot: n − 1 for Normal and Lognormal.
-   if(known)model=probabilityFitModel(model,sample.n);
-   values=known?known.parameters.map(key=>model.parameters[key]):model.parameters.values;
   }
   const data={shadow:true,models:[createProbabilityModel(id,values)],sample,empirical:[],specRows:[],fitted,source,
    name:source.columns.find(column=>column.id===measurement)?.name??'Value'};
