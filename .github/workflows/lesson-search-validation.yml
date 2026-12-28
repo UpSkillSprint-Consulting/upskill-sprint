@@ -82,6 +82,10 @@ jobs:
         run: node --test tests/built-site-legacy-gmail.test.js tests/apply-global-theme-workflow.test.js
         env:
           REQUIRE_BUILT_SITE: '1'
+      - name: Require social tags, structured data and form labels in the built site
+        run: node --test tests/weekly-audit-2026-12-28.test.js
+        env:
+          REQUIRE_BUILT_SITE: '1'
       - name: Require generated SQL lesson content in the production index
         shell: bash
         run: |
