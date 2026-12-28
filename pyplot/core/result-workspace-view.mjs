@@ -4,7 +4,7 @@ import {repeatNames} from './repeat-names.mjs';
 import {reportBlocks,resultClipboard} from './result-copy.mjs';
 import {RUN_CHART} from './run-chart.mjs';
 import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
-import {PROBABILITY_DISTRIBUTIONS,PROBABILITY_WORKSPACE_VERSION,normalizeProbabilityResult} from './probability-result-contract.mjs';
+import {PROBABILITY_DISTRIBUTIONS,PROBABILITY_WORKSPACE_VERSION,SHADOW_TITLE,normalizeProbabilityResult,probabilityTitle} from './probability-result-contract.mjs';
 import {createProbabilityWorkspace} from './probability-workspace.mjs';
 import {BOX_VIOLIN,boxViolinGroups,normalizeBoxViolinFormat} from './boxviolin.mjs';
 import {BOX_HISTOGRAM,BOX_HISTOGRAM_NAME,boxHistogramGroup} from './box-histogram.mjs';
@@ -480,10 +480,13 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     if(probabilityKey===result.id&&probabilityRequest===request&&!publish)return;
     const ticket=++probabilityTicket;
     probabilityKey=result.id;probabilityRequest=request;
-    if(!probabilityView)probabilityView=createProbabilityWorkspace({document,api,authorize,getOwner,host:probabilityHost,onChange(next){
+    if(!probabilityView)probabilityView=createProbabilityWorkspace({document,api,authorize,getOwner,host:probabilityHost,onChange(next,column){
       const saved=documents.get(probabilityKey);
       if(!ready||!saved||saved.kind!==PROBABILITY_DISTRIBUTIONS)return;
-      saved.request=normalizeProbabilityResult(next);probabilityRequest=saved.request;if(!capturingProbability)changed();
+      saved.request=normalizeProbabilityResult(next);probabilityRequest=saved.request;
+      // A name PyPlot gave follows the column. One the user gave stays.
+      if(column&&next.settings.mode==='shadow'&&saved.title.startsWith(SHADOW_TITLE)&&saved.title!==probabilityTitle(next,column)){saved.title=probabilityTitle(next,column);render();}
+      if(!capturingProbability)changed();
     }});
     probabilityView.show('closed');probabilityHost.hidden=false;
     status.textContent='Preparing saved probability distribution…';

@@ -791,6 +791,16 @@
 .pp-probability-result > [role="status"]:empty { display: none; }
 .pp-probability-result .pp-chart-viewport { min-inline-size: 0; overflow: auto; }
 .pp-probability-summary { overflow: auto; }
+.pp-probability-summary .pp-shadow-table th { text-align: start; }
+.pp-probability-summary .pp-shadow-table :is(td, thead th + th) { text-align: end; font-variant-numeric: tabular-nums; }
+@container probability-workspace (max-width: 30rem) {
+  .pp-probability-summary .pp-shadow-table :is(th, td) { padding: .35rem .2rem; font-size: .8125rem; }
+}
+.pp-shadow-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .65rem; margin: 0 0 .5rem; }
+.pp-shadow-cards > div { padding: .5rem .75rem; background: var(--pp-app-subtle); border-radius: var(--pp-app-control-radius); }
+.pp-shadow-cards dt { color: var(--pp-app-muted); }
+.pp-shadow-cards dd { margin: 0; font-size: 1.25rem; font-weight: 650; }
+.pp-shadow-pick:not([hidden]) .pp-field { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .pp-probability-summary table { border-collapse: collapse; min-inline-size: 100%; }
 .pp-probability-summary :is(th, td) { padding: .45rem .65rem; border-bottom: 1px solid var(--pp-app-border); }
 .pp-probability-summary caption { text-align: start; font-weight: 650; padding-block: .5rem; }
