@@ -42,6 +42,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const root=host??document.getElementById('pp-probability-distributions'),browser=document.defaultView;
  const element=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el;};
  root.classList.add('pp-probability-workspace');
+ // A setup window only holds settings. Its charts are recorded, and drawn in the Results canvas.
+ const setup=Boolean(onRecord)&&!host;
  const controls=(tag='fieldset')=>{
   const node=element(tag);node.className='pp-probability-controls';return node;
  };
@@ -176,7 +178,6 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const exportActions=disclosure('Export and worksheet');
  const simulationOptions=disclosure('Generate sample data');
  const resultTools=element('div');resultTools.className='pp-probability-actions';
- const saveActions=element('div');saveActions.className='pp-probability-actions';
  const sampleSize=input(simulation,'Sample size','number',100),seed=input(simulation,'Random seed','number',42);
  simulation.prepend(element('legend','Simulation from distribution A'));
  const makeSample=element('button','Generate sample worksheet');makeSample.type='button';simulation.append(makeSample);
@@ -190,9 +191,6 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const dashboard=element('div');
  dashboard.className='pp-probability-dashboard';
  const result=element('div');result.className='pp-probability-result';
- // The settings use the whole width until there is a chart to put beside them.
- const showResult=on=>{dashboard.dataset.ppResult=on?'shown':'none';};
- showResult(Boolean(host));
  actions.className='pp-probability-actions';summary.className='pp-probability-summary';
  const summaryToggle=element('button','Show data summary');summaryToggle.type='button';summaryToggle.hidden=true;
  summaryToggle.setAttribute('aria-expanded','false');
@@ -209,9 +207,12 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  runActions.classList.add('pp-plot-setup-footer');
  form.append(analysis,formatting,runActions);
  exportActions.append(actions);simulationOptions.append(simulation);
- resultTools.append(summaryToggle,saveActions,exportActions,simulationOptions,sizing.controls);
+ resultTools.append(summaryToggle,exportActions,simulationOptions,sizing.controls);
  const settingsPanel=element('div');settingsPanel.className='pp-probability-settings';settingsPanel.hidden=Boolean(host);settingsPanel.append(form);
- result.append(status,sizing.viewport,resultTools,summary);dashboard.append(settingsPanel,result);root.append(dashboard);
+ dashboard.append(settingsPanel);
+ if(setup)runActions.before(status);
+ else{result.append(status,sizing.viewport,resultTools,summary);dashboard.append(result);}
+ root.append(dashboard);
  const settingsSidebar=addSettingsSidebar({document,container:settingsPanel,content:form});
  const groupColors=new Map(),modelColors=['#126d8a','#a04924'];
  const numeric=control=>Number.isFinite(control.valueAsNumber)?control.valueAsNumber:undefined;
@@ -368,10 +369,9 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  }
  function clear(){
   endEdit({restoreFocus:false});
-  showResult(Boolean(host));
   revision++;running=false;output=null;committed=null;restoring=false;restoreGroup=null;renderer?.purge(plot);plot.replaceChildren();
   sizing.load(null);
-  actions.replaceChildren();saveActions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;probeReadout.textContent='';status.textContent='';update();
+  actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;probeReadout.textContent='';status.textContent='';update();
  }
  cancel.addEventListener('click',()=>editing?discardEdit():clear());
  function adopt(next){
@@ -666,20 +666,13 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    summary.append(specs);
   }
   summaryToggle.hidden=false;
-  actions.replaceChildren();saveActions.replaceChildren();
+  actions.replaceChildren();
   const action=(name,fn,parent=actions)=>{const button=element('button',name);button.type='button';button.addEventListener('click',fn);parent.append(button);};
   const csv=(name,headers,values)=>{
    if(output!==data)return;
    const safe=value=>typeof value==='string'&&/^\s*[=+@-]/u.test(value)?"'"+value:value;
    download(name,[headers,...values].map(row=>row.map(value=>csvCell(safe(value))).join(',')).join('\r\n'));
   };
-  if(onRecord)action('Save chart to Results',async()=>{
-   await drawQueue.catch(()=>{});
-   if(output!==data||!committed)return;
-   saveFormatting();
-   const id=onRecord(committed);
-   if(!id)status.textContent='This project already has the maximum number of saved results.';
-  },saveActions);
   action('Full data CSV',()=>csv('probability-distributions.csv',headers,rows));
   action('Displayed calculations CSV',()=>csv('probability-distributions-displayed.csv',headers,rows.slice(0,200)));
   if(data.specRows.length)action('Specification limits CSV',()=>csv('probability-specification-limits.csv',specHeaders,data.specRows));
@@ -723,11 +716,6 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  form.addEventListener('submit',event=>{
   event.preventDefault();if(!ready||running)return;
   completion=calculate();
-  void completion.then(()=>{
-   // In a narrow window the chart, or the reason there is none, comes below the settings. Bring it into view.
-   const body=host?null:root.closest('.pp-tool-window-body');
-   if(body&&result.offsetTop>=settingsPanel.offsetTop+settingsPanel.offsetHeight)body.scrollTop+=result.getBoundingClientRect().top-body.getBoundingClientRect().top-8;
-  });
  });
  function selectObservedGroup(empirical){
   const previous=activeGroup.selectedOptions[0]?.textContent;
@@ -752,7 +740,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const lower=hasEmpirical?numeric(specLower)??null:null;
   const limit=hasEmpirical?numeric(specUpper)??null:null;
   running=true;
-  if(!editing){output=null;actions.replaceChildren();saveActions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;}
+  if(!editing){output=null;actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;}
   status.textContent='Calculating…';update();
   try{
    if(lower!==null&&limit!==null&&lower>limit)throw new RangeError('Lower specification limit cannot exceed the upper limit.');
@@ -830,13 +818,17 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     (fitted?' Distribution A is fitted to these same observations. Differences are descriptive.':'')+
     (scheme==='observed'&&op==='pdf'&&!models[0].discrete?' Observed point mass and theoretical density use different units.':'');
    const next=capture(),chart=figure(data);
+   if(setup){
+    committed=next;
+    const id=onRecord(next);
+    status.textContent=id?'':'This project already has the maximum number of saved results.';
+    return Boolean(id);
+   }
    const engine=await loadPlotly(document);
    if(!await permitted())return;
    drawQueue=drawQueue.catch(()=>{}).then(async()=>{
     if(!await permitted())return;
     renderer=engine;
-    // Before drawing, so that the chart gets its real width.
-    showResult(true);
     await renderer.react(plot,chart.traces,chart.layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage']});
     if(!await permitted()){renderer.purge(plot);return;}
     committed=next;
@@ -878,7 +870,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  update();
  return {root,adopt,willSelect:clear,show(state){ready=state==='ready';if(!ready){themeTicket++;listedThemes=[];pickedTheme=null;renderThemePicker();clear();adopt(null);}root.hidden=!ready;update();},
   recolor(){redraw();},
-  open(next){adopt(next);if(!output&&!running)analysis.open=true;update();settingsSidebar.refresh();void loadThemes();},
+  open(next){adopt(next);if(!running)analysis.open=true;update();settingsSidebar.refresh();void loadThemes();},
   edit(){openSettings(analysis,mode);},
   format(){openSettings(formatting,theme);void loadThemes();},
   capture(){saveFormatting();return committed&&structuredClone(committed);},

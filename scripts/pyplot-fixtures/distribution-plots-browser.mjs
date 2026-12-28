@@ -252,7 +252,7 @@ export async function checkDistributionPlots(browser,origin){
     const findTool=async name=>{await finder.fill(name);await finder.press('Enter');};
     await findTool('Probability Distributions');
     const probability=ui.locator('#pp-probability-distributions');
-    // A large window gives the settings its whole width until there is a chart, and opens them again.
+    // The settings use the whole window, whatever its size, and are open each time.
     const analyze=probability.getByRole('button',{name:'Analyze distributions',exact:true});
     const widths=()=>probability.evaluate(node=>['.pp-probability-settings','.pp-probability-dashboard'].map(item=>node.querySelector(item).getBoundingClientRect().width));
     const inWindow=async()=>{
@@ -271,19 +271,10 @@ export async function checkDistributionPlots(browser,origin){
     await probability.getByLabel('Calculation',{exact:true}).selectOption('right');
     await probability.getByLabel('Input values',{exact:true}).fill('1');
     await probability.getByRole('button',{name:'Analyze distributions',exact:true}).click();
-    await probability.locator('.main-svg').first().waitFor();
-    const [beside,both]=await widths(),drawn=await probability.locator('.js-plotly-plot').boundingBox();
-    assert.ok(beside<both/2&&drawn.width>both/2-40,'the chart sits beside the settings: '+[beside,both,drawn.width]);
-    await ui.getByRole('button',{name:'Restore Probability Distributions window',exact:true}).click();
-    await probability.locator('.pp-probability-dashboard').evaluate(node=>new Promise(done=>node.ownerDocument.defaultView.requestAnimationFrame(done)));
-    await probability.getByRole('button',{name:'Analyze distributions',exact:true}).click();
-    await page.waitForFunction(()=>{
-      const body=document.querySelector('#pp-probability-distributions').parentElement,plot=document.querySelector('#pp-probability-distributions .js-plotly-plot');
-      return body.scrollTop>0&&plot.getBoundingClientRect().top<body.getBoundingClientRect().bottom-100;
-    });
-    await probability.getByRole('button',{name:'Save chart to Results',exact:true}).click();
     const probabilityTab=ui.getByRole('tab',{name:'Probability Distributions',exact:true});
     await probabilityTab.waitFor();
+    await probability.waitFor({state:'hidden'});
+    assert.equal(await probability.locator('.js-plotly-plot').count(),0,'the setup window never holds a chart');
     if(await close.count())await close.press('Enter');
     await probabilityTab.click();
     const saved=result.getByRole('region',{name:'Saved Probability Distributions'});
