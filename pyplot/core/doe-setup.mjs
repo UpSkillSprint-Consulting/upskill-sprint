@@ -315,7 +315,7 @@ export function createFactorialSetup(config){
    const byName=name=>columns.find(column=>column.name===name)?.id??'';
    count.value=String(recipe.factors.length);response.value=byName(recipe.response);
    block.value=byName(DOE_RUN_COLUMNS[3]);run.value=byName(DOE_RUN_COLUMNS[0]);
-   degree.value=recipe.generators?.length||kind==='plackett-burman'||kind==='definitive'?'1':'2';
+   degree.value=recipe.generators?.length||recipe.base?.generators?.length||kind==='plackett-burman'||kind==='definitive'?'1':'2';
    if(kind==='definitive')fill(squares,recipe.factors.flatMap((factor,i)=>factor.type==='continuous'?[{id:String(i),name:factor.name}]:[]));
    if(kind==='definitive')for(const option of squares.options)option.selected=true;
    recipe.factors.forEach((factor,i)=>{
@@ -405,7 +405,10 @@ export function createDoeFoldoverView(config){
  let source,ready=false,task=null,previewKey=null,registration=null;
  const eligible=()=>Boolean(source?.source.doe&&(source.source.doe.version===3&&!source.source.doe.foldover||
   source.source.doe.version===1&&source.source.doe.generators.length));
- const sync=()=>{previewButton.disabled=!ready||!eligible()||Boolean(task);create.disabled=previewButton.disabled||!previewKey;};
+ const sync=()=>{const disabled=!ready||!eligible()||Boolean(task);
+  previewButton.disabled=disabled;create.disabled=disabled||!previewKey;
+  for(const input of [name,factors,seed,randomized])input.disabled=disabled;
+ };
  function clear(){previewKey=null;report.replaceChildren();sync();}
  function args(){
   return {datasetId:source.id,version:source.version,name:name.value,flip:[...factors.selectedOptions].map(option=>Number(option.value)),
@@ -440,10 +443,14 @@ export function createDoeFoldoverView(config){
  return {
   open(dataset){
    task?.abort();task=null;source=dataset;registration=null;
-   fill(factors,eligible()?source.source.doe.factors.map(({name},i)=>({name,id:String(i)})):[]);
-   for(const option of factors.options)option.selected=true;
-   name.value=eligible()?source.name.slice(0,69)+' · Foldover':'';
-   status.textContent=eligible()?'Source worksheet version '+source.version:'Select a generated regular fraction or unfolded Plackett–Burman worksheet.';
+   const recipe=source?.source.doe,restored=recipe?.family==='foldover',available=eligible()||restored;
+   fill(factors,available?recipe.factors.map(({name},i)=>({name,id:String(i)})):[]);
+   for(const option of factors.options)option.selected=!restored||recipe.flip.includes(Number(option.value));
+   seed.value=restored?recipe.seed:42;
+   randomized.checked=restored?recipe.randomize:true;
+   name.value=restored?source.name:available?source.name.slice(0,69)+' · Foldover':'';
+   status.textContent=restored?'Saved foldover · source worksheet version '+source.source.parentVersion:
+    available?'Source worksheet version '+source.version:'Select a generated regular fraction or unfolded Plackett–Burman worksheet.';
    clear();
   },
   show(state){ready=state==='ready';root.hidden=!ready;if(!ready){task?.abort();task=null;source=null;clear();}sync();},

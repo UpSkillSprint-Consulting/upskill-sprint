@@ -30,7 +30,8 @@ export function screeningPower(recipe,settings){
  const {runs}=plan, information=designInformation(runs,plan.recipe.factors);
  const power=powerAt(information,settings);
  let detectable=null;
- if(power!==null){
+ if(power!==null&&settings.target<=settings.alpha)detectable=0;
+ else if(power!==null){
   let high=settings.sigma;
   for(let i=0;i<60&&powerAt(information,settings,high)<settings.target;i++)high*=2;
   let low=0;

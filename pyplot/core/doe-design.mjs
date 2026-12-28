@@ -164,9 +164,10 @@ export function factorialSchedule(input){
   for(let rep=1;rep<=replicates;rep++){
    if(blocks==='replicate'&&group!==rep-1)continue;
    if(screening){
-    for(const codes of screening){
-     const middle=dsd&&codes.every((value,i)=>factors[i].type==='categorical'||value===0);
-     add(group,rep,middle?(factors.every(factor=>factor.type==='continuous')?'Center':'Pseudo center'):'Screening',codes);
+    const categorical=factors.some(factor=>factor.type==='categorical');
+    for(const [i,codes] of screening.entries()){
+     const middle=dsd&&i>=screening.length-(categorical?2:1);
+     add(group,rep,middle?(categorical?'Pseudo center':'Center'):'Screening',codes);
     }
     if(recipe.foldover)for(const codes of screening)add(group,rep,'Foldover',codes.map(value=>-value));
     continue;
