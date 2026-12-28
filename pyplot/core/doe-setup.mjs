@@ -309,7 +309,7 @@ export function createDoeDesignView(config){
   }catch(error){if(session===task)status.textContent=error.message;}
   finally{if(session===task){session=null;for(const input of controls)input.disabled=false;refresh();}}
  });
- return {open(dataset){saved=['foldover','axial-augmentation'].includes(dataset?.source.doe?.family)?null:dataset?.source.doe??null;refresh();},show(state){
+ return {open(dataset){saved=dataset?.source.doe?.version===9||['foldover','axial-augmentation'].includes(dataset?.source.doe?.family)?null:dataset?.source.doe??null;refresh();},show(state){
   ready=state==='ready';root.hidden=!ready;
   if(!ready){session?.abort();registration=null;}
   refresh();
@@ -423,7 +423,7 @@ export function createFactorialSetup(config){
    fill(block,columns,'None');fill(run,columns,'Use worksheet row');
    fill(whole,columns,'Choose a whole plot column');fill(subplot,columns,'Use worksheet row');
    for(const entry of factors)fill(entry.column,columns,'Choose a factor');
-   const recipe=next?.source.doe;fixedFamily=Boolean(recipe);custom=false;
+   const recipe=next?.source.doe?.version===9?null:next?.source.doe;fixedFamily=Boolean(recipe);custom=false;
    const kind=designFamily(recipe);
    family.value=surfaceMode(kind)==='response-surface'?'response-surface':kind==='split-plot'?'split-plot':kind==='general'?'general':kind==='definitive'?'definitive':kind==='plackett-burman'?'screening':'two-level';
    fillHardFactors(hardAssignment,[],[]);

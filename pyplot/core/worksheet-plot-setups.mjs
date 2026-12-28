@@ -1,4 +1,6 @@
 import {RUN_CHART} from './run-chart.mjs';
+import {MIXTURE} from './doe-mixture-design.mjs';
+import {createMixtureSetup} from './doe-mixture-setup.mjs';
 import {FACTORIAL} from './doe-design.mjs';
 import {createFactorialSetup} from './doe-setup.mjs';
 import {MEDIAN_R,XBAR_R,XBAR_S} from './xbar-r.mjs';
@@ -43,6 +45,7 @@ import {createQuantileModelSetup} from './quantile-model-setup.mjs';
 // A worksheet computation uses the same setup factory for creation and docked editing.
 export const worksheetPlotSetups=new Map([
  [FACTORIAL,createFactorialSetup],
+ [MIXTURE,createMixtureSetup],
  [CAPABILITY,createCapabilitySetup],
  [IMR,createImrSetup],
  [XBAR_R,config=>createImrSetup(config,XBAR_R)],

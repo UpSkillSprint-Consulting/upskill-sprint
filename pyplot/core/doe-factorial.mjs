@@ -176,6 +176,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  const responseChecks=[columns.response,...columns.additional].map(({column,index})=>
   createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index)));
  const recipe=dataset.source.doe;
+ if(recipe?.version===9)invalid('Open Mixture Analysis for this worksheet.');
  const schedule=recipe?factorialSchedule(recipe):null;
  const known=schedule&&new Map(schedule.runs.map(run=>[run.id,run]));
  const expectedRows=schedule&&datasetReader(original);

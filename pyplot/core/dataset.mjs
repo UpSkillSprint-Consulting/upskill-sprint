@@ -1,4 +1,5 @@
 import {normalizeMarks} from './column-marks.mjs';
+import {normalizeMixtureDesign} from './doe-mixture-design.mjs';
 import {normalizeFactorialDesign} from './doe-design.mjs';
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 import {storeFromRows,storeFromRowsCooperatively,storeFromComputedRows,isColumnStore,columnBytes,columnValue,createRowsView,storeWithCells,storeWithColumnOrder,storeWithColumns,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
@@ -55,7 +56,7 @@ function sourceRecord(source) {
   if (!SOURCES.includes(source.kind)) fail('INVALID_SOURCE', 'Unsupported source kind');
   const out = {kind: source.kind};
   if(source.doe!==undefined){
-    out.doe=normalizeFactorialDesign(source.doe);
+    out.doe=source.doe?.version===9?normalizeMixtureDesign(source.doe):normalizeFactorialDesign(source.doe);
     if(['foldover','axial-augmentation'].includes(out.doe.family)?source.kind!=='derived'||source.parentDatasetId===undefined:source.kind!=='manual')
       fail('INVALID_SOURCE','DOE augmentation requires its pinned source worksheet. Other generated experiments use a manual worksheet source.');
   }

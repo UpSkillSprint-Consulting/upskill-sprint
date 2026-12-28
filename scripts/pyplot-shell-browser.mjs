@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkDoeMixture} from './pyplot-fixtures/doe-mixture-browser.mjs';
 import {checkDoeSurface} from './pyplot-fixtures/doe-surface-browser.mjs';
 import {checkDoeSplitPlot} from './pyplot-fixtures/doe-split-plot-browser.mjs';
 import {checkDoeFactorial,checkDoeResponse} from './pyplot-fixtures/doe-factorial-browser.mjs';
@@ -95,6 +96,7 @@ const featureChecks=[
   {flag:'PYPLOT_VIOLIN_ONLY',message:'Violin Plot layouts, smoothing, customization and workspace restore',run:checkViolinPlot},
   {flag:'PYPLOT_DOE_SPLIT_ONLY',message:'DOE split-plot worksheet, separate error strata, and save/reopen',run:checkDoeSplitPlot},
   {flag:'PYPLOT_DOE_SURFACE_ONLY',message:'DOE response surface, axial-stage preview, and save/reopen',run:checkDoeSurface},
+  {flag:'PYPLOT_DOE_MIXTURE_ONLY',message:'DOE mixture designs, ternary and trace views, and save/reopen',run:checkDoeMixture},
   // The Bar Chart group already runs these two.
   {flag:'PYPLOT_PARETO_ONLY',onlyWhenNamed:true,message:'Pareto Chart setup, styling, row lookup and docked editing',run:checkPareto},
   {flag:'PYPLOT_SPATIAL_ONLY',onlyWhenNamed:true,message:'Scatter & Bubble linked views, row lookup, settings and CSV',
