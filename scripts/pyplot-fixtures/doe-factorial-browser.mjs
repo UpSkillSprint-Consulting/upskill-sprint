@@ -198,8 +198,12 @@ export async function checkDoeFactorial(browser,origin){
   await fold.getByText('Saved foldover · source worksheet version 2',{exact:true}).waitFor();
   assert.equal(await fold.getByLabel('Factors to reverse',{exact:true}).locator('option:checked').count(),11);
   await close.press('Enter');
-  await ui.getByRole('tab',{name:'Definitive plan',exact:true}).click();
-  await command('Create Factorial Design');
+  const definitiveTab=ui.getByRole('tab',{name:'Definitive plan',exact:true});
+  await definitiveTab.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('.pp-worksheet-tab-item [aria-selected=true]')?.textContent==='Definitive plan');
+  const doeToolbar=toolbar.getByLabel('DOE',{exact:true});
+  await doeToolbar.press('Home');
+  await doeToolbar.locator('..').getByRole('button',{name:'Create Factorial Design',exact:true}).press('Enter');
   await setup.getByRole('button',{name:'Load selected worksheet design',exact:true}).click();
   assert.equal(await setup.getByLabel('Design',{exact:true}).inputValue(),'definitive');
   assert.equal(await setup.getByLabel('Experiment objective',{exact:true}).inputValue(),'curvature');
