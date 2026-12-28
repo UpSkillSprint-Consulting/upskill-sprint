@@ -14,10 +14,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 const { JSDOM } = require('jsdom');
 
 const ROOT = path.join(__dirname, '..');
-const SITE_DIR = path.join(ROOT, 'public-site');
+let SITE_DIR = path.join(ROOT, 'public-site');
+let isolatedSite = null;
 const SITE = 'https://upskillsprint.com';
 
 const DISCOVER = 'discover-pyplot/index.html';
@@ -38,9 +40,15 @@ const JSONLD_PAGES = [
   ['tools/unit-converter.html', 'WebApplication']
 ];
 
+const openDoms = [];
 function docOf(file) {
-  return new JSDOM(fs.readFileSync(file, 'utf8')).window.document;
+  const dom = new JSDOM(fs.readFileSync(file, 'utf8'));
+  openDoms.push(dom);
+  return dom.window.document;
 }
+test.afterEach(() => {
+  while (openDoms.length) openDoms.pop().window.close();
+});
 
 function graphsOf(doc) {
   return [...doc.querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent));
@@ -107,6 +115,25 @@ function checkJsonLd(file, expectedType) {
   assert.equal(items[items.length - 1].item, canonical, file + ' breadcrumb ends at the canonical');
   items.forEach((it, i) => assert.equal(it.position, i + 1));
 }
+
+/* Other tests restage the shared public-site/ directory while the full suite
+   runs in parallel. Build an isolated copy for the ordinary test run. CI sets
+   REQUIRE_BUILT_SITE=1 after a complete build and checks the actual output. */
+test.before(async () => {
+  if (process.env.REQUIRE_BUILT_SITE === '1' || !fs.existsSync(SITE_DIR)) return;
+  const load = (name) => import(pathToFileURL(path.join(ROOT, 'scripts', name)).href);
+  isolatedSite = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'audit1228-site-'));
+  await (await load('stage-public-site.mjs')).stagePublicSite(ROOT, isolatedSite);
+  await (await load('render-minitab-guide.mjs')).renderMinitabGuide(isolatedSite);
+  await (await load('render-public-directories.mjs')).renderPublicDirectories(isolatedSite);
+  await (await load('render-js-lessons.mjs')).renderJsLessons(isolatedSite);
+  await (await load('build-code-finder-pages.mjs')).buildCodeFinderPages(isolatedSite);
+  await (await load('build-sitemap.mjs')).buildSitemap(isolatedSite);
+  SITE_DIR = isolatedSite;
+});
+test.after(() => {
+  if (isolatedSite) fs.rmSync(isolatedSite, { recursive: true, force: true });
+});
 
 function builtSiteReady(t) {
   if (fs.existsSync(SITE_DIR)) return true;

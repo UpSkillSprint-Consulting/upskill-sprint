@@ -16,7 +16,7 @@ function setup(options={}){
  w.CSS = {escape:s=>String(s).replace(/[^a-zA-Z0-9_-]/g,'\\$&')};
  w.fetch=async url=>({ok:true,json:async()=>JSON.parse(fs.readFileSync('.'+url,'utf8'))});
  const ctx=dom.getInternalVMContext();
- for(const script of w.document.scripts){const src=script.getAttribute('src');if(options.beforeScript)options.beforeScript(src,w);if(src?.startsWith('/tools/calculator-assets/')||src==='/test-bank-tables.js')vm.runInContext(fs.readFileSync('.'+src,'utf8'),ctx);else if(!src)vm.runInContext(script.textContent,ctx);}
+ for(const script of w.document.scripts){const src=script.getAttribute('src');if(options.beforeScript)options.beforeScript(src,w);if(src?.startsWith('/tools/calculator-assets/')||src==='/test-bank-tables.js')vm.runInContext(fs.readFileSync('.'+src,'utf8'),ctx);else if(!src&&script.getAttribute('type')!=='application/ld+json')vm.runInContext(script.textContent,ctx);}
  return {dom,w,d:w.document};
 }
 module.exports={setup};
