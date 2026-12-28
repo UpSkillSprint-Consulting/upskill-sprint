@@ -82,6 +82,11 @@ test('Adjusts factorial effects, curvature and pure error for the packaging refe
  const saved={schemaVersion:FACTORIAL_WORKSPACE_VERSION,documents:[{id:'doe-1',kind:'doe-factorial',title:'Packaging',request,policy:'manual',
   graph:defaultGraphOptions()}],open:['doe-1'],active:'doe-1',layout:{navigator:23,results:58,navigatorCollapsed:false,worksheetCollapsed:false}};
  const restored=normalizeResultWorkspace(structuredClone(saved));
+ const archive=await run('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:restored}});
+ const replay=createWorkerService({portableImportsEnabled:true});
+ const opened=await replay('workspacePersistence',{action:'importPortable',confirmed:true,blob:archive.blob});
+ assert.deepEqual(await replay('statisticalComputation',opened.configuration.results.documents[0].request),
+  await run('statisticalComputation',request));
  assert.deepEqual(await run('statisticalComputation',restored.documents[0].request),await run('statisticalComputation',request));
 });
 
